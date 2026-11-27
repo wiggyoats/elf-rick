@@ -22,6 +22,10 @@ struct Meshes {
   std::shared_ptr<const Mesh> twod;   // single-layer mesh on the same cells
 };
 
+// LFRic's SHIFTED mesh of `prime`: the same cells, with levels half way
+// between the prime mesh's (and the bottom and top), so one more layer.
+std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& prime);
+
 // Reads a global mesh, partitions it between the MPI ranks and builds this
 // process's 3D and 2D meshes. The mesh is the prime mesh unless named.
 Meshes init_mesh(const Config& config, int stencil_depth, const std::string& mesh_name = "");

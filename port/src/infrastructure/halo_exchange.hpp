@@ -6,6 +6,8 @@
 // exchange copies the owners' values into the halos.
 #pragma once
 
+#include <type_traits>
+
 #include <Kokkos_Core.hpp>
 #include <mpi.h>
 
@@ -26,7 +28,8 @@ class HaloRouting {
   template <class Real>
   void exchange(const Kokkos::View<Real*>& data) const {
     if (neighbours_.empty()) return;
-    const MPI_Datatype type = sizeof(Real) == sizeof(float) ? MPI_FLOAT : MPI_DOUBLE;
+    const MPI_Datatype type = std::is_integral<Real>::value ? MPI_INT : sizeof(Real) == sizeof(float) ? MPI_FLOAT : MPI_DOUBLE;
+    static_assert(!std::is_integral<Real>::value || sizeof(Real) == sizeof(int), "halo exchange of integers: int only");
     auto host = Kokkos::create_mirror_view(data);
     Kokkos::deep_copy(host, data);
 
