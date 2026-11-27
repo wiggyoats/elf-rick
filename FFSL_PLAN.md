@@ -85,3 +85,25 @@ ffsl_hori_alg_mod (1317), end_of_transport_step_alg_mod (891).
 - Still to do in this stage: horizontal SWIFT inner/outer with ffsl_flux_xy_special_edge_kernel,
   wind (advective, Nirvana vertical), theta (consistent, shifted mesh), the tracer
   flux_precomputations, Lipschitz debug diagnostics for VHV (debug log only).
+
+- 2026-11-27 (later): horizontal SWIFT inner/outer with ffsl_flux_xy_special_edge (order 1,
+  high-order edges, Nirvana special edges), vertical Nirvana for the wind, the tracer
+  ("flux") precomputations fed by the density's split fluxes, check_all_reference_field,
+  FFSL wind transport via the existing Cartesian-component conversion. Against
+  gm-fa2-si-debug every line through density (3 split steps, final rebuild from summed
+  flux), the reference check, and the wind (3 components x 3 steps, advection increment)
+  matches. The port stops at "FFSL transport of theta is not ported yet".
+
+## Theta (consistent, shifted mesh): what is needed next
+
+- SHIFTED mesh: nlayers+1 layers (half layers at bottom and top), its coordinates, W3/W2/W2V/W2H
+  spaces, detj_at_w3, height_w2 -> dz_w3, fourth_dl_dz, rmultiplicity (W2H) on it.
+- inject_wt_to_sh_w3 / inject_sh_w3_to_wt (theta <-> shifted W3).
+- Tracer precomputations on mesh index 2: shift_mass_w3_kernel (ref_mass), consist_w2v_to_sh_w2v
+  and consist_w2h_to_sh_w2h (ref_flux), dep distances on the shifted mesh; ref_field on it.
+- ffsl_vert / ffsl_hori consistent branches: step = split step of whole step; horizontal
+  dep extent from controller get_dep_stencil_extent(flux_calc=true).
+- end_of_consistent_step: theta_dispersion_correction (theta_dispersion_factor_kernel,
+  w3_to_w2_average, consistent_dispersion_kernel) on horizontal steps; final step: build_up_flux
+  on the shifted mesh, rho*theta update, divide by rho_d_np1, inject back to Wtheta.
+- Debug-only: lipschitz_diag_alg for V-H-V (lipschitz_x/y/z, s1, sx2, sy2, s2 lines).
