@@ -16,3 +16,4 @@ reference/**/file_def_*.xml
 reference/**/iodef*.xml
 reference/**/f.txt
 test_*.nml
+reference/**/lfric_diag.nc
