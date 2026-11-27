@@ -1,0 +1,1395 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261124202334.916+0000:INFO : Runtime message logging severity set to log level: INFO
+20261124202334.916+0000:INFO : Initialising gungho
+20261124202334.916+0000:INFO : Checking gungho configuration...
+20261124202334.916+0000:WARN : Diagnostic output not enabled
+20261124202334.916+0000:INFO : ...Check gungho config done
+20261124202334.916+0000:INFO : Application built with 64-bit real numbers
+20261124202334.923+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261124202334.923+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261124202334.923+0000:INFO : FEM specifics: creating function spaces...
+20261124202334.965+0000:INFO : FEM specifics created
+20261124202334.965+0000:INFO : Initialising I/O context
+20261124202334.974+0000:INFO : XIOS domain ['node'] is already registered.
+20261124202334.974+0000:INFO : XIOS domain ['edge'] is already registered.
+20261124202334.975+0000:INFO : XIOS domain ['face'] is already registered.
+20261124202335.007+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261124202335.007+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261124202335.010+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261124202335.010+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261124202335.010+0000:INFO : assign_orography_field: Flat surface requested.
+20261124202335.010+0000:INFO : GungHo: Creating prognostics...
+20261124202335.010+0000:INFO : Gungho: Initialising prognostic fields
+20261124202335.010+0000:INFO : Initialise u with projection
+20261124202335.324+0000:INFO : Gungho: Initialised prognostic fields
+20261124202335.324+0000:INFO : Transport scheme built with 64-bit real numbers
+20261124202335.324+0000:INFO : rk_alg: initialised timestepping algorithm
+20261124202335.326+0000:INFO : No external coupler is used by this configuration
+20261124202335.326+0000:S1:INFO : Start of timestep 1
+20261124202335.326+0000:S1:INFO :   Start of stage 1
+20261124202335.372+0000:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261124202335.387+0000:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261124202335.387+0000:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261124202335.387+0000:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261124202335.463+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.025+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.025+0000:S1:INFO : Min/max u_inc =  -0.11833687E+06  0.11833687E+06
+20261124202336.025+0000:S1:INFO : Min/max rho_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.025+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.025+0000:S1:INFO :   Start of stage 2
+20261124202336.025+0000:S1:INFO : Transport: max 3D Lipschitz   0.18272157E-09
+20261124202336.026+0000:S1:INFO : Transport: max horizontal MoL Courant   0.18563078E-09
+20261124202336.026+0000:S1:INFO : Transport: max vertical MoL Courant   0.66190637E-16
+20261124202336.026+0000:S1:INFO : Transport: max total MoL Courant   0.18563080E-09
+20261124202336.028+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.092+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.11823431E-10
+20261124202336.092+0000:S1:INFO : Min/max u_inc =  -0.49856740E+08  0.23686232E+06
+20261124202336.092+0000:S1:INFO : Min/max rho_inc =  -0.85402019E-10  0.31834313E-10
+20261124202336.092+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.092+0000:S1:INFO :   Start of stage 3
+20261124202336.092+0000:S1:INFO : Transport: max 3D Lipschitz   0.29302747E-07
+20261124202336.093+0000:S1:INFO : Transport: max horizontal MoL Courant   0.37155829E-09
+20261124202336.093+0000:S1:INFO : Transport: max vertical MoL Courant   0.40495906E-07
+20261124202336.093+0000:S1:INFO : Transport: max total MoL Courant   0.40566736E-07
+20261124202336.094+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.159+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.13199971E-06
+20261124202336.159+0000:S1:INFO : Min/max u_inc =  -0.24927838E+08  0.11843108E+06
+20261124202336.159+0000:S1:INFO : Min/max rho_inc =  -0.76144773E-08  0.19470682E-07
+20261124202336.159+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.159+0000:S1:INFO :   Start of stage 4
+20261124202336.159+0000:S1:INFO : Transport: max 3D Lipschitz   0.14649655E-07
+20261124202336.160+0000:S1:INFO : Transport: max horizontal MoL Courant   0.18578150E-09
+20261124202336.160+0000:S1:INFO : Transport: max vertical MoL Courant   0.20247351E-07
+20261124202336.160+0000:S1:INFO : Transport: max total MoL Courant   0.20282772E-07
+20261124202336.161+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.226+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.13199582E-06
+20261124202336.226+0000:S1:INFO : Min/max u_inc =  -0.48475089E+08  0.23686184E+06
+20261124202336.226+0000:S1:INFO : Min/max rho_inc =  -0.76135833E-08  0.19470104E-07
+20261124202336.226+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.226+0000:S1:INFO : End of timestep 1
+20261124202336.226+0000:S1:INFO : \****************************************************************************/
+20261124202336.226+0000:S2:INFO : Start of timestep 2
+20261124202336.226+0000:S2:INFO :   Start of stage 1
+20261124202336.226+0000:S2:INFO : Transport: max 3D Lipschitz   0.28930581E-07
+20261124202336.227+0000:S2:INFO : Transport: max horizontal MoL Courant   0.37155971E-09
+20261124202336.227+0000:S2:INFO : Transport: max vertical MoL Courant   0.39376472E-07
+20261124202336.227+0000:S2:INFO : Transport: max total MoL Courant   0.39447308E-07
+20261124202336.229+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.292+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.12835085E-06
+20261124202336.292+0000:S2:INFO : Min/max u_inc =  -0.24237644E+08  0.11843076E+06
+20261124202336.292+0000:S2:INFO : Min/max rho_inc =  -0.75176425E-08  0.18932456E-07
+20261124202336.292+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.292+0000:S2:INFO :   Start of stage 2
+20261124202336.293+0000:S2:INFO : Transport: max 3D Lipschitz   0.43394441E-07
+20261124202336.294+0000:S2:INFO : Transport: max horizontal MoL Courant   0.55734068E-09
+20261124202336.294+0000:S2:INFO : Transport: max vertical MoL Courant   0.59064644E-07
+20261124202336.294+0000:S2:INFO : Transport: max total MoL Courant   0.59170901E-07
+20261124202336.295+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.359+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.38505215E-06
+20261124202336.360+0000:S2:INFO : Min/max u_inc =  -0.47178072E+08  0.23686048E+06
+20261124202336.360+0000:S2:INFO : Min/max rho_inc =  -0.22552183E-07  0.56797308E-07
+20261124202336.360+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.360+0000:S2:INFO :   Start of stage 3
+20261124202336.360+0000:S2:INFO : Transport: max 3D Lipschitz   0.57494854E-07
+20261124202336.361+0000:S2:INFO : Transport: max horizontal MoL Courant   0.74312276E-09
+20261124202336.361+0000:S2:INFO : Transport: max vertical MoL Courant   0.77701469E-07
+20261124202336.361+0000:S2:INFO : Transport: max total MoL Courant   0.77843152E-07
+20261124202336.362+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.427+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.25327435E-06
+20261124202336.427+0000:S2:INFO : Min/max u_inc =  -0.23395168E+08  0.11842935E+06
+20261124202336.427+0000:S2:INFO : Min/max rho_inc =  -0.14939974E-07  0.37359362E-07
+20261124202336.427+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.427+0000:S2:INFO :   Start of stage 4
+20261124202336.427+0000:S2:INFO : Transport: max 3D Lipschitz   0.42850782E-07
+20261124202336.428+0000:S2:INFO : Transport: max horizontal MoL Courant   0.55734118E-09
+20261124202336.428+0000:S2:INFO : Transport: max vertical MoL Courant   0.57487680E-07
+20261124202336.428+0000:S2:INFO : Transport: max total MoL Courant   0.57593942E-07
+20261124202336.429+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.494+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.37477167E-06
+20261124202336.494+0000:S2:INFO : Min/max u_inc =  -0.46441454E+08  0.23685972E+06
+20261124202336.494+0000:S2:INFO : Min/max rho_inc =  -0.22269270E-07  0.55280893E-07
+20261124202336.494+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.494+0000:S2:INFO : End of timestep 2
+20261124202336.494+0000:S2:INFO : \****************************************************************************/
+20261124202336.494+0000:S3:INFO : Start of timestep 3
+20261124202336.494+0000:S3:INFO :   Start of stage 1
+20261124202336.494+0000:S3:INFO : Transport: max 3D Lipschitz   0.57146760E-07
+20261124202336.495+0000:S3:INFO : Transport: max horizontal MoL Courant   0.74312147E-09
+20261124202336.495+0000:S3:INFO : Transport: max vertical MoL Courant   0.76712807E-07
+20261124202336.495+0000:S3:INFO : Transport: max total MoL Courant   0.76854490E-07
+20261124202336.497+0000:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.561+0000:S3:INFO : Min/max theta_inc =   0.00000000E+00  0.25005173E-06
+20261124202336.561+0000:S3:INFO : Min/max u_inc =  -0.23301326E+08  0.11842932E+06
+20261124202336.561+0000:S3:INFO : Min/max rho_inc =  -0.14849402E-07  0.36884011E-07
+20261124202336.562+0000:S3:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.562+0000:S3:INFO :   Start of stage 2
+20261124202336.562+0000:S3:INFO : Transport: max 3D Lipschitz   0.71085410E-07
+20261124202336.563+0000:S3:INFO : Transport: max horizontal MoL Courant   0.92890287E-09
+20261124202336.563+0000:S3:INFO : Transport: max vertical MoL Courant   0.94917884E-07
+20261124202336.563+0000:S3:INFO : Transport: max total MoL Courant   0.95094993E-07
+20261124202336.564+0000:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.629+0000:S3:INFO : Min/max theta_inc =   0.00000000E+00  0.61878541E-06
+20261124202336.629+0000:S3:INFO : Min/max u_inc =  -0.47055993E+08  0.23685681E+06
+20261124202336.629+0000:S3:INFO : Min/max rho_inc =  -0.36942389E-07  0.91274268E-07
+20261124202336.629+0000:S3:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.629+0000:S3:INFO :   Start of stage 3
+20261124202336.629+0000:S3:INFO : Transport: max 3D Lipschitz   0.84325122E-07
+20261124202336.630+0000:S3:INFO : Transport: max horizontal MoL Courant   0.11146841E-08
+20261124202336.630+0000:S3:INFO : Transport: max vertical MoL Courant   0.11341734E-06
+20261124202336.630+0000:S3:INFO : Transport: max total MoL Courant   0.11397244E-06
+20261124202336.631+0000:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.696+0000:S3:INFO : Min/max theta_inc =   0.00000000E+00  0.36753107E-06
+20261124202336.696+0000:S3:INFO : Min/max u_inc =  -0.23813825E+08  0.11842710E+06
+20261124202336.696+0000:S3:INFO : Min/max rho_inc =  -0.21911128E-07  0.53437067E-07
+20261124202336.696+0000:S3:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.696+0000:S3:INFO :   Start of stage 4
+20261124202336.696+0000:S3:INFO : Transport: max 3D Lipschitz   0.70225261E-07
+20261124202336.697+0000:S3:INFO : Transport: max horizontal MoL Courant   0.92890198E-09
+20261124202336.697+0000:S3:INFO : Transport: max vertical MoL Courant   0.94511643E-07
+20261124202336.697+0000:S3:INFO : Transport: max total MoL Courant   0.94974221E-07
+20261124202336.699+0000:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.763+0000:S3:INFO : Min/max theta_inc =   0.00000000E+00  0.61253360E-06
+20261124202336.763+0000:S3:INFO : Min/max u_inc =  -0.47062272E+08  0.23685599E+06
+20261124202336.763+0000:S3:INFO : Min/max rho_inc =  -0.36494780E-07  0.88945383E-07
+20261124202336.763+0000:S3:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.763+0000:S3:INFO : End of timestep 3
+20261124202336.763+0000:S3:INFO : \****************************************************************************/
+20261124202336.773+0000:S4:INFO : Start of timestep 4
+20261124202336.774+0000:S4:INFO :   Start of stage 1
+20261124202336.774+0000:S4:INFO : Transport: max 3D Lipschitz   0.84027827E-07
+20261124202336.775+0000:S4:INFO : Transport: max horizontal MoL Courant   0.11146826E-08
+20261124202336.775+0000:S4:INFO : Transport: max vertical MoL Courant   0.11341980E-06
+20261124202336.775+0000:S4:INFO : Transport: max total MoL Courant   0.11397489E-06
+20261124202336.776+0000:S4:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.840+0000:S4:INFO : Min/max theta_inc =   0.00000000E+00  0.36753903E-06
+20261124202336.840+0000:S4:INFO : Min/max u_inc =  -0.23679746E+08  0.11842706E+06
+20261124202336.840+0000:S4:INFO : Min/max rho_inc =  -0.21833774E-07  0.53070084E-07
+20261124202336.841+0000:S4:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.841+0000:S4:INFO :   Start of stage 2
+20261124202336.841+0000:S4:INFO : Transport: max 3D Lipschitz   0.97137856E-07
+20261124202336.842+0000:S4:INFO : Transport: max horizontal MoL Courant   0.13004630E-08
+20261124202336.842+0000:S4:INFO : Transport: max vertical MoL Courant   0.13266997E-06
+20261124202336.842+0000:S4:INFO : Transport: max total MoL Courant   0.13331759E-06
+20261124202336.843+0000:S4:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.907+0000:S4:INFO : Min/max theta_inc =   0.00000000E+00  0.85983913E-06
+20261124202336.907+0000:S4:INFO : Min/max u_inc =  -0.47787420E+08  0.23685146E+06
+20261124202336.907+0000:S4:INFO : Min/max rho_inc =  -0.50479930E-07  0.12145204E-06
+20261124202336.907+0000:S4:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.907+0000:S4:INFO :   Start of stage 3
+20261124202336.908+0000:S4:INFO : Transport: max 3D Lipschitz   0.10926486E-06
+20261124202336.909+0000:S4:INFO : Transport: max horizontal MoL Courant   0.14862418E-08
+20261124202336.909+0000:S4:INFO : Transport: max vertical MoL Courant   0.15225682E-06
+20261124202336.909+0000:S4:INFO : Transport: max total MoL Courant   0.15299696E-06
+20261124202336.910+0000:S4:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202336.976+0000:S4:INFO : Min/max theta_inc =   0.00000000E+00  0.49339107E-06
+20261124202336.976+0000:S4:INFO : Min/max u_inc =  -0.24047578E+08  0.11842397E+06
+20261124202336.976+0000:S4:INFO : Min/max rho_inc =  -0.28390380E-07  0.67080792E-07
+20261124202336.976+0000:S4:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202336.976+0000:S4:INFO :   Start of stage 4
+20261124202336.976+0000:S4:INFO : Transport: max 3D Lipschitz   0.96025526E-07
+20261124202336.977+0000:S4:INFO : Transport: max horizontal MoL Courant   0.13004606E-08
+20261124202336.977+0000:S4:INFO : Transport: max vertical MoL Courant   0.13295671E-06
+20261124202336.977+0000:S4:INFO : Transport: max total MoL Courant   0.13360433E-06
+20261124202336.979+0000:S4:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.042+0000:S4:INFO : Min/max theta_inc =   0.00000000E+00  0.86169740E-06
+20261124202337.043+0000:S4:INFO : Min/max u_inc =  -0.47526985E+08  0.23685055E+06
+20261124202337.043+0000:S4:INFO : Min/max rho_inc =  -0.49901089E-07  0.11855100E-06
+20261124202337.043+0000:S4:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.043+0000:S4:INFO : End of timestep 4
+20261124202337.043+0000:S4:INFO : \****************************************************************************/
+20261124202337.043+0000:S5:INFO : Start of timestep 5
+20261124202337.043+0000:S5:INFO :   Start of stage 1
+20261124202337.043+0000:S5:INFO : Transport: max 3D Lipschitz   0.10904421E-06
+20261124202337.044+0000:S5:INFO : Transport: max horizontal MoL Courant   0.14862402E-08
+20261124202337.044+0000:S5:INFO : Transport: max vertical MoL Courant   0.15204344E-06
+20261124202337.044+0000:S5:INFO : Transport: max total MoL Courant   0.15278358E-06
+20261124202337.046+0000:S5:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.110+0000:S5:INFO : Min/max theta_inc =   0.00000000E+00  0.49269960E-06
+20261124202337.110+0000:S5:INFO : Min/max u_inc =  -0.23898467E+08  0.11842392E+06
+20261124202337.110+0000:S5:INFO : Min/max rho_inc =  -0.28332967E-07  0.66855211E-07
+20261124202337.110+0000:S5:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.110+0000:S5:INFO :   Start of stage 2
+20261124202337.110+0000:S5:INFO : Transport: max 3D Lipschitz   0.12108629E-06
+20261124202337.111+0000:S5:INFO : Transport: max horizontal MoL Courant   0.16720181E-08
+20261124202337.111+0000:S5:INFO : Transport: max vertical MoL Courant   0.17145968E-06
+20261124202337.111+0000:S5:INFO : Transport: max total MoL Courant   0.17229234E-06
+20261124202337.112+0000:S5:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.177+0000:S5:INFO : Min/max theta_inc =   0.00000000E+00  0.11112365E-05
+20261124202337.177+0000:S5:INFO : Min/max u_inc =  -0.47962190E+08  0.23684427E+06
+20261124202337.177+0000:S5:INFO : Min/max rho_inc =  -0.62922571E-07  0.14628128E-06
+20261124202337.177+0000:S5:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.177+0000:S5:INFO :   Start of stage 3
+20261124202337.178+0000:S5:INFO : Transport: max 3D Lipschitz   0.13193753E-06
+20261124202337.178+0000:S5:INFO : Transport: max horizontal MoL Courant   0.18577928E-08
+20261124202337.178+0000:S5:INFO : Transport: max vertical MoL Courant   0.19099745E-06
+20261124202337.178+0000:S5:INFO : Transport: max total MoL Courant   0.19192263E-06
+20261124202337.180+0000:S5:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.244+0000:S5:INFO : Min/max theta_inc =   0.00000000E+00  0.61893073E-06
+20261124202337.244+0000:S5:INFO : Min/max u_inc =  -0.23870989E+08  0.11841987E+06
+20261124202337.245+0000:S5:INFO : Min/max rho_inc =  -0.34279754E-07  0.77907356E-07
+20261124202337.245+0000:S5:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.245+0000:S5:INFO :   Start of stage 4
+20261124202337.245+0000:S5:INFO : Transport: max 3D Lipschitz   0.11981018E-06
+20261124202337.246+0000:S5:INFO : Transport: max horizontal MoL Courant   0.16720140E-08
+20261124202337.246+0000:S5:INFO : Transport: max vertical MoL Courant   0.17142396E-06
+20261124202337.246+0000:S5:INFO : Transport: max total MoL Courant   0.17225662E-06
+20261124202337.247+0000:S5:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.311+0000:S5:INFO : Min/max theta_inc =   0.00000000E+00  0.11110050E-05
+20261124202337.311+0000:S5:INFO : Min/max u_inc =  -0.47434471E+08  0.23684328E+06
+20261124202337.311+0000:S5:INFO : Min/max rho_inc =  -0.62258501E-07  0.14309280E-06
+20261124202337.311+0000:S5:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.311+0000:S5:INFO : End of timestep 5
+20261124202337.311+0000:S5:INFO : \****************************************************************************/
+20261124202337.311+0000:S6:INFO : Start of timestep 6
+20261124202337.311+0000:S6:INFO :   Start of stage 1
+20261124202337.312+0000:S6:INFO : Transport: max 3D Lipschitz   0.13181681E-06
+20261124202337.313+0000:S6:INFO : Transport: max horizontal MoL Courant   0.18577910E-08
+20261124202337.313+0000:S6:INFO : Transport: max vertical MoL Courant   0.19056788E-06
+20261124202337.313+0000:S6:INFO : Transport: max total MoL Courant   0.19149306E-06
+20261124202337.314+0000:S6:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.378+0000:S6:INFO : Min/max theta_inc =   0.00000000E+00  0.61753872E-06
+20261124202337.378+0000:S6:INFO : Min/max u_inc =  -0.23734527E+08  0.11841983E+06
+20261124202337.378+0000:S6:INFO : Min/max rho_inc =  -0.34248343E-07  0.77837075E-07
+20261124202337.378+0000:S6:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.378+0000:S6:INFO :   Start of stage 2
+20261124202337.378+0000:S6:INFO : Transport: max 3D Lipschitz   0.14263834E-06
+20261124202337.379+0000:S6:INFO : Transport: max horizontal MoL Courant   0.20435647E-08
+20261124202337.379+0000:S6:INFO : Transport: max vertical MoL Courant   0.20983805E-06
+20261124202337.379+0000:S6:INFO : Transport: max total MoL Courant   0.21085574E-06
+20261124202337.381+0000:S6:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.445+0000:S6:INFO : Min/max theta_inc =   0.00000000E+00  0.13599681E-05
+20261124202337.445+0000:S6:INFO : Min/max u_inc =  -0.47133893E+08  0.23683509E+06
+20261124202337.445+0000:S6:INFO : Min/max rho_inc =  -0.74118161E-07  0.16522060E-06
+20261124202337.445+0000:S6:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.445+0000:S6:INFO :   Start of stage 3
+20261124202337.445+0000:S6:INFO : Transport: max 3D Lipschitz   0.15215887E-06
+20261124202337.446+0000:S6:INFO : Transport: max horizontal MoL Courant   0.22293334E-08
+20261124202337.446+0000:S6:INFO : Transport: max vertical MoL Courant   0.22882237E-06
+20261124202337.446+0000:S6:INFO : Transport: max total MoL Courant   0.22993259E-06
+20261124202337.447+0000:S6:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.512+0000:S6:INFO : Min/max theta_inc =   0.00000000E+00  0.74150310E-06
+20261124202337.512+0000:S6:INFO : Min/max u_inc =  -0.23085259E+08  0.11841475E+06
+20261124202337.512+0000:S6:INFO : Min/max rho_inc =  -0.39531307E-07  0.85790967E-07
+20261124202337.512+0000:S6:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.512+0000:S6:INFO :   Start of stage 4
+20261124202337.512+0000:S6:INFO : Transport: max 3D Lipschitz   0.14130611E-06
+20261124202337.513+0000:S6:INFO : Transport: max horizontal MoL Courant   0.20435588E-08
+20261124202337.513+0000:S6:INFO : Transport: max vertical MoL Courant   0.20929683E-06
+20261124202337.513+0000:S6:INFO : Transport: max total MoL Courant   0.21031453E-06
+20261124202337.514+0000:S6:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.579+0000:S6:INFO : Min/max theta_inc =   0.00000000E+00  0.13564606E-05
+20261124202337.579+0000:S6:INFO : Min/max u_inc =  -0.46387737E+08  0.23683401E+06
+20261124202337.579+0000:S6:INFO : Min/max rho_inc =  -0.73424886E-07  0.16203642E-06
+20261124202337.579+0000:S6:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.579+0000:S6:INFO : End of timestep 6
+20261124202337.579+0000:S6:INFO : \****************************************************************************/
+20261124202337.579+0000:S7:INFO : Start of timestep 7
+20261124202337.579+0000:S7:INFO :   Start of stage 1
+20261124202337.580+0000:S7:INFO : Transport: max 3D Lipschitz   0.15215532E-06
+20261124202337.581+0000:S7:INFO : Transport: max horizontal MoL Courant   0.22293315E-08
+20261124202337.581+0000:S7:INFO : Transport: max vertical MoL Courant   0.22821632E-06
+20261124202337.581+0000:S7:INFO : Transport: max total MoL Courant   0.22932654E-06
+20261124202337.582+0000:S7:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.647+0000:S7:INFO : Min/max theta_inc =   0.00000000E+00  0.73953925E-06
+20261124202337.647+0000:S7:INFO : Min/max u_inc =  -0.22986556E+08  0.11841471E+06
+20261124202337.647+0000:S7:INFO : Min/max rho_inc =  -0.39530384E-07  0.85869763E-07
+20261124202337.647+0000:S7:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.647+0000:S7:INFO :   Start of stage 2
+20261124202337.647+0000:S7:INFO : Transport: max 3D Lipschitz   0.16170755E-06
+20261124202337.648+0000:S7:INFO : Transport: max horizontal MoL Courant   0.24150992E-08
+20261124202337.648+0000:S7:INFO : Transport: max vertical MoL Courant   0.24686560E-06
+20261124202337.648+0000:S7:INFO : Transport: max total MoL Courant   0.24806833E-06
+20261124202337.650+0000:S7:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.713+0000:S7:INFO : Min/max theta_inc =   0.00000000E+00  0.15999452E-05
+20261124202337.713+0000:S7:INFO : Min/max u_inc =  -0.44943371E+08  0.23682377E+06
+20261124202337.713+0000:S7:INFO : Min/max rho_inc =  -0.84021719E-07  0.17824902E-06
+20261124202337.713+0000:S7:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.714+0000:S7:INFO :   Start of stage 3
+20261124202337.714+0000:S7:INFO : Transport: max 3D Lipschitz   0.16996107E-06
+20261124202337.715+0000:S7:INFO : Transport: max horizontal MoL Courant   0.26008599E-08
+20261124202337.715+0000:S7:INFO : Transport: max vertical MoL Courant   0.26466485E-06
+20261124202337.715+0000:S7:INFO : Transport: max total MoL Courant   0.26596011E-06
+20261124202337.716+0000:S7:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.781+0000:S7:INFO : Min/max theta_inc =   0.00000000E+00  0.85765157E-06
+20261124202337.781+0000:S7:INFO : Min/max u_inc =  -0.21670078E+08  0.11840851E+06
+20261124202337.781+0000:S7:INFO : Min/max rho_inc =  -0.44153417E-07  0.90851477E-07
+20261124202337.781+0000:S7:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.781+0000:S7:INFO :   Start of stage 4
+20261124202337.782+0000:S7:INFO : Transport: max 3D Lipschitz   0.16043758E-06
+20261124202337.783+0000:S7:INFO : Transport: max horizontal MoL Courant   0.24150913E-08
+20261124202337.783+0000:S7:INFO : Transport: max vertical MoL Courant   0.24568946E-06
+20261124202337.783+0000:S7:INFO : Transport: max total MoL Courant   0.24689219E-06
+20261124202337.784+0000:S7:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.849+0000:S7:INFO : Min/max theta_inc =   0.00000000E+00  0.15923229E-05
+20261124202337.849+0000:S7:INFO : Min/max u_inc =  -0.44067819E+08  0.23682262E+06
+20261124202337.849+0000:S7:INFO : Min/max rho_inc =  -0.83360842E-07  0.17533163E-06
+20261124202337.849+0000:S7:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.849+0000:S7:INFO : End of timestep 7
+20261124202337.849+0000:S7:INFO : \****************************************************************************/
+20261124202337.849+0000:S8:INFO : Start of timestep 8
+20261124202337.849+0000:S8:INFO :   Start of stage 1
+20261124202337.850+0000:S8:INFO : Transport: max 3D Lipschitz   0.17008169E-06
+20261124202337.850+0000:S8:INFO : Transport: max horizontal MoL Courant   0.26008579E-08
+20261124202337.850+0000:S8:INFO : Transport: max vertical MoL Courant   0.26395464E-06
+20261124202337.850+0000:S8:INFO : Transport: max total MoL Courant   0.26524989E-06
+20261124202337.852+0000:S8:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.916+0000:S8:INFO : Min/max theta_inc =   0.00000000E+00  0.85535015E-06
+20261124202337.916+0000:S8:INFO : Min/max u_inc =  -0.21595926E+08  0.11840848E+06
+20261124202337.916+0000:S8:INFO : Min/max rho_inc =  -0.44184801E-07  0.91055030E-07
+20261124202337.916+0000:S8:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.916+0000:S8:INFO :   Start of stage 2
+20261124202337.917+0000:S8:INFO : Transport: max 3D Lipschitz   0.17842812E-06
+20261124202337.918+0000:S8:INFO : Transport: max horizontal MoL Courant   0.27866177E-08
+20261124202337.918+0000:S8:INFO : Transport: max vertical MoL Courant   0.28139341E-06
+20261124202337.918+0000:S8:INFO : Transport: max total MoL Courant   0.28278118E-06
+20261124202337.919+0000:S8:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202337.983+0000:S8:INFO : Min/max theta_inc =   0.00000000E+00  0.18237220E-05
+20261124202337.983+0000:S8:INFO : Min/max u_inc =  -0.43206927E+08  0.23681018E+06
+20261124202337.983+0000:S8:INFO : Min/max rho_inc =  -0.92703073E-07  0.18581527E-06
+20261124202337.983+0000:S8:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202337.983+0000:S8:INFO :   Start of stage 3
+20261124202337.983+0000:S8:INFO : Transport: max 3D Lipschitz   0.18559499E-06
+20261124202337.984+0000:S8:INFO : Transport: max horizontal MoL Courant   0.29723685E-08
+20261124202337.984+0000:S8:INFO : Transport: max vertical MoL Courant   0.29732580E-06
+20261124202337.984+0000:S8:INFO : Transport: max total MoL Courant   0.29880608E-06
+20261124202337.985+0000:S8:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.049+0000:S8:INFO : Min/max theta_inc =   0.00000000E+00  0.96349055E-06
+20261124202338.049+0000:S8:INFO : Min/max u_inc =  -0.21494046E+08  0.56256012E+06
+20261124202338.050+0000:S8:INFO : Min/max rho_inc =  -0.48211356E-07  0.93414186E-07
+20261124202338.050+0000:S8:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.050+0000:S8:INFO :   Start of stage 4
+20261124202338.050+0000:S8:INFO : Transport: max 3D Lipschitz   0.17733718E-06
+20261124202338.051+0000:S8:INFO : Transport: max horizontal MoL Courant   0.27866077E-08
+20261124202338.051+0000:S8:INFO : Transport: max vertical MoL Courant   0.27953063E-06
+20261124202338.051+0000:S8:INFO : Transport: max total MoL Courant   0.28091840E-06
+20261124202338.052+0000:S8:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.115+0000:S8:INFO : Min/max theta_inc =   0.00000000E+00  0.18116497E-05
+20261124202338.115+0000:S8:INFO : Min/max u_inc =  -0.42890677E+08  0.23680897E+06
+20261124202338.116+0000:S8:INFO : Min/max rho_inc =  -0.92135359E-07  0.18336792E-06
+20261124202338.116+0000:S8:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.116+0000:S8:INFO : End of timestep 8
+20261124202338.116+0000:S8:INFO : \****************************************************************************/
+20261124202338.116+0000:S9:INFO : Start of timestep 9
+20261124202338.116+0000:S9:INFO :   Start of stage 1
+20261124202338.116+0000:S9:INFO : Transport: max 3D Lipschitz   0.18583254E-06
+20261124202338.117+0000:S9:INFO : Transport: max horizontal MoL Courant   0.29723664E-08
+20261124202338.117+0000:S9:INFO : Transport: max vertical MoL Courant   0.29660316E-06
+20261124202338.117+0000:S9:INFO : Transport: max total MoL Courant   0.29808344E-06
+20261124202338.119+0000:S9:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.182+0000:S9:INFO : Min/max theta_inc =   0.00000000E+00  0.96114888E-06
+20261124202338.183+0000:S9:INFO : Min/max u_inc =  -0.21400998E+08  0.48880320E+06
+20261124202338.183+0000:S9:INFO : Min/max rho_inc =  -0.48273163E-07  0.93704632E-07
+20261124202338.183+0000:S9:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.183+0000:S9:INFO :   Start of stage 2
+20261124202338.183+0000:S9:INFO : Transport: max 3D Lipschitz   0.19314530E-06
+20261124202338.184+0000:S9:INFO : Transport: max horizontal MoL Courant   0.31581161E-08
+20261124202338.184+0000:S9:INFO : Transport: max vertical MoL Courant   0.31219662E-06
+20261124202338.184+0000:S9:INFO : Transport: max total MoL Courant   0.31376941E-06
+20261124202338.185+0000:S9:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.249+0000:S9:INFO : Min/max theta_inc =   0.00000000E+00  0.20233603E-05
+20261124202338.249+0000:S9:INFO : Min/max u_inc =  -0.42484620E+08  0.26946056E+07
+20261124202338.249+0000:S9:INFO : Min/max rho_inc =  -0.10034189E-06  0.18873478E-06
+20261124202338.249+0000:S9:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.249+0000:S9:INFO :   Start of stage 3
+20261124202338.249+0000:S9:INFO : Transport: max 3D Lipschitz   0.19950532E-06
+20261124202338.250+0000:S9:INFO : Transport: max horizontal MoL Courant   0.33438549E-08
+20261124202338.250+0000:S9:INFO : Transport: max vertical MoL Courant   0.32561723E-06
+20261124202338.250+0000:S9:INFO : Transport: max total MoL Courant   0.32728253E-06
+20261124202338.252+0000:S9:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.315+0000:S9:INFO : Min/max theta_inc =   0.00000000E+00  0.10551704E-05
+20261124202338.315+0000:S9:INFO : Min/max u_inc =  -0.20880972E+08  0.18556714E+07
+20261124202338.316+0000:S9:INFO : Min/max rho_inc =  -0.51820826E-07  0.93948563E-07
+20261124202338.316+0000:S9:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.316+0000:S9:INFO :   Start of stage 4
+20261124202338.316+0000:S9:INFO : Transport: max 3D Lipschitz   0.19233327E-06
+20261124202338.317+0000:S9:INFO : Transport: max horizontal MoL Courant   0.31581041E-08
+20261124202338.317+0000:S9:INFO : Transport: max vertical MoL Courant   0.30968351E-06
+20261124202338.317+0000:S9:INFO : Transport: max total MoL Courant   0.31125630E-06
+20261124202338.318+0000:S9:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.382+0000:S9:INFO : Min/max theta_inc =   0.00000000E+00  0.20070732E-05
+20261124202338.382+0000:S9:INFO : Min/max u_inc =  -0.41984722E+08  0.19451656E+07
+20261124202338.382+0000:S9:INFO : Min/max rho_inc =  -0.99919318E-07  0.18688173E-06
+20261124202338.382+0000:S9:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.382+0000:S9:INFO : End of timestep 9
+20261124202338.382+0000:S9:INFO : \****************************************************************************/
+20261124202338.383+0000:S10:INFO : Start of timestep 10
+20261124202338.383+0000:S10:INFO :   Start of stage 1
+20261124202338.383+0000:S10:INFO : Transport: max 3D Lipschitz   0.19983564E-06
+20261124202338.384+0000:S10:INFO : Transport: max horizontal MoL Courant   0.33438528E-08
+20261124202338.384+0000:S10:INFO : Transport: max vertical MoL Courant   0.32497718E-06
+20261124202338.384+0000:S10:INFO : Transport: max total MoL Courant   0.32664248E-06
+20261124202338.385+0000:S10:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.450+0000:S10:INFO : Min/max theta_inc =   0.00000000E+00  0.10530964E-05
+20261124202338.450+0000:S10:INFO : Min/max u_inc =  -0.20782374E+08  0.18332196E+07
+20261124202338.450+0000:S10:INFO : Min/max rho_inc =  -0.51906772E-07  0.94280733E-07
+20261124202338.450+0000:S10:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.450+0000:S10:INFO :   Start of stage 2
+20261124202338.450+0000:S10:INFO : Transport: max 3D Lipschitz   0.20637751E-06
+20261124202338.451+0000:S10:INFO : Transport: max horizontal MoL Courant   0.35295906E-08
+20261124202338.451+0000:S10:INFO : Transport: max vertical MoL Courant   0.33812422E-06
+20261124202338.451+0000:S10:INFO : Transport: max total MoL Courant   0.33988203E-06
+20261124202338.453+0000:S10:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.516+0000:S10:INFO : Min/max theta_inc =   0.00000000E+00  0.21914005E-05
+20261124202338.516+0000:S10:INFO : Min/max u_inc =  -0.40748036E+08  0.46890191E+07
+20261124202338.516+0000:S10:INFO : Min/max rho_inc =  -0.10720794E-06  0.18805204E-06
+20261124202338.516+0000:S10:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.516+0000:S10:INFO :   Start of stage 3
+20261124202338.517+0000:S10:INFO : Transport: max 3D Lipschitz   0.21227628E-06
+20261124202338.518+0000:S10:INFO : Transport: max horizontal MoL Courant   0.37153153E-08
+20261124202338.518+0000:S10:INFO : Transport: max vertical MoL Courant   0.34850716E-06
+20261124202338.518+0000:S10:INFO : Transport: max total MoL Courant   0.35035747E-06
+20261124202338.519+0000:S10:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.584+0000:S10:INFO : Min/max theta_inc =   0.00000000E+00  0.11293472E-05
+20261124202338.584+0000:S10:INFO : Min/max u_inc =  -0.19674534E+08  0.24826841E+07
+20261124202338.584+0000:S10:INFO : Min/max rho_inc =  -0.56177936E-07  0.92995747E-07
+20261124202338.584+0000:S10:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.584+0000:S10:INFO :   Start of stage 4
+20261124202338.584+0000:S10:INFO : Transport: max 3D Lipschitz   0.20591100E-06
+20261124202338.585+0000:S10:INFO : Transport: max horizontal MoL Courant   0.35295765E-08
+20261124202338.585+0000:S10:INFO : Transport: max vertical MoL Courant   0.33508023E-06
+20261124202338.585+0000:S10:INFO : Transport: max total MoL Courant   0.33683803E-06
+20261124202338.586+0000:S10:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.651+0000:S10:INFO : Min/max theta_inc =   0.00000000E+00  0.21716729E-05
+20261124202338.651+0000:S10:INFO : Min/max u_inc =  -0.40074012E+08  0.39444573E+07
+20261124202338.651+0000:S10:INFO : Min/max rho_inc =  -0.10696518E-06  0.18683111E-06
+20261124202338.651+0000:S10:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.651+0000:S10:INFO : End of timestep 10
+20261124202338.651+0000:S10:INFO : \****************************************************************************/
+20261124202338.652+0000:S11:INFO : Start of timestep 11
+20261124202338.652+0000:S11:INFO :   Start of stage 1
+20261124202338.652+0000:S11:INFO : Transport: max 3D Lipschitz   0.21265798E-06
+20261124202338.653+0000:S11:INFO : Transport: max horizontal MoL Courant   0.37153132E-08
+20261124202338.653+0000:S11:INFO : Transport: max vertical MoL Courant   0.34803178E-06
+20261124202338.653+0000:S11:INFO : Transport: max total MoL Courant   0.34988210E-06
+20261124202338.654+0000:S11:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.719+0000:S11:INFO : Min/max theta_inc =   0.00000000E+00  0.11278068E-05
+20261124202338.719+0000:S11:INFO : Min/max u_inc =  -0.19587784E+08  0.25107581E+07
+20261124202338.719+0000:S11:INFO : Min/max rho_inc =  -0.55903918E-07  0.93324009E-07
+20261124202338.719+0000:S11:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.719+0000:S11:INFO :   Start of stage 2
+20261124202338.719+0000:S11:INFO : Transport: max 3D Lipschitz   0.21874944E-06
+20261124202338.720+0000:S11:INFO : Transport: max horizontal MoL Courant   0.39010369E-08
+20261124202338.720+0000:S11:INFO : Transport: max vertical MoL Courant   0.35823991E-06
+20261124202338.720+0000:S11:INFO : Transport: max total MoL Courant   0.36018272E-06
+20261124202338.722+0000:S11:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.787+0000:S11:INFO : Min/max theta_inc =   0.00000000E+00  0.23217747E-05
+20261124202338.787+0000:S11:INFO : Min/max u_inc =  -0.37705285E+08  0.57123254E+07
+20261124202338.787+0000:S11:INFO : Min/max rho_inc =  -0.11902300E-06  0.18488939E-06
+20261124202338.787+0000:S11:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.787+0000:S11:INFO :   Start of stage 3
+20261124202338.788+0000:S11:INFO : Transport: max 3D Lipschitz   0.22454993E-06
+20261124202338.789+0000:S11:INFO : Transport: max horizontal MoL Courant   0.40867455E-08
+20261124202338.789+0000:S11:INFO : Transport: max vertical MoL Courant   0.37017298E-06
+20261124202338.789+0000:S11:INFO : Transport: max total MoL Courant   0.37346182E-06
+20261124202338.790+0000:S11:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.855+0000:S11:INFO : Min/max theta_inc =   0.00000000E+00  0.11855100E-05
+20261124202338.855+0000:S11:INFO : Min/max u_inc =  -0.17750624E+08  0.30547425E+07
+20261124202338.856+0000:S11:INFO : Min/max rho_inc =  -0.62812793E-07  0.91095478E-07
+20261124202338.856+0000:S11:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.856+0000:S11:INFO :   Start of stage 4
+20261124202338.856+0000:S11:INFO : Transport: max 3D Lipschitz   0.21864684E-06
+20261124202338.857+0000:S11:INFO : Transport: max horizontal MoL Courant   0.39010208E-08
+20261124202338.857+0000:S11:INFO : Transport: max vertical MoL Courant   0.35484900E-06
+20261124202338.857+0000:S11:INFO : Transport: max total MoL Courant   0.35718073E-06
+20261124202338.858+0000:S11:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.924+0000:S11:INFO : Min/max theta_inc =   0.00000000E+00  0.22997988E-05
+20261124202338.924+0000:S11:INFO : Min/max u_inc =  -0.36900183E+08  0.49792741E+07
+20261124202338.924+0000:S11:INFO : Min/max rho_inc =  -0.11812194E-06  0.18425706E-06
+20261124202338.924+0000:S11:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.924+0000:S11:INFO : End of timestep 11
+20261124202338.924+0000:S11:INFO : \****************************************************************************/
+20261124202338.924+0000:S12:INFO : Start of timestep 12
+20261124202338.925+0000:S12:INFO :   Start of stage 1
+20261124202338.925+0000:S12:INFO : Transport: max 3D Lipschitz   0.22492704E-06
+20261124202338.926+0000:S12:INFO : Transport: max horizontal MoL Courant   0.40867436E-08
+20261124202338.926+0000:S12:INFO : Transport: max vertical MoL Courant   0.36952386E-06
+20261124202338.926+0000:S12:INFO : Transport: max total MoL Courant   0.37281270E-06
+20261124202338.927+0000:S12:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202338.992+0000:S12:INFO : Min/max theta_inc =   0.00000000E+00  0.11834313E-05
+20261124202338.992+0000:S12:INFO : Min/max u_inc =  -0.17693952E+08  0.31389136E+07
+20261124202338.992+0000:S12:INFO : Min/max rho_inc =  -0.62505430E-07  0.91380069E-07
+20261124202338.992+0000:S12:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202338.992+0000:S12:INFO :   Start of stage 2
+20261124202338.992+0000:S12:INFO : Transport: max 3D Lipschitz   0.23090016E-06
+20261124202338.993+0000:S12:INFO : Transport: max horizontal MoL Courant   0.42724512E-08
+20261124202338.993+0000:S12:INFO : Transport: max vertical MoL Courant   0.38383260E-06
+20261124202338.993+0000:S12:INFO : Transport: max total MoL Courant   0.38727089E-06
+20261124202338.994+0000:S12:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.059+0000:S12:INFO : Min/max theta_inc =   0.00000000E+00  0.24585133E-05
+20261124202339.059+0000:S12:INFO : Min/max u_inc =  -0.33152119E+08  0.67758294E+07
+20261124202339.059+0000:S12:INFO : Min/max rho_inc =  -0.13130316E-06  0.18030384E-06
+20261124202339.059+0000:S12:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.059+0000:S12:INFO :   Start of stage 3
+20261124202339.060+0000:S12:INFO : Transport: max 3D Lipschitz   0.23692385E-06
+20261124202339.061+0000:S12:INFO : Transport: max horizontal MoL Courant   0.44581419E-08
+20261124202339.061+0000:S12:INFO : Transport: max vertical MoL Courant   0.39633853E-06
+20261124202339.061+0000:S12:INFO : Transport: max total MoL Courant   0.39992626E-06
+20261124202339.062+0000:S12:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.126+0000:S12:INFO : Min/max theta_inc =   0.00000000E+00  0.12693088E-05
+20261124202339.126+0000:S12:INFO : Min/max u_inc =  -0.15044271E+08  0.33148659E+07
+20261124202339.126+0000:S12:INFO : Min/max rho_inc =  -0.68203596E-07  0.88722226E-07
+20261124202339.126+0000:S12:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.126+0000:S12:INFO :   Start of stage 4
+20261124202339.126+0000:S12:INFO : Transport: max 3D Lipschitz   0.23112100E-06
+20261124202339.127+0000:S12:INFO : Transport: max horizontal MoL Courant   0.42724332E-08
+20261124202339.127+0000:S12:INFO : Transport: max vertical MoL Courant   0.38169571E-06
+20261124202339.127+0000:S12:INFO : Transport: max total MoL Courant   0.38513398E-06
+20261124202339.129+0000:S12:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.193+0000:S12:INFO : Min/max theta_inc =   0.00000000E+00  0.24448271E-05
+20261124202339.193+0000:S12:INFO : Min/max u_inc =  -0.32290079E+08  0.62302256E+07
+20261124202339.193+0000:S12:INFO : Min/max rho_inc =  -0.12981091E-06  0.18015085E-06
+20261124202339.193+0000:S12:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.193+0000:S12:INFO : End of timestep 12
+20261124202339.193+0000:S12:INFO : \****************************************************************************/
+20261124202339.193+0000:S13:INFO : Start of timestep 13
+20261124202339.193+0000:S13:INFO :   Start of stage 1
+20261124202339.193+0000:S13:INFO : Transport: max 3D Lipschitz   0.23723167E-06
+20261124202339.194+0000:S13:INFO : Transport: max horizontal MoL Courant   0.44581400E-08
+20261124202339.194+0000:S13:INFO : Transport: max vertical MoL Courant   0.39564188E-06
+20261124202339.194+0000:S13:INFO : Transport: max total MoL Courant   0.39922960E-06
+20261124202339.196+0000:S13:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.259+0000:S13:INFO : Min/max theta_inc =   0.00000000E+00  0.12670779E-05
+20261124202339.260+0000:S13:INFO : Min/max u_inc =  -0.15033044E+08  0.34294820E+07
+20261124202339.260+0000:S13:INFO : Min/max rho_inc =  -0.67898956E-07  0.88934124E-07
+20261124202339.260+0000:S13:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.260+0000:S13:INFO :   Start of stage 2
+20261124202339.260+0000:S13:INFO : Transport: max 3D Lipschitz   0.24337496E-06
+20261124202339.261+0000:S13:INFO : Transport: max horizontal MoL Courant   0.46438297E-08
+20261124202339.261+0000:S13:INFO : Transport: max vertical MoL Courant   0.40780380E-06
+20261124202339.261+0000:S13:INFO : Transport: max total MoL Courant   0.41154096E-06
+20261124202339.262+0000:S13:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.326+0000:S13:INFO : Min/max theta_inc =   0.00000000E+00  0.26120567E-05
+20261124202339.326+0000:S13:INFO : Min/max u_inc =  -0.27022226E+08  0.68328369E+07
+20261124202339.326+0000:S13:INFO : Min/max rho_inc =  -0.14061795E-06  0.17517006E-06
+20261124202339.326+0000:S13:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.326+0000:S13:INFO :   Start of stage 3
+20261124202339.327+0000:S13:INFO : Transport: max 3D Lipschitz   0.24983970E-06
+20261124202339.328+0000:S13:INFO : Transport: max horizontal MoL Courant   0.48295005E-08
+20261124202339.328+0000:S13:INFO : Transport: max vertical MoL Courant   0.41750985E-06
+20261124202339.328+0000:S13:INFO : Transport: max total MoL Courant   0.42139643E-06
+20261124202339.329+0000:S13:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.393+0000:S13:INFO : Min/max theta_inc =   0.00000000E+00  0.13371142E-05
+20261124202339.393+0000:S13:INFO : Min/max u_inc =  -0.11570248E+08  0.31844766E+07
+20261124202339.393+0000:S13:INFO : Min/max rho_inc =  -0.71843886E-07  0.86238001E-07
+20261124202339.393+0000:S13:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.393+0000:S13:INFO :   Start of stage 4
+20261124202339.393+0000:S13:INFO : Transport: max 3D Lipschitz   0.24381640E-06
+20261124202339.394+0000:S13:INFO : Transport: max horizontal MoL Courant   0.46438099E-08
+20261124202339.394+0000:S13:INFO : Transport: max vertical MoL Courant   0.40500899E-06
+20261124202339.394+0000:S13:INFO : Transport: max total MoL Courant   0.40874614E-06
+20261124202339.396+0000:S13:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.460+0000:S13:INFO : Min/max theta_inc =   0.00000000E+00  0.25941567E-05
+20261124202339.460+0000:S13:INFO : Min/max u_inc =  -0.26199455E+08  0.65148129E+07
+20261124202339.460+0000:S13:INFO : Min/max rho_inc =  -0.13858681E-06  0.17534431E-06
+20261124202339.460+0000:S13:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.460+0000:S13:INFO : End of timestep 13
+20261124202339.460+0000:S13:INFO : \****************************************************************************/
+20261124202339.460+0000:S14:INFO : Start of timestep 14
+20261124202339.460+0000:S14:INFO :   Start of stage 1
+20261124202339.460+0000:S14:INFO : Transport: max 3D Lipschitz   0.25001325E-06
+20261124202339.461+0000:S14:INFO : Transport: max horizontal MoL Courant   0.48294987E-08
+20261124202339.461+0000:S14:INFO : Transport: max vertical MoL Courant   0.41684336E-06
+20261124202339.461+0000:S14:INFO : Transport: max total MoL Courant   0.42072994E-06
+20261124202339.463+0000:S14:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.527+0000:S14:INFO : Min/max theta_inc =   0.00000000E+00  0.13349799E-05
+20261124202339.527+0000:S14:INFO : Min/max u_inc =  -0.11613556E+08  0.33100148E+07
+20261124202339.527+0000:S14:INFO : Min/max rho_inc =  -0.71583925E-07  0.86361712E-07
+20261124202339.527+0000:S14:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.527+0000:S14:INFO :   Start of stage 2
+20261124202339.527+0000:S14:INFO : Transport: max 3D Lipschitz   0.25651428E-06
+20261124202339.528+0000:S14:INFO : Transport: max horizontal MoL Courant   0.50151687E-08
+20261124202339.528+0000:S14:INFO : Transport: max vertical MoL Courant   0.42624466E-06
+20261124202339.528+0000:S14:INFO : Transport: max total MoL Courant   0.43028067E-06
+20261124202339.529+0000:S14:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.593+0000:S14:INFO : Min/max theta_inc =   0.00000000E+00  0.27301797E-05
+20261124202339.594+0000:S14:INFO : Min/max u_inc =  -0.19420660E+08  0.62763837E+07
+20261124202339.594+0000:S14:INFO : Min/max rho_inc =  -0.14602237E-06  0.17010221E-06
+20261124202339.594+0000:S14:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.594+0000:S14:INFO :   Start of stage 3
+20261124202339.594+0000:S14:INFO : Transport: max 3D Lipschitz   0.26347769E-06
+20261124202339.595+0000:S14:INFO : Transport: max horizontal MoL Courant   0.52008179E-08
+20261124202339.595+0000:S14:INFO : Transport: max vertical MoL Courant   0.43257235E-06
+20261124202339.595+0000:S14:INFO : Transport: max total MoL Courant   0.43675776E-06
+20261124202339.596+0000:S14:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.661+0000:S14:INFO : Min/max theta_inc =   0.00000000E+00  0.13853569E-05
+20261124202339.661+0000:S14:INFO : Min/max u_inc =  -0.83827152E+07  0.34767215E+07
+20261124202339.661+0000:S14:INFO : Min/max rho_inc =  -0.73327574E-07  0.83866143E-07
+20261124202339.661+0000:S14:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.661+0000:S14:INFO :   Start of stage 4
+20261124202339.662+0000:S14:INFO : Transport: max 3D Lipschitz   0.25701650E-06
+20261124202339.663+0000:S14:INFO : Transport: max horizontal MoL Courant   0.50151471E-08
+20261124202339.663+0000:S14:INFO : Transport: max vertical MoL Courant   0.42286732E-06
+20261124202339.663+0000:S14:INFO : Transport: max total MoL Courant   0.42690331E-06
+20261124202339.664+0000:S14:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.728+0000:S14:INFO : Min/max theta_inc =   0.00000000E+00  0.27085486E-05
+20261124202339.728+0000:S14:INFO : Min/max u_inc =  -0.18741085E+08  0.61900915E+07
+20261124202339.728+0000:S14:INFO : Min/max rho_inc =  -0.14358413E-06  0.17043473E-06
+20261124202339.728+0000:S14:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.728+0000:S14:INFO : End of timestep 14
+20261124202339.728+0000:S14:INFO : \****************************************************************************/
+20261124202339.728+0000:S15:INFO : Start of timestep 15
+20261124202339.729+0000:S15:INFO :   Start of stage 1
+20261124202339.729+0000:S15:INFO : Transport: max 3D Lipschitz   0.26346176E-06
+20261124202339.730+0000:S15:INFO : Transport: max horizontal MoL Courant   0.52008163E-08
+20261124202339.730+0000:S15:INFO : Transport: max vertical MoL Courant   0.43202021E-06
+20261124202339.730+0000:S15:INFO : Transport: max total MoL Courant   0.43620562E-06
+20261124202339.731+0000:S15:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.797+0000:S15:INFO : Min/max theta_inc =   0.00000000E+00  0.13835888E-05
+20261124202339.797+0000:S15:INFO : Min/max u_inc =  -0.82465314E+07  0.33775258E+07
+20261124202339.797+0000:S15:INFO : Min/max rho_inc =  -0.73153794E-07  0.83900164E-07
+20261124202339.797+0000:S15:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.797+0000:S15:INFO :   Start of stage 2
+20261124202339.797+0000:S15:INFO : Transport: max 3D Lipschitz   0.27035566E-06
+20261124202339.798+0000:S15:INFO : Transport: max horizontal MoL Courant   0.53864647E-08
+20261124202339.798+0000:S15:INFO : Transport: max vertical MoL Courant   0.43812293E-06
+20261124202339.798+0000:S15:INFO : Transport: max total MoL Courant   0.44245775E-06
+20261124202339.799+0000:S15:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.864+0000:S15:INFO : Min/max theta_inc =   0.00000000E+00  0.28062708E-05
+20261124202339.864+0000:S15:INFO : Min/max u_inc =  -0.17033503E+08  0.10360971E+08
+20261124202339.864+0000:S15:INFO : Min/max rho_inc =  -0.14683157E-06  0.16542041E-06
+20261124202339.864+0000:S15:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.864+0000:S15:INFO :   Start of stage 3
+20261124202339.865+0000:S15:INFO : Transport: max 3D Lipschitz   0.27767354E-06
+20261124202339.865+0000:S15:INFO : Transport: max horizontal MoL Courant   0.55720909E-08
+20261124202339.866+0000:S15:INFO : Transport: max vertical MoL Courant   0.44064561E-06
+20261124202339.866+0000:S15:INFO : Transport: max total MoL Courant   0.44512982E-06
+20261124202339.867+0000:S15:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.931+0000:S15:INFO : Min/max theta_inc =   0.00000000E+00  0.14112174E-05
+20261124202339.931+0000:S15:INFO : Min/max u_inc =  -0.87104617E+07  0.67068560E+07
+20261124202339.931+0000:S15:INFO : Min/max rho_inc =  -0.72413706E-07  0.81686867E-07
+20261124202339.931+0000:S15:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.931+0000:S15:INFO :   Start of stage 4
+20261124202339.932+0000:S15:INFO : Transport: max 3D Lipschitz   0.27071673E-06
+20261124202339.933+0000:S15:INFO : Transport: max horizontal MoL Courant   0.53864416E-08
+20261124202339.933+0000:S15:INFO : Transport: max vertical MoL Courant   0.43431433E-06
+20261124202339.933+0000:S15:INFO : Transport: max total MoL Courant   0.43864913E-06
+20261124202339.934+0000:S15:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202339.998+0000:S15:INFO : Min/max theta_inc =   0.00000000E+00  0.27818777E-05
+20261124202339.998+0000:S15:INFO : Min/max u_inc =  -0.16737275E+08  0.97315396E+07
+20261124202339.998+0000:S15:INFO : Min/max rho_inc =  -0.14418888E-06  0.16575027E-06
+20261124202339.998+0000:S15:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202339.998+0000:S15:INFO : End of timestep 15
+20261124202339.998+0000:S15:INFO : \****************************************************************************/
+20261124202339.998+0000:S16:INFO : Start of timestep 16
+20261124202339.999+0000:S16:INFO :   Start of stage 1
+20261124202339.999+0000:S16:INFO : Transport: max 3D Lipschitz   0.27743267E-06
+20261124202340.000+0000:S16:INFO : Transport: max horizontal MoL Courant   0.55720893E-08
+20261124202340.000+0000:S16:INFO : Transport: max vertical MoL Courant   0.44028453E-06
+20261124202340.000+0000:S16:INFO : Transport: max total MoL Courant   0.44476874E-06
+20261124202340.001+0000:S16:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.065+0000:S16:INFO : Min/max theta_inc =   0.00000000E+00  0.14100611E-05
+20261124202340.065+0000:S16:INFO : Min/max u_inc =  -0.85580209E+07  0.66563492E+07
+20261124202340.065+0000:S16:INFO : Min/max rho_inc =  -0.72360058E-07  0.81642003E-07
+20261124202340.065+0000:S16:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.065+0000:S16:INFO :   Start of stage 2
+20261124202340.066+0000:S16:INFO : Transport: max 3D Lipschitz   0.28456511E-06
+20261124202340.066+0000:S16:INFO : Transport: max horizontal MoL Courant   0.57577147E-08
+20261124202340.066+0000:S16:INFO : Transport: max vertical MoL Courant   0.44269468E-06
+20261124202340.066+0000:S16:INFO : Transport: max total MoL Courant   0.44732828E-06
+20261124202340.068+0000:S16:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.132+0000:S16:INFO : Min/max theta_inc =   0.00000000E+00  0.28355656E-05
+20261124202340.132+0000:S16:INFO : Min/max u_inc =  -0.17351338E+08  0.16344174E+08
+20261124202340.132+0000:S16:INFO : Min/max rho_inc =  -0.14777680E-06  0.16116032E-06
+20261124202340.132+0000:S16:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.132+0000:S16:INFO :   Start of stage 3
+20261124202340.132+0000:S16:INFO : Transport: max 3D Lipschitz   0.29187337E-06
+20261124202340.133+0000:S16:INFO : Transport: max horizontal MoL Courant   0.59433162E-08
+20261124202340.133+0000:S16:INFO : Transport: max vertical MoL Courant   0.44119812E-06
+20261124202340.133+0000:S16:INFO : Transport: max total MoL Courant   0.44598110E-06
+20261124202340.134+0000:S16:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.199+0000:S16:INFO : Min/max theta_inc =   0.00000000E+00  0.14129937E-05
+20261124202340.199+0000:S16:INFO : Min/max u_inc =  -0.85754779E+07  0.93613018E+07
+20261124202340.199+0000:S16:INFO : Min/max rho_inc =  -0.75785000E-07  0.79652118E-07
+20261124202340.199+0000:S16:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.199+0000:S16:INFO :   Start of stage 4
+20261124202340.199+0000:S16:INFO : Transport: max 3D Lipschitz   0.28456443E-06
+20261124202340.200+0000:S16:INFO : Transport: max horizontal MoL Courant   0.57576901E-08
+20261124202340.200+0000:S16:INFO : Transport: max vertical MoL Courant   0.43866759E-06
+20261124202340.200+0000:S16:INFO : Transport: max total MoL Courant   0.44330118E-06
+20261124202340.202+0000:S16:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.265+0000:S16:INFO : Min/max theta_inc =   0.00000000E+00  0.28097731E-05
+20261124202340.265+0000:S16:INFO : Min/max u_inc =  -0.16766044E+08  0.15663850E+08
+20261124202340.265+0000:S16:INFO : Min/max rho_inc =  -0.14777644E-06  0.16135495E-06
+20261124202340.265+0000:S16:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.266+0000:S16:INFO : End of timestep 16
+20261124202340.266+0000:S16:INFO : \****************************************************************************/
+20261124202340.266+0000:S17:INFO : Start of timestep 17
+20261124202340.266+0000:S17:INFO :   Start of stage 1
+20261124202340.266+0000:S17:INFO : Transport: max 3D Lipschitz   0.29140006E-06
+20261124202340.267+0000:S17:INFO : Transport: max horizontal MoL Courant   0.59433148E-08
+20261124202340.267+0000:S17:INFO : Transport: max vertical MoL Courant   0.44108362E-06
+20261124202340.267+0000:S17:INFO : Transport: max total MoL Courant   0.44586660E-06
+20261124202340.268+0000:S17:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.333+0000:S17:INFO : Min/max theta_inc =   0.00000000E+00  0.14126270E-05
+20261124202340.333+0000:S17:INFO : Min/max u_inc =  -0.84269226E+07  0.93605285E+07
+20261124202340.333+0000:S17:INFO : Min/max rho_inc =  -0.75661849E-07  0.79548189E-07
+20261124202340.333+0000:S17:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.333+0000:S17:INFO :   Start of stage 2
+20261124202340.333+0000:S17:INFO : Transport: max 3D Lipschitz   0.29841230E-06
+20261124202340.334+0000:S17:INFO : Transport: max horizontal MoL Courant   0.61289156E-08
+20261124202340.334+0000:S17:INFO : Transport: max vertical MoL Courant   0.43960573E-06
+20261124202340.334+0000:S17:INFO : Transport: max total MoL Courant   0.44453808E-06
+20261124202340.336+0000:S17:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.399+0000:S17:INFO : Min/max theta_inc =   0.00000000E+00  0.28157955E-05
+20261124202340.399+0000:S17:INFO : Min/max u_inc =  -0.16517663E+08  0.21123408E+08
+20261124202340.399+0000:S17:INFO : Min/max rho_inc =  -0.15496286E-06  0.15711863E-06
+20261124202340.399+0000:S17:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.399+0000:S17:INFO :   Start of stage 3
+20261124202340.400+0000:S17:INFO : Transport: max 3D Lipschitz   0.30513806E-06
+20261124202340.401+0000:S17:INFO : Transport: max horizontal MoL Courant   0.63144912E-08
+20261124202340.401+0000:S17:INFO : Transport: max vertical MoL Courant   0.43412297E-06
+20261124202340.401+0000:S17:INFO : Transport: max total MoL Courant   0.43920469E-06
+20261124202340.402+0000:S17:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.466+0000:S17:INFO : Min/max theta_inc =   0.00000000E+00  0.13903434E-05
+20261124202340.466+0000:S17:INFO : Min/max u_inc =  -0.77368499E+07  0.11430998E+08
+20261124202340.466+0000:S17:INFO : Min/max rho_inc =  -0.79226468E-07  0.77614897E-07
+20261124202340.466+0000:S17:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.466+0000:S17:INFO :   Start of stage 4
+20261124202340.467+0000:S17:INFO : Transport: max 3D Lipschitz   0.29783988E-06
+20261124202340.468+0000:S17:INFO : Transport: max horizontal MoL Courant   0.61288897E-08
+20261124202340.468+0000:S17:INFO : Transport: max vertical MoL Courant   0.43560860E-06
+20261124202340.468+0000:S17:INFO : Transport: max total MoL Courant   0.44054094E-06
+20261124202340.469+0000:S17:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.532+0000:S17:INFO : Min/max theta_inc =   0.00000000E+00  0.27901949E-05
+20261124202340.533+0000:S17:INFO : Min/max u_inc =  -0.15674770E+08  0.20478472E+08
+20261124202340.533+0000:S17:INFO : Min/max rho_inc =  -0.15466498E-06  0.15708710E-06
+20261124202340.533+0000:S17:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.533+0000:S17:INFO : End of timestep 17
+20261124202340.533+0000:S17:INFO : \****************************************************************************/
+20261124202340.533+0000:S18:INFO : Start of timestep 18
+20261124202340.533+0000:S18:INFO :   Start of stage 1
+20261124202340.533+0000:S18:INFO : Transport: max 3D Lipschitz   0.30445746E-06
+20261124202340.534+0000:S18:INFO : Transport: max horizontal MoL Courant   0.63144899E-08
+20261124202340.534+0000:S18:INFO : Transport: max vertical MoL Courant   0.43427849E-06
+20261124202340.534+0000:S18:INFO : Transport: max total MoL Courant   0.43936021E-06
+20261124202340.536+0000:S18:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.600+0000:S18:INFO : Min/max theta_inc =   0.00000000E+00  0.13908414E-05
+20261124202340.600+0000:S18:INFO : Min/max u_inc =  -0.76142280E+07  0.11472520E+08
+20261124202340.600+0000:S18:INFO : Min/max rho_inc =  -0.79049382E-07  0.77476563E-07
+20261124202340.600+0000:S18:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.600+0000:S18:INFO :   Start of stage 2
+20261124202340.600+0000:S18:INFO : Transport: max 3D Lipschitz   0.31079855E-06
+20261124202340.601+0000:S18:INFO : Transport: max horizontal MoL Courant   0.65000649E-08
+20261124202340.601+0000:S18:INFO : Transport: max vertical MoL Courant   0.42894643E-06
+20261124202340.601+0000:S18:INFO : Transport: max total MoL Courant   0.43417750E-06
+20261124202340.603+0000:S18:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.666+0000:S18:INFO : Min/max theta_inc =   0.00000000E+00  0.27475392E-05
+20261124202340.666+0000:S18:INFO : Min/max u_inc =  -0.14086543E+08  0.24741510E+08
+20261124202340.666+0000:S18:INFO : Min/max rho_inc =  -0.16138867E-06  0.15292268E-06
+20261124202340.666+0000:S18:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.666+0000:S18:INFO :   Start of stage 3
+20261124202340.667+0000:S18:INFO : Transport: max 3D Lipschitz   0.31620240E-06
+20261124202340.668+0000:S18:INFO : Transport: max horizontal MoL Courant   0.66856134E-08
+20261124202340.668+0000:S18:INFO : Transport: max vertical MoL Courant   0.41975940E-06
+20261124202340.668+0000:S18:INFO : Transport: max total MoL Courant   0.42513983E-06
+20261124202340.669+0000:S18:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.734+0000:S18:INFO : Min/max theta_inc =   0.00000000E+00  0.13443528E-05
+20261124202340.734+0000:S18:INFO : Min/max u_inc =  -0.60078217E+07  0.12970187E+08
+20261124202340.734+0000:S18:INFO : Min/max rho_inc =  -0.82095423E-07  0.75366866E-07
+20261124202340.734+0000:S18:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.734+0000:S18:INFO :   Start of stage 4
+20261124202340.734+0000:S18:INFO : Transport: max 3D Lipschitz   0.30948635E-06
+20261124202340.735+0000:S18:INFO : Transport: max horizontal MoL Courant   0.65000378E-08
+20261124202340.735+0000:S18:INFO : Transport: max vertical MoL Courant   0.42522998E-06
+20261124202340.735+0000:S18:INFO : Transport: max total MoL Courant   0.43046104E-06
+20261124202340.737+0000:S18:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.801+0000:S18:INFO : Min/max theta_inc =   0.00000000E+00  0.27237363E-05
+20261124202340.801+0000:S18:INFO : Min/max u_inc =  -0.13058180E+08  0.24198528E+08
+20261124202340.801+0000:S18:INFO : Min/max rho_inc =  -0.16070582E-06  0.15262120E-06
+20261124202340.801+0000:S18:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.801+0000:S18:INFO : End of timestep 18
+20261124202340.801+0000:S18:INFO : \****************************************************************************/
+20261124202340.801+0000:S19:INFO : Start of timestep 19
+20261124202340.802+0000:S19:INFO :   Start of stage 1
+20261124202340.802+0000:S19:INFO : Transport: max 3D Lipschitz   0.31537247E-06
+20261124202340.803+0000:S19:INFO : Transport: max horizontal MoL Courant   0.66856123E-08
+20261124202340.803+0000:S19:INFO : Transport: max vertical MoL Courant   0.42017052E-06
+20261124202340.803+0000:S19:INFO : Transport: max total MoL Courant   0.42555094E-06
+20261124202340.804+0000:S19:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.869+0000:S19:INFO : Min/max theta_inc =   0.00000000E+00  0.13456693E-05
+20261124202340.869+0000:S19:INFO : Min/max u_inc =  -0.59318016E+07  0.13040247E+08
+20261124202340.869+0000:S19:INFO : Min/max rho_inc =  -0.81879483E-07  0.75219383E-07
+20261124202340.869+0000:S19:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.869+0000:S19:INFO :   Start of stage 2
+20261124202340.870+0000:S19:INFO : Transport: max 3D Lipschitz   0.32034011E-06
+20261124202340.871+0000:S19:INFO : Transport: max horizontal MoL Courant   0.68711604E-08
+20261124202340.871+0000:S19:INFO : Transport: max vertical MoL Courant   0.41124809E-06
+20261124202340.871+0000:S19:INFO : Transport: max total MoL Courant   0.41677787E-06
+20261124202340.872+0000:S19:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202340.936+0000:S19:INFO : Min/max theta_inc =   0.00000000E+00  0.26341998E-05
+20261124202340.936+0000:S19:INFO : Min/max u_inc =  -0.97508033E+07  0.27355581E+08
+20261124202340.936+0000:S19:INFO : Min/max rho_inc =  -0.16633415E-06  0.14811148E-06
+20261124202340.936+0000:S19:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202340.936+0000:S19:INFO :   Start of stage 3
+20261124202340.936+0000:S19:INFO : Transport: max 3D Lipschitz   0.32358683E-06
+20261124202340.937+0000:S19:INFO : Transport: max horizontal MoL Courant   0.70566808E-08
+20261124202340.937+0000:S19:INFO : Transport: max vertical MoL Courant   0.39885415E-06
+20261124202340.937+0000:S19:INFO : Transport: max total MoL Courant   0.40453326E-06
+20261124202340.939+0000:S19:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.004+0000:S19:INFO : Min/max theta_inc =   0.00000000E+00  0.12774134E-05
+20261124202341.004+0000:S19:INFO : Min/max u_inc =  -0.32967059E+07  0.14983428E+08
+20261124202341.004+0000:S19:INFO : Min/max rho_inc =  -0.84006897E-07  0.72677896E-07
+20261124202341.004+0000:S19:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.004+0000:S19:INFO :   Start of stage 4
+20261124202341.005+0000:S19:INFO : Transport: max 3D Lipschitz   0.31819073E-06
+20261124202341.006+0000:S19:INFO : Transport: max horizontal MoL Courant   0.68711324E-08
+20261124202341.006+0000:S19:INFO : Transport: max vertical MoL Courant   0.40802988E-06
+20261124202341.006+0000:S19:INFO : Transport: max total MoL Courant   0.41355964E-06
+20261124202341.007+0000:S19:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.071+0000:S19:INFO : Min/max theta_inc =   0.00000000E+00  0.26135880E-05
+20261124202341.072+0000:S19:INFO : Min/max u_inc =  -0.86435368E+07  0.26952705E+08
+20261124202341.072+0000:S19:INFO : Min/max rho_inc =  -0.16521565E-06  0.14754146E-06
+20261124202341.072+0000:S19:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.072+0000:S19:INFO : End of timestep 19
+20261124202341.072+0000:S19:INFO : \****************************************************************************/
+20261124202341.072+0000:S20:INFO : Start of timestep 20
+20261124202341.072+0000:S20:INFO :   Start of stage 1
+20261124202341.072+0000:S20:INFO : Transport: max 3D Lipschitz   0.32269336E-06
+20261124202341.073+0000:S20:INFO : Transport: max horizontal MoL Courant   0.70566800E-08
+20261124202341.073+0000:S20:INFO : Transport: max vertical MoL Courant   0.39946918E-06
+20261124202341.073+0000:S20:INFO : Transport: max total MoL Courant   0.40514828E-06
+20261124202341.075+0000:S20:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.139+0000:S20:INFO : Min/max theta_inc =   0.00000000E+00  0.12793829E-05
+20261124202341.139+0000:S20:INFO : Min/max u_inc =  -0.32811506E+07  0.14872374E+08
+20261124202341.139+0000:S20:INFO : Min/max rho_inc =  -0.83774422E-07  0.72543518E-07
+20261124202341.139+0000:S20:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.139+0000:S20:INFO :   Start of stage 2
+20261124202341.139+0000:S20:INFO : Transport: max 3D Lipschitz   0.32550074E-06
+20261124202341.140+0000:S20:INFO : Transport: max horizontal MoL Courant   0.72422002E-08
+20261124202341.140+0000:S20:INFO : Transport: max vertical MoL Courant   0.38741891E-06
+20261124202341.140+0000:S20:INFO : Transport: max total MoL Courant   0.39324734E-06
+20261124202341.142+0000:S20:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.206+0000:S20:INFO : Min/max theta_inc =   0.00000000E+00  0.24815938E-05
+20261124202341.206+0000:S20:INFO : Min/max u_inc =  -0.48358549E+07  0.33314030E+08
+20261124202341.206+0000:S20:INFO : Min/max rho_inc =  -0.16899987E-06  0.14221514E-06
+20261124202341.206+0000:S20:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.206+0000:S20:INFO :   Start of stage 3
+20261124202341.206+0000:S20:INFO : Transport: max 3D Lipschitz   0.32575118E-06
+20261124202341.207+0000:S20:INFO : Transport: max horizontal MoL Courant   0.74276921E-08
+20261124202341.207+0000:S20:INFO : Transport: max vertical MoL Courant   0.37246621E-06
+20261124202341.207+0000:S20:INFO : Transport: max total MoL Courant   0.37844397E-06
+20261124202341.208+0000:S20:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.273+0000:S20:INFO : Min/max theta_inc =   0.00000000E+00  0.11929163E-05
+20261124202341.273+0000:S20:INFO : Min/max u_inc =  -0.11180100E+07  0.18025432E+08
+20261124202341.273+0000:S20:INFO : Min/max rho_inc =  -0.84560148E-07  0.69332105E-07
+20261124202341.273+0000:S20:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.273+0000:S20:INFO :   Start of stage 4
+20261124202341.273+0000:S20:INFO : Transport: max 3D Lipschitz   0.32250886E-06
+20261124202341.274+0000:S20:INFO : Transport: max horizontal MoL Courant   0.72421716E-08
+20261124202341.274+0000:S20:INFO : Transport: max vertical MoL Courant   0.38485180E-06
+20261124202341.274+0000:S20:INFO : Transport: max total MoL Courant   0.39068022E-06
+20261124202341.276+0000:S20:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.340+0000:S20:INFO : Min/max theta_inc =   0.00000000E+00  0.24651521E-05
+20261124202341.340+0000:S20:INFO : Min/max u_inc =  -0.39482127E+07  0.32400051E+08
+20261124202341.340+0000:S20:INFO : Min/max rho_inc =  -0.16744294E-06  0.14141560E-06
+20261124202341.340+0000:S20:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.340+0000:S20:INFO : End of timestep 20
+20261124202341.340+0000:S20:INFO : \****************************************************************************/
+20261124202341.340+0000:S21:INFO : Start of timestep 21
+20261124202341.340+0000:S21:INFO :   Start of stage 1
+20261124202341.340+0000:S21:INFO : Transport: max 3D Lipschitz   0.32489809E-06
+20261124202341.341+0000:S21:INFO : Transport: max horizontal MoL Courant   0.74276917E-08
+20261124202341.341+0000:S21:INFO : Transport: max vertical MoL Courant   0.37320338E-06
+20261124202341.341+0000:S21:INFO : Transport: max total MoL Courant   0.37918114E-06
+20261124202341.343+0000:S21:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.407+0000:S21:INFO : Min/max theta_inc =   0.00000000E+00  0.11952770E-05
+20261124202341.407+0000:S21:INFO : Min/max u_inc =  -0.11617371E+07  0.17975413E+08
+20261124202341.407+0000:S21:INFO : Min/max rho_inc =  -0.84338181E-07  0.69227629E-07
+20261124202341.407+0000:S21:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.407+0000:S21:INFO :   Start of stage 2
+20261124202341.407+0000:S21:INFO : Transport: max 3D Lipschitz   0.32475988E-06
+20261124202341.408+0000:S21:INFO : Transport: max horizontal MoL Courant   0.76131834E-08
+20261124202341.408+0000:S21:INFO : Transport: max vertical MoL Courant   0.35862712E-06
+20261124202341.408+0000:S21:INFO : Transport: max total MoL Courant   0.36475419E-06
+20261124202341.410+0000:S21:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.474+0000:S21:INFO : Min/max theta_inc =   0.00000000E+00  0.22972036E-05
+20261124202341.474+0000:S21:INFO : Min/max u_inc =  -0.23643308E+06  0.38676713E+08
+20261124202341.474+0000:S21:INFO : Min/max rho_inc =  -0.16859454E-06  0.13482309E-06
+20261124202341.474+0000:S21:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.474+0000:S21:INFO :   Start of stage 3
+20261124202341.474+0000:S21:INFO : Transport: max 3D Lipschitz   0.32127293E-06
+20261124202341.475+0000:S21:INFO : Transport: max horizontal MoL Courant   0.77986465E-08
+20261124202341.475+0000:S21:INFO : Transport: max vertical MoL Courant   0.34182859E-06
+20261124202341.475+0000:S21:INFO : Transport: max total MoL Courant   0.34810497E-06
+20261124202341.476+0000:S21:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.539+0000:S21:INFO : Min/max theta_inc =   0.00000000E+00  0.10948101E-05
+20261124202341.540+0000:S21:INFO : Min/max u_inc =  -0.11820723E+06  0.20239732E+08
+20261124202341.540+0000:S21:INFO : Min/max rho_inc =  -0.83385051E-07  0.65156514E-07
+20261124202341.540+0000:S21:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.540+0000:S21:INFO :   Start of stage 4
+20261124202341.540+0000:S21:INFO : Transport: max 3D Lipschitz   0.32102261E-06
+20261124202341.541+0000:S21:INFO : Transport: max horizontal MoL Courant   0.76131546E-08
+20261124202341.541+0000:S21:INFO : Transport: max vertical MoL Courant   0.35677745E-06
+20261124202341.541+0000:S21:INFO : Transport: max total MoL Courant   0.36290451E-06
+20261124202341.542+0000:S21:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.606+0000:S21:INFO : Min/max theta_inc =   0.00000000E+00  0.22853570E-05
+20261124202341.607+0000:S21:INFO : Min/max u_inc =  -0.23643338E+06  0.37735937E+08
+20261124202341.607+0000:S21:INFO : Min/max rho_inc =  -0.16664973E-06  0.13385957E-06
+20261124202341.607+0000:S21:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.607+0000:S21:INFO : End of timestep 21
+20261124202341.607+0000:S21:INFO : \****************************************************************************/
+20261124202341.607+0000:S22:INFO : Start of timestep 22
+20261124202341.607+0000:S22:INFO :   Start of stage 1
+20261124202341.607+0000:S22:INFO : Transport: max 3D Lipschitz   0.32056913E-06
+20261124202341.608+0000:S22:INFO : Transport: max horizontal MoL Courant   0.77986465E-08
+20261124202341.608+0000:S22:INFO : Transport: max vertical MoL Courant   0.34258872E-06
+20261124202341.608+0000:S22:INFO : Transport: max total MoL Courant   0.34886510E-06
+20261124202341.610+0000:S22:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.674+0000:S22:INFO : Min/max theta_inc =   0.00000000E+00  0.10972443E-05
+20261124202341.674+0000:S22:INFO : Min/max u_inc =  -0.11820741E+06  0.20257643E+08
+20261124202341.674+0000:S22:INFO : Min/max rho_inc =  -0.83201927E-07  0.65092178E-07
+20261124202341.674+0000:S22:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.674+0000:S22:INFO :   Start of stage 2
+20261124202341.675+0000:S22:INFO : Transport: max 3D Lipschitz   0.31679632E-06
+20261124202341.676+0000:S22:INFO : Transport: max horizontal MoL Courant   0.79841097E-08
+20261124202341.676+0000:S22:INFO : Transport: max vertical MoL Courant   0.32614899E-06
+20261124202341.676+0000:S22:INFO : Transport: max total MoL Courant   0.33257467E-06
+20261124202341.677+0000:S22:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.742+0000:S22:INFO : Min/max theta_inc =   0.00000000E+00  0.20892033E-05
+20261124202341.742+0000:S22:INFO : Min/max u_inc =  -0.23639637E+06  0.42373060E+08
+20261124202341.742+0000:S22:INFO : Min/max rho_inc =  -0.16443065E-06  0.12563454E-06
+20261124202341.742+0000:S22:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.742+0000:S22:INFO :   Start of stage 3
+20261124202341.742+0000:S22:INFO : Transport: max 3D Lipschitz   0.30902769E-06
+20261124202341.743+0000:S22:INFO : Transport: max horizontal MoL Courant   0.81695442E-08
+20261124202341.743+0000:S22:INFO : Transport: max vertical MoL Courant   0.30818833E-06
+20261124202341.743+0000:S22:INFO : Transport: max total MoL Courant   0.31476330E-06
+20261124202341.745+0000:S22:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.810+0000:S22:INFO : Min/max theta_inc =   0.00000000E+00  0.98708838E-06
+20261124202341.810+0000:S22:INFO : Min/max u_inc =  -0.11818921E+06  0.21669885E+08
+20261124202341.810+0000:S22:INFO : Min/max rho_inc =  -0.80189049E-07  0.60040336E-07
+20261124202341.810+0000:S22:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.810+0000:S22:INFO :   Start of stage 4
+20261124202341.810+0000:S22:INFO : Transport: max 3D Lipschitz   0.31251018E-06
+20261124202341.811+0000:S22:INFO : Transport: max horizontal MoL Courant   0.79840811E-08
+20261124202341.811+0000:S22:INFO : Transport: max vertical MoL Courant   0.32498832E-06
+20261124202341.811+0000:S22:INFO : Transport: max total MoL Courant   0.33141399E-06
+20261124202341.812+0000:S22:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.876+0000:S22:INFO : Min/max theta_inc =   0.00000000E+00  0.20817695E-05
+20261124202341.877+0000:S22:INFO : Min/max u_inc =  -0.23639705E+06  0.41529839E+08
+20261124202341.877+0000:S22:INFO : Min/max rho_inc =  -0.16220022E-06  0.12458704E-06
+20261124202341.877+0000:S22:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.877+0000:S22:INFO : End of timestep 22
+20261124202341.877+0000:S22:INFO : \****************************************************************************/
+20261124202341.877+0000:S23:INFO : Start of timestep 23
+20261124202341.877+0000:S23:INFO :   Start of stage 1
+20261124202341.877+0000:S23:INFO : Transport: max 3D Lipschitz   0.30857225E-06
+20261124202341.878+0000:S23:INFO : Transport: max horizontal MoL Courant   0.81695447E-08
+20261124202341.878+0000:S23:INFO : Transport: max vertical MoL Courant   0.30887082E-06
+20261124202341.878+0000:S23:INFO : Transport: max total MoL Courant   0.31544579E-06
+20261124202341.880+0000:S23:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202341.944+0000:S23:INFO : Min/max theta_inc =   0.00000000E+00  0.98927399E-06
+20261124202341.944+0000:S23:INFO : Min/max u_inc =  -0.11818941E+06  0.21751461E+08
+20261124202341.944+0000:S23:INFO : Min/max rho_inc =  -0.80070547E-07  0.60019995E-07
+20261124202341.944+0000:S23:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202341.944+0000:S23:INFO :   Start of stage 2
+20261124202341.944+0000:S23:INFO : Transport: max 3D Lipschitz   0.30066366E-06
+20261124202341.945+0000:S23:INFO : Transport: max horizontal MoL Courant   0.83549796E-08
+20261124202341.945+0000:S23:INFO : Transport: max vertical MoL Courant   0.29244083E-06
+20261124202341.945+0000:S23:INFO : Transport: max total MoL Courant   0.30079581E-06
+20261124202341.947+0000:S23:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.011+0000:S23:INFO : Min/max theta_inc =   0.00000000E+00  0.18654103E-05
+20261124202342.011+0000:S23:INFO : Min/max u_inc =  -0.23636107E+06  0.44580096E+08
+20261124202342.011+0000:S23:INFO : Min/max rho_inc =  -0.15601570E-06  0.11448878E-06
+20261124202342.011+0000:S23:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.011+0000:S23:INFO :   Start of stage 3
+20261124202342.011+0000:S23:INFO : Transport: max 3D Lipschitz   0.28834769E-06
+20261124202342.012+0000:S23:INFO : Transport: max horizontal MoL Courant   0.85403864E-08
+20261124202342.012+0000:S23:INFO : Transport: max vertical MoL Courant   0.27994240E-06
+20261124202342.012+0000:S23:INFO : Transport: max total MoL Courant   0.28848279E-06
+20261124202342.014+0000:S23:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.078+0000:S23:INFO : Min/max theta_inc =   0.00000000E+00  0.89178232E-06
+20261124202342.078+0000:S23:INFO : Min/max u_inc =  -0.11817210E+06  0.22456461E+08
+20261124202342.078+0000:S23:INFO : Min/max rho_inc =  -0.74798396E-07  0.53944709E-07
+20261124202342.078+0000:S23:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.078+0000:S23:INFO :   Start of stage 4
+20261124202342.079+0000:S23:INFO : Transport: max 3D Lipschitz   0.29610773E-06
+20261124202342.080+0000:S23:INFO : Transport: max horizontal MoL Courant   0.83549518E-08
+20261124202342.080+0000:S23:INFO : Transport: max vertical MoL Courant   0.29061743E-06
+20261124202342.080+0000:S23:INFO : Transport: max total MoL Courant   0.29734168E-06
+20261124202342.081+0000:S23:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.145+0000:S23:INFO : Min/max theta_inc =   0.00000000E+00  0.18616466E-05
+20261124202342.145+0000:S23:INFO : Min/max u_inc =  -0.23636214E+06  0.43939842E+08
+20261124202342.145+0000:S23:INFO : Min/max rho_inc =  -0.15364488E-06  0.11344074E-06
+20261124202342.145+0000:S23:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.145+0000:S23:INFO : End of timestep 23
+20261124202342.145+0000:S23:INFO : \****************************************************************************/
+20261124202342.145+0000:S24:INFO : Start of timestep 24
+20261124202342.146+0000:S24:INFO :   Start of stage 1
+20261124202342.146+0000:S24:INFO : Transport: max 3D Lipschitz   0.28821569E-06
+20261124202342.147+0000:S24:INFO : Transport: max horizontal MoL Courant   0.85403874E-08
+20261124202342.147+0000:S24:INFO : Transport: max vertical MoL Courant   0.27981040E-06
+20261124202342.147+0000:S24:INFO : Transport: max total MoL Courant   0.28835079E-06
+20261124202342.148+0000:S24:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.212+0000:S24:INFO : Min/max theta_inc =   0.00000000E+00  0.89136188E-06
+20261124202342.212+0000:S24:INFO : Min/max u_inc =  -0.11817230E+06  0.22586815E+08
+20261124202342.212+0000:S24:INFO : Min/max rho_inc =  -0.74764051E-07  0.53966960E-07
+20261124202342.212+0000:S24:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.212+0000:S24:INFO :   Start of stage 2
+20261124202342.213+0000:S24:INFO : Transport: max 3D Lipschitz   0.27593345E-06
+20261124202342.214+0000:S24:INFO : Transport: max horizontal MoL Courant   0.87257949E-08
+20261124202342.214+0000:S24:INFO : Transport: max vertical MoL Courant   0.26734570E-06
+20261124202342.214+0000:S24:INFO : Transport: max total MoL Courant   0.27607149E-06
+20261124202342.215+0000:S24:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.279+0000:S24:INFO : Min/max theta_inc =   0.00000000E+00  0.17033270E-05
+20261124202342.279+0000:S24:INFO : Min/max u_inc =  -0.23632793E+06  0.45652562E+08
+20261124202342.279+0000:S24:INFO : Min/max rho_inc =  -0.14312674E-06  0.10137636E-06
+20261124202342.279+0000:S24:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.279+0000:S24:INFO :   Start of stage 3
+20261124202342.279+0000:S24:INFO : Transport: max 3D Lipschitz   0.25913619E-06
+20261124202342.280+0000:S24:INFO : Transport: max horizontal MoL Courant   0.89111753E-08
+20261124202342.280+0000:S24:INFO : Transport: max vertical MoL Courant   0.25036600E-06
+20261124202342.280+0000:S24:INFO : Transport: max total MoL Courant   0.25927717E-06
+20261124202342.281+0000:S24:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.346+0000:S24:INFO : Min/max theta_inc =   0.00000000E+00  0.79758436E-06
+20261124202342.347+0000:S24:INFO : Min/max u_inc =  -0.11815627E+06  0.22810717E+08
+20261124202342.347+0000:S24:INFO : Min/max rho_inc =  -0.67187920E-07  0.46904001E-07
+20261124202342.347+0000:S24:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.347+0000:S24:INFO :   Start of stage 4
+20261124202342.347+0000:S24:INFO : Transport: max 3D Lipschitz   0.27144054E-06
+20261124202342.348+0000:S24:INFO : Transport: max horizontal MoL Courant   0.87257685E-08
+20261124202342.348+0000:S24:INFO : Transport: max vertical MoL Courant   0.26285281E-06
+20261124202342.348+0000:S24:INFO : Transport: max total MoL Courant   0.27157858E-06
+20261124202342.349+0000:S24:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.413+0000:S24:INFO : Min/max theta_inc =   0.00000000E+00  0.16747064E-05
+20261124202342.413+0000:S24:INFO : Min/max u_inc =  -0.23632940E+06  0.45284208E+08
+20261124202342.413+0000:S24:INFO : Min/max rho_inc =  -0.14078870E-06  0.10040611E-06
+20261124202342.413+0000:S24:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.413+0000:S24:INFO : End of timestep 24
+20261124202342.414+0000:S24:INFO : \****************************************************************************/
+20261124202342.414+0000:S25:INFO : Start of timestep 25
+20261124202342.414+0000:S25:INFO :   Start of stage 1
+20261124202342.414+0000:S25:INFO : Transport: max 3D Lipschitz   0.25936735E-06
+20261124202342.415+0000:S25:INFO : Transport: max horizontal MoL Courant   0.89111769E-08
+20261124202342.415+0000:S25:INFO : Transport: max vertical MoL Courant   0.25059716E-06
+20261124202342.415+0000:S25:INFO : Transport: max total MoL Courant   0.25950834E-06
+20261124202342.416+0000:S25:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.480+0000:S25:INFO : Min/max theta_inc =   0.00000000E+00  0.79832063E-06
+20261124202342.480+0000:S25:INFO : Min/max u_inc =  -0.11815647E+06  0.22966777E+08
+20261124202342.480+0000:S25:INFO : Min/max rho_inc =  -0.67248067E-07  0.46963811E-07
+20261124202342.480+0000:S25:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.480+0000:S25:INFO :   Start of stage 2
+20261124202342.481+0000:S25:INFO : Transport: max 3D Lipschitz   0.24278561E-06
+20261124202342.482+0000:S25:INFO : Transport: max horizontal MoL Courant   0.90965583E-08
+20261124202342.482+0000:S25:INFO : Transport: max vertical MoL Courant   0.23383298E-06
+20261124202342.482+0000:S25:INFO : Transport: max total MoL Courant   0.24292954E-06
+20261124202342.483+0000:S25:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.547+0000:S25:INFO : Min/max theta_inc =   0.00000000E+00  0.14898559E-05
+20261124202342.547+0000:S25:INFO : Min/max u_inc =  -0.23629772E+06  0.46596998E+08
+20261124202342.547+0000:S25:INFO : Min/max rho_inc =  -0.12585739E-06  0.86493422E-07
+20261124202342.547+0000:S25:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.547+0000:S25:INFO :   Start of stage 3
+20261124202342.548+0000:S25:INFO : Transport: max 3D Lipschitz   0.22192072E-06
+20261124202342.549+0000:S25:INFO : Transport: max horizontal MoL Courant   0.92819144E-08
+20261124202342.549+0000:S25:INFO : Transport: max vertical MoL Courant   0.21278567E-06
+20261124202342.549+0000:S25:INFO : Transport: max total MoL Courant   0.22206759E-06
+20261124202342.550+0000:S25:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.614+0000:S25:INFO : Min/max theta_inc =   0.00000000E+00  0.67789315E-06
+20261124202342.614+0000:S25:INFO : Min/max u_inc =  -0.11814209E+06  0.25692188E+08
+20261124202342.614+0000:S25:INFO : Min/max rho_inc =  -0.57494885E-07  0.39089296E-07
+20261124202342.614+0000:S25:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.614+0000:S25:INFO :   Start of stage 4
+20261124202342.615+0000:S25:INFO : Transport: max 3D Lipschitz   0.23870496E-06
+20261124202342.616+0000:S25:INFO : Transport: max horizontal MoL Courant   0.90965340E-08
+20261124202342.616+0000:S25:INFO : Transport: max vertical MoL Courant   0.22975235E-06
+20261124202342.616+0000:S25:INFO : Transport: max total MoL Courant   0.23884888E-06
+20261124202342.617+0000:S25:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.682+0000:S25:INFO : Min/max theta_inc =   0.00000000E+00  0.14638616E-05
+20261124202342.682+0000:S25:INFO : Min/max u_inc =  -0.23629957E+06  0.45982992E+08
+20261124202342.682+0000:S25:INFO : Min/max rho_inc =  -0.12373389E-06  0.85656797E-07
+20261124202342.682+0000:S25:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.682+0000:S25:INFO : End of timestep 25
+20261124202342.682+0000:S25:INFO : \****************************************************************************/
+20261124202342.682+0000:S26:INFO : Start of timestep 26
+20261124202342.682+0000:S26:INFO :   Start of stage 1
+20261124202342.683+0000:S26:INFO : Transport: max 3D Lipschitz   0.22251277E-06
+20261124202342.683+0000:S26:INFO : Transport: max horizontal MoL Courant   0.92819167E-08
+20261124202342.683+0000:S26:INFO : Transport: max vertical MoL Courant   0.21337772E-06
+20261124202342.683+0000:S26:INFO : Transport: max total MoL Courant   0.22265964E-06
+20261124202342.685+0000:S26:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.749+0000:S26:INFO : Min/max theta_inc =   0.00000000E+00  0.67977888E-06
+20261124202342.749+0000:S26:INFO : Min/max u_inc =  -0.11814227E+06  0.25467478E+08
+20261124202342.749+0000:S26:INFO : Min/max rho_inc =  -0.57648932E-07  0.39179685E-07
+20261124202342.749+0000:S26:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.749+0000:S26:INFO :   Start of stage 2
+20261124202342.749+0000:S26:INFO : Transport: max 3D Lipschitz   0.20203196E-06
+20261124202342.750+0000:S26:INFO : Transport: max horizontal MoL Courant   0.94672741E-08
+20261124202342.750+0000:S26:INFO : Transport: max vertical MoL Courant   0.19271449E-06
+20261124202342.750+0000:S26:INFO : Transport: max total MoL Courant   0.20218177E-06
+20261124202342.752+0000:S26:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.816+0000:S26:INFO : Min/max theta_inc =   0.00000000E+00  0.12279348E-05
+20261124202342.817+0000:S26:INFO : Min/max u_inc =  -0.23627116E+06  0.55520236E+08
+20261124202342.817+0000:S26:INFO : Min/max rho_inc =  -0.10463012E-06  0.70146300E-07
+20261124202342.817+0000:S26:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.817+0000:S26:INFO :   Start of stage 3
+20261124202342.817+0000:S26:INFO : Transport: max 3D Lipschitz   0.17783637E-06
+20261124202342.818+0000:S26:INFO : Transport: max horizontal MoL Courant   0.96526084E-08
+20261124202342.818+0000:S26:INFO : Transport: max vertical MoL Courant   0.16833650E-06
+20261124202342.818+0000:S26:INFO : Transport: max total MoL Courant   0.17798911E-06
+20261124202342.819+0000:S26:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.883+0000:S26:INFO : Min/max theta_inc =   0.00000000E+00  0.53632402E-06
+20261124202342.883+0000:S26:INFO : Min/max u_inc =  -0.11812989E+06  0.29592963E+08
+20261124202342.883+0000:S26:INFO : Min/max rho_inc =  -0.46014629E-07  0.30597018E-07
+20261124202342.883+0000:S26:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.883+0000:S26:INFO :   Start of stage 4
+20261124202342.883+0000:S26:INFO : Transport: max 3D Lipschitz   0.19868870E-06
+20261124202342.884+0000:S26:INFO : Transport: max horizontal MoL Courant   0.94672523E-08
+20261124202342.884+0000:S26:INFO : Transport: max vertical MoL Courant   0.18937125E-06
+20261124202342.884+0000:S26:INFO : Transport: max total MoL Courant   0.19883851E-06
+20261124202342.886+0000:S26:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202342.950+0000:S26:INFO : Min/max theta_inc =   0.00000000E+00  0.12066377E-05
+20261124202342.950+0000:S26:INFO : Min/max u_inc =  -0.23627334E+06  0.54396764E+08
+20261124202342.950+0000:S26:INFO : Min/max rho_inc =  -0.10289034E-06  0.69509307E-07
+20261124202342.950+0000:S26:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202342.950+0000:S26:INFO : End of timestep 26
+20261124202342.950+0000:S26:INFO : \****************************************************************************/
+20261124202342.950+0000:S27:INFO : Start of timestep 27
+20261124202342.951+0000:S27:INFO :   Start of stage 1
+20261124202342.951+0000:S27:INFO : Transport: max 3D Lipschitz   0.17874421E-06
+20261124202342.952+0000:S27:INFO : Transport: max horizontal MoL Courant   0.96526113E-08
+20261124202342.952+0000:S27:INFO : Transport: max vertical MoL Courant   0.16924435E-06
+20261124202342.952+0000:S27:INFO : Transport: max total MoL Courant   0.17889696E-06
+20261124202342.953+0000:S27:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.017+0000:S27:INFO : Min/max theta_inc =   0.00000000E+00  0.53921559E-06
+20261124202343.017+0000:S27:INFO : Min/max u_inc =  -0.11813005E+06  0.29410139E+08
+20261124202343.017+0000:S27:INFO : Min/max rho_inc =  -0.46250843E-07  0.30710847E-07
+20261124202343.017+0000:S27:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.017+0000:S27:INFO :   Start of stage 2
+20261124202343.017+0000:S27:INFO : Transport: max 3D Lipschitz   0.15506798E-06
+20261124202343.018+0000:S27:INFO : Transport: max horizontal MoL Courant   0.98379473E-08
+20261124202343.018+0000:S27:INFO : Transport: max vertical MoL Courant   0.14538572E-06
+20261124202343.018+0000:S27:INFO : Transport: max total MoL Courant   0.15522366E-06
+20261124202343.019+0000:S27:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.083+0000:S27:INFO : Min/max theta_inc =   0.00000000E+00  0.92645286E-06
+20261124202343.084+0000:S27:INFO : Min/max u_inc =  -0.23624886E+06  0.62338322E+08
+20261124202343.084+0000:S27:INFO : Min/max rho_inc =  -0.80171098E-07  0.52590601E-07
+20261124202343.084+0000:S27:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.084+0000:S27:INFO :   Start of stage 3
+20261124202343.084+0000:S27:INFO : Transport: max 3D Lipschitz   0.12853948E-06
+20261124202343.085+0000:S27:INFO : Transport: max horizontal MoL Courant   0.10023263E-07
+20261124202343.085+0000:S27:INFO : Transport: max vertical MoL Courant   0.12297915E-06
+20261124202343.085+0000:S27:INFO : Transport: max total MoL Courant   0.13104673E-06
+20261124202343.086+0000:S27:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.150+0000:S27:INFO : Min/max theta_inc =   0.00000000E+00  0.39401405E-06
+20261124202343.150+0000:S27:INFO : Min/max u_inc =  -0.11811997E+06  0.32298259E+08
+20261124202343.150+0000:S27:INFO : Min/max rho_inc =  -0.33178120E-07  0.21619955E-07
+20261124202343.150+0000:S27:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.150+0000:S27:INFO :   Start of stage 4
+20261124202343.151+0000:S27:INFO : Transport: max 3D Lipschitz   0.15272481E-06
+20261124202343.152+0000:S27:INFO : Transport: max horizontal MoL Courant   0.98379288E-08
+20261124202343.152+0000:S27:INFO : Transport: max vertical MoL Courant   0.14304256E-06
+20261124202343.152+0000:S27:INFO : Transport: max total MoL Courant   0.15288048E-06
+20261124202343.153+0000:S27:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.217+0000:S27:INFO : Min/max theta_inc =   0.00000000E+00  0.91152646E-06
+20261124202343.217+0000:S27:INFO : Min/max u_inc =  -0.23625131E+06  0.60926776E+08
+20261124202343.217+0000:S27:INFO : Min/max rho_inc =  -0.78951751E-07  0.52192784E-07
+20261124202343.218+0000:S27:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.218+0000:S27:INFO : End of timestep 27
+20261124202343.218+0000:S27:INFO : \****************************************************************************/
+20261124202343.218+0000:S28:INFO : Start of timestep 28
+20261124202343.218+0000:S28:INFO :   Start of stage 1
+20261124202343.218+0000:S28:INFO : Transport: max 3D Lipschitz   0.12968041E-06
+20261124202343.219+0000:S28:INFO : Transport: max horizontal MoL Courant   0.10023267E-07
+20261124202343.219+0000:S28:INFO : Transport: max vertical MoL Courant   0.12268022E-06
+20261124202343.219+0000:S28:INFO : Transport: max total MoL Courant   0.13074780E-06
+20261124202343.220+0000:S28:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.284+0000:S28:INFO : Min/max theta_inc =   0.00000000E+00  0.39305678E-06
+20261124202343.284+0000:S28:INFO : Min/max u_inc =  -0.11812009E+06  0.32179226E+08
+20261124202343.284+0000:S28:INFO : Min/max rho_inc =  -0.33474979E-07  0.21749279E-07
+20261124202343.284+0000:S28:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.284+0000:S28:INFO :   Start of stage 2
+20261124202343.284+0000:S28:INFO : Transport: max 3D Lipschitz   0.10375739E-06
+20261124202343.285+0000:S28:INFO : Transport: max horizontal MoL Courant   0.10208584E-07
+20261124202343.285+0000:S28:INFO : Transport: max vertical MoL Courant   0.10347416E-06
+20261124202343.285+0000:S28:INFO : Transport: max total MoL Courant   0.11159201E-06
+20261124202343.287+0000:S28:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.351+0000:S28:INFO : Min/max theta_inc =   0.00000000E+00  0.66342636E-06
+20261124202343.351+0000:S28:INFO : Min/max u_inc =  -0.23623134E+06  0.66540698E+08
+20261124202343.351+0000:S28:INFO : Min/max rho_inc =  -0.53450184E-07  0.34280761E-07
+20261124202343.351+0000:S28:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.351+0000:S28:INFO :   Start of stage 3
+20261124202343.351+0000:S28:INFO : Transport: max 3D Lipschitz   0.76061915E-07
+20261124202343.352+0000:S28:INFO : Transport: max horizontal MoL Courant   0.10393885E-07
+20261124202343.352+0000:S28:INFO : Transport: max vertical MoL Courant   0.84088361E-07
+20261124202343.352+0000:S28:INFO : Transport: max total MoL Courant   0.92036061E-07
+20261124202343.354+0000:S28:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.417+0000:S28:INFO : Min/max theta_inc =   0.00000000E+00  0.26960888E-06
+20261124202343.417+0000:S28:INFO : Min/max u_inc =  -0.11811252E+06  0.33620528E+08
+20261124202343.417+0000:S28:INFO : Min/max rho_inc =  -0.19514027E-07  0.12397278E-07
+20261124202343.417+0000:S28:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.417+0000:S28:INFO :   Start of stage 4
+20261124202343.418+0000:S28:INFO : Transport: max 3D Lipschitz   0.10258393E-06
+20261124202343.419+0000:S28:INFO : Transport: max horizontal MoL Courant   0.10208569E-07
+20261124202343.419+0000:S28:INFO : Transport: max vertical MoL Courant   0.10291885E-06
+20261124202343.419+0000:S28:INFO : Transport: max total MoL Courant   0.11102893E-06
+20261124202343.420+0000:S28:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.484+0000:S28:INFO : Min/max theta_inc =   0.00000000E+00  0.65986819E-06
+20261124202343.484+0000:S28:INFO : Min/max u_inc =  -0.23623397E+06  0.64977158E+08
+20261124202343.484+0000:S28:INFO : Min/max rho_inc =  -0.52839534E-07  0.34145593E-07
+20261124202343.484+0000:S28:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.484+0000:S28:INFO : End of timestep 28
+20261124202343.484+0000:S28:INFO : \****************************************************************************/
+20261124202343.484+0000:S29:INFO : Start of timestep 29
+20261124202343.485+0000:S29:INFO :   Start of stage 1
+20261124202343.485+0000:S29:INFO : Transport: max 3D Lipschitz   0.77326124E-07
+20261124202343.486+0000:S29:INFO : Transport: max horizontal MoL Courant   0.10393889E-07
+20261124202343.486+0000:S29:INFO : Transport: max vertical MoL Courant   0.83725917E-07
+20261124202343.486+0000:S29:INFO : Transport: max total MoL Courant   0.91673765E-07
+20261124202343.487+0000:S29:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.551+0000:S29:INFO : Min/max theta_inc =   0.00000000E+00  0.26844768E-06
+20261124202343.551+0000:S29:INFO : Min/max u_inc =  -0.11811260E+06  0.33578876E+08
+20261124202343.551+0000:S29:INFO : Min/max rho_inc =  -0.19842963E-07  0.12534070E-07
+20261124202343.551+0000:S29:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.551+0000:S29:INFO :   Start of stage 2
+20261124202343.552+0000:S29:INFO : Transport: max 3D Lipschitz   0.50263577E-07
+20261124202343.553+0000:S29:INFO : Transport: max horizontal MoL Courant   0.10579192E-07
+20261124202343.553+0000:S29:INFO : Transport: max vertical MoL Courant   0.64167472E-07
+20261124202343.553+0000:S29:INFO : Transport: max total MoL Courant   0.71945268E-07
+20261124202343.554+0000:S29:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.617+0000:S29:INFO : Min/max theta_inc =   0.00000000E+00  0.41158046E-06
+20261124202343.618+0000:S29:INFO : Min/max u_inc =  -0.23621894E+06  0.67861686E+08
+20261124202343.618+0000:S29:INFO : Min/max rho_inc =  -0.25593163E-07  0.17714612E-07
+20261124202343.618+0000:S29:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.618+0000:S29:INFO :   Start of stage 3
+20261124202343.618+0000:S29:INFO : Transport: max 3D Lipschitz   0.39335911E-07
+20261124202343.619+0000:S29:INFO : Transport: max horizontal MoL Courant   0.10764483E-07
+20261124202343.619+0000:S29:INFO : Transport: max vertical MoL Courant   0.43911728E-07
+20261124202343.619+0000:S29:INFO : Transport: max total MoL Courant   0.51571339E-07
+20261124202343.620+0000:S29:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.685+0000:S29:INFO : Min/max theta_inc =   0.00000000E+00  0.14089878E-06
+20261124202343.685+0000:S29:INFO : Min/max u_inc =  -0.11810769E+06  0.33502425E+08
+20261124202343.685+0000:S29:INFO : Min/max rho_inc =  -0.13151187E-07  0.87709043E-08
+20261124202343.685+0000:S29:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.685+0000:S29:INFO :   Start of stage 4
+20261124202343.685+0000:S29:INFO : Transport: max 3D Lipschitz   0.50317649E-07
+20261124202343.686+0000:S29:INFO : Transport: max horizontal MoL Courant   0.10579182E-07
+20261124202343.686+0000:S29:INFO : Transport: max vertical MoL Courant   0.63298875E-07
+20261124202343.686+0000:S29:INFO : Transport: max total MoL Courant   0.71069414E-07
+20261124202343.687+0000:S29:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.756+0000:S29:INFO : Min/max theta_inc =   0.00000000E+00  0.40601486E-06
+20261124202343.756+0000:S29:INFO : Min/max u_inc =  -0.23622167E+06  0.66298028E+08
+20261124202343.756+0000:S29:INFO : Min/max rho_inc =  -0.25621302E-07  0.17454728E-07
+20261124202343.756+0000:S29:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.756+0000:S29:INFO : End of timestep 29
+20261124202343.756+0000:S29:INFO : \****************************************************************************/
+20261124202343.756+0000:S30:INFO : Start of timestep 30
+20261124202343.756+0000:S30:INFO :   Start of stage 1
+20261124202343.757+0000:S30:INFO : Transport: max 3D Lipschitz   0.37743365E-07
+20261124202343.758+0000:S30:INFO : Transport: max horizontal MoL Courant   0.10764487E-07
+20261124202343.758+0000:S30:INFO : Transport: max vertical MoL Courant   0.43584529E-07
+20261124202343.758+0000:S30:INFO : Transport: max total MoL Courant   0.51244141E-07
+20261124202343.759+0000:S30:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.825+0000:S30:INFO : Min/max theta_inc =   0.00000000E+00  0.13985050E-06
+20261124202343.825+0000:S30:INFO : Min/max u_inc =  -0.11810771E+06  0.33541587E+08
+20261124202343.825+0000:S30:INFO : Min/max rho_inc =  -0.12716535E-07  0.85946499E-08
+20261124202343.825+0000:S30:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.825+0000:S30:INFO :   Start of stage 2
+20261124202343.825+0000:S30:INFO : Transport: max 3D Lipschitz   0.44419431E-07
+20261124202343.826+0000:S30:INFO : Transport: max horizontal MoL Courant   0.10949779E-07
+20261124202343.826+0000:S30:INFO : Transport: max vertical MoL Courant   0.27225831E-07
+20261124202343.826+0000:S30:INFO : Transport: max total MoL Courant   0.33227614E-07
+20261124202343.828+0000:S30:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.893+0000:S30:INFO : Min/max theta_inc =  -0.88368154E-07  0.17669305E-06
+20261124202343.893+0000:S30:INFO : Min/max u_inc =  -0.23621185E+06  0.66306898E+08
+20261124202343.893+0000:S30:INFO : Min/max rho_inc =  -0.26345555E-07  0.16925854E-07
+20261124202343.893+0000:S30:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.893+0000:S30:INFO :   Start of stage 3
+20261124202343.893+0000:S30:INFO : Transport: max 3D Lipschitz   0.49498137E-07
+20261124202343.894+0000:S30:INFO : Transport: max horizontal MoL Courant   0.11135063E-07
+20261124202343.894+0000:S30:INFO : Transport: max vertical MoL Courant   0.40554623E-07
+20261124202343.894+0000:S30:INFO : Transport: max total MoL Courant   0.51689686E-07
+20261124202343.895+0000:S30:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202343.961+0000:S30:INFO : Min/max theta_inc =  -0.12891022E-06  0.42374353E-07
+20261124202343.961+0000:S30:INFO : Min/max u_inc =  -0.11810550E+06  0.32020271E+08
+20261124202343.961+0000:S30:INFO : Min/max rho_inc =  -0.13152798E-07  0.82500086E-08
+20261124202343.961+0000:S30:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202343.961+0000:S30:INFO :   Start of stage 4
+20261124202343.962+0000:S30:INFO : Transport: max 3D Lipschitz   0.42087220E-07
+20261124202343.962+0000:S30:INFO : Transport: max horizontal MoL Courant   0.10949773E-07
+20261124202343.962+0000:S30:INFO : Transport: max vertical MoL Courant   0.26297903E-07
+20261124202343.962+0000:S30:INFO : Transport: max total MoL Courant   0.32299677E-07
+20261124202343.964+0000:S30:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202344.029+0000:S30:INFO : Min/max theta_inc =  -0.80575376E-07  0.17069465E-06
+20261124202344.029+0000:S30:INFO : Min/max u_inc =  -0.23621457E+06  0.64891146E+08
+20261124202344.029+0000:S30:INFO : Min/max rho_inc =  -0.24994372E-07  0.16312506E-07
+20261124202344.029+0000:S30:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202344.029+0000:S30:INFO : End of timestep 30
+20261124202344.029+0000:S30:INFO : \****************************************************************************/
+20261124202344.029+0000:INFO : finalise_model_data: all fields have been cleared
+20261124202344.029+0000:INFO : gungho finalised
+20261124202344.029+0000:INFO : gungho_model application completed.

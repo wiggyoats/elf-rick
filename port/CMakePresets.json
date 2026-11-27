@@ -1,0 +1,74 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "release",
+      "displayName": "Release, OpenMP + Serial backends",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug with bounds checking",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "Kokkos_ENABLE_DEBUG_BOUNDS_CHECK": "ON",
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+      }
+    },
+    {
+      "name": "checked",
+      "displayName": "Optimised with bounds checking (fast enough for the solver tests)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/checked",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "Kokkos_ENABLE_DEBUG_BOUNDS_CHECK": "ON",
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "checked",
+      "configurePreset": "checked"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "checked",
+      "configurePreset": "checked",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

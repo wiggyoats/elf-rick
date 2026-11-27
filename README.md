@@ -1,0 +1,262 @@
+# LFRic → C++/Kokkos pilot
+
+A pilot port of two Met Office LFRic apps, and the slice of LFRic infrastructure they
+run through, from Fortran + PSyclone to C++20 + Kokkos:
+
+- `simple_diffusion`, a mini-app: one field, one kernel, halo exchanges.
+- `gravity_wave`, the linear core of LFRic's dynamics: mixed finite elements,
+  assembled operators, nested Krylov solvers in mixed precision, a vertical
+  (tridiagonal) preconditioner and a multigrid V-cycle.
+
+The aim was to find out whether a port can be checked exactly against the Fortran,
+and to calibrate an estimate for porting the whole model.
+
+Made on 2026-11-24 from `lfric_core` commit `09be496` (2026-11-23) and the matching
+`lfric_apps`.
+
+## Result
+
+Both apps reproduce the unmodified Fortran, built here, **bit for bit**: every number
+in the logs and every checksum, on the same number of MPI processes.
+
+### simple_diffusion
+
+On the Met Office regression configuration for this app (C24 cubed sphere, 10 layers,
+10 steps):
+
+| MPI processes | Min/max log lines identical | Checksum (both codes) |
+|---|---|---|
+| 1 | 20 of 20 | `41EA61FC1683B987` |
+| 2 | 20 of 20 | `41EA5D878E999C11` |
+| 3 | 20 of 20 | `41EA6228828BC889` |
+| 6 | 20 of 20 | `41EA6837601E2DF7` |
+| 12 | 20 of 20 | `41EA60D8C82C3508` |
+| 24 | 20 of 20 | `41EA5D927B8719D0` |
+
+Also identical: 300-step runs on 1 and 6 processes (600 of 600 lines), Kokkos threads
+on a single process (1, 8, 16 threads), and MPI with threads (6 × 2, 2 × 8).
+
+The same holds in LFRic's native cubed-sphere coordinates, on a freshly generated mesh:
+
+| Configuration | Checksum (both codes) |
+|---|---|
+| Coordinates in Wtheta or Wchi, 10 steps | `41EA61FD968B25BD` |
+| Wtheta, 300 steps, 8 threads | `41EA5A1EDAA8C3E3` |
+| Wtheta, 6 MPI processes | `41EA6839CF358249` |
+
+The app's shipped example is also reproduced exactly (600 of 600 lines and a NaN
+checksum), in the Fortran's loop order. That run is numerically broken in the Fortran
+itself; see "Findings about LFRic" below.
+
+The checksum is the 64-bit pattern of the field's sum of squares, so equal checksums
+mean the two codes agree to the last bit. Checksums differ between process counts
+because each process fills its own cells from the same random stream; the Fortran
+does the same.
+
+### gravity_wave
+
+Compared in the Fortran's loop order on one thread per process (`--reference-order`).
+"Lines" are the numeric log lines: every solver residual and field range.
+
+| Configuration | Processes | Steps | Lines identical |
+|---|---|---|---|
+| Diagonal pressure preconditioner, C24 | 1, 2, 3, 6, 12, 24 | 4 | all (3085–3138 each) |
+| Same | 1, 6 | 36 | 412 of 412 |
+| Met Office `default-C24` test (tridiagonal preconditioner) | 1, 6 | 36 | 412 of 412 |
+| Same, 4 steps with full solver logging | 1, 2, 6 | 4 | all (1533–1547 each) |
+| Same in native coordinates | 1 | 4 | 1572 of 1572 |
+| Shipped example: 4-level multigrid, C16 to C2 | 1, 2, 6 | 36 | 408 of 408 |
+| Met Office `multigrid-C24_MG` test: 4 levels, C24 to C3 | 1, 6 | 36 | 142 of 142 |
+
+The three checksums (wind, buoyancy, pressure) are identical in every row. For the
+Met Office `default-C24` test on one process they are `4332D71A7702851C`,
+`3F969B98A5FDF167`, `41182ED0EEA7F003`.
+
+Without `--reference-order` the port runs its shared-write loops by colour on Kokkos
+threads. For `gravity_wave` that changes the result by about 1e-7 relative (the same
+on 1 and 8 threads), as it does between LFRic's own serial and OpenMP builds; that
+mode was not compared with a threaded Fortran run.
+
+`JOURNAL.md` records how this was reached, including what went wrong.
+
+## What is not established
+
+- **The Met Office's published checksums are not reproduced.** For `simple_diffusion`
+  their known-good value with GNU is `41EA6211F0487165`; this machine's Fortran build gives
+  `41EA61FC1683B987`, about 1.3e-5 different in relative terms. Regenerating the mesh with
+  LFRic's own generator and rebuilding with their `full-debug` profile both gave the same
+  value as before, so neither explains it. For `gravity_wave` `default-C24` this
+  machine agrees with theirs to about nine digits, and for the multigrid test to about
+  three (their own two platforms agree with each other no better). Their compiler is
+  gfortran 12.2, this one is 15.2. The port matches the Fortran *as built here*.
+- **Threaded `gravity_wave` is not verified.** It differs from the serial order at
+  about 1e-7, which is expected, but it was not compared with a threaded Fortran run.
+- **No GPU run.** Only the Kokkos OpenMP and Serial backends were built. There is no
+  CUDA compiler on this machine.
+- **No scaling result.** Everything ran on one 16-core machine; the 24-process run was
+  oversubscribed. The MPI set-up code is simple and would not scale to large meshes.
+- **No performance result.** The test problems are tens of thousands of values, too
+  small to measure anything useful, and the Fortran reference is a debug build.
+- **Threaded results on the shipped example differ from the Fortran.** One kernel's
+  answer depends on loop order when the geometry is inconsistent, which it is there.
+  Every well-formed configuration gave identical results threaded and unthreaded.
+- **"Bit for bit" is relative to this machine.** gfortran's matrix product gives
+  different last bits depending on the CPU, and the port reproduces what it does on
+  this one (an AMD Ryzen) by a measured rule, not from the library's source.
+- **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
+  no initial wind, global meshes, GCR outer solver; the app stops with a message
+  otherwise. The multigrid levels' partitions are assumed to nest.
+
+## Findings about LFRic
+
+Eight things turned up that are properties of LFRic or its toolchain, not of the
+port. Details and evidence are in `JOURNAL.md`, Stages 3 and 4.
+
+1. **The shipped example runs with an accidental mesh stretch.** Its mesh file lacks an
+   attribute, LFRic's missing-data marker slips past the check meant to catch it, and
+   in native coordinates the geometry is computed as if the mesh were stretched by a
+   factor of 4.33. The run overflows to infinity at step 220 of 300 and ends with a NaN
+   checksum. With a regenerated mesh the same configuration is stable.
+2. **gfortran's `MATMUL` depends on the CPU.** Its runtime library fuses multiply and
+   add on processors that support it, so the Fortran's last bits vary between machines.
+3. **The face-area kernel depends on cell order** when neighbouring cells disagree
+   about a shared face.
+4. **The Met Office's `gravity_wave` checksums are reproduced to about nine digits**,
+   not exactly, from a different machine and compiler version.
+5. **The solvers run in single precision by default** (`R_SOLVER_PRECISION ?= 32`)
+   inside a double-precision model.
+6. **`MATMUL`'s summation order depends on precision, length and call form.** On this
+   CPU `MATMUL(TRANSPOSE(a), x)` adds six terms in order in single precision and in
+   two interleaved lanes in double. A consequence seen here: two codes can agree on
+   every output for 22 time steps while disagreeing in the last bit of intermediate
+   values, then diverge.
+7. **An argument is passed without being set** in the vertical preconditioner (a
+   logical that selects the cubed-sphere panel). No effect on results was measurable.
+8. **The shipped `gravity_wave` example leaves the perturbation's longitude unset**, so
+   LFRic uses its missing-data marker, -1073741824 degrees. The run works, with the
+   perturbation at 296 degrees east instead of 120.
+
+Findings 1 and 8 are the same pattern: a missing input passes through as a large
+number instead of being rejected.
+
+## What was ported
+
+| LFRic Fortran | Port |
+|---|---|
+| Namelist configuration (generated from Rose metadata) | Hand-written reader and typed `Config` for the namelists this app reads |
+| UGRID mesh reading, global mesh | `GlobalMesh::read_ugrid` |
+| Partitioning | Cubed sphere, automatic decomposition: 1, 2, 3 or a multiple of 6 processes |
+| Local mesh with halo and ghost cells, entity ownership | `LocalMesh` |
+| 3D extruded mesh, connectivity | `Mesh` (uniform extrusion only) |
+| Halo exchange (YAXT library) | `HaloRouting`, written on plain MPI |
+| Global sum, min, max; per-process logs | `parallel.hpp`, `log.hpp` |
+| Function spaces: dof counts, dofmap numbering | Ported in full |
+| Basis functions, nodal points | W2, W2V, W2H, W3, Wtheta, Wchi |
+| Stencil dofmaps | Depth-1 cross |
+| Fields | `Field` over a `Kokkos::View` |
+| PSyclone-generated loop layer and built-ins | `psy.hpp` loop templates, `builtins.hpp` |
+| Coordinate fields, panel ids | Cartesian and native coordinates; Schmidt-stretched meshes |
+| Coordinate transforms and Jacobians | `science/coordinates.hpp` |
+| Kernels: face area, Jacobian determinant, multiplicity, random fill, diffusion | Ported |
+| Checksum, min/max logging | Ported, with Fortran-identical number formatting |
+| gfortran's `RANDOM_NUMBER` | Reimplemented so the initial field is the same |
+| Gaussian quadrature | `quadrature.hpp` |
+| Cell-local operators (mass matrices, divergence, inverses, products) | `Operator`, `fem_kernels.hpp`, `operators.hpp` |
+| Column-assembled operators and the tridiagonal solve | `ColumnwiseOperator`, `columnwise.hpp` |
+| Solver-precision fields, operators and built-ins | Templates on the precision |
+| Field vectors; BiCGStab, GCR and precondition-only solvers | `solver.hpp`, with the Fortran's log messages |
+| Multigrid: mesh chain, cell maps, restriction, prolongation | `init_mesh_map`, `intergrid.hpp` |
+| `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
+
+Not ported: XIOS file output, rotated meshes in native coordinates, lon-lat coordinates,
+planar and limited-area meshes, W0 and W1 basis functions, stencils beyond the depth-1
+cross, custom panel decompositions, higher-order operators, the other Krylov solvers,
+checkpointing, the clock and calendar. Mesh colouring is a simple greedy scheme, not a
+port of LFRic's.
+
+The port is about 6,760 lines of C++ plus 940 lines of tests. The `gravity_wave` app
+itself is 1,240 lines against 4,000 lines of Fortran algorithm and driver source
+(before PSyclone generates the loop layer from it).
+
+## Layout
+
+- `port/` — the C++/Kokkos code, CMake project and tests.
+- `reference/` — the Fortran side: sources, dependency builds, scripts, logs and runs.
+  - `scripts/build_reference.sh` and `scripts/build_gravity_wave.sh` build the
+    unmodified Fortran apps.
+  - `run-kgo/` is the single-process reference run the tests compare against;
+    `run-kgo-mpi<N>/` are the runs on N processes and `run-native-*/` those in native
+    coordinates. `run/` is the shipped example. `gw-*/` are the `gravity_wave` runs.
+  - `install/` holds the reference executables, and instrumented copies of
+    `gravity_wave` used to find differences (see `JOURNAL.md`).
+- `compare.py` — compares a port run with a Fortran run.
+- `run-port/` — the port runs behind the table above.
+- `JOURNAL.md` — achievements, problems and open questions, in order.
+
+## Build and test the port
+
+Needs a C++20 compiler, CMake ≥ 3.25, Ninja, MPI and the NetCDF C library. Kokkos 5.3.0 and
+Catch2 3.8.1 are downloaded and built if not installed.
+
+```bash
+cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
+```
+
+Two other presets exist: `debug` (unoptimised, bounds-checked; too slow for the
+`gravity_wave` regressions) and `checked` (optimised, bounds-checked; runs everything
+in about 9 minutes).
+
+Run an app by hand from a directory holding `configuration.nml` and its mesh file:
+
+```bash
+OMP_NUM_THREADS=8 ../port/build/release/simple_diffusion configuration.nml
+```
+
+```bash
+OMP_NUM_THREADS=1 mpirun -n 6 ../port/build/release/simple_diffusion configuration.nml
+```
+
+A multi-process run writes one log per process, `PET<rank>.simple_diffusion.Log`, as
+the Fortran does.
+
+`--reference-order` runs shared-write loops and sums in the Fortran's order on one thread.
+
+Two environment variables help when hunting a difference from the Fortran:
+`LFRIC_TRACE=1` logs a fingerprint of chosen fields, and `LFRIC_DUMP_GCR=first,last`
+writes the outer solver's vectors for those iterations as raw files.
+
+## Fortran reference build
+
+Built from source here: XIOS2 (from the IPSL GitLab mirror), YAXT 0.11.5.2, PSyclone 3.3.1
+and rose_picker in `reference/venv`, with the system gfortran 15.2, OpenMPI 5 and serial
+NetCDF. Two changes were made to the run configuration, none to the source:
+
+- `using_server` set to false in `iodef.xml`, as no XIOS server process is started.
+- `write_diag` is false, as in the Met Office test. XIOS built against serial NetCDF
+  cannot write UGRID files, so diagnostic output fails if it is switched on.
+
+## Why bit-for-bit worked
+
+- Both compilers call the same maths library for `sin`, `cos`, `tan` and the inverse
+  functions.
+- The port keeps the Fortran's order of arithmetic and of random-number draws.
+- Compiled code on both sides rounds each multiply and add separately (the port passes
+  `-ffp-contract=off`). The exception is Fortran `MATMUL`, which gfortran's runtime
+  library fuses, and in one case reorders, on this CPU; the port does the same sums the
+  same way.
+- The port follows LFRic's precision exactly: which values are 32-bit, where each is
+  rounded, and that sums of 32-bit products are accumulated in 64 bits.
+- The port follows the generated loop layer's halo rules exactly: how far each loop
+  runs, and which fields it leaves stale.
+- Across processes, both codes use the same MPI library and the same reduction call.
+
+None of this holds for every compiler, CPU, MPI library or GPU. There a tolerance will
+be needed.
+
+## Tests
+
+`ctest --preset release` runs 57 tests in about 90 seconds: 29 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 25 regression tests that require
+output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`:
+each preconditioner; Cartesian and native coordinates; 1, 2 and 6 processes). All 57
+also pass in the bounds-checked `checked` build.

@@ -1,0 +1,40 @@
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+20261124162943.538+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261124162943.538+0000:DEBUG: Setting up cubed-sphere partition mesh(es)
+20261124162943.538+0000:DEBUG: opening file: "mesh_C24.nc" with MPI-IO for shared access
+20261124162943.539+0000:DEBUG: Using serial cubed sphere partitioner
+20261124162943.539+0000:DEBUG: Reading global mesh: "C24" as "C24
+20261124162943.540+0000:WARN :  Reported in ncdf_quad [read_mesh]: Getting latitude of equator of mesh "C24" NetCDF: Attribute not found
+20261124162943.614+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124162943.614+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124162943.614+0000:DEBUG:  Number of cells in colour            1  are          864
+20261124162943.614+0000:DEBUG:  Number of cells in colour            2  are          864
+20261124162943.614+0000:DEBUG:  Number of cells in colour            3  are          864
+20261124162943.614+0000:DEBUG:  Number of cells in colour            4  are          864
+20261124162943.614+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124162943.616+0000:INFO :    ... "C24"(id:1) based on mesh "C24"
+20261124162943.617+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124162943.617+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124162943.617+0000:DEBUG:  Number of cells in colour            1  are          864
+20261124162943.617+0000:DEBUG:  Number of cells in colour            2  are          864
+20261124162943.617+0000:DEBUG:  Number of cells in colour            3  are          864
+20261124162943.617+0000:DEBUG:  Number of cells in colour            4  are          864
+20261124162943.617+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124162943.617+0000:INFO :    ... "C24_2d"(id:2) based on mesh "C24"
+20261124162943.617+0000:INFO : FEM specifics: creating function spaces...
+20261124162943.617+0000:DEBUG: Stretching to equator latitude = -0.18740E+08
+20261124162943.617+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261124162943.617+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261124162943.833+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261124162943.833+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261124162943.833+0000:INFO : FEM specifics created
+20261124162943.833+0000:DEBUG: Initialising XIOS context: simple_diffusion
+20261124162943.972+0000:DEBUG: XIOS context definition closing
+20261124162943.984+0000:DEBUG: XIOS context definition closed
+20261124162944.315+0000:S1:INFO : simple_diffusion: Calculating diffusion
+20261124162944.318+0000:S1:INFO : Min/max dfield_in =  -0.56565478E+03  0.71809781E+03
+20261124162944.318+0000:S1:INFO : Min/max field_in =   0.28000149E+03  0.32999797E+03
+20261124162944.318+0000:DEBUG: Finalising XIOS context: simple_diffusion
+20261124162944.318+0000:DEBUG: Finalising XIOS context: simple_diffusion
+20261124162944.318+0000:INFO : simple_diffusion application completed.

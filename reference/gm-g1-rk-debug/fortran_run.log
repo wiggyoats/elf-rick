@@ -1,0 +1,407 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261124202346.416+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261124202346.416+0000:INFO : Initialising gungho
+20261124202346.416+0000:INFO : Checking gungho configuration...
+20261124202346.416+0000:WARN : Diagnostic output not enabled
+20261124202346.416+0000:INFO : ...Check gungho config done
+20261124202346.416+0000:INFO : Application built with 64-bit real numbers
+20261124202346.416+0000:DEBUG: Setting up cubed-sphere partition mesh(es)
+20261124202346.416+0000:DEBUG: opening file: "mesh_C12.nc" with MPI-IO for shared access
+20261124202346.416+0000:DEBUG: Using serial cubed sphere partitioner
+20261124202346.416+0000:DEBUG: Reading global mesh: "dynamics" as "dynamics
+20261124202346.422+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124202346.422+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124202346.422+0000:DEBUG:  Number of cells in colour            1  are          216
+20261124202346.422+0000:DEBUG:  Number of cells in colour            2  are          216
+20261124202346.422+0000:DEBUG:  Number of cells in colour            3  are          216
+20261124202346.422+0000:DEBUG:  Number of cells in colour            4  are          216
+20261124202346.422+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124202346.423+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261124202346.423+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124202346.423+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124202346.423+0000:DEBUG:  Number of cells in colour            1  are          216
+20261124202346.423+0000:DEBUG:  Number of cells in colour            2  are          216
+20261124202346.423+0000:DEBUG:  Number of cells in colour            3  are          216
+20261124202346.423+0000:DEBUG:  Number of cells in colour            4  are          216
+20261124202346.423+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124202346.423+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261124202346.423+0000:INFO : FEM specifics: creating function spaces...
+20261124202346.423+0000:DEBUG: Stretching to equator latitude =  0.00000E+00
+20261124202346.423+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261124202346.423+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261124202346.466+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261124202346.466+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261124202346.466+0000:INFO : FEM specifics created
+20261124202346.466+0000:INFO : Initialising I/O context
+20261124202346.466+0000:DEBUG: Initialising XIOS context: gungho_atm
+20261124202346.474+0000:INFO : XIOS domain ['node'] is already registered.
+20261124202346.475+0000:INFO : XIOS domain ['edge'] is already registered.
+20261124202346.475+0000:INFO : XIOS domain ['face'] is already registered.
+20261124202346.482+0000:DEBUG: XIOS context definition closing
+20261124202346.507+0000:DEBUG: XIOS context definition closed
+20261124202346.507+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261124202346.507+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261124202346.510+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261124202346.510+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261124202346.510+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261124202346.510+0000:DEBUG: domain_length =      6.283E+000
+20261124202346.510+0000:DEBUG: domain_width  =      3.142E+000
+20261124202346.510+0000:INFO : assign_orography_field: Flat surface requested.
+20261124202346.510+0000:INFO : GungHo: Creating prognostics...
+20261124202346.510+0000:INFO : Gungho: Initialising prognostic fields
+20261124202346.510+0000:INFO : Initialise u with projection
+20261124202346.601+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2_fv
+20261124202346.773+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_diag_fv
+20261124202346.773+0000:DEBUG: Mass matrix solve for W2               space.
+20261124202346.773+0000:DEBUG: Created mass matrix operator
+20261124202346.773+0000:DEBUG: Created diagonal pre-conditioner
+20261124202346.773+0000:DEBUG: Gungho: mass matrix solve:
+20261124202346.782+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_w3_fv
+20261124202346.782+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_wtheta_fv
+20261124202346.782+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w3_fv
+20261124202346.827+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_fv
+20261124202346.827+0000:INFO : Gungho: Initialised prognostic fields
+20261124202346.827+0000:INFO : Transport scheme built with 64-bit real numbers
+20261124202346.827+0000:DEBUG: Setting up density transport metadata
+20261124202346.827+0000:DEBUG: Setting up potential_temperature transport metadata
+20261124202346.827+0000:DEBUG: Setting up wind transport metadata
+20261124202346.827+0000:INFO : rk_alg: initialised timestepping algorithm
+20261124202346.829+0000:INFO : No external coupler is used by this configuration
+20261124202346.829+0000:S1:INFO : Start of timestep 1
+20261124202346.829+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: geopotential
+20261124202346.829+0000:S1:INFO :   Start of stage 1
+20261124202346.829+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_fv
+20261124202346.873+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_r_tran
+20261124202346.873+0000:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261124202346.874+0000:S1:INFO : Field Min/max lipschitz_3d =       0.00000000       0.00000000
+20261124202346.874+0000:S1:DEBUG: Field Min/max lipschitz_x =       0.00000000       0.00000000
+20261124202346.874+0000:S1:DEBUG: Field Min/max lipschitz_y =       0.00000000       0.00000000
+20261124202346.874+0000:S1:DEBUG: Field Min/max lipschitz_z =       0.00000000       0.00000000
+20261124202346.874+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202346.874+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261124202346.874+0000:S1:DEBUG: Transporting density...
+20261124202346.874+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_fv
+20261124202346.886+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261124202346.887+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261124202346.889+0000:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261124202346.889+0000:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261124202346.889+0000:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261124202346.890+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_tran
+20261124202346.938+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_diag_fv
+20261124202346.939+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: hori_w3_mol_coeffs
+20261124202346.963+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: rev_vert_w3_mol_coeffs
+20261124202346.966+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603056E+00  0.10581601E+01
+20261124202346.966+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202346.966+0000:S1:DEBUG: Transporting wind...
+20261124202346.968+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: vert_wt_mol_coeffs
+20261124202346.973+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.00000000E+00  0.00000000E+00
+20261124202346.974+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.00000000E+00  0.00000000E+00
+20261124202346.975+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.00000000E+00  0.00000000E+00
+20261124202346.975+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_xdot_to_w2
+20261124202346.975+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_ydot_to_w2
+20261124202346.975+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_zdot_to_w2
+20261124202347.165+0000:S1:DEBUG: Min/max advection increment =   0.00000000E+00  0.00000000E+00
+20261124202347.165+0000:S1:DEBUG: Transporting potential temperature...
+20261124202347.165+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261124202347.211+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_diag_fv
+20261124202347.211+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: hori_wt_mol_coeffs
+20261124202347.260+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: rev_vert_wt_mol_coeffs
+20261124202347.261+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261124202347.262+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.262+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: coriolis
+20261124202347.475+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261124202347.475+0000:S1:DEBUG: Created mass matrix operator
+20261124202347.475+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261124202347.475+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261124202347.524+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.524+0000:S1:INFO : Min/max u_inc =  -0.11833687E+06  0.11833687E+06
+20261124202347.524+0000:S1:INFO : Min/max rho_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.524+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.524+0000:S1:INFO :   Start of stage 2
+20261124202347.525+0000:S1:INFO : Transport: max 3D Lipschitz   0.18272157E-09
+20261124202347.525+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00000000       0.00000000
+20261124202347.525+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.525+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.525+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00000000       0.00000000
+20261124202347.525+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.525+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261124202347.525+0000:S1:DEBUG: Transporting density...
+20261124202347.526+0000:S1:INFO : Transport: max horizontal MoL Courant   0.18563078E-09
+20261124202347.526+0000:S1:INFO : Transport: max vertical MoL Courant   0.66190637E-16
+20261124202347.526+0000:S1:INFO : Transport: max total MoL Courant   0.18563080E-09
+20261124202347.528+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603056E+00  0.10581601E+01
+20261124202347.528+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.528+0000:S1:DEBUG: Transporting wind...
+20261124202347.530+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27376670E-04  0.30945392E-04
+20261124202347.531+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.24324387E-04  0.13074562E-04
+20261124202347.532+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.38557576E-04  0.38557576E-04
+20261124202347.532+0000:S1:DEBUG: Min/max advection increment =  -0.75439881E-09  0.75439881E-09
+20261124202347.532+0000:S1:DEBUG: Transporting potential temperature...
+20261124202347.533+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.542+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261124202347.542+0000:S1:DEBUG: Created mass matrix operator
+20261124202347.542+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261124202347.542+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261124202347.593+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.11823431E-10
+20261124202347.593+0000:S1:INFO : Min/max u_inc =  -0.49856740E+08  0.23686232E+06
+20261124202347.593+0000:S1:INFO : Min/max rho_inc =  -0.85402019E-10  0.31834313E-10
+20261124202347.593+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.593+0000:S1:INFO :   Start of stage 3
+20261124202347.593+0000:S1:INFO : Transport: max 3D Lipschitz   0.29302747E-07
+20261124202347.593+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00000004       0.00000003
+20261124202347.593+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.594+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.594+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00000004       0.00000003
+20261124202347.594+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.594+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261124202347.594+0000:S1:DEBUG: Transporting density...
+20261124202347.595+0000:S1:INFO : Transport: max horizontal MoL Courant   0.37155829E-09
+20261124202347.595+0000:S1:INFO : Transport: max vertical MoL Courant   0.40495906E-07
+20261124202347.595+0000:S1:INFO : Transport: max total MoL Courant   0.40566736E-07
+20261124202347.596+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603055E+00  0.10581601E+01
+20261124202347.596+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.596+0000:S1:DEBUG: Transporting wind...
+20261124202347.598+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.40347317E-04  0.77108690E-04
+20261124202347.599+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.83720661E-04  0.40293966E-04
+20261124202347.600+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.73002603E-04  0.73002603E-04
+20261124202347.601+0000:S1:DEBUG: Min/max advection increment =  -0.52688111E-06  0.53125869E-06
+20261124202347.601+0000:S1:DEBUG: Transporting potential temperature...
+20261124202347.602+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.611+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261124202347.611+0000:S1:DEBUG: Created mass matrix operator
+20261124202347.611+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261124202347.611+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261124202347.661+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.13199971E-06
+20261124202347.661+0000:S1:INFO : Min/max u_inc =  -0.24927838E+08  0.11843108E+06
+20261124202347.661+0000:S1:INFO : Min/max rho_inc =  -0.76144773E-08  0.19470682E-07
+20261124202347.661+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.661+0000:S1:INFO :   Start of stage 4
+20261124202347.661+0000:S1:INFO : Transport: max 3D Lipschitz   0.14649655E-07
+20261124202347.661+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00000002       0.00000001
+20261124202347.662+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.662+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.662+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00000002       0.00000001
+20261124202347.662+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.662+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261124202347.662+0000:S1:DEBUG: Transporting density...
+20261124202347.663+0000:S1:INFO : Transport: max horizontal MoL Courant   0.18578150E-09
+20261124202347.663+0000:S1:INFO : Transport: max vertical MoL Courant   0.20247351E-07
+20261124202347.663+0000:S1:INFO : Transport: max total MoL Courant   0.20282772E-07
+20261124202347.664+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603055E+00  0.10581601E+01
+20261124202347.664+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.664+0000:S1:DEBUG: Transporting wind...
+20261124202347.667+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.20173852E-04  0.38550893E-04
+20261124202347.668+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.41860268E-04  0.20146791E-04
+20261124202347.668+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.36501214E-04  0.36501214E-04
+20261124202347.669+0000:S1:DEBUG: Min/max advection increment =  -0.13172353E-06  0.13280710E-06
+20261124202347.669+0000:S1:DEBUG: Transporting potential temperature...
+20261124202347.670+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.679+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261124202347.679+0000:S1:DEBUG: Created mass matrix operator
+20261124202347.679+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261124202347.679+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261124202347.729+0000:S1:INFO : Min/max theta_inc =   0.00000000E+00  0.13199582E-06
+20261124202347.729+0000:S1:INFO : Min/max u_inc =  -0.48475089E+08  0.23686184E+06
+20261124202347.730+0000:S1:INFO : Min/max rho_inc =  -0.76135833E-08  0.19470104E-07
+20261124202347.730+0000:S1:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.730+0000:S1:INFO : End of timestep 1
+20261124202347.730+0000:S1:INFO : \****************************************************************************/
+20261124202347.730+0000:S2:INFO : Start of timestep 2
+20261124202347.730+0000:S2:INFO :   Start of stage 1
+20261124202347.730+0000:S2:INFO : Transport: max 3D Lipschitz   0.28930581E-07
+20261124202347.730+0000:S2:INFO : Field Min/max lipschitz_3d =      -0.00000004       0.00000003
+20261124202347.731+0000:S2:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.731+0000:S2:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.731+0000:S2:DEBUG: Field Min/max lipschitz_z =      -0.00000004       0.00000003
+20261124202347.731+0000:S2:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.731+0000:S2:INFO : Transport: Number of transport substeps:    1
+20261124202347.731+0000:S2:DEBUG: Transporting density...
+20261124202347.732+0000:S2:INFO : Transport: max horizontal MoL Courant   0.37155971E-09
+20261124202347.732+0000:S2:INFO : Transport: max vertical MoL Courant   0.39376472E-07
+20261124202347.732+0000:S2:INFO : Transport: max total MoL Courant   0.39447308E-07
+20261124202347.733+0000:S2:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603054E+00  0.10581601E+01
+20261124202347.733+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.733+0000:S2:DEBUG: Transporting wind...
+20261124202347.736+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.39934208E-04  0.76949991E-04
+20261124202347.736+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.83433384E-04  0.39901645E-04
+20261124202347.737+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.73078039E-04  0.73078039E-04
+20261124202347.738+0000:S2:DEBUG: Min/max advection increment =  -0.53006671E-06  0.53452177E-06
+20261124202347.738+0000:S2:DEBUG: Transporting potential temperature...
+20261124202347.739+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.748+0000:S2:DEBUG: Mass matrix solve for W2               space.
+20261124202347.748+0000:S2:DEBUG: Created mass matrix operator
+20261124202347.748+0000:S2:DEBUG: Created diagonal pre-conditioner
+20261124202347.748+0000:S2:DEBUG: Gungho: mass matrix solve:
+20261124202347.798+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.12835085E-06
+20261124202347.798+0000:S2:INFO : Min/max u_inc =  -0.24237644E+08  0.11843076E+06
+20261124202347.798+0000:S2:INFO : Min/max rho_inc =  -0.75176425E-08  0.18932456E-07
+20261124202347.798+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.798+0000:S2:INFO :   Start of stage 2
+20261124202347.799+0000:S2:INFO : Transport: max 3D Lipschitz   0.43394441E-07
+20261124202347.799+0000:S2:INFO : Field Min/max lipschitz_3d =      -0.00000006       0.00000004
+20261124202347.799+0000:S2:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.799+0000:S2:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.799+0000:S2:DEBUG: Field Min/max lipschitz_z =      -0.00000006       0.00000004
+20261124202347.799+0000:S2:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.799+0000:S2:INFO : Transport: Number of transport substeps:    1
+20261124202347.799+0000:S2:DEBUG: Transporting density...
+20261124202347.800+0000:S2:INFO : Transport: max horizontal MoL Courant   0.55734068E-09
+20261124202347.800+0000:S2:INFO : Transport: max vertical MoL Courant   0.59064644E-07
+20261124202347.800+0000:S2:INFO : Transport: max total MoL Courant   0.59170901E-07
+20261124202347.801+0000:S2:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603053E+00  0.10581602E+01
+20261124202347.801+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.801+0000:S2:DEBUG: Transporting wind...
+20261124202347.804+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.59901409E-04  0.11542388E-03
+20261124202347.805+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.12514956E-03  0.59852372E-04
+20261124202347.806+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.10961699E-03  0.10961699E-03
+20261124202347.806+0000:S2:DEBUG: Min/max advection increment =  -0.11926657E-05  0.12026570E-05
+20261124202347.806+0000:S2:DEBUG: Transporting potential temperature...
+20261124202347.807+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.816+0000:S2:DEBUG: Mass matrix solve for W2               space.
+20261124202347.816+0000:S2:DEBUG: Created mass matrix operator
+20261124202347.816+0000:S2:DEBUG: Created diagonal pre-conditioner
+20261124202347.816+0000:S2:DEBUG: Gungho: mass matrix solve:
+20261124202347.867+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.38505215E-06
+20261124202347.867+0000:S2:INFO : Min/max u_inc =  -0.47178072E+08  0.23686048E+06
+20261124202347.867+0000:S2:INFO : Min/max rho_inc =  -0.22552183E-07  0.56797308E-07
+20261124202347.867+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.867+0000:S2:INFO :   Start of stage 3
+20261124202347.867+0000:S2:INFO : Transport: max 3D Lipschitz   0.57494854E-07
+20261124202347.867+0000:S2:INFO : Field Min/max lipschitz_3d =      -0.00000008       0.00000006
+20261124202347.867+0000:S2:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.867+0000:S2:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.867+0000:S2:DEBUG: Field Min/max lipschitz_z =      -0.00000008       0.00000006
+20261124202347.867+0000:S2:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.868+0000:S2:INFO : Transport: Number of transport substeps:    1
+20261124202347.868+0000:S2:DEBUG: Transporting density...
+20261124202347.868+0000:S2:INFO : Transport: max horizontal MoL Courant   0.74312276E-09
+20261124202347.868+0000:S2:INFO : Transport: max vertical MoL Courant   0.77701469E-07
+20261124202347.868+0000:S2:INFO : Transport: max total MoL Courant   0.77843152E-07
+20261124202347.870+0000:S2:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603051E+00  0.10581602E+01
+20261124202347.870+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.870+0000:S2:DEBUG: Transporting wind...
+20261124202347.872+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.79520424E-04  0.15375046E-03
+20261124202347.873+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.16659328E-03  0.79454513E-04
+20261124202347.874+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.14622812E-03  0.14622812E-03
+20261124202347.875+0000:S2:DEBUG: Min/max advection increment =  -0.21259183E-05  0.21437133E-05
+20261124202347.875+0000:S2:DEBUG: Transporting potential temperature...
+20261124202347.876+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.885+0000:S2:DEBUG: Mass matrix solve for W2               space.
+20261124202347.885+0000:S2:DEBUG: Created mass matrix operator
+20261124202347.885+0000:S2:DEBUG: Created diagonal pre-conditioner
+20261124202347.885+0000:S2:DEBUG: Gungho: mass matrix solve:
+20261124202347.935+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.25327435E-06
+20261124202347.935+0000:S2:INFO : Min/max u_inc =  -0.23395168E+08  0.11842935E+06
+20261124202347.936+0000:S2:INFO : Min/max rho_inc =  -0.14939974E-07  0.37359362E-07
+20261124202347.936+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202347.936+0000:S2:INFO :   Start of stage 4
+20261124202347.936+0000:S2:INFO : Transport: max 3D Lipschitz   0.42850782E-07
+20261124202347.936+0000:S2:INFO : Field Min/max lipschitz_3d =      -0.00000006       0.00000004
+20261124202347.936+0000:S2:DEBUG: Field Min/max lipschitz_x =      -0.00000000       0.00000000
+20261124202347.936+0000:S2:DEBUG: Field Min/max lipschitz_y =      -0.00000000       0.00000000
+20261124202347.936+0000:S2:DEBUG: Field Min/max lipschitz_z =      -0.00000006       0.00000004
+20261124202347.936+0000:S2:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261124202347.936+0000:S2:INFO : Transport: Number of transport substeps:    1
+20261124202347.936+0000:S2:DEBUG: Transporting density...
+20261124202347.937+0000:S2:INFO : Transport: max horizontal MoL Courant   0.55734118E-09
+20261124202347.937+0000:S2:INFO : Transport: max vertical MoL Courant   0.57487680E-07
+20261124202347.937+0000:S2:INFO : Transport: max total MoL Courant   0.57593942E-07
+20261124202347.939+0000:S2:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603052E+00  0.10581602E+01
+20261124202347.939+0000:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261124202347.939+0000:S2:DEBUG: Transporting wind...
+20261124202347.941+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.59379031E-04  0.11520404E-03
+20261124202347.942+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.12474140E-03  0.59329591E-04
+20261124202347.943+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =  -0.10972533E-03  0.10972533E-03
+20261124202347.943+0000:S2:DEBUG: Min/max advection increment =  -0.11989624E-05  0.12090538E-05
+20261124202347.943+0000:S2:DEBUG: Transporting potential temperature...
+20261124202347.944+0000:S2:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261124202347.953+0000:S2:DEBUG: Mass matrix solve for W2               space.
+20261124202347.953+0000:S2:DEBUG: Created mass matrix operator
+20261124202347.954+0000:S2:DEBUG: Created diagonal pre-conditioner
+20261124202347.954+0000:S2:DEBUG: Gungho: mass matrix solve:
+20261124202348.004+0000:S2:INFO : Min/max theta_inc =   0.00000000E+00  0.37477167E-06
+20261124202348.004+0000:S2:INFO : Min/max u_inc =  -0.46441454E+08  0.23685972E+06
+20261124202348.004+0000:S2:INFO : Min/max rho_inc =  -0.22269270E-07  0.55280893E-07
+20261124202348.004+0000:S2:INFO : Min/max exner_inc =   0.00000000E+00  0.00000000E+00
+20261124202348.004+0000:S2:INFO : End of timestep 2
+20261124202348.004+0000:S2:INFO : \****************************************************************************/
+20261124202348.005+0000:INFO : finalise_model_data: all fields have been cleared
+20261124202348.005+0000:DEBUG: Finalising XIOS context: gungho_atm
+20261124202348.005+0000:DEBUG: Finalising XIOS context: gungho_atm
+20261124202348.005+0000:INFO : gungho finalised
+20261124202348.005+0000:INFO : gungho_model application completed.

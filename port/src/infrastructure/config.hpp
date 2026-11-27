@@ -1,0 +1,68 @@
+// Typed configuration, standing in for the config_type that LFRic generates
+// from Rose metadata. Only the namelists simple_diffusion reads are here.
+#pragma once
+
+#include <string>
+
+#include "infrastructure/constants.hpp"
+
+namespace lfric {
+
+enum class Geometry { Spherical, Planar };
+enum class Topology { Periodic, Channel, NonPeriodic };
+enum class CoordSystem { XYZ, Native };
+enum class CoordSpace { W0, Wchi, Wtheta };
+enum class ExtrusionMethod { Uniform };
+
+struct Config {
+  struct BaseMesh {
+    std::string file_prefix;
+    std::string prime_mesh_name;
+    Geometry geometry;
+    Topology topology;
+    bool prepartitioned;
+  } base_mesh;
+
+  struct Extrusion {
+    ExtrusionMethod method;
+    r_def domain_height;
+    r_def planet_radius;
+    int number_of_layers;
+  } extrusion;
+
+  struct FiniteElement {
+    int element_order_h;
+    int element_order_v;
+    int coord_order;
+    int coord_order_nonprime;  // for meshes other than the prime one (multigrid levels)
+    CoordSpace coord_space;
+    CoordSystem coord_system;
+  } finite_element;
+
+  struct Io {
+    bool write_diag;
+  } io;
+
+  struct Logging {
+    std::string run_log_level;
+  } logging;
+
+  struct Partitioning {
+    std::string partitioner;
+    bool generate_inner_halos;
+  } partitioning;
+
+  struct Planet {
+    r_def scaling_factor;
+    r_def scaled_radius;  // derived: planet_radius / scaling_factor
+  } planet;
+
+  struct Time {
+    int timestep_start;
+    int timestep_end;
+  } time;
+
+  static Config from_file(const std::string& path);
+};
+
+}  // namespace lfric

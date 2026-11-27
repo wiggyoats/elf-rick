@@ -1,0 +1,790 @@
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+20261124194129.724+0000:INFO : Runtime message logging severity set to log level: INFO
+20261124194129.725+0000:INFO : Application built with 64-bit real numbers
+20261124194129.876+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261124194129.877+0000:INFO :    ... "multigrid_l1"(id:2) based on mesh "multigrid_l1"
+20261124194129.878+0000:INFO :    ... "multigrid_l2"(id:3) based on mesh "multigrid_l2"
+20261124194129.878+0000:INFO :    ... "multigrid_l3"(id:4) based on mesh "multigrid_l3"
+20261124194129.879+0000:INFO :    ... "dynamics_2d"(id:5) based on mesh "dynamics"
+20261124194129.880+0000:INFO :    ... "multigrid_l1_2d"(id:6) based on mesh "multigrid_l1"
+20261124194129.880+0000:INFO :    ... "multigrid_l2_2d"(id:7) based on mesh "multigrid_l2"
+20261124194129.880+0000:INFO :    ... "multigrid_l3_2d"(id:8) based on mesh "multigrid_l3"
+20261124194129.880+0000:INFO : FEM specifics: creating function spaces...
+20261124194129.962+0000:INFO : FEM specifics created
+20261124194129.962+0000:INFO : FEM specifics: creating function space chains...
+20261124194129.962+0000:INFO : Initialising MultiGrid 4-level function space chain.
+20261124194129.968+0000:INFO : Function space chains created
+20261124194130.146+0000:INFO : gravity_wave: Using Wtheta for buoyancy
+20261124194130.147+0000:INFO : gravity_wave: Initialising prognostic fields
+20261124194132.093+0000:INFO : bicgstab_constructor:
+20261124194132.106+0000:INFO : bicgstab converged in 0 iterations... ||b|| =  0.00000000E+00
+20261124194132.107+0000:INFO : gravity_wave: Initialised prognostic fields
+20261124194132.121+0000:INFO : Constructing pressure operator...
+20261124194132.713+0000:INFO : done
+20261124194132.715+0000:INFO : Constructing pressure preconditioner...
+20261124194134.938+0000:INFO : done
+20261124194134.938+0000:INFO : Multigrid_preconditioner_constructor[4]: setting smoothing parameters:0.8:2:2:4
+20261124194134.938+0000:INFO : construct_multigrid_preconditioner:make fields and operator on 4 levels
+20261124194134.938+0000:INFO : Constructing pressure operator...
+20261124194135.083+0000:INFO : done
+20261124194135.083+0000:INFO : Constructing pressure preconditioner...
+20261124194135.634+0000:INFO : done
+20261124194135.634+0000:INFO : Constructing pressure operator...
+20261124194135.671+0000:INFO : done
+20261124194135.671+0000:INFO : Constructing pressure preconditioner...
+20261124194135.810+0000:INFO : done
+20261124194135.810+0000:INFO : Constructing pressure operator...
+20261124194135.819+0000:INFO : done
+20261124194135.819+0000:INFO : Constructing pressure preconditioner...
+20261124194135.854+0000:INFO : done
+20261124194135.854+0000:INFO : Precondition only: No diagnostic norm output
+20261124194135.867+0000:INFO : Constructing gravity waves mixed preconditioner...
+20261124194136.149+0000:INFO : done
+20261124194136.151+0000:INFO : Gravity Wave: initialised timestepping algorithm
+20261124194136.151+0000:S1:INFO : gravity_wave: Updating XIOS timestep
+20261124194136.151+0000:S1:INFO : Start of timestep 1
+20261124194136.433+0000:S1:INFO : Gravity Wave: mixed solve:
+20261124194136.439+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.474+0000:S1:INFO : GCR starting ... ||b|| =  0.19489633E+05: 0.19489633E+05
+20261124194136.476+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.514+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.551+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.590+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.628+0000:S1:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.1949E+05 final= 0.10563363E+02
+20261124194136.630+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.667+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.704+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.742+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.779+0000:S1:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.1949E+05 final= 0.14032654E+01
+20261124194136.782+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.817+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.855+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.893+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.930+0000:S1:INFO : GCR solver_algorithm: [ 3, 4], iters, init=  0.1949E+05 final= 0.18334776E+00
+20261124194136.933+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194136.968+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.005+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.044+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.081+0000:S1:INFO : GCR solver_algorithm: [ 4, 4], iters, init=  0.1949E+05 final= 0.26432809E-01
+20261124194137.083+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.119+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.156+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.195+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.232+0000:S1:INFO : GCR solver_algorithm: [ 5, 4], iters, init=  0.1949E+05 final= 0.37251082E-02
+20261124194137.235+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.271+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.308+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.346+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.383+0000:S1:INFO : GCR solver_algorithm: [ 6, 4], iters, init=  0.1949E+05 final= 0.52424594E-03
+20261124194137.386+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.421+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.458+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.497+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124194137.534+0000:S1:INFO : GCR solver_algorithm: [ 7, 4], iters, init=  0.1949E+05 final= 0.77102723E-04
+20261124194137.536+0000:S1:INFO : End of timestep 1
+20261124194137.536+0000:S1:INFO : \****************************************************************************/
+20261124194137.536+0000:S2:INFO : gravity_wave: Updating XIOS timestep
+20261124194137.536+0000:S2:INFO : Start of timestep 2
+20261124194137.541+0000:S2:INFO : Gravity Wave: mixed solve:
+20261124194137.545+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.577+0000:S2:INFO : GCR starting ... ||b|| =  0.45668730E+09: 0.45668730E+09
+20261124194137.579+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.615+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.652+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.691+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.728+0000:S2:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.4567E+09 final= 0.10009769E-02
+20261124194137.730+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.766+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.803+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.842+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.880+0000:S2:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.4567E+09 final= 0.11303419E-03
+20261124194137.882+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124194137.916+0000:S2:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.4567E+09 final= 0.86980156E-04
+20261124194137.917+0000:S2:INFO : End of timestep 2
+20261124194137.917+0000:S2:INFO : \****************************************************************************/
+20261124194137.917+0000:S3:INFO : gravity_wave: Updating XIOS timestep
+20261124194137.917+0000:S3:INFO : Start of timestep 3
+20261124194137.923+0000:S3:INFO : Gravity Wave: mixed solve:
+20261124194137.926+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194137.959+0000:S3:INFO : GCR starting ... ||b|| =  0.64695828E+09: 0.64695828E+09
+20261124194137.962+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194137.998+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.035+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.073+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.111+0000:S3:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6470E+09 final= 0.67213957E-03
+20261124194138.113+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.149+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.186+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.224+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124194138.262+0000:S3:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6470E+09 final= 0.78788189E-04
+20261124194138.264+0000:S3:INFO : End of timestep 3
+20261124194138.264+0000:S3:INFO : \****************************************************************************/
+20261124194138.264+0000:S4:INFO : gravity_wave: Updating XIOS timestep
+20261124194138.264+0000:S4:INFO : Start of timestep 4
+20261124194138.269+0000:S4:INFO : Gravity Wave: mixed solve:
+20261124194138.272+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.305+0000:S4:INFO : GCR starting ... ||b|| =  0.81665905E+09: 0.81665905E+09
+20261124194138.307+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.343+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.380+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.419+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.456+0000:S4:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.8167E+09 final= 0.71920275E-03
+20261124194138.458+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.494+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.531+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.570+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124194138.607+0000:S4:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.8167E+09 final= 0.62575804E-04
+20261124194138.609+0000:S4:INFO : End of timestep 4
+20261124194138.609+0000:S4:INFO : \****************************************************************************/
+20261124194138.609+0000:S5:INFO : gravity_wave: Updating XIOS timestep
+20261124194138.609+0000:S5:INFO : Start of timestep 5
+20261124194138.614+0000:S5:INFO : Gravity Wave: mixed solve:
+20261124194138.618+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.650+0000:S5:INFO : GCR starting ... ||b|| =  0.50445734E+09: 0.50445734E+09
+20261124194138.653+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.689+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.729+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.769+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.807+0000:S5:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5045E+09 final= 0.86474435E-03
+20261124194138.809+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.846+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.884+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.923+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124194138.961+0000:S5:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5045E+09 final= 0.76969957E-04
+20261124194138.963+0000:S5:INFO : End of timestep 5
+20261124194138.963+0000:S5:INFO : \****************************************************************************/
+20261124194138.963+0000:S6:INFO : gravity_wave: Updating XIOS timestep
+20261124194138.963+0000:S6:INFO : Start of timestep 6
+20261124194138.968+0000:S6:INFO : Gravity Wave: mixed solve:
+20261124194138.972+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.005+0000:S6:INFO : GCR starting ... ||b|| =  0.66894367E+09: 0.66894367E+09
+20261124194139.007+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.044+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.081+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.119+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.156+0000:S6:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6689E+09 final= 0.74333939E-03
+20261124194139.159+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.194+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.232+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.270+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124194139.307+0000:S6:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6689E+09 final= 0.67605854E-04
+20261124194139.309+0000:S6:INFO : End of timestep 6
+20261124194139.309+0000:S6:INFO : \****************************************************************************/
+20261124194139.309+0000:S7:INFO : gravity_wave: Updating XIOS timestep
+20261124194139.309+0000:S7:INFO : Start of timestep 7
+20261124194139.314+0000:S7:INFO : Gravity Wave: mixed solve:
+20261124194139.318+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.350+0000:S7:INFO : GCR starting ... ||b|| =  0.53778393E+09: 0.53778393E+09
+20261124194139.353+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.388+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.425+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.464+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.501+0000:S7:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5378E+09 final= 0.12375094E-02
+20261124194139.504+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.540+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.577+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.615+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.653+0000:S7:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5378E+09 final= 0.12684269E-03
+20261124194139.655+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124194139.689+0000:S7:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5378E+09 final= 0.73944827E-04
+20261124194139.690+0000:S7:INFO : End of timestep 7
+20261124194139.690+0000:S7:INFO : \****************************************************************************/
+20261124194139.691+0000:S8:INFO : gravity_wave: Updating XIOS timestep
+20261124194139.691+0000:S8:INFO : Start of timestep 8
+20261124194139.696+0000:S8:INFO : Gravity Wave: mixed solve:
+20261124194139.699+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.732+0000:S8:INFO : GCR starting ... ||b|| =  0.63032748E+09: 0.63032748E+09
+20261124194139.734+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.770+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.807+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.846+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.883+0000:S8:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6303E+09 final= 0.11455568E-02
+20261124194139.885+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.921+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.958+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194139.996+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194140.034+0000:S8:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6303E+09 final= 0.11123262E-03
+20261124194140.036+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124194140.069+0000:S8:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.6303E+09 final= 0.66642832E-04
+20261124194140.071+0000:S8:INFO : End of timestep 8
+20261124194140.071+0000:S8:INFO : \****************************************************************************/
+20261124194140.071+0000:S9:INFO : gravity_wave: Updating XIOS timestep
+20261124194140.071+0000:S9:INFO : Start of timestep 9
+20261124194140.076+0000:S9:INFO : Gravity Wave: mixed solve:
+20261124194140.080+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.112+0000:S9:INFO : GCR starting ... ||b|| =  0.58844919E+09: 0.58844919E+09
+20261124194140.115+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.150+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.187+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.226+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.263+0000:S9:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5884E+09 final= 0.11568703E-02
+20261124194140.266+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.302+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.339+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.377+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.414+0000:S9:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5884E+09 final= 0.12279103E-03
+20261124194140.417+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124194140.450+0000:S9:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5884E+09 final= 0.77739446E-04
+20261124194140.452+0000:S9:INFO : End of timestep 9
+20261124194140.452+0000:S9:INFO : \****************************************************************************/
+20261124194140.452+0000:S10:INFO : gravity_wave: Updating XIOS timestep
+20261124194140.452+0000:S10:INFO : Start of timestep 10
+20261124194140.457+0000:S10:INFO : Gravity Wave: mixed solve:
+20261124194140.460+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.493+0000:S10:INFO : GCR starting ... ||b|| =  0.54737046E+09: 0.54737046E+09
+20261124194140.495+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.531+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.568+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.607+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.644+0000:S10:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5474E+09 final= 0.14295126E-02
+20261124194140.646+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.682+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.720+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.759+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.796+0000:S10:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5474E+09 final= 0.11798861E-03
+20261124194140.799+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124194140.833+0000:S10:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5474E+09 final= 0.78349519E-04
+20261124194140.835+0000:S10:INFO : End of timestep 10
+20261124194140.835+0000:S10:INFO : \****************************************************************************/
+20261124194140.835+0000:S11:INFO : gravity_wave: Updating XIOS timestep
+20261124194140.835+0000:S11:INFO : Start of timestep 11
+20261124194140.840+0000:S11:INFO : Gravity Wave: mixed solve:
+20261124194140.844+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194140.876+0000:S11:INFO : GCR starting ... ||b|| =  0.59896192E+09: 0.59896192E+09
+20261124194140.879+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194140.915+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194140.952+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194140.990+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.028+0000:S11:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5990E+09 final= 0.11388032E-02
+20261124194141.030+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.066+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.103+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.141+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.178+0000:S11:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5990E+09 final= 0.12216151E-03
+20261124194141.181+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124194141.214+0000:S11:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5990E+09 final= 0.78327786E-04
+20261124194141.216+0000:S11:INFO : End of timestep 11
+20261124194141.216+0000:S11:INFO : \****************************************************************************/
+20261124194141.216+0000:S12:INFO : gravity_wave: Updating XIOS timestep
+20261124194141.216+0000:S12:INFO : Start of timestep 12
+20261124194141.221+0000:S12:INFO : Gravity Wave: mixed solve:
+20261124194141.225+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.257+0000:S12:INFO : GCR starting ... ||b|| =  0.60032897E+09: 0.60032897E+09
+20261124194141.259+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.295+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.332+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.371+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.408+0000:S12:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6003E+09 final= 0.11425220E-02
+20261124194141.411+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.447+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.484+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.522+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.559+0000:S12:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6003E+09 final= 0.10970927E-03
+20261124194141.562+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124194141.595+0000:S12:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.6003E+09 final= 0.70439689E-04
+20261124194141.597+0000:S12:INFO : End of timestep 12
+20261124194141.597+0000:S12:INFO : \****************************************************************************/
+20261124194141.597+0000:S13:INFO : gravity_wave: Updating XIOS timestep
+20261124194141.597+0000:S13:INFO : Start of timestep 13
+20261124194141.602+0000:S13:INFO : Gravity Wave: mixed solve:
+20261124194141.606+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.638+0000:S13:INFO : GCR starting ... ||b|| =  0.58570472E+09: 0.58570472E+09
+20261124194141.640+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.676+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.713+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.751+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.788+0000:S13:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5857E+09 final= 0.10447157E-02
+20261124194141.791+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.826+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.864+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.902+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.939+0000:S13:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5857E+09 final= 0.10574317E-03
+20261124194141.942+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124194141.975+0000:S13:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5857E+09 final= 0.73073811E-04
+20261124194141.977+0000:S13:INFO : End of timestep 13
+20261124194141.977+0000:S13:INFO : \****************************************************************************/
+20261124194141.977+0000:S14:INFO : gravity_wave: Updating XIOS timestep
+20261124194141.977+0000:S14:INFO : Start of timestep 14
+20261124194141.982+0000:S14:INFO : Gravity Wave: mixed solve:
+20261124194141.986+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.018+0000:S14:INFO : GCR starting ... ||b|| =  0.60553355E+09: 0.60553355E+09
+20261124194142.021+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.057+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.093+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.132+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.169+0000:S14:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6055E+09 final= 0.95438776E-03
+20261124194142.172+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.207+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.244+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.283+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124194142.320+0000:S14:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6055E+09 final= 0.82389273E-04
+20261124194142.322+0000:S14:INFO : End of timestep 14
+20261124194142.322+0000:S14:INFO : \****************************************************************************/
+20261124194142.322+0000:S15:INFO : gravity_wave: Updating XIOS timestep
+20261124194142.322+0000:S15:INFO : Start of timestep 15
+20261124194142.327+0000:S15:INFO : Gravity Wave: mixed solve:
+20261124194142.330+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.363+0000:S15:INFO : GCR starting ... ||b|| =  0.61268958E+09: 0.61268958E+09
+20261124194142.365+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.401+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.438+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.477+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.514+0000:S15:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6127E+09 final= 0.10445805E-02
+20261124194142.517+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.552+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.589+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.628+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124194142.666+0000:S15:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6127E+09 final= 0.91693207E-04
+20261124194142.667+0000:S15:INFO : End of timestep 15
+20261124194142.668+0000:S15:INFO : \****************************************************************************/
+20261124194142.668+0000:S16:INFO : gravity_wave: Updating XIOS timestep
+20261124194142.668+0000:S16:INFO : Start of timestep 16
+20261124194142.673+0000:S16:INFO : Gravity Wave: mixed solve:
+20261124194142.676+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.709+0000:S16:INFO : GCR starting ... ||b|| =  0.58807696E+09: 0.58807696E+09
+20261124194142.711+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.747+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.784+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.823+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.860+0000:S16:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5881E+09 final= 0.11944280E-02
+20261124194142.863+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.899+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.936+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194142.974+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194143.011+0000:S16:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5881E+09 final= 0.11115992E-03
+20261124194143.014+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124194143.047+0000:S16:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5881E+09 final= 0.73540584E-04
+20261124194143.049+0000:S16:INFO : End of timestep 16
+20261124194143.049+0000:S16:INFO : \****************************************************************************/
+20261124194143.049+0000:S17:INFO : gravity_wave: Updating XIOS timestep
+20261124194143.049+0000:S17:INFO : Start of timestep 17
+20261124194143.054+0000:S17:INFO : Gravity Wave: mixed solve:
+20261124194143.057+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.089+0000:S17:INFO : GCR starting ... ||b|| =  0.58825494E+09: 0.58825494E+09
+20261124194143.092+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.128+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.165+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.204+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.242+0000:S17:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5883E+09 final= 0.12437485E-02
+20261124194143.244+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.280+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.317+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.356+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.393+0000:S17:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5883E+09 final= 0.12439964E-03
+20261124194143.395+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124194143.429+0000:S17:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5883E+09 final= 0.73849083E-04
+20261124194143.431+0000:S17:INFO : End of timestep 17
+20261124194143.431+0000:S17:INFO : \****************************************************************************/
+20261124194143.431+0000:S18:INFO : gravity_wave: Updating XIOS timestep
+20261124194143.431+0000:S18:INFO : Start of timestep 18
+20261124194143.436+0000:S18:INFO : Gravity Wave: mixed solve:
+20261124194143.439+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.472+0000:S18:INFO : GCR starting ... ||b|| =  0.58500941E+09: 0.58500941E+09
+20261124194143.475+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.511+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.548+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.587+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.624+0000:S18:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5850E+09 final= 0.13278214E-02
+20261124194143.627+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.663+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.700+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.741+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.779+0000:S18:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5850E+09 final= 0.13391165E-03
+20261124194143.781+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124194143.815+0000:S18:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5850E+09 final= 0.76689352E-04
+20261124194143.817+0000:S18:INFO : End of timestep 18
+20261124194143.817+0000:S18:INFO : \****************************************************************************/
+20261124194143.817+0000:S19:INFO : gravity_wave: Updating XIOS timestep
+20261124194143.817+0000:S19:INFO : Start of timestep 19
+20261124194143.823+0000:S19:INFO : Gravity Wave: mixed solve:
+20261124194143.826+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194143.859+0000:S19:INFO : GCR starting ... ||b|| =  0.57706095E+09: 0.57706095E+09
+20261124194143.862+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194143.898+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194143.936+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194143.975+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.013+0000:S19:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5771E+09 final= 0.13400795E-02
+20261124194144.015+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.051+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.088+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.127+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.164+0000:S19:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5771E+09 final= 0.13152066E-03
+20261124194144.166+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124194144.200+0000:S19:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5771E+09 final= 0.80623419E-04
+20261124194144.202+0000:S19:INFO : End of timestep 19
+20261124194144.202+0000:S19:INFO : \****************************************************************************/
+20261124194144.202+0000:S20:INFO : gravity_wave: Updating XIOS timestep
+20261124194144.202+0000:S20:INFO : Start of timestep 20
+20261124194144.207+0000:S20:INFO : Gravity Wave: mixed solve:
+20261124194144.210+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.242+0000:S20:INFO : GCR starting ... ||b|| =  0.58563395E+09: 0.58563395E+09
+20261124194144.245+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.281+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.318+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.356+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.394+0000:S20:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5856E+09 final= 0.12596352E-02
+20261124194144.396+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.432+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.469+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.508+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.545+0000:S20:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5856E+09 final= 0.12833423E-03
+20261124194144.547+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124194144.580+0000:S20:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5856E+09 final= 0.85492852E-04
+20261124194144.582+0000:S20:INFO : End of timestep 20
+20261124194144.582+0000:S20:INFO : \****************************************************************************/
+20261124194144.582+0000:S21:INFO : gravity_wave: Updating XIOS timestep
+20261124194144.582+0000:S21:INFO : Start of timestep 21
+20261124194144.587+0000:S21:INFO : Gravity Wave: mixed solve:
+20261124194144.591+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.623+0000:S21:INFO : GCR starting ... ||b|| =  0.59781545E+09: 0.59781545E+09
+20261124194144.625+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.661+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.698+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.736+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.773+0000:S21:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5978E+09 final= 0.12153922E-02
+20261124194144.776+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.812+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.849+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.887+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.925+0000:S21:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5978E+09 final= 0.12263364E-03
+20261124194144.927+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124194144.961+0000:S21:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5978E+09 final= 0.81389698E-04
+20261124194144.963+0000:S21:INFO : End of timestep 21
+20261124194144.963+0000:S21:INFO : \****************************************************************************/
+20261124194144.963+0000:S22:INFO : gravity_wave: Updating XIOS timestep
+20261124194144.963+0000:S22:INFO : Start of timestep 22
+20261124194144.968+0000:S22:INFO : Gravity Wave: mixed solve:
+20261124194144.972+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.004+0000:S22:INFO : GCR starting ... ||b|| =  0.59116658E+09: 0.59116658E+09
+20261124194145.007+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.044+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.081+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.119+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.157+0000:S22:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5912E+09 final= 0.10947984E-02
+20261124194145.159+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.195+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.232+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.270+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.308+0000:S22:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5912E+09 final= 0.12632542E-03
+20261124194145.310+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124194145.343+0000:S22:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5912E+09 final= 0.85682713E-04
+20261124194145.345+0000:S22:INFO : End of timestep 22
+20261124194145.345+0000:S22:INFO : \****************************************************************************/
+20261124194145.345+0000:S23:INFO : gravity_wave: Updating XIOS timestep
+20261124194145.345+0000:S23:INFO : Start of timestep 23
+20261124194145.350+0000:S23:INFO : Gravity Wave: mixed solve:
+20261124194145.354+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.387+0000:S23:INFO : GCR starting ... ||b|| =  0.61165431E+09: 0.61165431E+09
+20261124194145.389+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.425+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.462+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.500+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.538+0000:S23:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6117E+09 final= 0.10481522E-02
+20261124194145.540+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.576+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.613+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.652+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124194145.689+0000:S23:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6117E+09 final= 0.96270205E-04
+20261124194145.691+0000:S23:INFO : End of timestep 23
+20261124194145.691+0000:S23:INFO : \****************************************************************************/
+20261124194145.691+0000:S24:INFO : gravity_wave: Updating XIOS timestep
+20261124194145.691+0000:S24:INFO : Start of timestep 24
+20261124194145.696+0000:S24:INFO : Gravity Wave: mixed solve:
+20261124194145.700+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.732+0000:S24:INFO : GCR starting ... ||b|| =  0.59375314E+09: 0.59375314E+09
+20261124194145.735+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.771+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.808+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.846+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.884+0000:S24:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5938E+09 final= 0.11059247E-02
+20261124194145.886+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.922+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.959+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194145.997+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194146.034+0000:S24:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5938E+09 final= 0.11619337E-03
+20261124194146.037+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124194146.070+0000:S24:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5938E+09 final= 0.72523418E-04
+20261124194146.072+0000:S24:INFO : End of timestep 24
+20261124194146.072+0000:S24:INFO : \****************************************************************************/
+20261124194146.072+0000:S25:INFO : gravity_wave: Updating XIOS timestep
+20261124194146.072+0000:S25:INFO : Start of timestep 25
+20261124194146.077+0000:S25:INFO : Gravity Wave: mixed solve:
+20261124194146.080+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.113+0000:S25:INFO : GCR starting ... ||b|| =  0.59671037E+09: 0.59671037E+09
+20261124194146.115+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.151+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.188+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.227+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.264+0000:S25:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5967E+09 final= 0.11771628E-02
+20261124194146.267+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.303+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.340+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.378+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.415+0000:S25:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5967E+09 final= 0.11816449E-03
+20261124194146.418+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124194146.451+0000:S25:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5967E+09 final= 0.75557180E-04
+20261124194146.453+0000:S25:INFO : End of timestep 25
+20261124194146.453+0000:S25:INFO : \****************************************************************************/
+20261124194146.453+0000:S26:INFO : gravity_wave: Updating XIOS timestep
+20261124194146.453+0000:S26:INFO : Start of timestep 26
+20261124194146.458+0000:S26:INFO : Gravity Wave: mixed solve:
+20261124194146.461+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.493+0000:S26:INFO : GCR starting ... ||b|| =  0.58823149E+09: 0.58823149E+09
+20261124194146.496+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.531+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.568+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.607+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.644+0000:S26:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5882E+09 final= 0.12222587E-02
+20261124194146.647+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.682+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.719+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.758+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.795+0000:S26:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5882E+09 final= 0.12678350E-03
+20261124194146.797+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124194146.831+0000:S26:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5882E+09 final= 0.79875667E-04
+20261124194146.833+0000:S26:INFO : End of timestep 26
+20261124194146.833+0000:S26:INFO : \****************************************************************************/
+20261124194146.833+0000:S27:INFO : gravity_wave: Updating XIOS timestep
+20261124194146.833+0000:S27:INFO : Start of timestep 27
+20261124194146.838+0000:S27:INFO : Gravity Wave: mixed solve:
+20261124194146.841+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194146.874+0000:S27:INFO : GCR starting ... ||b|| =  0.58353617E+09: 0.58353617E+09
+20261124194146.876+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194146.912+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194146.949+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194146.988+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.025+0000:S27:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5835E+09 final= 0.13074579E-02
+20261124194147.028+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.064+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.101+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.139+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.176+0000:S27:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5835E+09 final= 0.13107122E-03
+20261124194147.179+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124194147.212+0000:S27:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5835E+09 final= 0.85464327E-04
+20261124194147.214+0000:S27:INFO : End of timestep 27
+20261124194147.214+0000:S27:INFO : \****************************************************************************/
+20261124194147.214+0000:S28:INFO : gravity_wave: Updating XIOS timestep
+20261124194147.214+0000:S28:INFO : Start of timestep 28
+20261124194147.219+0000:S28:INFO : Gravity Wave: mixed solve:
+20261124194147.223+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.255+0000:S28:INFO : GCR starting ... ||b|| =  0.58334622E+09: 0.58334622E+09
+20261124194147.258+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.293+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.330+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.369+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.406+0000:S28:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5833E+09 final= 0.13222315E-02
+20261124194147.409+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.445+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.482+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.520+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.557+0000:S28:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5833E+09 final= 0.13689420E-03
+20261124194147.560+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124194147.593+0000:S28:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5833E+09 final= 0.90051047E-04
+20261124194147.595+0000:S28:INFO : End of timestep 28
+20261124194147.595+0000:S28:INFO : \****************************************************************************/
+20261124194147.595+0000:S29:INFO : gravity_wave: Updating XIOS timestep
+20261124194147.595+0000:S29:INFO : Start of timestep 29
+20261124194147.600+0000:S29:INFO : Gravity Wave: mixed solve:
+20261124194147.603+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.636+0000:S29:INFO : GCR starting ... ||b|| =  0.58931431E+09: 0.58931431E+09
+20261124194147.638+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.674+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.711+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.749+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.786+0000:S29:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5893E+09 final= 0.12854771E-02
+20261124194147.789+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.825+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.862+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.900+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.937+0000:S29:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5893E+09 final= 0.13735604E-03
+20261124194147.940+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124194147.973+0000:S29:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5893E+09 final= 0.92754840E-04
+20261124194147.975+0000:S29:INFO : End of timestep 29
+20261124194147.975+0000:S29:INFO : \****************************************************************************/
+20261124194147.975+0000:S30:INFO : gravity_wave: Updating XIOS timestep
+20261124194147.975+0000:S30:INFO : Start of timestep 30
+20261124194147.980+0000:S30:INFO : Gravity Wave: mixed solve:
+20261124194147.984+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.016+0000:S30:INFO : GCR starting ... ||b|| =  0.59909355E+09: 0.59909355E+09
+20261124194148.019+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.054+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.091+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.130+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.167+0000:S30:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5991E+09 final= 0.12550213E-02
+20261124194148.169+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.205+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.242+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.280+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.318+0000:S30:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5991E+09 final= 0.13366274E-03
+20261124194148.320+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124194148.353+0000:S30:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5991E+09 final= 0.86842462E-04
+20261124194148.355+0000:S30:INFO : End of timestep 30
+20261124194148.355+0000:S30:INFO : \****************************************************************************/
+20261124194148.355+0000:S31:INFO : gravity_wave: Updating XIOS timestep
+20261124194148.355+0000:S31:INFO : Start of timestep 31
+20261124194148.360+0000:S31:INFO : Gravity Wave: mixed solve:
+20261124194148.364+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.396+0000:S31:INFO : GCR starting ... ||b|| =  0.59886302E+09: 0.59886302E+09
+20261124194148.399+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.434+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.471+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.510+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.547+0000:S31:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5989E+09 final= 0.11756412E-02
+20261124194148.550+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.585+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.623+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.661+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.698+0000:S31:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5989E+09 final= 0.12550335E-03
+20261124194148.701+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124194148.737+0000:S31:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5989E+09 final= 0.84042191E-04
+20261124194148.739+0000:S31:INFO : End of timestep 31
+20261124194148.739+0000:S31:INFO : \****************************************************************************/
+20261124194148.739+0000:S32:INFO : gravity_wave: Updating XIOS timestep
+20261124194148.739+0000:S32:INFO : Start of timestep 32
+20261124194148.744+0000:S32:INFO : Gravity Wave: mixed solve:
+20261124194148.748+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.781+0000:S32:INFO : GCR starting ... ||b|| =  0.60369651E+09: 0.60369651E+09
+20261124194148.784+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.820+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.858+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.897+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.935+0000:S32:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6037E+09 final= 0.11838205E-02
+20261124194148.938+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194148.974+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194149.012+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194149.050+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194149.088+0000:S32:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6037E+09 final= 0.13064545E-03
+20261124194149.090+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124194149.124+0000:S32:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.6037E+09 final= 0.88786887E-04
+20261124194149.126+0000:S32:INFO : End of timestep 32
+20261124194149.126+0000:S32:INFO : \****************************************************************************/
+20261124194149.126+0000:S33:INFO : gravity_wave: Updating XIOS timestep
+20261124194149.126+0000:S33:INFO : Start of timestep 33
+20261124194149.131+0000:S33:INFO : Gravity Wave: mixed solve:
+20261124194149.134+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.167+0000:S33:INFO : GCR starting ... ||b|| =  0.60174613E+09: 0.60174613E+09
+20261124194149.170+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.206+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.244+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.283+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.320+0000:S33:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6017E+09 final= 0.11436070E-02
+20261124194149.323+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.358+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.395+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.434+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.471+0000:S33:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.6017E+09 final= 0.11534563E-03
+20261124194149.474+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124194149.507+0000:S33:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.6017E+09 final= 0.77274374E-04
+20261124194149.509+0000:S33:INFO : End of timestep 33
+20261124194149.509+0000:S33:INFO : \****************************************************************************/
+20261124194149.509+0000:S34:INFO : gravity_wave: Updating XIOS timestep
+20261124194149.509+0000:S34:INFO : Start of timestep 34
+20261124194149.514+0000:S34:INFO : Gravity Wave: mixed solve:
+20261124194149.517+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.550+0000:S34:INFO : GCR starting ... ||b|| =  0.59159997E+09: 0.59159997E+09
+20261124194149.552+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.588+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.625+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.663+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.701+0000:S34:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5916E+09 final= 0.12542814E-02
+20261124194149.703+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.739+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.776+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.815+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.852+0000:S34:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5916E+09 final= 0.13662853E-03
+20261124194149.855+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124194149.888+0000:S34:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5916E+09 final= 0.92882749E-04
+20261124194149.890+0000:S34:INFO : End of timestep 34
+20261124194149.890+0000:S34:INFO : \****************************************************************************/
+20261124194149.890+0000:S35:INFO : gravity_wave: Updating XIOS timestep
+20261124194149.890+0000:S35:INFO : Start of timestep 35
+20261124194149.895+0000:S35:INFO : Gravity Wave: mixed solve:
+20261124194149.899+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194149.931+0000:S35:INFO : GCR starting ... ||b|| =  0.58731819E+09: 0.58731819E+09
+20261124194149.934+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194149.970+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.007+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.045+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.083+0000:S35:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5873E+09 final= 0.12753384E-02
+20261124194150.085+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.121+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.158+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.196+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.233+0000:S35:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5873E+09 final= 0.14621744E-03
+20261124194150.236+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124194150.269+0000:S35:INFO : GCR solver_algorithm: [ 3, 1], iters, init=  0.5873E+09 final= 0.97453200E-04
+20261124194150.271+0000:S35:INFO : End of timestep 35
+20261124194150.271+0000:S35:INFO : \****************************************************************************/
+20261124194150.271+0000:S36:INFO : gravity_wave: Updating XIOS timestep
+20261124194150.271+0000:S36:INFO : Start of timestep 36
+20261124194150.276+0000:S36:INFO : Gravity Wave: mixed solve:
+20261124194150.279+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.312+0000:S36:INFO : GCR starting ... ||b|| =  0.58509698E+09: 0.58509698E+09
+20261124194150.314+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.350+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.387+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.426+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.464+0000:S36:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5851E+09 final= 0.13492960E-02
+20261124194150.466+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.502+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.539+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.577+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.615+0000:S36:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.5851E+09 final= 0.14807713E-03
+20261124194150.617+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.653+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124194150.687+0000:S36:INFO : GCR solver_algorithm: [ 3, 2], iters, init=  0.5851E+09 final= 0.55557905E-04
+20261124194150.689+0000:S36:INFO : End of timestep 36
+20261124194150.689+0000:S36:INFO : \****************************************************************************/
+20261124194150.690+0000:INFO : gravity_wave completed.
+20261124194150.690+0000:INFO : gravity_wave application completed.
