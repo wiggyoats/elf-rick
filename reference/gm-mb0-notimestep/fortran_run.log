@@ -1,0 +1,119 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261127205833.665+0000:WARN : Diagnostic output not enabled
+20261127205833.665+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261127205843.309+0000:WARN : CAUTION: Running with no timestepping.  Prognostic fields not evolved
+20261127205843.309+0000:S1:WARN : CAUTION: Running with no timestepping.  Prognostic fields not evolved
+20261127205833.665+0000:INFO : Runtime message logging severity set to log level: INFO
+20261127205833.665+0000:INFO : Initialising gungho
+20261127205833.665+0000:INFO : Checking gungho configuration...
+20261127205833.665+0000:INFO : ...Check gungho config done
+20261127205833.665+0000:INFO : Application built with 64-bit real numbers
+20261127205833.770+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261127205833.773+0000:INFO :    ... "multigrid_l1"(id:2) based on mesh "multigrid_l1"
+20261127205833.774+0000:INFO :    ... "multigrid_l2"(id:3) based on mesh "multigrid_l2"
+20261127205833.774+0000:INFO :    ... "multigrid_l3"(id:4) based on mesh "multigrid_l3"
+20261127205833.775+0000:INFO :    ... "dynamics_2d"(id:5) based on mesh "dynamics"
+20261127205833.775+0000:INFO :    ... "multigrid_l1_2d"(id:6) based on mesh "multigrid_l1"
+20261127205833.776+0000:INFO :    ... "multigrid_l2_2d"(id:7) based on mesh "multigrid_l2"
+20261127205833.776+0000:INFO :    ... "multigrid_l3_2d"(id:8) based on mesh "multigrid_l3"
+20261127205833.798+0000:INFO :    ... "dynamics_shifted"(id:9) based on mesh "dynamics"
+20261127205833.798+0000:INFO : FEM specifics: creating function spaces...
+20261127205835.402+0000:INFO : FEM specifics created
+20261127205835.402+0000:INFO : FEM specifics: creating function space chains...
+20261127205835.402+0000:INFO : Initialising MultiGrid 4-level function space chain.
+20261127205835.407+0000:INFO : Function space chains created
+20261127205835.407+0000:INFO : Initialising I/O context
+20261127205835.407+0000:INFO : Adding empty IO context:
+20261127205835.407+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261127205835.407+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261127205835.426+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261127205835.427+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261127205835.427+0000:INFO : assign_orography_field: Flat surface requested.
+20261127205835.427+0000:INFO : assign_orography_field: Flat surface requested.
+20261127205835.428+0000:INFO : assign_orography_field: Flat surface requested.
+20261127205835.428+0000:INFO : assign_orography_field: Flat surface requested.
+20261127205835.428+0000:INFO : assign_orography_field: Flat surface requested.
+20261127205835.428+0000:INFO : GungHo: Creating prognostics...
+20261127205835.429+0000:INFO : Gungho: Initialising prognostic fields
+20261127205835.429+0000:INFO : Initialise u with projection
+20261127205843.309+0000:INFO : Gungho: Initialised prognostic fields
+20261127205843.309+0000:INFO : No external coupler is used by this configuration
+20261127205843.309+0000:S1:INFO : Start of timestep 1
+20261127205843.309+0000:S1:INFO : End of timestep 1
+20261127205843.309+0000:S1:INFO : \****************************************************************************/
+20261127205843.312+0000:INFO : finalise_model_data: all fields have been cleared
+20261127205843.322+0000:INFO : gungho finalised
+20261127205843.322+0000:INFO : gungho_model application completed.

@@ -1,4 +1,4 @@
-# Moist dynamics: working notes (in progress)
+# Moist dynamics: working notes (stage M1 done 2026-11-27)
 
 Goal (item 3 of the plan agreed on 2026-11-27): moisture in gungho_model's dynamical
 core — the moisture fields, their transport and the moist terms in the equation of
@@ -50,3 +50,13 @@ initial moisture (`analytic_moisture_profiles_mod`).
 ## Progress
 
 - 2026-11-27: reference made; the port stops at "dry dynamics only".
+- 2026-11-27 (later): stage M1 bit for bit — initial state (gm-mb0-notimestep), and the
+  3-step moist run on 1, 1 x 8 and 6 x 2 (gm-mb1-si, gm-mb1-si-mpi6). See JOURNAL.
+
+## Next (towards moist_baroclinic_orog)
+
+1. `eos_method='projected'` (project_eos_operators, projected rho) and the bell mountain
+   (`orography_bell_spherical`) — dry-dynamics pieces the Met Office test uses.
+2. `use_physics` with only `cloud='evap_condense'` (the fast physics hook, the
+   evaporation/condensation scheme, theta_moist_source, sample_physics_* options).
+3. The Met Office configuration itself (C48_MG).

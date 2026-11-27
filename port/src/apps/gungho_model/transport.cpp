@@ -1410,7 +1410,11 @@ void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, 
 }  // namespace
 
 void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
-                                  const Field& wind_np1, const Field& wind_n, const Stepper stepper) {
+                                  const Field& wind_np1, const Field& wind_n, const Stepper stepper,
+                                  const std::array<Field, 6>* mr_out, const std::array<Field, 6>* mr_in) {
+  const bool moist = model.settings.moisture_formulation != "dry";
+  if (moist && (mr_out == nullptr || mr_in == nullptr))
+    throw std::runtime_error("gungho_model port: moisture transport needs the mixing ratios");
   if (model.settings.transport.cheap_update || model.settings.transport.consistent_metric)
     throw std::runtime_error("gungho_model port: cheap_update and consistent_metric transport are not ported");
   TransportController tc = initialise_transport_controller(model, wind_n, wind_np1, stepper);
@@ -1450,6 +1454,21 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
         ffsl_split_transport_field(ftc, np1, n, i);
       });
     }
+    if (moist) {
+      // moist_mr_transport_alg: the first nummr_to_transport (4) mixing
+      // ratios are transported, the rest copied.
+      log_event("Transporting moisture mixing ratio fields...", LogLevel::Debug);
+      const int i = t.index_of("moisture");
+      if (t.equation_form[i] != 3 && t.equation_form[i] != 2)
+        throw std::runtime_error("gungho_model port: conservative moisture transport is not ported");
+      constexpr int nummr_to_transport = 4;
+      for (int imr = 0; imr < nummr_to_transport; ++imr) {
+        const Field mr_np1((*mr_in)[imr].fs_ptr(), "mr_np1");
+        ffsl_split_transport_field(ftc, mr_np1, (*mr_in)[imr], i);
+        builtins::setval_X((*mr_out)[imr], mr_np1);
+      }
+      for (int imr = nummr_to_transport; imr < nummr; ++imr) builtins::setval_X((*mr_out)[imr], (*mr_in)[imr]);
+    }
     log_event("Transporting potential temperature...", LogLevel::Debug);
     {
       const int i = t.index_of("potential_temperature");
@@ -1461,6 +1480,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     }
     return;
   }
+  if (moist) throw std::runtime_error("gungho_model port: moisture transport is ported for split FFSL only");
   if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
       t.calculate_detj != "upwind")
     throw std::runtime_error("gungho_model port: this combination of transport options is not ported");

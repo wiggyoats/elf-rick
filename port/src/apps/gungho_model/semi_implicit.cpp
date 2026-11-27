@@ -884,6 +884,13 @@ class SemiImplicitTimestep : public TimestepMethod {
 
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_n_[i], state_[i]);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_after_slow_[i], state_[i]);
+    const bool moist = s.moisture_formulation != "dry";
+    if (moist) {
+      // mr_after_slow (no physics: the mixing ratios at the start of the step)
+      if (!mr_after_slow_[0].is_initialised())
+        for (int i = 0; i < nummr; ++i) mr_after_slow_[i] = Field(model.mr[i].fs_ptr(), "mr_after_slow");
+      for (int i = 0; i < nummr; ++i) builtins::setval_X(mr_after_slow_[i], model.mr[i]);
+    }
 
     // The explicit part of the step, from the state at its start.
     rhs_alg(model, rhs_n_, varbeta * dt, state_after_slow_, state_n_, false, true);
@@ -892,7 +899,8 @@ class SemiImplicitTimestep : public TimestepMethod {
     mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
 
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
-      gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn);
+      gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
+                                   moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
       // The theta increment in weak form.
       builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
       builtins::setval_c(rhs_adv_[igh_t], 0.0);
@@ -915,6 +923,7 @@ class SemiImplicitTimestep : public TimestepMethod {
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
         }
         solver_step(model, inner == 1);
+        if (moist && !s.si.guess_np1) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
       }
     }
@@ -1017,6 +1026,7 @@ class SemiImplicitTimestep : public TimestepMethod {
   }
 
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
+  std::array<Field, nummr> mr_after_slow_;
   Field dtheta_;
   std::vector<SiOperators> levels_;  // one per multigrid level; levels_[0] is the prime mesh
   SiOperators& ops() { return levels_[0]; }

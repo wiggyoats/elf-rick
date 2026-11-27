@@ -2058,7 +2058,8 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
   FluxPrecomputations& fp = ft.tc.get_flux_precomputations();
   if (field_np1.fs().kind() != FsKind::Wtheta)
     throw std::runtime_error("gungho_model port: consistent FFSL is ported for Wtheta fields only");
-  if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
+  if (ft.enforce_min_value && t.min_val_method != "clipping")
+    throw std::runtime_error("gungho_model port: only min_val_method = 'clipping' is ported");
   const Field& mr_start = ft.field_n;
   const bool final_split_step = ft.split_step == get_num_split_steps(ft.splitting);
   const bool is_theta = ft.name == "potential_temperature" || ft.name == "theta";
@@ -2085,6 +2086,8 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     ft.fluxes[ft.split_step - 1] = copy;
   }
   if (final_split_step && to_compute_field_np1) {
+    if (ft.enforce_min_value)
+      throw std::runtime_error("gungho_model port: consistent transport rebuilt from fluxes with a minimum value is not ported");
     const int start_index = 1, np1_index = ft.split_step + 1;
     const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
     const Field& rho_d_start = fp.ref_field(start_index, 1);
@@ -2104,6 +2107,7 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     builtins::X_divideby_Y(mr_sh_np1, rho_X_np1, rho_d_np1);
     inject_sh_w3_to_wt(field_np1, mr_sh_np1);
   }
+  if (ft.enforce_min_value && final_split_step) builtins::inc_max_aX(ft.min_value, field_np1);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
 }
 
@@ -2122,8 +2126,12 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
     const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
     fn = Field(sh_w3, "field_n_w3_shifted");
     fnp1 = Field(sh_w3, "field_np1_w3_shifted");
-    if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
-    inject_wt_to_sh_w3(fn, field_n);
+    // With a minimum value (moisture) the Fortran copies dof for dof rather
+    // than injecting; the two spaces number their dofs alike.
+    if (ft.enforce_min_value)
+      builtins::setval_X(fn, field_n);
+    else
+      inject_wt_to_sh_w3(fn, field_n);
   }
   Field mass_flux;
   switch (direction) {
@@ -2137,7 +2145,12 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
   }
   if (compute_adv_field) trace("ffsl_np1", fnp1);
   trace("ffsl_flux", mass_flux);
-  if (wtheta && compute_adv_field) inject_sh_w3_to_wt(field_np1, fnp1);
+  if (wtheta && compute_adv_field) {
+    if (ft.enforce_min_value)
+      builtins::setval_X(field_np1, fnp1);
+    else
+      inject_sh_w3_to_wt(field_np1, fnp1);
+  }
   switch (ft.equation_form) {
     case 1:
       builtins::inc_a_times_X(step_dt, mass_flux);
@@ -2150,7 +2163,7 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
     case 2:
       // end_of_advective_step_alg
       if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
-        throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
+        builtins::inc_max_aX(ft.min_value, field_np1);
       log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
       break;
     default: throw std::runtime_error("gungho_model port: this FFSL equation form is not ported yet");

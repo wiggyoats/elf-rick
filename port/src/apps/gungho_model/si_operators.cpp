@@ -905,9 +905,16 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
   builtins::real_to_real_X(rho, rho_ref);
   builtins::real_to_real_X(theta, theta_ref);
   if (s.dry_static_adjust) sort_ref(theta);
-  // Dry: the moisture factor is one.
+  // moisture_in_solver: theta_v = theta * gas_law / total_mass (computed in
+  // r_def, then converted); otherwise the factor is one.
   SolverField moist_dyn_factor(theta.fs_ptr());
-  builtins::setval_c(moist_dyn_factor, 1.0);
+  if (s.moisture_in_solver && s.moisture_formulation != "dry") {
+    const Field factor(theta_ref.fs_ptr(), "moist_dyn_factor_rdef");
+    builtins::X_divideby_Y(factor, model.moist_dyn[gas_law], model.moist_dyn[total_mass]);
+    builtins::real_to_real_X(moist_dyn_factor, factor);
+  } else {
+    builtins::setval_c(moist_dyn_factor, 1.0);
+  }
 
   // Quadrature with (element order + 2) points each way.
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
