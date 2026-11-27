@@ -2072,17 +2072,6 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
       break;
     case Direction::d3: throw std::runtime_error("gungho_model port: 3D FFSL is not ported");
   }
-  if (const char* maxs = std::getenv("DBG_FFSL_MAX")) {
-    static int count = 0;
-    ++count;
-    if (count <= std::atoi(maxs)) {
-      const std::string name = "dbgc_" + std::to_string(count) + "_r" + std::to_string(parallel::rank()) + ".bin";
-      std::FILE* out = std::fopen(name.c_str(), "wb");
-      for (const Field* f : {&fnp1, &mass_flux, &fn})
-        std::fwrite(f->data().data(), sizeof(r_def), f->data().extent(0), out);
-      std::fclose(out);
-    }
-  }
   if (compute_adv_field) trace("ffsl_np1", fnp1);
   trace("ffsl_flux", mass_flux);
   if (wtheta && compute_adv_field) inject_sh_w3_to_wt(field_np1, fnp1);
