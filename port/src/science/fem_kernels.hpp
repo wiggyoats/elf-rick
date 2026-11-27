@@ -85,7 +85,7 @@ KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w2_code(const int cell, const in
     gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
     for (int p = 0; p < nqp_h * nqp_v; ++p) {
       r_def jac[3][3];
-      coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
                                             diff_basis_chi, p, jac, dj[p]);
       for (int df = 0; df < ndf_w2; ++df)
         for (int i = 0; i < 3; ++i) {
@@ -133,7 +133,7 @@ KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w_scalar_code(const int cell, co
     gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
     for (int p = 0; p < nqp_h * nqp_v; ++p) {
       r_def jac[3][3];
-      coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
                                             diff_basis_chi, p, jac, dj[p]);
     }
     for (int df2 = 0; df2 < ndf; ++df2) {
