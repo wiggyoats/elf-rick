@@ -1,0 +1,1267 @@
+// Transport of the prognostic fields by the wind: ports of gungho's
+// transport_controller_mod, wind_precomputations_mod and the method-of-lines
+// algorithms, for the configuration the Met Office "linear" tests use.
+//
+// LFRic runs transport in its own precision, r_tran, which is 64 bits by
+// default; the port assumes that and uses the model's fields directly.
+#include <cmath>
+#include <stdexcept>
+
+#include "apps/gungho_model/gungho_model.hpp"
+#include "infrastructure/fortran_format.hpp"
+#include "infrastructure/log.hpp"
+#include "infrastructure/psy.hpp"
+#include "infrastructure/quadrature.hpp"
+#include "science/algorithms.hpp"
+#include "science/builtins.hpp"
+#include "science/dynamics.hpp"
+#include "science/gfortran_matmul.hpp"
+#include "science/kernels.hpp"
+#include "science/operators.hpp"
+
+namespace gungho_model {
+
+using namespace lfric;
+
+namespace {
+
+// Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
+enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
+
+// ---------------------------------------------------------------------------
+// Mesh-dependent constants
+// ---------------------------------------------------------------------------
+
+// Port of get_detj_at_w3_fv: the diagonal of the W3 mass matrix.
+const Field& get_detj_at_w3(Model& model) {
+  Field& detj = model.transport.detj_at_w3;
+  if (!detj.is_initialised()) {
+    detj = Field(model.fs(FsKind::W3), "detj_at_w3");
+    builtins::setval_c(detj, 0.0);
+    ops::mm_diagonal(detj, model.constants->mass_matrix(FsKind::W3));
+  }
+  return detj;
+}
+
+// The coordinate basis and its derivative at the W2 nodal points.
+struct ChiAtW2Nodes {
+  kernels::Basis basis, diff_basis;
+};
+ChiAtW2Nodes chi_at_w2_nodes(Model& model) {
+  const FunctionSpace& w2 = *model.fs(FsKind::W2);
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < w2.ndf(); ++df) nodes.push_back(w2.nodal_coords(df));
+  const FunctionSpace& chi = model.coordinates.chi[0].fs();
+  return {chi.basis_at(nodes, false), chi.basis_at(nodes, true)};
+}
+
+// Port of get_detj_at_w2_fv: det J at each W2 node, averaged over the cells
+// that share it.
+const Field& get_detj_at_w2(Model& model) {
+  Field& detj = model.transport.detj_at_w2;
+  if (!detj.is_initialised()) {
+    const auto w2 = model.fs(FsKind::W2);
+    detj = Field(w2, "detj_at_w2");
+    const Field multiplicity(w2, "multiplicity_w2");
+    const auto g = ops::make_geometry(model.coordinates);
+    const ChiAtW2Nodes b = chi_at_w2_nodes(model);
+    const auto d = detj.data(), m = multiplicity.data();
+    const kernels::Dofmap map_w2 = w2->dofmap();
+    const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf();
+    const Mesh& mesh = w2->mesh();
+    const int ncells = mesh.last_halo_cell(1);
+    const auto basis = b.basis, diff_basis = b.diff_basis;
+    builtins::setval_c(detj, 0.0);
+    psy::for_each_cell_coloured(
+        "calc_detj_at_w2", mesh, ncells, KOKKOS_LAMBDA(const int cell) {
+          kernels::calc_detj_at_w2_code(cell, nlayers, d, g.chi1, g.chi2, g.chi3, g.panel_id, g.transform, ndf_w2,
+                                        map_w2, g.ndf_chi, g.map_chi, basis, diff_basis, g.map_pid);
+        });
+    detj.set_dirty();
+    builtins::setval_c(multiplicity, 0.0);
+    psy::for_each_cell_coloured(
+        "multiplicity", mesh, ncells,
+        KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nlayers, m, ndf_w2, map_w2); });
+    multiplicity.set_dirty();
+    builtins::inc_X_divideby_Y(detj, multiplicity);
+  }
+  return detj;
+}
+
+// Port of get_detj_at_w2_above / _below (calc_directional_detj_at_w2_code):
+// the averaged field, with each interior vertical face replaced by det J of
+// the cell above (direction 1) or below (direction 0) it.
+const Field& get_directional_detj_at_w2(Model& model, const int direction) {
+  Field& detj = direction == 1 ? model.transport.detj_at_w2_above : model.transport.detj_at_w2_below;
+  if (!detj.is_initialised()) {
+    const Field& averaged = get_detj_at_w2(model);
+    const auto w2 = model.fs(FsKind::W2);
+    detj = Field(w2, direction == 1 ? "detj_at_w2_above" : "detj_at_w2_below");
+    builtins::setval_X(detj, averaged);
+    const auto g = ops::make_geometry(model.coordinates);
+    const ChiAtW2Nodes b = chi_at_w2_nodes(model);
+    const auto d = detj.data();
+    const kernels::Dofmap map_w2 = w2->dofmap();
+    const int nlayers = w2->nlayers();
+    const Mesh& mesh = w2->mesh();
+    const auto basis = b.basis, diff_basis = b.diff_basis;
+    const int df = 5 - direction;  // bottom dof for "above", top dof for "below"
+    const int k_start = direction, k_end = nlayers - 2 + direction;
+    psy::for_each_cell_coloured(
+        "calc_directional_detj_at_w2", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+          r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+          for (int k = k_start; k <= k_end; ++k) {
+            for (int cdf = 0; cdf < g.ndf_chi; ++cdf) {
+              chi1_e[cdf] = g.chi1(g.map_chi(cell, cdf) + k);
+              chi2_e[cdf] = g.chi2(g.map_chi(cell, cdf) + k);
+              chi3_e[cdf] = g.chi3(g.map_chi(cell, cdf) + k);
+            }
+            r_def jac[3][3], dj;
+            coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis,
+                                                  diff_basis, df, jac, dj);
+            d(map_w2(cell, df) + k) = dj;
+          }
+        });
+    detj.set_dirty();
+  }
+  return detj;
+}
+
+// Port of select_detj_at_w2 with calculate_detj = 'upwind': the averaged
+// det J, except on interior vertical faces where it is taken from the cell
+// the wind blows out of (calc_upwind_detj_at_w2_code).
+Field select_detj_at_w2(Model& model, const Field& advecting_wind) {
+  const auto w2 = model.fs(FsKind::W2);
+  const Field detj(w2, "detj_at_w2_transport");
+  builtins::setval_X(detj, get_detj_at_w2(model));
+  const Field& above = get_directional_detj_at_w2(model, 1);
+  const Field& below = get_directional_detj_at_w2(model, 0);
+  for (const Field* f : {&above, &below, &advecting_wind}) ops::exchange_if_dirty(*f);
+  const auto d = detj.data();
+  const kernels::ConstData a = above.data(), b = below.data(), wind = advecting_wind.data();
+  const kernels::Dofmap map_w2 = w2->dofmap();
+  const int nlayers = w2->nlayers();
+  const Mesh& mesh = w2->mesh();
+  psy::for_each_cell_coloured(
+      "calc_upwind_detj_at_w2", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 1; k <= nlayers - 2; ++k) {
+          const int i = map_w2(cell, W2_T) + k;
+          const r_def sign = Kokkos::copysign(1.0, wind(i));
+          d(i) = 0.5 * (1.0 - sign) * a(i) + 0.5 * (1.0 + sign) * b(i);
+        }
+      });
+  detj.set_dirty();
+  return detj;
+}
+
+// ---------------------------------------------------------------------------
+// The transport controller: what is worked out from the wind once per
+// transport step (ports of transport_controller_mod's initialise and of
+// wind_precomputations_mod's compute_courant).
+// ---------------------------------------------------------------------------
+
+struct TransportController {
+  Model& model;
+  Field transporting_wind;  // W2: the flux of volume through each face
+  r_def dt_substep = 0.0;
+  int num_substeps = 1;
+  int num_mol_3d_substeps = 1;
+  bool courant_computed = false;
+};
+
+r_def max_abs(const Field& f) {
+  r_def fmin, fmax;
+  builtins::field_min_max(f, fmin, fmax);
+  return std::max(std::fabs(fmax), std::fabs(fmin));
+}
+
+// Port of fv_divergence_3d_code: the net flux out of each cell over its volume.
+void fv_divergence_3d(const Field& divergence, const Field& mass_flux, const Field& detj_w3) {
+  ops::exchange_if_dirty(mass_flux);
+  const auto div = divergence.data();
+  const kernels::ConstData flux = mass_flux.data(), detj = detj_w3.data();
+  const kernels::Dofmap map_w3 = divergence.fs().dofmap(), map_w2 = mass_flux.fs().dofmap();
+  const int nlayers = divergence.fs().nlayers();
+  psy::for_each_cell(
+      "fv_divergence_3d", divergence.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          const int b = map_w2(cell, W2_B) + k;
+          div(map_w3(cell, 0) + k) = (flux(map_w2(cell, W2_E) + k) - flux(map_w2(cell, W2_W) + k) +
+                                      flux(map_w2(cell, W2_S) + k) - flux(map_w2(cell, W2_N) + k) + flux(b + 1) -
+                                      flux(b)) /
+                                     detj(map_w3(cell, 0) + k);
+        }
+      });
+  divergence.set_dirty();
+}
+
+TransportController initialise_transport_controller(Model& model, const Field& wind_n) {
+  const Settings& s = model.settings;
+  TransportController tc{model, Field(wind_n.fs_ptr(), "transporting_wind")};
+  tc.dt_substep = s.dt;
+  // Runge-Kutta stepping transports with the wind at the start of the stage.
+  builtins::setval_X(tc.transporting_wind, wind_n);
+
+  // The 3D Lipschitz number: the divergence of the wind times the time step.
+  const Field lipschitz_3d(model.fs(FsKind::W3), "lipschitz_3d");
+  fv_divergence_3d(lipschitz_3d, tc.transporting_wind, get_detj_at_w3(model));
+  builtins::inc_a_times_X(s.dt, lipschitz_3d);
+  r_def min_lipschitz, max_lipschitz_3d;
+  builtins::field_min_max(lipschitz_3d, min_lipschitz, max_lipschitz_3d);
+  log_event("Transport: max 3D Lipschitz " + fortran_e(max_lipschitz_3d, 16, 8));
+  if (Logger::instance().at_level(LogLevel::Debug)) log_event("Transport: Number of transport substeps:    1");
+  return tc;
+}
+
+// Port of vert_dep_dist_ffsl_code: how many cells (and what fraction of one)
+// the flux through each vertical face empties in one step.
+void vert_dep_dist_ffsl(const Field& dep_dist_z, const Field& wind, const Field& detj_w3) {
+  const auto dep = dep_dist_z.data();
+  const kernels::ConstData w = wind.data(), detj = detj_w3.data();
+  const kernels::Dofmap map_w2 = wind.fs().dofmap(), map_w3 = detj_w3.fs().dofmap();
+  const int nlayers = wind.fs().nlayers();
+  const Mesh& mesh = wind.fs().mesh();
+  // dep_dist_z is held on the W2 field's vertical dofs: face k of a column
+  // is at map_w2(cell, bottom) + k.
+  psy::for_each_cell(
+      "vert_dep_dist_ffsl", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int base = map_w2(cell, W2_B), w3 = map_w3(cell, 0);
+        dep(base) = 0.0;
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          const r_def flux_face_k = w(base + k);
+          const int max_num_cells = flux_face_k >= 0.0 ? k : nlayers - k;
+          const int offset = flux_face_k >= 0.0 ? 0 : -1;
+          const int sign_flux = flux_face_k >= 0.0 ? 1 : -1;
+          int num_int_cells = 0;
+          r_def running_flux_k = 0.0;
+          for (int j = 1; j <= max_num_cells; ++j) {
+            const int cell_idx = w3 + k - sign_flux * j + offset;
+            if (running_flux_k + detj(cell_idx) > Kokkos::fabs(flux_face_k)) break;
+            running_flux_k = running_flux_k + detj(cell_idx);
+            num_int_cells = num_int_cells + 1;
+          }
+          const r_def frac_flux_face_k = sign_flux * (Kokkos::fabs(flux_face_k) - running_flux_k);
+          int cell_idx = w3 + k - sign_flux * (num_int_cells + 1) + offset;
+          cell_idx = cell_idx < w3 ? w3 : (cell_idx > w3 + nlayers - 1 ? w3 + nlayers - 1 : cell_idx);
+          const r_def frac_dep_dist = frac_flux_face_k / detj(cell_idx);
+          dep(base + k) = static_cast<r_def>(sign_flux * num_int_cells) + frac_dep_dist;
+        }
+        dep(base + nlayers) = 0.0;
+      });
+}
+
+// Port of compute_courant: Courant numbers of the transporting wind, logged,
+// and the number of method-of-lines substeps they call for.
+void compute_courant(TransportController& tc) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  const auto w2 = model.fs(FsKind::W2);
+  const auto w3 = model.fs(FsKind::W3);
+  const Field& wind_3d = tc.transporting_wind;
+  const Field detj_at_w2_transport = select_detj_at_w2(model, wind_3d);
+
+  const Field courant_3d(w2, "courant_3d");
+  builtins::X_divideby_Y(courant_3d, wind_3d, detj_at_w2_transport);
+  builtins::inc_a_times_X(tc.dt_substep, courant_3d);
+
+  // The vertical Courant number, on the vertical faces of courant_vert.
+  const Field courant_vert(w2, "courant_vert");
+  builtins::setval_c(courant_vert, 0.0);
+  r_def max_courant_vert = 0.0;
+  if (t.max_vert_cfl_calc == "dep_point") {
+    // From the vertical departure distance (calc_vert_dep_pts, time-averaged
+    // wind: at this point both winds are the transporting wind).
+    if (model.settings.departure_vertical_method != "timeaverage")
+      throw std::runtime_error("gungho_model port: only the 'timeaverage' vertical departure method is ported");
+    const Field vert_wind(w2, "vert_wind");
+    builtins::setval_X(vert_wind, wind_3d);
+    builtins::inc_X_plus_Y(vert_wind, wind_3d);
+    builtins::inc_a_times_X(0.5, vert_wind);
+    builtins::inc_a_times_X(tc.dt_substep, vert_wind);
+    vert_dep_dist_ffsl(courant_vert, vert_wind, get_detj_at_w3(model));
+  } else if (t.max_vert_cfl_calc == "uniform") {
+    builtins::setval_X(courant_vert, courant_3d);
+  } else {
+    throw std::runtime_error("gungho_model port: unknown max_vert_cfl_calc");
+  }
+  {
+    // The largest magnitude over the vertical faces only.
+    const kernels::ConstData cv = courant_vert.data();
+    const kernels::Dofmap map_w2 = w2->dofmap();
+    const int nlayers = w2->nlayers();
+    r_def vmin = 0.0, vmax = 0.0;
+    const auto host = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), cv);
+    bool first = true;
+    for (int cell = 0; cell < w2->mesh().last_edge_cell(); ++cell)
+      for (int k = 0; k <= nlayers; ++k) {
+        const r_def v = host(w2->dofmap_host(cell, W2_B) + k);
+        if (first) {
+          vmin = vmax = v;
+          first = false;
+        }
+        vmin = v < vmin ? v : vmin;
+        vmax = v > vmax ? v : vmax;
+      }
+    vmin = parallel::global_min(vmin);
+    vmax = parallel::global_max(vmax);
+    max_courant_vert = std::max(std::fabs(vmax), std::fabs(vmin));
+    (void)map_w2;
+  }
+
+  // calc_max_cfl_code: per cell, the sum of the largest Courant number in
+  // each direction.
+  const Field sum_courant_3d(w3, "sum_courant_3d"), sum_courant_hori(w3, "sum_courant_hori");
+  ops::exchange_if_dirty(courant_3d);
+  {
+    const auto s3 = sum_courant_3d.data(), sh = sum_courant_hori.data();
+    const kernels::ConstData h = courant_3d.data(), v = courant_vert.data();
+    const kernels::Dofmap map_w2 = w2->dofmap(), map_w3 = w3->dofmap();
+    const int nlayers = w2->nlayers();
+    psy::for_each_cell(
+        "calc_max_cfl", w3->mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlayers; ++k) {
+            const r_def hw = Kokkos::fabs(h(map_w2(cell, W2_W) + k)), he = Kokkos::fabs(h(map_w2(cell, W2_E) + k));
+            const r_def hs = Kokkos::fabs(h(map_w2(cell, W2_S) + k)), hn = Kokkos::fabs(h(map_w2(cell, W2_N) + k));
+            const r_def vb = Kokkos::fabs(v(map_w2(cell, W2_B) + k)), vt = Kokkos::fabs(v(map_w2(cell, W2_B) + k + 1));
+            const r_def max_cfl_h = (hw > he ? hw : he) + (hs > hn ? hs : hn);
+            const r_def max_cfl_v = vb > vt ? vb : vt;
+            s3(map_w3(cell, 0) + k) = max_cfl_h + max_cfl_v;
+            sh(map_w3(cell, 0) + k) = max_cfl_h;
+          }
+        });
+    sum_courant_3d.set_dirty();
+    sum_courant_hori.set_dirty();
+  }
+  const r_def max_courant_hori = max_abs(sum_courant_hori);
+  const r_def max_courant_3d = max_abs(sum_courant_3d);
+  log_event("Transport: max horizontal MoL Courant " + fortran_e(max_courant_hori, 16, 8));
+  log_event("Transport: max vertical MoL Courant " + fortran_e(max_courant_vert, 16, 8));
+  log_event("Transport: max total MoL Courant " + fortran_e(max_courant_3d, 16, 8));
+
+  const r_def eps_r_tran = 2.220446049250313e-16;
+  const r_def cfl_limit = t.cfl_mol_3d_stab + eps_r_tran;
+  tc.num_mol_3d_substeps = 1 + static_cast<int>(max_courant_3d / cfl_limit);
+  tc.courant_computed = true;
+}
+
+int get_number_mol_substeps(TransportController& tc) {
+  if (!tc.courant_computed) compute_courant(tc);
+  return tc.num_mol_3d_substeps;
+}
+
+// ---------------------------------------------------------------------------
+// Reconstruction weights (ports of poly2d_flux_coeffs_kernel_mod,
+// poly_helper_functions_mod and poly1d_vert_flux_coeffs_kernel_mod)
+// ---------------------------------------------------------------------------
+
+using Vec3 = std::array<r_def, 3>;
+
+Vec3 cross_product(const Vec3& x, const Vec3& y) {
+  return {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
+}
+r_def dot_product(const Vec3& x, const Vec3& y) {
+  r_def s = 0.0;
+  for (int i = 0; i < 3; ++i) s = s + x[i] * y[i];
+  return s;
+}
+r_def magnitude(const Vec3& x) { return std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); }
+
+// Port of local_distance_2d on the sphere: the position of x1 relative to x0
+// in a local plane, with xn fixing the first axis.
+std::array<r_def, 2> local_distance_2d(const Vec3& x0, const Vec3& x1, const Vec3& xn) {
+  const r_def eps = 2.220446049250313e-16;
+  const r_def m0 = magnitude(x0), m1 = magnitude(x1);
+  const Vec3 y0 = {x0[0] / m0, x0[1] / m0, x0[2] / m0}, y1 = {x1[0] / m1, x1[1] / m1, x1[2] / m1};
+  Vec3 xn1 = cross_product(y0, y1);
+  const r_def mag = magnitude(xn1);
+  if (mag > eps) xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
+  const r_def sinth = dot_product(y0, cross_product(xn, xn1));
+  const r_def costh = dot_product(xn, xn1);
+  return {std::asin(mag) * costh, std::asin(mag) * sinth};
+}
+
+// x**n for the small whole powers the monomials use, as the Fortran does it.
+r_def int_power(const r_def x, const int n) {
+  r_def y = (n % 2) ? x : 1.0, base = x;
+  for (int m = n >> 1; m > 0; m >>= 1) {
+    base = base * base;
+    if (m % 2) y = y * base;
+  }
+  return y;
+}
+
+// The monomials x^px y^py of degree up to `order`, in LFRic's order.
+std::vector<r_def> monomials(const std::array<r_def, 2>& xx, const int nmonomial) {
+  std::vector<r_def> fn(nmonomial);
+  int px = 0, py = 0;
+  for (int m = 0; m < nmonomial; ++m) {
+    if (px == 0 && py == 0)
+      fn[m] = 1.0;
+    else if (px == 0)
+      fn[m] = int_power(xx[1], py);
+    else if (py == 0)
+      fn[m] = int_power(xx[0], px);
+    else
+      fn[m] = int_power(xx[0], px) * int_power(xx[1], py);
+    px = px - 1;
+    py = py + 1;
+    if (px < 0) {
+      px = py;
+      py = 0;
+    }
+  }
+  return fn;
+}
+
+// Port of buildadvcoeff: turn the integrals of each monomial over each stencil
+// cell into the weights of the constrained least-squares polynomial fit.
+void buildadvcoeff(gfortran::Matrix& int_monomial, const int ns, const int nmonomial) {
+  const int nm = nmonomial + 1;
+  gfortran::Matrix l = int_monomial, lt(nmonomial, std::vector<r_def>(ns));
+  for (int i = 0; i < ns; ++i)
+    for (int j = 0; j < nmonomial; ++j) lt[j][i] = l[i][j];
+  const gfortran::Matrix ltl = gfortran::matmul(lt, l);
+  r_def m[kernels::max_ndf_local][kernels::max_ndf_local], minv[kernels::max_ndf_local][kernels::max_ndf_local];
+  if (nm > kernels::max_ndf_local) throw std::runtime_error("buildadvcoeff: polynomial order too high");
+  for (int i = 0; i < nmonomial; ++i) {
+    for (int j = 0; j < nmonomial; ++j) m[i][j] = ltl[i][j];
+    m[i][nmonomial] = lt[i][0];
+    m[nmonomial][i] = l[0][i];
+  }
+  m[nmonomial][nmonomial] = 0.0;
+  kernels::matrix_invert_lu(m, minv, nm);
+  gfortran::Matrix r(nm, std::vector<r_def>(ns, 0.0)), minv_m(nm, std::vector<r_def>(nm));
+  for (int i = 0; i < nmonomial; ++i) r[i] = lt[i];
+  r[nmonomial][0] = 1.0;
+  for (int i = 0; i < nm; ++i)
+    for (int j = 0; j < nm; ++j) minv_m[i][j] = minv[i][j];
+  const gfortran::Matrix q = gfortran::matmul(minv_m, r);
+  for (int i = 0; i < ns; ++i)
+    for (int j = 0; j < nmonomial; ++j) int_monomial[i][j] = q[j][i];
+}
+
+// Host copies of the coordinate fields, with the conversion of a point to
+// Cartesian coordinates the coefficient kernels use (chir2xyz).
+struct HostGeometry {
+  Kokkos::View<r_def*, Kokkos::HostSpace> chi1, chi2, chi3, panel;
+  bool xyz;
+  explicit HostGeometry(const Coordinates& c)
+      : chi1(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data())),
+        chi2(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data())),
+        chi3(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data())),
+        panel(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data())),
+        xyz(c.transform.xyz) {
+    if (!c.transform.xyz && c.transform.to_stretch)
+      throw std::runtime_error("gungho_model port: stretched meshes are not ported");
+  }
+  Vec3 chir2xyz(const Vec3& chi, const int ipanel) const {
+    if (xyz) return chi;
+    Vec3 out;
+    coords::alphabetar2xyz(chi[0], chi[1], chi[2], ipanel, out[0], out[1], out[2]);
+    return out;
+  }
+};
+
+// Port of get_hori_w3_mol_coeffs (poly2d_flux_coeffs_code) and, with
+// for_wtheta, of get_hori_wt_mol_coeffs (poly2d_advective_coeffs_code): for
+// each column and each of its four side faces, the weight of every cell of
+// the 3 x 3 stencil in the value reconstructed on that face. The W3 version
+// works at mid-height of the top layer with Gaussian quadrature over cells
+// and faces; the Wtheta version at the top of the model with Gauss-Lobatto
+// quadrature over cells and Gaussian points along the cells' top edges.
+Kokkos::View<r_def**> compute_hori_mol_coeffs(Model& model, const bool for_wtheta) {
+  const NamelistTransport& t = model.settings.transport;
+  const int order = t.fv_horizontal_order;
+  if (t.oned_reconstruction || order % 2 != 0)
+    throw std::runtime_error("gungho_model port: only even-order 2D horizontal reconstruction is ported");
+  const int stencil_size = 1 + 2 * order + order * order, stencil_extent = order / 2;
+  const int nmonomial = (order + 1) * (order + 2) / 2;
+  const Coordinates& c = model.coordinates;
+  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
+  ops::exchange_if_dirty(c.panel_id);
+  if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
+    model.transport.mm_wtheta_diag = Field(model.fs(FsKind::Wtheta), "mm_wtheta_diag");
+    builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
+    ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
+  }
+  const Field& mm_w3_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_detj_at_w3(model);
+  ops::exchange_if_dirty(mm_w3_diag);
+
+  const FunctionSpace& w3 = mm_w3_diag.fs();
+  const FunctionSpace& wx = c.chi[0].fs();
+  const FunctionSpace& pid = c.panel_id.fs();
+  const auto smap_w3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_region(stencil_extent).dofmap);
+  const auto cells_in_stencil =
+      Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_region(stencil_extent).local_size);
+  const auto smap_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.stencil_region(stencil_extent).dofmap);
+  const auto smap_pid = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), pid.stencil_region(stencil_extent).dofmap);
+
+  const QuadratureXYoZ qr = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
+                                       : QuadratureXYoZ(order + 1, order + 1, order + 1);
+  const kernels::QuadratureViews q(qr);
+  const QuadratureFace qrf = for_wtheta ? QuadratureFace::top_edges(order + 1) : QuadratureFace(order + 1, 1);
+  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(q.points, false));
+  const auto face_basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ops::face_basis(wx, qrf));
+  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const int qv0 = for_wtheta ? nqp_v - 1 : (nqp_v + 1) / 2 - 1, qh0 = (nqp_h + 1) / 2 - 1;
+
+  r_def transform_radius = 0.0;
+  if (!c.transform.xyz) {
+    r_def chi3_min, chi3_max;
+    builtins::field_min_max(c.chi[2], chi3_min, chi3_max);
+    transform_radius = 1.0 + std::fabs(chi3_min);
+  }
+  const HostGeometry g(c);
+  const auto mdw3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm_w3_diag.data());
+  // The layer the coordinates are taken from, and the level of the area field.
+  const int k = w3.nlayers() - 1, ndf_wx = wx.ndf();
+  const int k_area = for_wtheta ? w3.nlayers() : w3.nlayers() - 1;
+  const int ncells = w3.mesh().last_edge_cell();
+
+  Kokkos::View<r_def**> coeffs("hori_mol_coeffs", ncells, 4 * stencil_size);
+  const auto coeff = Kokkos::create_mirror_view(coeffs);
+
+  // The coordinates at a quadrature point of stencil cell `stencil`.
+  const auto point = [&](const int cell, const int stencil, const auto& basis_value) {
+    Vec3 x = {0.0, 0.0, 0.0};
+    for (int df = 0; df < ndf_wx; ++df) {
+      const int ijk = smap_wx(cell, stencil, df) + k;
+      const r_def b = basis_value(df);
+      x[0] = x[0] + g.chi1(ijk) * b;
+      x[1] = x[1] + g.chi2(ijk) * b;
+      x[2] = x[2] + g.chi3(ijk) * b;
+    }
+    const int ipanel = static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
+    return g.chir2xyz({x[0], x[1], x[2] + transform_radius}, ipanel);
+  };
+
+  for (int cell = 0; cell < ncells; ++cell) {
+    const int nstencil = cells_in_stencil(cell);
+    const Vec3 x0 = point(cell, 0, [&](int df) { return basis_wx(0, df, qh0 + qv0 * nqp_h); });
+    Vec3 x1 = point(cell, 1, [&](int df) { return basis_wx(0, df, qh0 + qv0 * nqp_h); });
+    x1[2] = 1 * x1[2] + (1 - 1) * x0[2];  // spherical
+    Vec3 xn1 = cross_product(x0, x1);
+    const r_def mag = magnitude(xn1);
+    xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
+
+    for (int df = 0; df < 4 * stencil_size; ++df) coeff(cell, df) = 0.0;
+    std::vector<r_def> area(stencil_size, 1.0);
+    gfortran::Matrix int_monomial(stencil_size, std::vector<r_def>(nmonomial, 0.0));
+    for (int stencil = 0; stencil < nstencil; ++stencil) {
+      area[stencil] = mdw3(smap_w3(cell, stencil, 0) + k_area);
+      for (int qp = 0; qp < nqp_h; ++qp) {
+        const Vec3 xq = point(cell, stencil, [&](int df) { return basis_wx(0, df, qp + qv0 * nqp_h); });
+        const std::vector<r_def> fn = monomials(local_distance_2d(x0, xq, xn1), nmonomial);
+        for (int m = 0; m < nmonomial; ++m)
+          int_monomial[stencil][m] = int_monomial[stencil][m] + q.wqp_h_host[qp] * fn[m] * area[stencil];
+      }
+    }
+    buildadvcoeff(int_monomial, stencil_size, nmonomial);
+
+    for (int face = 0; face < 4; ++face)
+      for (int qp = 0; qp < qrf.np; ++qp) {
+        const Vec3 xq = point(cell, 0, [&](int df) { return face_basis_wx(0, df, qp, face); });
+        const std::vector<r_def> fn = monomials(local_distance_2d(x0, xq, xn1), nmonomial);
+        for (int stencil = 0; stencil < nstencil; ++stencil) {
+          r_def poly = 0.0;
+          for (int m = 0; m < nmonomial; ++m) poly = poly + int_monomial[stencil][m] * fn[m];
+          const int ijp = stencil + face * stencil_size;
+          coeff(cell, ijp) = coeff(cell, ijp) + qrf.weights[face][qp] * poly * area[stencil];
+        }
+      }
+  }
+  Kokkos::deep_copy(coeffs, coeff);
+  return coeffs;
+}
+
+// Port of poly1d_vert_flux_coeffs_code: for each level of a column, the
+// weights of the cells nearest it in the value reconstructed at that level.
+// With an odd number of cells there are two sets per level, one biased each
+// way. Stored flat per column: level * ndata + set * (global_order + 1) + cell.
+Kokkos::View<r_def**> compute_vert_mol_coeffs(Model& model, const int global_order, const int ndata) {
+  const NamelistTransport& t = model.settings.transport;
+  const FunctionSpace& wth = model.height_wth.fs();
+  const int nlayers = wth.nlayers();
+  const int vertical_order = std::min(global_order, nlayers - 1);
+  const int np = vertical_order + 1;
+  const int use_upwind = (vertical_order + 1) % 2;
+  const QuadratureXYoZ qr(t.fv_vertical_order + 1, t.fv_vertical_order + 1, t.fv_vertical_order + 1);
+  const kernels::QuadratureViews q(qr);
+  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wth.basis_at(q.points, false));
+  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v, qh0 = (nqp_h + 1) / 2 - 1;
+  ops::exchange_if_dirty(model.height_wth);
+  const auto height = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.height_wth.data());
+  const int ncells = wth.mesh().last_edge_cell();
+
+  Kokkos::View<r_def**> coeffs("vert_mol_coeffs", ncells, (nlayers + 1) * ndata);
+  const auto coeff = Kokkos::create_mirror_view(coeffs);
+  std::vector<int> stencil(np);
+  for (int cell = 0; cell < ncells; ++cell)
+    for (int k = 0; k <= nlayers; ++k) {
+      for (int df = 0; df < ndata; ++df) coeff(cell, k * ndata + df) = 0.0;
+      const r_def z0 = height(wth.dofmap_host(cell, 0) + k);
+      for (int direction = 0; direction <= use_upwind; ++direction) {
+        for (int p = 0; p <= vertical_order; ++p)
+          stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order + 1) / 2.0)) + p;
+        if (k < nlayers)
+          for (int& v : stencil) v -= direction;
+        int kmin = stencil[0];
+        for (const int v : stencil) kmin = std::min(kmin, v);
+        if (kmin < 0)
+          for (int& v : stencil) v -= kmin;
+        int kmax = stencil[0];
+        for (const int v : stencil) kmax = std::max(kmax, v);
+        kmax = kmax - (nlayers - 1);
+        if (kmax > 0)
+          for (int& v : stencil) v -= kmax;
+
+        r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local],
+            inverse[kernels::max_ndf_local][kernels::max_ndf_local];
+        for (int p = 0; p < np; ++p)
+          for (int j = 0; j < np; ++j) monomial[p][j] = 0.0;
+        for (int qp = 0; qp < nqp_v; ++qp)
+          for (int p = 0; p < np; ++p) {
+            r_def z = 0.0;
+            for (int df = 0; df < wth.ndf(); ++df)
+              z = z + height(wth.dofmap_host(cell, df) + stencil[p]) * basis_wx(0, df, qh0 + qp * nqp_h);
+            z = z - z0;
+            for (int j = 0; j < np; ++j) monomial[p][j] = monomial[p][j] + q.wqp_v_host[qp] * int_power(z, j);
+          }
+        kernels::matrix_invert_lu(monomial, inverse, np);
+        // alpha = MATMUL(inverse, unit vector p): its first element is inverse(1, p).
+        const int first = k * ndata + direction * (global_order + 1);
+        for (int p = 0; p < np; ++p) coeff(cell, first + p) = inverse[0][p];
+        r_def sum = 0.0;
+        for (int p = 0; p < np; ++p) sum = sum + coeff(cell, first + p);
+        const r_def total_coeff = 1.0 / sum;
+        for (int p = 0; p < np; ++p) coeff(cell, first + p) = coeff(cell, first + p) * total_coeff;
+      }
+    }
+  Kokkos::deep_copy(coeffs, coeff);
+  return coeffs;
+}
+
+// ---------------------------------------------------------------------------
+// Method-of-lines transport of a W3 field in conservative form (ports of
+// mol_conservative_alg, advective_and_flux_alg, reconstruct_w3_field_alg and
+// end_of_conservative_step_alg for one forward-Euler stage)
+// ---------------------------------------------------------------------------
+
+using Reconstruction = Kokkos::View<r_def***>;  // (cell, face W S E N bottom top, layer)
+
+// Port of poly2d_reconstruction_code: the field's value on each side face,
+// from the 3 x 3 block of columns around the cell.
+void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& field) {
+  TransportConstants& tc = model.transport;
+  const bool on_wtheta = field.fs().kind() == FsKind::Wtheta;
+  Kokkos::View<r_def**>& coeffs = on_wtheta ? tc.hori_wt_mol_coeffs : tc.hori_w3_mol_coeffs;
+  if (coeffs.extent(0) == 0) coeffs = compute_hori_mol_coeffs(model, on_wtheta);
+  const int extent = model.settings.transport.fv_horizontal_order / 2;
+  if (field.is_dirty(extent)) field.halo_exchange(extent);
+  const FunctionSpace& w3 = field.fs();
+  const StencilDofmap& st = w3.stencil_region(extent);
+  const Kokkos::View<const int***> stencil = st.dofmap;
+  const Kokkos::View<const int*> cells_in_stencil = st.local_size;
+  // Values per column: one per layer for W3, one per level for Wtheta.
+  const int stencil_size = st.size, nlayers = w3.nlayers() + (on_wtheta ? 1 : 0);
+  const Kokkos::View<const r_def**> coeff = coeffs;
+  const kernels::ConstData tracer = field.data();
+  psy::for_each_cell(
+      "poly2d_reconstruction", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int f = 0; f < 4; ++f) {
+          for (int k = 0; k < nlayers; ++k) recon(cell, f, k) = 0.0;
+          for (int p = 0; p < cells_in_stencil(cell); ++p) {
+            const r_def c = coeff(cell, p + f * stencil_size);
+            const int id_t = stencil(cell, p, 0);
+            for (int k = 0; k < nlayers; ++k) recon(cell, f, k) = recon(cell, f, k) + tracer(id_t + k) * c;
+          }
+        }
+      });
+}
+
+// Port of poly1d_vert_w3_reconstruction_code: the field's value on the bottom
+// and top faces of each cell. `reversible` picks the two-cell weights centred
+// on each face; otherwise the three-cell sets are used.
+void vert_w3_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool logspace,
+                         const bool reversible) {
+  TransportConstants& tc = model.transport;
+  const int fv_vertical_order = model.settings.transport.fv_vertical_order;
+  const int global_order = reversible ? fv_vertical_order - 1 : fv_vertical_order;
+  const int ndata = reversible ? fv_vertical_order : 2 * (fv_vertical_order + 1);
+  Kokkos::View<r_def**>& coeffs = reversible ? tc.rev_vert_w3_mol_coeffs : tc.vert_w3_mol_coeffs;
+  if (coeffs.extent(0) == 0) coeffs = compute_vert_mol_coeffs(model, global_order, ndata);
+  const FunctionSpace& w3 = field.fs();
+  const int nlayers = w3.nlayers();
+  const int order = global_order < nlayers - 1 ? global_order : nlayers - 1;
+  const int use_upwind = (order + 1) % 2;
+  const Kokkos::View<const r_def**> coeff = coeffs;
+  const kernels::ConstData tracer = field.data();
+  const kernels::Dofmap map_w3 = w3.dofmap();
+  const int half = (order + 1) / 2;  // floor((order + 1) / 2)
+  const r_def eps_r_tran = 2.220446049250313e-16;
+  psy::for_each_cell(
+      "poly1d_vert_w3_reconstruction", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ij = map_w3(cell, 0);
+        for (int f = 0; f < 2; ++f)
+          for (int k = 0; k < nlayers; ++k) {
+            // The cells used, shifted to stay inside the column.
+            int first = k - half + f * (1 - use_upwind);
+            if (first < 0) first = 0;
+            if (first + order > nlayers - 1) first = nlayers - 1 - order;
+            r_def new_tracer = logspace ? 1.0 : 0.0;
+            for (int p = 0; p <= order; ++p) {
+              const r_def value = tracer(ij + first + p);
+              const r_def c = coeff(cell, p + f * (global_order + 1) + k * ndata);
+              if (logspace) {
+                const r_def magnitude = Kokkos::fabs(value);
+                new_tracer = new_tracer * Kokkos::pow(magnitude > eps_r_tran ? magnitude : eps_r_tran, c);
+              } else {
+                new_tracer = new_tracer + c * value;
+              }
+            }
+            recon(cell, 4 + f, k) = new_tracer;
+          }
+      });
+}
+
+// Ports of horizontal_mass_flux_code and vertical_mass_flux_code: the flux of
+// the field through each face, taking the value reconstructed in the cell
+// the wind blows out of.
+void mass_flux_from_reconstruction(const Field& mass_flux, const Field& wind, const Reconstruction& recon) {
+  ops::exchange_if_dirty(wind);
+  builtins::setval_c(mass_flux, 0.0);
+  const auto flux = mass_flux.data();
+  const kernels::ConstData w = wind.data();
+  const FunctionSpace& w2 = wind.fs();
+  const kernels::Dofmap map_w2 = w2.dofmap();
+  const int nlayers = w2.nlayers();
+  const Mesh& mesh = w2.mesh();
+  psy::for_each_cell_coloured(
+      "horizontal_mass_flux", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
+        for (int df = 0; df < 4; ++df)
+          for (int k = 0; k < nlayers; ++k) {
+            const int i = map_w2(cell, df) + k;
+            if (w(i) * v_dot_n[df] > 0.0) flux(i) = flux(i) + recon(cell, df, k) * w(i);
+          }
+      });
+  psy::for_each_cell(
+      "vertical_mass_flux", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int base = map_w2(cell, W2_B);
+        flux(base) = 0.0;
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          const r_def wgt = 0.5 - Kokkos::copysign(0.5, w(base + k));
+          flux(base + k) = w(base + k) * (wgt * recon(cell, 4, k) + (1.0 - wgt) * recon(cell, 5, k - 1));
+        }
+        flux(base + nlayers) = 0.0;
+      });
+  mass_flux.set_dirty();
+}
+
+// field_np1 = field transported conservatively by the controller's wind.
+void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  if (t.runge_kutta_method != "forward_euler")
+    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
+  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
+    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
+  if (!t.reversible[field_index]) throw std::runtime_error("gungho_model port: non-reversible vertical MoL is not ported");
+  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+  const int number_substeps = get_number_mol_substeps(tc);
+  if (number_substeps != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  const r_def dt_mol_substep = tc.dt_substep / static_cast<r_def>(number_substeps);
+
+  const FunctionSpace& w3 = field.fs();
+  const Field flux_step(tc.transporting_wind.fs_ptr(), "flux_step"), sum_flux(tc.transporting_wind.fs_ptr(), "sum_flux");
+  const Field increment(field.fs_ptr(), "increment");
+  builtins::setval_X(field_np1, field);
+  builtins::setval_c(sum_flux, 0.0);
+
+  // One forward-Euler stage: reconstruct, form the flux.
+  const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
+  hori_reconstruct(model, recon, field_np1);
+  vert_w3_reconstruct(model, recon, field_np1, t.log_space[field_index], true);
+  mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
+  builtins::inc_X_plus_bY(sum_flux, dt_mol_substep, flux_step);
+
+  // end_of_conservative_step_alg: the field loses the divergence of the flux.
+  const Field total_flux(sum_flux.fs_ptr(), "total_flux");
+  builtins::setval_c(total_flux, 0.0);
+  builtins::inc_X_plus_Y(total_flux, sum_flux);
+  fv_divergence_3d(increment, total_flux, get_detj_at_w3(model));
+  builtins::X_minus_Y(field_np1, field, increment);
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
+
+  char line[96];
+  std::snprintf(line, sizeof line, "Transport: number of MoL substeps in 3D direction = %4d", number_substeps);
+  log_event(line);
+}
+
+// ---------------------------------------------------------------------------
+// Method-of-lines transport of a Wtheta field in advective form (ports of
+// mol_advective_alg and wt_advective_update_alg for one forward-Euler stage)
+// ---------------------------------------------------------------------------
+
+// Port of poly1d_vert_adv_coeffs_code: at each interior level, the weights of
+// the nearest levels in the vertical derivative there.
+Kokkos::View<r_def***> compute_vert_adv_coeffs(Model& model, const int order) {
+  const FunctionSpace& wth = model.height_wth.fs();
+  const int nlayers = wth.nlayers();
+  const int vertical_order = std::min(order, nlayers - 1), np = vertical_order + 1;
+  if (vertical_order % 2 != 0)
+    throw std::runtime_error("gungho_model port: upwind (even-point) vertical advection is not ported");
+  ops::exchange_if_dirty(model.height_wth);
+  const auto height = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.height_wth.data());
+  const int ncells = wth.mesh().last_edge_cell();
+  Kokkos::View<r_def***> coeffs("vert_adv_coeffs", ncells, nlayers + 1, np);
+  const auto coeff = Kokkos::create_mirror_view(coeffs);
+  std::vector<int> stencil(np);
+  std::vector<r_def> z(np);
+  for (int cell = 0; cell < ncells; ++cell) {
+    const int base = wth.dofmap_host(cell, 0);
+    for (int k = 0; k <= nlayers; ++k)
+      for (int p = 0; p < np; ++p) coeff(cell, k, p) = 0.0;
+    for (int k = 1; k <= nlayers - 1; ++k) {
+      for (int p = 0; p <= vertical_order; ++p)
+        stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order) / 2.0)) + p;
+      int kmin = stencil[0], kmax = stencil[0];
+      for (const int v : stencil) kmin = std::min(kmin, v);
+      if (kmin < 0)
+        for (int& v : stencil) v -= kmin;
+      for (const int v : stencil) kmax = std::max(kmax, v);
+      kmax = kmax - nlayers;
+      if (kmax > 0)
+        for (int& v : stencil) v -= kmax;
+      for (int p = 0; p < np; ++p) z[p] = height(base + stencil[p]) - height(base + k);
+      const r_def idz = 2.0 / (height(base + k + 1) - height(base + k - 1));
+      for (int p = 0; p < np; ++p) z[p] = z[p] * idz;
+      r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local], inverse[kernels::max_ndf_local][kernels::max_ndf_local];
+      for (int i = 0; i < np; ++i)
+        for (int j = 0; j < np; ++j) monomial[i][j] = j == 0 ? 1.0 : int_power(z[i], j);
+      kernels::matrix_invert_lu(monomial, inverse, np);
+      // alpha = MATMUL(inverse, unit vector p): its second element is inverse(2, p).
+      for (int p = 0; p < np; ++p) coeff(cell, k, p) = inverse[1][p];
+    }
+  }
+  Kokkos::deep_copy(coeffs, coeff);
+  return coeffs;
+}
+
+// Port of get_inverse_lumped_mass_matrix_fv for Wtheta.
+const Field& get_mm_wtheta_lumped_inv(Model& model) {
+  Field& inv = model.transport.mm_wtheta_lumped_inv;
+  if (!inv.is_initialised()) {
+    const auto wt = model.fs(FsKind::Wtheta);
+    inv = Field(wt, "mm_wtheta_lumped_inv");
+    const Field ones(wt, "ones");
+    builtins::setval_c(ones, 1.0);
+    builtins::setval_c(inv, 0.0);
+    ops::matrix_vector(inv, ones, model.constants->mass_matrix(FsKind::Wtheta));
+    const auto d = inv.data();
+    psy::for_each_dof("inc_X_powint_n", wt->last_dof_annexed(), KOKKOS_LAMBDA(const int df) { d(df) = 1.0 / d(df); });
+    inv.set_dirty();
+  }
+  return inv;
+}
+
+// Port of poly_adv_update_code: u.grad(field) in the horizontal, from the
+// field reconstructed on the four side faces, each face taking the value
+// from whichever of its two cells is upwind.
+void poly_adv_update(const Field& advective, const Reconstruction& recon, const Field& wind) {
+  ops::exchange_if_dirty(wind);
+  const FunctionSpace& wt = advective.fs();
+  const FunctionSpace& w2 = wind.fs();
+  const Mesh& mesh = wt.mesh();
+  const auto adjacent = ops::adjacent_face(mesh);
+  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
+  {
+    const auto host = Kokkos::create_mirror_view(next);
+    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
+      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
+    Kokkos::deep_copy(next, host);
+  }
+  const Kokkos::View<const int**> cell_next = next;
+  const auto adv = advective.data();
+  const kernels::ConstData w = wind.data();
+  const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = wt.nlayers();
+  psy::for_each_cell(
+      "poly_adv_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
+        const int direction_dofs[4] = {0, 1, 0, 1};
+        for (int k = 0; k <= nlayers; ++k) {
+          // The wind at this level: the mean of the faces' values above and below.
+          r_def uv[2];
+          for (int d = 0; d < 2; ++d) {
+            const int a = map_w2(cell, d), b = map_w2(cell, d + 2);
+            if (k == 0)
+              uv[d] = 0.25 * (w(a) + w(b));
+            else if (k == nlayers)
+              uv[d] = 0.25 * (w(a + k - 1) + w(b + k - 1));
+            else
+              uv[d] = 0.25 * (w(a + k - 1) + w(a + k) + w(b + k - 1) + w(b + k));
+          }
+          r_def tracer[4];
+          for (int df = 0; df < 4; ++df) {
+            const int neighbour = cell_next(cell, df);
+            const r_def direction = uv[direction_dofs[df]] * v_dot_n[df];
+            if (direction > 0.0 || neighbour < 0)
+              tracer[df] = recon(cell, df, k);
+            else
+              tracer[df] = recon(neighbour, adjacent(cell, df), k);
+          }
+          const r_def dtdx = tracer[W2_E] - tracer[W2_W];
+          const r_def dtdy = tracer[W2_N] - tracer[W2_S];
+          adv(map_wt(cell, 0) + k) = uv[0] * dtdx - uv[1] * dtdy;
+        }
+      });
+  advective.set_dirty();
+}
+
+// Port of poly1d_vert_adv_code: adds w d(field)/dz at the interior levels.
+void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, const Field& field, const bool logspace) {
+  TransportConstants& tc = model.transport;
+  const int order = model.settings.transport.fv_vertical_order;
+  if (tc.rev_vert_wt_mol_coeffs.extent(0) == 0) tc.rev_vert_wt_mol_coeffs = compute_vert_adv_coeffs(model, order);
+  const FunctionSpace& wt = field.fs();
+  const int nlayers = wt.nlayers();
+  const int vertical_order = order < nlayers - 1 ? order : nlayers - 1;
+  const int half = vertical_order / 2;
+  const Kokkos::View<const r_def***> coeff = tc.rev_vert_wt_mol_coeffs;
+  const auto adv = advective.data();
+  const kernels::ConstData w = wind.data(), tracer = field.data();
+  const kernels::Dofmap map_wt = wt.dofmap(), map_w2 = wind.fs().dofmap();
+  const r_def eps_r_tran = 2.220446049250313e-16;
+  psy::for_each_cell(
+      "poly1d_vert_adv", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ij = map_wt(cell, 0), wbase = map_w2(cell, W2_B);
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          int first = k - half;
+          if (first < 0) first = 0;
+          if (first + vertical_order > nlayers) first = nlayers - vertical_order;
+          r_def dpdz = 0.0;
+          for (int p = 0; p <= vertical_order; ++p) {
+            const r_def value = tracer(ij + first + p);
+            if (logspace) {
+              const r_def magnitude = Kokkos::fabs(value);
+              dpdz = dpdz + coeff(cell, k, p) * Kokkos::log(magnitude > eps_r_tran ? magnitude : eps_r_tran);
+            } else {
+              dpdz = dpdz + coeff(cell, k, p) * value;
+            }
+          }
+          if (logspace) dpdz = tracer(ij + k) * dpdz;
+          adv(ij + k) = adv(ij + k) + w(wbase + k) * dpdz;
+        }
+      });
+}
+
+// field_np1 = a Wtheta field advected by the controller's wind.
+void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  if (t.runge_kutta_method != "forward_euler")
+    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
+  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
+    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
+  if (!t.reversible[field_index]) throw std::runtime_error("gungho_model port: non-reversible vertical MoL is not ported");
+  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+  if (get_number_mol_substeps(tc) != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  const r_def dt_mol_substep = tc.dt_substep;
+
+  const FunctionSpace& wt = field.fs();
+  builtins::setval_X(field_np1, field);
+  const Field field_n(field.fs_ptr(), "field_n"), u_grad_f(field.fs_ptr(), "u_grad_f"), rhs(field.fs_ptr(), "rhs");
+  builtins::setval_X(field_n, field_np1);
+  builtins::setval_c(u_grad_f, 0.0);
+
+  const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
+  hori_reconstruct(model, recon, field_np1);
+  poly_adv_update(u_grad_f, recon, tc.transporting_wind);
+  poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, field_np1, t.log_space[field_index]);
+  builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
+  builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
+}
+
+// ---------------------------------------------------------------------------
+// Transport of the wind (port of wind_transport_alg): the wind is turned
+// into three Cartesian components in W3, each is advected, and the changes
+// are projected back onto W2.
+// ---------------------------------------------------------------------------
+
+// Port of dg_convert_hdiv_native_code (with native_jacobian): the Cartesian
+// components of a W2 field at cell centres, in native coordinates.
+void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, const Field& hdiv) {
+  const Coordinates& c = model.coordinates;
+  if (c.transform.xyz || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: wind transport is ported for unstretched native coordinates only");
+  const auto g = ops::make_geometry(c);
+  ops::exchange_if_dirty(hdiv);
+  const FunctionSpace &w3 = physical[0].fs(), &w2 = hdiv.fs(), &wx = c.chi[0].fs();
+  std::vector<std::array<r_def, 3>> centre = {w3.nodal_coords(0)};
+  const kernels::Basis basis_w2 = w2.basis_at(centre, false);
+  const kernels::Basis basis_chi = wx.basis_at(centre, false), diff_basis_chi = wx.basis_at(centre, true);
+  const auto p1 = physical[0].data(), p2 = physical[1].data(), p3 = physical[2].data();
+  const kernels::ConstData h = hdiv.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf();
+  const r_def radius = c.transform.scaled_radius;
+  psy::for_each_cell(
+      "dg_convert_hdiv_native", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        for (int k = 0; k < nlayers; ++k) {
+          // native_jacobian: alpha and beta are read from the bottom layer.
+          r_def ref[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+          for (int dir = 0; dir < 3; ++dir)
+            for (int df = 0; df < g.ndf_chi; ++df) {
+              const int i = g.map_chi(cell, df);
+              ref[0][dir] = ref[0][dir] + g.chi1(i) * diff_basis_chi(dir, df, 0);
+              ref[1][dir] = ref[1][dir] + g.chi2(i) * diff_basis_chi(dir, df, 0);
+              ref[2][dir] = ref[2][dir] + g.chi3(i + k) * diff_basis_chi(dir, df, 0);
+            }
+          r_def alpha = 0.0, beta = 0.0, height = 0.0;
+          for (int df = 0; df < g.ndf_chi; ++df) {
+            const int i = g.map_chi(cell, df);
+            alpha = alpha + g.chi1(i) * basis_chi(0, df, 0);
+            beta = beta + g.chi2(i) * basis_chi(0, df, 0);
+            height = height + g.chi3(i + k) * basis_chi(0, df, 0);
+          }
+          // jacobian_abr2XYZ as written in sci_native_jacobian_mod.
+          const r_def r = height + radius;
+          const r_def ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+          const r_def panel_rho = Kokkos::sqrt(1.0 + ta * ta + tb * tb);
+          const r_def inv_prho3 = 1.0 / (panel_rho * panel_rho * panel_rho);
+          r_def abr[3][3];
+          abr[0][0] = -r * ta * (1.0 + ta * ta) * inv_prho3;
+          abr[1][0] = r * (1.0 + tb * tb) * (1.0 + ta * ta) * inv_prho3;
+          abr[2][0] = -r * ta * tb * (1.0 + ta * ta) * inv_prho3;
+          abr[0][1] = -r * tb * (1.0 + tb * tb) * inv_prho3;
+          abr[1][1] = -r * ta * tb * (1.0 + tb * tb) * inv_prho3;
+          abr[2][1] = r * (1.0 + ta * ta) * (1.0 + tb * tb) * inv_prho3;
+          abr[0][2] = 1.0 / panel_rho;
+          abr[1][2] = ta / panel_rho;
+          abr[2][2] = tb / panel_rho;
+          r_def sph[3][3], jac[3][3];
+          for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) {
+              r_def s = 0.0;
+              for (int l = 0; l < 3; ++l) s = s + coords::panel_rot(i, l, ipanel) * abr[l][j];
+              sph[i][j] = s;
+            }
+          for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) {
+              r_def s = 0.0;
+              for (int l = 0; l < 3; ++l) s = s + sph[i][l] * ref[l][j];
+              jac[i][j] = s;
+            }
+          const r_def dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
+                           jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
+                           jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+
+          r_def vector_in[3] = {0.0, 0.0, 0.0};
+          for (int df = 0; df < ndf_w2; ++df)
+            for (int i = 0; i < 3; ++i) vector_in[i] = vector_in[i] + h(map_w2(cell, df) + k) * basis_w2(i, df, 0);
+          r_def vector_out[3];
+          for (int i = 0; i < 3; ++i) {
+            r_def s = 0.0;
+            for (int j = 0; j < 3; ++j) s = s + jac[i][j] * vector_in[j];
+            vector_out[i] = s / dj;
+          }
+          const int w3_idx = map_w3(cell, 0) + k;
+          p1(w3_idx) = vector_out[0];
+          p2(w3_idx) = vector_out[1];
+          p3(w3_idx) = vector_out[2];
+        }
+      });
+  for (const Field& f : physical) f.set_dirty();
+}
+
+// Ports of w3h_advective_update_code and w3v_advective_update_code:
+// u.grad(field) from the field reconstructed on each cell's six faces, each
+// face taking the value from the upwind side.
+void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon, const Field& wind) {
+  ops::exchange_if_dirty(wind);
+  const FunctionSpace& w3 = adv_inc.fs();
+  const Mesh& mesh = w3.mesh();
+  const auto adjacent = ops::adjacent_face(mesh);
+  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
+  {
+    const auto host = Kokkos::create_mirror_view(next);
+    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
+      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
+    Kokkos::deep_copy(next, host);
+  }
+  const Kokkos::View<const int**> cell_next = next;
+  const kernels::ConstMatrix m3_inv = model.constants->inverse_mass_matrix_w3().matrix();
+  const auto adv = adv_inc.data();
+  const kernels::ConstData w = wind.data();
+  const kernels::Dofmap map_w2 = wind.fs().dofmap(), map_w3 = w3.dofmap();
+  const int nlayers = w3.nlayers();
+  builtins::setval_c(adv_inc, 0.0);
+  psy::for_each_cell(
+      "w3_advective_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const auto neighbour_value = [&](const int face, const int k) {
+          return recon(cell_next(cell, face), adjacent(cell, face), k);
+        };
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k, i = map_w3(cell, 0) + k;
+          // horizontal
+          const r_def u = 0.5 * (w(map_w2(cell, W2_W) + k) + w(map_w2(cell, W2_E) + k));
+          const r_def t_W = (u > 0.0 && cell_next(cell, W2_W) >= 0) ? neighbour_value(W2_W, k) : recon(cell, W2_W, k);
+          const r_def t_E = (u <= 0.0 && cell_next(cell, W2_E) >= 0) ? neighbour_value(W2_E, k) : recon(cell, W2_E, k);
+          const r_def dtdx = t_E - t_W;
+          const r_def v = -0.5 * (w(map_w2(cell, W2_S) + k) + w(map_w2(cell, W2_N) + k));
+          const r_def t_S = (v > 0.0 && cell_next(cell, W2_S) >= 0) ? neighbour_value(W2_S, k) : recon(cell, W2_S, k);
+          const r_def t_N = (v <= 0.0 && cell_next(cell, W2_N) >= 0) ? neighbour_value(W2_N, k) : recon(cell, W2_N, k);
+          const r_def dtdy = t_N - t_S;
+          adv(i) = adv(i) + m3_inv(ik, 0, 0) * (u * dtdx + v * dtdy);
+        }
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k, i = map_w3(cell, 0) + k;
+          // vertical
+          const int b = map_w2(cell, W2_B) + k;
+          const r_def ww = 0.5 * (w(b) + w(b + 1));
+          const r_def t_D = (ww > 0.0 && k > 0) ? recon(cell, 5, k - 1) : recon(cell, 4, k);
+          const r_def t_U = (ww <= 0.0 && k < nlayers - 1) ? recon(cell, 4, k + 1) : recon(cell, 5, k);
+          const r_def dtdz = t_U - t_D;
+          adv(i) = adv(i) + m3_inv(ik, 0, 0) * ww * dtdz;
+        }
+      });
+  adv_inc.set_dirty();
+}
+
+// field_np1 = a W3 field advected by the controller's wind (mol_advective_alg).
+void mol_advective_w3(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  if (t.runge_kutta_method != "forward_euler")
+    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
+  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
+    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
+  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+  if (get_number_mol_substeps(tc) != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  const FunctionSpace& w3 = field.fs();
+  builtins::setval_X(field_np1, field);
+  const Field field_n(field.fs_ptr(), "field_n"), rhs(field.fs_ptr(), "rhs");
+  builtins::setval_X(field_n, field_np1);
+  const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
+  hori_reconstruct(model, recon, field_np1);
+  vert_w3_reconstruct(model, recon, field_np1, t.log_space[field_index], t.reversible[field_index]);
+  w3_advective_update(model, rhs, recon, tc.transporting_wind);
+  builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
+}
+
+// Port of project_ws_to_w2_operator_code: the operator taking Cartesian
+// component `direction` of a velocity in W3 to its weak projection on W2.
+const Operator& get_project_to_w2(Model& model, const int direction) {
+  Operator& op = model.transport.project_to_w2[direction];
+  if (!op.is_initialised()) {
+    const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3);
+    op = Operator(w2, w3, "project_to_w2");
+    const Coordinates& c = model.coordinates;
+    const auto g = ops::make_geometry(c);
+    const kernels::QuadratureViews& q = model.constants->quadrature();
+    const kernels::Basis basis_w2 = w2->basis_at(q.points, false), basis_ws = w3->basis_at(q.points, false);
+    const kernels::Basis basis_wx = c.chi[0].fs().basis_at(q.points, false);
+    const kernels::Basis diff_basis_wx = c.chi[0].fs().basis_at(q.points, true);
+    const auto m = op.matrix();
+    const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf(), ndf_ws = w3->ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+    const auto wh = q.wqp_h, wv = q.wqp_v;
+    psy::for_each_cell(
+        "project_ws_to_w2_operator", w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+          r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+          for (int k = 0; k < nlayers; ++k) {
+            kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+            const int ik = cell * nlayers + k;
+            for (int df2 = 0; df2 < ndf_w2; ++df2)
+              for (int dfs = 0; dfs < ndf_ws; ++dfs) m(ik, df2, dfs) = 0.0;
+            for (int qp_v = 0; qp_v < nqp_v; ++qp_v)
+              for (int qp_h = 0; qp_h < nqp_h; ++qp_h) {
+                const int p = qp_h + qp_v * nqp_h;
+                r_def jac[3][3], detj;
+                coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_wx,
+                                                      diff_basis_wx, p, jac, detj);
+                for (int dfs = 0; dfs < ndf_ws; ++dfs) {
+                  r_def a3d[3] = {0.0, 0.0, 0.0};
+                  a3d[direction] = basis_ws(0, dfs, p);
+                  for (int df2 = 0; df2 < ndf_w2; ++df2) {
+                    r_def dot = 0.0;
+                    for (int i = 0; i < 3; ++i) {
+                      r_def v = 0.0;
+                      for (int j = 0; j < 3; ++j) v = coords::matmul_step(v, jac[i][j], basis_w2(j, df2, p));
+                      dot = dot + v * a3d[i];
+                    }
+                    m(ik, df2, dfs) = m(ik, df2, dfs) + wh(qp_h) * wv(qp_v) * dot;
+                  }
+                }
+              }
+          }
+        });
+  }
+  return op;
+}
+
+// rhs_u = the change in the wind from advection by itself, as a W2 residual.
+void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wind_n, const int field_index) {
+  Model& model = tc.model;
+  const auto w3 = model.fs(FsKind::W3);
+  std::array<Field, 3> u_w3_n, u_w3_np1, u_w3_inc;
+  for (int dir = 0; dir < 3; ++dir) {
+    u_w3_n[dir] = Field(w3);
+    u_w3_np1[dir] = Field(w3);
+    u_w3_inc[dir] = Field(w3);
+  }
+  dg_convert_hdiv_native(model, u_w3_n, wind_n);
+  for (int dir = 0; dir < 3; ++dir) mol_advective_w3(tc, u_w3_np1[dir], u_w3_n[dir], field_index);
+  for (int dir = 0; dir < 3; ++dir) builtins::X_minus_Y(u_w3_inc[dir], u_w3_np1[dir], u_w3_n[dir]);
+  builtins::setval_c(rhs_u, 0.0);
+  for (int dir = 0; dir < 3; ++dir) ops::matrix_vector(rhs_u, u_w3_inc[dir], get_project_to_w2(model, dir));
+  ops::enforce_bc(rhs_u);
+  log_field_minmax(LogLevel::Debug, "advection increment", rhs_u);
+}
+
+}  // namespace
+
+void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields) {
+  TransportController tc = initialise_transport_controller(model, advected_fields[igh_u]);
+
+  const NamelistTransport& t = model.settings.transport;
+  if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
+      t.calculate_detj != "upwind")
+    throw std::runtime_error("gungho_model port: this combination of transport options is not ported");
+  for (const Field& f : advection_inc) builtins::setval_c(f, 0.0);
+
+  log_event("Transporting density...", LogLevel::Debug);
+  {
+    const int i = t.index_of("density");
+    if (t.scheme[i] != 1 || t.splitting[i] != 1 || t.equation_form[i] != 1)
+      throw std::runtime_error("gungho_model port: density transport must be 3D method of lines, conservative");
+    const Field rho_np1(advected_fields[igh_d].fs_ptr(), "rho_np1");
+    mol_conservative(tc, rho_np1, advected_fields[igh_d], i);
+    builtins::X_minus_Y(advection_inc[igh_d], rho_np1, advected_fields[igh_d]);
+  }
+
+  log_event("Transporting wind...", LogLevel::Debug);
+  {
+    const int i = t.index_of("wind");
+    if (t.scheme[i] != 1 || t.splitting[i] != 1 || t.equation_form[i] != 2)
+      throw std::runtime_error("gungho_model port: wind transport must be 3D method of lines, advective");
+    wind_transport(tc, advection_inc[igh_u], advected_fields[igh_u], i);
+  }
+
+  log_event("Transporting potential temperature...", LogLevel::Debug);
+  {
+    const int i = t.index_of("potential_temperature");
+    if (t.scheme[i] != 1 || t.splitting[i] != 1 || t.equation_form[i] != 2)
+      throw std::runtime_error("gungho_model port: theta transport must be 3D method of lines, advective");
+    const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
+    mol_advective_wtheta(tc, theta_np1, advected_fields[igh_t], i);
+    builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
+  }
+}
+
+}  // namespace gungho_model

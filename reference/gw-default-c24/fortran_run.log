@@ -1,0 +1,963 @@
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+20261124182348.862+0000:INFO : Runtime message logging severity set to log level: INFO
+20261124182348.862+0000:INFO : Application built with 64-bit real numbers
+20261124182349.000+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261124182349.001+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261124182349.001+0000:INFO : FEM specifics: creating function spaces...
+20261124182349.070+0000:INFO : FEM specifics created
+20261124182349.254+0000:INFO : gravity_wave: Using Wtheta for buoyancy
+20261124182349.255+0000:INFO : gravity_wave: Initialising prognostic fields
+20261124182351.199+0000:INFO : bicgstab_constructor:
+20261124182351.212+0000:INFO : bicgstab converged in 0 iterations... ||b|| =  0.00000000E+00
+20261124182351.212+0000:INFO : gravity_wave: Initialised prognostic fields
+20261124182351.227+0000:INFO : Constructing pressure operator...
+20261124182351.816+0000:INFO : done
+20261124182351.817+0000:INFO : Constructing pressure preconditioner...
+20261124182354.025+0000:INFO : done
+20261124182354.025+0000:INFO : bicgstab_constructor:
+20261124182354.038+0000:INFO : Constructing gravity waves mixed preconditioner...
+20261124182354.319+0000:INFO : done
+20261124182354.321+0000:INFO : Gravity Wave: initialised timestepping algorithm
+20261124182354.321+0000:S1:INFO : gravity_wave: Updating XIOS timestep
+20261124182354.321+0000:S1:INFO : Start of timestep 1
+20261124182354.598+0000:S1:INFO : Gravity Wave: mixed solve:
+20261124182354.604+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182354.807+0000:S1:INFO : bicgstab:converged in   28 iters, final= 0.96990430E-04
+20261124182354.824+0000:S1:INFO : GCR starting ... ||b|| =  0.19489633E+05: 0.19489633E+05
+20261124182354.826+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182355.086+0000:S1:INFO : bicgstab:converged in   36 iters, final= 0.78365352E-04
+20261124182355.106+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182355.346+0000:S1:INFO : bicgstab:converged in   33 iters, final= 0.95382623E-04
+20261124182355.366+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182355.598+0000:S1:INFO : bicgstab:converged in   32 iters, final= 0.81790574E-04
+20261124182355.620+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182355.823+0000:S1:INFO : bicgstab:converged in   28 iters, final= 0.80502957E-04
+20261124182355.844+0000:S1:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.1949E+05 final= 0.66522972E+01
+20261124182355.846+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182356.084+0000:S1:INFO : bicgstab:converged in   33 iters, final= 0.88477067E-04
+20261124182356.103+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182356.306+0000:S1:INFO : bicgstab:converged in   28 iters, final= 0.88587677E-04
+20261124182356.326+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182356.529+0000:S1:INFO : bicgstab:converged in   28 iters, final= 0.91475655E-04
+20261124182356.551+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182356.725+0000:S1:INFO : bicgstab:converged in   24 iters, final= 0.96123934E-04
+20261124182356.745+0000:S1:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.1949E+05 final= 0.37144033E+00
+20261124182356.748+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182356.929+0000:S1:INFO : bicgstab:converged in   25 iters, final= 0.82549038E-04
+20261124182356.948+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182357.103+0000:S1:INFO : bicgstab:converged in   21 iters, final= 0.69761641E-04
+20261124182357.123+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182357.319+0000:S1:INFO : bicgstab:converged in   27 iters, final= 0.78578650E-04
+20261124182357.340+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182357.559+0000:S1:INFO : bicgstab:converged in   30 iters, final= 0.88796595E-04
+20261124182357.579+0000:S1:INFO : GCR solver_algorithm: [ 3, 4], iters, init=  0.1949E+05 final= 0.26436463E-01
+20261124182357.582+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182357.821+0000:S1:INFO : bicgstab:converged in   33 iters, final= 0.98543955E-04
+20261124182357.840+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182358.037+0000:S1:INFO : bicgstab:converged in   27 iters, final= 0.99324482E-04
+20261124182358.058+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182358.270+0000:S1:INFO : bicgstab:converged in   29 iters, final= 0.75175617E-04
+20261124182358.292+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182358.473+0000:S1:INFO : bicgstab:converged in   25 iters, final= 0.72987350E-04
+20261124182358.494+0000:S1:INFO : GCR solver_algorithm: [ 4, 4], iters, init=  0.1949E+05 final= 0.16741529E-02
+20261124182358.496+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182358.679+0000:S1:INFO : bicgstab:converged in   25 iters, final= 0.98608811E-04
+20261124182358.698+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182358.862+0000:S1:INFO : bicgstab:converged in   22 iters, final= 0.89901016E-04
+20261124182358.883+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182359.074+0000:S1:INFO : bicgstab:converged in   26 iters, final= 0.87758052E-04
+20261124182359.096+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182359.278+0000:S1:INFO : bicgstab:converged in   25 iters, final= 0.29469464E-04
+20261124182359.299+0000:S1:INFO : GCR solver_algorithm: [ 5, 4], iters, init=  0.1949E+05 final= 0.12651795E-03
+20261124182359.301+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124182359.519+0000:S1:INFO : bicgstab:converged in   30 iters, final= 0.83981785E-04
+20261124182359.536+0000:S1:INFO : GCR solver_algorithm: [ 6, 1], iters, init=  0.1949E+05 final= 0.70483684E-04
+20261124182359.537+0000:S1:INFO : End of timestep 1
+20261124182359.537+0000:S1:INFO : \****************************************************************************/
+20261124182359.537+0000:S2:INFO : gravity_wave: Updating XIOS timestep
+20261124182359.538+0000:S2:INFO : Start of timestep 2
+20261124182359.543+0000:S2:INFO : Gravity Wave: mixed solve:
+20261124182359.546+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182359.779+0000:S2:INFO : bicgstab:converged in   32 iters, final= 0.45951993E-04
+20261124182359.795+0000:S2:INFO : GCR starting ... ||b|| =  0.45668734E+09: 0.45668734E+09
+20261124182359.797+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182400.073+0000:S2:INFO : bicgstab:converged in   38 iters, final= 0.75415759E-04
+20261124182400.092+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182400.331+0000:S2:INFO : bicgstab:converged in   33 iters, final= 0.38323807E-04
+20261124182400.351+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182400.547+0000:S2:INFO : bicgstab:converged in   27 iters, final= 0.97558796E-04
+20261124182400.569+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182400.744+0000:S2:INFO : bicgstab:converged in   24 iters, final= 0.73050464E-04
+20261124182400.764+0000:S2:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.4567E+09 final= 0.51107458E-03
+20261124182400.766+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182401.006+0000:S2:INFO : bicgstab:converged in   33 iters, final= 0.25012344E-04
+20261124182401.025+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182401.200+0000:S2:INFO : bicgstab:converged in   24 iters, final= 0.91932680E-04
+20261124182401.220+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124182401.381+0000:S2:INFO : bicgstab:converged in   22 iters, final= 0.97710511E-04
+20261124182401.400+0000:S2:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.4567E+09 final= 0.63066834E-04
+20261124182401.402+0000:S2:INFO : End of timestep 2
+20261124182401.402+0000:S2:INFO : \****************************************************************************/
+20261124182401.402+0000:S3:INFO : gravity_wave: Updating XIOS timestep
+20261124182401.402+0000:S3:INFO : Start of timestep 3
+20261124182401.407+0000:S3:INFO : Gravity Wave: mixed solve:
+20261124182401.410+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182401.628+0000:S3:INFO : bicgstab:converged in   30 iters, final= 0.94818331E-04
+20261124182401.643+0000:S3:INFO : GCR starting ... ||b|| =  0.64672418E+09: 0.64672418E+09
+20261124182401.646+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182401.914+0000:S3:INFO : bicgstab:converged in   37 iters, final= 0.52032953E-04
+20261124182401.934+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182402.166+0000:S3:INFO : bicgstab:converged in   32 iters, final= 0.52278337E-04
+20261124182402.186+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182402.396+0000:S3:INFO : bicgstab:converged in   29 iters, final= 0.98679460E-04
+20261124182402.417+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182402.606+0000:S3:INFO : bicgstab:converged in   26 iters, final= 0.86311875E-04
+20261124182402.626+0000:S3:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6467E+09 final= 0.43401957E-03
+20261124182402.629+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182402.839+0000:S3:INFO : bicgstab:converged in   29 iters, final= 0.54332411E-04
+20261124182402.858+0000:S3:INFO : Schur preconditioner pressure solve:
+20261124182403.068+0000:S3:INFO : bicgstab:converged in   29 iters, final= 0.87542614E-04
+20261124182403.086+0000:S3:INFO : GCR solver_algorithm: [ 2, 2], iters, init=  0.6467E+09 final= 0.99742324E-04
+20261124182403.088+0000:S3:INFO : End of timestep 3
+20261124182403.088+0000:S3:INFO : \****************************************************************************/
+20261124182403.088+0000:S4:INFO : gravity_wave: Updating XIOS timestep
+20261124182403.088+0000:S4:INFO : Start of timestep 4
+20261124182403.093+0000:S4:INFO : Gravity Wave: mixed solve:
+20261124182403.097+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182403.328+0000:S4:INFO : bicgstab:converged in   32 iters, final= 0.95042188E-04
+20261124182403.344+0000:S4:INFO : GCR starting ... ||b|| =  0.81700224E+09: 0.81700224E+09
+20261124182403.346+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182403.564+0000:S4:INFO : bicgstab:converged in   30 iters, final= 0.87203723E-04
+20261124182403.583+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182403.818+0000:S4:INFO : bicgstab:converged in   32 iters, final= 0.77539743E-04
+20261124182403.839+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182404.052+0000:S4:INFO : bicgstab:converged in   29 iters, final= 0.97680191E-04
+20261124182404.074+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182404.272+0000:S4:INFO : bicgstab:converged in   27 iters, final= 0.99143860E-04
+20261124182404.293+0000:S4:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.8170E+09 final= 0.32905152E-03
+20261124182404.295+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182404.505+0000:S4:INFO : bicgstab:converged in   29 iters, final= 0.91522718E-04
+20261124182404.524+0000:S4:INFO : Schur preconditioner pressure solve:
+20261124182404.720+0000:S4:INFO : bicgstab:converged in   27 iters, final= 0.92664134E-04
+20261124182404.738+0000:S4:INFO : GCR solver_algorithm: [ 2, 2], iters, init=  0.8170E+09 final= 0.77841095E-04
+20261124182404.739+0000:S4:INFO : End of timestep 4
+20261124182404.739+0000:S4:INFO : \****************************************************************************/
+20261124182404.740+0000:S5:INFO : gravity_wave: Updating XIOS timestep
+20261124182404.740+0000:S5:INFO : Start of timestep 5
+20261124182404.745+0000:S5:INFO : Gravity Wave: mixed solve:
+20261124182404.748+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182405.002+0000:S5:INFO : bicgstab:converged in   35 iters, final= 0.44960812E-04
+20261124182405.017+0000:S5:INFO : GCR starting ... ||b|| =  0.50507614E+09: 0.50507614E+09
+20261124182405.020+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182405.302+0000:S5:INFO : bicgstab:converged in   39 iters, final= 0.60320868E-04
+20261124182405.321+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182405.574+0000:S5:INFO : bicgstab:converged in   35 iters, final= 0.38280116E-04
+20261124182405.595+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182405.849+0000:S5:INFO : bicgstab:converged in   35 iters, final= 0.97292725E-04
+20261124182405.871+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182406.078+0000:S5:INFO : bicgstab:converged in   28 iters, final= 0.83839278E-04
+20261124182406.098+0000:S5:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5051E+09 final= 0.45924843E-03
+20261124182406.101+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182406.339+0000:S5:INFO : bicgstab:converged in   33 iters, final= 0.80589709E-04
+20261124182406.358+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182406.561+0000:S5:INFO : bicgstab:converged in   28 iters, final= 0.93762762E-04
+20261124182406.581+0000:S5:INFO : Schur preconditioner pressure solve:
+20261124182406.821+0000:S5:INFO : bicgstab:converged in   33 iters, final= 0.95314161E-04
+20261124182406.840+0000:S5:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5051E+09 final= 0.56361290E-04
+20261124182406.842+0000:S5:INFO : End of timestep 5
+20261124182406.842+0000:S5:INFO : \****************************************************************************/
+20261124182406.842+0000:S6:INFO : gravity_wave: Updating XIOS timestep
+20261124182406.842+0000:S6:INFO : Start of timestep 6
+20261124182406.847+0000:S6:INFO : Gravity Wave: mixed solve:
+20261124182406.851+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182407.075+0000:S6:INFO : bicgstab:converged in   31 iters, final= 0.87457377E-04
+20261124182407.090+0000:S6:INFO : GCR starting ... ||b|| =  0.66837673E+09: 0.66837673E+09
+20261124182407.093+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182407.339+0000:S6:INFO : bicgstab:converged in   34 iters, final= 0.95968591E-04
+20261124182407.358+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182407.547+0000:S6:INFO : bicgstab:converged in   26 iters, final= 0.76166335E-04
+20261124182407.567+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182407.763+0000:S6:INFO : bicgstab:converged in   27 iters, final= 0.84580485E-04
+20261124182407.785+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182407.981+0000:S6:INFO : bicgstab:converged in   27 iters, final= 0.33584489E-04
+20261124182408.002+0000:S6:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6684E+09 final= 0.35314326E-03
+20261124182408.004+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182408.193+0000:S6:INFO : bicgstab:converged in   26 iters, final= 0.93024830E-04
+20261124182408.212+0000:S6:INFO : Schur preconditioner pressure solve:
+20261124182408.394+0000:S6:INFO : bicgstab:converged in   25 iters, final= 0.97601933E-04
+20261124182408.412+0000:S6:INFO : GCR solver_algorithm: [ 2, 2], iters, init=  0.6684E+09 final= 0.87194182E-04
+20261124182408.414+0000:S6:INFO : End of timestep 6
+20261124182408.414+0000:S6:INFO : \****************************************************************************/
+20261124182408.414+0000:S7:INFO : gravity_wave: Updating XIOS timestep
+20261124182408.414+0000:S7:INFO : Start of timestep 7
+20261124182408.419+0000:S7:INFO : Gravity Wave: mixed solve:
+20261124182408.423+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182408.662+0000:S7:INFO : bicgstab:converged in   33 iters, final= 0.87635608E-04
+20261124182408.677+0000:S7:INFO : GCR starting ... ||b|| =  0.53779788E+09: 0.53779788E+09
+20261124182408.680+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182408.944+0000:S7:INFO : bicgstab:converged in   36 iters, final= 0.87619653E-04
+20261124182408.963+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182409.202+0000:S7:INFO : bicgstab:converged in   33 iters, final= 0.71060029E-04
+20261124182409.223+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182409.440+0000:S7:INFO : bicgstab:converged in   30 iters, final= 0.71571058E-04
+20261124182409.461+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182409.657+0000:S7:INFO : bicgstab:converged in   27 iters, final= 0.94386052E-04
+20261124182409.678+0000:S7:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5378E+09 final= 0.45060928E-03
+20261124182409.680+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182409.912+0000:S7:INFO : bicgstab:converged in   32 iters, final= 0.95208220E-04
+20261124182409.930+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182410.141+0000:S7:INFO : bicgstab:converged in   29 iters, final= 0.51022863E-04
+20261124182410.161+0000:S7:INFO : Schur preconditioner pressure solve:
+20261124182410.357+0000:S7:INFO : bicgstab:converged in   27 iters, final= 0.94161681E-04
+20261124182410.376+0000:S7:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5378E+09 final= 0.56777214E-04
+20261124182410.378+0000:S7:INFO : End of timestep 7
+20261124182410.378+0000:S7:INFO : \****************************************************************************/
+20261124182410.378+0000:S8:INFO : gravity_wave: Updating XIOS timestep
+20261124182410.378+0000:S8:INFO : Start of timestep 8
+20261124182410.383+0000:S8:INFO : Gravity Wave: mixed solve:
+20261124182410.387+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182410.618+0000:S8:INFO : bicgstab:converged in   32 iters, final= 0.94469289E-04
+20261124182410.633+0000:S8:INFO : GCR starting ... ||b|| =  0.62999695E+09: 0.62999695E+09
+20261124182410.636+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182410.882+0000:S8:INFO : bicgstab:converged in   34 iters, final= 0.90537456E-04
+20261124182410.901+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182411.118+0000:S8:INFO : bicgstab:converged in   30 iters, final= 0.90018279E-04
+20261124182411.138+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182411.357+0000:S8:INFO : bicgstab:converged in   30 iters, final= 0.70860528E-04
+20261124182411.378+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182411.581+0000:S8:INFO : bicgstab:converged in   28 iters, final= 0.80079129E-04
+20261124182411.602+0000:S8:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6300E+09 final= 0.39414180E-03
+20261124182411.604+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182411.800+0000:S8:INFO : bicgstab:converged in   27 iters, final= 0.98207952E-04
+20261124182411.819+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182412.029+0000:S8:INFO : bicgstab:converged in   29 iters, final= 0.54232663E-04
+20261124182412.050+0000:S8:INFO : Schur preconditioner pressure solve:
+20261124182412.261+0000:S8:INFO : bicgstab:converged in   29 iters, final= 0.83178948E-04
+20261124182412.280+0000:S8:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.6300E+09 final= 0.49517590E-04
+20261124182412.282+0000:S8:INFO : End of timestep 8
+20261124182412.282+0000:S8:INFO : \****************************************************************************/
+20261124182412.282+0000:S9:INFO : gravity_wave: Updating XIOS timestep
+20261124182412.282+0000:S9:INFO : Start of timestep 9
+20261124182412.287+0000:S9:INFO : Gravity Wave: mixed solve:
+20261124182412.290+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182412.521+0000:S9:INFO : bicgstab:converged in   32 iters, final= 0.94798848E-04
+20261124182412.537+0000:S9:INFO : GCR starting ... ||b|| =  0.58654297E+09: 0.58654297E+09
+20261124182412.539+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182412.779+0000:S9:INFO : bicgstab:converged in   33 iters, final= 0.91822490E-04
+20261124182412.798+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182413.029+0000:S9:INFO : bicgstab:converged in   32 iters, final= 0.97509910E-04
+20261124182413.049+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182413.245+0000:S9:INFO : bicgstab:converged in   27 iters, final= 0.61406172E-04
+20261124182413.267+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182413.441+0000:S9:INFO : bicgstab:converged in   24 iters, final= 0.79185963E-04
+20261124182413.462+0000:S9:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5865E+09 final= 0.41869169E-03
+20261124182413.464+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182413.660+0000:S9:INFO : bicgstab:converged in   27 iters, final= 0.52310156E-04
+20261124182413.679+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182413.841+0000:S9:INFO : bicgstab:converged in   22 iters, final= 0.86107221E-04
+20261124182413.862+0000:S9:INFO : Schur preconditioner pressure solve:
+20261124182414.060+0000:S9:INFO : bicgstab:converged in   27 iters, final= 0.88650830E-04
+20261124182414.079+0000:S9:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5865E+09 final= 0.52639445E-04
+20261124182414.081+0000:S9:INFO : End of timestep 9
+20261124182414.081+0000:S9:INFO : \****************************************************************************/
+20261124182414.081+0000:S10:INFO : gravity_wave: Updating XIOS timestep
+20261124182414.081+0000:S10:INFO : Start of timestep 10
+20261124182414.086+0000:S10:INFO : Gravity Wave: mixed solve:
+20261124182414.090+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182414.336+0000:S10:INFO : bicgstab:converged in   34 iters, final= 0.96954921E-04
+20261124182414.351+0000:S10:INFO : GCR starting ... ||b|| =  0.54920714E+09: 0.54920714E+09
+20261124182414.354+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182414.621+0000:S10:INFO : bicgstab:converged in   37 iters, final= 0.94505902E-04
+20261124182414.640+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182414.879+0000:S10:INFO : bicgstab:converged in   33 iters, final= 0.77830405E-04
+20261124182414.899+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182415.145+0000:S10:INFO : bicgstab:converged in   34 iters, final= 0.88879578E-04
+20261124182415.166+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182415.384+0000:S10:INFO : bicgstab:converged in   30 iters, final= 0.77983206E-04
+20261124182415.404+0000:S10:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5492E+09 final= 0.45886099E-03
+20261124182415.407+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182415.602+0000:S10:INFO : bicgstab:converged in   27 iters, final= 0.98720055E-04
+20261124182415.621+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182415.810+0000:S10:INFO : bicgstab:converged in   26 iters, final= 0.85504010E-04
+20261124182415.830+0000:S10:INFO : Schur preconditioner pressure solve:
+20261124182416.096+0000:S10:INFO : bicgstab:converged in   37 iters, final= 0.34556590E-04
+20261124182416.115+0000:S10:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5492E+09 final= 0.57285818E-04
+20261124182416.117+0000:S10:INFO : End of timestep 10
+20261124182416.117+0000:S10:INFO : \****************************************************************************/
+20261124182416.117+0000:S11:INFO : gravity_wave: Updating XIOS timestep
+20261124182416.117+0000:S11:INFO : Start of timestep 11
+20261124182416.122+0000:S11:INFO : Gravity Wave: mixed solve:
+20261124182416.126+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182416.330+0000:S11:INFO : bicgstab:converged in   28 iters, final= 0.95267343E-04
+20261124182416.345+0000:S11:INFO : GCR starting ... ||b|| =  0.59915068E+09: 0.59915068E+09
+20261124182416.348+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182416.573+0000:S11:INFO : bicgstab:converged in   31 iters, final= 0.88237878E-04
+20261124182416.592+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182416.810+0000:S11:INFO : bicgstab:converged in   30 iters, final= 0.67487086E-04
+20261124182416.831+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182417.048+0000:S11:INFO : bicgstab:converged in   30 iters, final= 0.84447958E-04
+20261124182417.070+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182417.330+0000:S11:INFO : bicgstab:converged in   36 iters, final= 0.93182804E-04
+20261124182417.350+0000:S11:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5992E+09 final= 0.41596980E-03
+20261124182417.353+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182417.527+0000:S11:INFO : bicgstab:converged in   24 iters, final= 0.98662771E-04
+20261124182417.546+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182417.713+0000:S11:INFO : bicgstab:converged in   23 iters, final= 0.71841356E-04
+20261124182417.733+0000:S11:INFO : Schur preconditioner pressure solve:
+20261124182417.936+0000:S11:INFO : bicgstab:converged in   28 iters, final= 0.64788464E-04
+20261124182417.955+0000:S11:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5992E+09 final= 0.51043882E-04
+20261124182417.957+0000:S11:INFO : End of timestep 11
+20261124182417.957+0000:S11:INFO : \****************************************************************************/
+20261124182417.957+0000:S12:INFO : gravity_wave: Updating XIOS timestep
+20261124182417.957+0000:S12:INFO : Start of timestep 12
+20261124182417.962+0000:S12:INFO : Gravity Wave: mixed solve:
+20261124182417.965+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182418.169+0000:S12:INFO : bicgstab:converged in   28 iters, final= 0.95062066E-04
+20261124182418.184+0000:S12:INFO : GCR starting ... ||b|| =  0.59552053E+09: 0.59552053E+09
+20261124182418.187+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182418.425+0000:S12:INFO : bicgstab:converged in   33 iters, final= 0.82031881E-04
+20261124182418.444+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182418.698+0000:S12:INFO : bicgstab:converged in   35 iters, final= 0.84995722E-04
+20261124182418.719+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182418.949+0000:S12:INFO : bicgstab:converged in   31 iters, final= 0.87129398E-04
+20261124182418.970+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182419.196+0000:S12:INFO : bicgstab:converged in   31 iters, final= 0.95554814E-04
+20261124182419.217+0000:S12:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5955E+09 final= 0.44295376E-03
+20261124182419.219+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182419.480+0000:S12:INFO : bicgstab:converged in   36 iters, final= 0.62193866E-04
+20261124182419.499+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182419.659+0000:S12:INFO : bicgstab:converged in   22 iters, final= 0.94088909E-04
+20261124182419.679+0000:S12:INFO : Schur preconditioner pressure solve:
+20261124182419.868+0000:S12:INFO : bicgstab:converged in   26 iters, final= 0.99491941E-04
+20261124182419.887+0000:S12:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5955E+09 final= 0.59491578E-04
+20261124182419.889+0000:S12:INFO : End of timestep 12
+20261124182419.889+0000:S12:INFO : \****************************************************************************/
+20261124182419.889+0000:S13:INFO : gravity_wave: Updating XIOS timestep
+20261124182419.889+0000:S13:INFO : Start of timestep 13
+20261124182419.894+0000:S13:INFO : Gravity Wave: mixed solve:
+20261124182419.897+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182420.107+0000:S13:INFO : bicgstab:converged in   29 iters, final= 0.99424704E-04
+20261124182420.122+0000:S13:INFO : GCR starting ... ||b|| =  0.58851282E+09: 0.58851282E+09
+20261124182420.125+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182420.349+0000:S13:INFO : bicgstab:converged in   31 iters, final= 0.79085101E-04
+20261124182420.368+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182420.579+0000:S13:INFO : bicgstab:converged in   29 iters, final= 0.80783794E-04
+20261124182420.599+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182420.788+0000:S13:INFO : bicgstab:converged in   26 iters, final= 0.96289525E-04
+20261124182420.809+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182420.991+0000:S13:INFO : bicgstab:converged in   25 iters, final= 0.49064672E-04
+20261124182421.012+0000:S13:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5885E+09 final= 0.45324241E-03
+20261124182421.014+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182421.217+0000:S13:INFO : bicgstab:converged in   28 iters, final= 0.63196172E-04
+20261124182421.236+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182421.410+0000:S13:INFO : bicgstab:converged in   24 iters, final= 0.89207963E-04
+20261124182421.430+0000:S13:INFO : Schur preconditioner pressure solve:
+20261124182421.662+0000:S13:INFO : bicgstab:converged in   32 iters, final= 0.69993628E-04
+20261124182421.681+0000:S13:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5885E+09 final= 0.57630365E-04
+20261124182421.683+0000:S13:INFO : End of timestep 13
+20261124182421.683+0000:S13:INFO : \****************************************************************************/
+20261124182421.683+0000:S14:INFO : gravity_wave: Updating XIOS timestep
+20261124182421.683+0000:S14:INFO : Start of timestep 14
+20261124182421.688+0000:S14:INFO : Gravity Wave: mixed solve:
+20261124182421.692+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182421.910+0000:S14:INFO : bicgstab:converged in   30 iters, final= 0.87630841E-04
+20261124182421.925+0000:S14:INFO : GCR starting ... ||b|| =  0.60296980E+09: 0.60296980E+09
+20261124182421.928+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182422.160+0000:S14:INFO : bicgstab:converged in   32 iters, final= 0.80077762E-04
+20261124182422.178+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182422.375+0000:S14:INFO : bicgstab:converged in   27 iters, final= 0.71686782E-04
+20261124182422.395+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182422.592+0000:S14:INFO : bicgstab:converged in   27 iters, final= 0.78459767E-04
+20261124182422.613+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182422.810+0000:S14:INFO : bicgstab:converged in   27 iters, final= 0.75273947E-04
+20261124182422.831+0000:S14:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6030E+09 final= 0.46145477E-03
+20261124182422.833+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182423.036+0000:S14:INFO : bicgstab:converged in   28 iters, final= 0.96687082E-04
+20261124182423.055+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182423.272+0000:S14:INFO : bicgstab:converged in   30 iters, final= 0.89017006E-04
+20261124182423.292+0000:S14:INFO : Schur preconditioner pressure solve:
+20261124182423.496+0000:S14:INFO : bicgstab:converged in   28 iters, final= 0.84417651E-04
+20261124182423.515+0000:S14:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.6030E+09 final= 0.57900694E-04
+20261124182423.517+0000:S14:INFO : End of timestep 14
+20261124182423.517+0000:S14:INFO : \****************************************************************************/
+20261124182423.517+0000:S15:INFO : gravity_wave: Updating XIOS timestep
+20261124182423.517+0000:S15:INFO : Start of timestep 15
+20261124182423.522+0000:S15:INFO : Gravity Wave: mixed solve:
+20261124182423.525+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182423.817+0000:S15:INFO : bicgstab:converged in   40 iters, final= 0.53527377E-04
+20261124182423.833+0000:S15:INFO : GCR starting ... ||b|| =  0.60821754E+09: 0.60821754E+09
+20261124182423.835+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182424.086+0000:S15:INFO : bicgstab:converged in   34 iters, final= 0.40338102E-04
+20261124182424.105+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182424.314+0000:S15:INFO : bicgstab:converged in   29 iters, final= 0.49416432E-04
+20261124182424.335+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182424.545+0000:S15:INFO : bicgstab:converged in   29 iters, final= 0.14468886E-04
+20261124182424.566+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182424.756+0000:S15:INFO : bicgstab:converged in   26 iters, final= 0.75876236E-04
+20261124182424.776+0000:S15:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6082E+09 final= 0.45246631E-03
+20261124182424.779+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182424.995+0000:S15:INFO : bicgstab:converged in   30 iters, final= 0.82124153E-04
+20261124182425.014+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182425.232+0000:S15:INFO : bicgstab:converged in   30 iters, final= 0.92463415E-04
+20261124182425.252+0000:S15:INFO : Schur preconditioner pressure solve:
+20261124182425.457+0000:S15:INFO : bicgstab:converged in   28 iters, final= 0.53960326E-04
+20261124182425.476+0000:S15:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.6082E+09 final= 0.58649354E-04
+20261124182425.478+0000:S15:INFO : End of timestep 15
+20261124182425.478+0000:S15:INFO : \****************************************************************************/
+20261124182425.478+0000:S16:INFO : gravity_wave: Updating XIOS timestep
+20261124182425.478+0000:S16:INFO : Start of timestep 16
+20261124182425.483+0000:S16:INFO : Gravity Wave: mixed solve:
+20261124182425.487+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182425.712+0000:S16:INFO : bicgstab:converged in   31 iters, final= 0.97755398E-04
+20261124182425.727+0000:S16:INFO : GCR starting ... ||b|| =  0.59159171E+09: 0.59159171E+09
+20261124182425.730+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182425.962+0000:S16:INFO : bicgstab:converged in   32 iters, final= 0.90551556E-04
+20261124182425.981+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182426.205+0000:S16:INFO : bicgstab:converged in   31 iters, final= 0.50550409E-04
+20261124182426.225+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182426.378+0000:S16:INFO : bicgstab:converged in   21 iters, final= 0.98276984E-04
+20261124182426.400+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182426.588+0000:S16:INFO : bicgstab:converged in   26 iters, final= 0.84183566E-04
+20261124182426.609+0000:S16:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5916E+09 final= 0.46332315E-03
+20261124182426.611+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182426.786+0000:S16:INFO : bicgstab:converged in   24 iters, final= 0.89742409E-04
+20261124182426.805+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182426.930+0000:S16:INFO : bicgstab:converged in   17 iters, final= 0.95508684E-04
+20261124182426.950+0000:S16:INFO : Schur preconditioner pressure solve:
+20261124182427.154+0000:S16:INFO : bicgstab:converged in   28 iters, final= 0.63951727E-04
+20261124182427.173+0000:S16:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5916E+09 final= 0.58980988E-04
+20261124182427.175+0000:S16:INFO : End of timestep 16
+20261124182427.175+0000:S16:INFO : \****************************************************************************/
+20261124182427.175+0000:S17:INFO : gravity_wave: Updating XIOS timestep
+20261124182427.175+0000:S17:INFO : Start of timestep 17
+20261124182427.180+0000:S17:INFO : Gravity Wave: mixed solve:
+20261124182427.183+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182427.422+0000:S17:INFO : bicgstab:converged in   33 iters, final= 0.94985171E-04
+20261124182427.437+0000:S17:INFO : GCR starting ... ||b|| =  0.58662112E+09: 0.58662112E+09
+20261124182427.440+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182427.729+0000:S17:INFO : bicgstab:converged in   40 iters, final= 0.43893960E-04
+20261124182427.748+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182427.966+0000:S17:INFO : bicgstab:converged in   30 iters, final= 0.62989879E-04
+20261124182427.986+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182428.189+0000:S17:INFO : bicgstab:converged in   28 iters, final= 0.35305322E-04
+20261124182428.211+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182428.372+0000:S17:INFO : bicgstab:converged in   22 iters, final= 0.89219016E-04
+20261124182428.393+0000:S17:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5866E+09 final= 0.49266652E-03
+20261124182428.395+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182428.598+0000:S17:INFO : bicgstab:converged in   28 iters, final= 0.98417665E-04
+20261124182428.617+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182428.757+0000:S17:INFO : bicgstab:converged in   19 iters, final= 0.94641559E-04
+20261124182428.777+0000:S17:INFO : Schur preconditioner pressure solve:
+20261124182428.963+0000:S17:INFO : bicgstab:converged in   25 iters, final= 0.95928967E-04
+20261124182428.982+0000:S17:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5866E+09 final= 0.58775157E-04
+20261124182428.984+0000:S17:INFO : End of timestep 17
+20261124182428.984+0000:S17:INFO : \****************************************************************************/
+20261124182428.984+0000:S18:INFO : gravity_wave: Updating XIOS timestep
+20261124182428.984+0000:S18:INFO : Start of timestep 18
+20261124182428.989+0000:S18:INFO : Gravity Wave: mixed solve:
+20261124182428.993+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182429.233+0000:S18:INFO : bicgstab:converged in   33 iters, final= 0.48823213E-04
+20261124182429.249+0000:S18:INFO : GCR starting ... ||b|| =  0.58471904E+09: 0.58471904E+09
+20261124182429.251+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182429.443+0000:S18:INFO : bicgstab:converged in   26 iters, final= 0.97320179E-04
+20261124182429.462+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182429.655+0000:S18:INFO : bicgstab:converged in   26 iters, final= 0.91915814E-04
+20261124182429.675+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182429.867+0000:S18:INFO : bicgstab:converged in   26 iters, final= 0.87625913E-04
+20261124182429.888+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182430.045+0000:S18:INFO : bicgstab:converged in   21 iters, final= 0.85171740E-04
+20261124182430.065+0000:S18:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5847E+09 final= 0.51913620E-03
+20261124182430.068+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182430.216+0000:S18:INFO : bicgstab:converged in   20 iters, final= 0.99390017E-04
+20261124182430.235+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182430.369+0000:S18:INFO : bicgstab:converged in   18 iters, final= 0.88388769E-04
+20261124182430.389+0000:S18:INFO : Schur preconditioner pressure solve:
+20261124182430.574+0000:S18:INFO : bicgstab:converged in   25 iters, final= 0.96328594E-04
+20261124182430.593+0000:S18:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5847E+09 final= 0.59346834E-04
+20261124182430.595+0000:S18:INFO : End of timestep 18
+20261124182430.595+0000:S18:INFO : \****************************************************************************/
+20261124182430.595+0000:S19:INFO : gravity_wave: Updating XIOS timestep
+20261124182430.595+0000:S19:INFO : Start of timestep 19
+20261124182430.600+0000:S19:INFO : Gravity Wave: mixed solve:
+20261124182430.604+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182430.864+0000:S19:INFO : bicgstab:converged in   36 iters, final= 0.96176563E-04
+20261124182430.879+0000:S19:INFO : GCR starting ... ||b|| =  0.58014709E+09: 0.58014709E+09
+20261124182430.882+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182431.144+0000:S19:INFO : bicgstab:converged in   36 iters, final= 0.70238784E-04
+20261124182431.163+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182431.359+0000:S19:INFO : bicgstab:converged in   27 iters, final= 0.94698194E-04
+20261124182431.379+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182431.583+0000:S19:INFO : bicgstab:converged in   28 iters, final= 0.53538646E-04
+20261124182431.604+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182431.779+0000:S19:INFO : bicgstab:converged in   24 iters, final= 0.86603739E-04
+20261124182431.799+0000:S19:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5801E+09 final= 0.52527032E-03
+20261124182431.802+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182431.978+0000:S19:INFO : bicgstab:converged in   24 iters, final= 0.69612636E-04
+20261124182431.997+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182432.150+0000:S19:INFO : bicgstab:converged in   21 iters, final= 0.92416274E-04
+20261124182432.170+0000:S19:INFO : Schur preconditioner pressure solve:
+20261124182432.352+0000:S19:INFO : bicgstab:converged in   25 iters, final= 0.99552168E-04
+20261124182432.371+0000:S19:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5801E+09 final= 0.59127217E-04
+20261124182432.373+0000:S19:INFO : End of timestep 19
+20261124182432.373+0000:S19:INFO : \****************************************************************************/
+20261124182432.373+0000:S20:INFO : gravity_wave: Updating XIOS timestep
+20261124182432.373+0000:S20:INFO : Start of timestep 20
+20261124182432.378+0000:S20:INFO : Gravity Wave: mixed solve:
+20261124182432.382+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182432.621+0000:S20:INFO : bicgstab:converged in   33 iters, final= 0.92614958E-04
+20261124182432.636+0000:S20:INFO : GCR starting ... ||b|| =  0.58434968E+09: 0.58434968E+09
+20261124182432.639+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182432.903+0000:S20:INFO : bicgstab:converged in   36 iters, final= 0.78383214E-04
+20261124182432.922+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182433.174+0000:S20:INFO : bicgstab:converged in   34 iters, final= 0.47418999E-04
+20261124182433.194+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182433.394+0000:S20:INFO : bicgstab:converged in   27 iters, final= 0.88050192E-04
+20261124182433.416+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182433.579+0000:S20:INFO : bicgstab:converged in   22 iters, final= 0.88237981E-04
+20261124182433.599+0000:S20:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5843E+09 final= 0.50096512E-03
+20261124182433.602+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182433.782+0000:S20:INFO : bicgstab:converged in   24 iters, final= 0.89563737E-04
+20261124182433.802+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182433.968+0000:S20:INFO : bicgstab:converged in   22 iters, final= 0.97363350E-04
+20261124182433.988+0000:S20:INFO : Schur preconditioner pressure solve:
+20261124182434.227+0000:S20:INFO : bicgstab:converged in   32 iters, final= 0.88198532E-04
+20261124182434.246+0000:S20:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5843E+09 final= 0.58564500E-04
+20261124182434.248+0000:S20:INFO : End of timestep 20
+20261124182434.248+0000:S20:INFO : \****************************************************************************/
+20261124182434.248+0000:S21:INFO : gravity_wave: Updating XIOS timestep
+20261124182434.248+0000:S21:INFO : Start of timestep 21
+20261124182434.253+0000:S21:INFO : Gravity Wave: mixed solve:
+20261124182434.257+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182434.496+0000:S21:INFO : bicgstab:converged in   33 iters, final= 0.95749528E-04
+20261124182434.511+0000:S21:INFO : GCR starting ... ||b|| =  0.59376628E+09: 0.59376628E+09
+20261124182434.514+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182434.781+0000:S21:INFO : bicgstab:converged in   37 iters, final= 0.72894467E-04
+20261124182434.800+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182435.032+0000:S21:INFO : bicgstab:converged in   32 iters, final= 0.60922148E-04
+20261124182435.052+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182435.227+0000:S21:INFO : bicgstab:converged in   24 iters, final= 0.63238465E-04
+20261124182435.249+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182435.460+0000:S21:INFO : bicgstab:converged in   29 iters, final= 0.21064596E-04
+20261124182435.481+0000:S21:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5938E+09 final= 0.46527891E-03
+20261124182435.483+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182435.658+0000:S21:INFO : bicgstab:converged in   24 iters, final= 0.99429760E-04
+20261124182435.677+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182435.823+0000:S21:INFO : bicgstab:converged in   20 iters, final= 0.75138967E-04
+20261124182435.843+0000:S21:INFO : Schur preconditioner pressure solve:
+20261124182436.039+0000:S21:INFO : bicgstab:converged in   27 iters, final= 0.89952994E-04
+20261124182436.058+0000:S21:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5938E+09 final= 0.57618121E-04
+20261124182436.060+0000:S21:INFO : End of timestep 21
+20261124182436.060+0000:S21:INFO : \****************************************************************************/
+20261124182436.060+0000:S22:INFO : gravity_wave: Updating XIOS timestep
+20261124182436.060+0000:S22:INFO : Start of timestep 22
+20261124182436.065+0000:S22:INFO : Gravity Wave: mixed solve:
+20261124182436.069+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182436.307+0000:S22:INFO : bicgstab:converged in   33 iters, final= 0.96644810E-04
+20261124182436.323+0000:S22:INFO : GCR starting ... ||b|| =  0.59699637E+09: 0.59699637E+09
+20261124182436.325+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182436.561+0000:S22:INFO : bicgstab:converged in   32 iters, final= 0.91380138E-04
+20261124182436.581+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182436.791+0000:S22:INFO : bicgstab:converged in   28 iters, final= 0.99691612E-04
+20261124182436.811+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182437.030+0000:S22:INFO : bicgstab:converged in   29 iters, final= 0.59228123E-04
+20261124182437.051+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182437.255+0000:S22:INFO : bicgstab:converged in   27 iters, final= 0.87000645E-04
+20261124182437.276+0000:S22:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5970E+09 final= 0.44850719E-03
+20261124182437.278+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182437.496+0000:S22:INFO : bicgstab:converged in   29 iters, final= 0.46719069E-04
+20261124182437.515+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182437.725+0000:S22:INFO : bicgstab:converged in   28 iters, final= 0.43228763E-04
+20261124182437.745+0000:S22:INFO : Schur preconditioner pressure solve:
+20261124182437.949+0000:S22:INFO : bicgstab:converged in   27 iters, final= 0.91953781E-04
+20261124182437.968+0000:S22:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5970E+09 final= 0.58210072E-04
+20261124182437.970+0000:S22:INFO : End of timestep 22
+20261124182437.970+0000:S22:INFO : \****************************************************************************/
+20261124182437.970+0000:S23:INFO : gravity_wave: Updating XIOS timestep
+20261124182437.970+0000:S23:INFO : Start of timestep 23
+20261124182437.975+0000:S23:INFO : Gravity Wave: mixed solve:
+20261124182437.978+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182438.253+0000:S23:INFO : bicgstab:converged in   38 iters, final= 0.86640609E-04
+20261124182438.269+0000:S23:INFO : GCR starting ... ||b|| =  0.60577749E+09: 0.60577749E+09
+20261124182438.271+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182438.461+0000:S23:INFO : bicgstab:converged in   26 iters, final= 0.83522472E-04
+20261124182438.480+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182438.684+0000:S23:INFO : bicgstab:converged in   28 iters, final= 0.66533573E-04
+20261124182438.704+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182438.911+0000:S23:INFO : bicgstab:converged in   28 iters, final= 0.97127301E-04
+20261124182438.933+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182439.116+0000:S23:INFO : bicgstab:converged in   25 iters, final= 0.82909040E-04
+20261124182439.137+0000:S23:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6058E+09 final= 0.44793111E-03
+20261124182439.139+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182439.335+0000:S23:INFO : bicgstab:converged in   27 iters, final= 0.98760359E-04
+20261124182439.354+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182439.522+0000:S23:INFO : bicgstab:converged in   23 iters, final= 0.51811043E-04
+20261124182439.542+0000:S23:INFO : Schur preconditioner pressure solve:
+20261124182439.710+0000:S23:INFO : bicgstab:converged in   23 iters, final= 0.94701528E-04
+20261124182439.729+0000:S23:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.6058E+09 final= 0.56543661E-04
+20261124182439.730+0000:S23:INFO : End of timestep 23
+20261124182439.730+0000:S23:INFO : \****************************************************************************/
+20261124182439.731+0000:S24:INFO : gravity_wave: Updating XIOS timestep
+20261124182439.731+0000:S24:INFO : Start of timestep 24
+20261124182439.736+0000:S24:INFO : Gravity Wave: mixed solve:
+20261124182439.739+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182440.013+0000:S24:INFO : bicgstab:converged in   38 iters, final= 0.77903267E-04
+20261124182440.029+0000:S24:INFO : GCR starting ... ||b|| =  0.59749438E+09: 0.59749438E+09
+20261124182440.031+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182440.277+0000:S24:INFO : bicgstab:converged in   34 iters, final= 0.97490060E-04
+20261124182440.296+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182440.521+0000:S24:INFO : bicgstab:converged in   31 iters, final= 0.85753641E-04
+20261124182440.541+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182440.744+0000:S24:INFO : bicgstab:converged in   28 iters, final= 0.98967535E-04
+20261124182440.766+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182440.962+0000:S24:INFO : bicgstab:converged in   27 iters, final= 0.84148403E-04
+20261124182440.982+0000:S24:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5975E+09 final= 0.46817770E-03
+20261124182440.985+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182441.159+0000:S24:INFO : bicgstab:converged in   24 iters, final= 0.98312558E-04
+20261124182441.178+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182441.331+0000:S24:INFO : bicgstab:converged in   21 iters, final= 0.97289109E-04
+20261124182441.351+0000:S24:INFO : Schur preconditioner pressure solve:
+20261124182441.578+0000:S24:INFO : bicgstab:converged in   31 iters, final= 0.93283268E-04
+20261124182441.597+0000:S24:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5975E+09 final= 0.56272889E-04
+20261124182441.599+0000:S24:INFO : End of timestep 24
+20261124182441.599+0000:S24:INFO : \****************************************************************************/
+20261124182441.599+0000:S25:INFO : gravity_wave: Updating XIOS timestep
+20261124182441.599+0000:S25:INFO : Start of timestep 25
+20261124182441.604+0000:S25:INFO : Gravity Wave: mixed solve:
+20261124182441.607+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182441.853+0000:S25:INFO : bicgstab:converged in   34 iters, final= 0.85235047E-04
+20261124182441.869+0000:S25:INFO : GCR starting ... ||b|| =  0.59458525E+09: 0.59458525E+09
+20261124182441.871+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182442.144+0000:S25:INFO : bicgstab:converged in   37 iters, final= 0.46065823E-04
+20261124182442.163+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182442.399+0000:S25:INFO : bicgstab:converged in   32 iters, final= 0.98181363E-04
+20261124182442.419+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182442.641+0000:S25:INFO : bicgstab:converged in   30 iters, final= 0.95370505E-04
+20261124182442.663+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182442.870+0000:S25:INFO : bicgstab:converged in   28 iters, final= 0.70755301E-04
+20261124182442.890+0000:S25:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5946E+09 final= 0.48031229E-03
+20261124182442.893+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182443.056+0000:S25:INFO : bicgstab:converged in   22 iters, final= 0.97230212E-04
+20261124182443.074+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182443.238+0000:S25:INFO : bicgstab:converged in   22 iters, final= 0.87911273E-04
+20261124182443.258+0000:S25:INFO : Schur preconditioner pressure solve:
+20261124182443.435+0000:S25:INFO : bicgstab:converged in   24 iters, final= 0.97983516E-04
+20261124182443.454+0000:S25:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5946E+09 final= 0.56374281E-04
+20261124182443.456+0000:S25:INFO : End of timestep 25
+20261124182443.456+0000:S25:INFO : \****************************************************************************/
+20261124182443.456+0000:S26:INFO : gravity_wave: Updating XIOS timestep
+20261124182443.456+0000:S26:INFO : Start of timestep 26
+20261124182443.461+0000:S26:INFO : Gravity Wave: mixed solve:
+20261124182443.465+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182443.697+0000:S26:INFO : bicgstab:converged in   32 iters, final= 0.87805126E-04
+20261124182443.712+0000:S26:INFO : GCR starting ... ||b|| =  0.58910658E+09: 0.58910658E+09
+20261124182443.715+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182443.978+0000:S26:INFO : bicgstab:converged in   35 iters, final= 0.70053775E-04
+20261124182443.997+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182444.204+0000:S26:INFO : bicgstab:converged in   28 iters, final= 0.54263807E-04
+20261124182444.224+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182444.438+0000:S26:INFO : bicgstab:converged in   29 iters, final= 0.98501243E-04
+20261124182444.460+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182444.637+0000:S26:INFO : bicgstab:converged in   24 iters, final= 0.62270615E-04
+20261124182444.658+0000:S26:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5891E+09 final= 0.48677132E-03
+20261124182444.660+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182444.831+0000:S26:INFO : bicgstab:converged in   23 iters, final= 0.98996784E-04
+20261124182444.850+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182445.006+0000:S26:INFO : bicgstab:converged in   21 iters, final= 0.65494084E-04
+20261124182445.027+0000:S26:INFO : Schur preconditioner pressure solve:
+20261124182445.285+0000:S26:INFO : bicgstab:converged in   35 iters, final= 0.31784956E-04
+20261124182445.304+0000:S26:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5891E+09 final= 0.57651716E-04
+20261124182445.306+0000:S26:INFO : End of timestep 26
+20261124182445.306+0000:S26:INFO : \****************************************************************************/
+20261124182445.306+0000:S27:INFO : gravity_wave: Updating XIOS timestep
+20261124182445.306+0000:S27:INFO : Start of timestep 27
+20261124182445.311+0000:S27:INFO : Gravity Wave: mixed solve:
+20261124182445.315+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182445.546+0000:S27:INFO : bicgstab:converged in   32 iters, final= 0.95645770E-04
+20261124182445.561+0000:S27:INFO : GCR starting ... ||b|| =  0.58160606E+09: 0.58160606E+09
+20261124182445.564+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182445.839+0000:S27:INFO : bicgstab:converged in   37 iters, final= 0.56004721E-04
+20261124182445.858+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182446.064+0000:S27:INFO : bicgstab:converged in   28 iters, final= 0.99861209E-04
+20261124182446.084+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182446.285+0000:S27:INFO : bicgstab:converged in   27 iters, final= 0.98581988E-04
+20261124182446.306+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182446.491+0000:S27:INFO : bicgstab:converged in   25 iters, final= 0.77638079E-04
+20261124182446.512+0000:S27:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5816E+09 final= 0.49517002E-03
+20261124182446.514+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182446.728+0000:S27:INFO : bicgstab:converged in   29 iters, final= 0.89911911E-04
+20261124182446.747+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182446.919+0000:S27:INFO : bicgstab:converged in   23 iters, final= 0.82733656E-04
+20261124182446.939+0000:S27:INFO : Schur preconditioner pressure solve:
+20261124182447.153+0000:S27:INFO : bicgstab:converged in   29 iters, final= 0.84856285E-04
+20261124182447.172+0000:S27:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5816E+09 final= 0.59250812E-04
+20261124182447.174+0000:S27:INFO : End of timestep 27
+20261124182447.174+0000:S27:INFO : \****************************************************************************/
+20261124182447.183+0000:S28:INFO : gravity_wave: Updating XIOS timestep
+20261124182447.183+0000:S28:INFO : Start of timestep 28
+20261124182447.188+0000:S28:INFO : Gravity Wave: mixed solve:
+20261124182447.191+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182447.430+0000:S28:INFO : bicgstab:converged in   33 iters, final= 0.88650414E-04
+20261124182447.446+0000:S28:INFO : GCR starting ... ||b|| =  0.58276344E+09: 0.58276344E+09
+20261124182447.448+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182447.706+0000:S28:INFO : bicgstab:converged in   35 iters, final= 0.71175077E-04
+20261124182447.725+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182447.939+0000:S28:INFO : bicgstab:converged in   29 iters, final= 0.82507638E-04
+20261124182447.960+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182448.147+0000:S28:INFO : bicgstab:converged in   25 iters, final= 0.98260209E-04
+20261124182448.168+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182448.346+0000:S28:INFO : bicgstab:converged in   24 iters, final= 0.99331604E-04
+20261124182448.366+0000:S28:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5828E+09 final= 0.49684797E-03
+20261124182448.369+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182448.539+0000:S28:INFO : bicgstab:converged in   23 iters, final= 0.89654708E-04
+20261124182448.558+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182448.708+0000:S28:INFO : bicgstab:converged in   20 iters, final= 0.92794200E-04
+20261124182448.728+0000:S28:INFO : Schur preconditioner pressure solve:
+20261124182448.925+0000:S28:INFO : bicgstab:converged in   26 iters, final= 0.90359819E-04
+20261124182448.944+0000:S28:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5828E+09 final= 0.60086205E-04
+20261124182448.946+0000:S28:INFO : End of timestep 28
+20261124182448.946+0000:S28:INFO : \****************************************************************************/
+20261124182448.946+0000:S29:INFO : gravity_wave: Updating XIOS timestep
+20261124182448.946+0000:S29:INFO : Start of timestep 29
+20261124182448.951+0000:S29:INFO : Gravity Wave: mixed solve:
+20261124182448.955+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182449.188+0000:S29:INFO : bicgstab:converged in   32 iters, final= 0.92904943E-04
+20261124182449.204+0000:S29:INFO : GCR starting ... ||b|| =  0.58946469E+09: 0.58946469E+09
+20261124182449.206+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182449.415+0000:S29:INFO : bicgstab:converged in   28 iters, final= 0.93335128E-04
+20261124182449.433+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182449.626+0000:S29:INFO : bicgstab:converged in   26 iters, final= 0.64106948E-04
+20261124182449.646+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182449.818+0000:S29:INFO : bicgstab:converged in   23 iters, final= 0.96555027E-04
+20261124182449.840+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182450.004+0000:S29:INFO : bicgstab:converged in   22 iters, final= 0.56422824E-04
+20261124182450.025+0000:S29:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5895E+09 final= 0.50324584E-03
+20261124182450.027+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182450.227+0000:S29:INFO : bicgstab:converged in   27 iters, final= 0.79769110E-04
+20261124182450.246+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182450.388+0000:S29:INFO : bicgstab:converged in   19 iters, final= 0.72565751E-04
+20261124182450.408+0000:S29:INFO : Schur preconditioner pressure solve:
+20261124182450.594+0000:S29:INFO : bicgstab:converged in   25 iters, final= 0.73003985E-04
+20261124182450.613+0000:S29:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5895E+09 final= 0.58873726E-04
+20261124182450.615+0000:S29:INFO : End of timestep 29
+20261124182450.615+0000:S29:INFO : \****************************************************************************/
+20261124182450.615+0000:S30:INFO : gravity_wave: Updating XIOS timestep
+20261124182450.615+0000:S30:INFO : Start of timestep 30
+20261124182450.620+0000:S30:INFO : Gravity Wave: mixed solve:
+20261124182450.623+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182450.848+0000:S30:INFO : bicgstab:converged in   31 iters, final= 0.67964915E-04
+20261124182450.863+0000:S30:INFO : GCR starting ... ||b|| =  0.59637275E+09: 0.59637275E+09
+20261124182450.866+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182451.105+0000:S30:INFO : bicgstab:converged in   33 iters, final= 0.94655406E-04
+20261124182451.124+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182451.326+0000:S30:INFO : bicgstab:converged in   28 iters, final= 0.57590428E-04
+20261124182451.346+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182451.513+0000:S30:INFO : bicgstab:converged in   23 iters, final= 0.72927063E-04
+20261124182451.534+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182451.702+0000:S30:INFO : bicgstab:converged in   23 iters, final= 0.38835020E-04
+20261124182451.722+0000:S30:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5964E+09 final= 0.49954147E-03
+20261124182451.725+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182451.893+0000:S30:INFO : bicgstab:converged in   23 iters, final= 0.98023952E-04
+20261124182451.912+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182452.030+0000:S30:INFO : bicgstab:converged in   16 iters, final= 0.86509222E-04
+20261124182452.050+0000:S30:INFO : Schur preconditioner pressure solve:
+20261124182452.268+0000:S30:INFO : bicgstab:converged in   30 iters, final= 0.89929227E-04
+20261124182452.287+0000:S30:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5964E+09 final= 0.56307054E-04
+20261124182452.289+0000:S30:INFO : End of timestep 30
+20261124182452.289+0000:S30:INFO : \****************************************************************************/
+20261124182452.289+0000:S31:INFO : gravity_wave: Updating XIOS timestep
+20261124182452.289+0000:S31:INFO : Start of timestep 31
+20261124182452.294+0000:S31:INFO : Gravity Wave: mixed solve:
+20261124182452.297+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182452.578+0000:S31:INFO : bicgstab:converged in   39 iters, final= 0.90945467E-04
+20261124182452.594+0000:S31:INFO : GCR starting ... ||b|| =  0.59766219E+09: 0.59766219E+09
+20261124182452.596+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182452.814+0000:S31:INFO : bicgstab:converged in   30 iters, final= 0.94764812E-04
+20261124182452.833+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182453.058+0000:S31:INFO : bicgstab:converged in   31 iters, final= 0.86749129E-04
+20261124182453.078+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182453.266+0000:S31:INFO : bicgstab:converged in   26 iters, final= 0.59868517E-04
+20261124182453.288+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182453.462+0000:S31:INFO : bicgstab:converged in   24 iters, final= 0.97272444E-04
+20261124182453.482+0000:S31:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5977E+09 final= 0.50592842E-03
+20261124182453.485+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182453.673+0000:S31:INFO : bicgstab:converged in   26 iters, final= 0.94902207E-04
+20261124182453.692+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182453.827+0000:S31:INFO : bicgstab:converged in   18 iters, final= 0.82392412E-04
+20261124182453.847+0000:S31:INFO : Schur preconditioner pressure solve:
+20261124182454.076+0000:S31:INFO : bicgstab:converged in   31 iters, final= 0.97254881E-04
+20261124182454.096+0000:S31:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5977E+09 final= 0.56231981E-04
+20261124182454.097+0000:S31:INFO : End of timestep 31
+20261124182454.097+0000:S31:INFO : \****************************************************************************/
+20261124182454.097+0000:S32:INFO : gravity_wave: Updating XIOS timestep
+20261124182454.097+0000:S32:INFO : Start of timestep 32
+20261124182454.103+0000:S32:INFO : Gravity Wave: mixed solve:
+20261124182454.106+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182454.352+0000:S32:INFO : bicgstab:converged in   34 iters, final= 0.90789198E-04
+20261124182454.367+0000:S32:INFO : GCR starting ... ||b|| =  0.60469711E+09: 0.60469711E+09
+20261124182454.370+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182454.617+0000:S32:INFO : bicgstab:converged in   33 iters, final= 0.74469583E-04
+20261124182454.636+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182454.875+0000:S32:INFO : bicgstab:converged in   32 iters, final= 0.78350058E-04
+20261124182454.896+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182455.098+0000:S32:INFO : bicgstab:converged in   27 iters, final= 0.67523442E-04
+20261124182455.119+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182455.338+0000:S32:INFO : bicgstab:converged in   29 iters, final= 0.56262392E-04
+20261124182455.359+0000:S32:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.6047E+09 final= 0.50847837E-03
+20261124182455.361+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182455.564+0000:S32:INFO : bicgstab:converged in   27 iters, final= 0.92747565E-04
+20261124182455.583+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182455.770+0000:S32:INFO : bicgstab:converged in   25 iters, final= 0.94443425E-04
+20261124182455.791+0000:S32:INFO : Schur preconditioner pressure solve:
+20261124182456.015+0000:S32:INFO : bicgstab:converged in   30 iters, final= 0.80950563E-04
+20261124182456.035+0000:S32:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.6047E+09 final= 0.55682894E-04
+20261124182456.036+0000:S32:INFO : End of timestep 32
+20261124182456.036+0000:S32:INFO : \****************************************************************************/
+20261124182456.036+0000:S33:INFO : gravity_wave: Updating XIOS timestep
+20261124182456.036+0000:S33:INFO : Start of timestep 33
+20261124182456.042+0000:S33:INFO : Gravity Wave: mixed solve:
+20261124182456.045+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182456.284+0000:S33:INFO : bicgstab:converged in   33 iters, final= 0.92341416E-04
+20261124182456.299+0000:S33:INFO : GCR starting ... ||b|| =  0.59764459E+09: 0.59764459E+09
+20261124182456.301+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182456.534+0000:S33:INFO : bicgstab:converged in   32 iters, final= 0.49554339E-04
+20261124182456.552+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182456.749+0000:S33:INFO : bicgstab:converged in   27 iters, final= 0.55226486E-04
+20261124182456.769+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182456.943+0000:S33:INFO : bicgstab:converged in   24 iters, final= 0.92356884E-04
+20261124182456.965+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182457.133+0000:S33:INFO : bicgstab:converged in   23 iters, final= 0.55469256E-04
+20261124182457.153+0000:S33:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5976E+09 final= 0.50931795E-03
+20261124182457.156+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182457.308+0000:S33:INFO : bicgstab:converged in   21 iters, final= 0.95687715E-04
+20261124182457.327+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182457.451+0000:S33:INFO : bicgstab:converged in   17 iters, final= 0.93439547E-04
+20261124182457.471+0000:S33:INFO : Schur preconditioner pressure solve:
+20261124182457.667+0000:S33:INFO : bicgstab:converged in   27 iters, final= 0.30039010E-04
+20261124182457.686+0000:S33:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5976E+09 final= 0.56918618E-04
+20261124182457.688+0000:S33:INFO : End of timestep 33
+20261124182457.688+0000:S33:INFO : \****************************************************************************/
+20261124182457.688+0000:S34:INFO : gravity_wave: Updating XIOS timestep
+20261124182457.688+0000:S34:INFO : Start of timestep 34
+20261124182457.693+0000:S34:INFO : Gravity Wave: mixed solve:
+20261124182457.697+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182457.943+0000:S34:INFO : bicgstab:converged in   34 iters, final= 0.83926842E-04
+20261124182457.958+0000:S34:INFO : GCR starting ... ||b|| =  0.59211450E+09: 0.59211450E+09
+20261124182457.960+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182458.168+0000:S34:INFO : bicgstab:converged in   28 iters, final= 0.92724014E-04
+20261124182458.188+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182458.388+0000:S34:INFO : bicgstab:converged in   27 iters, final= 0.93962200E-04
+20261124182458.408+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182458.593+0000:S34:INFO : bicgstab:converged in   25 iters, final= 0.71152331E-04
+20261124182458.615+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182458.795+0000:S34:INFO : bicgstab:converged in   24 iters, final= 0.51431181E-04
+20261124182458.816+0000:S34:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5921E+09 final= 0.51615739E-03
+20261124182458.819+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182458.993+0000:S34:INFO : bicgstab:converged in   23 iters, final= 0.72587380E-04
+20261124182459.012+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182459.154+0000:S34:INFO : bicgstab:converged in   19 iters, final= 0.96615241E-04
+20261124182459.174+0000:S34:INFO : Schur preconditioner pressure solve:
+20261124182459.345+0000:S34:INFO : bicgstab:converged in   23 iters, final= 0.96493494E-04
+20261124182459.364+0000:S34:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5921E+09 final= 0.58914857E-04
+20261124182459.366+0000:S34:INFO : End of timestep 34
+20261124182459.366+0000:S34:INFO : \****************************************************************************/
+20261124182459.366+0000:S35:INFO : gravity_wave: Updating XIOS timestep
+20261124182459.366+0000:S35:INFO : Start of timestep 35
+20261124182459.371+0000:S35:INFO : Gravity Wave: mixed solve:
+20261124182459.374+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182459.585+0000:S35:INFO : bicgstab:converged in   29 iters, final= 0.98017605E-04
+20261124182459.600+0000:S35:INFO : GCR starting ... ||b|| =  0.58702665E+09: 0.58702665E+09
+20261124182459.603+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182459.848+0000:S35:INFO : bicgstab:converged in   34 iters, final= 0.98761132E-04
+20261124182459.867+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182500.082+0000:S35:INFO : bicgstab:converged in   29 iters, final= 0.93184123E-04
+20261124182500.102+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182500.302+0000:S35:INFO : bicgstab:converged in   27 iters, final= 0.81084733E-04
+20261124182500.324+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182500.494+0000:S35:INFO : bicgstab:converged in   23 iters, final= 0.99557585E-04
+20261124182500.514+0000:S35:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5870E+09 final= 0.53047535E-03
+20261124182500.517+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182500.717+0000:S35:INFO : bicgstab:converged in   27 iters, final= 0.86954556E-04
+20261124182500.736+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182500.899+0000:S35:INFO : bicgstab:converged in   22 iters, final= 0.93458912E-04
+20261124182500.919+0000:S35:INFO : Schur preconditioner pressure solve:
+20261124182501.119+0000:S35:INFO : bicgstab:converged in   27 iters, final= 0.80657979E-04
+20261124182501.138+0000:S35:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5870E+09 final= 0.62021302E-04
+20261124182501.139+0000:S35:INFO : End of timestep 35
+20261124182501.139+0000:S35:INFO : \****************************************************************************/
+20261124182501.140+0000:S36:INFO : gravity_wave: Updating XIOS timestep
+20261124182501.140+0000:S36:INFO : Start of timestep 36
+20261124182501.145+0000:S36:INFO : Gravity Wave: mixed solve:
+20261124182501.148+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182501.402+0000:S36:INFO : bicgstab:converged in   35 iters, final= 0.86738716E-04
+20261124182501.418+0000:S36:INFO : GCR starting ... ||b|| =  0.58320757E+09: 0.58320757E+09
+20261124182501.420+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182501.687+0000:S36:INFO : bicgstab:converged in   37 iters, final= 0.94741053E-04
+20261124182501.706+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182501.916+0000:S36:INFO : bicgstab:converged in   29 iters, final= 0.83446229E-04
+20261124182501.937+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182502.125+0000:S36:INFO : bicgstab:converged in   26 iters, final= 0.95109215E-04
+20261124182502.147+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182502.329+0000:S36:INFO : bicgstab:converged in   25 iters, final= 0.72545161E-04
+20261124182502.349+0000:S36:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.5832E+09 final= 0.53909743E-03
+20261124182502.352+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182502.542+0000:S36:INFO : bicgstab:converged in   26 iters, final= 0.93553154E-04
+20261124182502.561+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182502.699+0000:S36:INFO : bicgstab:converged in   19 iters, final= 0.89739033E-04
+20261124182502.719+0000:S36:INFO : Schur preconditioner pressure solve:
+20261124182502.893+0000:S36:INFO : bicgstab:converged in   24 iters, final= 0.95284256E-04
+20261124182502.912+0000:S36:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.5832E+09 final= 0.63673449E-04
+20261124182502.914+0000:S36:INFO : End of timestep 36
+20261124182502.914+0000:S36:INFO : \****************************************************************************/
+20261124182502.915+0000:INFO : gravity_wave completed.
+20261124182502.915+0000:INFO : gravity_wave application completed.

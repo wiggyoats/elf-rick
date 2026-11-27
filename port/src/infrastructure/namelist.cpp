@@ -1,0 +1,187 @@
+#include "infrastructure/namelist.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+namespace lfric {
+namespace {
+
+std::string trim(const std::string& s) {
+  const auto b = s.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) return "";
+  const auto e = s.find_last_not_of(" \t\r\n");
+  return s.substr(b, e - b + 1);
+}
+
+std::string lower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+  return s;
+}
+
+// Remove '!' comments, respecting quoted strings.
+std::string strip_comments(const std::string& text) {
+  std::string out;
+  char quote = 0;
+  bool in_comment = false;
+  for (char c : text) {
+    if (in_comment) {
+      if (c == '\n') {
+        in_comment = false;
+        out += c;
+      }
+      continue;
+    }
+    if (quote) {
+      if (c == quote) quote = 0;
+      out += c;
+    } else if (c == '\'' || c == '"') {
+      quote = c;
+      out += c;
+    } else if (c == '!') {
+      in_comment = true;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+NamelistFile::NamelistFile(const std::string& path) : path_(path) {
+  std::ifstream in(path);
+  if (!in) throw std::runtime_error("Cannot open namelist file: " + path);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  const std::string text = strip_comments(ss.str());
+
+  std::size_t pos = 0;
+  while ((pos = text.find('&', pos)) != std::string::npos) {
+    std::size_t name_end = pos + 1;
+    while (name_end < text.size() && (std::isalnum(static_cast<unsigned char>(text[name_end])) || text[name_end] == '_'))
+      ++name_end;
+    const std::string group = lower(text.substr(pos + 1, name_end - pos - 1));
+
+    // Split the group body into "key = value" items. Items are separated by
+    // commas or newlines; the group ends at an unquoted '/'.
+    auto& entries = groups_[group];
+    std::string item;
+    char quote = 0;
+    std::size_t i = name_end;
+    // An item with no '=' continues the list of values of the key before it.
+    std::string last_key;
+    auto flush = [&] {
+      const auto eq = item.find('=');
+      if (eq != std::string::npos) {
+        last_key = lower(trim(item.substr(0, eq)));
+        entries[last_key] = trim(item.substr(eq + 1));
+      } else if (!trim(item).empty() && !last_key.empty()) {
+        entries[last_key] += "," + trim(item);
+      }
+      item.clear();
+    };
+    for (; i < text.size(); ++i) {
+      const char c = text[i];
+      if (quote) {
+        if (c == quote) quote = 0;
+        item += c;
+      } else if (c == '\'' || c == '"') {
+        quote = c;
+        item += c;
+      } else if (c == ',' || c == '\n') {
+        flush();
+      } else if (c == '/') {
+        break;
+      } else {
+        item += c;
+      }
+    }
+    flush();
+    pos = i;
+  }
+}
+
+std::optional<std::string> NamelistFile::raw(const std::string& group, const std::string& key) const {
+  const auto g = groups_.find(group);
+  if (g == groups_.end()) return std::nullopt;
+  const auto k = g->second.find(key);
+  if (k == g->second.end()) return std::nullopt;
+  return k->second;
+}
+
+std::string NamelistFile::require(const std::string& group, const std::string& key) const {
+  const auto value = raw(group, key);
+  if (!value) throw std::runtime_error("Missing '" + key + "' in namelist &" + group + " (" + path_ + ")");
+  return *value;
+}
+
+static std::string unquote(const std::string& v) {
+  if (v.size() >= 2 && (v.front() == '\'' || v.front() == '"') && v.back() == v.front())
+    return v.substr(1, v.size() - 2);
+  return v;
+}
+
+std::string NamelistFile::get_string(const std::string& group, const std::string& key) const {
+  return unquote(require(group, key));
+}
+
+std::vector<std::string> NamelistFile::get_string_list(const std::string& group, const std::string& key) const {
+  const std::string value = require(group, key);
+  std::vector<std::string> out;
+  std::string item;
+  char quote = 0;
+  for (const char c : value) {
+    if (quote) {
+      if (c == quote) quote = 0;
+      item += c;
+    } else if (c == '\'' || c == '"') {
+      quote = c;
+      item += c;
+    } else if (c == ',') {
+      out.push_back(unquote(trim(item)));
+      item.clear();
+    } else {
+      item += c;
+    }
+  }
+  if (!trim(item).empty()) out.push_back(unquote(trim(item)));
+  return out;
+}
+
+double NamelistFile::get_real(const std::string& group, const std::string& key) const {
+  std::string v = unquote(require(group, key));
+  std::replace(v.begin(), v.end(), 'd', 'e');  // Fortran double-precision exponents
+  std::replace(v.begin(), v.end(), 'D', 'e');
+  return std::stod(v);
+}
+
+int NamelistFile::get_int(const std::string& group, const std::string& key) const {
+  return std::stoi(unquote(require(group, key)));
+}
+
+static bool parse_logical(const std::string& raw_value) {
+  const std::string v = lower(raw_value);
+  if (v == ".true." || v == "t" || v == "true") return true;
+  if (v == ".false." || v == "f" || v == "false") return false;
+  throw std::runtime_error("Not a logical value: " + raw_value);
+}
+
+bool NamelistFile::get_logical(const std::string& group, const std::string& key) const {
+  return parse_logical(require(group, key));
+}
+
+std::string NamelistFile::get_string(const std::string& group, const std::string& key,
+                                     const std::string& fallback) const {
+  const auto value = raw(group, key);
+  return value ? unquote(*value) : fallback;
+}
+
+bool NamelistFile::get_logical(const std::string& group, const std::string& key, bool fallback) const {
+  const auto value = raw(group, key);
+  return value ? parse_logical(*value) : fallback;
+}
+
+}  // namespace lfric

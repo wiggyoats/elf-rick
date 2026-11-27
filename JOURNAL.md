@@ -1,0 +1,723 @@
+# Journal
+
+A running record of the LFRic → C++/Kokkos pilot: what worked, what went wrong, and
+what is still open. Newest entries are at the bottom. The README has the summary;
+this is the detail.
+
+## 2026-11-24 — Stage 1: single-process port
+
+### Achievements
+
+- **Fortran reference built from source.** XIOS2, YAXT 0.11.5.2, PSyclone 3.3.1 and
+  rose_picker, then the unmodified `simple_diffusion` app, all with the system
+  gfortran 15.2 and OpenMPI 5. LFRic documents gfortran 12.2; 15.2 compiled it without
+  changes.
+- **Port written**: about 2,150 lines of C++20 on Kokkos 5.3.0, covering mesh reading,
+  extrusion, dof numbering, four function spaces, cross stencils, fields, the loop
+  layer that replaces PSyclone's generated code, and five kernels.
+- **Bit-for-bit agreement with the Fortran** on the Met Office regression
+  configuration (C24, 10 layers, 10 steps): all 20 min/max log lines and the checksum
+  `41EA61FC1683B987`. It matched on the first run.
+- **Same result on 1, 8 and 16 threads** using coloured Kokkos loops, and over a
+  300-step run (600 log lines, checksum `41EA5A1D7DA77EB3`).
+- **17 tests** (14 unit, 3 regression against the Fortran run) pass in the optimised
+  build and in a debug build with Kokkos bounds checking.
+
+### Problems and how they were handled
+
+- **XIOS source host unreachable.** `forge.ipsl.fr` (Subversion) did not respond and no
+  `svn` client is installed. Used the IPSL GitLab mirror, branch `XIOS2`, instead.
+- **XIOS cannot write UGRID output with serial NetCDF.** The system NetCDF has no
+  parallel support, XIOS falls back to one-file-per-process mode, and that mode is not
+  implemented for UGRID. The run aborted at the first diagnostic write. Worked around
+  by `write_diag = .false.`, which is also what the Met Office test uses. Consequence:
+  no field-level output from the Fortran, so comparison is by checksum and log lines.
+- **The shipped example configuration is numerically unstable.** With native
+  coordinates the Fortran run overflows to infinity at step 220 of 300 and writes a NaN
+  checksum. Switched to the Met Office regression configuration (xyz coordinates,
+  10 steps), which is stable.
+- **Random initial field.** The app fills its field with the Fortran intrinsic
+  `RANDOM_NUMBER`. To get the same field, the port reimplements gfortran's generator
+  (xoshiro256** with gfortran's seed scrambling), checked against gfortran output.
+- **Thread-count-dependent checksum.** A parallel sum gave a checksum differing in the
+  last bits on 8 threads (4e-15 relative) although the field was identical. The
+  regression checksum is now summed in dof order on one thread.
+- **Test fixture crash at exit.** A cached mesh outlived Kokkos and aborted during
+  shutdown; fixed with a Kokkos finalize hook. Test-only.
+
+### Open
+
+- **Met Office's published checksum is not reproduced.** Theirs is `41EA6211F0487165`;
+  the Fortran built here gives `41EA61FC1683B987` (1.3e-5 relative). Ruled out: the mesh
+  (regenerated with LFRic's own generator, same result) and the build profile
+  (`full-debug` gives the same result). Not ruled out: compiler version (they use
+  gfortran 12.2), library versions, or a stale reference file. Unexplained.
+- No GPU run, no performance measurement, native coordinates not ported.
+
+### Corrections to things said earlier in the session
+
+- I said bit-for-bit agreement across the two languages was not achievable. On CPU with
+  GCC on both sides it is.
+- I said no GPU support existed in LFRic. There is no GPU optimisation target, but there
+  are offload build flags, one PSyclone script that can emit offload directives, and an
+  experimental `ngarch` app.
+
+## 2026-11-24 — Stage 2: MPI decomposition and halo exchange
+
+Goal: run on several MPI processes and match the Fortran run on the same number.
+
+Reference checksums from the Fortran: `41EA6837601E2DF7` on 6 processes,
+`41EA5D878E999C11` on 2. They differ from the single-process value because each
+process seeds the same random stream and fills its own cells from it.
+
+### Achievements
+
+- **Bit-for-bit agreement with the Fortran on every process count tried**, on the
+  Met Office regression configuration:
+
+  | MPI processes | Layout | Checksum (both codes) |
+  |---|---|---|
+  | 1 | whole sphere | `41EA61FC1683B987` |
+  | 2 | three panels each | `41EA5D878E999C11` |
+  | 3 | two panels each | `41EA6228828BC889` |
+  | 6 | one panel each | `41EA6837601E2DF7` |
+  | 12 | half a panel each | `41EA60D8C82C3508` |
+  | 24 | quarter of a panel each | `41EA5D927B8719D0` |
+
+  The 2- and 6-process runs matched on the first run after the code compiled.
+- **Also identical**: 300 steps on 6 processes (`41EA60DA57912BC9`), and MPI combined
+  with Kokkos threads (6 processes × 2 threads, 2 processes × 8 threads).
+- **Halo exchange written from scratch on plain MPI**, replacing the YAXT library.
+- **27 tests**, passing in the optimised and bounds-checked builds: 18 unit tests,
+  the halo-exchange tests under 1, 2 and 6 processes, and 6 regression tests against
+  the Fortran (1, 2 and 6 processes, with and without threads).
+- **Negative control**: with the halo exchange switched off, the 6-process run differs
+  from the Fortran at the first time step (checksum off by 1.2e-2), so the comparison
+  does detect a broken exchange. Restored afterwards.
+- The port is now about 2,770 lines of C++ plus 510 lines of tests.
+
+### Problems and how they were handled
+
+- **Test binary hung at start-up, which hung the build.** An MPI program started
+  without `mpirun` never returned from `MPI_Init`. The build runs the test binary once
+  to list its tests, so the build itself stalled for over ten minutes. Cause: hwloc,
+  the hardware-discovery library inside Open MPI, has a "gl" component that asks the
+  display server about GPUs, and that call blocks on this machine. Narrowed down by
+  disabling components one at a time. Fix: the port sets `HWLOC_COMPONENTS` to switch
+  off GPU probing before starting MPI, unless the caller has set it. Side benefit: MPI
+  no longer touches the shared GPU.
+- **I killed my own shell while cleaning up the hung build.** A `pkill -f` pattern
+  matched the command that contained it. No harm done; noted to avoid repeating.
+- **Per-process log file names did not match for 10 or more processes.** LFRic
+  zero-pads the rank to the width of the highest rank (`PET00`…`PET11`). Fixed, including
+  the edge case of exactly 10 processes, which my first fix got wrong.
+- **CMake test-case list syntax.** Escaped semicolons inside list items did not survive
+  `foreach`; switched the separator. Build-file only.
+- **Field sizing.** LFRic sizes a field to the deepest halo, not to every dof the
+  process can see; dofs met only on ghost cells are numbered but never stored. The
+  single-process port had the two equal and allocated the larger. Corrected before the
+  first parallel run.
+- **A prediction that was wrong**: I expected the first parallel run to mismatch, most
+  likely in halo ordering. It matched.
+
+### Limits of the MPI port
+
+- Only the automatic panel decomposition; 2, 3 or a multiple of 6 processes.
+- Only halo depth 1 has been exercised (the stencil depth this app uses). The
+  partitioner and routing take a depth, but deeper halos and inner-halo rings are
+  untested.
+- Halo values are packed and unpacked on the host. A GPU build would need device-side
+  packing or GPU-aware MPI.
+- Set-up does not scale: see the design notes below.
+- All runs were on one 16-core machine. 24 processes were oversubscribed.
+
+### Design notes
+
+- The Fortran partitioner builds linked lists and then sorts each section by global
+  cell id. Only the sorted sections survive, so the port builds them as sets.
+- LFRic finds the owners of halo cells by a halo exchange of cell ids. The port has
+  every process publish its owned cells and takes the owner map from that. Simpler,
+  but it holds one integer per global cell on every process.
+- The halo routing is built by every process announcing the global dof ids it needs;
+  owners reply with which they hold. Setup cost grows with processes × halo size.
+  Fine for a pilot, not how a production code would do it.
+
+## 2026-11-24 — Stage 3: native cubed-sphere coordinates
+
+Goal: support LFRic's native coordinates (two angles on a cube panel plus height),
+which the full atmosphere model uses and which the app's shipped example needs.
+
+### Achievements
+
+- **Bit-for-bit agreement with the Fortran in native coordinates**, on a freshly
+  generated C24 mesh:
+
+  | Configuration | Checksum (both codes) |
+  |---|---|
+  | Coordinates in Wtheta, 10 steps | `41EA61FD968B25BD` |
+  | Coordinates in Wchi, 10 steps | `41EA61FD968B25BD` |
+  | Wtheta, 300 steps, 8 threads | `41EA5A1EDAA8C3E3` |
+  | Wtheta, 6 MPI processes (also × 2 threads) | `41EA6839CF358249` |
+
+  The two unstretched cases matched on the first run.
+- **The shipped example is reproduced exactly, bad behaviour included**: 600 of 600
+  log lines through overflow to infinity at step 220, and the NaN checksum
+  `FFF8000000000000`. This needed the mesh-stretch (Schmidt) transform ported too.
+- **Found why the shipped example blows up** (see below). This is a defect in LFRic's
+  example data and missing-value check, not in the port.
+- **Found that gfortran's `MATMUL` result depends on the CPU** (see below).
+- **36 tests**, passing in the optimised and bounds-checked builds. New: coordinate
+  transforms checked bit for bit against values produced by LFRic's own Fortran
+  routines, and four native-coordinate regression tests.
+- The port is now about 3,110 lines of C++ plus 650 lines of tests.
+
+### Finding 1: the shipped example runs with an accidental mesh stretch
+
+Verified, not inferred:
+
+- `applications/simple_diffusion/example/mesh_C24.nc` has no `equatorial_latitude`
+  attribute (it has an older `stretch_factor = 1.` instead).
+- LFRic starts that value at its missing-data marker (−32768 × 32768) and, finding no
+  attribute, leaves it. The global mesh then converts it from degrees to radians.
+- `init_chi_transforms` checks for the missing-data marker, but the converted value no
+  longer equals it, so the check passes.
+- The value is then used. The Fortran's own debug log prints
+  `Stretching to equator latitude = -0.18740E+08`, giving a stretch factor of 4.33.
+- In native coordinates that stretch enters the geometry. The grid spacing comes out
+  wrong, the explicit diffusion step is unstable, and the field overflows at step 220.
+- With a mesh regenerated by LFRic's own generator (which writes
+  `equatorial_latitude = 0.`), the same configuration is stable and agrees closely with
+  the Cartesian-coordinate run.
+
+In Cartesian coordinates the stretch is computed but not used, which is why the Met
+Office regression test, which uses them, is unaffected.
+
+Worth reporting upstream: regenerate the example mesh, and make the missing-data check
+happen before the unit conversion.
+
+### Finding 2: gfortran's MATMUL is fused on this CPU
+
+- The stretch Jacobian differed from the Fortran in the last few bits. A small Fortran
+  driver linked against LFRic's compiled modules showed every transform routine agreed
+  with the port except the one ending in a 3×3 `matmul`.
+- gfortran does not inline `matmul` at the optimisation levels used here. It calls its
+  runtime library, which chooses a routine for the CPU at run time. On this CPU (AVX2
+  and FMA) that routine fuses each multiply and add into one rounding.
+- Measured: over 2,000 random 3×3 products, the library result equalled a fused sum
+  every time and a plain sum 39 times.
+- The port now uses a fused step wherever the Fortran uses `matmul`. A build option
+  (`LFRIC_PLAIN_MATMUL`) selects the unfused form.
+- Consequence: the Fortran's own answers depend on the processor it runs on. "Bit for
+  bit" in this pilot means against the Fortran on this machine.
+- Not explained: in the Cartesian runs, switching the one affected sum between fused
+  and plain made no difference at all to the face areas, although for random inputs
+  the two differ about a fifth of the time. I did not find out why.
+
+### Finding 3: one kernel's result depends on loop order
+
+- `calc_dA_at_w2` writes a face area to a dof shared by two cells. Each cell computes
+  it from its own geometry and the later cell overwrites the earlier.
+- On a consistent mesh the two cells agree to the last bit, so order does not matter;
+  every well-formed case gave identical results in Fortran order and in coloured
+  (threaded) order.
+- With the accidental stretch the two sides of a cube-panel edge disagree, so the
+  answer depends on which cell runs last. The port's coloured loop then gives a
+  different result from the Fortran (−498 against −566 for the first step's minimum),
+  identically on 1 and 8 threads. Only Fortran cell order reproduces the Fortran there.
+- LFRic's own threaded build would have the same sensitivity. Not a threading bug.
+
+### Problems and how they were handled
+
+- **Blocked `rm -rf`.** A clean-up line using a shell variable for the path was stopped
+  by a safety check. Rewrote the helper to create fresh directories and skip existing
+  ones.
+- **Min/max of a field containing NaN.** gfortran's `MIN`/`MAX` give an
+  order-dependent answer when NaN is present (the shipped example's last lines report
+  the value of the final dof). The ordered path in the port now uses the same
+  comparison so those lines match; the parallel path ignores NaN, which is arguably
+  more useful but is not what the Fortran prints.
+
+### Limits
+
+- Rotated meshes are not ported in native coordinates; the port stops with a message.
+- The stretch transform is tested only through the accidental stretch above, not on a
+  mesh generated as stretched.
+- Native coordinates are exercised with first-order coordinate spaces only.
+
+
+## Pending: report to the Met Office (not drafted)
+
+Chris intends to report Finding 1 of Stage 3 (the shipped example's accidental mesh
+stretch) to the Met Office, **anonymously**. As of 2026-11-24 nothing has been drafted
+or sent, at his instruction.
+
+For whoever drafts it later:
+
+- The evidence is in Stage 3, Finding 1 above. The reference runs are
+  `reference/run-native-oldmesh` (shipped mesh, unstable), `reference/run-native-wtheta`
+  (regenerated mesh, stable) and `reference/run-native-oldmesh-debug` (the debug log
+  line showing the bogus latitude).
+- Findings 2 and 3 are observations rather than defects; whether to mention them is
+  Chris's call.
+- Stage 4 added two more that are defects in the same sense as Finding 1, should he
+  want to include them (he has not been asked, and nothing is drafted):
+  - Finding 8: the shipped `gravity_wave` example omits `pert_centre`, so the run uses
+    the missing-data marker as a longitude. Evidence: `reference/gw-example` and
+    `reference/gw-c16-tri-o1` against the port run with the marker and with 120.
+  - Finding 7: `gw_pressure_precon_alg_mod` passes `extend_mesh` without setting it.
+    Evidence is the source itself; no change in results was measured.
+- Findings 4, 5 and 6 are observations about reproducibility, not defects.
+- Keep it anonymous: no name, email address, machine or user names, home-directory
+  paths, or GitHub account. The log excerpts and paths in this folder contain his
+  user name and would need trimming.
+- It must not be posted from this machine's logged-in GitHub account. Chris posts it
+  himself, by whatever route he chooses.
+
+## 2026-11-24 — Stage 4: a real dynamics app (gravity_wave)
+
+Goal: port `gravity_wave` from `lfric_apps`, the linear core of LFRic's semi-implicit
+dynamics: mixed finite elements, assembled operators, and nested iterative solvers.
+
+### Reference build
+
+- **Built the unmodified Fortran app** from `lfric_apps` (601 files compiled) against
+  the same `lfric_core` checkout. `reference/scripts/build_gravity_wave.sh` rebuilds it.
+- **Problem: the build fetches JULES metadata over SSH**, which is not set up here, and
+  failed twice (the second time because the half-made checkout kept the SSH address).
+  JULES is public, so the dependency was pointed at its https address in this copy of
+  `dependencies.yaml`. Build configuration only; no science source changed.
+- **The shipped example runs** (C16 with four-level multigrid, 36 steps, 35 s).
+- **Wrote `reference/scripts/rose_app_to_namelist.py`** to turn the Met Office test
+  suite's Rose configurations into namelist files, so their official test cases can
+  be run directly.
+
+### Finding 4: the Met Office's gravity_wave checksums are reproduced to ~9 digits
+
+Their `default-C24` test, run here with the Fortran built here:
+
+| Field | This machine | Met Office (gnu, fast-debug) |
+|---|---|---|
+| wind | `4332D71A7702851C` | `4332D71A902CC471` |
+| buoyancy | `3F969B98A5FDF167` | `3F969B989F041FA6` |
+| pressure | `41182ED0EEA7F003` | `41182ED0B917F63D` |
+
+The first eight hex digits agree in each, about nine significant decimal digits. This
+app has no random numbers and uses iterative solvers with loose tolerances, so
+last-bit differences between machines (compiler version, CPU, maths library) are
+expected to grow to about this size. It supports two earlier conclusions: this
+environment is equivalent to theirs to solver noise, and their checksums cannot be
+matched bit for bit from a different machine. It does not explain the much larger
+(1.3e-5) gap seen for `simple_diffusion`, which remains open.
+
+### Plan
+
+The app is ported in three steps of increasing difficulty, each checked against the
+unmodified Fortran with only namelist changes:
+
+1. **T1** — `default-C24` with the pressure solve preconditioned by a diagonal.
+   Needs quadrature, assembled (cell-local) operators, mass matrices, divergence,
+   boundary conditions, field vectors, the GCR and BiCGStab solvers and the Schur
+   preconditioner. Reference: `reference/gw-t1-diag-4` (4 steps, debug log with every
+   solver residual). Checksums: wind `4330F283603B2EC1`, buoyancy `3F938F2B3FB04C6D`,
+   pressure `4100E8D3C2BA1847`.
+2. **T2** — the official `default-C24` test, whose preconditioner is a vertical
+   (tridiagonal) solve. Adds column-assembled operators and the W2V/W2H spaces.
+3. **T3** — the multigrid test and the shipped example. Adds mesh hierarchies,
+   inter-grid maps, restriction and prolongation.
+
+### T1 result: bit for bit, 36 steps (single process, reference order)
+
+The port of `gravity_wave` with the diagonal pressure preconditioner reproduces the
+unmodified Fortran exactly: all 412 numeric log lines (every GCR and BiCGStab residual
+of every step, and the field ranges) and the three checksums.
+
+| Run | wind | buoyancy | pressure | Result |
+|---|---|---|---|---|
+| 4 steps | `4330F283603B2EC1` | `3F938F2B3FB04C6D` | `4100E8D3C2BA1847` | identical |
+| 36 steps | `4332D71AA8DB68CC` | `3F969B98C4C357C8` | `41182ECF86D9837D` | identical |
+
+Port run time for 36 steps on one thread is 45 s; the Fortran (a debug-optimised
+build with run-time checks) takes about 140 s. Not a fair timing comparison.
+
+This holds only with `--reference-order` on one process. Threaded and MPI runs of
+this app are not yet matched; see "Open" below.
+
+### What was ported for T1
+
+- Gaussian quadrature and basis functions evaluated at quadrature points.
+- Cell-local assembled operators: W2, W3 and Wtheta mass matrices, the divergence
+  operator, the buoyancy coupling operator Q, an LU inverse of the W3 mass matrix,
+  operator-times-operator, lumped (diagonal) mass matrices.
+- Kernels that apply them: matrix-vector, transpose matrix-vector, discontinuous
+  matrix-vector, boundary conditions.
+- Field vectors, the GCR and BiCGStab solvers with the Fortran's log messages, the
+  mixed operator, the Schur-complement preconditioner and the pressure operator.
+- The analytic initial buoyancy and the time-stepping algorithm.
+
+Supported configuration only: lowest order, buoyancy in Wtheta, no multigrid,
+pressure preconditioner `diagonal` or `none`, GCR outer solver.
+
+### Finding 5: LFRic's solvers run in single precision by default
+
+The first run agreed with the Fortran to only about 7 digits. The cause: LFRic builds
+with `R_SOLVER_PRECISION ?= 32`, so everything inside the iterative solvers (fields,
+operators, the scalars passed to them) is 32-bit, while the model state is 64-bit.
+The state is converted on the way in and the increment on the way out.
+
+The port now does the same. Fields, operators, kernels, built-ins and solvers are
+templates on the precision. Three details had to match exactly:
+
+- Dot products and norms add up in 64 bits, but each product is formed in 32 bits.
+- Solver scalars are computed in 64 bits and rounded to 32 on each use.
+- The kernel that builds a 32-bit mass matrix from 64-bit geometry rounds each
+  quadrature term to 32 bits **before** adding it, not the finished sum.
+
+### Finding 6: MATMUL's summation order depends on precision, length and call form
+
+This is an extension of Finding 2, and it cost the most time in this stage.
+
+After Finding 5 was handled the port matched for 22 steps and then drifted at step
+23. One element of the solver's right-hand side differed by one unit in the last
+place of a 32-bit number. Its cause was upstream, in 64-bit arithmetic: the two codes
+had been computing that 64-bit right-hand side with last-bit differences from step 1,
+and the differences had been invisible because the values are rounded to 32 bits
+before the solver sees them. At step 23 one value landed close enough to a rounding
+boundary for the last-bit difference to tip it. The odds of that are about 1 in
+500 million per value, which is why it took 22 steps.
+
+The 64-bit difference is in `transpose_matrix_vector_kernel`, which calls
+`MATMUL(TRANSPOSE(matrix), x)`. Measured with a standalone Fortran program
+(gfortran 15.2, this AMD CPU, 1 to 17 terms, 300 random cases each, every case
+reproduced exactly by the rule below):
+
+| Call | Precision | Terms | How the library sums |
+|---|---|---|---|
+| `MATMUL(a, x)` | either | any | in order, fused multiply-add |
+| `MATMUL(TRANSPOSE(a), x)` | double | 1–2 | in order, fused |
+| | double | 3 or more | two lanes (even and odd terms), unfused; lanes added; a last odd term fused |
+| | single | 1–9 | in order, fused |
+| | single | 10 or more | two lanes, as above |
+
+So the same kernel, same source line, sums six terms one way in 32 bits and another
+way in 64 bits. The port had used the in-order fused sum for both, which was right
+for the 32-bit solver and wrong for the 64-bit right-hand side.
+
+`coords::matmul_transposed_dot` now reproduces the table. It is a measured rule for
+this compiler and CPU, not derived from the library's source. The library chooses
+its MATMUL variant by CPU vendor and features at run time (AMD here gets a 128-bit
+AVX and FMA variant), so a different CPU can give different last bits from the same
+executable. That is a plausible contributor to Finding 4.
+
+Consequence for checking: a checksum that matches does not prove every intermediate
+matches. Here 64-bit intermediates were wrong in the last bit for 22 steps with
+every output identical.
+
+### How the step-23 difference was found
+
+- **Fingerprints.** `LFRIC_TRACE=1` makes the port log `DBG <name> <hex>`, the bit
+  pattern of a field's sum of squares, at chosen points. The same lines were added
+  to copies of the Fortran sources. Comparing the two streams (111,280 lines to the
+  first difference) placed it in the third pressure solve of step 23.
+- **Finer fingerprints** in the outer solver, mixed operator and Schur preconditioner
+  narrowed it to one dot product, `res . v`.
+- **Whole-vector dumps** (`LFRIC_DUMP_GCR=first,last` in the port, the same in the
+  Fortran) showed a single element of the residual differing before the solve began.
+  A sum-of-squares fingerprint cannot see one element changing by one unit in the
+  last place when the element is small beside the total, so fingerprints alone were
+  not enough.
+- The standalone MATMUL program then gave the rule.
+
+### Problems and how they were handled
+
+- **First instrumented Fortran build failed** on `-Werror=conversion`: a debug scalar
+  was declared in solver precision but received a 64-bit sum. Declared 64-bit.
+- **Second instrumentation edited the wrong routine**: the solver file declares each
+  solver twice (interface and implementation) and the edit landed on the interface.
+  Also two modules lacked imports the debug lines needed. Sources restored from
+  `reference/instrumented-backup/` and redone against the implementation.
+- **Adding a debug routine to a widely-used module broke the incremental build**
+  ("mismatch in components of derived type"): modules compiled before and after the
+  change disagreed. The routine was moved inside the solver file, which nothing else
+  depends on, and the stale compiled files were deleted.
+- **The Fortran log sometimes goes to standard output instead of a `PET` file**
+  depending on the configuration; fingerprints are taken from whichever exists.
+- After every instrumented build the Fortran sources are restored and `git status`
+  checked. The reference binary `reference/install/gravity_wave.fast-debug` was built
+  before any instrumentation and has not been rebuilt.
+
+Instrumented binaries kept for reuse: `gravity_wave.instrumented` (pressure operator
+and BiCGStab fingerprints), `.instrumented2` (GCR, mixed operator, Schur
+fingerprints), `.instrumented3` (GCR vector dumps for inner iterations 166–167).
+
+### T1 on MPI: bit for bit on 2, 3, 6, 12 and 24 processes
+
+| Processes | Steps | Numeric log lines identical | Checksums |
+|---|---|---|---|
+| 2 | 4 | 3112 / 3112 | identical |
+| 3 | 4 | 3121 / 3121 | identical |
+| 6 | 4 | 3085 / 3085 | identical |
+| 12 | 4 | 3138 / 3138 | identical |
+| 24 | 4 | 3134 / 3134 | identical |
+| 6 | 36 | 412 / 412 | identical |
+
+Each is compared with a Fortran run on the same number of processes (the Fortran's
+own results differ between process counts, as expected).
+
+**Problem: on 6 processes the port's outer solver stopped converging at step 4.**
+Fingerprints against the instrumented Fortran on 6 processes put the first difference
+in the Schur preconditioner's back-substitution, right after a field copy. Cause: the
+port's copy built-in (`setval_X`) copied the depth-1 halo too and marked it up to
+date, as `setval_c` does. The generated Fortran copies owned and annexed values only
+and marks the halo stale, because the source's halo may itself be stale. The port
+was therefore using stale pressure values at process boundaries. Fixed in
+`builtins.hpp`. `simple_diffusion` had not shown it because it never copies a field
+whose halo is stale.
+
+### T2 result: the Met Office `default-C24` test, bit for bit
+
+T2 swaps the pressure preconditioner for the one the official test uses: a vertical
+(tridiagonal) solve built from column-assembled operators.
+
+| Run | Processes | Steps | Numeric log lines identical | Checksums |
+|---|---|---|---|---|
+| Cartesian coordinates | 1 | 4 | 1547 / 1547 | identical |
+| Native coordinates | 1 | 4 | 1572 / 1572 | identical |
+| Cartesian | 2 | 4 | 1540 / 1540 | identical |
+| Cartesian | 6 | 4 | 1533 / 1533 | identical |
+| `default-C24` as shipped | 1 | 36 | 412 / 412 | identical |
+| `default-C24` as shipped | 6 | 36 | 412 / 412 | identical |
+
+`default-C24` checksums (1 process): wind `4332D71A7702851C`, buoyancy
+`3F969B98A5FDF167`, pressure `41182ED0EEA7F003` — the values this machine's Fortran
+gives in Finding 4. It matched on the first run; the T1 work had already removed
+the precision and summation-order traps.
+
+Ported for T2:
+
+- The W2V and W2H function spaces (vertical and horizontal parts of W2).
+- `ColumnwiseOperator`, LFRic's column-assembled banded matrix, with the band
+  arithmetic for products and sums.
+- The columnwise kernels: assemble, assemble the lumped inverse of the vertical mass
+  matrix, assemble the horizontal Helmholtz term, multiply, scaled add, and the
+  tridiagonal (Thomas) solve.
+- Operator transpose and operator boundary conditions.
+- The preconditioner itself (`gw_pressure_precon_alg_mod`).
+
+### Finding 7: an argument is passed without being set
+
+`gw_pressure_precon_alg_mod` declares a logical `extend_mesh`, never assigns it, and
+passes it to the W3 mass-matrix kernel, where it chooses which cubed-sphere panel the
+cell's geometry is computed on. (The sister module `gw_pressure_operator_alg_mod`
+sets its own copy to `.false.` before the same call.) The debug builds initialise
+logicals to true, so in the reference the kernel takes every cell's panel from the
+first cell on the process; an optimised build would use whatever is in memory.
+
+Measured effect: none. With the flag forced either way the port's output is
+identical to the Fortran's, in both Cartesian and native coordinates. The kernel
+only uses the determinant of the Jacobian, which a rotation between panels does not
+change, and the result is rounded to 32 bits. So it is a latent defect, not one that
+changes today's answers. The port passes `true`, matching the reference build.
+
+### T3 result: multigrid, bit for bit
+
+T3 adds the multigrid preconditioner: a V-cycle over a hierarchy of meshes, smoothed
+on each level by the T2 vertical solve.
+
+| Run | Meshes | Processes | Steps | Numeric log lines identical | Checksums |
+|---|---|---|---|---|---|
+| One level (smoother only) | C16 | 1 | 2 | 520 / 520 | identical |
+| Two levels | C16, C8 | 1 | 2 | 354 / 354 | identical |
+| Shipped example | C16, C8, C4, C2 | 1 | 36 | 408 / 408 | identical |
+| Shipped example | same | 2 | 36 | 408 / 408 | identical |
+| Shipped example | same | 6 | 36 | 408 / 408 | identical |
+| Met Office `multigrid-C24_MG` | C24, C12, C6, C3 | 1 | 36 | 142 / 142 | identical |
+| Met Office `multigrid-C24_MG` | same | 6 | 36 | 142 / 142 | identical |
+
+The mesh for the Met Office test was generated here with LFRic's own mesh generator
+from their configuration (`reference/mesh-C24_MG`). That test applies the V-cycle
+once per pressure solve with no Krylov iteration (`prec_only`).
+
+Ported for T3:
+
+- Reading any named mesh from the file, so a chain of meshes can be built; each is
+  partitioned and extruded like the prime mesh, with its own coordinate fields
+  (using `coord_order_nonprime`) and its own operators.
+- The coarse-to-fine cell maps from the mesh file, converted to this process's local
+  cell numbers.
+- The restriction and prolongation kernels and their loops.
+- The pressure operator and the vertical preconditioner on any level.
+- The V-cycle and smoother (`multigrid_preconditioner_alg_mod`).
+- The precondition-only solver.
+- List values in namelists (`chain_mesh_tags = 'C16','C8','C4','C2'`).
+
+The multigrid code matched the first time it had the right input. The one problem was
+upstream of it:
+
+### Finding 8: the shipped example's perturbation is centred on a "missing data" value
+
+The first multigrid run differed from the Fortran by about 1% before any pressure
+solve, and the same happened with multigrid switched off, so the cause was in the
+example's configuration. It omits `pert_centre`, the longitude of the initial
+buoyancy perturbation. LFRic does not default a missing namelist value or stop: the
+variable keeps its "real missing data" marker, -32768 x 32768 = -1073741824, and the
+code uses it as a longitude in degrees. Reduced modulo 360 that is 296 degrees east,
+so the example runs, with its perturbation 176 degrees away from the 120 degrees the
+Met Office test configurations set.
+
+The port had assumed 120. It now does what LFRic does (`lfric::RMDI`), which is what
+made the example match.
+
+This is the same class of defect as Finding 1 (a missing mesh attribute left at the
+same marker and then used): missing inputs pass through as a large number instead of
+being rejected.
+
+### Met Office multigrid checksums
+
+| Field | This machine, 1 process | This machine, 6 processes | Met Office (azspice) | Met Office (ex1a) |
+|---|---|---|---|---|
+| wind | `43339A6A2662E7C6` | `43338349D39F7C22` | `433371463944E73C` | `43337CFD0675A410` |
+| buoyancy | `3F968C19EBD42270` | `3F9688F965542805` | `3F9688E1FBBC4398` | `3F968A504A000610` |
+| pressure | `413E0C517B2170F9` | `413E30AB6F8D408F` | `413E49DBD0794CB4` | `413AD98954E36182` |
+
+Agreement is about three significant digits everywhere, including between the Met
+Office's own two platforms and between 1 and 6 processes here. This test does a fixed
+amount of work per pressure solve instead of iterating to a tolerance, so its result
+depends on the decomposition and platform much more than `default-C24` does. Nothing
+here contradicts Finding 4, and nothing here could be matched to their numbers.
+
+### Threaded runs
+
+`default-C24`, 36 steps, without `--reference-order` (coloured loops, Kokkos OpenMP):
+
+| Threads | Wall time | Checksums vs the serial Fortran |
+|---|---|---|
+| 1 (reference order) | 26 s | identical |
+| 1 (coloured) | 29 s | wind 7e-8, buoyancy 2e-7, pressure 4e-6 relative |
+| 8 (coloured) | 6.9 s | the same differences as 1 thread |
+
+The coloured order changes the order in which neighbouring cells add into shared
+values, in 32 bits, and the Krylov solvers amplify that. The Fortran has the same
+property between its serial and OpenMP builds. The result did not change between 1
+and 8 threads. Not compared against a Fortran OpenMP build, so "the threaded port
+equals the threaded Fortran" is not established for this app. Timings were taken
+while other jobs were running and are indicative only.
+
+### Open
+
+- Threaded `gravity_wave` is not checked against a threaded Fortran run.
+- Not ported: limited-area (masked) multigrid transfers, tiled colouring, the other
+  Krylov solvers, higher-order elements, buoyancy in W0 or W3, an initial wind, the
+  rotating reference state. The app stops with a message if asked for one of these.
+- The multigrid levels' partitions are assumed to nest (each coarse cell's fine
+  cells on the same process). LFRic checks this; the port does not.
+
+### Tests
+
+`ctest` has 57 cases (was 36):
+
+- Fifteen `gravity_wave` regressions covering the diagonal, tridiagonal and multigrid
+  preconditioners, native and Cartesian coordinates, 1, 2 and 6 processes, and
+  36-step runs.
+- Six unit tests for the new pieces: the W2V and W2H spaces, the band arithmetic of
+  columnwise operators, the tridiagonal solve (checked by multiplying back), 32-bit
+  dot products summed in 64 bits, the MATMUL summation rule, and list-valued
+  namelist entries.
+
+All 57 pass in the release build (86 s).
+
+**Problem: the debug build is too slow for the solver tests.** At `-O0` with bounds
+checking `gravity_wave` takes minutes per time step, so the full debug suite was
+stopped after five minutes on its first solver case. A third preset, `checked`
+(optimised, with Kokkos bounds checking), was added for this: all 57 tests pass in
+it in 9 minutes, with no out-of-bounds access and the same bit-for-bit results. The
+`debug` preset still passes its 42 non-solver tests (37 s).
+
+Also added: the app now refuses any initial wind profile other than `none`, the one
+profile ported, instead of silently ignoring the setting.
+
+The Fortran build tree was rebuilt from the restored sources at the end and
+reproduces the reference checksums, so it no longer holds an instrumented build.
+
+## 2026-11-24 — Stage 5: the nonlinear dynamical core (gungho_model) — in progress
+
+Goal: start on `gungho_model`, LFRic's full compressible dynamical core without
+physics. Its science library is 440 files and 127,000 lines of Fortran before code
+generation, against 4,000 for `gravity_wave`, so this stage is taken one Met Office
+test at a time and only the code each test runs through is ported.
+
+### Reference build
+
+- **Built the unmodified Fortran `gungho_model`** (1,148 source files after code
+  generation, 2 minutes on this machine). `reference/scripts/build_gungho_model.sh`
+  rebuilds it; the executable is `reference/install/gungho_model.fast-debug`.
+- Generated the C12 mesh the small tests use with LFRic's mesh generator
+  (`reference/mesh-C12`) and the test namelists from the Met Office Rose
+  configurations.
+
+### Plan
+
+Three of the Met Office's own tests, in order of how much of the model they use:
+
+1. **G0** — `no-timestep-method-C12`: builds the initial state and stops. Tests the
+   mesh in native coordinates with quadratic horizontal coordinate fields, the
+   idealised gravity-wave state, hydrostatic balance and the equation of state.
+2. **G1** — `runge-kutta-for-linear-C12`: 30 explicit Runge-Kutta steps of the
+   nonlinear equations. Adds the transport scheme (method of lines), the pressure
+   gradient, Coriolis, the Chebyshev mass-matrix solver.
+3. **G2** — `semi-implicit-for-linear-C12`: 3 semi-implicit steps. Adds the
+   nonlinear residuals and the mixed solver around the Helmholtz solve.
+
+### G0 result: the initial state, bit for bit
+
+| Field | Checksum (both codes) |
+|---|---|
+| rho | `40C40D2C36000B8A` |
+| theta | `41DAFF7C0FCF8CFC` |
+| u | `0` |
+
+It matched on the first run. Ported: potential temperature sampled from the analytic
+test state (with the rotating background), height fields, the hydrostatic Exner
+pressure integration, and density from the equation of state. The analytic profiles
+moved to `science/idealised.hpp` so both apps can use them.
+
+Small things fixed on the way: Fortran's `Z16` prints zero as a blank-padded `0`,
+not sixteen zeros, and the port's checksum file now does the same; `compare.py`
+reads it and also compares the transport and Chebyshev log lines.
+
+### G1 progress: the Runge-Kutta step without advection
+
+Ported so far for G1 and checked against the Fortran's log to all eight printed
+digits (not yet a bit-for-bit result; the checksums need the advection terms):
+
+- The Runge-Kutta driver (`rk_alg_timestep_mod`), the boundary and volume parts of
+  the pressure gradient (face quadrature, cross stencil), the geopotential, the
+  Coriolis operator, the Chebyshev mass-matrix solver and the Exner pressure
+  projected from the equation of state. First-stage wind increment: Fortran
+  `-0.11833687E+06 0.11833687E+06`, port the same.
+- The transport controller's diagnostics from the wind: 3D Lipschitz number,
+  horizontal, vertical and total Courant numbers (which need the upwind face
+  volumes and the vertical departure distance). Second-stage values, both codes:
+  `0.18272157E-09`, `0.18563078E-09`, `0.66190637E-16`, `0.18563080E-09`.
+
+The mesh-operator cache (`FemConstants`) and the mass-matrix solver moved out of
+`gravity_wave` into `science/` so both apps share them; all 57 existing tests still
+pass after the move.
+
+### Finding 9: the "ssp4" Runge-Kutta scheme does not combine its stages
+
+`rk_alg_timestep_mod` stores a tendency for each stage and a table of weights
+`ak(stage, s)`, then forms each stage's right-hand side with
+
+    do stages = 1, stage
+      call bundle_axpy( self%ak(stage,stages), self%rhs_prediction(:,stage), &
+                        self%rhs, self%rhs, bundle_size )
+
+The tendency index is `stage`, the current stage, on every pass; the loop variable
+`stages` only selects the weight. So each stage uses its own tendency multiplied by
+the sum of its row of weights (1/2, 1, 1/2, 1 for "ssp4"), and the tendencies of
+earlier stages, which the scheme stores, are never used. A four-stage SSP scheme
+needs them. As coded the step is a second-order midpoint-like method with four
+evaluations. The port reproduces the code as written. Status: read from the source
+and consistent with the matching increments above; whether it is intended is for
+the Met Office to say. It affects only the explicit Runge-Kutta option, not the
+semi-implicit scheme used operationally.

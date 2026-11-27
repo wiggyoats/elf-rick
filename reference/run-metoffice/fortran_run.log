@@ -1,0 +1,38 @@
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+20261124124349.173+0000:INFO : Runtime message logging severity set to log level: INFO
+20261124124349.251+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261124124349.252+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261124124349.252+0000:INFO : FEM specifics: creating function spaces...
+20261124124349.272+0000:INFO : FEM specifics created
+20261124124349.431+0000:S1:INFO : simple_diffusion: Calculating diffusion
+20261124124349.434+0000:S1:INFO : Min/max dfield_in =  -0.15018612E+01  0.13691861E+01
+20261124124349.434+0000:S1:INFO : Min/max field_in =   0.28000149E+03  0.32999797E+03
+20261124124349.434+0000:S2:INFO : simple_diffusion: Calculating diffusion
+20261124124349.434+0000:S2:INFO : Min/max dfield_in =  -0.14166767E+01  0.12921439E+01
+20261124124349.434+0000:S2:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.435+0000:S3:INFO : simple_diffusion: Calculating diffusion
+20261124124349.435+0000:S3:INFO : Min/max dfield_in =  -0.13364609E+01  0.12227757E+01
+20261124124349.435+0000:S3:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.435+0000:S4:INFO : simple_diffusion: Calculating diffusion
+20261124124349.436+0000:S4:INFO : Min/max dfield_in =  -0.12609168E+01  0.11572608E+01
+20261124124349.436+0000:S4:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.436+0000:S5:INFO : simple_diffusion: Calculating diffusion
+20261124124349.437+0000:S5:INFO : Min/max dfield_in =  -0.11897651E+01  0.10953805E+01
+20261124124349.437+0000:S5:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.437+0000:S6:INFO : simple_diffusion: Calculating diffusion
+20261124124349.437+0000:S6:INFO : Min/max dfield_in =  -0.11227437E+01  0.10369285E+01
+20261124124349.437+0000:S6:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.438+0000:S7:INFO : simple_diffusion: Calculating diffusion
+20261124124349.438+0000:S7:INFO : Min/max dfield_in =  -0.10596063E+01  0.98171038E+00
+20261124124349.438+0000:S7:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.438+0000:S8:INFO : simple_diffusion: Calculating diffusion
+20261124124349.439+0000:S8:INFO : Min/max dfield_in =  -0.10001215E+01  0.92954288E+00
+20261124124349.439+0000:S8:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.439+0000:S9:INFO : simple_diffusion: Calculating diffusion
+20261124124349.440+0000:S9:INFO : Min/max dfield_in =  -0.94407197E+00  0.88025322E+00
+20261124124349.440+0000:S9:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.440+0000:S10:INFO : simple_diffusion: Calculating diffusion
+20261124124349.440+0000:S10:INFO : Min/max dfield_in =  -0.89125341E+00  0.83367853E+00
+20261124124349.440+0000:S10:INFO : Min/max field_in =   0.28000276E+03  0.32998382E+03
+20261124124349.441+0000:INFO : simple_diffusion application completed.
