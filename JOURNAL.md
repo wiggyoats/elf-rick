@@ -832,3 +832,115 @@ On 2026-11-27 the project became a git repository, pushed to a private GitHub
 repository at Chris's request. Third-party sources, toolchains, build output and
 the port's run output are git-ignored; the reference run configurations, logs and
 checksums the tests compare against are included.
+
+## 2026-11-27 — Stage 5 continued: G2, the semi-implicit step, bit for bit
+
+### G2 result
+
+The Met Office test `semi-implicit-for-linear-C12` (cubed sphere C12, 5 layers,
+dt = 10 s, 3 steps, 2 outer x 2 inner iterations per step) run by the port against
+the unmodified Fortran, single process, Fortran loop order:
+
+| Run | Numeric log lines identical | Checksums |
+|---|---|---|
+| 3 steps, info log | 128 of 128 | rho, theta, u identical |
+| 1 step, debug log (residuals of each equation, increments) | all | identical |
+| Runge-Kutta stepping with five-stage transport, 5 steps | 182 of 182 | identical |
+| Tolerances tightened so the solvers iterate, 2 steps | 217 of 217 | identical |
+
+Checksums after 3 steps: rho `40A3EC6A14AC65B7`, theta `41BEDEE1880FB537`,
+u `4316C180C0B73001`.
+
+This is the time-stepping scheme LFRic uses operationally, in its simplest
+setting: dry, no physics, flat surface, lowest-order elements.
+
+**It matched on the first run.** The transport change (below) and then the whole
+solver, about 1,600 new lines, each gave identical checksums the first time they
+were compiled and run. Nothing had to be instrumented or bisected. The reasons, as
+far as I can tell: every rule that caused trouble earlier (32-bit arithmetic,
+MATMUL orders, loop bounds, built-in semantics) was already written down and
+encoded in shared helpers, and I read the generated PSy layer for loop bounds
+before writing instead of after a mismatch.
+
+### What was ported for G2
+
+- **Multi-stage transport.** The method-of-lines scheme now takes any of LFRic's
+  Runge-Kutta schemes (this test uses the five-stage one). Every stage but the last
+  uses an upwind-biased vertical reconstruction and advances in advective form; the
+  last uses the centred "reversible" one and, for density, forms the flux. That
+  needed the upwind vertical-derivative weights for Wtheta (two sets, one per wind
+  direction). The semi-implicit scheme transports with the mean of the winds at the
+  start and latest end of the step.
+- **Residuals of the nonlinear equations** (`rhs_alg`, lowest-order form): a
+  pressure-gradient kernel that averages theta across faces, the sampled
+  equation-of-state residual, and Exner pressure recovered from the equation of
+  state after each solve.
+- **The linearised operators** (`si_operators_alg_mod`): eight cell-local
+  operators and several fields built about a reference state, all in 32 bits:
+  equation-of-state derivatives, the weighted divergence and its boundary term
+  (face quadrature and neighbour cells), buoyancy and theta-advection projections,
+  the lumped inverse of the wind operator, and from those the nine-point pressure
+  ("Helmholtz") operator and its tridiagonal part.
+- **The solvers**: block GCR (convergence judged per field) on the mixed system of
+  horizontal wind, vertical wind and pressure; its preconditioner, which eliminates
+  the wind with a lumped mass matrix, solves the pressure equation by BiCGStab with
+  a column tridiagonal preconditioner, and substitutes back; the "optimised" split
+  form of the mixed operator.
+- **The time step itself**: outer loop (transport), inner loop (residual, solve,
+  update), reference state refreshed on its timer.
+
+New files: `apps/gungho_model/si_operators.cpp` (operators), `semi_implicit.cpp`
+(solvers and the step), `semi_implicit.hpp`. `solver.hpp` gained block GCR.
+
+### Measured, not assumed
+
+One new MATMUL shape appears, in the W2 normalisation: `MATMUL(TRANSPOSE(J), J)`
+and `MATMUL(JTJ, v)` on 3 x 3 matrices in 64 bits. A 200-case test program built
+with the reference flags showed both are summed in order with fused multiply-adds
+(1800 of 1800 and 600 of 600 elements), unlike the transposed matrix-vector form
+of Finding 6. The port uses that.
+
+### Notes
+
+- **The linear system is solved loosely.** With these settings block GCR stops
+  after one iteration every time, because each field's residual is already below
+  the absolute tolerance of 1e-3; the pressure solve inside it converges in one
+  BiCGStab iteration. So this test exercises one pass through every operator and
+  preconditioner but little of the iteration logic (restarts, orthogonalisation
+  against earlier directions). So I made a second reference with the absolute
+  tolerances lowered to 1e-12 and the relative one to 1e-5 (`gm-g2-si-tight`):
+  block GCR then runs up to six restart cycles of four directions each, and the
+  port still matches every line and checksum.
+- **The Met Office's stored checksums for this test** are rho `...65B5` / `...65B4`
+  and theta `...B536` / `...B538` on their two platforms (ours end `65B7` and
+  `B537`), and wind agreeing with ours to nine digits. Their files are labelled
+  64-bit; this build's solver is 32-bit. As before, the port matches the Fortran
+  as built here.
+- Splitting the wind into horizontal and vertical parts: LFRic picks, with "face
+  selector" fields, one cell to copy each shared face from. The port copies from
+  both cells, which gives the same values on one process. On several processes
+  the two may not be equivalent at partition edges; to check when MPI is done.
+
+### Problems
+
+- Only build errors: two brace-initialiser lists mixing const and non-const
+  pointers.
+- The debug-level reference showed one debug line the port did not print
+  ("Lipschitz diagnostics for splitting None"); added. The per-direction Lipschitz
+  statistics LFRic prints at debug level are still not reproduced; `compare.py`
+  does not look at them.
+
+### Open
+
+- `gungho_model` on MPI and threads: untested. The solver code follows the
+  generated loop bounds, but stencil depths for transport, the broken-field
+  exchange in the mixed operator and the face-selector point above need work.
+- Options not ported stop with a message: moisture, physics, orography, damping
+  layer, multigrid pressure preconditioner, analytic elimination, other mixed and
+  pressure solvers, the "cheap update" and consistent-metric transport options.
+
+### Tests
+
+`ctest` has 67 cases (was 62): four more `gungho_model` regressions (five-stage
+transport, one semi-implicit step at debug level, three steps, tight tolerances)
+and a unit test of block GCR.

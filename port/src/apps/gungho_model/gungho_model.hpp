@@ -3,7 +3,8 @@
 // physics.
 //
 // Ported so far (see README): the gravity-wave idealised test on the cubed
-// sphere, dry, lowest-order elements, flat surface; no time stepping.
+// sphere, dry, lowest-order elements, flat surface; explicit Runge-Kutta and
+// semi-implicit time stepping.
 #pragma once
 
 #include <array>
@@ -34,7 +35,7 @@ struct NamelistTransport {
   std::vector<std::string> field_names;
   std::vector<int> scheme, splitting, equation_form, horizontal_monotone, vertical_monotone;
   std::vector<bool> log_space, reversible, enforce_min_value;
-  bool oned_reconstruction = false;
+  bool oned_reconstruction = false, cheap_update = false, use_density_predictor = false, consistent_metric = false;
   std::string operators, panel_edge_treatment, substep_transport, calculate_detj;
 
   int index_of(const std::string& name) const {
@@ -44,12 +45,38 @@ struct NamelistTransport {
   }
 };
 
+// The parts of &mixed_solver and &helmholtz_solver the port reads: the
+// semi-implicit time step's outer (wind and pressure) and inner (pressure
+// only) linear solvers.
+struct NamelistSemiImplicitSolver {
+  // mixed_solver
+  std::string si_method, si_preconditioner, eliminate_variables;
+  r_def si_tolerance = 0.0, mixed_solver_a_tol = 0.0, reference_reset_time = 0.0;
+  int si_maximum_iterations = 0, gcrk = 0;
+  bool split_w = true, monitor_convergence = true, fail_on_non_converged = true, guess_np1 = false;
+  // helmholtz_solver
+  std::string pressure_method, pressure_preconditioner;
+  r_def si_pressure_tolerance = 0.0, si_pressure_a_tol = 0.0;
+  int si_pressure_maximum_iterations = 0;
+  bool pressure_monitor_convergence = true, pressure_fail_on_non_converged = true, normalise = false;
+};
+
 // Namelist values the app uses beyond the common configuration.
 struct Settings {
   // timestepping
   std::string method;  // 'no_timestepping', 'rk' or 'semi_implicit'
   std::string runge_kutta_method;
   r_def dt = 0.0;
+  // semi-implicit: off-centring weights and iteration counts
+  r_def alpha = 0.5, tau_u = 0.5, tau_t = 0.5, tau_r = 0.5;
+  int outer_iterations = 0;
+  std::vector<int> inner_iterations_si;
+  NamelistSemiImplicitSolver si;
+  // formulation switches the semi-implicit step depends on
+  bool exner_from_eos = false, p2theta_vert = false, dry_static_adjust = false, lagged_orog = false;
+  bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
+  bool use_wavedynamics = true, horizontal_transport_predictor = false;
+  bool limit_cfl = false;
   lfric::MassMatrixSolverSettings solver;  // &solver
   NamelistTransport transport;             // &transport
   std::string departure_vertical_method;   // &departure_points
@@ -89,14 +116,22 @@ struct TransportConstants {
   // W3 -> W2 operators projecting a Cartesian velocity component onto the wind.
   std::array<lfric::Operator, 3> project_to_w2;
   Kokkos::View<r_def**> hori_wt_mol_coeffs;       // as hori_w3, for fields on Wtheta
-  Kokkos::View<r_def***> rev_vert_wt_mol_coeffs;  // (cell, level, point): vertical derivative weights
+  // (cell, level, point): vertical derivative weights, centred and upwind-biased
+  Kokkos::View<r_def***> rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
   lfric::Field mm_wtheta_lumped_inv;              // 1 / (row sums of the Wtheta mass matrix)
   lfric::Field mm_wtheta_diag;                    // diagonal of the Wtheta mass matrix
 };
 
+// Which time-stepping scheme is calling transport: it decides the wind the
+// fields are transported with.
+enum class Stepper { rk, siqn };
+
 // Port of gungho_transport_control_alg: the increments to density, wind and
-// potential temperature from advection by the wind over one step.
-void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields);
+// potential temperature from advection over one step. Runge-Kutta stepping
+// transports with wind_n; the semi-implicit scheme with the mean of wind_n
+// and wind_np1.
+void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
+                                  const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper);
 
 // A time-stepping scheme (port of timestep_method_type).
 class TimestepMethod {
@@ -124,6 +159,14 @@ struct Model {
     return spaces.get_fs(meshes.prime, 0, 0, kind);
   }
 };
+
+// Constants of the dynamical core, built on first use.
+const lfric::Field& get_geopotential(Model& model);
+const lfric::Operator& get_coriolis(Model& model);
+Bundle clone_bundle(const Bundle& x);
+
+// Port of semi_implicit_timestep_alg_mod (semi_implicit.cpp).
+std::unique_ptr<TimestepMethod> make_semi_implicit_timestep(Model& model);
 
 void initialise(const std::string& program_name, Model& model);
 void step(const std::string& program_name, Model& model, int timestep);

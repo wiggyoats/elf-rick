@@ -7,9 +7,10 @@ run through, from Fortran + PSyclone to C++20 + Kokkos:
 - `gravity_wave`, the linear core of LFRic's dynamics: mixed finite elements,
   assembled operators, nested Krylov solvers in mixed precision, a vertical
   (tridiagonal) preconditioner and a multigrid V-cycle.
-- `gungho_model`, the nonlinear dynamical core, in part: the initial state and
-  explicit Runge-Kutta time stepping with LFRic's method-of-lines transport. The
-  semi-implicit scheme used operationally is not ported yet.
+- `gungho_model`, the nonlinear dynamical core, for one family of tests: the
+  initial state, LFRic's method-of-lines transport, explicit Runge-Kutta time
+  stepping, and the semi-implicit scheme used operationally (iterated transport
+  plus a mixed wind-pressure solve). Dry, no physics, flat surface, one process.
 
 The aim was to find out whether a port can be checked exactly against the Fortran,
 and to calibrate an estimate for porting the whole model.
@@ -89,10 +90,20 @@ Single process, Fortran loop order.
 | Met Office `no-timestep-method-C12` (the initial state) | – | all |
 | Met Office `runge-kutta-for-linear-C12` | 30 | 1082 of 1082 |
 | Same, one step; same, not rotating | 1 | all |
+| Same with five-stage transport | 5 | 182 of 182 |
+| Met Office `semi-implicit-for-linear-C12` | 3 | 128 of 128 |
+| Same at debug log level (per-equation residuals) | 1 | all |
+| Same with tolerances tightened so the solvers iterate | 2 | 217 of 217 |
 
-Checksums after 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
+Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
 values for this test; their wind checksum agrees to nine digits.
+
+Semi-implicit, 3 steps: rho `40A3EC6A14AC65B7`, theta `41BEDEE1880FB537`,
+u `4316C180C0B73001`. The Met Office's stored values differ from these in the last
+digit for rho and theta and agree to nine digits for wind (their two platforms
+differ from each other by as much). The Met Office test's linear solvers stop
+after one iteration; the tightened run makes block GCR restart up to six times.
 
 `JOURNAL.md` records how this was reached, including what went wrong.
 
@@ -121,8 +132,9 @@ values for this test; their wind checksum agrees to nine digits.
   different last bits depending on the CPU, and the port reproduces what it does on
   this one (an AMD Ryzen) by a measured rule, not from the library's source.
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
-  test, method-of-lines transport, explicit Runge-Kutta), one process, no threads.
-  The semi-implicit time step, MPI and everything else stop with a message.
+  test, method-of-lines transport, Runge-Kutta or semi-implicit stepping), one
+  process, no threads. Moisture, physics, orography, the multigrid pressure
+  preconditioner and other options stop with a message; MPI is untested.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
@@ -193,9 +205,11 @@ number instead of being rejected.
 | Cell-local operators (mass matrices, divergence, inverses, products) | `Operator`, `fem_kernels.hpp`, `operators.hpp` |
 | Column-assembled operators and the tridiagonal solve | `ColumnwiseOperator`, `columnwise.hpp` |
 | Solver-precision fields, operators and built-ins | Templates on the precision |
-| Field vectors; BiCGStab, GCR and precondition-only solvers | `solver.hpp`, with the Fortran's log messages |
+| Field vectors; BiCGStab, GCR, block GCR, Chebyshev and precondition-only solvers | `solver.hpp`, with the Fortran's log messages |
 | Multigrid: mesh chain, cell maps, restriction, prolongation | `init_mesh_map`, `intergrid.hpp` |
 | `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
+| `gungho_model` initial state, Runge-Kutta step, method-of-lines transport (any of its Runge-Kutta schemes) | `apps/gungho_model/gungho_model.cpp`, `transport.cpp` |
+| `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
 
 Not ported: XIOS file output, rotated meshes in native coordinates, lon-lat coordinates,
 planar and limited-area meshes, W0 and W1 basis functions, stencils beyond the depth-1
@@ -203,9 +217,10 @@ cross, custom panel decompositions, higher-order operators, the other Krylov sol
 checkpointing, the clock and calendar. Mesh colouring is a simple greedy scheme, not a
 port of LFRic's.
 
-The port is about 6,760 lines of C++ plus 940 lines of tests. The `gravity_wave` app
+The port is about 11,800 lines of C++ plus 990 lines of tests. The `gravity_wave` app
 itself is 1,240 lines against 4,000 lines of Fortran algorithm and driver source
-(before PSyclone generates the loop layer from it).
+(before PSyclone generates the loop layer from it); the `gungho_model` app is 3,870
+lines, of which the semi-implicit step is 1,640.
 
 ## Layout
 
@@ -284,7 +299,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 62 tests in about two minutes: 30 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 29 regression tests that require
+`ctest --preset release` runs 67 tests in about two minutes: 31 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 33 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-4 for `gungho_model`).
+8 for `gungho_model`).
