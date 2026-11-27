@@ -52,55 +52,54 @@ struct DepK {
   bool is_initialised() const { return ndata > 0; }
 };
 
-// Port of flux_precomputations_type for the "unity" reference (the dry
-// density of 3D unity transport): the reference mass and flux of every
-// split step and the departure distances computed from them, built on
-// first use. Mesh index 0 is the prime mesh (1, the shifted mesh, is not
-// ported yet).
+// Port of flux_precomputations_type: the reference mass and flux of every
+// split step, and the departure distances computed from them, built on
+// first use (in the same order as the Fortran). "unity" is the 3D unity
+// reference (a density of one); "tracer" the dry density, whose fluxes are
+// given step by step (initialise_step) as the density is transported.
+// Mesh index m: 0 the prime mesh, 1 the shifted mesh.
 class FluxPrecomputations {
  public:
   bool is_initialised() const { return initialised_; }
   void initialise_unity(Model& model, int splitting, int num_substeps, const lfric::Field& flux);
-  // The dry density's precomputations ("tracer"): the reference field is the
-  // density at the start of transport, its fluxes are given step by step
-  // (initialise_step) as the density is transported.
   void initialise_tracer(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
                          int max_courant_num);
   void initialise_step(int step, const lfric::Field& ref_flux);
-  const lfric::Field& ref_field(int step);
   bool check_all_reference_field();
-  const lfric::Field& ref_mass(int step);
-  const lfric::Field& ref_flux(int step);
-  const lfric::Field& ref_mass_x(int step);
-  const lfric::Field& ref_mass_y(int step);
-  const lfric::Field& dep_dist(int step, bool outer = false);
-  const lfric::Field& frac_flux(int step, bool outer = false);
-  const DepK& dep_lowest_k(int step, bool outer = false);
-  const DepK& dep_highest_k(int step, bool outer = false);
-  int dep_stencil_extent(int step, bool outer = false);
+  const lfric::Field& ref_field(int step, int m = 0);
+  const lfric::Field& ref_mass(int step, int m = 0);
+  const lfric::Field& ref_flux(int step, int m = 0);
+  const lfric::Field& ref_mass_x(int step, int m = 0);
+  const lfric::Field& ref_mass_y(int step, int m = 0);
+  const lfric::Field& dep_dist(int step, bool outer = false, int m = 0);
+  const lfric::Field& frac_flux(int step, bool outer = false, int m = 0);
+  const DepK& dep_lowest_k(int step, bool outer = false, int m = 0);
+  const DepK& dep_highest_k(int step, bool outer = false, int m = 0);
+  int dep_stencil_extent(int step, bool outer = false, int m = 0);
   int max_stencil_extent() const;
   void log_courant();
 
  private:
   struct Step {
-    lfric::Field ref_mass, ref_flux, ref_mass_x, ref_mass_y;
+    lfric::Field ref_flux, ref_mass_x, ref_mass_y;
     lfric::Field dep_dist, frac_flux, dep_dist_outer, frac_flux_outer;
     DepK dep_lowest_k, dep_highest_k, dep_lowest_k_outer, dep_highest_k_outer;
     bool extent_computed = false, extent_computed_outer = false;
     int extent = 0, extent_outer = 0;
   };
   int step_index(int step) const { return (step - 1) % num_steps_; }
-  void compute_ref_mass_x_and_y(int step);
-  void compute_dep_dist_inner(int step);
-  void compute_dep_dist_outer(int step);
+  void reset(Model& model, int splitting, int num_substeps, int num_steps, const std::string& name);
+  void compute_ref_mass_x_and_y(int step, int m);
+  void compute_dep_dist_inner(int step, int m);
+  void compute_dep_dist_outer(int step, int m);
 
   Model* model_ = nullptr;
   bool initialised_ = false;
   int splitting_ = 0, num_substeps_ = 1, num_steps_ = 0;
   std::string name_ = "unity";
-  std::vector<Step> steps_;                 // num_steps
-  std::vector<lfric::Field> ref_masses_;    // num_steps + 1
-  std::vector<lfric::Field> ref_fields_;    // num_steps + 1
+  std::array<std::vector<Step>, 2> steps_;               // [mesh][num_steps]
+  std::array<std::vector<lfric::Field>, 2> ref_masses_;  // [mesh][num_steps + 1]
+  std::array<std::vector<lfric::Field>, 2> ref_fields_;  // [mesh][num_steps + 1]
   bool max_extent_computed_ = false;
   int max_extent_ = 0;
 };

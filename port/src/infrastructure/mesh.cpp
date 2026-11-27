@@ -37,7 +37,17 @@ Mesh::Mesh(std::shared_ptr<const LocalMesh> local_mesh, const UniformExtrusion& 
       domain_depth_(extrusion.atmosphere_top) {
   // uniform_extrude and set_dz
   eta_.resize(nlayers_ + 1);
-  for (int k = 0; k <= nlayers_; ++k) eta_[k] = static_cast<r_def>(k) / static_cast<r_def>(nlayers_);
+  if (extrusion_id_ == ExtrusionId::Shifted) {
+    // shifted_extrude
+    const int nbase = nlayers_ - 1;
+    std::vector<r_def> eta_old(nbase + 1);
+    for (int k = 0; k <= nbase; ++k) eta_old[k] = static_cast<r_def>(k) / static_cast<r_def>(nbase);
+    eta_[0] = 0.0;
+    for (int k = 1; k <= nlayers_ - 1; ++k) eta_[k] = 0.5 * (eta_old[k] + eta_old[k - 1]);
+    eta_[nlayers_] = 1.0;
+  } else {
+    for (int k = 0; k <= nlayers_; ++k) eta_[k] = static_cast<r_def>(k) / static_cast<r_def>(nlayers_);
+  }
   dz_.resize(nlayers_);
   const r_def depth = domain_depth_ - 0.0;
   for (int k = 0; k < nlayers_; ++k) dz_[k] = (eta_[k + 1] - eta_[k]) * depth;

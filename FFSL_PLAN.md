@@ -107,3 +107,13 @@ ffsl_hori_alg_mod (1317), end_of_transport_step_alg_mod (891).
   w3_to_w2_average, consistent_dispersion_kernel) on horizontal steps; final step: build_up_flux
   on the shifted mesh, rho*theta update, divide by rho_d_np1, inject back to Wtheta.
 - Debug-only: lipschitz_diag_alg for V-H-V (lipschitz_x/y/z, s1, sx2, sy2, s2 lines).
+
+- 2026-11-27 (evening): theta in consistent form on the shifted mesh. Shifted mesh, its
+  coordinates/orography/constants, per-mesh precomputations, dispersion correction, consistent
+  end-of-step. One last-bit bug found by raw dumps: W2 heights must be built like
+  height_continuous_code (multiplicity-weighted sums), which only matters on the shifted mesh's
+  lower coordinate order. Stage A (gm-fa2-si, 3 SI steps, serial) is now bit for bit: 122/122.
+- 6 processes (gm-fa2-si-mpi6): not yet. Fixed so far: panel_edge_dist halo exchange (integer
+  halo exchange added), exchange before w3_to_w2_average. Remaining: last-bit differences at a
+  few owned dofs on ranks 1,2,3,5 in the wind's horizontal step (call 8 input already differs);
+  per-rank dumps via LFRIC_DUMP_FFSL (port) and reference/install/gungho_model.instrumented10.

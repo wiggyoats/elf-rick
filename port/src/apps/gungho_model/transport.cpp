@@ -1436,7 +1436,16 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
         ffsl_split_transport_field(ftc, np1, n, i);
       });
     }
-    throw std::runtime_error("gungho_model port: FFSL transport of theta is not ported yet");
+    log_event("Transporting potential temperature...", LogLevel::Debug);
+    {
+      const int i = t.index_of("potential_temperature");
+      if (t.equation_form[i] != 3)
+        throw std::runtime_error("gungho_model port: FFSL theta transport must be in consistent form");
+      const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
+      ffsl_split_transport_field(ftc, theta_np1, advected_fields[igh_t], i);
+      builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
+    }
+    return;
   }
   if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
       t.calculate_detj != "upwind")

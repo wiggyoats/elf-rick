@@ -45,6 +45,7 @@ struct NamelistTransport {
   int ffsl_inner_order = 0, ffsl_outer_order = 1, dep_pt_stencil_extent = 3;
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
+  bool theta_dispersion_correction = false;
   std::string departure_horizontal_limit = "cap";  // &departure_points horizontal_limit
 
   int index_of(const std::string& name) const {
@@ -190,6 +191,7 @@ struct Model;
 const lfric::Field& get_detj_at_w3(Model& model);
 // The height of each node of a space above the surface (gungho_model.cpp).
 lfric::Field compute_height(Model& model, lfric::FsKind kind);
+lfric::Field compute_height(const lfric::Coordinates& c, const std::shared_ptr<const lfric::FunctionSpace>& fs);
 
 struct Model {
   lfric::Config config;
@@ -208,6 +210,7 @@ struct Model {
 
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
   std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport
+  std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
 
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {
     return spaces.get_fs(meshes.prime, 0, 0, kind);

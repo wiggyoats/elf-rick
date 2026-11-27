@@ -15,9 +15,12 @@
 
 namespace lfric {
 
-enum class ExtrusionId { Prime, TwoD };
+enum class ExtrusionId { Prime, TwoD, Shifted };
 
-// Uniform extrusion: eta(k) = k / nlayers.
+// Uniform extrusion: eta(k) = k / nlayers. A Shifted extrusion (LFRic's
+// shifted_extrusion_type) has one more layer, its levels half way between
+// those of the uniform extrusion with number_of_layers - 1 layers, plus the
+// bottom and top.
 struct UniformExtrusion {
   r_def atmosphere_bottom;
   r_def atmosphere_top;
@@ -34,6 +37,7 @@ class Mesh {
   int id() const { return id_; }
   const std::string& name() const { return name_; }
   const LocalMesh& local_mesh() const { return *local_mesh_; }
+  std::shared_ptr<const LocalMesh> local_mesh_ptr() const { return local_mesh_; }
   ExtrusionId extrusion_id() const { return extrusion_id_; }
 
   int nlayers() const { return nlayers_; }

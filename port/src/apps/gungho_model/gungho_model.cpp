@@ -146,6 +146,9 @@ Settings Settings::from_file(const std::string& path) {
     t.panel_edge_high_order = nml.get_logical("transport", "panel_edge_high_order", true);
     t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
     t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
+    t.theta_dispersion_correction = nml.get_logical("transport", "theta_dispersion_correction", false);
+    if (nml.get_string("transport", "theta_variable", "dry") != "dry")
+      throw std::runtime_error("gungho_model port: only theta_variable = 'dry' is ported");
     t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", true);
     t.departure_horizontal_limit = nml.get_string("departure_points", "horizontal_limit", "cap");
   }
@@ -273,10 +276,10 @@ void bring_coordinates_up_to_date(const Coordinates& c) {
 
 // Port of get_height_fv for W3 and Wtheta (height_discontinuous_kernel):
 // the height of each node above the planet's surface.
-Field compute_height(Model& model, const FsKind kind) {
-  const Coordinates& c = model.coordinates;
+Field compute_height(Model& model, const FsKind kind) { return compute_height(model.coordinates, model.fs(kind)); }
+
+Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionSpace>& fs) {
   bring_coordinates_up_to_date(c);
-  const auto fs = model.fs(kind);
   const Field height(fs, "height");
   const NodalCoordinates nodes(c, *fs);
   const HostData h = host_copy(height);
@@ -754,9 +757,29 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     log_event("Initialise surface altitude: No initialisation option set for orography.");
   log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
   log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
-  // Every mesh of the chain, prime first.
-  for (int i = 0; i < model.n_levels(); ++i) {
-    const Coordinates& c = i == 0 ? model.coordinates : model.coarse_levels[i - 1]->coordinates;
+  // Port of check_any_shifted: transport on the shifted mesh needs it built.
+  {
+    const NamelistTransport& t = s.transport;
+    bool any_shifted = false;
+    for (std::size_t i = 0; i < t.field_names.size(); ++i) {
+      if ((t.equation_form[i] == 1 && t.field_names[i] != "density") || t.equation_form[i] == 3) any_shifted = true;
+      if (t.scheme[i] == 2 && t.equation_form[i] == 2) any_shifted = true;
+      if (t.scheme[i] == 3 && (t.vertical_method[i] == 2 || t.horizontal_method[i] == 2) && t.equation_form[i] == 2)
+        any_shifted = true;
+    }
+    if (any_shifted) {
+      model.shifted = std::make_unique<MeshLevel>();
+      model.shifted->meshes.prime = make_shifted_mesh(model.config, *model.meshes.prime);
+      model.shifted->meshes.twod = model.meshes.twod;
+      model.shifted->coordinates = init_fem(model.config, model.shifted->meshes, model.spaces, false);
+    }
+  }
+  // Every mesh: prime, shifted, then the multigrid chain.
+  std::vector<const Coordinates*> all_coordinates = {&model.coordinates};
+  if (model.shifted) all_coordinates.push_back(&model.shifted->coordinates);
+  for (auto& level : model.coarse_levels) all_coordinates.push_back(&level->coordinates);
+  for (const Coordinates* cp : all_coordinates) {
+    const Coordinates& c = *cp;
     if (orography) {
       log_event("assign_orography_field: Assigning analytic orography.");
       assign_analytic_orography(s, model.config, c);
@@ -767,6 +790,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
   for (auto& level : model.coarse_levels)
     level->constants = std::make_unique<FemConstants>(level->meshes, level->coordinates, model.spaces);
+  if (model.shifted)
+    model.shifted->constants =
+        std::make_unique<FemConstants>(model.shifted->meshes, model.shifted->coordinates, model.spaces);
 
   log_event("GungHo: Creating prognostics...");
   model.u = Field(model.fs(FsKind::W2), "u");
