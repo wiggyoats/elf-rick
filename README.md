@@ -108,7 +108,8 @@ Fortran loop order. Single process unless stated.
 | Split FFSL transport of all three fields (V-H-V, SWIFT, special panel edges; theta in consistent form on the shifted mesh); 1, 1 x 8, 6, 6 x 2 | 3 | 122 of 122 |
 | Same with the Met Office's full `dcmip200` transport options (relaxed limiter for theta, Watkins wind adjustment, departure-point Courant numbers); 1, 6 x 2 | 3 | all |
 | **Met Office `dcmip200`** (C24, 30 levels, multigrid, FFSL): 1 process; at debug log level; 6 x 2 threads | 5, 1, 5 | all |
-| **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27650 of 27650 |
+| **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27657 of 27657 |
+| Diagnostic output through XIOS (`lfric_diag.nc`, UGRID): semi-implicit C12, every step; 1, 1 x 8, 6, 6 x 2 | 3 | all; the file identical value for value |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -158,7 +159,9 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
   other options stop with a message. FFSL transport is ported for the options the
   Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
   edges are not). The Watkins adjustment never triggers in that test; its branches
-  are checked only by LFRic's own unit-test columns. The port writes no output files.
+  are checked only by LFRic's own unit-test columns. File output is ported for the dry
+  core's diagnostics through XIOS (`port/src/io`); LFRic's nodal `.m` files, the
+  initial-state file, checkpoints and reading through XIOS are not.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
@@ -278,6 +281,12 @@ lines, of which the semi-implicit step is 1,640.
 Needs a C++20 compiler, CMake ≥ 3.25, Ninja, MPI and the NetCDF C library. Kokkos 5.3.0 and
 Catch2 3.8.1 are downloaded and built if not installed.
 
+File output needs XIOS: the `release` preset uses the parallel build in
+`reference/src/xios-par` (`LFRIC_XIOS_DIR`), with the MPI builds of NetCDF and HDF5. If
+that directory has no `lib/libxios.a`, the port is built without file output. A run
+with `use_xios_io = .true.` needs LFRic's XML beside `configuration.nml` (`iodef.xml`,
+the `file_def_*.xml` files and `metadata/`, as in `reference/gm-io-si`).
+
 ```bash
 cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
@@ -340,8 +349,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 102 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 66 regression tests that require
+`ctest --preset release` runs 105 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 69 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-41 for `gungho_model`). The full 864-step `dcmip200` run (about 4 minutes) is not in
+44 for `gungho_model`; three of these also compare the diagnostics file with
+`compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

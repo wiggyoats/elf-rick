@@ -34,9 +34,33 @@ endif()
 # --- MPI ----------------------------------------------------------------------
 find_package(MPI REQUIRED COMPONENTS CXX)
 
-# --- NetCDF (C API) -----------------------------------------------------------
+# --- NetCDF (C API) and, optionally, XIOS -------------------------------------
+# With XIOS the port writes LFRic's UGRID diagnostics through the same XIOS
+# library and XML as the Fortran. XIOS writes one file from many processes,
+# so it needs the MPI build of NetCDF; the port then uses that build for
+# reading meshes too (same C API).
+set(LFRIC_XIOS_DIR "" CACHE PATH "An XIOS build (with inc/ and lib/libxios.a), or empty for no file output")
+set(LFRIC_NETCDF_MPI_DIR "/usr/lib/x86_64-linux-gnu/netcdf/mpi" CACHE PATH "The MPI build of NetCDF (for XIOS)")
+set(LFRIC_HDF5_MPI_DIR "/usr/lib/x86_64-linux-gnu/hdf5/openmpi" CACHE PATH "The MPI build of HDF5 (for XIOS)")
+if(LFRIC_XIOS_DIR AND NOT EXISTS "${LFRIC_XIOS_DIR}/lib/libxios.a")
+  message(STATUS "No XIOS at ${LFRIC_XIOS_DIR}: building without file output")
+  set(LFRIC_XIOS_DIR "")
+endif()
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(NETCDF REQUIRED IMPORTED_TARGET netcdf)
+if(LFRIC_XIOS_DIR)
+  add_library(lfric_netcdf INTERFACE)
+  target_include_directories(lfric_netcdf INTERFACE "${LFRIC_NETCDF_MPI_DIR}/include")
+  target_link_directories(lfric_netcdf INTERFACE "${LFRIC_NETCDF_MPI_DIR}" "${LFRIC_HDF5_MPI_DIR}")
+  target_link_libraries(lfric_netcdf INTERFACE "${LFRIC_XIOS_DIR}/lib/libxios.a" netcdf hdf5_hl hdf5 z stdc++ gfortran mpi_mpifh)
+  target_link_options(lfric_netcdf INTERFACE "-Wl,-rpath,${LFRIC_NETCDF_MPI_DIR}" "-Wl,-rpath,${LFRIC_HDF5_MPI_DIR}")
+  set(LFRIC_IO_SOURCE src/io/xios_output.cpp)
+  message(STATUS "XIOS file output: ${LFRIC_XIOS_DIR}")
+else()
+  pkg_check_modules(NETCDF REQUIRED IMPORTED_TARGET netcdf)
+  add_library(lfric_netcdf INTERFACE)
+  target_link_libraries(lfric_netcdf INTERFACE PkgConfig::NETCDF)
+  set(LFRIC_IO_SOURCE src/io/output_none.cpp)
+endif()
 
 # --- Library ------------------------------------------------------------------
 add_library(lfric
@@ -48,9 +72,10 @@ add_library(lfric
   src/infrastructure/halo_exchange.cpp
   src/science/algorithms.cpp
   src/science/fem_constants.cpp
-  src/driver/coordinates.cpp)
+  src/driver/coordinates.cpp
+  ${LFRIC_IO_SOURCE})
 target_include_directories(lfric PUBLIC src)
-target_link_libraries(lfric PUBLIC Kokkos::kokkos MPI::MPI_CXX PkgConfig::NETCDF)
+target_link_libraries(lfric PUBLIC Kokkos::kokkos MPI::MPI_CXX lfric_netcdf)
 target_compile_options(lfric PUBLIC -Wall -Wextra)
 if(LFRIC_STRICT_FP)
   target_compile_options(lfric PUBLIC -ffp-contract=off)
@@ -75,7 +100,8 @@ add_executable(gungho_model
   src/apps/gungho_model/transport.cpp
   src/apps/gungho_model/ffsl.cpp
   src/apps/gungho_model/si_operators.cpp
-  src/apps/gungho_model/semi_implicit.cpp)
+  src/apps/gungho_model/semi_implicit.cpp
+  src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 
 if(LFRIC_BUILD_TESTS)

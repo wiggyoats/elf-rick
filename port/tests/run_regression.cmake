@@ -4,6 +4,14 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 file(GLOB mesh_files "${REFERENCE_DIR}/mesh_*.nc")
 file(COPY "${REFERENCE_DIR}/configuration.nml" ${mesh_files} DESTINATION "${WORK_DIR}")
+# Runs with XIOS output need LFRic's XML (iodef.xml, file_def_*.xml, metadata/).
+file(GLOB xml_files "${REFERENCE_DIR}/*.xml")
+if(xml_files)
+  file(COPY ${xml_files} DESTINATION "${WORK_DIR}")
+endif()
+if(EXISTS "${REFERENCE_DIR}/metadata")
+  file(COPY "${REFERENCE_DIR}/metadata" DESTINATION "${WORK_DIR}")
+endif()
 
 set(ENV{OMP_NUM_THREADS} "${THREADS}")
 set(ENV{OMP_PROC_BIND} "false")
@@ -39,4 +47,17 @@ execute_process(
 message("${compare_output}")
 if(NOT compare_result EQUAL 0)
   message(FATAL_ERROR "Port output differs from the Fortran reference")
+endif()
+
+# The diagnostics file, value for value.
+if(EXISTS "${REFERENCE_DIR}/lfric_diag.nc")
+  get_filename_component(tools_dir "${COMPARE}" DIRECTORY)
+  execute_process(
+    COMMAND "${tools_dir}/compare_nc.sh" "${REFERENCE_DIR}/lfric_diag.nc" "${WORK_DIR}/lfric_diag.nc"
+    RESULT_VARIABLE nc_result
+    OUTPUT_VARIABLE nc_output)
+  message("${nc_output}")
+  if(NOT nc_result EQUAL 0)
+    message(FATAL_ERROR "Port diagnostics file differs from the Fortran reference")
+  endif()
 endif()

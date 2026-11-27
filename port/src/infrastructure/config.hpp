@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "infrastructure/constants.hpp"
 
@@ -41,6 +42,10 @@ struct Config {
 
   struct Io {
     bool write_diag;
+    bool use_xios_io = false, write_initial = false, diag_always_on_sampling = false;
+    int diagnostic_frequency = 1;
+    std::string file_convention = "UGRID";
+    std::vector<std::string> diag_active_files;
   } io;
 
   struct Logging {
@@ -60,6 +65,7 @@ struct Config {
   struct Time {
     int timestep_start;
     int timestep_end;
+    std::string calendar, calendar_origin, calendar_start, calendar_type;
   } time;
 
   static Config from_file(const std::string& path);

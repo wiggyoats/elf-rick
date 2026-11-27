@@ -1,0 +1,441 @@
+// The XIOS backend of lfric::io::Output: ports of LFRic's lfric_xios
+// component (lfric_xios_driver_mod, lfric_xios_context_mod,
+// lfric_xios_setup_mod, lfric_xios_file_mod's diagnostic-file registration
+// and lfric_xios_write_mod's write_field_generic), calling XIOS through its
+// C interface. The XML (iodef.xml and the files it includes) is LFRic's own,
+// so the files, fields and grids are defined exactly as for the Fortran.
+#include "io/output.hpp"
+
+#include <Kokkos_Core.hpp>
+
+#include <array>
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "infrastructure/constants.hpp"
+#include "infrastructure/log.hpp"
+#include "infrastructure/parallel.hpp"
+#include "io/xios_api.hpp"
+#include "science/coordinates.hpp"
+#include "science/idealised.hpp"
+
+namespace lfric::io {
+
+bool have_xios() { return true; }
+
+namespace {
+
+using namespace lfric::xios;
+
+int len(const std::string& s) { return static_cast<int>(s.size()); }
+
+// function_space%get_levels for lowest-order spaces: the vertical position
+// (in layers) of each level of dofs.
+std::vector<double> levels_of(const FunctionSpace& fs) {
+  std::vector<double> levels;
+  const int nlayers = fs.nlayers();
+  switch (fs.kind()) {
+    case FsKind::W0:
+    case FsKind::Wtheta:
+    case FsKind::W2V:
+      for (int k = 0; k <= nlayers; ++k) levels.push_back(k);
+      break;
+    case FsKind::W3:
+    case FsKind::W2H:
+      for (int k = 0; k < nlayers; ++k) levels.push_back(k + 0.5);
+      break;
+    default:
+      throw std::runtime_error("io: output of this function space is not ported");
+  }
+  return levels;
+}
+
+cxios_date parse_date(const std::string& s) {  // parse_date_as_xios: "YYYY-MM-DD hh:mm:ss"
+  cxios_date d{};
+  if (std::sscanf(s.c_str(), "%d-%d-%d %d:%d:%d", &d.year, &d.month, &d.day, &d.hour, &d.minute, &d.second) != 6)
+    throw std::runtime_error("io: cannot read the date '" + s + "'");
+  return d;
+}
+
+cxios_duration seconds(const double s) {
+  cxios_duration d{};
+  d.second = s;
+  return d;
+}
+
+// Host copy of a field's values.
+std::vector<r_def> host_values(const Field& f) {
+  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  return std::vector<r_def>(h.data(), h.data() + h.extent(0));
+}
+
+void to_device(const Field& f, const std::vector<r_def>& v) {
+  auto h = Kokkos::create_mirror_view(f.data());
+  for (std::size_t i = 0; i < v.size(); ++i) h(i) = v[i];
+  Kokkos::deep_copy(f.data(), h);
+}
+
+// Port of chi2xyz for the coordinate systems the port supports.
+void chi2xyz(const coords::ChiTransform& t, const r_def c1, const r_def c2, const r_def c3, const int panel, r_def& x,
+             r_def& y, r_def& z) {
+  if (t.to_stretch) throw std::runtime_error("io: output on stretched meshes is not ported");
+  if (t.xyz) {
+    x = c1;
+    y = c2;
+    z = c3;
+  } else {
+    coords::alphabetar2xyz(c1, c2, c3 + t.scaled_radius, panel, x, y, z);
+  }
+}
+
+struct Coords3 {
+  std::array<std::vector<r_def>, 3> v;
+};
+
+// Port of nodal_xyz_coordinates_code: the Cartesian position of each W0
+// node (written cell by cell up to the last edge cell, as the PSy layer does).
+Coords3 sample_chi_xyz(const Coordinates& c, const FunctionSpace& w0) {
+  const FunctionSpace& wx = c.chi[0].fs();
+  std::vector<std::array<r_def, 3>> nodes(w0.ndf());
+  for (int df = 0; df < w0.ndf(); ++df) nodes[df] = w0.nodal_coords(df);
+  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(nodes, false));
+  const std::array<std::vector<r_def>, 3> chi = {host_values(c.chi[0]), host_values(c.chi[1]), host_values(c.chi[2])};
+  const std::vector<r_def> pid = host_values(c.panel_id);
+  Coords3 out;
+  for (auto& v : out.v) v.assign(w0.undf(), 0.0);
+  const int nlayers = w0.nlayers();
+  for (int cell = 0; cell < w0.mesh().last_edge_cell(); ++cell) {
+    const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
+    for (int k = 0; k < nlayers; ++k)
+      for (int dfx = 0; dfx < w0.ndf(); ++dfx) {
+        r_def p[3] = {0.0, 0.0, 0.0};
+        for (int dfc = 0; dfc < wx.ndf(); ++dfc) {
+          const int i = wx.dofmap_host(cell, dfc) + k;
+          for (int d = 0; d < 3; ++d) p[d] = p[d] + chi[d][i] * basis(0, dfc, dfx);
+        }
+        const int j = w0.dofmap_host(cell, dfx) + k;
+        chi2xyz(c.transform, p[0], p[1], p[2], ipanel, out.v[0][j], out.v[1][j], out.v[2][j]);
+      }
+  }
+  return out;
+}
+
+// Port of nodal_coordinates_code (cells up to the first halo row) followed by
+// pointwise_convert_xyz2llr (dofs up to the last annexed one): longitude,
+// latitude and radius at the nodes of `fs`, from the W0 positions.
+Coords3 nodal_llr(const FunctionSpace& fs, const FunctionSpace& w0, const Coords3& sample) {
+  std::vector<std::array<r_def, 3>> nodes(fs.ndf());
+  for (int df = 0; df < fs.ndf(); ++df) nodes[df] = fs.nodal_coords(df);
+  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w0.basis_at(nodes, false));
+  Coords3 out;
+  for (auto& v : out.v) v.assign(fs.undf(), 0.0);
+  const int nlayers = fs.nlayers();
+  for (int cell = 0; cell < fs.mesh().last_halo_cell(1); ++cell)
+    for (int k = 0; k < nlayers; ++k)
+      for (int dfx = 0; dfx < fs.ndf(); ++dfx) {
+        r_def p[3] = {0.0, 0.0, 0.0};
+        for (int dfc = 0; dfc < w0.ndf(); ++dfc) {
+          const int i = w0.dofmap_host(cell, dfc) + k;
+          for (int d = 0; d < 3; ++d) p[d] = p[d] + sample.v[d][i] * basis(0, dfc, dfx);
+        }
+        const int j = fs.dofmap_host(cell, dfx) + k;
+        for (int d = 0; d < 3; ++d) out.v[d][j] = p[d];
+      }
+  if (fs.mesh().is_spherical())
+    for (int df = 0; df < fs.last_dof_annexed(); ++df) {
+      r_def lon, lat, r;
+      idealised::xyz2llr(out.v[0][df], out.v[1][df], out.v[2][df], lon, lat, r);
+      out.v[0][df] = lon;
+      out.v[1][df] = lat;
+      out.v[2][df] = r;
+    }
+  return out;
+}
+
+int exclusive_prefix_sum(const int local) {
+  std::vector<int> all(parallel::size());
+  MPI_Allgather(&local, 1, MPI_INT, all.data(), 1, MPI_INT, parallel::comm());
+  int before = 0;
+  for (int r = 0; r < parallel::rank(); ++r) before += all[r];
+  return before;
+}
+
+int global_sum(const int local) {
+  int total = 0;
+  MPI_Allreduce(&local, &total, 1, MPI_INT, MPI_SUM, parallel::comm());
+  return total;
+}
+
+// Port of init_xios_ugrid_domain.
+void init_ugrid_domain(const std::string& id, const FunctionSpace& fs, const FunctionSpace& w0, const Coords3& sample,
+                       std::vector<double> bounds_lon, std::vector<double> bounds_lat, const std::string& mesh_name,
+                       const int nverts, std::vector<int> index) {
+  const r_def r2d = fs.mesh().is_spherical() ? radians_to_degrees : 1.0;
+  const Coords3 llr = nodal_llr(fs, w0, sample);
+  const int n_levels = static_cast<int>(levels_of(fs).size());
+  const int local_size = fs.last_dof_owned() / n_levels;
+  std::vector<double> lat(local_size), lon(local_size);
+  for (int i = 0; i < local_size; ++i) {
+    lat[i] = llr.v[1][static_cast<std::size_t>(i) * n_levels] * r2d;
+    lon[i] = llr.v[0][static_cast<std::size_t>(i) * n_levels] * r2d;
+  }
+  if (!fs.mesh().is_spherical()) throw std::runtime_error("io: output on planar meshes is not ported");
+  const int ibegin = exclusive_prefix_sum(local_size), ni_glo = global_sum(local_size);
+
+  Ptr group, domain;
+  cxios_domaingroup_handle_create(&group, "domain_definition", len("domain_definition"));
+  bool valid = false;
+  cxios_domain_valid_id(&valid, id.c_str(), len(id));
+  if (valid) {
+    log_event("XIOS domain ['" + id + "'] is already registered.");
+    cxios_domain_handle_create(&domain, id.c_str(), len(id));
+  } else {
+    cxios_xml_tree_add_domain(group, &domain, id.c_str(), len(id));
+  }
+  cxios_set_domain_ni_glo(domain, ni_glo);
+  cxios_set_domain_ibegin(domain, ibegin);
+  cxios_set_domain_ni(domain, local_size);
+  cxios_set_domain_type(domain, "unstructured", len("unstructured"));
+  cxios_set_domain_nvertex(domain, nverts);
+  int extent1[1] = {local_size};
+  cxios_set_domain_lonvalue_1d(domain, lon.data(), extent1);
+  cxios_set_domain_latvalue_1d(domain, lat.data(), extent1);
+  int extent2[2] = {nverts, local_size};
+  cxios_set_domain_bounds_lon_1d(domain, bounds_lon.data(), extent2);
+  cxios_set_domain_bounds_lat_1d(domain, bounds_lat.data(), extent2);
+  cxios_set_domain_name(domain, mesh_name.c_str(), len(mesh_name));
+  index.resize(local_size);
+  cxios_set_domain_i_index(domain, index.data(), extent1);
+}
+
+// Port of init_xios_axis.
+void init_axis(const std::string& id, const FunctionSpace& fs) {
+  std::vector<double> levels = levels_of(fs);
+  Ptr group, axis;
+  cxios_axisgroup_handle_create(&group, "axis_definition", len("axis_definition"));
+  cxios_xml_tree_add_axis(group, &axis, id.c_str(), len(id));
+  cxios_set_axis_n_glo(axis, static_cast<int>(levels.size()));
+  int extent[1] = {static_cast<int>(levels.size())};
+  cxios_set_axis_value(axis, levels.data(), extent);
+}
+
+// Port of init_xios_mesh for the prime mesh: the UGRID node, edge and face
+// domains, their cell bounds from calc_xios_domain_coords, and their global
+// indices (get_global_{vert,edge,cell}_dof_id_2d). The checkpoint domains
+// are not set up (the port writes no checkpoints).
+void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& coordinates) {
+  const auto w0p = spaces.get_fs(meshes.prime, 0, 0, FsKind::W0);
+  const auto w2hp = spaces.get_fs(meshes.prime, 0, 0, FsKind::W2H);
+  const auto w3p = spaces.get_fs(meshes.prime, 0, 0, FsKind::W3);
+  const auto w2h_2d = spaces.get_fs(meshes.twod, 0, 0, FsKind::W2H);
+  const FunctionSpace &w0 = *w0p, &w2h = *w2hp, &w3 = *w3p;
+  const Mesh& mesh = *meshes.prime;
+  const LocalMesh& lm = mesh.local_mesh();
+  const int nlayers = mesh.nlayers(), nfull = nlayers + 1;
+  const r_def r2d = mesh.is_spherical() ? radians_to_degrees : 1.0;
+
+  // sample_chi, with its first halo row filled.
+  Coords3 sample = sample_chi_xyz(coordinates, w0);
+  for (int d = 0; d < 3; ++d) {
+    const Field f(w0p, "sample_chi");
+    to_device(f, sample.v[d]);
+    f.halo_exchange(1);
+    sample.v[d] = host_values(f);
+  }
+
+  // calc_xios_domain_coords
+  const int ncells = mesh.last_edge_cell();
+  const int owned_nodes = w0.last_dof_owned() / nfull, annexed_nodes = w0.last_dof_annexed() / nfull;
+  const int last_owned_edge = w2h_2d->last_dof_owned() / static_cast<int>(levels_of(*w2h_2d).size());
+  std::vector<double> node_lon(annexed_nodes), node_lat(annexed_nodes);
+  std::vector<double> face_lon(4 * ncells), face_lat(4 * ncells);
+  std::vector<double> edge_lon, edge_lat;
+  std::vector<int> processed;
+  std::vector<std::array<r_def, 3>> w0_nodes(w0.ndf());
+  for (int df = 0; df < w0.ndf(); ++df) w0_nodes[df] = w0.nodal_coords(df);
+  const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w0.basis_at(w0_nodes, false));
+  for (int cell = 0; cell < ncells; ++cell) {
+    for (int dfx = 0; dfx < w0.ndf() / 2; ++dfx) {
+      // sample_chi at the cell's bottom vertices (W0 basis at W0 nodes)
+      r_def xyz[3] = {0.0, 0.0, 0.0};
+      for (int dfc = 0; dfc < w0.ndf() / 2; ++dfc)
+        for (int d = 0; d < 3; ++d) xyz[d] = xyz[d] + sample.v[d][w0.dofmap_host(cell, dfc)] * b(0, dfc, dfx);
+      r_def lon, lat, r;
+      idealised::xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
+      const int node_index = w0.dofmap_host(cell, dfx) / nfull;
+      node_lon[node_index] = lon * r2d;
+      node_lat[node_index] = lat * r2d;
+      face_lon[4 * cell + dfx] = lon * r2d;
+      face_lat[4 * cell + dfx] = lat * r2d;
+    }
+    for (int e = 0; e < 4; ++e) {
+      const int v1 = e == 0 ? 3 : e - 1, v2 = e;
+      const int dof = w2h_2d->dofmap_host(cell, e);
+      bool seen = false;
+      for (const int p : processed) seen = seen || p == dof;
+      if (!seen && dof < last_owned_edge) {
+        processed.push_back(dof);
+        edge_lon.push_back(face_lon[4 * cell + v1]);
+        edge_lon.push_back(face_lon[4 * cell + v2]);
+        edge_lat.push_back(face_lat[4 * cell + v1]);
+        edge_lat.push_back(face_lat[4 * cell + v2]);
+      }
+    }
+  }
+  std::vector<double> bnd_node_lon(node_lon.begin(), node_lon.begin() + owned_nodes),
+      bnd_node_lat(node_lat.begin(), node_lat.begin() + owned_nodes);
+
+  // Global 2D indices of the owned vertices, edges and cells, in dof order.
+  std::vector<int> vert_index(owned_nodes, -1), edge_index(w2h.last_dof_owned() / nlayers, -1), cell_index(ncells);
+  for (int cell = 0; cell < ncells; ++cell) {
+    for (int v = 0; v < 4; ++v)
+      if (mesh.is_vertex_owned(v, cell)) vert_index[w0.dofmap_host(cell, v) / nfull] = lm.vert_gid[lm.vert_on_cell[cell][v]];
+    for (int e = 0; e < 4; ++e)
+      if (mesh.is_edge_owned(e, cell)) edge_index[w2h.dofmap_host(cell, e) / nlayers] = lm.edge_gid[lm.edge_on_cell[cell][e]];
+    cell_index[cell] = lm.gid_from_lid[cell];
+  }
+
+  init_ugrid_domain("node", w0, w0, sample, bnd_node_lon, bnd_node_lat, "Mesh2d", 1, vert_index);
+  init_ugrid_domain("edge", w2h, w0, sample, edge_lon, edge_lat, "Mesh2d", 2, edge_index);
+  init_ugrid_domain("face", w3, w0, sample, face_lon, face_lat, "Mesh2d", 4, cell_index);
+
+  // init_xios_dimensions: the vertical axes.
+  init_axis("vert_axis_full_levels", w0);
+  init_axis("vert_axis_half_levels", w3);
+  init_axis("radiation_levels", w0);
+}
+
+class XiosOutput final : public Output {
+ public:
+  XiosOutput(const XiosSetup& s, const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& c)
+      : setup_(s) {
+    // lfric_xios_initialise (communicator not split): XIOS makes the
+    // model's communicator; it holds the same ranks in the same order.
+    MPI_Fint local = MPI_Comm_c2f(MPI_COMM_NULL), returned = 0;
+    cxios_init_client(s.client_id.c_str(), len(s.client_id), &local, &returned);
+    comm_ = MPI_Comm_f2c(returned);
+
+    // initialise_xios_context
+    log_event("Initialising XIOS context: " + s.context_id, LogLevel::Debug);
+    cxios_context_initialize(s.context_id.c_str(), len(s.context_id), &returned);
+    Ptr context;
+    cxios_context_handle_create(&context, s.context_id.c_str(), len(s.context_id));
+    cxios_context_set_current(context, false);
+
+    // init_xios_calendar (a step calendar; start_at_zero false)
+    Ptr calendar;
+    cxios_get_current_calendar_wrapper(&calendar);
+    cxios_set_calendar_wrapper_timestep(calendar, seconds(s.seconds_per_step));
+    cxios_update_calendar_timestep(calendar);
+    const cxios_date origin = parse_date(s.calendar_origin);
+    cxios_date start = parse_date(s.calendar_start);
+    cxios_set_calendar_wrapper_type(calendar, s.calendar_type.c_str(), len(s.calendar_type));
+    cxios_create_calendar(calendar);
+    cxios_set_calendar_wrapper_date_start_date(calendar, start);
+    cxios_set_calendar_wrapper_date_time_origin(calendar, origin);
+    if (s.first_step != 1) throw std::runtime_error("io: runs that do not start at step 1 are not ported");
+    cxios_set_calendar_wrapper_date_start_date(calendar, start);
+    clock_step_ = s.first_step - 1;
+
+    init_mesh_domains(meshes, spaces, c);
+
+    // setup_xios_files
+    Ptr files;
+    cxios_filegroup_handle_create(&files, "file_definition", len("file_definition"));
+    // (The convention comes from each file's XML definition; the reference
+    // LFRic sets only the description here.)
+    const std::string description = "LFRic file format " + s.file_version;
+    cxios_set_filegroup_description(files, description.c_str(), len(description));
+    bool first_time = true;
+    for (const std::string& id : s.diag_files) register_diagnostics_file(id, first_time);
+
+    // close_context_definition
+    cxios_context_close_definition();
+  }
+
+  void advance(const int timestep) override {
+    clock_step_ = timestep;
+    cxios_update_calendar(clock_step_);
+  }
+
+  bool is_active(const std::string& id) override {
+    if (setup_.diag_always_on_sampling) return true;
+    bool valid = false;
+    cxios_field_valid_id(&valid, id.c_str(), len(id));
+    if (!valid) throw std::runtime_error("Invalid XIOS field:" + id);
+    Ptr field;
+    cxios_field_handle_create(&field, id.c_str(), len(id));
+    bool active = false;
+    cxios_field_is_active(field, true, &active);
+    return active;
+  }
+
+  // Port of write_field_generic and format_field: level by level, the owned
+  // columns in order.
+  void write(const std::string& id, const Field& f) override {
+    if (!is_active(id)) return;
+    const FunctionSpace& fs = f.fs();
+    const int undf = fs.last_dof_owned();
+    const int vdim = static_cast<int>(levels_of(fs).size()), hdim = undf / vdim;
+    if (hdim * vdim != undf) throw std::runtime_error("assertion failed for field " + id + ": hdim*vdim == undf");
+    const std::vector<r_def> v = host_values(f);
+    std::vector<double> data(undf);
+    for (int i = 0; i < vdim; ++i)
+      for (int j = 0; j < hdim; ++j) data[static_cast<std::size_t>(i) * hdim + j] = v[static_cast<std::size_t>(j) * vdim + i];
+    cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
+  }
+
+  void finalise() override {
+    if (finalised_) return;
+    finalised_ = true;
+    log_event("Finalising XIOS context: " + setup_.context_id, LogLevel::Debug);
+    cxios_context_finalize();
+    cxios_finalize();
+  }
+
+  ~XiosOutput() override { finalise(); }
+
+ private:
+  // Port of register_diagnostics_file.
+  void register_diagnostics_file(const std::string& id, bool& first_time) {
+    bool valid = false;
+    cxios_file_valid_id(&valid, id.c_str(), len(id));
+    if (!valid) throw std::runtime_error("io: diagnostic file '" + id + "' is not defined in the XML");
+    Ptr file;
+    cxios_file_handle_create(&file, id.c_str(), len(id));
+    cxios_set_file_time_counter(file, "exclusive", 9);
+    cxios_set_file_time_counter_name(file, "time", 4);
+    if (id == setup_.diag_main_file) {
+      if (setup_.diagnostic_frequency <= 0) throw std::runtime_error("non-positive frequency for file " + id);
+      cxios_set_file_output_freq(file, seconds(setup_.diagnostic_frequency * setup_.seconds_per_step));
+    }
+    if (first_time) {
+      first_time = false;
+      for (const std::string group : {"diagnostic_fields", "diag_int_fields"}) {
+        bool ok = false;
+        cxios_fieldgroup_valid_id(&ok, group.c_str(), len(group));
+        if (!ok) continue;
+        Ptr g;
+        cxios_fieldgroup_handle_create(&g, group.c_str(), len(group));
+        cxios_set_fieldgroup_default_value(g, group == "diagnostic_fields" ? RMDI : -32768.0);
+        if (!setup_.diag_always_on_sampling) cxios_set_fieldgroup_check_if_active(g, true);
+      }
+    }
+  }
+
+  XiosSetup setup_;
+  MPI_Comm comm_ = MPI_COMM_NULL;
+  int clock_step_ = 0;
+  bool finalised_ = false;
+};
+
+}  // namespace
+
+std::unique_ptr<Output> make_xios_output(const XiosSetup& setup, const Meshes& meshes, FunctionSpaceCollection& spaces,
+                                         const Coordinates& coordinates) {
+  return std::make_unique<XiosOutput>(setup, meshes, spaces, coordinates);
+}
+
+}  // namespace lfric::io
