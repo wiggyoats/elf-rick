@@ -132,6 +132,22 @@ Settings Settings::from_file(const std::string& path) {
     t.panel_edge_treatment = nml.get_string("transport", "panel_edge_treatment");
     t.substep_transport = nml.get_string("transport", "substep_transport");
     t.calculate_detj = nml.get_string("transport", "calculate_detj");
+    t.horizontal_method = ints("horizontal_method");
+    t.vertical_method = ints("vertical_method");
+    t.ffsl_splitting = ints("ffsl_splitting");
+    t.ffsl_vertical_order = ints("ffsl_vertical_order");
+    t.special_edges_monotone = ints("special_edges_monotone");
+    t.vertical_monotone_order = ints("vertical_monotone_order");
+    for (const std::string& v : nml.get_string_list("transport", "min_value")) t.min_value.push_back(std::stod(v));
+    t.ffsl_inner_order = nml.get_int("transport", "ffsl_inner_order");
+    t.ffsl_outer_order = nml.get_int("transport", "ffsl_outer_order");
+    t.dep_pt_stencil_extent = nml.get_int("transport", "dep_pt_stencil_extent");
+    t.ffsl_unity_3d = nml.get_logical("transport", "ffsl_unity_3d", false);
+    t.panel_edge_high_order = nml.get_logical("transport", "panel_edge_high_order", true);
+    t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
+    t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
+    t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", true);
+    t.departure_horizontal_limit = nml.get_string("departure_points", "horizontal_limit", "cap");
   }
 
   s.rotating = nml.get_logical("formulation", "rotating", false);
@@ -253,6 +269,8 @@ void bring_coordinates_up_to_date(const Coordinates& c) {
   ops::exchange_if_dirty(c.panel_id);
 }
 
+}  // namespace
+
 // Port of get_height_fv for W3 and Wtheta (height_discontinuous_kernel):
 // the height of each node above the planet's surface.
 Field compute_height(Model& model, const FsKind kind) {
@@ -279,6 +297,8 @@ Field compute_height(Model& model, const FsKind kind) {
   store(height, h);
   return height;
 }
+
+namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate")
@@ -686,7 +706,25 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
-  const int stencil_depth = 2;
+  // Port of get_required_stencil_depth for the prime mesh: FFSL (or
+  // semi-Lagrangian) horizontal transport needs halos as deep as its
+  // departure points can reach, plus its reconstruction and edge treatment.
+  int stencil_depth = 2;
+  {
+    const NamelistTransport& t = s.transport;
+    if (t.operators == "fv") stencil_depth = std::max(stencil_depth, t.fv_horizontal_order / 2);
+    bool any_horz_dep_pts = false;
+    for (std::size_t i = 0; i < t.field_names.size(); ++i)
+      if (t.scheme[i] == 2 || (t.scheme[i] == 3 && (t.horizontal_method[i] == 2 || t.horizontal_method[i] == 3)))
+        any_horz_dep_pts = true;
+    if (any_horz_dep_pts) {
+      const int special_edge_pts = t.panel_edge_treatment == "special_edges" && t.panel_edge_high_order ? 1 : 0;
+      const int sl_depth = t.dep_pt_stencil_extent + std::max(t.ffsl_inner_order, t.ffsl_outer_order) + special_edge_pts;
+      if (t.panel_edge_treatment == "remapping")
+        throw std::runtime_error("gungho_model port: remapping panel edges are not ported");
+      stencil_depth = std::max(stencil_depth, sl_depth);
+    }
+  }
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
   // The coarser meshes of the multigrid chain.

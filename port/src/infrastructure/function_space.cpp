@@ -577,6 +577,47 @@ int direction_rotation(const Mesh& mesh, const int current_cell, const int origi
 
 }  // namespace
 
+// Port of stencil_2D_dofmap_constructor: get_stencil_cells with one
+// direction at a time, following the mesh round panel corners.
+const Stencil2D& FunctionSpace::stencil_cross2d(int depth) const {
+  auto found = stencil_cross2d_.find(depth);
+  if (found != stencil_cross2d_.end()) return found->second;
+  if (mesh_->halo_depth() - depth < 0) throw std::runtime_error("Halo is too shallow for the requested stencil");
+  const Mesh& mesh = *mesh_;
+  const int ncells = mesh.last_halo_cell(mesh.halo_depth());
+  Stencil2D st;
+  st.depth = depth;
+  st.dofmap = Kokkos::View<int****>("stencil_2d_dofmap", ncells, 4, depth + 1, ndof_cell_);
+  st.size = Kokkos::View<int**>("stencil_2d_size", ncells, 4);
+  auto map_host = Kokkos::create_mirror_view(st.dofmap);
+  auto size_host = Kokkos::create_mirror_view(st.size);
+  for (int origin = 0; origin < ncells; ++origin)
+    for (int branch = 0; branch < 4; ++branch) {
+      std::vector<int> cells = {origin};
+      int cell = origin, direction = branch;
+      for (int j = 0; j < depth; ++j) {
+        const int new_cell = mesh.cell_next(direction, cell);
+        if (new_cell >= mesh.ncells_2d()) continue;
+        if (new_cell >= 0) {
+          bool seen = false;
+          for (const int c : cells) seen = seen || c == new_cell;
+          if (!seen) cells.push_back(new_cell);
+          direction = direction_rotation(mesh, new_cell, cell, 180);
+          cell = new_cell;
+        }
+      }
+      size_host(origin, branch) = static_cast<int>(cells.size());
+      // Unfound entries repeat the origin (LFRic leaves them unset).
+      for (int i = 0; i <= depth; ++i) {
+        const int source = i < static_cast<int>(cells.size()) ? cells[i] : origin;
+        for (int df = 0; df < ndof_cell_; ++df) map_host(origin, branch, i, df) = dofmap_host(source, df);
+      }
+    }
+  Kokkos::deep_copy(st.dofmap, map_host);
+  Kokkos::deep_copy(st.size, size_host);
+  return stencil_cross2d_.emplace(depth, st).first->second;
+}
+
 // Port of stencil_dofmap_constructor / get_stencil_cells for a region stencil.
 const StencilDofmap& FunctionSpace::stencil_region(int depth) const {
   auto found = stencil_region_.find(depth);
