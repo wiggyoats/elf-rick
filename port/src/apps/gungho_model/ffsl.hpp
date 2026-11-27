@@ -13,6 +13,7 @@
 
 #include "apps/gungho_model/gungho_model.hpp"
 #include "infrastructure/field.hpp"
+#include "infrastructure/log.hpp"
 
 namespace gungho_model {
 
@@ -36,6 +37,84 @@ struct FfslMeshConstants {
 
 const FfslMeshConstants& get_ffsl_mesh_constants(Model& model);
 
+// Port of watkins_code for one column: the vertical flux of the first V-H-V
+// half step (fv, levels 0..nlayers), adjusted from half the total so that no
+// intermediate Lipschitz number exceeds 0.9 where that can be avoided.
+// w(face, k): the wind on face W S E N (0..3) or the bottom of level k (4);
+// dj(k): the cell volume. Returns the column's maximum intermediate Lipschitz.
+template <class Wind, class Detj, class Out>
+KOKKOS_INLINE_FUNCTION lfric::r_def watkins_column(const int nlayers, const Wind& w, const Detj& dj,
+                                                   const lfric::r_def dt, const Out& fv) {
+  using lfric::r_def;
+
+  constexpr r_def threshold = 0.9, tolerance = 1.0e-3;
+  const int v1 = 0, v2 = 1, w3 = 0;
+  const int W = face_W, S = face_S, E = face_E, N = face_N, B = 4;
+  fv(v1) = 0.0;
+  for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B, k);
+  fv(v1 + nlayers) = 0.0;
+  r_def slack_km1 = 0.0;
+  r_def lip_x_kp1 = dt * (w(E, 0) - w(W, 0)) / dj(0);
+  r_def lip_y_kp1 = dt * (w(S, 0) - w(N, 0)) / dj(0);
+  r_def lip_z_half_kp1 = dt * (fv(v2) - fv(v1)) / dj(0);
+  r_def lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
+  r_def lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
+  r_def max_lip_init = lip_lim_kp1, max_lip_new = 0.0;
+  r_def lip_hori = 0.0, lip_hori_km1 = 0.0, lip_lim_km1 = 0.0;
+  for (int k = 0; k <= nlayers - 1; ++k) {
+    if (k > 0) {
+      lip_hori_km1 = lip_hori;
+      const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(k - 1);
+      lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
+      slack_km1 = (threshold - lip_lim_km1) * dj(k - 1) / dt;
+    }
+    lip_hori = lip_hori_kp1;
+    const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(k);
+    const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
+    if (k < nlayers - 1) {
+      lip_x_kp1 = dt * (w(E, k + 1) - w(W, k + 1)) / dj(k + 1);
+      lip_y_kp1 = dt * (w(S, k + 1) - w(N, k + 1)) / dj(k + 1);
+      lip_z_half_kp1 = dt * (fv(v2 + k + 1) - fv(v1 + k + 1)) / dj(k + 1);
+      lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
+      lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
+      max_lip_init = Kokkos::max(max_lip_init, lip_lim_kp1);
+    }
+    if (lip_lim > threshold) {
+      const r_def excess = (lip_lim - threshold) * dj(k) / dt;
+      if (slack_km1 > excess) {
+        if (lip_lim_kp1 > threshold && k < nlayers - 1)
+          fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(k) / dt +
+                       0.5 * (slack_km1 - (lip_lim - threshold) * dj(k) / dt);
+        else
+          fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(k) / dt;
+      } else {
+        fv(v1 + k) = fv(v1 + k) + slack_km1;
+        const r_def remainder = (lip_lim - threshold) * dj(k) / dt - slack_km1;
+        if (k < nlayers - 1) fv(v2 + k) = fv(v2 + k) - remainder;
+      }
+      if (k > 0) {
+        const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(k - 1);
+        lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
+        max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
+      }
+    } else if (k > 0) {
+      max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
+    }
+  }
+  {
+    const int k = nlayers - 1;
+    const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(k);
+    const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
+    max_lip_new = Kokkos::max(max_lip_new, lip_lim);
+  }
+  if (max_lip_new > max_lip_init + tolerance && max_lip_new > threshold + tolerance) {
+    fv(v1) = 0.0;
+    for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B, k);
+    fv(v1 + nlayers) = 0.0;
+  }
+  return Kokkos::min(max_lip_new, max_lip_init);
+}
+
 // --- split_transport_utils_mod --------------------------------------------
 enum class Direction { h, v, d3 };
 enum { splitting_none = 1, splitting_strang_vhv = 2 };
@@ -43,6 +122,12 @@ int get_num_split_steps(int splitting);
 Direction get_splitting_direction(int splitting, int step);  // step 1-based
 int get_splitting_fraction(int splitting, int step);
 lfric::r_def get_splitting_factor(int splitting, int step);
+
+// Port of print_field_stats_alg's first line: "Field Min/max <name> = min max".
+void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
+// Port of lipschitz_diag_alg: log the Lipschitz numbers of the wind in each
+// direction and through the split steps of the given splitting.
+void lipschitz_diag(Model& model, int splitting, const lfric::Field& wind, lfric::r_def dt, lfric::LogLevel level);
 
 // Integer data on the faces of the 2D mesh, `ndata` values per face (LFRic's
 // multidata W2H integer fields): index = 2D W2H dof * ndata + j.

@@ -1343,3 +1343,59 @@ out XIOS's bundled FCM build tool (an rsync exclude of `bin` also matched
 `tools/FCM_NEW/bin`).
 
 This removes the blocker on file output. The port itself still writes no files.
+
+## 2026-11-27 — FFSL stage B and the Met Office dcmip200 test, bit for bit
+
+Goal: the rest of the Met Office's `dcmip200` transport set-up, then the test itself
+(C24, 30 levels, 600 s steps, 864 steps = 6 days, 4-level multigrid, split FFSL).
+
+### Achievements
+
+- **Stage B** (`reference/gm-fb2-si`): the Met Office's full transport namelist on the
+  C12 mountain case. It adds the relaxed monotone limiter for theta (option 5,
+  horizontal and vertical), the departure-point vertical Courant number
+  (`max_vert_cfl_calc = 'dep_point'`), Courant stabilities of 1, a dry `moisture`
+  entry in the transport profile, and the Watkins V-H-V wind adjustment
+  (`adjust_vhv_wind`, watkins_kernel_mod): the first vertical half step's flux is moved
+  away from half the total where that keeps the intermediate Lipschitz numbers below
+  0.9. Bit for bit on 1 process and on 6 processes x 2 threads.
+- **The Met Office `dcmip200` configuration**, generated from their rose app
+  (`inner_iterations` renamed to `inner_iterations_si`, XIOS output off), matches for
+  5 steps on 1 process and on 6 x 2 threads, and at debug log level for 1 step.
+- **The full 864 steps on 6 processes are bit for bit**: all 27,650 numeric log lines
+  and the three checksums (rho `40E8EBCD2FEB4055`, theta `4204E5A9894FB9A8`, u
+  `43F4FE3DAD53DE26`). The port takes 3 min 36 s, the Fortran (a debug build) 6 min 17 s.
+- **The Met Office's own known-good output** for this test (ex1a) is rho
+  `40E8EBCD2FEB4065`, theta `4204E5A9894FB99D`, u `43F4FE3DAD48953A`; their other
+  platform (azspice) has rho `...4061`, theta `...B99F`, u `...904D4B`. The local
+  Fortran agrees with theirs to about 15 digits for rho and theta and 11 for u,
+  about as closely as their two platforms agree with each other.
+- **Watkins unit test**: LFRic's pFUnit test of the kernel (two ten-layer columns
+  whose fluxes it does adjust) is ported as a Catch2 test (`port/tests/test_ffsl.cpp`).
+  The Met Office case never triggers an adjustment (its intermediate Lipschitz
+  numbers are about 1e-6 to 1e-4, far below 0.9), so this test is the only thing
+  that exercises the adjustment branches. The column computation is now a separate
+  function (`watkins_column`, `ffsl.hpp`) so the test can call it directly.
+- **Lipschitz debug diagnostics** (lipschitz_diag_alg): at debug log level the
+  transport controller logs the Lipschitz numbers in x, y and z and their sums through
+  the V-H-V steps. The port printed only a header naming the wrong splitting; it now
+  prints every line, in the Fortran's order (after the Watkins step). `compare.py` now
+  also compares `Field Min/max` lines, which it used to skip.
+
+### Problem: the multigrid meshes' halo depth
+
+The first 864-step comparison on 6 processes differed in the last digit of the very
+first solver residual, although 5 steps matched in serial and the C12 multigrid and
+FFSL tests both matched on 6 processes. The cause: LFRic's
+`get_required_stencil_depth` gives FFSL's deep halo (5 cells here) only to the prime
+mesh (and an aerosol mesh); every other mesh in the multigrid chain gets depth 2.
+The port built the coarse levels with depth 5 too. Halo depth sets how many cells
+each process holds and in what order, so sums over halo cells (operator assembly on
+the coarse levels) came out in a different order. One line in the mesh set-up fixed
+it. Lesson: the halo depth is part of the answer on more than one process, not just
+a memory cost.
+
+### Tests
+
+`ctest` has 102 cases (was 98): the Watkins unit tests (2), dcmip200 at debug log
+level, dcmip200 on 6 processes x 2 threads.

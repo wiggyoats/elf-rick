@@ -227,11 +227,19 @@ TransportController initialise_transport_controller(Model& model, const Field& w
   r_def min_lipschitz, max_lipschitz_3d;
   builtins::field_min_max(lipschitz_3d, min_lipschitz, max_lipschitz_3d);
   log_event("Transport: max 3D Lipschitz " + fortran_e(max_lipschitz_3d, 16, 8));
-  if (Logger::instance().at_level(LogLevel::Debug)) {
-    log_event("Transport: Lipschitz diagnostics for splitting None", LogLevel::Debug);
-    log_event("Transport: Number of transport substeps:    1");
-  }
+  if (Logger::instance().at_level(LogLevel::Debug) || max_lipschitz_3d > 0.5)
+    print_field_min_max(lipschitz_3d, "lipschitz_3d", LogLevel::Info);
   return tc;
+}
+
+// The end of transport_controller%initialise, after any Watkins adjustment:
+// the debug-only Lipschitz diagnostics of the reference splitting and the
+// number of substeps.
+void finish_transport_controller(Model& model, const TransportController& tc) {
+  if (!Logger::instance().at_level(LogLevel::Debug)) return;
+  const NamelistTransport& t = model.settings.transport;
+  lipschitz_diag(model, t.splitting[t.index_of("density")], tc.transporting_wind, model.settings.dt, LogLevel::Debug);
+  log_event("Transport: Number of transport substeps:    1");
 }
 
 // Port of vert_dep_dist_ffsl_code: how many cells (and what fraction of one)
@@ -1409,6 +1417,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
 
   const NamelistTransport& t = model.settings.transport;
   for (const Field& f : advection_inc) builtins::setval_c(f, 0.0);
+  if (t.scheme[t.index_of("density")] != 3) finish_transport_controller(model, tc);
   if (t.scheme[t.index_of("density")] == 3) {
     // Split FFSL transport (ffsl.cpp).
     if (t.operators != "fv" || t.substep_transport != "off" || t.panel_edge_treatment != "special_edges" ||
@@ -1420,6 +1429,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     ftc.ref_field = Field(advected_fields[igh_d].fs_ptr(), "ref_field_rtran");
     builtins::setval_X(ftc.ref_field, advected_fields[igh_d]);
     if (t.adjust_vhv_wind) ftc.initialise_watkins();
+    finish_transport_controller(model, tc);
     log_event("Transporting density...", LogLevel::Debug);
     {
       const int i = t.index_of("density");
