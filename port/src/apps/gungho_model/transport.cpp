@@ -1347,8 +1347,21 @@ const Operator& get_project_to_w2(Model& model, const int direction) {
 }
 
 // rhs_u = the change in the wind from advection by itself, as a W2 residual.
+template <class Transport>
+void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, const Transport& transport_component);
+
 void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wind_n, const int field_index) {
-  Model& model = tc.model;
+  wind_transport_with(tc.model, rhs_u, wind_n, [&](const Field& np1, const Field& n) {
+    mol_advective_w3(tc, np1, n, field_index);
+  });
+}
+
+// Port of wind_transport_alg for advective transport of the wind's
+// Cartesian components (not native W2), with the components transported
+// by `transport_component(np1, n)`.
+template <class Transport>
+void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, const Transport& transport_component) {
+  
   const auto w3 = model.fs(FsKind::W3);
   std::array<Field, 3> u_w3_n, u_w3_np1, u_w3_inc;
   for (int dir = 0; dir < 3; ++dir) {
@@ -1357,7 +1370,7 @@ void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wi
     u_w3_inc[dir] = Field(w3);
   }
   dg_convert_hdiv_native(model, u_w3_n, wind_n);
-  for (int dir = 0; dir < 3; ++dir) mol_advective_w3(tc, u_w3_np1[dir], u_w3_n[dir], field_index);
+  for (int dir = 0; dir < 3; ++dir) transport_component(u_w3_np1[dir], u_w3_n[dir]);
   for (int dir = 0; dir < 3; ++dir) builtins::X_minus_Y(u_w3_inc[dir], u_w3_np1[dir], u_w3_n[dir]);
   builtins::setval_c(rhs_u, 0.0);
   for (int dir = 0; dir < 3; ++dir) ops::matrix_vector(rhs_u, u_w3_inc[dir], get_project_to_w2(model, dir));
@@ -1401,6 +1414,8 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     FfslTransport ftc(model);
     ftc.transporting_wind = tc.transporting_wind;
     ftc.dt_substep = tc.dt_substep;
+    ftc.ref_field = Field(advected_fields[igh_d].fs_ptr(), "ref_field_rtran");
+    builtins::setval_X(ftc.ref_field, advected_fields[igh_d]);
     log_event("Transporting density...", LogLevel::Debug);
     {
       const int i = t.index_of("density");
@@ -1408,7 +1423,20 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       ffsl_split_transport_field(ftc, rho_np1, advected_fields[igh_d], i);
       builtins::X_minus_Y(advection_inc[igh_d], rho_np1, advected_fields[igh_d]);
     }
-    throw std::runtime_error("gungho_model port: FFSL transport of wind and theta is not ported yet");
+    // check_reference_field (any field transported in consistent form)
+    bool any_consistent = false;
+    for (const int e : t.equation_form) any_consistent = any_consistent || e == 3;
+    if (any_consistent && !ftc.get_flux_precomputations().check_all_reference_field())
+      throw std::runtime_error("gungho_model port: recovering from unsafe reference fields is not ported");
+    log_event("Transporting wind...", LogLevel::Debug);
+    {
+      const int i = t.index_of("wind");
+      if (t.equation_form[i] != 2) throw std::runtime_error("gungho_model port: FFSL wind transport must be advective");
+      wind_transport_with(model, advection_inc[igh_u], advected_fields[igh_u], [&](const Field& np1, const Field& n) {
+        ffsl_split_transport_field(ftc, np1, n, i);
+      });
+    }
+    throw std::runtime_error("gungho_model port: FFSL transport of theta is not ported yet");
   }
   if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
       t.calculate_detj != "upwind")

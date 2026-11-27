@@ -61,6 +61,14 @@ class FluxPrecomputations {
  public:
   bool is_initialised() const { return initialised_; }
   void initialise_unity(Model& model, int splitting, int num_substeps, const lfric::Field& flux);
+  // The dry density's precomputations ("tracer"): the reference field is the
+  // density at the start of transport, its fluxes are given step by step
+  // (initialise_step) as the density is transported.
+  void initialise_tracer(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
+                         int max_courant_num);
+  void initialise_step(int step, const lfric::Field& ref_flux);
+  const lfric::Field& ref_field(int step);
+  bool check_all_reference_field();
   const lfric::Field& ref_mass(int step);
   const lfric::Field& ref_flux(int step);
   const lfric::Field& ref_mass_x(int step);
@@ -92,6 +100,7 @@ class FluxPrecomputations {
   std::string name_ = "unity";
   std::vector<Step> steps_;                 // num_steps
   std::vector<lfric::Field> ref_masses_;    // num_steps + 1
+  std::vector<lfric::Field> ref_fields_;    // num_steps + 1
   bool max_extent_computed_ = false;
   int max_extent_ = 0;
 };
@@ -110,6 +119,8 @@ struct FfslTransport {
   int max_courant_num = 0;
   explicit FfslTransport(Model& m) : model(m) {}
   FluxPrecomputations& get_ffsl_precomputations();
+  FluxPrecomputations& get_flux_precomputations();
+  lfric::Field ref_field;  // the density at the start of transport (ref_field_rtran)
   int get_dep_stencil_extent();
 };
 
