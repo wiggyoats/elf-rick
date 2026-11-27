@@ -106,6 +106,9 @@ Fortran loop order. Single process unless stated.
 | Semi-implicit with the 4-level multigrid pressure preconditioner (C24 to C3): under BiCGStab, alone (as the Met Office's `dcmip200`), tightened tolerances | 3, 3, 2 | all (128; 104; 231) |
 | Multigrid with the mountain, lapse-rate state and full buoyancy terms; on 6 x 2 threads | 3 | 104 of 104 |
 | Split FFSL transport of all three fields (V-H-V, SWIFT, special panel edges; theta in consistent form on the shifted mesh); 1, 1 x 8, 6, 6 x 2 | 3 | 122 of 122 |
+| Same with the Met Office's full `dcmip200` transport options (relaxed limiter for theta, Watkins wind adjustment, departure-point Courant numbers); 1, 6 x 2 | 3 | all |
+| **Met Office `dcmip200`** (C24, 30 levels, multigrid, FFSL): 1 process; at debug log level; 6 x 2 threads | 5, 1, 5 | all |
+| **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27650 of 27650 |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -116,6 +119,11 @@ u `4316C180C0B73001`. The Met Office's stored values differ from these in the la
 digit for rho and theta and agree to nine digits for wind (their two platforms
 differ from each other by as much). The Met Office test's linear solvers stop
 after one iteration; the tightened run makes block GCR restart up to six times.
+
+`dcmip200`, 864 steps on 6 processes: rho `40E8EBCD2FEB4055`, theta
+`4204E5A9894FB9A8`, u `43F4FE3DAD53DE26`. The Met Office's known-good values are rho
+`40E8EBCD2FEB4065`, theta `4204E5A9894FB99D`, u `43F4FE3DAD48953A`: about 15 digits
+for rho and theta and 11 for wind, as close as their two platforms are to each other.
 
 `JOURNAL.md` records how this was reached, including what went wrong.
 
@@ -147,10 +155,10 @@ after one iteration; the tightened run makes block GCR restart up to six times.
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
   only. Moisture, physics, orography from files, the remaining FFSL options and
-  other options stop with a message. FFSL transport is ported for the Met Office's
-  `dcmip200` set-up without its limiters, Watkins wind adjustment and
-  departure-point Courant numbers. The mountain runs are this project's own
-  configurations, so there are no published values to compare them with yet.
+  other options stop with a message. FFSL transport is ported for the options the
+  Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
+  edges are not). The Watkins adjustment never triggers in that test; its branches
+  are checked only by LFRic's own unit-test columns. The port writes no output files.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
@@ -332,7 +340,8 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 95 tests in a few minutes: 31 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 61 regression tests that require
+`ctest --preset release` runs 102 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 66 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-36 for `gungho_model`).
+41 for `gungho_model`). The full 864-step `dcmip200` run (about 4 minutes) is not in
+the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

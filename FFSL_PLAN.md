@@ -1,4 +1,4 @@
-# FFSL port: working notes (in progress, not yet ported)
+# FFSL port: working notes (done for the dcmip200 options, 2026-11-27)
 
 Goal: run the Met Office `dcmip200` transport set-up in gungho_model, bit for bit.
 
@@ -124,3 +124,10 @@ ffsl_hori_alg_mod (1317), end_of_transport_step_alg_mod (891).
   'dep_point', cfl_mol stabilities 1.0, profile_size 4 with a dry 'moisture' entry; then the
   Met Office dcmip200 run (C24, 30 levels, 864 steps, multigrid). Debug-only gap: the VHV
   Lipschitz diagnostics (lipschitz_diag_alg) are not printed by the port.
+
+- 2026-11-27 (night): stage B (relaxed limiter, Watkins, dep_point Courant) bit for bit;
+  Met Office dcmip200 bit for bit for 5 steps (1 process, 6 x 2) and the full 864 steps
+  on 6 processes, once the coarse multigrid meshes got halo depth 2 as in LFRic.
+  Watkins kernel unit-tested with LFRic's two columns; VHV Lipschitz debug lines ported.
+  Not ported: other splittings, substepping (adaptive, two, four), remapped panel edges,
+  share_stencil_extent false, the full print_field_stats location report.

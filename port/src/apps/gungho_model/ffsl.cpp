@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -1629,73 +1630,11 @@ void watkins(Model& model, const Field& first_v_wind, const Field& lipschitz_max
   const int nlayers = wind.fs().nlayers();
   psy::for_each_cell(
       "watkins", wind.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        constexpr r_def threshold = 0.9, tolerance = 1.0e-3;
-        const int v1 = map_v(cell, 0), v2 = map_v(cell, 1), w3 = map_w3(cell, 0);
-        const int B = map_w2(cell, 4), E = map_w2(cell, face_E), W = map_w2(cell, face_W), S = map_w2(cell, face_S),
-                  N = map_w2(cell, face_N);
-        fv(v1) = 0.0;
-        for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B + k);
-        fv(v1 + nlayers) = 0.0;
-        r_def slack_km1 = 0.0;
-        r_def lip_x_kp1 = dt * (w(E) - w(W)) / dj(w3);
-        r_def lip_y_kp1 = dt * (w(S) - w(N)) / dj(w3);
-        r_def lip_z_half_kp1 = dt * (fv(v2) - fv(v1)) / dj(w3);
-        r_def lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
-        r_def lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
-        r_def max_lip_init = lip_lim_kp1, max_lip_new = 0.0;
-        r_def lip_hori = 0.0, lip_hori_km1 = 0.0, lip_lim_km1 = 0.0;
-        for (int k = 0; k <= nlayers - 1; ++k) {
-          if (k > 0) {
-            lip_hori_km1 = lip_hori;
-            const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(w3 + k - 1);
-            lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
-            slack_km1 = (threshold - lip_lim_km1) * dj(w3 + k - 1) / dt;
-          }
-          lip_hori = lip_hori_kp1;
-          const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(w3 + k);
-          const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
-          if (k < nlayers - 1) {
-            lip_x_kp1 = dt * (w(E + k + 1) - w(W + k + 1)) / dj(w3 + k + 1);
-            lip_y_kp1 = dt * (w(S + k + 1) - w(N + k + 1)) / dj(w3 + k + 1);
-            lip_z_half_kp1 = dt * (fv(v2 + k + 1) - fv(v1 + k + 1)) / dj(w3 + k + 1);
-            lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
-            lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
-            max_lip_init = Kokkos::max(max_lip_init, lip_lim_kp1);
-          }
-          if (lip_lim > threshold) {
-            const r_def excess = (lip_lim - threshold) * dj(w3 + k) / dt;
-            if (slack_km1 > excess) {
-              if (lip_lim_kp1 > threshold && k < nlayers - 1)
-                fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(w3 + k) / dt +
-                             0.5 * (slack_km1 - (lip_lim - threshold) * dj(w3 + k) / dt);
-              else
-                fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(w3 + k) / dt;
-            } else {
-              fv(v1 + k) = fv(v1 + k) + slack_km1;
-              const r_def remainder = (lip_lim - threshold) * dj(w3 + k) / dt - slack_km1;
-              if (k < nlayers - 1) fv(v2 + k) = fv(v2 + k) - remainder;
-            }
-            if (k > 0) {
-              const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(w3 + k - 1);
-              lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
-              max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
-            }
-          } else if (k > 0) {
-            max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
-          }
-        }
-        {
-          const int k = nlayers - 1;
-          const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(w3 + k);
-          const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
-          max_lip_new = Kokkos::max(max_lip_new, lip_lim);
-        }
-        if (max_lip_new > max_lip_init + tolerance && max_lip_new > threshold + tolerance) {
-          fv(v1) = 0.0;
-          for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B + k);
-          fv(v1 + nlayers) = 0.0;
-        }
-        lmax(map_2d(cell, 0)) = Kokkos::min(max_lip_new, max_lip_init);
+        const int v = map_v(cell, 0), w3 = map_w3(cell, 0);
+        const auto wf = [&](const int face, const int k) { return w(map_w2(cell, face) + k); };
+        const auto djk = [&](const int k) { return dj(w3 + k); };
+        const auto fvk = [&](const int k) -> r_def& { return fv(v + k); };
+        lmax(map_2d(cell, 0)) = watkins_column(nlayers, wf, djk, dt, fvk);
       });
   first_v_wind.set_dirty();
   lipschitz_max.set_dirty();
@@ -2238,6 +2177,82 @@ void ffsl_split_transport_field(FfslTransport& tc, const Field& field_np1, const
   for (ft.split_step = 1; ft.split_step <= num_split_steps; ++ft.split_step) {
     ffsl_control(ft, field_np1, field_tmp);
     if (ft.split_step < num_split_steps) builtins::setval_X(field_tmp, field_np1);
+  }
+}
+
+
+// ---------------------------------------------------------------------------
+// lipschitz_diag_alg_mod (debug diagnostics)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+std::string fortran_f(const r_def value, const int width, const int digits) {
+  char buf[64];
+  std::snprintf(buf, sizeof buf, "%*.*f", width, digits, value);
+  return buf;
+}
+
+std::string splitting_name(const int splitting) {
+  switch (splitting) {
+    case splitting_none: return "None";
+    case splitting_strang_vhv: return "Strang VHV";
+  }
+  return "Unknown";
+}
+
+}  // namespace
+
+void print_field_min_max(const Field& f, const std::string& name, const LogLevel level) {
+  if (!Logger::instance().at_level(level)) return;
+  r_def fmin, fmax;
+  builtins::field_min_max(f, fmin, fmax);
+  // print_field_stats_alg also prints where the extremes are when they leave
+  // its range ([-0.5, 0.5] for Lipschitz numbers); that part is not ported.
+  log_event("Field Min/max " + name + " = " + fortran_f(fmin, 16, 8) + " " + fortran_f(fmax, 16, 8), level);
+}
+
+void lipschitz_diag(Model& model, const int splitting, const Field& wind, const r_def dt, const LogLevel level) {
+  // lipschitz_computation_alg: the Lipschitz number of each direction.
+  const Field& detj = get_detj_at_w3(model);
+  const Field hori(model.fs(FsKind::W2H), "wind_w2h"), vert(model.fs(FsKind::W2V), "wind_w2v");
+  builtins::setval_c(hori, 0.0);
+  builtins::setval_c(vert, 0.0);
+  split_w2_field_ffsl(model, hori, vert, wind);
+  const Field lx(model.fs(FsKind::W3), "lipschitz_x"), ly(model.fs(FsKind::W3), "lipschitz_y"),
+      lz(model.fs(FsKind::W3), "lipschitz_z");
+  fv_difference(lx, hori, Difference::x);
+  fv_difference(ly, hori, Difference::y);
+  fv_difference(lz, vert, Difference::z);
+  for (const Field* f : {&lx, &ly, &lz}) {
+    builtins::inc_X_divideby_Y(*f, detj);
+    builtins::inc_a_times_X(dt, *f);
+  }
+  print_field_min_max(lx, "lipschitz_x", level);
+  print_field_min_max(ly, "lipschitz_y", level);
+  print_field_min_max(lz, "lipschitz_z", level);
+
+  // lipschitz_splitting_alg: the Lipschitz numbers accumulated through the
+  // split steps (all but the last).
+  const Field ls(model.fs(FsKind::W3), "lipschitz_s"), lsx(model.fs(FsKind::W3), "lipschitz_sx"),
+      lsy(model.fs(FsKind::W3), "lipschitz_sy");
+  builtins::setval_c(ls, 0.0);
+  log_event("Transport: Lipschitz diagnostics for splitting " + splitting_name(splitting), level);
+  for (int step = 1; step <= get_num_split_steps(splitting) - 1; ++step) {
+    const r_def time_factor = get_splitting_factor(splitting, step);
+    const std::string n = std::to_string(step);
+    if (get_splitting_direction(splitting, step) == Direction::h) {
+      builtins::aX_plus_bY(lsx, 1.0, ls, time_factor, lx);
+      builtins::aX_plus_bY(lsy, 1.0, ls, time_factor, ly);
+      builtins::inc_X_plus_bY(ls, time_factor, lx);
+      builtins::inc_X_plus_bY(ls, time_factor, ly);
+      print_field_min_max(lsx, "lipschitz_sx" + n, level);
+      print_field_min_max(lsy, "lipschitz_sy" + n, level);
+      print_field_min_max(ls, "lipschitz_s" + n, level);
+    } else {
+      builtins::inc_X_plus_bY(ls, time_factor, lz);
+      print_field_min_max(ls, "lipschitz_s" + n, level);
+    }
   }
 }
 
