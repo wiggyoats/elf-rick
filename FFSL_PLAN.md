@@ -117,3 +117,10 @@ ffsl_hori_alg_mod (1317), end_of_transport_step_alg_mod (891).
   halo exchange added), exchange before w3_to_w2_average. Remaining: last-bit differences at a
   few owned dofs on ranks 1,2,3,5 in the wind's horizontal step (call 8 input already differs);
   per-rank dumps via LFRIC_DUMP_FFSL (port) and reference/install/gungho_model.instrumented10.
+
+- 2026-11-27 (later still): theta consistent on the shifted mesh done; stage A bit for bit on
+  1, 1x8, 6, 6x2 (commit 3279924). Next, stage B: relaxed monotone limiter for theta
+  (horizontal_monotone/vertical_monotone 5), adjust_vhv_wind (Watkins), max_vert_cfl_calc
+  'dep_point', cfl_mol stabilities 1.0, profile_size 4 with a dry 'moisture' entry; then the
+  Met Office dcmip200 run (C24, 30 levels, 864 steps, multigrid). Debug-only gap: the VHV
+  Lipschitz diagnostics (lipschitz_diag_alg) are not printed by the port.

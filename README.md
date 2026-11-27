@@ -105,6 +105,7 @@ Fortran loop order. Single process unless stated.
 | Same, semi-implicit with tightened tolerances; on 6 x 2 threads | 2, 3 | all (258; 134) |
 | Semi-implicit with the 4-level multigrid pressure preconditioner (C24 to C3): under BiCGStab, alone (as the Met Office's `dcmip200`), tightened tolerances | 3, 3, 2 | all (128; 104; 231) |
 | Multigrid with the mountain, lapse-rate state and full buoyancy terms; on 6 x 2 threads | 3 | 104 of 104 |
+| Split FFSL transport of all three fields (V-H-V, SWIFT, special panel edges; theta in consistent form on the shifted mesh); 1, 1 x 8, 6, 6 x 2 | 3 | 122 of 122 |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -145,10 +146,11 @@ after one iteration; the tightened run makes block GCR restart up to six times.
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
-  only. Moisture, physics, orography from files, the FFSL transport scheme and
-  other options stop with a message. The mountain runs are this project's own
-  configurations: the Met Office's `dcmip200` test also uses FFSL transport, so
-  there are no published values to compare them with yet.
+  only. Moisture, physics, orography from files, the remaining FFSL options and
+  other options stop with a message. FFSL transport is ported for the Met Office's
+  `dcmip200` set-up without its limiters, Watkins wind adjustment and
+  departure-point Courant numbers. The mountain runs are this project's own
+  configurations, so there are no published values to compare them with yet.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
@@ -325,7 +327,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 92 tests in a few minutes: 31 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 58 regression tests that require
+`ctest --preset release` runs 95 tests in a few minutes: 31 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 61 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-33 for `gungho_model`).
+36 for `gungho_model`).
