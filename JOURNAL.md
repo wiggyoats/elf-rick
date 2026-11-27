@@ -1484,3 +1484,54 @@ included (27,657 lines).
 
 `ctest` has 105 cases (was 102): `gm-io-si` on 1 process, 8 threads and 6 x 2 threads,
 each comparing the log, the checksums and `lfric_diag.nc`.
+
+## 2026-11-27 — Moist dynamics, stage M1: the deep baroclinic wave with moisture, bit for bit
+
+Goal (item 3): moisture in the dynamical core. The Met Office's moist sphere test
+(`moist_baroclinic_orog`) also needs physics; stage M1 is the dynamics without it.
+Reference `reference/gm-mb1-si` (see MOIST_PLAN.md): the dcmip200 configuration
+(C24, 30 levels, multigrid, split FFSL) with the deep baroclinic wave, a deep
+atmosphere, rotation, `traditional` moisture and `moisture_in_solver`; 3 steps.
+
+### Achievements
+
+- **Initial state** (`gm-mb0-notimestep`, bit for bit at the first attempt):
+  `deep_baroclinic_wave` (the analytic temperature, pressure, wind and vapour of
+  Ullrich et al.), its use in the analytic profiles and the projected wind, the six
+  mixing ratios (`initial_mr_code`: vapour sampled at the top of each layer and copied
+  to the surface), the moisture factors (`moist_dyn_gas`: 1 + mr_v Rv/Rd;
+  `moist_dyn_mass`: 1 + all mixing ratios), then Exner pressure and density
+  rebalanced with them. Checksums of mr1..mr6 are written as the Fortran does.
+- **Time step**: the solver's operators use theta_v = theta x gas / total mass
+  (`moisture_in_solver`); the first four mixing ratios are transported by split FFSL
+  in consistent form on the shifted mesh between the wind and theta, with the
+  relaxed limiter and special-edge monotonicity; the minimum value is enforced by
+  clipping (`min_val_method = 'clipping'`, where the Fortran copies dofs between Wtheta
+  and the shifted W3 instead of injecting them); the moisture factors are recomputed
+  after every solve.
+- `gm-mb1-si` bit for bit on 1 process, 8 threads and 6 x 2 threads: every log line
+  and all nine checksums.
+
+### Problems and notes
+
+- The analytic wave uses integer powers (`x**3`, `x**5`). gfortran rounds these
+  differently depending on optimisation: optimised code uses an addition chain
+  (x^5 = x^2 (x x^2)), unoptimised code libgcc's repeated squaring (x^5 = x (x^2 x^2)).
+  The reference build is `-Og`; a test program showed `-Og` gives the second, so the
+  port writes the products that way. `x**4.0` (a real exponent) calls `pow`.
+- No new bug was found in LFRic. The moist step touches the code in more places than
+  the namelist suggests (rhs, operators, transport, factor updates); reading the
+  semi-implicit step for every `use_moisture` branch was the quickest way to find
+  them.
+
+### Not done
+
+Physics (`use_physics`, the `evap_condense` cloud scheme), `eos_method = 'projected'`,
+the bell mountain, `solver_moisture_conservation`, `theta_variable` other than
+`'dry'`, conservative moisture transport, minimum values by the iterative method,
+moisture with method-of-lines transport.
+
+### Tests
+
+`ctest` has 109 cases (was 105): the moist initial state, and the 3-step moist run on
+1 process, 8 threads and 6 x 2 threads.

@@ -135,6 +135,7 @@ Settings Settings::from_file(const std::string& path) {
     t.horizontal_method = ints("horizontal_method");
     t.vertical_method = ints("vertical_method");
     t.ffsl_splitting = ints("ffsl_splitting");
+    t.min_val_method = nml.get_string("transport", "min_val_method", "clipping");
     t.ffsl_vertical_order = ints("ffsl_vertical_order");
     t.special_edges_monotone = ints("special_edges_monotone");
     t.vertical_monotone_order = ints("vertical_monotone_order");
@@ -158,6 +159,8 @@ Settings Settings::from_file(const std::string& path) {
   s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", true);
   s.eos_method = nml.get_string("formulation", "eos_method");
   s.moisture_formulation = nml.get_string("formulation", "moisture_formulation");
+  s.moisture_in_solver = nml.get_logical("formulation", "moisture_in_solver", false);
+  s.solver_moisture_conservation = nml.get_logical("formulation", "solver_moisture_conservation", false);
 
   s.test = nml.get_string("idealised", "test");
   s.pressure_method = nml.get_string("initial_pressure", "method");
@@ -192,6 +195,8 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   if (s.gw.const_lapse_rate) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
+  s.gw.deep_baroclinic = s.test == "deep_baroclinic_wave";
+  s.gw.shallow = s.shallow;
   if (s.wind_profile == "constant_uv") {
     // On the sphere LFRic passes (u0, sbr_angle_lat, sbr_angle_lon) to the
     // wind profile, so the northward wind of 'constant_uv' is sbr_angle_lat.
@@ -304,8 +309,8 @@ Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionS
 namespace {
 
 void require_gravity_wave_test(const Settings& s) {
-  if (s.test != "gravity_wave" && s.test != "const_lapse_rate")
-    throw std::runtime_error("gungho_model port: only the 'gravity_wave' and 'const_lapse_rate' idealised tests are ported, not '" +
+  if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave")
+    throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
 
@@ -414,6 +419,72 @@ void init_rho_field(Model& model) {
   store(model.rho, rho);
 }
 
+}  // namespace
+
+// Port of moist_dyn_factors_alg (dry or traditional moisture): the factors
+// in the gas law (1 + mr_v / epsilon) and the total mass (1 + all mixing ratios).
+void moist_dyn_factors(Model& model) {
+  const Settings& s = model.settings;
+  if (s.moisture_formulation == "dry") {
+    for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
+    return;
+  }
+  const FunctionSpace& wt = model.theta.fs();
+  const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
+  std::array<HostData, nummr> mr;
+  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(model.mr[i]);
+  const r_def recip_epsilon = gas_constant_h2o / s.rd;
+  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < wt.nlayers(); ++k)
+      for (int df = 0; df < wt.ndf(); ++df) {
+        const int i = wt.dofmap_host(cell, df) + k;
+        gas(i) = 1.0 + recip_epsilon * mr[imr_v](i);  // moist_dyn_gas_code
+        tot(i) = 1.0 + mr[imr_v](i) + mr[imr_cl](i) + mr[imr_r](i) + mr[imr_s](i) + mr[imr_g](i) +
+                 mr[imr_ci](i);  // moist_dyn_mass_code
+      }
+  store(model.moist_dyn[gas_law], gas);
+  store(model.moist_dyn[total_mass], tot);
+  builtins::setval_c(model.moist_dyn[water], 1.0);
+}
+
+namespace {
+
+// Port of init_mr_fields: the mixing ratios (initial_mr_code: vapour from the
+// analytic profile at the top of each layer, copied to the surface; no
+// condensate), the moisture factors, then Exner pressure and density
+// rebalanced with them.
+void init_mr_fields(Model& model) {
+  const Settings& s = model.settings;
+  if (s.moisture_formulation == "dry") {
+    for (const Field& f : model.mr) builtins::setval_c(f, 0.0);
+    moist_dyn_factors(model);
+    return;
+  }
+  if (!s.gw.deep_baroclinic) throw std::runtime_error("gungho_model port: moist initial states are ported for the deep baroclinic wave only");
+  if (s.pressure_method != "balanced") throw std::runtime_error("gungho_model port: only the 'balanced' initial pressure is ported");
+  bring_coordinates_up_to_date(model.coordinates);
+  const FunctionSpace& wt = model.theta.fs();
+  const NodalCoordinates nodes(model.coordinates, wt);
+  std::array<HostData, nummr> mr;
+  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(model.mr[i]);
+  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell) {
+    const int m = wt.dofmap_host(cell, 0);
+    for (int k = 0; k < wt.nlayers(); ++k) {
+      r_def xyz[3];
+      nodes.xyz(cell, k, 1, xyz);
+      const int top = wt.dofmap_host(cell, 1) + k;
+      for (int i = 0; i < nummr; ++i) mr[i](top) = 0.0;
+      mr[imr_v](top) = idealised::analytic_moisture(s.gw, xyz);
+    }
+    mr[imr_v](m) = mr[imr_v](m + 1);
+    for (int i = 1; i < nummr; ++i) mr[i](m) = 0.0;
+  }
+  for (int i = 0; i < nummr; ++i) store(model.mr[i], mr[i]);
+  moist_dyn_factors(model);
+  init_exner_field(model);
+  init_rho_field(model);
+}
+
 // Port of the projection branch of init_u_field (invoke
 // get_u_from_projection, initial_u_code, then the mass-matrix solve) for the
 // 'constant_uv' profile on the sphere: r_u = integral of (J b).u over each
@@ -433,6 +504,8 @@ void init_u_by_projection(Model& model) {
   const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
   const auto wh = q.wqp_h, wv = q.wqp_v;
   const r_def u_east = s.wind_u, u_north = s.wind_v;
+  const bool baroclinic = s.wind_profile == "deep_baroclinic_steady";
+  const idealised::GravityWaveTest gw = s.gw;
   psy::for_each_cell_coloured(
       "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
@@ -453,7 +526,14 @@ void init_u_by_projection(Model& model) {
               }
               r_def lon, lat, r;
               kernels::chi2llr(g.transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-              const r_def u_spherical[3] = {u_east, u_north, 0.0};  // analytic_wind, 'constant_uv'
+              // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
+              r_def u_spherical[3] = {u_east, u_north, 0.0};
+              if (baroclinic) {
+                const idealised::BaroclinicState b = idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
+                u_spherical[0] = b.u;
+                u_spherical[1] = b.v;
+                u_spherical[2] = b.w;
+              }
               r_def u_physical[3];
               kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
               for (int df = 0; df < ndf; ++df) {
@@ -703,9 +783,11 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   const Settings& s = model.settings;
   if (model.config.finite_element.element_order_h != 0 || model.config.finite_element.element_order_v != 0)
     throw std::runtime_error("gungho_model port: lowest-order elements only");
-  if (s.moisture_formulation != "dry") throw std::runtime_error("gungho_model port: dry dynamics only");
-  if (s.wind_profile != "none" && s.wind_profile != "constant_uv")
-    throw std::runtime_error("gungho_model port: only the initial wind profiles 'none' and 'constant_uv' are ported");
+  if (s.moisture_formulation != "dry" && s.moisture_formulation != "traditional")
+    throw std::runtime_error("gungho_model port: only dry and 'traditional' moisture are ported");
+  if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady")
+    throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv' and "
+                             "'deep_baroclinic_steady' are ported");
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
@@ -803,20 +885,22 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.theta = Field(model.fs(FsKind::Wtheta), "theta");
   model.exner = Field(model.fs(FsKind::W3), "exner");
   for (Field& f : model.moist_dyn) f = Field(model.fs(FsKind::Wtheta), "moist_dyn");
+  for (Field& f : model.mr) f = Field(model.fs(FsKind::Wtheta), "mr");
   model.height_w3 = compute_height(model, FsKind::W3);
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
   init_theta_field(model);
-  // Dry: every moisture factor is one (moist_dyn_factors_alg).
+  // The moisture factors start at one; init_mr_fields sets them.
   for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
   init_exner_field(model);
   init_rho_field(model);
+  init_mr_fields(model);
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
   log_event("Initialise u with projection");
   builtins::setval_c(model.u, 0.0);
-  if (s.wind_profile == "constant_uv") init_u_by_projection(model);
+  if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady") init_u_by_projection(model);
   log_event("Gungho: Initialised prognostic fields");
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
@@ -834,7 +918,10 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
 }
 
 void finalise(const std::string& program_name, Model& model) {
-  checksum_alg(program_name, {{model.rho, "rho"}, {model.theta, "theta"}, {model.u, "u"}});
+  std::vector<std::pair<Field, std::string>> fields = {{model.rho, "rho"}, {model.theta, "theta"}, {model.u, "u"}};
+  if (model.settings.moisture_formulation != "dry")
+    for (int i = 0; i < nummr; ++i) fields.push_back({model.mr[i], "mr" + std::to_string(i + 1)});
+  checksum_alg(program_name, fields);
   model.timestep_method.reset();
   finalise_output(model);
 }

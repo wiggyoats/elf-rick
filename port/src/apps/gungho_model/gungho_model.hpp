@@ -48,6 +48,7 @@ struct NamelistTransport {
   bool wind_mono_top = false;
   bool theta_dispersion_correction = false;
   std::string departure_horizontal_limit = "cap";  // &departure_points horizontal_limit
+  std::string min_val_method = "clipping";
 
   int index_of(const std::string& name) const {
     for (std::size_t i = 0; i < field_names.size(); ++i)
@@ -88,6 +89,7 @@ struct Settings {
   bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
   bool use_wavedynamics = true, horizontal_transport_predictor = false;
   bool limit_cfl = false;
+  bool moisture_in_solver = false, solver_moisture_conservation = false;
   // &multigrid (when l_multigrid)
   std::vector<std::string> chain_mesh_tags;
   int multigrid_chain_nitems = 1, n_presmooth = 0, n_postsmooth = 0, n_coarsesmooth = 0;
@@ -117,6 +119,11 @@ struct Settings {
 
 // Indices into the moisture factors (moist_dyn): they are all one when dry.
 enum { gas_law = 0, total_mass = 1, water = 2, num_moist_factors = 3 };
+// Indices into the mixing ratios (mr_indices_mod): vapour, cloud liquid,
+// rain, snow, graupel, cloud ice.
+enum { imr_v = 0, imr_cl = 1, imr_r = 2, imr_s = 3, imr_g = 4, imr_ci = 5, nummr = 6 };
+// Gas constant of water vapour (driver_water_constants_mod), J/kg/K.
+inline constexpr lfric::r_def gas_constant_h2o = 461.51;
 
 // Indices into a bundle of the four prognostic fields.
 enum { igh_u = 0, igh_t = 1, igh_d = 2, igh_p = 3, bundle_size = 4 };
@@ -153,8 +160,14 @@ enum class Stepper { rk, siqn };
 // potential temperature from advection over one step. Runge-Kutta stepping
 // transports with wind_n; the semi-implicit scheme with the mean of wind_n
 // and wind_np1.
+// With moisture, mr_out receives the transported mixing ratios mr_in.
 void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
-                                  const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper);
+                                  const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper,
+                                  const std::array<lfric::Field, 6>* mr_out = nullptr,
+                                  const std::array<lfric::Field, 6>* mr_in = nullptr);
+struct Model;
+// Port of moist_dyn_factors_alg (gungho_model.cpp).
+void moist_dyn_factors(Model& model);
 
 // A time-stepping scheme (port of timestep_method_type).
 class TimestepMethod {
@@ -208,6 +221,7 @@ struct Model {
   std::unique_ptr<TimestepMethod> timestep_method;
   lfric::Field u, rho, theta, exner;   // prognostic fields
   std::array<lfric::Field, num_moist_factors> moist_dyn;
+  std::array<lfric::Field, nummr> mr;  // moisture mixing ratios (Wtheta)
 
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
   std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport

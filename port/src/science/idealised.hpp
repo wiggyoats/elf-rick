@@ -42,7 +42,62 @@ struct GravityWaveTest {
   // of the gravity wave; theta_surf is its surface temperature.
   bool const_lapse_rate = false;
   r_def theta_surf = 0.0;
+  // The deep baroclinic wave (Ullrich et al.) instead, in a shallow or deep
+  // atmosphere.
+  bool deep_baroclinic = false, shallow = true;
 };
+
+// The state deep_baroclinic_wave returns.
+struct BaroclinicState {
+  r_def exner, theta, rho, u, v, w, mr_v;
+};
+
+// Port of deep_baroclinic_wave (deep_baroclinic_wave_mod, steady profile) at
+// longitude, latitude (radians) and height z (m). Integer powers are written
+// as gfortran -Og evaluates them (libgcc's repeated squaring: x^5 = x (x^2 x^2)),
+// real powers through pow.
+inline BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
+  (void)lon;
+  constexpr r_def T0E = 310.0, T0P = 240.0, B = 2.0, KK = 3.0, lapse = 0.005;
+  const r_def T0 = 0.5 * (T0E + T0P);
+  const r_def constA = 1.0 / lapse;
+  const r_def constB = (T0 - T0P) / (T0 * T0P);
+  const r_def constC = 0.5 * (KK + 2.0) * (T0E - T0P) / (T0E * T0P);
+  const r_def constH = t.rd * T0 / t.gravity;
+  const r_def scaledZ = z / (B * constH);
+  const r_def sz2 = scaledZ * scaledZ;
+  const r_def tau1 = constA * lapse / T0 * std::exp(lapse * z / T0) + constB * (1.0 - 2.0 * sz2) * std::exp(-sz2);
+  const r_def tau2 = constC * (1.0 - 2.0 * sz2) * std::exp(-sz2);
+  const r_def inttau1 = constA * (std::exp(lapse * z / T0) - 1.0) + constB * z * std::exp(-sz2);
+  const r_def inttau2 = constC * z * std::exp(-sz2);
+  const r_def rratio = t.shallow ? 1.0 : (z + t.scaled_radius) / t.scaled_radius;
+  const r_def x = rratio * std::cos(lat), x2 = x * x, x4 = x2 * x2;
+  const r_def x3 = x * x2, x5 = x * x4;
+  const r_def inttermT = x3 - KK / (KK + 2.0) * x5;
+  const r_def temp = 1.0 / (rratio * rratio * (tau1 - tau2 * inttermT));
+  const r_def p = t.p_zero * std::exp(-t.gravity / t.rd * (inttau1 - inttau2 * inttermT));
+  BaroclinicState s;
+  s.rho = p / (t.rd * temp);
+  s.exner = std::pow(p / t.p_zero, t.kappa);
+  s.theta = temp / s.exner;
+  const r_def inttermU = x2 - x4;
+  const r_def bigU = t.gravity / t.scaled_radius * KK * inttau2 * inttermU * temp;
+  const r_def rcoslat = t.shallow ? t.scaled_radius * std::cos(lat) : (z + t.scaled_radius) * std::cos(lat);
+  const r_def omegarcoslat = t.scaled_omega * rcoslat;
+  s.u = -omegarcoslat + std::sqrt(omegarcoslat * omegarcoslat + rcoslat * bigU);
+  s.v = 0.0;
+  s.w = 0.0;
+  const r_def eta = p / t.p_zero;
+  r_def q;
+  if (eta > 1.0e4 / t.p_zero) {
+    q = 1.8e-2 * std::exp(-std::pow(lat / (2.0 * PI / 9.0), 4.0)) *
+        std::exp(-std::pow((eta - 1.0) * t.p_zero / 340.0e2, 2.0));
+  } else {
+    q = 1.0e-12;
+  }
+  s.mr_v = q / (1.0 - q);
+  return s;
+}
 
 struct ReferenceState {
   r_def exner, theta, rho;
@@ -106,6 +161,11 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
 // Port of analytic_temperature for the gravity-wave test on the sphere:
 // potential temperature at a point.
 inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.deep_baroclinic) {
+    r_def lon, lat, radius;
+    xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
+    return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).theta;
+  }
   if (t.const_lapse_rate) return reference_profile(t, xyz).theta;  // no perturbation
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
@@ -114,6 +174,20 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
 }
 
 // Port of analytic_pressure for the gravity-wave test: Exner pressure.
-inline r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) { return reference_profile(t, xyz).exner; }
+inline r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.deep_baroclinic) {
+    r_def lon, lat, radius;
+    xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
+    return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).exner;
+  }
+  return reference_profile(t, xyz).exner;
+}
+
+// Port of analytic_moisture for the deep baroclinic wave: the vapour mixing ratio.
+inline r_def analytic_moisture(const GravityWaveTest& t, const r_def xyz[3]) {
+  r_def lon, lat, radius;
+  xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
+  return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).mr_v;
+}
 
 }  // namespace lfric::idealised
