@@ -1419,6 +1419,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     ftc.dt_substep = tc.dt_substep;
     ftc.ref_field = Field(advected_fields[igh_d].fs_ptr(), "ref_field_rtran");
     builtins::setval_X(ftc.ref_field, advected_fields[igh_d]);
+    if (t.adjust_vhv_wind) ftc.initialise_watkins();
     log_event("Transporting density...", LogLevel::Debug);
     {
       const int i = t.index_of("density");

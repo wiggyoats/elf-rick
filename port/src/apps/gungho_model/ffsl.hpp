@@ -62,6 +62,9 @@ class FluxPrecomputations {
  public:
   bool is_initialised() const { return initialised_; }
   void initialise_unity(Model& model, int splitting, int num_substeps, const lfric::Field& flux);
+  // As initialise_unity, but with each split step's flux given (the Watkins
+  // adjusted V-H-V fluxes).
+  void initialise_unity_steps(Model& model, int splitting, int num_substeps, const std::vector<lfric::Field>& fluxes);
   void initialise_tracer(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
                          int max_courant_num);
   void initialise_step(int step, const lfric::Field& ref_flux);
@@ -118,6 +121,9 @@ struct FfslTransport {
   int max_courant_num = 0;
   explicit FfslTransport(Model& m) : model(m) {}
   FluxPrecomputations& get_ffsl_precomputations();
+  // Port of the Watkins part of transport_controller%initialise
+  // (adjust_vhv_wind): builds the unity precomputations from adjusted fluxes.
+  void initialise_watkins();
   FluxPrecomputations& get_flux_precomputations();
   lfric::Field ref_field;  // the density at the start of transport (ref_field_rtran)
   int get_dep_stencil_extent();
