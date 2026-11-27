@@ -307,6 +307,11 @@ NetCDF. Two changes were made to the run configuration, none to the source:
 - `write_diag` is false, as in the Met Office test. XIOS built against serial NetCDF
   cannot write UGRID files, so diagnostic output fails if it is switched on.
 
+Since 2026-11-27 a second XIOS (`reference/src/xios-par`) is built against the system's
+MPI NetCDF and OpenMPI HDF5, and `reference/scripts/build_gungho_model_xios_par.sh`
+links the model against it. That build writes UGRID diagnostics into one file from any
+number of processes (`reference/gm-io-si`, `-mpi6`).
+
 ## Why bit-for-bit worked
 
 - Both compilers call the same maths library for `sin`, `cos`, `tan` and the inverse
