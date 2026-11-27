@@ -84,7 +84,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_initial_state|gm-g0-notimestep|1|1|--reference-order"
       "gungho_model|gm_runge_kutta_1_step|gm-g1-rk-1step|1|1|--reference-order"
       "gungho_model|gm_runge_kutta_not_rotating|gm-bisect-norot|1|1|--reference-order"
-      "gungho_model|gm_runge_kutta_30_steps|gm-g1-rk|1|1|--reference-order")
+      "gungho_model|gm_runge_kutta_30_steps|gm-g1-rk|1|1|--reference-order"
+      "gungho_model|gm_runge_kutta_five_stage_transport|gm-g2a-rk-ssp5|1|1|--reference-order"
+      "gungho_model|gm_semi_implicit_1_step_debug|gm-g2-si-debug|1|1|--reference-order"
+      "gungho_model|gm_semi_implicit_3_steps|gm-g2-si|1|1|--reference-order"
+      "gungho_model|gm_semi_implicit_tight_tolerances|gm-g2-si-tight|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

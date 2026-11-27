@@ -442,4 +442,127 @@ class GCRT : public IterativeSolverT<Real> {
   bool monitor_, fail_;
 };
 
+// Port of block_gcr_solve: GCR whose convergence is judged field by field,
+// each against its own initial size.
+template <class Real>
+class BlockGCRT : public IterativeSolverT<Real> {
+  using FieldVector = FieldVectorT<Real>;
+
+ public:
+  BlockGCRT(LinearOperatorT<Real>& lin_op, PreconditionerT<Real>& prec, int gcrk, r_def r_tol, r_def a_tol,
+            int max_iter, bool monitor_convergence, bool fail_on_non_converged)
+      : lin_op_(lin_op),
+        prec_(prec),
+        gcrk_(gcrk),
+        r_tol_(r_tol),
+        a_tol_(a_tol),
+        max_iter_(max_iter),
+        monitor_(monitor_convergence),
+        fail_(fail_on_non_converged) {}
+
+  void apply(const FieldVector& x, const FieldVector& b) override {
+    using solver_detail::int_field;
+    const int n_fields = x.size();
+    std::vector<r_def> initial_error(n_fields, 0.0), final_error(n_fields, 0.0), relative_error(n_fields, 0.0);
+    std::vector<bool> converged(n_fields, false);
+    const auto all_converged = [&] { return std::all_of(converged.begin(), converged.end(), [](bool c) { return c; }); };
+
+    const FieldVector res = x.duplicate(), Ax = x.duplicate();
+    x.set_scalar(0.0);
+    prec_.apply(b, x);
+    lin_op_.apply(x, Ax);
+    res.copy(b);
+    res.axpy(-1.0, Ax);
+
+    r_def init_err = 0.0, err = 0.0, aerr = 0.0;
+    if (monitor_) {
+      for (int n = 0; n < n_fields; ++n) {
+        initial_error[n] = std::max(b.field_norm(n), a_tol_ * r_tol_);
+        init_err = init_err + initial_error[n];
+      }
+      log_event("BLOCK_GCR starting ... ||b|| = " + fortran_e(init_err, 15, 8));
+    }
+
+    std::vector<FieldVector> v, Pv;
+    for (int iv = 0; iv < gcrk_; ++iv) {
+      Pv.push_back(x.duplicate());
+      Pv.back().copy(x);  // "allocate(..., source=x)" copies the values
+      v.push_back(x.duplicate());
+      v.back().copy(x);
+    }
+
+    int iter = 1, iv_final = 0;
+    for (; iter <= max_iter_; ++iter) {
+      for (int iv = 0; iv < gcrk_; ++iv) {
+        prec_.apply(res, Pv[iv]);
+        lin_op_.apply(Pv[iv], v[iv]);
+        for (int ivj = 0; ivj < iv; ++ivj) {
+          const r_def a = v[iv].dot(v[ivj]);
+          v[iv].axpy(-a, v[ivj]);
+          Pv[iv].axpy(-a, Pv[ivj]);
+        }
+        r_def alpha = v[iv].norm();
+        const r_def beta = 1.0 / alpha;
+        v[iv].scale(beta);
+        Pv[iv].scale(beta);
+        alpha = res.dot(v[iv]);
+        x.axpy(alpha, Pv[iv]);
+        res.axpy(-alpha, v[iv]);
+        trace("block_gcr", {alpha, beta});
+        if (monitor_) {
+          iv_final = iv + 1;
+          // From the last field back: stop at the first that has not converged.
+          for (r_def& e : final_error) e = 0.0;
+          for (int n = n_fields - 1; n >= 0; --n) {
+            final_error[n] = res.field_norm(n);
+            if (final_error[n] / initial_error[n] < r_tol_ || final_error[n] < a_tol_)
+              converged[n] = true;
+            else
+              break;
+          }
+          aerr = 0.0;
+          err = 0.0;
+          for (int n = 0; n < n_fields; ++n) aerr = aerr + final_error[n];
+          for (int n = 0; n < n_fields; ++n) err = err + final_error[n] / initial_error[n];
+          if (all_converged()) break;
+          converged.assign(n_fields, false);
+          for (int n = 0; n < n_fields; ++n) {
+            relative_error[n] = final_error[n] / initial_error[n];
+            log_event("Intermediate BLOCK_GCR errors (I/F/R): " + int_field(n + 1, 2) +
+                          fortran_e(initial_error[n], 16, 8) + fortran_e(final_error[n], 16, 8) +
+                          fortran_e(relative_error[n], 16, 8),
+                      LogLevel::Debug);
+          }
+        }
+      }
+      if (monitor_) {
+        log_event("BLOCK_GCR solver_algorithm: [" + int_field(iter, 2) + "," + int_field(iv_final, 2) +
+                  "], iters, init=" + fortran_e(init_err, 12, 4) + " final=" + fortran_e(err, 15, 8) +
+                  " abs=" + fortran_e(aerr, 15, 8));
+        if (all_converged()) break;
+      }
+    }
+    if (monitor_) {
+      for (int n = 0; n < n_fields; ++n) {
+        relative_error[n] = final_error[n] / initial_error[n];
+        log_event("BLOCK_GCR field errors (Init/Final/Rel): " + int_field(n + 1, 2) +
+                  fortran_e(initial_error[n], 16, 8) + fortran_e(final_error[n], 16, 8) +
+                  fortran_e(relative_error[n], 16, 8));
+      }
+      if ((iter >= max_iter_ && err > r_tol_) || std::isnan(err))
+        log_event("BLOCK_GCR solver_algorithm: NOT converged in " + int_field(max_iter_, 3) + " iters, Res=" +
+                      fortran_e(err, 15, 8),
+                  fail_ ? LogLevel::Error : LogLevel::Info);
+    }
+  }
+
+ private:
+  LinearOperatorT<Real>& lin_op_;
+  PreconditionerT<Real>& prec_;
+  int gcrk_;
+  r_def r_tol_, a_tol_;
+  int max_iter_;
+  bool monitor_, fail_;
+};
+
 }  // namespace lfric

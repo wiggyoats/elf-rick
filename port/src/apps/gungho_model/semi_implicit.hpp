@@ -1,0 +1,77 @@
+// Shared between the two files of the semi-implicit time step:
+// si_operators.cpp builds the linearised operators, semi_implicit.cpp solves
+// with them and steps the model.
+#pragma once
+
+#include <array>
+
+#include "apps/gungho_model/gungho_model.hpp"
+#include "infrastructure/field.hpp"
+#include "infrastructure/operator.hpp"
+#include "infrastructure/psy.hpp"
+#include "science/fem_kernels.hpp"
+
+namespace gungho_model {
+
+// Positions in the nine-value pressure (Helmholtz) operator, in the order
+// LFRic stores them: the cell itself, its N E S W neighbours, one and two
+// cells up, one and two cells down.
+enum { helm_c_i = 0, helm_n_i, helm_e_i, helm_s_i, helm_w_i, helm_u_i, helm_uu_i, helm_d_i, helm_dd_i, helm_size };
+// Positions in the tridiagonal preconditioner: diagonal, above, below.
+enum { tri_k = 0, tri_kp1 = 1, tri_km1 = 2 };
+
+// Port of the module data of si_operators_alg_mod, one mesh level.
+struct SiOperators {
+  // Linearised about the reference state (all in solver precision):
+  lfric::SolverOperator m3_rho_star;    // W3 -> W3: d(equation of state)/d(density)
+  lfric::SolverOperator m3_exner_star;  // W3 -> W3: d(equation of state)/d(Exner pressure)
+  lfric::SolverOperator p3theta;        // Wtheta -> W3: d(equation of state)/d(theta)
+  lfric::SolverOperator div_star;       // W3 -> W2: the pressure gradient (transpose of a weighted divergence)
+  lfric::SolverOperator p2theta;        // Wtheta -> W2: buoyancy
+  lfric::SolverOperator ptheta2;        // W2 -> Wtheta: advection of reference theta
+  lfric::SolverOperator ptheta2v;       // as ptheta2, in the form the pressure operator uses
+  lfric::SolverOperator compound_div;   // W2 -> W3: divergence of (reference density x wind)
+  lfric::SolverField rho_at_u;          // reference density at W2 nodes
+  std::array<lfric::SolverField, 3> tri_precon;
+  std::array<lfric::SolverField, helm_size> helmholtz;
+  lfric::SolverField helm_diag;      // one over the pressure operator's diagonal
+  lfric::SolverField hb_lumped_inv;  // inverse of the lumped wind operator
+  lfric::r_solver tau_u_dt_cp = 0, tau_t_dt = 0, tau_r_dt = 0;
+
+  // Constants that do not depend on the reference state.
+  lfric::Field u_normalisation_rdef;   // W2: one over each basis function's physical size
+  lfric::SolverField u_normalisation;  // the same in solver precision
+  lfric::SolverField t_normalisation;  // Wtheta: inverse lumped mass matrix
+  lfric::Operator mm_w2_dl_lagged;     // W2 mass matrix without horizontal-vertical coupling
+  lfric::SolverOperator mm_w2_si;      // that plus the implicit Coriolis term
+};
+
+void create_si_operators(Model& model, SiOperators& o);
+void compute_si_operators_common(Model& model, SiOperators& o, const lfric::Field& theta_ref,
+                                 const lfric::Field& rho_ref, const lfric::Field& exner_ref);
+void compute_helmholtz_operators(Model& model, SiOperators& o);
+const lfric::Field& get_w2_normalisation(Model& model, SiOperators& o);
+const lfric::SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& o);
+const lfric::SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o);
+
+// One over the row sums of the Wtheta mass matrix (transport.cpp).
+const lfric::Field& get_mm_wtheta_lumped_inv(Model& model);
+
+// Port of dg_inc_matrix_vector_kernel: lhs += op x, for an lhs with no dofs
+// shared between columns.
+template <class Real>
+void dg_inc_matrix_vector(const lfric::FieldT<Real>& lhs, const lfric::FieldT<Real>& x,
+                          const lfric::OperatorT<Real>& op) {
+  const auto l = lhs.data();
+  const Kokkos::View<const Real*> xd = x.data();
+  const Kokkos::View<const Real***> m = op.matrix();
+  const lfric::kernels::Dofmap map1 = lhs.fs().dofmap(), map2 = x.fs().dofmap();
+  const int nlayers = lhs.fs().nlayers(), ndf1 = lhs.fs().ndf(), ndf2 = x.fs().ndf();
+  lfric::psy::for_each_cell(
+      "dg_inc_matrix_vector", lhs.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        lfric::kernels::matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2);
+      });
+  lhs.set_dirty();
+}
+
+}  // namespace gungho_model

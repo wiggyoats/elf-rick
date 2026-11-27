@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/semi_implicit.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
@@ -198,12 +199,20 @@ void fv_divergence_3d(const Field& divergence, const Field& mass_flux, const Fie
   divergence.set_dirty();
 }
 
-TransportController initialise_transport_controller(Model& model, const Field& wind_n) {
+TransportController initialise_transport_controller(Model& model, const Field& wind_n, const Field& wind_np1,
+                                                    const Stepper stepper) {
   const Settings& s = model.settings;
   TransportController tc{model, Field(wind_n.fs_ptr(), "transporting_wind")};
   tc.dt_substep = s.dt;
-  // Runge-Kutta stepping transports with the wind at the start of the stage.
-  builtins::setval_X(tc.transporting_wind, wind_n);
+  if (stepper == Stepper::rk) {
+    // Runge-Kutta stepping transports with the wind at the start of the stage.
+    builtins::setval_X(tc.transporting_wind, wind_n);
+  } else {
+    // Semi-implicit: the mean of the winds at the start and (latest estimate
+    // of the) end of the step.
+    builtins::X_plus_Y(tc.transporting_wind, wind_np1, wind_n);
+    builtins::inc_a_times_X(0.5, tc.transporting_wind);
+  }
 
   // The 3D Lipschitz number: the divergence of the wind times the time step.
   const Field lipschitz_3d(model.fs(FsKind::W3), "lipschitz_3d");
@@ -212,7 +221,10 @@ TransportController initialise_transport_controller(Model& model, const Field& w
   r_def min_lipschitz, max_lipschitz_3d;
   builtins::field_min_max(lipschitz_3d, min_lipschitz, max_lipschitz_3d);
   log_event("Transport: max 3D Lipschitz " + fortran_e(max_lipschitz_3d, 16, 8));
-  if (Logger::instance().at_level(LogLevel::Debug)) log_event("Transport: Number of transport substeps:    1");
+  if (Logger::instance().at_level(LogLevel::Debug)) {
+    log_event("Transport: Lipschitz diagnostics for splitting None", LogLevel::Debug);
+    log_event("Transport: Number of transport substeps:    1");
+  }
   return tc;
 }
 
@@ -761,31 +773,100 @@ void mass_flux_from_reconstruction(const Field& mass_flux, const Field& wind, co
   mass_flux.set_dirty();
 }
 
+// Port of get_rk_transport_weights: the stages of the Runge-Kutta scheme the
+// method of lines steps with. weights[stage][s] multiplies the field at the
+// start of stage s in the state that stage's tendency is computed from.
+struct RkWeights {
+  int nstage = 0;
+  std::array<std::array<r_def, 5>, 5> ak{};
+};
+RkWeights get_rk_transport_weights(const std::string& method) {
+  RkWeights w;
+  if (method == "forward_euler") {
+    w.nstage = 1;
+    w.ak[0] = {1.0};
+  } else if (method == "ssp2") {
+    w.nstage = 2;
+    w.ak[0] = {1.0, 0.0};
+    w.ak[1] = {0.5, 0.5};
+  } else if (method == "ssp3") {
+    w.nstage = 3;
+    w.ak[0] = {1.0, 0.0, 0.0};
+    w.ak[1] = {0.25, 0.25, 0.0};
+    w.ak[2] = {1.0 / 6.0, 1.0 / 6.0, 4.0 / 6.0};
+  } else if (method == "ssp4") {
+    w.nstage = 4;
+    w.ak[0] = {0.5, 0.0, 0.0, 0.0};
+    w.ak[1] = {0.5, 0.5, 0.0, 0.0};
+    w.ak[2] = {1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 0.0};
+    w.ak[3] = {1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 3.0 / 6.0};
+  } else if (method == "ssp5") {
+    w.nstage = 5;
+    w.ak[0] = {0.377268915331368, 0.0, 0.0, 0.0, 0.0};
+    w.ak[1] = {0.377268915331368, 0.377268915331368, 0.0, 0.0, 0.0};
+    w.ak[2] = {0.242995220537395, 0.242995220537395, 0.242995220537395, 0.0, 0.0};
+    w.ak[3] = {0.153589067695126, 0.153589067695126, 0.153589067695126, 0.23845893284629, 0.0};
+    w.ak[4] = {0.206734020864804, 0.206734020864804, 0.117097251841844, 0.181802560120140, 0.287632146308408};
+  } else {
+    throw std::runtime_error("gungho_model port: unknown transport runge_kutta_method '" + method + "'");
+  }
+  return w;
+}
+
+// What every method-of-lines transport in the port needs of its settings.
+void check_mol_options(TransportController& tc, const int field_index) {
+  const NamelistTransport& t = tc.model.settings.transport;
+  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
+    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
+  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+  if (get_number_mol_substeps(tc) != 1)
+    throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+}
+
+// The state a Runge-Kutta stage computes its tendency from: the weighted sum
+// of the fields at the start of this and the earlier stages.
+void rk_stage_state(const Field& rhs_field, const RkWeights& rk, const std::vector<Field>& rk_field, const int stage) {
+  builtins::setval_c(rhs_field, 0.0);
+  for (int s = 0; s <= stage; ++s) builtins::inc_X_plus_bY(rhs_field, rk.ak[stage][s], rk_field[s]);
+}
+
+void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon, const Field& wind);
+
 // field_np1 = field transported conservatively by the controller's wind.
 void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
-  if (t.runge_kutta_method != "forward_euler")
-    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
-  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
-    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
-  if (!t.reversible[field_index]) throw std::runtime_error("gungho_model port: non-reversible vertical MoL is not ported");
-  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
-  const int number_substeps = get_number_mol_substeps(tc);
-  if (number_substeps != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  check_mol_options(tc, field_index);
+  const int number_substeps = 1;
   const r_def dt_mol_substep = tc.dt_substep / static_cast<r_def>(number_substeps);
+  const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
   const FunctionSpace& w3 = field.fs();
   const Field flux_step(tc.transporting_wind.fs_ptr(), "flux_step"), sum_flux(tc.transporting_wind.fs_ptr(), "sum_flux");
-  const Field increment(field.fs_ptr(), "increment");
+  const Field increment(field.fs_ptr(), "increment"), rhs_field(field.fs_ptr(), "rhs_field");
+  const Field field_n(field.fs_ptr(), "field_n"), adv_inc(field.fs_ptr(), "adv_inc");
+  std::vector<Field> rk_field;
+  for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   builtins::setval_X(field_np1, field);
   builtins::setval_c(sum_flux, 0.0);
+  builtins::setval_X(field_n, field_np1);
 
-  // One forward-Euler stage: reconstruct, form the flux.
+  // Every stage but the last advances the field in advective form; the last
+  // forms the flux that the step as a whole is made from.
   const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
-  hori_reconstruct(model, recon, field_np1);
-  vert_w3_reconstruct(model, recon, field_np1, t.log_space[field_index], true);
-  mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
+  for (int stage = 0; stage < rk.nstage; ++stage) {
+    const bool final_rk_stage = stage == rk.nstage - 1;
+    builtins::setval_X(rk_field[stage], field_np1);
+    rk_stage_state(rhs_field, rk, rk_field, stage);
+    hori_reconstruct(model, recon, rhs_field);
+    vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
+    if (final_rk_stage) {
+      mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
+    } else {
+      w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
+      builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
+    }
+  }
   builtins::inc_X_plus_bY(sum_flux, dt_mol_substep, flux_step);
 
   // end_of_conservative_step_alg: the field loses the divergence of the flux.
@@ -807,49 +888,54 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
 // ---------------------------------------------------------------------------
 
 // Port of poly1d_vert_adv_coeffs_code: at each interior level, the weights of
-// the nearest levels in the vertical derivative there.
+// the nearest levels in the vertical derivative there. An odd order has an
+// even number of points, so two sets: one for each direction of the wind.
+// (cell, level, set x (order + 1) + point).
 Kokkos::View<r_def***> compute_vert_adv_coeffs(Model& model, const int order) {
   const FunctionSpace& wth = model.height_wth.fs();
   const int nlayers = wth.nlayers();
   const int vertical_order = std::min(order, nlayers - 1), np = vertical_order + 1;
-  if (vertical_order % 2 != 0)
-    throw std::runtime_error("gungho_model port: upwind (even-point) vertical advection is not ported");
+  const int use_upwind = vertical_order % 2;
+  if (np > kernels::max_ndf_local) throw std::runtime_error("poly1d_vert_adv_coeffs: order too high");
   ops::exchange_if_dirty(model.height_wth);
   const auto height = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.height_wth.data());
   const int ncells = wth.mesh().last_edge_cell();
-  Kokkos::View<r_def***> coeffs("vert_adv_coeffs", ncells, nlayers + 1, np);
+  Kokkos::View<r_def***> coeffs("vert_adv_coeffs", ncells, nlayers + 1, 2 * (order + 1));
   const auto coeff = Kokkos::create_mirror_view(coeffs);
   std::vector<int> stencil(np);
   std::vector<r_def> z(np);
   for (int cell = 0; cell < ncells; ++cell) {
     const int base = wth.dofmap_host(cell, 0);
     for (int k = 0; k <= nlayers; ++k)
-      for (int p = 0; p < np; ++p) coeff(cell, k, p) = 0.0;
-    for (int k = 1; k <= nlayers - 1; ++k) {
-      for (int p = 0; p <= vertical_order; ++p)
-        stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order) / 2.0)) + p;
-      int kmin = stencil[0], kmax = stencil[0];
-      for (const int v : stencil) kmin = std::min(kmin, v);
-      if (kmin < 0)
-        for (int& v : stencil) v -= kmin;
-      for (const int v : stencil) kmax = std::max(kmax, v);
-      kmax = kmax - nlayers;
-      if (kmax > 0)
-        for (int& v : stencil) v -= kmax;
-      for (int p = 0; p < np; ++p) z[p] = height(base + stencil[p]) - height(base + k);
-      const r_def idz = 2.0 / (height(base + k + 1) - height(base + k - 1));
-      for (int p = 0; p < np; ++p) z[p] = z[p] * idz;
-      r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local], inverse[kernels::max_ndf_local][kernels::max_ndf_local];
-      for (int i = 0; i < np; ++i)
-        for (int j = 0; j < np; ++j) monomial[i][j] = j == 0 ? 1.0 : int_power(z[i], j);
-      kernels::matrix_invert_lu(monomial, inverse, np);
-      // alpha = MATMUL(inverse, unit vector p): its second element is inverse(2, p).
-      for (int p = 0; p < np; ++p) coeff(cell, k, p) = inverse[1][p];
-    }
+      for (int p = 0; p < 2 * (order + 1); ++p) coeff(cell, k, p) = 0.0;
+    for (int k = 1; k <= nlayers - 1; ++k)
+      for (int direction = 0; direction <= use_upwind; ++direction) {
+        for (int p = 0; p <= vertical_order; ++p)
+          stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order) / 2.0)) + p - direction;
+        int kmin = stencil[0], kmax = stencil[0];
+        for (const int v : stencil) kmin = std::min(kmin, v);
+        if (kmin < 0)
+          for (int& v : stencil) v -= kmin;
+        for (const int v : stencil) kmax = std::max(kmax, v);
+        kmax = kmax - nlayers;
+        if (kmax > 0)
+          for (int& v : stencil) v -= kmax;
+        for (int p = 0; p < np; ++p) z[p] = height(base + stencil[p]) - height(base + k);
+        const r_def idz = 2.0 / (height(base + k + 1) - height(base + k - 1));
+        for (int p = 0; p < np; ++p) z[p] = z[p] * idz;
+        r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local], inverse[kernels::max_ndf_local][kernels::max_ndf_local];
+        for (int i = 0; i < np; ++i)
+          for (int j = 0; j < np; ++j) monomial[i][j] = j == 0 ? 1.0 : int_power(z[i], j);
+        kernels::matrix_invert_lu(monomial, inverse, np);
+        // alpha = MATMUL(inverse, unit vector p): its second element is inverse(2, p).
+        for (int p = 0; p < np; ++p) coeff(cell, k, direction * (order + 1) + p) = inverse[1][p];
+      }
   }
   Kokkos::deep_copy(coeffs, coeff);
   return coeffs;
 }
+
+}  // namespace
 
 // Port of get_inverse_lumped_mass_matrix_fv for Wtheta.
 const Field& get_mm_wtheta_lumped_inv(Model& model) {
@@ -867,6 +953,8 @@ const Field& get_mm_wtheta_lumped_inv(Model& model) {
   }
   return inv;
 }
+
+namespace {
 
 // Port of poly_adv_update_code: u.grad(field) in the horizontal, from the
 // field reconstructed on the four side faces, each face taking the value
@@ -923,15 +1011,20 @@ void poly_adv_update(const Field& advective, const Reconstruction& recon, const 
 }
 
 // Port of poly1d_vert_adv_code: adds w d(field)/dz at the interior levels.
-void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, const Field& field, const bool logspace) {
+// `reversible` uses the centred set of levels; otherwise one more level is
+// used, taken from the side the wind blows from.
+void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, const Field& field, const bool logspace,
+                     const bool reversible) {
   TransportConstants& tc = model.transport;
-  const int order = model.settings.transport.fv_vertical_order;
-  if (tc.rev_vert_wt_mol_coeffs.extent(0) == 0) tc.rev_vert_wt_mol_coeffs = compute_vert_adv_coeffs(model, order);
+  const int global_order = model.settings.transport.fv_vertical_order + (reversible ? 0 : 1);
+  Kokkos::View<r_def***>& coeffs = reversible ? tc.rev_vert_wt_mol_coeffs : tc.vert_wt_mol_coeffs;
+  if (coeffs.extent(0) == 0) coeffs = compute_vert_adv_coeffs(model, global_order);
   const FunctionSpace& wt = field.fs();
   const int nlayers = wt.nlayers();
-  const int vertical_order = order < nlayers - 1 ? order : nlayers - 1;
-  const int half = vertical_order / 2;
-  const Kokkos::View<const r_def***> coeff = tc.rev_vert_wt_mol_coeffs;
+  const int vertical_order = global_order < nlayers - 1 ? global_order : nlayers - 1;
+  const int half = vertical_order / 2;  // floor(vertical_order / 2)
+  const int use_upwind = vertical_order % 2;
+  const Kokkos::View<const r_def***> coeff = coeffs;
   const auto adv = advective.data();
   const kernels::ConstData w = wind.data(), tracer = field.data();
   const kernels::Dofmap map_wt = wt.dofmap(), map_w2 = wind.fs().dofmap();
@@ -940,17 +1033,21 @@ void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, co
       "poly1d_vert_adv", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
         const int ij = map_wt(cell, 0), wbase = map_w2(cell, W2_B);
         for (int k = 1; k <= nlayers - 1; ++k) {
-          int first = k - half;
+          // nint(0.5 (1 + sign(1, w))): one for an upward (or zero) wind.
+          const int upwind = Kokkos::signbit(w(wbase + k)) ? 0 : 1;
+          const int upwind_offset = use_upwind * upwind;
+          int first = k - half - upwind_offset;
           if (first < 0) first = 0;
           if (first + vertical_order > nlayers) first = nlayers - vertical_order;
           r_def dpdz = 0.0;
           for (int p = 0; p <= vertical_order; ++p) {
             const r_def value = tracer(ij + first + p);
+            const r_def c = coeff(cell, k, p + upwind_offset * (global_order + 1));
             if (logspace) {
               const r_def magnitude = Kokkos::fabs(value);
-              dpdz = dpdz + coeff(cell, k, p) * Kokkos::log(magnitude > eps_r_tran ? magnitude : eps_r_tran);
+              dpdz = dpdz + c * Kokkos::log(magnitude > eps_r_tran ? magnitude : eps_r_tran);
             } else {
-              dpdz = dpdz + coeff(cell, k, p) * value;
+              dpdz = dpdz + c * value;
             }
           }
           if (logspace) dpdz = tracer(ij + k) * dpdz;
@@ -963,27 +1060,31 @@ void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, co
 void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
-  if (t.runge_kutta_method != "forward_euler")
-    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
-  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
-    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
-  if (!t.reversible[field_index]) throw std::runtime_error("gungho_model port: non-reversible vertical MoL is not ported");
-  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
-  if (get_number_mol_substeps(tc) != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  check_mol_options(tc, field_index);
   const r_def dt_mol_substep = tc.dt_substep;
+  const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
   const FunctionSpace& wt = field.fs();
   builtins::setval_X(field_np1, field);
   const Field field_n(field.fs_ptr(), "field_n"), u_grad_f(field.fs_ptr(), "u_grad_f"), rhs(field.fs_ptr(), "rhs");
+  const Field rhs_field(field.fs_ptr(), "rhs_field");
+  std::vector<Field> rk_field;
+  for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   builtins::setval_X(field_n, field_np1);
-  builtins::setval_c(u_grad_f, 0.0);
 
   const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
-  hori_reconstruct(model, recon, field_np1);
-  poly_adv_update(u_grad_f, recon, tc.transporting_wind);
-  poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, field_np1, t.log_space[field_index]);
-  builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
-  builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
+  for (int stage = 0; stage < rk.nstage; ++stage) {
+    const bool final_rk_stage = stage == rk.nstage - 1;
+    builtins::setval_X(rk_field[stage], field_np1);
+    rk_stage_state(rhs_field, rk, rk_field, stage);
+    builtins::setval_c(u_grad_f, 0.0);
+    hori_reconstruct(model, recon, rhs_field);
+    poly_adv_update(u_grad_f, recon, tc.transporting_wind);
+    poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
+                    t.reversible[field_index] && final_rk_stage);
+    builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
+    builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
+  }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
 
@@ -1138,21 +1239,24 @@ void w3_advective_update(Model& model, const Field& adv_inc, const Reconstructio
 void mol_advective_w3(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
-  if (t.runge_kutta_method != "forward_euler")
-    throw std::runtime_error("gungho_model port: method-of-lines transport is ported for forward Euler stages only");
-  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
-    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
-  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
-  if (get_number_mol_substeps(tc) != 1) throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+  check_mol_options(tc, field_index);
+  const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
   const FunctionSpace& w3 = field.fs();
   builtins::setval_X(field_np1, field);
-  const Field field_n(field.fs_ptr(), "field_n"), rhs(field.fs_ptr(), "rhs");
+  const Field field_n(field.fs_ptr(), "field_n"), rhs(field.fs_ptr(), "rhs"), rhs_field(field.fs_ptr(), "rhs_field");
+  std::vector<Field> rk_field;
+  for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   builtins::setval_X(field_n, field_np1);
   const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
-  hori_reconstruct(model, recon, field_np1);
-  vert_w3_reconstruct(model, recon, field_np1, t.log_space[field_index], t.reversible[field_index]);
-  w3_advective_update(model, rhs, recon, tc.transporting_wind);
-  builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
+  for (int stage = 0; stage < rk.nstage; ++stage) {
+    const bool final_rk_stage = stage == rk.nstage - 1;
+    builtins::setval_X(rk_field[stage], field_np1);
+    rk_stage_state(rhs_field, rk, rk_field, stage);
+    hori_reconstruct(model, recon, rhs_field);
+    vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
+    w3_advective_update(model, rhs, recon, tc.transporting_wind);
+    builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
+  }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
 
@@ -1246,8 +1350,11 @@ void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wi
 
 }  // namespace
 
-void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields) {
-  TransportController tc = initialise_transport_controller(model, advected_fields[igh_u]);
+void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
+                                  const Field& wind_np1, const Field& wind_n, const Stepper stepper) {
+  if (model.settings.transport.cheap_update || model.settings.transport.consistent_metric)
+    throw std::runtime_error("gungho_model port: cheap_update and consistent_metric transport are not ported");
+  TransportController tc = initialise_transport_controller(model, wind_n, wind_np1, stepper);
 
   const NamelistTransport& t = model.settings.transport;
   if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
