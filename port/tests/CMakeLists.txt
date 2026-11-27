@@ -108,7 +108,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_lapse_rate_wind_runge_kutta|gm-d1-rk|1|1|--reference-order"
       "gungho_model|gm_lapse_rate_wind_semi_implicit|gm-d2-si|1|1|--reference-order"
       "gungho_model|gm_lapse_rate_wind_semi_implicit_tight|gm-d2-si-tight|1|1|--reference-order"
-      "gungho_model|gm_lapse_rate_wind_semi_implicit_mpi_6_ranks_2_threads|gm-d2-si-mpi6|6|2|--reference-order")
+      "gungho_model|gm_lapse_rate_wind_semi_implicit_mpi_6_ranks_2_threads|gm-d2-si-mpi6|6|2|--reference-order"
+      "gungho_model|gm_multigrid_bicgstab|gm-m2-si|1|1|--reference-order"
+      "gungho_model|gm_multigrid_preconditioner_only|gm-m2-si-preconly|1|1|--reference-order"
+      "gungho_model|gm_multigrid_tight_tolerances|gm-m2-si-tight|1|1|--reference-order"
+      "gungho_model|gm_multigrid_mountain_full_buoyancy|gm-dm2-si|1|1|--reference-order"
+      "gungho_model|gm_multigrid_mountain_mpi_6_ranks_2_threads|gm-dm2-si-mpi6|6|2|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

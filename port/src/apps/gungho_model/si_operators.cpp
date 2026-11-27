@@ -95,9 +95,9 @@ Field nodal_multiplicity(const std::shared_ptr<const FunctionSpace>& fs) {
 
 // Port of get_normalisation for W2 (w2_normalisation_kernel): one over the
 // physical length of each W2 basis function at its own node.
-Field compute_w2_normalisation(Model& model) {
-  const auto w2 = model.fs(FsKind::W2);
-  const Coordinates& c = model.coordinates;
+Field compute_w2_normalisation(const LevelRef& L) {
+  const auto w2 = L.fs(FsKind::W2);
+  const Coordinates& c = *L.coordinates;
   const auto g = ops::make_geometry(c);
   const Field multiplicity = nodal_multiplicity(w2);
   ops::exchange_if_dirty(multiplicity);
@@ -222,8 +222,33 @@ void sample_eos_operators(const SolverOperator& m3_exner_star, const SolverOpera
 
 // Port of sample_flux_code with a wind of one: the reference density at
 // each W2 node, the mean of the cells that share it.
-void sample_density_at_w2(Model& model, const SolverField& rho_at_u, const SolverField& rho) {
-  const auto w2 = model.fs(FsKind::W2);
+// Port of mg_flux_code (used whenever l_multigrid is set): the reference
+// density at each W2 node as half of each neighbouring cell's value, added.
+void mg_flux(const SolverField& rho_at_u, const SolverField& rho) {
+  builtins::setval_c(rho_at_u, 0.0);
+  ops::exchange_if_dirty(rho);
+  const FunctionSpace &w2 = rho_at_u.fs(), &w3 = rho.fs();
+  const SBasis basis_q = solver_basis(w3, nodal_points(w2), false);
+  const auto flux = rho_at_u.data();
+  const Kokkos::View<const S*> q = rho.data();
+  const kernels::Dofmap map_f = w2.dofmap(), map_q = w3.dofmap();
+  const int nlayers = w2.nlayers(), ndf_f = w2.ndf(), ndf_q = w3.ndf();
+  const Mesh& mesh = w2.mesh();
+  psy::for_each_cell_coloured(
+      "mg_flux", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k)
+          for (int df = 0; df < ndf_f; ++df) {
+            S q_at_node = 0;
+            for (int df_q = 0; df_q < ndf_q; ++df_q) q_at_node = q_at_node + q(map_q(cell, df_q) + k) * basis_q(0, df_q, df);
+            const int loc = map_f(cell, df) + k;
+            flux(loc) = flux(loc) + S(0.5) * q_at_node;
+          }
+      });
+  rho_at_u.set_dirty();
+}
+
+void sample_density_at_w2(const LevelRef& L, const SolverField& rho_at_u, const SolverField& rho) {
+  const auto w2 = L.fs(FsKind::W2);
   // get_rmultiplicity_fv: one over the multiplicity, in 64 bits, then converted.
   const Field multiplicity = nodal_multiplicity(w2), ones_rdef(w2), rmultiplicity_rdef(w2);
   builtins::setval_c(ones_rdef, 1.0);
@@ -264,8 +289,8 @@ struct QuadratureBasis {
   Kokkos::View<const S*> weights;
   int nqp = 0;
 };
-QuadratureBasis quadrature_basis(Model& model, const kernels::QuadratureViews& q) {
-  const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
+QuadratureBasis quadrature_basis(const LevelRef& L, const kernels::QuadratureViews& q) {
+  const auto w2 = L.fs(FsKind::W2), w3 = L.fs(FsKind::W3), wt = L.fs(FsKind::Wtheta);
   return {solver_basis(*w2, q.points, false), solver_basis(*w2, q.points, true), solver_basis(*w3, q.points, false),
           solver_basis(*wt, q.points, false), solver_basis(*wt, q.points, true), solver_weights(q), q.nqp_h * q.nqp_v};
 }
@@ -755,18 +780,24 @@ void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation) {
 // si_operators_alg_mod
 // ---------------------------------------------------------------------------
 
-void create_si_operators(Model& model, SiOperators& o) {
+void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
   const Settings& s = model.settings;
-  if (s.l_multigrid) throw std::runtime_error("gungho_model port: the multigrid semi-implicit solver is not ported");
   if (s.si.eliminate_variables != "discrete")
     throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
   if (s.eos_method != "sampled") throw std::runtime_error("gungho_model port: only the sampled equation of state is ported");
   if (s.dlayer_on) throw std::runtime_error("gungho_model port: the damping layer is not ported");
-  if (s.si.pressure_preconditioner != "tridiagonal")
-    throw std::runtime_error("gungho_model port: only the tridiagonal pressure preconditioner is ported");
+  if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid")
+    throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners are ported");
+  if (s.si.pressure_preconditioner == "multigrid" && !s.l_multigrid)
+    throw std::runtime_error("gungho_model port: the multigrid preconditioner needs l_multigrid");
   log_event("Gungho: creating si_operators", LogLevel::Debug);
-  const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
-  log_event("si_ops[1]:creating ops", LogLevel::Debug);
+  levels.resize(s.l_multigrid ? s.multigrid_chain_nitems : 1);
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+  SiOperators& o = levels[i];
+  o.level = static_cast<int>(i);
+  const LevelRef L = model.level(o.level);
+  const auto w2 = L.fs(FsKind::W2), w3 = L.fs(FsKind::W3), wt = L.fs(FsKind::Wtheta);
+  log_event("si_ops[" + std::to_string(i + 1) + "]:creating ops", LogLevel::Debug);
   o.m3_rho_star = SolverOperator(w3, w3, "m3_rho_star");
   o.m3_exner_star = SolverOperator(w3, w3, "m3_exner_star");
   o.div_star = SolverOperator(w2, w3, "div_star");
@@ -785,11 +816,30 @@ void create_si_operators(Model& model, SiOperators& o) {
   o.tau_u_dt_cp = static_cast<S>(s.tau_u * s.dt * s.cp);
   o.tau_t_dt = static_cast<S>(s.tau_t * s.dt);
   o.tau_r_dt = static_cast<S>(s.tau_r * s.dt);
+  }
+}
+
+// One over the row sums of a coarse level's Wtheta mass matrix (as
+// get_mm_wtheta_lumped_inv for the prime mesh).
+const Field& mm_wtheta_lumped_inv(const LevelRef& L) {
+  Field& inv = *L.mm_wtheta_lumped_inv;
+  if (!inv.is_initialised()) {
+    const auto wt = L.fs(FsKind::Wtheta);
+    inv = Field(wt, "mm_wtheta_lumped_inv");
+    const Field ones(wt, "ones");
+    builtins::setval_c(ones, 1.0);
+    builtins::setval_c(inv, 0.0);
+    ops::matrix_vector(inv, ones, L.constants->mass_matrix(FsKind::Wtheta));
+    const auto d = inv.data();
+    psy::for_each_dof("inc_X_powint_n", wt->last_dof_annexed(), KOKKOS_LAMBDA(const int df) { d(df) = 1.0 / d(df); });
+    inv.set_dirty();
+  }
+  return inv;
 }
 
 const Field& get_w2_normalisation(Model& model, SiOperators& o) {
   if (!o.u_normalisation_rdef.is_initialised()) {
-    o.u_normalisation_rdef = compute_w2_normalisation(model);
+    o.u_normalisation_rdef = compute_w2_normalisation(model.level(o.level));
     o.u_normalisation = SolverField(o.u_normalisation_rdef.fs_ptr(), "w2_normalisation_r_solver");
     builtins::real_to_real_X(o.u_normalisation, o.u_normalisation_rdef);
   }
@@ -798,7 +848,7 @@ const Field& get_w2_normalisation(Model& model, SiOperators& o) {
 
 const SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& o) {
   if (!o.t_normalisation.is_initialised()) {
-    const Field& rdef = get_mm_wtheta_lumped_inv(model);
+    const Field& rdef = o.level == 0 ? get_mm_wtheta_lumped_inv(model) : mm_wtheta_lumped_inv(model.level(o.level));
     o.t_normalisation = SolverField(rdef.fs_ptr(), "wtheta_normalisation_r_solver");
     builtins::real_to_real_X(o.t_normalisation, rdef);
   }
@@ -810,7 +860,7 @@ const SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& 
 // ("lagged orography"), and that plus the implicit part of the Coriolis term.
 const Operator& get_mm_w2_dl_lagged(Model& model, SiOperators& o) {
   if (!o.mm_w2_dl_lagged.is_initialised()) {
-    const Operator& mm_w2 = model.constants->mass_matrix(FsKind::W2);
+    const Operator& mm_w2 = model.level(o.level).constants->mass_matrix(FsKind::W2);
     o.mm_w2_dl_lagged = mm_w2.deep_copy("mm_w2_dl_lagged");
     if (model.settings.lagged_orog) {
       const auto m = o.mm_w2_dl_lagged.matrix();
@@ -846,47 +896,71 @@ const SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o) {
   return o.mm_w2_si;
 }
 
-void compute_si_operators_common(Model& model, SiOperators& o, const Field& theta_ref, const Field& rho_ref,
-                                 const Field& exner_ref) {
+void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels, const Field& theta_ref,
+                                 const Field& rho_ref, const Field& exner_ref) {
   const Settings& s = model.settings;
   log_event("Gungho: computing si_operators_common", LogLevel::Debug);
-  const auto w2 = model.fs(FsKind::W2);
-  const SolverField exner(exner_ref.fs_ptr()), rho(rho_ref.fs_ptr()), theta(theta_ref.fs_ptr());
+  SolverField exner(exner_ref.fs_ptr()), rho(rho_ref.fs_ptr()), theta(theta_ref.fs_ptr());
   builtins::real_to_real_X(exner, exner_ref);
   builtins::real_to_real_X(rho, rho_ref);
   builtins::real_to_real_X(theta, theta_ref);
   if (s.dry_static_adjust) sort_ref(theta);
   // Dry: the moisture factor is one.
-  const SolverField moist_dyn_factor(theta.fs_ptr());
+  SolverField moist_dyn_factor(theta.fs_ptr());
   builtins::setval_c(moist_dyn_factor, 1.0);
-
-  log_event("si_ops: mg level=1", LogLevel::Debug);
-  get_w2_normalisation(model, o);
-  const SolverField theta_v(theta.fs_ptr());
-  builtins::X_times_Y(theta_v, theta, moist_dyn_factor);
-
-  sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
-  sample_density_at_w2(model, o.rho_at_u, rho);
 
   // Quadrature with (element order + 2) points each way.
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
   const QuadratureFace qrf(2, 2);
-  const QuadratureBasis basis = quadrature_basis(model, qr);
-  if (s.p2theta_vert)
-    weighted_projections(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis);
-  else
-    weighted_projections_full(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis, qrf);
-  weighted_div(o.div_star, theta_v, basis, qrf);
-  weighted_proj_theta2_vert(o.ptheta2v, theta, basis);
-  compound_operator(o.compound_div, o.m3_rho_star, model.constants->im3_div_r_solver(), o.rho_at_u);
-  (void)w2;
+  const int nlevels = static_cast<int>(levels.size());
+  for (int level = 0; level < nlevels; ++level) {
+    SiOperators& o = levels[level];
+    const LevelRef L = model.level(level);
+    log_event("si_ops: mg level=" + std::to_string(level + 1), LogLevel::Debug);
+    get_w2_normalisation(model, o);
+    const SolverField theta_v(theta.fs_ptr());
+    builtins::X_times_Y(theta_v, theta, moist_dyn_factor);
+
+    sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
+    if (s.l_multigrid)
+      mg_flux(o.rho_at_u, rho);
+    else
+      sample_density_at_w2(L, o.rho_at_u, rho);
+
+    const QuadratureBasis basis = quadrature_basis(L, qr);
+    if (s.p2theta_vert)
+      weighted_projections(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis);
+    else
+      weighted_projections_full(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis, qrf);
+    weighted_div(o.div_star, theta_v, basis, qrf);
+    weighted_proj_theta2_vert(o.ptheta2v, theta, basis);
+    compound_operator(o.compound_div, o.m3_rho_star, L.constants->im3_div_r_solver(), o.rho_at_u);
+
+    // Restrict the reference state to the next coarser level.
+    if (level < nlevels - 1) {
+      log_event("si_ops:MG restrict L" + std::to_string(level + 1) + " to L" + std::to_string(level + 2), LogLevel::Debug);
+      const LevelRef C = model.level(level + 1);
+      const MeshMap& map = model.coarse_levels[level]->map_to_finer;
+      const auto restrict_to = [&](SolverField& f, const FsKind kind) {
+        const SolverField coarse(C.fs(kind));
+        ops::restrict_scalar_unweighted(coarse, f, map);
+        f = coarse;
+      };
+      restrict_to(theta, FsKind::Wtheta);
+      restrict_to(moist_dyn_factor, FsKind::Wtheta);
+      restrict_to(rho, FsKind::W3);
+      restrict_to(exner, FsKind::W3);
+    }
+  }
 }
 
-void compute_helmholtz_operators(Model& model, SiOperators& o) {
+void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels) {
   const Settings& s = model.settings;
   log_event("Gungho: computing helmholtz_operators", LogLevel::Debug);
-  log_event("si_ops helmholtz: mg level=1", LogLevel::Debug);
-  const auto w2 = model.fs(FsKind::W2), wt = model.fs(FsKind::Wtheta);
+  for (SiOperators& o : levels) {
+  log_event("si_ops helmholtz: mg level=" + std::to_string(o.level + 1), LogLevel::Debug);
+  const LevelRef L = model.level(o.level);
+  const auto w2 = L.fs(FsKind::W2), wt = L.fs(FsKind::Wtheta);
   const SolverOperator m2_r_solver = get_mm_w2_dl_lagged(model, o).copy_as<S>("m2_r_solver");
   get_w2_normalisation(model, o);
   const SolverField& t_normalisation = get_wtheta_normalisation_r_solver(model, o);
@@ -912,7 +986,8 @@ void compute_helmholtz_operators(Model& model, SiOperators& o) {
   builtins::X_plus_Y(o.tri_precon[tri_kp1], o.helmholtz[helm_u_i], o.helmholtz[helm_uu_i]);
   builtins::X_plus_Y(o.tri_precon[tri_km1], o.helmholtz[helm_d_i], o.helmholtz[helm_dd_i]);
 
-  if (s.si.normalise) {
+  // LFRic normalises only with the tridiagonal preconditioner.
+  if (s.si.normalise && s.si.pressure_preconditioner == "tridiagonal") {
     // Scale every row to a unit diagonal.
     builtins::setval_X(o.helm_diag, o.helmholtz[helm_c_i]);
     inc_X_powint_minus_one(o.helm_diag);
@@ -928,6 +1003,7 @@ void compute_helmholtz_operators(Model& model, SiOperators& o) {
   trace_solver_field("rho_at_u", o.rho_at_u);
   trace_solver_field("u_normalisation", o.u_normalisation);
   trace_solver_field("t_normalisation", t_normalisation);
+  }
 }
 
 }  // namespace gungho_model

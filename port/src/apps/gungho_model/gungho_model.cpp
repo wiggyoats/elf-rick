@@ -75,6 +75,16 @@ Settings Settings::from_file(const std::string& path) {
   if (s.stretching_method != "linear") s.stretching_height = nml.get_real("extrusion", "stretching_height");
   s.dlayer_on = nml.get_logical("formulation", "dlayer_on", false);
   s.l_multigrid = nml.get_logical("formulation", "l_multigrid", false);
+  if (s.l_multigrid) {
+    s.chain_mesh_tags = nml.get_string_list("multigrid", "chain_mesh_tags");
+    s.multigrid_chain_nitems = nml.get_int("multigrid", "multigrid_chain_nitems");
+    s.n_presmooth = nml.get_int("multigrid", "n_presmooth");
+    s.n_postsmooth = nml.get_int("multigrid", "n_postsmooth");
+    s.n_coarsesmooth = nml.get_int("multigrid", "n_coarsesmooth");
+    s.smooth_relaxation = nml.get_real("multigrid", "smooth_relaxation");
+    if (static_cast<int>(s.chain_mesh_tags.size()) < s.multigrid_chain_nitems)
+      throw std::runtime_error("gungho_model: fewer chain_mesh_tags than multigrid_chain_nitems");
+  }
   s.si_momentum_equation = nml.get_logical("formulation", "si_momentum_equation", false);
   s.use_physics = nml.get_logical("formulation", "use_physics", false);
   s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", true);
@@ -615,7 +625,7 @@ r_def dcmip200_orography(const Settings::Dcmip200& d, const r_def lon, const r_d
 // orography in native coordinates (analytic_orography_spherical_native):
 // each coordinate point keeps its alpha and beta and has its height moved so
 // the bottom of the mesh follows the surface.
-void assign_analytic_orography(const Settings& s, const Config& config, Coordinates& coords) {
+void assign_analytic_orography(const Settings& s, const Config& config, const Coordinates& coords) {
   if (s.orog_profile != "dcmip200") throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' is not ported");
   if (coords.transform.xyz) throw std::runtime_error("gungho_model port: orography is ported for native coordinates only");
   if (coords.transform.to_stretch) throw std::runtime_error("gungho_model port: orography on a stretched mesh is not ported");
@@ -679,6 +689,20 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   const int stencil_depth = 2;
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
+  // The coarser meshes of the multigrid chain.
+  if (s.l_multigrid) {
+    if (s.chain_mesh_tags.front() != model.config.base_mesh.prime_mesh_name)
+      throw std::runtime_error("gungho_model port: the multigrid chain must start at the prime mesh");
+    const Mesh* finer = model.meshes.prime.get();
+    for (int i = 1; i < s.multigrid_chain_nitems; ++i) {
+      auto level = std::make_unique<MeshLevel>();
+      level->meshes = init_mesh(model.config, stencil_depth, s.chain_mesh_tags[i]);
+      level->coordinates = init_fem(model.config, level->meshes, model.spaces, false);
+      level->map_to_finer = init_mesh_map(model.config, *level->meshes.prime, *finer);
+      finer = level->meshes.prime.get();
+      model.coarse_levels.push_back(std::move(level));
+    }
+  }
 
   // Orography: a flat surface or an analytic mountain. The surface altitude
   // field is only read from ancillary files, so here it is zero.
@@ -692,13 +716,19 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     log_event("Initialise surface altitude: No initialisation option set for orography.");
   log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
   log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
-  if (orography) {
-    log_event("assign_orography_field: Assigning analytic orography.");
-    assign_analytic_orography(s, model.config, model.coordinates);
-  } else {
-    log_event("assign_orography_field: Flat surface requested.");
+  // Every mesh of the chain, prime first.
+  for (int i = 0; i < model.n_levels(); ++i) {
+    const Coordinates& c = i == 0 ? model.coordinates : model.coarse_levels[i - 1]->coordinates;
+    if (orography) {
+      log_event("assign_orography_field: Assigning analytic orography.");
+      assign_analytic_orography(s, model.config, c);
+    } else {
+      log_event("assign_orography_field: Flat surface requested.");
+    }
   }
   model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
+  for (auto& level : model.coarse_levels)
+    level->constants = std::make_unique<FemConstants>(level->meshes, level->coordinates, model.spaces);
 
   log_event("GungHo: Creating prognostics...");
   model.u = Field(model.fs(FsKind::W2), "u");
