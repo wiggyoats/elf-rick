@@ -38,6 +38,14 @@ struct NamelistTransport {
   std::vector<bool> log_space, reversible, enforce_min_value;
   bool oned_reconstruction = false, cheap_update = false, use_density_predictor = false, consistent_metric = false;
   std::string operators, panel_edge_treatment, substep_transport, calculate_detj;
+  // Split and FFSL transport (scheme 3 / method 2).
+  std::vector<int> horizontal_method, vertical_method, ffsl_splitting, ffsl_vertical_order;
+  std::vector<int> special_edges_monotone, vertical_monotone_order;
+  std::vector<r_def> min_value;
+  int ffsl_inner_order = 0, ffsl_outer_order = 1, dep_pt_stencil_extent = 3;
+  bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
+  bool wind_mono_top = false;
+  std::string departure_horizontal_limit = "cap";  // &departure_points horizontal_limit
 
   int index_of(const std::string& name) const {
     for (std::size_t i = 0; i < field_names.size(); ++i)
@@ -176,6 +184,13 @@ struct LevelRef {
   }
 };
 
+struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
+struct Model;
+// The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
+const lfric::Field& get_detj_at_w3(Model& model);
+// The height of each node of a space above the surface (gungho_model.cpp).
+lfric::Field compute_height(Model& model, lfric::FsKind kind);
+
 struct Model {
   lfric::Config config;
   Settings settings;
@@ -192,6 +207,7 @@ struct Model {
   std::array<lfric::Field, num_moist_factors> moist_dyn;
 
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
+  std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport
 
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {
     return spaces.get_fs(meshes.prime, 0, 0, kind);
