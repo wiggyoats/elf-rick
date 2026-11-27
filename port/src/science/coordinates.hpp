@@ -337,4 +337,77 @@ KOKKOS_INLINE_FUNCTION void quadrature_coordinate_jacobian(const ChiTransform& t
   coordinate_jacobian_impl(true, t, ndf, chi_1, chi_2, chi_3, panel, basis, diff_basis, point, jac, dj);
 }
 
+// One element of a 3 x 3 MATMUL in single precision, as gfortran's library
+// computes it on this machine (measured, JOURNAL.md): the first two products
+// summed plainly, the third added with a fused multiply-add.
+KOKKOS_INLINE_FUNCTION float matmul3_r32_element(const float a1, const float b1, const float a2, const float b2,
+                                                 const float a3, const float b3) {
+#ifdef LFRIC_PLAIN_MATMUL
+  return a1 * b1 + a2 * b2 + a3 * b3;
+#else
+  return Kokkos::fma(a3, b3, a1 * b1 + a2 * b2);
+#endif
+}
+KOKKOS_INLINE_FUNCTION void matmul3_r32(const float a[3][3], const float b[3][3], float c[3][3]) {
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) c[i][j] = matmul3_r32_element(a[i][0], b[0][j], a[i][1], b[1][j], a[i][2], b[2][j]);
+}
+
+// Port of jacobian_abr2XYZ_real32. Powers as gfortran -Og evaluates them
+// (x**3 = x (x x)).
+KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ_r32(const float alpha, const float beta, const float radius, const int panel,
+                                                 float jac[3][3]) {
+  const float ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+  const float panel_rho = Kokkos::sqrt(1.0f + ta * ta + tb * tb);
+  const float rho2 = panel_rho * panel_rho;
+  float j[3][3];
+  j[0][0] = -ta * (1.0f + ta * ta);
+  j[1][0] = (1.0f + tb * tb) * (1.0f + ta * ta);
+  j[2][0] = -ta * tb * (1.0f + ta * ta);
+  j[0][1] = -tb * (1.0f + tb * tb);
+  j[1][1] = -ta * tb * (1.0f + tb * tb);
+  j[2][1] = (1.0f + ta * ta) * (1.0f + tb * tb);
+  j[0][2] = rho2 / radius;
+  j[1][2] = ta * rho2 / radius;
+  j[2][2] = tb * rho2 / radius;
+  const float factor = radius / (panel_rho * rho2);
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c) j[r][c] = factor * j[r][c];
+  float rot[3][3];
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c) rot[r][c] = static_cast<float>(panel_rot(r, c, panel));
+  matmul3_r32(rot, j, jac);
+}
+
+// Port of pointwise_coordinate_jacobian_real32 for native coordinates on
+// the cubed sphere (unstretched, unrotated). basis and diff_basis are the
+// single-precision coordinate basis at the evaluation points.
+template <class Basis>
+KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const float scaled_radius, const int ndf, const float* chi_1,
+                                                              const float* chi_2, const float* chi_3, const int panel,
+                                                              const Basis& basis, const Basis& diff_basis,
+                                                              const int point, float jac[3][3], float& dj) {
+  float ref[3][3];
+  for (int r = 0; r < 3; ++r)
+    for (int d = 0; d < 3; ++d) ref[r][d] = 0.0f;
+  for (int df = 0; df < ndf; ++df)
+    for (int dir = 0; dir < 3; ++dir) {
+      ref[0][dir] = ref[0][dir] + chi_1[df] * diff_basis(dir, df, point);
+      ref[1][dir] = ref[1][dir] + chi_2[df] * diff_basis(dir, df, point);
+      ref[2][dir] = ref[2][dir] + chi_3[df] * diff_basis(dir, df, point);
+    }
+  float alpha = 0.0f, beta = 0.0f, radius = scaled_radius;
+  for (int df = 0; df < ndf; ++df) {
+    alpha = alpha + chi_1[df] * basis(0, df, point);
+    beta = beta + chi_2[df] * basis(0, df, point);
+    radius = radius + chi_3[df] * basis(0, df, point);
+  }
+  float sph[3][3];
+  jacobian_abr2XYZ_r32(alpha, beta, radius, panel, sph);
+  matmul3_r32(sph, ref, jac);
+  dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
+       jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
+       jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+}
+
 }  // namespace lfric::coords

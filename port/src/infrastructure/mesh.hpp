@@ -26,6 +26,7 @@ struct UniformExtrusion {
   r_def atmosphere_top;
   int number_of_layers;
   ExtrusionId id;
+  bool dcmip = false;  // gungho's dcmip_extrusion_type (levels closer near the surface)
 };
 
 class Mesh {

@@ -220,6 +220,75 @@ void sample_eos_operators(const SolverOperator& m3_exner_star, const SolverOpera
       });
 }
 
+// Port of project_eos_operators_code (lowest order): the linearised equation
+// of state projected onto W3 with quadrature, in solver precision, times
+// the inverse W3 mass matrix.
+void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_star, const SolverOperator& m3_rho_star,
+                           const SolverOperator& p3theta, const SolverOperator& m3_inv, const SolverField& exner,
+                           const SolverField& rho, const SolverField& theta, const r_def kappa, const r_def rd,
+                           const r_def p_zero, const kernels::QuadratureViews& q) {
+  for (const SolverField* f : {&exner, &rho, &theta}) ops::exchange_if_dirty(*f);
+  const Coordinates& c = *L.coordinates;
+  if (c.transform.xyz || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: the projected equation of state is ported for native coordinates only");
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
+  if (w3.ndf() != 1) throw std::runtime_error("gungho_model port: project_eos_operators is ported for lowest order only");
+  const SBasis basis_w3 = solver_basis(w3, q.points, false), basis_wt = solver_basis(wt, q.points, false);
+  const SBasis basis_chi = solver_basis(c.chi[0].fs(), q.points, false);
+  const SBasis diff_basis_chi = solver_basis(c.chi[0].fs(), q.points, true);
+  const auto m3exner = m3_exner_star.matrix(), m3rho = m3_rho_star.matrix(), p3t = p3theta.matrix();
+  const Kokkos::View<const S***> minv = m3_inv.matrix();
+  const Kokkos::View<const S*> ex = exner.data(), rh = rho.data(), th = theta.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  const S p0_over_rd = static_cast<S>(p_zero / rd);
+  const S onemk_over_k = static_cast<S>((1.0 - kappa) / kappa);
+  const S radius = static_cast<S>(c.transform.scaled_radius);
+  psy::for_each_cell(
+      "project_eos_operators", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        for (int k = 0; k < nlayers; ++k) {
+          S chi1[kernels::max_ndf_chi], chi2[kernels::max_ndf_chi], chi3[kernels::max_ndf_chi];
+          for (int df = 0; df < g.ndf_chi; ++df) {
+            const int i = g.map_chi(cell, df) + k;
+            chi1[df] = static_cast<S>(g.chi1(i));
+            chi2[df] = static_cast<S>(g.chi2(i));
+            chi3[df] = static_cast<S>(g.chi3(i));
+          }
+          const int ik = cell * nlayers + k;
+          S m_ex = 0, m_rh = 0, p_th[kernels::max_ndf_local];
+          for (int dft = 0; dft < ndf_wt; ++dft) p_th[dft] = 0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              S jac[3][3], dj;
+              coords::pointwise_coordinate_jacobian_r32(radius, g.ndf_chi, chi1, chi2, chi3, ipanel, basis_chi,
+                                                        diff_basis_chi, p, jac, dj);
+              const S exner_quad = S(0) + ex(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
+              const S rho_quad = S(0) + rh(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
+              S theta_quad = 0;
+              for (int dft = 0; dft < ndf_wt; ++dft) theta_quad = theta_quad + th(map_wt(cell, dft) + k) * basis_wt(0, dft, p);
+              const S wt_q = static_cast<S>(wh(qp1) * wv(qp2)) * dj;
+              const S integrand1 =
+                  wt_q * onemk_over_k * (p0_over_rd * Kokkos::pow(exner_quad, onemk_over_k) / (rho_quad * theta_quad)) /
+                  exner_quad;
+              const S integrand2 = wt_q / rho_quad;
+              const S integrand3 = wt_q / theta_quad;
+              m_ex = m_ex + integrand1 * basis_w3(0, 0, p) * basis_w3(0, 0, p);
+              m_rh = m_rh + integrand2 * basis_w3(0, 0, p) * basis_w3(0, 0, p);
+              for (int dft = 0; dft < ndf_wt; ++dft) p_th[dft] = p_th[dft] + integrand3 * basis_w3(0, 0, p) * basis_wt(0, dft, p);
+            }
+          // matmul(m3_inv, .) with one W3 dof: single products.
+          const S mi = minv(ik, 0, 0);
+          for (int dft = 0; dft < ndf_wt; ++dft) p3t(ik, 0, dft) = mi * p_th[dft];
+          m3exner(ik, 0, 0) = mi * m_ex;
+          m3rho(ik, 0, 0) = mi * m_rh;
+        }
+      });
+}
+
 // Port of sample_flux_code with a wind of one: the reference density at
 // each W2 node, the mean of the cells that share it.
 // Port of mg_flux_code (used whenever l_multigrid is set): the reference
@@ -776,6 +845,31 @@ void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation) {
 
 }  // namespace
 
+// Debugging aid (LFRIC_TRACE): sums of squares of operators and fields in
+// the order of the instrumented Fortran (ik, then rows, then columns).
+void trace_op(const std::string& name, const int level, const SolverOperator& op) {
+  if (!trace_enabled()) return;
+  const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), op.matrix());
+  r_def sum = 0.0;
+  for (std::size_t k = 0; k < m.extent(0); ++k)
+    for (std::size_t i = 0; i < m.extent(1); ++i)
+      for (std::size_t j = 0; j < m.extent(2); ++j) {
+        const r_def v = static_cast<r_def>(m(k, i, j));
+        sum = sum + v * v;
+      }
+  log_event("DBG op " + name + std::to_string(level + 1) + " " + fortran_z16(sum, true));
+}
+void trace_fld(const std::string& name, const int level, const SolverField& f) {
+  if (!trace_enabled()) return;
+  const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  r_def sum = 0.0;
+  for (int i = 0; i < f.fs().last_dof_owned(); ++i) {
+    const r_def v = static_cast<r_def>(d(i));
+    sum = sum + v * v;
+  }
+  log_event("DBG fld " + name + std::to_string(level + 1) + " " + fortran_z16(sum, true));
+}
+
 // ---------------------------------------------------------------------------
 // si_operators_alg_mod
 // ---------------------------------------------------------------------------
@@ -784,7 +878,6 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
   const Settings& s = model.settings;
   if (s.si.eliminate_variables != "discrete")
     throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
-  if (s.eos_method != "sampled") throw std::runtime_error("gungho_model port: only the sampled equation of state is ported");
   if (s.dlayer_on) throw std::runtime_error("gungho_model port: the damping layer is not ported");
   if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid")
     throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners are ported");
@@ -928,7 +1021,13 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
     const SolverField theta_v(theta.fs_ptr());
     builtins::X_times_Y(theta_v, theta, moist_dyn_factor);
 
-    sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
+    if (s.eos_method == "sampled")
+      sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
+    else if (s.eos_method == "projected")
+      project_eos_operators(L, o.m3_exner_star, o.m3_rho_star, o.p3theta, L.constants->inverse_mass_matrix_w3_r_solver(),
+                            exner, rho, theta, s.kappa, s.rd, s.p_zero, qr);
+    else
+      throw std::runtime_error("gungho_model port: unrecognised equation-of-state method");
     if (s.l_multigrid)
       mg_flux(o.rho_at_u, rho);
     else
@@ -939,6 +1038,12 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
       weighted_projections(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis);
     else
       weighted_projections_full(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis, qrf);
+    trace_op("p2theta", level, o.p2theta);
+    trace_op("ptheta2", level, o.ptheta2);
+    trace_op("m3exner", level, o.m3_exner_star);
+    trace_op("p3theta", level, o.p3theta);
+    trace_fld("moistfac", level, moist_dyn_factor);
+    trace_fld("theta_v", level, theta_v);
     weighted_div(o.div_star, theta_v, basis, qrf);
     weighted_proj_theta2_vert(o.ptheta2v, theta, basis);
     compound_operator(o.compound_div, o.m3_rho_star, L.constants->im3_div_r_solver(), o.rho_at_u);
