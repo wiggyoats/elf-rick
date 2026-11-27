@@ -1,0 +1,3 @@
+Inner product checksum wind = 4333F77CFCDE4CF2
+Inner product checksum buoyancy = 3F94EC8DBC949CB3
+Inner product checksum pressure = 410BA31A7F55D399

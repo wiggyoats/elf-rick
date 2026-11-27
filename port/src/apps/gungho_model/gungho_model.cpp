@@ -1,0 +1,502 @@
+#include "apps/gungho_model/gungho_model.hpp"
+
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "infrastructure/fortran_format.hpp"
+#include "infrastructure/log.hpp"
+#include "infrastructure/namelist.hpp"
+#include "science/algorithms.hpp"
+#include "science/builtins.hpp"
+#include "science/dynamics.hpp"
+#include "science/operators.hpp"
+
+namespace gungho_model {
+
+using namespace lfric;
+
+Settings Settings::from_file(const std::string& path) {
+  const NamelistFile nml(path);
+  Settings s;
+  s.method = nml.get_string("timestepping", "method");
+  s.runge_kutta_method = nml.get_string("timestepping", "runge_kutta_method", "");
+  s.dt = nml.get_real("timestepping", "dt");
+  s.solver.method = nml.get_string("solver", "method");
+  s.solver.preconditioner = nml.get_string("solver", "preconditioner");
+  s.solver.maximum_iterations = nml.get_int("solver", "maximum_iterations");
+  s.solver.tolerance = nml.get_real("solver", "tolerance");
+  s.solver.monitor_convergence = nml.get_logical("solver", "monitor_convergence", true);
+  s.solver.fail_on_non_converged = nml.get_logical("solver", "fail_on_non_converged", true);
+
+  s.transport.max_vert_cfl_calc = nml.get_string("transport", "max_vert_cfl_calc", "uniform");
+  s.transport.cfl_mol_3d_stab = nml.get_real("transport", "cfl_mol_3d_stab");
+  s.transport.runge_kutta_method = nml.get_string("transport", "runge_kutta_method", "");
+  s.transport.fv_horizontal_order = nml.get_int("transport", "fv_horizontal_order");
+  s.transport.fv_vertical_order = nml.get_int("transport", "fv_vertical_order");
+  s.departure_vertical_method = nml.get_string("departure_points", "vertical_method", "");
+  {
+    NamelistTransport& t = s.transport;
+    t.field_names = nml.get_string_list("transport", "field_names");
+    const auto ints = [&](const char* key) {
+      std::vector<int> out;
+      for (const std::string& v : nml.get_string_list("transport", key)) out.push_back(std::stoi(v));
+      return out;
+    };
+    const auto logicals = [&](const char* key) {
+      std::vector<bool> out;
+      for (const std::string& v : nml.get_string_list("transport", key)) out.push_back(v == ".true." || v == "T");
+      return out;
+    };
+    t.scheme = ints("scheme");
+    t.splitting = ints("splitting");
+    t.equation_form = ints("equation_form");
+    t.horizontal_monotone = ints("horizontal_monotone");
+    t.vertical_monotone = ints("vertical_monotone");
+    t.log_space = logicals("log_space");
+    t.reversible = logicals("reversible");
+    t.enforce_min_value = logicals("enforce_min_value");
+    t.oned_reconstruction = nml.get_logical("transport", "oned_reconstruction", false);
+    t.operators = nml.get_string("transport", "operators");
+    t.panel_edge_treatment = nml.get_string("transport", "panel_edge_treatment");
+    t.substep_transport = nml.get_string("transport", "substep_transport");
+    t.calculate_detj = nml.get_string("transport", "calculate_detj");
+  }
+
+  s.rotating = nml.get_logical("formulation", "rotating", false);
+  s.shallow = nml.get_logical("formulation", "shallow", true);
+  s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", true);
+  s.eos_method = nml.get_string("formulation", "eos_method");
+  s.moisture_formulation = nml.get_string("formulation", "moisture_formulation");
+
+  s.test = nml.get_string("idealised", "test");
+  s.pressure_method = nml.get_string("initial_pressure", "method");
+  s.wind_profile = nml.get_string("initial_wind", "profile");
+
+  s.gravity = nml.get_real("planet", "gravity");
+  s.cp = nml.get_real("planet", "cp");
+  s.rd = nml.get_real("planet", "rd");
+  s.p_zero = nml.get_real("planet", "p_zero");
+  s.kappa = s.rd / s.cp;
+  s.planet_radius = nml.get_real("extrusion", "planet_radius");
+  const r_def scaling_factor = nml.get_real("planet", "scaling_factor");
+  const r_def omega = nml.get_real("planet", "omega");
+
+  // As in LFRic, a value the namelist leaves out keeps the missing-data marker.
+  const auto real_or_missing = [&](const char* group, const char* key) {
+    return nml.raw(group, key) ? nml.get_real(group, key) : RMDI;
+  };
+  s.gw.surface_pressure = nml.get_real("initial_pressure", "surface_pressure");
+  s.gw.bvf_square = nml.get_real("initial_temperature", "bvf_square");
+  s.gw.pert_centre = real_or_missing("initial_temperature", "pert_centre");
+  s.gw.pert_width_scaling = real_or_missing("initial_temperature", "pert_width_scaling");
+  s.gw.u0 = nml.get_real("initial_wind", "u0");
+  s.gw.gravity = s.gravity;
+  s.gw.cp = s.cp;
+  s.gw.rd = s.rd;
+  s.gw.p_zero = s.p_zero;
+  s.gw.kappa = s.kappa;
+  s.gw.scaling_factor = scaling_factor;
+  s.gw.scaled_omega = omega * scaling_factor;
+  s.gw.scaled_radius = s.planet_radius / scaling_factor;
+  s.gw.rotating = s.rotating;
+  return s;
+}
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Initial conditions (ports of init_gungho_prognostics_alg_mod and the
+// kernels it calls). They run once, on the host.
+// ---------------------------------------------------------------------------
+
+// The mesh coordinates evaluated at the nodal points of a function space:
+// what LFRic kernels do with "chi_basis" evaluated on another space.
+class NodalCoordinates {
+ public:
+  NodalCoordinates(const Coordinates& c, const FunctionSpace& target)
+      : c_(c),
+        wx_(c.chi[0].fs()),
+        chi1_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data())),
+        chi2_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data())),
+        chi3_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data())),
+        panel_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data())) {
+    if (!c.transform.xyz && c.transform.to_stretch)
+      throw std::runtime_error("gungho_model port: stretched meshes are not ported");
+    std::vector<std::array<r_def, 3>> nodes;
+    for (int df = 0; df < target.ndf(); ++df) nodes.push_back(target.nodal_coords(df));
+    basis_ = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx_.basis_at(nodes, false));
+  }
+
+  // The coordinates (chi_1, chi_2, chi_3) at node df of the target space, in
+  // layer k of a cell.
+  void chi(const int cell, const int k, const int df, r_def out[3]) const {
+    out[0] = out[1] = out[2] = 0.0;
+    for (int dfc = 0; dfc < wx_.ndf(); ++dfc) {
+      const int i = wx_.dofmap_host(cell, dfc) + k;
+      out[0] = out[0] + chi1_(i) * basis_(0, dfc, df);
+      out[1] = out[1] + chi2_(i) * basis_(0, dfc, df);
+      out[2] = out[2] + chi3_(i) * basis_(0, dfc, df);
+    }
+  }
+
+  // The same point in Cartesian coordinates (port of chi2xyz).
+  void xyz(const int cell, const int k, const int df, r_def out[3]) const {
+    r_def coords[3];
+    chi(cell, k, df, coords);
+    if (c_.transform.xyz) {
+      out[0] = coords[0];
+      out[1] = coords[1];
+      out[2] = coords[2];
+    } else {
+      const int ipanel = static_cast<int>(panel_(c_.panel_id.fs().dofmap_host(cell, 0)));
+      coords::alphabetar2xyz(coords[0], coords[1], coords[2] + c_.transform.scaled_radius, ipanel, out[0], out[1],
+                             out[2]);
+    }
+  }
+
+ private:
+  const Coordinates& c_;
+  const FunctionSpace& wx_;
+  Kokkos::View<r_def*, Kokkos::HostSpace> chi1_, chi2_, chi3_, panel_;
+  Kokkos::View<r_def***, Kokkos::HostSpace> basis_;
+};
+
+using HostData = Kokkos::View<r_def*, Kokkos::HostSpace>;
+HostData host_copy(const Field& f) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data()); }
+void store(const Field& f, const HostData& values) {
+  Kokkos::deep_copy(f.data(), values);
+  f.set_dirty();
+}
+
+void bring_coordinates_up_to_date(const Coordinates& c) {
+  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
+  ops::exchange_if_dirty(c.panel_id);
+}
+
+// Port of get_height_fv for W3 and Wtheta (height_discontinuous_kernel):
+// the height of each node above the planet's surface.
+Field compute_height(Model& model, const FsKind kind) {
+  const Coordinates& c = model.coordinates;
+  bring_coordinates_up_to_date(c);
+  const auto fs = model.fs(kind);
+  const Field height(fs, "height");
+  const NodalCoordinates nodes(c, *fs);
+  const HostData h = host_copy(height);
+  const int nlayers = fs->nlayers();
+  for (int cell = 0; cell < fs->mesh().last_halo_cell(1); ++cell)
+    for (int df = 0; df < fs->ndf(); ++df)
+      for (int k = 0; k < nlayers; ++k) {
+        r_def coords[3];
+        nodes.chi(cell, k, df, coords);
+        if (c.transform.xyz) {
+          h(fs->dofmap_host(cell, df) + k) =
+              std::sqrt(coords[0] * coords[0] + coords[1] * coords[1] + coords[2] * coords[2]) -
+              c.transform.scaled_radius;
+        } else {
+          h(fs->dofmap_host(cell, df) + k) = coords[2];
+        }
+      }
+  store(height, h);
+  return height;
+}
+
+void require_gravity_wave_test(const Settings& s) {
+  if (s.test != "gravity_wave")
+    throw std::runtime_error("gungho_model port: only the 'gravity_wave' idealised test is ported, not '" + s.test + "'");
+}
+
+// Port of initial_theta_code: sample the analytic potential temperature at
+// the Wtheta nodes.
+void init_theta_field(Model& model) {
+  const Settings& s = model.settings;
+  require_gravity_wave_test(s);
+  bring_coordinates_up_to_date(model.coordinates);
+  const FunctionSpace& wt = model.theta.fs();
+  const NodalCoordinates nodes(model.coordinates, wt);
+  const HostData theta = host_copy(model.theta);
+  for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
+    for (int k = 0; k < wt.nlayers(); ++k)
+      for (int df = 0; df < wt.ndf(); ++df) {
+        r_def xyz[3];
+        nodes.xyz(cell, k, df, xyz);
+        theta(wt.dofmap_host(cell, df) + k) = idealised::analytic_temperature(s.gw, xyz);
+      }
+  store(model.theta, theta);
+}
+
+// Port of hydrostatic_exner_code: integrate hydrostatic balance up (or down)
+// each column from the analytic pressure at its bottom (or top).
+void init_exner_field(Model& model) {
+  const Settings& s = model.settings;
+  require_gravity_wave_test(s);
+  if (s.pressure_method != "balanced")
+    throw std::runtime_error("gungho_model port: only the 'balanced' initial pressure is ported");
+  bring_coordinates_up_to_date(model.coordinates);
+  const FunctionSpace& w3 = model.exner.fs();
+  const FunctionSpace& wt = model.theta.fs();
+  const NodalCoordinates nodes(model.coordinates, wt);
+  const HostData exner = host_copy(model.exner), theta = host_copy(model.theta);
+  const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
+  const HostData height_wt = host_copy(model.height_wth), height_w3 = host_copy(model.height_w3);
+  const int nlayers = w3.nlayers();
+  std::vector<r_def> g_local(nlayers);
+
+  for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell) {
+    const int m3 = w3.dofmap_host(cell, 0), mt = wt.dofmap_host(cell, 0);
+    const int layers_offset = s.init_exner_bt ? 0 : nlayers - 1;
+    const int wt_dof = s.init_exner_bt ? 0 : 1;
+    r_def xyz[3];
+    nodes.xyz(cell, layers_offset, wt_dof, xyz);
+    const r_def exner_start = idealised::analytic_pressure(s.gw, xyz);
+
+    for (int k = 0; k < nlayers; ++k) {
+      if (s.shallow) {
+        g_local[k] = s.gravity;
+      } else {
+        const r_def ratio = s.planet_radius / (s.planet_radius + height_wt(mt + k));
+        g_local[k] = s.gravity * (ratio * ratio);
+      }
+    }
+    const auto theta_moist = [&](const int k) { return gas(mt + k) * theta(mt + k) / tot(mt + k); };
+    if (s.init_exner_bt) {
+      r_def dz = height_w3(m3) - height_wt(mt);
+      exner(m3) = exner_start - g_local[0] * dz / (s.cp * theta_moist(0));
+      for (int k = 1; k < nlayers; ++k) {
+        dz = height_w3(m3 + k) - height_w3(m3 + k - 1);
+        exner(m3 + k) = exner(m3 + k - 1) - g_local[k] * dz / (s.cp * theta_moist(k));
+      }
+    } else {
+      r_def dz = height_wt(mt + nlayers) - height_w3(m3 + nlayers - 1);
+      exner(m3 + nlayers - 1) = exner_start + g_local[nlayers - 1] * dz / (s.cp * theta_moist(nlayers));
+      for (int k = nlayers - 1; k >= 1; --k) {
+        dz = height_w3(m3 + k) - height_w3(m3 + k - 1);
+        exner(m3 + k - 1) = exner(m3 + k) + g_local[k - 1] * dz / (s.cp * theta_moist(k));
+      }
+    }
+  }
+  store(model.exner, exner);
+}
+
+// Port of sample_eos_rho_code: density from the equation of state, with
+// Exner pressure and potential temperature sampled at the W3 nodes.
+void init_rho_field(Model& model) {
+  const Settings& s = model.settings;
+  if (s.eos_method != "sampled")
+    throw std::runtime_error("gungho_model port: only the 'sampled' equation-of-state method is ported");
+  ops::exchange_if_dirty(model.theta);
+  const FunctionSpace& w3 = model.rho.fs();
+  const FunctionSpace& wt = model.theta.fs();
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
+  const auto basis_3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.basis_at(nodes, false));
+  const auto basis_t = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wt.basis_at(nodes, false));
+  const HostData rho = host_copy(model.rho), exner = host_copy(model.exner), theta = host_copy(model.theta);
+  const HostData gas = host_copy(model.moist_dyn[gas_law]);
+  const r_def exponent = (1.0 - s.kappa) / s.kappa;
+
+  for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < w3.nlayers(); ++k)
+      for (int df = 0; df < w3.ndf(); ++df) {
+        r_def exner_cell = 0.0;
+        for (int df3 = 0; df3 < w3.ndf(); ++df3)
+          exner_cell = exner_cell + exner(w3.dofmap_host(cell, df3) + k) * basis_3(0, df3, df);
+        r_def theta_vd_cell = 0.0;
+        for (int dft = 0; dft < wt.ndf(); ++dft) {
+          const int i = wt.dofmap_host(cell, dft) + k;
+          theta_vd_cell = theta_vd_cell + (theta(i) * gas(i)) * basis_t(0, dft, df);
+        }
+        rho(w3.dofmap_host(cell, df) + k) = (s.p_zero * std::pow(exner_cell, exponent)) / (s.rd * theta_vd_cell);
+      }
+  store(model.rho, rho);
+}
+
+// ---------------------------------------------------------------------------
+// Constants of the dynamical core (ports of parts of dycore_constants_mod)
+// ---------------------------------------------------------------------------
+
+const Field& get_geopotential(Model& model) {
+  if (!model.geopotential.is_initialised()) {
+    const Settings& s = model.settings;
+    model.geopotential = Field(model.fs(FsKind::W3), "geopotential");
+    ops::compute_geopotential(model.geopotential, model.height_w3, s.gravity, s.gw.scaled_radius, s.shallow);
+  }
+  return model.geopotential;
+}
+
+const Operator& get_coriolis(Model& model) {
+  if (!model.coriolis.is_initialised()) {
+    const auto w2 = model.fs(FsKind::W2);
+    model.coriolis = Operator(w2, w2, "coriolis");
+    ops::compute_coriolis_matrix(model.coriolis, model.coordinates, model.settings.gw.scaled_omega,
+                                 model.constants->quadrature());
+  }
+  return model.coriolis;
+}
+
+// ---------------------------------------------------------------------------
+// Explicit Runge-Kutta time stepping (port of rk_alg_timestep_mod)
+// ---------------------------------------------------------------------------
+
+Bundle clone_bundle(const Bundle& x) {
+  Bundle out;
+  for (int i = 0; i < bundle_size; ++i) out[i] = Field(x[i].fs_ptr());
+  return out;
+}
+
+class RkTimestep : public TimestepMethod {
+ public:
+  explicit RkTimestep(Model& model) {
+    const std::string& method = model.settings.runge_kutta_method;
+    // Port of get_rk_timestepping_weights.
+    if (method == "forward_euler") {
+      ak_ = {{1.0}};
+    } else if (method == "ssp2") {
+      ak_ = {{1.0, 0.0}, {0.5, 0.5}};
+    } else if (method == "ssp3") {
+      ak_ = {{1.0, 0.0, 0.0}, {0.25, 0.25, 0.0}, {1.0 / 6.0, 1.0 / 6.0, 2.0 / 3.0}};
+    } else if (method == "ssp4") {
+      ak_ = {{0.5, 0.0, 0.0, 0.0},
+             {0.5, 0.5, 0.0, 0.0},
+             {1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 0.0 / 6.0},
+             {1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 3.0 / 6.0}};
+    } else {
+      throw std::runtime_error("gungho_model port: Runge-Kutta method '" + method + "' is not ported");
+    }
+    state_[igh_u] = Field(model.u.fs_ptr());
+    state_[igh_t] = Field(model.theta.fs_ptr());
+    state_[igh_d] = Field(model.rho.fs_ptr());
+    state_[igh_p] = Field(model.exner.fs_ptr());
+    state_n_ = clone_bundle(state_);
+    rhs_ = clone_bundle(state_);
+    inc_ = clone_bundle(state_);
+    for (std::size_t stage = 0; stage < ak_.size(); ++stage) rhs_prediction_.push_back(clone_bundle(state_));
+    log_event("rk_alg: initialised timestepping algorithm");
+  }
+
+  void step(Model& model) override {
+    const Settings& s = model.settings;
+    FemConstants& c = *model.constants;
+    const kernels::QuadratureViews& qr = c.quadrature();
+    const QuadratureFace qrf(2, 2);  // element order + 2 points in each direction
+    const Field& geopotential = get_geopotential(model);
+    const int num_rk_stage = static_cast<int>(ak_.size());
+
+    builtins::setval_X(state_[igh_u], model.u);
+    builtins::setval_X(state_[igh_t], model.theta);
+    builtins::setval_X(state_[igh_d], model.rho);
+    builtins::setval_X(state_[igh_p], model.exner);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_n_[i], state_[i]);
+
+    for (int stage = 0; stage < num_rk_stage; ++stage) {
+      log_event("  Start of stage " + std::to_string(stage + 1));
+      const Bundle& prediction = rhs_prediction_[stage];
+      gungho_transport_control_alg(model, prediction, state_);
+      if (s.rotating) ops::matrix_vector(prediction[igh_u], state_[igh_u], get_coriolis(model));
+
+      const ops::ThermodynamicState thermo{state_[igh_p], state_[igh_t], model.moist_dyn[gas_law],
+                                           model.moist_dyn[total_mass]};
+      ops::pressure_gradient_bd(prediction[igh_u], thermo, s.cp, qrf);
+      ops::hydrostatic(prediction[igh_u], thermo, geopotential, s.cp, qr);
+      ops::enforce_bc(prediction[igh_u]);
+
+      // The Fortran adds this stage's tendency once for every earlier stage,
+      // with that stage's weight; it does not use the earlier tendencies
+      // themselves (JOURNAL.md, Finding 9).
+      for (const Field& f : rhs_) builtins::setval_c(f, 0.0);
+      for (int stages = 0; stages <= stage; ++stages)
+        for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_[i], ak_[stage][stages], prediction[i], rhs_[i]);
+
+      // Finite-volume operators: theta and density tendencies are pointwise
+      // already; only the wind needs its mass matrix inverted.
+      builtins::setval_X(inc_[igh_t], rhs_[igh_t]);
+      mass_matrix_solver_alg(c, s.solver, inc_[igh_u], rhs_[igh_u]);
+      builtins::setval_X(inc_[igh_d], rhs_[igh_d]);
+      builtins::setval_c(inc_[igh_p], 0.0);
+      for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(state_[i], s.dt, inc_[i], state_n_[i]);
+
+      ops::project_eos_pressure(state_[igh_p], state_[igh_d], state_[igh_t], model.moist_dyn[gas_law],
+                                model.coordinates, c.inverse_mass_matrix_w3(), qr, s.rd, s.p_zero, s.kappa);
+
+      log_field_minmax(LogLevel::Info, "theta_inc", inc_[igh_t]);
+      log_field_minmax(LogLevel::Info, "u_inc", inc_[igh_u]);
+      log_field_minmax(LogLevel::Info, "rho_inc", inc_[igh_d]);
+      log_field_minmax(LogLevel::Info, "exner_inc", inc_[igh_p]);
+    }
+
+    builtins::setval_X(model.u, state_[igh_u]);
+    builtins::setval_X(model.theta, state_[igh_t]);
+    builtins::setval_X(model.rho, state_[igh_d]);
+    builtins::setval_X(model.exner, state_[igh_p]);
+  }
+
+ private:
+  std::vector<std::vector<r_def>> ak_;
+  Bundle state_, state_n_, rhs_, inc_;
+  std::vector<Bundle> rhs_prediction_;
+};
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Driver
+// ---------------------------------------------------------------------------
+
+void initialise(const std::string& /*program_name*/, Model& model) {
+  const Settings& s = model.settings;
+  if (model.config.finite_element.element_order_h != 0 || model.config.finite_element.element_order_v != 0)
+    throw std::runtime_error("gungho_model port: lowest-order elements only");
+  if (s.moisture_formulation != "dry") throw std::runtime_error("gungho_model port: dry dynamics only");
+  if (s.wind_profile != "none") throw std::runtime_error("gungho_model port: only the initial wind profile 'none' is ported");
+  if (s.method != "no_timestepping" && s.method != "rk")
+    throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
+
+  const int stencil_depth = 2;
+  model.meshes = init_mesh(model.config, stencil_depth);
+  model.coordinates = init_fem(model.config, model.meshes, model.spaces);
+  model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
+
+  // Flat surface: the only orography option ported.
+  log_event("Initialise surface altitude: Create surface altitude.");
+  log_event("Initialise surface altitude: No initialisation option set for orography.");
+  log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  log_event("assign_orography_field: Flat surface requested.");
+
+  log_event("GungHo: Creating prognostics...");
+  model.u = Field(model.fs(FsKind::W2), "u");
+  model.rho = Field(model.fs(FsKind::W3), "rho");
+  model.theta = Field(model.fs(FsKind::Wtheta), "theta");
+  model.exner = Field(model.fs(FsKind::W3), "exner");
+  for (Field& f : model.moist_dyn) f = Field(model.fs(FsKind::Wtheta), "moist_dyn");
+  model.height_w3 = compute_height(model, FsKind::W3);
+  model.height_wth = compute_height(model, FsKind::Wtheta);
+
+  log_event("Gungho: Initialising prognostic fields");
+  init_theta_field(model);
+  // Dry: every moisture factor is one (moist_dyn_factors_alg).
+  for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
+  init_exner_field(model);
+  init_rho_field(model);
+  // The wind is the projection of an analytic profile; for 'none' that is the
+  // solution of a mass-matrix system with a zero right-hand side.
+  log_event("Initialise u with projection");
+  builtins::setval_c(model.u, 0.0);
+  log_event("Gungho: Initialised prognostic fields");
+
+  if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
+}
+
+void step(const std::string& /*program_name*/, Model& model, const int timestep) {
+  log_event("Start of timestep " + std::to_string(timestep));
+  // With no_timestepping the prognostic fields are not evolved.
+  if (model.timestep_method) model.timestep_method->step(model);
+  log_event("End of timestep " + std::to_string(timestep));
+}
+
+void finalise(const std::string& program_name, Model& model) {
+  checksum_alg(program_name, {{model.rho, "rho"}, {model.theta, "theta"}, {model.u, "u"}});
+  model.timestep_method.reset();
+}
+
+}  // namespace gungho_model

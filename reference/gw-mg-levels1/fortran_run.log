@@ -1,0 +1,675 @@
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for eos_method enumeration in formulation namelist.
+Missing key for perturb enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for ls_option enumeration in initialization namelist.
+Missing key for sea_ice_source enumeration in initialization namelist.
+Missing key for snow_source enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for test enumeration in idealised namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for stretching_method enumeration in extrusion namelist.
+Missing key for eos_method enumeration in formulation namelist.
+Missing key for perturb enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for ls_option enumeration in initialization namelist.
+Missing key for sea_ice_source enumeration in initialization namelist.
+Missing key for snow_source enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for test enumeration in idealised namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+20261124193720.097+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261124193720.097+0000:INFO : Application built with 64-bit real numbers
+20261124193720.097+0000:DEBUG: Setting up cubed-sphere partition mesh(es)
+20261124193720.097+0000:DEBUG: opening file: "mesh_C16_MG.nc" with MPI-IO for shared access
+20261124193720.098+0000:DEBUG: Using serial cubed sphere partitioner
+20261124193720.098+0000:DEBUG: Reading global mesh: "C16" as "C16
+20261124193720.128+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124193720.129+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124193720.129+0000:DEBUG:  Number of cells in colour            1  are          384
+20261124193720.129+0000:DEBUG:  Number of cells in colour            2  are          384
+20261124193720.129+0000:DEBUG:  Number of cells in colour            3  are          384
+20261124193720.129+0000:DEBUG:  Number of cells in colour            4  are          384
+20261124193720.129+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124193720.129+0000:INFO :    ... "C16"(id:1) based on mesh "C16"
+20261124193720.130+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261124193720.130+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261124193720.130+0000:DEBUG:  Number of cells in colour            1  are          384
+20261124193720.130+0000:DEBUG:  Number of cells in colour            2  are          384
+20261124193720.130+0000:DEBUG:  Number of cells in colour            3  are          384
+20261124193720.130+0000:DEBUG:  Number of cells in colour            4  are          384
+20261124193720.130+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261124193720.130+0000:INFO :    ... "C16_2d"(id:2) based on mesh "C16"
+20261124193720.130+0000:INFO : FEM specifics: creating function spaces...
+20261124193720.130+0000:DEBUG: Stretching to equator latitude =  0.00000E+00
+20261124193720.130+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261124193720.130+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261124193720.205+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261124193720.205+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261124193720.205+0000:INFO : FEM specifics created
+20261124193720.205+0000:INFO : FEM specifics: creating function space chains...
+20261124193720.205+0000:INFO : Initialising MultiGrid 1-level function space chain.
+20261124193720.207+0000:INFO : Function space chains created
+20261124193720.207+0000:DEBUG: Initialising XIOS context: gravity_wave
+20261124193720.258+0000:DEBUG: XIOS context definition closing
+20261124193720.282+0000:DEBUG: XIOS context definition closed
+20261124193720.282+0000:INFO : gravity_wave: Using Wtheta for buoyancy
+20261124193720.282+0000:INFO : gravity_wave: Initialising prognostic fields
+20261124193720.610+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2_fv
+20261124193721.223+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_diag_fv
+20261124193721.224+0000:DEBUG: Mass matrix solve for W2               space.
+20261124193721.224+0000:DEBUG: Created mass matrix operator
+20261124193721.224+0000:DEBUG: Created diagonal pre-conditioner
+20261124193721.224+0000:INFO : bicgstab_constructor:
+20261124193721.224+0000:DEBUG: Gungho: mass matrix solve:
+20261124193721.230+0000:INFO : bicgstab converged in 0 iterations... ||b|| =  0.00000000E+00
+20261124193721.230+0000:INFO : gravity_wave: Initialised prognostic fields
+20261124193721.237+0000:INFO : Constructing pressure operator...
+20261124193721.531+0000:INFO : done
+20261124193721.532+0000:INFO : Constructing pressure preconditioner...
+20261124193721.993+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w3_fv
+20261124193722.146+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_fv
+20261124193722.147+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_r_solver
+20261124193722.733+0000:INFO : done
+20261124193722.733+0000:INFO : Multigrid_preconditioner_constructor[1]: setting smoothing parameters:0.8:2:2:4
+20261124193722.733+0000:INFO : construct_multigrid_preconditioner:make fields and operator on 1 levels
+20261124193722.733+0000:INFO : bicgstab_constructor:
+20261124193722.739+0000:INFO : Constructing gravity waves mixed preconditioner...
+20261124193722.739+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261124193722.899+0000:INFO : done
+20261124193722.900+0000:INFO : Gravity Wave: initialised timestepping algorithm
+20261124193722.910+0000:S1:INFO : gravity_wave: Updating XIOS timestep
+20261124193722.910+0000:S1:INFO : Start of timestep 1
+20261124193722.910+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: div
+20261124193723.069+0000:S1:INFO : Gravity Wave: mixed solve:
+20261124193723.070+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_solver
+20261124193723.072+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.37896604E+04  0.33891807E+04
+20261124193723.072+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.074+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.18682113E+05
+20261124193723.086+0000:S1:DEBUG: bicgstab[   1]: res =  0.55403872E-01
+20261124193723.098+0000:S1:DEBUG: bicgstab[   2]: res =  0.64711529E-02
+20261124193723.110+0000:S1:DEBUG: bicgstab[   3]: res =  0.22815064E-02
+20261124193723.121+0000:S1:DEBUG: bicgstab[   4]: res =  0.16664460E-02
+20261124193723.133+0000:S1:DEBUG: bicgstab[   5]: res =  0.90567019E-03
+20261124193723.145+0000:S1:DEBUG: bicgstab[   6]: res =  0.57370535E-03
+20261124193723.156+0000:S1:DEBUG: bicgstab[   7]: res =  0.38466589E-03
+20261124193723.168+0000:S1:DEBUG: bicgstab[   8]: res =  0.22760053E-03
+20261124193723.180+0000:S1:DEBUG: bicgstab[   9]: res =  0.15109566E-03
+20261124193723.191+0000:S1:DEBUG: bicgstab[  10]: res =  0.10802529E-03
+20261124193723.203+0000:S1:DEBUG: bicgstab[  11]: res =  0.68892227E-04
+20261124193723.203+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.68892227E-04
+20261124193723.206+0000:S1:DEBUG: Min/max u increment =  -0.24429530E+07  0.18848918E+08
+20261124193723.206+0000:S1:DEBUG: Min/max p increment =  -0.10644330E+03  0.10286705E+03
+20261124193723.206+0000:S1:DEBUG: Min/max b increment =  -0.34001498E-02  0.12417881E-03
+20261124193723.214+0000:S1:INFO : GCR starting ... ||b|| =  0.12788368E+05: 0.12788368E+05
+20261124193723.215+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.27023578E+03  0.35157275E+03
+20261124193723.215+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.217+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10795994E+04
+20261124193723.229+0000:S1:DEBUG: bicgstab[   1]: res =  0.42716005E-01
+20261124193723.241+0000:S1:DEBUG: bicgstab[   2]: res =  0.62635616E-02
+20261124193723.253+0000:S1:DEBUG: bicgstab[   3]: res =  0.26640149E-02
+20261124193723.264+0000:S1:DEBUG: bicgstab[   4]: res =  0.16761362E-02
+20261124193723.276+0000:S1:DEBUG: bicgstab[   5]: res =  0.10174293E-02
+20261124193723.288+0000:S1:DEBUG: bicgstab[   6]: res =  0.70614731E-03
+20261124193723.299+0000:S1:DEBUG: bicgstab[   7]: res =  0.52155436E-03
+20261124193723.311+0000:S1:DEBUG: bicgstab[   8]: res =  0.36337087E-03
+20261124193723.323+0000:S1:DEBUG: bicgstab[   9]: res =  0.26736649E-03
+20261124193723.335+0000:S1:DEBUG: bicgstab[  10]: res =  0.18984183E-03
+20261124193723.346+0000:S1:DEBUG: bicgstab[  11]: res =  0.12639598E-03
+20261124193723.358+0000:S1:DEBUG: bicgstab[  12]: res =  0.90856802E-04
+20261124193723.358+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.90856802E-04
+20261124193723.360+0000:S1:DEBUG: Min/max u increment =  -0.51932197E+06  0.23115328E+07
+20261124193723.360+0000:S1:DEBUG: Min/max p increment =  -0.56359682E+01  0.59435043E+01
+20261124193723.360+0000:S1:DEBUG: Min/max b increment =  -0.47105717E-03  0.21903479E-03
+20261124193723.370+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.17826994E+02  0.23844408E+02
+20261124193723.370+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.372+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.17573952E+03
+20261124193723.384+0000:S1:DEBUG: bicgstab[   1]: res =  0.84589088E-01
+20261124193723.396+0000:S1:DEBUG: bicgstab[   2]: res =  0.15617032E-01
+20261124193723.408+0000:S1:DEBUG: bicgstab[   3]: res =  0.86129725E-02
+20261124193723.420+0000:S1:DEBUG: bicgstab[   4]: res =  0.47458725E-02
+20261124193723.431+0000:S1:DEBUG: bicgstab[   5]: res =  0.25554045E-02
+20261124193723.443+0000:S1:DEBUG: bicgstab[   6]: res =  0.17540262E-02
+20261124193723.455+0000:S1:DEBUG: bicgstab[   7]: res =  0.11576717E-02
+20261124193723.467+0000:S1:DEBUG: bicgstab[   8]: res =  0.76089718E-03
+20261124193723.478+0000:S1:DEBUG: bicgstab[   9]: res =  0.54560188E-03
+20261124193723.490+0000:S1:DEBUG: bicgstab[  10]: res =  0.36543841E-03
+20261124193723.501+0000:S1:DEBUG: bicgstab[  11]: res =  0.25028012E-03
+20261124193723.513+0000:S1:DEBUG: bicgstab[  12]: res =  0.17797664E-03
+20261124193723.525+0000:S1:DEBUG: bicgstab[  13]: res =  0.11849412E-03
+20261124193723.537+0000:S1:DEBUG: bicgstab[  14]: res =  0.82313348E-04
+20261124193723.537+0000:S1:INFO : bicgstab:converged in   14 iters, final= 0.82313348E-04
+20261124193723.539+0000:S1:DEBUG: Min/max u increment =  -0.11019602E+06  0.15344788E+06
+20261124193723.539+0000:S1:DEBUG: Min/max p increment =  -0.46098238E+00  0.62152064E+00
+20261124193723.539+0000:S1:DEBUG: Min/max b increment =  -0.32078329E-04  0.69340625E-04
+20261124193723.548+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.39493557E+02  0.35300224E+02
+20261124193723.548+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.550+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.27086158E+03
+20261124193723.563+0000:S1:DEBUG: bicgstab[   1]: res =  0.82262112E-01
+20261124193723.575+0000:S1:DEBUG: bicgstab[   2]: res =  0.14089234E-01
+20261124193723.586+0000:S1:DEBUG: bicgstab[   3]: res =  0.70534791E-02
+20261124193723.598+0000:S1:DEBUG: bicgstab[   4]: res =  0.39510806E-02
+20261124193723.610+0000:S1:DEBUG: bicgstab[   5]: res =  0.20541997E-02
+20261124193723.622+0000:S1:DEBUG: bicgstab[   6]: res =  0.13737480E-02
+20261124193723.634+0000:S1:DEBUG: bicgstab[   7]: res =  0.91535880E-03
+20261124193723.645+0000:S1:DEBUG: bicgstab[   8]: res =  0.59075167E-03
+20261124193723.657+0000:S1:DEBUG: bicgstab[   9]: res =  0.41676999E-03
+20261124193723.669+0000:S1:DEBUG: bicgstab[  10]: res =  0.27771226E-03
+20261124193723.681+0000:S1:DEBUG: bicgstab[  11]: res =  0.18618664E-03
+20261124193723.693+0000:S1:DEBUG: bicgstab[  12]: res =  0.13100415E-03
+20261124193723.705+0000:S1:DEBUG: bicgstab[  13]: res =  0.86910945E-04
+20261124193723.705+0000:S1:INFO : bicgstab:converged in   13 iters, final= 0.86910945E-04
+20261124193723.707+0000:S1:DEBUG: Min/max u increment =  -0.24338084E+06  0.19825277E+06
+20261124193723.708+0000:S1:DEBUG: Min/max p increment =  -0.96249795E+00  0.75979936E+00
+20261124193723.708+0000:S1:DEBUG: Min/max b increment =  -0.37376780E-04  0.50748757E-04
+20261124193723.718+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.29707134E+02  0.30411291E+02
+20261124193723.718+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.720+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.19871678E+03
+20261124193723.733+0000:S1:DEBUG: bicgstab[   1]: res =  0.82409657E-01
+20261124193723.745+0000:S1:DEBUG: bicgstab[   2]: res =  0.10857862E-01
+20261124193723.756+0000:S1:DEBUG: bicgstab[   3]: res =  0.43191416E-02
+20261124193723.769+0000:S1:DEBUG: bicgstab[   4]: res =  0.26377248E-02
+20261124193723.781+0000:S1:DEBUG: bicgstab[   5]: res =  0.13831580E-02
+20261124193723.792+0000:S1:DEBUG: bicgstab[   6]: res =  0.84417380E-03
+20261124193723.804+0000:S1:DEBUG: bicgstab[   7]: res =  0.55940965E-03
+20261124193723.816+0000:S1:DEBUG: bicgstab[   8]: res =  0.34580621E-03
+20261124193723.828+0000:S1:DEBUG: bicgstab[   9]: res =  0.23203133E-03
+20261124193723.840+0000:S1:DEBUG: bicgstab[  10]: res =  0.15548974E-03
+20261124193723.852+0000:S1:DEBUG: bicgstab[  11]: res =  0.99400108E-04
+20261124193723.852+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.99400108E-04
+20261124193723.855+0000:S1:DEBUG: Min/max u increment =  -0.15394147E+06  0.16879044E+06
+20261124193723.855+0000:S1:DEBUG: Min/max p increment =  -0.59170014E+00  0.63002795E+00
+20261124193723.855+0000:S1:DEBUG: Min/max b increment =  -0.34942481E-04  0.31927349E-04
+20261124193723.864+0000:S1:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.1279E+05 final= 0.14297080E+02
+20261124193723.866+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.17010729E+02  0.11886159E+02
+20261124193723.866+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193723.868+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.71627929E+02
+20261124193723.880+0000:S1:DEBUG: bicgstab[   1]: res =  0.75045652E-01
+20261124193723.892+0000:S1:DEBUG: bicgstab[   2]: res =  0.10883100E-01
+20261124193723.904+0000:S1:DEBUG: bicgstab[   3]: res =  0.56227935E-02
+20261124193723.916+0000:S1:DEBUG: bicgstab[   4]: res =  0.36720178E-02
+20261124193723.928+0000:S1:DEBUG: bicgstab[   5]: res =  0.20447651E-02
+20261124193723.940+0000:S1:DEBUG: bicgstab[   6]: res =  0.11464343E-02
+20261124193723.952+0000:S1:DEBUG: bicgstab[   7]: res =  0.78647695E-03
+20261124193723.964+0000:S1:DEBUG: bicgstab[   8]: res =  0.50543816E-03
+20261124193723.976+0000:S1:DEBUG: bicgstab[   9]: res =  0.33597203E-03
+20261124193723.988+0000:S1:DEBUG: bicgstab[  10]: res =  0.23922824E-03
+20261124193724.000+0000:S1:DEBUG: bicgstab[  11]: res =  0.16029759E-03
+20261124193724.012+0000:S1:DEBUG: bicgstab[  12]: res =  0.11097701E-03
+20261124193724.024+0000:S1:DEBUG: bicgstab[  13]: res =  0.76916118E-04
+20261124193724.024+0000:S1:INFO : bicgstab:converged in   13 iters, final= 0.76916118E-04
+20261124193724.026+0000:S1:DEBUG: Min/max u increment =  -0.60034863E+05  0.60464473E+05
+20261124193724.026+0000:S1:DEBUG: Min/max p increment =  -0.19781975E+00  0.21748824E+00
+20261124193724.026+0000:S1:DEBUG: Min/max b increment =  -0.12210287E-04  0.11678795E-04
+20261124193724.035+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.96899576E+01  0.14028262E+02
+20261124193724.035+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.037+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.54302076E+02
+20261124193724.049+0000:S1:DEBUG: bicgstab[   1]: res =  0.77431238E-01
+20261124193724.061+0000:S1:DEBUG: bicgstab[   2]: res =  0.93796538E-02
+20261124193724.073+0000:S1:DEBUG: bicgstab[   3]: res =  0.40087558E-02
+20261124193724.085+0000:S1:DEBUG: bicgstab[   4]: res =  0.25753752E-02
+20261124193724.096+0000:S1:DEBUG: bicgstab[   5]: res =  0.14932770E-02
+20261124193724.108+0000:S1:DEBUG: bicgstab[   6]: res =  0.83981356E-03
+20261124193724.120+0000:S1:DEBUG: bicgstab[   7]: res =  0.55291434E-03
+20261124193724.131+0000:S1:DEBUG: bicgstab[   8]: res =  0.34919730E-03
+20261124193724.143+0000:S1:DEBUG: bicgstab[   9]: res =  0.23183415E-03
+20261124193724.155+0000:S1:DEBUG: bicgstab[  10]: res =  0.16188221E-03
+20261124193724.167+0000:S1:DEBUG: bicgstab[  11]: res =  0.10670791E-03
+20261124193724.178+0000:S1:DEBUG: bicgstab[  12]: res =  0.72897203E-04
+20261124193724.178+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.72897203E-04
+20261124193724.181+0000:S1:DEBUG: Min/max u increment =  -0.47947840E+05  0.48108430E+05
+20261124193724.181+0000:S1:DEBUG: Min/max p increment =  -0.17408258E+00  0.15569364E+00
+20261124193724.181+0000:S1:DEBUG: Min/max b increment =  -0.88002835E-05  0.96833637E-05
+20261124193724.190+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.62134185E+01  0.53993816E+01
+20261124193724.190+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.192+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.24682355E+02
+20261124193724.205+0000:S1:DEBUG: bicgstab[   1]: res =  0.80448220E-01
+20261124193724.216+0000:S1:DEBUG: bicgstab[   2]: res =  0.10642194E-01
+20261124193724.228+0000:S1:DEBUG: bicgstab[   3]: res =  0.44222317E-02
+20261124193724.240+0000:S1:DEBUG: bicgstab[   4]: res =  0.26856545E-02
+20261124193724.252+0000:S1:DEBUG: bicgstab[   5]: res =  0.14339772E-02
+20261124193724.263+0000:S1:DEBUG: bicgstab[   6]: res =  0.90472811E-03
+20261124193724.275+0000:S1:DEBUG: bicgstab[   7]: res =  0.61288509E-03
+20261124193724.287+0000:S1:DEBUG: bicgstab[   8]: res =  0.38955809E-03
+20261124193724.299+0000:S1:DEBUG: bicgstab[   9]: res =  0.26866016E-03
+20261124193724.310+0000:S1:DEBUG: bicgstab[  10]: res =  0.18252673E-03
+20261124193724.322+0000:S1:DEBUG: bicgstab[  11]: res =  0.11959322E-03
+20261124193724.334+0000:S1:DEBUG: bicgstab[  12]: res =  0.81897868E-04
+20261124193724.334+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.81897868E-04
+20261124193724.336+0000:S1:DEBUG: Min/max u increment =  -0.21667963E+05  0.21201496E+05
+20261124193724.336+0000:S1:DEBUG: Min/max p increment =  -0.64881824E-01  0.76414317E-01
+20261124193724.336+0000:S1:DEBUG: Min/max b increment =  -0.42578999E-05  0.35323310E-05
+20261124193724.346+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.34115505E+01  0.25045428E+01
+20261124193724.346+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.348+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.13277254E+02
+20261124193724.361+0000:S1:DEBUG: bicgstab[   1]: res =  0.71394761E-01
+20261124193724.372+0000:S1:DEBUG: bicgstab[   2]: res =  0.79356224E-02
+20261124193724.384+0000:S1:DEBUG: bicgstab[   3]: res =  0.32391629E-02
+20261124193724.396+0000:S1:DEBUG: bicgstab[   4]: res =  0.20979066E-02
+20261124193724.407+0000:S1:DEBUG: bicgstab[   5]: res =  0.12975073E-02
+20261124193724.419+0000:S1:DEBUG: bicgstab[   6]: res =  0.65860913E-03
+20261124193724.431+0000:S1:DEBUG: bicgstab[   7]: res =  0.43264921E-03
+20261124193724.442+0000:S1:DEBUG: bicgstab[   8]: res =  0.29926501E-03
+20261124193724.454+0000:S1:DEBUG: bicgstab[   9]: res =  0.18582459E-03
+20261124193724.466+0000:S1:DEBUG: bicgstab[  10]: res =  0.12719606E-03
+20261124193724.477+0000:S1:DEBUG: bicgstab[  11]: res =  0.84156987E-04
+20261124193724.477+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.84156987E-04
+20261124193724.480+0000:S1:DEBUG: Min/max u increment =  -0.11723481E+05  0.11897982E+05
+20261124193724.480+0000:S1:DEBUG: Min/max p increment =  -0.37271798E-01  0.38294204E-01
+20261124193724.480+0000:S1:DEBUG: Min/max b increment =  -0.22282779E-05  0.21980775E-05
+20261124193724.489+0000:S1:INFO : GCR solver_algorithm: [ 2, 4], iters, init=  0.1279E+05 final= 0.75238210E+00
+20261124193724.490+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.10782120E+01  0.13141015E+01
+20261124193724.491+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.492+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.56196543E+01
+20261124193724.505+0000:S1:DEBUG: bicgstab[   1]: res =  0.83528454E-01
+20261124193724.517+0000:S1:DEBUG: bicgstab[   2]: res =  0.91577387E-02
+20261124193724.528+0000:S1:DEBUG: bicgstab[   3]: res =  0.26957855E-02
+20261124193724.540+0000:S1:DEBUG: bicgstab[   4]: res =  0.17020385E-02
+20261124193724.552+0000:S1:DEBUG: bicgstab[   5]: res =  0.10249287E-02
+20261124193724.564+0000:S1:DEBUG: bicgstab[   6]: res =  0.47269431E-03
+20261124193724.576+0000:S1:DEBUG: bicgstab[   7]: res =  0.32251937E-03
+20261124193724.587+0000:S1:DEBUG: bicgstab[   8]: res =  0.23474192E-03
+20261124193724.599+0000:S1:DEBUG: bicgstab[   9]: res =  0.11359700E-03
+20261124193724.611+0000:S1:DEBUG: bicgstab[  10]: res =  0.63235368E-04
+20261124193724.611+0000:S1:INFO : bicgstab:converged in   10 iters, final= 0.63235368E-04
+20261124193724.613+0000:S1:DEBUG: Min/max u increment =  -0.55941206E+04  0.50106826E+04
+20261124193724.613+0000:S1:DEBUG: Min/max p increment =  -0.17090723E-01  0.17591314E-01
+20261124193724.613+0000:S1:DEBUG: Min/max b increment =  -0.89729735E-06  0.10389949E-05
+20261124193724.622+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.72856027E+00  0.61252069E+00
+20261124193724.622+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.624+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.30062250E+01
+20261124193724.637+0000:S1:DEBUG: bicgstab[   1]: res =  0.75698362E-01
+20261124193724.649+0000:S1:DEBUG: bicgstab[   2]: res =  0.72218677E-02
+20261124193724.660+0000:S1:DEBUG: bicgstab[   3]: res =  0.16067538E-02
+20261124193724.672+0000:S1:DEBUG: bicgstab[   4]: res =  0.82455725E-03
+20261124193724.684+0000:S1:DEBUG: bicgstab[   5]: res =  0.17439369E-02
+20261124193724.696+0000:S1:DEBUG: bicgstab[   6]: res =  0.21463447E-03
+20261124193724.708+0000:S1:DEBUG: bicgstab[   7]: res =  0.14365197E-03
+20261124193724.719+0000:S1:DEBUG: bicgstab[   8]: res =  0.57130260E-03
+20261124193724.731+0000:S1:DEBUG: bicgstab[   9]: res =  0.41918248E-04
+20261124193724.731+0000:S1:INFO : bicgstab:converged in    9 iters, final= 0.41918248E-04
+20261124193724.733+0000:S1:DEBUG: Min/max u increment =  -0.26815339E+04  0.29695969E+04
+20261124193724.733+0000:S1:DEBUG: Min/max p increment =  -0.90962816E-02  0.84834816E-02
+20261124193724.734+0000:S1:DEBUG: Min/max b increment =  -0.53116241E-06  0.48142141E-06
+20261124193724.743+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.34058782E+00  0.29408830E+00
+20261124193724.743+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.745+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.13769728E+01
+20261124193724.757+0000:S1:DEBUG: bicgstab[   1]: res =  0.73081127E-01
+20261124193724.769+0000:S1:DEBUG: bicgstab[   2]: res =  0.85349643E-02
+20261124193724.781+0000:S1:DEBUG: bicgstab[   3]: res =  0.32428033E-02
+20261124193724.793+0000:S1:DEBUG: bicgstab[   4]: res =  0.21791886E-02
+20261124193724.805+0000:S1:DEBUG: bicgstab[   5]: res =  0.12682617E-02
+20261124193724.816+0000:S1:DEBUG: bicgstab[   6]: res =  0.65963463E-03
+20261124193724.828+0000:S1:DEBUG: bicgstab[   7]: res =  0.44902888E-03
+20261124193724.840+0000:S1:DEBUG: bicgstab[   8]: res =  0.29454870E-03
+20261124193724.852+0000:S1:DEBUG: bicgstab[   9]: res =  0.17742170E-03
+20261124193724.864+0000:S1:DEBUG: bicgstab[  10]: res =  0.12769169E-03
+20261124193724.875+0000:S1:DEBUG: bicgstab[  11]: res =  0.83498418E-04
+20261124193724.875+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.83498418E-04
+20261124193724.878+0000:S1:DEBUG: Min/max u increment =  -0.12295127E+04  0.10862825E+04
+20261124193724.878+0000:S1:DEBUG: Min/max p increment =  -0.37577054E-02  0.37086289E-02
+20261124193724.878+0000:S1:DEBUG: Min/max b increment =  -0.22453710E-06  0.21720768E-06
+20261124193724.888+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.13474026E+00  0.14617103E+00
+20261124193724.888+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193724.890+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.64411894E+00
+20261124193724.902+0000:S1:DEBUG: bicgstab[   1]: res =  0.81102923E-01
+20261124193724.914+0000:S1:DEBUG: bicgstab[   2]: res =  0.78163588E-02
+20261124193724.926+0000:S1:DEBUG: bicgstab[   3]: res =  0.12094231E-02
+20261124193724.938+0000:S1:DEBUG: bicgstab[   4]: res =  0.61741942E-03
+20261124193724.949+0000:S1:DEBUG: bicgstab[   5]: res =  0.40372156E-03
+20261124193724.961+0000:S1:DEBUG: bicgstab[   6]: res =  0.22579126E-03
+20261124193724.973+0000:S1:DEBUG: bicgstab[   7]: res =  0.15302057E-03
+20261124193724.985+0000:S1:DEBUG: bicgstab[   8]: res =  0.11196988E-03
+20261124193724.997+0000:S1:DEBUG: bicgstab[   9]: res =  0.77584692E-04
+20261124193724.997+0000:S1:INFO : bicgstab:converged in    9 iters, final= 0.77584692E-04
+20261124193724.999+0000:S1:DEBUG: Min/max u increment =  -0.60103284E+03  0.67870667E+03
+20261124193724.999+0000:S1:DEBUG: Min/max p increment =  -0.19827043E-02  0.19587404E-02
+20261124193724.999+0000:S1:DEBUG: Min/max b increment =  -0.10444887E-06  0.11857815E-06
+20261124193725.009+0000:S1:INFO : GCR solver_algorithm: [ 3, 4], iters, init=  0.1279E+05 final= 0.46584931E-01
+20261124193725.010+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.31729288E-01  0.32402847E-01
+20261124193725.010+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.012+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.21145324E+00
+20261124193725.024+0000:S1:DEBUG: bicgstab[   1]: res =  0.72182843E-01
+20261124193725.036+0000:S1:DEBUG: bicgstab[   2]: res =  0.98037207E-02
+20261124193725.048+0000:S1:DEBUG: bicgstab[   3]: res =  0.51154092E-02
+20261124193725.060+0000:S1:DEBUG: bicgstab[   4]: res =  0.34594522E-02
+20261124193725.072+0000:S1:DEBUG: bicgstab[   5]: res =  0.21479505E-02
+20261124193725.083+0000:S1:DEBUG: bicgstab[   6]: res =  0.11340866E-02
+20261124193725.095+0000:S1:DEBUG: bicgstab[   7]: res =  0.73087243E-03
+20261124193725.107+0000:S1:DEBUG: bicgstab[   8]: res =  0.46724715E-03
+20261124193725.118+0000:S1:DEBUG: bicgstab[   9]: res =  0.30368938E-03
+20261124193725.130+0000:S1:DEBUG: bicgstab[  10]: res =  0.21562642E-03
+20261124193725.142+0000:S1:DEBUG: bicgstab[  11]: res =  0.14616723E-03
+20261124193725.153+0000:S1:DEBUG: bicgstab[  12]: res =  0.99812515E-04
+20261124193725.154+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.99812515E-04
+20261124193725.156+0000:S1:DEBUG: Min/max u increment =  -0.20720148E+03  0.19048485E+03
+20261124193725.156+0000:S1:DEBUG: Min/max p increment =  -0.63362770E-03  0.63591974E-03
+20261124193725.156+0000:S1:DEBUG: Min/max b increment =  -0.37682877E-07  0.36926622E-07
+20261124193725.165+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.30959373E-01  0.24286291E-01
+20261124193725.165+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.166+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.14982787E+00
+20261124193725.179+0000:S1:DEBUG: bicgstab[   1]: res =  0.80005987E-01
+20261124193725.191+0000:S1:DEBUG: bicgstab[   2]: res =  0.83541726E-02
+20261124193725.203+0000:S1:DEBUG: bicgstab[   3]: res =  0.27800668E-02
+20261124193725.214+0000:S1:DEBUG: bicgstab[   4]: res =  0.17487896E-02
+20261124193725.226+0000:S1:DEBUG: bicgstab[   5]: res =  0.10968839E-02
+20261124193725.238+0000:S1:DEBUG: bicgstab[   6]: res =  0.61014012E-03
+20261124193725.250+0000:S1:DEBUG: bicgstab[   7]: res =  0.39341995E-03
+20261124193725.261+0000:S1:DEBUG: bicgstab[   8]: res =  0.25554384E-03
+20261124193725.273+0000:S1:DEBUG: bicgstab[   9]: res =  0.16280364E-03
+20261124193725.285+0000:S1:DEBUG: bicgstab[  10]: res =  0.11350793E-03
+20261124193725.297+0000:S1:DEBUG: bicgstab[  11]: res =  0.74708395E-04
+20261124193725.297+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.74708395E-04
+20261124193725.299+0000:S1:DEBUG: Min/max u increment =  -0.15379175E+03  0.16834810E+03
+20261124193725.299+0000:S1:DEBUG: Min/max p increment =  -0.45688284E-03  0.46970823E-03
+20261124193725.299+0000:S1:DEBUG: Min/max b increment =  -0.24701652E-07  0.28120459E-07
+20261124193725.308+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.16672054E-01  0.19379886E-01
+20261124193725.308+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.310+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.75142473E-01
+20261124193725.323+0000:S1:DEBUG: bicgstab[   1]: res =  0.75266143E-01
+20261124193725.335+0000:S1:DEBUG: bicgstab[   2]: res =  0.10180961E-01
+20261124193725.346+0000:S1:DEBUG: bicgstab[   3]: res =  0.42775200E-02
+20261124193725.358+0000:S1:DEBUG: bicgstab[   4]: res =  0.26905863E-02
+20261124193725.370+0000:S1:DEBUG: bicgstab[   5]: res =  0.14348489E-02
+20261124193725.382+0000:S1:DEBUG: bicgstab[   6]: res =  0.87885322E-03
+20261124193725.394+0000:S1:DEBUG: bicgstab[   7]: res =  0.58739536E-03
+20261124193725.406+0000:S1:DEBUG: bicgstab[   8]: res =  0.35483392E-03
+20261124193725.418+0000:S1:DEBUG: bicgstab[   9]: res =  0.23412239E-03
+20261124193725.430+0000:S1:DEBUG: bicgstab[  10]: res =  0.15774220E-03
+20261124193725.441+0000:S1:DEBUG: bicgstab[  11]: res =  0.10081694E-03
+20261124193725.453+0000:S1:DEBUG: bicgstab[  12]: res =  0.68631666E-04
+20261124193725.453+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.68631666E-04
+20261124193725.455+0000:S1:DEBUG: Min/max u increment =  -0.81109108E+02  0.73647865E+02
+20261124193725.456+0000:S1:DEBUG: Min/max p increment =  -0.21009833E-03  0.21221691E-03
+20261124193725.456+0000:S1:DEBUG: Min/max b increment =  -0.12949666E-07  0.12627218E-07
+20261124193725.466+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.63730059E-02  0.79838578E-02
+20261124193725.466+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.468+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.30772285E-01
+20261124193725.480+0000:S1:DEBUG: bicgstab[   1]: res =  0.74148972E-01
+20261124193725.492+0000:S1:DEBUG: bicgstab[   2]: res =  0.67910438E-02
+20261124193725.504+0000:S1:DEBUG: bicgstab[   3]: res =  0.13624188E-02
+20261124193725.515+0000:S1:DEBUG: bicgstab[   4]: res =  0.74552717E-03
+20261124193725.527+0000:S1:DEBUG: bicgstab[   5]: res =  0.87135250E-03
+20261124193725.539+0000:S1:DEBUG: bicgstab[   6]: res =  0.15151274E-03
+20261124193725.550+0000:S1:DEBUG: bicgstab[   7]: res =  0.11111310E-03
+20261124193725.562+0000:S1:DEBUG: bicgstab[   8]: res =  0.12046527E-03
+20261124193725.574+0000:S1:DEBUG: bicgstab[   9]: res =  0.27479387E-04
+20261124193725.574+0000:S1:INFO : bicgstab:converged in    9 iters, final= 0.27479387E-04
+20261124193725.576+0000:S1:DEBUG: Min/max u increment =  -0.33843857E+02  0.36775940E+02
+20261124193725.576+0000:S1:DEBUG: Min/max p increment =  -0.93287505E-04  0.87615095E-04
+20261124193725.576+0000:S1:DEBUG: Min/max b increment =  -0.54277631E-08  0.50439151E-08
+20261124193725.586+0000:S1:INFO : GCR solver_algorithm: [ 4, 4], iters, init=  0.1279E+05 final= 0.27112066E-02
+20261124193725.587+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.30540186E-02  0.25003077E-02
+20261124193725.587+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.589+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.14529830E-01
+20261124193725.602+0000:S1:DEBUG: bicgstab[   1]: res =  0.86913048E-01
+20261124193725.613+0000:S1:DEBUG: bicgstab[   2]: res =  0.10164370E-01
+20261124193725.625+0000:S1:DEBUG: bicgstab[   3]: res =  0.36385816E-02
+20261124193725.637+0000:S1:DEBUG: bicgstab[   4]: res =  0.23413845E-02
+20261124193725.649+0000:S1:DEBUG: bicgstab[   5]: res =  0.12238372E-02
+20261124193725.660+0000:S1:DEBUG: bicgstab[   6]: res =  0.64562537E-03
+20261124193725.672+0000:S1:DEBUG: bicgstab[   7]: res =  0.42503853E-03
+20261124193725.684+0000:S1:DEBUG: bicgstab[   8]: res =  0.26133558E-03
+20261124193725.696+0000:S1:DEBUG: bicgstab[   9]: res =  0.16257615E-03
+20261124193725.708+0000:S1:DEBUG: bicgstab[  10]: res =  0.11606345E-03
+20261124193725.720+0000:S1:DEBUG: bicgstab[  11]: res =  0.73487849E-04
+20261124193725.720+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.73487849E-04
+20261124193725.722+0000:S1:DEBUG: Min/max u increment =  -0.16879810E+02  0.15342690E+02
+20261124193725.722+0000:S1:DEBUG: Min/max p increment =  -0.36205383E-04  0.46226774E-04
+20261124193725.722+0000:S1:DEBUG: Min/max b increment =  -0.21169220E-08  0.26093296E-08
+20261124193725.731+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.16227996E-02  0.21604095E-02
+20261124193725.731+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.733+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.82497746E-02
+20261124193725.746+0000:S1:DEBUG: bicgstab[   1]: res =  0.75038312E-01
+20261124193725.758+0000:S1:DEBUG: bicgstab[   2]: res =  0.74102995E-02
+20261124193725.770+0000:S1:DEBUG: bicgstab[   3]: res =  0.17375222E-02
+20261124193725.782+0000:S1:DEBUG: bicgstab[   4]: res =  0.91528423E-03
+20261124193725.794+0000:S1:DEBUG: bicgstab[   5]: res =  0.72832713E-03
+20261124193725.805+0000:S1:DEBUG: bicgstab[   6]: res =  0.20463833E-03
+20261124193725.817+0000:S1:DEBUG: bicgstab[   7]: res =  0.14035622E-03
+20261124193725.830+0000:S1:DEBUG: bicgstab[   8]: res =  0.14450502E-03
+20261124193725.842+0000:S1:DEBUG: bicgstab[   9]: res =  0.37663235E-04
+20261124193725.842+0000:S1:INFO : bicgstab:converged in    9 iters, final= 0.37663235E-04
+20261124193725.844+0000:S1:DEBUG: Min/max u increment =  -0.99031839E+01  0.10662403E+02
+20261124193725.844+0000:S1:DEBUG: Min/max p increment =  -0.25188832E-04  0.22782287E-04
+20261124193725.844+0000:S1:DEBUG: Min/max b increment =  -0.14341893E-08  0.13792405E-08
+20261124193725.853+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.88254205E-03  0.98693522E-03
+20261124193725.854+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193725.855+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.36260980E-02
+20261124193725.868+0000:S1:DEBUG: bicgstab[   1]: res =  0.70874161E-01
+20261124193725.880+0000:S1:DEBUG: bicgstab[   2]: res =  0.10880268E-01
+20261124193725.892+0000:S1:DEBUG: bicgstab[   3]: res =  0.48833858E-02
+20261124193725.903+0000:S1:DEBUG: bicgstab[   4]: res =  0.30620969E-02
+20261124193725.915+0000:S1:DEBUG: bicgstab[   5]: res =  0.15566664E-02
+20261124193725.927+0000:S1:DEBUG: bicgstab[   6]: res =  0.96909006E-03
+20261124193725.939+0000:S1:DEBUG: bicgstab[   7]: res =  0.65601448E-03
+20261124193725.950+0000:S1:DEBUG: bicgstab[   8]: res =  0.38484556E-03
+20261124193725.962+0000:S1:DEBUG: bicgstab[   9]: res =  0.25585566E-03
+20261124193725.974+0000:S1:DEBUG: bicgstab[  10]: res =  0.17637101E-03
+20261124193725.985+0000:S1:DEBUG: bicgstab[  11]: res =  0.11166307E-03
+20261124193725.997+0000:S1:DEBUG: bicgstab[  12]: res =  0.77711944E-04
+20261124193725.997+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.77711944E-04
+20261124193725.999+0000:S1:DEBUG: Min/max u increment =  -0.40003586E+01  0.37477412E+01
+20261124193725.999+0000:S1:DEBUG: Min/max p increment =  -0.85345355E-05  0.91672346E-05
+20261124193726.000+0000:S1:DEBUG: Min/max b increment =  -0.56593064E-09  0.58870703E-09
+20261124193726.009+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.36250346E-03  0.31481651E-03
+20261124193726.010+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193726.011+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.17992864E-02
+20261124193726.024+0000:S1:DEBUG: bicgstab[   1]: res =  0.80120542E-01
+20261124193726.036+0000:S1:DEBUG: bicgstab[   2]: res =  0.75093089E-02
+20261124193726.048+0000:S1:DEBUG: bicgstab[   3]: res =  0.15393585E-02
+20261124193726.059+0000:S1:DEBUG: bicgstab[   4]: res =  0.86527436E-03
+20261124193726.071+0000:S1:DEBUG: bicgstab[   5]: res =  0.58407650E-03
+20261124193726.083+0000:S1:DEBUG: bicgstab[   6]: res =  0.35400531E-03
+20261124193726.094+0000:S1:DEBUG: bicgstab[   7]: res =  0.28412550E-03
+20261124193726.106+0000:S1:DEBUG: bicgstab[   8]: res =  0.42028200E-03
+20261124193726.118+0000:S1:DEBUG: bicgstab[   9]: res =  0.26629256E-03
+20261124193726.129+0000:S1:DEBUG: bicgstab[  10]: res =  0.54034229E-04
+20261124193726.129+0000:S1:INFO : bicgstab:converged in   10 iters, final= 0.54034229E-04
+20261124193726.132+0000:S1:DEBUG: Min/max u increment =  -0.17482936E+01  0.19012806E+01
+20261124193726.132+0000:S1:DEBUG: Min/max p increment =  -0.46377895E-05  0.47782914E-05
+20261124193726.132+0000:S1:DEBUG: Min/max b increment =  -0.26549918E-09  0.26582736E-09
+20261124193726.141+0000:S1:INFO : GCR solver_algorithm: [ 5, 4], iters, init=  0.1279E+05 final= 0.18296249E-03
+20261124193726.142+0000:S1:DEBUG: Min/max gw_pressure_rhs =  -0.22007751E-03  0.14545835E-03
+20261124193726.143+0000:S1:INFO : Schur preconditioner pressure solve:
+20261124193726.144+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.84420127E-03
+20261124193726.157+0000:S1:DEBUG: bicgstab[   1]: res =  0.77484950E-01
+20261124193726.169+0000:S1:DEBUG: bicgstab[   2]: res =  0.94609692E-02
+20261124193726.180+0000:S1:DEBUG: bicgstab[   3]: res =  0.51629688E-02
+20261124193726.192+0000:S1:DEBUG: bicgstab[   4]: res =  0.33214761E-02
+20261124193726.204+0000:S1:DEBUG: bicgstab[   5]: res =  0.23509960E-02
+20261124193726.215+0000:S1:DEBUG: bicgstab[   6]: res =  0.98699045E-03
+20261124193726.227+0000:S1:DEBUG: bicgstab[   7]: res =  0.54766607E-03
+20261124193726.239+0000:S1:DEBUG: bicgstab[   8]: res =  0.42243773E-03
+20261124193726.251+0000:S1:DEBUG: bicgstab[   9]: res =  0.17061824E-03
+20261124193726.262+0000:S1:DEBUG: bicgstab[  10]: res =  0.78193355E-04
+20261124193726.262+0000:S1:INFO : bicgstab:converged in   10 iters, final= 0.78193355E-04
+20261124193726.265+0000:S1:DEBUG: Min/max u increment =  -0.72667509E+00  0.69803417E+00
+20261124193726.265+0000:S1:DEBUG: Min/max p increment =  -0.24008677E-05  0.21684518E-05
+20261124193726.265+0000:S1:DEBUG: Min/max b increment =  -0.10061249E-09  0.13635565E-09
+20261124193726.272+0000:S1:INFO : GCR solver_algorithm: [ 6, 1], iters, init=  0.1279E+05 final= 0.96035025E-04
+20261124193726.273+0000:S1:INFO : End of timestep 1
+20261124193726.273+0000:S1:INFO : \****************************************************************************/
+20261124193726.273+0000:S2:INFO : gravity_wave: Updating XIOS timestep
+20261124193726.273+0000:S2:INFO : Start of timestep 2
+20261124193726.276+0000:S2:INFO : Gravity Wave: mixed solve:
+20261124193726.277+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.33882161E+04  0.39139766E+04
+20261124193726.277+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.279+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.18053209E+05
+20261124193726.292+0000:S2:DEBUG: bicgstab[   1]: res =  0.55455727E-01
+20261124193726.303+0000:S2:DEBUG: bicgstab[   2]: res =  0.83944537E-02
+20261124193726.315+0000:S2:DEBUG: bicgstab[   3]: res =  0.49046791E-02
+20261124193726.327+0000:S2:DEBUG: bicgstab[   4]: res =  0.28340413E-02
+20261124193726.338+0000:S2:DEBUG: bicgstab[   5]: res =  0.16510229E-02
+20261124193726.350+0000:S2:DEBUG: bicgstab[   6]: res =  0.12179314E-02
+20261124193726.362+0000:S2:DEBUG: bicgstab[   7]: res =  0.79867333E-03
+20261124193726.373+0000:S2:DEBUG: bicgstab[   8]: res =  0.49256493E-03
+20261124193726.385+0000:S2:DEBUG: bicgstab[   9]: res =  0.34578897E-03
+20261124193726.397+0000:S2:DEBUG: bicgstab[  10]: res =  0.22365262E-03
+20261124193726.409+0000:S2:DEBUG: bicgstab[  11]: res =  0.15099289E-03
+20261124193726.420+0000:S2:DEBUG: bicgstab[  12]: res =  0.10789012E-03
+20261124193726.432+0000:S2:DEBUG: bicgstab[  13]: res =  0.69980129E-04
+20261124193726.432+0000:S2:INFO : bicgstab:converged in   13 iters, final= 0.69980129E-04
+20261124193726.434+0000:S2:DEBUG: Min/max u increment =  -0.19515768E+07  0.64759630E+07
+20261124193726.435+0000:S2:DEBUG: Min/max p increment =  -0.98184662E+02  0.10911455E+03
+20261124193726.435+0000:S2:DEBUG: Min/max b increment =  -0.88633783E-02  0.58113708E-03
+20261124193726.442+0000:S2:INFO : GCR starting ... ||b|| =  0.71889520E+09: 0.71889520E+09
+20261124193726.443+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.17939127E+03  0.21441759E+03
+20261124193726.443+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.445+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.64090456E+03
+20261124193726.458+0000:S2:DEBUG: bicgstab[   1]: res =  0.58893611E-01
+20261124193726.469+0000:S2:DEBUG: bicgstab[   2]: res =  0.78201036E-02
+20261124193726.481+0000:S2:DEBUG: bicgstab[   3]: res =  0.35924540E-02
+20261124193726.493+0000:S2:DEBUG: bicgstab[   4]: res =  0.29661558E-02
+20261124193726.504+0000:S2:DEBUG: bicgstab[   5]: res =  0.11319313E-02
+20261124193726.516+0000:S2:DEBUG: bicgstab[   6]: res =  0.64368571E-03
+20261124193726.528+0000:S2:DEBUG: bicgstab[   7]: res =  0.80151811E-03
+20261124193726.540+0000:S2:DEBUG: bicgstab[   8]: res =  0.26483441E-03
+20261124193726.551+0000:S2:DEBUG: bicgstab[   9]: res =  0.16162418E-03
+20261124193726.563+0000:S2:DEBUG: bicgstab[  10]: res =  0.45262587E-03
+20261124193726.575+0000:S2:DEBUG: bicgstab[  11]: res =  0.73219701E-04
+20261124193726.575+0000:S2:INFO : bicgstab:converged in   11 iters, final= 0.73219701E-04
+20261124193726.577+0000:S2:DEBUG: Min/max u increment =  -0.35342334E+06  0.12444885E+07
+20261124193726.577+0000:S2:DEBUG: Min/max p increment =  -0.36229756E+01  0.33928008E+01
+20261124193726.577+0000:S2:DEBUG: Min/max b increment =  -0.36799471E-03  0.65978616E-03
+20261124193726.586+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.19308458E+02  0.24426266E+02
+20261124193726.586+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.588+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.17011468E+03
+20261124193726.600+0000:S2:DEBUG: bicgstab[   1]: res =  0.78651885E-01
+20261124193726.612+0000:S2:DEBUG: bicgstab[   2]: res =  0.10560583E-01
+20261124193726.624+0000:S2:DEBUG: bicgstab[   3]: res =  0.51148435E-02
+20261124193726.636+0000:S2:DEBUG: bicgstab[   4]: res =  0.41023837E-02
+20261124193726.648+0000:S2:DEBUG: bicgstab[   5]: res =  0.26670979E-02
+20261124193726.660+0000:S2:DEBUG: bicgstab[   6]: res =  0.66538624E-03
+20261124193726.672+0000:S2:DEBUG: bicgstab[   7]: res =  0.58530745E-03
+20261124193726.683+0000:S2:DEBUG: bicgstab[   8]: res =  0.21658810E-03
+20261124193726.695+0000:S2:DEBUG: bicgstab[   9]: res =  0.13393844E-03
+20261124193726.707+0000:S2:DEBUG: bicgstab[  10]: res =  0.10739523E-03
+20261124193726.719+0000:S2:DEBUG: bicgstab[  11]: res =  0.67971279E-04
+20261124193726.719+0000:S2:INFO : bicgstab:converged in   11 iters, final= 0.67971279E-04
+20261124193726.721+0000:S2:DEBUG: Min/max u increment =  -0.12089630E+06  0.16040864E+06
+20261124193726.721+0000:S2:DEBUG: Min/max p increment =  -0.56336063E+00  0.56233305E+00
+20261124193726.721+0000:S2:DEBUG: Min/max b increment =  -0.79612895E-04  0.14372899E-03
+20261124193726.730+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.48101616E+02  0.42007053E+02
+20261124193726.730+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.732+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.32378991E+03
+20261124193726.745+0000:S2:DEBUG: bicgstab[   1]: res =  0.77742219E-01
+20261124193726.757+0000:S2:DEBUG: bicgstab[   2]: res =  0.97223859E-02
+20261124193726.768+0000:S2:DEBUG: bicgstab[   3]: res =  0.38938649E-02
+20261124193726.780+0000:S2:DEBUG: bicgstab[   4]: res =  0.20705193E-02
+20261124193726.792+0000:S2:DEBUG: bicgstab[   5]: res =  0.47098340E-02
+20261124193726.804+0000:S2:DEBUG: bicgstab[   6]: res =  0.45640653E-03
+20261124193726.815+0000:S2:DEBUG: bicgstab[   7]: res =  0.36347510E-03
+20261124193726.827+0000:S2:DEBUG: bicgstab[   8]: res =  0.37977762E-03
+20261124193726.839+0000:S2:DEBUG: bicgstab[   9]: res =  0.11699457E-03
+20261124193726.850+0000:S2:DEBUG: bicgstab[  10]: res =  0.84047901E-04
+20261124193726.850+0000:S2:INFO : bicgstab:converged in   10 iters, final= 0.84047901E-04
+20261124193726.853+0000:S2:DEBUG: Min/max u increment =  -0.29807912E+06  0.25024916E+06
+20261124193726.853+0000:S2:DEBUG: Min/max p increment =  -0.10616263E+01  0.10441513E+01
+20261124193726.853+0000:S2:DEBUG: Min/max b increment =  -0.45556975E-04  0.62323466E-04
+20261124193726.863+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.61073883E+02  0.62456154E+02
+20261124193726.863+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.865+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.42880945E+03
+20261124193726.877+0000:S2:DEBUG: bicgstab[   1]: res =  0.80487084E-01
+20261124193726.889+0000:S2:DEBUG: bicgstab[   2]: res =  0.91636954E-02
+20261124193726.901+0000:S2:DEBUG: bicgstab[   3]: res =  0.28438527E-02
+20261124193726.912+0000:S2:DEBUG: bicgstab[   4]: res =  0.14999145E-02
+20261124193726.924+0000:S2:DEBUG: bicgstab[   5]: res =  0.11367606E-02
+20261124193726.936+0000:S2:DEBUG: bicgstab[   6]: res =  0.34080498E-02
+20261124193726.948+0000:S2:DEBUG: bicgstab[   7]: res =  0.27613986E-03
+20261124193726.959+0000:S2:DEBUG: bicgstab[   8]: res =  0.11632339E-03
+20261124193726.971+0000:S2:DEBUG: bicgstab[   9]: res =  0.73893588E-04
+20261124193726.971+0000:S2:INFO : bicgstab:converged in    9 iters, final= 0.73893588E-04
+20261124193726.973+0000:S2:DEBUG: Min/max u increment =  -0.34164459E+06  0.37923334E+06
+20261124193726.973+0000:S2:DEBUG: Min/max p increment =  -0.13007767E+01  0.13515389E+01
+20261124193726.973+0000:S2:DEBUG: Min/max b increment =  -0.78589102E-04  0.67007903E-04
+20261124193726.983+0000:S2:INFO : GCR solver_algorithm: [ 1, 4], iters, init=  0.7189E+09 final= 0.46358000E-03
+20261124193726.984+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.23159435E+02  0.17543045E+02
+20261124193726.984+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193726.986+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10408463E+03
+20261124193726.998+0000:S2:DEBUG: bicgstab[   1]: res =  0.75628678E-01
+20261124193727.010+0000:S2:DEBUG: bicgstab[   2]: res =  0.79986887E-02
+20261124193727.022+0000:S2:DEBUG: bicgstab[   3]: res =  0.27060248E-02
+20261124193727.034+0000:S2:DEBUG: bicgstab[   4]: res =  0.16517061E-02
+20261124193727.046+0000:S2:DEBUG: bicgstab[   5]: res =  0.92801120E-03
+20261124193727.058+0000:S2:DEBUG: bicgstab[   6]: res =  0.44048801E-03
+20261124193727.069+0000:S2:DEBUG: bicgstab[   7]: res =  0.28378605E-03
+20261124193727.081+0000:S2:DEBUG: bicgstab[   8]: res =  0.19760525E-03
+20261124193727.093+0000:S2:DEBUG: bicgstab[   9]: res =  0.13293472E-03
+20261124193727.104+0000:S2:DEBUG: bicgstab[  10]: res =  0.96990117E-04
+20261124193727.104+0000:S2:INFO : bicgstab:converged in   10 iters, final= 0.96990117E-04
+20261124193727.107+0000:S2:DEBUG: Min/max u increment =  -0.89245234E+05  0.87967039E+05
+20261124193727.107+0000:S2:DEBUG: Min/max p increment =  -0.30873743E+00  0.31472960E+00
+20261124193727.107+0000:S2:DEBUG: Min/max b increment =  -0.18282917E-04  0.17995091E-04
+20261124193727.116+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.19324272E+02  0.26354912E+02
+20261124193727.116+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193727.118+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.11006321E+03
+20261124193727.130+0000:S2:DEBUG: bicgstab[   1]: res =  0.78858520E-01
+20261124193727.142+0000:S2:DEBUG: bicgstab[   2]: res =  0.79689938E-02
+20261124193727.154+0000:S2:DEBUG: bicgstab[   3]: res =  0.22211092E-02
+20261124193727.165+0000:S2:DEBUG: bicgstab[   4]: res =  0.12749786E-02
+20261124193727.177+0000:S2:DEBUG: bicgstab[   5]: res =  0.69673099E-03
+20261124193727.189+0000:S2:DEBUG: bicgstab[   6]: res =  0.31417233E-03
+20261124193727.201+0000:S2:DEBUG: bicgstab[   7]: res =  0.20159040E-03
+20261124193727.212+0000:S2:DEBUG: bicgstab[   8]: res =  0.14749581E-03
+20261124193727.224+0000:S2:DEBUG: bicgstab[   9]: res =  0.10689727E-03
+20261124193727.236+0000:S2:DEBUG: bicgstab[  10]: res =  0.81696384E-04
+20261124193727.236+0000:S2:INFO : bicgstab:converged in   10 iters, final= 0.81696384E-04
+20261124193727.238+0000:S2:DEBUG: Min/max u increment =  -0.95998492E+05  0.97989859E+05
+20261124193727.238+0000:S2:DEBUG: Min/max p increment =  -0.34118080E+00  0.32654169E+00
+20261124193727.239+0000:S2:DEBUG: Min/max b increment =  -0.17652410E-04  0.19959567E-04
+20261124193727.248+0000:S2:DEBUG: Min/max gw_pressure_rhs =  -0.73886290E+01  0.64465256E+01
+20261124193727.248+0000:S2:INFO : Schur preconditioner pressure solve:
+20261124193727.250+0000:S2:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.30034133E+02
+20261124193727.263+0000:S2:DEBUG: bicgstab[   1]: res =  0.76404845E-01
+20261124193727.274+0000:S2:DEBUG: bicgstab[   2]: res =  0.83547981E-02
+20261124193727.286+0000:S2:DEBUG: bicgstab[   3]: res =  0.28563421E-02
+20261124193727.298+0000:S2:DEBUG: bicgstab[   4]: res =  0.18166375E-02
+20261124193727.309+0000:S2:DEBUG: bicgstab[   5]: res =  0.11907878E-02
+20261124193727.321+0000:S2:DEBUG: bicgstab[   6]: res =  0.66894977E-03
+20261124193727.333+0000:S2:DEBUG: bicgstab[   7]: res =  0.42698782E-03
+20261124193727.345+0000:S2:DEBUG: bicgstab[   8]: res =  0.30097617E-03
+20261124193727.356+0000:S2:DEBUG: bicgstab[   9]: res =  0.19151771E-03
+20261124193727.368+0000:S2:DEBUG: bicgstab[  10]: res =  0.11050259E-03
+20261124193727.380+0000:S2:DEBUG: bicgstab[  11]: res =  0.71976006E-04
+20261124193727.380+0000:S2:INFO : bicgstab:converged in   11 iters, final= 0.71976006E-04
+20261124193727.382+0000:S2:DEBUG: Min/max u increment =  -0.27288912E+05  0.25529168E+05
+20261124193727.382+0000:S2:DEBUG: Min/max p increment =  -0.85785992E-01  0.86572960E-01
+20261124193727.382+0000:S2:DEBUG: Min/max b increment =  -0.51868096E-05  0.43281516E-05
+20261124193727.391+0000:S2:INFO : GCR solver_algorithm: [ 2, 3], iters, init=  0.7189E+09 final= 0.50582207E-04
+20261124193727.392+0000:S2:INFO : End of timestep 2
+20261124193727.392+0000:S2:INFO : \****************************************************************************/
+20261124193727.392+0000:INFO : gravity_wave completed.
+20261124193727.392+0000:DEBUG: Finalising XIOS context: gravity_wave
+20261124193727.392+0000:DEBUG: Finalising XIOS context: gravity_wave
+20261124193727.392+0000:INFO : gravity_wave application completed.

@@ -1,0 +1,112 @@
+find_package(Catch2 3 QUIET)
+if(NOT Catch2_FOUND)
+  message(STATUS "Catch2 not found on the system: fetching 3.8.1")
+  FetchContent_Declare(Catch2
+    URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.8.1.tar.gz
+    URL_HASH SHA256=18b3f70ac80fccc340d8c6ff0f339b2ae64944782f8d2fca2bd705cf47cadb79
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  FetchContent_MakeAvailable(Catch2)
+  list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+endif()
+include(Catch)
+
+set(LFRIC_TEST_MESH "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/run-kgo/mesh_C24.nc"
+    CACHE FILEPATH "C24 cubed-sphere UGRID mesh used by the unit tests")
+
+add_executable(unit_tests
+  main.cpp
+  test_utilities.cpp
+  test_function_space.cpp
+  test_partition.cpp
+  test_coordinates.cpp
+  test_kernels.cpp
+  test_solvers.cpp)
+target_link_libraries(unit_tests PRIVATE lfric Catch2::Catch2)
+target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(unit_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
+catch_discover_tests(unit_tests PROPERTIES ENVIRONMENT "OMP_PROC_BIND=false")
+
+# Tests that need several MPI processes.
+add_executable(mpi_tests mpi_main.cpp test_halo_exchange.cpp)
+target_link_libraries(mpi_tests PRIVATE lfric Catch2::Catch2)
+target_compile_definitions(mpi_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
+foreach(ranks IN ITEMS 1 2 6)
+  add_test(NAME mpi_tests_${ranks}_ranks
+    COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${ranks} $<TARGET_FILE:mpi_tests>)
+  set_tests_properties(mpi_tests_${ranks}_ranks PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=1;OMP_PROC_BIND=false" PROCESSORS ${ranks})
+endforeach()
+
+# Regression tests: run the port on a configuration and require output
+# identical to the Fortran reference run of the same configuration on the
+# same number of MPI processes. Each case is
+# "program|name|reference run directory|ranks|threads|flag"; the directories
+# sit beside LFRIC_REFERENCE_DIR.
+find_package(Python3 COMPONENTS Interpreter)
+if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-checksums.txt" AND Python3_FOUND)
+  get_filename_component(reference_root "${LFRIC_REFERENCE_DIR}" DIRECTORY)
+  get_filename_component(reference_name "${LFRIC_REFERENCE_DIR}" NAME)
+  foreach(case IN ITEMS
+      # Met Office regression configuration: Cartesian coordinates
+      "simple_diffusion|reference_order|${reference_name}|1|1|--reference-order"
+      "simple_diffusion|coloured_1_thread|${reference_name}|1|1|"
+      "simple_diffusion|coloured_8_threads|${reference_name}|1|8|"
+      "simple_diffusion|mpi_2_ranks|${reference_name}-mpi2|2|1|--reference-order"
+      "simple_diffusion|mpi_6_ranks|${reference_name}-mpi6|6|1|--reference-order"
+      "simple_diffusion|mpi_6_ranks_2_threads|${reference_name}-mpi6|6|2|"
+      # Native cubed-sphere coordinates, on a freshly generated mesh
+      "simple_diffusion|native_wtheta|run-native-wtheta|1|1|--reference-order"
+      "simple_diffusion|native_wchi_8_threads|run-native-wchi|1|8|"
+      "simple_diffusion|native_mpi_6_ranks|run-native-wtheta-mpi6|6|1|--reference-order"
+      # The mesh file shipped with the app, which LFRic reads as stretched
+      "simple_diffusion|native_shipped_mesh|run-native-oldmesh|1|1|--reference-order"
+      # gravity_wave: Met Office default-C24 with a diagonal pressure preconditioner
+      "gravity_wave|gw_diagonal|gw-t1-diag-4|1|1|--reference-order"
+      "gravity_wave|gw_diagonal_mpi_2_ranks|gw-t1-diag-4-mpi2|2|1|--reference-order"
+      "gravity_wave|gw_diagonal_mpi_6_ranks|gw-t1-diag-4-mpi6|6|1|--reference-order"
+      "gravity_wave|gw_diagonal_36_steps_mpi_6_ranks|gw-t1-diag-36-mpi6|6|1|--reference-order"
+      # gravity_wave: Met Office default-C24 as shipped (tridiagonal preconditioner)
+      "gravity_wave|gw_tridiagonal|gw-t2-tri-4|1|1|--reference-order"
+      "gravity_wave|gw_tridiagonal_native|gw-t2-tri-4-native|1|1|--reference-order"
+      "gravity_wave|gw_tridiagonal_mpi_2_ranks|gw-t2-tri-4-mpi2|2|1|--reference-order"
+      "gravity_wave|gw_tridiagonal_mpi_6_ranks|gw-t2-tri-4-mpi6|6|1|--reference-order"
+      "gravity_wave|gw_default_c24_36_steps_mpi_6_ranks|gw-t2-tri-36-mpi6|6|1|--reference-order"
+      # gravity_wave with multigrid: one- and two-level hierarchies, the
+      # shipped four-level example, and the Met Office multigrid-C24_MG test
+      "gravity_wave|gw_multigrid_1_level|gw-mg-levels1|1|1|--reference-order"
+      "gravity_wave|gw_multigrid_2_levels|gw-mg-levels2|1|1|--reference-order"
+      "gravity_wave|gw_multigrid_example|gw-example|1|1|--reference-order"
+      "gravity_wave|gw_multigrid_example_mpi_2_ranks|gw-example-mpi2|2|1|--reference-order"
+      "gravity_wave|gw_multigrid_example_mpi_6_ranks|gw-example-mpi6|6|1|--reference-order"
+      "gravity_wave|gw_multigrid_c24_mg_mpi_6_ranks|gw-mo-multigrid-c24-mpi6|6|1|--reference-order")
+    string(REPLACE "|" ";" case_parts "${case}")
+    list(GET case_parts 0 case_program)
+    list(GET case_parts 1 case_name)
+    list(GET case_parts 2 case_dir)
+    list(GET case_parts 3 case_ranks)
+    list(GET case_parts 4 case_threads)
+    list(GET case_parts 5 case_flag)
+    set(case_reference "${reference_root}/${case_dir}")
+    if(NOT EXISTS "${case_reference}/${case_program}-checksums.txt")
+      message(STATUS "No Fortran reference in ${case_dir}: skipping regression_${case_name}")
+      continue()
+    endif()
+    add_test(NAME regression_${case_name}
+      COMMAND ${CMAKE_COMMAND}
+        -DEXE=$<TARGET_FILE:${case_program}>
+        -DPROGRAM=${case_program}
+        -DREFERENCE_DIR=${case_reference}
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/regression_${case_name}
+        -DRANKS=${case_ranks}
+        -DTHREADS=${case_threads}
+        -DFLAG=${case_flag}
+        -DMPIEXEC=${MPIEXEC_EXECUTABLE}
+        -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
+        -DPYTHON=${Python3_EXECUTABLE}
+        -DCOMPARE=${CMAKE_SOURCE_DIR}/../compare.py
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
+    set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+  endforeach()
+else()
+  message(STATUS "No Fortran reference run found: regression tests disabled")
+endif()

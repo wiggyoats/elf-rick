@@ -1,0 +1,48 @@
+// Mesh set-up and coordinate fields: ports of driver_mesh_mod, driver_fem_mod
+// and driver_coordinates_mod for cubed-sphere meshes, with Cartesian (xyz) or
+// native (alpha, beta, height) coordinates.
+#pragma once
+
+#include <Kokkos_Core.hpp>
+
+#include <array>
+#include <memory>
+#include <string>
+
+#include "infrastructure/config.hpp"
+#include "infrastructure/field.hpp"
+#include "infrastructure/function_space.hpp"
+#include "infrastructure/mesh.hpp"
+#include "science/coordinates.hpp"
+
+namespace lfric {
+
+struct Meshes {
+  std::shared_ptr<const Mesh> prime;  // the extruded 3D mesh
+  std::shared_ptr<const Mesh> twod;   // single-layer mesh on the same cells
+};
+
+// Reads a global mesh, partitions it between the MPI ranks and builds this
+// process's 3D and 2D meshes. The mesh is the prime mesh unless named.
+Meshes init_mesh(const Config& config, int stencil_depth, const std::string& mesh_name = "");
+
+// For each cell of a coarse mesh, the cells of the next finer mesh that cover
+// it: the map multigrid restriction and prolongation use.
+struct MeshMap {
+  int ncpc_x = 0, ncpc_y = 0;          // fine cells per coarse cell in each direction
+  Kokkos::View<const int***> cell_map; // (coarse cell, x, y): local fine cell, -1 if not held here
+};
+MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine);
+
+struct Coordinates {
+  std::array<Field, 3> chi;        // coordinate fields of the mesh
+  Field panel_id;                  // cubed-sphere panel of each column
+  coords::ChiTransform transform;  // how chi maps to physical space
+};
+
+// Creates the coordinate fields for a mesh. Meshes other than the prime one
+// (multigrid levels) use the namelist's coord_order_nonprime.
+Coordinates init_fem(const Config& config, const Meshes& meshes, FunctionSpaceCollection& spaces,
+                     bool is_prime = true);
+
+}  // namespace lfric
