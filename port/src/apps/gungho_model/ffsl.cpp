@@ -528,7 +528,91 @@ void FluxPrecomputations::initialise_unity(Model& model, const int splitting, co
   initialised_ = true;
 }
 
-const Field& FluxPrecomputations::ref_flux(const int step) { return steps_[step_index(step)].ref_flux; }
+void FluxPrecomputations::initialise_tracer(Model& model, const int splitting, const int num_substeps,
+                                            const Field& ref_field, const int max_courant_num) {
+  model_ = &model;
+  splitting_ = splitting;
+  num_substeps_ = num_substeps;
+  name_ = "tracer";
+  num_steps_ = get_num_split_steps(splitting) * num_substeps;
+  steps_.assign(num_steps_, Step{});
+  ref_masses_.assign(num_steps_ + 1, Field());
+  ref_fields_.assign(num_steps_ + 1, Field());
+  // max_courant_num given: the stencil extent is known from the start.
+  max_extent_ = std::min({model.meshes.prime->halo_depth(), model.settings.transport.dep_pt_stencil_extent,
+                          max_courant_num});
+  max_extent_computed_ = true;
+  for (Step& st : steps_) {
+    st.extent = st.extent_outer = max_extent_;
+    st.extent_computed = st.extent_computed_outer = true;
+  }
+  ref_fields_[0] = Field(model.fs(FsKind::W3), "ref_field");
+  builtins::setval_X(ref_fields_[0], ref_field);
+  ref_masses_[0] = Field(model.fs(FsKind::W3), "ref_mass");
+  builtins::X_times_Y(ref_masses_[0], get_detj_at_w3(model), ref_fields_[0]);
+  initialised_ = true;
+  // (the stencil extents were marked computed above and are then reset, as
+  // the Fortran does at the end of its initialiser)
+  for (Step& st : steps_) st.extent_computed = st.extent_computed_outer = false;
+}
+
+void FluxPrecomputations::initialise_step(const int step, const Field& flux) {
+  Step& st = steps_.at(step - 1);
+  st.ref_flux = Field(flux.fs_ptr(), "ref_flux");
+  builtins::setval_X(st.ref_flux, flux);
+}
+
+const Field& FluxPrecomputations::ref_field(const int step) {
+  Field& rf = ref_fields_.at(step - 1);
+  if (!rf.is_initialised()) {
+    const Field& rm = ref_mass(step);
+    rf = Field(rm.fs_ptr(), "ref_field");
+    builtins::X_divideby_Y(rf, rm, get_detj_at_w3(*model_));
+  }
+  return rf;
+}
+
+namespace {
+constexpr r_def EPS_R_TRAN_PRE = 2.220446049250313e-16;
+}
+
+bool FluxPrecomputations::check_all_reference_field() {
+  bool safe = true;
+  for (int step = 1; step <= num_steps_ - 1; ++step) {
+    r_def fmin, fmax;
+    builtins::field_min_max(ref_mass(step + 1), fmin, fmax);
+    if (fmin < EPS_R_TRAN_PRE) {
+      safe = false;
+      break;
+    }
+    const int step_of_substep = (step - 1) % get_num_split_steps(splitting_) + 1;
+    if (get_splitting_direction(splitting_, step_of_substep) == Direction::h) {
+      builtins::field_min_max(ref_mass_x(step), fmin, fmax);
+      if (fmin < EPS_R_TRAN_PRE) {
+        safe = false;
+        break;
+      }
+      builtins::field_min_max(ref_mass_y(step), fmin, fmax);
+      if (fmin < EPS_R_TRAN_PRE) {
+        safe = false;
+        break;
+      }
+    }
+  }
+  if (safe)
+    log_event("All reference fields are safe, no negative values found", LogLevel::Debug);
+  else
+    log_event("Negative values found in reference fields, departure point calculations will fail without taking "
+              "further action",
+              LogLevel::Warning);
+  return safe;
+}
+
+const Field& FluxPrecomputations::ref_flux(const int step) {
+  const Field& f = steps_[step_index(step)].ref_flux;
+  if (!f.is_initialised()) throw std::runtime_error("FluxPrecomputations: reference flux for step " + std::to_string(step) + " not set");
+  return f;
+}
 
 const Field& FluxPrecomputations::ref_mass(const int step) {
   Field& rm = ref_masses_.at(step - 1);
@@ -544,6 +628,12 @@ const Field& FluxPrecomputations::ref_mass(const int step) {
       default: throw std::runtime_error("FluxPrecomputations::ref_mass: 3D flux difference not ported");
     }
     builtins::X_minus_Y(rm, prev, increment);
+    if (name_ == "tracer") {
+      r_def fmin, fmax;
+      builtins::field_min_max(rm, fmin, fmax);
+      if (fmin < EPS_R_TRAN_PRE)
+        throw std::runtime_error("The transport scheme has a detected negative or tiny value in the transport reference field");
+    }
   }
   return rm;
 }
@@ -930,6 +1020,128 @@ void ffsl_flux_z_ppm(const Field& flux, const Field& frac_wind, const Field& dep
   flux.set_dirty();
 }
 
+
+// Port of third_precompute_height.
+KOKKOS_INLINE_FUNCTION void third_precompute_height(r_def& a1, r_def& a2, r_def& a3, r_def& b1, r_def& b2, r_def& b3,
+                                                    const r_def dz[3], const int cell_to_do) {
+  r_def sum = 0.0;
+  for (int i = 0; i < 3; ++i) sum = sum + dz[i];
+  const r_def inv_sum_dz = 1.0 / sum;
+  r_def z[4];
+  z[0] = 0.0;
+  for (int i = 1; i <= 3; ++i) z[i] = z[i - 1] + dz[i - 1] * inv_sum_dz;
+  const auto w = [&](const r_def e, const int i, const int j, const int l) {
+    return inv_sum_dz * (3.0 * (e * e) - 2.0 * (z[j] + z[l]) * e + z[j] * z[l]) /
+           ((z[i]) * (z[i] - z[j]) * (z[i] - z[l]));
+  };
+  r_def e = z[cell_to_do - 1];
+  b1 = w(e, 1, 2, 3);
+  b2 = w(e, 2, 1, 3);
+  b3 = w(e, 3, 1, 2);
+  e = z[cell_to_do];
+  a1 = w(e, 1, 2, 3);
+  a2 = w(e, 2, 1, 3);
+  a3 = w(e, 3, 1, 2);
+}
+
+// Ports of get_third_dla_dz and get_third_dlb_dz (ffsl_third_dldz_code).
+struct ThirdDlDz {
+  std::array<Field, 3> dla, dlb;
+};
+const ThirdDlDz& get_third_dl_dz(Model& model) {
+  static thread_local Model* cached_model = nullptr;
+  static thread_local ThirdDlDz t;
+  if (cached_model != &model || !t.dla[0].is_initialised()) {
+    const Field& dz = get_dz_w3(model);
+    for (int i = 0; i < 3; ++i) {
+      t.dla[i] = Field(model.fs(FsKind::W3), "third_dla_dz");
+      t.dlb[i] = Field(model.fs(FsKind::W3), "third_dlb_dz");
+    }
+    const auto a1 = t.dla[0].data(), a2 = t.dla[1].data(), a3 = t.dla[2].data(), b1 = t.dlb[0].data(),
+               b2 = t.dlb[1].data(), b3 = t.dlb[2].data();
+    const kernels::ConstData h = dz.data();
+    const kernels::Dofmap map_w3 = dz.fs().dofmap();
+    const int nlayers = dz.fs().nlayers();
+    psy::for_each_cell(
+        "ffsl_third_dldz", dz.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int w = map_w3(cell, 0);
+          const auto at = [&](const int k, const int first, const int which) {
+            const r_def d[3] = {h(w + first), h(w + first + 1), h(w + first + 2)};
+            third_precompute_height(a1(w + k), a2(w + k), a3(w + k), b1(w + k), b2(w + k), b3(w + k), d, which);
+          };
+          at(0, 0, 1);
+          for (int k = 1; k <= nlayers - 2; ++k) at(k, k - 1, 2);
+          at(nlayers - 1, nlayers - 3, 3);
+        });
+    for (int i = 0; i < 3; ++i) {
+      t.dla[i].set_dirty();
+      t.dlb[i].set_dirty();
+    }
+    cached_model = &model;
+  }
+  return t;
+}
+
+// Port of ffsl_flux_z_nirvana_code with monotone_above = 1.
+void ffsl_flux_z_nirvana(const Field& flux, const Field& frac_wind, const Field& dep_dist, const Field& field,
+                         const ThirdDlDz& dl, const Field& dz, const Field& detj, const r_def dt, const int monotone,
+                         const r_def min_val, const bool log_space) {
+  const auto fl = flux.data();
+  const kernels::ConstData fw = frac_wind.data(), dep = dep_dist.data(), q = field.data(), a1 = dl.dla[0].data(),
+                           a2 = dl.dla[1].data(), a3 = dl.dla[2].data(), b1 = dl.dlb[0].data(), b2 = dl.dlb[1].data(),
+                           b3 = dl.dlb[2].data(), dzd = dz.data(), mj = detj.data();
+  const kernels::Dofmap map_w2v = flux.fs().dofmap(), map_w3 = field.fs().dofmap();
+  const int nlayers = field.fs().nlayers();
+  constexpr int maxl = 256;
+  if (nlayers + 1 > maxl || nlayers < 3) throw std::runtime_error("ffsl_flux_z_nirvana: unsupported number of layers");
+  const r_def inv_dt = 1.0 / dt;
+  psy::for_each_cell(
+      "ffsl_flux_z_nirvana", field.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int w3 = map_w3(cell, 0), v = map_w2v(cell, 0);
+        r_def mass[maxl], above[maxl], below[maxl];
+        for (int k = 0; k < nlayers; ++k) {
+          const r_def fk = log_space ? Kokkos::log(Kokkos::max(Kokkos::fabs(q(w3 + k)), EPS_R_TRAN)) : q(w3 + k);
+          mass[k] = fk * dzd(w3 + k);
+        }
+        for (int k = 0; k < nlayers; ++k) {
+          const int first = k == 0 ? 0 : (k <= nlayers - 2 ? k - 1 : nlayers - 3);
+          const r_def c1 = mass[first], c2 = c1 + mass[first + 1], c3 = c2 + mass[first + 2];
+          above[k] = c1 * a1(w3 + k) + c2 * a2(w3 + k) + c3 * a3(w3 + k);
+          below[k] = c1 * b1(w3 + k) + c2 * b2(w3 + k) + c3 * b3(w3 + k);
+          if (log_space) {
+            above[k] = Kokkos::exp(above[k]);
+            below[k] = Kokkos::exp(below[k]);
+          }
+        }
+        for (int k = 0; k <= nlayers; ++k) fl(v + k) = 0.0;
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          const r_def displacement = dep(v + k);
+          const r_def frac_dist = Kokkos::fabs(displacement - static_cast<r_def>(static_cast<int>(displacement)));
+          const int sgn = static_cast<int>(Kokkos::copysign(1.0, displacement));
+          const int sign_offset = (1 - sgn) / 2;
+          const int dep_cell = k - static_cast<int>(displacement) + sign_offset - 1;
+          r_def f3[3];
+          f3[1] = q(w3 + dep_cell);
+          if (monotone == 1 || monotone == 6) {
+            f3[0] = f3[1];
+            f3[2] = f3[1];
+          } else {
+            f3[0] = q(w3 + Kokkos::min(Kokkos::max(dep_cell - sgn, 0), nlayers - 1));
+            f3[2] = q(w3 + Kokkos::min(Kokkos::max(dep_cell + sgn, 0), nlayers - 1));
+          }
+          r_def el = sign_offset * above[dep_cell] + (1 - sign_offset) * below[dep_cell];
+          r_def er = (1 - sign_offset) * above[dep_cell] + sign_offset * below[dep_cell];
+          monotonic_edge_1(f3, monotone, min_val, el, er);
+          const r_def reconstruction = subgrid_quadratic_recon(frac_dist, f3[1], el, er, monotone);
+          const int lowest = Kokkos::min(dep_cell + 1, k) + 1, highest = Kokkos::max(dep_cell, k);
+          r_def sum = 0.0;
+          for (int j = lowest; j <= highest; ++j) sum = sum + q(w3 + j - 1) * mj(w3 + j - 1);
+          fl(v + k) = inv_dt * (fw(v + k) * reconstruction + sgn * sum);
+        }
+      });
+  flux.set_dirty();
+}
+
 // Port of swift_inner_update_kernel: field_np1 = (field_n m_n - dt inc) / m_np1.
 void swift_inner_update(const Field& field_np1, const Field& field_n, const Field& mass_np1, const Field& mass_n,
                         const Field& increment, const r_def dt) {
@@ -938,6 +1150,297 @@ void swift_inner_update(const Field& field_np1, const Field& field_n, const Fiel
   psy::for_each_dof(
       "swift_inner_update", field_np1.fs().last_dof_annexed(),
       KOKKOS_LAMBDA(const int df) { out(df) = (fn(df) * mn(df) - dt * inc(df)) / mnp1(df); });
+  field_np1.set_dirty();
+}
+
+}  // namespace
+
+
+// ---------------------------------------------------------------------------
+// Horizontal FFSL flux with special panel-edge treatment
+// (ffsl_flux_xy_special_edge_code, ffsl_flux_xy_1d) for order 1 (Nirvana)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Port of crosses_panel_edge with only_rotated = false. `direction` is the
+// axis (1 x, 2 y); dof_L, dof_R are the cell's two faces along it.
+KOKKOS_INLINE_FUNCTION bool crosses_panel_edge(const int edge_dist_left, const int edge_dist_right,
+                                               const int extent_size, const int order, const int num_faces_to_check,
+                                               const int dof_L, const int dof_R, const Kokkos::View<int*>& dep_highest_k,
+                                               const int ndep, const int depk_base_L, const int depk_base_R) {
+  bool cross = false;
+  const bool consider_left = edge_dist_left > 0 && edge_dist_left < extent_size + 1;
+  const bool consider_right = edge_dist_right > 0 && edge_dist_right < extent_size + 1;
+  (void)dof_L;
+  (void)dof_R;
+  if (consider_left || consider_right) {
+    int closest_edge;
+    if (consider_left && consider_right)
+      closest_edge = Kokkos::min(Kokkos::abs(edge_dist_left), Kokkos::abs(edge_dist_right));
+    else if (consider_left)
+      closest_edge = edge_dist_left;
+    else
+      closest_edge = edge_dist_right;
+    if (closest_edge < order + 2) {
+      cross = true;
+    } else {
+      if (consider_left) {
+        const int max_int_dep_dist = -edge_dist_left + order + 1;
+        if (dep_highest_k(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+        if (!cross && num_faces_to_check == 2)
+          if (dep_highest_k(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+      }
+      if (!cross && consider_right) {
+        const int max_int_dep_dist = edge_dist_right - order - 1;
+        if (dep_highest_k(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+        if (!cross && num_faces_to_check == 2)
+          if (dep_highest_k(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+      }
+    }
+  }
+  return cross;
+}
+
+// Arguments of one direction of the horizontal flux kernel.
+struct Flux1dArgs {
+  int cell, nlayers;
+  bool x_direction;
+  kernels::Data flux;
+  kernels::ConstData field, field_swapped, mass, mass_swapped, dep_dist, frac_dry_flux;
+  Kokkos::View<int*> dep_lowest_k, dep_highest_k;
+  int extent_l, extent_r, max_extent;
+  const int* stencil_map;      // [rel + max_extent]: W3 dof
+  const int* stencil_map_pid;  // [rel + max_extent]: 2D W3 dof (panel_edge_dist)
+  int ipanel, face_selector, ndep, monotone, edge_monotone;
+  r_def min_val, dt;
+  kernels::Dofmap map_w2h, map_depk;
+  int pid_idx;
+};
+
+// Ports of ffsl_flux_xy_special_edge_1d (special = true) and ffsl_flux_xy_1d
+// (special = false) for order 1. With special edges the reconstruction uses
+// five cells (high_order_edges) and nirvana_special_edge near panel edges.
+template <class EdgeDist>
+KOKKOS_INLINE_FUNCTION void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
+                                            const EdgeDist& ped_r, const EdgeDist& ped_sw_l,
+                                            const EdgeDist& ped_sw_r) {
+  constexpr int maxl = 256, maxs = 33;
+  const int order = 1;
+  const int order_offset = special ? 1 : 0;
+  const int recon_size = special ? 3 + 2 * order : 1 + 2 * order;
+  const int nlayers = a.nlayers;
+  const r_def inv_dt = 1.0 / a.dt;
+  const int local_dofs[2] = {a.x_direction ? face_W : face_S, a.x_direction ? face_E : face_N};
+  const r_def direction = a.x_direction ? 1.0 : -1.0;
+  const int ndep_half = (a.ndep - 1) / 2;
+  const int rel_idx_min = Kokkos::max(-a.extent_l, -ndep_half), rel_idx_max = Kokkos::min(a.extent_r, ndep_half);
+  const auto smap = [&](const int rel) { return a.stencil_map[rel + a.max_extent]; };
+  int rot_edge_dist_l = -FAR_AWAY, rot_edge_dist_r = FAR_AWAY;
+  int edge_dist_local[maxs];
+  if (special) {
+    const int rotated_l = rotated_panel_neighbour(a.ipanel, local_dofs[0]);
+    const int rotated_r = rotated_panel_neighbour(a.ipanel, local_dofs[1]);
+    if (Kokkos::abs(rotated_l) > 0) rot_edge_dist_l = -Kokkos::abs(ped_l(a.pid_idx));
+    if (Kokkos::abs(rotated_r) > 0) rot_edge_dist_r = Kokkos::abs(ped_r(a.pid_idx));
+    const auto nearest = [&](const int pid, const int rotated, const bool beyond) {
+      int l, r;
+      if (rotated == 1 && beyond) {
+        l = -Kokkos::abs(ped_sw_l(pid));
+        r = Kokkos::abs(ped_sw_r(pid));
+      } else if (rotated == -1 && beyond) {
+        l = -Kokkos::abs(ped_sw_r(pid));
+        r = Kokkos::abs(ped_sw_l(pid));
+      } else {
+        l = -Kokkos::abs(ped_l(pid));
+        r = Kokkos::abs(ped_r(pid));
+      }
+      return Kokkos::abs(l) < Kokkos::abs(r) ? l : r;
+    };
+    for (int rel = -a.extent_l; rel <= -1; ++rel)
+      edge_dist_local[rel + a.max_extent] =
+          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_l, rel < rot_edge_dist_l + 1);
+    edge_dist_local[a.max_extent] = nearest(a.pid_idx, 0, false);
+    for (int rel = 1; rel <= a.extent_r; ++rel)
+      edge_dist_local[rel + a.max_extent] =
+          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_r, rel > rot_edge_dist_r - 1);
+    for (int rel = -a.extent_l; rel <= a.extent_r; ++rel)
+      if (Kokkos::abs(edge_dist_local[rel + a.max_extent]) > order) edge_dist_local[rel + a.max_extent] = 0;
+  }
+  r_def displacement[maxl], frac_dist[maxl], flux_k[maxl];
+  int sign_disp[maxl], rel_dep_cell_idx[maxl], mono_option[maxl], spt_case[maxl];
+  r_def field_local[maxl][5];
+  for (int df_idx = 1; df_idx <= Kokkos::abs(a.face_selector); ++df_idx) {
+    const int df = local_dofs[df_idx - Kokkos::min(0, a.face_selector) - 1];
+    const int w2h_idx = a.map_w2h(a.cell, df);
+    const int idx_dep = a.map_depk(a.cell, df) * a.ndep + ndep_half;
+    const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
+    for (int k = 0; k < nlayers; ++k) {
+      displacement[k] = direction * a.dep_dist(w2h_idx + k);
+      frac_dist[k] = Kokkos::fabs(displacement[k] - static_cast<r_def>(static_cast<int>(displacement[k])));
+      sign_disp[k] = static_cast<int>(Kokkos::copysign(1.0, displacement[k]));
+      rel_dep_cell_idx[k] = dof_offset - static_cast<int>(displacement[k]) + (1 - sign_disp[k]) / 2 - 1;
+      flux_k[k] = 0.0;
+    }
+    for (int rel = rel_idx_min; rel <= rel_idx_max; ++rel) {
+      const int k_low = a.dep_lowest_k(idx_dep + rel), k_high = a.dep_highest_k(idx_dep + rel);
+      const bool swapped = special && (rel < rot_edge_dist_l + 1 || rel > rot_edge_dist_r - 1);
+      const kernels::ConstData& f = swapped ? a.field_swapped : a.field;
+      const kernels::ConstData& m = swapped ? a.mass_swapped : a.mass;
+      if (k_high > -1) {
+        const int col_idx = smap(rel);
+        for (int k = k_low; k <= k_high; ++k) {
+          const int int_cell_idx = 1 + sign_disp[k] * (dof_offset - rel - 1 + (1 - sign_disp[k]) / 2);
+          const int s1 = Kokkos::abs(static_cast<int>(displacement[k])) - int_cell_idx >= 0 ? 1 : -1;
+          const int s2 = int_cell_idx - 1 >= 0 ? 1 : -1;
+          const int int_cell_switch = (1 + s1 * s2) / 2;
+          flux_k[k] = flux_k[k] + int_cell_switch * f(col_idx + k) * m(col_idx + k);
+        }
+      }
+    }
+    bool monotone_same = true;
+    for (int k = 0; k < nlayers; ++k) {
+      if (special) {
+        const int bounded = Kokkos::min(a.extent_r, Kokkos::max(-a.extent_l, rel_dep_cell_idx[k]));
+        const int edge_dist = edge_dist_local[bounded + a.max_extent];
+        spt_case[k] = (1 + sign_disp[k]) / 2 * (edge_dist + order + 1) + (1 - sign_disp[k]) / 2 * (order + 1 - edge_dist);
+        mono_option[k] = spt_case[k] != order + 1 ? a.edge_monotone : a.monotone;
+      } else {
+        mono_option[k] = a.monotone;
+      }
+      if (k > 0 && mono_option[k] != mono_option[k - 1]) monotone_same = false;
+    }
+    (void)monotone_same;  // the per-layer and the column-wide forms give the same values
+    for (int j = 1; j <= recon_size; ++j)
+      for (int k = 0; k < nlayers; ++k) {
+        const int rel = Kokkos::min(a.extent_r, Kokkos::max(-a.extent_l, rel_dep_cell_idx[k] + j - order - order_offset - 1));
+        const int loc = (1 + sign_disp[k]) / 2 * j + (1 - sign_disp[k]) / 2 * (recon_size - j + 1);
+        const int col_idx = smap(rel);
+        if (special) {
+          const int sa = rel - rot_edge_dist_l - 1 >= 0 ? 1 : -1, sb = rot_edge_dist_r - rel - 1 >= 0 ? 1 : -1;
+          const r_def swap_switch = static_cast<r_def>(1 - (1 + sa) * (1 + sb) / 4);
+          field_local[k][loc - 1] = (1.0 - swap_switch) * a.field(col_idx + k) + swap_switch * a.field_swapped(col_idx + k);
+        } else {
+          field_local[k][loc - 1] = a.field(col_idx + k);
+        }
+      }
+    const r_def sixth = 1.0 / 6.0;
+    for (int k = 0; k < nlayers; ++k) {
+      const r_def* fl = field_local[k];
+      r_def el, er, fc;
+      r_def f3[3];
+      if (special) {
+        // nirvana_special_edge
+        const r_def s1 = spt_case[k] == 1 ? 1.0 : 0.0, s2 = spt_case[k] == 2 ? 1.0 : 0.0,
+                    s3 = spt_case[k] == 3 ? 1.0 : 0.0;
+        el = sixth * (-s3 * fl[0] + (2.0 * s2 + 5.0 * s3) * fl[1] + (11.0 * s1 + 5.0 * s2 + 2.0 * s3) * fl[2] +
+                      (-7.0 * s1 - s2) * fl[3] + 2.0 * s1 * fl[4]);
+        er = sixth * (2.0 * s3 * fl[0] + (-s2 - 7.0 * s3) * fl[1] + (2.0 * s1 + 5.0 * s2 + 11.0 * s3) * fl[2] +
+                      (5.0 * s1 + 2.0 * s2) * fl[3] - s1 * fl[4]);
+        // monotonic_edge and the reconstruction with order 2: centred on fl[2]
+        f3[0] = fl[1];
+        f3[1] = fl[2];
+        f3[2] = fl[3];
+        fc = fl[2];
+      } else {
+        // nirvana_horizontal_edge
+        el = (-fl[2] + 5.0 * fl[1] + 2.0 * fl[0]) * sixth;
+        er = (-fl[0] + 5.0 * fl[1] + 2.0 * fl[2]) * sixth;
+        f3[0] = fl[0];
+        f3[1] = fl[1];
+        f3[2] = fl[2];
+        fc = fl[1];
+      }
+      monotonic_edge_1(f3, mono_option[k], a.min_val, el, er);
+      const r_def recon = subgrid_quadratic_recon(frac_dist[k], fc, el, er, mono_option[k]);
+      a.flux(w2h_idx + k) = inv_dt * (recon * a.frac_dry_flux(w2h_idx + k) + direction * sign_disp[k] * flux_k[k]);
+    }
+  }
+}
+
+// Port of ffsl_flux_xy_special_edge_code (or, where no panel edge is near,
+// ffsl_flux_xy_1d), for order 1 with high-order edges. The x direction uses
+// field_x and mass_x; the y direction field_y and mass_y.
+void ffsl_flux_xy_special_edge(Model& model, const Field& flux, const Field& field_x, const Field& mass_x,
+                               const Field& field_y, const Field& mass_y, const Field& dep_dist,
+                               const Field& frac_dry_flux, const DepK& dep_lowest_k, const DepK& dep_highest_k,
+                               const int stencil_extent, const int dep_stencil_extent, const int monotone,
+                               const int edge_monotone, const r_def min_val, const r_def dt) {
+  const NamelistTransport& t = model.settings.transport;
+  if (!t.panel_edge_high_order) throw std::runtime_error("gungho_model port: panel_edge_high_order = false is not ported");
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  builtins::setval_c(flux, 0.0);
+  for (const Field* f : {&field_x, &field_y}) exchange_to(*f, stencil_extent);
+  for (const Field* f : {&mass_x, &mass_y}) exchange_to(*f, dep_stencil_extent);
+  const Stencil2D& st = field_x.fs().stencil_cross2d(stencil_extent);
+  const Stencil2D& stp = c.w3_2d->stencil_cross2d(stencil_extent);
+  const auto smap = st.dofmap, pmap = stp.dofmap;
+  const auto ssize = st.size;
+  const auto fl = flux.data();
+  const kernels::ConstData fx = field_x.data(), fy = field_y.data(), mx = mass_x.data(), my = mass_y.data(),
+                           dep = dep_dist.data(), frac = frac_dry_flux.data();
+  const kernels::Dofmap map_w2h = flux.fs().dofmap(), map_depk = c.w2h_2d->dofmap(), map_2d = c.w3_2d->dofmap();
+  const auto low = dep_lowest_k.data, high = dep_highest_k.data;
+  const int ndep = dep_lowest_k.ndata, nlayers = flux.fs().nlayers();
+  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
+  const auto pW = c.panel_edge_dist[ped_W], pE = c.panel_edge_dist[ped_E], pS = c.panel_edge_dist[ped_S],
+             pN = c.panel_edge_dist[ped_N];
+  const auto pid = model.coordinates.panel_id.data();
+  const kernels::Dofmap map_pid = model.coordinates.panel_id.fs().dofmap();
+  if (stencil_extent > 16) throw std::runtime_error("ffsl_flux_xy_special_edge: stencil too wide");
+  psy::for_each_cell(
+      "ffsl_flux_xy_special_edge", flux.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        constexpr int maxs = 33;
+        const int me = stencil_extent;
+        int map_x[maxs], map_y[maxs], pid_x[maxs], pid_y[maxs];
+        const int xl = ssize(cell, face_W) - 1, xr = ssize(cell, face_E) - 1;
+        const int yl = ssize(cell, face_S) - 1, yr = ssize(cell, face_N) - 1;
+        const int c2 = map_2d(cell, 0);
+        for (int i = -xl; i <= 0; ++i) {
+          map_x[i + me] = smap(cell, face_W, -i, 0);
+          pid_x[i + me] = pmap(c2, face_W, -i, 0);
+        }
+        for (int i = 1; i <= xr; ++i) {
+          map_x[i + me] = smap(cell, face_E, i, 0);
+          pid_x[i + me] = pmap(c2, face_E, i, 0);
+        }
+        for (int i = -yl; i <= 0; ++i) {
+          map_y[i + me] = smap(cell, face_S, -i, 0);
+          pid_y[i + me] = pmap(c2, face_S, -i, 0);
+        }
+        for (int i = 1; i <= yr; ++i) {
+          map_y[i + me] = smap(cell, face_N, i, 0);
+          pid_y[i + me] = pmap(c2, face_N, i, 0);
+        }
+        const int pidx = map_pid(cell, 0);
+        const int ipanel = static_cast<int>(pid(pidx));
+        const int dW = pW(pidx), dE = pE(pidx), dS = pS(pidx), dN = pN(pidx);
+        Flux1dArgs a{cell, nlayers, true, fl, fx, fy, mx, my, dep, frac, low, high, xl, xr, me, map_x, pid_x,
+                     ipanel, sel_ew(c2), ndep, monotone, edge_monotone, min_val, dt, map_w2h, map_depk, pidx};
+        const int order = 1;
+        bool special = crosses_panel_edge(dW, dE, Kokkos::max(xl, xr), order, sel_ew(c2), face_W, face_E, high, ndep,
+                                          map_depk(cell, face_W) * ndep, map_depk(cell, face_E) * ndep);
+        ffsl_flux_xy_1d(a, special, pW, pE, pS, pN);
+        Flux1dArgs b{cell, nlayers, false, fl, fy, fx, my, mx, dep, frac, low, high, yl, yr, me, map_y, pid_y,
+                     ipanel, sel_ns(c2), ndep, monotone, edge_monotone, min_val, dt, map_w2h, map_depk, pidx};
+        special = crosses_panel_edge(dS, dN, Kokkos::max(yl, yr), order, sel_ns(c2), face_S, face_N, high, ndep,
+                                     map_depk(cell, face_S) * ndep, map_depk(cell, face_N) * ndep);
+        ffsl_flux_xy_1d(b, special, pS, pN, pE, pW);
+      });
+  flux.set_dirty();
+}
+
+// Port of swift_outer_update_kernel.
+void swift_outer_update(const Field& field_np1, const Field& field_x, const Field& field_y, const Field& mass_np1,
+                        const Field& mass_x, const Field& mass_y, const Field& inc_x, const Field& inc_y,
+                        const r_def dt) {
+  const auto out = field_np1.data();
+  const kernels::ConstData fx = field_x.data(), fy = field_y.data(), mnp1 = mass_np1.data(), mx = mass_x.data(),
+                           my = mass_y.data(), ix = inc_x.data(), iy = inc_y.data();
+  psy::for_each_dof(
+      "swift_outer_update", field_np1.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) {
+        out(df) = (-0.5 * dt * ix(df) - 0.5 * dt * iy(df) + 0.5 * fx(df) * mx(df) + 0.5 * fy(df) * my(df)) / mnp1(df);
+      });
   field_np1.set_dirty();
 }
 
@@ -955,6 +1458,17 @@ FluxPrecomputations& FfslTransport::get_ffsl_precomputations() {
     unity.log_courant();
   }
   return unity;
+}
+
+FluxPrecomputations& FfslTransport::get_flux_precomputations() {
+  if (!tracer.is_initialised()) {
+    if (!model.settings.transport.share_stencil_extent)
+      throw std::runtime_error("gungho_model port: share_stencil_extent = false is not ported");
+    get_ffsl_precomputations();
+    const int max_courant = get_dep_stencil_extent();
+    tracer.initialise_tracer(model, reference_splitting, num_substeps, ref_field, max_courant);
+  }
+  return tracer;
 }
 
 int FfslTransport::get_dep_stencil_extent() {
@@ -997,11 +1511,18 @@ void ffsl_vert_transport(FieldTransport& ft, Field& mass_flux, const Field& fiel
   const Field& frac = fp.frac_flux(step);
   const Field& detj = fp.ref_mass(step);
   const r_def min_val = ft.enforce_min_value ? ft.min_value : 0.0;
-  if (order != 2) throw std::runtime_error("gungho_model port: only the PPM (order 2) vertical FFSL flux is ported");
   const Field& dz = get_dz_w3(model);
-  const std::array<Field, 4>& dl_dz = get_fourth_dl_dz(model);
-  ffsl_flux_z_ppm(mass_flux, frac, dep_pts_z, field_n, dl_dz, dz, detj, step_dt, ft.vertical_monotone, min_val,
-                  ft.log_space);
+  if (order == 2) {
+    ffsl_flux_z_ppm(mass_flux, frac, dep_pts_z, field_n, get_fourth_dl_dz(model), dz, detj, step_dt,
+                    ft.vertical_monotone, min_val, ft.log_space);
+  } else if (order == 1 && !ft.reversible) {
+    if (t.wind_mono_top && ft.name == "wind" && ft.vertical_monotone == 1)
+      throw std::runtime_error("gungho_model port: wind_mono_top is not ported");
+    ffsl_flux_z_nirvana(mass_flux, frac, dep_pts_z, field_n, get_third_dl_dz(model), dz, detj, step_dt,
+                        ft.vertical_monotone, min_val, ft.log_space);
+  } else {
+    throw std::runtime_error("gungho_model port: this vertical FFSL order is not ported");
+  }
   if (compute_field_np1) {
     const Field increment(field_n.fs_ptr(), "increment");
     const Field& mass_n = fp.ref_mass(step);
@@ -1028,6 +1549,84 @@ void fv_divergence_3d_ffsl(const Field& divergence, const Field& mass_flux, cons
         }
       });
   divergence.set_dirty();
+}
+
+// Port of ffsl_hori_splitting_alg with SWIFT splitting and unity 3D
+// precomputations: an inner step in x and y separately (ffsl_hori_swift_inner_alg)
+// and an outer step across (ffsl_hori_outer_alg).
+void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& field_np1, const Field& field_n,
+                         const r_def step_dt, const bool compute_field_np1) {
+  Model& model = ft.tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  if (!t.ffsl_unity_3d || ft.equation_form == 3)
+    throw std::runtime_error("gungho_model port: only unity 3D FFSL (not consistent) is ported in the horizontal yet");
+  if (t.ffsl_splitting[ft.index] != 1) throw std::runtime_error("gungho_model port: only SWIFT FFSL splitting is ported");
+  if (t.ffsl_outer_order != 1) throw std::runtime_error("gungho_model port: only ffsl_outer_order = 1 is ported");
+  FluxPrecomputations& fp = ft.tc.get_ffsl_precomputations();
+  const int step = ft.split_step;
+  const int order = t.ffsl_outer_order;
+  const int halo = model.meshes.prime->halo_depth();
+  const int extra_points = t.panel_edge_high_order ? 1 : 0;
+  // monotone_option_special_edges
+  const auto edge_monotone_of = [&](const int monotone) {
+    const int sem = ft.special_edges_monotone;
+    if (sem == 0) return 1;  // none
+    if (sem == 2) return 6;  // positive
+    return monotone;
+  };
+  const r_def min_val = ft.enforce_min_value ? ft.min_value : 0.0;
+  const Field field_x(field_n.fs_ptr(), "field_x"), field_y(field_n.fs_ptr(), "field_y");
+  mass_flux = Field(model.fs(FsKind::W2H), "mass_flux");
+  const Field flux(model.fs(FsKind::W2H), "flux"), flux_first(model.fs(FsKind::W2H), "flux_first");
+
+  // --- inner step
+  {
+    const int dep_extent = ft.tc.get_dep_stencil_extent();
+    const Field& dry_mass_n = fp.ref_mass(step);
+    const Field& dry_mass_x = fp.ref_mass_x(step);
+    const Field& dry_mass_y = fp.ref_mass_y(step);
+    const Field& dep_dist = fp.dep_dist(step, false);
+    const Field& frac = fp.frac_flux(step, false);
+    const DepK& low = fp.dep_lowest_k(step, false);
+    const DepK& high = fp.dep_highest_k(step, false);
+    const int stencil_extent = std::min(dep_extent + extra_points + order, halo);
+    const Field field_big_halo(field_n.fs_ptr(), "field_big_halo");
+    builtins::setval_X(field_big_halo, field_n);
+    ffsl_flux_xy_special_edge(model, flux_first, field_big_halo, dry_mass_n, field_big_halo, dry_mass_n, dep_dist,
+                              frac, low, high, stencil_extent, dep_extent, ft.horizontal_monotone,
+                              edge_monotone_of(ft.horizontal_monotone), min_val, step_dt);
+    const Field increment_x(field_n.fs_ptr(), "increment_x"), increment_y(field_n.fs_ptr(), "increment_y");
+    fv_difference(increment_x, flux_first, Difference::x);
+    fv_difference(increment_y, flux_first, Difference::y);
+    swift_inner_update(field_x, field_n, dry_mass_x, dry_mass_n, increment_x, step_dt);
+    swift_inner_update(field_y, field_n, dry_mass_y, dry_mass_n, increment_y, step_dt);
+  }
+  // --- outer step
+  {
+    const int dep_extent = ft.tc.get_dep_stencil_extent();
+    const Field& dry_mass_x = fp.ref_mass_x(step);
+    const Field& dry_mass_y = fp.ref_mass_y(step);
+    const Field& dep_dist = fp.dep_dist(step, true);
+    const Field& frac = fp.frac_flux(step, true);
+    const DepK& low = fp.dep_lowest_k(step, true);
+    const DepK& high = fp.dep_highest_k(step, true);
+    const int stencil_extent = std::min(dep_extent + extra_points + order, halo);
+    const Field fx_big(field_n.fs_ptr(), "field_x_big_halo"), fy_big(field_n.fs_ptr(), "field_y_big_halo");
+    builtins::setval_X(fx_big, field_x);
+    builtins::setval_X(fy_big, field_y);
+    ffsl_flux_xy_special_edge(model, flux, fy_big, dry_mass_y, fx_big, dry_mass_x, dep_dist, frac, low, high,
+                              stencil_extent, dep_extent, ft.horizontal_monotone,
+                              edge_monotone_of(ft.horizontal_monotone), min_val, step_dt);
+    if (compute_field_np1) {
+      const Field& dry_mass_np1 = fp.ref_mass(step + 1);
+      const Field increment_x(field_n.fs_ptr(), "increment_x"), increment_y(field_n.fs_ptr(), "increment_y");
+      fv_difference(increment_x, flux, Difference::x);
+      fv_difference(increment_y, flux, Difference::y);
+      swift_outer_update(field_np1, field_x, field_y, dry_mass_np1, dry_mass_x, dry_mass_y, increment_x,
+                         increment_y, step_dt);
+    }
+  }
+  if (ft.equation_form == 1 || ft.equation_form == 3) builtins::aX_plus_bY(mass_flux, 0.5, flux_first, 0.5, flux);
 }
 
 // Port of combine_w2_field_kernel with face selectors.
@@ -1075,15 +1674,13 @@ void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const 
     builtins::X_minus_Y(field_np1, ft.field_n, increment);
     if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
   }
-  if (ft.name == "density") {
-    // flux_precomputations%initialise_step for the dry field: recorded for
-    // the consistent transport that follows (not ported yet).
-  }
+  if (ft.name == "density") ft.tc.get_flux_precomputations().initialise_step(ft.split_step, flux);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
 }
 
 // Port of ffsl_control for one split step.
 void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field_n) {
+  ft.tc.get_flux_precomputations();
   const Direction direction = get_splitting_direction(ft.splitting, ft.split_step);
   const r_def step_dt = get_splitting_factor(ft.splitting, ft.split_step) * ft.tc.dt_substep;
   const bool compute_adv_field =
@@ -1096,13 +1693,20 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
       ffsl_vert_transport(ft, mass_flux, field_np1, field_n, step_dt, ft.ffsl_vertical_order, compute_adv_field);
       break;
     case Direction::h:
-      throw std::runtime_error("gungho_model port: horizontal FFSL is not ported yet");
+      ffsl_hori_splitting(ft, mass_flux, field_np1, field_n, step_dt, compute_adv_field);
+      break;
     case Direction::d3: throw std::runtime_error("gungho_model port: 3D FFSL is not ported");
   }
   switch (ft.equation_form) {
     case 1:
       builtins::inc_a_times_X(step_dt, mass_flux);
       end_of_conservative_step(ft, field_np1, mass_flux);
+      break;
+    case 2:
+      // end_of_advective_step_alg
+      if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
+        throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
+      log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
       break;
     default: throw std::runtime_error("gungho_model port: this FFSL equation form is not ported yet");
   }
