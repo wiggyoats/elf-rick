@@ -1260,3 +1260,59 @@ port does not have yet.
 - I first set up the reference with LFRic's simpler sphere edge kernel, then
   switched to the "special edges" kernel the Met Office test uses, so as not to
   port a path it never takes.
+
+## 2026-11-27 — FFSL stage A complete: all three fields, bit for bit
+
+The split FFSL transport now covers theta as well, so the stage-A configuration
+(density conservative, theta consistent, wind advective; V-H-V splitting; SWIFT
+horizontal steps; special panel edges; limiters off) runs end to end.
+
+### Theta on the shifted mesh
+
+LFRic transports Wtheta fields as cell values of a SHIFTED mesh: one more layer,
+levels half way between the prime ones plus the bottom and top. Ported: the
+shifted extrusion, its coordinates (coord_order_nonprime, with the mountain
+applied), FEM constants, the shifted-mesh precomputations (masses shifted from the
+prime mesh, fluxes moved onto its faces), injection of theta onto it and back, the
+theta dispersion correction and the consistent end-of-step update.
+
+### Results
+
+| Run | Processes x threads | Lines identical |
+|---|---|---|
+| gm-fa2-si, 3 semi-implicit steps | 1; 1 x 8; 6 x 1; 6 x 2 | 122 of 122, checksums identical |
+
+Without the Fortran loop order the wind checksum moves by 1.6e-11 relative, from
+the order of shared-face sums, as in the other configurations.
+
+### How the last differences were found
+
+- **One step identical, two steps not.** A difference of one unit in the last place
+  appeared in step 2. Fingerprints of every split step's output matched; theta's
+  vertical flux on the shifted mesh did not. A raw dump of that flux's inputs from
+  an instrumented Fortran copy showed one input differing: the shifted mesh's layer
+  depths. LFRic computes heights at W2 nodes by adding each cell's weighted
+  contribution (height_continuous_kernel); the port evaluated them directly. The
+  two agree exactly on the prime mesh's quadratic coordinates (only one basis
+  function is non-zero at a face centre) but not on the shifted mesh's linear ones.
+  The kernel is now ported exactly.
+- **Six processes.** Three halo problems: the panel-edge distances are read through
+  stencils from halo cells, so they are now exchanged (integer halo exchange added);
+  the theta dispersion factor is averaged onto faces in a loop over the first halo
+  cells, so it is exchanged first. Two exchanges the Fortran does not make were
+  removed: of the wind before its conversion to Cartesian components, and of the
+  transporting wind before the Lipschitz divergence. Each replaced this process's
+  annexed values with the owner's copies (Finding 12 again). Fingerprints were too
+  coarse here (a one-unit change can vanish in a sum of squares), so per-process raw
+  dumps of every split step were compared directly.
+
+### Problems
+
+- Kokkos views cached in function-local statics outlived Kokkos and crashed the
+  program at exit; the caches now live in the model.
+- Instrumented runs need the whole reference directory (XIOS metadata) copied.
+
+### Tests
+
+`ctest` has 95 cases (was 92): FFSL on 1 process, 8 threads, and 6 processes x 2
+threads.
