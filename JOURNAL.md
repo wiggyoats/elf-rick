@@ -1099,3 +1099,70 @@ to copy it, because the larger radius changes the last bits of the angles.
 ### Tests
 
 `ctest` has 82 cases (was 75): seven orography regressions.
+
+## 2026-11-27 — Stage 5 continued: the DCMIP 2.0.0 state, a projected wind, full buoyancy terms
+
+Goal: the pieces of the Met Office `dcmip200` test that sit on top of the mountain.
+
+### Scoping correction
+
+I had described the Met Office mountain test as "an initial state and a wind
+away". Generating its namelist showed more: it also uses the FFSL transport scheme
+(flux-form semi-Lagrangian, not the method of lines ported so far), the multigrid
+pressure solver inside `gungho_model`, `p2theta_vert = false`, and a C24 mesh with
+30 levels for 864 steps. This entry does the parts that do not need FFSL or
+multigrid; those two are the next, larger steps.
+
+### What was ported
+
+- **`const_lapse_rate`** (the DCMIP 2.0.0 state): temperature falling 6.5 K/km from
+  `theta_surf`, pressure in hydrostatic balance (`reference_profile`).
+- **Wind by projection** (`init_u_field`, `initial_u_code`): the right-hand side
+  integrates J b . u over each cell for the `constant_uv` profile, converted from
+  east/north to Cartesian components, then the W2 mass-matrix solve.
+- **Full buoyancy operators** for `p2theta_vert = false`:
+  `weighted_proj_2theta`, `weighted_proj_theta2` and their face terms
+  (`..._bd`, with the mean of the two cells' values on each side face).
+- **The mixed operator's general path**, which LFRic uses whenever its optimised
+  set-up does not apply: the wind recombined into one W2 field, the implied theta
+  increment formed explicitly, then `apply_mixed_lu_operator` and
+  `apply_elim_mixed_lp_operator`, with the generated code's halo exchanges.
+
+### Results
+
+The mountain configuration with `test = const_lapse_rate`, `constant_uv` (10 m/s
+east, 5 m/s north), `rotating` and `p2theta_vert` off. All bit for bit, first try:
+
+| Run | Processes x threads | Lines identical |
+|---|---|---|
+| Initial state (wind checksum nonzero) | 1 | all |
+| Runge-Kutta, 30 steps | 1 | 1082 of 1082 |
+| Semi-implicit, 3 steps | 1; 6 x 2 | 134 of 134 |
+| Semi-implicit, tolerances tightened (solvers iterate) | 1 | 258 of 258 |
+
+The Met Office's own setting has zero wind; a nonzero one was used so the
+projection is really tested.
+
+### Finding 14: `constant_uv` on the sphere ignores `v0`
+
+`initial_u_code` passes `[u0, sbr_angle_lat, sbr_angle_lon]` to the wind profile
+on the sphere, so `constant_uv`'s northward wind is `sbr_angle_lat`, an angle meant
+for solid-body rotation; `v0` is used only on planar meshes. The port copies it.
+
+### Estimate given to Chris (asked mid-session)
+
+Rough, from the pace so far (about 12,000 lines of C++ in three and a half days,
+covering the 15,000–20,000 lines of Fortran the ported tests run):
+
+- The dry dynamical core with all its options (FFSL, multigrid, moist transport,
+  limited area, I/O, restarts): one to two months.
+- The open-source physics libraries and LFRic's physics glue (JULES, SOCRATES,
+  CASIM, UKCA and the interfaces, about 530,000 + 430,000 lines): another 6 to 12
+  months, with bit-for-bit harder to keep.
+- UM physics: not on this machine (licensed Met Office code, likely over a million
+  lines); years, not estimated.
+- GPU performance work is separate and not started.
+
+### Tests
+
+`ctest` has 87 cases (was 82): five new regressions.

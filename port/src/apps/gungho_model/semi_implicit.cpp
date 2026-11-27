@@ -190,6 +190,11 @@ class MixedOperator : public LinearOperatorT<S> {
   MixedOperator(Model& model, SiOperators& o) : model_(model), o_(o) {}
 
   void apply(const SVector& x, const SVector& y) override {
+    // LFRic's "optimised operator" needs the vertical-only buoyancy terms.
+    if (!model_.settings.p2theta_vert) {
+      apply_general(x, y);
+      return;
+    }
     const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p], &x_w = x[isol_w];
     const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p], &y_w = y[isol_w];
     // The kernels read only their own cells' dofs, so (as in the generated
@@ -298,6 +303,88 @@ class MixedOperator : public LinearOperatorT<S> {
   }
 
  private:
+  // The mixed operator without the optimised set-up (invoke
+  // apply_discretely_eliminated_mixed_lhs): the wind is combined into one W2
+  // field, the theta increment it implies formed explicitly, and the wind
+  // and pressure rows applied (apply_mixed_lu_operator_code,
+  // apply_elim_mixed_lp_operator_code).
+  void apply_general(const SVector& x, const SVector& y) {
+    const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p], &x_w = x[isol_w];
+    const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p], &y_w = y[isol_w];
+    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
+    const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
+    const SolverField& norm = o_.u_normalisation;
+    const FunctionSpace &w2 = norm.fs(), &w3 = x_p.fs(), &wt = mt_lumped_inv.fs();
+    const Mesh& mesh = w2.mesh();
+    const int nlayers = w2.nlayers();
+    const S const_u = o_.tau_u_dt_cp, const_r = o_.tau_r_dt, minus_const_t = -o_.tau_t_dt;
+
+    const SolverField x_uvw(norm.fs_ptr()), y_uvw(norm.fs_ptr()), x_t(mt_lumped_inv.fs_ptr());
+    combine_w2_field(x_uvw, x_uv, x_w);
+    builtins::setval_c(x_t, 0.0);
+    dg_inc_matrix_vector(x_t, x_uvw, o_.ptheta2);
+    {
+      const auto xd = x_t.data();
+      const SConst yd = mt_lumped_inv.data();
+      psy::for_each_dof(
+          "inc_aX_times_Y", wt.last_dof_annexed(),
+          KOKKOS_LAMBDA(const int df) { xd(df) = minus_const_t * xd(df) * yd(df); });
+      x_t.set_dirty();
+    }
+    builtins::setval_c(y_uvw, 0.0);
+    ops::exchange_if_dirty(x_uvw);
+    x_t.halo_exchange(1);
+    ops::exchange_if_dirty(x_p);
+    ops::exchange_if_dirty(norm);
+
+    const auto lhs_u = y_uvw.data(), lhs_p = y_p.data();
+    const SConst wind = x_uvw.data(), theta = x_t.data(), exner = x_p.data(), norm_u = norm.data();
+    const SConstMatrix mu_cd = mm_vel_op.matrix(), grad = o_.div_star.matrix(), p2t = o_.p2theta.matrix(),
+                       m3p = o_.m3_exner_star.matrix(), q32_rho = o_.compound_div.matrix(), p3t = o_.p3theta.matrix();
+    const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+    const int ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
+    require_layers(nlayers);
+    psy::for_each_cell_coloured(
+        "apply_mixed_lu_operator", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          for (int df1 = 0; df1 < ndf_w2; ++df1) {
+            S lhs_t[max_layers];
+            for (int k = 0; k < nlayers; ++k) lhs_t[k] = 0;
+            for (int df2 = 0; df2 < ndf_w2; ++df2)
+              for (int k = 0; k < nlayers; ++k)
+                lhs_t[k] = lhs_t[k] + mu_cd(cell * nlayers + k, df1, df2) * wind(map_w2(cell, df2) + k);
+            for (int df2 = 0; df2 < ndf_wt; ++df2)
+              for (int k = 0; k < nlayers; ++k)
+                lhs_t[k] = lhs_t[k] - const_u * p2t(cell * nlayers + k, df1, df2) * theta(map_wt(cell, df2) + k);
+            for (int df2 = 0; df2 < ndf_w3; ++df2)
+              for (int k = 0; k < nlayers; ++k)
+                lhs_t[k] = lhs_t[k] - const_u * grad(cell * nlayers + k, df1, df2) * exner(map_w3(cell, df2) + k);
+            for (int k = 0; k < nlayers; ++k) {
+              const int i = map_w2(cell, df1) + k;
+              lhs_u(i) = lhs_u(i) + norm_u(i) * lhs_t[k];
+            }
+          }
+        });
+    y_uvw.set_dirty();
+    psy::for_each_cell(
+        "apply_elim_mixed_lp_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlayers; ++k) {
+            const int ik = cell * nlayers + k;
+            for (int df = 0; df < ndf_w3; ++df) {
+              // Three MATMULs of a row of an operator with a vector.
+              S a = 0, b = 0, c = 0;
+              for (int l = 0; l < ndf_w3; ++l) a = coords::matmul_step(a, m3p(ik, df, l), exner(map_w3(cell, l) + k));
+              for (int l = 0; l < ndf_wt; ++l) b = coords::matmul_step(b, p3t(ik, df, l), theta(map_wt(cell, l) + k));
+              for (int l = 0; l < ndf_w2; ++l)
+                c = coords::matmul_step(c, q32_rho(ik, df, l), wind(map_w2(cell, l) + k));
+              lhs_p(map_w3(cell, df) + k) = a - b + const_r * c;
+            }
+          }
+        });
+    y_p.set_dirty();
+    ops::enforce_bc(y_uvw);
+    split_w2_field(y_uv, y_w, y_uvw);
+  }
+
   // The halo exchange of LFRic's W2Hbroken field: each cell holds its own
   // four face values, so it is exchanged like four W3 fields.
   void exchange_broken(const FunctionSpace& w3) {
