@@ -10,7 +10,8 @@ run through, from Fortran + PSyclone to C++20 + Kokkos:
 - `gungho_model`, the nonlinear dynamical core, for one family of tests: the
   initial state, LFRic's method-of-lines transport, explicit Runge-Kutta time
   stepping, and the semi-implicit scheme used operationally (iterated transport
-  plus a mixed wind-pressure solve). Dry, no physics, flat surface, one process.
+  plus a mixed wind-pressure solve). Dry, no physics, flat surface; 1 to 24
+  processes and threads.
 
 The aim was to find out whether a port can be checked exactly against the Fortran,
 and to calibrate an estimate for porting the whole model.
@@ -83,7 +84,7 @@ mode was not compared with a threaded Fortran run.
 
 ### gungho_model
 
-Single process, Fortran loop order.
+Fortran loop order. Single process unless stated.
 
 | Configuration | Steps | Lines identical |
 |---|---|---|
@@ -94,6 +95,9 @@ Single process, Fortran loop order.
 | Met Office `semi-implicit-for-linear-C12` | 3 | 128 of 128 |
 | Same at debug log level (per-equation residuals) | 1 | all |
 | Same with tolerances tightened so the solvers iterate | 2 | 217 of 217 |
+| Runge-Kutta on 2 and 6 processes | 30 | 1082 of 1082 |
+| Semi-implicit on 2, 3, 6, 12 and 24 processes | 3 | 128 of 128 |
+| Semi-implicit on 8 threads; on 6 processes x 2 threads | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -132,9 +136,9 @@ after one iteration; the tightened run makes block GCR restart up to six times.
   different last bits depending on the CPU, and the port reproduces what it does on
   this one (an AMD Ryzen) by a measured rule, not from the library's source.
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
-  test, method-of-lines transport, Runge-Kutta or semi-implicit stepping), one
-  process, no threads. Moisture, physics, orography, the multigrid pressure
-  preconditioner and other options stop with a message; MPI is untested.
+  test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
+  Moisture, physics, orography, the multigrid pressure preconditioner and other
+  options stop with a message.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
@@ -176,6 +180,10 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     element sits in the result (gfortran library, this CPU).
 11. **Three differently-factored formulas for the same cubed-sphere Jacobian**, which
     agree only to the last bit or two.
+12. **A value on a partition edge has two copies that disagree.** Both processes
+    holding it compute it, adding the two cells' contributions in opposite orders,
+    and neither copy is reconciled with the other. Harmless, but one reason the
+    results depend on the process count.
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -299,7 +307,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 67 tests in about two minutes: 31 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 33 regression tests that require
+`ctest --preset release` runs 75 tests in a few minutes: 31 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 41 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-8 for `gungho_model`).
+16 for `gungho_model`).

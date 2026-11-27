@@ -9,6 +9,8 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
+#include "science/algorithms.hpp"
+#include "science/builtins.hpp"
 #include "science/fem_kernels.hpp"
 
 namespace gungho_model {
@@ -72,6 +74,15 @@ void dg_inc_matrix_vector(const lfric::FieldT<Real>& lhs, const lfric::FieldT<Re
         lfric::kernels::matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2);
       });
   lhs.set_dirty();
+}
+
+// Debugging aid (LFRIC_TRACE): the fingerprint of a solver-precision field,
+// converted to 64 bits first, as the instrumented Fortran does it.
+inline void trace_solver_field(const std::string& name, const lfric::SolverField& f) {
+  if (!lfric::trace_enabled()) return;
+  const lfric::Field copy(f.fs_ptr());
+  lfric::builtins::real_to_real_X(copy, f);
+  lfric::trace(name, copy);
 }
 
 }  // namespace gungho_model
