@@ -1535,3 +1535,63 @@ moisture with method-of-lines transport.
 
 `ctest` has 109 cases (was 105): the moist initial state, and the 3-step moist run on
 1 process, 8 threads and 6 x 2 threads.
+
+## 2026-11-27 — Moist stage M2: the Met Office moist_baroclinic_orog options (in progress)
+
+Goal: the Met Office's moist sphere test (`rose-app-moist_baroclinic_orog.conf`).
+`reference/gm-mbo-c24` is that configuration on C24 (the suite runs C48), 900 s steps,
+3 steps, with its physics (`cloud='evap_condense'`: mr2, cloud liquid, becomes
+non-zero). `reference/gm-mb2-si` is the same without physics.
+
+### Achievements
+
+- **The `dcmip` vertical levels** (`dcmip_extrude`: eta = (sqrt(15 u^2 + 1) - 1)/3 for
+  uniform u), also as the base of the shifted mesh.
+- **The bell mountain** (`bell_orography_spherical`; x**6 written as -Og evaluates it).
+- **The projected equation of state**: initial density (`project_eos_rho` and the
+  inverse W3 mass matrix), the right-hand side (`rhs_project_eos`), the solver's
+  linearised operators in 32-bit precision (`project_eos_operators`), and
+  `rhs_general_alg`, the general right-hand side the Fortran switches to whenever the
+  equation of state is projected.
+- **Bit for bit**: the initial state with all of these (`gm-mb2-notimestep`), the
+  moist step with the dcmip levels (`gm-mb1-dcmiplev-si`) and with the bell mountain
+  (`gm-mb1-bell-si`).
+
+### Finding (extends Finding 6): 32-bit 3 x 3 MATMUL
+
+The single-precision Jacobian (`pointwise_coordinate_jacobian_real32`) multiplies two
+3 x 3 matrices with MATMUL. A test program against gfortran's library on this machine
+showed each element is `fma(a3, b3, a1*b1 + a2*b2)`: the first two products added
+plainly, the third fused (all 180,000 test elements). The 64-bit 3 x 3 product is three
+fused multiply-adds in order. The port has both rules (`matmul3_r32`, `matmul3`).
+
+### Open problem: moisture with p2theta_vert
+
+`gm-mb2-si` differs from the Fortran in the last bits from the fourth solve of the
+first step. Bisection (three Fortran variants of the M1 case, one option each) put it
+on `p2theta_vert = .true.` with moisture: dry with `p2theta_vert` matches
+(`gm-mb1-p2tv-dry-si`), and moist without it matches (`gm-mb1-si`). The projected
+equation of state is not involved (`gm-mb2s-si`, sampled, differs the same way).
+
+Instrumented Fortran builds (`install/gungho_model.instrumented12`..`14`) narrowed it
+down:
+- every solver operator on all four multigrid levels (p2theta, ptheta2, m3_exner_star,
+  p3theta, the restricted moisture factor, theta_v) is identical;
+- the state, moisture factors, mixing ratio and transport increments are identical after
+  every transport and the first three solves;
+- the right-hand side of the fourth solve (outer 2, inner 2) is identical.
+
+So with identical operators, state and right-hand side, the fourth solve's first GCR
+iteration comes out different in the last digits, while the first three solves (same
+operators) match. That points to a value-dependent rounding difference inside the
+mixed solver or the multigrid pressure preconditioner, not yet found. Next step:
+fingerprints inside GCR and the preconditioner for that solve.
+
+### Not done
+
+Physics (`evap_condense`, `theta_moist_source`), `solver_moisture_conservation`,
+`zero_w2v_wind` (it changes nothing in these tests), and the open problem above.
+
+### Tests
+
+`ctest` has 113 cases: the four bit-for-bit M2 cases above.

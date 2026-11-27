@@ -729,12 +729,115 @@ void rhs_sample_eos(const Field& rhs_eos, const Field& exner, const Field& rho, 
   rhs_eos.set_dirty();
 }
 
+// Port of rhs_project_eos_code: the equation-of-state residual projected
+// onto W3, 1 - p0 exner^((1-kappa)/kappa) / (rd rho theta_vd), with quadrature.
+void rhs_project_eos(Model& model, const Field& rhs_eos, const Field& exner, const Field& rho, const Field& theta,
+                     const Field& moist_dyn_gas, const kernels::QuadratureViews& q) {
+  const Settings& s = model.settings;
+  for (const Field* f : {&exner, &rho, &theta, &moist_dyn_gas}) ops::exchange_if_dirty(*f);
+  const Coordinates& c = model.coordinates;
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace &w3 = rhs_eos.fs(), &wt = theta.fs();
+  const kernels::Basis basis_w3 = w3.basis_at(q.points, false), basis_wt = wt.basis_at(q.points, false);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const auto out = rhs_eos.data();
+  const kernels::ConstData ex = exner.data(), rh = rho.data(), th = theta.data(), gas = moist_dyn_gas.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  const r_def p0_over_rd = s.p_zero / s.rd, onemk_over_k = (1.0 - s.kappa) / s.kappa;
+  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
+    throw std::runtime_error("gungho_model port: rhs_project_eos: space too large");
+  psy::for_each_cell(
+      "rhs_project_eos", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+        for (int k = 0; k < nlayers; ++k) {
+          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+          r_def theta_vd_e[kernels::max_ndf_local], exner_e[kernels::max_ndf_local], rho_e[kernels::max_ndf_local];
+          for (int df = 0; df < ndf_wt; ++df) theta_vd_e[df] = th(map_wt(cell, df) + k) * gas(map_wt(cell, df) + k);
+          for (int df = 0; df < ndf_w3; ++df) {
+            exner_e[df] = ex(map_w3(cell, df) + k);
+            rho_e[df] = rh(map_w3(cell, df) + k);
+            out(map_w3(cell, df) + k) = 0.0;
+          }
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def jac[3][3], dj;
+              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                    diff_basis_chi, p, jac, dj);
+              r_def theta_vd_quad = 0.0;
+              for (int df = 0; df < ndf_wt; ++df) theta_vd_quad = theta_vd_quad + theta_vd_e[df] * basis_wt(0, df, p);
+              r_def exner_quad = 0.0, rho_quad = 0.0;
+              for (int df = 0; df < ndf_w3; ++df) {
+                exner_quad = exner_quad + exner_e[df] * basis_w3(0, df, p);
+                rho_quad = rho_quad + rho_e[df] * basis_w3(0, df, p);
+              }
+              r_def eos = 1.0 - (p0_over_rd * Kokkos::pow(exner_quad, onemk_over_k)) / (rho_quad * theta_vd_quad);
+              eos = wh(qp1) * wv(qp2) * dj * eos;
+              for (int df = 0; df < ndf_w3; ++df)
+                out(map_w3(cell, df) + k) = out(map_w3(cell, df) + k) - basis_w3(0, df, p) * eos;
+            }
+        }
+      });
+  rhs_eos.set_dirty();
+}
+
+// Port of rhs_general_alg (lowest order, no damping layer, no momentum
+// equation): the path the Fortran takes for the projected equation of state.
+void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle& base_state,
+                     const Bundle& state, const bool compute_eos, const bool compute_rhs_t_d) {
+  const Settings& s = model.settings;
+  FemConstants& c = *model.constants;
+  const Field& geopotential = get_geopotential(model);
+  const Field rhs_tmp(rhs[igh_u].fs_ptr(), "rhs_tmp");
+  builtins::setval_c(rhs_tmp, 0.0);
+  builtins::setval_c(rhs[igh_u], 0.0);
+  builtins::setval_c(rhs[igh_t], 0.0);
+  const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));  // element order + 2
+  const QuadratureFace qrf(2, 2);
+  const Field exner_big_halo(state[igh_p].fs_ptr(), "exner_big_halo");
+  builtins::setval_X(exner_big_halo, state[igh_p]);
+  const ops::ThermodynamicState thermo_bd{exner_big_halo, state[igh_t], model.moist_dyn[gas_law],
+                                          model.moist_dyn[total_mass]};
+  const ops::ThermodynamicState thermo{state[igh_p], state[igh_t], model.moist_dyn[gas_law], model.moist_dyn[total_mass]};
+  ops::pressure_gradient_bd(rhs_tmp, thermo_bd, s.cp, qrf);
+  ops::hydrostatic(rhs_tmp, thermo, geopotential, s.cp, qr);
+  ops::matrix_vector(rhs[igh_u], base_state[igh_u], c.mass_matrix(FsKind::W2));
+  if (s.rotating) ops::matrix_vector(rhs_tmp, state[igh_u], get_coriolis(model));
+  builtins::inc_X_plus_bY(rhs[igh_u], alpha_dt, rhs_tmp);
+  ops::enforce_bc(rhs[igh_u]);
+  if (compute_rhs_t_d) {
+    dg_inc_matrix_vector(rhs[igh_t], base_state[igh_t], c.mass_matrix(FsKind::Wtheta));
+    builtins::setval_X(rhs[igh_d], base_state[igh_d]);
+  } else {
+    builtins::setval_c(rhs[igh_d], 0.0);
+  }
+  if (compute_eos) {
+    const Field rhs_eos(rhs[igh_p].fs_ptr(), "rhs_eos");
+    rhs_project_eos(model, rhs_eos, state[igh_p], state[igh_d], state[igh_t], model.moist_dyn[gas_law],
+                    c.quadrature());  // qr_exact: element order + 3 points
+    ops::dg_matrix_vector(rhs[igh_p], rhs_eos, c.inverse_mass_matrix_w3());
+  } else {
+    builtins::setval_c(rhs[igh_p], 0.0);
+  }
+}
+
 // Port of rhs_default_alg: rhs = M base_state + alpha_dt (forcing terms
 // evaluated at state), for wind, potential temperature and density, and the
 // equation-of-state residual in the pressure slot.
 void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle& base_state, const Bundle& state,
              const bool compute_eos, const bool compute_rhs_t_d) {
   const Settings& s = model.settings;
+  // rhs_alg: the general form unless lowest order, no momentum equation and
+  // the sampled equation of state.
+  if (s.si_momentum_equation) throw std::runtime_error("gungho_model port: si_momentum_equation is not ported");
+  if (s.eos_method != "sampled") {
+    rhs_general_alg(model, rhs, alpha_dt, base_state, state, compute_eos, compute_rhs_t_d);
+    return;
+  }
   FemConstants& c = *model.constants;
   const Field& geopotential = get_geopotential(model);
   const Field rhs_u(rhs[igh_u].fs_ptr());
@@ -901,6 +1004,10 @@ class SemiImplicitTimestep : public TimestepMethod {
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
                                    moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
+      trace("tr_u", rhs_adv_[igh_u]);
+      trace("tr_t", rhs_adv_[igh_t]);
+      trace("tr_d", rhs_adv_[igh_d]);
+      if (moist) trace("tr_mv", model.mr[0]);
       // The theta increment in weak form.
       builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
       builtins::setval_c(rhs_adv_[igh_t], 0.0);
@@ -922,8 +1029,21 @@ class SemiImplicitTimestep : public TimestepMethod {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
         }
+        trace("rhs_u", rhs_np1_[igh_u]);
+        trace("rhs_t", rhs_np1_[igh_t]);
+        trace("rhs_d", rhs_np1_[igh_d]);
+        trace("rhs_p", rhs_np1_[igh_p]);
         solver_step(model, inner == 1);
         if (moist && !s.si.guess_np1) moist_dyn_factors(model);
+        trace("si_u", state_[igh_u]);
+        trace("si_t", state_[igh_t]);
+        trace("si_d", state_[igh_d]);
+        trace("si_p", state_[igh_p]);
+        if (moist) {
+          trace("si_gas", model.moist_dyn[gas_law]);
+          trace("si_tot", model.moist_dyn[total_mass]);
+          trace("si_mv", model.mr[0]);
+        }
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
       }
     }

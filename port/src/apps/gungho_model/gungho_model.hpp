@@ -111,6 +111,10 @@ struct Settings {
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
   } dcmip200;
+  struct Bell {  // orography_bell_spherical, converted to radians as bell_spherical_constructor does
+    r_def mountain_height = 0, radius_lon = 0, radius_lat = 0, lambda_centre1 = 0, lambda_centre2 = 0, phi_centre1 = 0,
+          phi_centre2 = 0;
+  } bell;
   std::string stretching_method = "linear";  // &extrusion: how levels follow the surface
   r_def stretching_height = 0;
 
