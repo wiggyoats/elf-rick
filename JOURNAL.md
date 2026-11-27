@@ -1166,3 +1166,51 @@ covering the 15,000–20,000 lines of Fortran the ported tests run):
 ### Tests
 
 `ctest` has 87 cases (was 82): five new regressions.
+
+## 2026-11-27 — Stage 5 continued: the multigrid pressure preconditioner in gungho_model
+
+Goal: the solver set-up the Met Office's `dcmip200` test uses: `l_multigrid`, with a
+V-cycle over four meshes as the pressure solver's preconditioner (or as the whole
+pressure solve, `prec_only`).
+
+### What was ported
+
+- **The mesh chain:** each coarser mesh gets its own coordinates (with
+  `coord_order_nonprime`), orography, FEM constants and cell map to the next finer
+  mesh, as in the `gravity_wave` port.
+- **Semi-implicit operators on every level** (`si_operators_alg_mod`'s level loop):
+  the reference theta, moisture factor, density and Exner pressure are restricted
+  level by level and every operator is rebuilt from them. With `l_multigrid` the
+  density at W2 nodes comes from `mg_flux_kernel` (half of each cell) on every
+  level, the finest included. The Helmholtz operator, its tridiagonal part and the
+  lumped wind inverse are built per level from that level's mass matrices and
+  normalisations.
+- **The V-cycle** (`multigrid_preconditioner_alg_mod`), the same algorithm as the
+  `gravity_wave` port's, around gungho's own pressure operator and tridiagonal
+  solve; and the `prec_only` pressure solver.
+
+One detail mattered: LFRic normalises the Helmholtz rows only when the
+preconditioner is tridiagonal. With multigrid the rows are left as they are even
+though `normalise` is set. The port does the same.
+
+### Results
+
+C24 mesh with three coarser levels (C12, C6, C3), 5 levels in the vertical. All bit
+for bit, first try:
+
+| Run | Processes x threads | Lines identical |
+|---|---|---|
+| Gravity-wave test, BiCGStab with multigrid, 3 steps | 1 | 128 of 128 |
+| Same, multigrid alone (`prec_only`, the Met Office's choice) | 1 | 104 of 104 |
+| Same, tolerances tightened | 1 | 231 of 231 |
+| Mountain, lapse-rate state, wind, full buoyancy, `prec_only` multigrid | 1; 6 x 2 | 104 of 104 |
+
+### What is left for the Met Office's `dcmip200` test
+
+The FFSL transport scheme (`scheme = 3`, flux-form semi-Lagrangian, used for all
+four transported fields), and then the test itself: C24, 30 levels, 864 steps of
+600 s, which needs a long Fortran run for the reference.
+
+### Tests
+
+`ctest` has 92 cases (was 87): five multigrid regressions.

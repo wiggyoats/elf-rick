@@ -177,6 +177,92 @@ class PressurePreconditioner : public PreconditionerT<S> {
   SiOperators& o_;
 };
 
+// Port of multigrid_preconditioner_alg_mod: one V-cycle over the multigrid
+// levels, smoothing on each with a few damped iterations
+// u <- u - rho Hz^-1 (H u - b) (H the level's pressure operator, Hz its
+// tridiagonal part), as in the gravity_wave port.
+class MultigridPreconditioner : public PreconditionerT<S> {
+ public:
+  MultigridPreconditioner(Model& model, std::vector<SiOperators>& levels, PressureOperator& fine_operator,
+                          PressurePreconditioner& fine_preconditioner)
+      : model_(model), n_level_(model.settings.multigrid_chain_nitems) {
+    const Settings& s = model.settings;
+    rho_smooth_ = static_cast<S>(s.smooth_relaxation);
+    char rho[8];
+    std::snprintf(rho, sizeof rho, "%3.1f", static_cast<double>(rho_smooth_));
+    log_event("Multigrid_preconditioner_constructor[" + std::to_string(n_level_) + "]: setting smoothing parameters:" +
+              rho + ":" + std::to_string(s.n_presmooth) + ":" + std::to_string(s.n_postsmooth) + ":" +
+              std::to_string(s.n_coarsesmooth));
+    log_event("construct_multigrid_preconditioner:make fields and operator on " + std::to_string(n_level_) + " levels");
+    if (n_level_ > model.n_levels() || n_level_ > static_cast<int>(levels.size()))
+      throw std::runtime_error("multigrid: more levels than meshes");
+    H_.push_back(&fine_operator);
+    Hz_.push_back(&fine_preconditioner);
+    for (int level = 0; level < n_level_; ++level) {
+      const auto fs = model.level(level).fs(FsKind::W3);
+      const auto vector = [&] { return SVector({SolverField(fs)}); };
+      u_.push_back(vector());
+      b_.push_back(vector());
+      r_.push_back(vector());
+      res_.push_back(vector());
+      if (level > 0) {
+        owned_H_.push_back(std::make_unique<PressureOperator>(levels[level]));
+        H_.push_back(owned_H_.back().get());
+        owned_Hz_.push_back(std::make_unique<PressurePreconditioner>(levels[level]));
+        Hz_.push_back(owned_Hz_.back().get());
+      }
+    }
+  }
+
+  void apply(const SVector& x, const SVector& y) override {
+    builtins::setval_X(b_[0][0], x[0]);
+    vcycle(0, true);
+    builtins::setval_X(y[0], u_[0][0]);
+  }
+
+ private:
+  void vcycle(const int level, const bool initial_solution_is_zero) {
+    const Settings& s = model_.settings;
+    if (level == n_level_ - 1) {
+      smooth(s.n_coarsesmooth, level, true);
+      return;
+    }
+    smooth(s.n_presmooth, level, initial_solution_is_zero);
+    H_[level]->apply(u_[level], r_[level]);
+    builtins::inc_aX_plus_Y(S(-1), r_[level][0], b_[level][0]);  // residual b - H u
+    const MeshMap& map = model_.coarse_levels[level]->map_to_finer;
+    ops::restrict_scalar_unweighted(b_[level + 1][0], r_[level][0], map);
+    vcycle(level + 1, true);
+    ops::prolong_scalar_unweighted(u_[level][0], u_[level + 1][0], map);
+    smooth(s.n_postsmooth, level, false);
+  }
+
+  void smooth(const int nsmooth, const int level, const bool initial_solution_is_zero) {
+    int first = 1;
+    if (initial_solution_is_zero) {
+      Hz_[level]->apply(b_[level], r_[level]);
+      builtins::a_times_X(u_[level][0], rho_smooth_, r_[level][0]);
+      first = 2;
+    }
+    const S minus_rho = -rho_smooth_;
+    for (int i = first; i <= nsmooth; ++i) {
+      H_[level]->apply(u_[level], res_[level]);
+      builtins::inc_X_minus_Y(res_[level][0], b_[level][0]);
+      Hz_[level]->apply(res_[level], r_[level]);
+      builtins::inc_X_plus_bY(u_[level][0], minus_rho, r_[level][0]);
+    }
+  }
+
+  Model& model_;
+  int n_level_;
+  S rho_smooth_;
+  std::vector<PressureOperator*> H_;
+  std::vector<PressurePreconditioner*> Hz_;
+  std::vector<std::unique_ptr<PressureOperator>> owned_H_;
+  std::vector<std::unique_ptr<PressurePreconditioner>> owned_Hz_;
+  std::vector<SVector> u_, b_, r_, res_;
+};
+
 // ---------------------------------------------------------------------------
 // The mixed (wind and pressure) operator
 // ---------------------------------------------------------------------------
@@ -731,29 +817,41 @@ class SemiImplicitTimestep : public TimestepMethod {
       *b = clone_bundle(state_);
     dtheta_ = Field(model.theta.fs_ptr());
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
-    create_si_operators(model, ops_);
+    create_si_operators(model, levels_);
 
     // semi_implicit_solver_alg_init: the pressure solver inside the
     // preconditioner of the mixed solver.
     log_event("SI solver built with " + std::to_string(8 * sizeof(S)) + "-bit real numbers");
-    pressure_operator_ = std::make_unique<PressureOperator>(ops_);
+    pressure_operator_ = std::make_unique<PressureOperator>(ops());
     log_event("create_pressure_preconditioner: starting");
-    pressure_preconditioner_ = std::make_unique<PressurePreconditioner>(ops_);
+    // The multigrid preconditioner builds the finest level's tridiagonal
+    // preconditioner first, then the coarser levels' operators.
+    pressure_preconditioner_ = std::make_unique<PressurePreconditioner>(ops());
+    PreconditionerT<S>* pressure_prec = pressure_preconditioner_.get();
+    if (s.si.pressure_preconditioner == "multigrid") {
+      multigrid_preconditioner_ =
+          std::make_unique<MultigridPreconditioner>(model, levels_, *pressure_operator_, *pressure_preconditioner_);
+      pressure_prec = multigrid_preconditioner_.get();
+    }
     log_event("create_pressure_preconditioner: done");
     log_event("create_pressure_solver: starting");
-    if (s.si.pressure_method != "bicgstab")
+    if (s.si.pressure_method == "bicgstab")
+      pressure_solver_ = std::make_unique<BiCGStabT<S>>(
+          *pressure_operator_, *pressure_prec, s.si.si_pressure_tolerance, s.si.si_pressure_a_tol,
+          s.si.si_pressure_maximum_iterations, s.si.pressure_monitor_convergence, s.si.pressure_fail_on_non_converged);
+    else if (s.si.pressure_method == "prec_only")
+      pressure_solver_ =
+          std::make_unique<PreconditionOnlyT<S>>(*pressure_operator_, *pressure_prec, s.si.pressure_monitor_convergence);
+    else
       throw std::runtime_error("gungho_model port: pressure solver '" + s.si.pressure_method + "' is not ported");
-    pressure_solver_ = std::make_unique<BiCGStabT<S>>(
-        *pressure_operator_, *pressure_preconditioner_, s.si.si_pressure_tolerance, s.si.si_pressure_a_tol,
-        s.si.si_pressure_maximum_iterations, s.si.pressure_monitor_convergence, s.si.pressure_fail_on_non_converged);
     log_event("create_pressure_solver: done");
     log_event("create_mixed_preconditioner: starting");
     if (s.si.si_preconditioner != "pressure")
       throw std::runtime_error("gungho_model port: mixed preconditioner '" + s.si.si_preconditioner + "' is not ported");
-    mixed_preconditioner_ = std::make_unique<MixedSchurPreconditioner>(model, ops_, *pressure_solver_);
+    mixed_preconditioner_ = std::make_unique<MixedSchurPreconditioner>(model, ops(), *pressure_solver_);
     log_event("create_mixed_preconditioner: done");
     log_event("create_mixed_solver: starting");
-    mixed_operator_ = std::make_unique<MixedOperator>(model, ops_);
+    mixed_operator_ = std::make_unique<MixedOperator>(model, ops());
     if (s.si.si_method != "block_gcr")
       throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
     mixed_solver_ = std::make_unique<BlockGCRT<S>>(*mixed_operator_, *mixed_preconditioner_, s.si.gcrk,
@@ -779,8 +877,8 @@ class SemiImplicitTimestep : public TimestepMethod {
     // every reference_reset_time.
     const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
     if ((timestep_ - 1) % reference_reset_freq == 0) {
-      compute_si_operators_common(model, ops_, state_[igh_t], state_[igh_d], state_[igh_p]);
-      compute_helmholtz_operators(model, ops_);
+      compute_si_operators_common(model, levels_, state_[igh_t], state_[igh_d], state_[igh_p]);
+      compute_helmholtz_operators(model, levels_);
     }
     const r_def varalpha = s.alpha, varbeta = 1.0 - varalpha;
 
@@ -832,9 +930,9 @@ class SemiImplicitTimestep : public TimestepMethod {
   // increments and add them to the state. rhs_np1_ is overwritten.
   void solver_step(Model& model, const bool first_iteration) {
     const Bundle& rhs = rhs_np1_;
-    const S const_u = ops_.tau_u_dt_cp, const_t = ops_.tau_t_dt;
-    const Field& u_normalisation = get_w2_normalisation(model, ops_);
-    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, ops_);
+    const S const_u = ops().tau_u_dt_cp, const_t = ops().tau_t_dt;
+    const Field& u_normalisation = get_w2_normalisation(model, ops());
+    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, ops());
     builtins::inc_X_times_Y(rhs[igh_u], u_normalisation);
     builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
 
@@ -856,14 +954,14 @@ class SemiImplicitTimestep : public TimestepMethod {
     if (first_iteration) {
       // Eliminate density and potential temperature: fold their residuals
       // into those of pressure and wind.
-      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], ops_.m3_rho_star);
-      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], ops_.p3theta);
+      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], ops().m3_rho_star);
+      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], ops().p3theta);
       const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
       builtins::setval_c(rhs_tmp, 0.0);
-      ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], ops_.p2theta);
+      ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], ops().p2theta);
       {
         const auto xd = rhs_tmp.data();
-        const SConst yd = ops_.u_normalisation.data();
+        const SConst yd = ops().u_normalisation.data();
         psy::for_each_dof(
             "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
         rhs_tmp.set_dirty();
@@ -895,14 +993,14 @@ class SemiImplicitTimestep : public TimestepMethod {
     // Density increment from the continuity equation.
     const SolverField inc_theta(rhs_rsol[igh_t].fs_ptr()), inc_rho(rhs_rsol[igh_d].fs_ptr());
     const SolverField div_u(rhs_rsol[igh_p].fs_ptr()), f_star(rhs_rsol[igh_u].fs_ptr());
-    builtins::X_times_Y(f_star, ops_.rho_at_u, inc_uvw);
+    builtins::X_times_Y(f_star, ops().rho_at_u, inc_uvw);
     ops::dg_matrix_vector(div_u, f_star, model.constants->im3_div_r_solver());
-    builtins::aX_plus_Y(inc_rho, -ops_.tau_r_dt, div_u, rhs_rsol[igh_d]);
+    builtins::aX_plus_Y(inc_rho, -ops().tau_r_dt, div_u, rhs_rsol[igh_d]);
 
     // Potential temperature increment from the thermodynamic equation.
     const SolverField rhs_tmp(rhs_rsol[igh_t].fs_ptr());
     builtins::setval_c(rhs_tmp, 0.0);
-    dg_inc_matrix_vector(rhs_tmp, inc_uvw, ops_.ptheta2);
+    dg_inc_matrix_vector(rhs_tmp, inc_uvw, ops().ptheta2);
     builtins::inc_a_times_X(const_t, rhs_tmp);
     builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
     builtins::X_minus_Y(inc_theta, rhs_rsol[igh_t], rhs_tmp);
@@ -920,9 +1018,11 @@ class SemiImplicitTimestep : public TimestepMethod {
 
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
   Field dtheta_;
-  SiOperators ops_;
+  std::vector<SiOperators> levels_;  // one per multigrid level; levels_[0] is the prime mesh
+  SiOperators& ops() { return levels_[0]; }
   std::unique_ptr<PressureOperator> pressure_operator_;
   std::unique_ptr<PressurePreconditioner> pressure_preconditioner_;
+  std::unique_ptr<MultigridPreconditioner> multigrid_preconditioner_;
   std::unique_ptr<IterativeSolverT<S>> pressure_solver_;
   std::unique_ptr<MixedSchurPreconditioner> mixed_preconditioner_;
   std::unique_ptr<MixedOperator> mixed_operator_;
