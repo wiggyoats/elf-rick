@@ -664,6 +664,33 @@ Kokkos::View<r_def**> compute_vert_mol_coeffs(Model& model, const int global_ord
 
 using Reconstruction = Kokkos::View<r_def***>;  // (cell, face W S E N bottom top, layer)
 
+// LFRic holds a reconstruction as a multi-valued field and halo-exchanges it
+// before kernels read a neighbour's values. The port keeps it as an array and
+// exchanges it face by face through fields of the same space (W3, or Wtheta
+// for one more level), copying owned cells in and halo cells back out.
+void exchange_reconstruction(const Reconstruction& recon, const std::shared_ptr<const FunctionSpace>& fs,
+                             const int depth) {
+  const Mesh& mesh = fs->mesh();
+  const int owned = mesh.last_edge_cell(), halo = mesh.last_halo_cell(depth);
+  if (halo == owned) return;  // nothing held in the halo (one process)
+  const int nfaces = static_cast<int>(recon.extent(1)), nlevels = static_cast<int>(recon.extent(2));
+  const kernels::Dofmap map = fs->dofmap();
+  for (int f = 0; f < nfaces; ++f) {
+    const Field face(fs, "reconstruction_face");
+    const auto d = face.data();
+    psy::for_each_cell(
+        "pack_reconstruction", owned, KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlevels; ++k) d(map(cell, 0) + k) = recon(cell, f, k);
+        });
+    face.set_dirty();
+    face.halo_exchange(depth);
+    Kokkos::parallel_for(
+        "unpack_reconstruction", Kokkos::RangePolicy<>(owned, halo), KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlevels; ++k) recon(cell, f, k) = d(map(cell, 0) + k);
+        });
+  }
+}
+
 // Port of poly2d_reconstruction_code: the field's value on each side face,
 // from the 3 x 3 block of columns around the cell.
 void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& field) {
@@ -752,7 +779,7 @@ void mass_flux_from_reconstruction(const Field& mass_flux, const Field& wind, co
   const int nlayers = w2.nlayers();
   const Mesh& mesh = w2.mesh();
   psy::for_each_cell_coloured(
-      "horizontal_mass_flux", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+      "horizontal_mass_flux", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
         for (int df = 0; df < 4; ++df)
           for (int k = 0; k < nlayers; ++k) {
@@ -860,6 +887,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
     rk_stage_state(rhs_field, rk, rk_field, stage);
     hori_reconstruct(model, recon, rhs_field);
     vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
+    exchange_reconstruction(recon, field.fs_ptr(), 1);
     if (final_rk_stage) {
       mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
     } else {
@@ -1079,6 +1107,7 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     rk_stage_state(rhs_field, rk, rk_field, stage);
     builtins::setval_c(u_grad_f, 0.0);
     hori_reconstruct(model, recon, rhs_field);
+    exchange_reconstruction(recon, field.fs_ptr(), 1);
     poly_adv_update(u_grad_f, recon, tc.transporting_wind);
     poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
                     t.reversible[field_index] && final_rk_stage);
@@ -1254,6 +1283,7 @@ void mol_advective_w3(TransportController& tc, const Field& field_np1, const Fie
     rk_stage_state(rhs_field, rk, rk_field, stage);
     hori_reconstruct(model, recon, rhs_field);
     vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
+    exchange_reconstruction(recon, field.fs_ptr(), 1);
     w3_advective_update(model, rhs, recon, tc.transporting_wind);
     builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
   }

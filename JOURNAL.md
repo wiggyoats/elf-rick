@@ -932,9 +932,7 @@ of Finding 6. The port uses that.
 
 ### Open
 
-- `gungho_model` on MPI and threads: untested. The solver code follows the
-  generated loop bounds, but stencil depths for transport, the broken-field
-  exchange in the mixed operator and the face-selector point above need work.
+- `gungho_model` on MPI and threads: done the same day, next entry.
 - Options not ported stop with a message: moisture, physics, orography, damping
   layer, multigrid pressure preconditioner, analytic elimination, other mixed and
   pressure solvers, the "cheap update" and consistent-metric transport options.
@@ -944,3 +942,102 @@ of Finding 6. The port uses that.
 `ctest` has 67 cases (was 62): four more `gungho_model` regressions (five-stage
 transport, one semi-implicit step at debug level, three steps, tight tolerances)
 and a unit test of block GCR.
+
+## 2026-11-27 — Stage 5 continued: gungho_model on MPI and threads, bit for bit
+
+### Result
+
+Each process count gets its own Fortran reference, because the Fortran's answers
+change in the last digits with the number of processes (sums in a different order).
+
+| Run | Processes x threads | Log lines identical | Checksums |
+|---|---|---|---|
+| Runge-Kutta, 1 step | 6 | 38 of 38 | identical |
+| Runge-Kutta, 30 steps | 2; 6 | 1082 of 1082 | identical |
+| Semi-implicit, 3 steps | 2, 3, 6, 12, 24 | 128 of 128 | identical |
+| Semi-implicit, tight tolerances | 6 | 217 of 217 | identical |
+| Semi-implicit, reference order | 1 x 8; 6 x 2 | all | identical |
+
+(24 processes on this 16-core machine is oversubscribed; it is a correctness run.)
+
+In fully parallel mode (coloured loops, parallel reductions), 1 and 8 threads give
+the same answers as each other. Against the serial Fortran, rho and theta are
+unchanged and the wind checksum moves by about 5e-9 (semi-implicit) or 1e-16
+(Runge-Kutta). That is the expected effect of summation order in the 32-bit
+solver; it was not compared with a threaded Fortran build.
+
+### What had to change: three halo exchanges
+
+1. **Transport reconstructions.** The Fortran holds the reconstructed face values
+   as a multi-valued field and exchanges it before kernels read a neighbour's
+   values. The horizontal flux kernel also runs over the first halo layer. The port
+   kept them in a plain array with nothing in the halo; theta's increment went
+   negative at partition edges. Now the array is exchanged face by face through
+   ordinary fields, and the flux loop covers the depth-1 halo. One Runge-Kutta step
+   and then 30 matched.
+2. **The broken wind in the mixed operator.** Same pattern: the Fortran exchanges
+   its W2Hbroken field and assembles over the depth-1 halo. Missing this changed the
+   wind by 1e-3 on 6 processes; with it, by 1e-9.
+3. **Two exchanges the Fortran does not do.** The remaining 1e-9 came from the port
+   exchanging fields the Fortran leaves alone: the Schur preconditioner's wind
+   right-hand side, and the three inputs of the mixed operator. Those kernels read
+   only their own cells' values, so the generated code exchanges nothing. The
+   port's extra exchange replaced this process's annexed values with the owning
+   process's copies, and the two are not the same (Finding 12).
+
+The rule that came out of it: copy the generated code's exchanges exactly,
+neither more nor fewer, even ones that look harmless.
+
+### Finding 12: one value, two copies, two answers
+
+A W2 dof on a partition edge (an "annexed" dof) is computed on both processes that
+hold a cell touching it. Assembled values such as the lumped inverse mass matrix
+are sums over the two cells' contributions, six terms each, added in local cell
+order. That order is owned cell first, so the two processes add the halves in
+opposite orders. Their copies of the same value differ in the last bit. LFRic
+never reconciles them: each process keeps using its own. Halo exchanges refresh
+halo values, not annexed ones.
+
+It is harmless for the model, but it is one reason results depend on the number
+of processes. And a port that "tidies up" with an extra exchange gets a different
+answer.
+
+### How it was found
+
+- Log comparison put the first difference inside the first pressure solve, after
+  four identical residuals.
+- A Fortran copy instrumented with fingerprints (`gungho_model.instrumented3`)
+  showed everything identical, including all nine pressure-operator fields, up to
+  the Schur preconditioner's pressure right-hand side, which was off by one unit in
+  the last place.
+- Fingerprints cover owned values only, so the next instrumented copy
+  (`.instrumented4`, `.instrumented5`) dumped the preconditioner's inputs and
+  outputs per process, raw. The inputs matched everywhere, including annexed
+  values. Their product did not, at annexed values only. The only thing between
+  the two was the port's exchange.
+- The Fortran sources were restored after each instrumented build; `git status` in
+  `lfric_apps` shows only `dependencies.yaml`, as before.
+
+The face-selector worry from the G2 entry was unfounded: every face of an owned
+cell is still written by an owned cell, with the same value either way.
+
+### Problems
+
+- The instrumented Fortran first failed to build twice. PSyclone recognises a field
+  only by the literal type name `field_type`, so a renamed import is rejected. The
+  logging constant had to be imported explicitly.
+- The first instrumented run wrote nothing: the run directory lacked the XIOS
+  `iodef.xml`. Now the whole reference directory is copied.
+- With 10 or more processes the Fortran names its logs `PET00...`; the comparison
+  script was pointed at the right file.
+
+### Open
+
+- Threaded Fortran: not built, so threaded runs are compared with the serial order.
+- Options not ported (moisture, physics, orography, multigrid pressure solver and
+  the rest) still stop with a message.
+
+### Tests
+
+`ctest` has 75 cases (was 67): eight `gungho_model` regressions on 2, 3 and 6
+processes and on 2 and 8 threads.

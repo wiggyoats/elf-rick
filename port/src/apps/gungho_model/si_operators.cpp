@@ -7,6 +7,8 @@
 // most of this file is 32-bit arithmetic written in the order the Fortran
 // evaluates it.
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 #include "apps/gungho_model/semi_implicit.hpp"
@@ -394,6 +396,7 @@ void weighted_div(const SolverOperator& div_star, const SolverField& theta_v, co
   const Kokkos::View<const int*> stencil_size = st.local_size;
   const auto adjacent = ops::adjacent_face(mesh);
 
+
   psy::for_each_cell(
       "weighted_div", mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         for (int k = 0; k < nlayers; ++k) {
@@ -759,6 +762,13 @@ void compute_helmholtz_operators(Model& model, SiOperators& o) {
   } else {
     builtins::setval_c(o.helm_diag, 1.0);
   }
+  // Fortran storage order: 1 centre, 2 N, 3 E, 4 S, 5 W, 6 up, 7 up-up, 8 down, 9 down-down.
+  for (int n = 0; n < helm_size; ++n) trace_solver_field("helm_" + std::to_string(n + 1), o.helmholtz[n]);
+  for (int n = 0; n < 3; ++n) trace_solver_field("tri_" + std::to_string(n + 1), o.tri_precon[n]);
+  trace_solver_field("hb_lumped_inv", o.hb_lumped_inv);
+  trace_solver_field("rho_at_u", o.rho_at_u);
+  trace_solver_field("u_normalisation", o.u_normalisation);
+  trace_solver_field("t_normalisation", t_normalisation);
 }
 
 }  // namespace gungho_model

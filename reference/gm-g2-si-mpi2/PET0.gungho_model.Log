@@ -1,0 +1,178 @@
+20261127145517.768+0000:P0:INFO : Runtime message logging severity set to log level: INFO
+20261127145517.768+0000:P0:INFO : Initialising gungho
+20261127145517.768+0000:P0:INFO : Checking gungho configuration...
+20261127145517.768+0000:P0:WARN : Diagnostic output not enabled
+20261127145517.768+0000:P0:INFO : ...Check gungho config done
+20261127145517.768+0000:P0:INFO : Application built with 64-bit real numbers
+20261127145517.776+0000:P0:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261127145517.776+0000:P0:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261127145517.776+0000:P0:INFO : FEM specifics: creating function spaces...
+20261127145517.810+0000:P0:INFO : FEM specifics created
+20261127145517.810+0000:P0:INFO : Initialising I/O context
+20261127145517.814+0000:P0:INFO : XIOS domain ['node'] is already registered.
+20261127145517.815+0000:P0:INFO : XIOS domain ['edge'] is already registered.
+20261127145517.815+0000:P0:INFO : XIOS domain ['face'] is already registered.
+20261127145517.853+0000:P0:INFO : Initialise surface altitude: Create surface altitude.
+20261127145517.853+0000:P0:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261127145517.856+0000:P0:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261127145517.856+0000:P0:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261127145517.856+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261127145517.857+0000:P0:INFO : GungHo: Creating prognostics...
+20261127145517.857+0000:P0:INFO : Gungho: Initialising prognostic fields
+20261127145517.857+0000:P0:INFO : Initialise u with projection
+20261127145518.063+0000:P0:INFO : Gungho: Initialised prognostic fields
+20261127145518.064+0000:P0:INFO : Transport scheme built with 64-bit real numbers
+20261127145518.064+0000:P0:INFO : SI solver built with 32-bit real numbers
+20261127145518.064+0000:P0:INFO : Constructing pressure operator...
+20261127145518.064+0000:P0:INFO : done
+20261127145518.064+0000:P0:INFO : create_pressure_preconditioner: starting
+20261127145518.064+0000:P0:INFO : Constructing pressure preconditioner...
+20261127145518.064+0000:P0:INFO : done
+20261127145518.064+0000:P0:INFO : create_pressure_preconditioner: done
+20261127145518.064+0000:P0:INFO : create_pressure_solver: starting
+20261127145518.064+0000:P0:INFO : bicgstab_constructor:
+20261127145518.064+0000:P0:INFO : create_pressure_solver: done
+20261127145518.064+0000:P0:INFO : create_mixed_preconditioner: starting
+20261127145518.064+0000:P0:INFO : create_mixed_preconditioner: done
+20261127145518.064+0000:P0:INFO : create_mixed_solver: starting
+20261127145518.064+0000:P0:INFO : create_mixed_solver: done
+20261127145518.064+0000:P0:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261127145518.066+0000:P0:INFO : No external coupler is used by this configuration
+20261127145518.066+0000:P0:S1:INFO : Start of timestep 1
+20261127145518.306+0000:P0:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261127145518.308+0000:P0:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261127145518.308+0000:P0:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261127145518.308+0000:P0:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261127145518.356+0000:P0:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.512+0000:P0:S1:INFO : loop indices (o, i):   1  1
+20261127145518.513+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.67839317E-09
+20261127145518.518+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.39707807E-02
+20261127145518.518+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.25483051E-09
+20261127145518.519+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3971E-02 final= 0.48604074E+00 abs= 0.39184904E-03
+20261127145518.519+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39687807E-02  0.39146163E-03  0.98635237E-01
+20261127145518.519+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.10351194E-13  0.10351194E-07
+20261127145518.519+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.38740550E-06  0.38740550E+00
+20261127145518.519+0000:P0:S1:INFO : loop indices (o, i):   1  2
+20261127145518.520+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.82516392E-10
+20261127145518.521+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.39347244E-03
+20261127145518.521+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.42649864E-10
+20261127145518.522+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3935E-03 final= 0.34891880E+00 abs= 0.11618273E-03
+20261127145518.522+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39147244E-03  0.11613046E-03  0.29665042E+00
+20261127145518.522+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.14940293E-14  0.14940293E-08
+20261127145518.522+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.52268375E-07  0.52268375E-01
+20261127145518.523+0000:P0:S1:INFO : Transport: max 3D Lipschitz   0.14903962E-07
+20261127145518.523+0000:P0:S1:INFO : Transport: max horizontal MoL Courant   0.18238308E-07
+20261127145518.523+0000:P0:S1:INFO : Transport: max vertical MoL Courant   0.49625335E-08
+20261127145518.523+0000:P0:S1:INFO : Transport: max total MoL Courant   0.21418246E-07
+20261127145518.525+0000:P0:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.533+0000:P0:S1:INFO : loop indices (o, i):   2  1
+20261127145518.534+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.33658558E-09
+20261127145518.534+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11813147E-03
+20261127145518.535+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.19215824E-10
+20261127145518.536+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.1181E-03 final= 0.39935164E+00 abs= 0.43451718E-04
+20261127145518.536+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11613147E-03  0.43426308E-04  0.37394092E+00
+20261127145518.536+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.25717996E-14  0.25717996E-08
+20261127145518.536+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.25410714E-07  0.25410714E-01
+20261127145518.536+0000:P0:S1:INFO : loop indices (o, i):   2  2
+20261127145518.537+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.41863824E-11
+20261127145518.538+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.45424447E-04
+20261127145518.538+0000:P0:S1:INFO : bicgstab:converged in    1 iters, final= 0.56984939E-11
+20261127145518.539+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4542E-04 final= 0.41641693E+00 abs= 0.17790590E-04
+20261127145518.539+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.43424447E-04  0.17783705E-04  0.40953210E+00
+20261127145518.539+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.20629796E-15  0.20629796E-09
+20261127145518.539+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.68848293E-08  0.68848293E-02
+20261127145518.539+0000:P0:S1:INFO : End of timestep 1
+20261127145518.539+0000:P0:S1:INFO : \****************************************************************************/
+20261127145518.539+0000:P0:S2:INFO : Start of timestep 2
+20261127145518.542+0000:P0:S2:INFO : Transport: max 3D Lipschitz   0.31837836E-07
+20261127145518.542+0000:P0:S2:INFO : Transport: max horizontal MoL Courant   0.37086132E-07
+20261127145518.542+0000:P0:S2:INFO : Transport: max vertical MoL Courant   0.72929021E-08
+20261127145518.542+0000:P0:S2:INFO : Transport: max total MoL Courant   0.41815635E-07
+20261127145518.545+0000:P0:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.552+0000:P0:S2:INFO : loop indices (o, i):   1  1
+20261127145518.553+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.10640152E-08
+20261127145518.554+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.39782632E-02
+20261127145518.554+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.22542278E-09
+20261127145518.555+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3978E-02 final= 0.14917977E+00 abs= 0.39180777E-03
+20261127145518.555+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39686692E-02  0.39137322E-03  0.98615734E-01
+20261127145518.555+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.16916096E-13  0.16916096E-07
+20261127145518.555+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.85940602E-05  0.43455020E-06  0.50564016E-01
+20261127145518.555+0000:P0:S2:INFO : loop indices (o, i):   1  2
+20261127145518.556+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.88102922E-10
+20261127145518.557+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.39338833E-03
+20261127145518.557+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.43258584E-10
+20261127145518.558+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3934E-03 final= 0.34866578E+00 abs= 0.11615788E-03
+20261127145518.558+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39138833E-03  0.11610586E-03  0.29665131E+00
+20261127145518.558+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.16347003E-14  0.16347003E-08
+20261127145518.558+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.52014464E-07  0.52014464E-01
+20261127145518.558+0000:P0:S2:INFO : Transport: max 3D Lipschitz   0.41836773E-07
+20261127145518.559+0000:P0:S2:INFO : Transport: max horizontal MoL Courant   0.55323168E-07
+20261127145518.559+0000:P0:S2:INFO : Transport: max vertical MoL Courant   0.20329313E-07
+20261127145518.559+0000:P0:S2:INFO : Transport: max total MoL Courant   0.68506089E-07
+20261127145518.561+0000:P0:S2:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.569+0000:P0:S2:INFO : loop indices (o, i):   2  1
+20261127145518.570+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.40776500E-10
+20261127145518.570+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.11810690E-03
+20261127145518.571+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.17435220E-10
+20261127145518.571+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.1181E-03 final= 0.39348004E+00 abs= 0.43432745E-04
+20261127145518.571+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11610690E-03  0.43413172E-04  0.37390690E+00
+20261127145518.571+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.21574600E-14  0.21574600E-08
+20261127145518.571+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.19573138E-07  0.19573138E-01
+20261127145518.572+0000:P0:S2:INFO : loop indices (o, i):   2  2
+20261127145518.573+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.96566966E-11
+20261127145518.573+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.45411839E-04
+20261127145518.574+0000:P0:S2:INFO : bicgstab:converged in    1 iters, final= 0.58680247E-11
+20261127145518.574+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4541E-04 final= 0.41513138E+00 abs= 0.17782548E-04
+20261127145518.574+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.43411839E-04  0.17776911E-04  0.40949454E+00
+20261127145518.574+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.20027199E-15  0.20027199E-09
+20261127145518.574+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.56368345E-08  0.56368345E-02
+20261127145518.575+0000:P0:S2:INFO : End of timestep 2
+20261127145518.575+0000:P0:S2:INFO : \****************************************************************************/
+20261127145518.575+0000:P0:S3:INFO : Start of timestep 3
+20261127145518.578+0000:P0:S3:INFO : Transport: max 3D Lipschitz   0.53413708E-07
+20261127145518.578+0000:P0:S3:INFO : Transport: max horizontal MoL Courant   0.74169380E-07
+20261127145518.578+0000:P0:S3:INFO : Transport: max vertical MoL Courant   0.33513923E-07
+20261127145518.578+0000:P0:S3:INFO : Transport: max total MoL Courant   0.95755646E-07
+20261127145518.580+0000:P0:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.588+0000:P0:S3:INFO : loop indices (o, i):   1  1
+20261127145518.589+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.23657985E-09
+20261127145518.589+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.39928089E-02
+20261127145518.590+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.18285392E-09
+20261127145518.591+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3993E-02 final= 0.12305123E+00 abs= 0.39184057E-03
+20261127145518.591+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39684202E-02  0.39126858E-03  0.98595553E-01
+20261127145518.591+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.23881112E-13  0.23881112E-07
+20261127145518.591+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23388697E-04  0.57198579E-06  0.24455651E-01
+20261127145518.591+0000:P0:S3:INFO : loop indices (o, i):   1  2
+20261127145518.592+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.92669934E-10
+20261127145518.593+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.39328619E-03
+20261127145518.593+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.43098976E-10
+20261127145518.594+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3933E-03 final= 0.34957799E+00 abs= 0.11612707E-03
+20261127145518.594+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39128619E-03  0.11607414E-03  0.29664768E+00
+20261127145518.594+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.16308583E-14  0.16308583E-08
+20261127145518.594+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.52930311E-07  0.52930311E-01
+20261127145518.594+0000:P0:S3:INFO : Transport: max 3D Lipschitz   0.57821767E-07
+20261127145518.594+0000:P0:S3:INFO : Transport: max horizontal MoL Courant   0.92404426E-07
+20261127145518.594+0000:P0:S3:INFO : Transport: max vertical MoL Courant   0.54139308E-07
+20261127145518.594+0000:P0:S3:INFO : Transport: max total MoL Courant   0.12850850E-06
+20261127145518.597+0000:P0:S3:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127145518.605+0000:P0:S3:INFO : loop indices (o, i):   2  1
+20261127145518.605+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.26660768E-09
+20261127145518.606+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.11807514E-03
+20261127145518.606+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.11438217E-10
+20261127145518.607+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.1181E-03 final= 0.39373485E+00 abs= 0.43416718E-04
+20261127145518.607+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11607514E-03  0.43396852E-04  0.37386861E+00
+20261127145518.607+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.23330155E-14  0.23330155E-08
+20261127145518.607+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.19866236E-07  0.19866236E-01
+20261127145518.607+0000:P0:S3:INFO : loop indices (o, i):   2  2
+20261127145518.609+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.10271804E-10
+20261127145518.609+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.45396045E-04
+20261127145518.610+0000:P0:S3:INFO : bicgstab:converged in    1 iters, final= 0.60791031E-11
+20261127145518.610+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4540E-04 final= 0.41494739E+00 abs= 0.17774179E-04
+20261127145518.610+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.43396045E-04  0.17768685E-04  0.40945403E+00
+20261127145518.610+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.22279415E-15  0.22279415E-09
+20261127145518.610+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.54933648E-08  0.54933648E-02
+20261127145518.610+0000:P0:S3:INFO : End of timestep 3
+20261127145518.610+0000:P0:S3:INFO : \****************************************************************************/
+20261127145518.611+0000:P0:INFO : finalise_model_data: all fields have been cleared
+20261127145518.611+0000:P0:INFO : gungho finalised
+20261127145518.611+0000:P0:INFO : gungho_model application completed.
