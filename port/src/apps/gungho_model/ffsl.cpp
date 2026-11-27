@@ -1,12 +1,15 @@
 // See ffsl.hpp.
 #include "apps/gungho_model/ffsl.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "infrastructure/log.hpp"
+#include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
@@ -19,6 +22,10 @@ using namespace lfric;
 struct FfslState {
   FfslMeshConstants mesh_constants;
   bool mesh_constants_built = false;
+  // Caches keyed by the function space they live on.
+  std::map<const void*, Field> detj, dz, rmultiplicity;
+  std::map<const void*, std::array<Field, 4>> fourth_dl_dz;
+  std::map<const void*, std::array<Field, 6>> third_dl_dz;  // dla 1..3, dlb 1..3
 };
 
 namespace {
@@ -137,6 +144,8 @@ const FfslMeshConstants& get_ffsl_mesh_constants(Model& model) {
       }
     }
     for (int d = 0; d < 4; ++d) c.panel_edge_dist[d] = to_view(dist[d], "panel_edge_dist");
+    // Kernels read them through stencils from halo cells: the owners' values.
+    for (int d = 0; d < 4; ++d) w3.halo_routing(max_halo_depth).exchange(c.panel_edge_dist[d]);
   }
   st.mesh_constants_built = true;
   return c;
@@ -278,6 +287,15 @@ void vert_dep_dist_ffsl(const Field& dep_dist, const Field& frac_flux, const Fie
       });
   dep_dist.set_dirty();
   frac_flux.set_dirty();
+}
+
+// Port of face_from_face_selector: the idx-th face (1-based) a cell
+// computes, W S E N = 0..3, E-W faces first.
+KOKKOS_INLINE_FUNCTION int face_from_face_selector(const int idx, const int ew, const int ns) {
+  const int ew_or_ns = (1 + (Kokkos::abs(ew) - idx >= 0 ? 1 : -1)) / 2;
+  const int face = -1 + ew_or_ns * 2 * (idx - Kokkos::min(0, ew)) +
+                   (1 - ew_or_ns) * (1 + 2 * (idx - Kokkos::abs(ew) - Kokkos::min(0, ns)));
+  return face - 1;
 }
 
 // Port of rotated_panel_neighbour (panel_edge_support_mod): +-1 if the
@@ -485,31 +503,129 @@ void calc_ffsl_hori_dep_pts(Model& model, const Field& dep_dist, const Field& fr
 }
 
 // ---------------------------------------------------------------------------
-// flux_precomputations_type (unity reference)
+// Fields on the prime or shifted mesh
 // ---------------------------------------------------------------------------
 
-void FluxPrecomputations::initialise_unity(Model& model, const int splitting, const int num_substeps,
-                                           const Field& flux) {
+std::shared_ptr<const FunctionSpace> mesh_fs(Model& model, const int m, const FsKind kind) {
+  if (m == 0) return model.fs(kind);
+  if (!model.shifted) throw std::runtime_error("gungho_model port: the shifted mesh has not been built");
+  return model.spaces.get_fs(model.shifted->meshes.prime, 0, 0, kind);
+}
+
+// get_detj_at_w3 on either mesh.
+const Field& mesh_detj(Model& model, const int m) {
+  if (m == 0) return get_detj_at_w3(model);
+  Field& detj = state(model).detj[model.shifted.get()];
+  if (!detj.is_initialised()) {
+    detj = Field(mesh_fs(model, 1, FsKind::W3), "detj_at_w3_shifted");
+    builtins::setval_c(detj, 0.0);
+    ops::mm_diagonal(detj, model.shifted->constants->mass_matrix(FsKind::W3));
+  }
+  return detj;
+}
+
+bool on_shifted_mesh(Model& model, const Field& f) {
+  return model.shifted && &f.fs().mesh() == model.shifted->meshes.prime.get();
+}
+
+namespace {
+
+// Port of shift_mass_w3_kernel: the mass of each shifted cell, half of each
+// prime cell it overlaps.
+void shift_mass_w3(const Field& mass_shifted, const Field& mass_prime) {
+  const auto out = mass_shifted.data();
+  const kernels::ConstData in = mass_prime.data();
+  const kernels::Dofmap map_sh = mass_shifted.fs().dofmap(), map_p = mass_prime.fs().dofmap();
+  const int nl_sh = mass_shifted.fs().nlayers();
+  psy::for_each_cell(
+      "shift_mass_w3", mass_shifted.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int a = map_sh(cell, 0), b = map_p(cell, 0);
+        out(a) = 0.5 * in(b);
+        for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = 0.5 * (in(b + k) + in(b + k - 1));
+        out(a + nl_sh - 1) = 0.5 * in(b + nl_sh - 2);
+      });
+  mass_shifted.set_dirty();
+}
+
+// Ports of consist_w2v_to_sh_w2v and consist_w2h_to_sh_w2h: a prime-mesh
+// flux on the shifted mesh's faces.
+void consist_w2_to_sh(Model& model, const Field& sh, const Field& prime) {
+  const auto out = sh.data();
+  const kernels::ConstData in = prime.data();
+  const kernels::Dofmap map_sh = sh.fs().dofmap(), map_p = prime.fs().dofmap();
+  const int nl_sh = sh.fs().nlayers();
+  const Mesh& mesh = sh.fs().mesh();
+  if (prime.fs().kind() == FsKind::W2V) {
+    psy::for_each_cell(
+        "consist_w2v_to_sh_w2v", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int a = map_sh(cell, 0), b = map_p(cell, 0);
+          for (int k = 1; k <= nl_sh - 1; ++k) out(a + k) = 0.5 * (in(b + k - 1) + in(b + k));
+          out(a) = in(b);
+          out(map_sh(cell, 1) + nl_sh - 1) = in(map_p(cell, 1) + nl_sh - 2);
+        });
+  } else {
+    builtins::setval_c(sh, 0.0);
+    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+    const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
+    const kernels::Dofmap map_2d = c.w3_2d->dofmap();
+    psy::for_each_cell(
+        "consist_w2h_to_sh_w2h", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
+          for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+            const int df = face_from_face_selector(j, ew, ns);
+            const int a = map_sh(cell, df), b = map_p(cell, df);
+            out(a) = 0.5 * in(b);
+            for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = 0.5 * in(b + k - 1) + 0.5 * in(b + k);
+            out(a + nl_sh - 1) = 0.5 * in(b + nl_sh - 2);
+          }
+        });
+  }
+  sh.set_dirty();
+}
+
+std::string step_label(const std::string& name, const char* what, const int step) {
+  char buf[16];
+  std::snprintf(buf, sizeof buf, "%8d", step);
+  return name + " " + what + ", step " + buf;
+}
+
+constexpr r_def EPS_R_TRAN_PRE = 2.220446049250313e-16;
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// flux_precomputations_type
+// ---------------------------------------------------------------------------
+
+void FluxPrecomputations::reset(Model& model, const int splitting, const int num_substeps, const int num_steps,
+                                const std::string& name) {
   model_ = &model;
   splitting_ = splitting;
   num_substeps_ = num_substeps;
-  name_ = "unity";
+  num_steps_ = num_steps;
+  name_ = name;
+  for (int m = 0; m < 2; ++m) {
+    steps_[m].assign(num_steps_, Step{});
+    ref_masses_[m].assign(num_steps_ + 1, Field());
+    ref_fields_[m].assign(num_steps_ + 1, Field());
+  }
+}
+
+void FluxPrecomputations::initialise_unity(Model& model, const int splitting, const int num_substeps,
+                                           const Field& flux) {
   const int num_split_steps = get_num_split_steps(splitting);
-  num_steps_ = num_split_steps;  // a flux is given, so one substep's worth
-  steps_.assign(num_steps_, Step{});
-  ref_masses_.assign(num_steps_ + 1, Field());
+  reset(model, splitting, num_substeps, num_split_steps, "unity");  // a flux is given: one substep's worth
   max_extent_computed_ = false;
-  const Field& detj = get_detj_at_w3(model);
-  const Field ref_field(model.fs(FsKind::W3), "ref_field");
-  builtins::setval_c(ref_field, 1.0);
-  ref_masses_[0] = Field(model.fs(FsKind::W3), "ref_mass");
-  builtins::X_times_Y(ref_masses_[0], detj, ref_field);
+  ref_fields_[0][0] = Field(model.fs(FsKind::W3), "ref_field");
+  builtins::setval_c(ref_fields_[0][0], 1.0);
+  ref_masses_[0][0] = Field(model.fs(FsKind::W3), "ref_mass");
+  builtins::X_times_Y(ref_masses_[0][0], get_detj_at_w3(model), ref_fields_[0][0]);
 
   const Field flux_hori(model.fs(FsKind::W2H), "flux_hori"), flux_vert(model.fs(FsKind::W2V), "flux_vert");
   if (splitting != splitting_none) split_w2_field_ffsl(model, flux_hori, flux_vert, flux);
   for (int j = 1; j <= num_split_steps; ++j) {
     const r_def factor = get_splitting_factor(splitting, j) / static_cast<r_def>(num_substeps);
-    Step& st = steps_[j - 1];
+    Step& st = steps_[0][j - 1];
     switch (get_splitting_direction(splitting, j)) {
       case Direction::d3:
         st.ref_flux = Field(model.fs(FsKind::W2), "ref_flux");
@@ -530,50 +646,76 @@ void FluxPrecomputations::initialise_unity(Model& model, const int splitting, co
 
 void FluxPrecomputations::initialise_tracer(Model& model, const int splitting, const int num_substeps,
                                             const Field& ref_field, const int max_courant_num) {
-  model_ = &model;
-  splitting_ = splitting;
-  num_substeps_ = num_substeps;
-  name_ = "tracer";
-  num_steps_ = get_num_split_steps(splitting) * num_substeps;
-  steps_.assign(num_steps_, Step{});
-  ref_masses_.assign(num_steps_ + 1, Field());
-  ref_fields_.assign(num_steps_ + 1, Field());
+  reset(model, splitting, num_substeps, get_num_split_steps(splitting) * num_substeps, "tracer");
   // max_courant_num given: the stencil extent is known from the start.
   max_extent_ = std::min({model.meshes.prime->halo_depth(), model.settings.transport.dep_pt_stencil_extent,
                           max_courant_num});
   max_extent_computed_ = true;
-  for (Step& st : steps_) {
-    st.extent = st.extent_outer = max_extent_;
-    st.extent_computed = st.extent_computed_outer = true;
-  }
-  ref_fields_[0] = Field(model.fs(FsKind::W3), "ref_field");
-  builtins::setval_X(ref_fields_[0], ref_field);
-  ref_masses_[0] = Field(model.fs(FsKind::W3), "ref_mass");
-  builtins::X_times_Y(ref_masses_[0], get_detj_at_w3(model), ref_fields_[0]);
+  ref_fields_[0][0] = Field(model.fs(FsKind::W3), "ref_field");
+  builtins::setval_X(ref_fields_[0][0], ref_field);
+  ref_masses_[0][0] = Field(model.fs(FsKind::W3), "ref_mass");
+  builtins::X_times_Y(ref_masses_[0][0], get_detj_at_w3(model), ref_fields_[0][0]);
   initialised_ = true;
-  // (the stencil extents were marked computed above and are then reset, as
-  // the Fortran does at the end of its initialiser)
-  for (Step& st : steps_) st.extent_computed = st.extent_computed_outer = false;
 }
 
 void FluxPrecomputations::initialise_step(const int step, const Field& flux) {
-  Step& st = steps_.at(step - 1);
+  Step& st = steps_[0].at(step - 1);
   st.ref_flux = Field(flux.fs_ptr(), "ref_flux");
   builtins::setval_X(st.ref_flux, flux);
 }
 
-const Field& FluxPrecomputations::ref_field(const int step) {
-  Field& rf = ref_fields_.at(step - 1);
-  if (!rf.is_initialised()) {
-    const Field& rm = ref_mass(step);
-    rf = Field(rm.fs_ptr(), "ref_field");
-    builtins::X_divideby_Y(rf, rm, get_detj_at_w3(*model_));
+const Field& FluxPrecomputations::ref_flux(const int step, const int m) {
+  Field& f = steps_[m][step_index(step)].ref_flux;
+  if (!f.is_initialised() && m == 1) {
+    const Field& prime = steps_[0][step_index(step)].ref_flux;
+    if (!prime.is_initialised())
+      throw std::runtime_error("FluxPrecomputations: prime reference flux for step " + std::to_string(step) + " not set");
+    f = Field(mesh_fs(*model_, 1, prime.fs().kind()), "ref_flux_shifted");
+    consist_w2_to_sh(*model_, f, prime);
   }
-  return rf;
+  if (!f.is_initialised())
+    throw std::runtime_error("FluxPrecomputations: reference flux for step " + std::to_string(step) + " not set");
+  return f;
 }
 
-namespace {
-constexpr r_def EPS_R_TRAN_PRE = 2.220446049250313e-16;
+const Field& FluxPrecomputations::ref_mass(const int step, const int m) {
+  Field& rm = ref_masses_[m].at(step - 1);
+  if (!rm.is_initialised()) {
+    Model& model = *model_;
+    rm = Field(mesh_fs(model, m, FsKind::W3), "ref_mass");
+    if (step > 1) {
+      const Field& prev = ref_mass(step - 1, m);
+      const Field& flux = ref_flux(step - 1, m);
+      const Field increment(mesh_fs(model, m, FsKind::W3), "increment");
+      switch (flux.fs().kind()) {
+        case FsKind::W2H: fv_difference(increment, flux, Difference::d2); break;
+        case FsKind::W2V: fv_difference(increment, flux, Difference::z); break;
+        default: throw std::runtime_error("FluxPrecomputations::ref_mass: 3D flux difference not ported");
+      }
+      builtins::X_minus_Y(rm, prev, increment);
+    } else if (ref_fields_[m][0].is_initialised()) {
+      builtins::X_times_Y(rm, ref_fields_[m][0], mesh_detj(model, m));
+    } else if (m == 1) {
+      shift_mass_w3(rm, ref_mass(step, 0));
+    }
+    if (name_ == "tracer") {
+      r_def fmin, fmax;
+      builtins::field_min_max(rm, fmin, fmax);
+      if (fmin < EPS_R_TRAN_PRE)
+        throw std::runtime_error("The transport scheme has a detected negative or tiny value in the transport reference field");
+    }
+  }
+  return rm;
+}
+
+const Field& FluxPrecomputations::ref_field(const int step, const int m) {
+  Field& rf = ref_fields_[m].at(step - 1);
+  if (!rf.is_initialised()) {
+    const Field& rm = ref_mass(step, m);
+    rf = Field(rm.fs_ptr(), "ref_field");
+    builtins::X_divideby_Y(rf, rm, mesh_detj(*model_, m));
+  }
+  return rf;
 }
 
 bool FluxPrecomputations::check_all_reference_field() {
@@ -608,59 +750,30 @@ bool FluxPrecomputations::check_all_reference_field() {
   return safe;
 }
 
-const Field& FluxPrecomputations::ref_flux(const int step) {
-  const Field& f = steps_[step_index(step)].ref_flux;
-  if (!f.is_initialised()) throw std::runtime_error("FluxPrecomputations: reference flux for step " + std::to_string(step) + " not set");
-  return f;
-}
-
-const Field& FluxPrecomputations::ref_mass(const int step) {
-  Field& rm = ref_masses_.at(step - 1);
-  if (!rm.is_initialised()) {
-    Model& model = *model_;
-    rm = Field(model.fs(FsKind::W3), "ref_mass");
-    const Field& prev = ref_mass(step - 1);
-    const Field& flux = ref_flux(step - 1);
-    const Field increment(model.fs(FsKind::W3), "increment");
-    switch (flux.fs().kind()) {
-      case FsKind::W2H: fv_difference(increment, flux, Difference::d2); break;
-      case FsKind::W2V: fv_difference(increment, flux, Difference::z); break;
-      default: throw std::runtime_error("FluxPrecomputations::ref_mass: 3D flux difference not ported");
-    }
-    builtins::X_minus_Y(rm, prev, increment);
-    if (name_ == "tracer") {
-      r_def fmin, fmax;
-      builtins::field_min_max(rm, fmin, fmax);
-      if (fmin < EPS_R_TRAN_PRE)
-        throw std::runtime_error("The transport scheme has a detected negative or tiny value in the transport reference field");
-    }
-  }
-  return rm;
-}
-
-void FluxPrecomputations::compute_ref_mass_x_and_y(const int step) {
+void FluxPrecomputations::compute_ref_mass_x_and_y(const int step, const int m) {
   Model& model = *model_;
-  Step& st = steps_[step_index(step)];
+  Step& st = steps_[m][step_index(step)];
   if (get_splitting_direction(splitting_, (step - 1) % get_num_split_steps(splitting_) + 1) != Direction::h)
     throw std::runtime_error("compute_ref_mass_x_and_y: not a horizontal step");
-  const Field& prev = ref_mass(step_index(step) + 1);
-  const Field& flux = ref_flux(step);
-  st.ref_mass_x = Field(model.fs(FsKind::W3), "ref_mass_x");
-  st.ref_mass_y = Field(model.fs(FsKind::W3), "ref_mass_y");
-  const Field increment_x(model.fs(FsKind::W3)), increment_y(model.fs(FsKind::W3));
+  const Field& prev = ref_mass(step_index(step) + 1, m);
+  const Field& flux = ref_flux(step, m);
+  const auto w3 = mesh_fs(model, m, FsKind::W3);
+  st.ref_mass_x = Field(w3, "ref_mass_x");
+  st.ref_mass_y = Field(w3, "ref_mass_y");
+  const Field increment_x(w3), increment_y(w3);
   fv_difference(increment_x, flux, Difference::x);
   builtins::X_minus_Y(st.ref_mass_x, prev, increment_x);
   fv_difference(increment_y, flux, Difference::y);
   builtins::X_minus_Y(st.ref_mass_y, prev, increment_y);
 }
 
-const Field& FluxPrecomputations::ref_mass_x(const int step) {
-  if (!steps_[step_index(step)].ref_mass_x.is_initialised()) compute_ref_mass_x_and_y(step);
-  return steps_[step_index(step)].ref_mass_x;
+const Field& FluxPrecomputations::ref_mass_x(const int step, const int m) {
+  if (!steps_[m][step_index(step)].ref_mass_x.is_initialised()) compute_ref_mass_x_and_y(step, m);
+  return steps_[m][step_index(step)].ref_mass_x;
 }
-const Field& FluxPrecomputations::ref_mass_y(const int step) {
-  if (!steps_[step_index(step)].ref_mass_y.is_initialised()) compute_ref_mass_x_and_y(step);
-  return steps_[step_index(step)].ref_mass_y;
+const Field& FluxPrecomputations::ref_mass_y(const int step, const int m) {
+  if (!steps_[m][step_index(step)].ref_mass_y.is_initialised()) compute_ref_mass_x_and_y(step, m);
+  return steps_[m][step_index(step)].ref_mass_y;
 }
 
 int FluxPrecomputations::max_stencil_extent() const {
@@ -668,20 +781,12 @@ int FluxPrecomputations::max_stencil_extent() const {
   return std::min(model_->meshes.prime->halo_depth(), model_->settings.transport.dep_pt_stencil_extent);
 }
 
-namespace {
-std::string step_label(const std::string& name, const char* what, const int step) {
-  char buf[16];
-  std::snprintf(buf, sizeof buf, "%8d", step);
-  return name + " " + what + ", step " + buf;
-}
-}  // namespace
-
-void FluxPrecomputations::compute_dep_dist_inner(const int step) {
+void FluxPrecomputations::compute_dep_dist_inner(const int step, const int m) {
   Model& model = *model_;
-  Step& st = steps_[step_index(step)];
+  Step& st = steps_[m][step_index(step)];
   const Direction direction = get_splitting_direction(splitting_, (step - 1) % get_num_split_steps(splitting_) + 1);
-  const Field& mass = ref_mass(step_index(step) + 1);
-  const Field& flux = ref_flux(step);
+  const Field& mass = ref_mass(step_index(step) + 1, m);
+  const Field& flux = ref_flux(step, m);
   st.dep_dist = Field(flux.fs_ptr(), "dep_dist");
   st.frac_flux = Field(flux.fs_ptr(), "frac_flux");
   if (direction == Direction::v) {
@@ -700,12 +805,12 @@ void FluxPrecomputations::compute_dep_dist_inner(const int step) {
                    st.dep_dist);
 }
 
-void FluxPrecomputations::compute_dep_dist_outer(const int step) {
+void FluxPrecomputations::compute_dep_dist_outer(const int step, const int m) {
   Model& model = *model_;
-  Step& st = steps_[step_index(step)];
-  const Field& flux = ref_flux(step);
-  const Field& mass_x = ref_mass_x(step);
-  const Field& mass_y = ref_mass_y(step);
+  Step& st = steps_[m][step_index(step)];
+  const Field& flux = ref_flux(step, m);
+  const Field& mass_x = ref_mass_x(step, m);
+  const Field& mass_y = ref_mass_y(step, m);
   st.dep_dist_outer = Field(flux.fs_ptr(), "dep_dist_outer");
   st.frac_flux_outer = Field(flux.fs_ptr(), "frac_flux_outer");
   const int extent = max_stencil_extent();
@@ -718,30 +823,30 @@ void FluxPrecomputations::compute_dep_dist_outer(const int step) {
   log_field_minmax(LogLevel::Debug, step_label(name_, "dep_dist_xy_outer", step), st.dep_dist_outer);
 }
 
-const Field& FluxPrecomputations::dep_dist(const int step, const bool outer) {
-  Step& st = steps_[step_index(step)];
-  if (outer && !st.dep_dist_outer.is_initialised()) compute_dep_dist_outer(step);
-  if (!outer && !st.dep_dist.is_initialised()) compute_dep_dist_inner(step);
+const Field& FluxPrecomputations::dep_dist(const int step, const bool outer, const int m) {
+  Step& st = steps_[m][step_index(step)];
+  if (outer && !st.dep_dist_outer.is_initialised()) compute_dep_dist_outer(step, m);
+  if (!outer && !st.dep_dist.is_initialised()) compute_dep_dist_inner(step, m);
   return outer ? st.dep_dist_outer : st.dep_dist;
 }
-const Field& FluxPrecomputations::frac_flux(const int step, const bool outer) {
-  dep_dist(step, outer);
-  Step& st = steps_[step_index(step)];
+const Field& FluxPrecomputations::frac_flux(const int step, const bool outer, const int m) {
+  dep_dist(step, outer, m);
+  Step& st = steps_[m][step_index(step)];
   return outer ? st.frac_flux_outer : st.frac_flux;
 }
-const DepK& FluxPrecomputations::dep_lowest_k(const int step, const bool outer) {
-  dep_dist(step, outer);
-  Step& st = steps_[step_index(step)];
+const DepK& FluxPrecomputations::dep_lowest_k(const int step, const bool outer, const int m) {
+  dep_dist(step, outer, m);
+  Step& st = steps_[m][step_index(step)];
   return outer ? st.dep_lowest_k_outer : st.dep_lowest_k;
 }
-const DepK& FluxPrecomputations::dep_highest_k(const int step, const bool outer) {
-  dep_dist(step, outer);
-  Step& st = steps_[step_index(step)];
+const DepK& FluxPrecomputations::dep_highest_k(const int step, const bool outer, const int m) {
+  dep_dist(step, outer, m);
+  Step& st = steps_[m][step_index(step)];
   return outer ? st.dep_highest_k_outer : st.dep_highest_k;
 }
 
-int FluxPrecomputations::dep_stencil_extent(const int step, const bool outer) {
-  Step& st = steps_[step_index(step)];
+int FluxPrecomputations::dep_stencil_extent(const int step, const bool outer, const int m) {
+  Step& st = steps_[m][step_index(step)];
   bool& computed = outer ? st.extent_computed_outer : st.extent_computed;
   int& extent = outer ? st.extent_outer : st.extent;
   if (computed) return extent;
@@ -749,7 +854,7 @@ int FluxPrecomputations::dep_stencil_extent(const int step, const bool outer) {
   if (max_extent_computed_ && share) {
     extent = max_extent_;
   } else {
-    const Field& dep = dep_dist(step, outer);
+    const Field& dep = dep_dist(step, outer, m);
     r_def dmin, dmax;
     builtins::field_min_max(dep, dmin, dmax);
     dmax = std::max(std::fabs(dmax), std::fabs(dmin));
@@ -789,20 +894,62 @@ void FluxPrecomputations::log_courant() {
   log_event("Transport: max vertical FFSL Courant " + fortran_e(max_courant_vert, 16, 8));
 }
 
-
 // ---------------------------------------------------------------------------
 // Vertical FFSL (ffsl_vert_alg_mod) and its constants
 // ---------------------------------------------------------------------------
 
 namespace {
 
+// Port of get_height_fv for W2 (height_continuous_code, native
+// coordinates): each face's height is the multiplicity-weighted sum of the
+// heights its cells give it.
+Field height_continuous_w2(const Coordinates& c, const std::shared_ptr<const FunctionSpace>& w2) {
+  if (c.transform.xyz) throw std::runtime_error("height_continuous_w2: only native coordinates are ported");
+  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
+  const Field height(w2, "height_w2"), mult(w2, "multiplicity"), ones(w2, "ones"), rmult(w2, "rmultiplicity");
+  builtins::setval_c(height, 0.0);
+  builtins::setval_c(mult, 0.0);
+  builtins::setval_c(ones, 1.0);
+  const kernels::Dofmap map_h = w2->dofmap(), map_chi = c.chi[2].fs().dofmap();
+  const int nlayers = w2->nlayers(), ndf_h = w2->ndf(), ndf_chi = c.chi[2].fs().ndf();
+  const Mesh& mesh = w2->mesh();
+  {
+    const auto md = mult.data();
+    psy::for_each_cell_coloured(
+        "multiplicity", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          for (int df = 0; df < ndf_h; ++df)
+            for (int k = 0; k < nlayers; ++k) md(map_h(cell, df) + k) = md(map_h(cell, df) + k) + 1.0;
+        });
+    mult.set_dirty();
+    builtins::X_divideby_Y(rmult, ones, mult);
+  }
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < ndf_h; ++df) nodes.push_back(w2->nodal_coords(df));
+  const kernels::Basis basis_chi = c.chi[2].fs().basis_at(nodes, false);
+  const auto h = height.data();
+  const kernels::ConstData chi3 = c.chi[2].data(), rm = rmult.data();
+  psy::for_each_cell_coloured(
+      "height_continuous", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int df_h = 0; df_h < ndf_h; ++df_h)
+          for (int df_chi = 0; df_chi < ndf_chi; ++df_chi) {
+            const r_def basis_val = basis_chi(0, df_chi, df_h);
+            for (int k = 0; k < nlayers; ++k) {
+              const int i = map_h(cell, df_h) + k;
+              h(i) = h(i) + rm(i) * chi3(map_chi(cell, df_chi) + k) * basis_val;
+            }
+          }
+      });
+  height.set_dirty();
+  return height;
+}
+
 // Port of get_dz_w3: the depth of each cell, from the heights of its faces.
-const Field& get_dz_w3(Model& model) {
-  static thread_local Model* cached_model = nullptr;
-  static thread_local Field dz;
-  if (cached_model != &model || !dz.is_initialised()) {
-    const Field height_w2 = compute_height(model, FsKind::W2);
-    dz = Field(model.fs(FsKind::W3), "dz_w3");
+const Field& get_dz_w3(Model& model, const int m = 0) {
+  Field& dz = state(model).dz[mesh_fs(model, m, FsKind::W3).get()];
+  if (!dz.is_initialised()) {
+    const Field height_w2 = height_continuous_w2(m == 0 ? model.coordinates : model.shifted->coordinates,
+                                                 mesh_fs(model, m, FsKind::W2));
+    dz = Field(mesh_fs(model, m, FsKind::W3), "dz_w3");
     const auto d = dz.data();
     const kernels::ConstData h = height_w2.data();
     const kernels::Dofmap map_w3 = dz.fs().dofmap(), map_w2 = height_w2.fs().dofmap();
@@ -813,7 +960,6 @@ const Field& get_dz_w3(Model& model) {
             d(map_w3(cell, 0) + k) = h(map_w2(cell, 5) + k) - h(map_w2(cell, 4) + k);
         });
     dz.set_dirty();
-    cached_model = &model;
   }
   return dz;
 }
@@ -849,12 +995,11 @@ KOKKOS_INLINE_FUNCTION void fourth_precompute_height(r_def& dl_dz_1, r_def& dl_d
 }
 
 // Port of get_fourth_dl_dz (ffsl_fourth_dldz_code).
-const std::array<Field, 4>& get_fourth_dl_dz(Model& model) {
-  static thread_local Model* cached_model = nullptr;
-  static thread_local std::array<Field, 4> dl;
-  if (cached_model != &model || !dl[0].is_initialised()) {
-    const Field& dz = get_dz_w3(model);
-    for (Field& f : dl) f = Field(model.fs(FsKind::W2V), "fourth_dl_dz");
+const std::array<Field, 4>& get_fourth_dl_dz(Model& model, const int m = 0) {
+  std::array<Field, 4>& dl = state(model).fourth_dl_dz[mesh_fs(model, m, FsKind::W3).get()];
+  if (!dl[0].is_initialised()) {
+    const Field& dz = get_dz_w3(model, m);
+    for (Field& f : dl) f = Field(mesh_fs(model, m, FsKind::W2V), "fourth_dl_dz");
     const auto d1 = dl[0].data(), d2 = dl[1].data(), d3 = dl[2].data(), d4 = dl[3].data();
     const kernels::ConstData h = dz.data();
     const kernels::Dofmap map_w3 = dz.fs().dofmap(), map_w2v = dl[0].fs().dofmap();
@@ -873,7 +1018,6 @@ const std::array<Field, 4>& get_fourth_dl_dz(Model& model) {
           at(nlayers, nlayers - 4, 4);
         });
     for (const Field& f : dl) f.set_dirty();
-    cached_model = &model;
   }
   return dl;
 }
@@ -1048,10 +1192,10 @@ KOKKOS_INLINE_FUNCTION void third_precompute_height(r_def& a1, r_def& a2, r_def&
 struct ThirdDlDz {
   std::array<Field, 3> dla, dlb;
 };
-const ThirdDlDz& get_third_dl_dz(Model& model) {
-  static thread_local Model* cached_model = nullptr;
-  static thread_local ThirdDlDz t;
-  if (cached_model != &model || !t.dla[0].is_initialised()) {
+ThirdDlDz get_third_dl_dz(Model& model) {
+  ThirdDlDz t;
+  std::array<Field, 6>& store = state(model).third_dl_dz[model.fs(FsKind::W3).get()];
+  if (!store[0].is_initialised()) {
     const Field& dz = get_dz_w3(model);
     for (int i = 0; i < 3; ++i) {
       t.dla[i] = Field(model.fs(FsKind::W3), "third_dla_dz");
@@ -1077,7 +1221,14 @@ const ThirdDlDz& get_third_dl_dz(Model& model) {
       t.dla[i].set_dirty();
       t.dlb[i].set_dirty();
     }
-    cached_model = &model;
+    for (int i = 0; i < 3; ++i) {
+      store[i] = t.dla[i];
+      store[3 + i] = t.dlb[i];
+    }
+  }
+  for (int i = 0; i < 3; ++i) {
+    t.dla[i] = store[i];
+    t.dlb[i] = store[3 + i];
   }
   return t;
 }
@@ -1501,21 +1652,23 @@ void ffsl_vert_transport(FieldTransport& ft, Field& mass_flux, const Field& fiel
                          const r_def step_dt, const int order, const bool compute_field_np1) {
   Model& model = ft.tc.model;
   const NamelistTransport& t = model.settings.transport;
-  if (!t.ffsl_unity_3d || ft.equation_form == 3)
-    throw std::runtime_error("gungho_model port: only unity 3D FFSL (not consistent) is ported in the vertical yet");
-  FluxPrecomputations& fp = ft.tc.get_ffsl_precomputations();
+  if (!t.ffsl_unity_3d) throw std::runtime_error("gungho_model port: only unity 3D FFSL is ported");
+  const bool consistent = ft.equation_form == 3;
+  FluxPrecomputations& fp = consistent ? ft.tc.get_flux_precomputations() : ft.tc.get_ffsl_precomputations();
   const int step = ft.split_step;
+  const int m = on_shifted_mesh(model, field_n) ? 1 : 0;
   // ffsl_1d_vert_flux_alg
-  mass_flux = Field(model.fs(FsKind::W2V), "mass_flux");
-  const Field& dep_pts_z = fp.dep_dist(step);
-  const Field& frac = fp.frac_flux(step);
-  const Field& detj = fp.ref_mass(step);
+  mass_flux = Field(mesh_fs(model, m, FsKind::W2V), "mass_flux");
+  const Field& dep_pts_z = fp.dep_dist(step, false, m);
+  const Field& frac = fp.frac_flux(step, false, m);
+  const Field& detj = fp.ref_mass(step, m);
   const r_def min_val = ft.enforce_min_value ? ft.min_value : 0.0;
-  const Field& dz = get_dz_w3(model);
+  const Field& dz = get_dz_w3(model, m);
   if (order == 2) {
-    ffsl_flux_z_ppm(mass_flux, frac, dep_pts_z, field_n, get_fourth_dl_dz(model), dz, detj, step_dt,
+    ffsl_flux_z_ppm(mass_flux, frac, dep_pts_z, field_n, get_fourth_dl_dz(model, m), dz, detj, step_dt,
                     ft.vertical_monotone, min_val, ft.log_space);
   } else if (order == 1 && !ft.reversible) {
+    if (m != 0) throw std::runtime_error("gungho_model port: Nirvana vertical FFSL on the shifted mesh is not ported");
     if (t.wind_mono_top && ft.name == "wind" && ft.vertical_monotone == 1)
       throw std::runtime_error("gungho_model port: wind_mono_top is not ported");
     ffsl_flux_z_nirvana(mass_flux, frac, dep_pts_z, field_n, get_third_dl_dz(model), dz, detj, step_dt,
@@ -1525,8 +1678,8 @@ void ffsl_vert_transport(FieldTransport& ft, Field& mass_flux, const Field& fiel
   }
   if (compute_field_np1) {
     const Field increment(field_n.fs_ptr(), "increment");
-    const Field& mass_n = fp.ref_mass(step);
-    const Field& mass_np1 = fp.ref_mass(step + 1);
+    const Field& mass_n = fp.ref_mass(step, m);
+    const Field& mass_np1 = fp.ref_mass(step + 1, m);
     fv_difference(increment, mass_flux, Difference::z);
     swift_inner_update(field_np1, field_n, mass_np1, mass_n, increment, step_dt);
   }
@@ -1558,12 +1711,13 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
                          const r_def step_dt, const bool compute_field_np1) {
   Model& model = ft.tc.model;
   const NamelistTransport& t = model.settings.transport;
-  if (!t.ffsl_unity_3d || ft.equation_form == 3)
-    throw std::runtime_error("gungho_model port: only unity 3D FFSL (not consistent) is ported in the horizontal yet");
+  if (!t.ffsl_unity_3d) throw std::runtime_error("gungho_model port: only unity 3D FFSL is ported");
   if (t.ffsl_splitting[ft.index] != 1) throw std::runtime_error("gungho_model port: only SWIFT FFSL splitting is ported");
   if (t.ffsl_outer_order != 1) throw std::runtime_error("gungho_model port: only ffsl_outer_order = 1 is ported");
-  FluxPrecomputations& fp = ft.tc.get_ffsl_precomputations();
+  const bool consistent = ft.equation_form == 3;
+  FluxPrecomputations& fp = consistent ? ft.tc.get_flux_precomputations() : ft.tc.get_ffsl_precomputations();
   const int step = ft.split_step;
+  const int m = on_shifted_mesh(model, field_n) ? 1 : 0;
   const int order = t.ffsl_outer_order;
   const int halo = model.meshes.prime->halo_depth();
   const int extra_points = t.panel_edge_high_order ? 1 : 0;
@@ -1576,19 +1730,20 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
   };
   const r_def min_val = ft.enforce_min_value ? ft.min_value : 0.0;
   const Field field_x(field_n.fs_ptr(), "field_x"), field_y(field_n.fs_ptr(), "field_y");
-  mass_flux = Field(model.fs(FsKind::W2H), "mass_flux");
-  const Field flux(model.fs(FsKind::W2H), "flux"), flux_first(model.fs(FsKind::W2H), "flux_first");
+  const auto w2h = mesh_fs(model, m, FsKind::W2H);
+  mass_flux = Field(w2h, "mass_flux");
+  const Field flux(w2h, "flux"), flux_first(w2h, "flux_first");
 
   // --- inner step
   {
     const int dep_extent = ft.tc.get_dep_stencil_extent();
-    const Field& dry_mass_n = fp.ref_mass(step);
-    const Field& dry_mass_x = fp.ref_mass_x(step);
-    const Field& dry_mass_y = fp.ref_mass_y(step);
-    const Field& dep_dist = fp.dep_dist(step, false);
-    const Field& frac = fp.frac_flux(step, false);
-    const DepK& low = fp.dep_lowest_k(step, false);
-    const DepK& high = fp.dep_highest_k(step, false);
+    const Field& dry_mass_n = fp.ref_mass(step, m);
+    const Field& dry_mass_x = fp.ref_mass_x(step, m);
+    const Field& dry_mass_y = fp.ref_mass_y(step, m);
+    const Field& dep_dist = fp.dep_dist(step, false, m);
+    const Field& frac = fp.frac_flux(step, false, m);
+    const DepK& low = fp.dep_lowest_k(step, false, m);
+    const DepK& high = fp.dep_highest_k(step, false, m);
     const int stencil_extent = std::min(dep_extent + extra_points + order, halo);
     const Field field_big_halo(field_n.fs_ptr(), "field_big_halo");
     builtins::setval_X(field_big_halo, field_n);
@@ -1604,12 +1759,12 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
   // --- outer step
   {
     const int dep_extent = ft.tc.get_dep_stencil_extent();
-    const Field& dry_mass_x = fp.ref_mass_x(step);
-    const Field& dry_mass_y = fp.ref_mass_y(step);
-    const Field& dep_dist = fp.dep_dist(step, true);
-    const Field& frac = fp.frac_flux(step, true);
-    const DepK& low = fp.dep_lowest_k(step, true);
-    const DepK& high = fp.dep_highest_k(step, true);
+    const Field& dry_mass_x = fp.ref_mass_x(step, m);
+    const Field& dry_mass_y = fp.ref_mass_y(step, m);
+    const Field& dep_dist = fp.dep_dist(step, true, m);
+    const Field& frac = fp.frac_flux(step, true, m);
+    const DepK& low = fp.dep_lowest_k(step, true, m);
+    const DepK& high = fp.dep_highest_k(step, true, m);
     const int stencil_extent = std::min(dep_extent + extra_points + order, halo);
     const Field fx_big(field_n.fs_ptr(), "field_x_big_halo"), fy_big(field_n.fs_ptr(), "field_y_big_halo");
     builtins::setval_X(fx_big, field_x);
@@ -1618,7 +1773,7 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
                               stencil_extent, dep_extent, ft.horizontal_monotone,
                               edge_monotone_of(ft.horizontal_monotone), min_val, step_dt);
     if (compute_field_np1) {
-      const Field& dry_mass_np1 = fp.ref_mass(step + 1);
+      const Field& dry_mass_np1 = fp.ref_mass(step + 1, m);
       const Field increment_x(field_n.fs_ptr(), "increment_x"), increment_y(field_n.fs_ptr(), "increment_y");
       fv_difference(increment_x, flux, Difference::x);
       fv_difference(increment_y, flux, Difference::y);
@@ -1678,6 +1833,217 @@ void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const 
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
 }
 
+// Ports of inject_wt_to_sh_w3_kernel and inject_sh_w3_to_wt_kernel: theta
+// points are the shifted mesh's cell centres, except at the bottom and top.
+void inject_wt_to_sh_w3(const Field& sh, const Field& wt) {
+  const auto out = sh.data();
+  const kernels::ConstData in = wt.data();
+  const kernels::Dofmap map_sh = sh.fs().dofmap(), map_wt = wt.fs().dofmap();
+  const int nl_sh = sh.fs().nlayers();
+  psy::for_each_cell(
+      "inject_wt_to_sh_w3", sh.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int a = map_sh(cell, 0), b = map_wt(cell, 0);
+        out(a) = 0.75 * in(b) + 0.25 * in(b + 1);
+        for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = in(b + k);
+        const int k = nl_sh - 1;
+        out(a + k) = 0.25 * in(b + k - 1) + 0.75 * in(b + k);
+      });
+  sh.set_dirty();
+}
+
+void inject_sh_w3_to_wt(const Field& wt, const Field& sh) {
+  const auto out = wt.data();
+  const kernels::ConstData in = sh.data();
+  const kernels::Dofmap map_sh = sh.fs().dofmap(), map_wt = wt.fs().dofmap();
+  const int nlayers = wt.fs().nlayers();
+  psy::for_each_cell(
+      "inject_sh_w3_to_wt", wt.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int a = map_sh(cell, 0), b = map_wt(cell, 0);
+        out(b) = (4.0 / 3.0) * in(a) - (1.0 / 3.0) * in(a + 1);
+        for (int k = 1; k <= nlayers - 1; ++k) out(b + k) = in(a + k);
+        const int k = nlayers;
+        out(b + k) = -(1.0 / 3.0) * in(a + k - 1) + (4.0 / 3.0) * in(a + k);
+      });
+  wt.set_dirty();
+}
+
+// Port of get_rmultiplicity_fv for W2H on the shifted mesh: one over the
+// number of cells sharing each face.
+const Field& rmultiplicity_w2h(Model& model, const int m) {
+  const auto fs = mesh_fs(model, m, FsKind::W2H);
+  Field& r = state(model).rmultiplicity[fs.get()];
+  if (!r.is_initialised()) {
+    const Field mult(fs, "multiplicity"), ones(fs, "ones");
+    builtins::setval_c(mult, 0.0);
+    builtins::setval_c(ones, 1.0);
+    const auto md = mult.data();
+    const kernels::Dofmap map = fs->dofmap();
+    const int nlayers = fs->nlayers(), ndf = fs->ndf();
+    const Mesh& mesh = fs->mesh();
+    psy::for_each_cell_coloured(
+        "multiplicity", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          for (int df = 0; df < ndf; ++df)
+            for (int k = 0; k < nlayers; ++k) md(map(cell, df) + k) = md(map(cell, df) + k) + 1.0;
+        });
+    mult.set_dirty();
+    r = Field(fs, "rmultiplicity");
+    builtins::X_divideby_Y(r, ones, mult);
+  }
+  return r;
+}
+
+// Port of w3_to_w2_average_kernel for a W2H field: each face the
+// multiplicity-weighted sum of its cells' values.
+void w3_to_w2_average(const Field& w2, const Field& w3, const Field& rmult) {
+  // The loop includes the first halo cells, so they need up-to-date values.
+  ops::exchange_if_dirty(w3);
+  ops::exchange_if_dirty(rmult);
+  const auto out = w2.data();
+  const kernels::ConstData in = w3.data(), rm = rmult.data();
+  const kernels::Dofmap map_w2 = w2.fs().dofmap(), map_w3 = w3.fs().dofmap();
+  const int nlayers = w3.fs().nlayers();
+  if (w2.fs().ndf() != 4) throw std::runtime_error("w3_to_w2_average: only W2H is ported");
+  const Mesh& mesh = w2.fs().mesh();
+  psy::for_each_cell_coloured(
+      "w3_to_w2_average", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int df = 0; df < 4; ++df)
+          for (int k = 0; k < nlayers; ++k) {
+            const int i = map_w2(cell, df) + k;
+            out(i) = out(i) + in(map_w3(cell, 0) + k) * rm(map_w2(cell, df));
+          }
+      });
+  w2.set_dirty();
+}
+
+// Port of theta_dispersion_factor_code.
+void theta_dispersion_factor(const Field& dtheta, const Field& theta, const Field& height_wt, const bool logspace) {
+  const auto dt = dtheta.data();
+  const kernels::ConstData th = theta.data(), h = height_wt.data();
+  const kernels::Dofmap map = theta.fs().dofmap();
+  const int nlayers = theta.fs().nlayers();
+  psy::for_each_cell(
+      "theta_dispersion_factor", theta.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int b = map(cell, 0);
+        dt(b) = 0.25 * (th(b + 1) - th(b));
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          const r_def z_k = h(b + k), z_kp1 = h(b + k + 1), z_km1 = h(b + k - 1);
+          const r_def theta_kp1 = th(b + k + 1), theta_k = th(b + k), theta_km1 = th(b + k - 1);
+          const r_def dz = 0.5 * (z_kp1 - z_km1);
+          r_def theta_factor;
+          if (!logspace || Kokkos::min(Kokkos::min(theta_kp1, theta_k), theta_km1) < EPS_R_TRAN) {
+            const r_def z_w2 = 0.25 * (2.0 * z_k + z_kp1 + z_km1);
+            theta_factor = 0.25 * dz *
+                           (theta_km1 * (2.0 * z_w2 - z_k - z_kp1) / ((z_km1 - z_k) * (z_km1 - z_kp1)) +
+                            theta_k * (2.0 * z_w2 - z_km1 - z_kp1) / ((z_k - z_km1) * (z_k - z_kp1)) +
+                            theta_kp1 * (2.0 * z_w2 - z_k - z_km1) / ((z_kp1 - z_k) * (z_kp1 - z_km1)));
+          } else {
+            const r_def lp = Kokkos::log(theta_kp1), lk = Kokkos::log(theta_k), lm = Kokkos::log(theta_km1);
+            const r_def a1 = ((lp - lk) * (Kokkos::pow(z_k, 2.0) - Kokkos::pow(z_km1, 2.0)) -
+                              (lk - lm) * (Kokkos::pow(z_kp1, 2.0) - Kokkos::pow(z_k, 2.0))) /
+                             ((z_kp1 - z_k) * (z_k - z_km1) * (z_km1 - z_kp1));
+            const r_def a2 = -((lp - lk) * (z_k - z_km1) - (lk - lm) * (z_kp1 - z_k)) /
+                             ((z_kp1 - z_k) * (z_k - z_km1) * (z_km1 - z_kp1));
+            theta_factor = 0.25 * dz * (a1 + 2.0 * a2 * z_k) * theta_k;
+          }
+          dt(b + k) = theta_factor;
+        }
+        const int k = nlayers;
+        const r_def z_k = h(b + k), z_km1 = h(b + k - 1);
+        const r_def theta_k = th(b + k), theta_km1 = th(b + k - 1);
+        const r_def dz = z_k - z_km1;
+        if (!logspace || Kokkos::min(theta_k, theta_km1) < EPS_R_TRAN) {
+          dt(b + k) = 0.25 * (theta_k - theta_km1);
+        } else {
+          const r_def a1 = (Kokkos::log(theta_k) - Kokkos::log(theta_km1)) / (z_k - z_km1);
+          dt(b + k) = 0.25 * dz * a1 * theta_k;
+        }
+      });
+  dtheta.set_dirty();
+}
+
+// Port of consistent_dispersion_code: the dispersion correction to a
+// shifted-mesh horizontal flux, from the prime mesh's dry flux.
+void consistent_dispersion(Model& model, const Field& correction, const Field& dry_flux_prime,
+                           const Field& theta_factor) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  const auto out = correction.data();
+  const kernels::ConstData dry = dry_flux_prime.data(), tf = theta_factor.data();
+  const kernels::Dofmap map_sh = correction.fs().dofmap(), map_p = dry_flux_prime.fs().dofmap(),
+                        map_2d = c.w3_2d->dofmap();
+  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
+  const int nl_sh = correction.fs().nlayers();
+  psy::for_each_cell(
+      "consistent_dispersion", correction.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
+        for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+          const int face = face_from_face_selector(j, ew, ns);
+          const int a = map_sh(cell, face), b = map_p(cell, face);
+          out(a) = 0.0;
+          for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = tf(a + k) * (dry(b + k) - dry(b + k - 1));
+          out(a + nl_sh - 1) = 0.0;
+        }
+      });
+  correction.set_dirty();
+}
+
+// Port of end_of_consistent_step_alg for a Wtheta field transported on the
+// shifted mesh (no minimum value, no limited area), with the theta
+// dispersion correction.
+void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Field& flux) {
+  Model& model = ft.tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  FluxPrecomputations& fp = ft.tc.get_flux_precomputations();
+  if (field_np1.fs().kind() != FsKind::Wtheta)
+    throw std::runtime_error("gungho_model port: consistent FFSL is ported for Wtheta fields only");
+  if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
+  const Field& mr_start = ft.field_n;
+  const bool final_split_step = ft.split_step == get_num_split_steps(ft.splitting);
+  const bool is_theta = ft.name == "potential_temperature" || ft.name == "theta";
+  const bool to_compute_field_np1 = t.theta_dispersion_correction && is_theta && final_split_step;
+  if (t.theta_dispersion_correction && is_theta && flux.fs().kind() == FsKind::W2H) {
+    const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+    const Field& rmult = rmultiplicity_w2h(model, 1);
+    const Field& dry_flux = fp.ref_flux(ft.split_step, 0);
+    const Field theta_factor_wt(mr_start.fs_ptr(), "theta_factor_wt");
+    const Field theta_factor_w2(flux.fs_ptr(), "theta_factor_w2_shifted");
+    const Field theta_factor_w3(sh_w3, "theta_factor_w3_shifted");
+    const Field correction(flux.fs_ptr(), "flux_correction");
+    theta_dispersion_factor(theta_factor_wt, mr_start, model.height_wth, ft.log_space);
+    inject_wt_to_sh_w3(theta_factor_w3, theta_factor_wt);
+    builtins::setval_c(theta_factor_w2, 0.0);
+    w3_to_w2_average(theta_factor_w2, theta_factor_w3, rmult);
+    builtins::setval_c(correction, 0.0);
+    consistent_dispersion(model, correction, dry_flux, theta_factor_w2);
+    builtins::inc_X_plus_Y(flux, correction);
+  }
+  if (!final_split_step) {
+    const Field copy(flux.fs_ptr(), "flux_copy");
+    builtins::setval_X(copy, flux);
+    ft.fluxes[ft.split_step - 1] = copy;
+  }
+  if (final_split_step && to_compute_field_np1) {
+    const int start_index = 1, np1_index = ft.split_step + 1;
+    const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+    const Field& rho_d_start = fp.ref_field(start_index, 1);
+    const Field& rho_d_np1 = fp.ref_field(np1_index, 1);
+    const Field& detj = mesh_detj(model, 1);
+    const Field mr_sh_start(sh_w3, "mr_sh_w3_start"), mr_sh_np1(sh_w3, "mr_sh_w3_np1"), rho_X_start(sh_w3),
+        rho_X_np1(sh_w3), increment(sh_w3);
+    const Field sum_flux(mesh_fs(model, 1, FsKind::W2), "sum_flux");
+    inject_wt_to_sh_w3(mr_sh_start, mr_start);
+    builtins::X_times_Y(rho_X_start, mr_sh_start, rho_d_start);
+    // build_up_flux for V-H-V
+    const Field sum_vert_flux(mesh_fs(model, 1, FsKind::W2V), "sum_vert_flux");
+    builtins::X_plus_Y(sum_vert_flux, ft.fluxes[0], flux);
+    combine_w2_field_ffsl(model, sum_flux, ft.fluxes[1], sum_vert_flux);
+    fv_divergence_3d_ffsl(increment, sum_flux, detj);
+    builtins::X_minus_Y(rho_X_np1, rho_X_start, increment);
+    builtins::X_divideby_Y(mr_sh_np1, rho_X_np1, rho_d_np1);
+    inject_sh_w3_to_wt(field_np1, mr_sh_np1);
+  }
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
+}
+
 // Port of ffsl_control for one split step.
 void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field_n) {
   ft.tc.get_flux_precomputations();
@@ -1685,22 +2051,49 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
   const r_def step_dt = get_splitting_factor(ft.splitting, ft.split_step) * ft.tc.dt_substep;
   const bool compute_adv_field =
       ft.equation_form == 2 || ft.equation_form == 3 || ft.split_step != get_num_split_steps(ft.splitting);
-  if (field_n.fs().kind() == FsKind::Wtheta)
-    throw std::runtime_error("gungho_model port: FFSL of Wtheta fields (shifted mesh) is not ported yet");
+  Model& model = ft.tc.model;
+  const bool wtheta = field_n.fs().kind() == FsKind::Wtheta;
+  Field fn = field_n, fnp1 = field_np1;
+  if (wtheta) {
+    // Transport on the shifted mesh, where theta points are cell centres.
+    const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+    fn = Field(sh_w3, "field_n_w3_shifted");
+    fnp1 = Field(sh_w3, "field_np1_w3_shifted");
+    if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
+    inject_wt_to_sh_w3(fn, field_n);
+  }
   Field mass_flux;
   switch (direction) {
     case Direction::v:
-      ffsl_vert_transport(ft, mass_flux, field_np1, field_n, step_dt, ft.ffsl_vertical_order, compute_adv_field);
+      ffsl_vert_transport(ft, mass_flux, fnp1, fn, step_dt, ft.ffsl_vertical_order, compute_adv_field);
       break;
     case Direction::h:
-      ffsl_hori_splitting(ft, mass_flux, field_np1, field_n, step_dt, compute_adv_field);
+      ffsl_hori_splitting(ft, mass_flux, fnp1, fn, step_dt, compute_adv_field);
       break;
     case Direction::d3: throw std::runtime_error("gungho_model port: 3D FFSL is not ported");
   }
+  if (const char* maxs = std::getenv("DBG_FFSL_MAX")) {
+    static int count = 0;
+    ++count;
+    if (count <= std::atoi(maxs)) {
+      const std::string name = "dbgc_" + std::to_string(count) + "_r" + std::to_string(parallel::rank()) + ".bin";
+      std::FILE* out = std::fopen(name.c_str(), "wb");
+      for (const Field* f : {&fnp1, &mass_flux, &fn})
+        std::fwrite(f->data().data(), sizeof(r_def), f->data().extent(0), out);
+      std::fclose(out);
+    }
+  }
+  if (compute_adv_field) trace("ffsl_np1", fnp1);
+  trace("ffsl_flux", mass_flux);
+  if (wtheta && compute_adv_field) inject_sh_w3_to_wt(field_np1, fnp1);
   switch (ft.equation_form) {
     case 1:
       builtins::inc_a_times_X(step_dt, mass_flux);
       end_of_conservative_step(ft, field_np1, mass_flux);
+      break;
+    case 3:
+      builtins::inc_a_times_X(step_dt, mass_flux);
+      end_of_consistent_step(ft, field_np1, mass_flux);
       break;
     case 2:
       // end_of_advective_step_alg

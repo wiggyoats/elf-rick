@@ -53,6 +53,14 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   return meshes;
 }
 
+std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& prime) {
+  const r_def domain_bottom = config.planet.scaled_radius;
+  const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height,
+                                   config.extrusion.number_of_layers + 1, ExtrusionId::Shifted};
+  return std::make_shared<const Mesh>(prime.local_mesh_ptr(), extrusion, prime.name() + "_shifted", parallel::rank(),
+                                      parallel::size());
+}
+
 // Port of runtime_partition_mod's load_map: turn the file's map between global
 // cell ids into one between this process's local cell ids.
 MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine) {
