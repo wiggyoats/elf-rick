@@ -1,0 +1,249 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261127212128.477+0000:INFO : Runtime message logging severity set to log level: INFO
+20261127212128.477+0000:INFO : Initialising gungho
+20261127212128.477+0000:INFO : Checking gungho configuration...
+20261127212128.478+0000:INFO : ...Check gungho config done
+20261127212128.478+0000:INFO : Application built with 64-bit real numbers
+20261127212128.584+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261127212128.587+0000:INFO :    ... "multigrid_l1"(id:2) based on mesh "multigrid_l1"
+20261127212128.588+0000:INFO :    ... "multigrid_l2"(id:3) based on mesh "multigrid_l2"
+20261127212128.588+0000:INFO :    ... "multigrid_l3"(id:4) based on mesh "multigrid_l3"
+20261127212128.589+0000:INFO :    ... "dynamics_2d"(id:5) based on mesh "dynamics"
+20261127212128.590+0000:INFO :    ... "multigrid_l1_2d"(id:6) based on mesh "multigrid_l1"
+20261127212128.590+0000:INFO :    ... "multigrid_l2_2d"(id:7) based on mesh "multigrid_l2"
+20261127212128.590+0000:INFO :    ... "multigrid_l3_2d"(id:8) based on mesh "multigrid_l3"
+20261127212128.613+0000:INFO :    ... "dynamics_shifted"(id:9) based on mesh "dynamics"
+20261127212128.613+0000:INFO : FEM specifics: creating function spaces...
+20261127212130.286+0000:INFO : FEM specifics created
+20261127212130.286+0000:INFO : FEM specifics: creating function space chains...
+20261127212130.286+0000:INFO : Initialising MultiGrid 4-level function space chain.
+20261127212130.294+0000:INFO : Function space chains created
+20261127212130.294+0000:INFO : Initialising I/O context
+20261127212130.294+0000:INFO : Adding empty IO context:
+20261127212130.294+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261127212130.294+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261127212130.327+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261127212130.342+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261127212130.342+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212130.342+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212130.343+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212130.344+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212130.344+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212130.344+0000:INFO : GungHo: Creating prognostics...
+20261127212130.344+0000:INFO : Gungho: Initialising prognostic fields
+20261127212130.344+0000:INFO : Initialise u with projection
+20261127212138.250+0000:INFO : Gungho: Initialised prognostic fields
+20261127212138.270+0000:INFO : Transport scheme built with 64-bit real numbers
+20261127212138.270+0000:INFO : SI solver built with 32-bit real numbers
+20261127212138.270+0000:INFO : Constructing pressure operator...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : create_pressure_preconditioner: starting
+20261127212138.270+0000:INFO : Constructing pressure preconditioner...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Multigrid_preconditioner_constructor[4]: setting smoothing parameters:0.8:2:2:4
+20261127212138.270+0000:INFO : construct_multigrid_preconditioner:make fields and operator on 4 levels
+20261127212138.270+0000:INFO : Constructing pressure operator...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Constructing pressure preconditioner...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Constructing pressure operator...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Constructing pressure preconditioner...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Constructing pressure operator...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : Constructing pressure preconditioner...
+20261127212138.270+0000:INFO : done
+20261127212138.270+0000:INFO : create_pressure_preconditioner: done
+20261127212138.270+0000:INFO : create_pressure_solver: starting
+20261127212138.270+0000:INFO : Precondition only: No diagnostic norm output
+20261127212138.270+0000:INFO : create_pressure_solver: done
+20261127212138.270+0000:INFO : create_mixed_preconditioner: starting
+20261127212138.270+0000:INFO : create_mixed_preconditioner: done
+20261127212138.270+0000:INFO : create_mixed_solver: starting
+20261127212138.270+0000:INFO : create_mixed_solver: done
+20261127212138.270+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261127212138.369+0000:INFO : No external coupler is used by this configuration
+20261127212138.369+0000:S1:INFO : Start of timestep 1
+20261127212150.195+0000:S1:INFO : Transport: max 3D Lipschitz   0.52056098E-03
+20261127212150.220+0000:S1:INFO : Transport: max intermediate Lipschitz   0.46739438E-02
+20261127212150.270+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.54548655E-01
+20261127212150.270+0000:S1:INFO : Transport: max vertical FFSL Courant   0.30025350E-11
+20261127212156.461+0000:S1:INFO : loop indices (o, i):   1  1
+20261127212156.574+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.31525138E+03
+20261127212156.647+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3153E+03 final= 0.71363803E-01 abs= 0.85527544E+00
+20261127212156.647+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11996719E+02  0.81539111E+00  0.67967840E-01
+20261127212156.647+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12555899E-01  0.40989625E-04  0.32645710E-02
+20261127212156.647+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30324210E+03  0.39843341E-01  0.13139119E-03
+20261127212156.654+0000:S1:INFO : loop indices (o, i):   1  2
+20261127212156.713+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11336996E+01
+20261127212156.841+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1134E+01 final= 0.50863214E-01 abs= 0.34698765E-01
+20261127212156.841+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81499469E+00  0.33186895E-01  0.40720382E-01
+20261127212156.841+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.33250623E-03  0.17954423E-05  0.53997253E-02
+20261127212156.841+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.31837241E+00  0.15100743E-02  0.47431067E-02
+20261127212156.858+0000:S1:INFO : Transport: max 3D Lipschitz   0.36388516E-03
+20261127212156.868+0000:S1:INFO : Transport: max intermediate Lipschitz   0.45543558E-02
+20261127212156.894+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.54545631E-01
+20261127212156.894+0000:S1:INFO : Transport: max vertical FFSL Courant   0.17594750E-02
+20261127212157.404+0000:S1:INFO : loop indices (o, i):   2  1
+20261127212157.447+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.34341364E+01
+20261127212157.617+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.3434E+01 final= 0.70784612E-01 abs= 0.10634050E-01
+20261127212157.617+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11674698E+00  0.81696335E-02  0.69977259E-01
+20261127212157.617+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18204021E-01  0.11051759E-05  0.60710537E-04
+20261127212157.617+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.32991854E+01  0.24633110E-02  0.74664219E-03
+20261127212157.625+0000:S1:INFO : loop indices (o, i):   2  2
+20261127212157.675+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11060001E+00
+20261127212157.789+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1106E+00 final= 0.10272637E+00 abs= 0.99617826E-03
+20261127212157.789+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81694258E-02  0.80969217E-03  0.99112495E-01
+20261127212157.789+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.17932359E-06  0.17932359E-02
+20261127212157.789+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10233059E+00  0.18630677E-03  0.18206361E-02
+20261127212157.798+0000:S1:INFO : End of timestep 1
+20261127212157.798+0000:S1:INFO : \****************************************************************************/
+20261127212157.798+0000:S2:INFO : Start of timestep 2
+20261127212157.920+0000:S2:INFO : Transport: max 3D Lipschitz   0.41166966E-03
+20261127212157.938+0000:S2:INFO : Transport: max intermediate Lipschitz   0.43678839E-02
+20261127212157.967+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.54539649E-01
+20261127212157.967+0000:S2:INFO : Transport: max vertical FFSL Courant   0.51287800E-02
+20261127212158.433+0000:S2:INFO : loop indices (o, i):   1  1
+20261127212158.486+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.26820263E+03
+20261127212158.569+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2682E+03 final= 0.68753124E-01 abs= 0.86023152E+00
+20261127212158.569+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11961351E+02  0.81191548E+00  0.67878240E-01
+20261127212158.569+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.52807712E-01  0.36248776E-04  0.68642959E-03
+20261127212158.569+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.25618847E+03  0.48279784E-01  0.18845417E-03
+20261127212158.578+0000:S2:INFO : loop indices (o, i):   1  2
+20261127212158.630+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.12231181E+01
+20261127212158.753+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1223E+01 final= 0.48095359E-01 abs= 0.34042102E-01
+20261127212158.753+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81228617E+00  0.32530446E-01  0.40048012E-01
+20261127212158.753+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.37578681E-03  0.16416167E-05  0.43684788E-02
+20261127212158.753+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.41045611E+00  0.15100139E-02  0.36788682E-02
+20261127212158.780+0000:S2:INFO : Transport: max 3D Lipschitz   0.15020112E-03
+20261127212158.794+0000:S2:INFO : Transport: max intermediate Lipschitz   0.44013150E-02
+20261127212158.824+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.54553204E-01
+20261127212158.824+0000:S2:INFO : Transport: max vertical FFSL Courant   0.30023383E-02
+20261127212159.351+0000:S2:INFO : loop indices (o, i):   2  1
+20261127212159.393+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.78115386E+01
+20261127212159.571+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.7812E+01 final= 0.42238975E-01 abs= 0.11879239E-01
+20261127212159.571+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.24816310E+00  0.10429582E-01  0.42027127E-01
+20261127212159.571+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.40099054E-01  0.77233474E-06  0.19260672E-04
+20261127212159.571+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.75232764E+01  0.14488841E-02  0.19258684E-03
+20261127212159.578+0000:S2:INFO : loop indices (o, i):   2  2
+20261127212159.629+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.21178999E+00
+20261127212159.754+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2118E+00 final= 0.87689700E-01 abs= 0.11546577E-02
+20261127212159.754+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10428933E-01  0.88064077E-03  0.84442078E-01
+20261127212159.754+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15983223E-03  0.30163796E-06  0.18872160E-02
+20261127212159.754+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.20120123E+00  0.27371534E-03  0.13604059E-02
+20261127212159.766+0000:S2:INFO : End of timestep 2
+20261127212159.766+0000:S2:INFO : \****************************************************************************/
+20261127212159.766+0000:S3:INFO : Start of timestep 3
+20261127212159.856+0000:S3:INFO : Transport: max 3D Lipschitz   0.95261160E-03
+20261127212159.866+0000:S3:INFO : Transport: max intermediate Lipschitz   0.46173818E-02
+20261127212159.888+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.54572757E-01
+20261127212159.888+0000:S3:INFO : Transport: max vertical FFSL Courant   0.53381299E-02
+20261127212200.395+0000:S3:INFO : loop indices (o, i):   1  1
+20261127212200.438+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.22526351E+03
+20261127212200.510+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2253E+03 final= 0.65000020E-01 abs= 0.79930303E+00
+20261127212200.510+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11722281E+02  0.75509991E+00  0.64415783E-01
+20261127212128.478+0000:WARN : Diagnostic output not enabled
+20261127212128.478+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261127212200.510+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.68375490E-01  0.25797451E-04  0.37729091E-03
+20261127212200.510+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21347285E+03  0.44177327E-01  0.20694588E-03
+20261127212200.518+0000:S3:INFO : loop indices (o, i):   1  2
+20261127212200.569+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.11780614E+01
+20261127212200.690+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1178E+01 final= 0.46605371E-01 abs= 0.31257431E-01
+20261127212200.690+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.75485837E+00  0.29769314E-01  0.39436953E-01
+20261127212200.690+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.42811826E-03  0.15635892E-05  0.36522367E-02
+20261127212200.690+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.42277494E+00  0.14865534E-02  0.35161814E-02
+20261127212200.716+0000:S3:INFO : Transport: max 3D Lipschitz   0.45667561E-03
+20261127212200.727+0000:S3:INFO : Transport: max intermediate Lipschitz   0.44274449E-02
+20261127212200.758+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.54574016E-01
+20261127212200.758+0000:S3:INFO : Transport: max vertical FFSL Courant   0.30200595E-02
+20261127212201.287+0000:S3:INFO : loop indices (o, i):   2  1
+20261127212201.339+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.89302377E+01
+20261127212201.457+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.8930E+01 final= 0.66212778E-01 abs= 0.26426267E-01
+20261127212201.457+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.28509110E+00  0.18601594E-01  0.65247896E-01
+20261127212201.457+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.45891444E-01  0.25356298E-05  0.55252778E-04
+20261127212201.457+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.85992551E+01  0.78221368E-02  0.90962958E-03
+20261127212201.465+0000:S3:INFO : loop indices (o, i):   2  2
+20261127212201.516+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.26156624E+00
+20261127212201.629+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2616E+00 final= 0.64335595E-01 abs= 0.14968300E-02
+20261127212201.629+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.18601584E-01  0.11413945E-02  0.61360068E-01
+20261127212201.629+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20622051E-03  0.31194134E-06  0.15126591E-02
+20261127212201.629+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.24275843E+00  0.35512356E-03  0.14628681E-02
+20261127212201.638+0000:S3:INFO : End of timestep 3
+20261127212201.638+0000:S3:INFO : \****************************************************************************/
+20261127212201.642+0000:INFO : finalise_model_data: all fields have been cleared
+20261127212201.648+0000:INFO : gungho finalised
+20261127212201.648+0000:INFO : gungho_model application completed.

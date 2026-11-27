@@ -1,0 +1,624 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261127212350.084+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261127212350.084+0000:INFO : Initialising gungho
+20261127212350.084+0000:INFO : Checking gungho configuration...
+20261127212350.084+0000:WARN : Diagnostic output not enabled
+20261127212350.084+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261127212350.084+0000:INFO : ...Check gungho config done
+20261127212350.084+0000:INFO : Application built with 64-bit real numbers
+20261127212350.084+0000:DEBUG: Setting up cubed-sphere partition mesh(es)
+20261127212350.084+0000:DEBUG: opening file: "mesh_C24_MG.nc" with MPI-IO for shared access
+20261127212350.085+0000:DEBUG: Using serial cubed sphere partitioner
+20261127212350.085+0000:DEBUG: Reading global mesh: "dynamics" as "dynamics
+20261127212350.088+0000:DEBUG: Reading global mesh: "multigrid_l1" as "multigrid_l1
+20261127212350.090+0000:DEBUG: Reading global mesh: "multigrid_l2" as "multigrid_l2
+20261127212350.092+0000:DEBUG: Reading global mesh: "multigrid_l3" as "multigrid_l3
+20261127212350.179+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.180+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.180+0000:DEBUG:  Number of cells in colour            1  are          864
+20261127212350.180+0000:DEBUG:  Number of cells in colour            2  are          864
+20261127212350.180+0000:DEBUG:  Number of cells in colour            3  are          864
+20261127212350.180+0000:DEBUG:  Number of cells in colour            4  are          864
+20261127212350.180+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.189+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261127212350.192+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.192+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.192+0000:DEBUG:  Number of cells in colour            1  are          216
+20261127212350.192+0000:DEBUG:  Number of cells in colour            2  are          216
+20261127212350.192+0000:DEBUG:  Number of cells in colour            3  are          216
+20261127212350.192+0000:DEBUG:  Number of cells in colour            4  are          216
+20261127212350.192+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.192+0000:INFO :    ... "multigrid_l1"(id:2) based on mesh "multigrid_l1"
+20261127212350.193+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.193+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.193+0000:DEBUG:  Number of cells in colour            1  are           54
+20261127212350.193+0000:DEBUG:  Number of cells in colour            2  are           54
+20261127212350.193+0000:DEBUG:  Number of cells in colour            3  are           54
+20261127212350.193+0000:DEBUG:  Number of cells in colour            4  are           54
+20261127212350.193+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.193+0000:INFO :    ... "multigrid_l2"(id:3) based on mesh "multigrid_l2"
+20261127212350.193+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.193+0000:DEBUG:  set_colours: Applying generic colouring algorithm
+20261127212350.193+0000:DEBUG:  set_colours: Local mesh coloured with            5  colours
+20261127212350.193+0000:DEBUG:  Number of cells in colour            1  are           14
+20261127212350.193+0000:DEBUG:  Number of cells in colour            2  are           12
+20261127212350.193+0000:DEBUG:  Number of cells in colour            3  are           14
+20261127212350.193+0000:DEBUG:  Number of cells in colour            4  are           10
+20261127212350.193+0000:DEBUG:  Number of cells in colour            5  are            4
+20261127212350.193+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.193+0000:INFO :    ... "multigrid_l3"(id:4) based on mesh "multigrid_l3"
+20261127212350.193+0000:DEBUG: Adding intergrid map "dynamics"-->"multigrid_l1"
+20261127212350.193+0000:DEBUG: Adding intergrid map "multigrid_l1"-->"dynamics"
+20261127212350.193+0000:DEBUG: Adding intergrid map "multigrid_l1"-->"multigrid_l2"
+20261127212350.193+0000:DEBUG: Adding intergrid map "multigrid_l2"-->"multigrid_l1"
+20261127212350.193+0000:DEBUG: Adding intergrid map "multigrid_l2"-->"multigrid_l3"
+20261127212350.193+0000:DEBUG: Adding intergrid map "multigrid_l3"-->"multigrid_l2"
+20261127212350.194+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.194+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.194+0000:DEBUG:  Number of cells in colour            1  are          864
+20261127212350.194+0000:DEBUG:  Number of cells in colour            2  are          864
+20261127212350.194+0000:DEBUG:  Number of cells in colour            3  are          864
+20261127212350.194+0000:DEBUG:  Number of cells in colour            4  are          864
+20261127212350.194+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.194+0000:INFO :    ... "dynamics_2d"(id:5) based on mesh "dynamics"
+20261127212350.195+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.195+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.195+0000:DEBUG:  Number of cells in colour            1  are          216
+20261127212350.195+0000:DEBUG:  Number of cells in colour            2  are          216
+20261127212350.195+0000:DEBUG:  Number of cells in colour            3  are          216
+20261127212350.195+0000:DEBUG:  Number of cells in colour            4  are          216
+20261127212350.195+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.195+0000:INFO :    ... "multigrid_l1_2d"(id:6) based on mesh "multigrid_l1"
+20261127212350.195+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.195+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.195+0000:DEBUG:  Number of cells in colour            1  are           54
+20261127212350.195+0000:DEBUG:  Number of cells in colour            2  are           54
+20261127212350.195+0000:DEBUG:  Number of cells in colour            3  are           54
+20261127212350.195+0000:DEBUG:  Number of cells in colour            4  are           54
+20261127212350.195+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.195+0000:INFO :    ... "multigrid_l2_2d"(id:7) based on mesh "multigrid_l2"
+20261127212350.195+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.195+0000:DEBUG:  set_colours: Applying generic colouring algorithm
+20261127212350.195+0000:DEBUG:  set_colours: Local mesh coloured with            5  colours
+20261127212350.195+0000:DEBUG:  Number of cells in colour            1  are           14
+20261127212350.195+0000:DEBUG:  Number of cells in colour            2  are           12
+20261127212350.195+0000:DEBUG:  Number of cells in colour            3  are           14
+20261127212350.195+0000:DEBUG:  Number of cells in colour            4  are           10
+20261127212350.195+0000:DEBUG:  Number of cells in colour            5  are            4
+20261127212350.195+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.195+0000:INFO :    ... "multigrid_l3_2d"(id:8) based on mesh "multigrid_l3"
+20261127212350.195+0000:DEBUG: Adding intergrid map "dynamics_2d"-->"multigrid_l1_2d"
+20261127212350.195+0000:DEBUG: Adding intergrid map "multigrid_l1_2d"-->"dynamics_2d"
+20261127212350.195+0000:DEBUG: Adding intergrid map "multigrid_l1_2d"-->"multigrid_l2_2d"
+20261127212350.195+0000:DEBUG: Adding intergrid map "multigrid_l2_2d"-->"multigrid_l1_2d"
+20261127212350.195+0000:DEBUG: Adding intergrid map "multigrid_l2_2d"-->"multigrid_l3_2d"
+20261127212350.195+0000:DEBUG: Adding intergrid map "multigrid_l3_2d"-->"multigrid_l2_2d"
+20261127212350.208+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127212350.208+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127212350.208+0000:DEBUG:  Number of cells in colour            1  are          864
+20261127212350.208+0000:DEBUG:  Number of cells in colour            2  are          864
+20261127212350.208+0000:DEBUG:  Number of cells in colour            3  are          864
+20261127212350.208+0000:DEBUG:  Number of cells in colour            4  are          864
+20261127212350.208+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127212350.218+0000:INFO :    ... "dynamics_shifted"(id:9) based on mesh "dynamics"
+20261127212350.218+0000:INFO : FEM specifics: creating function spaces...
+20261127212350.218+0000:DEBUG: Stretching to equator latitude =  0.00000E+00
+20261127212350.218+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261127212350.218+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261127212351.306+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261127212351.306+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261127212351.429+0000:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: chi
+20261127212351.429+0000:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: panel_id
+20261127212351.457+0000:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: chi
+20261127212351.457+0000:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: panel_id
+20261127212351.464+0000:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: chi
+20261127212351.464+0000:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: panel_id
+20261127212351.962+0000:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: chi
+20261127212351.963+0000:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: panel_id
+20261127212351.963+0000:INFO : FEM specifics created
+20261127212351.963+0000:INFO : FEM specifics: creating function space chains...
+20261127212351.963+0000:INFO : Initialising MultiGrid 4-level function space chain.
+20261127212351.968+0000:INFO : Function space chains created
+20261127212351.968+0000:INFO : Initialising I/O context
+20261127212351.968+0000:INFO : Adding empty IO context:
+20261127212351.968+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261127212351.968+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261127212351.986+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261127212351.987+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261127212351.987+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127212351.987+0000:DEBUG: domain_length =      6.283E+000
+20261127212351.987+0000:DEBUG: domain_width  =      3.142E+000
+20261127212351.987+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212351.987+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127212351.987+0000:DEBUG: domain_length =      6.283E+000
+20261127212351.987+0000:DEBUG: domain_width  =      3.142E+000
+20261127212351.987+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212351.988+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127212351.988+0000:DEBUG: domain_length =      6.283E+000
+20261127212351.988+0000:DEBUG: domain_width  =      3.142E+000
+20261127212351.988+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212351.988+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127212351.988+0000:DEBUG: domain_length =      6.283E+000
+20261127212351.988+0000:DEBUG: domain_width  =      3.142E+000
+20261127212351.988+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212351.988+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127212351.988+0000:DEBUG: domain_length =      6.283E+000
+20261127212351.988+0000:DEBUG: domain_width  =      3.142E+000
+20261127212351.988+0000:INFO : assign_orography_field: Flat surface requested.
+20261127212351.988+0000:INFO : GungHo: Creating prognostics...
+20261127212351.989+0000:INFO : Gungho: Initialising prognostic fields
+20261127212351.989+0000:INFO : Initialise u with projection
+20261127212354.435+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2_fv
+20261127212358.489+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_diag_fv
+20261127212358.490+0000:DEBUG: Mass matrix solve for W2               space.
+20261127212358.490+0000:DEBUG: Created mass matrix operator
+20261127212358.492+0000:DEBUG: Created diagonal pre-conditioner
+20261127212358.494+0000:DEBUG: Gungho: mass matrix solve:
+20261127212358.643+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_w3_fv
+20261127212358.644+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_wtheta_fv
+20261127212358.649+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w3_fv
+20261127212359.685+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_fv
+20261127212359.737+0000:INFO : Gungho: Initialised prognostic fields
+20261127212359.740+0000:DEBUG: Gungho: creating si_operators
+20261127212359.740+0000:DEBUG: si_ops[1]:creating ops
+20261127212359.740+0000:DEBUG: si_ops[2]:creating ops
+20261127212359.740+0000:DEBUG: si_ops[3]:creating ops
+20261127212359.740+0000:DEBUG: si_ops[4]:creating ops
+20261127212359.740+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.740+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.740+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.743+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tri_precon
+20261127212359.751+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_helmholtz_operator
+20261127212359.752+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_helm_diag
+20261127212359.755+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_hb_lumped_inv
+20261127212359.755+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.755+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.755+0000:DEBUG: End of function_space_chain; No more function spaces.
+20261127212359.755+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_u_dt_cp
+20261127212359.755+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_t_dt
+20261127212359.755+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_r_dt
+20261127212359.755+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_tu_dt2_cp
+20261127212359.755+0000:INFO : Transport scheme built with 64-bit real numbers
+20261127212359.755+0000:DEBUG: Setting up density transport metadata
+20261127212359.755+0000:DEBUG: Setting up potential_temperature transport metadata
+20261127212359.755+0000:DEBUG: Setting up wind transport metadata
+20261127212359.755+0000:DEBUG: Setting up moisture transport metadata
+20261127212359.755+0000:INFO : SI solver built with 32-bit real numbers
+20261127212359.755+0000:INFO : Constructing pressure operator...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : create_pressure_preconditioner: starting
+20261127212359.755+0000:INFO : Constructing pressure preconditioner...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Multigrid_preconditioner_constructor[4]: setting smoothing parameters:0.8:2:2:4
+20261127212359.755+0000:INFO : construct_multigrid_preconditioner:make fields and operator on 4 levels
+20261127212359.755+0000:INFO : Constructing pressure operator...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Constructing pressure preconditioner...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Constructing pressure operator...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Constructing pressure preconditioner...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Constructing pressure operator...
+20261127212359.755+0000:INFO : done
+20261127212359.755+0000:INFO : Constructing pressure preconditioner...
+20261127212359.755+0000:INFO : done
+20261127212359.756+0000:INFO : create_pressure_preconditioner: done
+20261127212359.756+0000:INFO : create_pressure_solver: starting
+20261127212359.756+0000:INFO : Precondition only: No diagnostic norm output
+20261127212359.756+0000:INFO : create_pressure_solver: done
+20261127212359.756+0000:INFO : create_mixed_preconditioner: starting
+20261127212359.756+0000:DEBUG: Constructing approximate Schur mixed preconditioner...
+20261127212359.756+0000:DEBUG: done
+20261127212359.756+0000:INFO : create_mixed_preconditioner: done
+20261127212359.756+0000:INFO : create_mixed_solver: starting
+20261127212359.756+0000:INFO : create_mixed_solver: done
+20261127212359.756+0000:DEBUG: semi_implicit_solver_alg_init: Initialised semi-implicit solver
+20261127212359.756+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261127212359.856+0000:INFO : No external coupler is used by this configuration
+20261127212359.856+0000:S1:INFO : Start of timestep 1
+20261127212359.858+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261127212400.907+0000:S1:DEBUG: Gungho: computing si_operators_common
+20261127212400.909+0000:S1:DEBUG: si_ops: mg level=1
+20261127212400.910+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation
+20261127212401.197+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation_r_solver
+20261127212401.199+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_r_solver
+20261127212401.222+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: div
+20261127212402.335+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_solver
+20261127212402.483+0000:S1:DEBUG: si_ops:MG restrict L1 to L2
+20261127212402.484+0000:S1:DEBUG: si_ops: mg level=2
+20261127212402.484+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: w2_normalisation
+20261127212402.545+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: w2_normalisation_r_solver
+20261127212402.545+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: height_w3_fv
+20261127212402.545+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: height_wtheta_fv
+20261127212402.546+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mass_matrix_w3_fv
+20261127212402.747+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mm_w3_inv_fv
+20261127212402.748+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mm_w3_inv_r_solver
+20261127212402.752+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: div
+20261127212402.972+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: im3_div_r_solver
+20261127212403.010+0000:S1:DEBUG: si_ops:MG restrict L2 to L3
+20261127212403.011+0000:S1:DEBUG: si_ops: mg level=3
+20261127212403.011+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: w2_normalisation
+20261127212403.026+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: w2_normalisation_r_solver
+20261127212403.026+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: height_w3_fv
+20261127212403.026+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: height_wtheta_fv
+20261127212403.026+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mass_matrix_w3_fv
+20261127212403.076+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mm_w3_inv_fv
+20261127212403.077+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mm_w3_inv_r_solver
+20261127212403.078+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: div
+20261127212403.131+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: im3_div_r_solver
+20261127212403.140+0000:S1:DEBUG: si_ops:MG restrict L3 to L4
+20261127212403.140+0000:S1:DEBUG: si_ops: mg level=4
+20261127212403.140+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: w2_normalisation
+20261127212403.144+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: w2_normalisation_r_solver
+20261127212403.144+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: height_w3_fv
+20261127212403.144+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: height_wtheta_fv
+20261127212403.144+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mass_matrix_w3_fv
+20261127212403.157+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mm_w3_inv_fv
+20261127212403.157+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mm_w3_inv_r_solver
+20261127212403.157+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: div
+20261127212403.171+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: im3_div_r_solver
+20261127212403.173+0000:S1:DEBUG: Gungho: computing helmholtz_operators
+20261127212403.173+0000:S1:DEBUG: si_ops helmholtz: mg level=1
+20261127212403.209+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_dl_lagged
+20261127212403.226+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261127212403.227+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261127212403.242+0000:S1:DEBUG: si_ops helmholtz: mg level=2
+20261127212403.249+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mass_matrix_w2_fv
+20261127212404.218+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mm_w2_dl_lagged
+20261127212404.222+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261127212404.430+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261127212404.430+0000:S1:DEBUG: Adding object on mesh [       2] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261127212404.434+0000:S1:DEBUG: si_ops helmholtz: mg level=3
+20261127212404.436+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mass_matrix_w2_fv
+20261127212404.678+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mm_w2_dl_lagged
+20261127212404.679+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261127212404.730+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261127212404.730+0000:S1:DEBUG: Adding object on mesh [       3] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261127212404.732+0000:S1:DEBUG: si_ops helmholtz: mg level=4
+20261127212404.732+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mass_matrix_w2_fv
+20261127212404.793+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mm_w2_dl_lagged
+20261127212404.793+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261127212404.806+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261127212404.806+0000:S1:DEBUG: Adding object on mesh [       4] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261127212404.811+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_fv
+20261127212405.043+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: geopotential
+20261127212405.064+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: coriolis
+20261127212409.908+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261127212409.908+0000:S1:DEBUG: Created mass matrix operator
+20261127212409.909+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261127212409.910+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261127212409.973+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_fv
+20261127212411.015+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_r_tran
+20261127212411.017+0000:S1:INFO : Transport: max 3D Lipschitz   0.52056098E-03
+20261127212411.018+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00052056       0.00052056
+20261127212411.024+0000:S1:INFO : Transport: max intermediate Lipschitz   0.46739438E-02
+20261127212411.027+0000:S1:DEBUG: Min/max unity dep_dist_z, step        1 =  -0.15012675E-11  0.14735107E-11
+20261127212411.061+0000:S1:DEBUG: Min/max unity dep_dist_xy_inner, step        2 =  -0.54359375E-01  0.54548655E-01
+20261127212411.063+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.54548655E-01
+20261127212411.063+0000:S1:INFO : Transport: max vertical FFSL Courant   0.30025350E-11
+20261127212411.067+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00467394       0.00467394
+20261127212411.068+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00467394       0.00467394
+20261127212411.069+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00000000       0.00000000
+20261127212411.070+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting Strang VHV
+20261127212411.072+0000:S1:DEBUG: Field Min/max lipschitz_s1 =      -0.00000000       0.00000000
+20261127212411.078+0000:S1:DEBUG: Field Min/max lipschitz_sx2 =      -0.00467394       0.00467394
+20261127212411.080+0000:S1:DEBUG: Field Min/max lipschitz_sy2 =      -0.00467394       0.00467394
+20261127212411.081+0000:S1:DEBUG: Field Min/max lipschitz_s2 =      -0.00052056       0.00052056
+20261127212411.081+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261127212411.081+0000:S1:DEBUG: Transporting density...
+20261127212411.085+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_w2_fv
+20261127212411.097+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: dz_w3
+20261127212411.098+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: fourth_dl_dz
+20261127212411.107+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26971174E+00  0.14149670E+01
+20261127212411.134+0000:S1:DEBUG: Min/max unity dep_dist_xy_outer, step        2 =  -0.54346605E-01  0.54547494E-01
+20261127212411.151+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26971173E+00  0.14149670E+01
+20261127212411.154+0000:S1:DEBUG: Min/max unity dep_dist_z, step        3 =  -0.15013434E-11  0.14735040E-11
+20261127212411.165+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26971173E+00  0.14149670E+01
+20261127212411.172+0000:S1:DEBUG: All reference fields are safe, no negative values found
+20261127212411.172+0000:S1:DEBUG: Transporting wind...
+20261127212411.196+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: third_dla_dz
+20261127212411.197+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: third_dlb_dz
+20261127212411.204+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27717537E+02  0.27717537E+02
+20261127212411.227+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718699E+02  0.27718699E+02
+20261127212411.234+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718699E+02  0.27718699E+02
+20261127212411.240+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27717537E+02  0.27717537E+02
+20261127212411.261+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718699E+02  0.27718699E+02
+20261127212411.266+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718699E+02  0.27718699E+02
+20261127212411.272+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65303827E+00  0.65303827E+00
+20261127212411.293+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65268537E+00  0.65268537E+00
+20261127212411.300+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65268537E+00  0.65268537E+00
+20261127212411.303+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_xdot_to_w2
+20261127212411.305+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_ydot_to_w2
+20261127212411.307+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_zdot_to_w2
+20261127212415.908+0000:S1:DEBUG: Min/max advection increment =  -0.33697281E+05  0.33697281E+05
+20261127212415.908+0000:S1:DEBUG: Transporting moisture mixing ratio fields...
+20261127212415.911+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: detj_at_w3_fv
+20261127212416.752+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: detj_at_w3_r_tran
+20261127212416.756+0000:S1:DEBUG: Min/max tracer dep_dist_z, step        1 =  -0.13569028E-11  0.10451670E-11
+20261127212416.758+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: height_w2_fv
+20261127212416.785+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: dz_w3
+20261127212416.786+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: fourth_dl_dz
+20261127212416.797+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093962E-14  0.18029690E-01
+20261127212416.830+0000:S1:DEBUG: Min/max tracer dep_dist_xy_inner, step        2 =  -0.54322883E-01  0.54526878E-01
+20261127212416.851+0000:S1:DEBUG: Min/max tracer dep_dist_xy_outer, step        2 =  -0.54311098E-01  0.54526494E-01
+20261127212416.880+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093962E-14  0.18029690E-01
+20261127212416.889+0000:S1:DEBUG: Min/max tracer dep_dist_z, step        3 =  -0.13569709E-11  0.10451605E-11
+20261127212416.907+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093962E-14  0.18029690E-01
+20261127212416.915+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212416.951+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212416.958+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212416.965+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212416.991+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212416.998+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.006+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.031+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.039+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.039+0000:S1:DEBUG: Transporting potential temperature...
+20261127212417.048+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001338E+03  0.37009519E+03
+20261127212417.072+0000:S1:DEBUG: Adding object on mesh [       9] to inventory_by_mesh: nodal_rmultiplicity_w2h_fv
+20261127212417.097+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001338E+03  0.37009519E+03
+20261127212417.107+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001338E+03  0.37009519E+03
+20261127212417.122+0000:S1:INFO : loop indices (o, i):   1  1
+20261127212417.129+0000:S1:DEBUG: Residual in momentum equation:    0.30347873E+03
+20261127212417.129+0000:S1:DEBUG: Residual in energy equation:      0.10337353E+00
+20261127212417.129+0000:S1:DEBUG: Residual in continuity equation:  0.67652733E-02
+20261127212417.129+0000:S1:DEBUG: Residual in equation of state:    0.40488907E-13
+20261127212417.133+0000:S1:DEBUG: Gungho: mixed solve:
+20261127212417.139+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.139+0000:S1:DEBUG: Precondition only starting
+20261127212417.154+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.189+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si
+20261127212417.199+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si_siqn_r_solver
+20261127212417.234+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.31525138E+03
+20261127212417.237+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.237+0000:S1:DEBUG: Precondition only starting
+20261127212417.251+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.268+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.11996719E+02  0.16097610E+01  0.13418343E+00
+20261127212417.268+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.12555899E-01  0.20693716E-03  0.16481269E-01
+20261127212417.268+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.30324210E+03  0.85585881E-01  0.28223614E-03
+20261127212417.270+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.270+0000:S1:DEBUG: Precondition only starting
+20261127212417.284+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.302+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3153E+03 final= 0.71363803E-01 abs= 0.85527544E+00
+20261127212417.302+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11996719E+02  0.81539111E+00  0.67967840E-01
+20261127212417.302+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12555899E-01  0.40989625E-04  0.32645710E-02
+20261127212417.302+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30324210E+03  0.39843341E-01  0.13139119E-03
+20261127212417.310+0000:S1:DEBUG: Min/max exner_inc =  -0.11291632E-03  0.14711659E-03
+20261127212417.321+0000:S1:DEBUG: Min/max uv_inc =  -0.20111806E+08  0.23011772E+08
+20261127212417.330+0000:S1:DEBUG: Min/max w_inc =  -0.24259700E+08  0.32849846E+09
+20261127212417.338+0000:S1:INFO : loop indices (o, i):   1  2
+20261127212417.356+0000:S1:DEBUG: Residual in momentum equation:    0.87497277E+00
+20261127212417.356+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261127212417.356+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261127212417.356+0000:S1:DEBUG: Residual in equation of state:    0.33250623E-03
+20261127212417.357+0000:S1:DEBUG: Gungho: mixed solve:
+20261127212417.362+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.362+0000:S1:DEBUG: Precondition only starting
+20261127212417.376+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.390+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11336996E+01
+20261127212417.393+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.393+0000:S1:DEBUG: Precondition only starting
+20261127212417.407+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.424+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.81499469E+00  0.27393981E+00  0.33612466E+00
+20261127212417.424+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.33250623E-03  0.41711129E-05  0.12544465E-01
+20261127212417.424+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.31837241E+00  0.70744214E-02  0.22220586E-01
+20261127212417.427+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.427+0000:S1:DEBUG: Precondition only starting
+20261127212417.440+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.460+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.81499469E+00  0.13199091E+00  0.16195309E+00
+20261127212417.460+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.33250623E-03  0.24811429E-05  0.74619441E-02
+20261127212417.460+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.31837241E+00  0.63501065E-02  0.19945530E-01
+20261127212417.463+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212417.463+0000:S1:DEBUG: Precondition only starting
+20261127212417.476+0000:S1:DEBUG: Precondition only: ... finished
+20261127212417.498+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1134E+01 final= 0.50863214E-01 abs= 0.34698765E-01
+20261127212417.498+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81499469E+00  0.33186895E-01  0.40720382E-01
+20261127212417.498+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.33250623E-03  0.17954423E-05  0.53997253E-02
+20261127212417.498+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.31837241E+00  0.15100743E-02  0.47431067E-02
+20261127212417.506+0000:S1:DEBUG: Min/max exner_inc =  -0.96995591E-05  0.91060811E-05
+20261127212417.510+0000:S1:DEBUG: Min/max uv_inc =  -0.48401630E+07  0.40134408E+07
+20261127212417.511+0000:S1:DEBUG: Min/max w_inc =  -0.14844192E+08  0.16020172E+08
+20261127212417.524+0000:S1:INFO : Transport: max 3D Lipschitz   0.36388516E-03
+20261127212417.525+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00050728       0.00036389
+20261127212417.529+0000:S1:INFO : Transport: max intermediate Lipschitz   0.45543558E-02
+20261127212417.533+0000:S1:DEBUG: Min/max unity dep_dist_z, step        1 =  -0.61058274E-04  0.87973750E-03
+20261127212417.543+0000:S1:DEBUG: Min/max unity dep_dist_xy_inner, step        2 =  -0.54355530E-01  0.54545631E-01
+20261127212417.545+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.54545631E-01
+20261127212417.545+0000:S1:INFO : Transport: max vertical FFSL Courant   0.17594750E-02
+20261127212417.548+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00465477       0.00459308
+20261127212417.549+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00465477       0.00459308
+20261127212417.550+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00024400       0.00022366
+20261127212417.551+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting Strang VHV
+20261127212417.553+0000:S1:DEBUG: Field Min/max lipschitz_s1 =      -0.00012200       0.00011183
+20261127212417.558+0000:S1:DEBUG: Field Min/max lipschitz_sx2 =      -0.00469775       0.00455436
+20261127212417.559+0000:S1:DEBUG: Field Min/max lipschitz_sy2 =      -0.00469775       0.00455436
+20261127212417.560+0000:S1:DEBUG: Field Min/max lipschitz_s2 =      -0.00044281       0.00038833
+20261127212417.560+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261127212417.560+0000:S1:DEBUG: Transporting density...
+20261127212417.569+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26971176E+00  0.14149672E+01
+20261127212417.588+0000:S1:DEBUG: Min/max unity dep_dist_xy_outer, step        2 =  -0.54342184E-01  0.54543836E-01
+20261127212417.601+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26971175E+00  0.14149672E+01
+20261127212417.603+0000:S1:DEBUG: Min/max unity dep_dist_z, step        3 =  -0.61054423E-04  0.88004763E-03
+20261127212417.611+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.26970832E+00  0.14149567E+01
+20261127212417.617+0000:S1:DEBUG: All reference fields are safe, no negative values found
+20261127212417.617+0000:S1:DEBUG: Transporting wind...
+20261127212417.641+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27717543E+02  0.27717543E+02
+20261127212417.661+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718683E+02  0.27718683E+02
+20261127212417.666+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718689E+02  0.27718689E+02
+20261127212417.672+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27717543E+02  0.27717543E+02
+20261127212417.692+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718683E+02  0.27718683E+02
+20261127212417.697+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27718689E+02  0.27718689E+02
+20261127212417.703+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65303733E+00  0.65303733E+00
+20261127212417.722+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65268242E+00  0.65268242E+00
+20261127212417.727+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.65268148E+00  0.65268148E+00
+20261127212417.734+0000:S1:DEBUG: Min/max advection increment =  -0.33694860E+05  0.33694860E+05
+20261127212417.734+0000:S1:DEBUG: Transporting moisture mixing ratio fields...
+20261127212417.738+0000:S1:DEBUG: Min/max tracer dep_dist_z, step        1 =  -0.61366742E-04  0.86107758E-03
+20261127212417.747+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093970E-14  0.18029690E-01
+20261127212417.761+0000:S1:DEBUG: Min/max tracer dep_dist_xy_inner, step        2 =  -0.54318875E-01  0.54524102E-01
+20261127212417.781+0000:S1:DEBUG: Min/max tracer dep_dist_xy_outer, step        2 =  -0.54306470E-01  0.54523040E-01
+20261127212417.797+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093970E-14  0.18029690E-01
+20261127212417.800+0000:S1:DEBUG: Min/max tracer dep_dist_z, step        3 =  -0.61363435E-04  0.86138600E-03
+20261127212417.809+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.59093978E-14  0.18029690E-01
+20261127212417.820+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.845+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.853+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.861+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.886+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.894+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.901+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.927+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.934+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.00000000E+00  0.00000000E+00
+20261127212417.935+0000:S1:DEBUG: Transporting potential temperature...
+20261127212417.950+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001339E+03  0.37009519E+03
+20261127212417.982+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001339E+03  0.37009519E+03
+20261127212417.993+0000:S1:DEBUG: Min/max field_np1: end_of_consistent_step =   0.24001339E+03  0.37009519E+03
+20261127212418.008+0000:S1:INFO : loop indices (o, i):   2  1
+20261127212418.015+0000:S1:DEBUG: Residual in momentum equation:    0.11680384E+00
+20261127212418.015+0000:S1:DEBUG: Residual in energy equation:      0.32515585E+00
+20261127212418.015+0000:S1:DEBUG: Residual in continuity equation:  0.96521634E-02
+20261127212418.015+0000:S1:DEBUG: Residual in equation of state:    0.48199555E-05
+20261127212418.019+0000:S1:DEBUG: Gungho: mixed solve:
+20261127212418.024+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.024+0000:S1:DEBUG: Precondition only starting
+20261127212418.038+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.052+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.34341364E+01
+20261127212418.055+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.056+0000:S1:DEBUG: Precondition only starting
+20261127212418.069+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.086+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.11674698E+00  0.11950954E+00  0.10236628E+01
+20261127212418.086+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.18204021E-01  0.26535795E-05  0.14576886E-03
+20261127212418.086+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.32991854E+01  0.46623950E-02  0.14131958E-02
+20261127212418.088+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.088+0000:S1:DEBUG: Precondition only starting
+20261127212418.102+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.121+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.11674698E+00  0.38263274E-01  0.32774530E+00
+20261127212418.121+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.18204021E-01  0.91995136E-05  0.50535613E-03
+20261127212418.121+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.32991854E+01  0.23250601E-01  0.70473763E-02
+20261127212418.124+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.124+0000:S1:DEBUG: Precondition only starting
+20261127212418.137+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.158+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.11674698E+00  0.19463875E-01  0.16671845E+00
+20261127212418.158+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.18204021E-01  0.22739835E-05  0.12491655E-03
+20261127212418.158+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.32991854E+01  0.58774799E-02  0.17814943E-02
+20261127212418.161+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.161+0000:S1:DEBUG: Precondition only starting
+20261127212418.175+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.199+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.3434E+01 final= 0.70784612E-01 abs= 0.10634050E-01
+20261127212418.199+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11674698E+00  0.81696335E-02  0.69977259E-01
+20261127212418.199+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18204021E-01  0.11051759E-05  0.60710537E-04
+20261127212418.199+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.32991854E+01  0.24633110E-02  0.74664219E-03
+20261127212418.200+0000:S1:DEBUG: Min/max exner_inc =  -0.13255994E-04  0.15750134E-04
+20261127212418.204+0000:S1:DEBUG: Min/max uv_inc =  -0.24231915E+07  0.22042722E+07
+20261127212418.205+0000:S1:DEBUG: Min/max w_inc =  -0.18055478E+08  0.14515982E+09
+20261127212418.213+0000:S1:INFO : loop indices (o, i):   2  2
+20261127212418.231+0000:S1:DEBUG: Residual in momentum equation:    0.10265617E+00
+20261127212418.231+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261127212418.231+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261127212418.231+0000:S1:DEBUG: Residual in equation of state:    0.89180073E-04
+20261127212418.232+0000:S1:DEBUG: Gungho: mixed solve:
+20261127212418.238+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.238+0000:S1:DEBUG: Precondition only starting
+20261127212418.251+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.266+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11060001E+00
+20261127212418.269+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.269+0000:S1:DEBUG: Precondition only starting
+20261127212418.282+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.300+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.81694258E-02  0.34280758E-02  0.41962261E+00
+20261127212418.300+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.10000000E-03  0.21569487E-06  0.21569487E-02
+20261127212418.300+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.10233059E+00  0.23145397E-03  0.22618259E-02
+20261127212418.303+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.303+0000:S1:DEBUG: Precondition only starting
+20261127212418.316+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.336+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  1  0.81694258E-02  0.16213656E-02  0.19846751E+00
+20261127212418.336+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  2  0.10000000E-03  0.28436896E-06  0.28436896E-02
+20261127212418.336+0000:S1:DEBUG: Intermediate BLOCK_GCR errors (I/F/R):  3  0.10233059E+00  0.30247128E-03  0.29558247E-02
+20261127212418.339+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127212418.339+0000:S1:DEBUG: Precondition only starting
+20261127212418.352+0000:S1:DEBUG: Precondition only: ... finished
+20261127212418.374+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1106E+00 final= 0.10272637E+00 abs= 0.99617826E-03
+20261127212418.374+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81694258E-02  0.80969217E-03  0.99112495E-01
+20261127212418.374+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.17932359E-06  0.17932359E-02
+20261127212418.374+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10233059E+00  0.18630677E-03  0.18206361E-02
+20261127212418.384+0000:S1:DEBUG: Min/max exner_inc =  -0.10966053E-06  0.28909272E-06
+20261127212418.391+0000:S1:DEBUG: Min/max uv_inc =  -0.78474898E+05  0.75962242E+05
+20261127212418.393+0000:S1:DEBUG: Min/max w_inc =  -0.78669106E+06  0.10350531E+07
+20261127212418.402+0000:S1:INFO : End of timestep 1
+20261127212418.402+0000:S1:INFO : \****************************************************************************/
+20261127212418.406+0000:INFO : finalise_model_data: all fields have been cleared
+20261127212418.412+0000:INFO : gungho finalised
+20261127212418.412+0000:INFO : gungho_model application completed.

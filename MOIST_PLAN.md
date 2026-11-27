@@ -1,4 +1,4 @@
-# Moist dynamics: working notes (stage M1 done 2026-11-27)
+# Moist dynamics: working notes (M1 done; M2 in progress, 2026-11-27)
 
 Goal (item 3 of the plan agreed on 2026-11-27): moisture in gungho_model's dynamical
 core — the moisture fields, their transport and the moist terms in the equation of
@@ -60,3 +60,16 @@ initial moisture (`analytic_moisture_profiles_mod`).
 2. `use_physics` with only `cloud='evap_condense'` (the fast physics hook, the
    evaporation/condensation scheme, theta_moist_source, sample_physics_* options).
 3. The Met Office configuration itself (C48_MG).
+
+## Stage M2 status (2026-11-27)
+
+References: `gm-mbo-c24` (Met Office moist test on C24 with physics), `gm-mb2-si`
+(without physics), `gm-mb2-notimestep` (its initial state, bit for bit), bisection
+cases `gm-mb1-dcmiplev-si`, `gm-mb1-bell-si` (bit for bit), `gm-mb1-p2tv-si` (+debug)
+and `gm-mb2s-si` (differ), `gm-mb1-p2tv-dry-si` (bit for bit).
+
+Open: moisture + p2theta_vert differs from the 4th solve of step 1 with identical
+operators, state and rhs (JOURNAL). Next: fingerprints inside block GCR and the
+multigrid preconditioner for that solve (instrument sci_iterative_solver_mod and
+mixed_schur_preconditioner_alg_mod; backups in reference/instrumented-backup).
+Then: solver_moisture_conservation, zero_w2v_wind, then physics (evap_condense).

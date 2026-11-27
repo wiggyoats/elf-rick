@@ -35,18 +35,25 @@ Mesh::Mesh(std::shared_ptr<const LocalMesh> local_mesh, const UniformExtrusion& 
       nedges_2d_(local_mesh_->nedges),
       domain_base_height_(extrusion.atmosphere_bottom),
       domain_depth_(extrusion.atmosphere_top) {
-  // uniform_extrude and set_dz
+  // uniform_extrude (or dcmip_extrude) and set_dz
   eta_.resize(nlayers_ + 1);
+  // dcmip_func: eta = (sqrt(15 eta_uni^2 + 1) - 1) / (sqrt(16) - 1)
+  const auto base_eta = [&](const int k, const int n) {
+    const r_def eta_uni = static_cast<r_def>(k) / static_cast<r_def>(n);
+    if (!extrusion.dcmip) return eta_uni;
+    constexpr r_def phi_flatten = 15.0;
+    return (std::sqrt(phi_flatten * (eta_uni * eta_uni) + 1.0) - 1.0) / (std::sqrt(phi_flatten + 1.0) - 1.0);
+  };
   if (extrusion_id_ == ExtrusionId::Shifted) {
-    // shifted_extrude
+    // shifted_extrude, from the levels of the extrusion it shifts
     const int nbase = nlayers_ - 1;
     std::vector<r_def> eta_old(nbase + 1);
-    for (int k = 0; k <= nbase; ++k) eta_old[k] = static_cast<r_def>(k) / static_cast<r_def>(nbase);
+    for (int k = 0; k <= nbase; ++k) eta_old[k] = base_eta(k, nbase);
     eta_[0] = 0.0;
     for (int k = 1; k <= nlayers_ - 1; ++k) eta_[k] = 0.5 * (eta_old[k] + eta_old[k - 1]);
     eta_[nlayers_] = 1.0;
   } else {
-    for (int k = 0; k <= nlayers_; ++k) eta_[k] = static_cast<r_def>(k) / static_cast<r_def>(nlayers_);
+    for (int k = 0; k <= nlayers_; ++k) eta_[k] = base_eta(k, nlayers_);
   }
   dz_.resize(nlayers_);
   const r_def depth = domain_depth_ - 0.0;

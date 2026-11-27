@@ -69,6 +69,16 @@ Settings Settings::from_file(const std::string& path) {
       d.osc_half_width = nml.get_real("orography_dcmip200_spherical", "osc_half_width_dec") * PI;
       d.lambda_centre = nml.get_real("orography_dcmip200_spherical", "lambda_centre_dec") * PI;
       d.phi_centre = nml.get_real("orography_dcmip200_spherical", "phi_centre_dec") * PI;
+    } else if (s.orog_profile == "bell") {
+      Settings::Bell& b = s.bell;
+      const auto rad = [&](const char* key) { return nml.get_real("orography_bell_spherical", key) * PI / 180.0; };
+      b.mountain_height = nml.get_real("orography_bell_spherical", "mountain_height");
+      b.radius_lon = rad("radius_lon");
+      b.radius_lat = rad("radius_lat");
+      b.lambda_centre1 = rad("lambda_centre1");
+      b.lambda_centre2 = rad("lambda_centre2");
+      b.phi_centre1 = rad("phi_centre1");
+      b.phi_centre2 = rad("phi_centre2");
     }
   }
   s.stretching_method = nml.get_string("extrusion", "stretching_method", "linear");
@@ -388,10 +398,71 @@ void init_exner_field(Model& model) {
 
 // Port of sample_eos_rho_code: density from the equation of state, with
 // Exner pressure and potential temperature sampled at the W3 nodes.
+// Port of project_eos_rho_code followed by the inverse W3 mass matrix:
+// density from the equation of state projected onto W3 with quadrature.
+void init_rho_projected(Model& model) {
+  const Settings& s = model.settings;
+  for (const Field* f : {&model.exner, &model.theta, &model.moist_dyn[gas_law]}) ops::exchange_if_dirty(*f);
+  const Coordinates& c = model.coordinates;
+  const auto g = ops::make_geometry(c);
+  const kernels::QuadratureViews& q = model.constants->quadrature();
+  const FunctionSpace &w3 = model.rho.fs(), &wt = model.theta.fs();
+  const kernels::Basis basis_w3 = w3.basis_at(q.points, false), basis_wt = wt.basis_at(q.points, false);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const Field r_rho(model.rho.fs_ptr(), "r_rho");
+  builtins::setval_c(r_rho, 0.0);
+  const auto rhs = r_rho.data();
+  const kernels::ConstData ex = model.exner.data(), th = model.theta.data(), gas = model.moist_dyn[gas_law].data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  const r_def kappa = s.kappa, rd = s.rd, p_zero = s.p_zero;
+  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
+    throw std::runtime_error("gungho_model port: project_eos_rho: space too large");
+  psy::for_each_cell(
+      "project_eos_rho", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+        for (int k = 0; k < nlayers; ++k) {
+          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+          r_def exner_e[kernels::max_ndf_local], theta_vd_e[kernels::max_ndf_local];
+          for (int df3 = 0; df3 < ndf_w3; ++df3) exner_e[df3] = ex(map_w3(cell, df3) + k);
+          for (int dft = 0; dft < ndf_wt; ++dft)
+            theta_vd_e[dft] = th(map_wt(cell, dft) + k) * gas(map_wt(cell, dft) + k);
+          for (int df = 0; df < ndf_w3; ++df) {
+            r_def rhs_e = 0.0;
+            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+                const int p = qp1 + qp2 * nqp_h;
+                r_def jac[3][3], dj;
+                coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel,
+                                                      basis_chi, diff_basis_chi, p, jac, dj);
+                r_def exner_at_quad = 0.0;
+                for (int df3 = 0; df3 < ndf_w3; ++df3) exner_at_quad = exner_at_quad + exner_e[df3] * basis_w3(0, df3, p);
+                r_def theta_vd_at_quad = 0.0;
+                for (int dft = 0; dft < ndf_wt; ++dft)
+                  theta_vd_at_quad = theta_vd_at_quad + theta_vd_e[dft] * basis_wt(0, dft, p);
+                const r_def integrand = basis_w3(0, df, p) * (p_zero * Kokkos::pow(exner_at_quad, (1.0 - kappa) / kappa)) /
+                                        (rd * theta_vd_at_quad) * dj;
+                rhs_e = rhs_e + wh(qp1) * wv(qp2) * integrand;
+              }
+            rhs(map_w3(cell, df) + k) = rhs_e;
+          }
+        }
+      });
+  r_rho.set_dirty();
+  ops::dg_matrix_vector(model.rho, r_rho, model.constants->inverse_mass_matrix_w3());
+}
+
 void init_rho_field(Model& model) {
   const Settings& s = model.settings;
+  if (s.eos_method == "projected") {
+    init_rho_projected(model);
+    return;
+  }
   if (s.eos_method != "sampled")
-    throw std::runtime_error("gungho_model port: only the 'sampled' equation-of-state method is ported");
+    throw std::runtime_error("gungho_model port: unrecognised equation-of-state method '" + s.eos_method + "'");
   ops::exchange_if_dirty(model.theta);
   const FunctionSpace& w3 = model.rho.fs();
   const FunctionSpace& wt = model.theta.fs();
@@ -715,6 +786,23 @@ namespace {
 
 // Port of dcmip200_orography_spherical: the height of the DCMIP 2.0.0
 // mountain at a longitude and latitude.
+// Port of bell_orography_spherical: two bell-shaped mountains. Integer powers
+// as gfortran -Og evaluates them (x^6 = x^2 x^4).
+r_def bell_orography(const Settings::Bell& b, const r_def lon, const r_def lat) {
+  const r_def c = b.radius_lon * std::pow(-std::log(0.1), -1.0 / 2.0);
+  const r_def d = b.radius_lat * std::pow(-std::log(0.1), -1.0 / 6.0);
+  const r_def d1 = (lon + PI) - b.lambda_centre1, l1 = std::min(d1, 2.0 * PI);
+  const r_def d2 = (lon + PI) - b.lambda_centre2, l2 = std::min(d2, 2.0 * PI);
+  const r_def a1 = l1 / c, a2 = (lat - b.phi_centre1) / d, a3 = l2 / c, a4 = (lat - b.phi_centre2) / d;
+  const auto pow6 = [](const r_def x) {
+    const r_def x2 = x * x;
+    return x2 * (x2 * x2);
+  };
+  if (a1 < PI && a2 < PI) return b.mountain_height * std::exp(-(a1 * a1) - pow6(a2));
+  if (a3 < PI && a4 < PI) return b.mountain_height * std::exp(-(a3 * a3) - pow6(a4));
+  return 0.0;
+}
+
 r_def dcmip200_orography(const Settings::Dcmip200& d, const r_def lon, const r_def lat) {
   const r_def dist = std::acos(std::sin(lat) * std::sin(d.phi_centre) +
                                std::cos(lat) * std::cos(d.phi_centre) * std::cos(lon - d.lambda_centre));
@@ -729,7 +817,8 @@ r_def dcmip200_orography(const Settings::Dcmip200& d, const r_def lon, const r_d
 // each coordinate point keeps its alpha and beta and has its height moved so
 // the bottom of the mesh follows the surface.
 void assign_analytic_orography(const Settings& s, const Config& config, const Coordinates& coords) {
-  if (s.orog_profile != "dcmip200") throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' is not ported");
+  if (s.orog_profile != "dcmip200" && s.orog_profile != "bell")
+    throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' is not ported");
   if (coords.transform.xyz) throw std::runtime_error("gungho_model port: orography is ported for native coordinates only");
   if (coords.transform.to_stretch) throw std::runtime_error("gungho_model port: orography on a stretched mesh is not ported");
   const FunctionSpace& fs = coords.chi[0].fs();
@@ -762,7 +851,8 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
         r_def lon, lat, dummy_radius;
         kernels::chi2llr(coords.transform, chi_1(dfk), chi_2(dfk), chi_3_in(dfk) + domain_surface, ipanel, lon, lat,
                 dummy_radius);
-        const r_def surface_height = dcmip200_orography(s.dcmip200, lon, lat);
+        const r_def surface_height =
+            s.orog_profile == "bell" ? bell_orography(s.bell, lon, lat) : dcmip200_orography(s.dcmip200, lon, lat);
         const r_def eta = (chi_3_in(dfk) - 0.0) / (domain_depth - 0.0);  // z2eta_linear
         if (linear) {
           chi_3(dfk) = eta * domain_depth + (1.0 - eta) * surface_height;  // eta2z_linear
@@ -837,7 +927,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");
   if (orography)
-    log_event("set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
+    log_event(s.orog_profile == "bell"
+                  ? "set_orography_bell_spherical: Set analytic orography type to Spherical bell-shaped mountain."
+                  : "set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
   else
     log_event("Initialise surface altitude: No initialisation option set for orography.");
   log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
