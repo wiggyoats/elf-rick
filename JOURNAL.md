@@ -1214,3 +1214,49 @@ four transported fields), and then the test itself: C24, 30 levels, 864 steps of
 ### Tests
 
 `ctest` has 92 cases (was 87): five multigrid regressions.
+
+## 2026-11-27 — Stage 5 continued: FFSL transport, in progress
+
+Goal: the flux-form semi-Lagrangian (FFSL) transport the Met Office's `dcmip200`
+test uses: Strang V-H-V splitting, FFSL in both directions, SWIFT horizontal
+splitting, "3D unity" reference masses, special panel-edge treatment.
+`FFSL_PLAN.md` holds the detailed plan and notes.
+
+### Reference
+
+`reference/gm-fa2-si(-debug)`: the C12 mountain case with the lapse-rate state and
+a 10 m/s wind, all three fields on split FFSL in the Met Office's equation forms
+(density conservative, theta consistent, wind advective), limiters off. The debug
+copy (one step, debug logging) shows every split step's departure distances and
+field ranges, so it serves as a line-by-line ladder.
+
+### Done so far (port/src/apps/gungho_model/ffsl.cpp)
+
+- Infrastructure: face selectors, panel-edge distances, CROSS2D stencils, the FFSL
+  halo depth (5, as LFRic's get_required_stencil_depth gives), per-face multi-data
+  integer fields for the departure-cell ranges.
+- The lazily built flux precomputations (unity, and the dry density's for theta),
+  in the same order of first use as the Fortran.
+- Vertical and cubed-sphere horizontal departure distances; vertical PPM (density)
+  and Nirvana (wind) fluxes; the horizontal SWIFT inner and outer steps with the
+  special-edge flux kernel; conservative and advective end-of-step logic.
+
+### Result so far
+
+Against the debug reference every log line matches through the whole density
+transport (three split steps and the final rebuild from the summed flux), the
+reference-field check, and the whole wind transport (three components, three
+split steps each, and the resulting increment). Theta is next: it is transported
+on LFRic's shifted mesh (an extra half layer at the bottom and top), which the
+port does not have yet.
+
+### Problems
+
+- The first attempt at the stage-A configuration failed in the Fortran: 3D unity
+  transport requires every field to use the same splitting, so the stage starts
+  with all three fields on FFSL rather than density alone.
+- The gravity-wave case starts at rest, so its first transport step tests nothing;
+  the reference was rebuilt on the windy mountain case.
+- I first set up the reference with LFRic's simpler sphere edge kernel, then
+  switched to the "special edges" kernel the Met Office test uses, so as not to
+  port a path it never takes.
