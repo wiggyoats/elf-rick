@@ -96,7 +96,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_semi_implicit_mpi_6_ranks|gm-g2-si-mpi6|6|1|--reference-order"
       "gungho_model|gm_semi_implicit_tight_mpi_6_ranks|gm-g2-si-tight-mpi6|6|1|--reference-order"
       "gungho_model|gm_semi_implicit_8_threads|gm-g2-si|1|8|--reference-order"
-      "gungho_model|gm_semi_implicit_mpi_6_ranks_2_threads|gm-g2-si-mpi6|6|2|--reference-order")
+      "gungho_model|gm_semi_implicit_mpi_6_ranks_2_threads|gm-g2-si-mpi6|6|2|--reference-order"
+      "gungho_model|gm_orography_initial_state|gm-o0-notimestep|1|1|--reference-order"
+      "gungho_model|gm_orography_runge_kutta_30_steps|gm-o1-rk|1|1|--reference-order"
+      "gungho_model|gm_orography_semi_implicit|gm-o2-si|1|1|--reference-order"
+      "gungho_model|gm_orography_smooth_stretching|gm-o2-si-smooth|1|1|--reference-order"
+      "gungho_model|gm_orography_not_lagged|gm-o2-si-nolag|1|1|--reference-order"
+      "gungho_model|gm_orography_runge_kutta_mpi_6_ranks|gm-o1-rk-mpi6|6|1|--reference-order"
+      "gungho_model|gm_orography_semi_implicit_mpi_6_ranks_2_threads|gm-o2-si-mpi6|6|2|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

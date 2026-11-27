@@ -1041,3 +1041,61 @@ cell is still written by an owned cell, with the same value either way.
 
 `ctest` has 75 cases (was 67): eight `gungho_model` regressions on 2, 3 and 6
 processes and on 2 and 8 threads.
+
+## 2026-11-27 — Stage 5 continued: gungho_model with orography, bit for bit
+
+Goal: terrain-following levels over an analytic mountain, the smallest step that
+changes the geometry without bringing in physics.
+
+### What was ported
+
+- `setup_orography_alg` / `assign_orography_field` for analytic orography in native
+  coordinates (`analytic_orography_spherical_native`), with the DCMIP 2.0.0 mountain
+  (`dcmip200_orography_spherical`) and both ways the levels follow the surface:
+  `linear` and `smooth` (with a stretching height). Each coordinate point keeps its
+  alpha and beta; its height is moved. Applied before the FEM constants are built,
+  as in the Fortran.
+- Nothing else needed changing. Every kernel already took its geometry from the
+  coordinate fields, and those were only ever constant horizontally in a cell
+  before; they now are not.
+
+### Tests
+
+The Met Office's `dcmip200` test also needs an initial state (`const_lapse_rate`)
+and wind profile (`constant_uv`) that are not ported, so these are the existing
+gravity-wave tests with the mountain added (2 km high, as in the Met Office's
+settings):
+
+| Configuration | Processes x threads | Lines identical |
+|---|---|---|
+| Initial state | 1 | all, checksums identical |
+| Runge-Kutta, 30 steps | 1; 6 | 1082 of 1082 |
+| Semi-implicit, 3 steps (`lagged_orog` on, as in the Met Office test) | 1; 1 x 8; 6 x 2 | 131 of 131 |
+| Same with `lagged_orog` off | 1 | 131 of 131 |
+| Same with smooth stretching (6 km) | 1 | 131 of 131 |
+
+The mountain changes the semi-implicit wind checksum from `4316C180C0B73001` to
+`433056AC03EE8B26`, so the geometry is really exercised.
+
+### Problems
+
+- **The first port run was off by 3% in density.** On the host, Kokkos's
+  `create_mirror_view` returns the field's own memory, so the "copy" of the input
+  heights was the field being written. Coordinates live in Wtheta, where the top
+  point of one layer is the bottom point of the next, so those points were moved
+  twice. A Fortran copy that logged the coordinate fields' sums before and after
+  (`gungho_model.instrumented6`) showed the input sums differed, which pointed
+  straight at it. Fixed with a real copy. Fortran source restored afterwards.
+- The Fortran runs hung at start-up until `HWLOC_COMPONENTS=-gl` was set again
+  (the Open MPI singleton hang noted before).
+
+### Finding 13: the planet's radius added twice
+
+`analytic_orography_spherical_native` passes `chi_3 + domain_surface` (height
+plus planet radius) to `chi2llr`, which takes a height and adds the radius again.
+Only longitude and latitude are used, so there is no visible effect. The port has
+to copy it, because the larger radius changes the last bits of the angles.
+
+### Tests
+
+`ctest` has 82 cases (was 75): seven orography regressions.

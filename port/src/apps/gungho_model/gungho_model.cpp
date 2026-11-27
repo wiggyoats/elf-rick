@@ -58,6 +58,21 @@ Settings Settings::from_file(const std::string& path) {
   s.p2theta_vert = nml.get_logical("formulation", "p2theta_vert", false);
   s.dry_static_adjust = nml.get_logical("formulation", "dry_static_adjust", false);
   s.lagged_orog = nml.get_logical("formulation", "lagged_orog", false);
+  s.orog_init_option = nml.get_string("orography", "orog_init_option", "none");
+  if (s.orog_init_option == "analytic") {
+    s.orog_profile = nml.get_string("orography", "profile");
+    if (s.orog_profile == "dcmip200") {
+      // The configuration loader scales these by pi.
+      Settings::Dcmip200& d = s.dcmip200;
+      d.mountain_height = nml.get_real("orography_dcmip200_spherical", "mountain_height");
+      d.radius = nml.get_real("orography_dcmip200_spherical", "radius_dec") * PI;
+      d.osc_half_width = nml.get_real("orography_dcmip200_spherical", "osc_half_width_dec") * PI;
+      d.lambda_centre = nml.get_real("orography_dcmip200_spherical", "lambda_centre_dec") * PI;
+      d.phi_centre = nml.get_real("orography_dcmip200_spherical", "phi_centre_dec") * PI;
+    }
+  }
+  s.stretching_method = nml.get_string("extrusion", "stretching_method", "linear");
+  if (s.stretching_method != "linear") s.stretching_height = nml.get_real("extrusion", "stretching_height");
   s.dlayer_on = nml.get_logical("formulation", "dlayer_on", false);
   s.l_multigrid = nml.get_logical("formulation", "l_multigrid", false);
   s.si_momentum_equation = nml.get_logical("formulation", "si_momentum_equation", false);
@@ -514,6 +529,74 @@ class RkTimestep : public TimestepMethod {
 // Driver
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Port of dcmip200_orography_spherical: the height of the DCMIP 2.0.0
+// mountain at a longitude and latitude.
+r_def dcmip200_orography(const Settings::Dcmip200& d, const r_def lon, const r_def lat) {
+  const r_def dist = std::acos(std::sin(lat) * std::sin(d.phi_centre) +
+                               std::cos(lat) * std::cos(d.phi_centre) * std::cos(lon - d.lambda_centre));
+  const r_def arg1 = PI * dist / d.radius;
+  const r_def arg2 = PI * dist / d.osc_half_width;
+  if (arg1 < PI) return 0.5 * d.mountain_height * (1.0 + std::cos(arg1)) * std::pow(std::cos(arg2), 2);
+  return 0.0;
+}
+
+// Port of setup_orography_alg and assign_orography_field for analytic
+// orography in native coordinates (analytic_orography_spherical_native):
+// each coordinate point keeps its alpha and beta and has its height moved so
+// the bottom of the mesh follows the surface.
+void assign_analytic_orography(const Settings& s, const Config& config, Coordinates& coords) {
+  if (s.orog_profile != "dcmip200") throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' is not ported");
+  if (coords.transform.xyz) throw std::runtime_error("gungho_model port: orography is ported for native coordinates only");
+  if (coords.transform.to_stretch) throw std::runtime_error("gungho_model port: orography on a stretched mesh is not ported");
+  const FunctionSpace& fs = coords.chi[0].fs();
+  const FunctionSpace& pid_fs = coords.panel_id.fs();
+  const auto host = [](const Field& f) {
+    auto h = Kokkos::create_mirror_view(f.data());
+    Kokkos::deep_copy(h, f.data());
+    return h;
+  };
+  const auto chi_1 = host(coords.chi[0]), chi_2 = host(coords.chi[1]);
+  // The heights are read from a copy: on the host create_mirror_view returns
+  // the field's own memory, and Wtheta dofs shared between layers would be
+  // moved twice.
+  const auto chi_3 = host(coords.chi[2]);
+  const Kokkos::View<r_def*, Kokkos::HostSpace> chi_3_in("chi_3_in", chi_3.extent(0));
+  Kokkos::deep_copy(chi_3_in, chi_3);
+  const auto panel = host(coords.panel_id);
+  // The domain's base is the planet's radius; its depth the domain height.
+  const r_def domain_surface = config.extrusion.planet_radius;
+  const r_def domain_depth = config.extrusion.domain_height;
+  const bool linear = s.stretching_method == "linear";
+  const int nlayers = fs.nlayers(), ndf = fs.ndf();
+  for (int cell = 0; cell < fs.ncell(); ++cell) {
+    const int ipanel = static_cast<int>(panel(pid_fs.dofmap_host(cell, 0)));
+    for (int df = 0; df < ndf; ++df)
+      for (int k = 0; k < nlayers; ++k) {
+        const int dfk = fs.dofmap_host(cell, df) + k;
+        // As the Fortran: chi2llr is given the radius as its height, so it
+        // adds the planet's radius twice. Only the angles are used.
+        r_def lon, lat, dummy_radius;
+        kernels::chi2llr(coords.transform, chi_1(dfk), chi_2(dfk), chi_3_in(dfk) + domain_surface, ipanel, lon, lat,
+                dummy_radius);
+        const r_def surface_height = dcmip200_orography(s.dcmip200, lon, lat);
+        const r_def eta = (chi_3_in(dfk) - 0.0) / (domain_depth - 0.0);  // z2eta_linear
+        if (linear) {
+          chi_3(dfk) = eta * domain_depth + (1.0 - eta) * surface_height;  // eta2z_linear
+        } else {  // eta2z_smooth
+          r_def eta_c = s.stretching_height / domain_depth;
+          if (eta_c > 1.0) eta_c = 1.0;
+          chi_3(dfk) = eta < eta_c ? eta * domain_depth + std::pow(1.0 - eta / eta_c, 2) * surface_height
+                                   : eta * domain_depth;
+        }
+      }
+  }
+  Kokkos::deep_copy(coords.chi[2].data(), chi_3);
+}
+
+}  // namespace
+
 void initialise(const std::string& /*program_name*/, Model& model) {
   const Settings& s = model.settings;
   if (model.config.finite_element.element_order_h != 0 || model.config.finite_element.element_order_v != 0)
@@ -526,14 +609,26 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   const int stencil_depth = 2;
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
-  model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
 
-  // Flat surface: the only orography option ported.
+  // Orography: a flat surface or an analytic mountain. The surface altitude
+  // field is only read from ancillary files, so here it is zero.
+  const bool orography = s.orog_init_option == "analytic";
+  if (!orography && s.orog_init_option != "none")
+    throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");
-  log_event("Initialise surface altitude: No initialisation option set for orography.");
+  if (orography)
+    log_event("set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
+  else
+    log_event("Initialise surface altitude: No initialisation option set for orography.");
   log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
   log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
-  log_event("assign_orography_field: Flat surface requested.");
+  if (orography) {
+    log_event("assign_orography_field: Assigning analytic orography.");
+    assign_analytic_orography(s, model.config, model.coordinates);
+  } else {
+    log_event("assign_orography_field: Flat surface requested.");
+  }
+  model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
 
   log_event("GungHo: Creating prognostics...");
   model.u = Field(model.fs(FsKind::W2), "u");

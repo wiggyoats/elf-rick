@@ -3,7 +3,7 @@
 // physics.
 //
 // Ported so far (see README): the gravity-wave idealised test on the cubed
-// sphere, dry, lowest-order elements, flat surface; explicit Runge-Kutta and
+// sphere, dry, lowest-order elements, flat or analytic orography; explicit Runge-Kutta and
 // semi-implicit time stepping.
 #pragma once
 
@@ -88,6 +88,13 @@ struct Settings {
   lfric::idealised::GravityWaveTest gw;
   // planet
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;
+  // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
+  std::string orog_init_option = "none", orog_profile;
+  struct Dcmip200 {
+    r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
+  } dcmip200;
+  std::string stretching_method = "linear";  // &extrusion: how levels follow the surface
+  r_def stretching_height = 0;
 
   static Settings from_file(const std::string& path);
 };
