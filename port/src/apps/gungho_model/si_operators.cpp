@@ -319,6 +319,163 @@ void weighted_projections(const SolverOperator& p2theta, const SolverOperator& p
       });
 }
 
+// Ports of weighted_proj_2theta_code, weighted_proj_theta2_code and their
+// boundary parts (weighted_proj_theta2_bd_code, weighted_proj_2theta_bd_code):
+// the same two operators as weighted_projections, with every W2 dof, for
+// p2theta_vert = false. On the side faces exner and theta are the mean of the
+// two cells there; cells without all four neighbours skip that part.
+void weighted_projections_full(const SolverOperator& p2theta, const SolverOperator& ptheta2, const SolverField& exner,
+                               const SolverField& theta, const SolverField& moist_dyn_factor, const QuadratureBasis& b,
+                               const QuadratureFace& qf) {
+  // invoke_14: exner and theta are read with a depth-1 stencil from halo cells.
+  if (exner.is_dirty(2)) exner.halo_exchange(2);
+  ops::exchange_if_dirty(moist_dyn_factor);
+  if (theta.is_dirty(2)) theta.halo_exchange(2);
+  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs(), &w2 = p2theta.fs_to();
+  const Mesh& mesh = w3.mesh();
+  const auto p2t = p2theta.matrix(), pt2 = ptheta2.matrix();
+  const Kokkos::View<const S*> ex = exner.data(), th = theta.data(), moist = moist_dyn_factor.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  const int ncells = mesh.last_halo_cell(1);
+
+  // Face quadrature, converted to solver precision as the kernels do.
+  const int nqp_f = qf.np;
+  const auto to_solver = [&](const FunctionSpace& fs) {
+    const kernels::FaceBasis f = ops::face_basis(fs, qf);
+    const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f);
+    Kokkos::View<S****> out("face_basis_r_solver", h.extent(0), h.extent(1), h.extent(2), h.extent(3));
+    const auto oh = Kokkos::create_mirror_view(out);
+    for (std::size_t a = 0; a < h.extent(0); ++a)
+      for (std::size_t c = 0; c < h.extent(1); ++c)
+        for (std::size_t d = 0; d < h.extent(2); ++d)
+          for (std::size_t e = 0; e < h.extent(3); ++e) oh(a, c, d, e) = static_cast<S>(h(a, c, d, e));
+    Kokkos::deep_copy(out, oh);
+    return Kokkos::View<const S****>(out);
+  };
+  const auto w2_face = to_solver(w2), w3_face = to_solver(w3), wt_face = to_solver(wt);
+  Kokkos::View<S**> weights_view("wqp_f", nqp_f, 4);
+  {
+    const auto wh = Kokkos::create_mirror_view(weights_view);
+    for (int face = 0; face < 4; ++face)
+      for (int qp = 0; qp < nqp_f; ++qp) wh(qp, face) = static_cast<S>(qf.weights[face][qp]);
+    Kokkos::deep_copy(weights_view, wh);
+  }
+  const Kokkos::View<const S**> wqp_f = weights_view;
+  // Outward normals of the side faces W, S, E, N.
+  Kokkos::View<S**> normal_view("outward_normals", 3, 4);
+  {
+    const r_def normal[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    const auto nh = Kokkos::create_mirror_view(normal_view);
+    for (int face = 0; face < 4; ++face)
+      for (int d = 0; d < 3; ++d) nh(d, face) = static_cast<S>(normal[face][d]);
+    Kokkos::deep_copy(normal_view, nh);
+  }
+  const Kokkos::View<const S**> normals = normal_view;
+  const StencilDofmap& st_w3 = w3.stencil_cross(1);
+  const StencilDofmap& st_wt = wt.stencil_cross(1);
+  const Kokkos::View<const int***> stencil_w3 = st_w3.dofmap, stencil_wt = st_wt.dofmap;
+  const Kokkos::View<const int*> size_w3 = st_w3.local_size, size_wt = st_wt.local_size;
+  const auto adjacent = ops::adjacent_face(mesh);
+
+  psy::for_each_cell(
+      "weighted_proj_2theta", ncells, KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int df2 = 0; df2 < ndf_w2; ++df2)
+            for (int df0 = 0; df0 < ndf_wt; ++df0) p2t(ik, df2, df0) = 0;
+          for (int p = 0; p < nqp; ++p) {
+            S exner_quad = 0;
+            for (int df = 0; df < ndf_w3; ++df) exner_quad = exner_quad + ex(map_w3(cell, df) + k) * b.w3(0, df, p);
+            const S integrand = exner_quad * b.weights(p);
+            for (int df0 = 0; df0 < ndf_wt; ++df0)
+              for (int df2 = 0; df2 < ndf_w2; ++df2) {
+                S dot = 0;
+                for (int d = 0; d < 3; ++d) dot = dot + b.w2(d, df2, p) * b.diff_wt(d, df0, p);
+                const S div_gamma_v = b.diff_w2(0, df2, p) * b.wt(0, df0, p) + dot;
+                p2t(ik, df2, df0) = p2t(ik, df2, df0) + integrand * div_gamma_v * moist(map_wt(cell, df0) + k);
+              }
+          }
+        }
+      });
+  psy::for_each_cell(
+      "weighted_proj_theta2", ncells, KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int dft = 0; dft < ndf_wt; ++dft)
+            for (int df2 = 0; df2 < ndf_w2; ++df2) pt2(ik, dft, df2) = 0;
+          for (int p = 0; p < nqp; ++p) {
+            S theta_at_quad = 0;
+            for (int df = 0; df < ndf_wt; ++df) theta_at_quad = theta_at_quad + th(map_wt(cell, df) + k) * b.wt(0, df, p);
+            const S i1 = theta_at_quad * b.weights(p);
+            for (int df2 = 0; df2 < ndf_w2; ++df2)
+              for (int dft = 0; dft < ndf_wt; ++dft) {
+                S dot = 0;
+                for (int d = 0; d < 3; ++d) dot = dot + b.diff_wt(d, dft, p) * b.w2(d, df2, p);
+                const S div_gamma_v = b.wt(0, dft, p) * b.diff_w2(0, df2, p) + dot;
+                pt2(ik, dft, df2) = pt2(ik, dft, df2) - div_gamma_v * i1;
+              }
+          }
+        }
+      });
+  psy::for_each_cell(
+      "weighted_proj_theta2_bd", ncells, KOKKOS_LAMBDA(const int cell) {
+        if (size_wt(cell) < 5) return;
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int face = 0; face < 4; ++face) {
+            const int face_next = adjacent(cell, face);
+            for (int qp = 0; qp < nqp_f; ++qp) {
+              S theta_at_fquad = 0, theta_next_at_fquad = 0;
+              for (int df = 0; df < ndf_wt; ++df) {
+                theta_at_fquad = theta_at_fquad + th(stencil_wt(cell, 0, df) + k) * wt_face(0, df, qp, face);
+                theta_next_at_fquad =
+                    theta_next_at_fquad + th(stencil_wt(cell, face + 1, df) + k) * wt_face(0, df, qp, face_next);
+              }
+              const S theta_av = S(0.5) * (theta_at_fquad + theta_next_at_fquad);
+              for (int df2 = 0; df2 < ndf_w2; ++df2) {
+                S v_dot_n = 0;
+                for (int d = 0; d < 3; ++d) v_dot_n = v_dot_n + w2_face(d, df2, qp, face) * normals(d, face);
+                const S flux_term = wqp_f(qp, face) * theta_av * v_dot_n;
+                for (int dft = 0; dft < ndf_wt; ++dft)
+                  pt2(ik, dft, df2) = pt2(ik, dft, df2) + wt_face(0, dft, qp, face) * flux_term;
+              }
+            }
+          }
+        }
+      });
+  psy::for_each_cell(
+      "weighted_proj_2theta_bd", ncells, KOKKOS_LAMBDA(const int cell) {
+        if (size_w3(cell) < 5) return;
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int face = 0; face < 4; ++face) {
+            const int face_next = adjacent(cell, face);
+            for (int qp = 0; qp < nqp_f; ++qp) {
+              S exner_at_fquad = 0, exner_next_at_fquad = 0;
+              for (int df = 0; df < ndf_w3; ++df) {
+                exner_at_fquad = exner_at_fquad + ex(stencil_w3(cell, 0, df) + k) * w3_face(0, df, qp, face);
+                exner_next_at_fquad =
+                    exner_next_at_fquad + ex(stencil_w3(cell, face + 1, df) + k) * w3_face(0, df, qp, face_next);
+              }
+              const S exner_av = S(0.5) * (exner_at_fquad + exner_next_at_fquad);
+              for (int df0 = 0; df0 < ndf_wt; ++df0) {
+                S normal[3];
+                for (int d = 0; d < 3; ++d)
+                  normal[d] = normals(d, face) * moist(map_wt(cell, df0) + k) * wt_face(0, df0, qp, face);
+                for (int df2 = 0; df2 < ndf_w2; ++df2) {
+                  S dot = 0;
+                  for (int d = 0; d < 3; ++d) dot = dot + w2_face(d, df2, qp, face) * normal[d];
+                  const S integrand = wqp_f(qp, face) * exner_av * dot;
+                  p2t(ik, df2, df0) = p2t(ik, df2, df0) - integrand;
+                }
+              }
+            }
+          }
+        }
+      });
+}
+
 // Port of weighted_proj_theta2_vert_code: as ptheta2, in the form the
 // pressure (Helmholtz) operator uses: the vertical gradient of the reference
 // theta, kept at least one.
@@ -603,7 +760,6 @@ void create_si_operators(Model& model, SiOperators& o) {
   if (s.l_multigrid) throw std::runtime_error("gungho_model port: the multigrid semi-implicit solver is not ported");
   if (s.si.eliminate_variables != "discrete")
     throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
-  if (!s.p2theta_vert) throw std::runtime_error("gungho_model port: p2theta_vert must be true");
   if (s.eos_method != "sampled") throw std::runtime_error("gungho_model port: only the sampled equation of state is ported");
   if (s.dlayer_on) throw std::runtime_error("gungho_model port: the damping layer is not ported");
   if (s.si.pressure_preconditioner != "tridiagonal")
@@ -716,7 +872,10 @@ void compute_si_operators_common(Model& model, SiOperators& o, const Field& thet
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
   const QuadratureFace qrf(2, 2);
   const QuadratureBasis basis = quadrature_basis(model, qr);
-  weighted_projections(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis);
+  if (s.p2theta_vert)
+    weighted_projections(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis);
+  else
+    weighted_projections_full(o.p2theta, o.ptheta2, exner, theta, moist_dyn_factor, basis, qrf);
   weighted_div(o.div_star, theta_v, basis, qrf);
   weighted_proj_theta2_vert(o.ptheta2v, theta, basis);
   compound_operator(o.compound_div, o.m3_rho_star, model.constants->im3_div_r_solver(), o.rho_at_u);

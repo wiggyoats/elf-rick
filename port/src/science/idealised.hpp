@@ -38,6 +38,10 @@ struct GravityWaveTest {
   r_def gravity, cp, rd, p_zero, kappa;           // planet
   r_def scaling_factor, scaled_omega, scaled_radius;
   bool rotating;                                  // formulation
+  // The constant-lapse-rate test (gungho_model's DCMIP 2.0.0 state) instead
+  // of the gravity wave; theta_surf is its surface temperature.
+  bool const_lapse_rate = false;
+  r_def theta_surf = 0.0;
 };
 
 struct ReferenceState {
@@ -80,16 +84,29 @@ inline r_def generate_global_gw_pert(const GravityWaveTest& t, const r_def lon, 
   return DELTA_THETA * shape_function * std::sin(PI * z / LZ);
 }
 
-// Port of reference_profile for the gravity-wave test on the sphere.
+// Port of reference_profile on the sphere: the gravity-wave or the
+// constant-lapse-rate test.
 inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xyz[3]) {
   r_def lon, lat, r;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
-  return generate_global_gw_fields(t, lat, r - t.scaled_radius);
+  const r_def z = r - t.scaled_radius;
+  if (t.const_lapse_rate) {
+    const r_def lapse_rate = 0.0065;
+    const r_def temperature = t.theta_surf - lapse_rate * z;
+    const r_def p = t.p_zero * std::pow(1.0 - lapse_rate / t.theta_surf * z, t.gravity / (t.rd * lapse_rate));
+    ReferenceState s;
+    s.exner = std::pow(p / t.p_zero, t.kappa);
+    s.theta = temperature / s.exner;
+    s.rho = p / (t.rd * temperature);
+    return s;
+  }
+  return generate_global_gw_fields(t, lat, z);
 }
 
 // Port of analytic_temperature for the gravity-wave test on the sphere:
 // potential temperature at a point.
 inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.const_lapse_rate) return reference_profile(t, xyz).theta;  // no perturbation
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
   const r_def temperature = reference_profile(t, xyz).theta;
