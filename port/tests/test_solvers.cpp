@@ -18,6 +18,7 @@
 #include "science/builtins.hpp"
 #include "science/columnwise.hpp"
 #include "science/coordinates.hpp"
+#include "science/solver.hpp"
 
 using namespace lfric;
 
@@ -215,4 +216,39 @@ TEST_CASE("Matrix products follow the measured gfortran rule for the two shapes 
   CHECK(gfortran::matmul(a, b)[4][0] == 5.0);
   // Shapes that were not measured are refused.
   CHECK_THROWS(gfortran::matmul(gfortran::Matrix(3, std::vector<double>(3)), gfortran::Matrix(3, std::vector<double>(3))));
+}
+
+namespace {
+
+// y = (2 x1, 4 x2): two fields with different scalings.
+struct TwoScalings : LinearOperatorT<r_solver> {
+  void apply(const SolverFieldVector& x, const SolverFieldVector& y) override {
+    builtins::a_times_X(y[0], 2.0, x[0]);
+    builtins::a_times_X(y[1], 4.0, x[1]);
+  }
+};
+struct Identity : PreconditionerT<r_solver> {
+  void apply(const SolverFieldVector& x, const SolverFieldVector& y) override { y.copy(x); }
+};
+
+}  // namespace
+
+TEST_CASE("Block GCR solves a two-field system and judges each field on its own") {
+  const auto w3 = space(FsKind::W3);
+  const SolverFieldVector x({SolverField(w3), SolverField(w3)}), b({SolverField(w3), SolverField(w3)});
+  builtins::setval_c(b[0], 6.0);
+  builtins::setval_c(b[1], 1.0e-3);  // much smaller than the first field
+  TwoScalings op;
+  Identity prec;
+  BlockGCRT<r_solver> solver(op, prec, 4, 1.0e-5, 1.0e-12, 10, true, true);
+  solver.apply(x, b);
+  r_solver lo, hi;
+  builtins::field_min_max(x[0], lo, hi);
+  CHECK(lo == Catch::Approx(3.0).epsilon(1.0e-5));
+  CHECK(hi == Catch::Approx(3.0).epsilon(1.0e-5));
+  // A solver judging the whole vector's norm would stop before the small
+  // field was solved; block GCR does not.
+  builtins::field_min_max(x[1], lo, hi);
+  CHECK(lo == Catch::Approx(2.5e-4).epsilon(1.0e-4));
+  CHECK(hi == Catch::Approx(2.5e-4).epsilon(1.0e-4));
 }

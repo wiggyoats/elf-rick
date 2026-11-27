@@ -24,6 +24,47 @@ Settings Settings::from_file(const std::string& path) {
   s.method = nml.get_string("timestepping", "method");
   s.runge_kutta_method = nml.get_string("timestepping", "runge_kutta_method", "");
   s.dt = nml.get_real("timestepping", "dt");
+  if (s.method == "semi_implicit") {
+    s.alpha = nml.get_real("timestepping", "alpha");
+    s.tau_u = nml.get_real("timestepping", "tau_u");
+    s.tau_t = nml.get_real("timestepping", "tau_t");
+    s.tau_r = nml.get_real("timestepping", "tau_r");
+    s.outer_iterations = nml.get_int("timestepping", "outer_iterations");
+    for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_si"))
+      s.inner_iterations_si.push_back(std::stoi(v));
+    NamelistSemiImplicitSolver& si = s.si;
+    si.si_method = nml.get_string("mixed_solver", "si_method");
+    si.si_preconditioner = nml.get_string("mixed_solver", "si_preconditioner");
+    si.eliminate_variables = nml.get_string("mixed_solver", "eliminate_variables");
+    si.si_tolerance = nml.get_real("mixed_solver", "si_tolerance");
+    si.mixed_solver_a_tol = nml.get_real("mixed_solver", "mixed_solver_a_tol");
+    si.reference_reset_time = nml.get_real("mixed_solver", "reference_reset_time");
+    si.si_maximum_iterations = nml.get_int("mixed_solver", "si_maximum_iterations");
+    si.gcrk = nml.get_int("mixed_solver", "gcrk");
+    si.split_w = nml.get_logical("mixed_solver", "split_w", true);
+    si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
+    si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
+    si.guess_np1 = nml.get_logical("mixed_solver", "guess_np1", false);
+    si.pressure_method = nml.get_string("helmholtz_solver", "method");
+    si.pressure_preconditioner = nml.get_string("helmholtz_solver", "preconditioner");
+    si.si_pressure_tolerance = nml.get_real("helmholtz_solver", "si_pressure_tolerance");
+    si.si_pressure_a_tol = nml.get_real("helmholtz_solver", "si_pressure_a_tol");
+    si.si_pressure_maximum_iterations = nml.get_int("helmholtz_solver", "si_pressure_maximum_iterations");
+    si.pressure_monitor_convergence = nml.get_logical("helmholtz_solver", "monitor_convergence", true);
+    si.pressure_fail_on_non_converged = nml.get_logical("helmholtz_solver", "fail_on_non_converged", true);
+    si.normalise = nml.get_logical("helmholtz_solver", "normalise", false);
+  }
+  s.exner_from_eos = nml.get_logical("formulation", "exner_from_eos", false);
+  s.p2theta_vert = nml.get_logical("formulation", "p2theta_vert", false);
+  s.dry_static_adjust = nml.get_logical("formulation", "dry_static_adjust", false);
+  s.lagged_orog = nml.get_logical("formulation", "lagged_orog", false);
+  s.dlayer_on = nml.get_logical("formulation", "dlayer_on", false);
+  s.l_multigrid = nml.get_logical("formulation", "l_multigrid", false);
+  s.si_momentum_equation = nml.get_logical("formulation", "si_momentum_equation", false);
+  s.use_physics = nml.get_logical("formulation", "use_physics", false);
+  s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", true);
+  s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
+  s.limit_cfl = nml.get_logical("checks", "limit_cfl", false);
   s.solver.method = nml.get_string("solver", "method");
   s.solver.preconditioner = nml.get_string("solver", "preconditioner");
   s.solver.maximum_iterations = nml.get_int("solver", "maximum_iterations");
@@ -59,6 +100,9 @@ Settings Settings::from_file(const std::string& path) {
     t.reversible = logicals("reversible");
     t.enforce_min_value = logicals("enforce_min_value");
     t.oned_reconstruction = nml.get_logical("transport", "oned_reconstruction", false);
+    t.cheap_update = nml.get_logical("transport", "cheap_update", false);
+    t.use_density_predictor = nml.get_logical("transport", "use_density_predictor", false);
+    t.consistent_metric = nml.get_logical("transport", "consistent_metric", false);
     t.operators = nml.get_string("transport", "operators");
     t.panel_edge_treatment = nml.get_string("transport", "panel_edge_treatment");
     t.substep_transport = nml.get_string("transport", "substep_transport");
@@ -317,6 +361,8 @@ void init_rho_field(Model& model) {
 // Constants of the dynamical core (ports of parts of dycore_constants_mod)
 // ---------------------------------------------------------------------------
 
+}  // namespace
+
 const Field& get_geopotential(Model& model) {
   if (!model.geopotential.is_initialised()) {
     const Settings& s = model.settings;
@@ -345,6 +391,8 @@ Bundle clone_bundle(const Bundle& x) {
   for (int i = 0; i < bundle_size; ++i) out[i] = Field(x[i].fs_ptr());
   return out;
 }
+
+namespace {
 
 class RkTimestep : public TimestepMethod {
  public:
@@ -393,7 +441,7 @@ class RkTimestep : public TimestepMethod {
     for (int stage = 0; stage < num_rk_stage; ++stage) {
       log_event("  Start of stage " + std::to_string(stage + 1));
       const Bundle& prediction = rhs_prediction_[stage];
-      gungho_transport_control_alg(model, prediction, state_);
+      gungho_transport_control_alg(model, prediction, state_, state_[igh_u], state_[igh_u], Stepper::rk);
       if (s.rotating) ops::matrix_vector(prediction[igh_u], state_[igh_u], get_coriolis(model));
 
       const ops::ThermodynamicState thermo{state_[igh_p], state_[igh_t], model.moist_dyn[gas_law],
@@ -472,7 +520,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     throw std::runtime_error("gungho_model port: lowest-order elements only");
   if (s.moisture_formulation != "dry") throw std::runtime_error("gungho_model port: dry dynamics only");
   if (s.wind_profile != "none") throw std::runtime_error("gungho_model port: only the initial wind profile 'none' is ported");
-  if (s.method != "no_timestepping" && s.method != "rk")
+  if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
   const int stencil_depth = 2;
@@ -509,6 +557,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   log_event("Gungho: Initialised prognostic fields");
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
+  if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
 }
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {

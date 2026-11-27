@@ -15,7 +15,8 @@ import sys
 # Messages that carry model numbers. Timestamps, rank tags and everything
 # else (set-up chatter, timings) are ignored.
 NUMERIC = re.compile(r"^\s*(Min/max |bicgstab\[|bicgstab starting|bicgstab:converged|bicgstab: NOT|"
-                     r"bicgstab converged in 0|GCR |Precondition only error|Transport: |chebyshev\[)")
+                     r"bicgstab converged in 0|GCR |BLOCK_GCR |Intermediate BLOCK_GCR |Residual in |loop indices |"
+                     r"Precondition only error|Transport: |chebyshev\[)")
 
 
 def numeric_lines(path):

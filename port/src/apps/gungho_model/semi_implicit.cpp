@@ -1,0 +1,798 @@
+// The semi-implicit time step: ports of gungho's
+// semi_implicit_timestep_alg_mod, rhs_alg_mod, semi_implicit_solver_alg_mod,
+// mixed_operator_alg_mod, mixed_schur_preconditioner_alg_mod,
+// pressure_operator_alg_mod and pressure_precon_alg_mod, with their kernels,
+// for the dry, lowest-order configuration without physics.
+//
+// Each step iterates: transport with the latest wind (outer loop), then
+// solve a linear system for corrections to wind and pressure about a
+// reference state (inner loop). That system is solved by block GCR,
+// preconditioned by reducing it to one equation for pressure.
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "apps/gungho_model/semi_implicit.hpp"
+#include "infrastructure/fortran_format.hpp"
+#include "infrastructure/log.hpp"
+#include "infrastructure/psy.hpp"
+#include "science/algorithms.hpp"
+#include "science/builtins.hpp"
+#include "science/dynamics.hpp"
+#include "science/mass_matrix_solver.hpp"
+#include "science/operators.hpp"
+#include "science/solver.hpp"
+
+namespace gungho_model {
+
+using namespace lfric;
+
+namespace {
+
+using S = r_solver;
+using SVector = FieldVectorT<S>;
+using SConst = Kokkos::View<const S*>;
+using SConstMatrix = Kokkos::View<const S***>;
+
+// Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
+enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
+// Positions in the solver's vector of fields: horizontal wind, pressure,
+// vertical wind.
+enum { isol_uv = 0, isol_p = 1, isol_w = 2 };
+
+inline constexpr int max_layers = 256;
+
+void require_layers(const int nlayers) {
+  if (nlayers + 1 > max_layers) throw std::runtime_error("semi-implicit solver: too many layers for the kernels");
+}
+
+// ---------------------------------------------------------------------------
+// Splitting the wind into its horizontal (W2H) and vertical (W2V) parts
+// ---------------------------------------------------------------------------
+
+// Port of split_w2_field_kernel. (LFRic picks one cell to write each shared
+// face from; writing it from both gives the same values.)
+template <class Real>
+void split_w2_field(const FieldT<Real>& uv, const FieldT<Real>& w, const FieldT<Real>& uvw) {
+  const auto h = uv.data(), v = w.data();
+  const Kokkos::View<const Real*> full = uvw.data();
+  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
+  const int nlayers = uvw.fs().nlayers();
+  const Mesh& mesh = uvw.fs().mesh();
+  psy::for_each_cell_coloured(
+      "split_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int df = 0; df < 4; ++df)
+          for (int k = 0; k < nlayers; ++k) h(map_w2h(cell, df) + k) = full(map_w2(cell, df) + k);
+        for (int k = 0; k <= nlayers; ++k) v(map_w2v(cell, 0) + k) = full(map_w2(cell, W2_B) + k);
+      });
+  uv.set_dirty();
+  w.set_dirty();
+}
+
+// Port of combine_w2_field_kernel.
+template <class Real>
+void combine_w2_field(const FieldT<Real>& uvw, const FieldT<Real>& uv, const FieldT<Real>& w) {
+  const auto full = uvw.data();
+  const Kokkos::View<const Real*> h = uv.data(), v = w.data();
+  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
+  const int nlayers = uvw.fs().nlayers();
+  const Mesh& mesh = uvw.fs().mesh();
+  psy::for_each_cell_coloured(
+      "combine_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int df = 0; df < 4; ++df)
+          for (int k = 0; k < nlayers; ++k) full(map_w2(cell, df) + k) = h(map_w2h(cell, df) + k);
+        for (int k = 0; k <= nlayers; ++k) full(map_w2(cell, W2_B) + k) = v(map_w2v(cell, 0) + k);
+      });
+  uvw.set_dirty();
+}
+
+// ---------------------------------------------------------------------------
+// The pressure (Helmholtz) operator and its preconditioner
+// ---------------------------------------------------------------------------
+
+// Port of pressure_operator_type: y = H x (apply_helmholtz_operator_code).
+class PressureOperator : public LinearOperatorT<S> {
+ public:
+  explicit PressureOperator(SiOperators& o) : o_(o) {
+    log_event("Constructing pressure operator...");
+    log_event("done");
+  }
+
+  void apply(const SVector& x, const SVector& y) override {
+    const SolverField &xf = x[0], &yf = y[0];
+    ops::exchange_if_dirty(xf);
+    const FunctionSpace& w3 = xf.fs();
+    const auto yd = yf.data();
+    const SConst xd = xf.data();
+    const SConst c = o_.helmholtz[helm_c_i].data(), n = o_.helmholtz[helm_n_i].data(),
+                 e = o_.helmholtz[helm_e_i].data(), s = o_.helmholtz[helm_s_i].data(),
+                 w = o_.helmholtz[helm_w_i].data(), u = o_.helmholtz[helm_u_i].data(),
+                 uu = o_.helmholtz[helm_uu_i].data(), d = o_.helmholtz[helm_d_i].data(),
+                 dd = o_.helmholtz[helm_dd_i].data();
+    const StencilDofmap& st = w3.stencil_cross(1);
+    const Kokkos::View<const int***> smap = st.dofmap;  // (cell, self W S E N, df)
+    const kernels::Dofmap map = w3.dofmap();
+    const int nlayers = w3.nlayers();
+    psy::for_each_cell(
+        "apply_helmholtz_operator", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int m = map(cell, 0);
+          for (int k = 0; k < nlayers; ++k)
+            yd(m + k) = c(m + k) * xd(smap(cell, 0, 0) + k) + w(m + k) * xd(smap(cell, 1, 0) + k) +
+                        s(m + k) * xd(smap(cell, 2, 0) + k) + e(m + k) * xd(smap(cell, 3, 0) + k) +
+                        n(m + k) * xd(smap(cell, 4, 0) + k);
+          for (int k = 0; k <= nlayers - 3; ++k) yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1) + uu(m + k) * xd(m + k + 2);
+          int k = nlayers - 2;
+          yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1);
+          k = 1;
+          yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1);
+          for (k = 2; k <= nlayers - 1; ++k) yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1) + dd(m + k) * xd(m + k - 2);
+        });
+    yf.set_dirty();
+  }
+
+ private:
+  SiOperators& o_;
+};
+
+// Port of pressure_preconditioner_type: solves the vertical (tridiagonal)
+// part of the pressure operator column by column (tri_solve_code).
+class PressurePreconditioner : public PreconditionerT<S> {
+ public:
+  explicit PressurePreconditioner(SiOperators& o) : o_(o) {
+    log_event("Constructing pressure preconditioner...");
+    log_event("done");
+  }
+
+  void apply(const SVector& x, const SVector& y) override {
+    const SolverField &xf = x[0], &yf = y[0];
+    const FunctionSpace& w3 = xf.fs();
+    const auto yd = yf.data();
+    const SConst xd = xf.data(), tri_0 = o_.tri_precon[tri_k].data(), tri_plus = o_.tri_precon[tri_kp1].data(),
+                 tri_minus = o_.tri_precon[tri_km1].data();
+    const kernels::Dofmap map = w3.dofmap();
+    const int nlayers = w3.nlayers();
+    require_layers(nlayers);
+    psy::for_each_cell(
+        "tri_solve", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int ij = map(cell, 0);
+          S x_new[max_layers], tri_plus_new[max_layers];
+          S denom = S(1) / tri_0(ij);
+          tri_plus_new[0] = tri_plus(ij) * denom;
+          x_new[0] = xd(ij) * denom;
+          for (int k = 1; k <= nlayers - 1; ++k) {
+            denom = S(1) / (tri_0(ij + k) - tri_minus(ij + k) * tri_plus_new[k - 1]);
+            tri_plus_new[k] = tri_plus(ij + k) * denom;
+            x_new[k] = (xd(ij + k) - tri_minus(ij + k) * x_new[k - 1]) * denom;
+          }
+          yd(ij + nlayers - 1) = x_new[nlayers - 1];
+          for (int k = nlayers - 2; k >= 0; --k) yd(ij + k) = x_new[k] - tri_plus_new[k] * yd(ij + k + 1);
+        });
+    yf.set_dirty();
+  }
+
+ private:
+  SiOperators& o_;
+};
+
+// ---------------------------------------------------------------------------
+// The mixed (wind and pressure) operator
+// ---------------------------------------------------------------------------
+
+// Port of mixed_operator_type for split wind, discrete elimination and
+// lowest order (apply_mixed_u_operator_code, assemble_w2h_from_w2hb_code and
+// apply_mixed_wp_operator_code). Density and potential temperature have
+// been eliminated; the vector is (horizontal wind, pressure, vertical wind).
+class MixedOperator : public LinearOperatorT<S> {
+ public:
+  MixedOperator(Model& model, SiOperators& o) : model_(model), o_(o) {}
+
+  void apply(const SVector& x, const SVector& y) override {
+    const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p], &x_w = x[isol_w];
+    const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p], &y_w = y[isol_w];
+    for (const SolverField* f : {&x_uv, &x_p, &x_w}) ops::exchange_if_dirty(*f);
+    const SolverField& mt_lumped_inv_f = get_wtheta_normalisation_r_solver(model_, o_);
+    const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
+    ops::exchange_if_dirty(o_.u_normalisation);
+
+    const FunctionSpace &w2h = x_uv.fs(), &w2v = x_w.fs(), &w3 = x_p.fs();
+    const FunctionSpace &w2 = o_.u_normalisation.fs(), &wt = mt_lumped_inv_f.fs();
+    const Mesh& mesh = w2.mesh();
+    const int nlayers = w2.nlayers();
+    require_layers(nlayers);
+    if (mesh.last_halo_cell(1) != mesh.last_edge_cell() && !y_uv_broken_.extent(0))
+      log_event("mixed operator: the broken horizontal wind is not exchanged between processes", LogLevel::Warning);
+    if (!y_uv_broken_.extent(0)) y_uv_broken_ = Kokkos::View<S***>("y_uv_broken", mesh.ncells_2d(), 4, nlayers);
+
+    const auto broken = y_uv_broken_;
+    const auto lhs_uv = y_uv.data(), lhs_w = y_w.data(), lhs_p = y_p.data();
+    const SConst wind_uv = x_uv.data(), wind_w = x_w.data(), exner = x_p.data();
+    const SConst norm_u = o_.u_normalisation.data(), mt_lumped_inv = mt_lumped_inv_f.data();
+    const SConstMatrix mu_cd = mm_vel_op.matrix(), grad = o_.div_star.matrix(), pt2 = o_.ptheta2.matrix(),
+                       p2t = o_.p2theta.matrix(), m3p = o_.m3_exner_star.matrix(), q32_rho = o_.compound_div.matrix(),
+                       p3t = o_.p3theta.matrix();
+    const kernels::Dofmap map_w2 = w2.dofmap(), map_w2h = w2h.dofmap(), map_w2v = w2v.dofmap(), map_w3 = w3.dofmap(),
+                          map_wt = wt.dofmap();
+    const S const_u = o_.tau_u_dt_cp, const_t = o_.tau_t_dt, const_r = o_.tau_r_dt;
+
+    // Horizontal wind equation, cell by cell into a field with no shared dofs.
+    psy::for_each_cell(
+        "apply_mixed_u_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int ij = cell * nlayers, iw3 = map_w3(cell, 0);
+          for (int df = 0; df < 4; ++df) {
+            const int iw2 = map_w2(cell, df);
+            for (int k = 0; k < nlayers; ++k)
+              broken(cell, df, k) = -const_u * norm_u(iw2 + k) * grad(ij + k, df, 0) * exner(iw3 + k);
+          }
+          for (int df2 = 0; df2 < 4; ++df2)
+            for (int df = 0; df < 4; ++df) {
+              const int iw2 = map_w2(cell, df);
+              for (int k = 0; k < nlayers; ++k)
+                broken(cell, df, k) =
+                    broken(cell, df, k) + norm_u(iw2 + k) * mu_cd(ij + k, df, df2) * wind_uv(map_w2h(cell, df2) + k);
+            }
+          for (int df2 = 0; df2 < 2; ++df2)
+            for (int df = 0; df < 4; ++df) {
+              const int iw2 = map_w2(cell, df);
+              for (int k = 0; k < nlayers; ++k)
+                broken(cell, df, k) =
+                    broken(cell, df, k) + norm_u(iw2 + k) * mu_cd(ij + k, df, 4 + df2) * wind_w(map_w2v(cell, df2) + k);
+            }
+        });
+    // Add the two cells' values on each shared face.
+    builtins::setval_c(y_uv, 0.0);
+    psy::for_each_cell_coloured(
+        "assemble_w2h_from_w2hb", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int df = 0; df < 4; ++df)
+            for (int k = 0; k < nlayers; ++k)
+              lhs_uv(map_w2h(cell, df) + k) = lhs_uv(map_w2h(cell, df) + k) + broken(cell, df, k);
+        });
+    y_uv.set_dirty();
+
+    // Vertical wind and pressure equations, a column at a time.
+    psy::for_each_cell(
+        "apply_mixed_wp_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int ij = cell * nlayers, iw3 = map_w3(cell, 0), iwt = map_wt(cell, 0);
+          const auto u_e = [&](const int k, const int df) {
+            return df < 4 ? wind_uv(map_w2h(cell, df) + k) : wind_w(map_w2v(cell, df - 4) + k);
+          };
+          // The theta increment the wind implies, at each level of the column.
+          S t_col[max_layers];
+          for (int k = 0; k <= nlayers; ++k) t_col[k] = 0;
+          for (int df = 0; df < 6; ++df) {
+            for (int k = 0; k < nlayers; ++k) t_col[k] = t_col[k] - pt2(ij + k, 0, df) * u_e(k, df);
+            for (int k = 0; k < nlayers; ++k) t_col[k + 1] = t_col[k + 1] - pt2(ij + k, 1, df) * u_e(k, df);
+          }
+          for (int k = 0; k <= nlayers; ++k) t_col[k] = t_col[k] * mt_lumped_inv(iwt + k) * const_t;
+
+          const int base_v = map_w2v(cell, 0);
+          for (int k = 0; k <= nlayers; ++k) lhs_w(base_v + k) = 0;
+          for (int df = 0; df < 2; ++df) {
+            const int iw2v = map_w2v(cell, df), iw2 = map_w2(cell, 4 + df);
+            for (int k = 0; k < nlayers; ++k)
+              lhs_w(iw2v + k) = lhs_w(iw2v + k) +
+                                const_u * norm_u(iw2 + k) *
+                                    (-p2t(ij + k, 4 + df, 0) * t_col[k] - p2t(ij + k, 4 + df, 1) * t_col[k + 1] -
+                                     grad(ij + k, 4 + df, 0) * exner(iw3 + k));
+          }
+          for (int df2 = 0; df2 < 6; ++df2)
+            for (int df = 0; df < 2; ++df) {
+              const int iw2v = map_w2v(cell, df), iw2 = map_w2(cell, 4 + df);
+              for (int k = 0; k < nlayers; ++k)
+                lhs_w(iw2v + k) = lhs_w(iw2v + k) + norm_u(iw2 + k) * mu_cd(ij + k, 4 + df, df2) * u_e(k, df2);
+            }
+          lhs_w(map_w2v(cell, 0)) = 0;
+          lhs_w(map_w2v(cell, 1) + nlayers - 1) = 0;
+
+          for (int k = 0; k < nlayers; ++k)
+            lhs_p(iw3 + k) = m3p(ij + k, 0, 0) * exner(iw3 + k) - p3t(ij + k, 0, 0) * t_col[k] -
+                             p3t(ij + k, 0, 1) * t_col[k + 1];
+          for (int df = 0; df < 6; ++df)
+            for (int k = 0; k < nlayers; ++k)
+              lhs_p(iw3 + k) = lhs_p(iw3 + k) + const_r * q32_rho(ij + k, 0, df) * u_e(k, df);
+        });
+    y_w.set_dirty();
+    y_p.set_dirty();
+  }
+
+ private:
+  Model& model_;
+  SiOperators& o_;
+  Kokkos::View<S***> y_uv_broken_;  // (cell, horizontal face, layer)
+};
+
+// Port of mixed_schur_preconditioner_type: approximately inverts the mixed
+// operator by eliminating the wind with a lumped (diagonal) mass matrix,
+// solving the resulting pressure equation, and substituting back.
+class MixedSchurPreconditioner : public PreconditionerT<S> {
+ public:
+  MixedSchurPreconditioner(Model& model, SiOperators& o, IterativeSolverT<S>& pressure_solver)
+      : model_(model),
+        o_(o),
+        pressure_solver_(pressure_solver),
+        rhs_u_(model.fs(FsKind::W2)),
+        pressure_b_({SolverField(model.fs(FsKind::W3))}),
+        pressure_x_({SolverField(model.fs(FsKind::W3))}) {
+    log_event("Constructing approximate Schur mixed preconditioner...", LogLevel::Debug);
+    log_event("done", LogLevel::Debug);
+  }
+
+  void apply(const SVector& x, const SVector& y) override {
+    build_pressure_rhs(x);
+    pressure_x_.set_scalar(0.0);
+    log_event("Schur preconditioner pressure solve:", LogLevel::Debug);
+    pressure_solver_.apply(pressure_x_, pressure_b_);
+    back_substitute(y);
+  }
+
+ private:
+  // Port of build_pressure_rhs (opt_apply_variable_hx_code).
+  void build_pressure_rhs(const SVector& rhs0) {
+    const SolverField& rhs = pressure_b_[0];
+    const SolverField& rhs_p = rhs0[isol_p];
+    const SolverField rhs_uvw(rhs_u_.fs_ptr());
+    combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
+    builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
+    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
+    const SolverField rhs_d(rhs.fs_ptr());
+    builtins::setval_c(rhs_d, 0.0);
+    ops::exchange_if_dirty(rhs_u_);
+
+    const FunctionSpace &w3 = rhs.fs(), &w2 = rhs_u_.fs(), &wt = mt_lumped_inv.fs();
+    const auto lhs = rhs.data();
+    const SConst xd = rhs_u_.data(), mt_inv = mt_lumped_inv.data(), pressure = rhs_d.data(), rp = rhs_p.data();
+    const SConstMatrix div = o_.compound_div.matrix(), p3t = o_.p3theta.matrix(), pt2 = o_.ptheta2v.matrix(),
+                       m3 = o_.m3_rho_star.matrix();
+    const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap(), map_wt = wt.dofmap();
+    const int nlayers = w3.nlayers();
+    const S const_div = -o_.tau_r_dt, const_theta = -o_.tau_t_dt;
+    psy::for_each_cell(
+        "opt_apply_variable_hx", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          const int w25 = map_w2(cell, W2_B), w26 = map_w2(cell, W2_T), w31 = map_w3(cell, 0);
+          const int wt1 = map_wt(cell, 0), wt2 = map_wt(cell, 1);
+          for (int k = 0; k < nlayers; ++k) {
+            const int ik = cell * nlayers + k;
+            // The theta increment at the bottom and top of the cell: each
+            // level takes the vertical wind of the cells below and above it.
+            S t_e1, t_e2;
+            if (k == 0)
+              t_e1 = mt_inv(wt1 + k) * p3t(ik, 0, 0) * (pt2(ik, 0, 4) * xd(w25 + k) + pt2(ik, 0, 5) * xd(w26 + k));
+            else
+              t_e1 = mt_inv(wt1 + k) * p3t(ik, 0, 0) *
+                     (pt2(ik, 0, 4) * xd(w25 + k) + pt2(ik - 1, 1, 4) * xd(w25 + k - 1) + pt2(ik, 0, 5) * xd(w26 + k) +
+                      pt2(ik - 1, 1, 5) * xd(w26 + k - 1));
+            if (k == nlayers - 1)
+              t_e2 = mt_inv(wt2 + k) * p3t(ik, 0, 1) * (pt2(ik, 1, 4) * xd(w25 + k) + pt2(ik, 1, 5) * xd(w26 + k));
+            else
+              t_e2 = mt_inv(wt2 + k) * p3t(ik, 0, 1) *
+                     (pt2(ik, 1, 4) * xd(w25 + k) + pt2(ik + 1, 0, 4) * xd(w25 + k + 1) + pt2(ik, 1, 5) * xd(w26 + k) +
+                      pt2(ik + 1, 0, 5) * xd(w26 + k + 1));
+            const S div_u = div(ik, 0, 0) * xd(map_w2(cell, 0) + k) + div(ik, 0, 1) * xd(map_w2(cell, 1) + k) +
+                            div(ik, 0, 2) * xd(map_w2(cell, 2) + k) + div(ik, 0, 3) * xd(map_w2(cell, 3) + k) +
+                            div(ik, 0, 4) * xd(w25 + k) + div(ik, 0, 5) * xd(w26 + k);
+            lhs(w31 + k) = m3(ik, 0, 0) * pressure(w31 + k) + const_div * div_u + const_theta * (t_e1 + t_e2) + rp(w31 + k);
+          }
+        });
+    rhs.set_dirty();
+    if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
+  }
+
+  // Port of back_substitute (schur_backsub_code): the wind that goes with
+  // the pressure just solved for.
+  void back_substitute(const SVector& state) {
+    const SolverField& exner_inc = pressure_x_[0];
+    const SolverField &state_uv = state[isol_uv], &state_w = state[isol_w];
+    const SolverField uvw_norm(rhs_u_.fs_ptr());
+    builtins::X_times_Y(uvw_norm, o_.u_normalisation, o_.hb_lumped_inv);
+    builtins::inc_a_times_X(o_.tau_u_dt_cp, uvw_norm);
+    builtins::setval_c(state_uv, 0.0);
+    for (const SolverField* f : std::initializer_list<const SolverField*>{&rhs_u_, &exner_inc, &uvw_norm})
+      ops::exchange_if_dirty(*f);
+
+    const FunctionSpace &w2 = rhs_u_.fs(), &w2h = state_uv.fs(), &w2v = state_w.fs(), &w3 = exner_inc.fs();
+    const Mesh& mesh = w2.mesh();
+    const auto lhs_h = state_uv.data(), lhs_v = state_w.data();
+    const SConst rhs = rhs_u_.data(), p = exner_inc.data(), norm = uvw_norm.data();
+    const SConstMatrix div = o_.div_star.matrix();
+    const kernels::Dofmap maph = w2h.dofmap(), mapv = w2v.dofmap(), map1 = w2.dofmap(), map2 = w3.dofmap();
+    const int nlayers = w2.nlayers();
+    psy::for_each_cell_coloured(
+        "schur_backsub", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          const int ij = cell * nlayers, i2 = map2(cell, 0);
+          for (int df = 0; df < 4; ++df) {
+            const int ih = maph(cell, df), i1 = map1(cell, df);
+            for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) + S(0.5) * rhs(i1 + k);
+            for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) + div(ij + k, df, 0) * p(i2 + k) * norm(i1 + k);
+          }
+          {
+            const int iv = mapv(cell, 0), i1 = map1(cell, W2_B);
+            for (int k = 0; k <= nlayers; ++k) lhs_v(iv + k) = rhs(i1 + k);
+          }
+          for (int df = 0; df < 2; ++df) {
+            const int iv = mapv(cell, df), i1 = map1(cell, 4 + df);
+            for (int k = 0; k < nlayers; ++k) lhs_v(iv + k) = lhs_v(iv + k) + div(ij + k, 4 + df, 0) * p(i2 + k) * norm(i1 + k);
+          }
+          lhs_v(mapv(cell, 0)) = 0;
+          lhs_v(mapv(cell, 1) + nlayers - 1) = 0;
+        });
+    state_uv.set_dirty();
+    state_w.set_dirty();
+    builtins::setval_X(state[isol_p], exner_inc);
+  }
+
+  Model& model_;
+  SiOperators& o_;
+  IterativeSolverT<S>& pressure_solver_;
+  SolverField rhs_u_;
+  SVector pressure_b_, pressure_x_;
+};
+
+// ---------------------------------------------------------------------------
+// Residuals of the nonlinear equations (port of rhs_alg_mod, default form)
+// ---------------------------------------------------------------------------
+
+// Port of pressure_gradient_p0_code: the pressure gradient and geopotential
+// terms of the momentum equation for lowest-order elements; theta on a side
+// face is the mean of the two cells there.
+void pressure_gradient_p0(const Field& rhs, const Field& exner, const Field& geopotential, const Field& theta_v,
+                          const r_def cp) {
+  for (const Field* f : {&exner, &geopotential, &theta_v}) ops::exchange_if_dirty(*f);
+  const FunctionSpace &w2 = rhs.fs(), &w3 = exner.fs(), &wt = theta_v.fs();
+  const Mesh& mesh = w2.mesh();
+  const StencilDofmap& st = wt.stencil_cross(1);
+  const Kokkos::View<const int***> smap = st.dofmap;
+  const Kokkos::View<const int*> stencil_size = st.local_size;
+  const auto r = rhs.data();
+  const kernels::ConstData ex = exner.data(), geo = geopotential.data(), tv = theta_v.data();
+  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w2.nlayers();
+  psy::for_each_cell_coloured(
+      "pressure_gradient_p0", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const r_def div_v[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
+        const int i3 = map_w3(cell, 0);
+        if (stencil_size(cell) == 5)
+          for (int df = 0; df < 4; ++df)
+            for (int k = 0; k < nlayers; ++k) {
+              const r_def theta_v_here = 0.5 * (tv(map_wt(cell, 0) + k) + tv(map_wt(cell, 1) + k));
+              const r_def theta_v_next = 0.5 * (tv(smap(cell, df + 1, 0) + k) + tv(smap(cell, df + 1, 1) + k));
+              const r_def theta_av = 0.5 * (theta_v_here + theta_v_next);
+              const int i = map_w2(cell, df) + k;
+              r(i) = r(i) + cp * theta_av * ex(i3 + k) * div_v[df] + geo(i3 + k) * div_v[df];
+            }
+        for (int df = 0; df < 2; ++df) {
+          const int dfv = df + 4;
+          for (int k = 0; k < nlayers; ++k) {
+            const int i = map_w2(cell, dfv) + k;
+            r(i) = r(i) + cp * tv(map_wt(cell, df) + k) * ex(i3 + k) * div_v[dfv] + geo(i3 + k) * div_v[dfv];
+          }
+        }
+      });
+  rhs.set_dirty();
+}
+
+// Port of rhs_sample_eos_code: how far the state is from satisfying the
+// equation of state, at the W3 nodes.
+void rhs_sample_eos(const Field& rhs_eos, const Field& exner, const Field& rho, const Field& theta,
+                    const Field& moist_dyn_gas, const r_def kappa, const r_def rd, const r_def p_zero) {
+  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
+  const kernels::Basis w3_basis = w3.basis_at(nodes, false), wt_basis = wt.basis_at(nodes, false);
+  const auto out = rhs_eos.data();
+  const kernels::ConstData ex = exner.data(), rh = rho.data(), th = theta.data(), gas = moist_dyn_gas.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
+  const r_def p0_over_rd = p_zero / rd, onemk_over_k = (1.0 - kappa) / kappa;
+  psy::for_each_cell(
+      "rhs_sample_eos", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          for (int df3 = 0; df3 < ndf_w3; ++df3) out(map_w3(cell, df3) + k) = 0.0;
+          for (int df = 0; df < ndf_w3; ++df) {
+            r_def theta_vd_cell = 0.0, exner_cell = 0.0, rho_cell = 0.0;
+            for (int dft = 0; dft < ndf_wt; ++dft) {
+              const int i = map_wt(cell, dft) + k;
+              theta_vd_cell = theta_vd_cell + (th(i) * gas(i)) * wt_basis(0, dft, df);
+            }
+            for (int df3 = 0; df3 < ndf_w3; ++df3) {
+              exner_cell = exner_cell + ex(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
+              rho_cell = rho_cell + rh(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
+            }
+            const int i = map_w3(cell, df) + k;
+            out(i) = out(i) - (1.0 - (p0_over_rd * Kokkos::pow(exner_cell, onemk_over_k)) / (rho_cell * theta_vd_cell));
+          }
+        }
+      });
+  rhs_eos.set_dirty();
+}
+
+// Port of rhs_default_alg: rhs = M base_state + alpha_dt (forcing terms
+// evaluated at state), for wind, potential temperature and density, and the
+// equation-of-state residual in the pressure slot.
+void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle& base_state, const Bundle& state,
+             const bool compute_eos, const bool compute_rhs_t_d) {
+  const Settings& s = model.settings;
+  FemConstants& c = *model.constants;
+  const Field& geopotential = get_geopotential(model);
+  const Field rhs_u(rhs[igh_u].fs_ptr());
+  builtins::setval_c(rhs_u, 0.0);
+  builtins::setval_c(rhs[igh_u], 0.0);
+  builtins::setval_c(rhs[igh_t], 0.0);
+  if (s.rotating) ops::matrix_vector(rhs_u, state[igh_u], get_coriolis(model));
+
+  const Field theta_v(state[igh_t].fs_ptr());
+  builtins::X_times_Y(theta_v, state[igh_t], model.moist_dyn[gas_law]);
+  builtins::inc_X_divideby_Y(theta_v, model.moist_dyn[total_mass]);
+  pressure_gradient_p0(rhs_u, state[igh_p], geopotential, theta_v, s.cp);
+  ops::matrix_vector(rhs[igh_u], base_state[igh_u], c.mass_matrix(FsKind::W2));
+  builtins::inc_X_plus_bY(rhs[igh_u], alpha_dt, rhs_u);
+  ops::enforce_bc(rhs[igh_u]);
+
+  if (compute_rhs_t_d) {
+    dg_inc_matrix_vector(rhs[igh_t], base_state[igh_t], c.mass_matrix(FsKind::Wtheta));
+    builtins::setval_X(rhs[igh_d], base_state[igh_d]);
+  } else {
+    builtins::setval_c(rhs[igh_d], 0.0);
+  }
+  if (compute_eos)
+    rhs_sample_eos(rhs[igh_p], state[igh_p], state[igh_d], state[igh_t], model.moist_dyn[gas_law], s.kappa, s.rd,
+                   s.p_zero);
+  else
+    builtins::setval_c(rhs[igh_p], 0.0);
+}
+
+// Port of derive_exner_from_eos (sample_eos_pressure_code): Exner pressure
+// from density and potential temperature, at the W3 nodes.
+void derive_exner_from_eos(Model& model, const Bundle& state) {
+  const Settings& s = model.settings;
+  const Field &exner = state[igh_p], &rho = state[igh_d], &theta = state[igh_t], &moist = model.moist_dyn[gas_law];
+  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
+  const kernels::Basis w3_basis = w3.basis_at(nodes, false), wt_basis = wt.basis_at(nodes, false);
+  const auto ex = exner.data();
+  const kernels::ConstData rh = rho.data(), th = theta.data(), gas = moist.data();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
+  const r_def rd = s.rd, p_zero = s.p_zero, exponent = s.kappa / (1.0 - s.kappa);
+  psy::for_each_cell(
+      "sample_eos_pressure", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k)
+          for (int df = 0; df < ndf_w3; ++df) {
+            r_def rho_cell = 0.0, theta_vd_cell = 0.0;
+            for (int df3 = 0; df3 < ndf_w3; ++df3) rho_cell = rho_cell + rh(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
+            for (int dft = 0; dft < ndf_wt; ++dft) {
+              const int i = map_wt(cell, dft) + k;
+              theta_vd_cell = theta_vd_cell + (th(i) * gas(i)) * wt_basis(0, dft, df);
+            }
+            ex(map_w3(cell, df) + k) = Kokkos::pow(rd * rho_cell * theta_vd_cell / p_zero, exponent);
+          }
+      });
+  exner.set_dirty();
+}
+
+// ---------------------------------------------------------------------------
+// The time step
+// ---------------------------------------------------------------------------
+
+class SemiImplicitTimestep : public TimestepMethod {
+ public:
+  explicit SemiImplicitTimestep(Model& model) {
+    const Settings& s = model.settings;
+    if (s.si_momentum_equation || s.use_physics || !s.use_wavedynamics || s.horizontal_transport_predictor ||
+        s.transport.use_density_predictor || s.si.guess_np1 || s.limit_cfl)
+      throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
+    if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
+    if (static_cast<int>(s.inner_iterations_si.size()) < s.outer_iterations)
+      throw std::runtime_error("inner_iterations_si needs a value for each outer iteration");
+
+    state_[igh_u] = Field(model.u.fs_ptr());
+    state_[igh_t] = Field(model.theta.fs_ptr());
+    state_[igh_d] = Field(model.rho.fs_ptr());
+    state_[igh_p] = Field(model.exner.fs_ptr());
+    for (Bundle* b : {&state_n_, &state_after_slow_, &advected_state_, &rhs_n_, &rhs_np1_, &rhs_adv_, &rhs_phys_})
+      *b = clone_bundle(state_);
+    dtheta_ = Field(model.theta.fs_ptr());
+    for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
+    create_si_operators(model, ops_);
+
+    // semi_implicit_solver_alg_init: the pressure solver inside the
+    // preconditioner of the mixed solver.
+    log_event("SI solver built with " + std::to_string(8 * sizeof(S)) + "-bit real numbers");
+    pressure_operator_ = std::make_unique<PressureOperator>(ops_);
+    log_event("create_pressure_preconditioner: starting");
+    pressure_preconditioner_ = std::make_unique<PressurePreconditioner>(ops_);
+    log_event("create_pressure_preconditioner: done");
+    log_event("create_pressure_solver: starting");
+    if (s.si.pressure_method != "bicgstab")
+      throw std::runtime_error("gungho_model port: pressure solver '" + s.si.pressure_method + "' is not ported");
+    pressure_solver_ = std::make_unique<BiCGStabT<S>>(
+        *pressure_operator_, *pressure_preconditioner_, s.si.si_pressure_tolerance, s.si.si_pressure_a_tol,
+        s.si.si_pressure_maximum_iterations, s.si.pressure_monitor_convergence, s.si.pressure_fail_on_non_converged);
+    log_event("create_pressure_solver: done");
+    log_event("create_mixed_preconditioner: starting");
+    if (s.si.si_preconditioner != "pressure")
+      throw std::runtime_error("gungho_model port: mixed preconditioner '" + s.si.si_preconditioner + "' is not ported");
+    mixed_preconditioner_ = std::make_unique<MixedSchurPreconditioner>(model, ops_, *pressure_solver_);
+    log_event("create_mixed_preconditioner: done");
+    log_event("create_mixed_solver: starting");
+    mixed_operator_ = std::make_unique<MixedOperator>(model, ops_);
+    if (s.si.si_method != "block_gcr")
+      throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
+    mixed_solver_ = std::make_unique<BlockGCRT<S>>(*mixed_operator_, *mixed_preconditioner_, s.si.gcrk,
+                                                   s.si.si_tolerance, s.si.mixed_solver_a_tol,
+                                                   s.si.si_maximum_iterations, s.si.monitor_convergence,
+                                                   s.si.fail_on_non_converged);
+    log_event("create_mixed_solver: done");
+    log_event("semi_implicit_timestep: initialised timestepping algorithm");
+  }
+
+  void step(Model& model) override {
+    const Settings& s = model.settings;
+    FemConstants& c = *model.constants;
+    ++timestep_;
+    const r_def dt = s.dt;
+
+    builtins::setval_X(state_[igh_u], model.u);
+    builtins::setval_X(state_[igh_t], model.theta);
+    builtins::setval_X(state_[igh_d], model.rho);
+    builtins::setval_X(state_[igh_p], model.exner);
+
+    // The reference state the linear system is built about is refreshed
+    // every reference_reset_time.
+    const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
+    if ((timestep_ - 1) % reference_reset_freq == 0) {
+      compute_si_operators_common(model, ops_, state_[igh_t], state_[igh_d], state_[igh_p]);
+      compute_helmholtz_operators(model, ops_);
+    }
+    const r_def varalpha = s.alpha, varbeta = 1.0 - varalpha;
+
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_n_[i], state_[i]);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_after_slow_[i], state_[i]);
+
+    // The explicit part of the step, from the state at its start.
+    rhs_alg(model, rhs_n_, varbeta * dt, state_after_slow_, state_n_, false, true);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(advected_state_[i], state_after_slow_[i]);
+    // predictors_alg: the wind that is advected includes the explicit forcing.
+    mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
+
+    for (int outer = 1; outer <= s.outer_iterations; ++outer) {
+      gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn);
+      // The theta increment in weak form.
+      builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
+      builtins::setval_c(rhs_adv_[igh_t], 0.0);
+      dg_inc_matrix_vector(rhs_adv_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
+
+      rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, true);
+
+      for (int inner = 1; inner <= s.inner_iterations_si[outer - 1]; ++inner) {
+        char line[64];
+        std::snprintf(line, sizeof line, "loop indices (o, i): %3d%3d", outer, inner);
+        log_event(line);
+        if (inner > 1) rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, false);
+
+        // Residual: (start of step + advection + physics) - (latest estimate).
+        for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_np1_[i], -1.0, rhs_np1_[i], rhs_n_[i]);
+        for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_adv_[i]);
+        for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_phys_[i]);
+        if (inner > 1) {
+          builtins::setval_c(rhs_np1_[igh_d], 0.0);
+          builtins::setval_c(rhs_np1_[igh_t], 0.0);
+        }
+        solver_step(model, inner == 1);
+        if (s.exner_from_eos) derive_exner_from_eos(model, state_);
+      }
+    }
+
+    builtins::setval_X(model.u, state_[igh_u]);
+    builtins::setval_X(model.theta, state_[igh_t]);
+    builtins::setval_X(model.rho, state_[igh_d]);
+    builtins::setval_X(model.exner, state_[igh_p]);
+  }
+
+ private:
+  // Port of semi_implicit_solver_alg_step: solve the linear system for the
+  // increments and add them to the state. rhs_np1_ is overwritten.
+  void solver_step(Model& model, const bool first_iteration) {
+    const Bundle& rhs = rhs_np1_;
+    const S const_u = ops_.tau_u_dt_cp, const_t = ops_.tau_t_dt;
+    const Field& u_normalisation = get_w2_normalisation(model, ops_);
+    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, ops_);
+    builtins::inc_X_times_Y(rhs[igh_u], u_normalisation);
+    builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
+
+    if (Logger::instance().at_level(LogLevel::Debug)) {
+      const auto residual = [&](const char* label, const Field& f) {
+        log_event(std::string(label) + fortran_e(std::sqrt(builtins::X_innerproduct_X(f)), 16, 8), LogLevel::Debug);
+      };
+      residual("Residual in momentum equation:  ", rhs[igh_u]);
+      residual("Residual in energy equation:    ", rhs[igh_t]);
+      residual("Residual in continuity equation:", rhs[igh_d]);
+      residual("Residual in equation of state:  ", rhs[igh_p]);
+    }
+
+    std::array<SolverField, bundle_size> rhs_rsol;
+    for (int i = 0; i < bundle_size; ++i) rhs_rsol[i] = SolverField(rhs[i].fs_ptr());
+    builtins::setval_c(rhs_rsol[igh_u], 0.0);
+    for (int i = 0; i < bundle_size; ++i) builtins::real_to_real_X(rhs_rsol[i], rhs[i]);
+
+    if (first_iteration) {
+      // Eliminate density and potential temperature: fold their residuals
+      // into those of pressure and wind.
+      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], ops_.m3_rho_star);
+      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], ops_.p3theta);
+      const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
+      builtins::setval_c(rhs_tmp, 0.0);
+      ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], ops_.p2theta);
+      {
+        const auto xd = rhs_tmp.data();
+        const SConst yd = ops_.u_normalisation.data();
+        psy::for_each_dof(
+            "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
+        rhs_tmp.set_dirty();
+      }
+      builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
+      ops::enforce_bc(rhs_rsol[igh_u]);
+    }
+
+    log_event("Gungho: mixed solve:", LogLevel::Debug);
+    const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
+    const SVector vector_inc({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
+    const SVector vector_rhs({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
+    builtins::setval_c(vector_rhs[isol_uv], 0.0);
+    builtins::setval_c(vector_rhs[isol_w], 0.0);
+    split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+    builtins::setval_X(vector_rhs[isol_p], rhs_rsol[igh_p]);
+    vector_inc.set_scalar(0.0);
+    mixed_solver_->apply(vector_inc, vector_rhs);
+
+    const SolverField& inc_exner = vector_inc[isol_p];
+    log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
+    const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
+    combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
+    log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
+    log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
+
+    // Density increment from the continuity equation.
+    const SolverField inc_theta(rhs_rsol[igh_t].fs_ptr()), inc_rho(rhs_rsol[igh_d].fs_ptr());
+    const SolverField div_u(rhs_rsol[igh_p].fs_ptr()), f_star(rhs_rsol[igh_u].fs_ptr());
+    builtins::X_times_Y(f_star, ops_.rho_at_u, inc_uvw);
+    ops::dg_matrix_vector(div_u, f_star, model.constants->im3_div_r_solver());
+    builtins::aX_plus_Y(inc_rho, -ops_.tau_r_dt, div_u, rhs_rsol[igh_d]);
+
+    // Potential temperature increment from the thermodynamic equation.
+    const SolverField rhs_tmp(rhs_rsol[igh_t].fs_ptr());
+    builtins::setval_c(rhs_tmp, 0.0);
+    dg_inc_matrix_vector(rhs_tmp, inc_uvw, ops_.ptheta2);
+    builtins::inc_a_times_X(const_t, rhs_tmp);
+    builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
+    builtins::X_minus_Y(inc_theta, rhs_rsol[igh_t], rhs_tmp);
+
+    const auto add_increment = [](const Field& state, const SolverField& inc) {
+      const Field inc_rdef(state.fs_ptr());
+      builtins::real_to_real_X(inc_rdef, inc);
+      builtins::inc_X_plus_Y(state, inc_rdef);
+    };
+    add_increment(state_[igh_u], inc_uvw);
+    add_increment(state_[igh_p], inc_exner);
+    add_increment(state_[igh_t], inc_theta);
+    add_increment(state_[igh_d], inc_rho);
+  }
+
+  Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
+  Field dtheta_;
+  SiOperators ops_;
+  std::unique_ptr<PressureOperator> pressure_operator_;
+  std::unique_ptr<PressurePreconditioner> pressure_preconditioner_;
+  std::unique_ptr<IterativeSolverT<S>> pressure_solver_;
+  std::unique_ptr<MixedSchurPreconditioner> mixed_preconditioner_;
+  std::unique_ptr<MixedOperator> mixed_operator_;
+  std::unique_ptr<IterativeSolverT<S>> mixed_solver_;
+  int timestep_ = 0;
+};
+
+}  // namespace
+
+std::unique_ptr<TimestepMethod> make_semi_implicit_timestep(Model& model) {
+  return std::make_unique<SemiImplicitTimestep>(model);
+}
+
+}  // namespace gungho_model

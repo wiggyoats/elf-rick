@@ -1,0 +1,346 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261127141602.419+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261127141602.419+0000:INFO : Initialising gungho
+20261127141602.419+0000:INFO : Checking gungho configuration...
+20261127141602.419+0000:WARN : Diagnostic output not enabled
+20261127141602.419+0000:INFO : ...Check gungho config done
+20261127141602.419+0000:INFO : Application built with 64-bit real numbers
+20261127141602.419+0000:DEBUG: Setting up cubed-sphere partition mesh(es)
+20261127141602.419+0000:DEBUG: opening file: "mesh_C12.nc" with MPI-IO for shared access
+20261127141602.420+0000:DEBUG: Using serial cubed sphere partitioner
+20261127141602.420+0000:DEBUG: Reading global mesh: "dynamics" as "dynamics
+20261127141602.433+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127141602.433+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127141602.433+0000:DEBUG:  Number of cells in colour            1  are          216
+20261127141602.433+0000:DEBUG:  Number of cells in colour            2  are          216
+20261127141602.433+0000:DEBUG:  Number of cells in colour            3  are          216
+20261127141602.433+0000:DEBUG:  Number of cells in colour            4  are          216
+20261127141602.433+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127141602.433+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261127141602.434+0000:DEBUG: Domain type axis integers [1:3] map to [longitude, latitude, radius]
+20261127141602.434+0000:DEBUG:  set_colours: Local mesh coloured with            4  colours
+20261127141602.434+0000:DEBUG:  Number of cells in colour            1  are          216
+20261127141602.434+0000:DEBUG:  Number of cells in colour            2  are          216
+20261127141602.434+0000:DEBUG:  Number of cells in colour            3  are          216
+20261127141602.434+0000:DEBUG:  Number of cells in colour            4  are          216
+20261127141602.434+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261127141602.434+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261127141602.434+0000:INFO : FEM specifics: creating function spaces...
+20261127141602.434+0000:DEBUG: Stretching to equator latitude =  0.00000E+00
+20261127141602.434+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261127141602.434+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261127141602.510+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261127141602.510+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261127141602.510+0000:INFO : FEM specifics created
+20261127141602.510+0000:INFO : Initialising I/O context
+20261127141602.510+0000:DEBUG: Initialising XIOS context: gungho_atm
+20261127141602.523+0000:INFO : XIOS domain ['node'] is already registered.
+20261127141602.524+0000:INFO : XIOS domain ['edge'] is already registered.
+20261127141602.525+0000:INFO : XIOS domain ['face'] is already registered.
+20261127141602.537+0000:DEBUG: XIOS context definition closing
+20261127141602.580+0000:DEBUG: XIOS context definition closed
+20261127141602.580+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261127141602.580+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261127141602.585+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261127141602.585+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261127141602.585+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261127141602.585+0000:DEBUG: domain_length =      6.283E+000
+20261127141602.585+0000:DEBUG: domain_width  =      3.142E+000
+20261127141602.585+0000:INFO : assign_orography_field: Flat surface requested.
+20261127141602.585+0000:INFO : GungHo: Creating prognostics...
+20261127141602.586+0000:INFO : Gungho: Initialising prognostic fields
+20261127141602.586+0000:INFO : Initialise u with projection
+20261127141602.681+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2_fv
+20261127141602.864+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_diag_fv
+20261127141602.864+0000:DEBUG: Mass matrix solve for W2               space.
+20261127141602.864+0000:DEBUG: Created mass matrix operator
+20261127141602.865+0000:DEBUG: Created diagonal pre-conditioner
+20261127141602.865+0000:DEBUG: Gungho: mass matrix solve:
+20261127141602.874+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_w3_fv
+20261127141602.874+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_wtheta_fv
+20261127141602.875+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w3_fv
+20261127141602.922+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_fv
+20261127141602.922+0000:INFO : Gungho: Initialised prognostic fields
+20261127141602.923+0000:DEBUG: Gungho: creating si_operators
+20261127141602.923+0000:DEBUG: si_ops[1]:creating ops
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tri_precon
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_helmholtz_operator
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_helm_diag
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_hb_lumped_inv
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_u_dt_cp
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_t_dt
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_r_dt
+20261127141602.923+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_tu_dt2_cp
+20261127141602.923+0000:INFO : Transport scheme built with 64-bit real numbers
+20261127141602.923+0000:DEBUG: Setting up density transport metadata
+20261127141602.923+0000:DEBUG: Setting up potential_temperature transport metadata
+20261127141602.923+0000:DEBUG: Setting up wind transport metadata
+20261127141602.923+0000:INFO : SI solver built with 32-bit real numbers
+20261127141602.923+0000:INFO : Constructing pressure operator...
+20261127141602.923+0000:INFO : done
+20261127141602.923+0000:INFO : create_pressure_preconditioner: starting
+20261127141602.923+0000:INFO : Constructing pressure preconditioner...
+20261127141602.923+0000:INFO : done
+20261127141602.923+0000:INFO : create_pressure_preconditioner: done
+20261127141602.923+0000:INFO : create_pressure_solver: starting
+20261127141602.923+0000:INFO : bicgstab_constructor:
+20261127141602.923+0000:INFO : create_pressure_solver: done
+20261127141602.923+0000:INFO : create_mixed_preconditioner: starting
+20261127141602.923+0000:DEBUG: Constructing approximate Schur mixed preconditioner...
+20261127141602.923+0000:DEBUG: done
+20261127141602.923+0000:INFO : create_mixed_preconditioner: done
+20261127141602.923+0000:INFO : create_mixed_solver: starting
+20261127141602.923+0000:INFO : create_mixed_solver: done
+20261127141602.923+0000:DEBUG: semi_implicit_solver_alg_init: Initialised semi-implicit solver
+20261127141602.923+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261127141602.927+0000:INFO : No external coupler is used by this configuration
+20261127141602.927+0000:S1:INFO : Start of timestep 1
+20261127141602.927+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_wtheta_fv
+20261127141602.974+0000:S1:DEBUG: Gungho: computing si_operators_common
+20261127141602.975+0000:S1:DEBUG: si_ops: mg level=1
+20261127141602.975+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation
+20261127141602.986+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation_r_solver
+20261127141602.987+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_r_solver
+20261127141602.987+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: nodal_rmultiplicity_w2_fv
+20261127141602.988+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: div
+20261127141603.035+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_solver
+20261127141603.043+0000:S1:DEBUG: Gungho: computing helmholtz_operators
+20261127141603.043+0000:S1:DEBUG: si_ops helmholtz: mg level=1
+20261127141603.044+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_dl_lagged
+20261127141603.045+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_lumped_inv_fv
+20261127141603.045+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261127141603.048+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_fv
+20261127141603.059+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: geopotential
+20261127141603.060+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: coriolis
+20261127141603.281+0000:S1:DEBUG: Mass matrix solve for W2               space.
+20261127141603.281+0000:S1:DEBUG: Created mass matrix operator
+20261127141603.281+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261127141603.281+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261127141603.285+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_fv
+20261127141603.330+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_r_tran
+20261127141603.330+0000:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261127141603.341+0000:S1:INFO : Field Min/max lipschitz_3d =       0.00000000       0.00000000
+20261127141603.342+0000:S1:DEBUG: Field Min/max lipschitz_x =       0.00000000       0.00000000
+20261127141603.342+0000:S1:DEBUG: Field Min/max lipschitz_y =       0.00000000       0.00000000
+20261127141603.342+0000:S1:DEBUG: Field Min/max lipschitz_z =       0.00000000       0.00000000
+20261127141603.342+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261127141603.342+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261127141603.342+0000:S1:DEBUG: Transporting density...
+20261127141603.343+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261127141603.345+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261127141603.347+0000:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261127141603.347+0000:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261127141603.347+0000:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261127141603.348+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_tran
+20261127141603.397+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_diag_fv
+20261127141603.398+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: hori_w3_mol_coeffs
+20261127141603.423+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: vert_wt_mol_coeffs
+20261127141603.431+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: rev_vert_w3_mol_coeffs
+20261127141603.433+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603056E+00  0.10581601E+01
+20261127141603.433+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127141603.433+0000:S1:DEBUG: Transporting wind...
+20261127141603.439+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27376670E-03  0.30945392E-03
+20261127141603.443+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.24324387E-03  0.13074562E-03
+20261127141603.447+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.38557576E-03  0.38557576E-03
+20261127141603.447+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_xdot_to_w2
+20261127141603.447+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_ydot_to_w2
+20261127141603.447+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: project_zdot_to_w2
+20261127141603.674+0000:S1:DEBUG: Min/max advection increment =   0.00000000E+00  0.00000000E+00
+20261127141603.674+0000:S1:DEBUG: Transporting potential temperature...
+20261127141603.675+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_diag_fv
+20261127141603.675+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: hori_wt_mol_coeffs
+20261127141603.731+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: vert_wt_mol_coeffs
+20261127141603.737+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: rev_vert_wt_mol_coeffs
+20261127141603.738+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261127141603.740+0000:S1:INFO : loop indices (o, i):   1  1
+20261127141603.740+0000:S1:DEBUG: Residual in momentum equation:    0.39687808E-02
+20261127141603.740+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261127141603.740+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261127141603.740+0000:S1:DEBUG: Residual in equation of state:    0.84135569E-14
+20261127141603.740+0000:S1:DEBUG: Gungho: mixed solve:
+20261127141603.741+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.742+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.742+0000:S1:DEBUG: bicgstab[   1]: res =  0.67839317E-09
+20261127141603.742+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.67839317E-09
+20261127141603.744+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si
+20261127141603.745+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si_siqn_r_solver
+20261127141603.747+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.39707807E-02
+20261127141603.747+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.747+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.748+0000:S1:DEBUG: bicgstab[   1]: res =  0.25483054E-09
+20261127141603.748+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.25483054E-09
+20261127141603.749+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3971E-02 final= 0.48604074E+00 abs= 0.39184904E-03
+20261127141603.749+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39687807E-02  0.39146163E-03  0.98635237E-01
+20261127141603.749+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.10352701E-13  0.10352701E-07
+20261127141603.749+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.38740550E-06  0.38740550E+00
+20261127141603.749+0000:S1:DEBUG: Min/max exner_inc =  -0.80128277E-08  0.30826910E-08
+20261127141603.749+0000:S1:DEBUG: Min/max uv_inc =  -0.21585608E+07  0.22392698E+07
+20261127141603.749+0000:S1:DEBUG: Min/max w_inc =  -0.50998856E+06  0.11722820E+07
+20261127141603.750+0000:S1:INFO : loop indices (o, i):   1  2
+20261127141603.751+0000:S1:DEBUG: Residual in momentum equation:    0.39147296E-03
+20261127141603.751+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261127141603.751+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261127141603.751+0000:S1:DEBUG: Residual in equation of state:    0.11540447E-13
+20261127141603.752+0000:S1:DEBUG: Gungho: mixed solve:
+20261127141603.752+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.752+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.753+0000:S1:DEBUG: bicgstab[   1]: res =  0.82516242E-10
+20261127141603.753+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.82516242E-10
+20261127141603.754+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.39347244E-03
+20261127141603.755+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.755+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.755+0000:S1:DEBUG: bicgstab[   1]: res =  0.42650431E-10
+20261127141603.755+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.42650431E-10
+20261127141603.756+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.3935E-03 final= 0.34891880E+00 abs= 0.11618273E-03
+20261127141603.756+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39147244E-03  0.11613046E-03  0.29665042E+00
+20261127141603.756+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.14775568E-14  0.14775568E-08
+20261127141603.756+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.52268375E-07  0.52268375E-01
+20261127141603.756+0000:S1:DEBUG: Min/max exner_inc =  -0.54886778E-09  0.49491944E-09
+20261127141603.757+0000:S1:DEBUG: Min/max uv_inc =  -0.11736940E+06  0.13317944E+06
+20261127141603.757+0000:S1:DEBUG: Min/max w_inc =  -0.52590273E+05  0.77252266E+05
+20261127141603.758+0000:S1:INFO : Transport: max 3D Lipschitz   0.14903962E-07
+20261127141603.758+0000:S1:INFO : Field Min/max lipschitz_3d =      -0.00000001       0.00000001
+20261127141603.758+0000:S1:DEBUG: Field Min/max lipschitz_x =      -0.00000001       0.00000001
+20261127141603.758+0000:S1:DEBUG: Field Min/max lipschitz_y =      -0.00000001       0.00000001
+20261127141603.758+0000:S1:DEBUG: Field Min/max lipschitz_z =      -0.00000000       0.00000000
+20261127141603.758+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261127141603.758+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261127141603.758+0000:S1:DEBUG: Transporting density...
+20261127141603.759+0000:S1:INFO : Transport: max horizontal MoL Courant   0.18238308E-07
+20261127141603.759+0000:S1:INFO : Transport: max vertical MoL Courant   0.49625335E-08
+20261127141603.759+0000:S1:INFO : Transport: max total MoL Courant   0.21418246E-07
+20261127141603.765+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.46603056E+00  0.10581601E+01
+20261127141603.765+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261127141603.765+0000:S1:DEBUG: Transporting wind...
+20261127141603.771+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.27376670E-03  0.30945392E-03
+20261127141603.775+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.24324387E-03  0.13074561E-03
+20261127141603.779+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =  -0.38557576E-03  0.38557576E-03
+20261127141603.779+0000:S1:DEBUG: Min/max advection increment =  -0.72983288E-06  0.72818159E-06
+20261127141603.779+0000:S1:DEBUG: Transporting potential temperature...
+20261127141603.784+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261127141603.786+0000:S1:INFO : loop indices (o, i):   2  1
+20261127141603.786+0000:S1:DEBUG: Residual in momentum equation:    0.11613149E-03
+20261127141603.786+0000:S1:DEBUG: Residual in energy equation:      0.12752347E-07
+20261127141603.786+0000:S1:DEBUG: Residual in continuity equation:  0.26258979E-07
+20261127141603.786+0000:S1:DEBUG: Residual in equation of state:    0.11699033E-13
+20261127141603.787+0000:S1:DEBUG: Gungho: mixed solve:
+20261127141603.787+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.787+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.788+0000:S1:DEBUG: bicgstab[   1]: res =  0.33658556E-09
+20261127141603.788+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.33658556E-09
+20261127141603.790+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.11813147E-03
+20261127141603.790+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.790+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.791+0000:S1:DEBUG: bicgstab[   1]: res =  0.19215785E-10
+20261127141603.791+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.19215785E-10
+20261127141603.792+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.1181E-03 final= 0.39935165E+00 abs= 0.43451719E-04
+20261127141603.792+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11613147E-03  0.43426308E-04  0.37394092E+00
+20261127141603.792+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.25750695E-14  0.25750695E-08
+20261127141603.792+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.25410720E-07  0.25410720E-01
+20261127141603.792+0000:S1:DEBUG: Min/max exner_inc =  -0.12096636E-08  0.35046965E-08
+20261127141603.792+0000:S1:DEBUG: Min/max uv_inc =  -0.59854711E+05  0.61228180E+05
+20261127141603.792+0000:S1:DEBUG: Min/max w_inc =  -0.37613709E+06  0.12434984E+06
+20261127141603.793+0000:S1:INFO : loop indices (o, i):   2  2
+20261127141603.794+0000:S1:DEBUG: Residual in momentum equation:    0.43424839E-04
+20261127141603.794+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261127141603.794+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261127141603.794+0000:S1:DEBUG: Residual in equation of state:    0.11538844E-13
+20261127141603.794+0000:S1:DEBUG: Gungho: mixed solve:
+20261127141603.795+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.795+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.796+0000:S1:DEBUG: bicgstab[   1]: res =  0.41877633E-11
+20261127141603.796+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.41877633E-11
+20261127141603.797+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.45424447E-04
+20261127141603.797+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261127141603.798+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10000000E-05
+20261127141603.798+0000:S1:DEBUG: bicgstab[   1]: res =  0.56984388E-11
+20261127141603.798+0000:S1:INFO : bicgstab:converged in    1 iters, final= 0.56984388E-11
+20261127141603.799+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4542E-04 final= 0.41641690E+00 abs= 0.17790589E-04
+20261127141603.799+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.43424447E-04  0.17783704E-04  0.40953207E+00
+20261127141603.799+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-05  0.21007504E-15  0.21007504E-09
+20261127141603.799+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-05  0.68848291E-08  0.68848291E-02
+20261127141603.799+0000:S1:DEBUG: Min/max exner_inc =  -0.71464078E-10  0.50864136E-10
+20261127141603.799+0000:S1:DEBUG: Min/max uv_inc =  -0.16744125E+05  0.18842873E+05
+20261127141603.799+0000:S1:DEBUG: Min/max w_inc =  -0.13902271E+05  0.28060648E+05
+20261127141603.800+0000:S1:INFO : End of timestep 1
+20261127141603.800+0000:S1:INFO : \****************************************************************************/
+20261127141603.801+0000:INFO : finalise_model_data: all fields have been cleared
+20261127141603.801+0000:DEBUG: Finalising XIOS context: gungho_atm
+20261127141603.801+0000:DEBUG: Finalising XIOS context: gungho_atm
+20261127141603.801+0000:INFO : gungho finalised
+20261127141603.801+0000:INFO : gungho_model application completed.
