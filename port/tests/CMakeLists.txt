@@ -20,7 +20,8 @@ add_executable(unit_tests
   test_partition.cpp
   test_coordinates.cpp
   test_kernels.cpp
-  test_solvers.cpp)
+  test_solvers.cpp
+  test_ffsl.cpp)
 target_link_libraries(unit_tests PRIVATE lfric Catch2::Catch2)
 target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(unit_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
@@ -119,7 +120,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_ffsl_split_transport_mpi_6_ranks_2_threads|gm-fa2-si-mpi6|6|2|--reference-order"
       "gungho_model|gm_ffsl_met_office_transport_settings|gm-fb2-si|1|1|--reference-order"
       "gungho_model|gm_ffsl_met_office_transport_settings_mpi_6_ranks_2_threads|gm-fb2-si-mpi6|6|2|--reference-order"
-      "gungho_model|gm_dcmip200_c24_5_steps|gm-dcmip200-c24|1|1|--reference-order")
+      "gungho_model|gm_dcmip200_c24_5_steps|gm-dcmip200-c24|1|1|--reference-order"
+      "gungho_model|gm_dcmip200_c24_debug_log|gm-dcmip200-c24-debug|1|1|--reference-order"
+      "gungho_model|gm_dcmip200_c24_mpi_6_ranks_2_threads|gm-dcmip200-c24-mpi6|6|2|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

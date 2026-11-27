@@ -737,7 +737,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     const Mesh* finer = model.meshes.prime.get();
     for (int i = 1; i < s.multigrid_chain_nitems; ++i) {
       auto level = std::make_unique<MeshLevel>();
-      level->meshes = init_mesh(model.config, stencil_depth, s.chain_mesh_tags[i]);
+      // get_required_stencil_depth: only the prime mesh needs transport's deep
+      // halos; the other meshes of the chain get depth 2, which changes their
+      // local cell order and so the order of sums over halo cells.
+      level->meshes = init_mesh(model.config, 2, s.chain_mesh_tags[i]);
       level->coordinates = init_fem(model.config, level->meshes, model.spaces, false);
       level->map_to_finer = init_mesh_map(model.config, *level->meshes.prime, *finer);
       finer = level->meshes.prime.get();
