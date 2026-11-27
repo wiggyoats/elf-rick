@@ -161,6 +161,14 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.scaled_omega = omega * scaling_factor;
   s.gw.scaled_radius = s.planet_radius / scaling_factor;
   s.gw.rotating = s.rotating;
+  s.gw.const_lapse_rate = s.test == "const_lapse_rate";
+  if (s.gw.const_lapse_rate) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
+  if (s.wind_profile == "constant_uv") {
+    // On the sphere LFRic passes (u0, sbr_angle_lat, sbr_angle_lon) to the
+    // wind profile, so the northward wind of 'constant_uv' is sbr_angle_lat.
+    s.wind_u = nml.get_real("initial_wind", "u0");
+    s.wind_v = nml.get_real("initial_wind", "sbr_angle_lat");
+  }
   return s;
 }
 
@@ -263,8 +271,9 @@ Field compute_height(Model& model, const FsKind kind) {
 }
 
 void require_gravity_wave_test(const Settings& s) {
-  if (s.test != "gravity_wave")
-    throw std::runtime_error("gungho_model port: only the 'gravity_wave' idealised test is ported, not '" + s.test + "'");
+  if (s.test != "gravity_wave" && s.test != "const_lapse_rate")
+    throw std::runtime_error("gungho_model port: only the 'gravity_wave' and 'const_lapse_rate' idealised tests are ported, not '" +
+                             s.test + "'");
 }
 
 // Port of initial_theta_code: sample the analytic potential temperature at
@@ -370,6 +379,66 @@ void init_rho_field(Model& model) {
         rho(w3.dofmap_host(cell, df) + k) = (s.p_zero * std::pow(exner_cell, exponent)) / (s.rd * theta_vd_cell);
       }
   store(model.rho, rho);
+}
+
+// Port of the projection branch of init_u_field (invoke
+// get_u_from_projection, initial_u_code, then the mass-matrix solve) for the
+// 'constant_uv' profile on the sphere: r_u = integral of (J b).u over each
+// cell, then M u = r_u.
+void init_u_by_projection(Model& model) {
+  const Settings& s = model.settings;
+  const Field r_u(model.fs(FsKind::W2), "r_u");
+  builtins::setval_c(r_u, 0.0);
+  const auto g = ops::make_geometry(model.coordinates);
+  const kernels::QuadratureViews& q = model.constants->quadrature();
+  const FunctionSpace& fs = r_u.fs();
+  const kernels::Basis basis = fs.basis_at(q.points, false);
+  const kernels::Basis basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, true);
+  const auto rhs = r_u.data();
+  const kernels::Dofmap map = fs.dofmap();
+  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  const r_def u_east = s.wind_u, u_north = s.wind_v;
+  psy::for_each_cell_coloured(
+      "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+        for (int k = 0; k < nlayers; ++k) {
+          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def jac[3][3], dj;
+              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                    diff_basis_chi, p, jac, dj);
+              r_def c[3] = {0.0, 0.0, 0.0};
+              for (int df = 0; df < g.ndf_chi; ++df) {
+                c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
+                c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
+                c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
+              }
+              r_def lon, lat, r;
+              kernels::chi2llr(g.transform, c[0], c[1], c[2], ipanel, lon, lat, r);
+              const r_def u_spherical[3] = {u_east, u_north, 0.0};  // analytic_wind, 'constant_uv'
+              r_def u_physical[3];
+              kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
+              for (int df = 0; df < ndf; ++df) {
+                r_def integrand = 0.0;
+                for (int i = 0; i < 3; ++i) {
+                  r_def ju = 0.0;
+                  for (int j = 0; j < 3; ++j) ju = coords::matmul_step(ju, jac[i][j], basis(j, df, p));
+                  integrand = integrand + ju * u_physical[i];
+                }
+                const int i = map(cell, df) + k;
+                rhs(i) = rhs(i) + wh(qp1) * wv(qp2) * integrand;
+              }
+            }
+        }
+      });
+  r_u.set_dirty();
+  ops::enforce_bc(r_u);
+  mass_matrix_solver_alg(*model.constants, s.solver, model.u, r_u);
 }
 
 // ---------------------------------------------------------------------------
@@ -602,7 +671,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (model.config.finite_element.element_order_h != 0 || model.config.finite_element.element_order_v != 0)
     throw std::runtime_error("gungho_model port: lowest-order elements only");
   if (s.moisture_formulation != "dry") throw std::runtime_error("gungho_model port: dry dynamics only");
-  if (s.wind_profile != "none") throw std::runtime_error("gungho_model port: only the initial wind profile 'none' is ported");
+  if (s.wind_profile != "none" && s.wind_profile != "constant_uv")
+    throw std::runtime_error("gungho_model port: only the initial wind profiles 'none' and 'constant_uv' are ported");
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
@@ -649,6 +719,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // solution of a mass-matrix system with a zero right-hand side.
   log_event("Initialise u with projection");
   builtins::setval_c(model.u, 0.0);
+  if (s.wind_profile == "constant_uv") init_u_by_projection(model);
   log_event("Gungho: Initialised prognostic fields");
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);

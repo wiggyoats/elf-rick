@@ -3,7 +3,8 @@
 // physics.
 //
 // Ported so far (see README): the gravity-wave idealised test on the cubed
-// sphere, dry, lowest-order elements, flat or analytic orography; explicit Runge-Kutta and
+// sphere and the constant-lapse-rate state with a constant wind, dry, lowest-order
+// elements, flat or analytic orography; explicit Runge-Kutta and
 // semi-implicit time stepping.
 #pragma once
 
@@ -85,6 +86,7 @@ struct Settings {
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
+  r_def wind_u = 0.0, wind_v = 0.0;  // 'constant_uv': eastward and northward wind
   lfric::idealised::GravityWaveTest gw;
   // planet
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;

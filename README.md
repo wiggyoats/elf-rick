@@ -101,6 +101,8 @@ Fortran loop order. Single process unless stated.
 | With the DCMIP 2.0.0 mountain (2 km): initial state, Runge-Kutta, semi-implicit | –, 30, 3 | all |
 | Mountain with smooth level stretching; with `lagged_orog` off | 3 | 131 of 131 |
 | Mountain, Runge-Kutta on 6 processes; semi-implicit on 6 x 2 threads | 30, 3 | all |
+| Mountain with the DCMIP 2.0.0 constant-lapse-rate state, a projected constant wind and full (not vertical-only) buoyancy terms: initial state, Runge-Kutta, semi-implicit | –, 30, 3 | all |
+| Same, semi-implicit with tightened tolerances; on 6 x 2 threads | 2, 3 | all (258; 134) |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -142,17 +144,17 @@ after one iteration; the tightened run makes block GCR restart up to six times.
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
   only. Moisture, physics, orography from files, the multigrid pressure
-  preconditioner and other options stop with a message. The mountain runs are this
-  project's own configurations (the Met Office's dcmip200 test also needs an initial
-  state and wind profile that are not ported), so there are no published values
-  to compare them with.
+  preconditioner, the FFSL transport scheme and other options stop with a message.
+  The mountain runs are this project's own configurations: the Met Office's
+  `dcmip200` test also uses FFSL transport and the multigrid solver on a C24 mesh,
+  so there are no published values to compare them with yet.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
 
 ## Findings about LFRic
 
-Thirteen things turned up that are properties of LFRic or its toolchain, not of the
+Fourteen things turned up that are properties of LFRic or its toolchain, not of the
 port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 
 1. **The shipped example runs with an accidental mesh stretch.** Its mesh file lacks an
@@ -195,6 +197,10 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     "height + planet radius" to a routine that takes a height and adds the radius
     itself. Only the longitude and latitude are used, so there is no visible effect;
     a port has to copy it to get the same last bits.
+14. **On the sphere the `constant_uv` wind ignores `v0`.** The wind kernel passes
+    `(u0, sbr_angle_lat, sbr_angle_lon)` to every profile on the sphere, so the
+    northward wind comes from `sbr_angle_lat`, a solid-body-rotation angle.
+    The Met Office test sets all of them to zero, so it has no effect there.
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -318,7 +324,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 82 tests in a few minutes: 31 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 48 regression tests that require
+`ctest --preset release` runs 87 tests in a few minutes: 31 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 53 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-23 for `gungho_model`).
+28 for `gungho_model`).

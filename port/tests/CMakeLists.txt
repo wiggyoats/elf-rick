@@ -103,7 +103,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_orography_smooth_stretching|gm-o2-si-smooth|1|1|--reference-order"
       "gungho_model|gm_orography_not_lagged|gm-o2-si-nolag|1|1|--reference-order"
       "gungho_model|gm_orography_runge_kutta_mpi_6_ranks|gm-o1-rk-mpi6|6|1|--reference-order"
-      "gungho_model|gm_orography_semi_implicit_mpi_6_ranks_2_threads|gm-o2-si-mpi6|6|2|--reference-order")
+      "gungho_model|gm_orography_semi_implicit_mpi_6_ranks_2_threads|gm-o2-si-mpi6|6|2|--reference-order"
+      "gungho_model|gm_lapse_rate_wind_initial_state|gm-d0-notimestep|1|1|--reference-order"
+      "gungho_model|gm_lapse_rate_wind_runge_kutta|gm-d1-rk|1|1|--reference-order"
+      "gungho_model|gm_lapse_rate_wind_semi_implicit|gm-d2-si|1|1|--reference-order"
+      "gungho_model|gm_lapse_rate_wind_semi_implicit_tight|gm-d2-si-tight|1|1|--reference-order"
+      "gungho_model|gm_lapse_rate_wind_semi_implicit_mpi_6_ranks_2_threads|gm-d2-si-mpi6|6|2|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
