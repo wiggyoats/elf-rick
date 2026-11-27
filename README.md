@@ -1,12 +1,15 @@
 # LFRic → C++/Kokkos pilot
 
-A pilot port of two Met Office LFRic apps, and the slice of LFRic infrastructure they
+A pilot port of three Met Office LFRic apps, and the slice of LFRic infrastructure they
 run through, from Fortran + PSyclone to C++20 + Kokkos:
 
 - `simple_diffusion`, a mini-app: one field, one kernel, halo exchanges.
 - `gravity_wave`, the linear core of LFRic's dynamics: mixed finite elements,
   assembled operators, nested Krylov solvers in mixed precision, a vertical
   (tridiagonal) preconditioner and a multigrid V-cycle.
+- `gungho_model`, the nonlinear dynamical core, in part: the initial state and
+  explicit Runge-Kutta time stepping with LFRic's method-of-lines transport. The
+  semi-implicit scheme used operationally is not ported yet.
 
 The aim was to find out whether a port can be checked exactly against the Fortran,
 and to calibrate an estimate for porting the whole model.
@@ -16,7 +19,7 @@ Made on 2026-11-24 from `lfric_core` commit `09be496` (2026-11-23) and the match
 
 ## Result
 
-Both apps reproduce the unmodified Fortran, built here, **bit for bit**: every number
+Each reproduces the unmodified Fortran, built here, **bit for bit**: every number
 in the logs and every checksum, on the same number of MPI processes.
 
 ### simple_diffusion
@@ -77,6 +80,20 @@ threads. For `gravity_wave` that changes the result by about 1e-7 relative (the 
 on 1 and 8 threads), as it does between LFRic's own serial and OpenMP builds; that
 mode was not compared with a threaded Fortran run.
 
+### gungho_model
+
+Single process, Fortran loop order.
+
+| Configuration | Steps | Lines identical |
+|---|---|---|
+| Met Office `no-timestep-method-C12` (the initial state) | – | all |
+| Met Office `runge-kutta-for-linear-C12` | 30 | 1082 of 1082 |
+| Same, one step; same, not rotating | 1 | all |
+
+Checksums after 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
+u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
+values for this test; their wind checksum agrees to nine digits.
+
 `JOURNAL.md` records how this was reached, including what went wrong.
 
 ## What is not established
@@ -103,14 +120,17 @@ mode was not compared with a threaded Fortran run.
 - **"Bit for bit" is relative to this machine.** gfortran's matrix product gives
   different last bits depending on the CPU, and the port reproduces what it does on
   this one (an AMD Ryzen) by a measured rule, not from the library's source.
+- **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
+  test, method-of-lines transport, explicit Runge-Kutta), one process, no threads.
+  The semi-implicit time step, MPI and everything else stop with a message.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
 
 ## Findings about LFRic
 
-Eight things turned up that are properties of LFRic or its toolchain, not of the
-port. Details and evidence are in `JOURNAL.md`, Stages 3 and 4.
+Eleven things turned up that are properties of LFRic or its toolchain, not of the
+port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 
 1. **The shipped example runs with an accidental mesh stretch.** Its mesh file lacks an
    attribute, LFRic's missing-data marker slips past the check meant to catch it, and
@@ -135,6 +155,15 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 and 4.
 8. **The shipped `gravity_wave` example leaves the perturbation's longitude unset**, so
    LFRic uses its missing-data marker, -1073741824 degrees. The run works, with the
    perturbation at 296 degrees east instead of 120.
+
+9. **The "ssp4" Runge-Kutta scheme does not combine its stages.** The loop that
+   should add each earlier stage's tendency adds the current one each time, so the
+   stored earlier tendencies are never used. Read from the source and reproduced by
+   the port; whether it is intended is for the Met Office to say.
+10. **`MATMUL` of two matrices uses four summation rules** depending on where the
+    element sits in the result (gfortran library, this CPU).
+11. **Three differently-factored formulas for the same cubed-sphere Jacobian**, which
+    agree only to the last bit or two.
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -255,8 +284,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 57 tests in about 90 seconds: 29 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 25 regression tests that require
-output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`:
-each preconditioner; Cartesian and native coordinates; 1, 2 and 6 processes). All 57
-also pass in the bounds-checked `checked` build.
+`ctest --preset release` runs 62 tests in about two minutes: 30 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 29 regression tests that require
+output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
+4 for `gungho_model`).

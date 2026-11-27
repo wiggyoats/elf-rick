@@ -178,7 +178,7 @@ KOKKOS_INLINE_FUNCTION void compute_coriolis_matrix_code(const int cell, const i
         sphere2cart_vector(local, lon, lat, rotation_vector);
 
         r_def jac[3][3], dj;
-        coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+        coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
                                               diff_basis_chi, p, jac, dj);
         for (int df2 = 0; df2 < ndf; ++df2) {
           r_def jac_u[3];
@@ -231,7 +231,7 @@ KOKKOS_INLINE_FUNCTION void project_eos_pressure_code(
       for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
         const int p = qp1 + qp2 * nqp_h;
         r_def jac[3][3], dj;
-        coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
+        coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
                                               chi_diff_basis, p, jac, dj);
         r_def rho_at_quad = 0.0;
         for (int df = 0; df < ndf_w3; ++df) rho_at_quad = rho_at_quad + rho_e[df] * w3_basis(0, df, p);

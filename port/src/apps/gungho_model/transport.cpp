@@ -5,6 +5,8 @@
 // LFRic runs transport in its own precision, r_tran, which is 64 bits by
 // default; the port assumes that and uses the model's fields directly.
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 #include "apps/gungho_model/gungho_model.hpp"
@@ -1221,6 +1223,24 @@ void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wi
   builtins::setval_c(rhs_u, 0.0);
   for (int dir = 0; dir < 3; ++dir) ops::matrix_vector(rhs_u, u_w3_inc[dir], get_project_to_w2(model, dir));
   ops::enforce_bc(rhs_u);
+
+  // Debugging aid: LFRIC_DUMP_WIND=n writes the fields of the n-th call as
+  // raw binary, to compare with the same dump from the Fortran.
+  static int call_count = 0;
+  ++call_count;
+  if (const char* which = std::getenv("LFRIC_DUMP_WIND"); which && std::atoi(which) == call_count) {
+    const auto dump = [](const std::string& name, const Field& f) {
+      std::FILE* out = std::fopen(name.c_str(), "wb");
+      std::fwrite(f.data().data(), sizeof(r_def), f.data().extent(0), out);
+      std::fclose(out);
+    };
+    for (int dir = 0; dir < 3; ++dir) {
+      dump("dbg_un_" + std::to_string(dir + 1) + ".bin", u_w3_n[dir]);
+      dump("dbg_unp1_" + std::to_string(dir + 1) + ".bin", u_w3_np1[dir]);
+    }
+    dump("dbg_wind.bin", wind_n);
+    dump("dbg_rhs.bin", rhs_u);
+  }
   log_field_minmax(LogLevel::Debug, "advection increment", rhs_u);
 }
 
