@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 
 #include "apps/gungho_model/gungho_model.hpp"
 #include "infrastructure/field.hpp"
@@ -12,6 +13,7 @@
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/intergrid.hpp"
 
 namespace gungho_model {
 
@@ -24,6 +26,7 @@ enum { tri_k = 0, tri_kp1 = 1, tri_km1 = 2 };
 
 // Port of the module data of si_operators_alg_mod, one mesh level.
 struct SiOperators {
+  int level = 0;  // multigrid level: 0 is the prime mesh
   // Linearised about the reference state (all in solver precision):
   lfric::SolverOperator m3_rho_star;    // W3 -> W3: d(equation of state)/d(density)
   lfric::SolverOperator m3_exner_star;  // W3 -> W3: d(equation of state)/d(Exner pressure)
@@ -48,10 +51,11 @@ struct SiOperators {
   lfric::SolverOperator mm_w2_si;      // that plus the implicit Coriolis term
 };
 
-void create_si_operators(Model& model, SiOperators& o);
-void compute_si_operators_common(Model& model, SiOperators& o, const lfric::Field& theta_ref,
+// Each function handles every multigrid level (one unless l_multigrid).
+void create_si_operators(Model& model, std::vector<SiOperators>& levels);
+void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels, const lfric::Field& theta_ref,
                                  const lfric::Field& rho_ref, const lfric::Field& exner_ref);
-void compute_helmholtz_operators(Model& model, SiOperators& o);
+void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels);
 const lfric::Field& get_w2_normalisation(Model& model, SiOperators& o);
 const lfric::SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& o);
 const lfric::SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o);

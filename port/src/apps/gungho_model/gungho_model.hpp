@@ -78,6 +78,10 @@ struct Settings {
   bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
   bool use_wavedynamics = true, horizontal_transport_predictor = false;
   bool limit_cfl = false;
+  // &multigrid (when l_multigrid)
+  std::vector<std::string> chain_mesh_tags;
+  int multigrid_chain_nitems = 1, n_presmooth = 0, n_postsmooth = 0, n_coarsesmooth = 0;
+  r_def smooth_relaxation = 0.0;
   lfric::MassMatrixSolverSettings solver;  // &solver
   NamelistTransport transport;             // &transport
   std::string departure_vertical_method;   // &departure_points
@@ -149,6 +153,29 @@ class TimestepMethod {
   virtual void step(Model& model) = 0;
 };
 
+// A coarser mesh of the multigrid chain, with its own coordinates and
+// constants, and the map from its cells to the next finer level's.
+struct MeshLevel {
+  lfric::Meshes meshes;
+  lfric::Coordinates coordinates;
+  std::unique_ptr<lfric::FemConstants> constants;
+  lfric::MeshMap map_to_finer;
+  lfric::Field mm_wtheta_lumped_inv;  // built on first use
+};
+
+// One level of the multigrid chain as the solver code sees it: level 0 is
+// the prime mesh.
+struct LevelRef {
+  lfric::FunctionSpaceCollection* spaces;
+  const lfric::Meshes* meshes;
+  const lfric::Coordinates* coordinates;
+  lfric::FemConstants* constants;
+  lfric::Field* mm_wtheta_lumped_inv;
+  std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) const {
+    return spaces->get_fs(meshes->prime, 0, 0, kind);
+  }
+};
+
 struct Model {
   lfric::Config config;
   Settings settings;
@@ -164,8 +191,16 @@ struct Model {
   lfric::Field u, rho, theta, exner;   // prognostic fields
   std::array<lfric::Field, num_moist_factors> moist_dyn;
 
+  std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
+
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {
     return spaces.get_fs(meshes.prime, 0, 0, kind);
+  }
+  int n_levels() const { return 1 + static_cast<int>(coarse_levels.size()); }
+  LevelRef level(int i) {
+    if (i == 0) return {&spaces, &meshes, &coordinates, constants.get(), &transport.mm_wtheta_lumped_inv};
+    MeshLevel& l = *coarse_levels[i - 1];
+    return {&spaces, &l.meshes, &l.coordinates, l.constants.get(), &l.mm_wtheta_lumped_inv};
   }
 };
 
