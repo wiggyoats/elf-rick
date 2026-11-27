@@ -29,6 +29,14 @@ struct StencilDofmap {
   Kokkos::View<int*> local_size;      // per cell
 };
 
+// LFRic's STENCIL(CROSS2D): from each cell, the cells along each of the four
+// directions W, S, E, N separately (branch 0..3), the cell itself first.
+struct Stencil2D {
+  int depth = 0;
+  Kokkos::View<int****> dofmap;  // (cell, branch, i = 0..depth, df), zero-based dof index
+  Kokkos::View<int**> size;      // (cell, branch): cells found, the cell itself included
+};
+
 class FunctionSpace {
  public:
   FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind);
@@ -74,6 +82,7 @@ class FunctionSpace {
   // Where the mesh has no such cell (the corners of the cubed sphere) the
   // stencil is shorter; local_size says how long.
   const StencilDofmap& stencil_region(int depth) const;
+  const Stencil2D& stencil_cross2d(int depth) const;
 
   // Global id of each locally numbered value (-1 where the owning cell is
   // not held here), and the routing that fills halos to `depth`.
@@ -107,6 +116,7 @@ class FunctionSpace {
 
   std::vector<std::int64_t> global_dof_id_;
   mutable std::map<int, StencilDofmap> stencil_cross_, stencil_region_;
+  mutable std::map<int, Stencil2D> stencil_cross2d_;
   mutable std::map<int, std::shared_ptr<HaloRouting>> halo_routing_;
 };
 

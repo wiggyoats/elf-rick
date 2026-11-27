@@ -19,6 +19,7 @@
 #include "science/builtins.hpp"
 #include "science/dynamics.hpp"
 #include "science/gfortran_matmul.hpp"
+#include "apps/gungho_model/ffsl.hpp"
 #include "science/kernels.hpp"
 #include "science/operators.hpp"
 
@@ -35,6 +36,8 @@ enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 // Mesh-dependent constants
 // ---------------------------------------------------------------------------
 
+}  // namespace
+
 // Port of get_detj_at_w3_fv: the diagonal of the W3 mass matrix.
 const Field& get_detj_at_w3(Model& model) {
   Field& detj = model.transport.detj_at_w3;
@@ -45,6 +48,8 @@ const Field& get_detj_at_w3(Model& model) {
   }
   return detj;
 }
+
+namespace {
 
 // The coordinate basis and its derivative at the W2 nodal points.
 struct ChiAtW2Nodes {
@@ -1387,10 +1392,27 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   TransportController tc = initialise_transport_controller(model, wind_n, wind_np1, stepper);
 
   const NamelistTransport& t = model.settings.transport;
+  for (const Field& f : advection_inc) builtins::setval_c(f, 0.0);
+  if (t.scheme[t.index_of("density")] == 3) {
+    // Split FFSL transport (ffsl.cpp).
+    if (t.operators != "fv" || t.substep_transport != "off" || t.panel_edge_treatment != "special_edges" ||
+        !t.ffsl_unity_3d)
+      throw std::runtime_error("gungho_model port: this combination of FFSL transport options is not ported");
+    FfslTransport ftc(model);
+    ftc.transporting_wind = tc.transporting_wind;
+    ftc.dt_substep = tc.dt_substep;
+    log_event("Transporting density...", LogLevel::Debug);
+    {
+      const int i = t.index_of("density");
+      const Field rho_np1(advected_fields[igh_d].fs_ptr(), "rho_np1");
+      ffsl_split_transport_field(ftc, rho_np1, advected_fields[igh_d], i);
+      builtins::X_minus_Y(advection_inc[igh_d], rho_np1, advected_fields[igh_d]);
+    }
+    throw std::runtime_error("gungho_model port: FFSL transport of wind and theta is not ported yet");
+  }
   if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
       t.calculate_detj != "upwind")
     throw std::runtime_error("gungho_model port: this combination of transport options is not ported");
-  for (const Field& f : advection_inc) builtins::setval_c(f, 0.0);
 
   log_event("Transporting density...", LogLevel::Debug);
   {

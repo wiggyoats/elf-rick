@@ -1,0 +1,87 @@
+# FFSL port: working notes (in progress, not yet ported)
+
+Goal: run the Met Office `dcmip200` transport set-up in gungho_model, bit for bit.
+
+## Met Office dcmip200 transport settings (decoded)
+
+- scheme = 3 (split) for all fields; splitting = 2 (Strang V-H-V).
+- horizontal_method = vertical_method = 2 (FFSL).
+- equation_form: density 1 (conservative), theta 3 (consistent), wind 2 (advective), moisture 3.
+- ffsl_unity_3d = true (needs every field split the same way), ffsl_splitting = swift,
+  ffsl_vertical_order = 2,2,1,2 (PPM; wind uses Nirvana, order 1, not reversible),
+  ffsl_outer_order 1, ffsl_inner_order 0.
+- horizontal/vertical_monotone = 1,5,1,5 (relaxed for theta), panel_edge_treatment = special_edges,
+  adjust_vhv_wind = true (Watkins algorithm), max_vert_cfl_calc = dep_point, cfl stab 1.0.
+- theta (Wtheta) is transported on the SHIFTED mesh (nlayers+1, half layers at top/bottom)
+  via inject_wt_to_sh_w3 / inject_sh_w3_to_wt. The port has no shifted mesh yet.
+
+## References made
+
+- reference/gm-fa2-si: stage A. gm-d2-si (C12 mountain, lapse-rate state, 10 m/s wind,
+  p2theta_vert false) with scheme 3,3,3, splitting 2,2,2, h/v method 2,2,2,
+  equation_form 1,3,2, ffsl_unity_3d true. Monotone none, panel edges special_edges (special_edges_monotone 0),
+  adjust_vhv false. 3 SI steps.
+- reference/gm-fa2-si-debug: same, 1 step, run_log_level debug (415 lines; shows the
+  call sequence: unity dep_dist_z step 1, dep_dist_xy_inner/outer step 2, dep_dist_z step 3,
+  end_of_conservative_step x3, wind 3 components x3 advective steps, theta consistent on mesh 3).
+
+## Fortran call path (stage A)
+
+gungho_transport_control -> transport_controller%initialise (ffsl_precomputations
+lazily via get_ffsl_precomputations: flux = dt*wind) -> split_transport_control
+(3 split steps) -> split_transport_field -> ffsl_control -> ffsl_vert_transport_alg /
+ffsl_hori_splitting_alg -> end_of_conservative/consistent/advective_step_alg.
+
+Files: algorithm/transport/{control,common,ffsl}, kernel/transport/{ffsl,common}.
+Big ones: flux_precomputations_mod (2366), wind_precomputations_mod (1769),
+ffsl_hori_alg_mod (1317), end_of_transport_step_alg_mod (891).
+
+## Next steps
+
+1. flux_precomputations initialise / initialise_step / get_dep_dist / get_frac_flux / get_ref_mass.
+2. vertical FFSL: ffsl_flux_z_ppm (density, theta), ffsl_flux_z_nirvana (wind), swift_inner_update_tracer.
+3. horizontal swift splitting (ffsl_hori_splitting_alg) and its kernels.
+4. end_of_*_step; wind and theta (shifted mesh) paths.
+5. Then stage B: monotone relaxed, special edges, Watkins, dep_point CFL; then the real dcmip200 run (C24, 30 levels, 864 steps).
+
+## Notes from reading (flux_precomputations_mod)
+
+- Lazy object: ref_field/ref_mass (num_steps+1), ref_flux/dep_dist/frac_flux/dep_lowest_k/
+  dep_highest_k (+ _outer variants, ref_mass_x/y) per mesh (prime, shifted) and step.
+  Order of first access decides halo exchanges and debug log order, so mirror the getters.
+- unity init (get_ffsl_precomputations): flux = dt_substep * transporting_wind;
+  ref_field(1)=1, ref_mass(1)=detj_w3*1; split flux into W2H/W2V (split_w2_field with face
+  selectors); ref_flux(step) = factor * flux_{h or v}, factor = splitting factor / num_substeps.
+- get_ref_mass(step>1) = ref_mass(step-1) - fv_difference_{z,2d,3d}(ref_flux(step-1)).
+  Shifted mesh (idx 2): shift_mass_w3_kernel from prime ref_mass; ref_flux via consist_w2*_to_sh_w2* kernels.
+- compute_dep_dist_inner: V -> vert_dep_dist_ffsl(dep, frac, ref_flux, ref_mass(step));
+  H -> calc_ffsl_hori_dep_pts(..., ref_flux, ref_mass, ref_mass, extent) with
+  dep_lowest/highest_k on W2H multidata (ndata = 2*extent+1) of the 2D mesh.
+- compute_dep_dist_outer: H only, uses ref_mass_x/y (= ref_mass - fv_difference_x/y(ref_flux)).
+- max stencil extent before computed = min(halo depth, dep_pt_stencil_extent) = 2 here.
+- log_courant: loops steps, first H and first V step: max|dep| * splitting_fraction * num_substeps.
+- hori_dep_dist_ffsl_sphere_kernel: CROSS2D stencils of ref_mass, panel_edge_dist, face selectors,
+  crosses_rotated_panel_edge / rotated_panel_neighbour (panel_edge_support_mod).
+
+## Infrastructure the port lacks (found 2026-11-27)
+
+- Halo depth: Fortran uses get_required_stencil_depth = max(2, dep_pt_stencil_extent(3)
+  + max(ffsl_inner, ffsl_outer)(1) + special_edge_pts(1)) = 5 for the FFSL configs. Port uses 2.
+- Face selectors (get_face_selector_ew/ns): which cell owns each shared W2H face.
+- STENCIL(CROSS2D) dofmaps (separate x and y branches, extent up to 5).
+- Multidata W2H fields (ndata = 2*extent+1) for dep_lowest_k/dep_highest_k (integer fields).
+- panel_edge_dist (4 integer fields), panel_edge_support_mod.
+- SHIFTED mesh (for theta consistent transport) and its coordinates/detj/dz.
+- Debug ladder: stage A refs; compare debug-log lines (dep_dist min/max, end_of_*_step min/max).
+
+## Progress
+
+- 2026-11-27: port/src/apps/gungho_model/ffsl.{hpp,cpp}: face selectors, panel edge
+  distances, CROSS2D stencil, halo depth rule, FluxPrecomputations (unity), vertical and
+  cubed-sphere horizontal departure distances, log_courant, vertical PPM flux, SWIFT inner
+  update, end_of_conservative_step, split driver (density only). Against gm-fa2-si-debug:
+  every line matches up to the first vertical step's end_of_conservative_step. The port then
+  stops at "horizontal FFSL is not ported yet".
+- Still to do in this stage: horizontal SWIFT inner/outer with ffsl_flux_xy_special_edge_kernel,
+  wind (advective, Nirvana vertical), theta (consistent, shifted mesh), the tracer
+  flux_precomputations, Lipschitz debug diagnostics for VHV (debug log only).

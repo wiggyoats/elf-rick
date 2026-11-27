@@ -73,6 +73,7 @@ add_executable(gungho_model
   src/apps/gungho_model/main.cpp
   src/apps/gungho_model/gungho_model.cpp
   src/apps/gungho_model/transport.cpp
+  src/apps/gungho_model/ffsl.cpp
   src/apps/gungho_model/si_operators.cpp
   src/apps/gungho_model/semi_implicit.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
