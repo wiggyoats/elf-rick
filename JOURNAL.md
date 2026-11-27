@@ -1316,3 +1316,30 @@ the order of shared-face sums, as in the other configurations.
 
 `ctest` has 95 cases (was 92): FFSL on 1 process, 8 threads, and 6 processes x 2
 threads.
+
+## 2026-11-27 — Parallel NetCDF and XIOS output
+
+Chris installed the MPI builds of NetCDF (4.9.3, parallel NetCDF-4), HDF5 (OpenMPI,
+1.14.6) and PnetCDF (1.14.1). Until now the Fortran reference could not write any
+diagnostics: the system NetCDF was serial, and XIOS's fallback mode (one file per
+process) is not implemented for UGRID, so runs aborted at the first write and every
+test ran with `write_diag = .false.`.
+
+- **A second XIOS**, `reference/src/xios-par`, built against the MPI NetCDF
+  (`/usr/lib/x86_64-linux-gnu/netcdf/mpi`, `-DUSING_NETCDF_PAR`) and the OpenMPI HDF5.
+  The original XIOS and the reference binaries are untouched.
+- **`reference/scripts/build_gungho_model_xios_par.sh`** links the Fortran model
+  against it into `install/gungho_model.xios-par`. Ubuntu's netcdf-fortran is built
+  against the serial C library, so both C libraries end up loaded; the link order puts
+  the MPI one first, and it serves all calls.
+- **Test** `reference/gm-io-si(-mpi6)`: the semi-implicit test with diagnostics every
+  step. On 1 and 6 processes it writes one UGRID file, `lfric_diag.nc` (864 faces, 1728
+  edges, theta, rho, exner, winds), and the model checksums are unchanged by the
+  output. The 6-process file equals the 1-process file value for value (fields are
+  written as 32-bit floats).
+
+Problems: the first two XIOS builds stopped because my copy of the source tree left
+out XIOS's bundled FCM build tool (an rsync exclude of `bin` also matched
+`tools/FCM_NEW/bin`).
+
+This removes the blocker on file output. The port itself still writes no files.
