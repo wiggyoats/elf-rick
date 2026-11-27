@@ -10,8 +10,8 @@ run through, from Fortran + PSyclone to C++20 + Kokkos:
 - `gungho_model`, the nonlinear dynamical core, for one family of tests: the
   initial state, LFRic's method-of-lines transport, explicit Runge-Kutta time
   stepping, and the semi-implicit scheme used operationally (iterated transport
-  plus a mixed wind-pressure solve). Dry, no physics, flat surface; 1 to 24
-  processes and threads.
+  plus a mixed wind-pressure solve). Dry, no physics, flat surface or an analytic
+  mountain (terrain-following levels); 1 to 24 processes and threads.
 
 The aim was to find out whether a port can be checked exactly against the Fortran,
 and to calibrate an estimate for porting the whole model.
@@ -98,6 +98,9 @@ Fortran loop order. Single process unless stated.
 | Runge-Kutta on 2 and 6 processes | 30 | 1082 of 1082 |
 | Semi-implicit on 2, 3, 6, 12 and 24 processes | 3 | 128 of 128 |
 | Semi-implicit on 8 threads; on 6 processes x 2 threads | 3 | all |
+| With the DCMIP 2.0.0 mountain (2 km): initial state, Runge-Kutta, semi-implicit | –, 30, 3 | all |
+| Mountain with smooth level stretching; with `lagged_orog` off | 3 | 131 of 131 |
+| Mountain, Runge-Kutta on 6 processes; semi-implicit on 6 x 2 threads | 30, 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -137,15 +140,19 @@ after one iteration; the tightened run makes block GCR restart up to six times.
   this one (an AMD Ryzen) by a measured rule, not from the library's source.
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
-  Moisture, physics, orography, the multigrid pressure preconditioner and other
-  options stop with a message.
+  Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
+  only. Moisture, physics, orography from files, the multigrid pressure
+  preconditioner and other options stop with a message. The mountain runs are this
+  project's own configurations (the Met Office's dcmip200 test also needs an initial
+  state and wind profile that are not ported), so there are no published values
+  to compare them with.
 - **Only part of `gravity_wave`'s options.** Lowest-order elements, buoyancy in Wtheta,
   no initial wind, global meshes, GCR outer solver; the app stops with a message
   otherwise. The multigrid levels' partitions are assumed to nest.
 
 ## Findings about LFRic
 
-Eleven things turned up that are properties of LFRic or its toolchain, not of the
+Thirteen things turned up that are properties of LFRic or its toolchain, not of the
 port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 
 1. **The shipped example runs with an accidental mesh stretch.** Its mesh file lacks an
@@ -184,6 +191,10 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     holding it compute it, adding the two cells' contributions in opposite orders,
     and neither copy is reconciled with the other. Harmless, but one reason the
     results depend on the process count.
+13. **The analytic-orography code adds the planet's radius twice.** It passes
+    "height + planet radius" to a routine that takes a height and adds the radius
+    itself. Only the longitude and latitude are used, so there is no visible effect;
+    a port has to copy it to get the same last bits.
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -307,7 +318,7 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 75 tests in a few minutes: 31 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 41 regression tests that require
+`ctest --preset release` runs 82 tests in a few minutes: 31 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 48 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-16 for `gungho_model`).
+23 for `gungho_model`).
