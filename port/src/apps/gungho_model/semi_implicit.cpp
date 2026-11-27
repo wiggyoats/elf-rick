@@ -9,12 +9,15 @@
 // reference state (inner loop). That system is solved by block GCR,
 // preconditioned by reducing it to one equation for pressure.
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
+#include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
@@ -189,18 +192,16 @@ class MixedOperator : public LinearOperatorT<S> {
   void apply(const SVector& x, const SVector& y) override {
     const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p], &x_w = x[isol_w];
     const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p], &y_w = y[isol_w];
-    for (const SolverField* f : {&x_uv, &x_p, &x_w}) ops::exchange_if_dirty(*f);
+    // The kernels read only their own cells' dofs, so (as in the generated
+    // Fortran) nothing is exchanged before them.
     const SolverField& mt_lumped_inv_f = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
-    ops::exchange_if_dirty(o_.u_normalisation);
 
     const FunctionSpace &w2h = x_uv.fs(), &w2v = x_w.fs(), &w3 = x_p.fs();
     const FunctionSpace &w2 = o_.u_normalisation.fs(), &wt = mt_lumped_inv_f.fs();
     const Mesh& mesh = w2.mesh();
     const int nlayers = w2.nlayers();
     require_layers(nlayers);
-    if (mesh.last_halo_cell(1) != mesh.last_edge_cell() && !y_uv_broken_.extent(0))
-      log_event("mixed operator: the broken horizontal wind is not exchanged between processes", LogLevel::Warning);
     if (!y_uv_broken_.extent(0)) y_uv_broken_ = Kokkos::View<S***>("y_uv_broken", mesh.ncells_2d(), 4, nlayers);
 
     const auto broken = y_uv_broken_;
@@ -238,10 +239,12 @@ class MixedOperator : public LinearOperatorT<S> {
                     broken(cell, df, k) + norm_u(iw2 + k) * mu_cd(ij + k, df, 4 + df2) * wind_w(map_w2v(cell, df2) + k);
             }
         });
-    // Add the two cells' values on each shared face.
+    // Add the two cells' values on each shared face. The broken field is
+    // exchanged first so that faces on a partition edge get both cells.
+    exchange_broken(w3);
     builtins::setval_c(y_uv, 0.0);
     psy::for_each_cell_coloured(
-        "assemble_w2h_from_w2hb", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        "assemble_w2h_from_w2hb", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
           for (int df = 0; df < 4; ++df)
             for (int k = 0; k < nlayers; ++k)
               lhs_uv(map_w2h(cell, df) + k) = lhs_uv(map_w2h(cell, df) + k) + broken(cell, df, k);
@@ -295,6 +298,32 @@ class MixedOperator : public LinearOperatorT<S> {
   }
 
  private:
+  // The halo exchange of LFRic's W2Hbroken field: each cell holds its own
+  // four face values, so it is exchanged like four W3 fields.
+  void exchange_broken(const FunctionSpace& w3) {
+    const Mesh& mesh = w3.mesh();
+    const int owned = mesh.last_edge_cell(), halo = mesh.last_halo_cell(1);
+    if (halo == owned) return;
+    const auto broken = y_uv_broken_;
+    const kernels::Dofmap map = w3.dofmap();
+    const int nlayers = w3.nlayers();
+    const auto fs = model_.fs(FsKind::W3);
+    for (int f = 0; f < 4; ++f) {
+      const SolverField face(fs, "y_uv_broken_face");
+      const auto d = face.data();
+      psy::for_each_cell(
+          "pack_broken", owned, KOKKOS_LAMBDA(const int cell) {
+            for (int k = 0; k < nlayers; ++k) d(map(cell, 0) + k) = broken(cell, f, k);
+          });
+      face.set_dirty();
+      face.halo_exchange(1);
+      Kokkos::parallel_for(
+          "unpack_broken", Kokkos::RangePolicy<>(owned, halo), KOKKOS_LAMBDA(const int cell) {
+            for (int k = 0; k < nlayers; ++k) broken(cell, f, k) = d(map(cell, 0) + k);
+          });
+    }
+  }
+
   Model& model_;
   SiOperators& o_;
   Kokkos::View<S***> y_uv_broken_;  // (cell, horizontal face, layer)
@@ -335,7 +364,8 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverField rhs_d(rhs.fs_ptr());
     builtins::setval_c(rhs_d, 0.0);
-    ops::exchange_if_dirty(rhs_u_);
+    // No halo exchange here: the kernel reads only the cells' own dofs, and
+    // the Fortran uses the values computed on this process (see JOURNAL.md).
 
     const FunctionSpace &w3 = rhs.fs(), &w2 = rhs_u_.fs(), &wt = mt_lumped_inv.fs();
     const auto lhs = rhs.data();
@@ -374,6 +404,28 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
         });
     rhs.set_dirty();
     if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
+    trace_solver_field("schur_rhs_u", rhs_u_);
+    trace_solver_field("schur_rhs_p", rhs);
+    // Debugging aid: LFRIC_DUMP_SCHUR writes the first call's fields per
+    // process as raw binary, to compare with the instrumented Fortran.
+    static int calls = 0;
+    if (++calls == 1 && std::getenv("LFRIC_DUMP_SCHUR")) {
+      const auto dump = [](const std::string& label, const SolverField& f) {
+        const std::string name = "pdump_" + label + "_r" + std::to_string(parallel::rank()) + ".bin";
+        const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+        std::FILE* out = std::fopen(name.c_str(), "wb");
+        std::fwrite(h.data(), sizeof(S), h.extent(0), out);
+        std::fclose(out);
+      };
+      dump("hb", o_.hb_lumped_inv);
+      dump("un", o_.u_normalisation);
+      dump("uvw", rhs_uvw);
+      dump("rhs_u", rhs_u_);
+      dump("rhs_p", rhs);
+      dump("in_p", rhs_p);
+      dump("in_uv", rhs0[isol_uv]);
+      dump("in_w", rhs0[isol_w]);
+    }
   }
 
   // Port of back_substitute (schur_backsub_code): the wind that goes with
@@ -733,6 +785,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       ops::enforce_bc(rhs_rsol[igh_u]);
     }
 
+    trace_solver_field("elim_rhs_u", rhs_rsol[igh_u]);
+    trace_solver_field("elim_rhs_p", rhs_rsol[igh_p]);
     log_event("Gungho: mixed solve:", LogLevel::Debug);
     const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
     const SVector vector_inc({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
