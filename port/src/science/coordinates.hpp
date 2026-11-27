@@ -245,11 +245,38 @@ KOKKOS_INLINE_FUNCTION void jacobian_stretched(const r_def longitude, const r_de
 //   basis      - coordinate basis functions at the evaluation points,
 //                indexed (component, df, point)
 //   diff_basis - their derivatives, indexed (direction, df, point)
+// Port of jacobian_abr2XYZ_vec: the same derivative as jacobian_abr2XYZ, with
+// the factors grouped differently. LFRic uses this form inside loops over
+// quadrature points; the two agree only to the last bit or two.
+KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ_vec(const r_def alpha, const r_def beta, const r_def radius,
+                                                 const int panel, r_def jac[3][3]) {
+  const r_def ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+  const r_def tan_ab = ta * tb;
+  const r_def tan_aa_p1 = 1.0 + ta * ta, tan_bb_p1 = 1.0 + tb * tb;
+  const r_def panel_rho = Kokkos::sqrt(1.0 + ta * ta + tb * tb);
+  const r_def factor = radius / (panel_rho * panel_rho * panel_rho);
+  const r_def oneoverrho = 1.0 / panel_rho;
+  r_def j[3][3];
+  j[0][0] = -ta * tan_aa_p1 * factor;
+  j[1][0] = tan_bb_p1 * tan_aa_p1 * factor;
+  j[2][0] = -tan_ab * tan_aa_p1 * factor;
+  j[0][1] = -tb * tan_bb_p1 * factor;
+  j[1][1] = -tan_ab * tan_bb_p1 * factor;
+  j[2][1] = tan_aa_p1 * tan_bb_p1 * factor;
+  j[0][2] = oneoverrho;
+  j[1][2] = ta * oneoverrho;
+  j[2][2] = tb * oneoverrho;
+  r_def rot[3][3];
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c) rot[r][c] = panel_rot(r, c, panel);
+  matmul3(rot, j, jac);
+}
+
 template <class Basis>
-KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian(const ChiTransform& t, const int ndf, const r_def* chi_1,
-                                                          const r_def* chi_2, const r_def* chi_3, const int panel,
-                                                          const Basis& basis, const Basis& diff_basis, const int point,
-                                                          r_def jac[3][3], r_def& dj) {
+KOKKOS_INLINE_FUNCTION void coordinate_jacobian_impl(const bool quadrature_form, const ChiTransform& t, const int ndf,
+                                                     const r_def* chi_1, const r_def* chi_2, const r_def* chi_3,
+                                                     const int panel, const Basis& basis, const Basis& diff_basis,
+                                                     const int point, r_def jac[3][3], r_def& dj) {
   r_def ref[3][3];
   for (int r = 0; r < 3; ++r)
     for (int d = 0; d < 3; ++d) ref[r][d] = 0.0;
@@ -271,7 +298,10 @@ KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian(const ChiTransform& t,
       radius = radius + chi_3[df] * basis(0, df, point);
     }
     r_def sph[3][3];
-    jacobian_abr2XYZ(alpha, beta, radius, panel, sph);
+    if (quadrature_form)
+      jacobian_abr2XYZ_vec(alpha, beta, radius, panel, sph);
+    else
+      jacobian_abr2XYZ(alpha, beta, radius, panel, sph);
     matmul3(sph, ref, jac);
     if (t.to_stretch) {
       r_def x, y, z, lon, lat, stretched[3][3], tmp[3][3];
@@ -286,6 +316,25 @@ KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian(const ChiTransform& t,
   dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
        jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
        jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+}
+
+// Port of pointwise_coordinate_jacobian (and the "evaluator" form): the
+// Jacobian of the coordinate mapping at one point.
+template <class Basis>
+KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian(const ChiTransform& t, const int ndf, const r_def* chi_1,
+                                                          const r_def* chi_2, const r_def* chi_3, const int panel,
+                                                          const Basis& basis, const Basis& diff_basis, const int point,
+                                                          r_def jac[3][3], r_def& dj) {
+  coordinate_jacobian_impl(false, t, ndf, chi_1, chi_2, chi_3, panel, basis, diff_basis, point, jac, dj);
+}
+
+// Port of coordinate_jacobian's quadrature form, for one quadrature point.
+template <class Basis>
+KOKKOS_INLINE_FUNCTION void quadrature_coordinate_jacobian(const ChiTransform& t, const int ndf, const r_def* chi_1,
+                                                           const r_def* chi_2, const r_def* chi_3, const int panel,
+                                                           const Basis& basis, const Basis& diff_basis,
+                                                           const int point, r_def jac[3][3], r_def& dj) {
+  coordinate_jacobian_impl(true, t, ndf, chi_1, chi_2, chi_3, panel, basis, diff_basis, point, jac, dj);
 }
 
 }  // namespace lfric::coords

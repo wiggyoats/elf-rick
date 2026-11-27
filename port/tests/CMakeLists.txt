@@ -78,7 +78,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gravity_wave|gw_multigrid_example|gw-example|1|1|--reference-order"
       "gravity_wave|gw_multigrid_example_mpi_2_ranks|gw-example-mpi2|2|1|--reference-order"
       "gravity_wave|gw_multigrid_example_mpi_6_ranks|gw-example-mpi6|6|1|--reference-order"
-      "gravity_wave|gw_multigrid_c24_mg_mpi_6_ranks|gw-mo-multigrid-c24-mpi6|6|1|--reference-order")
+      "gravity_wave|gw_multigrid_c24_mg_mpi_6_ranks|gw-mo-multigrid-c24-mpi6|6|1|--reference-order"
+      # gungho_model: Met Office no-timestep-method-C12 (the initial state) and
+      # runge-kutta-for-linear-C12 (30 explicit steps), and two short variants
+      "gungho_model|gm_initial_state|gm-g0-notimestep|1|1|--reference-order"
+      "gungho_model|gm_runge_kutta_1_step|gm-g1-rk-1step|1|1|--reference-order"
+      "gungho_model|gm_runge_kutta_not_rotating|gm-bisect-norot|1|1|--reference-order"
+      "gungho_model|gm_runge_kutta_30_steps|gm-g1-rk|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

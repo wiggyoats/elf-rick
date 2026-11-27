@@ -721,3 +721,114 @@ evaluations. The port reproduces the code as written. Status: read from the sour
 and consistent with the matching increments above; whether it is intended is for
 the Met Office to say. It affects only the explicit Runge-Kutta option, not the
 semi-implicit scheme used operationally.
+
+## 2026-11-27 — Stage 5 continued: G1, the explicit nonlinear step, bit for bit
+
+### G1 result
+
+The Met Office `runge-kutta-for-linear-C12` test: 30 Runge-Kutta steps of the
+nonlinear compressible equations on a C12 cubed sphere, 5 layers, native
+coordinates, rotating.
+
+| Run | Numeric log lines identical | Checksums |
+|---|---|---|
+| 30 steps (the test as shipped) | 1082 / 1082 | identical |
+| 1 step | all | identical |
+| 1 step, not rotating | 38 / 38 | identical |
+| 2 forward-Euler steps | 20 / 20 | identical |
+
+Checksums after 30 steps, both codes: rho `40A3EC6B5F76F0CA`, theta
+`41BEDEE1B8CBB56F`, u `43A9CD8E7B0FA0C0`.
+
+**This machine reproduces two of the Met Office's three published checksums
+exactly.** Their known-good values for this test (azspice, GNU) are rho
+`40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`, u `43A9CD8E7B6B721B`: density and
+potential temperature agree to the last bit and the wind to nine digits. That is the
+first exact agreement with a published value in this project, and it narrows
+Finding 4: what differs between the machines is in the wind's path (the mass-matrix
+solve or the MATMUL-dependent operators), not in the model as a whole.
+
+Single process, reference order only. MPI and threads are not yet tried for this
+app.
+
+### What was ported for G1
+
+- The transport scheme for this configuration ("method of lines", finite-volume
+  operators, one forward-Euler stage): the controller's wind diagnostics; density
+  in flux form; potential temperature and the three Cartesian wind components in
+  advective form.
+- Reconstruction weights: the 2D least-squares polynomial fit over a 3 x 3 block of
+  columns (for W3 and Wtheta, with Gaussian, Gauss-Lobatto, face and edge
+  quadrature), and the vertical weights (two-cell "reversible", three-cell upwind,
+  and derivative weights).
+- Region stencils, with LFRic's cell order and the 8-cell case at cube corners.
+- The wind converted to Cartesian components at cell centres and projected back.
+- From the earlier G1 entry: the Runge-Kutta driver, pressure gradient, Coriolis,
+  geopotential, Chebyshev solver, Exner projection.
+
+`gungho_model` in the port is now about 2,000 lines; it stops with a message for any
+option outside this configuration.
+
+### Finding 10: MATMUL of two matrices sums differently in each part of the result
+
+The reconstruction weights come from a least-squares fit that calls
+`MATMUL` on a (6 x 9)(9 x 6) and a (7 x 7)(7 x 9) product. For two matrices
+gfortran's library uses a blocked routine, and measuring it (200 random cases per
+shape, every element reproduced) shows four different summation rules depending on
+where the element sits: inside the largest block of four rows and columns, in a
+leftover row, in a leftover column, or in both. They differ in the number of lanes,
+in which additions are fused, and in whether products are paired first.
+`science/gfortran_matmul.hpp` reproduces the rule for these two shapes and refuses
+others. Like Finding 6 it is a property of this compiler library on this CPU.
+
+### Finding 11: three formulas for one Jacobian
+
+LFRic computes the derivative of Cartesian position with respect to cubed-sphere
+coordinates in three places, each factored differently: `jacobian_abr2XYZ` (used
+point by point), `jacobian_abr2XYZ_vec` (used inside quadrature loops) and a third
+inside `sci_native_jacobian_mod` (used when converting the wind). Mathematically
+identical; they round differently in the last bit or two. So the same geometry
+gives slightly different numbers depending on which kernel asks.
+
+The port had used the first form everywhere. That was invisible in `gravity_wave`,
+whose operators are rounded to 32 bits before use, and showed here as a wind
+checksum wrong in the 12th digit.
+
+### Problems and how they were handled
+
+- **The wind was wrong in the 12th digit after two steps while density and
+  temperature were exact.** The first suspect was the newest code, wind transport.
+  Dumping the transport fields from both codes showed the wind already differed by
+  a few units in the last place after step one, where its checksum had matched:
+  again a sum-of-squares checksum hiding last-bit differences. A second dump of the
+  first stage showed the residual identical and the result of the mass-matrix
+  solve different, which pointed at the 64-bit mass matrix and so at Finding 11.
+- **Bisecting with namelist changes was quick and useful**: forward Euler for one
+  step (matched), two steps (did not), rotation off (did not) separated the
+  mass-matrix problem from Coriolis and transport before any instrumentation.
+- **A unit test I wrote for the MATMUL rule had the wrong expected value** (my
+  arithmetic, not the code); corrected.
+- The Fortran sources were restored after each of the two instrumented builds
+  (`gungho_model.instrumented`, `.instrumented2`; the second deliberately zeroes a
+  field to isolate one kernel and is only valid for its first-stage dumps).
+
+### Open
+
+- G2, the semi-implicit step, is not started.
+- `gungho_model` has not been run on MPI or threads. Its transport reads neighbour
+  cells' reconstructions and wider stencils, so halo depths and the generated
+  loop bounds need porting first (`get_required_stencil_depth`).
+- The app's own debug-level transport diagnostics are not reproduced, only the
+  info-level lines.
+
+### Tests
+
+`ctest` has 62 cases (was 57): four `gungho_model` regressions and a unit test of
+the matrix-product rule. All pass in the release build (112 s).
+
+### Repository
+
+On 2026-11-27 the project became a git repository, pushed to a private GitHub
+repository at Chris's request. Third-party sources, toolchains, build output and
+the port's run output are git-ignored; the reference run configurations, logs and
+checksums the tests compare against are included.

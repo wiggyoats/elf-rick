@@ -1,6 +1,8 @@
 #include "apps/gungho_model/gungho_model.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -396,9 +398,27 @@ class RkTimestep : public TimestepMethod {
 
       const ops::ThermodynamicState thermo{state_[igh_p], state_[igh_t], model.moist_dyn[gas_law],
                                            model.moist_dyn[total_mass]};
+      // Debugging aid: LFRIC_DUMP_RK=1 writes the first stage's fields as raw
+      // binary, to compare with the same dump from the Fortran.
+      static int stage_count = 0;
+      ++stage_count;
+      const bool dumping = stage_count == 1 && std::getenv("LFRIC_DUMP_RK") != nullptr;
+      const auto dump = [&](const char* name, const Field& f) {
+        if (!dumping) return;
+        std::FILE* out = std::fopen((std::string(name) + ".bin").c_str(), "wb");
+        std::fwrite(f.data().data(), sizeof(r_def), f.data().extent(0), out);
+        std::fclose(out);
+      };
+      if (dumping) {
+        const Field bd(prediction[igh_u].fs_ptr());
+        builtins::setval_c(bd, 0.0);
+        ops::pressure_gradient_bd(bd, thermo, s.cp, qrf);
+        dump("dbg_bd", bd);
+      }
       ops::pressure_gradient_bd(prediction[igh_u], thermo, s.cp, qrf);
       ops::hydrostatic(prediction[igh_u], thermo, geopotential, s.cp, qr);
       ops::enforce_bc(prediction[igh_u]);
+      dump("dbg_pred", prediction[igh_u]);
 
       // The Fortran adds this stage's tendency once for every earlier stage,
       // with that stage's weight; it does not use the earlier tendencies
@@ -411,6 +431,8 @@ class RkTimestep : public TimestepMethod {
       // already; only the wind needs its mass matrix inverted.
       builtins::setval_X(inc_[igh_t], rhs_[igh_t]);
       mass_matrix_solver_alg(c, s.solver, inc_[igh_u], rhs_[igh_u]);
+      dump("dbg_rhsu", rhs_[igh_u]);
+      dump("dbg_incu", inc_[igh_u]);
       builtins::setval_X(inc_[igh_d], rhs_[igh_d]);
       builtins::setval_c(inc_[igh_p], 0.0);
       for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(state_[i], s.dt, inc_[i], state_n_[i]);
@@ -418,6 +440,8 @@ class RkTimestep : public TimestepMethod {
       ops::project_eos_pressure(state_[igh_p], state_[igh_d], state_[igh_t], model.moist_dyn[gas_law],
                                 model.coordinates, c.inverse_mass_matrix_w3(), qr, s.rd, s.p_zero, s.kappa);
 
+      dump("dbg_stateu", state_[igh_u]);
+      dump("dbg_statep", state_[igh_p]);
       log_field_minmax(LogLevel::Info, "theta_inc", inc_[igh_t]);
       log_field_minmax(LogLevel::Info, "u_inc", inc_[igh_u]);
       log_field_minmax(LogLevel::Info, "rho_inc", inc_[igh_d]);

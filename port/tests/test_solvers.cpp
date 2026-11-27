@@ -193,3 +193,26 @@ TEST_CASE("Namelist values can be lists") {
   CHECK(names[1] == "b");
   CHECK(nml.get_int("mesh", "count") == 2);
 }
+
+#include "science/gfortran_matmul.hpp"
+
+TEST_CASE("Matrix products follow the measured gfortran rule for the two shapes transport uses") {
+  // Element (4, 4) of a (6 x 9)(9 x 6) product lies in the leftover row and
+  // column: products are added in pairs (0,2), (1,3), ... so +big and -big
+  // two apart cancel before the small terms are lost.
+  const double big = 1.0e16;
+  gfortran::Matrix a(6, std::vector<double>(9, 0.0)), b(9, std::vector<double>(6, 0.0));
+  for (int l = 0; l < 9; ++l) {
+    a[4][l] = 1.0;
+    b[l][4] = 1.0;
+  }
+  a[4][0] = big;
+  a[4][2] = -big;
+  CHECK(gfortran::matmul(a, b)[4][4] == 7.0);
+  // The same row against a column inside the block of four: four lanes, so
+  // the 1.0 terms at 4 and 6 are lost against +big and -big in their lanes.
+  for (int l = 0; l < 9; ++l) b[l][0] = 1.0;
+  CHECK(gfortran::matmul(a, b)[4][0] == 5.0);
+  // Shapes that were not measured are refused.
+  CHECK_THROWS(gfortran::matmul(gfortran::Matrix(3, std::vector<double>(3)), gfortran::Matrix(3, std::vector<double>(3))));
+}
