@@ -1399,3 +1399,88 @@ a memory cost.
 
 `ctest` has 102 cases (was 98): the Watkins unit tests (2), dcmip200 at debug log
 level, dcmip200 on 6 processes x 2 threads.
+
+## 2026-11-27 — File output: the port writes LFRic's UGRID diagnostics through XIOS
+
+Goal (item 2 of the plan Chris agreed): output from the port, behind a thin interface,
+with XIOS behind it, compared with the Fortran's own output file.
+
+### Design
+
+- **`lfric::io::Output`** (`port/src/io/output.hpp`): four calls the model makes —
+  advance the output clock, ask whether a field is wanted this step, write a field,
+  finalise. Nothing in the science code knows about XIOS, so another backend (ADIOS2,
+  plain NetCDF) can be added later without touching it.
+- **The XIOS backend** (`port/src/io/xios_output.cpp`, `xios_api.hpp`) calls XIOS's
+  C interface, the same functions XIOS's Fortran interface calls through
+  ISO_C_BINDING (XIOS ships no C header, so the port declares the fifty or so it uses). It is
+  a port of LFRic's `lfric_xios` component: client and context initialisation, the
+  step calendar, the UGRID node/edge/face domains (coordinates sampled from the
+  coordinate field exactly as `nodal_xyz_coordinates_kernel`, cell and edge bounds as
+  `calc_xios_domain_coords`, global indices as `get_global_*_dof_id_2d`), the
+  vertical axes, diagnostic-file registration, and `write_field_generic`'s
+  level-by-level layout. The XML (iodef.xml, file_def_*.xml, metadata/) is LFRic's,
+  unchanged, so files, fields and grids are defined exactly as for the Fortran.
+- **Build**: `LFRIC_XIOS_DIR` (the release preset points it at `reference/src/xios-par`).
+  With it the port links libxios.a and the MPI builds of NetCDF and HDF5 (and uses the
+  MPI NetCDF to read meshes too); without it the port builds as before and stops
+  with a message if a run asks for XIOS.
+- **gungho diagnostics** (`apps/gungho_model/diagnostics.cpp`): ports of
+  `gungho_diagnostics_driver` for the dry core without physics — rho, theta, exner;
+  the wind split into eastward and northward winds at the faces and the vertical wind
+  at the Wtheta points (`split_wind_alg`: `convert_hdiv_native`, multiplicity
+  weighting, `convert_cart2sphere_vector`, `extract_uv`/`extract_w`); the divergence
+  (`im3_div` times the wind) and its L2 norm; at debug log level the L2 norm of the
+  hydrostatic imbalance. Diagnostics this port does not compute (vorticity, potential
+  vorticity, heights) stop the run if the XML asks for them. W0 basis functions were
+  added to the function spaces (lowest order) for the mesh coordinates.
+
+### Results
+
+`reference/gm-io-si` (the semi-implicit C12 test with every step written) on 1
+process, 8 threads, 6 processes and 6 x 2 threads: `lfric_diag.nc` is identical to the
+Fortran's at full precision — mesh coordinates, connectivity, all seven written
+fields at all three steps (theta, rho, exner, u, v, w, divergence; the two moisture
+fields are fill values in both), the time axis and every attribute. The three things
+`compare_nc.sh` ignores are the time stamp, the UUID and the `Mesh2d` placeholder
+(see below). The model's log and checksums are unchanged.
+
+The logged norms are now compared as well (`compare.py` checks `L2 of` lines): the
+divergence norm in the XIOS runs, and in the `dcmip200` runs, which use LFRic's older
+nodal text output (the port computes and logs the norms but does not write the `.m`
+files). The debug-level dcmip200 run's hydrostatic-imbalance norm matches, and the full
+864-step dcmip200 run on 6 processes still matches with its seven divergence norms
+included (27,657 lines).
+
+### Problems
+
+- **Two LFRic checkouts.** I first ported `lfric_xios` from `~/lfric`, which is a
+  different checkout from the one the reference was built from
+  (`reference/src`). The two differ in this component: `~/lfric`'s sets the file
+  convention in code, the reference's takes it from the XML. The only symptom was a
+  different `Conventions` attribute. Everything is now checked against
+  `reference/src`; earlier science ports were bit for bit, so they matched where it
+  mattered, but `reference/src` is the source to read.
+- **The diagnostic must not exchange the prognostic wind.** On 6 processes the
+  divergence differed in a few values near 1e-13. The Fortran copies the wind
+  (`setval_X` into a temporary) before splitting it; the split halo-exchanges its
+  input. The port first split the wind itself, so the exchange replaced this
+  process's annexed values with the owners' copies (Finding 12 again) and the
+  divergence computed next read those. The port now splits a copy.
+- XIOS needs gfortran's runtime and OpenMPI's Fortran bindings at link time (its OASIS
+  stubs are Fortran).
+- `Mesh2d`, the UGRID topology variable, has no value in either code's file: XIOS
+  never writes it and it has no fill value, so every read returns whatever memory the
+  library hands back (two `ncdump`s of the same file disagree).
+
+### Not done
+
+- The initial-state file (`lfric_initial`, `write_initial` with XIOS), checkpoints,
+  reading files through XIOS, and LFRic's nodal `.m` output are not ported. In these
+  tests the Fortran creates no `lfric_initial.nc` either.
+- XIOS on its own server processes (here it runs attached, inside the model's processes).
+
+### Tests
+
+`ctest` has 105 cases (was 102): `gm-io-si` on 1 process, 8 threads and 6 x 2 threads,
+each comparing the log, the checksums and `lfric_diag.nc`.

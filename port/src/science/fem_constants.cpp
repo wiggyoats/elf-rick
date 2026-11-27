@@ -12,12 +12,15 @@ FemConstants::FemConstants(const Meshes& meshes, const Coordinates& coordinates,
     : meshes_(meshes), coordinates_(coordinates), spaces_(spaces), qr_(QuadratureXYoZ(3, 3, 3)) {}
 
 const Operator& FemConstants::mass_matrix(const FsKind space) {
-  Operator& mm = space == FsKind::W2 ? mm_w2_ : space == FsKind::W3 ? mm_w3_ : mm_wtheta_;
-  if (space != FsKind::W2 && space != FsKind::W3 && space != FsKind::Wtheta)
+  Operator& mm = space == FsKind::W2    ? mm_w2_
+                 : space == FsKind::W2V ? mm_w2v_
+                 : space == FsKind::W3  ? mm_w3_
+                                        : mm_wtheta_;
+  if (space != FsKind::W2 && space != FsKind::W2V && space != FsKind::W3 && space != FsKind::Wtheta)
     throw std::runtime_error("FemConstants: no mass matrix for this space");
   if (!mm.is_initialised()) {
     mm = Operator(fs(space), fs(space), "mass_matrix");
-    if (space == FsKind::W2)
+    if (space == FsKind::W2 || space == FsKind::W2V)
       ops::compute_mass_matrix_w2(mm, coordinates_, qr_);
     else
       ops::compute_mass_matrix_w_scalar(mm, coordinates_, qr_);
@@ -50,6 +53,16 @@ const Operator& FemConstants::div() {
     ops::compute_div_operator(div_, coordinates_, qr_);
   }
   return div_;
+}
+
+const Operator& FemConstants::im3_div() {
+  if (!im3_div_.is_initialised()) {
+    const Operator& m3_inv = inverse_mass_matrix_w3();
+    const Operator& d = div();
+    im3_div_ = Operator(fs(FsKind::W3), fs(FsKind::W2), "im3_div");
+    ops::operator_x_times_y(im3_div_, m3_inv, d);
+  }
+  return im3_div_;
 }
 
 const SolverOperator& FemConstants::inverse_mass_matrix_w3_r_solver() {

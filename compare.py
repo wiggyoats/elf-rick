@@ -16,7 +16,7 @@ import sys
 # else (set-up chatter, timings) are ignored.
 NUMERIC = re.compile(r"^\s*(Min/max |bicgstab\[|bicgstab starting|bicgstab:converged|bicgstab: NOT|"
                      r"bicgstab converged in 0|GCR |BLOCK_GCR |Intermediate BLOCK_GCR |Residual in |loop indices |"
-                     r"Precondition only error|Transport: |chebyshev\[|Field Min/max )")
+                     r"Precondition only error|Transport: |chebyshev\[|Field Min/max |L2 of )")
 
 
 def numeric_lines(path):
