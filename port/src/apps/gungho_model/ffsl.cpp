@@ -644,6 +644,18 @@ void FluxPrecomputations::initialise_unity(Model& model, const int splitting, co
   initialised_ = true;
 }
 
+void FluxPrecomputations::initialise_unity_steps(Model& model, const int splitting, const int num_substeps,
+                                                 const std::vector<Field>& fluxes) {
+  reset(model, splitting, num_substeps, get_num_split_steps(splitting) * num_substeps, "unity");
+  max_extent_computed_ = false;
+  ref_fields_[0][0] = Field(model.fs(FsKind::W3), "ref_field");
+  builtins::setval_c(ref_fields_[0][0], 1.0);
+  ref_masses_[0][0] = Field(model.fs(FsKind::W3), "ref_mass");
+  builtins::X_times_Y(ref_masses_[0][0], get_detj_at_w3(model), ref_fields_[0][0]);
+  initialised_ = true;
+  for (int step = 1; step <= static_cast<int>(fluxes.size()); ++step) initialise_step(step, fluxes[step - 1]);
+}
+
 void FluxPrecomputations::initialise_tracer(Model& model, const int splitting, const int num_substeps,
                                             const Field& ref_field, const int max_courant_num) {
   reset(model, splitting, num_substeps, get_num_split_steps(splitting) * num_substeps, "tracer");
@@ -1600,6 +1612,118 @@ void swift_outer_update(const Field& field_np1, const Field& field_x, const Fiel
 // ---------------------------------------------------------------------------
 // The transport controller's precomputations and the split transport driver
 // ---------------------------------------------------------------------------
+
+
+namespace {
+
+// Port of watkins_code: in each column, the vertical flux of the first
+// V-H-V half step, adjusted from half the total so that no intermediate
+// Lipschitz number exceeds a threshold where it can be avoided.
+void watkins(Model& model, const Field& first_v_wind, const Field& lipschitz_max, const Field& wind, const r_def dt,
+             const Field& detj) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  const auto fv = first_v_wind.data(), lmax = lipschitz_max.data();
+  const kernels::ConstData w = wind.data(), dj = detj.data();
+  const kernels::Dofmap map_v = first_v_wind.fs().dofmap(), map_w2 = wind.fs().dofmap(), map_w3 = detj.fs().dofmap(),
+                        map_2d = c.w3_2d->dofmap();
+  const int nlayers = wind.fs().nlayers();
+  psy::for_each_cell(
+      "watkins", wind.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        constexpr r_def threshold = 0.9, tolerance = 1.0e-3;
+        const int v1 = map_v(cell, 0), v2 = map_v(cell, 1), w3 = map_w3(cell, 0);
+        const int B = map_w2(cell, 4), E = map_w2(cell, face_E), W = map_w2(cell, face_W), S = map_w2(cell, face_S),
+                  N = map_w2(cell, face_N);
+        fv(v1) = 0.0;
+        for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B + k);
+        fv(v1 + nlayers) = 0.0;
+        r_def slack_km1 = 0.0;
+        r_def lip_x_kp1 = dt * (w(E) - w(W)) / dj(w3);
+        r_def lip_y_kp1 = dt * (w(S) - w(N)) / dj(w3);
+        r_def lip_z_half_kp1 = dt * (fv(v2) - fv(v1)) / dj(w3);
+        r_def lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
+        r_def lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
+        r_def max_lip_init = lip_lim_kp1, max_lip_new = 0.0;
+        r_def lip_hori = 0.0, lip_hori_km1 = 0.0, lip_lim_km1 = 0.0;
+        for (int k = 0; k <= nlayers - 1; ++k) {
+          if (k > 0) {
+            lip_hori_km1 = lip_hori;
+            const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(w3 + k - 1);
+            lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
+            slack_km1 = (threshold - lip_lim_km1) * dj(w3 + k - 1) / dt;
+          }
+          lip_hori = lip_hori_kp1;
+          const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(w3 + k);
+          const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
+          if (k < nlayers - 1) {
+            lip_x_kp1 = dt * (w(E + k + 1) - w(W + k + 1)) / dj(w3 + k + 1);
+            lip_y_kp1 = dt * (w(S + k + 1) - w(N + k + 1)) / dj(w3 + k + 1);
+            lip_z_half_kp1 = dt * (fv(v2 + k + 1) - fv(v1 + k + 1)) / dj(w3 + k + 1);
+            lip_hori_kp1 = Kokkos::max(Kokkos::max(lip_x_kp1, lip_y_kp1), lip_x_kp1 + lip_y_kp1);
+            lip_lim_kp1 = Kokkos::max(lip_z_half_kp1, lip_z_half_kp1 + lip_hori_kp1);
+            max_lip_init = Kokkos::max(max_lip_init, lip_lim_kp1);
+          }
+          if (lip_lim > threshold) {
+            const r_def excess = (lip_lim - threshold) * dj(w3 + k) / dt;
+            if (slack_km1 > excess) {
+              if (lip_lim_kp1 > threshold && k < nlayers - 1)
+                fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(w3 + k) / dt +
+                             0.5 * (slack_km1 - (lip_lim - threshold) * dj(w3 + k) / dt);
+              else
+                fv(v1 + k) = fv(v1 + k) + (lip_lim - threshold) * dj(w3 + k) / dt;
+            } else {
+              fv(v1 + k) = fv(v1 + k) + slack_km1;
+              const r_def remainder = (lip_lim - threshold) * dj(w3 + k) / dt - slack_km1;
+              if (k < nlayers - 1) fv(v2 + k) = fv(v2 + k) - remainder;
+            }
+            if (k > 0) {
+              const r_def lip_z_half_km1 = dt * (fv(v2 + k - 1) - fv(v1 + k - 1)) / dj(w3 + k - 1);
+              lip_lim_km1 = Kokkos::max(lip_z_half_km1, lip_z_half_km1 + lip_hori_km1);
+              max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
+            }
+          } else if (k > 0) {
+            max_lip_new = Kokkos::max(max_lip_new, lip_lim_km1);
+          }
+        }
+        {
+          const int k = nlayers - 1;
+          const r_def lip_z_half = dt * (fv(v2 + k) - fv(v1 + k)) / dj(w3 + k);
+          const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
+          max_lip_new = Kokkos::max(max_lip_new, lip_lim);
+        }
+        if (max_lip_new > max_lip_init + tolerance && max_lip_new > threshold + tolerance) {
+          fv(v1) = 0.0;
+          for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B + k);
+          fv(v1 + nlayers) = 0.0;
+        }
+        lmax(map_2d(cell, 0)) = Kokkos::min(max_lip_new, max_lip_init);
+      });
+  first_v_wind.set_dirty();
+  lipschitz_max.set_dirty();
+}
+
+}  // namespace
+
+void FfslTransport::initialise_watkins() {
+  const NamelistTransport& t = model.settings.transport;
+  if (reference_splitting != splitting_strang_vhv)
+    throw std::runtime_error("The adjust_vhv option can only be used with the V-H-V Strang splitting");
+  const Field wind_flux(transporting_wind.fs_ptr(), "wind_flux");
+  const Field hori(model.fs(FsKind::W2H), "hori_wind_flux"), vert(model.fs(FsKind::W2V), "vert_wind_flux");
+  const Field step_1(model.fs(FsKind::W2V), "step_1_wind_flux"), step_3(model.fs(FsKind::W2V), "step_3_wind_flux");
+  const Field lipschitz_max(get_ffsl_mesh_constants(model).w3_2d, "lipschitz_max_field");
+  builtins::setval_c(hori, 0.0);
+  builtins::setval_c(vert, 0.0);
+  builtins::a_times_X(wind_flux, dt_substep, transporting_wind);
+  split_w2_field_ffsl(model, hori, vert, wind_flux);
+  watkins(model, step_1, lipschitz_max, wind_flux, 1.0, get_detj_at_w3(model));
+  builtins::X_minus_Y(step_3, vert, step_1);
+  r_def lmin, lmaxv;
+  builtins::field_min_max(lipschitz_max, lmin, lmaxv);
+  log_event("Transport: max intermediate Lipschitz " + fortran_e(lmaxv, 16, 8));
+  (void)t;
+  unity.initialise_unity_steps(model, reference_splitting, num_substeps, {step_1, hori, step_3});
+  unity.log_courant();
+}
 
 FluxPrecomputations& FfslTransport::get_ffsl_precomputations() {
   if (!unity.is_initialised()) {
