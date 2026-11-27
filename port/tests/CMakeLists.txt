@@ -125,7 +125,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_dcmip200_c24_mpi_6_ranks_2_threads|gm-dcmip200-c24-mpi6|6|2|--reference-order"
       "gungho_model|gm_xios_output|gm-io-si|1|1|--reference-order"
       "gungho_model|gm_xios_output_8_threads|gm-io-si|1|8|--reference-order"
-      "gungho_model|gm_xios_output_mpi_6_ranks_2_threads|gm-io-si-mpi6|6|2|--reference-order")
+      "gungho_model|gm_xios_output_mpi_6_ranks_2_threads|gm-io-si-mpi6|6|2|--reference-order"
+      "gungho_model|gm_moist_baroclinic_initial_state|gm-mb0-notimestep|1|1|--reference-order"
+      "gungho_model|gm_moist_baroclinic_semi_implicit|gm-mb1-si|1|1|--reference-order"
+      "gungho_model|gm_moist_baroclinic_8_threads|gm-mb1-si|1|8|--reference-order"
+      "gungho_model|gm_moist_baroclinic_mpi_6_ranks_2_threads|gm-mb1-si-mpi6|6|2|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

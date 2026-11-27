@@ -110,6 +110,7 @@ Fortran loop order. Single process unless stated.
 | **Met Office `dcmip200`** (C24, 30 levels, multigrid, FFSL): 1 process; at debug log level; 6 x 2 threads | 5, 1, 5 | all |
 | **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27657 of 27657 |
 | Diagnostic output through XIOS (`lfric_diag.nc`, UGRID): semi-implicit C12, every step; 1, 1 x 8, 6, 6 x 2 | 3 | all; the file identical value for value |
+| **Moist dynamics**: the deep baroclinic wave with `traditional` moisture in a deep, rotating atmosphere (dcmip200 grid and transport, no physics): initial state; 1, 1 x 8, 6 x 2 | –, 3 | all, including the six mixing-ratio checksums |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -155,8 +156,8 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
-  only. Moisture, physics, orography from files, the remaining FFSL options and
-  other options stop with a message. FFSL transport is ported for the options the
+  only. Physics, orography from files, the remaining FFSL options and other options stop
+  with a message. Moisture is ported for the dynamics (`traditional`, no physics). FFSL transport is ported for the options the
   Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
   edges are not). The Watkins adjustment never triggers in that test; its branches
   are checked only by LFRic's own unit-test columns. File output is ported for the dry
@@ -349,9 +350,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 105 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 69 regression tests that require
+`ctest --preset release` runs 109 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 73 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-44 for `gungho_model`; three of these also compare the diagnostics file with
+48 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
