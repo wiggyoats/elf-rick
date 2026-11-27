@@ -8,7 +8,8 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
+        "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo",
+        "LFRIC_XIOS_DIR": "${sourceDir}/../reference/src/xios-par"
       }
     },
     {

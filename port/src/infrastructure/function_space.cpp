@@ -122,10 +122,10 @@ void FunctionSpace::ndof_setup() {
                nedge_g_h * ndof_edge_h_ + nedge_g_v * ndof_edge_v_ + nvert_g * ndof_vert_;
 }
 
-// Port of basis_setup for W2, W2V, W2H, W3, Wtheta and Wchi.
+// Port of basis_setup for W0 (lowest order), W2, W2V, W2H, W3, Wtheta and Wchi.
 void FunctionSpace::basis_setup() {
   const int k_h = k_h_, k_v = k_v_;
-  if (kind_ == FsKind::W0 || kind_ == FsKind::W1)
+  if (kind_ == FsKind::W1 || (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0)))
     throw std::runtime_error(std::string("Pilot port has no basis functions for ") + kind_name(kind_));
 
   // Node sets: x1* for continuous directions, x2* for discontinuous ones.
@@ -222,6 +222,20 @@ void FunctionSpace::basis_setup() {
         }
         for (int n = 0; n < k_v + 2; ++n) basis_nodes_[i][2][n] = a3 * x1v[n] + (1.0 - a3) * x2v[n];
         basis_vector_[i] = unit_vec[i];
+      }
+      break;
+    }
+    case FsKind::W0: {
+      // Lowest order: one dof on each vertex of the cube, in the reference
+      // element's order (SWB, SEB, NEB, NWB, then the top four).
+      constexpr int vertex[8][3] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+                                    {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}};
+      for (const auto& v : vertex) add(1 + (k_h + 1) * v[0], 1 + (k_h + 1) * v[1], 1 + (k_v + 1) * v[2]);
+      for (int i = 0; i < ndf; ++i) {
+        nodal_coords_[i] = {x1h[lx[i] - 1], x1h[ly[i] - 1], x1v[lz[i] - 1]};
+        basis_nodes_[i] = {x1h, x1h, x1v};
+        basis_order_[i] = {k_h + 1, k_h + 1, k_v + 1};
+        basis_vector_[i] = {1.0, 0.0, 0.0};
       }
       break;
     }

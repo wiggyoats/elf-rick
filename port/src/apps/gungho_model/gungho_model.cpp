@@ -821,18 +821,22 @@ void initialise(const std::string& /*program_name*/, Model& model) {
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
+  initialise_output(model);
 }
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
+  advance_output(model, timestep);
   log_event("Start of timestep " + std::to_string(timestep));
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
   log_event("End of timestep " + std::to_string(timestep));
+  write_diagnostics(model, timestep);
 }
 
 void finalise(const std::string& program_name, Model& model) {
   checksum_alg(program_name, {{model.rho, "rho"}, {model.theta, "theta"}, {model.u, "u"}});
   model.timestep_method.reset();
+  finalise_output(model);
 }
 
 }  // namespace gungho_model

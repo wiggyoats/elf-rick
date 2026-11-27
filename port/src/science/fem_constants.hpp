@@ -21,10 +21,11 @@ class FemConstants {
   FemConstants(const Meshes& meshes, const Coordinates& coordinates,
                FunctionSpaceCollection& spaces);
 
-  const Operator& mass_matrix(FsKind space);  // W2, W3 or Wtheta
+  const Operator& mass_matrix(FsKind space);  // W2, W2V, W3 or Wtheta
   const Operator& inverse_mass_matrix_w3();
   const Field& mass_matrix_diagonal_w2();
   const Operator& div();  // W2 -> W3
+  const Operator& im3_div();  // inverse W3 mass matrix times div (get_im3_div_fv)
   // Solver-precision versions (port of gungho's solver_constants_mod).
   const SolverOperator& inverse_mass_matrix_w3_r_solver();
   const SolverOperator& im3_div_r_solver();  // inverse W3 mass matrix times div
@@ -40,7 +41,7 @@ class FemConstants {
   const Coordinates& coordinates_;
   FunctionSpaceCollection& spaces_;
   kernels::QuadratureViews qr_;  // 3 x 3 x 3 Gaussian
-  Operator mm_w2_, mm_w3_, mm_wtheta_, mm_w3_inv_, div_;
+  Operator mm_w2_, mm_w2v_, mm_w3_, mm_wtheta_, mm_w3_inv_, div_, im3_div_;
   SolverOperator mm_w3_inv_r_solver_, im3_div_r_solver_;
   Field mm_w2_diag_;
 };

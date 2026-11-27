@@ -59,6 +59,12 @@ Config Config::from_file(const std::string& path) {
   }
 
   c.io.write_diag = nml.get_logical("io", "write_diag", false);
+  c.io.use_xios_io = nml.get_logical("io", "use_xios_io", false);
+  c.io.write_initial = nml.get_logical("io", "write_initial", false);
+  c.io.diag_always_on_sampling = nml.get_logical("io", "diag_always_on_sampling", false);
+  c.io.diagnostic_frequency = (nml.raw("io", "diagnostic_frequency") ? nml.get_int("io", "diagnostic_frequency") : 1);
+  c.io.file_convention = nml.get_string("io", "file_convention", "UGRID");
+  if (nml.raw("io", "diag_active_files")) c.io.diag_active_files = nml.get_string_list("io", "diag_active_files");
   c.logging.run_log_level = nml.get_string("logging", "run_log_level", "info");
   c.partitioning.partitioner = nml.get_string("partitioning", "partitioner", "cubedsphere");
   c.partitioning.generate_inner_halos = nml.get_logical("partitioning", "generate_inner_halos", false);
@@ -68,6 +74,10 @@ Config Config::from_file(const std::string& path) {
 
   c.time.timestep_start = nml.get_int("time", "timestep_start");
   c.time.timestep_end = nml.get_int("time", "timestep_end");
+  c.time.calendar = nml.get_string("time", "calendar", "timestep");
+  c.time.calendar_origin = nml.get_string("time", "calendar_origin", "");
+  c.time.calendar_start = nml.get_string("time", "calendar_start", "");
+  c.time.calendar_type = nml.get_string("time", "calendar_type", "gregorian");
   return c;
 }
 

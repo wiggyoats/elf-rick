@@ -18,6 +18,7 @@
 #include "infrastructure/config.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
+#include "io/output.hpp"
 #include "science/fem_constants.hpp"
 #include "science/idealised.hpp"
 #include "science/mass_matrix_solver.hpp"
@@ -211,6 +212,7 @@ struct Model {
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
   std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
+  std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {
     return spaces.get_fs(meshes.prime, 0, 0, kind);
@@ -230,6 +232,13 @@ Bundle clone_bundle(const Bundle& x);
 
 // Port of semi_implicit_timestep_alg_mod (semi_implicit.cpp).
 std::unique_ptr<TimestepMethod> make_semi_implicit_timestep(Model& model);
+
+// Diagnostic output (diagnostics.cpp): ports of gungho's XIOS set-up and
+// gungho_diagnostics_driver.
+void initialise_output(Model& model);
+void advance_output(Model& model, int timestep);
+void write_diagnostics(Model& model, int timestep);
+void finalise_output(Model& model);
 
 void initialise(const std::string& program_name, Model& model);
 void step(const std::string& program_name, Model& model, int timestep);
