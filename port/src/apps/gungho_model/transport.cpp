@@ -186,7 +186,8 @@ r_def max_abs(const Field& f) {
 
 // Port of fv_divergence_3d_code: the net flux out of each cell over its volume.
 void fv_divergence_3d(const Field& divergence, const Field& mass_flux, const Field& detj_w3) {
-  ops::exchange_if_dirty(mass_flux);
+  // No exchange: the generated Fortran makes none here, and one would
+  // replace this process's annexed values (Finding 12).
   const auto div = divergence.data();
   const kernels::ConstData flux = mass_flux.data(), detj = detj_w3.data();
   const kernels::Dofmap map_w3 = divergence.fs().dofmap(), map_w2 = mass_flux.fs().dofmap();
@@ -1135,7 +1136,9 @@ void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, 
   if (c.transform.xyz || c.transform.to_stretch)
     throw std::runtime_error("gungho_model port: wind transport is ported for unstretched native coordinates only");
   const auto g = ops::make_geometry(c);
-  ops::exchange_if_dirty(hdiv);
+  // No halo exchange of the wind: the kernel reads only owned cells' faces,
+  // and the generated Fortran exchanges nothing here (an exchange would
+  // replace this process's annexed values; see Finding 12).
   const FunctionSpace &w3 = physical[0].fs(), &w2 = hdiv.fs(), &wx = c.chi[0].fs();
   std::vector<std::array<r_def, 3>> centre = {w3.nodal_coords(0)};
   const kernels::Basis basis_w2 = w2.basis_at(centre, false);
