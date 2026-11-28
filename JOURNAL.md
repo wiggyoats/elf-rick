@@ -1707,3 +1707,18 @@ conservation diagnostics) stop with a message.
 Left for the Met Office test: the C48 mesh it actually runs on.
 
 `ctest` has 121 cases.
+
+## 2026-11-28 (night) — The Met Office moist test on its own mesh, C48
+
+The C48 multigrid mesh (C48, C24, C12, C6) was generated with LFRic's mesh generator
+(`reference/mesh-C48_MG`, the C24 setup with `edge_cells=48,24,12,6`). On it the
+Met Office `moist_baroclinic_orog` configuration (dt 900 s, physics on) matches the
+Fortran for 3 steps on 1 process with 8 threads and on 6 processes: every log line and
+all nine checksums. No code change was needed. The port takes 36 s against the
+Fortran's 325 s (its fast-debug build: about 27 s a step on one process).
+
+The Met Office runs it for 960 steps (10 days) on 24 processes, in four restarted
+pieces; the port has no checkpointing, so the comparison is one 960-step run
+(`reference/gm-mbo-c48-960-mpi12`, the Fortran on 12 processes).
+
+Also removed a leftover debug print (`LFRIC_DBGP`) from `project_eos_operators`.
