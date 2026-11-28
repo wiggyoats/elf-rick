@@ -551,6 +551,11 @@ void init_mr_fields(Model& model) {
     for (int i = 1; i < nummr; ++i) mr[i](m) = 0.0;
   }
   for (int i = 0; i < nummr; ++i) store(model.mr[i], mr[i]);
+  if (std::getenv("LFRIC_DUMP_NP1")) {
+    std::FILE* out = std::fopen("port_mr_init.bin", "wb");
+    std::fwrite(mr[imr_v].data(), sizeof(r_def), wt.last_dof_owned(), out);
+    std::fclose(out);
+  }
   moist_dyn_factors(model);
   init_exner_field(model);
   init_rho_field(model);

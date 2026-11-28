@@ -8,6 +8,8 @@
 // solve a linear system for corrections to wind and pressure about a
 // reference state (inner loop). That system is solved by block GCR,
 // preconditioned by reducing it to one equation for pressure.
+#include <cstring>
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -729,6 +731,24 @@ void rhs_sample_eos(const Field& rhs_eos, const Field& exner, const Field& rho, 
   rhs_eos.set_dirty();
 }
 
+// Debugging aid (LFRIC_TRACE): a bit-exact hash of a field's owned values,
+// the same as the instrumented Fortran's (XOR of each value's bits rotated
+// left by its 1-based index mod 64).
+void xh(const std::string& name, const Field& f) {
+  if (!trace_enabled()) return;
+  const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  std::uint64_t h = 0;
+  for (int i = 0; i < f.fs().last_dof_owned(); ++i) {
+    std::uint64_t bits;
+    std::memcpy(&bits, &d(i), sizeof bits);
+    const int r = (i + 1) % 64;
+    h ^= r == 0 ? bits : (bits << r) | (bits >> (64 - r));
+  }
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%016llX", static_cast<unsigned long long>(h));
+  log_event("DBG " + name + " " + buf);
+}
+
 // Port of rhs_project_eos_code: the equation-of-state residual projected
 // onto W3, 1 - p0 exner^((1-kappa)/kappa) / (rd rho theta_vd), with quadrature.
 void rhs_project_eos(Model& model, const Field& rhs_eos, const Field& exner, const Field& rho, const Field& theta,
@@ -1004,10 +1024,10 @@ class SemiImplicitTimestep : public TimestepMethod {
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
                                    moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
-      trace("tr_u", rhs_adv_[igh_u]);
-      trace("tr_t", rhs_adv_[igh_t]);
-      trace("tr_d", rhs_adv_[igh_d]);
-      if (moist) trace("tr_mv", model.mr[0]);
+      xh("tr_u", rhs_adv_[igh_u]);
+      xh("tr_t", rhs_adv_[igh_t]);
+      xh("tr_d", rhs_adv_[igh_d]);
+      if (moist) xh("tr_mv", model.mr[0]);
       // The theta increment in weak form.
       builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
       builtins::setval_c(rhs_adv_[igh_t], 0.0);
@@ -1029,10 +1049,19 @@ class SemiImplicitTimestep : public TimestepMethod {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
         }
-        trace("rhs_u", rhs_np1_[igh_u]);
-        trace("rhs_t", rhs_np1_[igh_t]);
-        trace("rhs_d", rhs_np1_[igh_d]);
-        trace("rhs_p", rhs_np1_[igh_p]);
+        xh("rhs_u", rhs_np1_[igh_u]);
+        xh("rhs_t", rhs_np1_[igh_t]);
+        xh("rhs_d", rhs_np1_[igh_d]);
+        xh("rhs_p", rhs_np1_[igh_p]);
+        xh("st_u", state_[igh_u]);
+        xh("st_t", state_[igh_t]);
+        xh("st_d", state_[igh_d]);
+        xh("st_p", state_[igh_p]);
+        if (moist) {
+          xh("st_gas", model.moist_dyn[gas_law]);
+          xh("st_tot", model.moist_dyn[total_mass]);
+          xh("st_mv", model.mr[0]);
+        }
         solver_step(model, inner == 1);
         if (moist && !s.si.guess_np1) moist_dyn_factors(model);
         trace("si_u", state_[igh_u]);

@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <cstdlib>
 #include <cstdio>
 #include <map>
 #include <stdexcept>
@@ -2080,6 +2082,16 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     consistent_dispersion(model, correction, dry_flux, theta_factor_w2);
     builtins::inc_X_plus_Y(flux, correction);
   }
+  if (!final_split_step && std::getenv("LFRIC_DUMP_NP1")) {
+    static int ncall = 0;
+    ++ncall;
+    const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), flux.data());
+    char fname[64];
+    std::snprintf(fname, sizeof fname, "port_stepflux_%03d.bin", ncall);
+    std::FILE* out = std::fopen(fname, "wb");
+    std::fwrite(d.data(), sizeof(r_def), flux.fs().last_dof_owned(), out);
+    std::fclose(out);
+  }
   if (!final_split_step) {
     const Field copy(flux.fs_ptr(), "flux_copy");
     builtins::setval_X(copy, flux);
@@ -2102,6 +2114,16 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     const Field sum_vert_flux(mesh_fs(model, 1, FsKind::W2V), "sum_vert_flux");
     builtins::X_plus_Y(sum_vert_flux, ft.fluxes[0], flux);
     combine_w2_field_ffsl(model, sum_flux, ft.fluxes[1], sum_vert_flux);
+    if (std::getenv("LFRIC_DUMP_NP1")) {
+      static int ncall = 0;
+      ++ncall;
+      const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sum_flux.data());
+      char fname[64];
+      std::snprintf(fname, sizeof fname, "port_sumflux_%03d.bin", ncall);
+      std::FILE* out = std::fopen(fname, "wb");
+      std::fwrite(d.data(), sizeof(r_def), sum_flux.fs().last_dof_owned(), out);
+      std::fclose(out);
+    }
     fv_divergence_3d_ffsl(increment, sum_flux, detj);
     builtins::X_minus_Y(rho_X_np1, rho_X_start, increment);
     builtins::X_divideby_Y(mr_sh_np1, rho_X_np1, rho_d_np1);
@@ -2109,6 +2131,16 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
   }
   if (ft.enforce_min_value && final_split_step) builtins::inc_max_aX(ft.min_value, field_np1);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
+  if (final_split_step && std::getenv("LFRIC_DUMP_NP1")) {
+    static int ncall = 0;
+    ++ncall;
+    const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), field_np1.data());
+    char fname[64];
+    std::snprintf(fname, sizeof fname, "port_eocs_%03d.bin", ncall);
+    std::FILE* out = std::fopen(fname, "wb");
+    std::fwrite(d.data(), sizeof(r_def), field_np1.fs().last_dof_owned(), out);
+    std::fclose(out);
+  }
 }
 
 // Port of ffsl_control for one split step.
@@ -2143,14 +2175,26 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
       break;
     case Direction::d3: throw std::runtime_error("gungho_model port: 3D FFSL is not ported");
   }
-  if (compute_adv_field) trace("ffsl_np1", fnp1);
-  trace("ffsl_flux", mass_flux);
+
   if (wtheta && compute_adv_field) {
     if (ft.enforce_min_value)
       builtins::setval_X(field_np1, fnp1);
     else
       inject_sh_w3_to_wt(field_np1, fnp1);
   }
+  if (compute_adv_field) trace_bits("ffsl_np1", wtheta ? field_np1 : fnp1);
+  if (compute_adv_field && std::getenv("LFRIC_DUMP_NP1")) {
+    static int ncall = 0;
+    ++ncall;
+    const Field& f = wtheta ? field_np1 : fnp1;
+    const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+    char fname[64];
+    std::snprintf(fname, sizeof fname, "port_np1_%03d.bin", ncall);
+    std::FILE* out = std::fopen(fname, "wb");
+    std::fwrite(d.data(), sizeof(r_def), f.fs().last_dof_owned(), out);
+    std::fclose(out);
+  }
+  trace_bits("ffsl_flux", mass_flux);
   switch (ft.equation_form) {
     case 1:
       builtins::inc_a_times_X(step_dt, mass_flux);

@@ -1,6 +1,9 @@
 // Shared science algorithms: ports of sci_assign_field_random_range_alg_mod,
 // sci_checksum_alg_mod and sci_field_minmax_alg_mod.
 #pragma once
+#include <cstdio>
+#include <cstring>
+#include <cstdint>
 
 #include <cstdlib>
 #include <initializer_list>
@@ -49,6 +52,24 @@ inline bool trace_enabled() {
 template <class Real>
 void trace(const std::string& name, const FieldT<Real>& field) {
   if (trace_enabled()) log_event("DBG " + name + " " + fortran_z16(builtins::X_innerproduct_X(field, true), true));
+}
+// Bit-exact hash of a field's owned values (XOR of each value's bits rotated
+// left by its 1-based index mod 64), as the instrumented Fortran's xh.
+template <class Real>
+void trace_bits(const std::string& name, const FieldT<Real>& field) {
+  if (!trace_enabled()) return;
+  const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), field.data());
+  std::uint64_t h = 0;
+  for (int i = 0; i < field.fs().last_dof_owned(); ++i) {
+    const double v = static_cast<double>(d(i));
+    std::uint64_t bits;
+    std::memcpy(&bits, &v, sizeof bits);
+    const int r = (i + 1) % 64;
+    h ^= r == 0 ? bits : (bits << r) | (bits >> (64 - r));
+  }
+  char buf[32];
+  std::snprintf(buf, sizeof buf, "%016llX", static_cast<unsigned long long>(h));
+  log_event("DBG " + name + " " + buf);
 }
 inline void trace(const std::string& name, std::initializer_list<r_def> values) {
   if (!trace_enabled()) return;

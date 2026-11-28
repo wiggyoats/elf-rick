@@ -73,3 +73,8 @@ operators, state and rhs (JOURNAL). Next: fingerprints inside block GCR and the
 multigrid preconditioner for that solve (instrument sci_iterative_solver_mod and
 mixed_schur_preconditioner_alg_mod; backups in reference/instrumented-backup).
 Then: solver_moisture_conservation, zero_w2v_wind, then physics (evap_condense).
+
+- 2026-11-28: the p2theta_vert difference was the initial vapour (gfortran's
+  `y**2.0` calls pow; GCC folds std::pow(y, 2.0) to y*y). Fixed; gm-mb1-p2tv-si bit for
+  bit. Left: one face of theta's dispersion-corrected horizontal flux in gm-mb2-si
+  (JOURNAL 2026-11-28); then solver_moisture_conservation, then physics.

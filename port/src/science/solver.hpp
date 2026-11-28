@@ -469,8 +469,17 @@ class BlockGCRT : public IterativeSolverT<Real> {
 
     const FieldVector res = x.duplicate(), Ax = x.duplicate();
     x.set_scalar(0.0);
+    const auto trace_vec = [&](const char* name, const FieldVector& v) {
+      if (!trace_enabled()) return;
+      std::string line = std::string("DBG ") + name;
+      for (int n = 0; n < n_fields; ++n) line += " " + fortran_z16(v.field_norm(n), true);
+      log_event(line);
+    };
+    trace_vec("gcr_b", b);
     prec_.apply(b, x);
+    trace_vec("gcr_x0", x);
     lin_op_.apply(x, Ax);
+    trace_vec("gcr_ax0", Ax);
     res.copy(b);
     res.axpy(-1.0, Ax);
 
@@ -495,7 +504,9 @@ class BlockGCRT : public IterativeSolverT<Real> {
     for (; iter <= max_iter_; ++iter) {
       for (int iv = 0; iv < gcrk_; ++iv) {
         prec_.apply(res, Pv[iv]);
+        trace_vec("gcr_pv", Pv[iv]);
         lin_op_.apply(Pv[iv], v[iv]);
+        trace_vec("gcr_v", v[iv]);
         for (int ivj = 0; ivj < iv; ++ivj) {
           const r_def a = v[iv].dot(v[ivj]);
           v[iv].axpy(-a, v[ivj]);
