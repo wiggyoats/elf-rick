@@ -247,7 +247,6 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
   const S p0_over_rd = static_cast<S>(p_zero / rd);
   const S onemk_over_k = static_cast<S>((1.0 - kappa) / kappa);
   const S radius = static_cast<S>(c.transform.scaled_radius);
-  const bool dbgp = std::getenv("LFRIC_DBGP") != nullptr;
   psy::for_each_cell(
       "project_eos_operators", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
@@ -268,27 +267,6 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
               S jac[3][3], dj;
               coords::pointwise_coordinate_jacobian_r32(radius, g.ndf_chi, chi1, chi2, chi3, ipanel, basis_chi,
                                                         diff_basis_chi, p, jac, dj);
-              if (dbgp && cell == 0 && k == 0) {
-                std::printf("DBGP jac %3d%3d", qp1 + 1, qp2 + 1);
-                // Fortran prints jac column-major: jac(1,1), jac(2,1), ...
-                for (int c2 = 0; c2 < 3; ++c2)
-                  for (int r2 = 0; r2 < 3; ++r2) {
-                    unsigned int bb;
-                    std::memcpy(&bb, &jac[r2][c2], 4);
-                    std::printf(" %08X", bb);
-                  }
-                unsigned int bd;
-                std::memcpy(&bd, &dj, 4);
-                std::printf(" %08X\n", bd);
-                std::printf("DBGP chi ");
-                for (const S* arr : {chi1, chi2, chi3})
-                  for (int df = 0; df < g.ndf_chi; ++df) {
-                    unsigned int bb;
-                    std::memcpy(&bb, &arr[df], 4);
-                    std::printf(" %08X", bb);
-                  }
-                std::printf("\n");
-              }
               const S exner_quad = S(0) + ex(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               const S rho_quad = S(0) + rh(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               S theta_quad = 0;
