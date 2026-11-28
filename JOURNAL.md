@@ -1672,3 +1672,38 @@ Still not done for the Met Office test itself: the physics (`use_physics`,
 mesh.
 
 `ctest` has 118 cases.
+
+## 2026-11-28 (evening) — Physics: the Met Office moist test with `evap_condense`, bit for bit
+
+`gm-mbo-c24` (the Met Office `moist_baroclinic_orog` test on C24, with `use_physics`)
+now matches the Fortran on 1 process, 8 threads and 6 x 2 threads: all 120 numeric log
+lines (including `dtheta slow`, `dtheta fast` and the physics wind fields) and all nine
+checksums. New reference `gm-mbo-c24-mpi6` (the Fortran on 6 processes, 31 s).
+
+The reference build has no `UM_PHYSICS`, so what runs is LFRic's generic physics path.
+With every scheme off except `cloud='evap_condense'` at the fast placement, that is:
+
+- **Start of run** (`gungho_init_fields`): `zero_w2v_wind` sets the top face of every
+  cell of the wind to zero (`set_any_dof_alg(u, T, 0)`), then `map_physics_fields_alg`
+  samples exner to Wtheta (`sample_w3_to_wtheta`, log-linear at the top) and maps the
+  wind to cell centres (`dg_convert_hdiv_native`, then Cartesian to spherical) and to
+  `split_wind`'s fields, printing three of them.
+- **Slow physics**: nothing is on, so the increments are zero; only the zero-bounding
+  of the mixing ratios and the `dtheta slow` log line remain.
+- **Every outer iteration**: `calc_phys_predictors_alg` (theta_star from a direct
+  tridiagonal solve of the Wtheta mass matrix, u_star from an iterative W2 mass-matrix
+  solve), then fast physics: the evaporation-condensation kernel on theta_star with
+  exner at Wtheta (it updates vapour and cloud liquid in place), the theta increment
+  in weak form into `rhs_phys` (the wind increment is exactly zero), and zero-bounding.
+- **End of step**: `map_physics_fields_alg` again.
+
+The kernel has three real-exponent powers (`exner**(1/kappa)`, `Lv**2.0`, `T**2.0`).
+After the earlier findings they were written with `pow` from the start, and the port
+matched on its first run. Fields that no ported scheme reads (`theta_in_w3`,
+`rho_in_wth`, the wet densities, `u_physics`) are not mapped. Physics options the
+port lacks (other schemes, Smagorinsky, viscosity, energy correction, external forcing,
+conservation diagnostics) stop with a message.
+
+Left for the Met Office test: the C48 mesh it actually runs on.
+
+`ctest` has 121 cases.

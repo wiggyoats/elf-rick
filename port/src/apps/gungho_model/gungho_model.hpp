@@ -115,6 +115,11 @@ struct Settings {
     r_def mountain_height = 0, radius_lon = 0, radius_lat = 0, lambda_centre1 = 0, lambda_centre2 = 0, phi_centre1 = 0,
           phi_centre2 = 0;
   } bell;
+  struct Physics {  // use_physics: &section_choice, &physics, &initialization
+    std::string cloud = "none", evap_condense_placement = "fast";
+    bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
+    std::string unported;  // the first physics option set that the port lacks, if any
+  } physics;
   std::string stretching_method = "linear";  // &extrusion: how levels follow the surface
   r_def stretching_height = 0;
 
@@ -203,6 +208,7 @@ struct LevelRef {
   }
 };
 
+struct PhysicsFields;  // physics.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
@@ -230,6 +236,7 @@ struct Model {
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
   std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
+  std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {

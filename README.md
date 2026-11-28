@@ -10,8 +10,10 @@ run through, from Fortran + PSyclone to C++20 + Kokkos:
 - `gungho_model`, the nonlinear dynamical core, for one family of tests: the
   initial state, LFRic's method-of-lines transport, explicit Runge-Kutta time
   stepping, and the semi-implicit scheme used operationally (iterated transport
-  plus a mixed wind-pressure solve). Dry, no physics, flat surface or an analytic
-  mountain (terrain-following levels); 1 to 24 processes and threads.
+  plus a mixed wind-pressure solve). Dry or moist, flat surface or an analytic
+  mountain (terrain-following levels), and LFRic's generic physics hook with the
+  `evap_condense` cloud scheme (the Met Office `moist_baroclinic_orog` test on C24);
+  1 to 24 processes and threads.
 
 The aim was to find out whether a port can be checked exactly against the Fortran,
 and to calibrate an estimate for porting the whole model.
@@ -112,6 +114,7 @@ Fortran loop order. Single process unless stated.
 | Diagnostic output through XIOS (`lfric_diag.nc`, UGRID): semi-implicit C12, every step; 1, 1 x 8, 6, 6 x 2 | 3 | all; the file identical value for value |
 | **Moist dynamics**: the deep baroclinic wave with `traditional` moisture in a deep, rotating atmosphere (dcmip200 grid and transport, no physics): initial state; 1, 1 x 8, 6 x 2 | –, 3 | all, including the six mixing-ratio checksums |
 | The Met Office `moist_baroclinic_orog` options without physics (dcmip levels, bell mountain, projected equation of state, moist theta source, solver moisture conservation), C24; 1, 1 x 8, 6 x 2 | 3 | all |
+| The Met Office `moist_baroclinic_orog` test with its physics (`use_physics`, `cloud='evap_condense'` at the fast placement, `zero_w2v_wind`, sampled physics fields), C24; 1, 1 x 8, 6 x 2 | 3 | all, including the `dtheta` and physics-wind log lines |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -157,8 +160,9 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
-  only. Physics, orography from files, the remaining FFSL options and other options stop
-  with a message. Moisture is ported for the dynamics (`traditional`, no physics). FFSL transport is ported for the options the
+  only. Physics schemes other than `evap_condense`, orography from files, the remaining FFSL options and other options stop
+  with a message. Moisture is ported for the dynamics (`traditional`) and for the
+  generic physics path with only the `evap_condense` cloud scheme. FFSL transport is ported for the options the
   Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
   edges are not). The Watkins adjustment never triggers in that test; its branches
   are checked only by LFRic's own unit-test columns. File output is ported for the dry
@@ -256,9 +260,10 @@ number instead of being rejected.
 | `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
 | `gungho_model` initial state, Runge-Kutta step, method-of-lines transport (any of its Runge-Kutta schemes) | `apps/gungho_model/gungho_model.cpp`, `transport.cpp` |
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
+| `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 
-Not ported: XIOS file output, rotated meshes in native coordinates, lon-lat coordinates,
-planar and limited-area meshes, W0 and W1 basis functions, stencils beyond the depth-1
+Not ported: rotated meshes in native coordinates, lon-lat coordinates,
+planar and limited-area meshes, W1 basis functions, stencils beyond the depth-1
 cross, custom panel decompositions, higher-order operators, the other Krylov solvers,
 checkpointing, the clock and calendar. Mesh colouring is a simple greedy scheme, not a
 port of LFRic's.
@@ -356,9 +361,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 118 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 82 regression tests that require
+`ctest --preset release` runs 121 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 85 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-57 for `gungho_model`; three of these also compare the diagnostics file with
+60 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

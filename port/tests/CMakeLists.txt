@@ -138,6 +138,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_moist_metoffice_options|gm-mb2-si|1|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_8_threads|gm-mb2-si|1|8|--reference-order"
       "gungho_model|gm_moist_metoffice_options_mpi_6_ranks_2_threads|gm-mb2-si-mpi6|6|2|--reference-order"
+      "gungho_model|gm_moist_metoffice_physics|gm-mbo-c24|1|1|--reference-order"
+      "gungho_model|gm_moist_metoffice_physics_8_threads|gm-mbo-c24|1|8|--reference-order"
+      "gungho_model|gm_moist_metoffice_physics_mpi_6_ranks_2_threads|gm-mbo-c24-mpi6|6|2|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

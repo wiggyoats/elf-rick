@@ -1,4 +1,4 @@
-# Moist dynamics: working notes (M1 done; M2 in progress, 2026-11-27)
+# Moist dynamics: working notes (M1, M2 and physics done, 2026-11-28)
 
 Goal (item 3 of the plan agreed on 2026-11-27): moisture in gungho_model's dynamical
 core — the moisture fields, their transport and the moist terms in the equation of
@@ -80,3 +80,5 @@ Then: solver_moisture_conservation, zero_w2v_wind, then physics (evap_condense).
   (JOURNAL 2026-11-28); then solver_moisture_conservation, then physics.
 - 2026-11-28 (later): stage M2 complete — gm-mb2-si bit for bit on 1, 1 x 8, 6 x 2.
   Next: physics with cloud='evap_condense' (gm-mbo-c24), then C48.
+- 2026-11-28 (evening): physics done — gm-mbo-c24 (the Met Office test on C24 with
+  use_physics, cloud='evap_condense') bit for bit on 1, 1 x 8, 6 x 2. Next: C48.
