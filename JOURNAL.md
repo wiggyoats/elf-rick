@@ -1633,3 +1633,42 @@ initial vapour, end_of_consistent_step dumps). The port's probes are behind
 ### Tests
 
 `ctest` has 114 cases (adds `gm-mb1-p2tv-si`).
+
+## 2026-11-28 (later) — Moist stage M2 complete: the Met Office moist options without physics, bit for bit
+
+`gm-mb2-si` (the Met Office `moist_baroclinic_orog` options on C24 without physics:
+dcmip levels, bell mountain, projected equation of state, `p2theta_vert`,
+`theta_moist_source`, `solver_moisture_conservation`) now matches the Fortran on 1
+process, 8 threads and 6 x 2 threads, every log line and all nine checksums.
+
+What it took, in the order the bit-exact probes found it:
+
+1. **`z**2.0` again** — the theta dispersion factor (`theta_dispersion_factor_code`)
+   squares heights with a real exponent, which gfortran evaluates with `pow`; the port
+   now calls `pow` there too (`fortran_real_pow`). Five values in one column differed.
+2. **The moist source term for theta** (`theta_moist_source` in
+   `theta_transport_alg`): with the shifted mesh, theta is scaled after its transport
+   by the effect of the moist heat capacities on the divergence of the transporting
+   wind. This is part of transport, not of physics, so it applies here.
+3. **The full W2 to shifted-W2 mapping** (`consist_w2_to_sh_w2_code`) that it needs:
+   the port only had the separate horizontal and vertical versions.
+4. **`solver_moisture_conservation`** (`solver_moist_correction_alg`): the dry mass
+   flux of every solve is accumulated, and after the last outer iteration each
+   transported mixing ratio is moved with that flux (upwind tracer flux, a limiter so
+   no cell loses more than it holds, clipped at zero).
+5. **The moisture factors are recomputed at the end of every step** from the final
+   mixing ratios (they had only been recomputed after each solve).
+6. **Finding 15: the projected equation of state uses a different quadrature on the
+   finest multigrid level.** `compute_si_operators_common` builds `qr` with
+   `nqp_exact` = element order + 3 points before the level loop, and inside the loop,
+   after the equation-of-state operators, replaces it with element order + 2 points
+   "for the topological operators". The replacement is never undone, so on every
+   coarser level the projected equation of state is integrated with the lower-order
+   rule. The port mirrors this (3 x 3 x 3 on level 1, 2 x 2 x 2 below). With the
+   sampled equation of state, which has no quadrature, the quirk is invisible.
+
+Still not done for the Met Office test itself: the physics (`use_physics`,
+`cloud = 'evap_condense'`), `zero_w2v_wind` (applies only with physics) and the C48
+mesh.
+
+`ctest` has 118 cases.

@@ -78,3 +78,5 @@ Then: solver_moisture_conservation, zero_w2v_wind, then physics (evap_condense).
   `y**2.0` calls pow; GCC folds std::pow(y, 2.0) to y*y). Fixed; gm-mb1-p2tv-si bit for
   bit. Left: one face of theta's dispersion-corrected horizontal flux in gm-mb2-si
   (JOURNAL 2026-11-28); then solver_moisture_conservation, then physics.
+- 2026-11-28 (later): stage M2 complete — gm-mb2-si bit for bit on 1, 1 x 8, 6 x 2.
+  Next: physics with cloud='evap_condense' (gm-mbo-c24), then C48.
