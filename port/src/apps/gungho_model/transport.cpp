@@ -1476,6 +1476,8 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
         throw std::runtime_error("gungho_model port: FFSL theta transport must be in consistent form");
       const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
       ffsl_split_transport_field(ftc, theta_np1, advected_fields[igh_t], i);
+      // The shifted mesh is in use here (theta in consistent form).
+      if (moist && model.settings.theta_moist_source) theta_moist_source(ftc, theta_np1, *mr_out);
       builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
     }
     return;

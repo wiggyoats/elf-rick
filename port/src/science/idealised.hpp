@@ -50,7 +50,7 @@ struct GravityWaveTest {
 // x**y with a real exponent, as gfortran evaluates it: a call to libm's pow.
 // (GCC folds pow(x, 2.0) into x*x, and glibc's pow is not always exactly
 // x*x; the volatile exponent stops the fold.)
-inline r_def fortran_real_pow(const r_def x, const r_def y) {
+KOKKOS_INLINE_FUNCTION r_def fortran_real_pow(const r_def x, const r_def y) {
   volatile r_def e = y;
   return std::pow(x, static_cast<r_def>(e));
 }

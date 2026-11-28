@@ -1,3 +1,4 @@
+#include <cstring>
 // The operators of the semi-implicit time step, linearised about a reference
 // state: ports of gungho's si_operators_alg_mod (for one mesh level, lowest
 // order, variables eliminated "discretely") and the kernels it calls, plus
@@ -246,6 +247,7 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
   const S p0_over_rd = static_cast<S>(p_zero / rd);
   const S onemk_over_k = static_cast<S>((1.0 - kappa) / kappa);
   const S radius = static_cast<S>(c.transform.scaled_radius);
+  const bool dbgp = std::getenv("LFRIC_DBGP") != nullptr;
   psy::for_each_cell(
       "project_eos_operators", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
@@ -266,6 +268,27 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
               S jac[3][3], dj;
               coords::pointwise_coordinate_jacobian_r32(radius, g.ndf_chi, chi1, chi2, chi3, ipanel, basis_chi,
                                                         diff_basis_chi, p, jac, dj);
+              if (dbgp && cell == 0 && k == 0) {
+                std::printf("DBGP jac %3d%3d", qp1 + 1, qp2 + 1);
+                // Fortran prints jac column-major: jac(1,1), jac(2,1), ...
+                for (int c2 = 0; c2 < 3; ++c2)
+                  for (int r2 = 0; r2 < 3; ++r2) {
+                    unsigned int bb;
+                    std::memcpy(&bb, &jac[r2][c2], 4);
+                    std::printf(" %08X", bb);
+                  }
+                unsigned int bd;
+                std::memcpy(&bd, &dj, 4);
+                std::printf(" %08X\n", bd);
+                std::printf("DBGP chi ");
+                for (const S* arr : {chi1, chi2, chi3})
+                  for (int df = 0; df < g.ndf_chi; ++df) {
+                    unsigned int bb;
+                    std::memcpy(&bb, &arr[df], 4);
+                    std::printf(" %08X", bb);
+                  }
+                std::printf("\n");
+              }
               const S exner_quad = S(0) + ex(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               const S rho_quad = S(0) + rh(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               S theta_quad = 0;
@@ -1011,6 +1034,10 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
 
   // Quadrature with (element order + 2) points each way.
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
+  // nqp_h_exact, nqp_v_exact. As in the Fortran, only the first (finest)
+  // level's equation of state sees this rule: the Fortran overwrites qr with
+  // the lower order inside the level loop, so coarser levels get two points.
+  const kernels::QuadratureViews qr_exact(QuadratureXYoZ(3, 3, 3));
   const QuadratureFace qrf(2, 2);
   const int nlevels = static_cast<int>(levels.size());
   for (int level = 0; level < nlevels; ++level) {
@@ -1025,7 +1052,7 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
       sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
     else if (s.eos_method == "projected")
       project_eos_operators(L, o.m3_exner_star, o.m3_rho_star, o.p3theta, L.constants->inverse_mass_matrix_w3_r_solver(),
-                            exner, rho, theta, s.kappa, s.rd, s.p_zero, qr);
+                            exner, rho, theta, s.kappa, s.rd, s.p_zero, level == 0 ? qr_exact : qr);
     else
       throw std::runtime_error("gungho_model port: unrecognised equation-of-state method");
     if (s.l_multigrid)

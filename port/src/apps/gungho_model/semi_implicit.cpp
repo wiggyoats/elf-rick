@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/ffsl.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
@@ -1021,7 +1022,10 @@ class SemiImplicitTimestep : public TimestepMethod {
     // predictors_alg: the wind that is advected includes the explicit forcing.
     mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
 
+    const bool moist_correction = moist && s.solver_moisture_conservation;
+    if (moist_correction && !dry_flux_.is_initialised()) dry_flux_ = Field(model.u.fs_ptr(), "dry_flux_solver");
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
+      if (moist_correction) builtins::setval_c(dry_flux_, 0.0);
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
                                    moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
       xh("tr_u", rhs_adv_[igh_u]);
@@ -1075,8 +1079,15 @@ class SemiImplicitTimestep : public TimestepMethod {
         }
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
       }
+      if (moist_correction && outer == s.outer_iterations) {
+        const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
+        builtins::X_plus_Y(rho_star, rhs_adv_[igh_d], state_n_[igh_d]);
+        solver_moist_correction(model, model.mr, state_[igh_d], rho_star, dry_flux_);
+      }
     }
 
+    // The moisture factors from the mixing ratios at the end of the step.
+    if (moist) moist_dyn_factors(model);
     builtins::setval_X(model.u, state_[igh_u]);
     builtins::setval_X(model.theta, state_[igh_t]);
     builtins::setval_X(model.rho, state_[igh_d]);
@@ -1154,6 +1165,12 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::X_times_Y(f_star, ops().rho_at_u, inc_uvw);
     ops::dg_matrix_vector(div_u, f_star, model.constants->im3_div_r_solver());
     builtins::aX_plus_Y(inc_rho, -ops().tau_r_dt, div_u, rhs_rsol[igh_d]);
+    if (dry_flux_.is_initialised()) {
+      // The dry mass flux of the solve, for solver_moisture_conservation.
+      const Field f_star_rdef(dry_flux_.fs_ptr(), "f_star_rdef");
+      builtins::real_to_real_X(f_star_rdef, f_star);
+      builtins::inc_X_plus_bY(dry_flux_, static_cast<r_def>(ops().tau_r_dt), f_star_rdef);
+    }
 
     // Potential temperature increment from the thermodynamic equation.
     const SolverField rhs_tmp(rhs_rsol[igh_t].fs_ptr());
@@ -1176,6 +1193,7 @@ class SemiImplicitTimestep : public TimestepMethod {
 
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
   std::array<Field, nummr> mr_after_slow_;
+  Field dry_flux_;  // dry_flux_solver
   Field dtheta_;
   std::vector<SiOperators> levels_;  // one per multigrid level; levels_[0] is the prime mesh
   SiOperators& ops() { return levels_[0]; }

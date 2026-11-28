@@ -89,7 +89,7 @@ struct Settings {
   bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
   bool use_wavedynamics = true, horizontal_transport_predictor = false;
   bool limit_cfl = false;
-  bool moisture_in_solver = false, solver_moisture_conservation = false;
+  bool moisture_in_solver = false, solver_moisture_conservation = false, theta_moist_source = false;
   // &multigrid (when l_multigrid)
   std::vector<std::string> chain_mesh_tags;
   int multigrid_chain_nitems = 1, n_presmooth = 0, n_postsmooth = 0, n_coarsesmooth = 0;
