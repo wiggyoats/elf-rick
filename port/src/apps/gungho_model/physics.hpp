@@ -1,0 +1,46 @@
+// The generic (non-UM) physics of gungho_model: ports of slow_physics_alg,
+// fast_physics_alg (the 'evap_condense' cloud scheme), calc_phys_predictors_alg
+// and map_physics_fields_alg, for the options the Met Office's
+// moist_baroclinic_orog test uses (use_physics with every scheme off except
+// cloud='evap_condense' at the fast placement).
+#pragma once
+
+#include <array>
+
+#include "apps/gungho_model/gungho_model.hpp"
+
+namespace gungho_model {
+
+// The derived fields physics reads or prints (LFRic's derived_fields).
+struct PhysicsFields {
+  lfric::Field exner_in_wth;                  // exner sampled to Wtheta
+  lfric::Field theta_star, u_star;            // predictors of theta and u
+  lfric::Field u_in_w3, v_in_w3, w_in_w3;     // wind components at cell centres
+  lfric::Field u_in_w2h, v_in_w2h, w_in_wth;  // split_wind
+};
+
+// Checks the physics options and, at the start of a run (gungho_init_fields),
+// zeroes the vertical wind (zero_w2v_wind) and maps the fields physics needs.
+void initialise_physics(Model& model);
+
+// map_physics_fields_alg, from the prognostic fields of the model.
+void map_physics_fields(Model& model);
+
+// slow_physics: every scheme is off, so the increments are zero.
+void slow_physics(Model& model, const lfric::Field& du, const lfric::Field& dtheta,
+                  const std::array<lfric::Field, nummr>& mr);
+
+// calc_phys_predictors_alg (use_wavedynamics): theta_star and u_star.
+void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs_adv, const Bundle& rhs_n,
+                          const Bundle& state);
+
+// fast_physics: evaporation and condensation, updating mr; du and dtheta are
+// the increments to u_star and theta_star.
+void fast_physics(Model& model, const lfric::Field& du, const lfric::Field& dtheta);
+
+// Helpers shared with other files.
+void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
+void split_wind(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,
+                const lfric::Field& wind);
+
+}  // namespace gungho_model

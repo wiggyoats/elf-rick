@@ -1,4 +1,5 @@
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/physics.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -98,6 +99,27 @@ Settings Settings::from_file(const std::string& path) {
   s.si_momentum_equation = nml.get_logical("formulation", "si_momentum_equation", false);
   s.use_physics = nml.get_logical("formulation", "use_physics", false);
   s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", true);
+  if (s.use_physics) {
+    Settings::Physics& ph = s.physics;
+    ph.cloud = nml.get_string("section_choice", "cloud", "none");
+    ph.evap_condense_placement = nml.get_string("physics", "evap_condense_placement", "fast");
+    ph.sample_physics_scalars = nml.get_logical("physics", "sample_physics_scalars", true);
+    ph.sample_physics_winds = nml.get_logical("physics", "sample_physics_winds", true);
+    ph.zero_w2v_wind = nml.get_logical("initialization", "zero_w2v_wind", false);
+    // Schemes the port lacks: each must be off.
+    for (const char* key : {"aerosol", "boundary_layer", "chemistry", "microphysics", "orographic_drag", "radiation",
+                            "spectral_gwd", "stochastic_physics", "surface", "electric", "convection"}) {
+      const std::string v = nml.get_string("section_choice", key, "none");
+      if (v != "none" && ph.unported.empty()) ph.unported = std::string(key) + "='" + v + "'";
+    }
+    for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
+             {"section_choice", "external_forcing"}, {"section_choice", "iau"}, {"section_choice", "iau_sst"},
+             {"section_choice", "iau_surf"}, {"section_choice", "methane_oxidation"}, {"mixing", "smagorinsky"},
+             {"mixing", "leonard_term"}, {"mixing", "viscosity"}, {"io", "write_conservation_diag"}})
+      if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
+    if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
+      ph.unported = "encorr_usage";
+  }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
   s.limit_cfl = nml.get_logical("checks", "limit_cfl", false);
   s.solver.method = nml.get_string("solver", "method");
@@ -1000,6 +1022,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   builtins::setval_c(model.u, 0.0);
   if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady") init_u_by_projection(model);
   log_event("Gungho: Initialised prognostic fields");
+  if (s.use_physics) initialise_physics(model);
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);

@@ -18,6 +18,7 @@
 
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
@@ -926,7 +927,7 @@ class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
-    if (s.si_momentum_equation || s.use_physics || !s.use_wavedynamics || s.horizontal_transport_predictor ||
+    if (s.si_momentum_equation || !s.use_wavedynamics || s.horizontal_transport_predictor ||
         s.transport.use_density_predictor || s.si.guess_np1 || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
     if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
@@ -940,6 +941,9 @@ class SemiImplicitTimestep : public TimestepMethod {
     for (Bundle* b : {&state_n_, &state_after_slow_, &advected_state_, &rhs_n_, &rhs_np1_, &rhs_adv_, &rhs_phys_})
       *b = clone_bundle(state_);
     dtheta_ = Field(model.theta.fs_ptr());
+    du_ = Field(model.u.fs_ptr(), "du");
+    builtins::setval_c(dtheta_, 0.0);
+    builtins::setval_c(du_, 0.0);
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
     create_si_operators(model, levels_);
 
@@ -1015,6 +1019,12 @@ class SemiImplicitTimestep : public TimestepMethod {
         for (int i = 0; i < nummr; ++i) mr_after_slow_[i] = Field(model.mr[i].fs_ptr(), "mr_after_slow");
       for (int i = 0; i < nummr; ++i) builtins::setval_X(mr_after_slow_[i], model.mr[i]);
     }
+    if (s.use_physics) {
+      slow_physics(model, du_, dtheta_, mr_after_slow_);
+      // update_from_slow_physics
+      builtins::inc_X_plus_Y(state_after_slow_[igh_t], dtheta_);
+      builtins::inc_X_plus_Y(state_after_slow_[igh_u], du_);
+    }
 
     // The explicit part of the step, from the state at its start.
     rhs_alg(model, rhs_n_, varbeta * dt, state_after_slow_, state_n_, false, true);
@@ -1038,6 +1048,16 @@ class SemiImplicitTimestep : public TimestepMethod {
       dg_inc_matrix_vector(rhs_adv_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
 
       rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, true);
+
+      if (s.use_physics) {
+        calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_n_, state_);
+        fast_physics(model, du_, dtheta_);
+        // update_rhs_phys_from_fast_physics: the increments in weak form.
+        for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
+        dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
+        ops::matrix_vector(rhs_phys_[igh_u], du_, c.mass_matrix(FsKind::W2));
+        ops::enforce_bc(rhs_phys_[igh_u]);
+      }
 
       for (int inner = 1; inner <= s.inner_iterations_si[outer - 1]; ++inner) {
         char line[64];
@@ -1092,6 +1112,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_X(model.theta, state_[igh_t]);
     builtins::setval_X(model.rho, state_[igh_d]);
     builtins::setval_X(model.exner, state_[igh_p]);
+    if (s.use_physics) map_physics_fields(model);
   }
 
  private:
@@ -1193,6 +1214,7 @@ class SemiImplicitTimestep : public TimestepMethod {
 
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
   std::array<Field, nummr> mr_after_slow_;
+  Field du_;  // physics increment to the wind
   Field dry_flux_;  // dry_flux_solver
   Field dtheta_;
   std::vector<SiOperators> levels_;  // one per multigrid level; levels_[0] is the prime mesh

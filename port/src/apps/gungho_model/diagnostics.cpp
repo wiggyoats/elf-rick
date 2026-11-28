@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "io/output.hpp"
@@ -42,6 +43,8 @@ std::vector<std::array<r_def, 3>> nodes_of(const FunctionSpace& fs) {
   for (int df = 0; df < fs.ndf(); ++df) n[df] = fs.nodal_coords(df);
   return n;
 }
+
+}  // namespace
 
 // Port of cart2sphere_scalar: a Cartesian vector (u) at position (x) to
 // zonal, meridional and radial components.
@@ -186,6 +189,8 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
   to_device(u2, v2);
   to_device(u3, v3);
 }
+
+namespace {
 
 void require_inactive(io::Output& out, const std::vector<std::string>& ids, const std::string& what) {
   for (const std::string& id : ids)

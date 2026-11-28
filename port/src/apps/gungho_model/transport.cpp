@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
@@ -1137,6 +1138,8 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
 // are projected back onto W2.
 // ---------------------------------------------------------------------------
 
+}  // namespace
+
 // Port of dg_convert_hdiv_native_code (with native_jacobian): the Cartesian
 // components of a W2 field at cell centres, in native coordinates.
 void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, const Field& hdiv) {
@@ -1225,6 +1228,7 @@ void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, 
       });
   for (const Field& f : physical) f.set_dirty();
 }
+namespace {
 
 // Ports of w3h_advective_update_code and w3v_advective_update_code:
 // u.grad(field) from the field reconstructed on each cell's six faces, each
