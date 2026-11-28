@@ -47,6 +47,14 @@ struct GravityWaveTest {
   bool deep_baroclinic = false, shallow = true;
 };
 
+// x**y with a real exponent, as gfortran evaluates it: a call to libm's pow.
+// (GCC folds pow(x, 2.0) into x*x, and glibc's pow is not always exactly
+// x*x; the volatile exponent stops the fold.)
+inline r_def fortran_real_pow(const r_def x, const r_def y) {
+  volatile r_def e = y;
+  return std::pow(x, static_cast<r_def>(e));
+}
+
 // The state deep_baroclinic_wave returns.
 struct BaroclinicState {
   r_def exner, theta, rho, u, v, w, mr_v;
@@ -90,8 +98,8 @@ inline BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_de
   const r_def eta = p / t.p_zero;
   r_def q;
   if (eta > 1.0e4 / t.p_zero) {
-    q = 1.8e-2 * std::exp(-std::pow(lat / (2.0 * PI / 9.0), 4.0)) *
-        std::exp(-std::pow((eta - 1.0) * t.p_zero / 340.0e2, 2.0));
+    q = 1.8e-2 * std::exp(-fortran_real_pow(lat / (2.0 * PI / 9.0), 4.0)) *
+        std::exp(-fortran_real_pow((eta - 1.0) * t.p_zero / 340.0e2, 2.0));
   } else {
     q = 1.0e-12;
   }

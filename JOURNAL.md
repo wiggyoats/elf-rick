@@ -1595,3 +1595,41 @@ Physics (`evap_condense`, `theta_moist_source`), `solver_moisture_conservation`,
 ### Tests
 
 `ctest` has 113 cases: the four bit-for-bit M2 cases above.
+
+## 2026-11-28 — Moist stage M2: the "p2theta_vert" difference solved; one face left
+
+Bit-exact hashes (XOR of every value's bits, `trace_bits`/`xh`) replaced sums of
+squares for this hunt: a sum of squares hides last-bit changes in small values, which
+is why the earlier fingerprints matched while the run did not.
+
+### Finding: `y**2.0` is not `y*y`
+
+The open problem from yesterday was not in the solver. The initial water vapour
+differed by one unit in the last place at 78 of 107,136 points, invisible to the
+mr1 checksum. In `deep_baroclinic_wave` the vapour is
+`exp(-((eta-1)*p_zero/340e2)**2.0)`. gfortran evaluates a real exponent with libm's
+`pow`, even for 2.0, while GCC folds C++ `std::pow(y, 2.0)` to `y*y`; glibc's `pow`
+is not always exactly `y*y` (a standalone test of the formula in both languages:
+4 of 24,461 points differ). The port now calls `pow` through a volatile exponent
+(`fortran_real_pow`). With that, `gm-mb1-p2tv-si` (moisture with `p2theta_vert`) is
+bit for bit, and the "fourth solve" difference is gone: it was this vapour
+difference reaching the moisture factors, then a right-hand side.
+
+### Still open
+
+`gm-mb2-si` / `gm-mb2s-si` (the Met Office options without physics) differ in one
+face of theta's horizontal split-step flux after the dispersion correction (call 10
+of `end_of_consistent_step`, 1 of 214,272 W2H values, one unit in the last place),
+then everything downstream. The uncorrected flux matches, so it is in
+`consistent_dispersion`, `w3_to_w2_average` or `theta_dispersion_factor` (or the face
+selector deciding which cell computes that face). The two kernels read so far match
+line for line. Next: dump theta_factor_w2 and the correction for that face.
+
+Instrumented Fortran binaries `install/gungho_model.instrumented15`..`24` hold these
+probes (GCR norms, bit hashes in the SI step and ffsl_control, per-step dumps, the
+initial vapour, end_of_consistent_step dumps). The port's probes are behind
+`LFRIC_TRACE` and `LFRIC_DUMP_NP1`.
+
+### Tests
+
+`ctest` has 114 cases (adds `gm-mb1-p2tv-si`).
