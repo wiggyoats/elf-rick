@@ -1,0 +1,27 @@
+20261128202247.182+0000:INFO : ====================================================================
+20261128202247.182+0000:INFO : Mesh geometry: spherical
+20261128202247.182+0000:INFO : Mesh topology: periodic
+20261128202247.182+0000:INFO : Co-ordinate system: ll
+20261128202247.182+0000:INFO : ====================================================================
+20261128202247.182+0000:INFO : Additional transformations
+20261128202247.182+0000:INFO :   Smoothing passes: 0
+20261128202247.182+0000:INFO :   Equatorial latitude: 0.00
+20261128202247.183+0000:INFO : ====================================================================
+20261128202247.183+0000:INFO : Generating mesh(es):
+20261128202247.183+0000:INFO :   Creating Mesh: dynamics(48,48)
+20261128202247.183+0000:INFO :     Maps to: multigrid_l1(24,24)
+20261128202247.189+0000:INFO :   Creating Mesh: multigrid_l1(24,24)
+20261128202247.189+0000:INFO :     Maps to: dynamics(48,48) multigrid_l2(12,12)
+20261128202247.191+0000:INFO :   Creating Mesh: multigrid_l2(12,12)
+20261128202247.191+0000:INFO :     Maps to: multigrid_l1(24,24) multigrid_l3(6,6)
+20261128202247.191+0000:INFO :   Creating Mesh: multigrid_l3(6,6)
+20261128202247.191+0000:INFO :     Maps to: multigrid_l2(12,12)
+20261128202247.191+0000:INFO : ...generation complete.
+20261128202247.191+0000:INFO : ====================================================================
+20261128202247.196+0000:INFO : Adding mesh (dynamics) to mesh_C48_MG.nc - 1385752 bytes written.
+20261128202247.201+0000:INFO : Adding mesh (multigrid_l1) to mesh_C48_MG.nc - 1790456 bytes written.
+20261128202247.204+0000:INFO : Adding mesh (multigrid_l2) to mesh_C48_MG.nc - 1894512 bytes written.
+20261128202247.207+0000:INFO : Adding mesh (multigrid_l3) to mesh_C48_MG.nc - 1922100 bytes written.
+20261128202247.207+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261128202247.207+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0011||
+20261128202247.207+0000:INFO : ||          global mesh generation||                 0.01||                    1||               0.0078||
