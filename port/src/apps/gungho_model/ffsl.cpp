@@ -16,6 +16,7 @@
 #include "infrastructure/psy.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
+#include "science/idealised.hpp"
 #include "science/operators.hpp"
 
 namespace gungho_model {
@@ -571,6 +572,7 @@ void consist_w2_to_sh(Model& model, const Field& sh, const Field& prime) {
     const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
     const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
     const kernels::Dofmap map_2d = c.w3_2d->dofmap();
+    const bool full_w2 = prime.fs().kind() == FsKind::W2;
     psy::for_each_cell(
         "consist_w2h_to_sh_w2h", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
           const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
@@ -580,6 +582,13 @@ void consist_w2_to_sh(Model& model, const Field& sh, const Field& prime) {
             out(a) = 0.5 * in(b);
             for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = 0.5 * in(b + k - 1) + 0.5 * in(b + k);
             out(a + nl_sh - 1) = 0.5 * in(b + nl_sh - 2);
+          }
+          // consist_w2_to_sh_w2_code: a full W2 field also has its vertical part.
+          if (full_w2) {
+            const int a = map_sh(cell, 4), b = map_p(cell, 4);
+            for (int k = 1; k <= nl_sh - 1; ++k) out(a + k) = 0.5 * (in(b + k - 1) + in(b + k));
+            out(a) = in(b);
+            out(map_sh(cell, 5) + nl_sh - 1) = in(map_p(cell, 5) + nl_sh - 2);
           }
         });
   }
@@ -2003,8 +2012,8 @@ void theta_dispersion_factor(const Field& dtheta, const Field& theta, const Fiel
                             theta_kp1 * (2.0 * z_w2 - z_k - z_km1) / ((z_kp1 - z_k) * (z_kp1 - z_km1)));
           } else {
             const r_def lp = Kokkos::log(theta_kp1), lk = Kokkos::log(theta_k), lm = Kokkos::log(theta_km1);
-            const r_def a1 = ((lp - lk) * (Kokkos::pow(z_k, 2.0) - Kokkos::pow(z_km1, 2.0)) -
-                              (lk - lm) * (Kokkos::pow(z_kp1, 2.0) - Kokkos::pow(z_k, 2.0))) /
+            const r_def a1 = ((lp - lk) * (idealised::fortran_real_pow(z_k, 2.0) - idealised::fortran_real_pow(z_km1, 2.0)) -
+                              (lk - lm) * (idealised::fortran_real_pow(z_kp1, 2.0) - idealised::fortran_real_pow(z_k, 2.0))) /
                              ((z_kp1 - z_k) * (z_k - z_km1) * (z_km1 - z_kp1));
             const r_def a2 = -((lp - lk) * (z_k - z_km1) - (lk - lm) * (z_kp1 - z_k)) /
                              ((z_kp1 - z_k) * (z_k - z_km1) * (z_km1 - z_kp1));
@@ -2081,6 +2090,22 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     builtins::setval_c(correction, 0.0);
     consistent_dispersion(model, correction, dry_flux, theta_factor_w2);
     builtins::inc_X_plus_Y(flux, correction);
+    if (std::getenv("LFRIC_DUMP_NP1")) {
+      static int ncall = 0;
+      const auto dump = [&](const char* tag, const Field& f) {
+        ++ncall;
+        const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+        char fname[64];
+        std::snprintf(fname, sizeof fname, "port_%s_%03d.bin", tag, ncall);
+        std::FILE* out = std::fopen(fname, "wb");
+        std::fwrite(d.data(), sizeof(r_def), f.fs().last_dof_owned(), out);
+        std::fclose(out);
+      };
+      dump("tfwt", theta_factor_wt);
+      dump("tfw2", theta_factor_w2);
+      dump("tfw3", theta_factor_w3);
+      dump("corr", correction);
+    }
   }
   if (!final_split_step && std::getenv("LFRIC_DUMP_NP1")) {
     static int ncall = 0;
@@ -2310,6 +2335,131 @@ void lipschitz_diag(Model& model, const int splitting, const Field& wind, const 
       builtins::inc_X_plus_bY(ls, time_factor, lz);
       print_field_min_max(ls, "lipschitz_s" + n, level);
     }
+  }
+}
+
+
+// Port of the moist source term in theta_transport_alg (theta_moist_source
+// with the shifted mesh, dry theta variable): theta scaled by the effect of
+// the moist heat capacities on the divergence of the transporting wind
+// (theta_moist_source_code, applied dof by dof).
+void theta_moist_source(FfslTransport& tc, const Field& theta, const std::array<Field, 6>& mr) {
+  Model& model = tc.model;
+  const Settings& s = model.settings;
+  const auto sh_w2 = mesh_fs(model, 1, FsKind::W2), sh_w3 = mesh_fs(model, 1, FsKind::W3);
+  const Field wind_shifted(sh_w2, "wind_shifted");
+  builtins::setval_c(wind_shifted, 0.0);
+  consist_w2_to_sh(model, wind_shifted, tc.transporting_wind);
+  const Field div_u(sh_w3, "div_u");
+  fv_divergence_3d_ffsl(div_u, wind_shifted, mesh_detj(model, 1));
+  const r_def dt = tc.dt_substep * tc.num_substeps;
+  constexpr r_def Rv = gas_constant_h2o, cpv = 1850.0, cl = 4180.0, ci = 2100.0;
+  constexpr r_def EPS = 2.220446049250313e-16;  // epsilon(1.0_r_def)
+  const r_def cpd = s.cp, Rd = s.rd;
+  const auto th = theta.data();
+  const kernels::ConstData du = div_u.data(), mv = mr[imr_v].data(), mcl = mr[imr_cl].data(), mrr = mr[imr_r].data(),
+                           mci = mr[imr_ci].data(), ms = mr[imr_s].data(), mg = mr[imr_g].data();
+  psy::for_each_dof(
+      "theta_moist_source", theta.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int i) {
+        const r_def Rm = Rd + mv(i) * Rv;
+        const r_def cvd = cpd - Rd;
+        const r_def cvv = cpv - Rv;
+        const r_def cvm = cvd + mv(i) * cvv + (mcl(i) + mrr(i)) * cl + (ms(i) + mg(i) + mci(i)) * ci;
+        const r_def cpm = cvm + Rm;
+        const r_def source_term = du(i) * (Rm - Rd * (cpm / cpd)) / cvm;
+        th(i) = th(i) * (1.0 - 0.5 * dt * source_term) / Kokkos::max(1.0 + 0.5 * dt * source_term, EPS);
+      });
+  theta.set_dirty();
+}
+
+
+// Port of solver_moist_correction_alg (solver_moisture_conservation): the
+// transported mixing ratios corrected so that, with the solver's dry mass
+// flux, each is conserved: an upwind flux of rho*m on the shifted mesh,
+// limited so no cell loses more than it holds, then m = (rho*m - div)/rho_np1,
+// clipped at zero. Host loops in the Fortran's cell order.
+void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const Field& rho_np1, const Field& rho_star,
+                             const Field& dry_flux) {
+  const auto sh_w3 = mesh_fs(model, 1, FsKind::W3), sh_w2 = mesh_fs(model, 1, FsKind::W2);
+  const Field& volume = mesh_detj(model, 1);
+  const Field& detj_prime = get_detj_at_w3(model);
+  // obtain_shifted_rho (apply_w3_to_sh_w3_code)
+  const auto shifted_rho = [&](const Field& prime) {
+    const Field out(sh_w3, "rho_shifted");
+    const auto o = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), out.data());
+    const auto f = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), prime.data());
+    const auto dp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), detj_prime.data());
+    const auto ds = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), volume.data());
+    const int nl = sh_w3->nlayers();
+    for (int cell = 0; cell < sh_w3->mesh().last_edge_cell(); ++cell) {
+      const int a = sh_w3->dofmap_host(cell, 0), b = prime.fs().dofmap_host(cell, 0);
+      o(a) = 0.5 * f(b) * dp(b) / ds(a);
+      for (int k = 1; k <= nl - 2; ++k) o(a + k) = (0.5 * dp(b + k) * f(b + k) + 0.5 * dp(b + k - 1) * f(b + k - 1)) / ds(a + k);
+      o(a + nl - 1) = 0.5 * f(b + nl - 2) * dp(b + nl - 2) / ds(a + nl - 1);
+    }
+    Kokkos::deep_copy(out.data(), o);
+    out.set_dirty();
+    return out;
+  };
+  const Field rho_star_sh = shifted_rho(rho_star), rho_np1_sh = shifted_rho(rho_np1);
+  const Field dry_sh(sh_w2, "dry_flux_shifted");
+  builtins::setval_c(dry_sh, 0.0);
+  consist_w2_to_sh(model, dry_sh, dry_flux);
+  for (const Field* f : {&dry_sh, &volume}) exchange_to(*f, 1);
+  const FunctionSpace &w2 = *sh_w2, &w3 = *sh_w3;
+  const int nl = w3.nlayers(), ncells = w3.mesh().last_halo_cell(1);
+  constexpr r_def sign_face[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
+  constexpr r_def EPS = 2.220446049250313e-16;
+  const auto dfl = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dry_sh.data());
+  const auto vol = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), volume.data());
+  constexpr int nummr_to_transport = 4;
+  for (int i = 0; i < nummr_to_transport; ++i) {
+    const Field rho_x_star(sh_w3, "rho_X_star");
+    builtins::X_times_Y(rho_x_star, rho_star_sh, mr[i]);
+    exchange_to(rho_x_star, 1);
+    exchange_to(mr[i], 1);
+    const auto rx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rho_x_star.data());
+    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mr[i].data());
+    std::vector<r_def> tflux(w2.undf(), 0.0);
+    // upwind_tracer_flux_code
+    for (int cell = 0; cell < ncells; ++cell) {
+      const int b3 = w3.dofmap_host(cell, 0);
+      for (int df = 0; df < 6; ++df) {
+        const int b2 = w2.dofmap_host(cell, df);
+        for (int k = 0; k < nl; ++k) {
+          const r_def sw = 0.5 * (1.0 + std::copysign(1.0, sign_face[df] * dfl(b2 + k)));
+          tflux[b2 + k] = tflux[b2 + k] + sw * m(b3 + k) * dfl(b2 + k);
+        }
+      }
+    }
+    // flux_limiter_code
+    for (int cell = 0; cell < ncells; ++cell) {
+      const int b3 = w3.dofmap_host(cell, 0);
+      std::vector<r_def> out(nl, 0.0);
+      for (int df = 0; df < 6; ++df) {
+        const int b2 = w2.dofmap_host(cell, df);
+        for (int k = 0; k < nl; ++k) out[k] = out[k] + std::max(0.0, sign_face[df] * tflux[b2 + k]);
+      }
+      for (int df = 0; df < 6; ++df) {
+        const int b2 = w2.dofmap_host(cell, df);
+        for (int k = 0; k < nl; ++k) {
+          const r_def a_scaling = std::min(1.0, rx(b3 + k) * vol(b3 + k) / std::max(out[k], EPS));
+          const r_def sw = 0.5 * (1.0 - std::copysign(1.0, sign_face[df] * tflux[b2 + k]));
+          tflux[b2 + k] = tflux[b2 + k] * (1.0 - sw + a_scaling * sw);
+        }
+      }
+    }
+    const Field tracer_flux(sh_w2, "tracer_flux");
+    {
+      auto h = Kokkos::create_mirror_view(tracer_flux.data());
+      for (int j = 0; j < w2.undf(); ++j) h(j) = tflux[j];
+      Kokkos::deep_copy(tracer_flux.data(), h);
+    }
+    const Field inc(sh_w3, "rho_X_inc"), rho_x_np1(sh_w3, "rho_X_np1");
+    fv_divergence_3d_ffsl(inc, tracer_flux, volume);
+    builtins::X_minus_Y(rho_x_np1, rho_x_star, inc);
+    builtins::X_divideby_Y(mr[i], rho_x_np1, rho_np1_sh);
+    builtins::inc_max_aX(0.0, mr[i]);
   }
 }
 

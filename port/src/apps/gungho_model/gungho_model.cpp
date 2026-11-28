@@ -170,6 +170,7 @@ Settings Settings::from_file(const std::string& path) {
   s.eos_method = nml.get_string("formulation", "eos_method");
   s.moisture_formulation = nml.get_string("formulation", "moisture_formulation");
   s.moisture_in_solver = nml.get_logical("formulation", "moisture_in_solver", false);
+  s.theta_moist_source = nml.get_logical("formulation", "theta_moist_source", false);
   s.solver_moisture_conservation = nml.get_logical("formulation", "solver_moisture_conservation", false);
 
   s.test = nml.get_string("idealised", "test");

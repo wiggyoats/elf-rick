@@ -127,6 +127,12 @@ lfric::r_def get_splitting_factor(int splitting, int step);
 void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
 // Port of lipschitz_diag_alg: log the Lipschitz numbers of the wind in each
 // direction and through the split steps of the given splitting.
+struct FfslTransport;
+// Port of theta_transport_alg's moist source term (theta_moist_source).
+// Port of solver_moist_correction_alg.
+void solver_moist_correction(Model& model, const std::array<lfric::Field, 6>& mr, const lfric::Field& rho_np1,
+                             const lfric::Field& rho_star, const lfric::Field& dry_flux);
+void theta_moist_source(FfslTransport& tc, const lfric::Field& theta, const std::array<lfric::Field, 6>& mr);
 void lipschitz_diag(Model& model, int splitting, const lfric::Field& wind, lfric::r_def dt, lfric::LogLevel level);
 
 // Integer data on the faces of the 2D mesh, `ndata` values per face (LFRic's

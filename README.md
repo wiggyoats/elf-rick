@@ -111,6 +111,7 @@ Fortran loop order. Single process unless stated.
 | **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27657 of 27657 |
 | Diagnostic output through XIOS (`lfric_diag.nc`, UGRID): semi-implicit C12, every step; 1, 1 x 8, 6, 6 x 2 | 3 | all; the file identical value for value |
 | **Moist dynamics**: the deep baroclinic wave with `traditional` moisture in a deep, rotating atmosphere (dcmip200 grid and transport, no physics): initial state; 1, 1 x 8, 6 x 2 | –, 3 | all, including the six mixing-ratio checksums |
+| The Met Office `moist_baroclinic_orog` options without physics (dcmip levels, bell mountain, projected equation of state, moist theta source, solver moisture conservation), C24; 1, 1 x 8, 6 x 2 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -169,7 +170,7 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 
 ## Findings about LFRic
 
-Fourteen things turned up that are properties of LFRic or its toolchain, not of the
+Fifteen things turned up that are properties of LFRic or its toolchain, not of the
 port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 
 1. **The shipped example runs with an accidental mesh stretch.** Its mesh file lacks an
@@ -216,6 +217,11 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     `(u0, sbr_angle_lat, sbr_angle_lon)` to every profile on the sphere, so the
     northward wind comes from `sbr_angle_lat`, a solid-body-rotation angle.
     The Met Office test sets all of them to zero, so it has no effect there.
+15. **The projected equation of state uses a lower-order quadrature on every
+    multigrid level but the finest.** `compute_si_operators_common` replaces its
+    quadrature with a lower-order one inside the level loop and never restores it.
+    gfortran's `y**2.0` calling `pow` (not `y*y`) also mattered twice in the moist
+    runs (JOURNAL 2026-11-28).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -350,9 +356,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 109 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 73 regression tests that require
+`ctest --preset release` runs 118 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 82 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-48 for `gungho_model`; three of these also compare the diagnostics file with
+57 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
