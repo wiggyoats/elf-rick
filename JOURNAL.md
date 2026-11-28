@@ -1722,3 +1722,12 @@ pieces; the port has no checkpointing, so the comparison is one 960-step run
 (`reference/gm-mbo-c48-960-mpi12`, the Fortran on 12 processes).
 
 Also removed a leftover debug print (`LFRIC_DBGP`) from `project_eos_operators`.
+
+### Five days on C48: 480 steps, bit for bit
+
+`reference/gm-mbo-c48-480-mpi12`: the Met Office moist test on C48 for 480 steps of
+900 s (5 days, two of the four restarted pieces the Met Office runs) on 12 processes.
+The port matches the Fortran in all 18290 numeric log lines and all nine checksums.
+The Fortran (fast-debug build) took 85 minutes, the port 19 minutes (about 10.6 and
+2.4 s a step). (The 960-step attempt was stopped: at 10.7 s a step it would not have
+finished in the evening's time.)
