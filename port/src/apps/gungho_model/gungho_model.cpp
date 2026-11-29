@@ -10,6 +10,7 @@
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
+#include "infrastructure/parallel.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
 #include "science/dynamics.hpp"
@@ -198,6 +199,14 @@ Settings Settings::from_file(const std::string& path) {
   s.test = nml.get_string("idealised", "test");
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
+  s.perturb_init = nml.get_logical("idealised", "perturb_init", false);
+  if (s.perturb_init) {
+    s.perturb_magnitude = nml.get_int("idealised", "perturb_magnitude");
+    s.perturb_seed = nml.get_int("idealised", "perturb_seed");
+    if (s.perturb_seed == 0) throw std::runtime_error("Gungho: Perturbation seed is zero");
+  }
+  if (nml.get_string("initial_temperature", "perturb", "none") != "none")
+    throw std::runtime_error("gungho_model port: initial_temperature perturb is not ported");
 
   s.gravity = nml.get_real("planet", "gravity");
   s.cp = nml.get_real("planet", "cp");
@@ -229,7 +238,14 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   if (s.gw.const_lapse_rate) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   s.gw.deep_baroclinic = s.test == "deep_baroclinic_wave";
+  s.gw.baroclinic_perturbed = s.wind_profile == "deep_baroclinic_perturbed";
   s.gw.shallow = s.shallow;
+  s.gw.sbr_alt = s.test == "solid_body_rotation_alt";
+  if (s.gw.sbr_alt || s.wind_profile == "solid_body_rotation_alt") {
+    s.gw.sbr_u0 = nml.get_real("initial_wind", "u0");
+    s.gw.sbr_angle_lat = nml.get_real("initial_wind", "sbr_angle_lat");
+    s.gw.sbr_angle_lon = nml.get_real("initial_wind", "sbr_angle_lon");
+  }
   if (s.wind_profile == "constant_uv") {
     // On the sphere LFRic passes (u0, sbr_angle_lat, sbr_angle_lon) to the
     // wind profile, so the northward wind of 'constant_uv' is sbr_angle_lat.
@@ -342,7 +358,8 @@ Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionS
 namespace {
 
 void require_gravity_wave_test(const Settings& s) {
-  if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave")
+  if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
+      s.test != "solid_body_rotation_alt")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -547,6 +564,34 @@ namespace {
 // analytic profile at the top of each layer, copied to the surface; no
 // condensate), the moisture factors, then Exner pressure and density
 // rebalanced with them.
+// Port of random_perturb_field_kernel (cells to the last edge cell, in order):
+// theta plus Gaussian noise of size 10**perturb_magnitude, drawn with
+// gfortran's generator seeded as gungho_model_mod does (seed + rank * 1234567).
+void random_perturb_field(const Field& field, const int perturb_magnitude, const int perturb_seed) {
+  GfortranRandom rng(perturb_seed + parallel::rank() * 1234567);
+  // 10.0_r_def**perturb_magnitude: libgcc's __powidf2 (repeated squaring, then 1/x).
+  r_def scale = 1.0, base = 10.0;
+  for (unsigned n = static_cast<unsigned>(perturb_magnitude < 0 ? -perturb_magnitude : perturb_magnitude); n; n >>= 1) {
+    if (n & 1u) scale *= base;
+    base *= base;
+  }
+  if (perturb_magnitude < 0) scale = 1.0 / scale;
+  const HostData f = host_copy(field);
+  const FunctionSpace& fs = field.fs();
+  const int top_df = fs.nlayers() + fs.ndf() - 2;
+  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k <= top_df; ++k) {
+      r_def pert = rng.next();
+      const r_def u = rng.next();
+      pert = std::sqrt(-2.0 * std::log(1.0 - u)) * std::cos(2.0 * PI * pert);
+      pert = pert * scale;
+      const int i = fs.dofmap_host(cell, 0) + k;
+      f(i) = f(i) + pert;
+    }
+  store(field, f);
+  field.set_dirty();
+}
+
 void init_mr_fields(Model& model) {
   const Settings& s = model.settings;
   if (s.moisture_formulation == "dry") {
@@ -603,7 +648,8 @@ void init_u_by_projection(Model& model) {
   const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
   const auto wh = q.wqp_h, wv = q.wqp_v;
   const r_def u_east = s.wind_u, u_north = s.wind_v;
-  const bool baroclinic = s.wind_profile == "deep_baroclinic_steady";
+  const bool baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
+  const bool sbr_alt = s.wind_profile == "solid_body_rotation_alt";
   const idealised::GravityWaveTest gw = s.gw;
   psy::for_each_cell_coloured(
       "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
@@ -627,6 +673,7 @@ void init_u_by_projection(Model& model) {
               kernels::chi2llr(g.transform, c[0], c[1], c[2], ipanel, lon, lat, r);
               // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
               r_def u_spherical[3] = {u_east, u_north, 0.0};
+              if (sbr_alt) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1]);
               if (baroclinic) {
                 const idealised::BaroclinicState b = idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
                 u_spherical[0] = b.u;
@@ -903,9 +950,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     throw std::runtime_error("gungho_model port: lowest-order elements only");
   if (s.moisture_formulation != "dry" && s.moisture_formulation != "traditional")
     throw std::runtime_error("gungho_model port: only dry and 'traditional' moisture are ported");
-  if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady")
-    throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv' and "
-                             "'deep_baroclinic_steady' are ported");
+  if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady" &&
+      s.wind_profile != "deep_baroclinic_perturbed" && s.wind_profile != "solid_body_rotation_alt")
+    throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv', "
+                             "'deep_baroclinic_steady', 'deep_baroclinic_perturbed' and 'solid_body_rotation_alt' are ported");
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
@@ -1016,11 +1064,17 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   init_exner_field(model);
   init_rho_field(model);
   init_mr_fields(model);
+  if (s.perturb_init) {
+    log_event("Gungho: Applying initial perturbation to theta");
+    random_perturb_field(model.theta, s.perturb_magnitude, s.perturb_seed);
+  }
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
   log_event("Initialise u with projection");
   builtins::setval_c(model.u, 0.0);
-  if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady") init_u_by_projection(model);
+  if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady" ||
+      s.wind_profile == "deep_baroclinic_perturbed" || s.wind_profile == "solid_body_rotation_alt")
+    init_u_by_projection(model);
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
 

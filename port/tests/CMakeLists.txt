@@ -143,6 +143,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_moist_metoffice_physics_mpi_6_ranks_2_threads|gm-mbo-c24-mpi6|6|2|--reference-order"
       "gungho_model|gm_moist_metoffice_physics_c48_8_threads|gm-mbo-c48|1|8|--reference-order"
       "gungho_model|gm_moist_metoffice_physics_c48_mpi_6_ranks_2_threads|gm-mbo-c48-mpi6|6|2|--reference-order"
+      "gungho_model|gm_baroclinic|gm-baroclinic-c24|1|4|--reference-order"
+      "gungho_model|gm_baroclinic_alt3|gm-baroclinic-alt3-c24|1|4|--reference-order"
+      "gungho_model|gm_baroclinic_c48_mpi_6_ranks|gm-baroclinic-c48-mpi6|6|1|--reference-order"
+      "gungho_model|gm_baroclinic_random_perturbation|gm-baroclinic-pert-c24|1|1|--reference-order"
+      "gungho_model|gm_baroclinic_random_perturbation_mpi_6_ranks|gm-baroclinic-pert-c24-mpi6|6|1|--reference-order"
+      "gungho_model|gm_solid_body_rotation_l70_mpi_6_ranks|gm-sbr-c24-mpi6|6|1|--reference-order"
+      "gungho_model|gm_solid_body_rotation_l70_alt3|gm-sbr-alt3-c24|1|4|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
