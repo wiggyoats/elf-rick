@@ -1791,3 +1791,53 @@ Ported and bit for bit (3 steps):
 ancillary file, which is not ported.
 
 `ctest` has 130 cases.
+
+### dcmip301 and Held-Suarez
+
+- **Wind `dcmip301`** is the rotated-pole solid-body rotation with the radius factor
+  set to 1: the DCMIP 3.1 non-hydrostatic gravity wave on the sphere (the port already
+  had its initial state). `dcmip301-C24_MG` (semi-implicit, dt 10 s) and
+  `rk-dcmip301-C24` (Runge-Kutta, dt 1 s, single-level C24 mesh generated here in
+  `reference/mesh-C24`): identical.
+- **Held-Suarez forcing** (`external_forcing` with `theta_forcing` and `wind_forcing`
+  = `held_suarez`), in slow physics: Newtonian relaxation of theta towards the
+  equilibrium profile (at the latitude of each column's centre) and Rayleigh friction
+  on the horizontal wind below sigma = 0.7. The friction acts on `u_physics`, the wind
+  divided by each face's area, and is multiplied back by the area; this needed
+  `get_dA_at_w2` (dj times the length of the face normal, from
+  `matmul(jac_inv, transpose(jac_inv))`) and the W2 multiplicity.
+  - Two details decided the bits: the face areas are written by every cell that owns
+    the face, in cell order, so the later cell's value is the one kept (the port loops
+    sequentially there); and gfortran's MATMUL with a transposed *second* argument sums
+    in order with fused multiply-adds on this machine, unlike the transposed first
+    argument of Finding 6 (measured on 600000 random matrices).
+  - `held-suarez-C24_MG` on 1 and 6 processes: identical, including the non-zero
+    `dtheta slow` lines. Its `tr_bdf2` variant needs that time stepper.
+
+`ctest` has 134 cases.
+
+### The idealised-planet tests and the damping layer
+
+- **`isot_atm`**: the isothermal initial state (reference_profile at theta_surf).
+- **Theta forcings `earth_like`, `tidally_locked_earth`, `shallow_hot_jupiter`**:
+  Newtonian relaxation like Held-Suarez, with their own equilibrium profiles. Their
+  real powers (`**2.0`, `**0.5`) go through `pow`, as gfortran evaluates them.
+- **Finding 16: the Earth-like and hot-Jupiter forcings take the stratosphere one
+  level too high.** `strat_loc = minloc(abs(height_wth(map(1):map(1)+nlayers) -
+  Z_STRAT), 1)` is a one-based index into the column, and the kernels then read
+  `exner_in_wth(map_wth(1) + strat_loc)`, a zero-based offset: the Exner pressure of
+  the level above the one nearest `Z_STRAT`. The port keeps the offset.
+- **Damping layer** (`dlayer_on`, `&damping_layer`): `compute_dl_matrix_kernel`, the
+  W2 mass matrix with the vertical-wind rows scaled by 1 + dt mu, mu a sin^2 profile
+  above `dl_base` (tapered in latitude for `dl_type='latitude'`). It replaces the
+  mass matrix in the right-hand side of the later solves (`dlayer_rhs`) and is the
+  base of the lagged operator in the semi-implicit solver, on every multigrid level.
+- `earth-like-C24_MG` (Held-Suarez wind friction too) and `tidally-locked-earth-C24_MG`
+  (with the damping layer) on 6 processes: identical.
+- `shallow-hot-jupiter-C24_MG` runs with the same checksums as the Fortran, but it
+  sets `write_conservation_diag`, whose log lines the port does not all produce (the
+  energy budget each step and after transport, and print_field_stats' location of
+  out-of-range values); it stays unported. `deep-hot-jupiter` needs
+  `specified_profiles`.
+
+`ctest` has 136 cases.

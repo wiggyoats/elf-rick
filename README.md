@@ -118,6 +118,8 @@ Fortran loop order. Single process unless stated.
 | The same test on its own mesh, C48 (multigrid C48 to C6, generated here with LFRic's mesh generator); 1 x 8, 6; and the full 10-day run on 12 processes | 3; 480; 960 | all (36554 log lines over 10 days) |
 | The Met Office dry `baroclinic` tests (deep baroclinic wave with the perturbed wind; C24 and C48, the `alt3` options, and `baroclinic-pert` with its random initial perturbation drawn with gfortran's generator); 1, 6 | 3 | all |
 | The Met Office `sbr` tests (solid-body rotation, deep atmosphere, the UM 70-level set to 80 km); C24 on 6 processes and the `alt3` options on 1 | 3 | all |
+| Met Office `dcmip301` (semi-implicit and Runge-Kutta) and `held-suarez` (Held-Suarez forcing in slow physics); 1 and 6 | 3 | all |
+| Met Office `earth-like` and `tidally-locked-earth` (isothermal start, planet forcings, the damping layer); 6 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -163,7 +165,7 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
-  only. Physics schemes other than `evap_condense`, orography from files, the remaining FFSL options and other options stop
+  only. Physics schemes other than `evap_condense` and the idealised theta and wind forcings, orography from files, the remaining FFSL options and other options stop
   with a message. Moisture is ported for the dynamics (`traditional`) and for the
   generic physics path with only the `evap_condense` cloud scheme. FFSL transport is ported for the options the
   Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
@@ -229,6 +231,10 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     quadrature with a lower-order one inside the level loop and never restores it.
     gfortran's `y**2.0` calling `pow` (not `y*y`) also mattered twice in the moist
     runs (JOURNAL 2026-11-28).
+16. **The Earth-like and hot-Jupiter forcings read the stratosphere one level too
+    high.** They add `minloc`'s one-based index to the column's first dof as if it
+    were zero-based, so `exner_strat` is the level above the one nearest
+    `Z_STRAT` (JOURNAL 2026-11-29).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -364,9 +370,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 130 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 94 regression tests that require
+`ctest --preset release` runs 136 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 100 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-69 for `gungho_model`; three of these also compare the diagnostics file with
+75 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

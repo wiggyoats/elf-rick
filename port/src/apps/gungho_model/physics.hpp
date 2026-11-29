@@ -17,6 +17,8 @@ struct PhysicsFields {
   lfric::Field theta_star, u_star;            // predictors of theta and u
   lfric::Field u_in_w3, v_in_w3, w_in_w3;     // wind components at cell centres
   lfric::Field u_in_w2h, v_in_w2h, w_in_wth;  // split_wind
+  lfric::Field u_physics;                     // the wind divided by the face areas
+  lfric::Field da_at_w2, w2_rmultiplicity;    // face areas; one over the cells sharing each face
 };
 
 // Checks the physics options and, at the start of a run (gungho_init_fields),
