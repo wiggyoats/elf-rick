@@ -40,6 +40,11 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
 // the increments to u_star and theta_star.
 void fast_physics(Model& model, const lfric::Field& du, const lfric::Field& dtheta);
 
+// write_conservation_diag (dry runs): conservation_algorithm's budgets, and
+// moisture_conservation_alg's dry-mass and (zero) water lines for a density.
+void conservation_algorithm(Model& model);
+void moisture_conservation(Model& model, const lfric::Field& rho, const std::string& stage);
+
 // Helpers shared with other files.
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
 void split_wind(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,

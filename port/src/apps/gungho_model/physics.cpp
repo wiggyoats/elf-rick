@@ -265,7 +265,65 @@ Field compute_w2_rmultiplicity(Model& model) {
 constexpr r_def hs_sigma_b = 0.7, hs_kf = 1.0 / 86400.0, hs_ka = hs_kf / 40.0, hs_ks = hs_kf / 4.0;
 constexpr r_def hs_t_min = 200.0, hs_t_surf = 315.0, hs_dt_eq_pole = 60.0, hs_static_stability = 10.0;
 
-enum class ThetaForcing { HeldSuarez, EarthLike, TidallyLockedEarth, ShallowHotJupiter };
+enum class ThetaForcing { HeldSuarez, EarthLike, TidallyLockedEarth, ShallowHotJupiter, DeepHotJupiter };
+
+// x**n for an integer n as gfortran -Og evaluates it: libgcc's __powidf2
+// (repeated squaring; checked against gfortran for n = 2 to 10).
+KOKKOS_INLINE_FUNCTION r_def fortran_powi(r_def x, int n) {
+  unsigned m = static_cast<unsigned>(n < 0 ? -n : n);
+  r_def y = (m % 2) ? x : 1.0;
+  while (m >>= 1) {
+    x = x * x;
+    if (m % 2) y = y * x;
+  }
+  return n < 0 ? 1.0 / y : y;
+}
+
+// deep_hot_jupiter_forcings_mod: day- and night-side temperatures, a
+// polynomial in log10(height / h_high) adjusted at high and low pressure.
+KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, const r_def height, const r_def p_zero,
+                                           const r_def kappa) {
+  const r_def p_low = 100.0, p_high = 1.0e6;
+  const r_def t_low = day ? 1000.0 : 250.0, alpha = day ? 0.015 : 0.10, beta = day ? -120.0 : 100.0;
+  const r_def h_low = 2833333.3333333246, h_high = 10166666.666666657;
+  const r_def pressure = p_zero * idealised::fortran_real_pow(exner, 1.0 / kappa);
+  r_def lh;
+  if (height <= h_low)
+    lh = Kokkos::log10(h_low / h_high);
+  else if (height >= h_high)
+    lh = Kokkos::log10(h_high / h_high);
+  else
+    lh = Kokkos::log10(height / h_high);
+  r_def t_active;
+  if (day) {
+    t_active = 1.47255194e+03 - 2.10792942e+03 * lh - 2.14940583e+04 * fortran_powi(lh, 2) -
+               5.70631448e+05 * fortran_powi(lh, 3) - 4.27527770e+06 * fortran_powi(lh, 4) -
+               1.37981342e+07 * fortran_powi(lh, 5) - 1.55828322e+07 * fortran_powi(lh, 6) +
+               2.55667194e+07 * fortran_powi(lh, 7) + 1.02354499e+08 * fortran_powi(lh, 8) +
+               1.22122184e+08 * fortran_powi(lh, 9) + 5.28052053e+07 * fortran_powi(lh, 10);
+  } else {
+    t_active = 4.75007738e+02 - 2.33169450e+03 * lh - 2.15104001e+04 * fortran_powi(lh, 2) -
+               3.12941407e+05 * fortran_powi(lh, 3) - 2.19075899e+04 * fortran_powi(lh, 4) +
+               1.54282163e+07 * fortran_powi(lh, 5) + 9.65080096e+07 * fortran_powi(lh, 6) +
+               2.85808438e+08 * fortran_powi(lh, 7) + 4.67082601e+08 * fortran_powi(lh, 8) +
+               4.06668435e+08 * fortran_powi(lh, 9) + 1.47801814e+08 * fortran_powi(lh, 10);
+  }
+  if (pressure >= p_high) return t_active + beta * (1.0 - Kokkos::exp(Kokkos::log10(p_high / pressure)));
+  if (pressure < p_low) {
+    const r_def t = t_active * Kokkos::exp(alpha * Kokkos::log10(pressure / p_low));
+    return t > t_low ? t : t_low;
+  }
+  return t_active;
+}
+
+KOKKOS_INLINE_FUNCTION r_def dhj_newton_frequency(const r_def height) {
+  const r_def h_low = 2833333.3333333246, h_high = 10166666.666666657;
+  if (height <= h_low) return 0.0;
+  const r_def lh = height >= h_high ? Kokkos::log10(h_high / h_high) : Kokkos::log10(height / h_high);
+  return 1.0 / idealised::fortran_real_pow(10.0, 3.64396238 - 6.62330063 * lh - 15.19454913 * fortran_powi(lh, 2) -
+                                                     58.13043383 * fortran_powi(lh, 3) -
+                                                     50.34836486 * fortran_powi(lh, 4));
+}
 
 // Ports of held_suarez_fv_code, earth_like_code, tidally_locked_earth_code and
 // shallow_hot_jupiter_code (cells to the last edge cell): Newtonian relaxation
@@ -284,7 +342,7 @@ void theta_forcing(Model& model, const Field& dtheta, const r_def dt, const Thet
   const kernels::Dofmap map_wt = wt.dofmap();
   const int nlayers = wt.nlayers();
   const r_def kappa = s.kappa, scaling = s.gw.scaling_factor, radius = c.transform.scaled_radius;
-  const r_def omega = s.omega;
+  const r_def omega = s.omega, p_zero = s.p_zero;
   psy::for_each_cell(
       "theta_forcing", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
         const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
@@ -324,7 +382,23 @@ void theta_forcing(Model& model, const Field& dtheta, const r_def dt, const Thet
         for (int k = 0; k <= nlayers; ++k) {
           const r_def exner = ex(b + k);
           const r_def sigma = idealised::fortran_real_pow(exner / exner0, 1.0 / kappa);
-          if (kind == ThetaForcing::HeldSuarez || kind == ThetaForcing::TidallyLockedEarth) {
+          if (kind == ThetaForcing::DeepHotJupiter) {
+            // deep_hot_jupiter_code
+            const r_def height = hwt(b + k);
+            const r_def t_night = dhj_side_temp(false, exner, height, p_zero, kappa);
+            const r_def t_day = dhj_side_temp(true, exner, height, p_zero, kappa);
+            r_def t_eq;
+            if (lon >= -1.0 * PI / 2.0 && lon <= PI / 2.0)
+              t_eq = idealised::fortran_real_pow(
+                  fortran_powi(t_night, 4) + (fortran_powi(t_day, 2) + fortran_powi(t_night, 2)) * (t_day + t_night) *
+                                                 (t_day - t_night) * Kokkos::cos(lon) * cl,
+                  0.25);
+            else
+              t_eq = t_night;
+            const r_def theta_eq = t_eq / exner;
+            const r_def dtheta_dt = dhj_newton_frequency(height) * (theta_eq - th(b + k));
+            dth(b + k) = dtheta_dt * dt;
+          } else if (kind == ThetaForcing::HeldSuarez || kind == ThetaForcing::TidallyLockedEarth) {
             r_def theta_eq;
             if (kind == ThetaForcing::HeldSuarez) {
               const r_def a = hs_t_min / exner;
@@ -415,9 +489,11 @@ void held_suarez_wind(Model& model, const Field& du, const r_def dt) {
 // Port of moisture_conservation_alg for a dry model: the dry mass
 // (compute_total_mass_alg, finite-element method: the sum of M3 rho) and the
 // mass of each water species, which is exactly zero without moisture.
-void moisture_conservation(Model& model, const std::string& stage) {
-  const Field mass(model.rho.fs_ptr(), "mass"), ones(model.rho.fs_ptr(), "ones");
-  ops::dg_matrix_vector(mass, model.rho, model.constants->mass_matrix(FsKind::W3));
+}  // namespace
+
+void moisture_conservation(Model& model, const Field& rho, const std::string& stage) {
+  const Field mass(rho.fs_ptr(), "mass"), ones(rho.fs_ptr(), "ones");
+  ops::dg_matrix_vector(mass, rho, model.constants->mass_matrix(FsKind::W3));
   builtins::setval_c(ones, 1.0);
   const r_def total_dry = builtins::X_innerproduct_Y(mass, ones);  // sum_X
   log_event("Conservation: dry mass, " + stage + fortran_e(total_dry, 32, 12));
@@ -428,6 +504,8 @@ void moisture_conservation(Model& model, const std::string& stage) {
   }
   log_event("Conservation: total water, " + stage + fortran_e(0.0, 32, 12));
 }
+
+namespace {
 
 void require(const bool ok, const std::string& what) {
   if (!ok) throw std::runtime_error("gungho_model port: physics option not ported: " + what);
@@ -489,14 +567,14 @@ void map_physics_fields(Model& model) {
   map_physics_winds(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
   split_wind(model, f.u_in_w2h, f.v_in_w2h, f.w_in_wth, model.u);
   builtins::X_divideby_Y(f.u_physics, model.u, f.da_at_w2);
-  print_field_min_max(f.u_in_w3, "u_in_w3", LogLevel::Info);
-  print_field_min_max(f.v_in_w3, "v_in_w3", LogLevel::Info);
-  print_field_min_max(f.w_in_wth, "w_in_wth", LogLevel::Info);
+  print_field_stats(model, f.u_in_w3, "u_in_w3", LogLevel::Info, -150.0, 150.0);
+  print_field_stats(model, f.v_in_w3, "v_in_w3", LogLevel::Info, -100.0, 100.0);
+  print_field_stats(model, f.w_in_wth, "w_in_wth", LogLevel::Info, -10.0, 10.0);
 }
 
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {
   const Settings::Physics& p = model.settings.physics;
-  if (p.write_conservation_diag) moisture_conservation(model, "Before slow");
+  if (p.write_conservation_diag) moisture_conservation(model, model.rho, "Before slow");
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
   if (p.external_forcing) {
@@ -510,9 +588,12 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
       } else if (p.theta_forcing == "tidally_locked_earth") {
         log_event("slow_physics: Running TLE theta forcing");
         kind = ThetaForcing::TidallyLockedEarth;
-      } else {
+      } else if (p.theta_forcing == "shallow_hot_jupiter") {
         log_event("slow_physics: Running shallow hot Jupiter theta forcing");
         kind = ThetaForcing::ShallowHotJupiter;
+      } else {
+        log_event("slow_physics: Running deep hot Jupiter theta forcing");
+        kind = ThetaForcing::DeepHotJupiter;
       }
       const Field dtheta_forcing(dtheta.fs_ptr(), "dtheta_forcing");
       builtins::setval_c(dtheta_forcing, 0.0);
@@ -526,7 +607,7 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
       builtins::inc_X_plus_Y(du, du_forcing);
     }
   }
-  print_field_min_max(dtheta, "dtheta slow", LogLevel::Info);
+  print_field_stats(model, dtheta, "dtheta slow", LogLevel::Info, -20.0, 20.0);
   if (model.settings.moisture_formulation != "dry")
     for (const Field& m : mr) enforce_lower_bound(m, 0.0);
 }
@@ -610,7 +691,7 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   }
   builtins::X_minus_Y(dtheta, theta_latest, f.theta_star);
   builtins::X_minus_Y(du, u_latest, f.u_star);
-  print_field_min_max(dtheta, "dtheta fast", LogLevel::Info);
+  print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
   if (s.moisture_formulation != "dry")
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
 }

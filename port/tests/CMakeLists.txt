@@ -159,6 +159,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_baroclinic_tr_bdf2|gm-baroclinic-tr-bdf2-c24|1|4|--reference-order"
       "gungho_model|gm_held_suarez_tr_bdf2_mpi_6_ranks|gm-held-suarez-tr-bdf2-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_solid_body_rotation_tr_bdf2_mpi_6_ranks|gm-sbr-tr-bdf2-c24-mpi6|6|1|--reference-order"
+      "gungho_model|gm_shallow_hot_jupiter_conservation_mpi_6_ranks|gm-shallow-hot-jupiter-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

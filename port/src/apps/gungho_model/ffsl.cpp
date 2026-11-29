@@ -2294,6 +2294,105 @@ void print_field_min_max(const Field& f, const std::string& name, const LogLevel
   log_event("Field Min/max " + name + " = " + fortran_f(fmin, 16, 8) + " " + fortran_f(fmax, 16, 8), level);
 }
 
+void print_field_stats(Model& model, const Field& f, const std::string& name, const LogLevel level,
+                       const r_def printmin, const r_def printmax) {
+  if (!Logger::instance().at_level(level)) return;
+  r_def fmin, fmax;
+  builtins::field_min_max(f, fmin, fmax);
+  log_event("Field Min/max " + name + " = " + fortran_f(fmin, 16, 8) + " " + fortran_f(fmax, 16, 8), level);
+  if (!(fmin <= printmin || fmax >= printmax)) return;
+  const FsKind kind = f.fs().kind();
+  if (kind != FsKind::Wtheta && kind != FsKind::W3)
+    throw std::runtime_error("gungho_model port: field statistics beyond the print range are ported for Wtheta and W3 only");
+  const Coordinates& c = model.coordinates;
+  if (c.transform.xyz || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: field statistics are ported for native coordinates only");
+  // pre_print_field_stats_alg: latitude and longitude at the cell centres of
+  // the 2D mesh (compute_latlon_code; its coordinates have zero height).
+  const auto fs2d = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
+  std::array<Field, 12> st;  // max_lev, min_lev, max_excess, min_excess, max_count, min_count, lats, lons, heights
+  for (Field& g : st) {
+    g = Field(fs2d, "field_stats");
+    builtins::setval_c(g, 0.0);
+  }
+  for (const Field& g : c.chi) ops::exchange_if_dirty(g);
+  const auto host = [](const Field& g) {
+    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), g.data());
+    return std::vector<r_def>(m.data(), m.data() + m.extent(0));
+  };
+  const std::vector<r_def> chi1 = host(c.chi[0]), chi2 = host(c.chi[1]), pid = host(c.panel_id), fv = host(f);
+  const std::vector<r_def> height = host(kind == FsKind::Wtheta ? model.height_wth : model.height_w3);
+  const FunctionSpace& wx = c.chi[0].fs();
+  const FunctionSpace& fs = f.fs();
+  std::vector<std::array<r_def, 3>> centre = {fs2d->nodal_coords(0)};
+  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(centre, false));
+  std::array<std::vector<r_def>, 12> v;
+  for (auto& x : v) x.assign(fs2d->undf(), 0.0);
+  const int k_max = fs.ndf() == 2 ? fs.nlayers() : fs.nlayers() - 1;
+  const r_def radius = c.transform.scaled_radius;
+  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
+    r_def a = 0.0, b = 0.0, h = 0.0;
+    for (int df = 0; df < wx.ndf(); ++df) {
+      a = a + chi1[wx.dofmap_host(cell, df)] * basis(0, df, 0);
+      b = b + chi2[wx.dofmap_host(cell, df)] * basis(0, df, 0);
+      h = h + 0.0 * basis(0, df, 0);
+    }
+    const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
+    r_def x, y, z, lon, lat, r;
+    coords::alphabetar2xyz(a, b, h + radius, ipanel, x, y, z);
+    idealised::xyz2llr(x, y, z, lon, lat, r);
+    const int d2 = fs2d->dofmap_host(cell, 0), d3 = fs.dofmap_host(cell, 0);
+    for (int k = 0; k <= k_max; ++k) {
+      if (fv[d3 + k] >= printmax) v[2][d2] = v[2][d2] + 1.0;
+      if (fv[d3 + k] <= printmin) v[3][d2] = v[3][d2] + 1.0;
+    }
+    for (int k = 0; k <= k_max; ++k)
+      if (fv[d3 + k] >= fmax) {
+        v[0][d2] = k; v[6][d2] = lat; v[8][d2] = lon; v[10][d2] = height[d3 + k]; v[4][d2] = 1.0;
+        break;
+      }
+    for (int k = 0; k <= k_max; ++k)
+      if (fv[d3 + k] <= fmin) {
+        v[1][d2] = k; v[7][d2] = lat; v[9][d2] = lon; v[11][d2] = height[d3 + k]; v[5][d2] = 1.0;
+        break;
+      }
+  }
+  const Field ones(fs2d, "ones");
+  builtins::setval_c(ones, 1.0);
+  std::array<r_def, 12> sum;
+  for (int i = 0; i < 12; ++i) {
+    const auto m = Kokkos::create_mirror_view(st[i].data());
+    for (std::size_t j = 0; j < v[i].size(); ++j) m(j) = v[i][j];
+    Kokkos::deep_copy(st[i].data(), m);
+    sum[i] = builtins::X_innerproduct_Y(st[i], ones);  // sum_X
+  }
+  // post_print_field_stats_alg
+  const auto i16 = [](const r_def x) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%16d", static_cast<int>(x));
+    return std::string(buf);
+  };
+  const auto es = [](const r_def x) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%16.8E", x);
+    return std::string(buf);
+  };
+  log_event("   excess count = " + i16(sum[3]) + " " + i16(sum[2]), level);
+  log_event("   degeneracy = " + i16(sum[5]) + " " + i16(sum[4]), level);
+  r_def gmin_count = sum[5], gmax_count = sum[4];
+  if (static_cast<int>(gmin_count) == 0) gmin_count = 1.0;
+  if (static_cast<int>(gmax_count) == 0) gmax_count = 1.0;
+  log_event("     at level = " + i16(sum[1] / gmin_count) + " " + i16(sum[0] / gmax_count), level);
+  log_event("    at height = " + es(sum[11] / gmin_count) + " " + es(sum[10] / gmax_count), level);
+  const r_def r2d = 180.0 / PI;
+  log_event("  at latitude = " + fortran_f(r2d * sum[7] / gmin_count, 16, 8) + " " +
+                fortran_f(r2d * sum[6] / gmax_count, 16, 8),
+            level);
+  log_event(" at longitude = " + fortran_f(r2d * sum[9] / gmin_count, 16, 8) + " " +
+                fortran_f(r2d * sum[8] / gmax_count, 16, 8),
+            level);
+}
+
 void lipschitz_diag(Model& model, const int splitting, const Field& wind, const r_def dt, const LogLevel level) {
   // lipschitz_computation_alg: the Lipschitz number of each direction.
   const Field& detj = get_detj_at_w3(model);
