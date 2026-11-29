@@ -926,6 +926,164 @@ void derive_exner_from_eos(Model& model, const Bundle& state) {
 // The time step
 // ---------------------------------------------------------------------------
 
+// The operators and solvers of one semi-implicit stepper (LFRic keys them by
+// the stepper: siqn, or the TR and BDF2 stages of TR-BDF2).
+struct SiStage {
+  SiStepper stepper;
+  std::vector<SiOperators> levels;  // one per multigrid level; levels[0] is the prime mesh
+  SiOperators& ops() { return levels[0]; }
+  std::unique_ptr<PressureOperator> pressure_operator;
+  std::unique_ptr<PressurePreconditioner> pressure_preconditioner;
+  std::unique_ptr<MultigridPreconditioner> multigrid_preconditioner;
+  std::unique_ptr<IterativeSolverT<S>> pressure_solver;
+  std::unique_ptr<MixedSchurPreconditioner> mixed_preconditioner;
+  std::unique_ptr<MixedOperator> mixed_operator;
+  std::unique_ptr<IterativeSolverT<S>> mixed_solver;
+
+  SiStage(Model& model, const SiStepper stepper_in) : stepper(stepper_in) {
+    const Settings& s = model.settings;
+    create_si_operators(model, levels, stepper);
+
+    // semi_implicit_solver_alg_init: the pressure solver inside the
+    // preconditioner of the mixed solver.
+    log_event("SI solver built with " + std::to_string(8 * sizeof(S)) + "-bit real numbers");
+    pressure_operator = std::make_unique<PressureOperator>(ops());
+    log_event("create_pressure_preconditioner: starting");
+    // The multigrid preconditioner builds the finest level's tridiagonal
+    // preconditioner first, then the coarser levels' operators.
+    pressure_preconditioner = std::make_unique<PressurePreconditioner>(ops());
+    PreconditionerT<S>* pressure_prec = pressure_preconditioner.get();
+    if (s.si.pressure_preconditioner == "multigrid") {
+      multigrid_preconditioner =
+          std::make_unique<MultigridPreconditioner>(model, levels, *pressure_operator, *pressure_preconditioner);
+      pressure_prec = multigrid_preconditioner.get();
+    }
+    log_event("create_pressure_preconditioner: done");
+    log_event("create_pressure_solver: starting");
+    if (s.si.pressure_method == "bicgstab")
+      pressure_solver = std::make_unique<BiCGStabT<S>>(
+          *pressure_operator, *pressure_prec, s.si.si_pressure_tolerance, s.si.si_pressure_a_tol,
+          s.si.si_pressure_maximum_iterations, s.si.pressure_monitor_convergence, s.si.pressure_fail_on_non_converged);
+    else if (s.si.pressure_method == "prec_only")
+      pressure_solver =
+          std::make_unique<PreconditionOnlyT<S>>(*pressure_operator, *pressure_prec, s.si.pressure_monitor_convergence);
+    else
+      throw std::runtime_error("gungho_model port: pressure solver '" + s.si.pressure_method + "' is not ported");
+    log_event("create_pressure_solver: done");
+    log_event("create_mixed_preconditioner: starting");
+    if (s.si.si_preconditioner != "pressure")
+      throw std::runtime_error("gungho_model port: mixed preconditioner '" + s.si.si_preconditioner + "' is not ported");
+    mixed_preconditioner = std::make_unique<MixedSchurPreconditioner>(model, ops(), *pressure_solver);
+    log_event("create_mixed_preconditioner: done");
+    log_event("create_mixed_solver: starting");
+    mixed_operator = std::make_unique<MixedOperator>(model, ops());
+    if (s.si.si_method != "block_gcr")
+      throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
+    mixed_solver = std::make_unique<BlockGCRT<S>>(*mixed_operator, *mixed_preconditioner, s.si.gcrk,
+                                                   s.si.si_tolerance, s.si.mixed_solver_a_tol,
+                                                   s.si.si_maximum_iterations, s.si.monitor_convergence,
+                                                   s.si.fail_on_non_converged);
+    log_event("create_mixed_solver: done");
+  }
+};
+
+// Port of semi_implicit_solver_alg_step: solve the linear system for the
+// increments and add them to the state. rhs_np1_ is overwritten.
+void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& rhs, const bool first_iteration,
+               const Field& dry_flux) {
+  const S const_u = st.ops().tau_u_dt_cp, const_t = st.ops().tau_t_dt;
+  const Field& u_normalisation = get_w2_normalisation(model, st.ops());
+  const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, st.ops());
+  builtins::inc_X_times_Y(rhs[igh_u], u_normalisation);
+  builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
+
+  if (Logger::instance().at_level(LogLevel::Debug)) {
+    const auto residual = [&](const char* label, const Field& f) {
+      log_event(std::string(label) + fortran_e(std::sqrt(builtins::X_innerproduct_X(f)), 16, 8), LogLevel::Debug);
+    };
+    residual("Residual in momentum equation:  ", rhs[igh_u]);
+    residual("Residual in energy equation:    ", rhs[igh_t]);
+    residual("Residual in continuity equation:", rhs[igh_d]);
+    residual("Residual in equation of state:  ", rhs[igh_p]);
+  }
+
+  std::array<SolverField, bundle_size> rhs_rsol;
+  for (int i = 0; i < bundle_size; ++i) rhs_rsol[i] = SolverField(rhs[i].fs_ptr());
+  builtins::setval_c(rhs_rsol[igh_u], 0.0);
+  for (int i = 0; i < bundle_size; ++i) builtins::real_to_real_X(rhs_rsol[i], rhs[i]);
+
+  if (first_iteration) {
+    // Eliminate density and potential temperature: fold their residuals
+    // into those of pressure and wind.
+    dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], st.ops().m3_rho_star);
+    dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], st.ops().p3theta);
+    const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
+    builtins::setval_c(rhs_tmp, 0.0);
+    ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], st.ops().p2theta);
+    {
+      const auto xd = rhs_tmp.data();
+      const SConst yd = st.ops().u_normalisation.data();
+      psy::for_each_dof(
+          "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
+      rhs_tmp.set_dirty();
+    }
+    builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
+    ops::enforce_bc(rhs_rsol[igh_u]);
+  }
+
+  trace_solver_field("elim_rhs_u", rhs_rsol[igh_u]);
+  trace_solver_field("elim_rhs_p", rhs_rsol[igh_p]);
+  log_event("Gungho: mixed solve:", LogLevel::Debug);
+  const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
+  const SVector vector_inc({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
+  const SVector vector_rhs({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
+  builtins::setval_c(vector_rhs[isol_uv], 0.0);
+  builtins::setval_c(vector_rhs[isol_w], 0.0);
+  split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+  builtins::setval_X(vector_rhs[isol_p], rhs_rsol[igh_p]);
+  vector_inc.set_scalar(0.0);
+  st.mixed_solver->apply(vector_inc, vector_rhs);
+
+  const SolverField& inc_exner = vector_inc[isol_p];
+  log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
+  const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
+  combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
+  log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
+  log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
+
+  // Density increment from the continuity equation.
+  const SolverField inc_theta(rhs_rsol[igh_t].fs_ptr()), inc_rho(rhs_rsol[igh_d].fs_ptr());
+  const SolverField div_u(rhs_rsol[igh_p].fs_ptr()), f_star(rhs_rsol[igh_u].fs_ptr());
+  builtins::X_times_Y(f_star, st.ops().rho_at_u, inc_uvw);
+  ops::dg_matrix_vector(div_u, f_star, model.constants->im3_div_r_solver());
+  builtins::aX_plus_Y(inc_rho, -st.ops().tau_r_dt, div_u, rhs_rsol[igh_d]);
+  if (dry_flux.is_initialised()) {
+    // The dry mass flux of the solve, for solver_moisture_conservation.
+    const Field f_star_rdef(dry_flux.fs_ptr(), "f_star_rdef");
+    builtins::real_to_real_X(f_star_rdef, f_star);
+    builtins::inc_X_plus_bY(dry_flux, static_cast<r_def>(st.ops().tau_r_dt), f_star_rdef);
+  }
+
+  // Potential temperature increment from the thermodynamic equation.
+  const SolverField rhs_tmp(rhs_rsol[igh_t].fs_ptr());
+  builtins::setval_c(rhs_tmp, 0.0);
+  dg_inc_matrix_vector(rhs_tmp, inc_uvw, st.ops().ptheta2);
+  builtins::inc_a_times_X(const_t, rhs_tmp);
+  builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
+  builtins::X_minus_Y(inc_theta, rhs_rsol[igh_t], rhs_tmp);
+
+  const auto add_increment = [](const Field& state, const SolverField& inc) {
+    const Field inc_rdef(state.fs_ptr());
+    builtins::real_to_real_X(inc_rdef, inc);
+    builtins::inc_X_plus_Y(state, inc_rdef);
+  };
+  add_increment(state[igh_u], inc_uvw);
+  add_increment(state[igh_p], inc_exner);
+  add_increment(state[igh_t], inc_theta);
+  add_increment(state[igh_d], inc_rho);
+}
+
+
 class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
@@ -948,48 +1106,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_c(dtheta_, 0.0);
     builtins::setval_c(du_, 0.0);
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
-    create_si_operators(model, levels_);
-
-    // semi_implicit_solver_alg_init: the pressure solver inside the
-    // preconditioner of the mixed solver.
-    log_event("SI solver built with " + std::to_string(8 * sizeof(S)) + "-bit real numbers");
-    pressure_operator_ = std::make_unique<PressureOperator>(ops());
-    log_event("create_pressure_preconditioner: starting");
-    // The multigrid preconditioner builds the finest level's tridiagonal
-    // preconditioner first, then the coarser levels' operators.
-    pressure_preconditioner_ = std::make_unique<PressurePreconditioner>(ops());
-    PreconditionerT<S>* pressure_prec = pressure_preconditioner_.get();
-    if (s.si.pressure_preconditioner == "multigrid") {
-      multigrid_preconditioner_ =
-          std::make_unique<MultigridPreconditioner>(model, levels_, *pressure_operator_, *pressure_preconditioner_);
-      pressure_prec = multigrid_preconditioner_.get();
-    }
-    log_event("create_pressure_preconditioner: done");
-    log_event("create_pressure_solver: starting");
-    if (s.si.pressure_method == "bicgstab")
-      pressure_solver_ = std::make_unique<BiCGStabT<S>>(
-          *pressure_operator_, *pressure_prec, s.si.si_pressure_tolerance, s.si.si_pressure_a_tol,
-          s.si.si_pressure_maximum_iterations, s.si.pressure_monitor_convergence, s.si.pressure_fail_on_non_converged);
-    else if (s.si.pressure_method == "prec_only")
-      pressure_solver_ =
-          std::make_unique<PreconditionOnlyT<S>>(*pressure_operator_, *pressure_prec, s.si.pressure_monitor_convergence);
-    else
-      throw std::runtime_error("gungho_model port: pressure solver '" + s.si.pressure_method + "' is not ported");
-    log_event("create_pressure_solver: done");
-    log_event("create_mixed_preconditioner: starting");
-    if (s.si.si_preconditioner != "pressure")
-      throw std::runtime_error("gungho_model port: mixed preconditioner '" + s.si.si_preconditioner + "' is not ported");
-    mixed_preconditioner_ = std::make_unique<MixedSchurPreconditioner>(model, ops(), *pressure_solver_);
-    log_event("create_mixed_preconditioner: done");
-    log_event("create_mixed_solver: starting");
-    mixed_operator_ = std::make_unique<MixedOperator>(model, ops());
-    if (s.si.si_method != "block_gcr")
-      throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
-    mixed_solver_ = std::make_unique<BlockGCRT<S>>(*mixed_operator_, *mixed_preconditioner_, s.si.gcrk,
-                                                   s.si.si_tolerance, s.si.mixed_solver_a_tol,
-                                                   s.si.si_maximum_iterations, s.si.monitor_convergence,
-                                                   s.si.fail_on_non_converged);
-    log_event("create_mixed_solver: done");
+    stage_ = std::make_unique<SiStage>(model, SiStepper::siqn);
     log_event("semi_implicit_timestep: initialised timestepping algorithm");
   }
 
@@ -1008,8 +1125,8 @@ class SemiImplicitTimestep : public TimestepMethod {
     // every reference_reset_time.
     const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
     if ((timestep_ - 1) % reference_reset_freq == 0) {
-      compute_si_operators_common(model, levels_, state_[igh_t], state_[igh_d], state_[igh_p]);
-      compute_helmholtz_operators(model, levels_);
+      compute_si_operators_common(model, stage_->levels, state_[igh_t], state_[igh_d], state_[igh_p]);
+      compute_helmholtz_operators(model, stage_->levels);
     }
     const r_def varalpha = s.alpha, varbeta = 1.0 - varalpha;
 
@@ -1035,7 +1152,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     // predictors_alg: the wind that is advected includes the explicit forcing.
     mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
 
-    const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, levels_[0]) : nullptr;  // dlayer_rhs
+    const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, stage_->levels[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
     if (moist_correction && !dry_flux_.is_initialised()) dry_flux_ = Field(model.u.fs_ptr(), "dry_flux_solver");
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
@@ -1090,7 +1207,7 @@ class SemiImplicitTimestep : public TimestepMethod {
           xh("st_tot", model.moist_dyn[total_mass]);
           xh("st_mv", model.mr[0]);
         }
-        solver_step(model, inner == 1);
+        solver_step(model, *stage_, state_, rhs_np1_, inner == 1, dry_flux_);
         if (moist && !s.si.guess_np1) moist_dyn_factors(model);
         trace("si_u", state_[igh_u]);
         trace("si_t", state_[igh_t]);
@@ -1120,116 +1237,12 @@ class SemiImplicitTimestep : public TimestepMethod {
   }
 
  private:
-  // Port of semi_implicit_solver_alg_step: solve the linear system for the
-  // increments and add them to the state. rhs_np1_ is overwritten.
-  void solver_step(Model& model, const bool first_iteration) {
-    const Bundle& rhs = rhs_np1_;
-    const S const_u = ops().tau_u_dt_cp, const_t = ops().tau_t_dt;
-    const Field& u_normalisation = get_w2_normalisation(model, ops());
-    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, ops());
-    builtins::inc_X_times_Y(rhs[igh_u], u_normalisation);
-    builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
-
-    if (Logger::instance().at_level(LogLevel::Debug)) {
-      const auto residual = [&](const char* label, const Field& f) {
-        log_event(std::string(label) + fortran_e(std::sqrt(builtins::X_innerproduct_X(f)), 16, 8), LogLevel::Debug);
-      };
-      residual("Residual in momentum equation:  ", rhs[igh_u]);
-      residual("Residual in energy equation:    ", rhs[igh_t]);
-      residual("Residual in continuity equation:", rhs[igh_d]);
-      residual("Residual in equation of state:  ", rhs[igh_p]);
-    }
-
-    std::array<SolverField, bundle_size> rhs_rsol;
-    for (int i = 0; i < bundle_size; ++i) rhs_rsol[i] = SolverField(rhs[i].fs_ptr());
-    builtins::setval_c(rhs_rsol[igh_u], 0.0);
-    for (int i = 0; i < bundle_size; ++i) builtins::real_to_real_X(rhs_rsol[i], rhs[i]);
-
-    if (first_iteration) {
-      // Eliminate density and potential temperature: fold their residuals
-      // into those of pressure and wind.
-      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], ops().m3_rho_star);
-      dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], ops().p3theta);
-      const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
-      builtins::setval_c(rhs_tmp, 0.0);
-      ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], ops().p2theta);
-      {
-        const auto xd = rhs_tmp.data();
-        const SConst yd = ops().u_normalisation.data();
-        psy::for_each_dof(
-            "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
-        rhs_tmp.set_dirty();
-      }
-      builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
-      ops::enforce_bc(rhs_rsol[igh_u]);
-    }
-
-    trace_solver_field("elim_rhs_u", rhs_rsol[igh_u]);
-    trace_solver_field("elim_rhs_p", rhs_rsol[igh_p]);
-    log_event("Gungho: mixed solve:", LogLevel::Debug);
-    const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
-    const SVector vector_inc({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
-    const SVector vector_rhs({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
-    builtins::setval_c(vector_rhs[isol_uv], 0.0);
-    builtins::setval_c(vector_rhs[isol_w], 0.0);
-    split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
-    builtins::setval_X(vector_rhs[isol_p], rhs_rsol[igh_p]);
-    vector_inc.set_scalar(0.0);
-    mixed_solver_->apply(vector_inc, vector_rhs);
-
-    const SolverField& inc_exner = vector_inc[isol_p];
-    log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
-    const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
-    combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
-    log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
-    log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
-
-    // Density increment from the continuity equation.
-    const SolverField inc_theta(rhs_rsol[igh_t].fs_ptr()), inc_rho(rhs_rsol[igh_d].fs_ptr());
-    const SolverField div_u(rhs_rsol[igh_p].fs_ptr()), f_star(rhs_rsol[igh_u].fs_ptr());
-    builtins::X_times_Y(f_star, ops().rho_at_u, inc_uvw);
-    ops::dg_matrix_vector(div_u, f_star, model.constants->im3_div_r_solver());
-    builtins::aX_plus_Y(inc_rho, -ops().tau_r_dt, div_u, rhs_rsol[igh_d]);
-    if (dry_flux_.is_initialised()) {
-      // The dry mass flux of the solve, for solver_moisture_conservation.
-      const Field f_star_rdef(dry_flux_.fs_ptr(), "f_star_rdef");
-      builtins::real_to_real_X(f_star_rdef, f_star);
-      builtins::inc_X_plus_bY(dry_flux_, static_cast<r_def>(ops().tau_r_dt), f_star_rdef);
-    }
-
-    // Potential temperature increment from the thermodynamic equation.
-    const SolverField rhs_tmp(rhs_rsol[igh_t].fs_ptr());
-    builtins::setval_c(rhs_tmp, 0.0);
-    dg_inc_matrix_vector(rhs_tmp, inc_uvw, ops().ptheta2);
-    builtins::inc_a_times_X(const_t, rhs_tmp);
-    builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
-    builtins::X_minus_Y(inc_theta, rhs_rsol[igh_t], rhs_tmp);
-
-    const auto add_increment = [](const Field& state, const SolverField& inc) {
-      const Field inc_rdef(state.fs_ptr());
-      builtins::real_to_real_X(inc_rdef, inc);
-      builtins::inc_X_plus_Y(state, inc_rdef);
-    };
-    add_increment(state_[igh_u], inc_uvw);
-    add_increment(state_[igh_p], inc_exner);
-    add_increment(state_[igh_t], inc_theta);
-    add_increment(state_[igh_d], inc_rho);
-  }
-
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
   std::array<Field, nummr> mr_after_slow_;
   Field du_;  // physics increment to the wind
   Field dry_flux_;  // dry_flux_solver
   Field dtheta_;
-  std::vector<SiOperators> levels_;  // one per multigrid level; levels_[0] is the prime mesh
-  SiOperators& ops() { return levels_[0]; }
-  std::unique_ptr<PressureOperator> pressure_operator_;
-  std::unique_ptr<PressurePreconditioner> pressure_preconditioner_;
-  std::unique_ptr<MultigridPreconditioner> multigrid_preconditioner_;
-  std::unique_ptr<IterativeSolverT<S>> pressure_solver_;
-  std::unique_ptr<MixedSchurPreconditioner> mixed_preconditioner_;
-  std::unique_ptr<MixedOperator> mixed_operator_;
-  std::unique_ptr<IterativeSolverT<S>> mixed_solver_;
+  std::unique_ptr<SiStage> stage_;
   int timestep_ = 0;
 };
 
