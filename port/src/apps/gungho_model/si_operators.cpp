@@ -875,7 +875,7 @@ void trace_fld(const std::string& name, const int level, const SolverField& f) {
 // si_operators_alg_mod
 // ---------------------------------------------------------------------------
 
-void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
+void create_si_operators(Model& model, std::vector<SiOperators>& levels, const SiStepper stepper) {
   const Settings& s = model.settings;
   if (s.si.eliminate_variables != "discrete")
     throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
@@ -888,6 +888,7 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
   for (std::size_t i = 0; i < levels.size(); ++i) {
   SiOperators& o = levels[i];
   o.level = static_cast<int>(i);
+  o.stepper = stepper;
   const LevelRef L = model.level(o.level);
   const auto w2 = L.fs(FsKind::W2), w3 = L.fs(FsKind::W3), wt = L.fs(FsKind::Wtheta);
   log_event("si_ops[" + std::to_string(i + 1) + "]:creating ops", LogLevel::Debug);
@@ -906,9 +907,23 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
   o.hb_lumped_inv = SolverField(w2, "hb_lumped_inv");
 
   // The off-centring weights times the time step, formed in 64 bits.
-  o.tau_u_dt_cp = static_cast<S>(s.tau_u * s.dt * s.cp);
-  o.tau_t_dt = static_cast<S>(s.tau_t * s.dt);
-  o.tau_r_dt = static_cast<S>(s.tau_r * s.dt);
+  switch (stepper) {
+    case SiStepper::siqn:
+      o.tau_u_dt_cp = static_cast<S>(s.tau_u * s.dt * s.cp);
+      o.tau_t_dt = static_cast<S>(s.tau_t * s.dt);
+      o.tau_r_dt = static_cast<S>(s.tau_r * s.dt);
+      break;
+    case SiStepper::tr:  // tau_u = gamma, tau_r = tau_t = 2 gamma
+      o.tau_u_dt_cp = static_cast<S>(tr_gamma * s.dt * s.cp);
+      o.tau_t_dt = static_cast<S>(2.0) * static_cast<S>(tr_gamma * s.dt);
+      o.tau_r_dt = static_cast<S>(2.0) * static_cast<S>(tr_gamma * s.dt);
+      break;
+    case SiStepper::bdf2:  // tau_u = gamma2, tau_r = tau_t = 1
+      o.tau_u_dt_cp = static_cast<S>(tr_gamma2 * s.dt * s.cp);
+      o.tau_t_dt = static_cast<S>(s.dt);
+      o.tau_r_dt = static_cast<S>(s.dt);
+      break;
+  }
   }
 }
 
@@ -1046,7 +1061,9 @@ const Operator& get_mm_w2_dl(Model& model, SiOperators& o) {
     const Operator& mm_w2 = L.constants->mass_matrix(FsKind::W2);
     if (model.settings.dlayer_on) {
       o.mm_w2_dl = mm_w2.deep_copy("mm_w2_dl");
-      compute_dl_matrix(o.mm_w2_dl, L, model.settings, model.settings.dt, model.config.extrusion.domain_height,
+      // The damping acts over the stage's time step: 2 gamma dt in the TR stage.
+      const r_def dt_to_use = o.stepper == SiStepper::tr ? model.settings.dt * 2.0 * tr_gamma : model.settings.dt;
+      compute_dl_matrix(o.mm_w2_dl, L, model.settings, dt_to_use, model.config.extrusion.domain_height,
                         model.config.extrusion.planet_radius);
     } else {
       o.mm_w2_dl = mm_w2.deep_copy("mm_w2_dl");
@@ -1078,7 +1095,8 @@ const SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o) {
   if (!o.mm_w2_si.is_initialised()) {
     const Settings& s = model.settings;
     const Operator& lagged = get_mm_w2_dl_lagged(model, o);
-    const r_def scale = s.rotating ? -s.tau_u * s.dt : 0.0;
+    const r_def tau_u = o.stepper == SiStepper::siqn ? s.tau_u : (o.stepper == SiStepper::tr ? tr_gamma : tr_gamma2);
+    const r_def scale = s.rotating ? -tau_u * s.dt : 0.0;
     const Operator& coriolis = get_coriolis(model);
     const Operator mm_w2_si(lagged.fs_to_ptr(), lagged.fs_from_ptr(), "mm_w2_si");
     const auto out = mm_w2_si.matrix();

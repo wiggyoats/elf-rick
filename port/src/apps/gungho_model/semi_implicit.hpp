@@ -25,8 +25,16 @@ enum { helm_c_i = 0, helm_n_i, helm_e_i, helm_s_i, helm_w_i, helm_u_i, helm_uu_i
 enum { tri_k = 0, tri_kp1 = 1, tri_km1 = 2 };
 
 // Port of the module data of si_operators_alg_mod, one mesh level.
+// The time stepper an operator set is for (dycore_constants_mod).
+enum class SiStepper { siqn, tr, bdf2 };
+// TR-BDF2 weights: gamma = 1 - sqrt(2)/2, and the BDF2 and blending weights.
+inline constexpr lfric::r_def tr_gamma = 0.2928932188134524;
+inline constexpr lfric::r_def tr_gamma2 = 0.5 * (1.0 - 2.0 * tr_gamma) / (1.0 - tr_gamma);
+inline constexpr lfric::r_def tr_gamma3 = 0.5 * (1.0 - tr_gamma) / tr_gamma;
+
 struct SiOperators {
   int level = 0;  // multigrid level: 0 is the prime mesh
+  SiStepper stepper = SiStepper::siqn;
   // Linearised about the reference state (all in solver precision):
   lfric::SolverOperator m3_rho_star;    // W3 -> W3: d(equation of state)/d(density)
   lfric::SolverOperator m3_exner_star;  // W3 -> W3: d(equation of state)/d(Exner pressure)
@@ -53,7 +61,7 @@ struct SiOperators {
 };
 
 // Each function handles every multigrid level (one unless l_multigrid).
-void create_si_operators(Model& model, std::vector<SiOperators>& levels);
+void create_si_operators(Model& model, std::vector<SiOperators>& levels, SiStepper stepper = SiStepper::siqn);
 void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels, const lfric::Field& theta_ref,
                                  const lfric::Field& rho_ref, const lfric::Field& exner_ref);
 void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels);
