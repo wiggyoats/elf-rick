@@ -11,6 +11,15 @@
 
 namespace lfric {
 
+// The level spacing of the configured extrusion method.
+EtaProfile eta_profile_of(const Config& config) {
+  switch (config.extrusion.method) {
+    case ExtrusionMethod::Dcmip: return EtaProfile::Dcmip;
+    case ExtrusionMethod::UmL70_50t_20s_80km: return EtaProfile::UmL70_50t_20s_80km;
+    default: return EtaProfile::Uniform;
+  }
+}
+
 Meshes init_mesh(const Config& config, const int stencil_depth, const std::string& mesh_name) {
   if (config.base_mesh.prepartitioned) throw std::runtime_error("Pilot port does not read prepartitioned meshes");
   if (config.base_mesh.geometry != Geometry::Spherical || config.base_mesh.topology != Topology::Periodic)
@@ -40,7 +49,7 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
 
   const r_def domain_bottom = config.planet.scaled_radius;  // spherical geometry
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height, config.extrusion.number_of_layers,
-                                   ExtrusionId::Prime, config.extrusion.method == ExtrusionMethod::Dcmip};
+                                   ExtrusionId::Prime, eta_profile_of(config)};
   const UniformExtrusion extrusion_2d{domain_bottom, domain_bottom, 1, ExtrusionId::TwoD};
 
   Meshes meshes;
@@ -53,11 +62,12 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   return meshes;
 }
 
+
 std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& prime) {
   const r_def domain_bottom = config.planet.scaled_radius;
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height,
                                    config.extrusion.number_of_layers + 1, ExtrusionId::Shifted,
-                                   config.extrusion.method == ExtrusionMethod::Dcmip};
+                                   eta_profile_of(config)};
   return std::make_shared<const Mesh>(prime.local_mesh_ptr(), extrusion, prime.name() + "_shifted", parallel::rank(),
                                       parallel::size());
 }

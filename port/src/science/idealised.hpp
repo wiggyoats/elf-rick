@@ -45,7 +45,36 @@ struct GravityWaveTest {
   // The deep baroclinic wave (Ullrich et al.) instead, in a shallow or deep
   // atmosphere.
   bool deep_baroclinic = false, shallow = true;
+  bool baroclinic_perturbed = false;  // initial wind 'deep_baroclinic_perturbed'
+  // Staniforth and White's solid-body rotation ('solid_body_rotation_alt'),
+  // with &initial_wind's u0, sbr_angle_lat and sbr_angle_lon.
+  bool sbr_alt = false;
+  r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
+
+// Port of analytic_temperature for test_solid_body_rotation_alt: potential
+// temperature at longitude lon, latitude lat and radius r.
+inline r_def sbr_alt_temperature(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius) {
+  const r_def t0 = 280.0;
+  const r_def r_on_a = t.shallow ? 1.0 : radius / t.scaled_radius;
+  const r_def s = r_on_a * (std::cos(lat) * std::cos(t.sbr_angle_lat * PI) +
+                            std::sin(lat) * std::sin(t.sbr_angle_lat * PI) * std::sin(lon));
+  const r_def u00 = t.sbr_u0 * (t.sbr_u0 + 2.0 * t.scaled_omega * t.scaled_radius) / (t0 * t.rd);
+  const r_def f_sb = 0.5 * u00 * (s * s);
+  return t0 * std::exp(t.gravity * (radius - t.scaled_radius) / (t.cp * t0 * r_on_a)) * std::exp(-t.kappa * f_sb);
+}
+
+// Port of analytic_wind for profile_solid_body_rotation_alt: the eastward and
+// northward wind (rotated-pole solid-body rotation, Staniforth and White 2007).
+inline void sbr_alt_wind(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius, r_def& u,
+                         r_def& v) {
+  const r_def r_on_a = t.shallow ? 1.0 : radius / t.scaled_radius;
+  const r_def lat_pole = PI / 2.0 - t.sbr_angle_lat * PI;
+  const r_def lon_pole = PI / 2.0 + t.sbr_angle_lon * PI;
+  u = r_on_a * t.sbr_u0 *
+      (std::sin(lat_pole) * std::cos(lat) - std::cos(lat_pole) * std::cos(lon - lon_pole) * std::sin(lat));
+  v = r_on_a * t.sbr_u0 * std::cos(lat_pole) * std::sin(lon - lon_pole);
+}
 
 // x**y with a real exponent, as gfortran evaluates it: a call to libm's pow.
 // (GCC folds pow(x, 2.0) into x*x, and glibc's pow is not always exactly
@@ -64,8 +93,24 @@ struct BaroclinicState {
 // longitude, latitude (radians) and height z (m). Integer powers are written
 // as gfortran -Og evaluates them (libgcc's repeated squaring: x^5 = x (x^2 x^2)),
 // real powers through pow.
+// Port of evaluate_streamfunction (deep_baroclinic_wave_mod): the stream
+// function of the wind perturbation.
+inline r_def baroclinic_streamfunction(const r_def lon, const r_def lat, const r_def z) {
+  const r_def pertu0 = 0.5, pertr = 1.0 / 6.0, pertlon = PI / 9.0, pertlat = 2.0 * PI / 9.0, pertz = 15000.0;
+  const r_def greatcircler =
+      1.0 / pertr * std::acos(std::sin(pertlat) * std::sin(lat) + std::cos(pertlat) * std::cos(lat) * std::cos(lon - pertlon));
+  r_def perttaper = 0.0;
+  if (z < pertz) {
+    const r_def z2 = z * z, z3 = z * z2;  // z**2, z**3 as gfortran evaluates them
+    perttaper = 1.0 - 3.0 * z2 / (pertz * pertz) + 2.0 * z3 / (pertz * pertz * pertz);
+  }
+  r_def cospert = 0.0;
+  if (greatcircler <= 1.0) cospert = std::cos(0.5 * PI * greatcircler);
+  const r_def c2 = cospert * cospert;
+  return -pertu0 * pertr * perttaper * (c2 * c2);
+}
+
 inline BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
-  (void)lon;
   constexpr r_def T0E = 310.0, T0P = 240.0, B = 2.0, KK = 3.0, lapse = 0.005;
   const r_def T0 = 0.5 * (T0E + T0P);
   const r_def constA = 1.0 / lapse;
@@ -95,6 +140,13 @@ inline BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_de
   s.u = -omegarcoslat + std::sqrt(omegarcoslat * omegarcoslat + rcoslat * bigU);
   s.v = 0.0;
   s.w = 0.0;
+  if (t.baroclinic_perturbed) {
+    const r_def dxepsilon = 1.0e-5;
+    s.u = s.u - 1.0 / (2.0 * dxepsilon) *
+                    (baroclinic_streamfunction(lon, lat + dxepsilon, z) - baroclinic_streamfunction(lon, lat - dxepsilon, z));
+    s.v = s.v + 1.0 / (2.0 * dxepsilon * std::cos(lat)) *
+                    (baroclinic_streamfunction(lon + dxepsilon, lat, z) - baroclinic_streamfunction(lon - dxepsilon, lat, z));
+  }
   const r_def eta = p / t.p_zero;
   r_def q;
   if (eta > 1.0e4 / t.p_zero) {
@@ -169,6 +221,11 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
 // Port of analytic_temperature for the gravity-wave test on the sphere:
 // potential temperature at a point.
 inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.sbr_alt) {
+    r_def lon, lat, radius;
+    xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
+    return sbr_alt_temperature(t, lon, lat, radius);
+  }
   if (t.deep_baroclinic) {
     r_def lon, lat, radius;
     xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
@@ -183,6 +240,7 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
 
 // Port of analytic_pressure for the gravity-wave test: Exner pressure.
 inline r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.sbr_alt) return 280.0 / analytic_temperature(t, xyz);  // isothermal: exner = t0 / theta
   if (t.deep_baroclinic) {
     r_def lon, lat, radius;
     xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);

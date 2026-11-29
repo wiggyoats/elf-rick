@@ -21,12 +21,16 @@ enum class ExtrusionId { Prime, TwoD, Shifted };
 // shifted_extrusion_type) has one more layer, its levels half way between
 // those of the uniform extrusion with number_of_layers - 1 layers, plus the
 // bottom and top.
+// How the levels are spaced (gungho_extrusion_mod): uniform, the dcmip
+// stretching, or one of the UM's fixed level sets.
+enum class EtaProfile { Uniform, Dcmip, UmL70_50t_20s_80km };
+
 struct UniformExtrusion {
   r_def atmosphere_bottom;
   r_def atmosphere_top;
   int number_of_layers;
   ExtrusionId id;
-  bool dcmip = false;  // gungho's dcmip_extrusion_type (levels closer near the surface)
+  EtaProfile eta_profile = EtaProfile::Uniform;
 };
 
 class Mesh {
