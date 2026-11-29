@@ -86,6 +86,13 @@ Settings Settings::from_file(const std::string& path) {
   s.stretching_method = nml.get_string("extrusion", "stretching_method", "linear");
   if (s.stretching_method != "linear") s.stretching_height = nml.get_real("extrusion", "stretching_height");
   s.dlayer_on = nml.get_logical("formulation", "dlayer_on", false);
+  if (s.dlayer_on) {
+    s.damping_layer.dl_base = nml.get_real("damping_layer", "dl_base");
+    s.damping_layer.dl_str = nml.get_real("damping_layer", "dl_str");
+    s.damping_layer.dl_type = nml.get_string("damping_layer", "dl_type");
+    if (s.damping_layer.dl_type != "standard" && s.damping_layer.dl_type != "latitude")
+      throw std::runtime_error("gungho_model port: damping layer type '" + s.damping_layer.dl_type + "' is not ported");
+  }
   s.l_multigrid = nml.get_logical("formulation", "l_multigrid", false);
   if (s.l_multigrid) {
     s.chain_mesh_tags = nml.get_string_list("multigrid", "chain_mesh_tags");
@@ -114,10 +121,32 @@ Settings Settings::from_file(const std::string& path) {
       if (v != "none" && ph.unported.empty()) ph.unported = std::string(key) + "='" + v + "'";
     }
     for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
-             {"section_choice", "external_forcing"}, {"section_choice", "iau"}, {"section_choice", "iau_sst"},
+             {"section_choice", "iau"}, {"section_choice", "iau_sst"},
              {"section_choice", "iau_surf"}, {"section_choice", "methane_oxidation"}, {"mixing", "smagorinsky"},
-             {"mixing", "leonard_term"}, {"mixing", "viscosity"}, {"io", "write_conservation_diag"}})
+             {"mixing", "leonard_term"}, {"mixing", "viscosity"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
+    ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
+    // The conservation diagnostics also print an energy budget each step
+    // (compute_total_energy_alg etc.) and after transport, which are not
+    // ported; only the dry "Before slow" lines are (moisture_conservation).
+    if (ph.write_conservation_diag && ph.unported.empty()) ph.unported = "write_conservation_diag=.true.";
+    ph.external_forcing = nml.get_logical("section_choice", "external_forcing", false);
+    if (ph.external_forcing) {
+      ph.theta_forcing = nml.get_string("external_forcing", "theta_forcing", "none");
+      ph.wind_forcing = nml.get_string("external_forcing", "wind_forcing", "none");
+      if (ph.theta_forcing != "none" && ph.theta_forcing != "held_suarez" && ph.theta_forcing != "earth_like" &&
+          ph.theta_forcing != "tidally_locked_earth" && ph.theta_forcing != "shallow_hot_jupiter" &&
+          ph.unported.empty())
+        ph.unported = "theta_forcing='" + ph.theta_forcing + "'";
+      if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.unported.empty())
+        ph.unported = "wind_forcing='" + ph.wind_forcing + "'";
+      if (nml.get_string("external_forcing", "vapour_forcing", "none") != "none" && ph.unported.empty())
+        ph.unported = "vapour_forcing";
+      for (const char* key : {"theta_relaxation", "vapour_relaxation", "wind_relaxation", "geostrophic_forcing",
+                              "vertadvect_forcing", "hs_random", "pc2_force_response"})
+        if (nml.get_logical("external_forcing", key, false) && ph.unported.empty())
+          ph.unported = std::string(key) + "=.true.";
+    }
     if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
       ph.unported = "encorr_usage";
   }
@@ -236,12 +265,14 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.scaled_radius = s.planet_radius / scaling_factor;
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
-  if (s.gw.const_lapse_rate) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
+  s.gw.isothermal = s.test == "isot_atm";
+  if (s.gw.const_lapse_rate || s.gw.isothermal) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
+  s.omega = omega;
   s.gw.deep_baroclinic = s.test == "deep_baroclinic_wave";
   s.gw.baroclinic_perturbed = s.wind_profile == "deep_baroclinic_perturbed";
   s.gw.shallow = s.shallow;
   s.gw.sbr_alt = s.test == "solid_body_rotation_alt";
-  if (s.gw.sbr_alt || s.wind_profile == "solid_body_rotation_alt") {
+  if (s.gw.sbr_alt || s.wind_profile == "solid_body_rotation_alt" || s.wind_profile == "dcmip301") {
     s.gw.sbr_u0 = nml.get_real("initial_wind", "u0");
     s.gw.sbr_angle_lat = nml.get_real("initial_wind", "sbr_angle_lat");
     s.gw.sbr_angle_lon = nml.get_real("initial_wind", "sbr_angle_lon");
@@ -359,7 +390,7 @@ namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
-      s.test != "solid_body_rotation_alt")
+      s.test != "solid_body_rotation_alt" && s.test != "isot_atm")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -650,6 +681,7 @@ void init_u_by_projection(Model& model) {
   const r_def u_east = s.wind_u, u_north = s.wind_v;
   const bool baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
   const bool sbr_alt = s.wind_profile == "solid_body_rotation_alt";
+  const bool dcmip301 = s.wind_profile == "dcmip301";
   const idealised::GravityWaveTest gw = s.gw;
   psy::for_each_cell_coloured(
       "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
@@ -674,6 +706,7 @@ void init_u_by_projection(Model& model) {
               // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
               r_def u_spherical[3] = {u_east, u_north, 0.0};
               if (sbr_alt) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1]);
+              if (dcmip301) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1], true);
               if (baroclinic) {
                 const idealised::BaroclinicState b = idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
                 u_spherical[0] = b.u;
@@ -951,9 +984,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (s.moisture_formulation != "dry" && s.moisture_formulation != "traditional")
     throw std::runtime_error("gungho_model port: only dry and 'traditional' moisture are ported");
   if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady" &&
-      s.wind_profile != "deep_baroclinic_perturbed" && s.wind_profile != "solid_body_rotation_alt")
+      s.wind_profile != "deep_baroclinic_perturbed" && s.wind_profile != "solid_body_rotation_alt" &&
+      s.wind_profile != "dcmip301")
     throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv', "
-                             "'deep_baroclinic_steady', 'deep_baroclinic_perturbed' and 'solid_body_rotation_alt' are ported");
+                             "'deep_baroclinic_steady', 'deep_baroclinic_perturbed', 'solid_body_rotation_alt' and 'dcmip301' are ported");
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
@@ -1073,7 +1107,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   log_event("Initialise u with projection");
   builtins::setval_c(model.u, 0.0);
   if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady" ||
-      s.wind_profile == "deep_baroclinic_perturbed" || s.wind_profile == "solid_body_rotation_alt")
+      s.wind_profile == "deep_baroclinic_perturbed" || s.wind_profile == "solid_body_rotation_alt" ||
+      s.wind_profile == "dcmip301")
     init_u_by_projection(model);
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);

@@ -879,7 +879,6 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels) {
   const Settings& s = model.settings;
   if (s.si.eliminate_variables != "discrete")
     throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
-  if (s.dlayer_on) throw std::runtime_error("gungho_model port: the damping layer is not ported");
   if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid")
     throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners are ported");
   if (s.si.pressure_preconditioner == "multigrid" && !s.l_multigrid)
@@ -952,9 +951,113 @@ const SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& 
 // Port of get_w2_mass_matrix for the semi-implicit stepper: the W2 mass
 // matrix with the coupling between horizontal and vertical wind removed
 // ("lagged orography"), and that plus the implicit part of the Coriolis term.
+// Port of damping_layer_func (compute_dl_matrix_kernel_mod).
+KOKKOS_INLINE_FUNCTION r_def damping_layer_func(const r_def height, const r_def dl_strength, const r_def dl_base_height,
+                                                const r_def domain_height, const r_def latitude) {
+  const r_def taper_lat = 50.0 * degrees_to_radians;
+  r_def height_star;
+  if (Kokkos::fabs(latitude) < taper_lat)
+    height_star = domain_height + (height - domain_height) * Kokkos::cos(latitude);
+  else
+    height_star = domain_height + (height - domain_height) * Kokkos::cos(taper_lat);
+  if (height_star >= dl_base_height) {
+    const r_def sn = Kokkos::sin(0.5 * PI * (height_star - dl_base_height) / (domain_height - dl_base_height));
+    return dl_strength * (sn * sn);
+  }
+  return 0.0;
+}
+
+// Port of compute_dl_matrix_code (cells to the first halo row): the W2 mass
+// matrix with the rows of the vertical wind scaled by (1 + dt mu), mu the
+// damping-layer profile at each quadrature point.
+void compute_dl_matrix(const Operator& mm, const LevelRef& L, const Settings& s, const r_def dt,
+                       const r_def domain_height, const r_def planet_radius) {
+  const Coordinates& c = *L.coordinates;
+  if (c.transform.xyz || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: the damping layer is ported for native coordinates only");
+  for (const Field& f : c.chi) ops::exchange_if_dirty(f);
+  ops::exchange_if_dirty(c.panel_id);
+  const auto g = ops::make_geometry(c);
+  const kernels::QuadratureViews& q = L.constants->quadrature();
+  const FunctionSpace& fs = mm.fs_from();
+  const kernels::Basis basis_w2 = fs.basis_at(q.points, false);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const auto m = mm.matrix();
+  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  if (ndf != 6) throw std::runtime_error("gungho_model port: the damping layer is ported for lowest order only");
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  const r_def dl_base = s.damping_layer.dl_base, dl_str = s.damping_layer.dl_str;
+  const bool by_latitude = s.damping_layer.dl_type == "latitude";
+  const r_def scaled_radius = c.transform.scaled_radius;
+  psy::for_each_cell(
+      "compute_dl_matrix", fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        // factor: dt for the vertical faces (the last 2 dofs at lowest order)
+        r_def factor[6];
+        for (int df = 0; df < 6; ++df) factor[df] = df >= 4 ? dt : 0.0;
+        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+        for (int k = 0; k < nlayers; ++k) {
+          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+          const int ik = k + cell * nlayers;
+          for (int i = 0; i < 6; ++i)
+            for (int j = 0; j < 6; ++j) m(ik, i, j) = 0.0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def jac[3][3], dj;
+              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                     diff_basis_chi, p, jac, dj);
+              r_def x1 = 0.0, x2 = 0.0, x3 = 0.0;
+              for (int dfc = 0; dfc < g.ndf_chi; ++dfc) {
+                x1 = x1 + chi1_e[dfc] * basis_chi(0, dfc, p);
+                x2 = x2 + chi2_e[dfc] * basis_chi(0, dfc, p);
+                x3 = x3 + chi3_e[dfc] * basis_chi(0, dfc, p);
+              }
+              // chi2llr (native, unrotated): alphabetar2llr
+              r_def xx, yy, zz, lon, lat, r;
+              coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
+              idealised::xyz2llr(xx, yy, zz, lon, lat, r);
+              const r_def z = r - planet_radius;
+              const r_def mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
+              const r_def wt = wh(qp1) * wv(qp2) / dj;
+              r_def jb[6][3];
+              for (int df = 0; df < 6; ++df)
+                for (int i = 0; i < 3; ++i) {
+                  r_def sum = 0.0;
+                  for (int j = 0; j < 3; ++j) sum = coords::matmul_step(sum, jac[i][j], basis_w2(j, df, p));
+                  jb[df][i] = sum;
+                }
+              for (int df2 = 0; df2 < 6; ++df2)
+                for (int df = 0; df < 6; ++df) {
+                  r_def dot = 0.0;
+                  for (int i = 0; i < 3; ++i) dot = dot + jb[df][i] * jb[df2][i];
+                  const r_def integrand = wt * dot;
+                  m(ik, df, df2) = m(ik, df, df2) + (1.0 + factor[df] * mu) * integrand;
+                }
+            }
+        }
+      });
+}
+
+const Operator& get_mm_w2_dl(Model& model, SiOperators& o) {
+  if (!o.mm_w2_dl.is_initialised()) {
+    const LevelRef L = model.level(o.level);
+    const Operator& mm_w2 = L.constants->mass_matrix(FsKind::W2);
+    if (model.settings.dlayer_on) {
+      o.mm_w2_dl = mm_w2.deep_copy("mm_w2_dl");
+      compute_dl_matrix(o.mm_w2_dl, L, model.settings, model.settings.dt, model.config.extrusion.domain_height,
+                        model.config.extrusion.planet_radius);
+    } else {
+      o.mm_w2_dl = mm_w2.deep_copy("mm_w2_dl");
+    }
+  }
+  return o.mm_w2_dl;
+}
+
 const Operator& get_mm_w2_dl_lagged(Model& model, SiOperators& o) {
   if (!o.mm_w2_dl_lagged.is_initialised()) {
-    const Operator& mm_w2 = model.level(o.level).constants->mass_matrix(FsKind::W2);
+    const Operator& mm_w2 = get_mm_w2_dl(model, o);
     o.mm_w2_dl_lagged = mm_w2.deep_copy("mm_w2_dl_lagged");
     if (model.settings.lagged_orog) {
       const auto m = o.mm_w2_dl_lagged.matrix();

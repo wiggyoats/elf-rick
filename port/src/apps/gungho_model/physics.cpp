@@ -3,6 +3,7 @@
 
 #include <Kokkos_Core.hpp>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "infrastructure/constants.hpp"
+#include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "science/builtins.hpp"
 #include "science/coordinates.hpp"
@@ -191,6 +193,242 @@ KOKKOS_INLINE_FUNCTION void evap_condense_code(r_def& theta_inc, const r_def the
   mr_cl_inc = mr_cl_np1 - mr_cl_n;
 }
 
+// Port of calc_dA_at_w2_code (get_dA_at_w2): the area of each face, dj times
+// the length of the face normal in reference coordinates. Cells are visited
+// in order up to the first halo row and each writes all its faces, so a
+// shared face keeps the value of the later cell, as in the Fortran.
+Field compute_da_at_w2(Model& model) {
+  const Coordinates& c = model.coordinates;
+  const auto w2 = model.fs(FsKind::W2);
+  const Field da(w2, "dA_at_w2");
+  builtins::setval_c(da, 0.0);
+  for (const Field& f : c.chi) ops::exchange_if_dirty(f);
+  ops::exchange_if_dirty(c.panel_id);
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace& wx = c.chi[0].fs();
+  std::vector<std::array<r_def, 3>> nodes(w2->ndf());
+  for (int df = 0; df < w2->ndf(); ++df) nodes[df] = w2->nodal_coords(df);
+  const kernels::Basis basis = wx.basis_at(nodes, false), diff_basis = wx.basis_at(nodes, true);
+  const auto d = da.data();
+  const kernels::Dofmap map_w2 = w2->dofmap();
+  const int nlayers = w2->nlayers();
+  psy::for_each_cell_sequential(w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+    const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+    r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+    for (int k = 0; k < nlayers; ++k) {
+      for (int cdf = 0; cdf < g.ndf_chi; ++cdf) {
+        chi1_e[cdf] = g.chi1(g.map_chi(cell, cdf) + k);
+        chi2_e[cdf] = g.chi2(g.map_chi(cell, cdf) + k);
+        chi3_e[cdf] = g.chi3(g.map_chi(cell, cdf) + k);
+      }
+      // W, S, E, N, B, T: the diagonal entry of inv(J) inv(J)^T normal to the face
+      constexpr int normal[6] = {0, 1, 0, 1, 2, 2};
+      for (int df = 0; df < 6; ++df) {
+        r_def jac[3][3], dj, inv[3][3];
+        coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis, diff_basis,
+                                              df, jac, dj);
+        kernels::matrix_invert_3x3(jac, inv);
+        const int i = normal[df];
+        // MATMUL(jac_inv, TRANSPOSE(jac_inv)): fused multiply-adds in order
+        // (measured on this machine, as for the untransposed product).
+        r_def s = 0.0;
+        for (int l = 0; l < 3; ++l) s = coords::matmul_step(s, inv[i][l], inv[i][l]);
+        d(map_w2(cell, df) + k) = dj * Kokkos::sqrt(s);
+      }
+    }
+  });
+  da.set_dirty();
+  return da;
+}
+
+// get_rmultiplicity_fv for W2: one over the number of cells sharing each face.
+Field compute_w2_rmultiplicity(Model& model) {
+  const auto fs = model.fs(FsKind::W2);
+  const Field mult(fs, "multiplicity"), ones(fs, "ones"), r(fs, "rmultiplicity");
+  builtins::setval_c(mult, 0.0);
+  builtins::setval_c(ones, 1.0);
+  const auto md = mult.data();
+  const kernels::Dofmap map = fs->dofmap();
+  const int nlayers = fs->nlayers(), ndf = fs->ndf();
+  const Mesh& mesh = fs->mesh();
+  psy::for_each_cell_coloured(
+      "multiplicity", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int df = 0; df < ndf; ++df)
+          for (int k = 0; k < nlayers; ++k) md(map(cell, df) + k) = md(map(cell, df) + k) + 1.0;
+      });
+  mult.set_dirty();
+  builtins::X_divideby_Y(r, ones, mult);
+  return r;
+}
+
+// held_suarez_forcings_mod
+constexpr r_def hs_sigma_b = 0.7, hs_kf = 1.0 / 86400.0, hs_ka = hs_kf / 40.0, hs_ks = hs_kf / 4.0;
+constexpr r_def hs_t_min = 200.0, hs_t_surf = 315.0, hs_dt_eq_pole = 60.0, hs_static_stability = 10.0;
+
+enum class ThetaForcing { HeldSuarez, EarthLike, TidallyLockedEarth, ShallowHotJupiter };
+
+// Ports of held_suarez_fv_code, earth_like_code, tidally_locked_earth_code and
+// shallow_hot_jupiter_code (cells to the last edge cell): Newtonian relaxation
+// of theta towards an equilibrium profile, evaluated at the longitude and
+// latitude of the column's centre.
+void theta_forcing(Model& model, const Field& dtheta, const r_def dt, const ThetaForcing kind) {
+  const Settings& s = model.settings;
+  const Coordinates& c = model.coordinates;
+  if (c.transform.xyz || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: theta forcing is ported for native coordinates only");
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace& wt = dtheta.fs();
+  const auto dth = dtheta.data();
+  const kernels::ConstData th = model.theta.data(), ex = fields(model).exner_in_wth.data(),
+                           hwt = model.height_wth.data();
+  const kernels::Dofmap map_wt = wt.dofmap();
+  const int nlayers = wt.nlayers();
+  const r_def kappa = s.kappa, scaling = s.gw.scaling_factor, radius = c.transform.scaled_radius;
+  const r_def omega = s.omega;
+  psy::for_each_cell(
+      "theta_forcing", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        r_def coords[3] = {0.0, 0.0, 0.0};
+        for (int df = 0; df < g.ndf_chi; ++df) {
+          const int loc = g.map_chi(cell, df);
+          coords[0] = coords[0] + g.chi1(loc) / g.ndf_chi;
+          coords[1] = coords[1] + g.chi2(loc) / g.ndf_chi;
+          coords[2] = coords[2] + g.chi3(loc) / g.ndf_chi;
+        }
+        // chi2llr (native, unrotated): alphabetar2llr
+        r_def x, y, z, lon, lat, r;
+        coords::alphabetar2xyz(coords[0], coords[1], coords[2] + radius, ipanel, x, y, z);
+        idealised::xyz2llr(x, y, z, lon, lat, r);
+        const int b = map_wt(cell, 0);
+        const r_def exner0 = ex(b);
+        const r_def cl = Kokkos::cos(lat), sl = Kokkos::sin(lat);
+        // earth_like and shallow_hot_jupiter: the stratosphere level.
+        // minloc gives a one-based index into the column, which the kernels
+        // add to the column's first dof, so exner_strat is taken one level
+        // above the level nearest z_strat (kept as in the Fortran).
+        r_def z_strat = 0.0, sigma_strat = 0.0;
+        if (kind == ThetaForcing::EarthLike || kind == ThetaForcing::ShallowHotJupiter) {
+          z_strat = kind == ThetaForcing::EarthLike ? 1.2e4 : 2.0e6;
+          int strat_loc = 1;
+          r_def best = Kokkos::fabs(hwt(b) - z_strat);
+          for (int k = 1; k <= nlayers; ++k) {
+            const r_def d = Kokkos::fabs(hwt(b + k) - z_strat);
+            if (d < best) {
+              best = d;
+              strat_loc = k + 1;
+            }
+          }
+          const r_def exner_strat = ex(b + strat_loc);
+          sigma_strat = idealised::fortran_real_pow(exner_strat / exner0, 1.0 / kappa);
+        }
+        for (int k = 0; k <= nlayers; ++k) {
+          const r_def exner = ex(b + k);
+          const r_def sigma = idealised::fortran_real_pow(exner / exner0, 1.0 / kappa);
+          if (kind == ThetaForcing::HeldSuarez || kind == ThetaForcing::TidallyLockedEarth) {
+            r_def theta_eq;
+            if (kind == ThetaForcing::HeldSuarez) {
+              const r_def a = hs_t_min / exner;
+              const r_def e =
+                  hs_t_surf - hs_dt_eq_pole * sl * sl - hs_static_stability * Kokkos::log(exner) * cl * cl / kappa;
+              theta_eq = a > e ? a : e;
+            } else {  // tidally_locked_earth_equilibrium_theta
+              const r_def theta1 = 200.0 / exner;
+              const r_def theta2 = 315.0 + 60.0 * Kokkos::cos(lon) * cl - 10.0 * (Kokkos::log(exner) / kappa) * cl * cl;
+              theta_eq = theta1 > theta2 ? theta1 : theta2;
+            }
+            // held_suarez_newton_frequency
+            const r_def sf0 = (sigma - hs_sigma_b) / (1.0 - hs_sigma_b);
+            const r_def sigma_func = sf0 > 0.0 ? sf0 : 0.0;
+            const r_def cl2 = cl * cl;
+            r_def freq = hs_ka + (hs_ks - hs_ka) * sigma_func * (cl2 * cl2);
+            freq = freq * scaling;
+            dth(b + k) = -freq * (th(b + k) - theta_eq) * dt;
+          } else {
+            // earth_like / shallow_hot_jupiter equilibrium theta
+            const bool earth = kind == ThetaForcing::EarthLike;
+            const r_def t_surf = earth ? 288.0 : 1600.0, gamma_trop = earth ? 6.5e-3 : 2.0e-4;
+            const r_def stab = earth ? 2.0 : 10.0;  // STATIC_STABILITY or TROP_TEMP_INCR
+            const r_def dt_eq_pole = earth ? 60.0 : 300.0;
+            const r_def layer_height = hwt(b + k);
+            r_def beta_trop, t_vert;
+            if (layer_height <= z_strat) {
+              beta_trop = Kokkos::sin((PI * (sigma - sigma_strat)) / (2.0 * (1.0 - sigma_strat)));
+              t_vert = t_surf - gamma_trop * (z_strat + (layer_height - z_strat) * 0.5) +
+                       idealised::fortran_real_pow(
+                           idealised::fortran_real_pow(gamma_trop * (layer_height - z_strat) * 0.5, 2.0) + stab * stab,
+                           0.5);
+            } else {
+              beta_trop = 0.0;
+              t_vert = t_surf - gamma_trop * z_strat + stab;
+            }
+            r_def theta_eq, freq;
+            if (earth) {
+              theta_eq = (t_vert + beta_trop * dt_eq_pole * ((1.0 / 3.0) - sl * sl)) / exner;
+              freq = 1.0 / 1.296e6;  // 1 / TAU_NEWTON
+            } else {
+              theta_eq = (t_vert + beta_trop * dt_eq_pole * Kokkos::cos(lon) * cl) / exner;
+              freq = omega / PI;
+            }
+            dth(b + k) = -freq * (th(b + k) - theta_eq) * dt;
+          }
+        }
+      });
+  dtheta.set_dirty();
+}
+
+// Port of held_suarez_fv_wind_code (cells to the first halo row) followed by
+// du = du * dA: Rayleigh friction on the horizontal wind below sigma_b.
+void held_suarez_wind(Model& model, const Field& du, const r_def dt) {
+  const Settings& s = model.settings;
+  PhysicsFields& f = fields(model);
+  for (const Field* x : {&f.u_physics, &f.w2_rmultiplicity, &model.exner, &f.exner_in_wth}) ops::exchange_if_dirty(*x);
+  builtins::setval_c(du, 0.0);
+  const auto d = du.data();
+  const kernels::ConstData u = f.u_physics.data(), rm = f.w2_rmultiplicity.data(), ex3 = model.exner.data(),
+                           ext = f.exner_in_wth.data();
+  const kernels::Dofmap map_w2 = du.fs().dofmap(), map_w3 = model.exner.fs().dofmap(),
+                        map_wt = f.exner_in_wth.fs().dofmap();
+  const int nlayers = du.fs().nlayers();
+  const r_def kappa = s.kappa, scaling = s.gw.scaling_factor;
+  const Mesh& mesh = du.fs().mesh();
+  psy::for_each_cell_coloured(
+      "held_suarez_fv_wind", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const r_def exner0 = ext(map_wt(cell, 0));
+        for (int k = 0; k < nlayers; ++k) {
+          const r_def sigma = idealised::fortran_real_pow(ex3(map_w3(cell, 0) + k) / exner0, 1.0 / kappa);
+          const r_def sf0 = (sigma - hs_sigma_b) / (1.0 - hs_sigma_b);
+          const r_def sigma_func = sf0 > 0.0 ? sf0 : 0.0;
+          r_def damping = -hs_kf * sigma_func;
+          damping = damping * scaling;
+          for (int df = 0; df < 4; ++df) {
+            const int i = map_w2(cell, df) + k;
+            d(i) = d(i) + damping * u(i) * dt * rm(i);
+          }
+          d(map_w2(cell, 4) + k) = 0.0;
+          d(map_w2(cell, 5) + k) = 0.0;
+        }
+      });
+  du.set_dirty();
+  builtins::inc_X_times_Y(du, f.da_at_w2);
+}
+
+// Port of moisture_conservation_alg for a dry model: the dry mass
+// (compute_total_mass_alg, finite-element method: the sum of M3 rho) and the
+// mass of each water species, which is exactly zero without moisture.
+void moisture_conservation(Model& model, const std::string& stage) {
+  const Field mass(model.rho.fs_ptr(), "mass"), ones(model.rho.fs_ptr(), "ones");
+  ops::dg_matrix_vector(mass, model.rho, model.constants->mass_matrix(FsKind::W3));
+  builtins::setval_c(ones, 1.0);
+  const r_def total_dry = builtins::X_innerproduct_Y(mass, ones);  // sum_X
+  log_event("Conservation: dry mass, " + stage + fortran_e(total_dry, 32, 12));
+  for (int i = 1; i <= nummr; ++i) {
+    char idx[8];
+    std::snprintf(idx, sizeof idx, "%3d", i);
+    log_event("Conservation: mass of water species" + std::string(idx) + ", " + stage + fortran_e(0.0, 32, 12));
+  }
+  log_event("Conservation: total water, " + stage + fortran_e(0.0, 32, 12));
+}
+
 void require(const bool ok, const std::string& what) {
   if (!ok) throw std::runtime_error("gungho_model port: physics option not ported: " + what);
 }
@@ -220,6 +458,10 @@ void initialise_physics(Model& model) {
   f.u_in_w2h = Field(model.fs(FsKind::W2H), "u_in_w2h");
   f.v_in_w2h = Field(model.fs(FsKind::W2H), "v_in_w2h");
   f.w_in_wth = Field(model.fs(FsKind::Wtheta), "w_in_wth");
+  f.u_physics = Field(model.fs(FsKind::W2), "u_physics");
+  builtins::setval_c(f.u_physics, 0.0);
+  f.da_at_w2 = compute_da_at_w2(model);
+  f.w2_rmultiplicity = compute_w2_rmultiplicity(model);
   for (const Field* g : {&f.exner_in_wth, &f.theta_star, &f.u_star, &f.u_in_w3, &f.v_in_w3, &f.w_in_w3,
                          &f.u_in_w2h, &f.v_in_w2h, &f.w_in_wth})
     builtins::setval_c(*g, 0.0);
@@ -246,14 +488,44 @@ void map_physics_fields(Model& model) {
   sample_w3_to_wtheta(model, f.exner_in_wth, model.exner);
   map_physics_winds(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
   split_wind(model, f.u_in_w2h, f.v_in_w2h, f.w_in_wth, model.u);
+  builtins::X_divideby_Y(f.u_physics, model.u, f.da_at_w2);
   print_field_min_max(f.u_in_w3, "u_in_w3", LogLevel::Info);
   print_field_min_max(f.v_in_w3, "v_in_w3", LogLevel::Info);
   print_field_min_max(f.w_in_wth, "w_in_wth", LogLevel::Info);
 }
 
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {
+  const Settings::Physics& p = model.settings.physics;
+  if (p.write_conservation_diag) moisture_conservation(model, "Before slow");
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
+  if (p.external_forcing) {
+    if (p.theta_forcing != "none") {
+      ThetaForcing kind = ThetaForcing::HeldSuarez;
+      if (p.theta_forcing == "held_suarez") {
+        log_event("slow_physics: Running Held-Suarez theta forcing");
+      } else if (p.theta_forcing == "earth_like") {
+        log_event("slow_physics: Running Earth-Like theta forcing");
+        kind = ThetaForcing::EarthLike;
+      } else if (p.theta_forcing == "tidally_locked_earth") {
+        log_event("slow_physics: Running TLE theta forcing");
+        kind = ThetaForcing::TidallyLockedEarth;
+      } else {
+        log_event("slow_physics: Running shallow hot Jupiter theta forcing");
+        kind = ThetaForcing::ShallowHotJupiter;
+      }
+      const Field dtheta_forcing(dtheta.fs_ptr(), "dtheta_forcing");
+      builtins::setval_c(dtheta_forcing, 0.0);
+      theta_forcing(model, dtheta_forcing, model.settings.dt, kind);
+      builtins::inc_X_plus_Y(dtheta, dtheta_forcing);
+    }
+    if (p.wind_forcing == "held_suarez") {
+      log_event("slow_physics: Running Held-Suarez wind forcing");
+      const Field du_forcing(du.fs_ptr(), "du_forcing");
+      held_suarez_wind(model, du_forcing, model.settings.dt);
+      builtins::inc_X_plus_Y(du, du_forcing);
+    }
+  }
   print_field_min_max(dtheta, "dtheta slow", LogLevel::Info);
   if (model.settings.moisture_formulation != "dry")
     for (const Field& m : mr) enforce_lower_bound(m, 0.0);

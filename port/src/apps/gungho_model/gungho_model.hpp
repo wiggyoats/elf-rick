@@ -87,6 +87,10 @@ struct Settings {
   // formulation switches the semi-implicit step depends on
   bool exner_from_eos = false, p2theta_vert = false, dry_static_adjust = false, lagged_orog = false;
   bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
+  struct DampingLayer {  // &damping_layer
+    r_def dl_base = 0.0, dl_str = 0.0;
+    std::string dl_type = "standard";
+  } damping_layer;
   bool use_wavedynamics = true, horizontal_transport_predictor = false;
   bool limit_cfl = false;
   bool moisture_in_solver = false, solver_moisture_conservation = false, theta_moist_source = false;
@@ -102,6 +106,7 @@ struct Settings {
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
+  r_def omega = 0.0;  // &planet omega, unscaled
   bool perturb_init = false;  // &idealised: random perturbation of the initial theta
   int perturb_magnitude = 0, perturb_seed = 0;
   r_def wind_u = 0.0, wind_v = 0.0;  // 'constant_uv': eastward and northward wind
@@ -120,6 +125,9 @@ struct Settings {
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
     std::string cloud = "none", evap_condense_placement = "fast";
     bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
+    bool external_forcing = false;                        // &section_choice
+    bool write_conservation_diag = false;                 // &io (dry runs only)
+    std::string theta_forcing = "none", wind_forcing = "none";  // &external_forcing
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
   std::string stretching_method = "linear";  // &extrusion: how levels follow the surface

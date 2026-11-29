@@ -47,7 +47,8 @@ struct SiOperators {
   lfric::Field u_normalisation_rdef;   // W2: one over each basis function's physical size
   lfric::SolverField u_normalisation;  // the same in solver precision
   lfric::SolverField t_normalisation;  // Wtheta: inverse lumped mass matrix
-  lfric::Operator mm_w2_dl_lagged;     // W2 mass matrix without horizontal-vertical coupling
+  lfric::Operator mm_w2_dl;            // W2 mass matrix with the damping layer (or the plain one)
+  lfric::Operator mm_w2_dl_lagged;     // that without horizontal-vertical coupling
   lfric::SolverOperator mm_w2_si;      // that plus the implicit Coriolis term
 };
 
@@ -59,6 +60,9 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
 const lfric::Field& get_w2_normalisation(Model& model, SiOperators& o);
 const lfric::SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& o);
 const lfric::SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o);
+// get_w2_mass_matrix(w2_damping_layer_matrix): the W2 mass matrix with the
+// damping layer applied to the vertical wind (the plain one without it).
+const lfric::Operator& get_mm_w2_dl(Model& model, SiOperators& o);
 
 // One over the row sums of the Wtheta mass matrix (transport.cpp).
 const lfric::Field& get_mm_wtheta_lumped_inv(Model& model);
