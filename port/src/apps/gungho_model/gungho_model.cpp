@@ -26,14 +26,21 @@ Settings Settings::from_file(const std::string& path) {
   s.method = nml.get_string("timestepping", "method");
   s.runge_kutta_method = nml.get_string("timestepping", "runge_kutta_method", "");
   s.dt = nml.get_real("timestepping", "dt");
-  if (s.method == "semi_implicit") {
+  if (s.method == "semi_implicit" || s.method == "tr_bdf2") {
     s.alpha = nml.get_real("timestepping", "alpha");
-    s.tau_u = nml.get_real("timestepping", "tau_u");
-    s.tau_t = nml.get_real("timestepping", "tau_t");
-    s.tau_r = nml.get_real("timestepping", "tau_r");
     s.outer_iterations = nml.get_int("timestepping", "outer_iterations");
-    for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_si"))
-      s.inner_iterations_si.push_back(std::stoi(v));
+    if (s.method == "semi_implicit") {
+      s.tau_u = nml.get_real("timestepping", "tau_u");
+      s.tau_t = nml.get_real("timestepping", "tau_t");
+      s.tau_r = nml.get_real("timestepping", "tau_r");
+      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_si"))
+        s.inner_iterations_si.push_back(std::stoi(v));
+    } else {
+      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_tr"))
+        s.inner_iterations_tr.push_back(std::stoi(v));
+      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_bdf2"))
+        s.inner_iterations_bdf2.push_back(std::stoi(v));
+    }
     NamelistSemiImplicitSolver& si = s.si;
     si.si_method = nml.get_string("mixed_solver", "si_method");
     si.si_preconditioner = nml.get_string("mixed_solver", "si_preconditioner");
@@ -988,7 +995,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       s.wind_profile != "dcmip301")
     throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv', "
                              "'deep_baroclinic_steady', 'deep_baroclinic_perturbed', 'solid_body_rotation_alt' and 'dcmip301' are ported");
-  if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit")
+  if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit" && s.method != "tr_bdf2")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
   // Port of get_required_stencil_depth for the prime mesh: FFSL (or
@@ -1115,6 +1122,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
+  if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
   initialise_output(model);
 }
 

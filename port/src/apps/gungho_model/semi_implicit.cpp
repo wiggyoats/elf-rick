@@ -1246,10 +1246,177 @@ class SemiImplicitTimestep : public TimestepMethod {
   int timestep_ = 0;
 };
 
+// ---------------------------------------------------------------------------
+// TR-BDF2 (tr_bdf2_timestep_alg_mod): a trapezoidal stage over 2 gamma dt to
+// state_m, then a BDF2 stage from a blend of the start, transported and TR
+// states to the end of the step. Each stage iterates transport (outer) and
+// the semi-implicit solve (inner) with its own operators and solvers.
+// ---------------------------------------------------------------------------
+
+class TrBdf2Timestep : public TimestepMethod {
+ public:
+  explicit TrBdf2Timestep(Model& model) {
+    const Settings& s = model.settings;
+    if (s.si_momentum_equation || !s.use_wavedynamics || s.horizontal_transport_predictor ||
+        s.transport.use_density_predictor || s.si.guess_np1 || s.limit_cfl || s.transport.cheap_update)
+      throw std::runtime_error("gungho_model port: this combination of TR-BDF2 options is not ported");
+    if (s.moisture_formulation != "dry")
+      throw std::runtime_error("gungho_model port: TR-BDF2 is ported for dry dynamics only");
+    if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
+    if (static_cast<int>(s.inner_iterations_tr.size()) < s.outer_iterations ||
+        static_cast<int>(s.inner_iterations_bdf2.size()) < s.outer_iterations)
+      throw std::runtime_error("inner_iterations_tr and inner_iterations_bdf2 need a value for each outer iteration");
+    state_[igh_u] = Field(model.u.fs_ptr());
+    state_[igh_t] = Field(model.theta.fs_ptr());
+    state_[igh_d] = Field(model.rho.fs_ptr());
+    state_[igh_p] = Field(model.exner.fs_ptr());
+    for (Bundle* b : {&state_n_, &state_m_, &state_dag_, &state_to_adv_, &state_aft_adv_, &state_q_, &state_bdf_,
+                      &rhs_n_, &rhs_m_, &rhs_bdf_, &rhs_np1_, &rhs_adv_, &rhs_phys_})
+      *b = clone_bundle(state_);
+    dtheta_ = Field(model.theta.fs_ptr(), "dtheta");
+    du_ = Field(model.u.fs_ptr(), "du");
+    builtins::setval_c(dtheta_, 0.0);
+    builtins::setval_c(du_, 0.0);
+    for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
+    tr_ = std::make_unique<SiStage>(model, SiStepper::tr);
+    bdf2_ = std::make_unique<SiStage>(model, SiStepper::bdf2);
+    log_event("tr_bdf2_timestep: initialised timestepping algorithm");
+  }
+
+  void step(Model& model) override {
+    const Settings& s = model.settings;
+    FemConstants& c = *model.constants;
+    ++timestep_;
+    const r_def dt = s.dt;
+    builtins::setval_X(state_[igh_u], model.u);
+    builtins::setval_X(state_[igh_t], model.theta);
+    builtins::setval_X(state_[igh_d], model.rho);
+    builtins::setval_X(state_[igh_p], model.exner);
+    for (int i = 0; i < bundle_size; ++i) {
+      builtins::setval_X(state_n_[i], state_[i]);
+      builtins::setval_X(state_m_[i], state_[i]);
+      builtins::setval_X(state_dag_[i], state_[i]);
+    }
+    if (s.use_physics) {
+      slow_physics(model, du_, dtheta_, mr_unused_);
+      builtins::inc_X_plus_Y(state_dag_[igh_t], dtheta_);
+      builtins::inc_X_plus_Y(state_dag_[igh_u], du_);
+    }
+    const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
+    if ((timestep_ - 1) % reference_reset_freq == 0) {
+      for (SiStage* st : {tr_.get(), bdf2_.get()}) {
+        compute_si_operators_common(model, st->levels, state_[igh_t], state_[igh_d], state_[igh_p]);
+        compute_helmholtz_operators(model, st->levels);
+      }
+    }
+    const Field no_dry_flux;  // the dry flux is only accumulated with moisture
+
+    // ---- TR stage ----
+    rhs_alg(model, rhs_n_, tr_gamma * dt, state_dag_, state_n_, false, true);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_to_adv_[i], state_dag_[i]);
+    mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);  // predictors_alg
+    const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
+    for (int outer = 1; outer <= s.outer_iterations; ++outer) {
+      gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr);
+      if (outer == s.outer_iterations) {
+        // The state after transport alone (the wind increment to strong form).
+        mass_matrix_solver_alg(c, s.solver, du_, rhs_adv_[igh_u]);
+        builtins::X_plus_Y(state_aft_adv_[igh_u], du_, state_to_adv_[igh_u]);
+        for (const int i : {igh_t, igh_d, igh_p}) builtins::X_plus_Y(state_aft_adv_[i], rhs_adv_[i], state_to_adv_[i]);
+      }
+      weak_form_theta(c);
+      for (int inner = 1; inner <= s.inner_iterations_tr[outer - 1]; ++inner) {
+        char line[64];
+        std::snprintf(line, sizeof line, "TR loop indices (o, i): %3d%3d", outer, inner);
+        log_event(line);
+        rhs_alg(model, rhs_m_, -tr_gamma * dt, state_m_, state_m_, true, inner == 1, mm_vel_tr);
+        for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_m_[i], -1.0, rhs_m_[i], rhs_n_[i]);
+        for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_m_[i], rhs_m_[i], rhs_adv_[i]);
+        if (inner > 1) {
+          builtins::setval_c(rhs_m_[igh_d], 0.0);
+          builtins::setval_c(rhs_m_[igh_t], 0.0);
+        }
+        solver_step(model, *tr_, state_m_, rhs_m_, inner == 1, no_dry_flux);
+        if (s.exner_from_eos) derive_exner_from_eos(model, state_m_);
+      }
+    }
+
+    // ---- blend: the first guess at the end of the step, and the BDF2 base ----
+    const r_def half_over_gamma = 0.5 / tr_gamma;
+    for (int i = 0; i < bundle_size; ++i) {
+      builtins::aX_plus_bY(state_[i], 1.0 - half_over_gamma, state_n_[i], half_over_gamma, state_m_[i]);
+      builtins::aX_plus_Y(state_q_[i], -1.0, state_to_adv_[i], state_aft_adv_[i]);
+      builtins::X_plus_Y(state_q_[i], state_q_[i], state_dag_[i]);
+      builtins::aX_plus_bY(state_bdf_[i], 1.0 - tr_gamma3, state_q_[i], tr_gamma3, state_m_[i]);
+    }
+    // compute_rhs_bdf_from_state_bdf
+    builtins::setval_c(rhs_bdf_[igh_u], 0.0);
+    ops::matrix_vector(rhs_bdf_[igh_u], state_bdf_[igh_u], c.mass_matrix(FsKind::W2));
+    ops::enforce_bc(rhs_bdf_[igh_u]);
+    ops::dg_matrix_vector(rhs_bdf_[igh_t], state_bdf_[igh_t], c.mass_matrix(FsKind::Wtheta));
+    builtins::setval_X(rhs_bdf_[igh_d], state_bdf_[igh_d]);
+    builtins::setval_c(rhs_bdf_[igh_p], 0.0);
+
+    // ---- BDF2 stage ----
+    const Operator* mm_vel_bdf2 = s.dlayer_on ? &get_mm_w2_dl(model, bdf2_->levels[0]) : nullptr;
+    for (int outer = 1; outer <= s.outer_iterations; ++outer) {
+      gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2);
+      weak_form_theta(c);
+      rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, true, mm_vel_bdf2);
+      if (s.use_physics) {
+        calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_bdf_, state_);
+        fast_physics(model, du_, dtheta_);
+        for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
+        dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
+        ops::matrix_vector(rhs_phys_[igh_u], du_, c.mass_matrix(FsKind::W2));
+        ops::enforce_bc(rhs_phys_[igh_u]);
+      }
+      for (int inner = 1; inner <= s.inner_iterations_bdf2[outer - 1]; ++inner) {
+        char line[64];
+        std::snprintf(line, sizeof line, "BDF loop indices (o, i): %3d%3d", outer, inner);
+        log_event(line);
+        if (inner > 1) rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, false, mm_vel_bdf2);
+        for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_np1_[i], -1.0, rhs_np1_[i], rhs_bdf_[i]);
+        for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_adv_[i]);
+        for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_phys_[i]);
+        if (inner > 1) {
+          builtins::setval_c(rhs_np1_[igh_d], 0.0);
+          builtins::setval_c(rhs_np1_[igh_t], 0.0);
+        }
+        solver_step(model, *bdf2_, state_, rhs_np1_, inner == 1, no_dry_flux);
+        if (s.exner_from_eos) derive_exner_from_eos(model, state_);
+      }
+    }
+
+    builtins::setval_X(model.u, state_[igh_u]);
+    builtins::setval_X(model.theta, state_[igh_t]);
+    builtins::setval_X(model.rho, state_[igh_d]);
+    builtins::setval_X(model.exner, state_[igh_p]);
+    if (s.use_physics) map_physics_fields(model);
+  }
+
+ private:
+  // The theta increment of transport in weak form (mm_wt applied).
+  void weak_form_theta(FemConstants& c) {
+    builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
+    builtins::setval_c(rhs_adv_[igh_t], 0.0);
+    dg_inc_matrix_vector(rhs_adv_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
+  }
+
+  Bundle state_, state_n_, state_m_, state_dag_, state_to_adv_, state_aft_adv_, state_q_, state_bdf_;
+  Bundle rhs_n_, rhs_m_, rhs_bdf_, rhs_np1_, rhs_adv_, rhs_phys_;
+  std::array<Field, nummr> mr_unused_;
+  Field du_, dtheta_;
+  std::unique_ptr<SiStage> tr_, bdf2_;
+  int timestep_ = 0;
+};
+
 }  // namespace
 
 std::unique_ptr<TimestepMethod> make_semi_implicit_timestep(Model& model) {
   return std::make_unique<SemiImplicitTimestep>(model);
 }
+
+std::unique_ptr<TimestepMethod> make_tr_bdf2_timestep(Model& model) { return std::make_unique<TrBdf2Timestep>(model); }
 
 }  // namespace gungho_model

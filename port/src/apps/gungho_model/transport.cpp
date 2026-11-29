@@ -210,10 +210,18 @@ TransportController initialise_transport_controller(Model& model, const Field& w
                                                     const Stepper stepper) {
   const Settings& s = model.settings;
   TransportController tc{model, Field(wind_n.fs_ptr(), "transporting_wind")};
-  tc.dt_substep = s.dt;
+  // The stage's time step: the whole step, or 2 gamma dt and (1 - 2 gamma) dt
+  // for the TR and BDF2 stages of TR-BDF2.
+  r_def dt_rtran = s.dt;
+  if (stepper == Stepper::tr) dt_rtran = 2.0 * tr_gamma * dt_rtran;
+  if (stepper == Stepper::bdf2) dt_rtran = (1.0 - 2.0 * tr_gamma) * dt_rtran;
+  tc.dt_substep = dt_rtran;
   if (stepper == Stepper::rk) {
     // Runge-Kutta stepping transports with the wind at the start of the stage.
     builtins::setval_X(tc.transporting_wind, wind_n);
+  } else if (stepper == Stepper::bdf2) {
+    // The BDF2 stage transports with the latest estimate of the end wind.
+    builtins::setval_X(tc.transporting_wind, wind_np1);
   } else {
     // Semi-implicit: the mean of the winds at the start and (latest estimate
     // of the) end of the step.
@@ -224,7 +232,7 @@ TransportController initialise_transport_controller(Model& model, const Field& w
   // The 3D Lipschitz number: the divergence of the wind times the time step.
   const Field lipschitz_3d(model.fs(FsKind::W3), "lipschitz_3d");
   fv_divergence_3d(lipschitz_3d, tc.transporting_wind, get_detj_at_w3(model));
-  builtins::inc_a_times_X(s.dt, lipschitz_3d);
+  builtins::inc_a_times_X(dt_rtran, lipschitz_3d);
   r_def min_lipschitz, max_lipschitz_3d;
   builtins::field_min_max(lipschitz_3d, min_lipschitz, max_lipschitz_3d);
   log_event("Transport: max 3D Lipschitz " + fortran_e(max_lipschitz_3d, 16, 8));
@@ -239,7 +247,7 @@ TransportController initialise_transport_controller(Model& model, const Field& w
 void finish_transport_controller(Model& model, const TransportController& tc) {
   if (!Logger::instance().at_level(LogLevel::Debug)) return;
   const NamelistTransport& t = model.settings.transport;
-  lipschitz_diag(model, t.splitting[t.index_of("density")], tc.transporting_wind, model.settings.dt, LogLevel::Debug);
+  lipschitz_diag(model, t.splitting[t.index_of("density")], tc.transporting_wind, tc.dt_substep, LogLevel::Debug);
   log_event("Transport: Number of transport substeps:    1");
 }
 

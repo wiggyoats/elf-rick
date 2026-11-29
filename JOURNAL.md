@@ -1841,3 +1841,27 @@ ancillary file, which is not ported.
   `specified_profiles`.
 
 `ctest` has 136 cases.
+
+### TR-BDF2 time stepping
+
+The second semi-implicit scheme in gungho_model (`method='tr_bdf2'`), ported for dry
+dynamics (with physics in the BDF2 stage), bit for bit at the first run:
+
+- **Stages**: a trapezoidal (TR) stage over 2 gamma dt (gamma = 1 - sqrt(2)/2) to
+  `state_m`, then the first guess `(1 - 1/(2 gamma)) state_n + 1/(2 gamma) state_m`
+  and the BDF2 base `(1 - gamma3) q + gamma3 state_m`, q the start state plus the
+  TR stage's transport increment; then the BDF2 stage to the end of the step. Each
+  stage iterates transport (outer) and solves (inner, `inner_iterations_tr` /
+  `inner_iterations_bdf2`).
+- **Per-stage operators and solvers**: LFRic keys the semi-implicit operators,
+  constants and solvers by the stepper. The port's solver stack moved into an
+  `SiStage` (a refactor checked against every existing test first), and the tau
+  constants (gamma, 2 gamma, gamma2, 1), the damping-layer time step (2 gamma dt in TR)
+  and the Coriolis scale in `mm_w2_si` take the stepper.
+- **Transport**: the stage's time step (2 gamma dt, (1 - 2 gamma) dt); TR transports
+  with the mean wind, BDF2 with the latest end-of-step wind.
+- `baroclinic-tr_bdf2-C24_MG` on 1 process, `held-suarez-tr_bdf2-C24_MG` and
+  `sbr-tr_bdf2-C24_MG` on 6: identical. Moisture with TR-BDF2 (its dry-flux
+  bookkeeping across the stages) is not ported.
+
+`ctest` has 139 cases.
