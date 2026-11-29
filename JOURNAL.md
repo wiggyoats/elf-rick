@@ -1729,5 +1729,11 @@ Also removed a leftover debug print (`LFRIC_DBGP`) from `project_eos_operators`.
 900 s (5 days, two of the four restarted pieces the Met Office runs) on 12 processes.
 The port matches the Fortran in all 18290 numeric log lines and all nine checksums.
 The Fortran (fast-debug build) took 85 minutes, the port 19 minutes (about 10.6 and
-2.4 s a step). (The 960-step attempt was stopped: at 10.7 s a step it would not have
-finished in the evening's time.)
+2.4 s a step).
+
+### The full Met Office run: 960 steps (10 days) on C48, bit for bit
+
+`reference/gm-mbo-c48-960-mpi12`: the complete `moist_baroclinic_orog` run (960 steps
+of 900 s, physics on) on 12 processes, in one piece. The port matches the Fortran in
+all 36554 numeric log lines and all nine checksums at day 10. The Fortran took 177
+minutes, the port 38 (about 11 and 2.4 s a step).
