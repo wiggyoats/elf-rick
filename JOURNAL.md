@@ -1865,3 +1865,27 @@ dynamics (with physics in the BDF2 stage), bit for bit at the first run:
   bookkeeping across the stages) is not ported.
 
 `ctest` has 139 cases.
+
+### Conservation diagnostics and print_field_stats' extremes
+
+- **`write_conservation_diag`** (dry runs): `conservation_algorithm` (dry mass, total,
+  horizontal and vertical kinetic, potential and internal energy, axial angular
+  momentum, physical and dynamic entropy, 24 digits each) at the start and after every
+  step, followed by the wind and theta ranges; and `moisture_conservation_alg`'s dry
+  mass (and zero water) before slow physics and after the last outer transport of
+  each stage. New `conservation.cpp`.
+- **print_field_stats beyond its range**: when a printed field leaves the range its
+  caller gives (`dtheta` +-20, the physics winds), LFRic also logs how many points
+  exceed it and the level, height, latitude and longitude of the extremes (averaged
+  over the columns that attain them). Ported for Wtheta and W3 fields.
+- **compare.py now compares these lines too** ("Conservation: ", the extremes'
+  lines). They had been outside its patterns, so a run could match without them.
+- `shallow-hot-jupiter-C24_MG` on 6 processes: all 238 compared lines (including the
+  24-digit budgets) and the checksums identical.
+- `deep-hot-jupiter-C24_MG`: its initial state (`specified_profiles`, the theta
+  profile interpolated in height) and its forcing (day- and night-side polynomials;
+  libgcc's repeated squaring for the integer powers, checked against gfortran for
+  n = 2 to 10) are ported, but it also needs FFSL options the port lacks (adaptive
+  substepping, monotone limiters 4 and 5, `wind_mono_top`), so it stops there.
+
+`ctest` has 140 cases.

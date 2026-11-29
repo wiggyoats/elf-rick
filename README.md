@@ -121,6 +121,7 @@ Fortran loop order. Single process unless stated.
 | Met Office `dcmip301` (semi-implicit and Runge-Kutta) and `held-suarez` (Held-Suarez forcing in slow physics); 1 and 6 | 3 | all |
 | Met Office `earth-like` and `tidally-locked-earth` (isothermal start, planet forcings, the damping layer); 6 | 3 | all |
 | Met Office TR-BDF2 tests (`baroclinic`, `held-suarez`, `sbr` with `method='tr_bdf2'`); 1 and 6 | 3 | all |
+| Met Office `shallow-hot-jupiter` (conservation diagnostics: energy, angular momentum and entropy budgets, compared to 24 digits); 6 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -371,9 +372,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 139 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 103 regression tests that require
+`ctest --preset release` runs 140 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 104 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-78 for `gungho_model`; three of these also compare the diagnostics file with
+79 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

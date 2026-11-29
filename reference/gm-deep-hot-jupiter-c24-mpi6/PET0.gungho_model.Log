@@ -1,0 +1,321 @@
+20261129194625.641+0000:P0:INFO : Runtime message logging severity set to log level: INFO
+20261129194625.641+0000:P0:INFO : Initialising gungho
+20261129194625.641+0000:P0:INFO : Checking gungho configuration...
+20261129194625.641+0000:P0:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261129194625.641+0000:P0:INFO : ...Check gungho config done
+20261129194625.641+0000:P0:INFO : Application built with 64-bit real numbers
+20261129194625.690+0000:P0:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261129194625.693+0000:P0:INFO :    ... "multigrid_l1"(id:2) based on mesh "multigrid_l1"
+20261129194625.694+0000:P0:INFO :    ... "multigrid_l2"(id:3) based on mesh "multigrid_l2"
+20261129194625.694+0000:P0:INFO :    ... "multigrid_l3"(id:4) based on mesh "multigrid_l3"
+20261129194625.695+0000:P0:INFO :    ... "dynamics_2d"(id:5) based on mesh "dynamics"
+20261129194625.695+0000:P0:INFO :    ... "multigrid_l1_2d"(id:6) based on mesh "multigrid_l1"
+20261129194625.695+0000:P0:INFO :    ... "multigrid_l2_2d"(id:7) based on mesh "multigrid_l2"
+20261129194625.695+0000:P0:INFO :    ... "multigrid_l3_2d"(id:8) based on mesh "multigrid_l3"
+20261129194625.711+0000:P0:INFO :    ... "dynamics_shifted"(id:9) based on mesh "dynamics"
+20261129194625.711+0000:P0:INFO : FEM specifics: creating function spaces...
+20261129194626.849+0000:P0:INFO : FEM specifics created
+20261129194626.849+0000:P0:INFO : FEM specifics: creating function space chains...
+20261129194626.849+0000:P0:INFO : Initialising MultiGrid 4-level function space chain.
+20261129194626.851+0000:P0:INFO : Function space chains created
+20261129194626.851+0000:P0:INFO : Initialising I/O context
+20261129194626.851+0000:P0:INFO : Adding empty IO context:
+20261129194626.851+0000:P0:INFO : Initialise surface altitude: Create surface altitude.
+20261129194626.851+0000:P0:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261129194627.042+0000:P0:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261129194627.107+0000:P0:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261129194627.107+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261129194627.107+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261129194627.122+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261129194627.122+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261129194627.122+0000:P0:INFO : assign_orography_field: Flat surface requested.
+20261129194627.122+0000:P0:INFO : GungHo: Creating prognostics...
+20261129194627.123+0000:P0:INFO : Create physics prognostics
+20261129194627.126+0000:P0:INFO : Gungho: Initialising prognostic fields
+20261129194627.126+0000:P0:INFO : Initialise u with projection
+20261129194631.143+0000:P0:INFO : Gungho: Initialised prognostic fields
+20261129194631.650+0000:P0:INFO : Field Min/max u_in_w3 =      -0.00000000      -0.00000000
+20261129194631.729+0000:P0:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261129194631.804+0000:P0:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261129194631.804+0000:P0:INFO : Gungho: No ancillaries to be read for this run.
+20261129194645.171+0000:P0:INFO : L2 of divergence =  0.00000000E+00
+20261129194645.285+0000:P0:INFO : Transport scheme built with 64-bit real numbers
+20261129194645.285+0000:P0:INFO : SI solver built with 32-bit real numbers
+20261129194645.285+0000:P0:INFO : Constructing pressure operator...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : create_pressure_preconditioner: starting
+20261129194645.285+0000:P0:INFO : Constructing pressure preconditioner...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Multigrid_preconditioner_constructor[4]: setting smoothing parameters:0.8:2:2:4
+20261129194645.285+0000:P0:INFO : construct_multigrid_preconditioner:make fields and operator on 4 levels
+20261129194645.285+0000:P0:INFO : Constructing pressure operator...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Constructing pressure preconditioner...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Constructing pressure operator...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Constructing pressure preconditioner...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Constructing pressure operator...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : Constructing pressure preconditioner...
+20261129194645.285+0000:P0:INFO : done
+20261129194645.285+0000:P0:INFO : create_pressure_preconditioner: done
+20261129194645.285+0000:P0:INFO : create_pressure_solver: starting
+20261129194645.285+0000:P0:INFO : Precondition only: No diagnostic norm output
+20261129194645.285+0000:P0:INFO : create_pressure_solver: done
+20261129194645.285+0000:P0:INFO : create_mixed_preconditioner: starting
+20261129194645.285+0000:P0:INFO : create_mixed_preconditioner: done
+20261129194645.285+0000:P0:INFO : create_mixed_solver: starting
+20261129194645.285+0000:P0:INFO : create_mixed_solver: done
+20261129194645.285+0000:P0:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261129194647.403+0000:P0:INFO : Conservation: dry mass   0.271078864222361969754112E+24
+20261129194647.403+0000:P0:INFO : Conservation: total energy   0.719793554567178546107646E+31
+20261129194647.403+0000:P0:INFO : Conservation: horizontal kinetic energy   0.000000000000000000000000E+00
+20261129194647.403+0000:P0:INFO : Conservation: vertical kinetic energy   0.000000000000000000000000E+00
+20261129194647.403+0000:P0:INFO : Conservation: potential energy   0.237634245020358115674325E+31
+20261129194647.403+0000:P0:INFO : Conservation: dry internal energy   0.482159309546820458580818E+31
+20261129194647.403+0000:P0:INFO : Conservation: moist internal energy   0.000000000000000000000000E+00
+20261129194647.403+0000:P0:INFO : Conservation: dry aam   0.338494522043227477191200E+35
+20261129194647.403+0000:P0:INFO : Conservation: dry physical entropy   0.265290213245358125875200E+25
+20261129194647.403+0000:P0:INFO : Conservation: dry dynamic entropy   0.865430717020344668127886E+30
+20261129194647.403+0000:P0:INFO : No external coupler is used by this configuration
+20261129194647.403+0000:P0:S1:INFO : Start of timestep 1
+20261129194654.434+0000:P0:S1:INFO : Conservation: dry mass, Before slow              0.271078864222E+24
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  1, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  2, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  3, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  4, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  5, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: mass of water species  6, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : Conservation: total water, Before slow              0.000000000000E+00
+20261129194654.434+0000:P0:S1:INFO : slow_physics: Running deep hot Jupiter theta forcing
+20261129194654.527+0000:P0:S1:INFO : Field Min/max dtheta slow =   -1103.65015613    1180.98159475
+20261129194654.528+0000:P0:S1:INFO :    excess count =            46888            28740
+20261129194654.528+0000:P0:S1:INFO :    degeneracy =                1                1
+20261129194654.528+0000:P0:S1:INFO :      at level =               66               66
+20261129194654.528+0000:P0:S1:INFO :     at height =   1.10000000E+07   1.10000000E+07
+20261129194654.528+0000:P0:S1:INFO :   at latitude =      20.37229051      -1.87399682
+20261129194654.528+0000:P0:S1:INFO :  at longitude =      99.37500000       1.87500000
+20261129194657.017+0000:P0:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261129194657.167+0000:P0:S1:INFO : Transport: max intermediate Lipschitz   0.00000000E+00
+20261129194657.393+0000:P0:S1:INFO : Transport: max horizontal FFSL Courant   0.00000000E+00
+20261129194657.393+0000:P0:S1:INFO : Transport: max vertical FFSL Courant   0.00000000E+00
+20261129194703.122+0000:P0:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194703.126+0000:P0:S1:INFO : loop indices (o, i):   1  1
+20261129194703.183+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.10344040E+04
+20261129194703.272+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1034E+04 final= 0.48686834E+04 abs= 0.94565272E+00
+20261129194703.365+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 2, 4], iters, init=  0.1034E+04 final= 0.27906309E+03 abs= 0.40212624E-01
+20261129194703.449+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 3, 4], iters, init=  0.1034E+04 final= 0.14601506E+02 abs= 0.24865873E-02
+20261129194703.470+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 4, 1], iters, init=  0.1034E+04 final= 0.78500749E+01 abs= 0.14249174E-02
+20261129194703.470+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10000000E-03  0.78500743E-03  0.78500743E+01
+20261129194703.470+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20907944E+01  0.77749713E-09  0.37186686E-09
+20261129194703.470+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10323131E+04  0.63990918E-03  0.61987896E-06
+20261129194703.474+0000:P0:S1:INFO : loop indices (o, i):   1  2
+20261129194703.505+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.29753285E+01
+20261129194703.568+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2975E+01 final= 0.41416678E-01 abs= 0.55359185E-02
+20261129194703.568+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.63422724E-01  0.25618164E-02  0.40392721E-01
+20261129194703.568+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.25626042E-09  0.25626042E-05
+20261129194703.568+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29118058E+01  0.29741018E-02  0.10213943E-02
+20261129194703.651+0000:P0:S1:INFO : Transport: max 3D Lipschitz   0.22921175E-03
+20261129194703.823+0000:P0:S1:INFO : Transport: max intermediate Lipschitz   0.11574290E-03
+20261129194704.027+0000:P0:S1:INFO : Transport: max horizontal FFSL Courant   0.67992744E-05
+20261129194704.027+0000:P0:S1:INFO : Transport: max vertical FFSL Courant   0.39285793E-03
+20261129194705.087+0000:P0:S1:INFO : Conservation: dry mass, After transport              0.271078864222E+24
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  1, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  2, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  3, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  4, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  5, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: mass of water species  6, After transport              0.000000000000E+00
+20261129194705.087+0000:P0:S1:INFO : Conservation: total water, After transport              0.000000000000E+00
+20261129194705.225+0000:P0:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194705.229+0000:P0:S1:INFO : loop indices (o, i):   2  1
+20261129194705.262+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.48827285E+01
+20261129194705.376+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.4883E+01 final= 0.44755622E+01 abs= 0.28694237E-01
+20261129194705.449+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 2, 3], iters, init=  0.4883E+01 final= 0.22422905E+00 abs= 0.16413258E-02
+20261129194705.449+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.25629427E-02  0.57412292E-03  0.22400927E+00
+20261129194705.449+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.19334395E-01  0.43558269E-08  0.22528902E-06
+20261129194705.449+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.48608312E+01  0.10671986E-02  0.21955063E-03
+20261129194705.452+0000:P0:S1:INFO : loop indices (o, i):   2  2
+20261129194705.484+0000:P0:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.46499269E+00
+20261129194705.548+0000:P0:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4650E+00 final= 0.39272551E+00 abs= 0.19660257E-02
+20261129194705.548+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.15716714E-02  0.61264290E-03  0.38980343E+00
+20261129194705.548+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.10263067E-09  0.10263067E-05
+20261129194705.548+0000:P0:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.46332102E+00  0.13533827E-02  0.29210476E-02
+20261129194705.732+0000:P0:S1:INFO : Field Min/max u_in_w3 =      -0.47201640       0.47289237
+20261129194705.841+0000:P0:S1:INFO : Field Min/max v_in_w3 =      -0.28864008       0.28864008
+20261129194705.935+0000:P0:S1:INFO : Field Min/max w_in_wth =      -1.15498794       1.15741425
+20261129194707.963+0000:P0:S1:INFO : Conservation: dry mass   0.271078864222359922933760E+24
+20261129194707.963+0000:P0:S1:INFO : Conservation: total energy   0.719792792295174427176069E+31
+20261129194707.963+0000:P0:S1:INFO : Conservation: horizontal kinetic energy   0.889867557607507840000000E+17
+20261129194707.963+0000:P0:S1:INFO : Conservation: vertical kinetic energy   0.274436129119058001920000E+20
+20261129194707.963+0000:P0:S1:INFO : Conservation: potential energy   0.237634235594384978625340E+31
+20261129194707.963+0000:P0:S1:INFO : Conservation: dry internal energy   0.482158556698036172918536E+31
+20261129194707.963+0000:P0:S1:INFO : Conservation: moist internal energy   0.000000000000000000000000E+00
+20261129194707.963+0000:P0:S1:INFO : Conservation: dry aam   0.338494522048044337120587E+35
+20261129194707.963+0000:P0:S1:INFO : Conservation: dry physical entropy   0.265290233235800436034765E+25
+20261129194707.963+0000:P0:S1:INFO : Conservation: dry dynamic entropy   0.865430527720332957906085E+30
+20261129194708.038+0000:P0:S1:INFO : Min/max  u =  -0.52157968E+14  0.52271435E+14
+20261129194708.133+0000:P0:S1:INFO : Min/max theta =   0.18310000E+04  0.78617333E+05
+20261129194708.133+0000:P0:S1:INFO : End of timestep 1
+20261129194708.133+0000:P0:S1:INFO : \****************************************************************************/
+20261129194708.133+0000:P0:S2:INFO : Start of timestep 2
+20261129194708.160+0000:P0:S2:INFO : Conservation: dry mass, Before slow              0.271078864222E+24
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  1, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  2, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  3, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  4, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  5, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: mass of water species  6, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : Conservation: total water, Before slow              0.000000000000E+00
+20261129194708.160+0000:P0:S2:INFO : slow_physics: Running deep hot Jupiter theta forcing
+20261129194708.253+0000:P0:S2:INFO : Field Min/max dtheta slow =   -1067.85387744    1125.70593703
+20261129194708.258+0000:P0:S2:INFO :    excess count =            46872            28676
+20261129194708.258+0000:P0:S2:INFO :    degeneracy =                1                1
+20261129194708.258+0000:P0:S2:INFO :      at level =               66               66
+20261129194708.258+0000:P0:S2:INFO :     at height =   1.10000000E+07   1.10000000E+07
+20261129194708.258+0000:P0:S2:INFO :   at latitude =     -43.10969057      -1.87399682
+20261129194708.258+0000:P0:S2:INFO :  at longitude =      91.87500000      -1.87500000
+20261129194708.418+0000:P0:S2:INFO : Transport: max 3D Lipschitz   0.47612420E-03
+20261129194708.585+0000:P0:S2:INFO : Transport: max intermediate Lipschitz   0.24036238E-03
+20261129194708.753+0000:P0:S2:INFO : Transport: max horizontal FFSL Courant   0.13603606E-04
+20261129194708.753+0000:P0:S2:INFO : Transport: max vertical FFSL Courant   0.83498858E-03
+20261129194709.886+0000:P0:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194709.903+0000:P0:S2:INFO : loop indices (o, i):   1  1
+20261129194709.933+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.21095358E+04
+20261129194709.996+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2110E+04 final= 0.53327289E-01 abs= 0.37227437E+01
+20261129194709.996+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.33379254E+02  0.17481556E+01  0.52372520E-01
+20261129194709.996+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20461350E+01  0.56373074E-05  0.27551005E-05
+20261129194709.996+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.20741104E+04  0.19745825E+01  0.95201416E-03
+20261129194710.000+0000:P0:S2:INFO : loop indices (o, i):   1  2
+20261129194710.031+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.99170219E+01
+20261129194710.093+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.9917E+01 final= 0.93758060E-01 abs= 0.22601198E+00
+20261129194710.093+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.17228135E+01  0.14405550E+00  0.83616421E-01
+20261129194710.093+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.13976138E-07  0.13976138E-03
+20261129194710.093+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.81941084E+01  0.81956464E-01  0.10001877E-01
+20261129194710.175+0000:P0:S2:INFO : Transport: max 3D Lipschitz   0.86008882E-03
+20261129194710.329+0000:P0:S2:INFO : Transport: max intermediate Lipschitz   0.43543517E-03
+20261129194710.504+0000:P0:S2:INFO : Transport: max horizontal FFSL Courant   0.32661069E-04
+20261129194710.504+0000:P0:S2:INFO : Transport: max vertical FFSL Courant   0.17675418E-02
+20261129194711.559+0000:P0:S2:INFO : Conservation: dry mass, After transport              0.271078864222E+24
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  1, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  2, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  3, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  4, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  5, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: mass of water species  6, After transport              0.000000000000E+00
+20261129194711.559+0000:P0:S2:INFO : Conservation: total water, After transport              0.000000000000E+00
+20261129194711.691+0000:P0:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194711.694+0000:P0:S2:INFO : loop indices (o, i):   2  1
+20261129194711.724+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.51203334E+01
+20261129194711.812+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.5120E+01 final= 0.16188805E+00 abs= 0.48190331E-01
+20261129194711.832+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 2, 1], iters, init=  0.5120E+01 final= 0.82504633E-01 abs= 0.25267397E-01
+20261129194711.832+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.14438602E+00  0.11510244E-01  0.79718547E-01
+20261129194711.832+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.37145365E-01  0.20989768E-07  0.56507100E-06
+20261129194711.832+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.49388020E+01  0.13757132E-01  0.27855201E-02
+20261129194711.835+0000:P0:S2:INFO : loop indices (o, i):   2  2
+20261129194711.874+0000:P0:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.13946581E+01
+20261129194711.982+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1395E+01 final= 0.12666900E+00 abs= 0.27120870E-02
+20261129194712.007+0000:P0:S2:INFO : BLOCK_GCR solver_algorithm: [ 2, 1], iters, init=  0.1395E+01 final= 0.52997553E-01 abs= 0.13284752E-02
+20261129194712.007+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12337916E-01  0.64779691E-03  0.52504567E-01
+20261129194712.007+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.53393410E-10  0.53393410E-06
+20261129194712.007+0000:P0:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.13822202E+01  0.68067822E-03  0.49245280E-03
+20261129194712.197+0000:P0:S2:INFO : Field Min/max u_in_w3 =      -1.80005383       1.80403023
+20261129194712.269+0000:P0:S2:INFO : Field Min/max v_in_w3 =      -1.10318340       1.10318340
+20261129194712.359+0000:P0:S2:INFO : Field Min/max w_in_wth =      -3.89922095       3.89585460
+20261129194714.386+0000:P0:S2:INFO : Conservation: dry mass   0.271078864222359721607168E+24
+20261129194714.386+0000:P0:S2:INFO : Conservation: total energy   0.719792034286523499463067E+31
+20261129194714.386+0000:P0:S2:INFO : Conservation: horizontal kinetic energy   0.128746573439937920000000E+19
+20261129194714.386+0000:P0:S2:INFO : Conservation: vertical kinetic energy   0.336964117863783596032000E+21
+20261129194714.386+0000:P0:S2:INFO : Conservation: potential energy   0.237634215909099018960703E+31
+20261129194714.386+0000:P0:S2:INFO : Conservation: dry internal energy   0.482157818343599322928570E+31
+20261129194714.386+0000:P0:S2:INFO : Conservation: moist internal energy   0.000000000000000000000000E+00
+20261129194714.386+0000:P0:S2:INFO : Conservation: dry aam   0.338494522057020937838596E+35
+20261129194714.386+0000:P0:S2:INFO : Conservation: dry physical entropy   0.265290273596855160301158E+25
+20261129194714.386+0000:P0:S2:INFO : Conservation: dry dynamic entropy   0.865430388273039342264394E+30
+20261129194714.469+0000:P0:S2:INFO : Min/max  u =  -0.17606092E+15  0.17594557E+15
+20261129194714.552+0000:P0:S2:INFO : Min/max theta =   0.18310000E+04  0.79729110E+05
+20261129194714.552+0000:P0:S2:INFO : End of timestep 2
+20261129194714.552+0000:P0:S2:INFO : \****************************************************************************/
+20261129194714.552+0000:P0:S3:INFO : Start of timestep 3
+20261129194714.561+0000:P0:S3:INFO : Conservation: dry mass, Before slow              0.271078864222E+24
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  1, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  2, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  3, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  4, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  5, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: mass of water species  6, Before slow              0.000000000000E+00
+20261129194714.561+0000:P0:S3:INFO : Conservation: total water, Before slow              0.000000000000E+00
+20261129194714.562+0000:P0:S3:INFO : slow_physics: Running deep hot Jupiter theta forcing
+20261129194714.656+0000:P0:S3:INFO : Field Min/max dtheta slow =   -1032.73441140    1071.91244359
+20261129194714.656+0000:P0:S3:INFO :    excess count =            46864            28624
+20261129194714.656+0000:P0:S3:INFO :    degeneracy =                1                1
+20261129194714.656+0000:P0:S3:INFO :      at level =               66               66
+20261129194714.656+0000:P0:S3:INFO :     at height =   1.10000000E+07   1.10000000E+07
+20261129194714.656+0000:P0:S3:INFO :   at latitude =      43.10969057      -1.87399682
+20261129194714.656+0000:P0:S3:INFO :  at longitude =      91.87500000      -1.87500000
+20261129194714.778+0000:P0:S3:INFO : Transport: max 3D Lipschitz   0.12771680E-02
+20261129194714.944+0000:P0:S3:INFO : Transport: max intermediate Lipschitz   0.64723355E-03
+20261129194715.109+0000:P0:S3:INFO : Transport: max horizontal FFSL Courant   0.51800216E-04
+20261129194715.109+0000:P0:S3:INFO : Transport: max vertical FFSL Courant   0.28105703E-02
+20261129194716.216+0000:P0:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194716.220+0000:P0:S3:INFO : loop indices (o, i):   1  1
+20261129194716.248+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.21830314E+04
+20261129194716.289+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2183E+04 final= 0.78226813E-01 abs= 0.12003361E+02
+20261129194716.289+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.66095200E+02  0.49493847E+01  0.74882665E-01
+20261129194716.289+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20283234E+01  0.17844683E-04  0.87977505E-05
+20261129194716.289+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21149078E+04  0.70539584E+01  0.33353502E-02
+20261129194716.293+0000:P0:S3:INFO : loop indices (o, i):   1  2
+20261129194716.323+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.22345888E+02
+20261129194716.387+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2235E+02 final= 0.11263274E+00 abs= 0.72642499E+00
+20261129194716.387+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.48754064E+01  0.47746732E+00  0.97933850E-01
+20261129194716.387+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.44862201E-07  0.44862201E-03
+20261129194716.387+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.17470382E+02  0.24895763E+00  0.14250268E-01
+20261129194716.471+0000:P0:S3:INFO : Transport: max 3D Lipschitz   0.16073859E-02
+20261129194716.633+0000:P0:S3:INFO : Transport: max intermediate Lipschitz   0.81710609E-03
+20261129194716.797+0000:P0:S3:INFO : Transport: max horizontal FFSL Courant   0.82726411E-04
+20261129194716.797+0000:P0:S3:INFO : Transport: max vertical FFSL Courant   0.39777979E-02
+20261129194717.855+0000:P0:S3:INFO : Conservation: dry mass, After transport              0.271078864222E+24
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  1, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  2, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  3, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  4, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  5, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: mass of water species  6, After transport              0.000000000000E+00
+20261129194717.855+0000:P0:S3:INFO : Conservation: total water, After transport              0.000000000000E+00
+20261129194717.983+0000:P0:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261129194718.000+0000:P0:S3:INFO : loop indices (o, i):   2  1
+20261129194718.035+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.55716656E+01
+20261129194718.132+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.5572E+01 final= 0.13016433E+00 abs= 0.92247233E-01
+20261129194718.153+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 2, 1], iters, init=  0.5572E+01 final= 0.75396505E-01 abs= 0.53851924E-01
+20261129194718.153+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.47908170E+00  0.34262149E-01  0.71516297E-01
+20261129194718.153+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.43437408E-01  0.17006746E-07  0.39152303E-06
+20261129194718.153+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.50491465E+01  0.19589758E-01  0.38798157E-02
+20261129194718.157+0000:P0:S3:INFO : loop indices (o, i):   2  2
+20261129194718.192+0000:P0:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.14439222E+01
+20261129194718.285+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1444E+01 final= 0.11092560E+00 abs= 0.56935807E-02
+20261129194718.306+0000:P0:S3:INFO : BLOCK_GCR solver_algorithm: [ 2, 1], iters, init=  0.1444E+01 final= 0.78246274E-01 abs= 0.35425962E-02
+20261129194718.306+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.33602834E-01  0.26069273E-02  0.77580580E-01
+20261129194718.306+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.22031827E-09  0.22031827E-05
+20261129194718.306+0000:P0:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.14102194E+01  0.93566864E-03  0.66349155E-03
+20261129194718.484+0000:P0:S3:INFO : Field Min/max u_in_w3 =      -3.97984464       3.98950572
+20261129194718.566+0000:P0:S3:INFO : Field Min/max v_in_w3 =      -2.44590704       2.44590704
+20261129194718.644+0000:P0:S3:INFO : Field Min/max w_in_wth =      -7.32237189       7.27422679
+20261129194720.645+0000:P0:S3:INFO : Conservation: dry mass   0.271078864222358983409664E+24
+20261129194720.645+0000:P0:S3:INFO : Conservation: total energy   0.719791280796101579560121E+31
+20261129194720.645+0000:P0:S3:INFO : Conservation: horizontal kinetic energy   0.626142299417549619200000E+19
+20261129194720.645+0000:P0:S3:INFO : Conservation: vertical kinetic energy   0.131703027926747945369600E+22
+20261129194720.645+0000:P0:S3:INFO : Conservation: potential energy   0.237634197692508420573168E+31
+20261129194720.645+0000:P0:S3:INFO : Conservation: dry internal energy   0.482157082971263975578419E+31
+20261129194720.645+0000:P0:S3:INFO : Conservation: moist internal energy   0.000000000000000000000000E+00
+20261129194720.645+0000:P0:S3:INFO : Conservation: dry aam   0.338494522058506223554551E+35
+20261129194720.645+0000:P0:S3:INFO : Conservation: dry physical entropy   0.265290315304739312081306E+25
+20261129194720.645+0000:P0:S3:INFO : Conservation: dry dynamic entropy   0.865430244803217937435644E+30
+20261129194720.729+0000:P0:S3:INFO : Min/max  u =  -0.33053801E+15  0.32852047E+15
+20261129194720.808+0000:P0:S3:INFO : Min/max theta =   0.18310000E+04  0.80786645E+05
+20261129194720.808+0000:P0:S3:INFO : End of timestep 3
+20261129194720.808+0000:P0:S3:INFO : \****************************************************************************/
+20261129194720.815+0000:P0:INFO : finalise_model_data: all fields have been cleared
+20261129194720.828+0000:P0:INFO : gungho finalised
+20261129194720.828+0000:P0:INFO : gungho_model application completed.
