@@ -150,6 +150,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_baroclinic_random_perturbation_mpi_6_ranks|gm-baroclinic-pert-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_solid_body_rotation_l70_mpi_6_ranks|gm-sbr-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_solid_body_rotation_l70_alt3|gm-sbr-alt3-c24|1|4|--reference-order"
+      "gungho_model|gm_dcmip301|gm-dcmip301-c24|1|4|--reference-order"
+      "gungho_model|gm_dcmip301_runge_kutta|gm-rk-dcmip301-c24|1|4|--reference-order"
+      "gungho_model|gm_held_suarez|gm-held-suarez-c24|1|4|--reference-order"
+      "gungho_model|gm_held_suarez_mpi_6_ranks|gm-held-suarez-c24-mpi6|6|1|--reference-order"
+      "gungho_model|gm_earth_like_mpi_6_ranks|gm-earth-like-c24-mpi6|6|1|--reference-order"
+      "gungho_model|gm_tidally_locked_earth_damping_layer_mpi_6_ranks|gm-tidally-locked-earth-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

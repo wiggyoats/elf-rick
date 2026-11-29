@@ -49,6 +49,7 @@ struct GravityWaveTest {
   // Staniforth and White's solid-body rotation ('solid_body_rotation_alt'),
   // with &initial_wind's u0, sbr_angle_lat and sbr_angle_lon.
   bool sbr_alt = false;
+  bool isothermal = false;  // test 'isot_atm': isothermal at theta_surf
   r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
 
@@ -64,11 +65,12 @@ inline r_def sbr_alt_temperature(const GravityWaveTest& t, const r_def lon, cons
   return t0 * std::exp(t.gravity * (radius - t.scaled_radius) / (t.cp * t0 * r_on_a)) * std::exp(-t.kappa * f_sb);
 }
 
-// Port of analytic_wind for profile_solid_body_rotation_alt: the eastward and
-// northward wind (rotated-pole solid-body rotation, Staniforth and White 2007).
+// Port of analytic_wind for profile_solid_body_rotation_alt (and, with
+// unit_scale, profile_dcmip301): the eastward and northward wind of a
+// rotated-pole solid-body rotation (Staniforth and White 2007).
 inline void sbr_alt_wind(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius, r_def& u,
-                         r_def& v) {
-  const r_def r_on_a = t.shallow ? 1.0 : radius / t.scaled_radius;
+                         r_def& v, const bool unit_scale = false) {
+  const r_def r_on_a = (unit_scale || t.shallow) ? 1.0 : radius / t.scaled_radius;
   const r_def lat_pole = PI / 2.0 - t.sbr_angle_lat * PI;
   const r_def lon_pole = PI / 2.0 + t.sbr_angle_lon * PI;
   u = r_on_a * t.sbr_u0 *
@@ -205,6 +207,15 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
   r_def lon, lat, r;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
   const r_def z = r - t.scaled_radius;
+  if (t.isothermal) {
+    const r_def temperature = t.theta_surf;
+    const r_def p = t.p_zero * std::exp(-t.gravity * z / (t.rd * temperature));
+    ReferenceState s;
+    s.exner = std::pow(p / t.p_zero, t.kappa);
+    s.theta = temperature / s.exner;
+    s.rho = p / (t.rd * temperature);
+    return s;
+  }
   if (t.const_lapse_rate) {
     const r_def lapse_rate = 0.0065;
     const r_def temperature = t.theta_surf - lapse_rate * z;
@@ -231,7 +242,7 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
     xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
     return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).theta;
   }
-  if (t.const_lapse_rate) return reference_profile(t, xyz).theta;  // no perturbation
+  if (t.const_lapse_rate || t.isothermal) return reference_profile(t, xyz).theta;  // no perturbation
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
   const r_def temperature = reference_profile(t, xyz).theta;

@@ -810,7 +810,7 @@ void rhs_project_eos(Model& model, const Field& rhs_eos, const Field& exner, con
 // Port of rhs_general_alg (lowest order, no damping layer, no momentum
 // equation): the path the Fortran takes for the projected equation of state.
 void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle& base_state,
-                     const Bundle& state, const bool compute_eos, const bool compute_rhs_t_d) {
+                     const Bundle& state, const bool compute_eos, const bool compute_rhs_t_d, const Operator& mm_vel) {
   const Settings& s = model.settings;
   FemConstants& c = *model.constants;
   const Field& geopotential = get_geopotential(model);
@@ -827,7 +827,7 @@ void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, cons
   const ops::ThermodynamicState thermo{state[igh_p], state[igh_t], model.moist_dyn[gas_law], model.moist_dyn[total_mass]};
   ops::pressure_gradient_bd(rhs_tmp, thermo_bd, s.cp, qrf);
   ops::hydrostatic(rhs_tmp, thermo, geopotential, s.cp, qr);
-  ops::matrix_vector(rhs[igh_u], base_state[igh_u], c.mass_matrix(FsKind::W2));
+  ops::matrix_vector(rhs[igh_u], base_state[igh_u], mm_vel);
   if (s.rotating) ops::matrix_vector(rhs_tmp, state[igh_u], get_coriolis(model));
   builtins::inc_X_plus_bY(rhs[igh_u], alpha_dt, rhs_tmp);
   ops::enforce_bc(rhs[igh_u]);
@@ -850,14 +850,17 @@ void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, cons
 // Port of rhs_default_alg: rhs = M base_state + alpha_dt (forcing terms
 // evaluated at state), for wind, potential temperature and density, and the
 // equation-of-state residual in the pressure slot.
+// mm_vel: the W2 mass matrix to use (the damping-layer one when dlayer_rhs),
+// or null for the plain one.
 void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle& base_state, const Bundle& state,
-             const bool compute_eos, const bool compute_rhs_t_d) {
+             const bool compute_eos, const bool compute_rhs_t_d, const Operator* mm_vel_in = nullptr) {
+  const Operator& mm_vel = mm_vel_in ? *mm_vel_in : model.constants->mass_matrix(FsKind::W2);
   const Settings& s = model.settings;
   // rhs_alg: the general form unless lowest order, no momentum equation and
   // the sampled equation of state.
   if (s.si_momentum_equation) throw std::runtime_error("gungho_model port: si_momentum_equation is not ported");
   if (s.eos_method != "sampled") {
-    rhs_general_alg(model, rhs, alpha_dt, base_state, state, compute_eos, compute_rhs_t_d);
+    rhs_general_alg(model, rhs, alpha_dt, base_state, state, compute_eos, compute_rhs_t_d, mm_vel);
     return;
   }
   FemConstants& c = *model.constants;
@@ -872,7 +875,7 @@ void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle
   builtins::X_times_Y(theta_v, state[igh_t], model.moist_dyn[gas_law]);
   builtins::inc_X_divideby_Y(theta_v, model.moist_dyn[total_mass]);
   pressure_gradient_p0(rhs_u, state[igh_p], geopotential, theta_v, s.cp);
-  ops::matrix_vector(rhs[igh_u], base_state[igh_u], c.mass_matrix(FsKind::W2));
+  ops::matrix_vector(rhs[igh_u], base_state[igh_u], mm_vel);
   builtins::inc_X_plus_bY(rhs[igh_u], alpha_dt, rhs_u);
   ops::enforce_bc(rhs[igh_u]);
 
@@ -1032,6 +1035,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     // predictors_alg: the wind that is advected includes the explicit forcing.
     mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
 
+    const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, levels_[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
     if (moist_correction && !dry_flux_.is_initialised()) dry_flux_ = Field(model.u.fs_ptr(), "dry_flux_solver");
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
@@ -1047,7 +1051,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       builtins::setval_c(rhs_adv_[igh_t], 0.0);
       dg_inc_matrix_vector(rhs_adv_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
 
-      rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, true);
+      rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, true, mm_vel_np1);
 
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_n_, state_);
@@ -1063,7 +1067,7 @@ class SemiImplicitTimestep : public TimestepMethod {
         char line[64];
         std::snprintf(line, sizeof line, "loop indices (o, i): %3d%3d", outer, inner);
         log_event(line);
-        if (inner > 1) rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, false);
+        if (inner > 1) rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, false, mm_vel_np1);
 
         // Residual: (start of step + advection + physics) - (latest estimate).
         for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_np1_[i], -1.0, rhs_np1_[i], rhs_n_[i]);
