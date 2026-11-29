@@ -83,6 +83,7 @@ struct Settings {
   r_def alpha = 0.5, tau_u = 0.5, tau_t = 0.5, tau_r = 0.5;
   int outer_iterations = 0;
   std::vector<int> inner_iterations_si;
+  std::vector<int> inner_iterations_tr, inner_iterations_bdf2;  // tr_bdf2
   NamelistSemiImplicitSolver si;
   // formulation switches the semi-implicit step depends on
   bool exner_from_eos = false, p2theta_vert = false, dry_static_adjust = false, lagged_orog = false;
@@ -173,7 +174,7 @@ struct TransportConstants {
 
 // Which time-stepping scheme is calling transport: it decides the wind the
 // fields are transported with.
-enum class Stepper { rk, siqn };
+enum class Stepper { rk, siqn, tr, bdf2 };  // tr, bdf2: the stages of TR-BDF2
 
 // Port of gungho_transport_control_alg: the increments to density, wind and
 // potential temperature from advection over one step. Runge-Kutta stepping
@@ -267,6 +268,7 @@ Bundle clone_bundle(const Bundle& x);
 
 // Port of semi_implicit_timestep_alg_mod (semi_implicit.cpp).
 std::unique_ptr<TimestepMethod> make_semi_implicit_timestep(Model& model);
+std::unique_ptr<TimestepMethod> make_tr_bdf2_timestep(Model& model);
 
 // Diagnostic output (diagnostics.cpp): ports of gungho's XIOS set-up and
 // gungho_diagnostics_driver.

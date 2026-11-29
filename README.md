@@ -9,7 +9,7 @@ run through, from Fortran + PSyclone to C++20 + Kokkos:
   (tridiagonal) preconditioner and a multigrid V-cycle.
 - `gungho_model`, the nonlinear dynamical core, for one family of tests: the
   initial state, LFRic's method-of-lines transport, explicit Runge-Kutta time
-  stepping, and the semi-implicit scheme used operationally (iterated transport
+  stepping, the semi-implicit scheme used operationally and the TR-BDF2 scheme (iterated transport
   plus a mixed wind-pressure solve). Dry or moist, flat surface or an analytic
   mountain (terrain-following levels), and LFRic's generic physics hook with the
   `evap_condense` cloud scheme (the Met Office `moist_baroclinic_orog` test on C24);
@@ -120,6 +120,7 @@ Fortran loop order. Single process unless stated.
 | The Met Office `sbr` tests (solid-body rotation, deep atmosphere, the UM 70-level set to 80 km); C24 on 6 processes and the `alt3` options on 1 | 3 | all |
 | Met Office `dcmip301` (semi-implicit and Runge-Kutta) and `held-suarez` (Held-Suarez forcing in slow physics); 1 and 6 | 3 | all |
 | Met Office `earth-like` and `tidally-locked-earth` (isothermal start, planet forcings, the damping layer); 6 | 3 | all |
+| Met Office TR-BDF2 tests (`baroclinic`, `held-suarez`, `sbr` with `method='tr_bdf2'`); 1 and 6 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -370,9 +371,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 136 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 100 regression tests that require
+`ctest --preset release` runs 139 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 103 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-75 for `gungho_model`; three of these also compare the diagnostics file with
+78 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
