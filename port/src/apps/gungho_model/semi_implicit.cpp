@@ -926,6 +926,14 @@ void derive_exner_from_eos(Model& model, const Bundle& state) {
 // The time step
 // ---------------------------------------------------------------------------
 
+// gungho_transport_control_alg's moisture diagnostics in its last outer
+// iteration: the dry mass of the transported density rho_d_n + increment.
+void after_transport_diag(Model& model, const Field& rho_d_n, const Field& rho_inc) {
+  const Field rho_d_np1(rho_d_n.fs_ptr(), "rho_d_np1");
+  builtins::X_plus_Y(rho_d_np1, rho_d_n, rho_inc);
+  moisture_conservation(model, rho_d_np1, "After transport");
+}
+
 // The operators and solvers of one semi-implicit stepper (LFRic keys them by
 // the stepper: siqn, or the TR and BDF2 stages of TR-BDF2).
 struct SiStage {
@@ -1159,6 +1167,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       if (moist_correction) builtins::setval_c(dry_flux_, 0.0);
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
                                    moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
+      if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
+        after_transport_diag(model, state_after_slow_[igh_d], rhs_adv_[igh_d]);
       xh("tr_u", rhs_adv_[igh_u]);
       xh("tr_t", rhs_adv_[igh_t]);
       xh("tr_d", rhs_adv_[igh_d]);
@@ -1318,6 +1328,8 @@ class TrBdf2Timestep : public TimestepMethod {
     const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr);
+      if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
+        after_transport_diag(model, state_dag_[igh_d], rhs_adv_[igh_d]);
       if (outer == s.outer_iterations) {
         // The state after transport alone (the wind increment to strong form).
         mass_matrix_solver_alg(c, s.solver, du_, rhs_adv_[igh_u]);
@@ -1361,6 +1373,8 @@ class TrBdf2Timestep : public TimestepMethod {
     const Operator* mm_vel_bdf2 = s.dlayer_on ? &get_mm_w2_dl(model, bdf2_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2);
+      if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
+        after_transport_diag(model, state_bdf_[igh_d], rhs_adv_[igh_d]);
       weak_form_theta(c);
       rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, true, mm_vel_bdf2);
       if (s.use_physics) {

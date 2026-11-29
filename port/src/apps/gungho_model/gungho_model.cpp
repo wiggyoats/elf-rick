@@ -133,16 +133,14 @@ Settings Settings::from_file(const std::string& path) {
              {"mixing", "leonard_term"}, {"mixing", "viscosity"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
-    // The conservation diagnostics also print an energy budget each step
-    // (compute_total_energy_alg etc.) and after transport, which are not
-    // ported; only the dry "Before slow" lines are (moisture_conservation).
-    if (ph.write_conservation_diag && ph.unported.empty()) ph.unported = "write_conservation_diag=.true.";
+    // conservation.cpp and moisture_conservation: dry runs only.
     ph.external_forcing = nml.get_logical("section_choice", "external_forcing", false);
     if (ph.external_forcing) {
       ph.theta_forcing = nml.get_string("external_forcing", "theta_forcing", "none");
       ph.wind_forcing = nml.get_string("external_forcing", "wind_forcing", "none");
       if (ph.theta_forcing != "none" && ph.theta_forcing != "held_suarez" && ph.theta_forcing != "earth_like" &&
           ph.theta_forcing != "tidally_locked_earth" && ph.theta_forcing != "shallow_hot_jupiter" &&
+          ph.theta_forcing != "deep_hot_jupiter" &&
           ph.unported.empty())
         ph.unported = "theta_forcing='" + ph.theta_forcing + "'";
       if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.unported.empty())
@@ -273,6 +271,21 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   s.gw.isothermal = s.test == "isot_atm";
+  if (s.test == "specified_profiles") {
+    if (nml.get_string("initial_temperature", "profile_variable", "potential") != "potential")
+      throw std::runtime_error("gungho_model port: only potential-temperature profiles are ported");
+    if (nml.get_string("formulation", "moisture_formulation", "dry") != "dry")
+      throw std::runtime_error("gungho_model port: specified_profiles is ported for dry runs only");
+    const int n = nml.get_int("initial_temperature", "profile_size");
+    const auto data = nml.get_string_list("initial_temperature", "profile_data");
+    const auto heights = nml.get_string_list("initial_temperature", "profile_heights");
+    if (static_cast<int>(data.size()) < n || static_cast<int>(heights.size()) < n)
+      throw std::runtime_error("specified_profiles: fewer profile values than profile_size");
+    for (int i = 0; i < n; ++i) {
+      s.profile_data.push_back(std::strtod(data[i].c_str(), nullptr));
+      s.profile_heights.push_back(std::strtod(heights[i].c_str(), nullptr));
+    }
+  }
   if (s.gw.const_lapse_rate || s.gw.isothermal) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   s.omega = omega;
   s.gw.deep_baroclinic = s.test == "deep_baroclinic_wave";
@@ -397,7 +410,7 @@ namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
-      s.test != "solid_body_rotation_alt" && s.test != "isot_atm")
+      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -411,6 +424,39 @@ void init_theta_field(Model& model) {
   const FunctionSpace& wt = model.theta.fs();
   const NodalCoordinates nodes(model.coordinates, wt);
   const HostData theta = host_copy(model.theta);
+  if (s.test == "specified_profiles") {
+    // init_thermo_profile_alg: theta interpolated from the namelist profile
+    // in height (profile_interp_code, extrapolating with the end values).
+    const HostData height = host_copy(model.height_wth);
+    const std::vector<r_def>& pd = s.profile_data;
+    const std::vector<r_def>& ph = s.profile_heights;
+    const int n = static_cast<int>(pd.size());
+    const bool reversed = ph[n - 1] < ph[0];
+    const r_def coord_lowest = reversed ? ph[n - 1] : ph[0], data_at_lowest = reversed ? pd[n - 1] : pd[0];
+    const r_def coord_highest = reversed ? ph[0] : ph[n - 1], data_at_highest = reversed ? pd[0] : pd[n - 1];
+    const int top_df = wt.nlayers() + wt.ndf() - 2;
+    for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
+      for (int k = 0; k <= top_df; ++k) {
+        const int kp = wt.dofmap_host(cell, 0) + k;
+        if (n == 1) {
+          theta(kp) = pd[0];
+        } else if (top_df + 1 == n) {
+          theta(kp) = pd[k];
+        } else if (height(kp) <= coord_lowest) {
+          theta(kp) = data_at_lowest;
+        } else if (height(kp) >= coord_highest) {
+          theta(kp) = data_at_highest;
+        } else {
+          int i = 0;
+          for (; i < n - 1; ++i)
+            if ((ph[i + 1] - height(kp)) * (height(kp) - ph[i]) >= 0.0) break;
+          const r_def w = (height(kp) - ph[i]) / (ph[i + 1] - ph[i]);
+          theta(kp) = (1.0 - w) * pd[i] + w * pd[i + 1];
+        }
+      }
+    store(model.theta, theta);
+    return;
+  }
   for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
     for (int k = 0; k < wt.nlayers(); ++k)
       for (int df = 0; df < wt.ndf(); ++df) {
@@ -1124,6 +1170,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
   if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
   initialise_output(model);
+  if (s.use_physics && s.physics.write_conservation_diag) conservation_algorithm(model);
 }
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
@@ -1131,6 +1178,13 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   log_event("Start of timestep " + std::to_string(timestep));
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
+  const Settings& s = model.settings;
+  if (s.use_physics && s.physics.write_conservation_diag) {
+    // gungho_step: the budgets after the step, and the wind and theta ranges.
+    conservation_algorithm(model);
+    log_field_minmax(LogLevel::Info, " u", model.u);
+    log_field_minmax(LogLevel::Info, "theta", model.theta);
+  }
   log_event("End of timestep " + std::to_string(timestep));
   write_diagnostics(model, timestep);
 }

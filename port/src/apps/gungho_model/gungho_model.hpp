@@ -108,6 +108,7 @@ struct Settings {
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
   r_def omega = 0.0;  // &planet omega, unscaled
+  std::vector<r_def> profile_data, profile_heights;  // test 'specified_profiles': &initial_temperature
   bool perturb_init = false;  // &idealised: random perturbation of the initial theta
   int perturb_magnitude = 0, perturb_seed = 0;
   r_def wind_u = 0.0, wind_v = 0.0;  // 'constant_uv': eastward and northward wind

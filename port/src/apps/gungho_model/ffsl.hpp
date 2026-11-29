@@ -125,6 +125,11 @@ lfric::r_def get_splitting_factor(int splitting, int step);
 
 // Port of print_field_stats_alg's first line: "Field Min/max <name> = min max".
 void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
+// print_field_stats_alg with a range: as print_field_min_max, and where the
+// extremes are (level, height, latitude, longitude) when either leaves the
+// range (Wtheta and W3 fields).
+void print_field_stats(Model& model, const lfric::Field& f, const std::string& name, lfric::LogLevel level,
+                       lfric::r_def printmin, lfric::r_def printmax);
 // Port of lipschitz_diag_alg: log the Lipschitz numbers of the wind in each
 // direction and through the split steps of the given splitting.
 struct FfslTransport;
