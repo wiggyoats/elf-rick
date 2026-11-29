@@ -36,6 +36,7 @@ Config Config::from_file(const std::string& path) {
     const auto m = nml.get_string("extrusion", "method");
     if (m == "uniform") c.extrusion.method = ExtrusionMethod::Uniform;
     else if (m == "dcmip") c.extrusion.method = ExtrusionMethod::Dcmip;
+    else if (m == "um_L70_50t_20s_80km") c.extrusion.method = ExtrusionMethod::UmL70_50t_20s_80km;
     else unsupported("extrusion method", m);
   }
   c.extrusion.domain_height = nml.get_real("extrusion", "domain_height");

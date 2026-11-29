@@ -1737,3 +1737,57 @@ The Fortran (fast-debug build) took 85 minutes, the port 19 minutes (about 10.6 
 of 900 s, physics on) on 12 processes, in one piece. The port matches the Fortran in
 all 36554 numeric log lines and all nine checksums at day 10. The Fortran took 177
 minutes, the port 38 (about 11 and 2.4 s a step).
+
+## 2026-11-29 — Survey of the Met Office test suite; the dry baroclinic wave family
+
+New script `reference/scripts/make_rose_stem_case.py <conf_name> <dir> [steps]` builds
+any rose-stem `gungho_model` test's configuration the way rose-stem does (base app,
+then the resolution opt, then the test's opt_confs; DT and the run length filled in;
+XIOS off). `reference/scripts/compare_run.sh` replaces the scratch comparison script
+(and finds `PET00` logs, which LFRic writes when there are ten or more processes).
+
+Survey of the tests on the sphere, one step each, by the first thing that stops the
+port:
+
+| First blocker | Tests |
+|---|---|
+| initial wind `deep_baroclinic_perturbed` (now ported) | baroclinic C24, C48, pert, alt3, no_io; dcmip301 needs wind `dcmip301` |
+| UM vertical levels (`um_L70_50t_20s_80km` extrusion) | sbr, sbr-alt3, sbr-tr_bdf2, lfric-real-domain |
+| initial state `isot_atm` / `specified_profiles` | earth-like, shallow/deep hot Jupiter, tidally-locked Earth |
+| `external_forcing` (Held-Suarez) | held-suarez |
+| `tr_bdf2` time stepping | held-suarez-tr_bdf2, baroclinic-tr_bdf2, sbr-tr_bdf2 |
+| orography from an ancillary file | dcmip200_realorog |
+
+Ported and bit for bit (3 steps):
+
+- **`deep_baroclinic_perturbed`**: the steady wind plus the stream-function
+  perturbation, differenced over 1e-5 radians. `baroclinic-C24_MG` (dt 3600 s) on 1
+  process, `baroclinic-C48_MG` on 6, `baroclinic-alt3-C24_MG` on 1.
+- **`perturb_init`** (`baroclinic-pert-C24_MG`): theta gets Gaussian noise of size
+  1e-13 drawn with gfortran's `random_number`, seeded with `random_seed(put=)` from
+  `perturb_seed + rank * 1234567`. The port's existing reproduction of gfortran's
+  generator (from `simple_diffusion`) gives the same stream; on 6 processes each rank's
+  stream matches too, because the port's local cell order is the Fortran's. The power
+  `10.0**perturb_magnitude` is computed as libgcc's `__powidf2` does it.
+- **A silent gap closed**: before this, the port ignored `perturb_init` and ran the
+  unperturbed case. It now reads it, and stops on `initial_temperature`'s `perturb`
+  option, which it does not have.
+
+`ctest` has 128 cases.
+
+### UM 70-level set and the solid-body rotation test
+
+- **`um_L70_50t_20s_80km` extrusion**: the UM's fixed 70-level set (50 levels in the
+  troposphere, 20 above, top at 80 km), as the table in `gungho_extrusion_mod`; the
+  shifted mesh is built from it the same way as from the other extrusions. The
+  extrusion settings now carry the level spacing (`EtaProfile`) instead of a dcmip flag.
+- **`solid_body_rotation_alt`** (test and wind profile): Staniforth and White's
+  rotated-pole solid-body rotation in a deep atmosphere, isothermal at 280 K, with the
+  Exner pressure t0/theta.
+- `sbr-C24_MG` (dt 3600 s, 70 levels) on 6 processes and `sbr-alt3-C24_MG` on 1:
+  every log line and checksum identical, at the first run.
+
+`lfric-real-domain-C48_MG` uses the same levels but reads its orography from an
+ancillary file, which is not ported.
+
+`ctest` has 130 cases.
