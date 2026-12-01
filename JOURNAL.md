@@ -1950,3 +1950,19 @@ Planar survey (19 tests): 6 now bit for bit. Remaining: `schar_cart-consistent`
 4 x 4 column cases (moist specified profiles).
 
 `ctest` has 146 cases.
+
+### Straka's density current and constant viscosity
+
+- **`cold_bubble_x`** on a plane: a neutral background (theta_surf, Exner falling
+  linearly with height) with the cold bubble, theta lowered by 7.5 (cos(pi l) + 1) /
+  Exner inside a 4 km by 2 km ellipse.
+- **`viscosity`** (`mixing_alg`): after each step, theta and u gain dt mu times their
+  second differences on cross stencils (`tracer_viscosity_kernel`,
+  `momentum_viscosity_kernel`, the latter on each cell's own faces by its face
+  selectors), with `dx_at_w2` (det J over face area). The port had read the mixing
+  options only when physics was on, so a dry run with viscosity would have ignored it;
+  it now reads `viscosity` always and stops on Smagorinsky and the Leonard term.
+- `straka_200m-BiP256x8-200x200`, its `alt3` options and its TR-BDF2 variant:
+  identical. (`alt1` needs other semi-implicit options.)
+
+Planar: 9 of the 19 rose-stem tests bit for bit. `ctest` has 149 cases.

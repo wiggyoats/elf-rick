@@ -125,6 +125,9 @@ lfric::r_def get_splitting_factor(int splitting, int step);
 
 // Port of print_field_stats_alg's first line: "Field Min/max <name> = min max".
 void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
+// mixing_alg with viscosity: theta and u += dt * mu * (second differences),
+// tracer_viscosity_kernel and momentum_viscosity_kernel on cross stencils.
+void apply_viscosity(Model& model, const lfric::Field& theta, const lfric::Field& u, lfric::r_def mu, lfric::r_def dt);
 // print_field_stats_alg with a range: as print_field_min_max, and where the
 // extremes are (level, height, latitude, longitude) when either leaves the
 // range (Wtheta and W3 fields).

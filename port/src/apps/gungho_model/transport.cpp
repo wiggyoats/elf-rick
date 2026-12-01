@@ -64,6 +64,8 @@ ChiAtW2Nodes chi_at_w2_nodes(Model& model) {
   return {chi.basis_at(nodes, false), chi.basis_at(nodes, true)};
 }
 
+}  // namespace
+
 // Port of get_detj_at_w2_fv: det J at each W2 node, averaged over the cells
 // that share it.
 const Field& get_detj_at_w2(Model& model) {
@@ -96,6 +98,8 @@ const Field& get_detj_at_w2(Model& model) {
   }
   return detj;
 }
+
+namespace {
 
 // Port of get_detj_at_w2_above / _below (calc_directional_detj_at_w2_code):
 // the averaged field, with each interior vertical face replaced by det J of
