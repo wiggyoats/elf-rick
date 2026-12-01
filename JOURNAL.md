@@ -1889,3 +1889,7 @@ dynamics (with physics in the BDF2 stage), bit for bit at the first run:
   substepping, monotone limiters 4 and 5, `wind_mono_top`), so it stops there.
 
 `ctest` has 140 cases.
+
+The full 10-day C48 run was compared again with the stricter compare.py: 40196
+numeric log lines (now including the 607 print_field_stats extreme blocks from the
+`dtheta fast` excursions above 20) and all checksums identical.
