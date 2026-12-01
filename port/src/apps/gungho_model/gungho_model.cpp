@@ -139,8 +139,7 @@ Settings Settings::from_file(const std::string& path) {
     }
     for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
              {"section_choice", "iau"}, {"section_choice", "iau_sst"},
-             {"section_choice", "iau_surf"}, {"section_choice", "methane_oxidation"}, {"mixing", "smagorinsky"},
-             {"mixing", "leonard_term"}, {"mixing", "viscosity"}})
+             {"section_choice", "iau_surf"}, {"section_choice", "methane_oxidation"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
     // conservation.cpp and moisture_conservation: dry runs only.
@@ -232,6 +231,10 @@ Settings Settings::from_file(const std::string& path) {
   }
 
   s.rotating = nml.get_logical("formulation", "rotating", false);
+  s.viscosity = nml.get_logical("mixing", "viscosity", false);
+  if (s.viscosity) s.viscosity_mu = nml.get_real("mixing", "viscosity_mu");
+  if (nml.get_logical("mixing", "smagorinsky", false) || nml.get_logical("mixing", "leonard_term", false))
+    throw std::runtime_error("gungho_model port: Smagorinsky mixing and the Leonard term are not ported");
   s.shallow = nml.get_logical("formulation", "shallow", true);
   s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", true);
   s.eos_method = nml.get_string("formulation", "eos_method");
@@ -291,6 +294,8 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.isothermal = s.test == "isot_atm";
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
   s.gw.isot_cold = s.test == "isot_cold_atm";
+  s.gw.cold_bubble_x = s.test == "cold_bubble_x";
+  if (s.gw.cold_bubble_x && !s.gw.planar) throw std::runtime_error("gungho_model port: cold_bubble_x is ported on planar meshes only");
   if (s.gw.isot_cold && !s.gw.planar) throw std::runtime_error("gungho_model port: isot_cold_atm is ported on planar meshes only");
   if (s.gw.planar) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   if (s.test == "specified_profiles") {
@@ -435,7 +440,7 @@ namespace {
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
       s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
-      s.test != "isot_cold_atm")
+      s.test != "isot_cold_atm" && s.test != "cold_bubble_x")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }

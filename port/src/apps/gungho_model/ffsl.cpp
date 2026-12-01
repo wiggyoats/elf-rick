@@ -1,5 +1,6 @@
 // See ffsl.hpp.
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/physics.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,7 @@ struct FfslState {
   bool mesh_constants_built = false;
   // Caches keyed by the function space they live on.
   std::map<const void*, Field> detj, dz, rmultiplicity;
+  Field dx_at_w2;  // get_dx_at_w2 (prime mesh), for viscosity
   std::map<const void*, std::array<Field, 4>> fourth_dl_dz;
   std::map<const void*, std::array<Field, 6>> third_dl_dz;  // dla 1..3, dlb 1..3
 };
@@ -2562,6 +2564,110 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
     builtins::X_divideby_Y(mr[i], rho_x_np1, rho_np1_sh);
     builtins::inc_max_aX(0.0, mr[i]);
   }
+}
+
+void apply_viscosity(Model& model, const Field& theta, const Field& u, const r_def mu, const r_def dt) {
+  log_event("Applying Viscosity");
+  // get_dx_at_w2: the cell's extent across each face, det J over the face's area.
+  FfslState& st = state(model);
+  if (!st.dx_at_w2.is_initialised()) {
+    st.dx_at_w2 = Field(u.fs_ptr(), "dx_at_w2");
+    builtins::X_divideby_Y(st.dx_at_w2, get_detj_at_w2(model), compute_da_at_w2(model));
+  }
+  const Field& dx_at_w2 = st.dx_at_w2;
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  const Field du(u.fs_ptr(), "du"), dtheta(theta.fs_ptr(), "dtheta");
+  builtins::setval_c(du, 0.0);
+  ops::exchange_if_dirty(theta);
+  ops::exchange_if_dirty(u);
+  ops::exchange_if_dirty(dx_at_w2);
+  const FunctionSpace &wt = theta.fs(), &w2 = u.fs();
+  const StencilDofmap &st_t = wt.stencil_cross(1), &st_u = w2.stencil_cross(1);
+  const int nlayers = wt.nlayers();
+  const kernels::ConstData th = theta.data(), un = u.data(), dx = dx_at_w2.data();
+  const auto ti = dtheta.data(), ui = du.data();
+  const auto map_t = st_t.dofmap, map_u = st_u.dofmap;
+  const auto size_t_ = st_t.local_size, size_u = st_u.local_size;
+  const kernels::Dofmap cmap_t = wt.dofmap(), cmap_u = w2.dofmap(), map_2d = c.w3_2d->dofmap();
+  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
+  constexpr int max_l = 512;
+  if (nlayers > max_l) throw std::runtime_error("apply_viscosity: too many layers");
+  // tracer_viscosity_code (owned cells)
+  psy::for_each_cell(
+      "tracer_viscosity", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int b = cmap_t(cell, 0);
+        if (size_t_(cell) < 5) {
+          for (int k = 0; k <= nlayers; ++k) ti(b + k) = 0.0;
+          return;
+        }
+        const auto q = [&](const int s, const int k) { return th(map_t(cell, s, 0) + k); };
+        const auto w = [&](const int f, const int k) { return dx(cmap_u(cell, f) + k); };
+        const auto value = [&](const int k, const int kd, const int km, const int kp) {
+          const r_def ax = 2.0 / (w(0, kd) + w(2, kd)), ay = 2.0 / (w(1, kd) + w(3, kd)), az = w(4, kd);
+          const r_def idx2 = ax * ax, idy2 = ay * ay, idz2 = 1.0 / (az * az);
+          const r_def d2dx = (q(1, k) - 2.0 * q(0, k) + q(3, k)) * idx2;
+          const r_def d2dy = (q(2, k) - 2.0 * q(0, k) + q(4, k)) * idy2;
+          const r_def d2dz = (q(0, kp) - 2.0 * q(0, k) + q(0, km)) * idz2;
+          return mu * (d2dx + d2dy + d2dz);
+        };
+        ti(b) = value(0, 0, 0, 1);
+        for (int k = 1; k <= nlayers - 1; ++k) ti(b + k) = value(k, k, k - 1, k + 1);
+        ti(b + nlayers) = value(nlayers, nlayers - 1, nlayers - 1, nlayers);
+      });
+  dtheta.set_dirty();
+  // momentum_viscosity_code (owned cells; each shared face from the cell its
+  // face selectors give it to)
+  psy::for_each_cell(
+      "momentum_viscosity", w2.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        if (size_u(cell) < 5) return;
+        const auto un_ = [&](const int f, const int s, const int k) { return un(map_u(cell, s, f) + k); };
+        const auto dxs = [&](const int f, const int s, const int k) { return dx(map_u(cell, s, f) + k); };
+        const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
+        for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+          const int df = face_from_face_selector(j, ew, ns);  // 0..3
+          const int nb = df + 1;                              // the stencil cell across face df
+          const auto inv = [&](const int k, r_def& ix2, r_def& iy2, r_def& iz2) {
+            const r_def az = 2.0 / (dxs(4, 0, k) + dxs(4, nb, k));
+            iz2 = az * az;
+            if (df == 0 || df == 2) {
+              const r_def a = dxs(df, 0, k);
+              ix2 = 1.0 / (a * a);
+              const r_def ay = 4.0 / (dxs(1, 0, k) + dxs(3, 0, k) + dxs(1, nb, k) + dxs(3, nb, k));
+              iy2 = ay * ay;
+            } else {
+              const r_def ax = 4.0 / (dxs(0, 0, k) + dxs(2, 0, k) + dxs(0, nb, k) + dxs(2, nb, k));
+              ix2 = ax * ax;
+              const r_def a = dxs(df, 0, k);
+              iy2 = 1.0 / (a * a);
+            }
+          };
+          const auto value = [&](const int k, const int km, const int kp) {
+            r_def ix2, iy2, iz2;
+            inv(k, ix2, iy2, iz2);
+            const r_def d2dx = (un_(df, 1, k) - 2.0 * un_(df, 0, k) + un_(df, 3, k)) * ix2;
+            const r_def d2dy = (un_(df, 2, k) - 2.0 * un_(df, 0, k) + un_(df, 4, k)) * iy2;
+            const r_def d2dz = (un_(df, 0, kp) - 2.0 * un_(df, 0, k) + un_(df, 0, km)) * iz2;
+            return mu * (d2dx + d2dy + d2dz);
+          };
+          const int o = cmap_u(cell, df);
+          ui(o) = value(0, 0, 1);
+          for (int k = 1; k <= nlayers - 2; ++k) ui(o + k) = value(k, k - 1, k + 1);
+          ui(o + nlayers - 1) = value(nlayers - 1, nlayers - 2, nlayers - 1);
+        }
+        // the vertical wind at interior levels (bottom faces of layers 1..)
+        for (int k = 1; k <= nlayers - 1; ++k) {
+          const r_def ax = 2.0 / (dxs(0, 0, k) + dxs(2, 0, k)), ay = 2.0 / (dxs(1, 0, k) + dxs(3, 0, k));
+          const r_def az = dxs(4, 0, k);
+          const r_def idx2 = ax * ax, idy2 = ay * ay, idz2 = 1.0 / (az * az);
+          const r_def d2dx = (un_(4, 1, k) - 2.0 * un_(4, 0, k) + un_(4, 3, k)) * idx2;
+          const r_def d2dy = (un_(4, 2, k) - 2.0 * un_(4, 0, k) + un_(4, 4, k)) * idy2;
+          const r_def d2dz = (un_(5, 0, k) - 2.0 * un_(4, 0, k) + un_(4, 0, k - 1)) * idz2;
+          ui(cmap_u(cell, 4) + k) = mu * (d2dx + d2dy + d2dz);
+        }
+      });
+  du.set_dirty();
+  builtins::inc_X_plus_bY(theta, dt, dtheta);  // theta = theta + dt dtheta
+  builtins::inc_X_plus_bY(u, dt, du);
 }
 
 }  // namespace gungho_model

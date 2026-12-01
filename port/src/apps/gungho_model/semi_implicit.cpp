@@ -1237,6 +1237,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       }
     }
 
+    // mixing_alg: viscosity.
+    if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
     // The moisture factors from the mixing ratios at the end of the step.
     if (moist) moist_dyn_factors(model);
     builtins::setval_X(model.u, state_[igh_u]);
@@ -1402,6 +1404,7 @@ class TrBdf2Timestep : public TimestepMethod {
       }
     }
 
+    if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);  // mixing_alg
     builtins::setval_X(model.u, state_[igh_u]);
     builtins::setval_X(model.theta, state_[igh_t]);
     builtins::setval_X(model.rho, state_[igh_d]);

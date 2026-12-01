@@ -104,6 +104,8 @@ struct Settings {
   std::string departure_vertical_method;   // &departure_points
   // formulation
   bool rotating = false, shallow = true, init_exner_bt = true;
+  bool viscosity = false;  // &mixing: constant-coefficient viscosity after each step
+  r_def viscosity_mu = 0.0;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
@@ -230,6 +232,7 @@ struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
 const lfric::Field& get_detj_at_w3(Model& model);
+const lfric::Field& get_detj_at_w2(Model& model);  // get_detj_at_w2_fv (transport.cpp)
 // The height of each node of a space above the surface (gungho_model.cpp).
 lfric::Field compute_height(Model& model, lfric::FsKind kind);
 lfric::Field compute_height(const lfric::Coordinates& c, const std::shared_ptr<const lfric::FunctionSpace>& fs);

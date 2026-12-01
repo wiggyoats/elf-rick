@@ -52,6 +52,7 @@ struct GravityWaveTest {
   bool isothermal = false;  // test 'isot_atm': isothermal at theta_surf
   bool planar = false;      // a planar (Cartesian) domain: chi is x, y, z
   bool isot_cold = false;   // test 'isot_cold_atm' (planar only)
+  bool cold_bubble_x = false;  // test 'cold_bubble_x' (Straka's density current; planar only)
   r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
 
@@ -213,7 +214,10 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
     const r_def z = xyz[2];
     const r_def exner_surf = std::pow(t.surface_pressure / t.p_zero, t.kappa);
     ReferenceState s;
-    if (t.isot_cold) {
+    if (t.cold_bubble_x) {  // neutral: theta_surf throughout
+      s.theta = t.theta_surf;
+      s.exner = exner_surf - t.gravity / (t.cp * t.theta_surf) * z;
+    } else if (t.isot_cold) {
       s.theta = t.theta_surf * std::exp(t.gravity / (t.theta_surf * t.cp) * z);
       s.exner = exner_surf * std::exp(-t.gravity / (t.theta_surf * t.cp) * z);
     } else {
@@ -263,6 +267,20 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
     return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).theta;
   }
   if (t.const_lapse_rate || t.isothermal || t.isot_cold) return reference_profile(t, xyz).theta;  // no perturbation
+  if (t.cold_bubble_x) {
+    // The cold bubble: theta lowered by 7.5 (cos(pi l) + 1) / exner within an
+    // ellipse of radii XR = 4 km, ZR = 2 km centred at (0, 3 km).
+    const ReferenceState ref = reference_profile(t, xyz);
+    const r_def xc = 0.0, xr = 4000.0, zc_cold = 3000.0, zr = 2000.0;
+    const r_def ax = (xyz[0] - xc) / xr, az = (xyz[2] - zc_cold) / zr;
+    const r_def l = std::sqrt(ax * ax + az * az);
+    r_def temperature = ref.theta;
+    if (l <= 1.0) {
+      const r_def dt = 15.0 / 2.0 * (std::cos(PI * l) + 1.0);
+      temperature = temperature - dt / ref.exner;
+    }
+    return temperature;
+  }
   if (t.planar) {
     // Skamarock and Klemp's perturbation (THETA0, XC, A, H of the Fortran).
     const r_def theta0 = 0.01, xc = 0.0, a = 5000.0, h = 10000.0;
