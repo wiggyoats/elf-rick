@@ -1,0 +1,617 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261201165748.935+0000:INFO : Runtime message logging severity set to log level: DEBUG
+20261201165748.935+0000:INFO : Initialising gungho
+20261201165748.935+0000:INFO : Checking gungho configuration...
+20261201165748.935+0000:INFO : ...Check gungho config done
+20261201165748.935+0000:INFO : Application built with 64-bit real numbers
+20261201165748.935+0000:DEBUG: Setting up planar partition mesh(es)
+20261201165748.935+0000:DEBUG: opening file: "mesh_BiP75x4-4000x2000.nc" with MPI-IO for shared access
+20261201165748.935+0000:DEBUG: Using planar mesh partitioner
+20261201165748.935+0000:DEBUG: Reading global mesh: "dynamics" as "dynamics
+20261201165748.936+0000:DEBUG: Using row decomposition
+20261201165748.936+0000:DEBUG:  partition_x_pos 1 partition_y_pos 1 partition_width 75 partition_height 4
+20261201165748.936+0000:DEBUG: start_x 1 start_y 1 num_x 75 num_y 4
+20261201165748.936+0000:DEBUG: Number of cells in partition 75 X 4
+20261201165748.937+0000:DEBUG: Generating Inner Halos
+20261201165748.938+0000:DEBUG: Domain type axis integers [1:3] map to [x, y, z]
+20261201165748.938+0000:DEBUG:  set_colours: Applying generic colouring algorithm
+20261201165748.938+0000:DEBUG:  set_colours: Local mesh coloured with            6  colours
+20261201165748.938+0000:DEBUG:  Number of cells in colour            1  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            2  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            3  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            4  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            5  are            3
+20261201165748.938+0000:DEBUG:  Number of cells in colour            6  are            1
+20261201165748.938+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261201165748.938+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261201165748.938+0000:DEBUG: Domain type axis integers [1:3] map to [x, y, z]
+20261201165748.938+0000:DEBUG:  set_colours: Applying generic colouring algorithm
+20261201165748.938+0000:DEBUG:  set_colours: Local mesh coloured with            6  colours
+20261201165748.938+0000:DEBUG:  Number of cells in colour            1  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            2  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            3  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            4  are           74
+20261201165748.938+0000:DEBUG:  Number of cells in colour            5  are            3
+20261201165748.938+0000:DEBUG:  Number of cells in colour            6  are            1
+20261201165748.939+0000:DEBUG: set_tiling: 1x1 tile size requested, falling back on colouring
+20261201165748.939+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261201165748.939+0000:INFO : FEM specifics: creating function spaces...
+20261201165748.939+0000:DEBUG: Stretching to equator latitude =  0.00000E+00
+20261201165748.939+0000:DEBUG: Rotating to north pole =  0.00000E+00 0.15708E+01
+20261201165748.939+0000:DEBUG: Rotating to Null island =  0.00000E+00 0.00000E+00
+20261201165748.940+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: chi
+20261201165748.940+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: panel_id
+20261201165748.940+0000:INFO : FEM specifics created
+20261201165748.940+0000:INFO : Initialising I/O context
+20261201165748.940+0000:INFO : Adding empty IO context:
+20261201165748.940+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261201165748.940+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261201165748.941+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261201165748.941+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261201165748.941+0000:DEBUG: calc_domain_size_horizontal: Calculated horizontal domain size.
+20261201165748.941+0000:DEBUG: domain_length =      3.000E+005
+20261201165748.941+0000:DEBUG: domain_width  =      8.000E+003
+20261201165748.941+0000:INFO : assign_orography_field: Flat surface requested.
+20261201165748.941+0000:INFO : GungHo: Creating prognostics...
+20261201165748.942+0000:INFO : Gungho: Initialising prognostic fields
+20261201165748.942+0000:INFO : Initialise u with projection
+20261201165749.061+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2_fe
+20261201165752.449+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_diag_fe
+20261201165752.449+0000:DEBUG: Mass matrix solve for W2               space.
+20261201165752.449+0000:DEBUG: Created mass matrix operator
+20261201165752.449+0000:DEBUG: Created diagonal pre-conditioner
+20261201165752.450+0000:DEBUG: Gungho: mass matrix solve:
+20261201165752.456+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165752.459+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_w3_fe
+20261201165752.459+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: height_wtheta_fe
+20261201165752.460+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w3_fe
+20261201165752.482+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_fe
+20261201165752.529+0000:INFO : Gungho: Initialised prognostic fields
+20261201165752.529+0000:DEBUG: Gungho: writing diagnostic output
+20261201165752.623+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: nodal_rmultiplicity_w2_fe
+20261201165752.740+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w1_fe
+20261201165758.036+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w1_diag_fe
+20261201165758.059+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: curl_fe
+20261201165807.776+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w1_diag_fe
+20261201165807.777+0000:DEBUG: Mass matrix solve for W1               space.
+20261201165807.777+0000:DEBUG: Created mass matrix operator
+20261201165807.777+0000:DEBUG: Created diagonal pre-conditioner
+20261201165807.777+0000:DEBUG: Gungho: mass matrix solve:
+20261201165807.791+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165807.818+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: nodal_rmultiplicity_w1_fe
+20261201165807.936+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: nodal_rmultiplicity_w0_fe
+20261201165807.940+0000:DEBUG: Mass matrix solve for W1               space.
+20261201165807.940+0000:DEBUG: Created mass matrix operator
+20261201165807.940+0000:DEBUG: Created diagonal pre-conditioner
+20261201165807.941+0000:DEBUG: Gungho: mass matrix solve:
+20261201165807.952+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165808.029+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_fe
+20261201165808.128+0000:INFO : L2 of divergence =  0.00000000E+00
+20261201165808.153+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: geopotential
+20261201165808.163+0000:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_w2v_fe
+20261201165808.585+0000:DEBUG: L2 of hydrostatic imbalance =  0.25758280E-01
+20261201165808.586+0000:DEBUG: Gungho: creating si_operators
+20261201165808.586+0000:DEBUG: si_ops[1]:creating ops
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_helm_diag
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_hb_lumped_inv
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_u_dt_cp
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_t_dt
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_r_dt
+20261201165808.586+0000:DEBUG: Adding object on key [       2] to inventory_by_integer: si_tau_tu_dt2_cp
+20261201165808.586+0000:INFO : Transport scheme built with 64-bit real numbers
+20261201165808.586+0000:DEBUG: Setting up density transport metadata
+20261201165808.586+0000:DEBUG: Setting up potential_temperature transport metadata
+20261201165808.586+0000:DEBUG: Setting up wind transport metadata
+20261201165808.586+0000:INFO : SI solver built with 32-bit real numbers
+20261201165808.586+0000:INFO : Constructing pressure operator...
+20261201165808.586+0000:INFO : done
+20261201165808.586+0000:INFO : create_pressure_preconditioner: starting
+20261201165808.586+0000:INFO : Constructing pressure preconditioner...
+20261201165808.586+0000:INFO : done
+20261201165808.586+0000:INFO : create_pressure_preconditioner: done
+20261201165808.586+0000:INFO : create_pressure_solver: starting
+20261201165808.586+0000:INFO : bicgstab_constructor:
+20261201165808.586+0000:INFO : create_pressure_solver: done
+20261201165808.586+0000:INFO : create_mixed_preconditioner: starting
+20261201165808.586+0000:DEBUG: Constructing approximate Schur mixed preconditioner...
+20261201165808.586+0000:DEBUG: done
+20261201165808.586+0000:INFO : create_mixed_preconditioner: done
+20261201165808.586+0000:INFO : create_mixed_solver: starting
+20261201165808.586+0000:INFO : create_mixed_solver: done
+20261201165808.586+0000:DEBUG: semi_implicit_solver_alg_init: Initialised semi-implicit solver
+20261201165808.586+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261201165808.595+0000:INFO : No external coupler is used by this configuration
+20261201165808.595+0000:S1:INFO : Start of timestep 1
+20261201165808.595+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mass_matrix_wtheta_fe
+20261201165808.630+0000:S1:DEBUG: Gungho: computing si_operators_common
+20261201165808.630+0000:S1:DEBUG: si_ops: mg level=1
+20261201165808.630+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation
+20261201165808.639+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: w2_normalisation_r_solver
+20261201165808.641+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w3_inv_r_solver
+20261201165809.051+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: div
+20261201165809.145+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_solver
+20261201165809.408+0000:S1:DEBUG: Gungho: computing helmholtz_operators
+20261201165809.409+0000:S1:DEBUG: si_ops helmholtz: mg level=1
+20261201165809.431+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_dl_lagged
+20261201165809.442+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_lumped_inv_fe
+20261201165809.443+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: wtheta_normalisation_r_solver
+20261201165809.449+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_fe
+20261201165809.495+0000:S1:DEBUG: Mass matrix solve for W1               space.
+20261201165809.495+0000:S1:DEBUG: Created mass matrix operator
+20261201165809.495+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165809.495+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165809.511+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165809.566+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_fe
+20261201165809.588+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w3_r_tran
+20261201165809.588+0000:S1:INFO : Transport: max 3D Lipschitz   0.37925926E+04
+20261201165809.588+0000:S1:INFO : Field Min/max lipschitz_3d =       0.00000000    3792.59259259
+20261201165809.588+0000:S1:INFO :    excess count =                0                0
+20261201165809.588+0000:S1:INFO :    degeneracy =              300                0
+20261201165809.588+0000:S1:INFO :      at level =                0                0
+20261201165809.588+0000:S1:INFO :     at height =   6.66666667E+02   0.00000000E+00
+20261201165809.588+0000:S1:INFO :   at latitude =       0.00000000       0.00000000
+20261201165809.588+0000:S1:INFO :  at longitude =       0.00000000       0.00000000
+20261201165809.588+0000:S1:INFO : Lipschitz number computation is only available for element_order_h=0 and element_order_v=0
+20261201165809.588+0000:S1:DEBUG: Field Min/max lipschitz_x =       0.00000000       0.00000000
+20261201165809.588+0000:S1:DEBUG: Field Min/max lipschitz_y =       0.00000000       0.00000000
+20261201165809.588+0000:S1:DEBUG: Field Min/max lipschitz_z =       0.00000000       0.00000000
+20261201165809.588+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261201165809.588+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261201165809.588+0000:S1:DEBUG: Transporting density...
+20261201165809.589+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261201165809.589+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: detj_at_w2_above
+20261201165809.590+0000:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261201165809.590+0000:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261201165809.590+0000:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261201165809.590+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: im3_div_r_tran
+20261201165809.692+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.44939869E+00  0.10927445E+01
+20261201165809.692+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261201165809.692+0000:S1:DEBUG: Transporting wind...
+20261201165809.692+0000:S1:DEBUG: Transporting potential temperature...
+20261201165809.801+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.30000000E+03  0.33220561E+03
+20261201165809.841+0000:S1:DEBUG: Mass matrix solve for W1               space.
+20261201165809.841+0000:S1:DEBUG: Created mass matrix operator
+20261201165809.841+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165809.841+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165809.851+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165809.919+0000:S1:INFO : loop indices (o, i):   1  1
+20261201165809.920+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_wtheta_diag_fe
+20261201165809.920+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165809.920+0000:S1:DEBUG: Created mass matrix operator
+20261201165809.920+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165809.920+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165809.921+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165809.921+0000:S1:DEBUG: Residual in momentum equation:    0.37258525E-01
+20261201165809.921+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261201165809.921+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261201165809.921+0000:S1:DEBUG: Residual in equation of state:    0.37260965E-02
+20261201165809.923+0000:S1:DEBUG: Gungho: mixed solve:
+20261201165809.924+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165809.926+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.25870676E-02
+20261201165809.931+0000:S1:DEBUG: bicgstab[   1]: res =  0.43520990E+00
+20261201165809.935+0000:S1:DEBUG: bicgstab[   2]: res =  0.16276089E+00
+20261201165809.939+0000:S1:DEBUG: bicgstab[   3]: res =  0.56636173E-01
+20261201165809.943+0000:S1:DEBUG: bicgstab[   4]: res =  0.15723359E-01
+20261201165809.948+0000:S1:DEBUG: bicgstab[   5]: res =  0.11559124E-01
+20261201165809.952+0000:S1:DEBUG: bicgstab[   6]: res =  0.84407543E-02
+20261201165809.956+0000:S1:DEBUG: bicgstab[   7]: res =  0.67439436E-02
+20261201165809.961+0000:S1:DEBUG: bicgstab[   8]: res =  0.11087120E-01
+20261201165809.965+0000:S1:DEBUG: bicgstab[   9]: res =  0.20401729E-01
+20261201165809.969+0000:S1:DEBUG: bicgstab[  10]: res =  0.33867488E-02
+20261201165809.974+0000:S1:DEBUG: bicgstab[  11]: res =  0.68226619E-03
+20261201165809.978+0000:S1:DEBUG: bicgstab[  12]: res =  0.41415785E-04
+20261201165809.978+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.41415785E-04
+20261201165810.004+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si
+20261201165810.011+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: coriolis
+20261201165813.875+0000:S1:DEBUG: Adding object on mesh [       1] to inventory_by_mesh: mm_w2_si_siqn_r_solver
+20261201165813.893+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.40984621E-01
+20261201165813.894+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165813.897+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.20564883E-02
+20261201165813.902+0000:S1:DEBUG: bicgstab[   1]: res =  0.84399361E-01
+20261201165813.907+0000:S1:DEBUG: bicgstab[   2]: res =  0.34297919E-01
+20261201165813.912+0000:S1:DEBUG: bicgstab[   3]: res =  0.89656666E-02
+20261201165813.918+0000:S1:DEBUG: bicgstab[   4]: res =  0.53402789E-02
+20261201165813.922+0000:S1:DEBUG: bicgstab[   5]: res =  0.29173139E-02
+20261201165813.927+0000:S1:DEBUG: bicgstab[   6]: res =  0.18758906E-02
+20261201165813.931+0000:S1:DEBUG: bicgstab[   7]: res =  0.76104688E-03
+20261201165813.935+0000:S1:DEBUG: bicgstab[   8]: res =  0.33885631E-03
+20261201165813.940+0000:S1:DEBUG: bicgstab[   9]: res =  0.21283777E-03
+20261201165813.944+0000:S1:DEBUG: bicgstab[  10]: res =  0.14231938E-03
+20261201165813.949+0000:S1:DEBUG: bicgstab[  11]: res =  0.94678293E-04
+20261201165813.949+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.94678293E-04
+20261201165813.962+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4098E-01 final= 0.43016690E-02 abs= 0.15539858E-03
+20261201165813.962+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.37258525E-01  0.15485685E-03  0.41562796E-02
+20261201165813.962+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.37260965E-02  0.54173498E-06  0.14538941E-03
+20261201165813.963+0000:S1:DEBUG: Min/max exner_inc =  -0.54170414E-05  0.34120187E-05
+20261201165813.963+0000:S1:DEBUG: Min/max uvw_inc =  -0.27883273E+05  0.41855625E+05
+20261201165813.964+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165813.964+0000:S1:DEBUG: Created mass matrix operator
+20261201165813.964+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165813.964+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165813.965+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.13775580E+08
+20261201165813.965+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165813.965+0000:S1:DEBUG:      1     0.31668E+07    0.22989E+00     0.2299
+20261201165813.966+0000:S1:DEBUG:      2     0.77387E+05    0.56177E-02     0.0244
+20261201165813.966+0000:S1:DEBUG:      3     0.15958E+05    0.11584E-02     0.2062
+20261201165813.967+0000:S1:DEBUG:      4     0.14083E+04    0.10223E-03     0.0882
+20261201165813.967+0000:S1:DEBUG:      5     0.37279E+03    0.27062E-04     0.2647
+20261201165813.968+0000:S1:DEBUG:      6     0.13234E+03    0.96070E-05     0.3550
+20261201165813.968+0000:S1:DEBUG:      7     0.93060E+02    0.67554E-05     0.7032
+20261201165813.969+0000:S1:DEBUG:      8     0.12235E+02    0.88817E-06     0.1315
+20261201165813.969+0000:S1:INFO : cg converged after      8 iterations
+20261201165813.969+0000:S1:INFO : loop indices (o, i):   1  2
+20261201165814.009+0000:S1:DEBUG: Mass matrix solve for W1               space.
+20261201165814.009+0000:S1:DEBUG: Created mass matrix operator
+20261201165814.009+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165814.009+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165814.022+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.45834761E+01
+20261201165814.022+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165814.037+0000:S1:DEBUG:      1     0.10802E+01    0.23566E+00     0.2357
+20261201165814.050+0000:S1:DEBUG:      2     0.90369E-01    0.19716E-01     0.0837
+20261201165814.066+0000:S1:DEBUG:      3     0.20414E-01    0.44538E-02     0.2259
+20261201165814.087+0000:S1:DEBUG:      4     0.50949E-02    0.11116E-02     0.2496
+20261201165814.109+0000:S1:DEBUG:      5     0.18765E-02    0.40940E-03     0.3683
+20261201165814.132+0000:S1:DEBUG:      6     0.66344E-03    0.14475E-03     0.3536
+20261201165814.158+0000:S1:DEBUG:      7     0.17829E-03    0.38899E-04     0.2687
+20261201165814.183+0000:S1:DEBUG:      8     0.78496E-04    0.17126E-04     0.4403
+20261201165814.205+0000:S1:DEBUG:      9     0.28978E-04    0.63222E-05     0.3692
+20261201165814.229+0000:S1:DEBUG:     10     0.12173E-04    0.26558E-05     0.4201
+20261201165814.253+0000:S1:DEBUG:     11     0.48705E-05    0.10626E-05     0.4001
+20261201165814.277+0000:S1:DEBUG:     12     0.24086E-05    0.52549E-06     0.4945
+20261201165814.277+0000:S1:INFO : cg converged after     12 iterations
+20261201165814.378+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165814.378+0000:S1:DEBUG: Created mass matrix operator
+20261201165814.378+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165814.378+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165814.379+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165814.379+0000:S1:DEBUG: Residual in momentum equation:    0.43638964E-02
+20261201165814.379+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261201165814.379+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261201165814.379+0000:S1:DEBUG: Residual in equation of state:    0.37481030E-05
+20261201165814.380+0000:S1:DEBUG: Gungho: mixed solve:
+20261201165814.381+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165814.385+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.24702918E-03
+20261201165814.394+0000:S1:DEBUG: bicgstab[   1]: res =  0.24232031E+00
+20261201165814.402+0000:S1:DEBUG: bicgstab[   2]: res =  0.61763248E-01
+20261201165814.411+0000:S1:DEBUG: bicgstab[   3]: res =  0.33449401E-01
+20261201165814.419+0000:S1:DEBUG: bicgstab[   4]: res =  0.85011203E-02
+20261201165814.426+0000:S1:DEBUG: bicgstab[   5]: res =  0.36033409E-02
+20261201165814.434+0000:S1:DEBUG: bicgstab[   6]: res =  0.25862633E-02
+20261201165814.441+0000:S1:DEBUG: bicgstab[   7]: res =  0.13606782E-02
+20261201165814.449+0000:S1:DEBUG: bicgstab[   8]: res =  0.10793764E-02
+20261201165814.456+0000:S1:DEBUG: bicgstab[   9]: res =  0.85469574E-03
+20261201165814.463+0000:S1:DEBUG: bicgstab[  10]: res =  0.55094453E-03
+20261201165814.471+0000:S1:DEBUG: bicgstab[  11]: res =  0.36327255E-03
+20261201165814.478+0000:S1:DEBUG: bicgstab[  12]: res =  0.26656128E-03
+20261201165814.485+0000:S1:DEBUG: bicgstab[  13]: res =  0.21408779E-03
+20261201165814.492+0000:S1:DEBUG: bicgstab[  14]: res =  0.12979341E-03
+20261201165814.499+0000:S1:DEBUG: bicgstab[  15]: res =  0.89447753E-04
+20261201165814.499+0000:S1:INFO : bicgstab:converged in   15 iters, final= 0.89447753E-04
+20261201165814.522+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.43676445E-02
+20261201165814.524+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165814.528+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.80879756E-05
+20261201165814.536+0000:S1:DEBUG: bicgstab[   1]: res =  0.20046253E+00
+20261201165814.544+0000:S1:DEBUG: bicgstab[   2]: res =  0.48300109E-01
+20261201165814.553+0000:S1:DEBUG: bicgstab[   3]: res =  0.19844740E-01
+20261201165814.560+0000:S1:DEBUG: bicgstab[   4]: res =  0.14533025E-01
+20261201165814.568+0000:S1:DEBUG: bicgstab[   5]: res =  0.10102457E-01
+20261201165814.577+0000:S1:DEBUG: bicgstab[   6]: res =  0.32233681E-02
+20261201165814.585+0000:S1:DEBUG: bicgstab[   7]: res =  0.21523870E-02
+20261201165814.592+0000:S1:DEBUG: bicgstab[   8]: res =  0.13986267E-02
+20261201165814.599+0000:S1:DEBUG: bicgstab[   9]: res =  0.95109428E-03
+20261201165814.606+0000:S1:DEBUG: bicgstab[  10]: res =  0.74833530E-03
+20261201165814.614+0000:S1:DEBUG: bicgstab[  11]: res =  0.49821993E-03
+20261201165814.621+0000:S1:DEBUG: bicgstab[  12]: res =  0.22248592E-03
+20261201165814.628+0000:S1:DEBUG: bicgstab[  13]: res =  0.16406588E-03
+20261201165814.635+0000:S1:DEBUG: bicgstab[  14]: res =  0.14378762E-03
+20261201165814.642+0000:S1:DEBUG: bicgstab[  15]: res =  0.58312309E-04
+20261201165814.642+0000:S1:INFO : bicgstab:converged in   15 iters, final= 0.58312309E-04
+20261201165814.666+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4368E-02 final= 0.38247916E-01 abs= 0.56983319E-04
+20261201165814.666+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.43638964E-02  0.56888823E-04  0.13036245E-01
+20261201165814.666+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.37481030E-05  0.94495940E-07  0.25211671E-01
+20261201165814.666+0000:S1:DEBUG: Min/max exner_inc =  -0.11722913E-06  0.30298111E-06
+20261201165814.666+0000:S1:DEBUG: Min/max uvw_inc =  -0.91710645E+03  0.16071145E+04
+20261201165814.669+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165814.669+0000:S1:DEBUG: Created mass matrix operator
+20261201165814.669+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165814.670+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165814.671+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.42645337E+06
+20261201165814.671+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165814.672+0000:S1:DEBUG:      1     0.36413E+05    0.85386E-01     0.0854
+20261201165814.673+0000:S1:DEBUG:      2     0.11940E+05    0.27997E-01     0.3279
+20261201165814.674+0000:S1:DEBUG:      3     0.14881E+04    0.34895E-02     0.1246
+20261201165814.675+0000:S1:DEBUG:      4     0.33478E+03    0.78504E-03     0.2250
+20261201165814.676+0000:S1:DEBUG:      5     0.56111E+02    0.13158E-03     0.1676
+20261201165814.677+0000:S1:DEBUG:      6     0.35650E+02    0.83596E-04     0.6354
+20261201165814.677+0000:S1:DEBUG:      7     0.26052E+01    0.61089E-05     0.0731
+20261201165814.678+0000:S1:DEBUG:      8     0.83338E+00    0.19542E-05     0.3199
+20261201165814.679+0000:S1:DEBUG:      9     0.28278E+00    0.66309E-06     0.3393
+20261201165814.679+0000:S1:INFO : cg converged after      9 iterations
+20261201165814.680+0000:S1:INFO : Transport: max 3D Lipschitz   0.84043298E+04
+20261201165814.680+0000:S1:INFO : Field Min/max lipschitz_3d =   -3658.02734375    8404.32983398
+20261201165814.680+0000:S1:INFO :    excess count =                0                0
+20261201165814.680+0000:S1:INFO :    degeneracy =                0                0
+20261201165814.680+0000:S1:INFO :      at level =                0                0
+20261201165814.680+0000:S1:INFO :     at height =   0.00000000E+00   0.00000000E+00
+20261201165814.680+0000:S1:INFO :   at latitude =       0.00000000       0.00000000
+20261201165814.680+0000:S1:INFO :  at longitude =       0.00000000       0.00000000
+20261201165814.680+0000:S1:INFO : Lipschitz number computation is only available for element_order_h=0 and element_order_v=0
+20261201165814.680+0000:S1:DEBUG: Field Min/max lipschitz_x =       0.00000000       0.00000000
+20261201165814.680+0000:S1:DEBUG: Field Min/max lipschitz_y =       0.00000000       0.00000000
+20261201165814.680+0000:S1:DEBUG: Field Min/max lipschitz_z =       0.00000000       0.00000000
+20261201165814.680+0000:S1:DEBUG: Transport: Lipschitz diagnostics for splitting None
+20261201165814.680+0000:S1:INFO : Transport: Number of transport substeps:    1
+20261201165814.680+0000:S1:DEBUG: Transporting density...
+20261201165814.682+0000:S1:INFO : Transport: max horizontal MoL Courant   0.13352866E-04
+20261201165814.682+0000:S1:INFO : Transport: max vertical MoL Courant   0.85676395E-05
+20261201165814.682+0000:S1:INFO : Transport: max total MoL Courant   0.13352866E-04
+20261201165814.696+0000:S1:DEBUG: Min/max field_np1: end_of_conservative_step =   0.44940605E+00  0.10927364E+01
+20261201165814.696+0000:S1:INFO : Transport: number of MoL substeps in 3D direction =    1
+20261201165814.697+0000:S1:DEBUG: Transporting wind...
+20261201165814.697+0000:S1:DEBUG: Transporting potential temperature...
+20261201165814.877+0000:S1:DEBUG: Min/max field_np1: end_of_advective_step =   0.29999998E+03  0.33220557E+03
+20261201165814.947+0000:S1:DEBUG: Mass matrix solve for W1               space.
+20261201165814.947+0000:S1:DEBUG: Created mass matrix operator
+20261201165814.947+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165814.947+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165814.964+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.49698005E+01
+20261201165814.965+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165814.983+0000:S1:DEBUG:      1     0.36774E+00    0.73996E-01     0.0740
+20261201165814.994+0000:S1:DEBUG:      2     0.98637E-01    0.19847E-01     0.2682
+20261201165815.004+0000:S1:DEBUG:      3     0.18571E-01    0.37369E-02     0.1883
+20261201165815.014+0000:S1:DEBUG:      4     0.94262E-02    0.18967E-02     0.5076
+20261201165815.027+0000:S1:DEBUG:      5     0.26769E-02    0.53863E-03     0.2840
+20261201165815.042+0000:S1:DEBUG:      6     0.10825E-02    0.21781E-03     0.4044
+20261201165815.052+0000:S1:DEBUG:      7     0.39056E-03    0.78586E-04     0.3608
+20261201165815.062+0000:S1:DEBUG:      8     0.14644E-03    0.29466E-04     0.3750
+20261201165815.071+0000:S1:DEBUG:      9     0.47237E-04    0.95047E-05     0.3226
+20261201165815.084+0000:S1:DEBUG:     10     0.18995E-04    0.38222E-05     0.4021
+20261201165815.098+0000:S1:DEBUG:     11     0.64384E-05    0.12955E-05     0.3389
+20261201165815.110+0000:S1:DEBUG:     12     0.29842E-05    0.60046E-06     0.4635
+20261201165815.110+0000:S1:INFO : cg converged after     12 iterations
+20261201165815.179+0000:S1:INFO : loop indices (o, i):   2  1
+20261201165815.180+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165815.180+0000:S1:DEBUG: Created mass matrix operator
+20261201165815.180+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165815.180+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165815.181+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.83950996E+07
+20261201165815.181+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165815.182+0000:S1:DEBUG:      1     0.24936E+07    0.29704E+00     0.2970
+20261201165815.182+0000:S1:DEBUG:      2     0.63624E+05    0.75787E-02     0.0255
+20261201165815.183+0000:S1:DEBUG:      3     0.13964E+05    0.16634E-02     0.2195
+20261201165815.183+0000:S1:DEBUG:      4     0.16227E+04    0.19329E-03     0.1162
+20261201165815.183+0000:S1:DEBUG:      5     0.28330E+03    0.33746E-04     0.1746
+20261201165815.184+0000:S1:DEBUG:      6     0.10948E+03    0.13041E-04     0.3865
+20261201165815.184+0000:S1:DEBUG:      7     0.79797E+02    0.95052E-05     0.7289
+20261201165815.185+0000:S1:DEBUG:      8     0.96225E+01    0.11462E-05     0.1206
+20261201165815.185+0000:S1:DEBUG:      9     0.58171E+01    0.69292E-06     0.6045
+20261201165815.185+0000:S1:INFO : cg converged after      9 iterations
+20261201165815.186+0000:S1:DEBUG: Residual in momentum equation:    0.16199844E-03
+20261201165815.186+0000:S1:DEBUG: Residual in energy equation:      0.74444609E-02
+20261201165815.186+0000:S1:DEBUG: Residual in continuity equation:  0.12967356E-02
+20261201165815.186+0000:S1:DEBUG: Residual in equation of state:    0.96732918E-07
+20261201165815.187+0000:S1:DEBUG: Gungho: mixed solve:
+20261201165815.189+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165815.191+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.18955868E-02
+20261201165815.197+0000:S1:DEBUG: bicgstab[   1]: res =  0.17918970E+00
+20261201165815.202+0000:S1:DEBUG: bicgstab[   2]: res =  0.64407645E-01
+20261201165815.206+0000:S1:DEBUG: bicgstab[   3]: res =  0.17008425E-01
+20261201165815.212+0000:S1:DEBUG: bicgstab[   4]: res =  0.10507260E-01
+20261201165815.216+0000:S1:DEBUG: bicgstab[   5]: res =  0.46730696E-02
+20261201165815.221+0000:S1:DEBUG: bicgstab[   6]: res =  0.31272056E-02
+20261201165815.225+0000:S1:DEBUG: bicgstab[   7]: res =  0.17405895E-02
+20261201165815.230+0000:S1:DEBUG: bicgstab[   8]: res =  0.11137010E-02
+20261201165815.234+0000:S1:DEBUG: bicgstab[   9]: res =  0.85961009E-03
+20261201165815.238+0000:S1:DEBUG: bicgstab[  10]: res =  0.16174720E-02
+20261201165815.243+0000:S1:DEBUG: bicgstab[  11]: res =  0.53563604E-02
+20261201165815.247+0000:S1:DEBUG: bicgstab[  12]: res =  0.76213821E-04
+20261201165815.247+0000:S1:INFO : bicgstab:converged in   12 iters, final= 0.76213821E-04
+20261201165815.261+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.45973244E-02
+20261201165815.262+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165815.264+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.10048844E-02
+20261201165815.269+0000:S1:DEBUG: bicgstab[   1]: res =  0.83825207E-01
+20261201165815.274+0000:S1:DEBUG: bicgstab[   2]: res =  0.34139524E-01
+20261201165815.279+0000:S1:DEBUG: bicgstab[   3]: res =  0.79970459E-02
+20261201165815.284+0000:S1:DEBUG: bicgstab[   4]: res =  0.52368507E-02
+20261201165815.288+0000:S1:DEBUG: bicgstab[   5]: res =  0.28012222E-02
+20261201165815.294+0000:S1:DEBUG: bicgstab[   6]: res =  0.16831850E-02
+20261201165815.301+0000:S1:DEBUG: bicgstab[   7]: res =  0.93300475E-03
+20261201165815.308+0000:S1:DEBUG: bicgstab[   8]: res =  0.38232737E-03
+20261201165815.316+0000:S1:DEBUG: bicgstab[   9]: res =  0.29420417E-03
+20261201165815.321+0000:S1:DEBUG: bicgstab[  10]: res =  0.17441562E-03
+20261201165815.326+0000:S1:DEBUG: bicgstab[  11]: res =  0.74675013E-04
+20261201165815.326+0000:S1:INFO : bicgstab:converged in   11 iters, final= 0.74675013E-04
+20261201165815.342+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4597E-02 final= 0.16988091E-01 abs= 0.46113897E-04
+20261201165815.342+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.27218157E-02  0.45837869E-04  0.16840916E-01
+20261201165815.342+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18755087E-02  0.27602735E-06  0.14717466E-03
+20261201165815.342+0000:S1:DEBUG: Min/max exner_inc =  -0.11024346E-05  0.82525543E-06
+20261201165815.342+0000:S1:DEBUG: Min/max uvw_inc =  -0.14712996E+05  0.17634037E+05
+20261201165815.343+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165815.343+0000:S1:DEBUG: Created mass matrix operator
+20261201165815.343+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165815.343+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165815.344+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.60206562E+07
+20261201165815.344+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165815.344+0000:S1:DEBUG:      1     0.15642E+07    0.25980E+00     0.2598
+20261201165815.345+0000:S1:DEBUG:      2     0.37581E+05    0.62419E-02     0.0240
+20261201165815.345+0000:S1:DEBUG:      3     0.86555E+04    0.14376E-02     0.2303
+20261201165815.346+0000:S1:DEBUG:      4     0.87468E+03    0.14528E-03     0.1011
+20261201165815.346+0000:S1:DEBUG:      5     0.23231E+03    0.38586E-04     0.2656
+20261201165815.347+0000:S1:DEBUG:      6     0.74918E+02    0.12444E-04     0.3225
+20261201165815.348+0000:S1:DEBUG:      7     0.43411E+02    0.72104E-05     0.5794
+20261201165815.348+0000:S1:DEBUG:      8     0.73916E+01    0.12277E-05     0.1703
+20261201165815.349+0000:S1:DEBUG:      9     0.50214E+01    0.83402E-06     0.6793
+20261201165815.349+0000:S1:INFO : cg converged after      9 iterations
+20261201165815.349+0000:S1:INFO : loop indices (o, i):   2  2
+20261201165815.404+0000:S1:DEBUG: Mass matrix solve for W1               space.
+20261201165815.404+0000:S1:DEBUG: Created mass matrix operator
+20261201165815.404+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165815.404+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165815.423+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.51912256E+01
+20261201165815.423+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165815.433+0000:S1:DEBUG:      1     0.33065E+00    0.63694E-01     0.0637
+20261201165815.450+0000:S1:DEBUG:      2     0.76689E-01    0.14773E-01     0.2319
+20261201165815.462+0000:S1:DEBUG:      3     0.18447E-01    0.35535E-02     0.2405
+20261201165815.477+0000:S1:DEBUG:      4     0.71084E-02    0.13693E-02     0.3853
+20261201165815.494+0000:S1:DEBUG:      5     0.28327E-02    0.54567E-03     0.3985
+20261201165815.511+0000:S1:DEBUG:      6     0.78792E-03    0.15178E-03     0.2782
+20261201165815.523+0000:S1:DEBUG:      7     0.35853E-03    0.69065E-04     0.4550
+20261201165815.539+0000:S1:DEBUG:      8     0.12019E-03    0.23153E-04     0.3352
+20261201165815.556+0000:S1:DEBUG:      9     0.43555E-04    0.83902E-05     0.3624
+20261201165815.572+0000:S1:DEBUG:     10     0.16458E-04    0.31704E-05     0.3779
+20261201165815.584+0000:S1:DEBUG:     11     0.70984E-05    0.13674E-05     0.4313
+20261201165815.594+0000:S1:DEBUG:     12     0.42982E-05    0.82798E-06     0.6055
+20261201165815.594+0000:S1:INFO : cg converged after     12 iterations
+20261201165815.680+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165815.680+0000:S1:DEBUG: Created mass matrix operator
+20261201165815.680+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165815.680+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165815.681+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261201165815.681+0000:S1:DEBUG: Residual in momentum equation:    0.81207441E-03
+20261201165815.681+0000:S1:DEBUG: Residual in energy equation:      0.00000000E+00
+20261201165815.681+0000:S1:DEBUG: Residual in continuity equation:  0.00000000E+00
+20261201165815.681+0000:S1:DEBUG: Residual in equation of state:    0.26935949E-06
+20261201165815.681+0000:S1:DEBUG: Gungho: mixed solve:
+20261201165815.683+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165815.687+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.42958514E-04
+20261201165815.695+0000:S1:DEBUG: bicgstab[   1]: res =  0.26521478E+00
+20261201165815.702+0000:S1:DEBUG: bicgstab[   2]: res =  0.10568619E+00
+20261201165815.709+0000:S1:DEBUG: bicgstab[   3]: res =  0.64368060E-01
+20261201165815.716+0000:S1:DEBUG: bicgstab[   4]: res =  0.28599029E-01
+20261201165815.722+0000:S1:DEBUG: bicgstab[   5]: res =  0.10635475E-01
+20261201165815.729+0000:S1:DEBUG: bicgstab[   6]: res =  0.64902138E-02
+20261201165815.738+0000:S1:DEBUG: bicgstab[   7]: res =  0.40411795E-02
+20261201165815.745+0000:S1:DEBUG: bicgstab[   8]: res =  0.25304346E-02
+20261201165815.752+0000:S1:DEBUG: bicgstab[   9]: res =  0.19903223E-02
+20261201165815.759+0000:S1:DEBUG: bicgstab[  10]: res =  0.15787877E-02
+20261201165815.766+0000:S1:DEBUG: bicgstab[  11]: res =  0.10556400E-02
+20261201165815.773+0000:S1:DEBUG: bicgstab[  12]: res =  0.83624372E-03
+20261201165815.780+0000:S1:DEBUG: bicgstab[  13]: res =  0.70245568E-03
+20261201165815.787+0000:S1:DEBUG: bicgstab[  14]: res =  0.50143675E-03
+20261201165815.794+0000:S1:DEBUG: bicgstab[  15]: res =  0.24626994E-03
+20261201165815.801+0000:S1:DEBUG: bicgstab[  16]: res =  0.15169746E-03
+20261201165815.808+0000:S1:DEBUG: bicgstab[  17]: res =  0.88173094E-04
+20261201165815.808+0000:S1:INFO : bicgstab:converged in   17 iters, final= 0.88173094E-04
+20261201165815.830+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.81234377E-03
+20261201165815.832+0000:S1:DEBUG: Schur preconditioner pressure solve:
+20261201165815.836+0000:S1:DEBUG:  bicgstab starting ... ||r|| = ||b - A.x|| =  0.17142469E-05
+20261201165815.845+0000:S1:DEBUG: bicgstab[   1]: res =  0.16645160E+00
+20261201165815.853+0000:S1:DEBUG: bicgstab[   2]: res =  0.58535082E-01
+20261201165815.862+0000:S1:DEBUG: bicgstab[   3]: res =  0.25452190E-01
+20261201165815.871+0000:S1:DEBUG: bicgstab[   4]: res =  0.20123540E-01
+20261201165815.877+0000:S1:DEBUG: bicgstab[   5]: res =  0.13863224E-01
+20261201165815.885+0000:S1:DEBUG: bicgstab[   6]: res =  0.62751309E-02
+20261201165815.893+0000:S1:DEBUG: bicgstab[   7]: res =  0.39298353E-02
+20261201165815.900+0000:S1:DEBUG: bicgstab[   8]: res =  0.24172453E-02
+20261201165815.907+0000:S1:DEBUG: bicgstab[   9]: res =  0.16341543E-02
+20261201165815.915+0000:S1:DEBUG: bicgstab[  10]: res =  0.12927117E-02
+20261201165815.922+0000:S1:DEBUG: bicgstab[  11]: res =  0.10218618E-02
+20261201165815.929+0000:S1:DEBUG: bicgstab[  12]: res =  0.60218926E-03
+20261201165815.935+0000:S1:DEBUG: bicgstab[  13]: res =  0.36735234E-03
+20261201165815.939+0000:S1:DEBUG: bicgstab[  14]: res =  0.28308076E-03
+20261201165815.944+0000:S1:DEBUG: bicgstab[  15]: res =  0.16615413E-03
+20261201165815.948+0000:S1:DEBUG: bicgstab[  16]: res =  0.10975489E-03
+20261201165815.953+0000:S1:DEBUG: bicgstab[  17]: res =  0.87567106E-04
+20261201165815.953+0000:S1:INFO : bicgstab:converged in   17 iters, final= 0.87567106E-04
+20261201165815.965+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.8123E-03 final= 0.89321561E-01 abs= 0.13839499E-04
+20261201165815.965+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81207441E-03  0.13820024E-04  0.17018174E-01
+20261201165815.965+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.26935949E-06  0.19475603E-07  0.72303387E-01
+20261201165815.965+0000:S1:DEBUG: Min/max exner_inc =  -0.62947500E-07  0.23420874E-07
+20261201165815.966+0000:S1:DEBUG: Min/max uvw_inc =  -0.42287079E+03  0.16504698E+03
+20261201165815.967+0000:S1:DEBUG: Mass matrix solve for Wtheta           space.
+20261201165815.967+0000:S1:DEBUG: Created mass matrix operator
+20261201165815.967+0000:S1:DEBUG: Created diagonal pre-conditioner
+20261201165815.967+0000:S1:DEBUG: Gungho: mass matrix solve:
+20261201165815.968+0000:S1:DEBUG: cg starting ||r|| = ||b - A.x|| =  0.11118674E+06
+20261201165815.968+0000:S1:DEBUG: iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||
+20261201165815.969+0000:S1:DEBUG:      1     0.87505E+04    0.78701E-01     0.0787
+20261201165815.969+0000:S1:DEBUG:      2     0.23657E+04    0.21277E-01     0.2704
+20261201165815.970+0000:S1:DEBUG:      3     0.34264E+03    0.30817E-02     0.1448
+20261201165815.970+0000:S1:DEBUG:      4     0.73946E+02    0.66506E-03     0.2158
+20261201165815.971+0000:S1:DEBUG:      5     0.41998E+02    0.37773E-03     0.5680
+20261201165815.972+0000:S1:DEBUG:      6     0.17979E+02    0.16170E-03     0.4281
+20261201165815.976+0000:S1:DEBUG:      7     0.18468E+01    0.16610E-04     0.1027
+20261201165815.976+0000:S1:DEBUG:      8     0.88580E+00    0.79668E-05     0.4796
+20261201165815.977+0000:S1:DEBUG:      9     0.15529E+00    0.13967E-05     0.1753
+20261201165815.978+0000:S1:DEBUG:     10     0.42334E-01    0.38075E-06     0.2726
+20261201165815.978+0000:S1:INFO : cg converged after     10 iterations
+20261201165815.981+0000:S1:INFO : End of timestep 1
+20261201165815.981+0000:S1:INFO : \****************************************************************************/
+20261201165815.982+0000:INFO : finalise_model_data: all fields have been cleared
+20261201165816.013+0000:INFO : gungho finalised
+20261201165816.013+0000:INFO : gungho_model application completed.

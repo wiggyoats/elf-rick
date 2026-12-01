@@ -104,14 +104,17 @@ inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettin
     operator_tri_solve(y, x, c.mass_matrix(FsKind::Wtheta));
     return;
   }
-  if (kind != FsKind::W2 && kind != FsKind::W1)
-    throw std::runtime_error("mass_matrix_solver_alg: only W1 and W2 are ported");
-  const bool w1 = kind == FsKind::W1;
+  if (kind != FsKind::W2 && kind != FsKind::W1 && kind != FsKind::Wtheta)
+    throw std::runtime_error("mass_matrix_solver_alg: only W1, W2 and Wtheta are ported");
+  const bool w1 = kind == FsKind::W1, wt = kind == FsKind::Wtheta;
   const r_def solver_a_tol = 1.0e-16;
   const Operator& mass_matrix = c.mass_matrix(kind);
-  const Field& diagonal = w1 ? c.mass_matrix_diagonal_w1() : c.mass_matrix_diagonal_w2();
-  log_event(w1 ? "Mass matrix solve for W1 space." : "Mass matrix solve for W2 space.", LogLevel::Debug);
-  MassMatrixOperator op(mass_matrix, bc_flag);
+  const Field& diagonal = w1 ? c.mass_matrix_diagonal_w1() : wt ? c.mass_matrix_diagonal_wtheta() : c.mass_matrix_diagonal_w2();
+  // name_from_functionspace, padded as LFRic's string is.
+  log_event(std::string("Mass matrix solve for ") + (w1 ? "W1    " : wt ? "Wtheta" : "W2    ") + "           space.",
+            LogLevel::Debug);
+  // Wtheta takes no boundary condition (apply_bc is set for W1, W2, W2v).
+  MassMatrixOperator op(mass_matrix, wt ? false : bc_flag);
   log_event("Created mass matrix operator", LogLevel::Debug);
   std::unique_ptr<PreconditionerT<r_def>> prec;
   if (s.preconditioner == "diagonal") {
@@ -132,7 +135,7 @@ inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettin
   } else if (s.method == "chebyshev") {
     // Bounds on the eigenvalues of the diagonally preconditioned mass
     // matrix (fs_eigenvalues_mod).
-    const r_def lmin = w1 ? 0.249 : 0.498, lmax = w1 ? 3.226 : 2.151;
+    const r_def lmin = w1 ? 0.249 : wt ? 0.499 : 0.498, lmax = w1 ? 3.226 : wt ? 1.501 : 2.151;
     solver = std::make_unique<ChebyshevT<r_def>>(op, *prec, s.tolerance, solver_a_tol, s.maximum_iterations,
                                                  s.monitor_convergence, s.fail_on_non_converged, lmin, lmax);
   } else {

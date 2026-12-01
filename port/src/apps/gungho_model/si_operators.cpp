@@ -235,7 +235,6 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
     throw std::runtime_error("gungho_model port: the projected equation of state is ported for native coordinates only");
   const auto g = ops::make_geometry(c);
   const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
-  if (w3.ndf() != 1) throw std::runtime_error("gungho_model port: project_eos_operators is ported for lowest order only");
   const SBasis basis_w3 = solver_basis(w3, q.points, false), basis_wt = solver_basis(wt, q.points, false);
   const SBasis basis_chi = solver_basis(c.chi[0].fs(), q.points, false);
   const SBasis diff_basis_chi = solver_basis(c.chi[0].fs(), q.points, true);
@@ -243,7 +242,9 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
   const Kokkos::View<const S***> minv = m3_inv.matrix();
   const Kokkos::View<const S*> ex = exner.data(), rh = rho.data(), th = theta.data();
   const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
+    throw std::runtime_error("project_eos_operators: element order too high");
   const auto wh = q.wqp_h, wv = q.wqp_v;
   const S p0_over_rd = static_cast<S>(p_zero / rd);
   const S onemk_over_k = static_cast<S>((1.0 - kappa) / kappa);
@@ -260,16 +261,23 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
             chi3[df] = static_cast<S>(g.chi3(i));
           }
           const int ik = cell * nlayers + k;
-          S m_ex = 0, m_rh = 0, p_th[kernels::max_ndf_local];
-          for (int dft = 0; dft < ndf_wt; ++dft) p_th[dft] = 0;
+          constexpr int M = kernels::max_ndf_local;
+          S m_ex[M][M], m_rh[M][M], p_th[M][M];
+          for (int a = 0; a < ndf_w3; ++a) {
+            for (int b = 0; b < ndf_w3; ++b) m_ex[a][b] = m_rh[a][b] = 0;
+            for (int b = 0; b < ndf_wt; ++b) p_th[a][b] = 0;
+          }
           for (int qp2 = 0; qp2 < nqp_v; ++qp2)
             for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
               const int p = qp1 + qp2 * nqp_h;
               S jac[3][3], dj;
               coords::pointwise_coordinate_jacobian_r32(radius, g.ndf_chi, chi1, chi2, chi3, ipanel, basis_chi,
                                                         diff_basis_chi, p, jac, dj, planar);
-              const S exner_quad = S(0) + ex(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
-              const S rho_quad = S(0) + rh(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
+              S exner_quad = 0, rho_quad = 0;
+              for (int df = 0; df < ndf_w3; ++df) {
+                exner_quad = exner_quad + ex(map_w3(cell, df) + k) * basis_w3(0, df, p);
+                rho_quad = rho_quad + rh(map_w3(cell, df) + k) * basis_w3(0, df, p);
+              }
               S theta_quad = 0;
               for (int dft = 0; dft < ndf_wt; ++dft) theta_quad = theta_quad + th(map_wt(cell, dft) + k) * basis_wt(0, dft, p);
               const S wt_q = static_cast<S>(wh(qp1) * wv(qp2)) * dj;
@@ -278,15 +286,29 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
                   exner_quad;
               const S integrand2 = wt_q / rho_quad;
               const S integrand3 = wt_q / theta_quad;
-              m_ex = m_ex + integrand1 * basis_w3(0, 0, p) * basis_w3(0, 0, p);
-              m_rh = m_rh + integrand2 * basis_w3(0, 0, p) * basis_w3(0, 0, p);
-              for (int dft = 0; dft < ndf_wt; ++dft) p_th[dft] = p_th[dft] + integrand3 * basis_w3(0, 0, p) * basis_wt(0, dft, p);
+              for (int df2 = 0; df2 < ndf_w3; ++df2)
+                for (int df1 = 0; df1 < ndf_w3; ++df1) {
+                  m_ex[df1][df2] = m_ex[df1][df2] + integrand1 * basis_w3(0, df1, p) * basis_w3(0, df2, p);
+                  m_rh[df1][df2] = m_rh[df1][df2] + integrand2 * basis_w3(0, df1, p) * basis_w3(0, df2, p);
+                }
+              for (int df2 = 0; df2 < ndf_wt; ++df2)
+                for (int df1 = 0; df1 < ndf_w3; ++df1)
+                  p_th[df1][df2] = p_th[df1][df2] + integrand3 * basis_w3(0, df1, p) * basis_wt(0, df2, p);
             }
-          // matmul(m3_inv, .) with one W3 dof: single products.
-          const S mi = minv(ik, 0, 0);
-          for (int dft = 0; dft < ndf_wt; ++dft) p3t(ik, 0, dft) = mi * p_th[dft];
-          m3exner(ik, 0, 0) = mi * m_ex;
-          m3rho(ik, 0, 0) = mi * m_rh;
+          // MATMUL(m3_inv(ik,:,:), .) on array sections: the library's
+          // column-update loop, each element's terms in order with fused
+          // multiply-adds.
+          const auto mm = [&](const S (*b)[M], const int ncol, const auto& out) {
+            for (int a = 0; a < ndf_w3; ++a)
+              for (int c = 0; c < ncol; ++c) {
+                S sum = 0;
+                for (int l = 0; l < ndf_w3; ++l) sum = coords::matmul_step(sum, minv(ik, a, l), b[l][c]);
+                out(a, c) = sum;
+              }
+          };
+          mm(p_th, ndf_wt, [&](int a, int c) -> S& { return p3t(ik, a, c); });
+          mm(m_ex, ndf_w3, [&](int a, int c) -> S& { return m3exner(ik, a, c); });
+          mm(m_rh, ndf_w3, [&](int a, int c) -> S& { return m3rho(ik, a, c); });
         }
       });
 }
@@ -355,6 +377,24 @@ void sample_density_at_w2(const LevelRef& L, const SolverField& rho_at_u, const 
 enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 
 // The basis functions of the three spaces at the points of a quadrature rule.
+// The vertical W2 dofs at any order (the weighted_proj_*v kernels'
+// selection): the w volume dofs and the bottom and top face dofs.
+struct VerticalW2 {
+  int h_vol = 0, vol = 0, w2h_plus_v_vol = 0;
+  explicit VerticalW2(const FunctionSpace& w2) {
+    const int k_h = w2.element_order_h(), k_v = w2.element_order_v();
+    const int w2h = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1);
+    h_vol = 2 * k_h * (k_h + 1) * (k_v + 1);
+    const int v_vol = (k_h + 1) * (k_h + 1) * k_v;
+    vol = h_vol + v_vol;
+    w2h_plus_v_vol = w2h + v_vol;
+  }
+  // df is zero-based.
+  KOKKOS_INLINE_FUNCTION bool operator()(const int df) const {
+    return df >= h_vol && (df < vol || df >= w2h_plus_v_vol);
+  }
+};
+
 struct QuadratureBasis {
   SBasis w2, diff_w2, w3, wt, diff_wt;
   Kokkos::View<const S*> weights;
@@ -378,6 +418,7 @@ void weighted_projections(const SolverOperator& p2theta, const SolverOperator& p
   const Kokkos::View<const S*> ex = exner.data(), th = theta.data(), moist = moist_dyn_factor.data();
   const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
   const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  const VerticalW2 vert(w2);
   psy::for_each_cell(
       "weighted_proj_2thetav", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         for (int k = 0; k < nlayers; ++k) {
@@ -392,7 +433,7 @@ void weighted_projections(const SolverOperator& p2theta, const SolverOperator& p
             for (int df = 0; df < ndf_w3; ++df) exner_quad = exner_quad + ex(map_w3(cell, df) + k) * b.w3(0, df, p);
             const S integrand = exner_quad * b.weights(p);
             for (int df0 = 0; df0 < ndf_wt; ++df0)
-              for (int df2 = W2_B; df2 <= W2_T; ++df2) {
+              for (int df2 = vert.h_vol; df2 < ndf_w2; ++df2) if (vert(df2)) {
                 S dot = 0;
                 for (int d = 0; d < 3; ++d) dot = dot + b.w2(d, df2, p) * b.diff_wt(d, df0, p);
                 const S div_gamma_v = b.diff_w2(0, df2, p) * b.wt(0, df0, p) + dot;
@@ -403,7 +444,7 @@ void weighted_projections(const SolverOperator& p2theta, const SolverOperator& p
             S theta_at_quad = 0;
             for (int df = 0; df < ndf_wt; ++df) theta_at_quad = theta_at_quad + th(map_wt(cell, df) + k) * b.wt(0, df, p);
             const S i1 = theta_at_quad * b.weights(p);
-            for (int df2 = W2_B; df2 <= W2_T; ++df2)
+            for (int df2 = vert.h_vol; df2 < ndf_w2; ++df2) if (vert(df2))
               for (int dft = 0; dft < ndf_wt; ++dft) {
                 S dot = 0;
                 for (int d = 0; d < 3; ++d) dot = dot + b.diff_wt(d, dft, p) * b.w2(d, df2, p);
@@ -582,6 +623,7 @@ void weighted_proj_theta2_vert(const SolverOperator& ptheta2v, const SolverField
   const Kokkos::View<const S*> th = theta.data();
   const kernels::Dofmap map_wt = wt.dofmap();
   const int nlayers = wt.nlayers(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  const VerticalW2 vert(w2);
   psy::for_each_cell(
       "weighted_proj_theta2_vert", wt.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         for (int k = 0; k < nlayers; ++k) {
@@ -595,7 +637,7 @@ void weighted_proj_theta2_vert(const SolverOperator& ptheta2v, const SolverField
             grad[2] = grad[2] > S(1) ? grad[2] : S(1);
             S i1[3];
             for (int d = 0; d < 3; ++d) i1[d] = grad[d] * b.weights(p);
-            for (int df2 = W2_B; df2 <= W2_T; ++df2) {
+            for (int df2 = vert.h_vol; df2 < ndf_w2; ++df2) if (vert(df2)) {
               S i2 = 0;
               for (int d = 0; d < 3; ++d) i2 = i2 + i1[d] * b.w2(d, df2, p);
               for (int dft = 0; dft < ndf_wt; ++dft) pt2(ik, dft, df2) = pt2(ik, dft, df2) + b.wt(0, dft, p) * i2;
@@ -711,16 +753,18 @@ void compound_operator(const SolverOperator& compound_div, const SolverOperator&
   const Kokkos::View<const S*> field = rho_at_u.data();
   const kernels::Dofmap map2 = rho_at_u.fs().dofmap();
   const int nlayers = rho_at_u.fs().nlayers(), ndf1 = compound_div.fs_to().ndf(), ndf2 = compound_div.fs_from().ndf();
-  if (ndf1 != 1) throw std::runtime_error("compound_operator: lowest-order W3 only");
   psy::for_each_cell(
       "compound_operator", rho_at_u.fs().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         for (int k = 0; k < nlayers; ++k) {
           const int ik = cell * nlayers + k;
-          for (int df = 0; df < ndf2; ++df) {
-            // d = MATMUL(mass, diff): one term per element.
-            const S d = mass(ik, 0, 0) * diff(ik, 0, df);
-            out(ik, 0, df) = S(1) * d * field(map2(cell, df) + k);
-          }
+          for (int df = 0; df < ndf2; ++df)
+            for (int i = 0; i < ndf1; ++i) {
+              // d = MATMUL(mass(ik,:,:), diff(ik,:,:)): array sections, so the
+              // library's column-update loop (terms in order, fused).
+              S d = 0;
+              for (int l = 0; l < ndf1; ++l) d = coords::matmul_step(d, mass(ik, i, l), diff(ik, l, df));
+              out(ik, i, df) = S(1) * d * field(map2(cell, df) + k);
+            }
         }
       });
 }
@@ -857,18 +901,18 @@ void project_eliminated_theta_q32(const SolverOperator& q32, const SolverField& 
                                   const QuadratureBasis& b) {
   ops::exchange_if_dirty(theta);
   const FunctionSpace &w3 = q32.fs_to(), &w2 = q32.fs_from(), &wt = theta.fs();
-  if (w3.ndf() != 1) throw std::runtime_error("project_eliminated_theta_q32: lowest-order W3 only");
   const auto m = q32.matrix();
   const Kokkos::View<const S***> minv = m3_inv.matrix();
   const Kokkos::View<const S*> th = theta.data();
   const kernels::Dofmap map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
   psy::for_each_cell(
       "project_eliminated_theta_q32", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         for (int k = 0; k < nlayers; ++k) {
           const int ik = cell * nlayers + k;
-          S proj[kernels::max_ndf_vector];
-          for (int df2 = 0; df2 < ndf_w2; ++df2) proj[df2] = 0;
+          S proj[kernels::max_ndf_local][kernels::max_ndf_vector];
+          for (int df = 0; df < ndf_w3; ++df)
+            for (int df2 = 0; df2 < ndf_w2; ++df2) proj[df][df2] = 0;
           for (int p = 0; p < nqp; ++p) {
             S theta_q = 0, dthetadz = 0;
             for (int df = 0; df < ndf_wt; ++df) {
@@ -879,11 +923,16 @@ void project_eliminated_theta_q32(const SolverOperator& q32, const SolverField& 
             const S wt_q = b.weights(p);
             for (int df2 = 0; df2 < ndf_w2; ++df2) {
               const S integrand = wt_q * dthetadz / theta_q * b.w2(2, df2, p);
-              proj[df2] = proj[df2] + b.w3(0, 0, p) * integrand;
+              for (int df = 0; df < ndf_w3; ++df) proj[df][df2] = proj[df][df2] + b.w3(0, df, p) * integrand;
             }
           }
-          // MATMUL(inv_m3, proj) with one W3 dof: single products.
-          for (int df2 = 0; df2 < ndf_w2; ++df2) m(ik, 0, df2) = minv(ik, 0, 0) * proj[df2];
+          // MATMUL(inv_m3(ik,:,:), proj): terms in order, fused.
+          for (int df = 0; df < ndf_w3; ++df)
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              S sum = 0;
+              for (int l = 0; l < ndf_w3; ++l) sum = coords::matmul_step(sum, minv(ik, df, l), proj[l][df2]);
+              m(ik, df, df2) = sum;
+            }
         }
       });
 }
@@ -1122,8 +1171,9 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels, const S
   if (s.si.eliminate_variables != "discrete" && s.si.eliminate_variables != "analytic")
     throw std::runtime_error("gungho_model port: unknown eliminate_variables '" + s.si.eliminate_variables + "'");
   const bool analytic = s.si.eliminate_variables == "analytic";
-  if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid")
-    throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners are ported");
+  if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid" &&
+      !(s.si.pressure_preconditioner == "diagonal" && (model.k_h > 0 || model.k_v > 0)))
+    throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners (and the diagonal one above lowest order) are ported");
   if (s.si.pressure_preconditioner == "multigrid" && !s.l_multigrid)
     throw std::runtime_error("gungho_model port: the multigrid preconditioner needs l_multigrid");
   log_event("Gungho: creating si_operators", LogLevel::Debug);
@@ -1334,6 +1384,8 @@ const Operator& get_mm_w2_dl_lagged(Model& model, SiOperators& o) {
     const Operator& mm_w2 = get_mm_w2_dl(model, o);
     o.mm_w2_dl_lagged = mm_w2.deep_copy("mm_w2_dl_lagged");
     if (model.settings.lagged_orog) {
+      if (model.k_h > 0 || model.k_v > 0)
+        throw std::runtime_error("gungho_model port: lagged_orog is ported for lowest order only");
       const auto m = o.mm_w2_dl_lagged.matrix();
       Kokkos::parallel_for(
           "lagged_orog_operator", Kokkos::RangePolicy<>(0, static_cast<int>(m.extent(0))), KOKKOS_LAMBDA(const int ik) {
@@ -1358,10 +1410,11 @@ const SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o) {
     const Operator mm_w2_si(lagged.fs_to_ptr(), lagged.fs_from_ptr(), "mm_w2_si");
     const auto out = mm_w2_si.matrix();
     const kernels::ConstMatrix x = lagged.matrix(), y = coriolis.matrix();
+    const int n = static_cast<int>(x.extent(1));
     Kokkos::parallel_for(
         "operator_x_plus_ay", Kokkos::RangePolicy<>(0, static_cast<int>(x.extent(0))), KOKKOS_LAMBDA(const int ik) {
-          for (int i = 0; i < 6; ++i)
-            for (int j = 0; j < 6; ++j) out(ik, i, j) = x(ik, i, j) + scale * y(ik, i, j);
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j) out(ik, i, j) = x(ik, i, j) + scale * y(ik, i, j);
         });
     o.mm_w2_si = mm_w2_si.copy_as<S>("mm_w2_si_r_solver");
   }
@@ -1390,12 +1443,12 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
   }
 
   // Quadrature with (element order + 2) points each way.
-  const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
+  const kernels::QuadratureViews qr(QuadratureXYoZ(model.k_h + 2, model.k_h + 2, model.k_v + 2));
   // nqp_h_exact, nqp_v_exact. As in the Fortran, only the first (finest)
   // level's equation of state sees this rule: the Fortran overwrites qr with
   // the lower order inside the level loop, so coarser levels get two points.
-  const kernels::QuadratureViews qr_exact(QuadratureXYoZ(3, 3, 3));
-  const QuadratureFace qrf(2, 2);
+  const kernels::QuadratureViews qr_exact(QuadratureXYoZ(model.k_h + 3, model.k_h + 3, model.k_v + 3));
+  const QuadratureFace qrf(model.k_h + 2, model.k_v + 2);
   const int nlevels = static_cast<int>(levels.size());
   for (int level = 0; level < nlevels; ++level) {
     SiOperators& o = levels[level];
@@ -1411,7 +1464,47 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
         o.height_w3 = compute_height(*L.coordinates, L.fs(FsKind::W3));
         o.height_wt = compute_height(*L.coordinates, L.fs(FsKind::Wtheta));
       }
-      sample_w3_to_wtheta_r_solver(exner_in_wth, exner, o.height_wt, o.height_w3);
+      if (model.k_h == 0 && model.k_v == 0) {
+        sample_w3_to_wtheta_r_solver(exner_in_wth, exner, o.height_wt, o.height_w3);
+      } else {
+        // multiplicity_kernel then sample_field_kernel. LFRic passes the
+        // multiplicity itself where the kernel expects its reciprocal, so a
+        // level shared by two layers gets the sum of both cells' values
+        // times two; ported as it is (JOURNAL.md, Finding 17).
+        const SolverField multiplicity(theta.fs_ptr());
+        builtins::setval_c(multiplicity, 0.0);
+        {
+          const auto m = multiplicity.data();
+          const kernels::Dofmap map = theta.fs().dofmap();
+          const int nl = theta.fs().nlayers(), ndf = theta.fs().ndf();
+          psy::for_each_cell_coloured(
+              "multiplicity", theta.fs().mesh(), theta.fs().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+                for (int k = 0; k < nl; ++k)
+                  for (int df = 0; df < ndf; ++df) m(map(cell, df) + k) = m(map(cell, df) + k) + S(1);
+              });
+          multiplicity.set_dirty();
+        }
+        builtins::setval_c(exner_in_wth, 0.0);
+        ops::exchange_if_dirty(exner);
+        ops::exchange_if_dirty(multiplicity);
+        const FunctionSpace &wt = theta.fs(), &w3 = exner.fs();
+        const SBasis basis_2 = solver_basis(w3, nodal_points(wt), false);
+        const auto f1 = exner_in_wth.data();
+        const Kokkos::View<const S*> rm = multiplicity.data(), f2 = exner.data();
+        const kernels::Dofmap map1 = wt.dofmap(), map2 = w3.dofmap();
+        const int nl = wt.nlayers(), ndf1 = wt.ndf(), ndf2 = w3.ndf();
+        psy::for_each_cell_coloured(
+            "sample_field", wt.mesh(), wt.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+              for (int k = 0; k < nl; ++k)
+                for (int df = 0; df < ndf1; ++df) {
+                  S f_at_node = 0;
+                  for (int d2 = 0; d2 < ndf2; ++d2) f_at_node = f_at_node + f2(map2(cell, d2) + k) * basis_2(0, d2, df);
+                  const int ijk = map1(cell, df) + k;
+                  f1(ijk) = f1(ijk) + f_at_node * rm(ijk);
+                }
+            });
+        exner_in_wth.set_dirty();
+      }
     }
 
     if (s.eos_method == "sampled")

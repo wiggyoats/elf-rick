@@ -44,9 +44,25 @@ def as_double(hex16):
     return struct.unpack(">d", bytes.fromhex(hex16.zfill(16)))[0]
 
 
+def ignore_patterns(reference_sums):
+    """Patterns in <reference dir>/compare_ignore.txt (one regex per line, #
+    comments): log lines whose message matches are left out of both logs. For
+    Fortran lines that print uninitialised memory (JOURNAL.md, Finding 18)."""
+    import os
+    path = os.path.join(os.path.dirname(os.path.abspath(reference_sums)), "compare_ignore.txt")
+    if not os.path.exists(path):
+        return []
+    with open(path) as fh:
+        return [re.compile(l.strip()) for l in fh if l.strip() and not l.lstrip().startswith("#")]
+
+
 def main():
     f_log, f_sum, p_log, p_sum = sys.argv[1:5]
     ref, port = numeric_lines(f_log), numeric_lines(p_log)
+    ignore = ignore_patterns(f_sum)
+    if ignore:
+        keep = lambda lines: [l for l in lines if not any(p.match(l[1]) for p in ignore)]
+        ref, port = keep(ref), keep(port)
     same = 0
     first = None
     for a, b in zip(ref, port):

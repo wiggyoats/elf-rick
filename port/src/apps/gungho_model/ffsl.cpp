@@ -2398,20 +2398,26 @@ void print_field_stats(Model& model, const Field& f, const std::string& name, co
 }
 
 void lipschitz_diag(Model& model, const int splitting, const Field& wind, const r_def dt, const LogLevel level) {
-  // lipschitz_computation_alg: the Lipschitz number of each direction.
-  const Field& detj = get_detj_at_w3(model);
-  const Field hori(model.fs(FsKind::W2H), "wind_w2h"), vert(model.fs(FsKind::W2V), "wind_w2v");
-  builtins::setval_c(hori, 0.0);
-  builtins::setval_c(vert, 0.0);
-  split_w2_field_ffsl(model, hori, vert, wind);
-  const Field lx(model.fs(FsKind::W3), "lipschitz_x"), ly(model.fs(FsKind::W3), "lipschitz_y"),
-      lz(model.fs(FsKind::W3), "lipschitz_z");
-  fv_difference(lx, hori, Difference::x);
-  fv_difference(ly, hori, Difference::y);
-  fv_difference(lz, vert, Difference::z);
-  for (const Field* f : {&lx, &ly, &lz}) {
-    builtins::inc_X_divideby_Y(*f, detj);
-    builtins::inc_a_times_X(dt, *f);
+  // lipschitz_computation_alg: the Lipschitz number of each direction (on
+  // lowest-order W3, whatever the element order).
+  const auto w3_0 = model.spaces.get_fs(model.meshes.prime, 0, 0, FsKind::W3);
+  const Field lx(w3_0, "lipschitz_x"), ly(w3_0, "lipschitz_y"), lz(w3_0, "lipschitz_z");
+  if (model.k_h > 0 || model.k_v > 0) {
+    for (const Field* f : {&lx, &ly, &lz}) builtins::setval_c(*f, 0.0);
+    log_event("Lipschitz number computation is only available for element_order_h=0 and element_order_v=0");
+  } else {
+    const Field& detj = get_detj_at_w3(model);
+    const Field hori(model.fs(FsKind::W2H), "wind_w2h"), vert(model.fs(FsKind::W2V), "wind_w2v");
+    builtins::setval_c(hori, 0.0);
+    builtins::setval_c(vert, 0.0);
+    split_w2_field_ffsl(model, hori, vert, wind);
+    fv_difference(lx, hori, Difference::x);
+    fv_difference(ly, hori, Difference::y);
+    fv_difference(lz, vert, Difference::z);
+    for (const Field* f : {&lx, &ly, &lz}) {
+      builtins::inc_X_divideby_Y(*f, detj);
+      builtins::inc_a_times_X(dt, *f);
+    }
   }
   print_field_min_max(lx, "lipschitz_x", level);
   print_field_min_max(ly, "lipschitz_y", level);

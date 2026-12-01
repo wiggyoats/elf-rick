@@ -66,6 +66,16 @@ const Field& FemConstants::mass_matrix_diagonal_w1() {
   return mm_w1_diag_;
 }
 
+const Field& FemConstants::mass_matrix_diagonal_wtheta() {
+  if (!mm_wtheta_diag_.is_initialised()) {
+    const Operator& mm = mass_matrix(FsKind::Wtheta);
+    mm_wtheta_diag_ = Field(fs(FsKind::Wtheta), "mm_wtheta_diag");
+    builtins::setval_c(mm_wtheta_diag_, 0.0);
+    ops::mm_diagonal(mm_wtheta_diag_, mm);
+  }
+  return mm_wtheta_diag_;
+}
+
 // The W1 mass matrix applied to ones, inverted point by point.
 const Field& FemConstants::inverse_lumped_mass_matrix_w1() {
   if (!mm_w1_lumped_inv_.is_initialised()) {
