@@ -46,6 +46,8 @@ void conservation_algorithm(Model& model);
 void moisture_conservation(Model& model, const lfric::Field& rho, const std::string& stage);
 
 // Helpers shared with other files.
+// get_dA_at_w2: the area of each W2 face.
+lfric::Field compute_da_at_w2(Model& model);
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
 void split_wind(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,
                 const lfric::Field& wind);

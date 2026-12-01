@@ -1925,3 +1925,28 @@ LFRic also requires the number of ranks to divide every multigrid level's x cell
 ranks fail on the 75-column coarsest mesh); the 5-rank case satisfies it.
 
 `ctest` has 142 cases.
+
+### Planar mountains and TR-BDF2 on a plane
+
+- **Cartesian orography**: Schär's mountain and the Witch of Agnesi
+  (`schar_orography_cartesian`, `agnesi_orography_cartesian`), centred with
+  `coord_transform_cart_biperiodic` (distances folded into the biperiodic domain,
+  whose size comes from the mesh's `domain_extents`). The terrain-following
+  adjustment is the native one with a zero domain surface.
+- **`smp_init_wind`**: the Schär test sets the initial wind by sampling (u0 dA on the
+  x faces, -v0 dA on the y faces) instead of projecting it. The port had been ignoring
+  the option and projecting; it now samples, and stops on the profile it lacks
+  (`pw_linear`).
+- **The damping layer on a plane**: mu at chi_3, with no latitude taper.
+- **`isot_cold_atm`** on a plane (the Agnesi test's state).
+- `schar_cart-BiP200x8-500x500` (semi-implicit, damping layer) and its TR-BDF2
+  variant, `agnesi_hyd_cart-BiP120x8-2000x2000`, and `skamarock_klemp_gw-tr_bdf2`:
+  identical.
+
+Planar survey (19 tests): 6 now bit for bit. Remaining: `schar_cart-consistent`
+(consistent-metric transport), `schar_cart-alt2` (other semi-implicit options), the
+`p1` Skamarock-Klemp variants (higher-order elements), the Straka density current
+(4 tests; `cold_bubble_x`), Bryan-Fritsch and Robert (moist bubbles), and the four
+4 x 4 column cases (moist specified profiles).
+
+`ctest` has 146 cases.
