@@ -78,6 +78,16 @@ Settings Settings::from_file(const std::string& path) {
       d.osc_half_width = nml.get_real("orography_dcmip200_spherical", "osc_half_width_dec") * PI;
       d.lambda_centre = nml.get_real("orography_dcmip200_spherical", "lambda_centre_dec") * PI;
       d.phi_centre = nml.get_real("orography_dcmip200_spherical", "phi_centre_dec") * PI;
+    } else if (s.orog_profile == "schar" || s.orog_profile == "agnesi") {
+      const std::string g = "orography_" + s.orog_profile + "_cartesian";
+      Settings::CartesianMountain& m = s.cart_mountain;
+      m.mountain_height = nml.get_real(g, "mountain_height");
+      m.half_width_x = nml.get_real(g, "half_width_x");
+      m.half_width_y = nml.get_real(g, "half_width_y");
+      if (s.orog_profile == "schar") m.wavelength = nml.get_real(g, "wavelength");
+      m.x_centre = nml.get_real(g, "x_centre");
+      m.y_centre = nml.get_real(g, "y_centre");
+      m.direction = nml.get_string(g, "direction");
     } else if (s.orog_profile == "bell") {
       Settings::Bell& b = s.bell;
       const auto rad = [&](const char* key) { return nml.get_real("orography_bell_spherical", key) * PI / 180.0; };
@@ -233,6 +243,14 @@ Settings Settings::from_file(const std::string& path) {
   s.test = nml.get_string("idealised", "test");
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
+  s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
+  if (s.smp_init_wind) {
+    if (nml.get_string("base_mesh", "geometry", "spherical") != "planar")
+      throw std::runtime_error("Sampling initial wind only implemented for planar geometry");
+    if (s.wind_profile == "pw_linear") throw std::runtime_error("gungho_model port: the pw_linear sampled wind is not ported");
+    s.wind_u = nml.get_real("initial_wind", "u0");
+    s.wind_v = nml.get_real("initial_wind", "v0");
+  }
   s.perturb_init = nml.get_logical("idealised", "perturb_init", false);
   if (s.perturb_init) {
     s.perturb_magnitude = nml.get_int("idealised", "perturb_magnitude");
@@ -272,6 +290,8 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   s.gw.isothermal = s.test == "isot_atm";
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
+  s.gw.isot_cold = s.test == "isot_cold_atm";
+  if (s.gw.isot_cold && !s.gw.planar) throw std::runtime_error("gungho_model port: isot_cold_atm is ported on planar meshes only");
   if (s.gw.planar) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   if (s.test == "specified_profiles") {
     if (nml.get_string("initial_temperature", "profile_variable", "potential") != "potential")
@@ -414,7 +434,8 @@ namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
-      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles")
+      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
+      s.test != "isot_cold_atm")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -990,10 +1011,44 @@ r_def dcmip200_orography(const Settings::Dcmip200& d, const r_def lon, const r_d
 // orography in native coordinates (analytic_orography_spherical_native):
 // each coordinate point keeps its alpha and beta and has its height moved so
 // the bottom of the mesh follows the surface.
+// Ports of schar_orography_cartesian and agnesi_orography_cartesian, with
+// coord_transform_cart_biperiodic: the distance from the mountain's centre
+// folded into the biperiodic domain.
+r_def cartesian_orography(const Settings& s, const LocalMesh& lm, const r_def x, const r_def y) {
+  const Settings::CartesianMountain& m = s.cart_mountain;
+  const r_def lx = (lm.domain_max_x - lm.domain_min_x) / 2.0, ly = (lm.domain_max_y - lm.domain_min_y) / 2.0;
+  const r_def xcen = x - m.x_centre, ycen = y - m.y_centre;
+  const r_def xp = lx - std::fabs(lx - std::fabs(xcen)), yp = ly - std::fabs(ly - std::fabs(ycen));
+  r_def a1 = 0.0, a2 = 0.0;
+  if (s.orog_profile == "schar") {
+    if (m.direction == "x") {
+      a1 = xp / m.half_width_x;
+      a2 = PI * xp / m.wavelength;
+    } else if (m.direction == "y") {
+      a1 = yp / m.half_width_y;
+      a2 = PI * yp / m.wavelength;
+    } else {  // xy
+      const r_def ax = xp / m.half_width_x, ay = yp / m.half_width_y;
+      a1 = std::sqrt(ax * ax + ay * ay);
+      a2 = PI * std::sqrt(xp * xp + yp * yp) / m.wavelength;
+    }
+    const r_def c = std::cos(a2);
+    return m.mountain_height * std::exp(-(a1 * a1)) * (c * c);
+  }
+  if (m.direction == "x") a1 = xp / m.half_width_x;
+  else a2 = yp / m.half_width_y;
+  return m.mountain_height / (1.0 + (0.0 + a1 * a1 + a2 * a2));  // sum(chisurf_arg**2)
+}
+
 void assign_analytic_orography(const Settings& s, const Config& config, const Coordinates& coords) {
-  if (s.orog_profile != "dcmip200" && s.orog_profile != "bell")
+  const bool cartesian = s.orog_profile == "schar" || s.orog_profile == "agnesi";
+  if (s.orog_profile != "dcmip200" && s.orog_profile != "bell" && !cartesian)
     throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' is not ported");
-  if (coords.transform.xyz) throw std::runtime_error("gungho_model port: orography is ported for native coordinates only");
+  const bool planar = !coords.chi[0].fs().mesh().is_spherical();
+  if (cartesian != planar)
+    throw std::runtime_error("gungho_model port: orography profile '" + s.orog_profile + "' does not fit this mesh");
+  if (coords.transform.xyz && !planar)
+    throw std::runtime_error("gungho_model port: orography is ported for native coordinates only");
   if (coords.transform.to_stretch) throw std::runtime_error("gungho_model port: orography on a stretched mesh is not ported");
   const FunctionSpace& fs = coords.chi[0].fs();
   const FunctionSpace& pid_fs = coords.panel_id.fs();
@@ -1010,8 +1065,10 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
   const Kokkos::View<r_def*, Kokkos::HostSpace> chi_3_in("chi_3_in", chi_3.extent(0));
   Kokkos::deep_copy(chi_3_in, chi_3);
   const auto panel = host(coords.panel_id);
-  // The domain's base is the planet's radius; its depth the domain height.
-  const r_def domain_surface = config.extrusion.planet_radius;
+  // The domain's base is the planet's radius (0 on a plane); its depth the
+  // domain height. (analytic_orography_cartesian adds the zero surface back.)
+  const r_def domain_surface = planar ? 0.0 : config.extrusion.planet_radius;
+  const LocalMesh& lm = coords.chi[0].fs().mesh().local_mesh();
   const r_def domain_depth = config.extrusion.domain_height;
   const bool linear = s.stretching_method == "linear";
   const int nlayers = fs.nlayers(), ndf = fs.ndf();
@@ -1022,11 +1079,16 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
         const int dfk = fs.dofmap_host(cell, df) + k;
         // As the Fortran: chi2llr is given the radius as its height, so it
         // adds the planet's radius twice. Only the angles are used.
-        r_def lon, lat, dummy_radius;
-        kernels::chi2llr(coords.transform, chi_1(dfk), chi_2(dfk), chi_3_in(dfk) + domain_surface, ipanel, lon, lat,
-                dummy_radius);
-        const r_def surface_height =
-            s.orog_profile == "bell" ? bell_orography(s.bell, lon, lat) : dcmip200_orography(s.dcmip200, lon, lat);
+        r_def surface_height;
+        if (planar) {
+          surface_height = cartesian_orography(s, lm, chi_1(dfk), chi_2(dfk));
+        } else {
+          r_def lon, lat, dummy_radius;
+          kernels::chi2llr(coords.transform, chi_1(dfk), chi_2(dfk), chi_3_in(dfk) + domain_surface, ipanel, lon, lat,
+                           dummy_radius);
+          surface_height =
+              s.orog_profile == "bell" ? bell_orography(s.bell, lon, lat) : dcmip200_orography(s.dcmip200, lon, lat);
+        }
         const r_def eta = (chi_3_in(dfk) - 0.0) / (domain_depth - 0.0);  // z2eta_linear
         if (linear) {
           chi_3(dfk) = eta * domain_depth + (1.0 - eta) * surface_height;  // eta2z_linear
@@ -1103,9 +1165,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");
   if (orography)
-    log_event(s.orog_profile == "bell"
-                  ? "set_orography_bell_spherical: Set analytic orography type to Spherical bell-shaped mountain."
-                  : "set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
+    log_event(s.orog_profile == "bell"     ? "set_orography_bell_spherical: Set analytic orography type to Spherical bell-shaped mountain."
+              : s.orog_profile == "schar"  ? "set_orography_schar_cartesian: Set analytic orography type to Cartesian Schar mountain."
+              : s.orog_profile == "agnesi" ? "set_orography_agnesi_cartesian: Set analytic orography type to Cartesian Agnesi mountain."
+                                           : "set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
   else
     log_event("Initialise surface altitude: No initialisation option set for orography.");
   log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
@@ -1170,12 +1233,35 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
-  log_event("Initialise u with projection");
   builtins::setval_c(model.u, 0.0);
+  if (s.smp_init_wind) {
+    // sample_initial_u_kernel: u0 dA on the x faces, -v0 dA on the y faces.
+    const Field da = compute_da_at_w2(model);
+    ops::exchange_if_dirty(da);
+    const auto u = model.u.data();
+    const kernels::ConstData a = da.data();
+    const kernels::Dofmap map = model.u.fs().dofmap();
+    const int nlayers = model.u.fs().nlayers();
+    const r_def u0 = s.wind_u, v0 = s.wind_v;
+    psy::for_each_cell_coloured(
+        "sample_initial_u", model.u.fs().mesh(), model.u.fs().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlayers; ++k) {
+            u(map(cell, 0) + k) = u0 * a(map(cell, 0) + k);
+            u(map(cell, 2) + k) = u0 * a(map(cell, 2) + k);
+            u(map(cell, 1) + k) = -v0 * a(map(cell, 1) + k);
+            u(map(cell, 3) + k) = -v0 * a(map(cell, 3) + k);
+            u(map(cell, 4) + k) = 0.0;
+            u(map(cell, 5) + k) = 0.0;
+          }
+        });
+    model.u.set_dirty();
+  } else {
+  log_event("Initialise u with projection");
   if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady" ||
       s.wind_profile == "deep_baroclinic_perturbed" || s.wind_profile == "solid_body_rotation_alt" ||
       s.wind_profile == "dcmip301")
     init_u_by_projection(model);
+  }
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
 

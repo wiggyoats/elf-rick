@@ -162,6 +162,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_shallow_hot_jupiter_conservation_mpi_6_ranks|gm-shallow-hot-jupiter-c24-mpi6|6|1|--reference-order"
       "gungho_model|gm_planar_skamarock_klemp_gravity_wave|gm-skamarock-klemp-bip300x8|1|2|--reference-order"
       "gungho_model|gm_planar_skamarock_klemp_gravity_wave_mpi_5_ranks|gm-skamarock-klemp-bip300x8-mpi5|5|1|--reference-order"
+      "gungho_model|gm_planar_skamarock_klemp_tr_bdf2|gm-skamarock-klemp-tr-bdf2-bip300x8|1|2|--reference-order"
+      "gungho_model|gm_planar_schar_mountain|gm-schar-bip200x8|1|4|--reference-order"
+      "gungho_model|gm_planar_schar_mountain_tr_bdf2|gm-schar-tr-bdf2-bip200x8|1|4|--reference-order"
+      "gungho_model|gm_planar_agnesi_mountain|gm-agnesi-bip120x8|1|4|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

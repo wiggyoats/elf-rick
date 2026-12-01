@@ -111,7 +111,8 @@ struct Settings {
   std::vector<r_def> profile_data, profile_heights;  // test 'specified_profiles': &initial_temperature
   bool perturb_init = false;  // &idealised: random perturbation of the initial theta
   int perturb_magnitude = 0, perturb_seed = 0;
-  r_def wind_u = 0.0, wind_v = 0.0;  // 'constant_uv': eastward and northward wind
+  r_def wind_u = 0.0, wind_v = 0.0;
+  bool smp_init_wind = false;  // sample the initial wind (u0, v0) at W2 nodes  // 'constant_uv': eastward and northward wind
   lfric::idealised::GravityWaveTest gw;
   // planet
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;
@@ -124,6 +125,10 @@ struct Settings {
     r_def mountain_height = 0, radius_lon = 0, radius_lat = 0, lambda_centre1 = 0, lambda_centre2 = 0, phi_centre1 = 0,
           phi_centre2 = 0;
   } bell;
+  struct CartesianMountain {  // orography_schar_cartesian / orography_agnesi_cartesian
+    r_def mountain_height = 0, half_width_x = 0, half_width_y = 0, wavelength = 0, x_centre = 0, y_centre = 0;
+    std::string direction = "x";
+  } cart_mountain;
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
     std::string cloud = "none", evap_condense_placement = "fast";
     bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
