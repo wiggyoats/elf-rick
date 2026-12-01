@@ -69,6 +69,9 @@ Config Config::from_file(const std::string& path) {
   if (nml.raw("io", "diag_active_files")) c.io.diag_active_files = nml.get_string_list("io", "diag_active_files");
   c.logging.run_log_level = nml.get_string("logging", "run_log_level", "info");
   c.partitioning.partitioner = nml.get_string("partitioning", "partitioner", "cubedsphere");
+  c.partitioning.panel_decomposition = nml.get_string("partitioning", "panel_decomposition", "auto");
+  if (c.partitioning.panel_decomposition != "auto" && c.partitioning.panel_decomposition != "row")
+    throw std::runtime_error("Pilot port does not support panel_decomposition = '" + c.partitioning.panel_decomposition + "'");
   c.partitioning.generate_inner_halos = nml.get_logical("partitioning", "generate_inner_halos", false);
 
   c.planet.scaling_factor = nml.get_real("planet", "scaling_factor");

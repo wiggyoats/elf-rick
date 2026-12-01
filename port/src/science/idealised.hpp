@@ -50,6 +50,7 @@ struct GravityWaveTest {
   // with &initial_wind's u0, sbr_angle_lat and sbr_angle_lon.
   bool sbr_alt = false;
   bool isothermal = false;  // test 'isot_atm': isothermal at theta_surf
+  bool planar = false;      // a planar (Cartesian) domain: chi is x, y, z
   r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
 
@@ -204,6 +205,19 @@ inline r_def generate_global_gw_pert(const GravityWaveTest& t, const r_def lon, 
 // Port of reference_profile on the sphere: the gravity-wave or the
 // constant-lapse-rate test.
 inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xyz[3]) {
+  if (t.planar) {
+    // The planar branch for the gravity-wave (and isot_atm) tests: constant
+    // buoyancy frequency from theta_surf at z = 0.
+    if (t.const_lapse_rate) throw std::runtime_error("planar const_lapse_rate is not ported");
+    const r_def z = xyz[2];
+    const r_def exner_surf = std::pow(t.surface_pressure / t.p_zero, t.kappa);
+    const r_def nsq_over_g = t.bvf_square / t.gravity;
+    ReferenceState s;
+    s.theta = t.theta_surf * std::exp(nsq_over_g * z);
+    s.exner = exner_surf - t.gravity * t.gravity / (t.cp * t.theta_surf * t.bvf_square) * (1.0 - std::exp(-nsq_over_g * z));
+    s.rho = t.p_zero / (t.rd * s.theta) * std::pow(s.exner, (1.0 - t.kappa) / t.kappa);
+    return s;
+  }
   r_def lon, lat, r;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, r);
   const r_def z = r - t.scaled_radius;
@@ -243,6 +257,12 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
     return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).theta;
   }
   if (t.const_lapse_rate || t.isothermal) return reference_profile(t, xyz).theta;  // no perturbation
+  if (t.planar) {
+    // Skamarock and Klemp's perturbation (THETA0, XC, A, H of the Fortran).
+    const r_def theta0 = 0.01, xc = 0.0, a = 5000.0, h = 10000.0;
+    const r_def dx = xyz[0] - xc;
+    return reference_profile(t, xyz).theta + theta0 * std::sin(PI * xyz[2] / h) / (1.0 + dx * dx / (a * a));
+  }
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
   const r_def temperature = reference_profile(t, xyz).theta;

@@ -22,8 +22,9 @@ EtaProfile eta_profile_of(const Config& config) {
 
 Meshes init_mesh(const Config& config, const int stencil_depth, const std::string& mesh_name) {
   if (config.base_mesh.prepartitioned) throw std::runtime_error("Pilot port does not read prepartitioned meshes");
-  if (config.base_mesh.geometry != Geometry::Spherical || config.base_mesh.topology != Topology::Periodic)
-    throw std::runtime_error("Pilot port supports cubed-sphere meshes only");
+  if (config.base_mesh.topology != Topology::Periodic)
+    throw std::runtime_error("Pilot port supports cubed-sphere and biperiodic planar meshes only");
+  const bool planar = config.base_mesh.geometry == Geometry::Planar;
   const int total_ranks = parallel::size();
   const int local_rank = parallel::rank();
 
@@ -31,10 +32,15 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   const std::string filename = config.base_mesh.file_prefix + ".nc";
   const GlobalMesh global_mesh =
       GlobalMesh::read_ugrid(filename, mesh_name.empty() ? config.base_mesh.prime_mesh_name : mesh_name);
+  // partitioner_planar for planar meshes (also on one process), else the
+  // cubed-sphere partitioners.
   const Partition partition =
-      total_ranks == 1 ? Partition::cubedsphere_serial(global_mesh, stencil_depth)
-                       : Partition::cubedsphere(global_mesh, local_rank, total_ranks, stencil_depth,
-                                                config.partitioning.generate_inner_halos);
+      planar ? Partition::rectangular_panels(global_mesh, 1, config.partitioning.panel_decomposition == "row",
+                                             local_rank, total_ranks, stencil_depth,
+                                             config.partitioning.generate_inner_halos)
+      : total_ranks == 1 ? Partition::cubedsphere_serial(global_mesh, stencil_depth)
+                         : Partition::cubedsphere(global_mesh, local_rank, total_ranks, stencil_depth,
+                                                  config.partitioning.generate_inner_halos);
 
   // Which rank owns each global cell. (LFRic finds the owners of its halo
   // cells with a halo exchange; here the processes pool their owned lists.)
@@ -47,7 +53,8 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
     if (cell_owner < 0) throw std::runtime_error("Partitioning left a cell without an owner");
   const auto local_mesh = std::make_shared<const LocalMesh>(global_mesh, partition, owner);
 
-  const r_def domain_bottom = config.planet.scaled_radius;  // spherical geometry
+  // The bottom of the domain: the planet's surface on the sphere, 0 on a plane.
+  const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height, config.extrusion.number_of_layers,
                                    ExtrusionId::Prime, eta_profile_of(config)};
   const UniformExtrusion extrusion_2d{domain_bottom, domain_bottom, 1, ExtrusionId::TwoD};
@@ -64,7 +71,7 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
 
 
 std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& prime) {
-  const r_def domain_bottom = config.planet.scaled_radius;
+  const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height,
                                    config.extrusion.number_of_layers + 1, ExtrusionId::Shifted,
                                    eta_profile_of(config)};
@@ -102,11 +109,24 @@ namespace {
 void assign_coordinate_xyz(const int nlayers, const int ndf, const FunctionSpace& fs, const int cell,
                            const std::vector<r_def>& dz, std::vector<r_def>& chi_1, std::vector<r_def>& chi_2,
                            std::vector<r_def>& chi_3, const std::vector<r_def>& column_coords, const bool spherical,
-                           const r_def scaled_radius) {
+                           const r_def scaled_radius, const bool periodic_planar = false, const r_def domain_x = 0.0,
+                           const r_def domain_y = 0.0) {
   r_def radius_correction = 1.0;
   r_def height_below = 0.0;  // sum(dz(1:k))
+  // Reference-element vertex order: SWB, SEB, NEB, NWB, SWT, SET, NET, NWT.
+  constexpr int SWB = 0, SEB = 1, NEB = 2, NWB = 3, SWT = 4, SET = 5, NET = 6;
   for (int k = 0; k < nlayers; ++k) {
-    const r_def* vertex = &column_coords[static_cast<std::size_t>(k) * 8 * 3];
+    r_def local[8 * 3];
+    for (int i = 0; i < 24; ++i) local[i] = column_coords[static_cast<std::size_t>(k) * 8 * 3 + i];
+    if (periodic_planar) {
+      // A column across a periodic boundary: its east vertices take the
+      // domain's largest x, its south vertices the smallest y.
+      if (local[SEB * 3 + 0] < local[SWB * 3 + 0])
+        for (const int v : {SEB, NEB, SET, NET}) local[v * 3 + 0] = domain_x;
+      if (local[SWB * 3 + 1] > local[NWB * 3 + 1])
+        for (const int v : {SWB, SEB, SWT, SET}) local[v * 3 + 1] = domain_y;
+    }
+    const r_def* vertex = local;
     for (int df = 0; df < ndf; ++df) {
       const auto& node = fs.nodal_coords(df);
       r_def x = 0.0, y = 0.0, z = 0.0;
@@ -185,13 +205,16 @@ Coordinates init_fem(const Config& config, const Meshes& meshes, FunctionSpaceCo
 
   // Port of init_chi_transforms: is the mesh stretched or rotated?
   const r_def equator = local_mesh.equatorial_latitude;
-  out.transform.xyz = xyz;
+  // On a plane the coordinates are Cartesian whatever coord_system says.
+  out.transform.xyz = xyz || config.base_mesh.geometry == Geometry::Planar;
   out.transform.scaled_radius = config.planet.scaled_radius;
-  out.transform.to_stretch = std::fabs(equator) > coords::EPS;
+  // (Planar meshes are neither stretched nor rotated.)
+  const bool spherical = mesh.is_spherical();
+  out.transform.to_stretch = spherical && std::fabs(equator) > coords::EPS;
   out.transform.stretch_factor = std::sqrt((1.0 - std::sin(equator)) / (1.0 + std::sin(equator)));
-  const bool to_rotate = std::fabs(local_mesh.north_pole[1] - PI / 2.0) > coords::EPS ||
+  const bool to_rotate = spherical && (std::fabs(local_mesh.north_pole[1] - PI / 2.0) > coords::EPS ||
                          std::fabs(local_mesh.null_island[0]) > coords::EPS ||
-                         std::fabs(local_mesh.null_island[1]) > coords::EPS;
+                         std::fabs(local_mesh.null_island[1]) > coords::EPS);
   if (to_rotate && !xyz) throw std::runtime_error("Pilot port does not support rotated meshes with native coordinates");
 
   const auto pid_fs = spaces.get_fs(meshes.twod, 0, 0, FsKind::W3);
@@ -230,9 +253,10 @@ Coordinates init_fem(const Config& config, const Meshes& meshes, FunctionSpaceCo
     if (cubed_sphere)  // calc_panel_id
       panel[pid_dof] = static_cast<r_def>(1 + mesh.gid_from_lid(pid_dof) / panel_ncells);
     mesh.get_column_coords(cell, column_coords);
-    if (xyz)
+    if (xyz || !mesh.is_spherical())
       assign_coordinate_xyz(nlayers, ndf, *chi_fs, cell, mesh.dz(), chi_1, chi_2, chi_3, column_coords,
-                            mesh.is_spherical(), config.planet.scaled_radius);
+                            mesh.is_spherical(), config.planet.scaled_radius, !mesh.is_spherical(),
+                            local_mesh.domain_max_x, local_mesh.domain_min_y);
     else
       assign_coordinate_alphabetaz(nlayers, ndf, *chi_fs, cell, chi_1, chi_2, chi_3, column_coords,
                                    out.transform.stretch_factor, static_cast<int>(panel[pid_dof]),

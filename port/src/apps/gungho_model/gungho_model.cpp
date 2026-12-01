@@ -271,6 +271,8 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   s.gw.isothermal = s.test == "isot_atm";
+  s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
+  if (s.gw.planar) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   if (s.test == "specified_profiles") {
     if (nml.get_string("initial_temperature", "profile_variable", "potential") != "potential")
       throw std::runtime_error("gungho_model port: only potential-temperature profiles are ported");
@@ -302,6 +304,8 @@ Settings Settings::from_file(const std::string& path) {
     // wind profile, so the northward wind of 'constant_uv' is sbr_angle_lat.
     s.wind_u = nml.get_real("initial_wind", "u0");
     s.wind_v = nml.get_real("initial_wind", "sbr_angle_lat");
+    // On a plane the options are (u0, v0, shear): the northward wind is v0.
+    if (nml.get_string("base_mesh", "geometry", "spherical") == "planar") s.wind_v = nml.get_real("initial_wind", "v0");
   }
   return s;
 }
@@ -394,7 +398,7 @@ Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionS
       for (int k = 0; k < nlayers; ++k) {
         r_def coords[3];
         nodes.chi(cell, k, df, coords);
-        if (c.transform.xyz) {
+        if (c.transform.xyz && fs->mesh().is_spherical()) {  // (on a plane the height is chi_3)
           h(fs->dofmap_host(cell, df) + k) =
               std::sqrt(coords[0] * coords[0] + coords[1] * coords[1] + coords[2] * coords[2]) -
               c.transform.scaled_radius;
@@ -735,6 +739,9 @@ void init_u_by_projection(Model& model) {
   const bool baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
   const bool sbr_alt = s.wind_profile == "solid_body_rotation_alt";
   const bool dcmip301 = s.wind_profile == "dcmip301";
+  const bool planar = !fs.mesh().is_spherical();
+  if (planar && s.wind_profile != "constant_uv" && s.wind_profile != "none")
+    throw std::runtime_error("gungho_model port: on a plane only the constant_uv wind is ported");
   const idealised::GravityWaveTest gw = s.gw;
   psy::for_each_cell_coloured(
       "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
@@ -767,7 +774,13 @@ void init_u_by_projection(Model& model) {
                 u_spherical[2] = b.w;
               }
               r_def u_physical[3];
-              kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
+              if (planar) {  // the wind is Cartesian already
+                u_physical[0] = u_east;
+                u_physical[1] = u_north;
+                u_physical[2] = 0.0;
+              } else {
+                kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
+              }
               for (int df = 0; df < ndf; ++df) {
                 r_def integrand = 0.0;
                 for (int i = 0; i < 3; ++i) {

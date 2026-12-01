@@ -29,6 +29,9 @@ struct GlobalMesh {
   std::array<r_def, 2> north_pole{0.0, 0.0};
   std::array<r_def, 2> null_island{0.0, 0.0};
   r_def equatorial_latitude = 0.0;
+  // Planar meshes: the domain's largest x and smallest y (domain_extents),
+  // which the coordinates of cells across a periodic boundary are moved to.
+  r_def domain_max_x = 0.0, domain_min_y = 0.0;
 
   // Connectivity per cell, in LFRic's W, S, E, N (edges) / SW, SE, NE, NW (vertices) order.
   std::vector<std::array<int, 4>> cell_next;
@@ -80,6 +83,13 @@ struct Partition {
   // be 2, 3 or a multiple of 6.
   static Partition cubedsphere(const GlobalMesh& global_mesh, int local_rank, int total_ranks,
                                int max_stencil_depth, bool generate_inner_halos);
+
+  // Port of partitioner_rectangular_panels: num_panels is 6 for the cubed
+  // sphere, 1 for a planar mesh (partitioner_planar). row_decomposition:
+  // panel_decomposition 'row' (the ranks split x only), else 'auto'.
+  static Partition rectangular_panels(const GlobalMesh& global_mesh, int num_panels, bool row_decomposition,
+                                      int local_rank, int total_ranks, int max_stencil_depth,
+                                      bool generate_inner_halos);
 };
 
 // For each cell of a source (coarser) global mesh, the cells of a target
@@ -98,6 +108,9 @@ struct LocalMesh {
   std::string name;
   std::array<r_def, 2> north_pole{0.0, 0.0}, null_island{0.0, 0.0};
   r_def equatorial_latitude = 0.0;
+  // Planar meshes: the domain's largest x and smallest y (domain_extents),
+  // which the coordinates of cells across a periodic boundary are moved to.
+  r_def domain_max_x = 0.0, domain_min_y = 0.0;
   bool spherical = false;
   bool ll_coords = false;
   bool topology_periodic = false;

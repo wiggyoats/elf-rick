@@ -928,7 +928,9 @@ namespace {
 // coordinates): each face's height is the multiplicity-weighted sum of the
 // heights its cells give it.
 Field height_continuous_w2(const Coordinates& c, const std::shared_ptr<const FunctionSpace>& w2) {
-  if (c.transform.xyz) throw std::runtime_error("height_continuous_w2: only native coordinates are ported");
+  // A planar mesh takes the same branch as native coordinates (height = chi_3).
+  if (c.transform.xyz && w2->mesh().is_spherical())
+    throw std::runtime_error("height_continuous_w2: spherical xyz coordinates are not ported");
   for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
   const Field height(w2, "height_w2"), mult(w2, "multiplicity"), ones(w2, "ones"), rmult(w2, "rmultiplicity");
   builtins::setval_c(height, 0.0);
