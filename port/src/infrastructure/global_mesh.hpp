@@ -31,7 +31,7 @@ struct GlobalMesh {
   r_def equatorial_latitude = 0.0;
   // Planar meshes: the domain's largest x and smallest y (domain_extents),
   // which the coordinates of cells across a periodic boundary are moved to.
-  r_def domain_max_x = 0.0, domain_min_y = 0.0;
+  r_def domain_max_x = 0.0, domain_min_y = 0.0, domain_min_x = 0.0, domain_max_y = 0.0;
 
   // Connectivity per cell, in LFRic's W, S, E, N (edges) / SW, SE, NE, NW (vertices) order.
   std::vector<std::array<int, 4>> cell_next;
@@ -110,7 +110,7 @@ struct LocalMesh {
   r_def equatorial_latitude = 0.0;
   // Planar meshes: the domain's largest x and smallest y (domain_extents),
   // which the coordinates of cells across a periodic boundary are moved to.
-  r_def domain_max_x = 0.0, domain_min_y = 0.0;
+  r_def domain_max_x = 0.0, domain_min_y = 0.0, domain_min_x = 0.0, domain_max_y = 0.0;
   bool spherical = false;
   bool ll_coords = false;
   bool topology_periodic = false;

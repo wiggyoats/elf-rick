@@ -988,7 +988,8 @@ KOKKOS_INLINE_FUNCTION r_def damping_layer_func(const r_def height, const r_def 
 void compute_dl_matrix(const Operator& mm, const LevelRef& L, const Settings& s, const r_def dt,
                        const r_def domain_height, const r_def planet_radius) {
   const Coordinates& c = *L.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch)
+  const bool planar = !mm.fs_from().mesh().is_spherical();
+  if ((c.transform.xyz && !planar) || c.transform.to_stretch)
     throw std::runtime_error("gungho_model port: the damping layer is ported for native coordinates only");
   for (const Field& f : c.chi) ops::exchange_if_dirty(f);
   ops::exchange_if_dirty(c.panel_id);
@@ -1029,12 +1030,17 @@ void compute_dl_matrix(const Operator& mm, const LevelRef& L, const Settings& s,
                 x2 = x2 + chi2_e[dfc] * basis_chi(0, dfc, p);
                 x3 = x3 + chi3_e[dfc] * basis_chi(0, dfc, p);
               }
-              // chi2llr (native, unrotated): alphabetar2llr
-              r_def xx, yy, zz, lon, lat, r;
-              coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
-              idealised::xyz2llr(xx, yy, zz, lon, lat, r);
-              const r_def z = r - planet_radius;
-              const r_def mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
+              r_def mu;
+              if (planar) {  // the height is chi_3, with no latitude taper
+                mu = damping_layer_func(x3, dl_str, dl_base, domain_height, 0.0);
+              } else {
+                // chi2llr (native, unrotated): alphabetar2llr
+                r_def xx, yy, zz, lon, lat, r;
+                coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
+                idealised::xyz2llr(xx, yy, zz, lon, lat, r);
+                const r_def z = r - planet_radius;
+                mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
+              }
               const r_def wt = wh(qp1) * wv(qp2) / dj;
               r_def jb[6][3];
               for (int df = 0; df < 6; ++df)

@@ -193,54 +193,6 @@ KOKKOS_INLINE_FUNCTION void evap_condense_code(r_def& theta_inc, const r_def the
   mr_cl_inc = mr_cl_np1 - mr_cl_n;
 }
 
-// Port of calc_dA_at_w2_code (get_dA_at_w2): the area of each face, dj times
-// the length of the face normal in reference coordinates. Cells are visited
-// in order up to the first halo row and each writes all its faces, so a
-// shared face keeps the value of the later cell, as in the Fortran.
-Field compute_da_at_w2(Model& model) {
-  const Coordinates& c = model.coordinates;
-  const auto w2 = model.fs(FsKind::W2);
-  const Field da(w2, "dA_at_w2");
-  builtins::setval_c(da, 0.0);
-  for (const Field& f : c.chi) ops::exchange_if_dirty(f);
-  ops::exchange_if_dirty(c.panel_id);
-  const auto g = ops::make_geometry(c);
-  const FunctionSpace& wx = c.chi[0].fs();
-  std::vector<std::array<r_def, 3>> nodes(w2->ndf());
-  for (int df = 0; df < w2->ndf(); ++df) nodes[df] = w2->nodal_coords(df);
-  const kernels::Basis basis = wx.basis_at(nodes, false), diff_basis = wx.basis_at(nodes, true);
-  const auto d = da.data();
-  const kernels::Dofmap map_w2 = w2->dofmap();
-  const int nlayers = w2->nlayers();
-  psy::for_each_cell_sequential(w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-    const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-    r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-    for (int k = 0; k < nlayers; ++k) {
-      for (int cdf = 0; cdf < g.ndf_chi; ++cdf) {
-        chi1_e[cdf] = g.chi1(g.map_chi(cell, cdf) + k);
-        chi2_e[cdf] = g.chi2(g.map_chi(cell, cdf) + k);
-        chi3_e[cdf] = g.chi3(g.map_chi(cell, cdf) + k);
-      }
-      // W, S, E, N, B, T: the diagonal entry of inv(J) inv(J)^T normal to the face
-      constexpr int normal[6] = {0, 1, 0, 1, 2, 2};
-      for (int df = 0; df < 6; ++df) {
-        r_def jac[3][3], dj, inv[3][3];
-        coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis, diff_basis,
-                                              df, jac, dj);
-        kernels::matrix_invert_3x3(jac, inv);
-        const int i = normal[df];
-        // MATMUL(jac_inv, TRANSPOSE(jac_inv)): fused multiply-adds in order
-        // (measured on this machine, as for the untransposed product).
-        r_def s = 0.0;
-        for (int l = 0; l < 3; ++l) s = coords::matmul_step(s, inv[i][l], inv[i][l]);
-        d(map_w2(cell, df) + k) = dj * Kokkos::sqrt(s);
-      }
-    }
-  });
-  da.set_dirty();
-  return da;
-}
-
 // get_rmultiplicity_fv for W2: one over the number of cells sharing each face.
 Field compute_w2_rmultiplicity(Model& model) {
   const auto fs = model.fs(FsKind::W2);
@@ -512,6 +464,54 @@ void require(const bool ok, const std::string& what) {
 }
 
 }  // namespace
+
+// Port of calc_dA_at_w2_code (get_dA_at_w2): the area of each face, dj times
+// the length of the face normal in reference coordinates. Cells are visited
+// in order up to the first halo row and each writes all its faces, so a
+// shared face keeps the value of the later cell, as in the Fortran.
+Field compute_da_at_w2(Model& model) {
+  const Coordinates& c = model.coordinates;
+  const auto w2 = model.fs(FsKind::W2);
+  const Field da(w2, "dA_at_w2");
+  builtins::setval_c(da, 0.0);
+  for (const Field& f : c.chi) ops::exchange_if_dirty(f);
+  ops::exchange_if_dirty(c.panel_id);
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace& wx = c.chi[0].fs();
+  std::vector<std::array<r_def, 3>> nodes(w2->ndf());
+  for (int df = 0; df < w2->ndf(); ++df) nodes[df] = w2->nodal_coords(df);
+  const kernels::Basis basis = wx.basis_at(nodes, false), diff_basis = wx.basis_at(nodes, true);
+  const auto d = da.data();
+  const kernels::Dofmap map_w2 = w2->dofmap();
+  const int nlayers = w2->nlayers();
+  psy::for_each_cell_sequential(w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+    const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+    r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+    for (int k = 0; k < nlayers; ++k) {
+      for (int cdf = 0; cdf < g.ndf_chi; ++cdf) {
+        chi1_e[cdf] = g.chi1(g.map_chi(cell, cdf) + k);
+        chi2_e[cdf] = g.chi2(g.map_chi(cell, cdf) + k);
+        chi3_e[cdf] = g.chi3(g.map_chi(cell, cdf) + k);
+      }
+      // W, S, E, N, B, T: the diagonal entry of inv(J) inv(J)^T normal to the face
+      constexpr int normal[6] = {0, 1, 0, 1, 2, 2};
+      for (int df = 0; df < 6; ++df) {
+        r_def jac[3][3], dj, inv[3][3];
+        coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis, diff_basis,
+                                              df, jac, dj);
+        kernels::matrix_invert_3x3(jac, inv);
+        const int i = normal[df];
+        // MATMUL(jac_inv, TRANSPOSE(jac_inv)): fused multiply-adds in order
+        // (measured on this machine, as for the untransposed product).
+        r_def s = 0.0;
+        for (int l = 0; l < 3; ++l) s = coords::matmul_step(s, inv[i][l], inv[i][l]);
+        d(map_w2(cell, df) + k) = dj * Kokkos::sqrt(s);
+      }
+    }
+  });
+  da.set_dirty();
+  return da;
+}
 
 void initialise_physics(Model& model) {
   const Settings& s = model.settings;

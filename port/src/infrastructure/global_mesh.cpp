@@ -110,6 +110,8 @@ GlobalMesh GlobalMesh::read_ugrid(const std::string& filename, const std::string
     const auto ext = read_doubles(ncid, text_attribute(ncid, topo, "domain_extents"), 8);  // (four corners, x y)
     m.domain_max_x = std::max(std::max(ext[0], ext[2]), std::max(ext[4], ext[6]));
     m.domain_min_y = std::min(std::min(ext[1], ext[3]), std::min(ext[5], ext[7]));
+    m.domain_min_x = std::min(std::min(ext[0], ext[2]), std::min(ext[4], ext[6]));
+    m.domain_max_y = std::max(std::max(ext[1], ext[3]), std::max(ext[5], ext[7]));
   }
 
   check(nc_close(ncid), "close");
@@ -421,6 +423,8 @@ LocalMesh::LocalMesh(const GlobalMesh& g, const Partition& partition, const std:
       equatorial_latitude(g.equatorial_latitude),
       domain_max_x(g.domain_max_x),
       domain_min_y(g.domain_min_y),
+      domain_min_x(g.domain_min_x),
+      domain_max_y(g.domain_max_y),
       spherical(g.is_spherical()),
       ll_coords(g.is_coord_sys_ll()),
       topology_periodic(g.topology == "periodic"),
