@@ -46,6 +46,17 @@ void conservation_algorithm(Model& model);
 void moisture_conservation(Model& model, const lfric::Field& rho, const std::string& stage);
 
 // Helpers shared with other files.
+// Port of qsaturation (physics_common_mod): saturation mixing ratio at
+// temperature T (K) and pressure p (mb).
+KOKKOS_INLINE_FUNCTION r_def qsaturation(const r_def T, const r_def p) {
+  const r_def tk0c = 273.15, qsa1 = 3.8, qsa2 = -17.2693882, qsa3 = 35.86, qsa4 = 6.109;
+  if (T > qsa3 && p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) > qsa4)
+    return qsa1 / (p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) - qsa4);
+  return 999.0;
+}
+
+// sample_w3_to_wtheta_code (64-bit, map_physics_scalars with sample_physics_scalars).
+void sample_w3_to_wtheta(Model& model, const lfric::Field& field_wt, const lfric::Field& field_w3);
 // get_dA_at_w2: the area of each W2 face.
 lfric::Field compute_da_at_w2(Model& model);
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
