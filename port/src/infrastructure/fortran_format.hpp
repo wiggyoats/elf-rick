@@ -11,6 +11,15 @@
 namespace lfric {
 
 // Equivalent of the Fortran edit descriptor Ew.d (e.g. E16.8 -> " -0.56565478E+03").
+// Fortran Fw.d: fixed point, asterisks when the value does not fit.
+inline std::string fortran_f(const double value, const int width, const int digits) {
+  char buf[64];
+  std::snprintf(buf, sizeof buf, "%*.*f", width, digits, value);
+  std::string out(buf);
+  if (static_cast<int>(out.size()) > width) out = std::string(width, '*');
+  return out;
+}
+
 inline std::string fortran_e(double value, int width, int digits) {
   std::string body;
   if (std::isnan(value)) {

@@ -1,5 +1,8 @@
 #include "infrastructure/function_space.hpp"
 
+#include <cstdio>
+#include "infrastructure/log.hpp"
+
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
@@ -660,7 +663,13 @@ int direction_rotation(const Mesh& mesh, const int current_cell, const int origi
 const Stencil2D& FunctionSpace::stencil_cross2d(int depth) const {
   auto found = stencil_cross2d_.find(depth);
   if (found != stencil_cross2d_.end()) return found->second;
-  if (mesh_->halo_depth() - depth < 0) throw std::runtime_error("Halo is too shallow for the requested stencil");
+  if (mesh_->halo_depth() - depth < 0) {
+    // LFRic warns and builds the stencil anyway (cells off the halo are left out).
+    char line[128];
+    std::snprintf(line, sizeof line, "Attempting to create stencil: %4d of extent %4d when halo is depth is too small:%4d",
+                  1600, depth, mesh_->halo_depth());
+    log_event(line, LogLevel::Warning);
+  }
   const Mesh& mesh = *mesh_;
   const int ncells = mesh.last_halo_cell(mesh.halo_depth());
   Stencil2D st;

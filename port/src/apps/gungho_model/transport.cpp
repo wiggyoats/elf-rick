@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <map>
 #include <stdexcept>
 
 #include "apps/gungho_model/gungho_model.hpp"
@@ -40,12 +42,55 @@ enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 }  // namespace
 
 // Port of get_detj_at_w3_fv: the diagonal of the W3 mass matrix.
+// The diagonal of the W3 mass matrix (get_mass_matrix_diagonal_fv(W3)).
+const Field& get_mm_w3_diag(Model& model) {
+  Field& diag = model.transport.mm_w3_diag;
+  if (!diag.is_initialised()) {
+    diag = Field(model.fs(FsKind::W3), "mm_w3_diag");
+    builtins::setval_c(diag, 0.0);
+    ops::mm_diagonal(diag, model.constants->mass_matrix(FsKind::W3));
+  }
+  return diag;
+}
+
+const std::array<Field, 3>& get_extended_coordinates(Model& model);
+
+// get_detj_at_w3_r_tran: the mass-matrix diagonal; with the extended mesh,
+// det J at each cell centre from the extended coordinates, on owned and halo
+// cells (calc_detj_at_w3_code).
 const Field& get_detj_at_w3(Model& model) {
   Field& detj = model.transport.detj_at_w3;
   if (!detj.is_initialised()) {
+    if (model.settings.transport.panel_edge_treatment != "extended_mesh") {
+      detj = get_mm_w3_diag(model);
+      return detj;
+    }
+    Coordinates c = model.coordinates;
+    const std::array<Field, 3>& ext = get_extended_coordinates(model);
+    for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
+    const auto g = ops::make_geometry(c);
     detj = Field(model.fs(FsKind::W3), "detj_at_w3");
-    builtins::setval_c(detj, 0.0);
-    ops::mm_diagonal(detj, model.constants->mass_matrix(FsKind::W3));
+    const FunctionSpace& w3 = detj.fs();
+    const std::vector<std::array<r_def, 3>> nodes = {w3.nodal_coords(0)};
+    const kernels::Basis basis_chi = c.chi[0].fs().basis_at(nodes, false);
+    const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(nodes, true);
+    const auto d = detj.data();
+    const kernels::Dofmap map_w3 = w3.dofmap();
+    const int nlayers = w3.nlayers();
+    const Mesh& mesh = w3.mesh();
+    Kokkos::parallel_for(
+        "calc_detj_at_w3", Kokkos::RangePolicy<>(0, mesh.last_halo_cell(mesh.halo_depth())), KOKKOS_LAMBDA(const int cell) {
+          const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+          r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+          for (int k = 0; k < nlayers; ++k) {
+            kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+            r_def jac[3][3], dj;
+            coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                  diff_basis_chi, 0, jac, dj);
+            d(map_w3(cell, 0) + k) = dj;
+          }
+        });
+    detj.set_clean(mesh.halo_depth());
   }
   return detj;
 }
@@ -504,6 +549,224 @@ struct HostGeometry {
   }
 };
 
+}  // namespace
+
+// Port of extend_chi_field_code (get_extended_coordinates): the coordinates
+// with every halo cell in another panel moved into the panel of this
+// process's first cell, continuing that panel across the edge.
+const std::array<Field, 3>& get_extended_coordinates(Model& model) {
+  std::array<Field, 3>& ext = model.transport.extended_chi;
+  if (ext[0].is_initialised()) return ext;
+  const Coordinates& c = model.coordinates;
+  if (c.transform.xyz) throw std::runtime_error("Extended coordinates only implemented for native coord_system option");
+  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
+  ops::exchange_if_dirty(c.panel_id);
+  const FunctionSpace& wx = c.chi[0].fs();
+  const FunctionSpace& pid = c.panel_id.fs();
+  const auto chi1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data());
+  const auto chi2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data());
+  const auto chi3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data());
+  const auto panel = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data());
+  std::vector<r_def> a(chi1.data(), chi1.data() + chi1.extent(0)), b(chi2.data(), chi2.data() + chi2.extent(0)),
+      r(chi3.data(), chi3.data() + chi3.extent(0));
+  const Mesh& mesh = wx.mesh();
+  const int nlayers = wx.nlayers(), ndf = wx.ndf();
+  const int owned_panel = static_cast<int>(panel(0));
+  for (int cell = 0; cell < mesh.last_halo_cell(mesh.halo_depth()); ++cell) {
+    const int halo_panel = static_cast<int>(panel(pid.dofmap_host(cell, 0)));
+    if (halo_panel == owned_panel) continue;
+    std::vector<r_def> alpha_halo(ndf), beta_halo(ndf), alpha_owned(ndf), beta_owned(ndf), alpha_e(ndf), beta_e(ndf);
+    for (int df = 0; df < ndf; ++df) {
+      alpha_halo[df] = a[wx.dofmap_host(cell, df)];
+      beta_halo[df] = b[wx.dofmap_host(cell, df)];
+      r_def x, y, z, h;
+      coords::alphabetar2xyz(alpha_halo[df], beta_halo[df], 1.0, halo_panel, x, y, z);
+      coords::xyz2alphabetar(x, y, z, owned_panel, alpha_owned[df], beta_owned[df], h);
+    }
+    switch (10 * owned_panel + halo_panel) {
+      case 12: case 21: case 36: case 45: case 54: case 63: alpha_e = alpha_owned; beta_e = beta_halo; break;
+      case 15: case 26: case 34: case 43: case 51: case 62: alpha_e = alpha_halo; beta_e = beta_owned; break;
+      case 14: case 23: case 35: case 46: case 52: case 61: beta_e = alpha_halo; alpha_e = alpha_owned; break;
+      case 16: case 25: case 32: case 41: case 53: case 64: alpha_e = beta_halo; beta_e = beta_owned; break;
+      default: throw std::runtime_error("Invalid panel edge");
+    }
+    for (int df = 0; df < ndf; ++df)
+      for (int k = 0; k < nlayers; ++k) {
+        a[wx.dofmap_host(cell, df) + k] = alpha_e[df];
+        b[wx.dofmap_host(cell, df) + k] = beta_e[df];
+      }
+  }
+  const std::vector<r_def>* src[3] = {&a, &b, &r};
+  for (int d = 0; d < 3; ++d) {
+    ext[d] = Field(c.chi[d].fs_ptr(), "extended_chi");
+    const auto h = Kokkos::create_mirror_view(ext[d].data());
+    for (std::size_t i = 0; i < h.extent(0); ++i) h(i) = (*src[d])[i];
+    Kokkos::deep_copy(ext[d].data(), h);
+    ext[d].set_clean(mesh.halo_depth());  // the halo holds the extended values: never exchange them
+  }
+  return ext;
+}
+
+namespace {
+
+// Port of initialise_remap_on_extended_mesh (init_remap_on_extended_mesh_code,
+// linear remap): for each halo cell in another panel, the two cells of the
+// halo panel, along the line through it in the direction that crosses the
+// edge, nearest its extended position, and the linear interpolation
+// weights.
+void init_remap_on_extended_mesh(Model& model) {
+  TransportConstants& tc = model.transport;
+  if (tc.ext_remap_weights.extent(0) != 0) return;
+  if (model.settings.transport.panel_edge_high_order)
+    throw std::runtime_error("gungho_model port: only the linear extended-mesh remap is ported");
+  constexpr int ext_mesh_stencil_depth = 6;
+  const Coordinates& c = model.coordinates;
+  const std::array<Field, 3>& ext = get_extended_coordinates(model);
+  const FunctionSpace& wx = c.chi[0].fs();
+  const FunctionSpace& pid = c.panel_id.fs();
+  const Mesh& mesh = wx.mesh();
+  const FunctionSpace& w3 = *model.fs(FsKind::W3);
+  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at({w3.nodal_coords(0)}, false));
+  const auto chi1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data());
+  const auto chi2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data());
+  const auto chi3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data());
+  const auto e1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ext[0].data());
+  const auto e2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ext[1].data());
+  const auto panel = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data());
+  const Stencil2D& swx = wx.stencil_cross2d(ext_mesh_stencil_depth);
+  const Stencil2D& spid = pid.stencil_cross2d(ext_mesh_stencil_depth);
+  const auto wx_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), swx.dofmap);
+  const auto wx_size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), swx.size);
+  const auto pid_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.dofmap);
+  const auto pid_size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.size);
+  const int ndf = wx.ndf(), ncells = mesh.last_halo_cell(mesh.halo_depth());
+  const auto w3_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_cross2d(ext_mesh_stencil_depth).dofmap);
+  std::map<int, int> w3_cell;  // W3 column start -> local cell
+  for (int cl = 0; cl < mesh.ncells_2d_with_ghost(); ++cl) w3_cell[w3.dofmap_host(cl, 0)] = cl;
+  Kokkos::View<r_def**> weights("ext_remap_weights", ncells, 2);
+  Kokkos::View<int**> srcs("ext_remap_src", ncells, 2);
+  const auto wh = Kokkos::create_mirror_view(weights);
+  const auto sh = Kokkos::create_mirror_view(srcs);
+  const int owned_panel = static_cast<int>(panel(0));
+  const r_def large = std::numeric_limits<r_def>::max();
+  for (int cell = 0; cell < ncells; ++cell) {
+    wh(cell, 0) = 1.0;
+    wh(cell, 1) = 0.0;
+    sh(cell, 0) = sh(cell, 1) = -1;  // no remap: the cell's own values
+    if (cell < mesh.last_edge_cell()) continue;
+    const int halo_panel = static_cast<int>(panel(pid.dofmap_host(cell, 0)));
+    if (halo_panel == owned_panel) continue;
+    const int panel_edge = 10 * owned_panel + halo_panel;
+    int interp_dir = 0;  // 0 alpha, 1 beta
+    switch (panel_edge) {
+      case 15: case 16: case 25: case 26: case 32: case 34: case 41: case 43: case 51: case 53: case 62: case 64:
+        interp_dir = 0; break;
+      default: interp_dir = 1;
+    }
+    int alpha_dir = 0, beta_dir = 1;  // branches (W, S, E, N = 0..3)
+    switch (panel_edge) {
+      case 14: case 16: case 23: case 25: case 32: case 35: case 41: case 46: case 52: case 53: case 61: case 64:
+        alpha_dir = 1; beta_dir = 0; break;
+      default: break;
+    }
+    const int dir = interp_dir == 0 ? alpha_dir : beta_dir;
+    // The 1D stencil: one branch, then the opposite one without its centre.
+    const auto wx_dof = [&](const int branch, const int n, const int df) { return wx_map(cell, branch, n, df); };
+    std::vector<std::vector<int>> cells_wx;  // dofs of each stencil cell
+    std::vector<int> cells_pid;
+    for (int n = 0; n < wx_size(cell, dir); ++n) {
+      std::vector<int> d(ndf);
+      for (int df = 0; df < ndf; ++df) d[df] = wx_dof(dir, n, df);
+      cells_wx.push_back(d);
+    }
+    for (int n = 1; n < wx_size(cell, dir + 2); ++n) {
+      std::vector<int> d(ndf);
+      for (int df = 0; df < ndf; ++df) d[df] = wx_dof(dir + 2, n, df);
+      cells_wx.push_back(d);
+    }
+    for (int n = 0; n < pid_size(cell, dir); ++n) cells_pid.push_back(pid_map(cell, dir, n, 0));
+    for (int n = 1; n < pid_size(cell, dir + 2); ++n) cells_pid.push_back(pid_map(cell, dir + 2, n, 0));
+    const int ncells_in_stencil = static_cast<int>(cells_wx.size());
+    r_def abh[3] = {0.0, 0.0, 0.0};
+    for (int df = 0; df < ndf; ++df) {
+      abh[0] = abh[0] + e1(wx.dofmap_host(cell, df)) * basis(0, df, 0);
+      abh[1] = abh[1] + e2(wx.dofmap_host(cell, df)) * basis(0, df, 0);
+    }
+    const r_def x0 = abh[interp_dir];
+    std::vector<r_def> x1(ncells_in_stencil), dx(ncells_in_stencil);
+    for (int n = 0; n < ncells_in_stencil; ++n) {
+      const int pn = static_cast<int>(panel(cells_pid[n]));
+      if (halo_panel != pn) {
+        x1[n] = large;
+      } else {
+        r_def p[3] = {0.0, 0.0, 0.0};
+        for (int df = 0; df < ndf; ++df) {
+          p[0] = p[0] + chi1(cells_wx[n][df]) * basis(0, df, 0);
+          p[1] = p[1] + chi2(cells_wx[n][df]) * basis(0, df, 0);
+          p[2] = p[2] + chi3(cells_wx[n][df]) * basis(0, df, 0);
+        }
+        p[2] = p[2] + 1.0;
+        r_def x, y, z;
+        coords::alphabetar2xyz(p[0], p[1], p[2], pn, x, y, z);
+        coords::xyz2alphabetar(x, y, z, owned_panel, p[0], p[1], p[2]);
+        x1[n] = p[interp_dir];
+      }
+    }
+    for (int n = 0; n < ncells_in_stencil; ++n) dx[n] = std::fabs(x1[n] - x0);
+    const auto minloc = [&]() {
+      int best = 0;
+      for (int n = 1; n < ncells_in_stencil; ++n)
+        if (dx[n] < dx[best]) best = n;
+      return best;
+    };
+    const int id1 = minloc();
+    dx[id1] = large;
+    const int id2 = minloc();
+    wh(cell, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
+    wh(cell, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
+    // The source cells (as local cell ids, so the remap serves any space).
+    const auto cell_of = [&](const int id) {
+      const int w3dof = id < wx_size(cell, dir) ? w3_map(cell, dir, id, 0) : w3_map(cell, dir + 2, id - wx_size(cell, dir) + 1, 0);
+      return w3_cell.at(w3dof);
+    };
+    sh(cell, 0) = cell_of(id1);
+    sh(cell, 1) = cell_of(id2);
+  }
+  Kokkos::deep_copy(weights, wh);
+  Kokkos::deep_copy(srcs, sh);
+  tc.ext_remap_weights = weights;
+  tc.ext_remap_src = srcs;
+}
+
+// Port of remap_on_extended_mesh (remap_on_extended_mesh_code, linear, no
+// limiter): a copy of the field whose halo cells, to the given depth, in
+// another panel take the values interpolated onto their extended positions.
+Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_in) {
+  init_remap_on_extended_mesh(model);
+  const FunctionSpace& fs = field.fs();
+  fs.stencil_cross2d(6);  // the field's own 2D stencil, which LFRic builds here (and warns about)
+  const Mesh& mesh = fs.mesh();
+  const int depth = std::min(depth_in, mesh.halo_depth());
+  if (field.is_dirty(mesh.halo_depth())) field.halo_exchange(mesh.halo_depth());
+  const Field remap(field.fs_ptr(), "remap_field");
+  builtins::setval_X(remap, field);
+  remap.halo_exchange(mesh.halo_depth());
+  const auto out = remap.data();
+  const kernels::ConstData in = field.data();
+  const Kokkos::View<const r_def**> w = model.transport.ext_remap_weights;
+  const Kokkos::View<const int**> src = model.transport.ext_remap_src;
+  const kernels::Dofmap map = fs.dofmap();
+  const int nl = (fs.nlayers() - 1) + (fs.ndf() - 1);
+  Kokkos::parallel_for(
+      "remap_on_extended_mesh", Kokkos::RangePolicy<>(mesh.last_edge_cell(), mesh.last_halo_cell(depth)),
+      KOKKOS_LAMBDA(const int cell) {
+        if (src(cell, 0) < 0) return;
+        const int i0 = map(src(cell, 0), 0), i1 = map(src(cell, 1), 0), o = map(cell, 0);
+        for (int k = 0; k <= nl; ++k) out(o + k) = w(cell, 0) * in(i0 + k) + w(cell, 1) * in(i1 + k);
+      });
+  return remap;
+}
+
 // Port of local_distance_1d: the signed distance of x1 from x0 along the
 // line through the two cell centres (xn is its normal).
 r_def local_distance_1d(const Vec3& x0, const Vec3& x1, const Vec3& xn, const r_def domain_x, const r_def domain_y,
@@ -536,7 +799,16 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wt
   const int stencil_depth = order / 2, np = order + 1;
   if (order != 2) throw std::runtime_error("gungho_model port: 1D reconstruction is ported for order 2 only");
   if (np > kernels::max_ndf_local) throw std::runtime_error("compute_hori_mol_coeffs_1d: order too high");
-  const Coordinates& c = model.coordinates;
+  // With the extended mesh the coordinates are the extended ones and every
+  // point is in the owned panel. (The extended mass-matrix diagonal LFRic
+  // builds equals the plain one: owned cells keep their coordinates and the
+  // halo values are exchanged.)
+  const bool extended_mesh = t.panel_edge_treatment == "extended_mesh";
+  Coordinates c = model.coordinates;
+  if (extended_mesh) {
+    const std::array<Field, 3>& ext = get_extended_coordinates(model);
+    for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
+  }
   for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
   ops::exchange_if_dirty(c.panel_id);
   if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
@@ -544,7 +816,7 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wt
     builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
     ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
   }
-  const Field& mm_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_detj_at_w3(model);
+  const Field& mm_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_mm_w3_diag(model);
   ops::exchange_if_dirty(mm_diag);
   const FunctionSpace& fs = mm_diag.fs();
   const FunctionSpace& wx = c.chi[0].fs();
@@ -580,6 +852,7 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wt
     transform_radius = 1.0 + std::fabs(chi3_min);
   }
   const HostGeometry g(c);
+  const int owned_panel = static_cast<int>(g.panel(0));
   const auto mdiag = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm_diag.data());
   const int nlayers = fs.nlayers(), kx = nlayers - 1, ndf_wx = wx.ndf();
   const int ncells = mesh.last_edge_cell();
@@ -607,7 +880,7 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wt
       x[1] = x[1] + g.chi2(ijk) * b;
       x[2] = x[2] + g.chi3(ijk) * b;
     }
-    const int ipanel = static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
+    const int ipanel = extended_mesh ? owned_panel : static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
     return g.chir2xyz({x[0], x[1], x[2] + transform_radius}, ipanel);
   };
   const int ispherical = spherical ? 1 : 0;
@@ -694,7 +967,7 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs(Model& model, const bool for_wthet
     builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
     ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
   }
-  const Field& mm_w3_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_detj_at_w3(model);
+  const Field& mm_w3_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_mm_w3_diag(model);
   ops::exchange_if_dirty(mm_w3_diag);
 
   const FunctionSpace& w3 = mm_w3_diag.fs();
@@ -896,13 +1169,18 @@ void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& fi
   const int extent = model.settings.transport.fv_horizontal_order / 2;
   if (field.is_dirty(extent)) field.halo_exchange(extent);
   if (model.settings.transport.oned_reconstruction) {
-    // poly1d_reconstruction_code
+    // poly1d_reconstruction_code, on the field remapped onto the extended
+    // mesh when the panel edges are treated that way.
     const int order = model.settings.transport.fv_horizontal_order, np = order + 1;
     const FunctionSpace& fs = field.fs();
     const Kokkos::View<const int***> smap = fs.stencil_cross(extent).dofmap;
     const int nl = fs.nlayers() + (on_wtheta ? 1 : 0);
     const Kokkos::View<const r_def**> coeff = coeffs;
-    const kernels::ConstData tracer = field.data();
+    const std::string& edges = model.settings.transport.panel_edge_treatment;
+    if (edges != "none" && edges != "extended_mesh")
+      throw std::runtime_error("gungho_model port: panel_edge_treatment '" + edges + "' with method-of-lines transport is not ported");
+    const Field source = edges == "extended_mesh" ? remap_on_extended_mesh(model, field, order / 2) : field;
+    const kernels::ConstData tracer = source.data();
     const int stencil_depth = order / 2;
     psy::for_each_cell(
         "poly1d_reconstruction", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
@@ -1069,8 +1347,7 @@ void check_mol_options(TransportController& tc, const int field_index, const boo
   if (!unlimited(t.horizontal_monotone[field_index]) || !unlimited(t.vertical_monotone[field_index]))
     throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
   if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
-  if (get_number_mol_substeps(tc) != 1)
-    throw std::runtime_error("gungho_model port: method-of-lines substepping is not ported");
+
 }
 
 // The state a Runge-Kutta stage computes its tendency from: the weighted sum
@@ -1087,8 +1364,8 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(tc, field_index);
-  const int number_substeps = 1;
-  const r_def dt_mol_substep = tc.dt_substep / static_cast<r_def>(number_substeps);
+  const int number_substeps = get_number_mol_substeps(tc);
+  const r_def dt_mol_substep = tc.dt_substep * 1.0 / static_cast<r_def>(number_substeps);
   const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
   const FunctionSpace& w3 = field.fs();
@@ -1099,26 +1376,30 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   builtins::setval_X(field_np1, field);
   builtins::setval_c(sum_flux, 0.0);
-  builtins::setval_X(field_n, field_np1);
 
   // Every stage but the last advances the field in advective form; the last
-  // forms the flux that the step as a whole is made from.
+  // forms the flux that the step as a whole is made from (and, on all but the
+  // last substep, also advances the field for the next substep).
   const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
-  for (int stage = 0; stage < rk.nstage; ++stage) {
-    const bool final_rk_stage = stage == rk.nstage - 1;
-    builtins::setval_X(rk_field[stage], field_np1);
-    rk_stage_state(rhs_field, rk, rk_field, stage);
-    hori_reconstruct(model, recon, rhs_field);
-    vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
-    exchange_reconstruction(recon, field.fs_ptr(), 1);
-    if (final_rk_stage) {
-      mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
-    } else {
-      w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
-      builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
+  for (int substep = 1; substep <= number_substeps; ++substep) {
+    const bool final_substep = substep == number_substeps;
+    builtins::setval_X(field_n, field_np1);
+    for (int stage = 0; stage < rk.nstage; ++stage) {
+      const bool final_rk_stage = stage == rk.nstage - 1;
+      builtins::setval_X(rk_field[stage], field_np1);
+      rk_stage_state(rhs_field, rk, rk_field, stage);
+      hori_reconstruct(model, recon, rhs_field);
+      vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
+      exchange_reconstruction(recon, field.fs_ptr(), 1);
+      const bool do_flux = final_rk_stage, do_advective = !final_rk_stage || !final_substep;
+      if (do_flux) mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
+      if (do_advective) {
+        w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
+        builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
+      }
     }
+    builtins::inc_X_plus_bY(sum_flux, dt_mol_substep, flux_step);
   }
-  builtins::inc_X_plus_bY(sum_flux, dt_mol_substep, flux_step);
 
   // end_of_conservative_step_alg: the field loses the divergence of the flux.
   const Field total_flux(sum_flux.fs_ptr(), "total_flux");
@@ -1369,7 +1650,8 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(tc, field_index, true);
-  const r_def dt_mol_substep = tc.dt_substep;
+  const int number_substeps = get_number_mol_substeps(tc);
+  const r_def dt_mol_substep = tc.dt_substep * 1.0 / static_cast<r_def>(number_substeps);
   const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
   const FunctionSpace& wt = field.fs();
@@ -1378,9 +1660,10 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
   const Field rhs_field(field.fs_ptr(), "rhs_field");
   std::vector<Field> rk_field;
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
-  builtins::setval_X(field_n, field_np1);
 
   const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
+  for (int substep = 1; substep <= number_substeps; ++substep) {
+  builtins::setval_X(field_n, field_np1);
   for (int stage = 0; stage < rk.nstage; ++stage) {
     const bool final_rk_stage = stage == rk.nstage - 1;
     builtins::setval_X(rk_field[stage], field_np1);
@@ -1397,6 +1680,7 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     if (final_rk_stage && (clip_h || clip_v))
       monotonic_update(rhs, field_n, t.fv_horizontal_order / 2, dt_mol_substep, clip_h, clip_v);
     builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
+  }
   }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
@@ -1786,8 +2070,9 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     return;
   }
   if (moist) throw std::runtime_error("gungho_model port: moisture transport is ported for split FFSL only");
-  if (t.operators != "fv" || t.panel_edge_treatment != "none" || t.substep_transport != "off" ||
-      t.calculate_detj != "upwind")
+  const bool edges_ok_mol = t.panel_edge_treatment == "none" ||
+                            (t.panel_edge_treatment == "extended_mesh" && t.oned_reconstruction);
+  if (t.operators != "fv" || !edges_ok_mol || t.substep_transport != "off" || t.calculate_detj != "upwind")
     throw std::runtime_error("gungho_model port: this combination of transport options is not ported");
 
   log_event("Transporting density...", LogLevel::Debug);

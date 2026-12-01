@@ -127,6 +127,7 @@ Fortran loop order. Single process unless stated.
 | **Planar**: Met Office `straka_200m` (density current, constant viscosity), its `alt3` options and TR-BDF2 variant; 1 | 3 | all |
 | **Planar**: Met Office `schar_cart-consistent` (consistent-metric transport); 1 | 3 | all |
 | **Planar**: Met Office `schar_cart-alt2` (the vector-invariant momentum equation in the semi-implicit solver, vorticity in W1 edge elements, theta eliminated analytically, projected equation of state, method-of-lines transport with 1D reconstruction and clipping, consistent metric); 1, 5, 5 x 3; and with discrete elimination | 10 | all |
+| Met Office `baroclinic-alt2` and `sbr-alt2` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges), on `C24_MG` rather than the pre-partitioned `C24_MG_op`; 6, 6 x 4 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -377,9 +378,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 153 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 117 regression tests that require
+`ctest --preset release` runs 155 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 119 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-92 for `gungho_model`; three of these also compare the diagnostics file with
+94 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

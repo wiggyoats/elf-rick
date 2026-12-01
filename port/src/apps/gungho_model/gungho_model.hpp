@@ -164,6 +164,7 @@ struct Model;
 // (ports of parts of transport_constants_mod and sci_geometric_constants_mod).
 struct TransportConstants {
   lfric::Field detj_at_w3;        // cell volume factor: det J at W3 nodes
+  lfric::Field mm_w3_diag;        // diagonal of the W3 mass matrix
   lfric::Field detj_at_w2;        // det J at W2 nodes, averaged between the cells sharing a face
   lfric::Field detj_at_w2_above;  // as detj_at_w2, but vertical faces take the cell above
   lfric::Field detj_at_w2_below;  // ... or the cell below
@@ -179,6 +180,11 @@ struct TransportConstants {
   Kokkos::View<r_def***> rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
   lfric::Field mm_wtheta_lumped_inv;              // 1 / (row sums of the Wtheta mass matrix)
   lfric::Field mm_wtheta_diag;                    // diagonal of the Wtheta mass matrix
+  // panel_edge_treatment = 'extended_mesh': halo cells across a panel edge
+  // seen in the owned panel's coordinates, and the remap weights onto them.
+  std::array<lfric::Field, 3> extended_chi;
+  Kokkos::View<r_def**> ext_remap_weights;  // (cell, n); empty or no remap where src < 0
+  Kokkos::View<int**> ext_remap_src;        // (cell, n): first dof of the source cell's column
 };
 
 // Which time-stepping scheme is calling transport: it decides the wind the
