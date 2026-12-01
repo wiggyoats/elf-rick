@@ -2101,10 +2101,28 @@ Problems:
   `&partitioning` namelist was restored.
 
 Not ported: the extended-mesh remap of the reference density in
-`flux_precomputations` (it does not change these runs' results), the high-order
-(cubic) remap (`panel_edge_high_order`), and pre-partitioned meshes.
+`flux_precomputations` (it does not change these runs' results) and the high-order
+(cubic) remap (`panel_edge_high_order`).
 
 Results: `baroclinic-alt2` and `sbr-alt2` on C24 (multigrid C24 to C3), 3 steps:
 identical on 6 processes, and `baroclinic-alt2` on 6 x 4 threads.
 
-`ctest` has 155 cases.
+### Pre-partitioned meshes: the real `C24_MG_op` tests
+
+The Fortran on `C24_MG_op` gives checksums a few units in the last place away from
+its own run on `C24_MG`: the generator's partitions carry halos of depth 5 (the
+port's own partitioning gives the depth the run needs, here 2), and the extended-mesh
+remap, whose 2D stencil wants depth 6, then sees more cells. So matching the Met
+Office tests needs the files themselves.
+
+`LocalMesh::read_partitioned` ports `load_local_mesh`: each process reads
+`<prefix>_<rank>-<ranks>.nc` (rank zero-padded to the width of the rank count) for
+the cell order, global ids, inner and halo layer sizes, edge and ghost counts,
+connectivity in local ids, vertex and edge owners and coordinates; the processes
+pool their owned cells to find each halo cell's owner. The multigrid maps come from
+the same file, already in local ids.
+
+Results: `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op`, the Met Office
+configurations as they are, 3 steps: identical on 6 processes and on 6 x 4 threads.
+
+`ctest` has 157 cases.
