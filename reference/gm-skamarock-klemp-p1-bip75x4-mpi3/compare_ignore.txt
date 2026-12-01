@@ -1,0 +1,7 @@
+# Above lowest order the Fortran's 3D Lipschitz diagnostic applies the
+# lowest-order finite-volume divergence to order-1 fields: it writes one of
+# each cell's eight W3 dofs and the statistics read the other seven
+# uninitialised (JOURNAL.md, Finding 18). These lines cannot be reproduced.
+^Transport: max 3D Lipschitz
+^Field Min/max lipschitz_3d
+^(excess count|degeneracy|at level|at height|at latitude|at longitude) =

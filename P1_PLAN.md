@@ -38,3 +38,8 @@ What the tests use (from `rose-app-skamarock_klemp_gw_p1.conf`):
 
 Each stage is checked against the Fortran log (debug level where useful) and
 committed with a journal entry.
+
+## Status (2026-12-01)
+
+All six stages done: the three tests are bit for bit on 1 process and on their
+rose-stem layouts. See JOURNAL.md, 2026-12-01 (evening).

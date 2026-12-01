@@ -127,6 +127,7 @@ Fortran loop order. Single process unless stated.
 | **Planar**: Met Office `straka_200m` (density current, constant viscosity), its `alt3` options and TR-BDF2 variant; 1 | 3 | all |
 | **Planar**: Met Office `schar_cart-consistent` (consistent-metric transport); 1 | 3 | all |
 | **Planar**: Met Office `schar_cart-alt2` (the vector-invariant momentum equation in the semi-implicit solver, vorticity in W1 edge elements, theta eliminated analytically, projected equation of state, method-of-lines transport with 1D reconstruction and clipping, consistent metric); 1, 5, 5 x 3; and with discrete elimination | 10 | all |
+| **Higher-order elements**: Met Office `skamarock_klemp_gw_p1` (element order 1: the momentum formulation, analytic elimination, the pressure operator applied without an assembled stencil, BiCGStab with the diagonal preconditioner, FEM transport) and the mixed orders `_ph1pv0` and `_ph0pv1`; 1, 3 x 2 (p1), 6 x 2 (mixed) | 5 | all (but the Lipschitz lines, Finding 18) |
 | Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
@@ -243,6 +244,17 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     high.** They add `minloc`'s one-based index to the column's first dof as if it
     were zero-based, so `exner_strat` is the level above the one nearest
     `Z_STRAT` (JOURNAL 2026-11-29).
+17. **Above lowest order, Exner pressure on Wtheta is scaled by the multiplicity
+    instead of averaged.** `compute_si_operators_common` passes the nodal
+    multiplicity where `sample_field_kernel` expects its reciprocal, so a level
+    shared by two layers gets twice the sum of the two cells' values. It feeds the
+    analytic-elimination operators `q22` and `q2t` (JOURNAL 2026-12-01).
+18. **Above lowest order the transport's Lipschitz diagnostic reads uninitialised
+    memory.** It applies the lowest-order finite-volume divergence to order-1
+    fields, which writes one of each cell's eight W3 dofs; the minimum and maximum
+    it logs then come from the other seven, which hold whatever was there before
+    (in the runs here, dt times the density). Diagnostic only, but the logged
+    numbers cannot be reproduced; the comparisons leave those lines out.
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -259,7 +271,7 @@ number instead of being rejected.
 | Halo exchange (YAXT library) | `HaloRouting`, written on plain MPI |
 | Global sum, min, max; per-process logs | `parallel.hpp`, `log.hpp` |
 | Function spaces: dof counts, dofmap numbering | Ported in full |
-| Basis functions, nodal points | W1, W2, W2V, W2H, W3, Wtheta, Wchi |
+| Basis functions, nodal points | W1, W2, W2V, W2H, W3, Wtheta, Wchi; element orders 0 and 1 |
 | Stencil dofmaps | Depth-1 cross |
 | Fields | `Field` over a `Kokkos::View` |
 | PSyclone-generated loop layer and built-ins | `psy.hpp` loop templates, `builtins.hpp` |
@@ -378,9 +390,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 157 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 121 regression tests that require
+`ctest --preset release` runs 165 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 129 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-96 for `gungho_model`; three of these also compare the diagnostics file with
+104 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

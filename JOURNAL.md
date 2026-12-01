@@ -2138,3 +2138,58 @@ order 1 (W2 36 dofs, W1 54, local inverses up to 12), and `initial_pressure`
 solver (`split_w = .false.`, no lowest-order Helmholtz stencil), stage 4 of the plan.
 The reference is `reference/gm-skamarock-klemp-p1-bip75x4` (5 steps, 1 process).
 All 157 tests still pass.
+
+## 2026-12-01 (evening): higher-order elements, the p1 tests
+
+Goal: the three `p1` Skamarock-Klemp tests (element order 1, and the mixed orders
+1/0 and 0/1). They also use the momentum formulation and analytic elimination, so
+they build on this morning's work.
+
+### What was ported
+
+- **Order-aware set-up**: the semi-implicit operators' and right-hand side's
+  quadratures (k + 2 and k + 3 points), `initial_pressure='sampled'`, the
+  mass-matrix solve for Wtheta by CG above lowest order (lowest order keeps the
+  tridiagonal solve), and `get_mm_w2_si_r_solver` for any number of W2 dofs.
+- **Semi-implicit operators in general form**: the projected equation-of-state
+  operators, `compound_operator` and `project_eliminated_theta_q32` with W3
+  matrices, the vertical weighted projections with the general choice of vertical
+  W2 dofs, and Exner on Wtheta by `multiplicity` and `sample_field` (Finding 17).
+- **The pressure operator without a stencil**: `scaled_matrix_vector` then
+  `apply_variable_hx`, the diagonal pressure preconditioner (M3^-1), and the
+  unsplit (`split_w=.false.`) mixed solver vector, mixed operator, Schur
+  right-hand side and back substitution.
+- **FEM transport** (`operators='fem'`): the W3 field sampled at W2 nodes as the
+  reconstruction, `fem_advective_update_alg`, the divergence by `im3_div`, and
+  `rtheta`/`rtheta_bd` for theta.
+- **Transport diagnostics above lowest order**: the Courant numbers from the split
+  W2 fields (LFRic's split kernel copies dof j to dof j at higher order), and the
+  Lipschitz components set to zero with LFRic's message.
+
+`MATMUL` on array sections such as `m3_inv(ik,:,:)` has non-unit strides, so it is
+not the library's blocked routine but its column-update loop: each element's terms
+in order with fused multiply-adds. That is the existing matrix-vector rule, and it
+held for the new 8 x 8 and 8 x 12 products.
+
+### Problems and how they were handled
+
+- **The momentum residual was half the Fortran's**: the right-hand side used two
+  quadrature points (lowest order + 2) whatever the order.
+- **The Lipschitz diagnostic** reads uninitialised memory in the Fortran (Finding
+  18). A reference directory may now hold `compare_ignore.txt`, patterns of log
+  lines `compare.py` leaves out of both logs; the p1 references use it for those
+  lines only.
+- **Parallel runs differed in the last bit.** First an exchange in
+  `apply_variable_hx` the generated code does not make; then, found with the
+  instrumented Fortran's hash probes (`install/gungho_model.instrumented17`, whose
+  checksums equal the clean build's): the density transport increment differed
+  because the port's upwind det J kernel exchanged the transporting wind (and ran
+  over the halo), which replaced the annexed values the FEM transport reads. The
+  generated code runs it on owned cells with no exchange. With both fixed, all
+  parallel cases match.
+
+### Results
+
+`skamarock_klemp_gw_p1`, `_ph1pv0`, `_ph0pv1` (BiP75x4, 5 steps): identical on 1
+process, and on the rose-stem layouts (p1 on 3 x 2 threads, the mixed orders on
+6 x 2), every log line but the Lipschitz ones. `ctest` has 165 cases.
