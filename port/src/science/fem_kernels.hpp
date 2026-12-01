@@ -25,6 +25,7 @@ using Weights = Kokkos::View<const r_def*>;
 
 inline constexpr int max_nqp = 64;       // quadrature points per cell
 inline constexpr int max_ndf_vector = 6; // lowest-order W2
+inline constexpr int max_ndf_w1 = 12;    // lowest-order W1
 inline constexpr int max_ndf_local = 8;  // largest matrix inverted locally
 
 // Quadrature weights on the device, and the points in kernel order.
@@ -149,6 +150,92 @@ KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w_scalar_code(const int cell, co
       }
       for (int df = df2; df >= 0; --df) mm(ik, df, df2) = mm(ik, df2, df);
     }
+  }
+}
+
+// Port of compute_mass_matrix_w1_code: mm(df, df2) = integral of
+// (J^-T b_df).(J^-T b_df2) det J over the cell.
+KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w1_code(const int cell, const int nlayers, const Matrix& mm,
+                                                        const Geometry& g, const int ndf_w1, const Basis& basis_w1,
+                                                        const Basis& basis_chi, const Basis& diff_basis_chi,
+                                                        const int nqp_h, const int nqp_v, const Weights& wqp_h,
+                                                        const Weights& wqp_v) {
+  const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+  r_def dj[max_nqp];
+  r_def jb[max_nqp][max_ndf_w1][3];  // J^-T b at each point
+  for (int k = 0; k < nlayers; ++k) {
+    const int ik = k + cell * nlayers;
+    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+    for (int p = 0; p < nqp_h * nqp_v; ++p) {
+      r_def jac[3][3], jac_inv[3][3];
+      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                            diff_basis_chi, p, jac, dj[p]);
+      matrix_invert_3x3(jac, jac_inv);
+      // MATMUL(TRANSPOSE(jac_inv), b): the library's transposed loop
+      for (int df = 0; df < ndf_w1; ++df)
+        for (int i = 0; i < 3; ++i)
+          jb[p][df][i] = coords::matmul_transposed_dot<r_def>(
+              3, [&](const int j) { return jac_inv[j][i]; }, [&](const int j) { return basis_w1(j, df, p); });
+    }
+    for (int df2 = 0; df2 < ndf_w1; ++df2) {
+      for (int df = df2; df < ndf_w1; ++df) {  // the mass matrix is symmetric
+        r_def sum = 0.0;
+        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+            const int p = qp1 + qp2 * nqp_h;
+            r_def dot = 0.0;
+            for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
+            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * dot * dj[p];
+            sum = sum + integrand;
+          }
+        mm(ik, df, df2) = sum;
+      }
+      for (int df = df2; df >= 0; --df) mm(ik, df, df2) = mm(ik, df2, df);
+    }
+  }
+}
+
+// Port of compute_curl_operator_code: curl(df2, df1) = integral of
+// (J b2_df2).(J curl(b1_df1)) / det J, from W1 to W2.
+KOKKOS_INLINE_FUNCTION void compute_curl_operator_code(const int cell, const int nlayers, const Matrix& curl,
+                                                       const Geometry& g, const int ndf_w2, const Basis& basis_w2,
+                                                       const int ndf_w1, const Basis& diff_basis_w1,
+                                                       const Basis& basis_chi, const Basis& diff_basis_chi,
+                                                       const int nqp_h, const int nqp_v, const Weights& wqp_h,
+                                                       const Weights& wqp_v) {
+  const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+  r_def dj[max_nqp], jac[max_nqp][3][3];
+  for (int k = 0; k < nlayers; ++k) {
+    const int ik = k + cell * nlayers;
+    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+    for (int p = 0; p < nqp_h * nqp_v; ++p)
+      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                            diff_basis_chi, p, jac[p], dj[p]);
+    for (int df1 = 0; df1 < ndf_w1; ++df1)
+      for (int df2 = 0; df2 < ndf_w2; ++df2) {
+        r_def sum = 0.0;
+        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+            const int p = qp1 + qp2 * nqp_h;
+            r_def v[3], dc[3];
+            for (int i = 0; i < 3; ++i) {
+              r_def a = 0.0, b = 0.0;
+              for (int j = 0; j < 3; ++j) {
+                a = coords::matmul_step(a, jac[p][i][j], basis_w2(j, df2, p));
+                b = coords::matmul_step(b, jac[p][i][j], diff_basis_w1(j, df1, p));
+              }
+              v[i] = a;
+              dc[i] = b;
+            }
+            r_def dot = 0.0;
+            for (int i = 0; i < 3; ++i) dot = dot + v[i] * dc[i];
+            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * dot / dj[p];
+            sum = sum + integrand;
+          }
+        curl(ik, df2, df1) = sum;
+      }
   }
 }
 
@@ -303,7 +390,7 @@ KOKKOS_INLINE_FUNCTION void transpose_matrix_vector_code(const int cell, const i
                                                          const Mat& matrix, const int ndf1, const Dofmap& map1,
                                                          const int ndf2, const Dofmap& map2) {
   using Real = typename Lhs::non_const_value_type;
-  Real lhs_e[max_ndf_local];
+  Real lhs_e[max_ndf_w1];
   for (int k = 0; k < nlayers; ++k) {
     const int ik = cell * nlayers + k;
     for (int df1 = 0; df1 < ndf1; ++df1) {

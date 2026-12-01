@@ -33,4 +33,15 @@ inline constexpr std::array<std::array<r_def, 3>, 6> normal_to_face = {{
     {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0},
     {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0}}};
 
+// tangent_to_edge[edge][axis]: x for the south and north edges, y for the
+// west and east ones, z for the vertical ones.
+inline constexpr std::array<std::array<r_def, 3>, 12> tangent_to_edge = {{
+    {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0},
+    {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0},
+    {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}}};
+
+// edge_on_face[face][i]
+inline constexpr int edge_on_face[6][4] = {{WB, SW, WT, NW}, {SB, SE, ST, SW}, {EB, NE, ET, SE},
+                                           {NB, NE, NT, NW}, {WB, SB, EB, NB}, {WT, ST, ET, NT}};
+
 }  // namespace lfric::ref

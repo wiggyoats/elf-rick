@@ -170,6 +170,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_straka_alt3|gm-straka-alt3-bip256x8|1|4|--reference-order"
       "gungho_model|gm_planar_straka_tr_bdf2|gm-straka-tr-bdf2-bip256x8|1|4|--reference-order"
       "gungho_model|gm_planar_schar_consistent_metric|gm-schar-consistent-bip200x8|1|4|--reference-order"
+      "gungho_model|gm_planar_schar_alt2_momentum_equation|gm-schar-alt2-bip100x4|1|3|--reference-order"
+      "gungho_model|gm_planar_schar_alt2_mpi_5_ranks_3_threads|gm-schar-alt2-bip100x4-mpi5|5|3|--reference-order"
+      "gungho_model|gm_planar_schar_alt2_discrete_elimination_debug_log|gm-schar-alt2-discrete-bip100x4|1|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

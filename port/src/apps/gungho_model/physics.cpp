@@ -25,7 +25,6 @@ using namespace lfric;
 
 namespace {
 
-constexpr int max_tri = 256;  // largest column (levels + 1) of operator_tri_solve
 
 PhysicsFields& fields(Model& model) {
   if (!model.physics) throw std::runtime_error("gungho_model port: physics fields are not initialised");
@@ -620,41 +619,7 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
   // matrix solved directly (operator_tri_solve_kernel).
   const Field dtheta(rhs_adv[igh_t].fs_ptr(), "dtheta");
   builtins::X_plus_Y(dtheta, rhs_adv[igh_t], rhs_n[igh_t]);
-  {
-    const auto y = f.theta_star.data();
-    const kernels::ConstData x = dtheta.data();
-    const Kokkos::View<const r_def***> m = c.mass_matrix(FsKind::Wtheta).matrix();
-    const kernels::Dofmap map = f.theta_star.fs().dofmap();
-    const int nlayers = f.theta_star.fs().nlayers();
-    if (nlayers + 1 > max_tri) throw std::runtime_error("operator_tri_solve: too many layers");
-    psy::for_each_cell(
-        "operator_tri_solve", f.theta_star.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          r_def tri_p[max_tri], tri_0[max_tri], tri_m[max_tri],
-              x_new[max_tri], tri_p_new[max_tri];
-          tri_0[0] = 0.0;
-          tri_m[0] = 0.0;
-          for (int k = 0; k < nlayers; ++k) {
-            const int ik = cell * nlayers + k;
-            tri_0[k] = m(ik, 0, 0) + tri_0[k];
-            tri_p[k] = m(ik, 0, 1);
-            tri_m[k + 1] = m(ik, 1, 0);
-            tri_0[k + 1] = m(ik, 1, 1);
-          }
-          tri_p[nlayers] = 0.0;
-          const int ij = map(cell, 0);
-          r_def denom = 1.0 / tri_0[0];
-          tri_p_new[0] = tri_p[0] * denom;
-          x_new[0] = x(ij) * denom;
-          for (int k = 1; k <= nlayers; ++k) {
-            denom = 1.0 / (tri_0[k] - tri_m[k] * tri_p_new[k - 1]);
-            tri_p_new[k] = tri_p[k] * denom;
-            x_new[k] = (x(ij + k) - tri_m[k] * x_new[k - 1]) * denom;
-          }
-          y(ij + nlayers) = x_new[nlayers];
-          for (int k = nlayers - 1; k >= 0; --k) y(ij + k) = x_new[k] - tri_p_new[k] * y(ij + k + 1);
-        });
-    f.theta_star.set_dirty();
-  }
+  operator_tri_solve(f.theta_star, dtheta, c.mass_matrix(FsKind::Wtheta));
   // u_star = u + M^-1 (rhs_n - rhs_np1 + rhs_adv).
   const Field du(rhs_adv[igh_u].fs_ptr(), "du"), rhsu_np1(rhs_adv[igh_u].fs_ptr(), "rhsu_np1");
   builtins::setval_c(du, 0.0);

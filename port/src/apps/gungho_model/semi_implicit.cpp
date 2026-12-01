@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
@@ -281,7 +282,7 @@ class MixedOperator : public LinearOperatorT<S> {
 
   void apply(const SVector& x, const SVector& y) override {
     // LFRic's "optimised operator" needs the vertical-only buoyancy terms.
-    if (!model_.settings.p2theta_vert) {
+    if (!model_.settings.p2theta_vert || model_.settings.si.eliminate_variables == "analytic") {
       apply_general(x, y);
       return;
     }
@@ -409,9 +410,14 @@ class MixedOperator : public LinearOperatorT<S> {
     const int nlayers = w2.nlayers();
     const S const_u = o_.tau_u_dt_cp, const_r = o_.tau_r_dt, minus_const_t = -o_.tau_t_dt;
 
+    const bool analytic = model_.settings.si.eliminate_variables == "analytic";
     const SolverField x_uvw(norm.fs_ptr()), y_uvw(norm.fs_ptr()), x_t(mt_lumped_inv.fs_ptr());
     combine_w2_field(x_uvw, x_uv, x_w);
     builtins::setval_c(x_t, 0.0);
+    // Analytic elimination (invoke analytic_elim_mixed_lhs): theta takes no
+    // part in the wind and pressure rows (x_t stays zero); its effect is in
+    // q32_theta and q22, applied below.
+    if (!analytic) {
     dg_inc_matrix_vector(x_t, x_uvw, o_.ptheta2);
     {
       const auto xd = x_t.data();
@@ -420,6 +426,7 @@ class MixedOperator : public LinearOperatorT<S> {
           "inc_aX_times_Y", wt.last_dof_annexed(),
           KOKKOS_LAMBDA(const int df) { xd(df) = minus_const_t * xd(df) * yd(df); });
       x_t.set_dirty();
+    }
     }
     builtins::setval_c(y_uvw, 0.0);
     ops::exchange_if_dirty(x_uvw);
@@ -471,6 +478,17 @@ class MixedOperator : public LinearOperatorT<S> {
           }
         });
     y_p.set_dirty();
+    if (analytic) {
+      const SolverField q32t_p(y_p.fs_ptr()), q22u(norm.fs_ptr());
+      builtins::setval_c(q32t_p, 0.0);
+      ops::matrix_vector(q32t_p, x_uvw, o_.eliminated_q32_theta);
+      builtins::inc_a_times_X(o_.tau_t_dt, q32t_p);
+      builtins::inc_X_plus_Y(y_p, q32t_p);
+      builtins::setval_c(q22u, 0.0);
+      ops::matrix_vector(q22u, x_uvw, o_.eliminated_q22);
+      builtins::inc_a_times_X(o_.tau_tu_dt2_cp, q22u);
+      builtins::inc_X_minus_Y(y_uvw, q22u);
+    }
     ops::enforce_bc(y_uvw);
     split_w2_field(y_uv, y_w, y_uvw);
   }
@@ -538,6 +556,11 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SolverField rhs_uvw(rhs_u_.fs_ptr());
     combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
     builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
+    if (model_.settings.si.eliminate_variables == "analytic") {
+      apply_analytic_q32_rhs(rhs, rhs_p);
+      if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
+      return;
+    }
     const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverField rhs_d(rhs.fs_ptr());
     builtins::setval_c(rhs_d, 0.0);
@@ -603,6 +626,35 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
       dump("in_uv", rhs0[isol_uv]);
       dump("in_w", rhs0[isol_w]);
     }
+  }
+
+  // Port of apply_analytic_q32_rhs_code then X_minus_Y: the pressure rhs
+  // rhs_p - (tau_r q32_rho + tau_t q32_theta) rhs_u, over owned cells.
+  void apply_analytic_q32_rhs(const SolverField& rhs, const SolverField& rhs_p) {
+    const SolverField r_p(rhs.fs_ptr());
+    const FunctionSpace &w3 = rhs.fs(), &w2 = rhs_u_.fs();
+    const auto lhs = r_p.data();
+    const SConst ru = rhs_u_.data();
+    const SConstMatrix q_rho = o_.compound_div.matrix(), q_theta = o_.eliminated_q32_theta.matrix();
+    const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap();
+    const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf();
+    const S const_r = o_.tau_r_dt, const_t = o_.tau_t_dt;
+    psy::for_each_cell(
+        "apply_analytic_q32_rhs", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int df1 = 0; df1 < ndf_w3; ++df1)
+            for (int k = 0; k < nlayers; ++k) lhs(map_w3(cell, df1) + k) = 0;
+          for (int df2 = 0; df2 < ndf_w2; ++df2)
+            for (int df1 = 0; df1 < ndf_w3; ++df1) {
+              const int i1 = map_w3(cell, df1), i2 = map_w2(cell, df2);
+              for (int k = 0; k < nlayers; ++k) {
+                const int ik = cell * nlayers + k;
+                lhs(i1 + k) = lhs(i1 + k) + const_r * q_rho(ik, df1, df2) * ru(i2 + k) +
+                              const_t * q_theta(ik, df1, df2) * ru(i2 + k);
+              }
+            }
+        });
+    r_p.set_dirty();
+    builtins::X_minus_Y(rhs, rhs_p, r_p);
   }
 
   // Port of back_substitute (schur_backsub_code): the wind that goes with
@@ -828,6 +880,15 @@ void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, cons
   ops::pressure_gradient_bd(rhs_tmp, thermo_bd, s.cp, qrf);
   ops::hydrostatic(rhs_tmp, thermo, geopotential, s.cp, qr);
   ops::matrix_vector(rhs[igh_u], base_state[igh_u], mm_vel);
+  if (s.si_momentum_equation) {
+    // The vector-invariant momentum advection: grad(K) + curl(u) x u.
+    if (!s.vector_invariant) throw std::runtime_error("SI advective form not supported");
+    kinetic_energy_gradient(model, rhs_tmp, state[igh_u], qr);
+    const Field vorticity(c.fs(s.vorticity_in_w1 ? FsKind::W1 : FsKind::W2), "vorticity");
+    if (!s.vorticity_in_w1) throw std::runtime_error("gungho_model port: only vorticity_in_w1 is ported");
+    compute_vorticity(model, vorticity, state[igh_u]);
+    vorticity_advection(model, rhs_tmp, state[igh_u], vorticity, c.quadrature());  // qr_exact
+  }
   if (s.rotating) ops::matrix_vector(rhs_tmp, state[igh_u], get_coriolis(model));
   builtins::inc_X_plus_bY(rhs[igh_u], alpha_dt, rhs_tmp);
   ops::enforce_bc(rhs[igh_u]);
@@ -858,8 +919,7 @@ void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle
   const Settings& s = model.settings;
   // rhs_alg: the general form unless lowest order, no momentum equation and
   // the sampled equation of state.
-  if (s.si_momentum_equation) throw std::runtime_error("gungho_model port: si_momentum_equation is not ported");
-  if (s.eos_method != "sampled") {
+  if (s.si_momentum_equation || s.eos_method != "sampled") {
     rhs_general_alg(model, rhs, alpha_dt, base_state, state, compute_eos, compute_rhs_t_d, mm_vel);
     return;
   }
@@ -1002,8 +1062,16 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   const S const_u = st.ops().tau_u_dt_cp, const_t = st.ops().tau_t_dt;
   const Field& u_normalisation = get_w2_normalisation(model, st.ops());
   const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model, st.ops());
+  const bool analytic = model.settings.si.eliminate_variables == "analytic";
   builtins::inc_X_times_Y(rhs[igh_u], u_normalisation);
-  builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
+  if (analytic) {
+    // The theta residual is inverted with the full Wtheta mass matrix.
+    const Field rhs_rdef(rhs[igh_t].fs_ptr(), "rhs_rdef");
+    builtins::setval_X(rhs_rdef, rhs[igh_t]);
+    mass_matrix_solver_alg(*model.constants, model.settings.solver, rhs[igh_t], rhs_rdef);
+  } else {
+    builtins::inc_X_times_Y(rhs[igh_t], get_mm_wtheta_lumped_inv(model));
+  }
 
   if (Logger::instance().at_level(LogLevel::Debug)) {
     const auto residual = [&](const char* label, const Field& f) {
@@ -1025,6 +1093,13 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
     // into those of pressure and wind.
     dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_d], st.ops().m3_rho_star);
     dg_inc_matrix_vector(rhs_rsol[igh_p], rhs_rsol[igh_t], st.ops().p3theta);
+    if (analytic) {
+      const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
+      builtins::setval_c(rhs_tmp, 0.0);
+      ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], st.ops().eliminated_q2t);
+      builtins::inc_X_plus_bY(rhs_rsol[igh_u], const_u, rhs_tmp);
+      ops::enforce_bc(rhs_rsol[igh_u]);
+    } else {
     const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
     builtins::setval_c(rhs_tmp, 0.0);
     ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], st.ops().p2theta);
@@ -1037,6 +1112,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
     }
     builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
     ops::enforce_bc(rhs_rsol[igh_u]);
+    }
   }
 
   trace_solver_field("elim_rhs_u", rhs_rsol[igh_u]);
@@ -1077,7 +1153,14 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   builtins::setval_c(rhs_tmp, 0.0);
   dg_inc_matrix_vector(rhs_tmp, inc_uvw, st.ops().ptheta2);
   builtins::inc_a_times_X(const_t, rhs_tmp);
-  builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
+  if (analytic) {
+    const Field rhs_rdef(rhs[igh_t].fs_ptr(), "rhs_rdef"), inc_theta_rdef(state[igh_t].fs_ptr(), "inc_theta");
+    builtins::real_to_real_X(rhs_rdef, rhs_tmp);
+    mass_matrix_solver_alg(*model.constants, model.settings.solver, inc_theta_rdef, rhs_rdef);
+    builtins::real_to_real_X(rhs_tmp, inc_theta_rdef);
+  } else {
+    builtins::inc_X_times_Y(rhs_tmp, mt_lumped_inv);
+  }
   builtins::X_minus_Y(inc_theta, rhs_rsol[igh_t], rhs_tmp);
 
   const auto add_increment = [](const Field& state, const SolverField& inc) {
@@ -1096,8 +1179,8 @@ class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
-    if (s.si_momentum_equation || !s.use_wavedynamics || s.horizontal_transport_predictor ||
-        s.transport.use_density_predictor || s.si.guess_np1 || s.limit_cfl)
+    if (!s.use_wavedynamics || s.horizontal_transport_predictor || s.transport.use_density_predictor ||
+        s.si.guess_np1 || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
     if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
     if (static_cast<int>(s.inner_iterations_si.size()) < s.outer_iterations)
@@ -1158,7 +1241,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     rhs_alg(model, rhs_n_, varbeta * dt, state_after_slow_, state_n_, false, true);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(advected_state_[i], state_after_slow_[i]);
     // predictors_alg: the wind that is advected includes the explicit forcing.
-    mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
+    if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
 
     const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, stage_->levels[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
@@ -1326,7 +1409,7 @@ class TrBdf2Timestep : public TimestepMethod {
     // ---- TR stage ----
     rhs_alg(model, rhs_n_, tr_gamma * dt, state_dag_, state_n_, false, true);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_to_adv_[i], state_dag_[i]);
-    mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);  // predictors_alg
+    if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);  // predictors_alg
     const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr);

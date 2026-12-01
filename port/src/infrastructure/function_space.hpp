@@ -47,6 +47,8 @@ class FunctionSpace {
   int nlayers() const { return mesh_->nlayers(); }
   int ncell() const { return mesh_->ncells_2d(); }  // cells in a layer, without ghosts
   int ndf() const { return ndof_cell_; }
+  int element_order_h() const { return k_h_; }
+  int element_order_v() const { return k_v_; }
   int ndof_interior() const { return ndof_vol_; }   // dofs inside a cell
   int ndof_face_v() const { return ndof_face_v_; }  // dofs on a top or bottom face
   int undf() const { return undf_; }                // values a field holds (owned + halos)
