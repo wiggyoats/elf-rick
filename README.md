@@ -115,7 +115,7 @@ Fortran loop order. Single process unless stated.
 | **Moist dynamics**: the deep baroclinic wave with `traditional` moisture in a deep, rotating atmosphere (dcmip200 grid and transport, no physics): initial state; 1, 1 x 8, 6 x 2 | –, 3 | all, including the six mixing-ratio checksums |
 | The Met Office `moist_baroclinic_orog` options without physics (dcmip levels, bell mountain, projected equation of state, moist theta source, solver moisture conservation), C24; 1, 1 x 8, 6 x 2 | 3 | all |
 | The Met Office `moist_baroclinic_orog` test with its physics (`use_physics`, `cloud='evap_condense'` at the fast placement, `zero_w2v_wind`, sampled physics fields), C24; 1, 1 x 8, 6 x 2 | 3 | all, including the `dtheta` and physics-wind log lines |
-| The same test on its own mesh, C48 (multigrid C48 to C6, generated here with LFRic's mesh generator); 1 x 8, 6; and the full 10-day run on 12 processes | 3; 480; 960 | all (36554 log lines over 10 days) |
+| The same test on its own mesh, C48 (multigrid C48 to C6, generated here with LFRic's mesh generator); 1 x 8, 6; and the full 10-day run on 12 processes | 3; 480; 960 | all (40196 log lines over 10 days) |
 | The Met Office dry `baroclinic` tests (deep baroclinic wave with the perturbed wind; C24 and C48, the `alt3` options, and `baroclinic-pert` with its random initial perturbation drawn with gfortran's generator); 1, 6 | 3 | all |
 | The Met Office `sbr` tests (solid-body rotation, deep atmosphere, the UM 70-level set to 80 km); C24 on 6 processes and the `alt3` options on 1 | 3 | all |
 | Met Office `dcmip301` (semi-implicit and Runge-Kutta) and `held-suarez` (Held-Suarez forcing in slow physics); 1 and 6 | 3 | all |
