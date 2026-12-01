@@ -386,7 +386,8 @@ template <class Basis>
 KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const float scaled_radius, const int ndf, const float* chi_1,
                                                               const float* chi_2, const float* chi_3, const int panel,
                                                               const Basis& basis, const Basis& diff_basis,
-                                                              const int point, float jac[3][3], float& dj) {
+                                                              const int point, float jac[3][3], float& dj,
+                                                              const bool planar = false) {
   float ref[3][3];
   for (int r = 0; r < 3; ++r)
     for (int d = 0; d < 3; ++d) ref[r][d] = 0.0f;
@@ -396,6 +397,14 @@ KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const float scaled
       ref[1][dir] = ref[1][dir] + chi_2[df] * diff_basis(dir, df, point);
       ref[2][dir] = ref[2][dir] + chi_3[df] * diff_basis(dir, df, point);
     }
+  if (planar) {  // Cartesian coordinates (xyz or a planar mesh): jac is the reference Jacobian
+    for (int r = 0; r < 3; ++r)
+      for (int d = 0; d < 3; ++d) jac[r][d] = ref[r][d];
+    dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
+         jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
+         jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+    return;
+  }
   float alpha = 0.0f, beta = 0.0f, radius = scaled_radius;
   for (int df = 0; df < ndf; ++df) {
     alpha = alpha + chi_1[df] * basis(0, df, point);

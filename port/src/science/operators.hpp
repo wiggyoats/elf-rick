@@ -74,6 +74,46 @@ inline void compute_mass_matrix_w2(const Operator& mm, const Coordinates& c, con
       });
 }
 
+// Mass matrix of W1.
+inline void compute_mass_matrix_w1(const Operator& mm, const Coordinates& c, const kernels::QuadratureViews& q) {
+  const auto g = make_geometry(c);
+  const FunctionSpace& fs = mm.fs_from();
+  if (fs.ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
+    throw std::runtime_error("compute_mass_matrix_w1: space or quadrature too large for the kernel");
+  const kernels::Basis basis = fs.basis_at(q.points, false);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const auto m = mm.matrix();
+  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  psy::for_each_cell(
+      "compute_mass_matrix_w1", fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        kernels::compute_mass_matrix_w1_code(cell, nlayers, m, g, ndf, basis, basis_chi, diff_basis_chi, nqp_h, nqp_v,
+                                             wh, wv);
+      });
+}
+
+// Weak curl operator from W1 to W2.
+inline void compute_curl_operator(const Operator& curl, const Coordinates& c, const kernels::QuadratureViews& q) {
+  const auto g = make_geometry(c);
+  const FunctionSpace& w2 = curl.fs_to();
+  const FunctionSpace& w1 = curl.fs_from();
+  if (w1.ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
+    throw std::runtime_error("compute_curl_operator: space or quadrature too large for the kernel");
+  const kernels::Basis basis_w2 = w2.basis_at(q.points, false);
+  const kernels::Basis diff_basis_w1 = w1.basis_at(q.points, true);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const auto m = curl.matrix();
+  const int nlayers = w2.nlayers(), ndf_w2 = w2.ndf(), ndf_w1 = w1.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  psy::for_each_cell(
+      "compute_curl_operator", w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        kernels::compute_curl_operator_code(cell, nlayers, m, g, ndf_w2, basis_w2, ndf_w1, diff_basis_w1, basis_chi,
+                                            diff_basis_chi, nqp_h, nqp_v, wh, wv);
+      });
+}
+
 // Mass matrix of a scalar space (W3, Wtheta).
 template <class Real>
 void compute_mass_matrix_w_scalar(const OperatorT<Real>& mm, const Coordinates& c, const kernels::QuadratureViews& q,
@@ -161,7 +201,7 @@ void matrix_vector(const FieldT<Real>& lhs, const FieldT<Real>& x, const Operato
 template <class Real>
 void transpose_matrix_vector(const FieldT<Real>& lhs, const FieldT<Real>& x, const OperatorT<Real>& op) {
   exchange_if_dirty(x);
-  if (lhs.fs().ndf() > kernels::max_ndf_local) throw std::runtime_error("transpose_matrix_vector: space too large");
+  if (lhs.fs().ndf() > kernels::max_ndf_w1) throw std::runtime_error("transpose_matrix_vector: space too large");
   const auto l = lhs.data();
   const Kokkos::View<const Real*> xd = x.data();
   const Kokkos::View<const Real***> m = op.matrix();

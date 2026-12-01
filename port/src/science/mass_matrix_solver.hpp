@@ -56,16 +56,62 @@ struct MassMatrixSolverSettings {
   bool monitor_convergence = true, fail_on_non_converged = true;
 };
 
-// Port of mass_matrix_solver_alg for a W2 field: solves M y = x iteratively,
-// with the boundary condition of no flow through the bottom and top.
+// Port of operator_tri_solve_code: y = M^-1 x for the lowest-order Wtheta
+// mass matrix, tridiagonal in each column (cells to the last edge cell).
+inline void operator_tri_solve(const Field& y, const Field& x, const Operator& mm) {
+  constexpr int max_tri = 256;  // largest column (levels + 1)
+  const auto yd = y.data();
+  const kernels::ConstData xd = x.data();
+  const Kokkos::View<const r_def***> m = mm.matrix();
+  const kernels::Dofmap map = y.fs().dofmap();
+  const int nlayers = y.fs().nlayers();
+  if (nlayers + 1 > max_tri) throw std::runtime_error("operator_tri_solve: too many layers");
+  psy::for_each_cell(
+      "operator_tri_solve", y.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        r_def tri_p[max_tri], tri_0[max_tri], tri_m[max_tri], x_new[max_tri], tri_p_new[max_tri];
+        tri_0[0] = 0.0;
+        tri_m[0] = 0.0;
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          tri_0[k] = m(ik, 0, 0) + tri_0[k];
+          tri_p[k] = m(ik, 0, 1);
+          tri_m[k + 1] = m(ik, 1, 0);
+          tri_0[k + 1] = m(ik, 1, 1);
+        }
+        tri_p[nlayers] = 0.0;
+        const int ij = map(cell, 0);
+        r_def denom = 1.0 / tri_0[0];
+        tri_p_new[0] = tri_p[0] * denom;
+        x_new[0] = xd(ij) * denom;
+        for (int k = 1; k <= nlayers; ++k) {
+          denom = 1.0 / (tri_0[k] - tri_m[k] * tri_p_new[k - 1]);
+          tri_p_new[k] = tri_p[k] * denom;
+          x_new[k] = (xd(ij + k) - tri_m[k] * x_new[k - 1]) * denom;
+        }
+        yd(ij + nlayers) = x_new[nlayers];
+        for (int k = nlayers - 1; k >= 0; --k) yd(ij + k) = x_new[k] - tri_p_new[k] * yd(ij + k + 1);
+      });
+  y.set_dirty();
+}
+
+// Port of mass_matrix_solver_alg for a W1 or W2 field: solves M y = x
+// iteratively, with the boundary conditions on the bottom and top unless
+// bc_flag is false. A lowest-order Wtheta field is solved directly.
 inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettings& s, const Field& y,
-                                   const Field& x) {
-  if (x.fs().kind() != FsKind::W2) throw std::runtime_error("mass_matrix_solver_alg: only W2 is ported");
+                                   const Field& x, const bool bc_flag = true) {
+  const FsKind kind = x.fs().kind();
+  if (kind == FsKind::Wtheta && x.fs().element_order_h() == 0 && x.fs().element_order_v() == 0) {
+    operator_tri_solve(y, x, c.mass_matrix(FsKind::Wtheta));
+    return;
+  }
+  if (kind != FsKind::W2 && kind != FsKind::W1)
+    throw std::runtime_error("mass_matrix_solver_alg: only W1 and W2 are ported");
+  const bool w1 = kind == FsKind::W1;
   const r_def solver_a_tol = 1.0e-16;
-  const Operator& mass_matrix = c.mass_matrix(FsKind::W2);
-  const Field& diagonal = c.mass_matrix_diagonal_w2();
-  log_event("Mass matrix solve for W2 space.", LogLevel::Debug);
-  MassMatrixOperator op(mass_matrix, true);
+  const Operator& mass_matrix = c.mass_matrix(kind);
+  const Field& diagonal = w1 ? c.mass_matrix_diagonal_w1() : c.mass_matrix_diagonal_w2();
+  log_event(w1 ? "Mass matrix solve for W1 space." : "Mass matrix solve for W2 space.", LogLevel::Debug);
+  MassMatrixOperator op(mass_matrix, bc_flag);
   log_event("Created mass matrix operator", LogLevel::Debug);
   std::unique_ptr<PreconditionerT<r_def>> prec;
   if (s.preconditioner == "diagonal") {
@@ -81,11 +127,11 @@ inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettin
     solver = std::make_unique<BiCGStabT<r_def>>(op, *prec, s.tolerance, solver_a_tol, s.maximum_iterations,
                                                 s.monitor_convergence, s.fail_on_non_converged);
   } else if (s.method == "chebyshev") {
-    // Bounds on the eigenvalues of the diagonally preconditioned W2 mass
+    // Bounds on the eigenvalues of the diagonally preconditioned mass
     // matrix (fs_eigenvalues_mod).
-    const r_def w2_lmin = 0.498, w2_lmax = 2.151;
+    const r_def lmin = w1 ? 0.249 : 0.498, lmax = w1 ? 3.226 : 2.151;
     solver = std::make_unique<ChebyshevT<r_def>>(op, *prec, s.tolerance, solver_a_tol, s.maximum_iterations,
-                                                 s.monitor_convergence, s.fail_on_non_converged, w2_lmin, w2_lmax);
+                                                 s.monitor_convergence, s.fail_on_non_converged, lmin, lmax);
   } else {
     throw std::runtime_error("mass-matrix solver '" + s.method + "' is not ported");
   }

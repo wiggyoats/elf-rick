@@ -122,6 +122,8 @@ Settings Settings::from_file(const std::string& path) {
       throw std::runtime_error("gungho_model: fewer chain_mesh_tags than multigrid_chain_nitems");
   }
   s.si_momentum_equation = nml.get_logical("formulation", "si_momentum_equation", false);
+  s.vector_invariant = nml.get_logical("formulation", "vector_invariant", false);
+  s.vorticity_in_w1 = nml.get_logical("finite_element", "vorticity_in_w1", false);
   s.use_physics = nml.get_logical("formulation", "use_physics", false);
   s.use_wavedynamics = nml.get_logical("formulation", "use_wavedynamics", true);
   if (s.use_physics) {

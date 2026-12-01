@@ -12,15 +12,18 @@ FemConstants::FemConstants(const Meshes& meshes, const Coordinates& coordinates,
     : meshes_(meshes), coordinates_(coordinates), spaces_(spaces), qr_(QuadratureXYoZ(3, 3, 3)) {}
 
 const Operator& FemConstants::mass_matrix(const FsKind space) {
-  Operator& mm = space == FsKind::W2    ? mm_w2_
+  Operator& mm = space == FsKind::W1    ? mm_w1_
+                 : space == FsKind::W2  ? mm_w2_
                  : space == FsKind::W2V ? mm_w2v_
                  : space == FsKind::W3  ? mm_w3_
                                         : mm_wtheta_;
-  if (space != FsKind::W2 && space != FsKind::W2V && space != FsKind::W3 && space != FsKind::Wtheta)
+  if (space != FsKind::W1 && space != FsKind::W2 && space != FsKind::W2V && space != FsKind::W3 && space != FsKind::Wtheta)
     throw std::runtime_error("FemConstants: no mass matrix for this space");
   if (!mm.is_initialised()) {
     mm = Operator(fs(space), fs(space), "mass_matrix");
-    if (space == FsKind::W2 || space == FsKind::W2V)
+    if (space == FsKind::W1)
+      ops::compute_mass_matrix_w1(mm, coordinates_, qr_);
+    else if (space == FsKind::W2 || space == FsKind::W2V)
       ops::compute_mass_matrix_w2(mm, coordinates_, qr_);
     else
       ops::compute_mass_matrix_w_scalar(mm, coordinates_, qr_);
@@ -45,6 +48,41 @@ const Field& FemConstants::mass_matrix_diagonal_w2() {
     ops::mm_diagonal(mm_w2_diag_, mm);
   }
   return mm_w2_diag_;
+}
+
+const Field& FemConstants::mass_matrix_diagonal_w1() {
+  if (!mm_w1_diag_.is_initialised()) {
+    const Operator& mm = mass_matrix(FsKind::W1);
+    mm_w1_diag_ = Field(fs(FsKind::W1), "mm_w1_diag");
+    builtins::setval_c(mm_w1_diag_, 0.0);
+    ops::mm_diagonal(mm_w1_diag_, mm);
+  }
+  return mm_w1_diag_;
+}
+
+// The W1 mass matrix applied to ones, inverted point by point.
+const Field& FemConstants::inverse_lumped_mass_matrix_w1() {
+  if (!mm_w1_lumped_inv_.is_initialised()) {
+    const Operator& mm = mass_matrix(FsKind::W1);
+    const Field ones(fs(FsKind::W1));
+    mm_w1_lumped_inv_ = Field(fs(FsKind::W1), "mm_w1_diag_fv");
+    builtins::setval_c(ones, 1.0);
+    builtins::setval_c(mm_w1_lumped_inv_, 0.0);
+    ops::matrix_vector(mm_w1_lumped_inv_, ones, mm);
+    const auto d = mm_w1_lumped_inv_.data();
+    psy::for_each_dof("inc_X_powint_n", mm_w1_lumped_inv_.fs().last_dof_annexed(),
+                      KOKKOS_LAMBDA(const int df) { d(df) = 1.0 / d(df); });
+    mm_w1_lumped_inv_.set_dirty();
+  }
+  return mm_w1_lumped_inv_;
+}
+
+const Operator& FemConstants::curl() {
+  if (!curl_.is_initialised()) {
+    curl_ = Operator(fs(FsKind::W2), fs(FsKind::W1), "curl");
+    ops::compute_curl_operator(curl_, coordinates_, qr_);
+  }
+  return curl_;
 }
 
 const Operator& FemConstants::div() {

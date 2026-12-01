@@ -50,6 +50,12 @@ struct SiOperators {
   lfric::SolverField helm_diag;      // one over the pressure operator's diagonal
   lfric::SolverField hb_lumped_inv;  // inverse of the lumped wind operator
   lfric::r_solver tau_u_dt_cp = 0, tau_t_dt = 0, tau_r_dt = 0;
+  lfric::r_solver tau_tu_dt2_cp = 0;  // tau_t tau_u dt^2 cp
+  // eliminate_variables = 'analytic': theta eliminated from the continuous equations.
+  lfric::SolverOperator eliminated_q22;        // W2 -> W2: the buoyancy term in the wind equation
+  lfric::SolverOperator eliminated_q32_theta;  // W2 -> W3: the equation of state's dependence on the wind via theta
+  lfric::SolverOperator eliminated_q2t;        // Wtheta -> W2 (prime level only): theta in the wind equation
+  lfric::Field height_w3, height_wt;           // heights of this level's nodes (get_height_fv)
 
   // Constants that do not depend on the reference state.
   lfric::Field u_normalisation_rdef;   // W2: one over each basis function's physical size

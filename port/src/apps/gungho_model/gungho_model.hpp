@@ -88,6 +88,7 @@ struct Settings {
   // formulation switches the semi-implicit step depends on
   bool exner_from_eos = false, p2theta_vert = false, dry_static_adjust = false, lagged_orog = false;
   bool dlayer_on = false, l_multigrid = false, si_momentum_equation = false, use_physics = false;
+  bool vector_invariant = false, vorticity_in_w1 = false;
   struct DampingLayer {  // &damping_layer
     r_def dl_base = 0.0, dl_str = 0.0;
     std::string dl_type = "standard";

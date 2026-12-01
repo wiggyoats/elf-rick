@@ -504,6 +504,173 @@ struct HostGeometry {
   }
 };
 
+// Port of local_distance_1d: the signed distance of x1 from x0 along the
+// line through the two cell centres (xn is its normal).
+r_def local_distance_1d(const Vec3& x0, const Vec3& x1, const Vec3& xn, const r_def domain_x, const r_def domain_y,
+                        const bool spherical) {
+  if (spherical) {
+    const r_def eps = 2.220446049250313e-16;
+    const r_def m0 = std::sqrt(x0[0] * x0[0] + x0[1] * x0[1] + x0[2] * x0[2]);
+    const r_def m1 = std::sqrt(x1[0] * x1[0] + x1[1] * x1[1] + x1[2] * x1[2]);
+    const Vec3 y0 = {x0[0] / m0, x0[1] / m0, x0[2] / m0}, y1 = {x1[0] / m1, x1[1] / m1, x1[2] / m1};
+    Vec3 xn1 = cross_product(y0, y1);
+    const r_def mag = magnitude(xn1);
+    if (mag > eps) xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
+    return std::asin(mag) * dot_product(xn, xn1);
+  }
+  Vec3 dx = {x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]};
+  if (std::fabs(dx[0]) > 0.5 * domain_x) dx[0] = dx[0] - std::copysign(1.0, dx[0]) * domain_x;
+  if (std::fabs(dx[1]) > 0.5 * domain_y) dx[1] = dx[1] - std::copysign(1.0, dx[1]) * domain_y;
+  return -dx[0] * xn[1] + dx[1] * xn[0];
+}
+
+// Ports of poly1d_flux_coeffs_code (W3) and poly1d_advective_coeffs_code
+// (Wtheta, with for_wtheta), for oned_reconstruction: for each column and
+// each side face, the weights of the order + 1 cells in a line through the
+// cell across that face, in the value reconstructed on it. Stored as
+// (cell, face * (order + 1) + point); points are the cell, then pairs of
+// neighbours going out (the cross stencil's W, E or S, N branches).
+Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wtheta) {
+  const NamelistTransport& t = model.settings.transport;
+  const int order = t.fv_horizontal_order;
+  const int stencil_depth = order / 2, np = order + 1;
+  if (order != 2) throw std::runtime_error("gungho_model port: 1D reconstruction is ported for order 2 only");
+  if (np > kernels::max_ndf_local) throw std::runtime_error("compute_hori_mol_coeffs_1d: order too high");
+  const Coordinates& c = model.coordinates;
+  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
+  ops::exchange_if_dirty(c.panel_id);
+  if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
+    model.transport.mm_wtheta_diag = Field(model.fs(FsKind::Wtheta), "mm_wtheta_diag");
+    builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
+    ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
+  }
+  const Field& mm_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_detj_at_w3(model);
+  ops::exchange_if_dirty(mm_diag);
+  const FunctionSpace& fs = mm_diag.fs();
+  const FunctionSpace& wx = c.chi[0].fs();
+  const FunctionSpace& pid = c.panel_id.fs();
+  const Mesh& mesh = fs.mesh();
+  const bool spherical = mesh.is_spherical();
+  const LocalMesh& lm = mesh.local_mesh();
+  const r_def domain_x = lm.domain_max_x - lm.domain_min_x, domain_y = lm.domain_max_y - lm.domain_min_y;
+  const auto smap = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.stencil_cross(1).dofmap);
+  const auto ssize = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.stencil_cross(1).local_size);
+  const auto smap_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.stencil_cross(1).dofmap);
+  const auto smap_pid = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), pid.stencil_cross(1).dofmap);
+
+  // Wtheta: Gauss-Lobatto points over the cell at the top of the model, and
+  // the middle of each top edge. W3: Gaussian points at mid-height of the
+  // top layer, and the middle of each side face.
+  const QuadratureXYoZ qr = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
+                                       : QuadratureXYoZ(order + 1, order + 1, order + 1);
+  const kernels::QuadratureViews q(qr);
+  const QuadratureFace qrf = for_wtheta ? QuadratureFace::top_edges(1) : QuadratureFace(1, 1);
+  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(q.points, false));
+  const auto face_basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ops::face_basis(wx, qrf));
+  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  // The point the cell centre is taken at: Wtheta (nqp_h + 1) / 2 at the top;
+  // W3 nqp_v + (nqp_v + 1) / 2 (the Fortran's qh0) at the middle level.
+  const int qv = for_wtheta ? nqp_v - 1 : (nqp_v + 1) / 2 - 1;
+  const int qc = for_wtheta ? (nqp_h + 1) / 2 - 1 : nqp_v + (nqp_v + 1) / 2 - 1;
+
+  r_def transform_radius = 0.0;
+  if (spherical && !c.transform.xyz) {
+    r_def chi3_min, chi3_max;
+    builtins::field_min_max(c.chi[2], chi3_min, chi3_max);
+    transform_radius = 1.0 + std::fabs(chi3_min);
+  }
+  const HostGeometry g(c);
+  const auto mdiag = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm_diag.data());
+  const int nlayers = fs.nlayers(), kx = nlayers - 1, ndf_wx = wx.ndf();
+  const int ncells = mesh.last_edge_cell();
+  // map1d(point, face): the stencil entry (cross order: centre, W, S, E, N).
+  int map1d[kernels::max_ndf_local][4];
+  for (int face = 0; face < 4; ++face) {
+    map1d[0][face] = 0;
+    int depth = 1;
+    const int face_mod = ((face + 2) % 2) * stencil_depth;
+    for (int st = 2; st <= stencil_depth + 1; ++st) {
+      map1d[st + depth - 2][face] = st + face_mod - 1;
+      map1d[st + depth - 1][face] = st + order + face_mod - 1;
+      ++depth;
+    }
+  }
+
+  Kokkos::View<r_def**> coeffs("hori_mol_coeffs_1d", ncells, 4 * np);
+  const auto coeff = Kokkos::create_mirror_view(coeffs);
+  const auto point = [&](const int cell, const int stencil, const auto& basis_value) {
+    Vec3 x = {0.0, 0.0, 0.0};
+    for (int df = 0; df < ndf_wx; ++df) {
+      const int ijk = smap_wx(cell, stencil, df) + kx;
+      const r_def b = basis_value(df);
+      x[0] = x[0] + g.chi1(ijk) * b;
+      x[1] = x[1] + g.chi2(ijk) * b;
+      x[2] = x[2] + g.chi3(ijk) * b;
+    }
+    const int ipanel = static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
+    return g.chir2xyz({x[0], x[1], x[2] + transform_radius}, ipanel);
+  };
+  const int ispherical = spherical ? 1 : 0;
+  for (int cell = 0; cell < ncells; ++cell) {
+    for (int df = 0; df < 4 * np; ++df) coeff(cell, df) = 0.0;
+    if (stencil_depth * 4 + 1 > ssize(cell)) {
+      coeff(cell, 0) = 1.0;
+      continue;
+    }
+    const Vec3 x0 = point(cell, 0, [&](int df) { return basis_wx(0, df, qc + qv * nqp_h); });
+    for (int face = 0; face < 4; ++face) {
+      r_def int_monomial[kernels::max_ndf_local][kernels::max_ndf_local], inv[kernels::max_ndf_local][kernels::max_ndf_local];
+      for (int i = 0; i < np; ++i)
+        for (int j = 0; j < np; ++j) int_monomial[i][j] = 0.0;
+      Vec3 x1 = point(cell, face + 1, [&](int df) { return basis_wx(0, df, qc + qv * nqp_h); });
+      Vec3 xn1;
+      if (for_wtheta) {
+        xn1 = spherical ? cross_product(x0, x1)
+                        : Vec3{x0[1] - x1[1], x0[0] - x1[0], x0[0] * x1[1] - x0[1] * x1[0]};
+      } else {
+        x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
+        xn1 = cross_product(x0, x1);
+      }
+      const r_def mag = std::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
+      xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
+      r_def area[kernels::max_ndf_local];
+      for (int st = 0; st < np; ++st) {
+        const int e = map1d[st][face];
+        if (for_wtheta) {
+          const int k = nlayers;  // the top level: the cell's bottom dof plus nlayers
+          area[st] = mdiag(smap(cell, e, 0) + k);
+        } else {
+          area[st] = mdiag(smap(cell, e, 0) + kx);
+        }
+        for (int qp = 0; qp < nqp_h; ++qp) {
+          Vec3 xq = point(cell, e, [&](int df) { return basis_wx(0, df, qp + qv * nqp_h); });
+          if (for_wtheta) xq[2] = ispherical * xq[2] + (1 - ispherical) * x0[2];
+          const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+          for (int m = 0; m < np; ++m) {
+            const r_def fn = m == 0 ? 1.0 : int_power(xx, m);
+            int_monomial[st][m] = int_monomial[st][m] + q.wqp_h_host[qp] * fn * area[st];
+          }
+        }
+      }
+      kernels::matrix_invert_lu(int_monomial, inv, np);
+      for (int qp = 0; qp < qrf.np; ++qp) {
+        const Vec3 xq = point(cell, 0, [&](int df) { return face_basis_wx(0, df, qp, face); });
+        const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+        r_def monomial[kernels::max_ndf_local];
+        for (int st = 0; st < np; ++st) monomial[st] = st == 0 ? 1.0 : int_power(xx, st);
+        for (int st = 0; st < np; ++st) {
+          // beta = MATMUL(inv, delta_st) is column st of inv.
+          r_def dot = 0.0;
+          for (int i = 0; i < np; ++i) dot = dot + monomial[i] * inv[i][st];
+          coeff(cell, st + face * np) = dot * area[st];
+        }
+      }
+    }
+  }
+  Kokkos::deep_copy(coeffs, coeff);
+  return coeffs;
+}
+
 // Port of get_hori_w3_mol_coeffs (poly2d_flux_coeffs_code) and, with
 // for_wtheta, of get_hori_wt_mol_coeffs (poly2d_advective_coeffs_code): for
 // each column and each of its four side faces, the weight of every cell of
@@ -514,7 +681,8 @@ struct HostGeometry {
 Kokkos::View<r_def**> compute_hori_mol_coeffs(Model& model, const bool for_wtheta) {
   const NamelistTransport& t = model.settings.transport;
   const int order = t.fv_horizontal_order;
-  if (t.oned_reconstruction || order % 2 != 0)
+  if (t.oned_reconstruction) return compute_hori_mol_coeffs_1d(model, for_wtheta);
+  if (order % 2 != 0)
     throw std::runtime_error("gungho_model port: only even-order 2D horizontal reconstruction is ported");
   const int stencil_size = 1 + 2 * order + order * order, stencil_extent = order / 2;
   const int nmonomial = (order + 1) * (order + 2) / 2;
@@ -727,6 +895,31 @@ void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& fi
   if (coeffs.extent(0) == 0) coeffs = compute_hori_mol_coeffs(model, on_wtheta);
   const int extent = model.settings.transport.fv_horizontal_order / 2;
   if (field.is_dirty(extent)) field.halo_exchange(extent);
+  if (model.settings.transport.oned_reconstruction) {
+    // poly1d_reconstruction_code
+    const int order = model.settings.transport.fv_horizontal_order, np = order + 1;
+    const FunctionSpace& fs = field.fs();
+    const Kokkos::View<const int***> smap = fs.stencil_cross(extent).dofmap;
+    const int nl = fs.nlayers() + (on_wtheta ? 1 : 0);
+    const Kokkos::View<const r_def**> coeff = coeffs;
+    const kernels::ConstData tracer = field.data();
+    const int stencil_depth = order / 2;
+    psy::for_each_cell(
+        "poly1d_reconstruction", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int f = 0; f < 4; ++f) {
+            for (int k = 0; k < nl; ++k) recon(cell, f, k) = 0.0;
+            const int face_mod = ((f + 2) % 2) * stencil_depth;
+            for (int p = 0; p < np; ++p) {
+              // map1d for stencil depth one: the cell, then the two neighbours on the line.
+              const int stencil = p == 0 ? 0 : (p == 1 ? 1 + face_mod : 1 + order + face_mod);
+              const r_def c = coeff(cell, p + f * np);
+              const int id_t = smap(cell, stencil, 0);
+              for (int k = 0; k < nl; ++k) recon(cell, f, k) = recon(cell, f, k) + tracer(id_t + k) * c;
+            }
+          }
+        });
+    return;
+  }
   const FunctionSpace& w3 = field.fs();
   const StencilDofmap& st = w3.stencil_region(extent);
   const Kokkos::View<const int***> stencil = st.dofmap;
@@ -868,9 +1061,12 @@ RkWeights get_rk_transport_weights(const std::string& method) {
 }
 
 // What every method-of-lines transport in the port needs of its settings.
-void check_mol_options(TransportController& tc, const int field_index) {
+// advective_wtheta: 'clipping' (2) is ported for advective Wtheta transport
+// (monotonic_update after the last stage).
+void check_mol_options(TransportController& tc, const int field_index, const bool advective_wtheta = false) {
   const NamelistTransport& t = tc.model.settings.transport;
-  if (t.horizontal_monotone[field_index] != 1 || t.vertical_monotone[field_index] != 1)
+  const auto unlimited = [&](const int m) { return m == 1 || (advective_wtheta && m == 2); };
+  if (!unlimited(t.horizontal_monotone[field_index]) || !unlimited(t.vertical_monotone[field_index]))
     throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
   if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
   if (get_number_mol_substeps(tc) != 1)
@@ -1111,11 +1307,68 @@ void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, co
       });
 }
 
+}  // namespace
+
+// Port of hori_wt_update_alg (u_grad_f = u.grad(field) in the horizontal)
+// for consistent_wind_alg with method-of-lines theta transport.
+void hori_wt_update(Model& model, const Field& u_grad_f, const Field& wind_h, const Field& field) {
+  const FunctionSpace& wt = field.fs();
+  const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
+  hori_reconstruct(model, recon, field);
+  exchange_reconstruction(recon, field.fs_ptr(), 1);
+  poly_adv_update(u_grad_f, recon, wind_h);
+}
+
+namespace {
+
+// Port of monotonic_update_code ('clipping'): limits the advective
+// increment so that the update stays within the range of the field's
+// values in the cross stencil (horizontal) and the levels next to it
+// (vertical).
+void monotonic_update(const Field& adv, const Field& field, const int stencil_extent, const r_def dt,
+                      const bool do_horizontal, const bool do_vertical) {
+  if (field.is_dirty(stencil_extent)) field.halo_exchange(stencil_extent);
+  const FunctionSpace& fs = field.fs();
+  const StencilDofmap& st = fs.stencil_cross(stencil_extent);
+  const Kokkos::View<const int***> smap = st.dofmap;
+  const Kokkos::View<const int*> ssize = st.local_size;
+  const auto a = adv.data();
+  const kernels::ConstData f = field.data();
+  const kernels::Dofmap map = adv.fs().dofmap();
+  const int nl = (fs.nlayers() - 1) + (fs.ndf() - 1);
+  psy::for_each_cell(
+      "monotonic_update", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int base = smap(cell, 0, 0);
+        for (int k = 0; k <= nl; ++k) {
+          const r_def field0 = f(base + k);
+          r_def field_max = field0, field_min = field0;
+          if (do_horizontal)
+            for (int c = 1; c < ssize(cell); ++c) {
+              const r_def v = f(smap(cell, c, 0) + k);
+              field_max = field_max > v ? field_max : v;
+              field_min = field_min < v ? field_min : v;
+            }
+          if (do_vertical) {
+            const int pmin = k - 1 > 0 ? k - 1 : 0, pmax = nl < k + 1 ? nl : k + 1;
+            for (int p = pmin; p <= pmax; ++p) {
+              const r_def v = f(base + p);
+              field_max = field_max > v ? field_max : v;
+              field_min = field_min < v ? field_min : v;
+            }
+          }
+          const r_def a_min = (field0 - field_max) / dt, a_max = (field0 - field_min) / dt;
+          const r_def x = a(base + k) > a_min ? a(base + k) : a_min;
+          a(map(cell, 0) + k) = a_max < x ? a_max : x;
+        }
+      });
+  adv.set_dirty();
+}
+
 // field_np1 = a Wtheta field advected by the controller's wind.
 void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
-  check_mol_options(tc, field_index);
+  check_mol_options(tc, field_index, true);
   const r_def dt_mol_substep = tc.dt_substep;
   const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
@@ -1139,6 +1392,10 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
                     t.reversible[field_index] && final_rk_stage);
     builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
+    // advective_and_flux_alg: 'clipping' limits the last stage's increment.
+    const bool clip_h = t.horizontal_monotone[field_index] == 2, clip_v = t.vertical_monotone[field_index] == 2;
+    if (final_rk_stage && (clip_h || clip_v))
+      monotonic_update(rhs, field_n, t.fv_horizontal_order / 2, dt_mol_substep, clip_h, clip_v);
     builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
   }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
@@ -1390,7 +1647,13 @@ void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wi
 // by `transport_component(np1, n)`.
 template <class Transport>
 void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, const Transport& transport_component) {
-  
+  // With the semi-implicit momentum equation the wind is not transported:
+  // its advection is in the right-hand side of the solver.
+  if (model.settings.si_momentum_equation) {
+    builtins::setval_c(rhs_u, 0.0);
+    return;
+  }
+
   const auto w3 = model.fs(FsKind::W3);
   std::array<Field, 3> u_w3_n, u_w3_np1, u_w3_inc;
   for (int dir = 0; dir < 3; ++dir) {
@@ -1440,15 +1703,15 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   if (tt.consistent_metric) {
     // consistent_wind_alg: the controller is first set up with the given
     // winds (its diagnostics are logged), then again with the consistent wind.
-    if (tt.scheme[tt.index_of("density")] != 3)
-      throw std::runtime_error("gungho_model port: consistent_metric is ported with FFSL transport only");
     {
       TransportController first = initialise_transport_controller(model, wind_n, wind_np1, stepper);
-      FfslTransport ffirst(model);
-      ffirst.transporting_wind = first.transporting_wind;
-      ffirst.dt_substep = first.dt_substep;
-      if (tt.adjust_vhv_wind) ffirst.initialise_watkins();
-      else ffirst.get_ffsl_precomputations();
+      if (tt.scheme[tt.index_of("density")] == 3) {
+        FfslTransport ffirst(model);
+        ffirst.transporting_wind = first.transporting_wind;
+        ffirst.dt_substep = first.dt_substep;
+        if (tt.adjust_vhv_wind) ffirst.initialise_watkins();
+        else ffirst.get_ffsl_precomputations();
+      }
       finish_transport_controller(model, first);
     }
     wind_adv = consistent_wind(model, wind_n, wind_np1, stepper);
