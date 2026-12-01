@@ -1966,3 +1966,24 @@ Planar survey (19 tests): 6 now bit for bit. Remaining: `schar_cart-consistent`
   identical. (`alt1` needs other semi-implicit options.)
 
 Planar: 9 of the 19 rose-stem tests bit for bit. `ctest` has 149 cases.
+
+### Consistent-metric transport
+
+`consistent_metric` (`consistent_wind_alg`): before transport, the transporting
+wind's vertical part is corrected so that transporting the height field gives back
+the coordinates: the horizontal advection of height is estimated by upwind cubic
+reconstruction on a depth-2 2D cross stencil (`horizontal_cubic_sl_metric_kernel`),
+and w at each interior level gains (u . grad z - that advection) / dz
+(`consistent_wind_kernel`). The transport controller is set up twice, first with the
+given winds (its Lipschitz and Courant diagnostics are logged) and then with the
+consistent wind. `schar_cart-consistent-BiP200x8-500x500`: identical at the first
+run.
+
+Also looked at and set aside: the four 4 x 4 column tests (relaxation and prescribed
+forcings with `use_wavedynamics=.false.`) need a chain of physics-coupling pieces
+(Galerkin projections between W3/Wtheta and W2, horizontal means, profile and time
+interpolation); `straka-alt1` and `schar-alt2` need other transport and solver
+families (method-of-lines FFSL variants, cheap update, density predictor, the
+momentum-equation form of the solver).
+
+Planar: 10 of 19. `ctest` has 150 cases.

@@ -1,0 +1,114 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261201085949.907+0000:INFO : Runtime message logging severity set to log level: INFO
+20261201085949.907+0000:INFO : Initialising gungho
+20261201085949.907+0000:INFO : Checking gungho configuration...
+20261201085949.907+0000:INFO : ...Check gungho config done
+20261201085949.907+0000:INFO : Application built with 64-bit real numbers
+20261201085949.909+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261201085949.909+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261201085949.909+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261201085949.909+0000:INFO : FEM specifics: creating function spaces...
+20261201085949.910+0000:INFO : FEM specifics created
+20261201085949.910+0000:INFO : Initialising I/O context
+20261201085949.910+0000:INFO : Adding empty IO context:
+20261201085949.910+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261201085949.910+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261201085949.919+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261201085949.930+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261201085949.930+0000:INFO : assign_orography_field: Flat surface requested.
+20261201085949.930+0000:INFO : assign_orography_field: Flat surface requested.
+20261201085949.930+0000:INFO : GungHo: Creating prognostics...
+20261201085949.931+0000:INFO : Create physics prognostics
+20261201085949.931+0000:INFO : Gungho: Initialising prognostic fields
+20261201085949.980+0000:INFO : Gungho: Initialised prognostic fields
+20261201085950.005+0000:INFO : Field Min/max u_in_w3 =      10.00058748      10.00058748
+20261201085950.011+0000:INFO : Field Min/max v_in_w3 =      -0.00000000       0.00000000
+20261201085950.023+0000:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261201085950.023+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261201085950.182+0000:INFO : L2 of divergence =  0.39421973E-11
+20261201085950.184+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261201085950.185+0000:INFO : No external coupler is used by this configuration
+20261201085950.185+0000:S1:INFO : Start of timestep 1
+20261201085950.220+0000:S1:INFO : Field Min/max dtheta slow =       0.00000000       0.40000000
+20261201085950.229+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085950.238+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085950.257+0000:S1:INFO : Field Min/max u_in_w3 =      10.00058748      11.00058747
+20261201085950.266+0000:S1:INFO : Field Min/max v_in_w3 =      -0.00000000       0.19803795
+20261201085950.275+0000:S1:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261201085950.275+0000:S1:INFO : End of timestep 1
+20261201085950.275+0000:S1:INFO : \****************************************************************************/
+20261201085950.275+0000:S2:INFO : Start of timestep 2
+20261201085950.284+0000:S2:INFO : Field Min/max dtheta slow =       0.00000000       0.36000000
+20261201085950.293+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085950.302+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085950.324+0000:S2:INFO : Field Min/max u_in_w3 =      10.00058748      11.90058159
+20261201085950.333+0000:S2:INFO : Field Min/max v_in_w3 =      -0.00000000       0.37627094
+20261201085950.342+0000:S2:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261201085950.342+0000:S2:INFO : End of timestep 2
+20261201085950.342+0000:S2:INFO : \****************************************************************************/
+20261201085950.342+0000:S3:INFO : Start of timestep 3
+20261201085950.351+0000:S3:INFO : Field Min/max dtheta slow =       0.00000000       0.32400000
+20261201085950.360+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085950.369+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261201085949.907+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261201085950.391+0000:S3:INFO : Field Min/max u_in_w3 =      10.00058748      12.71057102
+20261201085950.399+0000:S3:INFO : Field Min/max v_in_w3 =      -0.00000000       0.53667959
+20261201085950.408+0000:S3:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261201085950.408+0000:S3:INFO : End of timestep 3
+20261201085950.408+0000:S3:INFO : \****************************************************************************/
+20261201085950.408+0000:INFO : finalise_model_data: all fields have been cleared
+20261201085950.408+0000:INFO : gungho finalised
+20261201085950.408+0000:INFO : gungho_model application completed.
