@@ -106,6 +106,11 @@ GlobalMesh GlobalMesh::read_ugrid(const std::string& filename, const std::string
   m.north_pole = {factor * pole[0], factor * pole[1]};
   m.null_island = {factor * island[0], factor * island[1]};
   m.equatorial_latitude = factor * equator;
+  if (nc_inq_att(ncid, topo, "domain_extents", nullptr, nullptr) == NC_NOERR) {
+    const auto ext = read_doubles(ncid, text_attribute(ncid, topo, "domain_extents"), 8);  // (four corners, x y)
+    m.domain_max_x = std::max(std::max(ext[0], ext[2]), std::max(ext[4], ext[6]));
+    m.domain_min_y = std::min(std::min(ext[1], ext[3]), std::min(ext[5], ext[7]));
+  }
 
   check(nc_close(ncid), "close");
 
@@ -201,7 +206,18 @@ namespace {
 // num_cells_x by num_cells_y panel shared between panel_ranks processes.
 // Positions are one-based, as in the Fortran.
 void auto_partition(const int relative_rank, const int panel_ranks, const int num_cells_x, const int num_cells_y,
-                    int& width, int& height, int& x_pos, int& y_pos) {
+                    int& width, int& height, int& x_pos, int& y_pos, const bool row = false) {
+  if (row) {  // get_row_partition: every rank takes the full height
+    const int num_xprocs = panel_ranks, num_yprocs = 1;
+    if (num_cells_x < num_xprocs) throw std::runtime_error("Row decomposition: more ranks than columns of cells");
+    const int xproc = (relative_rank - 1) % num_xprocs;
+    const int yproc = (relative_rank - 1) / num_xprocs;
+    x_pos = (xproc * num_cells_x) / num_xprocs + 1;
+    width = ((xproc + 1) * num_cells_x) / num_xprocs - x_pos + 1;
+    y_pos = (yproc * num_cells_y) / num_yprocs + 1;
+    height = ((yproc + 1) * num_cells_y) / num_yprocs - y_pos + 1;
+    return;
+  }
   const int start_width = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(num_cells_x * num_cells_y / panel_ranks))));
   const int start_xprocs = num_cells_x / start_width;
   int num_xprocs = 0, num_yprocs = 0;
@@ -235,43 +251,73 @@ void auto_partition(const int relative_rank, const int panel_ranks, const int nu
 // since only the sorted sections survive, this builds the sections as sets.
 Partition Partition::cubedsphere(const GlobalMesh& g, const int local_rank, const int total_ranks,
                                  const int max_stencil_depth, const bool generate_inner_halos) {
-  constexpr int E = 2, N = 3;
-  const int num_panels = 6;
-  const int xproc = 1, yproc = 1;  // the "auto" decomposition reports (1, 1)
+  return rectangular_panels(g, 6, false, local_rank, total_ranks, max_stencil_depth, generate_inner_halos);
+}
+
+Partition Partition::rectangular_panels(const GlobalMesh& g, const int num_panels, const bool row_decomposition,
+                                        const int local_rank, const int total_ranks, const int max_stencil_depth,
+                                        const bool generate_inner_halos) {
+  constexpr int W = 0, S = 1, E = 2, N = 3;
+  const int xproc = 1, yproc = 1;  // the "auto" and "row" decompositions report (1, 1)
 
   bool cross_panels = false;
   int n_cross_panels = 1;
   int num_cells_x = 0, num_cells_y = 0;
   std::vector<int> face_of_combined_panels;
-  const int ncell = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(g.ncells) / static_cast<r_def>(num_panels))));
-  if (xproc * yproc * 2 == total_ranks && total_ranks % 2 == 0) {
-    cross_panels = true;  // two ranks: three panels each
-    n_cross_panels = 2;
-    num_cells_x = ncell * 3;
-    num_cells_y = ncell;
-    face_of_combined_panels = {3, 5};
-  } else if (xproc * yproc * 3 == total_ranks && total_ranks % 3 == 0) {
-    cross_panels = true;  // three ranks: two panels each
-    n_cross_panels = 3;
-    num_cells_x = ncell * 2;
-    num_cells_y = ncell;
-    face_of_combined_panels = {3, 4, 5};
-  } else if (total_ranks % num_panels == 0) {
-    num_cells_x = num_cells_y = ncell;
-  } else {
-    throw std::runtime_error("Cubed-sphere partitioning needs 2, 3 or a multiple of 6 ranks");
-  }
-
-  // The south-west corner cell of each panel: at each corner of the cube,
-  // the cell whose north and east neighbours are not the other two cells there.
   std::vector<int> sw_corner_cells;
-  for (int v = 0; v < g.nverts; ++v) {
-    const auto& cells = g.cell_on_vert[v];
-    if (cells[3] != -1) continue;
-    for (int j = 0; j < 3; ++j) {
-      const auto& next = g.cell_next[cells[j]];
-      const int oth1 = cells[(j + 1) % 3], oth2 = cells[(j + 2) % 3];
-      if (next[N] != oth1 && next[N] != oth2 && next[E] != oth1 && next[E] != oth2) sw_corner_cells.push_back(cells[j]);
+  if (num_panels == 1) {
+    // A planar mesh: the south-west corner cell, walking west and south
+    // unless the mesh is periodic that way (when periodic in y, LFRic takes
+    // the cell north of cell 1).
+    const bool periodic_x = g.topology == "periodic" || g.topology == "channel";
+    const bool periodic_y = g.topology == "periodic";
+    int cell = 0;
+    if (!periodic_x)
+      while (g.cell_next[cell][W] >= 0) cell = g.cell_next[cell][W];
+    if (!periodic_y) {
+      while (g.cell_next[cell][S] >= 0) cell = g.cell_next[cell][S];
+    } else {
+      cell = g.cell_next[0][N];
+    }
+    sw_corner_cells.push_back(cell);
+    num_cells_x = 1;
+    int e = g.cell_next[cell][E];
+    while (e != cell && e >= 0) {
+      ++num_cells_x;
+      e = g.cell_next[e][E];
+    }
+    num_cells_y = g.ncells / num_cells_x;
+  }
+  if (num_panels != 1) {
+    const int ncell = static_cast<int>(std::lround(std::sqrt(static_cast<r_def>(g.ncells) / static_cast<r_def>(num_panels))));
+    if (xproc * yproc * 2 == total_ranks && total_ranks % 2 == 0) {
+      cross_panels = true;  // two ranks: three panels each
+      n_cross_panels = 2;
+      num_cells_x = ncell * 3;
+      num_cells_y = ncell;
+      face_of_combined_panels = {3, 5};
+    } else if (xproc * yproc * 3 == total_ranks && total_ranks % 3 == 0) {
+      cross_panels = true;  // three ranks: two panels each
+      n_cross_panels = 3;
+      num_cells_x = ncell * 2;
+      num_cells_y = ncell;
+      face_of_combined_panels = {3, 4, 5};
+    } else if (total_ranks % num_panels == 0) {
+      num_cells_x = num_cells_y = ncell;
+    } else {
+      throw std::runtime_error("Cubed-sphere partitioning needs 2, 3 or a multiple of 6 ranks");
+    }
+
+    // The south-west corner cell of each panel: at each corner of the cube,
+    // the cell whose north and east neighbours are not the other two cells there.
+    for (int v = 0; v < g.nverts; ++v) {
+      const auto& cells = g.cell_on_vert[v];
+      if (cells[3] != -1) continue;
+      for (int j = 0; j < 3; ++j) {
+        const auto& next = g.cell_next[cells[j]];
+        const int oth1 = cells[(j + 1) % 3], oth2 = cells[(j + 2) % 3];
+        if (next[N] != oth1 && next[N] != oth2 && next[E] != oth1 && next[E] != oth2) sw_corner_cells.push_back(cells[j]);
+      }
     }
   }
   if (static_cast<int>(sw_corner_cells.size()) != num_panels)
@@ -283,7 +329,8 @@ Partition Partition::cubedsphere(const GlobalMesh& g, const int local_rank, cons
   const int relative_rank = local_rank - panel_ranks * (face - 1) + 1;
 
   int num_x, num_y, start_x, start_y;
-  auto_partition(relative_rank, panel_ranks, num_cells_x, num_cells_y, num_x, num_y, start_x, start_y);
+  auto_partition(relative_rank, panel_ranks, num_cells_x, num_cells_y, num_x, num_y, start_x, start_y,
+                 row_decomposition);
 
   int start1 = start_x, end1 = start_x + num_x - 1;
   int start2 = start_y, end2 = start_y + num_y - 1, inc2 = 1;
@@ -372,6 +419,8 @@ LocalMesh::LocalMesh(const GlobalMesh& g, const Partition& partition, const std:
       north_pole(g.north_pole),
       null_island(g.null_island),
       equatorial_latitude(g.equatorial_latitude),
+      domain_max_x(g.domain_max_x),
+      domain_min_y(g.domain_min_y),
       spherical(g.is_spherical()),
       ll_coords(g.is_coord_sys_ll()),
       topology_periodic(g.topology == "periodic"),

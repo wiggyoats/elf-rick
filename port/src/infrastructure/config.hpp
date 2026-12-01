@@ -54,6 +54,7 @@ struct Config {
 
   struct Partitioning {
     std::string partitioner;
+    std::string panel_decomposition;  // 'auto' or 'row'
     bool generate_inner_halos;
   } partitioning;
 
