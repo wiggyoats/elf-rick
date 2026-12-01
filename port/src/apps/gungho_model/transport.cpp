@@ -195,14 +195,15 @@ Field select_detj_at_w2(Model& model, const Field& advecting_wind) {
   builtins::setval_X(detj, get_detj_at_w2(model));
   const Field& above = get_directional_detj_at_w2(model, 1);
   const Field& below = get_directional_detj_at_w2(model, 0);
-  for (const Field* f : {&above, &below, &advecting_wind}) ops::exchange_if_dirty(*f);
+  // As the generated code: owned cells only and no halo exchanges (an
+  // exchange of the wind here would replace the annexed values that the
+  // transport then reads).
   const auto d = detj.data();
   const kernels::ConstData a = above.data(), b = below.data(), wind = advecting_wind.data();
   const kernels::Dofmap map_w2 = w2->dofmap();
   const int nlayers = w2->nlayers();
-  const Mesh& mesh = w2->mesh();
-  psy::for_each_cell_coloured(
-      "calc_upwind_detj_at_w2", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+  psy::for_each_cell(
+      "calc_upwind_detj_at_w2", w2->mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
         for (int k = 1; k <= nlayers - 2; ++k) {
           const int i = map_w2(cell, W2_T) + k;
           const r_def sign = Kokkos::copysign(1.0, wind(i));
@@ -350,6 +351,40 @@ void compute_courant(TransportController& tc) {
   const Field courant_3d(w2, "courant_3d");
   builtins::X_divideby_Y(courant_3d, wind_3d, detj_at_w2_transport);
   builtins::inc_a_times_X(tc.dt_substep, courant_3d);
+
+  if (model.k_h > 0 || model.k_v > 0) {
+    // Above lowest order: split_w2_field_kernel copies W2 dof j to W2H dof j
+    // (j < ndf_w2h) and the following dofs to W2V, and the maxima are taken
+    // from those fields (no calc_max_cfl).
+    if (t.max_vert_cfl_calc != "uniform")
+      throw std::runtime_error("gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported");
+    const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
+    const Field hori(w2h, "courant_hori"), vert(w2v, "courant_vert");
+    {
+      const auto hd = hori.data(), vd = vert.data();
+      const kernels::ConstData c3 = courant_3d.data();
+      const kernels::Dofmap map_w2 = w2->dofmap(), map_h = w2h->dofmap(), map_v = w2v->dofmap();
+      const int nlayers = w2->nlayers(), ndf_h = w2h->ndf(), ndf_v = w2v->ndf();
+      psy::for_each_cell(
+          "split_w2_field", w2->mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+            for (int df = 0; df < ndf_h; ++df)
+              for (int k = 0; k < nlayers; ++k) hd(map_h(cell, df) + k) = c3(map_w2(cell, df) + k);
+            for (int df = 0; df < ndf_v; ++df)
+              for (int k = 0; k < nlayers; ++k) vd(map_v(cell, df) + k) = c3(map_w2(cell, ndf_h + df) + k);
+          });
+      hori.set_dirty();
+      vert.set_dirty();
+    }
+    const r_def max_courant_vert = max_abs(vert), max_courant_hori = max_abs(hori);
+    const r_def max_courant_3d = std::max(max_courant_hori, max_courant_vert);
+    log_event("Transport: max horizontal MoL Courant " + fortran_e(max_courant_hori, 16, 8));
+    log_event("Transport: max vertical MoL Courant " + fortran_e(max_courant_vert, 16, 8));
+    log_event("Transport: max total MoL Courant " + fortran_e(max_courant_3d, 16, 8));
+    const r_def eps_r_tran = 2.220446049250313e-16;
+    tc.num_mol_3d_substeps = 1 + static_cast<int>(max_courant_3d / (t.cfl_mol_3d_stab + eps_r_tran));
+    tc.courant_computed = true;
+    return;
+  }
 
   // The vertical Courant number, on the vertical faces of courant_vert.
   const Field courant_vert(w2, "courant_vert");
@@ -1360,6 +1395,177 @@ void rk_stage_state(const Field& rhs_field, const RkWeights& rk, const std::vect
 void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon, const Field& wind);
 
 // field_np1 = field transported conservatively by the controller's wind.
+// ---------------------------------------------------------------------------
+// Finite-element transport (operators = 'fem')
+// ---------------------------------------------------------------------------
+
+// advective_and_flux_alg's FEM reconstruction (sample_field_code, 64-bit):
+// the W3 field at each W2 node, averaged over the cells sharing it.
+void fem_reconstruct_w3(const Field& recon, const Field& density) {
+  const auto w2 = recon.fs_ptr();
+  const Field multiplicity(w2, "nodal_multiplicity"), ones(w2), rmultiplicity(w2);
+  {
+    builtins::setval_c(multiplicity, 0.0);
+    const auto m = multiplicity.data();
+    const kernels::Dofmap map = w2->dofmap();
+    const int nl = w2->nlayers(), ndf = w2->ndf();
+    psy::for_each_cell_coloured(
+        "multiplicity", w2->mesh(), w2->mesh().last_halo_cell(1),
+        KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nl, m, ndf, map); });
+    multiplicity.set_dirty();
+  }
+  builtins::setval_c(ones, 1.0);
+  builtins::X_divideby_Y(rmultiplicity, ones, multiplicity);
+  builtins::setval_c(recon, 0.0);
+  ops::exchange_if_dirty(rmultiplicity);
+  ops::exchange_if_dirty(density);
+  const FunctionSpace& w3 = density.fs();
+  std::vector<std::array<r_def, 3>> nodes;
+  for (int df = 0; df < w2->ndf(); ++df) nodes.push_back(w2->nodal_coords(df));
+  const kernels::Basis basis = w3.basis_at(nodes, false);
+  const auto f1 = recon.data();
+  const kernels::ConstData rm = rmultiplicity.data(), f2 = density.data();
+  const kernels::Dofmap map1 = w2->dofmap(), map2 = w3.dofmap();
+  const int nlayers = w3.nlayers(), ndf1 = w2->ndf(), ndf2 = w3.ndf();
+  psy::for_each_cell_coloured(
+      "sample_field", w3.mesh(), w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k)
+          for (int df = 0; df < ndf1; ++df) {
+            r_def f_at_node = 0.0;
+            for (int d2 = 0; d2 < ndf2; ++d2) f_at_node = f_at_node + f2(map2(cell, d2) + k) * basis(0, d2, df);
+            const int ijk = map1(cell, df) + k;
+            f1(ijk) = f1(ijk) + f_at_node * rm(ijk);
+          }
+      });
+  recon.set_dirty();
+}
+
+// Port of fem_advective_update_alg: the advective increment as the
+// conservative one corrected by the divergence of the wind,
+// (field - (field - dt div(recon u)) / (1 - dt div u)) / dt.
+void fem_advective_update(Model& model, const Field& increment, const Field& field, const Field& recon,
+                          const Field& wind, const r_def dt) {
+  const r_def one_over_dt = 1.0 / dt, minus_one_over_dt = -1.0 / dt;
+  const Operator& div = model.constants->im3_div();
+  const Field flux(recon.fs_ptr(), "flux"), field_inc(field.fs_ptr(), "field_inc"), con_field(field.fs_ptr()),
+      adv_field(field.fs_ptr()), unity(field.fs_ptr()), unity_inc(field.fs_ptr()), unity_np1(field.fs_ptr());
+  builtins::X_times_Y(flux, recon, wind);
+  builtins::setval_c(unity, 1.0);
+  ops::dg_matrix_vector(field_inc, flux, div);
+  ops::dg_matrix_vector(unity_inc, wind, div);
+  builtins::X_minus_bY(con_field, field, dt, field_inc);
+  builtins::X_minus_bY(unity_np1, unity, dt, unity_inc);
+  builtins::X_divideby_Y(adv_field, con_field, unity_np1);
+  builtins::aX_plus_bY(increment, one_over_dt, field, minus_one_over_dt, adv_field);
+}
+
+// Ports of rtheta_code and rtheta_bd_code (the FEM branch of
+// wt_advective_update_alg): u_grad_f gains -(theta, div(gamma u)) over the
+// cell and the centred flux of theta u through its side faces.
+void fem_wtheta_advective(Model& model, const Field& r_theta, const Field& theta, const Field& u) {
+  const int k_h = model.k_h, k_v = model.k_v;
+  const kernels::QuadratureViews q(QuadratureXYoZ(k_h + 3, k_h + 3, k_v + 3));
+  const FunctionSpace &wt = theta.fs(), &w2 = u.fs();
+  const Mesh& mesh = wt.mesh();
+  // rtheta reads only its own cells, with no exchange first (an exchange of
+  // the wind would replace the annexed values it reads); rtheta_bd's stencil
+  // reads need them.
+  const auto rt = r_theta.data();
+  const kernels::ConstData th = theta.data(), ud = u.data();
+  const kernels::Dofmap map_wt = wt.dofmap(), map_w2 = w2.dofmap();
+  const int nlayers = wt.nlayers(), ndf_wt = wt.ndf(), ndf_w2 = w2.ndf();
+  {
+    const kernels::Basis wt_basis = wt.basis_at(q.points, false), wt_diff = wt.basis_at(q.points, true);
+    const kernels::Basis w2_basis = w2.basis_at(q.points, false), w2_diff = w2.basis_at(q.points, true);
+    const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+    const auto wh = q.wqp_h, wv = q.wqp_v;
+    psy::for_each_cell(
+        "rtheta", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          for (int k = 0; k < nlayers; ++k) {
+            r_def rtheta_e[kernels::max_ndf_local];
+            for (int df = 0; df < ndf_wt; ++df) rtheta_e[df] = 0.0;
+            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+                const int p = qp1 + qp2 * nqp_h;
+                r_def uq[3] = {0.0, 0.0, 0.0};
+                for (int df = 0; df < ndf_w2; ++df)
+                  for (int d = 0; d < 3; ++d) uq[d] = uq[d] + ud(map_w2(cell, df) + k) * w2_basis(d, df, p);
+                r_def div_u = 0.0;
+                for (int df = 0; df < ndf_w2; ++df) div_u = div_u + ud(map_w2(cell, df) + k) * w2_diff(0, df, p);
+                r_def theta_q = 0.0;
+                for (int df = 0; df < ndf_wt; ++df) theta_q = theta_q + th(map_wt(cell, df) + k) * wt_basis(0, df, p);
+                for (int df = 0; df < ndf_wt; ++df) {
+                  r_def dot = 0.0;
+                  for (int d = 0; d < 3; ++d) dot = dot + uq[d] * wt_diff(d, df, p);
+                  rtheta_e[df] = rtheta_e[df] + wh(qp1) * wv(qp2) * theta_q * (wt_basis(0, df, p) * div_u + dot);
+                }
+              }
+            for (int df = 0; df < ndf_wt; ++df) rt(map_wt(cell, df) + k) = rt(map_wt(cell, df) + k) - rtheta_e[df];
+          }
+        });
+  }
+  r_theta.set_dirty();
+  ops::exchange_if_dirty(theta);
+  ops::exchange_if_dirty(u);
+  {
+    const QuadratureFace qf(k_h + 3, k_v + 3);
+    const kernels::FaceBasis wt_face = ops::face_basis(wt, qf), w2_face = ops::face_basis(w2, qf);
+    Kokkos::View<r_def**> weights("wqp_f", qf.np, 4);
+    {
+      const auto host = Kokkos::create_mirror_view(weights);
+      for (int face = 0; face < 4; ++face)
+        for (int p = 0; p < qf.np; ++p) host(p, face) = qf.weights[face][p];
+      Kokkos::deep_copy(weights, host);
+    }
+    const Kokkos::View<const r_def**> wqp_f = weights;
+    const Kokkos::View<const int***> st_wt = wt.stencil_cross(1).dofmap, st_w2 = w2.stencil_cross(1).dofmap;
+    const auto adjacent = ops::adjacent_face(mesh);
+    const int nqp_f = qf.np;
+    psy::for_each_cell(
+        "rtheta_bd", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          // normals_to_horizontal_faces and their outward versions (W, S, E, N)
+          const r_def normal[4][3] = {{1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}};
+          const r_def outward[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+          for (int k = 0; k < nlayers; ++k) {
+            r_def bd_e[kernels::max_ndf_local];
+            for (int df = 0; df < ndf_wt; ++df) bd_e[df] = 0.0;
+            for (int face = 0; face < 4; ++face) {
+              const int face_next = adjacent(cell, face);  // zero-based
+              const int fn1 = face_next + 1;
+              const int i_face = static_cast<int>(Kokkos::floor(static_cast<r_def>(fn1 % 4) / 2.0) + 1.0);
+              const r_def sign_outward = (i_face % 2 == 1) ? -1.0 : 1.0;  // (-1)**i_face
+              r_def inward[3];
+              for (int d = 0; d < 3; ++d) inward[d] = -sign_outward * normal[face_next][d];
+              for (int qp = 0; qp < nqp_f; ++qp) {
+                r_def t0 = 0.0, t1 = 0.0;
+                for (int df = 0; df < ndf_wt; ++df) {
+                  t0 = t0 + th(st_wt(cell, 0, df) + k) * wt_face(0, df, qp, face);
+                  t1 = t1 + th(st_wt(cell, face + 1, df) + k) * wt_face(0, df, qp, face_next);
+                }
+                r_def u0[3] = {0.0, 0.0, 0.0}, u1[3] = {0.0, 0.0, 0.0};
+                for (int df = 0; df < ndf_w2; ++df)
+                  for (int d = 0; d < 3; ++d) {
+                    u0[d] = u0[d] + ud(st_w2(cell, 0, df) + k) * w2_face(d, df, qp, face);
+                    u1[d] = u1[d] + ud(st_w2(cell, face + 1, df) + k) * w2_face(d, df, qp, face_next);
+                  }
+                r_def dot1 = 0.0, dot0 = 0.0;
+                for (int d = 0; d < 3; ++d) dot1 = dot1 + u1[d] * inward[d];
+                for (int d = 0; d < 3; ++d) dot0 = dot0 + u0[d] * outward[face][d];
+                const r_def flux_term = 0.5 * (t1 * dot1 + t0 * dot0);
+                for (int df = 0; df < ndf_wt; ++df) {
+                  const r_def bdary_term = wt_face(0, df, qp, face) * flux_term;
+                  bd_e[df] = bd_e[df] + wqp_f(qp, face) * bdary_term;
+                }
+              }
+            }
+            for (int df = 0; df < ndf_wt; ++df)
+              rt(st_wt(cell, 0, df) + k) = rt(st_wt(cell, 0, df) + k) + bd_e[df];
+          }
+        });
+  }
+  r_theta.set_dirty();
+}
+
 void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
@@ -1380,7 +1586,9 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   // Every stage but the last advances the field in advective form; the last
   // forms the flux that the step as a whole is made from (and, on all but the
   // last substep, also advances the field for the next substep).
+  const bool fem = t.operators == "fem";
   const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
+  const Field recon_fem = fem ? Field(tc.transporting_wind.fs_ptr(), "reconstruction") : Field();
   for (int substep = 1; substep <= number_substeps; ++substep) {
     const bool final_substep = substep == number_substeps;
     builtins::setval_X(field_n, field_np1);
@@ -1388,10 +1596,19 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
       const bool final_rk_stage = stage == rk.nstage - 1;
       builtins::setval_X(rk_field[stage], field_np1);
       rk_stage_state(rhs_field, rk, rk_field, stage);
+      const bool do_flux = final_rk_stage, do_advective = !final_rk_stage || !final_substep;
+      if (fem) {
+        fem_reconstruct_w3(recon_fem, rhs_field);
+        if (do_flux) builtins::X_times_Y(flux_step, recon_fem, tc.transporting_wind);
+        if (do_advective) {
+          fem_advective_update(model, adv_inc, rhs_field, recon_fem, tc.transporting_wind, dt_mol_substep);
+          builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
+        }
+        continue;
+      }
       hori_reconstruct(model, recon, rhs_field);
       vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
       exchange_reconstruction(recon, field.fs_ptr(), 1);
-      const bool do_flux = final_rk_stage, do_advective = !final_rk_stage || !final_substep;
       if (do_flux) mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
       if (do_advective) {
         w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
@@ -1405,7 +1622,10 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   const Field total_flux(sum_flux.fs_ptr(), "total_flux");
   builtins::setval_c(total_flux, 0.0);
   builtins::inc_X_plus_Y(total_flux, sum_flux);
-  fv_divergence_3d(increment, total_flux, get_detj_at_w3(model));
+  if (fem)
+    ops::dg_matrix_vector(increment, total_flux, model.constants->im3_div());
+  else
+    fv_divergence_3d(increment, total_flux, get_detj_at_w3(model));
   builtins::X_minus_Y(field_np1, field, increment);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
 
@@ -1669,11 +1889,15 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     builtins::setval_X(rk_field[stage], field_np1);
     rk_stage_state(rhs_field, rk, rk_field, stage);
     builtins::setval_c(u_grad_f, 0.0);
+    if (t.operators == "fem") {
+      fem_wtheta_advective(model, u_grad_f, rhs_field, tc.transporting_wind);
+    } else {
     hori_reconstruct(model, recon, rhs_field);
     exchange_reconstruction(recon, field.fs_ptr(), 1);
     poly_adv_update(u_grad_f, recon, tc.transporting_wind);
     poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
                     t.reversible[field_index] && final_rk_stage);
+    }
     builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
     // advective_and_flux_alg: 'clipping' limits the last stage's increment.
     const bool clip_h = t.horizontal_monotone[field_index] == 2, clip_v = t.vertical_monotone[field_index] == 2;
@@ -2072,7 +2296,8 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   if (moist) throw std::runtime_error("gungho_model port: moisture transport is ported for split FFSL only");
   const bool edges_ok_mol = t.panel_edge_treatment == "none" ||
                             (t.panel_edge_treatment == "extended_mesh" && t.oned_reconstruction);
-  if (t.operators != "fv" || !edges_ok_mol || t.substep_transport != "off" || t.calculate_detj != "upwind")
+  if ((t.operators != "fv" && t.operators != "fem") || !edges_ok_mol || t.substep_transport != "off" ||
+      t.calculate_detj != "upwind")
     throw std::runtime_error("gungho_model port: this combination of transport options is not ported");
 
   log_event("Transporting density...", LogLevel::Debug);

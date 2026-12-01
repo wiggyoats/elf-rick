@@ -25,6 +25,7 @@ class FemConstants {
 
   const Operator& mass_matrix(FsKind space);  // W1, W2, W2V, W3 or Wtheta
   const Field& mass_matrix_diagonal_w1();
+  const Field& mass_matrix_diagonal_wtheta();
   const Field& inverse_lumped_mass_matrix_w1();  // get_inverse_lumped_mass_matrix_fv(W1)
   const Operator& curl();  // W1 -> W2
   const Operator& inverse_mass_matrix_w3();
@@ -48,7 +49,7 @@ class FemConstants {
   int k_h_ = 0, k_v_ = 0;
   kernels::QuadratureViews qr_;  // (order + 3)^2 x (order + 3) Gaussian
   Operator mm_w1_, curl_;
-  Field mm_w1_diag_, mm_w1_lumped_inv_;
+  Field mm_w1_diag_, mm_w1_lumped_inv_, mm_wtheta_diag_;
   Operator mm_w2_, mm_w2v_, mm_w3_, mm_wtheta_, mm_w3_inv_, div_, im3_div_;
   SolverOperator mm_w3_inv_r_solver_, im3_div_r_solver_;
   Field mm_w2_diag_;

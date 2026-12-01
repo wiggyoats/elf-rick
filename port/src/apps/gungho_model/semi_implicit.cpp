@@ -46,7 +46,7 @@ using SConstMatrix = Kokkos::View<const S***>;
 enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 // Positions in the solver's vector of fields: horizontal wind, pressure,
 // vertical wind.
-enum { isol_uv = 0, isol_p = 1, isol_w = 2 };
+enum { isol_u = 0, isol_uv = 0, isol_p = 1, isol_w = 2 };
 
 inline constexpr int max_layers = 256;
 
@@ -98,15 +98,98 @@ void combine_w2_field(const FieldT<Real>& uvw, const FieldT<Real>& uv, const Fie
 // The pressure (Helmholtz) operator and its preconditioner
 // ---------------------------------------------------------------------------
 
+// Port of scaled_matrix_vector_code: lhs += scalar M x y z, a column at a
+// time (y and z live on lhs's space).
+void scaled_matrix_vector(const SolverField& lhs_f, const SolverField& x, const SolverOperator& matrix,
+                          const SolverField& y, const SolverField& z, const S scalar) {
+  for (const SolverField* f : std::initializer_list<const SolverField*>{&x, &y, &z}) ops::exchange_if_dirty(*f);
+  const FunctionSpace &w2 = lhs_f.fs(), &w3 = x.fs();
+  const auto lhs = lhs_f.data();
+  const SConst xd = x.data(), yd = y.data(), zd = z.data();
+  const SConstMatrix m = matrix.matrix();
+  const kernels::Dofmap map1 = w2.dofmap(), map2 = w3.dofmap();
+  const int nlayers = w2.nlayers(), ndf1 = w2.ndf(), ndf2 = w3.ndf();
+  psy::for_each_cell_coloured(
+      "scaled_matrix_vector", w2.mesh(), w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int df = 0; df < ndf1; ++df) {
+          const int i1 = map1(cell, df);
+          for (int df2 = 0; df2 < ndf2; ++df2) {
+            const int i2 = map2(cell, df2);
+            for (int k = 0; k < nlayers; ++k)
+              lhs(i1 + k) = lhs(i1 + k) + scalar * m(cell * nlayers + k, df, df2) * xd(i2 + k) * yd(i1 + k) * zd(i1 + k);
+          }
+        }
+      });
+  lhs_f.set_dirty();
+}
+
+// Port of apply_variable_hx_code (32-bit): the pressure equation's rows for a
+// wind x and pressure p,
+// lhs = M3 p + const_div div x + const_theta P3t (Mt^-1 Pt2 x),
+// with the theta increment Pt2 x summed over the column first. Each MATMUL
+// with a vector is a sequence of fused multiply-adds.
+void apply_variable_hx(const SolverField& lhs_f, const SolverField& x, const SolverField& mt_inv_f,
+                       const SolverField& pressure, const SolverOperator& div, const SolverOperator& p3t_op,
+                       const SolverOperator& pt2_op, const SolverOperator& m3_op, const S const_div,
+                       const S const_theta) {
+  // No halo exchanges: the generated code makes none here (the pressure was
+  // exchanged before scaled_matrix_vector, and an exchange of the wind would
+  // replace this process's annexed values).
+  const FunctionSpace &w3 = lhs_f.fs(), &w2 = x.fs(), &wt = mt_inv_f.fs();
+  const auto lhs = lhs_f.data();
+  const SConst xd = x.data(), mt_inv = mt_inv_f.data(), p = pressure.data();
+  const SConstMatrix dv = div.matrix(), p3t = p3t_op.matrix(), pt2 = pt2_op.matrix(), m3 = m3_op.matrix();
+  const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf();
+  constexpr int max_col = 2 * max_layers * kernels::max_ndf_local;
+  if ((nlayers + 1) * ndf_wt > max_col) throw std::runtime_error("apply_variable_hx: column too long");
+  psy::for_each_cell(
+      "apply_variable_hx", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        // t is indexed from the column's smallest Wtheta dof.
+        int is = map_wt(cell, 0);
+        for (int df = 1; df < ndf_wt; ++df) is = map_wt(cell, df) < is ? map_wt(cell, df) : is;
+        int ie = map_wt(cell, 0);
+        for (int df = 1; df < ndf_wt; ++df) ie = map_wt(cell, df) > ie ? map_wt(cell, df) : ie;
+        ie = ie + nlayers - 1;
+        S t[max_col];
+        for (int i = 0; i <= ie - is; ++i) t[i] = 0;
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int df = 0; df < ndf_wt; ++df) {
+            S te = 0;
+            for (int j = 0; j < ndf_w2; ++j) te = coords::matmul_step(te, pt2(ik, df, j), xd(map_w2(cell, j) + k));
+            t[map_wt(cell, df) + k - is] = t[map_wt(cell, df) + k - is] + te;
+          }
+        }
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          S t_e[kernels::max_ndf_local];
+          for (int df = 0; df < ndf_wt; ++df) t_e[df] = t[map_wt(cell, df) + k - is] * mt_inv(map_wt(cell, df) + k);
+          for (int df = 0; df < ndf_w3; ++df) {
+            S a = 0, b = 0, c = 0;
+            for (int j = 0; j < ndf_w3; ++j) a = coords::matmul_step(a, m3(ik, df, j), p(map_w3(cell, j) + k));
+            for (int j = 0; j < ndf_w2; ++j) b = coords::matmul_step(b, dv(ik, df, j), xd(map_w2(cell, j) + k));
+            for (int j = 0; j < ndf_wt; ++j) c = coords::matmul_step(c, p3t(ik, df, j), t_e[j]);
+            lhs(map_w3(cell, df) + k) = a + const_div * b + const_theta * c;
+          }
+        }
+      });
+  lhs_f.set_dirty();
+}
+
 // Port of pressure_operator_type: y = H x (apply_helmholtz_operator_code).
 class PressureOperator : public LinearOperatorT<S> {
  public:
-  explicit PressureOperator(SiOperators& o) : o_(o) {
+  PressureOperator(Model& model, SiOperators& o) : model_(model), o_(o) {
     log_event("Constructing pressure operator...");
     log_event("done");
   }
 
   void apply(const SVector& x, const SVector& y) override {
+    if (model_.k_h > 0 || model_.k_v > 0) {
+      apply_higher_order(x[0], y[0]);
+      return;
+    }
     const SolverField &xf = x[0], &yf = y[0];
     ops::exchange_if_dirty(xf);
     const FunctionSpace& w3 = xf.fs();
@@ -139,7 +222,36 @@ class PressureOperator : public LinearOperatorT<S> {
   }
 
  private:
+  // Above lowest order there is no assembled stencil: y = H x applied as
+  // grad_p = tau_u dt cp norm_u Hb div_star x (scaled_matrix_vector_code),
+  // then the pressure equation's rows (apply_variable_hx_code).
+  void apply_higher_order(const SolverField& xf, const SolverField& yf) {
+    const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
+    const SolverField grad_p(o_.hb_lumped_inv.fs_ptr());
+    builtins::setval_c(grad_p, 0.0);
+    builtins::setval_c(yf, 0.0);
+    for (const SolverField* f : std::initializer_list<const SolverField*>{&xf, &o_.hb_lumped_inv, &o_.u_normalisation}) ops::exchange_if_dirty(*f);
+    scaled_matrix_vector(grad_p, xf, o_.div_star, o_.hb_lumped_inv, o_.u_normalisation, o_.tau_u_dt_cp);
+    ops::enforce_bc(grad_p);
+    apply_variable_hx(yf, grad_p, mt_lumped_inv, xf, o_.compound_div, o_.p3theta, o_.ptheta2v, o_.m3_exner_star,
+                      o_.tau_r_dt, o_.tau_t_dt);
+    if (model_.settings.si.normalise) builtins::inc_X_times_Y(yf, o_.helm_diag);
+  }
+
+  Model& model_;
   SiOperators& o_;
+};
+
+// Port of pressure_diag_preconditioner_type: y = M3^-1 x.
+class PressureDiagPreconditioner : public PreconditionerT<S> {
+ public:
+  explicit PressureDiagPreconditioner(Model& model) : model_(model) {}
+  void apply(const SVector& x, const SVector& y) override {
+    ops::dg_matrix_vector(y[0], x[0], model_.constants->inverse_mass_matrix_w3_r_solver());
+  }
+
+ private:
+  Model& model_;
 };
 
 // Port of pressure_preconditioner_type: solves the vertical (tridiagonal)
@@ -211,7 +323,7 @@ class MultigridPreconditioner : public PreconditionerT<S> {
       r_.push_back(vector());
       res_.push_back(vector());
       if (level > 0) {
-        owned_H_.push_back(std::make_unique<PressureOperator>(levels[level]));
+        owned_H_.push_back(std::make_unique<PressureOperator>(model, levels[level]));
         H_.push_back(owned_H_.back().get());
         owned_Hz_.push_back(std::make_unique<PressurePreconditioner>(levels[level]));
         Hz_.push_back(owned_Hz_.back().get());
@@ -400,8 +512,9 @@ class MixedOperator : public LinearOperatorT<S> {
   // and pressure rows applied (apply_mixed_lu_operator_code,
   // apply_elim_mixed_lp_operator_code).
   void apply_general(const SVector& x, const SVector& y) {
-    const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p], &x_w = x[isol_w];
-    const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p], &y_w = y[isol_w];
+    const bool split = model_.settings.si.split_w;
+    const SolverField &x_uv = x[isol_uv], &x_p = x[isol_p];
+    const SolverField &y_uv = y[isol_uv], &y_p = y[isol_p];
     const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
     const SolverField& norm = o_.u_normalisation;
@@ -412,7 +525,10 @@ class MixedOperator : public LinearOperatorT<S> {
 
     const bool analytic = model_.settings.si.eliminate_variables == "analytic";
     const SolverField x_uvw(norm.fs_ptr()), y_uvw(norm.fs_ptr()), x_t(mt_lumped_inv.fs_ptr());
-    combine_w2_field(x_uvw, x_uv, x_w);
+    if (split)
+      combine_w2_field(x_uvw, x_uv, x[isol_w]);
+    else
+      builtins::setval_X(x_uvw, x_uv);
     builtins::setval_c(x_t, 0.0);
     // Analytic elimination (invoke analytic_elim_mixed_lhs): theta takes no
     // part in the wind and pressure rows (x_t stays zero); its effect is in
@@ -490,7 +606,10 @@ class MixedOperator : public LinearOperatorT<S> {
       builtins::inc_X_minus_Y(y_uvw, q22u);
     }
     ops::enforce_bc(y_uvw);
-    split_w2_field(y_uv, y_w, y_uvw);
+    if (split)
+      split_w2_field(y_uv, y[isol_w], y_uvw);
+    else
+      builtins::setval_X(y_uv, y_uvw);
   }
 
   // The halo exchange of LFRic's W2Hbroken field: each cell holds its own
@@ -554,7 +673,10 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SolverField& rhs = pressure_b_[0];
     const SolverField& rhs_p = rhs0[isol_p];
     const SolverField rhs_uvw(rhs_u_.fs_ptr());
-    combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
+    if (model_.settings.si.split_w)
+      combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
+    else
+      builtins::setval_X(rhs_uvw, rhs0[isol_u]);
     builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
     if (model_.settings.si.eliminate_variables == "analytic") {
       apply_analytic_q32_rhs(rhs, rhs_p);
@@ -661,6 +783,17 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
   // the pressure just solved for.
   void back_substitute(const SVector& state) {
     const SolverField& exner_inc = pressure_x_[0];
+    if (!model_.settings.si.split_w) {
+      // compute_increments: u = tau_u dt cp norm_u Hb div_star p + rhs_u
+      const SolverField u_inc(rhs_u_.fs_ptr());
+      builtins::setval_c(u_inc, 0.0);
+      scaled_matrix_vector(u_inc, exner_inc, o_.div_star, o_.u_normalisation, o_.hb_lumped_inv, o_.tau_u_dt_cp);
+      builtins::inc_X_plus_Y(u_inc, rhs_u_);
+      ops::enforce_bc(u_inc);
+      builtins::setval_X(state[isol_u], u_inc);
+      builtins::setval_X(state[isol_p], exner_inc);
+      return;
+    }
     const SolverField &state_uv = state[isol_uv], &state_w = state[isol_w];
     const SolverField uvw_norm(rhs_u_.fs_ptr());
     builtins::X_times_Y(uvw_norm, o_.u_normalisation, o_.hb_lumped_inv);
@@ -870,8 +1003,8 @@ void rhs_general_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, cons
   builtins::setval_c(rhs_tmp, 0.0);
   builtins::setval_c(rhs[igh_u], 0.0);
   builtins::setval_c(rhs[igh_t], 0.0);
-  const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));  // element order + 2
-  const QuadratureFace qrf(2, 2);
+  const kernels::QuadratureViews qr(QuadratureXYoZ(model.k_h + 2, model.k_h + 2, model.k_v + 2));  // element order + 2
+  const QuadratureFace qrf(model.k_h + 2, model.k_v + 2);
   const Field exner_big_halo(state[igh_p].fs_ptr(), "exner_big_halo");
   builtins::setval_X(exner_big_halo, state[igh_p]);
   const ops::ThermodynamicState thermo_bd{exner_big_halo, state[igh_t], model.moist_dyn[gas_law],
@@ -1002,6 +1135,7 @@ struct SiStage {
   SiOperators& ops() { return levels[0]; }
   std::unique_ptr<PressureOperator> pressure_operator;
   std::unique_ptr<PressurePreconditioner> pressure_preconditioner;
+  std::unique_ptr<PressureDiagPreconditioner> pressure_diag_preconditioner;
   std::unique_ptr<MultigridPreconditioner> multigrid_preconditioner;
   std::unique_ptr<IterativeSolverT<S>> pressure_solver;
   std::unique_ptr<MixedSchurPreconditioner> mixed_preconditioner;
@@ -1015,12 +1149,18 @@ struct SiStage {
     // semi_implicit_solver_alg_init: the pressure solver inside the
     // preconditioner of the mixed solver.
     log_event("SI solver built with " + std::to_string(8 * sizeof(S)) + "-bit real numbers");
-    pressure_operator = std::make_unique<PressureOperator>(ops());
+    pressure_operator = std::make_unique<PressureOperator>(model, ops());
     log_event("create_pressure_preconditioner: starting");
     // The multigrid preconditioner builds the finest level's tridiagonal
     // preconditioner first, then the coarser levels' operators.
-    pressure_preconditioner = std::make_unique<PressurePreconditioner>(ops());
-    PreconditionerT<S>* pressure_prec = pressure_preconditioner.get();
+    PreconditionerT<S>* pressure_prec = nullptr;
+    if (s.si.pressure_preconditioner == "diagonal") {
+      pressure_diag_preconditioner = std::make_unique<PressureDiagPreconditioner>(model);
+      pressure_prec = pressure_diag_preconditioner.get();
+    } else {
+      pressure_preconditioner = std::make_unique<PressurePreconditioner>(ops());
+      pressure_prec = pressure_preconditioner.get();
+    }
     if (s.si.pressure_preconditioner == "multigrid") {
       multigrid_preconditioner =
           std::make_unique<MultigridPreconditioner>(model, levels, *pressure_operator, *pressure_preconditioner);
@@ -1118,12 +1258,20 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   trace_solver_field("elim_rhs_u", rhs_rsol[igh_u]);
   trace_solver_field("elim_rhs_p", rhs_rsol[igh_p]);
   log_event("Gungho: mixed solve:", LogLevel::Debug);
+  const bool split = model.settings.si.split_w;
   const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
-  const SVector vector_inc({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
-  const SVector vector_rhs({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)});
-  builtins::setval_c(vector_rhs[isol_uv], 0.0);
-  builtins::setval_c(vector_rhs[isol_w], 0.0);
-  split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+  const auto make_vector = [&]() {
+    return split ? SVector({SolverField(w2h), SolverField(rhs[igh_p].fs_ptr()), SolverField(w2v)})
+                 : SVector({SolverField(rhs[igh_u].fs_ptr()), SolverField(rhs[igh_p].fs_ptr())});
+  };
+  const SVector vector_inc = make_vector(), vector_rhs = make_vector();
+  if (split) {
+    builtins::setval_c(vector_rhs[isol_uv], 0.0);
+    builtins::setval_c(vector_rhs[isol_w], 0.0);
+    split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+  } else {
+    builtins::setval_X(vector_rhs[isol_u], rhs_rsol[igh_u]);
+  }
   builtins::setval_X(vector_rhs[isol_p], rhs_rsol[igh_p]);
   vector_inc.set_scalar(0.0);
   st.mixed_solver->apply(vector_inc, vector_rhs);
@@ -1131,9 +1279,14 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   const SolverField& inc_exner = vector_inc[isol_p];
   log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
   const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
-  combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
-  log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
-  log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
+  if (split) {
+    combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
+    log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
+    log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
+  } else {
+    builtins::setval_X(inc_uvw, vector_inc[isol_u]);
+    log_field_minmax(LogLevel::Debug, "uvw_inc", inc_uvw);
+  }
 
   // Density increment from the continuity equation.
   const SolverField inc_theta(rhs_rsol[igh_t].fs_ptr()), inc_rho(rhs_rsol[igh_d].fs_ptr());
@@ -1182,7 +1335,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     if (!s.use_wavedynamics || s.horizontal_transport_predictor || s.transport.use_density_predictor ||
         s.si.guess_np1 || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
-    if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
+    if (!s.si.split_w && (model.k_h == 0 && model.k_v == 0)) throw std::runtime_error("gungho_model port: split_w = .false. is ported at higher order only");
     if (static_cast<int>(s.inner_iterations_si.size()) < s.outer_iterations)
       throw std::runtime_error("inner_iterations_si needs a value for each outer iteration");
 
@@ -1357,7 +1510,7 @@ class TrBdf2Timestep : public TimestepMethod {
       throw std::runtime_error("gungho_model port: this combination of TR-BDF2 options is not ported");
     if (s.moisture_formulation != "dry")
       throw std::runtime_error("gungho_model port: TR-BDF2 is ported for dry dynamics only");
-    if (!s.si.split_w) throw std::runtime_error("gungho_model port: the semi-implicit solver needs split_w = .true.");
+    if (!s.si.split_w && (model.k_h == 0 && model.k_v == 0)) throw std::runtime_error("gungho_model port: split_w = .false. is ported at higher order only");
     if (static_cast<int>(s.inner_iterations_tr.size()) < s.outer_iterations ||
         static_cast<int>(s.inner_iterations_bdf2.size()) < s.outer_iterations)
       throw std::runtime_error("inner_iterations_tr and inner_iterations_bdf2 need a value for each outer iteration");
