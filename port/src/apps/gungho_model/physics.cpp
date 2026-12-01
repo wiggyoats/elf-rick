@@ -47,6 +47,8 @@ void enforce_lower_bound(const Field& f, const r_def lower_bound) {
   f.set_dirty();
 }
 
+}  // namespace
+
 // sample_w3_to_wtheta_code (64-bit): linear interpolation in height, and
 // in log space at the top when both values are positive.
 void sample_w3_to_wtheta(Model& model, const Field& field_wt, const Field& field_w3) {
@@ -83,6 +85,8 @@ void sample_w3_to_wtheta(Model& model, const Field& field_wt, const Field& field
   field_wt.set_dirty();
 }
 
+namespace {
+
 // cart2sphere_scalar (coord_transform_mod), as in diagnostics.cpp.
 KOKKOS_INLINE_FUNCTION void cart2sphere(const r_def vx, const r_def vy, const r_def vz, r_def& su, r_def& sv,
                                         r_def& sw) {
@@ -100,12 +104,19 @@ KOKKOS_INLINE_FUNCTION void cart2sphere(const r_def vx, const r_def vy, const r_
 // order, on the sphere): the zonal, meridional and radial wind at cell centres.
 void map_physics_winds(Model& model, const Field& u1, const Field& u2, const Field& u3, const Field& wind) {
   const Coordinates& c = model.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch || !wind.fs().mesh().is_spherical())
-    throw std::runtime_error("gungho_model port: map_physics_winds is ported for native coordinates on the sphere only");
+  const bool planar = !wind.fs().mesh().is_spherical();
+  if ((c.transform.xyz && !planar) || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: map_physics_winds is ported for native coordinates only");
   const std::array<Field, 3> wind_map = {Field(u1.fs_ptr(), "wind_map"), Field(u1.fs_ptr(), "wind_map"),
                                          Field(u1.fs_ptr(), "wind_map")};
   for (const Field& f : wind_map) builtins::setval_c(f, 0.0);
   dg_convert_hdiv_native(model, wind_map, wind);
+  if (planar) {  // the Cartesian components are the physics winds
+    builtins::setval_X(u1, wind_map[0]);
+    builtins::setval_X(u2, wind_map[1]);
+    builtins::setval_X(u3, wind_map[2]);
+    return;
+  }
 
   // nodal_xyz_coordinates at the W3 node (cells to the last edge cell).
   const FunctionSpace& w3 = u1.fs();
@@ -153,14 +164,6 @@ void map_physics_winds(Model& model, const Field& u1, const Field& u2, const Fie
   builtins::setval_X(u3, wind_map[2]);
 }
 
-// Port of qsaturation (physics_common_mod): saturation mixing ratio at
-// temperature T (K) and pressure p (mb).
-KOKKOS_INLINE_FUNCTION r_def qsaturation(const r_def T, const r_def p) {
-  const r_def tk0c = 273.15, qsa1 = 3.8, qsa2 = -17.2693882, qsa3 = 35.86, qsa4 = 6.109;
-  if (T > qsa3 && p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) > qsa4)
-    return qsa1 / (p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) - qsa4);
-  return 999.0;
-}
 
 // Port of evap_condense_code (one dof).
 KOKKOS_INLINE_FUNCTION void evap_condense_code(r_def& theta_inc, const r_def theta_n, r_def& mr_v_inc,

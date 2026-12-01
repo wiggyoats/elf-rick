@@ -53,6 +53,8 @@ struct GravityWaveTest {
   bool planar = false;      // a planar (Cartesian) domain: chi is x, y, z
   bool isot_cold = false;   // test 'isot_cold_atm' (planar only)
   bool cold_bubble_x = false;  // test 'cold_bubble_x' (Straka's density current; planar only)
+  bool bryan_fritsch = false;  // test 'bryan_fritsch' (Bryan and Fritsch 2002; planar only)
+  bool grabowski_clark = false;  // test 'grabowski_clark' (Grabowski and Clark 1991; planar only)
   r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
 
@@ -217,6 +219,9 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
     if (t.cold_bubble_x) {  // neutral: theta_surf throughout
       s.theta = t.theta_surf;
       s.exner = exner_surf - t.gravity / (t.cp * t.theta_surf) * z;
+    } else if (t.bryan_fritsch || t.grabowski_clark) {  // reference_profile's default branch: constant
+      s.theta = t.theta_surf;
+      s.exner = exner_surf;
     } else if (t.isot_cold) {
       s.theta = t.theta_surf * std::exp(t.gravity / (t.theta_surf * t.cp) * z);
       s.exner = exner_surf * std::exp(-t.gravity / (t.theta_surf * t.cp) * z);
@@ -281,6 +286,24 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
     }
     return temperature;
   }
+  if (t.grabowski_clark) {
+    // Constant stability 1.3e-5 per metre from a surface temperature of 283 K.
+    const r_def t0 = 283.0 * fortran_real_pow(t.p_zero / t.surface_pressure, t.kappa);
+    const r_def s = 1.3e-5;
+    return t0 * std::exp(s * xyz[2]);
+  }
+  if (t.bryan_fritsch) {
+    // The bubble as a factor on theta (init_saturated_profile_alg multiplies by
+    // it): 1 + 2 cos^2(pi l / 2) / 300 within an ellipse of radii 2 km about
+    // (0, 2 km).
+    const r_def l = std::sqrt(fortran_real_pow((xyz[0] - 0.0) / 2000.0, 2.0) +
+                              fortran_real_pow((xyz[2] - 2000.0) / 2000.0, 2.0));
+    if (l <= 1.0) {
+      const r_def dt = 2.0 * fortran_real_pow(std::cos(PI * l / 2.0), 2.0);
+      return 1.0 + dt / 300.0;
+    }
+    return 1.0;
+  }
   if (t.planar) {
     // Skamarock and Klemp's perturbation (THETA0, XC, A, H of the Fortran).
     const r_def theta0 = 0.01, xc = 0.0, a = 5000.0, h = 10000.0;
@@ -309,6 +332,23 @@ inline r_def analytic_moisture(const GravityWaveTest& t, const r_def xyz[3]) {
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
   return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).mr_v;
+}
+
+// analytic_moisture for the Grabowski-Clark test: the vapour mixing ratio for
+// a relative humidity of 1 within 200 m of (0, 800 m), 0.2 beyond 300 m and a
+// cos^2 ramp between; mr_sat is the saturation mixing ratio.
+inline r_def grabowski_clark_moisture(const r_def xyz[3], const r_def mr_sat, const r_def recip_epsilon) {
+  const r_def xc = 0.0, zc = 800.0, r1 = 300.0, r2 = 200.0, h0 = 0.2;
+  const r_def r = std::sqrt(fortran_real_pow(xyz[0] - xc, 2.0) + fortran_real_pow(xyz[2] - zc, 2.0));
+  r_def rel_hum;
+  if (r <= r2) {
+    rel_hum = 1.0;
+  } else if (r <= r1) {
+    rel_hum = h0 + (1.0 - h0) * fortran_real_pow(std::cos(PI * (r - r2) / (2.0 * (r1 - r2))), 2.0);
+  } else {
+    rel_hum = h0;
+  }
+  return rel_hum * mr_sat / (1.0 + (1.0 - rel_hum) * mr_sat * recip_epsilon);
 }
 
 }  // namespace lfric::idealised

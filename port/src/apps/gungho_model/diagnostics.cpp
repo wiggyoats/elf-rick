@@ -64,8 +64,11 @@ void cart2sphere_scalar(const r_def vx, const r_def vy, const r_def vz, r_def& s
 // wind at the Wtheta points.
 void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3, const Field& wind) {
   const Coordinates& c = model.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch || !wind.fs().mesh().is_spherical())
-    throw std::runtime_error("gungho_model port: wind diagnostics are ported for native coordinates on the sphere only");
+  // On a plane (native_jacobian) the Jacobian is the reference one and the
+  // Cartesian components are already the physical ones.
+  const bool planar = !wind.fs().mesh().is_spherical();
+  if ((c.transform.xyz && !planar) || c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: wind diagnostics are ported for native coordinates only");
   const FunctionSpace& w2 = wind.fs();
   const FunctionSpace& wx = c.chi[0].fs();
   const Mesh& mesh = w2.mesh();
@@ -92,7 +95,12 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
           for (int d = 0; d < 3; ++d) p[d] = p[d] + chi[d][i] * basis_chi(0, dfc, dfx);
         }
         const int j = w2.dofmap_host(cell, dfx) + k;
-        coords::alphabetar2xyz(p[0], p[1], p[2] + c.transform.scaled_radius, ipanel, pchi[0][j], pchi[1][j], pchi[2][j]);
+        if (planar) {
+          for (int d = 0; d < 3; ++d) pchi[d][j] = p[d];
+        } else {
+          coords::alphabetar2xyz(p[0], p[1], p[2] + c.transform.scaled_radius, ipanel, pchi[0][j], pchi[1][j],
+                                 pchi[2][j]);
+        }
       }
   }
 
@@ -148,7 +156,7 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
           for (int j = 0; j < 3; ++j) {
             r_def s = 0.0;
             for (int l = 0; l < 3; ++l) s = s + sph[i][l] * ref[l][j];
-            jac[i][j] = s;
+            jac[i][j] = planar ? ref[i][j] : s;
           }
         const r_def dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
                          jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
@@ -169,7 +177,7 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
   for (int df = 0; df < w2.last_dof_annexed(); ++df) {
     const r_def rmult = 1.0 / static_cast<r_def>(multiplicity[df]);
     for (int i = 0; i < 3; ++i) pw[i][df] = pw[i][df] * rmult;
-    cart2sphere_scalar(pchi[0][df], pchi[1][df], pchi[2][df], pw[0][df], pw[1][df], pw[2][df]);
+    if (!planar) cart2sphere_scalar(pchi[0][df], pchi[1][df], pchi[2][df], pw[0][df], pw[1][df], pw[2][df]);
   }
 
   // extract_uv and extract_w (cells to the last edge cell). Every cell

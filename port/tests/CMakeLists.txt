@@ -185,6 +185,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_skamarock_klemp_p1_debug_log_mpi_3_ranks|gm-skamarock-klemp-p1-dbg-mpi3|3|1|--reference-order"
       "gungho_model|gm_planar_skamarock_klemp_ph1pv0_mpi_6_ranks_2_threads|gm-skamarock-klemp-ph1pv0-bip75x4-mpi6|6|2|--reference-order"
       "gungho_model|gm_planar_skamarock_klemp_ph0pv1_mpi_6_ranks_2_threads|gm-skamarock-klemp-ph0pv1-bip75x4-mpi6|6|2|--reference-order"
+      "gungho_model|gm_planar_bryan_fritsch_dry|gm-bryan-fritsch-dry-bip200x10|1|4|--reference-order"
+      "gungho_model|gm_planar_bryan_fritsch_dry_mpi_10_ranks|gm-bryan-fritsch-dry-bip200x10-mpi10|10|1|--reference-order"
+      "gungho_model|gm_planar_bryan_fritsch_moist_saturated_profile|gm-bryan-fritsch-moist-bip200x10|1|4|--reference-order"
+      "gungho_model|gm_planar_bryan_fritsch_moist_mpi_10_ranks|gm-bryan-fritsch-moist-bip200x10-mpi10|10|1|--reference-order"
+      "gungho_model|gm_planar_grabowski_clark_unsaturated_profile|gm-grabowski-clark-bip200x10|1|4|--reference-order"
+      "gungho_model|gm_planar_grabowski_clark_mpi_10_ranks|gm-grabowski-clark-bip200x10-mpi10|10|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

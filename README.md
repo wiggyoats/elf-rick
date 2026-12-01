@@ -128,6 +128,7 @@ Fortran loop order. Single process unless stated.
 | **Planar**: Met Office `schar_cart-consistent` (consistent-metric transport); 1 | 3 | all |
 | **Planar**: Met Office `schar_cart-alt2` (the vector-invariant momentum equation in the semi-implicit solver, vorticity in W1 edge elements, theta eliminated analytically, projected equation of state, method-of-lines transport with 1D reconstruction and clipping, consistent metric); 1, 5, 5 x 3; and with discrete elimination | 10 | all |
 | **Higher-order elements**: Met Office `skamarock_klemp_gw_p1` (element order 1: the momentum formulation, analytic elimination, the pressure operator applied without an assembled stencil, BiCGStab with the diagonal preconditioner, FEM transport) and the mixed orders `_ph1pv0` and `_ph0pv1`; 1, 3 x 2 (p1), 6 x 2 (mixed) | 5 | all (but the Lipschitz lines, Finding 18) |
+| **Planar moist bubbles**: Met Office `bryan_fritsch-dry` and `-moist` (Bryan and Fritsch's bubble, saturated start found by nested Picard iterations on theta_e; the moist one with `evap_condense` physics) and `grabowski-clark` (unsaturated start for a relative-humidity bubble, multigrid); 1 x 4 and 10 (the rose-stem process count, row decomposition) | 10 | all |
 | Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
@@ -390,9 +391,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 165 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 129 regression tests that require
+`ctest --preset release` runs 171 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 135 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-104 for `gungho_model`; three of these also compare the diagnostics file with
+110 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.

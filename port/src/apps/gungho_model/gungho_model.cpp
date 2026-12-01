@@ -2,6 +2,8 @@
 #include "apps/gungho_model/physics.hpp"
 
 #include <cmath>
+#include <limits>
+#include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -297,6 +299,10 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
   s.gw.isot_cold = s.test == "isot_cold_atm";
   s.gw.cold_bubble_x = s.test == "cold_bubble_x";
+  s.gw.bryan_fritsch = s.test == "bryan_fritsch";
+  s.gw.grabowski_clark = s.test == "grabowski_clark";
+  if (s.gw.grabowski_clark && !s.gw.planar) throw std::runtime_error("gungho_model port: grabowski_clark is ported on planar meshes only");
+  if (s.gw.bryan_fritsch && !s.gw.planar) throw std::runtime_error("gungho_model port: bryan_fritsch is ported on planar meshes only");
   if (s.gw.cold_bubble_x && !s.gw.planar) throw std::runtime_error("gungho_model port: cold_bubble_x is ported on planar meshes only");
   if (s.gw.isot_cold && !s.gw.planar) throw std::runtime_error("gungho_model port: isot_cold_atm is ported on planar meshes only");
   if (s.gw.planar) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
@@ -442,7 +448,8 @@ namespace {
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
       s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
-      s.test != "isot_cold_atm" && s.test != "cold_bubble_x")
+      s.test != "isot_cold_atm" && s.test != "cold_bubble_x" && s.test != "bryan_fritsch" &&
+      s.test != "grabowski_clark")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -501,7 +508,9 @@ void init_theta_field(Model& model) {
 
 // Port of hydrostatic_exner_code: integrate hydrostatic balance up (or down)
 // each column from the analytic pressure at its bottom (or top).
-void init_exner_field(Model& model) {
+void init_exner_field(Model& model, const Field& exner_out);
+void init_exner_field(Model& model) { init_exner_field(model, model.exner); }
+void init_exner_field(Model& model, const Field& exner_out) {
   const Settings& s = model.settings;
   require_gravity_wave_test(s);
   if (s.pressure_method == "sampled") {
@@ -509,7 +518,7 @@ void init_exner_field(Model& model) {
     bring_coordinates_up_to_date(model.coordinates);
     const FunctionSpace& w3 = model.exner.fs();
     const NodalCoordinates nodes(model.coordinates, w3);
-    HostData exner = host_copy(model.exner);
+    HostData exner = host_copy(exner_out);
     for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell)
       for (int k = 0; k < w3.nlayers(); ++k)
         for (int df = 0; df < w3.ndf(); ++df) {
@@ -517,7 +526,7 @@ void init_exner_field(Model& model) {
           nodes.xyz(cell, k, df, xyz);
           exner(w3.dofmap_host(cell, df) + k) = idealised::analytic_pressure(s.gw, xyz);
         }
-    store(model.exner, exner);
+    store(exner_out, exner);
     return;
   }
   if (s.pressure_method != "balanced")
@@ -526,7 +535,7 @@ void init_exner_field(Model& model) {
   const FunctionSpace& w3 = model.exner.fs();
   const FunctionSpace& wt = model.theta.fs();
   const NodalCoordinates nodes(model.coordinates, wt);
-  const HostData exner = host_copy(model.exner), theta = host_copy(model.theta);
+  const HostData exner = host_copy(exner_out), theta = host_copy(model.theta);
   const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
   const HostData height_wt = host_copy(model.height_wth), height_w3 = host_copy(model.height_w3);
   const int nlayers = w3.nlayers();
@@ -565,7 +574,7 @@ void init_exner_field(Model& model) {
       }
     }
   }
-  store(model.exner, exner);
+  store(exner_out, exner);
 }
 
 // Port of sample_eos_rho_code: density from the equation of state, with
@@ -666,7 +675,9 @@ void init_rho_field(Model& model) {
 
 // Port of moist_dyn_factors_alg (dry or traditional moisture): the factors
 // in the gas law (1 + mr_v / epsilon) and the total mass (1 + all mixing ratios).
-void moist_dyn_factors(Model& model) {
+void moist_dyn_factors(Model& model, const std::array<Field, nummr>& mr_in);
+void moist_dyn_factors(Model& model) { moist_dyn_factors(model, model.mr); }
+void moist_dyn_factors(Model& model, const std::array<Field, nummr>& mr_in) {
   const Settings& s = model.settings;
   if (s.moisture_formulation == "dry") {
     for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
@@ -675,7 +686,7 @@ void moist_dyn_factors(Model& model) {
   const FunctionSpace& wt = model.theta.fs();
   const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
   std::array<HostData, nummr> mr;
-  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(model.mr[i]);
+  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(mr_in[i]);
   const r_def recip_epsilon = gas_constant_h2o / s.rd;
   for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell)
     for (int k = 0; k < wt.nlayers(); ++k)
@@ -759,6 +770,250 @@ void init_mr_fields(Model& model) {
   moist_dyn_factors(model);
   init_exner_field(model);
   init_rho_field(model);
+}
+
+// Port of initial_mr_code (method 'balanced') for the Bryan-Fritsch test
+// (vapour at 0.99 of saturation) and the Grabowski-Clark test (vapour for its
+// relative-humidity bubble), at the top Wtheta dof of each cell, with
+// pressure from Exner averaged to the dof (extrapolated at the model top), no
+// condensate, and the bottom value copied from the one above.
+void initial_mr_saturated(Model& model, const std::array<Field, nummr>& mr_out) {
+  const Settings& s = model.settings;
+  bring_coordinates_up_to_date(model.coordinates);
+  const FunctionSpace& wt = model.theta.fs();
+  const NodalCoordinates nodes(model.coordinates, wt);
+  const r_def recip_epsilon = gas_constant_h2o / s.rd;
+  const FunctionSpace& w3 = model.exner.fs();
+  const HostData theta = host_copy(model.theta), exner = host_copy(model.exner);
+  std::array<HostData, nummr> mr;
+  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(mr_out[i]);
+  const int nlayers = wt.nlayers();
+  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell) {
+    const int m3 = w3.dofmap_host(cell, 0);
+    for (int k = 0; k < nlayers; ++k) {
+      r_def exner_at_dof;
+      if (k == nlayers - 1)
+        exner_at_dof = exner(m3 + k) * std::sqrt(exner(m3 + k) / exner(m3 + k - 1));
+      else
+        exner_at_dof = 0.5 * (exner(m3 + k) + exner(m3 + k + 1));
+      const int top = wt.dofmap_host(cell, 1) + k;
+      const r_def temperature = theta(top) * exner_at_dof;
+      const r_def pressure = s.p_zero * idealised::fortran_real_pow(exner_at_dof, 1.0 / s.kappa);
+      for (int i = 0; i < nummr; ++i) mr[i](top) = 0.0;
+      const r_def mr_sat = qsaturation(temperature, 0.01 * pressure);
+      if (s.gw.grabowski_clark) {
+        r_def xyz[3];
+        nodes.xyz(cell, k, 1, xyz);
+        mr[imr_v](top) = idealised::grabowski_clark_moisture(xyz, mr_sat, recip_epsilon);
+      } else {
+        mr[imr_v](top) = 0.99 * mr_sat;  // just under saturation
+      }
+    }
+    const int m = wt.dofmap_host(cell, 0);
+    mr[imr_v](m) = mr[imr_v](m + 1);
+    for (int i = 1; i < nummr; ++i) mr[i](m) = 0.0;
+  }
+  for (int i = 0; i < nummr; ++i) store(mr_out[i], mr[i]);
+}
+
+// Port of theta_e_kernel: the wet equivalent potential temperature.
+void theta_e(Model& model, const Field& theta_e_out, const Field& exner_at_wt, const r_def cpv, const r_def cpl) {
+  const Settings& s = model.settings;
+  const auto te = theta_e_out.data();
+  const kernels::ConstData th = model.theta.data(), ex = exner_at_wt.data(), mv = model.mr[imr_v].data(),
+                           mcl = model.mr[imr_cl].data();
+  const r_def cpd = s.cp, rd = s.rd, p_zero = s.p_zero, recip_epsilon = gas_constant_h2o / s.rd;
+  psy::for_each_dof(
+      "theta_e", theta_e_out.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) {
+        const r_def ref_temperature = 273.15, latent_heat_h2o_condensation = 2.501e6;
+        const r_def temperature = th(df) * ex(df);
+        const r_def pressure = p_zero * idealised::fortran_real_pow(ex(df), cpd / rd);
+        const r_def dry_pressure = pressure / (1.0 + recip_epsilon * mv(df));
+        const r_def lv = latent_heat_h2o_condensation - (cpl - cpv) * (temperature - ref_temperature);
+        const r_def kappa = rd / (cpd + cpl * (mv(df) + mcl(df)));
+        te(df) = temperature * idealised::fortran_real_pow(dry_pressure / p_zero, -kappa) *
+                 Kokkos::exp((lv * mv(df)) / (temperature * (cpd + cpl * (mv(df) + mcl(df)))));
+      });
+  theta_e_out.set_dirty();
+}
+
+// Port of rel_l2_error_alg (its final invoke; the two calls before it only
+// compute values it overwrites): sqrt of (M d).d / (M t).t with d = f - t,
+// M the Wtheta mass matrix.
+r_def rel_l2_error(Model& model, const Field& field, const Field& true_field) {
+  const Operator& mm = model.constants->mass_matrix(FsKind::Wtheta);
+  const Field diff(field.fs_ptr(), "diff_field"), rhs(field.fs_ptr(), "rhs_field");
+  builtins::X_minus_Y(diff, field, true_field);
+  builtins::setval_c(rhs, 0.0);
+  ops::matrix_vector(rhs, diff, mm);
+  r_def err = builtins::X_innerproduct_Y(rhs, diff);
+  builtins::setval_c(rhs, 0.0);
+  ops::matrix_vector(rhs, true_field, mm);
+  const r_def denom = builtins::X_innerproduct_Y(rhs, true_field);
+  if (denom > std::numeric_limits<r_def>::epsilon()) {
+    err = err / denom;
+  } else {
+    log_event("Cannot compute relative L2 error when the true field is zero, returning absolute L2 error instead");
+  }
+  return std::sqrt(err);
+}
+
+// Port of relative_humidity_kernel.
+void relative_humidity(Model& model, const Field& rel_hum, const Field& exner_at_wt) {
+  const Settings& s = model.settings;
+  const auto rh = rel_hum.data();
+  const kernels::ConstData th = model.theta.data(), ex = exner_at_wt.data(), mv = model.mr[imr_v].data();
+  const r_def kappa = s.kappa, p_zero = s.p_zero, recip_epsilon = gas_constant_h2o / s.rd;
+  psy::for_each_dof(
+      "relative_humidity", rel_hum.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) {
+        const r_def temperature = th(df) * ex(df);
+        const r_def pressure = p_zero * idealised::fortran_real_pow(ex(df), 1.0 / kappa);
+        const r_def mr_sat = qsaturation(temperature, 0.01 * pressure);
+        rh(df) = mv(df) / mr_sat * (1.0 + mr_sat * recip_epsilon) / (1.0 + mv(df) * recip_epsilon);
+      });
+  rel_hum.set_dirty();
+}
+
+void log_iteration(const char* what, const int count, const r_def err) {
+  char buf[16];
+  std::snprintf(buf, sizeof buf, "%5d", count);
+  log_event(std::string(what) + buf + ", Error-norm: " + fortran_e(err, 32, 24));
+}
+
+// Port of init_unsaturated_profile_alg (Grabowski-Clark): Picard iterations
+// for Exner pressure and vapour so that the relative humidity is 0.2 in
+// hydrostatic balance, then the bubble's moisture (init_mr_fields) and density.
+void init_unsaturated_profile(Model& model) {
+  log_event("Gungho: Using unsaturated profile initialisation");
+  const r_def delta = 0.8, one_minus_delta = 1.0 - delta, tol_outer = 1.0e-8, tol_inner = 1.0e-6;
+  const int max_outer_iterations = 20, max_inner_iterations = 3;
+  const auto wt = model.theta.fs_ptr();
+  const Field specified_rel_hum(wt, "specified_rel_hum"), latest_rel_hum(wt, "latest_rel_hum"),
+      latest_mr_v(wt, "latest_mr_v"), exner_at_wt(wt, "exner_at_wt");
+  const Field latest_exner(model.exner.fs_ptr(), "latest_exner");
+  builtins::setval_c(specified_rel_hum, 0.2);
+  for (const Field& f : model.mr) builtins::setval_c(f, 0.0);
+  builtins::setval_c(model.mr[imr_v], 0.02);
+  moist_dyn_factors(model);
+  init_exner_field(model);
+  for (int outer_count = 1; outer_count <= max_outer_iterations; ++outer_count) {
+    moist_dyn_factors(model);
+    init_exner_field(model, latest_exner);
+    builtins::aX_plus_bY(model.exner, one_minus_delta, model.exner, delta, latest_exner);
+    sample_w3_to_wtheta(model, exner_at_wt, model.exner);
+    relative_humidity(model, latest_rel_hum, exner_at_wt);
+    r_def errornorm = rel_l2_error(model, latest_rel_hum, specified_rel_hum);
+    log_iteration("Outer iteration: ", outer_count, errornorm);
+    if (errornorm < tol_outer) break;
+    for (int inner_count = 1; inner_count <= max_inner_iterations; ++inner_count) {
+      builtins::X_divideby_Y(latest_mr_v, specified_rel_hum, latest_rel_hum);
+      builtins::inc_X_times_Y(latest_mr_v, model.mr[imr_v]);
+      builtins::aX_plus_bY(model.mr[imr_v], one_minus_delta, model.mr[imr_v], delta, latest_mr_v);
+      relative_humidity(model, latest_rel_hum, exner_at_wt);
+      errornorm = rel_l2_error(model, latest_rel_hum, specified_rel_hum);
+      log_iteration("Inner iteration: ", inner_count, errornorm);
+      if (errornorm < tol_inner) break;
+    }
+    if (outer_count == max_outer_iterations)
+      throw std::runtime_error("Unsaturated balance solver has not converged after " + std::to_string(outer_count) +
+                               " iterations");
+  }
+  moist_dyn_factors(model);
+  init_exner_field(model);
+  initial_mr_saturated(model, model.mr);  // init_mr_fields: no rebalancing for this test
+  moist_dyn_factors(model);
+  init_rho_field(model);
+}
+
+// Port of init_saturated_profile_alg for the Bryan-Fritsch bubble. Dry: theta
+// 300 K and Exner pressure in hydrostatic balance with it. Moist: nested
+// Picard iterations for theta, Exner and vapour so that theta_e is 320 K with
+// total water 0.02, saturated. Then theta is multiplied by the bubble factor
+// (initial_theta_code), the moisture returned to saturation, and density
+// found from the equation of state.
+void init_saturated_profile(Model& model) {
+  const Settings& s = model.settings;
+  const bool dry = s.moisture_formulation == "dry";
+  log_event("Gungho: Using saturated profile initialisation");
+  const r_def delta = 0.5, one_minus_delta = 1.0 - delta, tol_outer = 1.0e-8, tol_inner = 1.0e-8;
+  const int max_outer_iterations = 40, max_theta_iterations = 3, max_inner_iterations = 2;
+  const auto wt = model.theta.fs_ptr();
+  const Field specified_theta_e(wt, "specified_theta_e"), latest_theta_e(wt, "latest_theta_e"),
+      latest_theta_d(wt, "latest_theta_d"), exner_at_wt(wt, "exner_at_wt"), mr_t(wt, "mr_t");
+  const Field latest_exner(model.exner.fs_ptr(), "latest_exner");
+  if (!dry && !s.theta_moist_source) throw std::runtime_error("gungho_model port: saturated profile needs theta_moist_source");
+  const r_def cpv = 1850.0, cpl = 4180.0;  // heat_capacity_h2o_vapour, heat_capacity_h2o
+
+  for (const Field& f : model.mr) builtins::setval_c(f, 0.0);
+  builtins::setval_c(model.theta, 300.0);
+  if (dry) {
+    builtins::setval_c(mr_t, 0.0);
+    builtins::setval_c(model.theta, 300.0);
+  } else {
+    builtins::setval_c(mr_t, 0.02);
+    builtins::setval_c(specified_theta_e, 320.0);
+    builtins::setval_c(model.mr[imr_v], 0.02);
+    builtins::setval_c(model.theta, 320.0);
+  }
+  moist_dyn_factors(model);
+
+  if (!dry) {
+    std::array<Field, nummr> latest_mr;
+    for (int i = 0; i < nummr; ++i) {
+      latest_mr[i] = Field(wt, "latest_mr");
+      builtins::setval_X(latest_mr[i], model.mr[i]);
+    }
+    init_exner_field(model);
+    for (int outer_count = 1; outer_count <= max_outer_iterations; ++outer_count) {
+      moist_dyn_factors(model);
+      init_exner_field(model, latest_exner);
+      builtins::aX_plus_bY(model.exner, one_minus_delta, model.exner, delta, latest_exner);
+      sample_w3_to_wtheta(model, exner_at_wt, model.exner);
+      theta_e(model, latest_theta_e, exner_at_wt, cpv, cpl);
+      r_def errornorm = rel_l2_error(model, latest_theta_e, specified_theta_e);
+      log_iteration("Outer iteration: ", outer_count, errornorm);
+      if (errornorm < tol_outer) break;
+      for (int theta_count = 1; theta_count <= max_theta_iterations; ++theta_count) {
+        builtins::X_divideby_Y(latest_theta_d, specified_theta_e, latest_theta_e);
+        builtins::inc_X_times_Y(latest_theta_d, model.theta);
+        builtins::aX_plus_bY(model.theta, one_minus_delta, model.theta, delta, latest_theta_d);
+        theta_e(model, latest_theta_e, exner_at_wt, cpv, cpl);
+        errornorm = rel_l2_error(model, latest_theta_e, specified_theta_e);
+        log_iteration("Middle iteration: ", theta_count, errornorm);
+        if (errornorm < tol_inner) break;
+        for (int inner_count = 1; inner_count <= max_inner_iterations; ++inner_count) {
+          // init_mr_fields: no rebalancing for this test
+          initial_mr_saturated(model, latest_mr);
+          moist_dyn_factors(model, latest_mr);
+          builtins::aX_plus_bY(model.mr[imr_v], one_minus_delta, model.mr[imr_v], delta, latest_mr[imr_v]);
+          builtins::X_minus_Y(model.mr[imr_cl], mr_t, model.mr[imr_v]);
+          theta_e(model, latest_theta_e, exner_at_wt, cpv, cpl);
+          errornorm = rel_l2_error(model, latest_theta_e, specified_theta_e);
+          log_iteration("Inner iteration: ", inner_count, errornorm);
+          if (errornorm < tol_inner) break;
+        }
+      }
+      if (outer_count == max_outer_iterations)
+        throw std::runtime_error("Saturated balance solver has not converged after " + std::to_string(outer_count) +
+                                 " iterations");
+    }
+  }
+  init_exner_field(model);
+
+  Field theta_pert(wt, "theta_pert");
+  std::swap(model.theta, theta_pert);  // init_theta_field writes the bubble factor
+  init_theta_field(model);
+  std::swap(model.theta, theta_pert);
+  builtins::inc_X_times_Y(model.theta, theta_pert);
+
+  if (!dry) {
+    initial_mr_saturated(model, model.mr);
+    moist_dyn_factors(model);
+    builtins::X_minus_Y(model.mr[imr_cl], mr_t, model.mr[imr_v]);
+    moist_dyn_factors(model);
+  }
+  init_rho_field(model);
+  moist_dyn_factors(model);
 }
 
 // Port of the projection branch of init_u_field (invoke
@@ -1246,12 +1501,19 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
+  if (s.gw.bryan_fritsch) {
+    init_saturated_profile(model);
+  } else {
   init_theta_field(model);
   // The moisture factors start at one; init_mr_fields sets them.
   for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
   init_exner_field(model);
   init_rho_field(model);
-  init_mr_fields(model);
+  if (s.gw.grabowski_clark)
+    init_unsaturated_profile(model);
+  else
+    init_mr_fields(model);
+  }
   if (s.perturb_init) {
     log_event("Gungho: Applying initial perturbation to theta");
     random_perturb_field(model.theta, s.perturb_magnitude, s.perturb_seed);
