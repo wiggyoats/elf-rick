@@ -1152,7 +1152,9 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
 // components of a W2 field at cell centres, in native coordinates.
 void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, const Field& hdiv) {
   const Coordinates& c = model.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch)
+  // native_jacobian: on a plane the Jacobian is the reference one.
+  const bool planar = !hdiv.fs().mesh().is_spherical();
+  if ((c.transform.xyz && !planar) || c.transform.to_stretch)
     throw std::runtime_error("gungho_model port: wind transport is ported for unstretched native coordinates only");
   const auto g = ops::make_geometry(c);
   // No halo exchange of the wind: the kernel reads only owned cells' faces,
@@ -1213,7 +1215,7 @@ void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, 
             for (int j = 0; j < 3; ++j) {
               r_def s = 0.0;
               for (int l = 0; l < 3; ++l) s = s + sph[i][l] * ref[l][j];
-              jac[i][j] = s;
+              jac[i][j] = planar ? ref[i][j] : s;
             }
           const r_def dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
                            jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
@@ -1436,8 +1438,11 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   if (t.scheme[t.index_of("density")] != 3) finish_transport_controller(model, tc);
   if (t.scheme[t.index_of("density")] == 3) {
     // Split FFSL transport (ffsl.cpp).
-    if (t.operators != "fv" || t.substep_transport != "off" || t.panel_edge_treatment != "special_edges" ||
-        !t.ffsl_unity_3d)
+    // A planar mesh has no panel edges, so 'none' is the only treatment there.
+    const bool planar = !model.u.fs().mesh().is_spherical();
+    const bool edges_ok = planar ? (t.panel_edge_treatment == "none" || t.panel_edge_treatment == "special_edges")
+                                 : t.panel_edge_treatment == "special_edges";
+    if (t.operators != "fv" || t.substep_transport != "off" || !edges_ok || !t.ffsl_unity_3d)
       throw std::runtime_error("gungho_model port: this combination of FFSL transport options is not ported");
     FfslTransport ftc(model);
     ftc.transporting_wind = tc.transporting_wind;

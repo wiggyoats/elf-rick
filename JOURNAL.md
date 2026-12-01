@@ -1893,3 +1893,35 @@ dynamics (with physics in the BDF2 stage), bit for bit at the first run:
 The full 10-day C48 run was compared again with the stricter compare.py: 40196
 numeric log lines (now including the 607 print_field_stats extreme blocks from the
 `dtheta fast` excursions above 20) and all checksums identical.
+
+## 2026-12-01 — Planar meshes: the first biperiodic test bit for bit
+
+New `reference/scripts/make_rose_stem_mesh.sh <resolution>` generates any rose-stem
+mesh (its opt in `lfric_apps/rose-stem/app/mesh`) with LFRic's own generators.
+
+`skamarock_klemp_gw_p0-BiP300x8-1000x2000` (Skamarock and Klemp's non-hydrostatic
+gravity wave in a 300 km by 16 km biperiodic channel, 10 levels, dt 10 s, three-level
+multigrid, FFSL transport) now matches the Fortran on 1 process and on 5 (row
+decomposition): every log line and checksum. What a planar mesh needed:
+
+- **Partitioning**: `partitioner_planar` is the rectangular-panels partitioner with
+  one panel. Even on one process it orders the rim of the domain after the interior
+  (the rim cells are its "edge" cells), unlike the cubed sphere's serial partitioner.
+  With a periodic y direction LFRic takes as "south-west corner" the cell north of
+  cell 1. The `row` panel decomposition splits x only.
+- **Coordinates**: on a plane LFRic assigns Cartesian coordinates whatever
+  `coord_system` says, and a column that straddles a periodic boundary has its east
+  vertices moved to the domain's largest x and its south vertices to its smallest y
+  (from the mesh file's `domain_extents`). The domain bottom is 0, not the planet's
+  radius. Coordinates are second order in Wtheta, as on the sphere.
+- **Geometry**: height is chi_3 (not the radial distance), the wind conversion for
+  transport uses the reference Jacobian, and there are no panel edges (so
+  `panel_edge_treatment='none'`).
+- **Initial state**: the planar gravity-wave reference profile (constant buoyancy
+  frequency) with Skamarock and Klemp's theta perturbation, and a constant Cartesian
+  wind `(u0, v0, 0)`.
+
+LFRic also requires the number of ranks to divide every multigrid level's x cells (6
+ranks fail on the 75-column coarsest mesh); the 5-rank case satisfies it.
+
+`ctest` has 142 cases.
