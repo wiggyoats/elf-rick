@@ -4,7 +4,7 @@
 usage: make_rose_stem_case.py <conf_name> <out dir> [timesteps]
 
 Reads the test's opt_confs, resolution and DT from the rose-stem task list
-(site/common/gungho_model/tasks_gungho_model.cylc), applies the resolution opt
+(site/common/gungho_model/tasks_gungho_model{,_weekly}.cylc), applies the resolution opt
 and then the opt_confs to the base app (the order rose-stem uses), and writes
 <out dir>/configuration.nml with DT substituted and the run set to [timesteps]
 (default: the test's own tsteps). Prints the mesh file prefix the run needs.
@@ -16,14 +16,18 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEM = os.path.join(HERE, "..", "src", "lfric_apps", "rose-stem")
-TASKS = os.path.join(STEM, "site", "common", "gungho_model", "tasks_gungho_model.cylc")
+TASKS = [os.path.join(STEM, "site", "common", "gungho_model", f)
+         for f in ("tasks_gungho_model.cylc", "tasks_gungho_model_weekly.cylc")]
 APP = os.path.join(STEM, "app", "gungho_model")
 
 
 def task(conf_name):
-    text = open(TASKS).read()
-    m = re.search(r'conf_name == "%s" %%}(.*?)\{%% (?:elif|endif)' % re.escape(conf_name), text, re.S)
-    if not m:
+    for path in TASKS:
+        text = open(path).read()
+        m = re.search(r'conf_name == "%s" %%}(.*?)\{%% (?:elif|endif)' % re.escape(conf_name), text, re.S)
+        if m:
+            break
+    else:
         raise SystemExit("no task " + conf_name)
     block = m.group(1)
     opts = re.findall(r'"([^"]+)"', re.search(r'"opt_confs":\s*\[(.*?)\]', block, re.S).group(1))

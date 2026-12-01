@@ -23,6 +23,11 @@ if(RANKS EQUAL 1)
 else()
   # Several processes each write PET<rank>.<program>.Log.
   set(launcher "${MPIEXEC}" "${MPIEXEC_NUMPROC_FLAG}" "${RANKS}")
+  # Open MPI gives one slot per physical core (8 here); the rose-stem layouts
+  # of some tests use more processes than that.
+  if(RANKS GREATER 8)
+    list(APPEND launcher "--oversubscribe")
+  endif()
   set(reference_log "${REFERENCE_DIR}/PET0.${PROGRAM}.Log")
   set(port_log "${WORK_DIR}/PET0.${PROGRAM}.Log")
 endif()

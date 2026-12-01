@@ -2193,3 +2193,43 @@ held for the new 8 x 8 and 8 x 12 products.
 `skamarock_klemp_gw_p1`, `_ph1pv0`, `_ph0pv1` (BiP75x4, 5 steps): identical on 1
 process, and on the rose-stem layouts (p1 on 3 x 2 threads, the mixed orders on
 6 x 2), every log line but the Lipschitz ones. `ctest` has 165 cases.
+
+## 2026-12-01 (late) — The planar bubbles: Bryan-Fritsch dry and moist, Grabowski-Clark
+
+Three more Met Office planar tests: `bryan_fritsch-dry-BiP200x10-100x100` (in the
+main suite), `bryan_fritsch-moist` and `grabowski-clark-BiP200x10-18x20` (weekly).
+`make_rose_stem_case.py` now also reads the weekly task list.
+
+### What was ported
+
+- **The Bryan-Fritsch initial state** (`init_saturated_profile_alg`). Dry: theta
+  300 K, Exner pressure in hydrostatic balance with it, then theta multiplied by
+  the bubble factor `1 + 2 cos^2(pi l / 2) / 300`. Moist: theta_e 320 K with total
+  water 0.02, found by three nested Picard loops (Exner from hydrostatic balance,
+  theta from the theta_e ratio, vapour at 0.99 of saturation), each damped by
+  half and stopped on a relative L2 error of theta_e. The port has `theta_e_kernel`,
+  `rel_l2_error_alg` (Wtheta mass matrix, ordered global sums) and
+  `initial_mr_code`'s pressure from Exner averaged to the top dof (extrapolated in
+  the top layer).
+- **The Grabowski-Clark initial state** (`init_unsaturated_profile_alg`): theta
+  with constant stability, then vapour iterated to a relative humidity of 0.2
+  (`relative_humidity_kernel`), then the bubble's moisture from its
+  relative-humidity profile.
+- **Planar physics winds**: `map_physics_winds` and `split_wind` on a plane, where
+  the Jacobian is the reference one and there is no conversion to spherical
+  components.
+
+The iterations print their error norms to 24 digits (`E32.24`): 162 lines for the
+moist Bryan-Fritsch start, 34 for Grabowski-Clark. All matched at the first run,
+so the reductions and the operators they use were already in the Fortran's order.
+
+### Results
+
+All three identical over 10 steps on 1 process (4 threads in the tests) and on 10
+processes with row decomposition (the rose-stem process count; rose-stem runs
+Grabowski-Clark with 6 threads each, which this 16-core machine does not have).
+The Fortran takes 1.6 to 3.4 minutes on one process. `ctest` has 171 cases.
+
+The 10-process tests first failed in `ctest`: Open MPI gives one slot per physical
+core (8 on this machine) and refuses more. `run_regression.cmake` now passes
+`--oversubscribe` above 8 ranks. With that, all 171 tests pass.
