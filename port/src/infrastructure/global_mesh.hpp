@@ -145,6 +145,17 @@ struct LocalMesh {
 
   // owner_of_global_cell[gid] is the MPI rank that owns each global cell.
   LocalMesh(const GlobalMesh& global_mesh, const Partition& partition, const std::vector<int>& owner_of_global_cell);
+  LocalMesh() = default;
+
+  // Port of load_local_mesh: this process's mesh from a pre-partitioned file
+  // (the mesh generator's <prefix>_<rank>-<ranks>.nc). cell_owner is left to
+  // the caller (set_cell_owners), which needs every process's owned cells.
+  static LocalMesh read_partitioned(const std::string& filename, const std::string& mesh_name);
+  void set_cell_owners(const std::vector<int>& owner_of_global_cell);
+  // The file's map from this mesh's cells to a target mesh's, as local ids
+  // ([cell][y][x]; -1 for ghost cells, which the file leaves out).
+  static std::vector<int> read_partitioned_map(const std::string& filename, const std::string& source,
+                                               const std::string& target, int ncells_source, int& nx, int& ny);
 
  private:
   std::vector<int> lid_from_gid_;

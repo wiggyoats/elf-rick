@@ -486,6 +486,125 @@ LocalMesh::LocalMesh(const GlobalMesh& g, const Partition& partition, const std:
   for (int e = 0; e < nedges; ++e) edge_cell_owner[e] = lid_from_gid(g.edge_cell_owner[edge_gid[e]]);
 }
 
+LocalMesh LocalMesh::read_partitioned(const std::string& filename, const std::string& mesh_name) {
+  int ncid = 0;
+  check(nc_open(filename.c_str(), NC_NOWRITE, &ncid), "open " + filename);
+  LocalMesh m;
+  m.name = mesh_name;
+  int topo = 0;
+  check(nc_inq_varid(ncid, mesh_name.c_str(), &topo), "mesh " + mesh_name);
+  const std::string geometry = text_attribute(ncid, topo, "geometry");
+  const std::string coord_sys = text_attribute(ncid, topo, "coord_sys");
+  m.spherical = geometry == "spherical";
+  m.ll_coords = coord_sys == "ll";
+  m.topology_periodic = text_attribute(ncid, topo, "topology") == "periodic";
+  constexpr r_def rmdi = -32768.0 * 32768.0;
+  r_def pole[2] = {rmdi, rmdi}, island[2] = {rmdi, rmdi}, equator = rmdi;
+  if (nc_inq_att(ncid, topo, "north_pole", nullptr, nullptr) == NC_NOERR) check(nc_get_att_double(ncid, topo, "north_pole", pole), "north_pole");
+  if (nc_inq_att(ncid, topo, "null_island", nullptr, nullptr) == NC_NOERR) check(nc_get_att_double(ncid, topo, "null_island", island), "null_island");
+  if (nc_inq_att(ncid, topo, "equatorial_latitude", nullptr, nullptr) == NC_NOERR) check(nc_get_att_double(ncid, topo, "equatorial_latitude", &equator), "equatorial_latitude");
+
+  int global_info = 0, partition_info = 0;
+  check(nc_inq_varid(ncid, (mesh_name + "_global").c_str(), &global_info), "global info");
+  check(nc_inq_varid(ncid, (mesh_name + "_partition").c_str(), &partition_info), "partition info");
+  check(nc_get_att_int(ncid, global_info, "npanels", &m.npanels), "npanels");
+  check(nc_get_att_int(ncid, global_info, "ncells", &m.ncells_global), "ncells");
+  int inner_depth = 0, halo_depth = 0;
+  check(nc_get_att_int(ncid, partition_info, "inner_depth", &inner_depth), "inner_depth");
+  check(nc_get_att_int(ncid, partition_info, "halo_depth", &halo_depth), "halo_depth");
+  check(nc_get_att_int(ncid, partition_info, "n_edge_cells", &m.num_edge), "n_edge_cells");
+  check(nc_get_att_int(ncid, partition_info, "n_ghost_cells", &m.num_ghost), "n_ghost_cells");
+  const auto read_ints = [&](const std::string& name, const std::size_t n) {
+    int varid = 0;
+    check(nc_inq_varid(ncid, name.c_str(), &varid), name);
+    std::vector<int> v(n);
+    check(nc_get_var_int(ncid, varid, v.data()), name);
+    return v;
+  };
+  m.num_inner = read_ints(mesh_name + "_num_inner", inner_depth);
+  m.num_halo = read_ints(mesh_name + "_num_halo", halo_depth);
+
+  const int nverts = static_cast<int>(dimension(ncid, "n" + mesh_name + "_node"));
+  const int nedges = static_cast<int>(dimension(ncid, "n" + mesh_name + "_edge"));
+  const int n = static_cast<int>(dimension(ncid, "n" + mesh_name + "_face"));
+  m.ncells = n - m.num_ghost;
+  m.nverts = nverts;
+  m.nedges = nedges;
+  m.vert_on_cell = read_connectivity(ncid, mesh_name + "_face_nodes", n);
+  m.edge_on_cell = read_connectivity(ncid, mesh_name + "_face_edges", n);
+  m.cell_next = read_connectivity(ncid, mesh_name + "_face_links", n);
+  const auto gids = read_ints(mesh_name + "_cell_gids", n);
+  m.gid_from_lid.resize(n);
+  for (int i = 0; i < n; ++i) m.gid_from_lid[i] = gids[i] - 1;
+  const auto node_gids = read_connectivity(ncid, mesh_name + "_node_gids_on_cell", n);
+  const auto edge_gids = read_connectivity(ncid, mesh_name + "_edge_gids_on_cell", n);
+  m.vert_gid.assign(nverts, -1);
+  m.edge_gid.assign(nedges, -1);
+  for (int c = 0; c < n; ++c)
+    for (int j = 0; j < 4; ++j) {
+      if (m.vert_on_cell[c][j] >= 0) m.vert_gid[m.vert_on_cell[c][j]] = node_gids[c][j];
+      if (m.edge_on_cell[c][j] >= 0) m.edge_gid[m.edge_on_cell[c][j]] = edge_gids[c][j];
+    }
+  const auto to_local = [](std::vector<int> v) {
+    for (int& x : v) x = x > 0 ? x - 1 : -1;
+    return v;
+  };
+  m.vert_cell_owner = to_local(read_ints(mesh_name + "_node_cell_owner", nverts));
+  m.edge_cell_owner = to_local(read_ints(mesh_name + "_edge_cell_owner", nedges));
+
+  const auto node_x = read_doubles(ncid, mesh_name + "_node_x", nverts);
+  const auto node_y = read_doubles(ncid, mesh_name + "_node_y", nverts);
+  int node_x_id = 0;
+  check(nc_inq_varid(ncid, (mesh_name + "_node_x").c_str(), &node_x_id), "node_x");
+  const bool degrees = m.ll_coords && text_attribute(ncid, node_x_id, "units") == "degrees_east";
+  const r_def factor = degrees ? degrees_to_radians : 1.0;
+  m.vert_coords.resize(nverts);
+  for (int i = 0; i < nverts; ++i) m.vert_coords[i] = {factor * node_x[i], factor * node_y[i]};
+  m.north_pole = {factor * pole[0], factor * pole[1]};
+  m.null_island = {factor * island[0], factor * island[1]};
+  m.equatorial_latitude = factor * equator;
+  int ext_id = 0;
+  if (nc_inq_varid(ncid, (mesh_name + "_domain_extents").c_str(), &ext_id) == NC_NOERR) {
+    const auto ext = read_doubles(ncid, mesh_name + "_domain_extents", 8);
+    m.domain_max_x = std::max(std::max(ext[0], ext[2]), std::max(ext[4], ext[6]));
+    m.domain_min_y = std::min(std::min(ext[1], ext[3]), std::min(ext[5], ext[7]));
+    m.domain_min_x = std::min(std::min(ext[0], ext[2]), std::min(ext[4], ext[6]));
+    m.domain_max_y = std::max(std::max(ext[1], ext[3]), std::max(ext[5], ext[7]));
+  }
+  check(nc_close(ncid), "close");
+
+  m.lid_from_gid_.assign(m.ncells_global, -1);
+  for (int lid = 0; lid < n; ++lid) m.lid_from_gid_[m.gid_from_lid[lid]] = lid;
+  return m;
+}
+
+void LocalMesh::set_cell_owners(const std::vector<int>& owner_of_global_cell) {
+  cell_owner.resize(gid_from_lid.size());
+  for (std::size_t lid = 0; lid < gid_from_lid.size(); ++lid) cell_owner[lid] = owner_of_global_cell[gid_from_lid[lid]];
+}
+
+std::vector<int> LocalMesh::read_partitioned_map(const std::string& filename, const std::string& source,
+                                                 const std::string& target, const int ncells_source, int& nx, int& ny) {
+  int ncid = 0;
+  check(nc_open(filename.c_str(), NC_NOWRITE, &ncid), "open " + filename);
+  nx = static_cast<int>(dimension(ncid, "n" + target + "_cells_per_" + source + "_x"));
+  ny = static_cast<int>(dimension(ncid, "n" + target + "_cells_per_" + source + "_y"));
+  const int nmap = static_cast<int>(dimension(ncid, "n" + source + "_map_face"));
+  const std::string name = source + "_" + target + "_map";
+  int varid = 0;
+  check(nc_inq_varid(ncid, name.c_str(), &varid), name);
+  std::vector<int> flat(static_cast<std::size_t>(nmap) * nx * ny);
+  check(nc_get_var_int(ncid, varid, flat.data()), name);
+  check(nc_close(ncid), "close");
+  std::vector<int> out(static_cast<std::size_t>(ncells_source) * nx * ny, -1);
+  for (int c = 0; c < nmap && c < ncells_source; ++c)
+    for (int i = 0; i < nx * ny; ++i) {
+      const int v = flat[static_cast<std::size_t>(c) * nx * ny + i];
+      out[static_cast<std::size_t>(c) * nx * ny + i] = v > 0 ? v - 1 : -1;
+    }
+  return out;
+}
+
 int LocalMesh::lid_from_gid(const int gid) const { return gid >= 0 ? lid_from_gid_[gid] : -1; }
 
 int LocalMesh::last_inner_cell(int depth) const {

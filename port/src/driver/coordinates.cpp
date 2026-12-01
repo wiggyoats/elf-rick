@@ -20,8 +20,41 @@ EtaProfile eta_profile_of(const Config& config) {
   }
 }
 
+// The pre-partitioned mesh file of this process (driver_mesh_mod):
+// <prefix>_<rank, zero-padded to the width of the rank count>-<ranks>.nc.
+std::string partitioned_mesh_file(const Config& config) {
+  const int total_ranks = parallel::size();
+  const int n_digit = static_cast<int>(std::log10(static_cast<double>(total_ranks))) + 1;
+  char rank[32];
+  std::snprintf(rank, sizeof rank, "%0*d", n_digit, parallel::rank());
+  return config.base_mesh.file_prefix + "_" + rank + "-" + std::to_string(total_ranks) + ".nc";
+}
+
 Meshes init_mesh(const Config& config, const int stencil_depth, const std::string& mesh_name) {
-  if (config.base_mesh.prepartitioned) throw std::runtime_error("Pilot port does not read prepartitioned meshes");
+  if (config.base_mesh.prepartitioned) {
+    // load_local_mesh: the local mesh, halos included, comes from the file.
+    const std::string name = mesh_name.empty() ? config.base_mesh.prime_mesh_name : mesh_name;
+    auto local = std::make_shared<LocalMesh>(LocalMesh::read_partitioned(partitioned_mesh_file(config), name));
+    std::vector<int> mine(local->ncells_global, -1), owner(local->ncells_global, -1);
+    for (int i = 0; i < local->last_edge_cell(); ++i) mine[local->gid_from_lid[i]] = parallel::rank();
+    MPI_Allreduce(mine.data(), owner.data(), local->ncells_global, MPI_INT, MPI_MAX, parallel::comm());
+    local->set_cell_owners(owner);
+    if (local->halo_depth() < stencil_depth)
+      throw std::runtime_error("The pre-partitioned mesh's halo is shallower than the model needs");
+    const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
+    const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height, config.extrusion.number_of_layers,
+                                     ExtrusionId::Prime, eta_profile_of(config)};
+    const UniformExtrusion extrusion_2d{domain_bottom, domain_bottom, 1, ExtrusionId::TwoD};
+    Meshes meshes;
+    const std::shared_ptr<const LocalMesh> lm = local;
+    meshes.prime = std::make_shared<const Mesh>(lm, extrusion, name, parallel::rank(), parallel::size());
+    meshes.twod = std::make_shared<const Mesh>(lm, extrusion_2d, name + "_2d", parallel::rank(), parallel::size());
+    log_event("   ... \"" + meshes.prime->name() + "\"(id:" + std::to_string(meshes.prime->id()) + ") based on mesh \"" +
+              name + "\"");
+    log_event("   ... \"" + meshes.twod->name() + "\"(id:" + std::to_string(meshes.twod->id()) + ") based on mesh \"" +
+              name + "\"");
+    return meshes;
+  }
   if (config.base_mesh.topology != Topology::Periodic)
     throw std::runtime_error("Pilot port supports cubed-sphere and biperiodic planar meshes only");
   const bool planar = config.base_mesh.geometry == Geometry::Planar;
@@ -84,6 +117,23 @@ std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& 
 MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine) {
   const LocalMesh& source = coarse.local_mesh();
   const LocalMesh& target = fine.local_mesh();
+  if (config.base_mesh.prepartitioned) {
+    const int ncells = static_cast<int>(source.gid_from_lid.size());
+    int nx = 0, ny = 0;
+    const std::vector<int> local =
+        LocalMesh::read_partitioned_map(partitioned_mesh_file(config), source.name, target.name, ncells, nx, ny);
+    Kokkos::View<int***> map("cell_map", ncells, nx, ny);
+    const auto host = Kokkos::create_mirror_view(map);
+    for (int n = 0; n < ncells; ++n)
+      for (int y = 0; y < ny; ++y)
+        for (int x = 0; x < nx; ++x) host(n, x, y) = local[(static_cast<std::size_t>(n) * ny + y) * nx + x];
+    Kokkos::deep_copy(map, host);
+    MeshMap out;
+    out.ncpc_x = nx;
+    out.ncpc_y = ny;
+    out.cell_map = map;
+    return out;
+  }
   const GlobalMeshMap global =
       GlobalMeshMap::read_ugrid(config.base_mesh.file_prefix + ".nc", source.name, target.name);
   const int ncells = static_cast<int>(source.gid_from_lid.size());
