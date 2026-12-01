@@ -229,8 +229,9 @@ struct LevelRef {
   const lfric::Coordinates* coordinates;
   lfric::FemConstants* constants;
   lfric::Field* mm_wtheta_lumped_inv;
+  int k_h = 0, k_v = 0;  // element orders
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) const {
-    return spaces->get_fs(meshes->prime, 0, 0, kind);
+    return spaces->get_fs(meshes->prime, k_h, k_v, kind);
   }
 };
 
@@ -266,14 +267,15 @@ struct Model {
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 
+  int k_h = 0, k_v = 0;  // element orders (finite_element namelist)
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {
-    return spaces.get_fs(meshes.prime, 0, 0, kind);
+    return spaces.get_fs(meshes.prime, k_h, k_v, kind);
   }
   int n_levels() const { return 1 + static_cast<int>(coarse_levels.size()); }
   LevelRef level(int i) {
-    if (i == 0) return {&spaces, &meshes, &coordinates, constants.get(), &transport.mm_wtheta_lumped_inv};
+    if (i == 0) return {&spaces, &meshes, &coordinates, constants.get(), &transport.mm_wtheta_lumped_inv, k_h, k_v};
     MeshLevel& l = *coarse_levels[i - 1];
-    return {&spaces, &l.meshes, &l.coordinates, l.constants.get(), &l.mm_wtheta_lumped_inv};
+    return {&spaces, &l.meshes, &l.coordinates, l.constants.get(), &l.mm_wtheta_lumped_inv, k_h, k_v};
   }
 };
 

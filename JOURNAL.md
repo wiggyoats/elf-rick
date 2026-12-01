@@ -2126,3 +2126,15 @@ Results: `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op`, the Met Office
 configurations as they are, 3 steps: identical on 6 processes and on 6 x 4 threads.
 
 `ctest` has 157 cases.
+
+### Higher-order elements: plan and first steps
+
+`P1_PLAN.md` sets out the stages for the three `p1` Skamarock-Klemp tests (element
+order 1 in both directions, and 1/0 and 0/1). First steps: the model and the FEM
+constants now take the element orders (the "fe" constants' quadrature has order + 3
+points each way, which is the "fv" rule at order 0), the kernels' size limits cover
+order 1 (W2 36 dofs, W1 54, local inverses up to 12), and `initial_pressure`
+`'sampled'` is ported. The `p1` run now initialises and stops at the semi-implicit
+solver (`split_w = .false.`, no lowest-order Helmholtz stencil), stage 4 of the plan.
+The reference is `reference/gm-skamarock-klemp-p1-bip75x4` (5 steps, 1 process).
+All 157 tests still pass.
