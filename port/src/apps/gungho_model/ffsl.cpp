@@ -2670,4 +2670,127 @@ void apply_viscosity(Model& model, const Field& theta, const Field& u, const r_d
   builtins::inc_X_plus_bY(u, dt, du);
 }
 
+Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, const Stepper stepper) {
+  const NamelistTransport& t = model.settings.transport;
+  log_event("Computing consistent vertical wind...");
+  if (t.horizontal_method[t.index_of("potential_temperature")] == 1)
+    throw std::runtime_error("gungho_model port: consistent_metric with method-of-lines theta transport is not ported");
+  const Field wind_adv(wind_n.fs_ptr(), "wind_adv");
+  if (stepper == Stepper::siqn || stepper == Stepper::tr)
+    builtins::aX_plus_bY(wind_adv, 0.5, wind_n, 0.5, wind_np1);
+  else
+    builtins::setval_X(wind_adv, wind_np1);
+  const Field wind_h(model.fs(FsKind::W2H), "wind_h"), wind_v(model.fs(FsKind::W2V), "wind_v");
+  split_w2_field_ffsl(model, wind_h, wind_v, wind_adv);
+
+  // horizontal_cubic_sl_metric_code: the horizontal advection of height
+  // (theta_metrics) by upwind cubic reconstruction, on a depth-2 2D cross.
+  constexpr int stencil_depth = 2;
+  const Field& z = model.height_wth;
+  ops::exchange_if_dirty(z);
+  ops::exchange_if_dirty(wind_h);
+  const FunctionSpace& wt = z.fs();
+  const Field inc(z.fs_ptr(), "chi3_inc");
+  builtins::setval_c(inc, 0.0);
+  {
+    const Stencil2D& st = wt.stencil_cross2d(stencil_depth);
+    const auto smap = st.dofmap;
+    const auto ssize = st.size;
+    const kernels::ConstData zd = z.data(), w = wind_h.data();
+    const auto id = inc.data();
+    const kernels::Dofmap map_wt = wt.dofmap(), map_w2h = wind_h.fs().dofmap();
+    const int nlayers = wt.nlayers(), stencil_max = stencil_depth + 1;
+    const r_def b0 = -1.0 / 6.0, b1 = 5.0 / 6.0, b2 = 2.0 / 6.0, c1 = 2.0 / 6.0, c2 = 5.0 / 6.0, c3 = -1.0 / 6.0;
+    psy::for_each_cell(
+        "horizontal_cubic_sl_metric", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          int d2[4], d3[4];
+          for (int d = 0; d < 4; ++d) {
+            d2[d] = 0;  // (1-based 1: the cell itself)
+            d3[d] = 0;
+            if (ssize(cell, d) == stencil_max) {
+              d2[d] = 1;
+              d3[d] = 2;
+            }
+          }
+          // z at cell i of branch br (W, S, E, N = 0..3), level k
+          const auto zz = [&](const int i, const int br, const int k) { return zd(smap(cell, br, i, 0) + k); };
+          for (int k = 0; k <= nlayers; ++k) {
+            const int km = k - 1 > 0 ? k - 1 : 0;
+            const int kp = nlayers - 1 < k ? nlayers - 1 : k;
+            const r_def um = 0.5 * (w(map_w2h(cell, 0) + km) + w(map_w2h(cell, 0) + kp));
+            const r_def up = 0.5 * (w(map_w2h(cell, 2) + km) + w(map_w2h(cell, 2) + kp));
+            const r_def vm = -0.5 * (w(map_w2h(cell, 1) + km) + w(map_w2h(cell, 1) + kp));
+            const r_def vp = -0.5 * (w(map_w2h(cell, 3) + km) + w(map_w2h(cell, 3) + kp));
+            r_def z_l, z_r;
+            if (um > 0.0)
+              z_l = b0 * zz(d3[0], 0, k) + b1 * zz(d2[0], 0, k) + b2 * zz(0, 0, k);
+            else
+              z_l = c1 * zz(d2[0], 0, k) + c2 * zz(0, 0, k) + c3 * zz(d2[2], 2, k);
+            if (up > 0.0)
+              z_r = b0 * zz(d2[0], 0, k) + b1 * zz(0, 0, k) + b2 * zz(d2[2], 2, k);
+            else
+              z_r = c1 * zz(0, 2, k) + c2 * zz(d2[2], 2, k) + c3 * zz(d3[2], 2, k);
+            const r_def dzdx = (z_r - z_l);
+            if (vm > 0.0)
+              z_l = b0 * zz(d3[1], 1, k) + b1 * zz(d2[1], 1, k) + b2 * zz(0, 1, k);
+            else
+              z_l = c1 * zz(d2[1], 1, k) + c2 * zz(0, 1, k) + c3 * zz(d2[3], 3, k);
+            if (vp > 0.0)
+              z_r = b0 * zz(d2[1], 1, k) + b1 * zz(0, 1, k) + b2 * zz(d2[3], 3, k);
+            else
+              z_r = c1 * zz(0, 3, k) + c2 * zz(d2[3], 3, k) + c3 * zz(d3[3], 3, k);
+            const r_def dzdy = (z_r - z_l);
+            id(map_wt(cell, 0) + k) = 0.5 * (um + up) * dzdx + 0.5 * (vm + vp) * dzdy;
+          }
+        });
+    inc.set_dirty();
+  }
+
+  // consistent_wind_code: w += (u . grad z - theta_metrics) / dz at interior levels.
+  {
+    const Coordinates& c = model.coordinates;
+    const FunctionSpace &w2 = wind_adv.fs(), &w2v = wind_v.fs(), &wx = c.chi[2].fs();
+    std::vector<std::array<r_def, 3>> nodes = {w2v.nodal_coords(0), w2v.nodal_coords(1)};
+    const kernels::Basis basis_w2 = w2.basis_at(nodes, false);
+    const kernels::Basis diff_basis_wx = wx.basis_at(nodes, true);
+    ops::exchange_if_dirty(c.chi[2]);
+    const kernels::ConstData u = wind_adv.data(), th = inc.data(), height = c.chi[2].data();
+    const auto wv = wind_v.data();
+    const kernels::Dofmap map_w2 = w2.dofmap(), map_w2v = w2v.dofmap(), map_wt = wt.dofmap(), map_wx = wx.dofmap();
+    const int nlayers = w2.nlayers(), ndf_wx = wx.ndf();
+    constexpr int max_l = 512;
+    if (nlayers + 1 > max_l) throw std::runtime_error("consistent_wind: too many layers");
+    psy::for_each_cell(
+        "consistent_wind", w2.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+          r_def u_av[2][max_l];
+          for (int k = 0; k <= nlayers; ++k) u_av[0][k] = u_av[1][k] = 0.0;
+          for (int k = 0; k < nlayers; ++k)
+            for (int df = 0; df < 4; ++df) {
+              const r_def ud = u(map_w2(cell, df) + k);
+              for (int i = 0; i < 2; ++i) {
+                u_av[i][k] = u_av[i][k] + ud * basis_w2(i, df, 0);
+                u_av[i][k + 1] = u_av[i][k + 1] + ud * basis_w2(i, df, 1);
+              }
+            }
+          for (int k = 1; k <= nlayers - 1; ++k)
+            for (int i = 0; i < 2; ++i) u_av[i][k] = 0.5 * u_av[i][k];
+          for (int k = 1; k <= nlayers - 1; ++k) {
+            r_def dz = 0.0, dzdx = 0.0, dzdy = 0.0;
+            for (int df = 0; df < ndf_wx; ++df) {
+              const r_def h = height(map_wx(cell, df) + k);
+              dzdx = dzdx + h * diff_basis_wx(0, df, 0);
+              dzdy = dzdy + h * diff_basis_wx(1, df, 0);
+              dz = dz + h * diff_basis_wx(2, df, 0);
+            }
+            const int i = map_w2v(cell, 0) + k;
+            wv(i) = wv(i) + (u_av[0][k] * dzdx + u_av[1][k] * dzdy - th(map_wt(cell, 0) + k)) / dz;
+          }
+        });
+    wind_v.set_dirty();
+  }
+  combine_w2_field_ffsl(model, wind_adv, wind_h, wind_v);
+  log_event("Recomputing transport controller with consistent wind...");
+  return wind_adv;
+}
+
 }  // namespace gungho_model

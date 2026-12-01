@@ -1433,9 +1433,28 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   const bool moist = model.settings.moisture_formulation != "dry";
   if (moist && (mr_out == nullptr || mr_in == nullptr))
     throw std::runtime_error("gungho_model port: moisture transport needs the mixing ratios");
-  if (model.settings.transport.cheap_update || model.settings.transport.consistent_metric)
-    throw std::runtime_error("gungho_model port: cheap_update and consistent_metric transport are not ported");
-  TransportController tc = initialise_transport_controller(model, wind_n, wind_np1, stepper);
+  if (model.settings.transport.cheap_update)
+    throw std::runtime_error("gungho_model port: cheap_update transport is not ported");
+  const NamelistTransport& tt = model.settings.transport;
+  Field wind_adv;
+  if (tt.consistent_metric) {
+    // consistent_wind_alg: the controller is first set up with the given
+    // winds (its diagnostics are logged), then again with the consistent wind.
+    if (tt.scheme[tt.index_of("density")] != 3)
+      throw std::runtime_error("gungho_model port: consistent_metric is ported with FFSL transport only");
+    {
+      TransportController first = initialise_transport_controller(model, wind_n, wind_np1, stepper);
+      FfslTransport ffirst(model);
+      ffirst.transporting_wind = first.transporting_wind;
+      ffirst.dt_substep = first.dt_substep;
+      if (tt.adjust_vhv_wind) ffirst.initialise_watkins();
+      else ffirst.get_ffsl_precomputations();
+      finish_transport_controller(model, first);
+    }
+    wind_adv = consistent_wind(model, wind_n, wind_np1, stepper);
+  }
+  TransportController tc = tt.consistent_metric ? initialise_transport_controller(model, wind_adv, wind_adv, stepper)
+                                                : initialise_transport_controller(model, wind_n, wind_np1, stepper);
 
   const NamelistTransport& t = model.settings.transport;
   for (const Field& f : advection_inc) builtins::setval_c(f, 0.0);

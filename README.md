@@ -125,6 +125,7 @@ Fortran loop order. Single process unless stated.
 | **Planar**: Met Office `skamarock_klemp_gw_p0` (biperiodic 300 x 8 channel, FFSL, multigrid); 1 and 5 | 3 | all |
 | **Planar**: Met Office `schar_cart` and `agnesi_hyd_cart` (analytic mountains, damping layer, sampled initial wind) and the TR-BDF2 variants of Schär and Skamarock-Klemp; 1 | 3 | all |
 | **Planar**: Met Office `straka_200m` (density current, constant viscosity), its `alt3` options and TR-BDF2 variant; 1 | 3 | all |
+| **Planar**: Met Office `schar_cart-consistent` (consistent-metric transport); 1 | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
 u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
@@ -375,9 +376,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 149 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 113 regression tests that require
+`ctest --preset release` runs 150 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 114 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-88 for `gungho_model`; three of these also compare the diagnostics file with
+89 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
