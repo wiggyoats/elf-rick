@@ -18,8 +18,10 @@ namespace lfric {
 class FemConstants {
  public:
   // `meshes` and `coordinates` must outlive this object.
+  // element_order_h, element_order_v: the "fe" constants at order > 0 (their
+  // quadrature has order + 3 points each way), the "fv" ones at order 0.
   FemConstants(const Meshes& meshes, const Coordinates& coordinates,
-               FunctionSpaceCollection& spaces);
+               FunctionSpaceCollection& spaces, int element_order_h = 0, int element_order_v = 0);
 
   const Operator& mass_matrix(FsKind space);  // W1, W2, W2V, W3 or Wtheta
   const Field& mass_matrix_diagonal_w1();
@@ -35,7 +37,7 @@ class FemConstants {
   const kernels::QuadratureViews& quadrature() const { return qr_; }
 
   std::shared_ptr<const FunctionSpace> fs(FsKind space) {
-    return spaces_.get_fs(meshes_.prime, 0, 0, space);
+    return spaces_.get_fs(meshes_.prime, k_h_, k_v_, space);
   }
   const Coordinates& coordinates() const { return coordinates_; }
 
@@ -43,7 +45,8 @@ class FemConstants {
   const Meshes& meshes_;
   const Coordinates& coordinates_;
   FunctionSpaceCollection& spaces_;
-  kernels::QuadratureViews qr_;  // 3 x 3 x 3 Gaussian
+  int k_h_ = 0, k_v_ = 0;
+  kernels::QuadratureViews qr_;  // (order + 3)^2 x (order + 3) Gaussian
   Operator mm_w1_, curl_;
   Field mm_w1_diag_, mm_w1_lumped_inv_;
   Operator mm_w2_, mm_w2v_, mm_w3_, mm_wtheta_, mm_w3_inv_, div_, im3_div_;

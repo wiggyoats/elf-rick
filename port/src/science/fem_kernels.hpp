@@ -24,9 +24,9 @@ using ConstMatrix = Kokkos::View<const r_def***>;
 using Weights = Kokkos::View<const r_def*>;
 
 inline constexpr int max_nqp = 64;       // quadrature points per cell
-inline constexpr int max_ndf_vector = 6; // lowest-order W2
-inline constexpr int max_ndf_w1 = 12;    // lowest-order W1
-inline constexpr int max_ndf_local = 8;  // largest matrix inverted locally
+inline constexpr int max_ndf_vector = 36; // W2 at element order 1
+inline constexpr int max_ndf_w1 = 54;     // W1 at element order 1
+inline constexpr int max_ndf_local = 12;  // largest matrix inverted locally (Wtheta at order 1)
 
 // Quadrature weights on the device, and the points in kernel order.
 struct QuadratureViews {
