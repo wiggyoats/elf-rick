@@ -324,6 +324,87 @@ class BiCGStabT : public IterativeSolverT<Real> {
   bool monitor_, fail_;
 };
 
+// Port of cg_solve: preconditioned conjugate gradients. Without convergence
+// monitoring it runs max_iter iterations.
+template <class Real>
+class ConjugateGradientT : public IterativeSolverT<Real> {
+  using FieldVector = FieldVectorT<Real>;
+
+ public:
+  ConjugateGradientT(LinearOperatorT<Real>& lin_op, PreconditionerT<Real>& prec, r_def r_tol, r_def a_tol, int max_iter,
+                     bool monitor_convergence, bool fail_on_non_converged)
+      : lin_op_(lin_op),
+        prec_(prec),
+        r_tol_(r_tol),
+        a_tol_(a_tol),
+        max_iter_(max_iter),
+        monitor_(monitor_convergence),
+        fail_(fail_on_non_converged) {}
+
+  void apply(const FieldVector& x, const FieldVector& b) override {
+    using solver_detail::int_field;
+    const FieldVector r = x.duplicate();
+    r.set_scalar(0.0);
+    const FieldVector p = x.duplicate();
+    p.set_scalar(0.0);
+    const FieldVector z = x.duplicate();
+    lin_op_.apply(x, r);  // r = A x
+    r.scale(-1.0);
+    r.axpy(1.0, b);  // r = b - A x
+    const r_def r_nrm_0 = r.norm();
+    if (r_nrm_0 < solver_detail::EPS) {
+      log_event("cg converged in 0 iterations... ||b|| = " + fortran_e(r_nrm_0, 15, 8));
+      return;
+    }
+    if (monitor_) log_event("cg starting ||r|| = ||b - A.x|| = " + fortran_e(r_nrm_0, 15, 8), LogLevel::Debug);
+    z.set_scalar(0.0);
+    prec_.apply(r, z);
+    r_def rz = r.dot(z);
+    r_def r_nrm_old = r_nrm_0, r_nrm = 0.0;
+    p.copy(z);
+    if (monitor_) log_event("iter      ||r_i||        ||r_i||/||r_0||  ||r_i/r_{i-1}||", LogLevel::Debug);
+    bool converged = false;
+    int iter = 1;
+    for (; iter <= max_iter_; ++iter) {
+      lin_op_.apply(p, z);  // z = A p
+      const r_def alpha = rz / p.dot(z);
+      x.axpy(alpha, p);
+      r.axpy(-alpha, z);
+      if (monitor_) {
+        r_nrm = r.norm();
+        log_event(int_field(iter, 6) + "    " + fortran_e(r_nrm, 12, 5) + "   " + fortran_e(r_nrm / r_nrm_0, 12, 5) +
+                      "   " + fortran_f(r_nrm / r_nrm_old, 8, 4),
+                  LogLevel::Debug);
+        if (r_nrm / r_nrm_0 <= r_tol_ || r_nrm <= a_tol_) {
+          converged = true;
+          break;
+        }
+      }
+      prec_.apply(r, z);
+      const r_def rz_new = r.dot(z);
+      const r_def beta = rz_new / rz;
+      p.aypx(beta, z);
+      rz = rz_new;
+      r_nrm_old = r_nrm;
+    }
+    if (monitor_) {
+      if (converged) {
+        log_event("cg converged after " + int_field(iter, 6) + " iterations");
+      } else {
+        log_event("cg failed to converge after " + int_field(iter, 6) + " iterations",
+                  fail_ ? LogLevel::Error : LogLevel::Info);
+      }
+    }
+  }
+
+ private:
+  LinearOperatorT<Real>& lin_op_;
+  PreconditionerT<Real>& prec_;
+  r_def r_tol_, a_tol_;
+  int max_iter_;
+  bool monitor_, fail_;
+};
+
 // Port of gcr_solve: restarted generalised conjugate residual.
 template <class Real>
 class GCRT : public IterativeSolverT<Real> {
