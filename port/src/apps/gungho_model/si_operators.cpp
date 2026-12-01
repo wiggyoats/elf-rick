@@ -230,7 +230,8 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
                            const r_def p_zero, const kernels::QuadratureViews& q) {
   for (const SolverField* f : {&exner, &rho, &theta}) ops::exchange_if_dirty(*f);
   const Coordinates& c = *L.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch)
+  const bool planar = !exner.fs().mesh().is_spherical();
+  if ((c.transform.xyz && !planar) || c.transform.to_stretch)
     throw std::runtime_error("gungho_model port: the projected equation of state is ported for native coordinates only");
   const auto g = ops::make_geometry(c);
   const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
@@ -266,7 +267,7 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
               const int p = qp1 + qp2 * nqp_h;
               S jac[3][3], dj;
               coords::pointwise_coordinate_jacobian_r32(radius, g.ndf_chi, chi1, chi2, chi3, ipanel, basis_chi,
-                                                        diff_basis_chi, p, jac, dj);
+                                                        diff_basis_chi, p, jac, dj, planar);
               const S exner_quad = S(0) + ex(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               const S rho_quad = S(0) + rh(map_w3(cell, 0) + k) * basis_w3(0, 0, p);
               S theta_quad = 0;
@@ -724,6 +725,247 @@ void compound_operator(const SolverOperator& compound_div, const SolverOperator&
       });
 }
 
+// sample_w3_to_wtheta_code_real32: Exner pressure at Wtheta nodes by linear
+// interpolation in height (log-linear at the top when both values are
+// positive). The weights are differences of 64-bit heights rounded to 32 bits.
+void sample_w3_to_wtheta_r_solver(const SolverField& field_wt, const SolverField& field_w3, const Field& height_wt,
+                                  const Field& height_w3) {
+  const auto wt = field_wt.data();
+  const Kokkos::View<const S*> w3 = field_w3.data();
+  const kernels::ConstData hwt = height_wt.data(), hw3 = height_w3.data();
+  const kernels::Dofmap map_wt = field_wt.fs().dofmap(), map_w3 = field_w3.fs().dofmap();
+  const int nlayers = field_wt.fs().nlayers();
+  psy::for_each_cell(
+      "sample_w3_to_wtheta", field_wt.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        const int t = map_wt(cell, 0), m = map_w3(cell, 0);
+        S denom = static_cast<S>(hw3(m + 1) - hw3(m));
+        S upper = static_cast<S>(hwt(t) - hw3(m));
+        S lower = static_cast<S>(hw3(m + 1) - hwt(t));
+        wt(t) = upper / denom * w3(m + 1) + lower / denom * w3(m);
+        for (int k = 1; k < nlayers; ++k) {
+          denom = static_cast<S>(hw3(m + k) - hw3(m + k - 1));
+          upper = static_cast<S>(hwt(t + k) - hw3(m + k - 1));
+          lower = static_cast<S>(hw3(m + k) - hwt(t + k));
+          wt(t + k) = upper / denom * w3(m + k) + lower / denom * w3(m + k - 1);
+        }
+        const int k = nlayers;
+        denom = static_cast<S>(hw3(m + k - 1) - hw3(m + k - 2));
+        upper = static_cast<S>(hwt(t + k) - hw3(m + k - 2));
+        lower = static_cast<S>(hw3(m + k - 1) - hwt(t + k));
+        S top;
+        if (w3(m + k - 1) > S(0) && w3(m + k - 2) > S(0)) {
+          const S log_top = upper / denom * Kokkos::log(w3(m + k - 1)) + lower / denom * Kokkos::log(w3(m + k - 2));
+          top = Kokkos::exp(log_top);
+        } else {
+          top = upper / denom * w3(m + k - 1) + lower / denom * w3(m + k - 2);
+        }
+        wt(t + k) = top;
+      });
+  field_wt.set_dirty();
+}
+
+// Port of eliminated_theta_q22_code: the buoyancy term that eliminating
+// theta analytically adds to the wind equation,
+// q22(df, df2) = sum norm_u(df) (w_df . e_z) (w_df2 . grad theta) dexner/dz w / det J,
+// with dtheta/dz kept at least one.
+void eliminated_theta_q22(const LevelRef& L, const SolverOperator& q22, const SolverField& theta,
+                          const SolverField& exner_wt, const SolverField& norm_u, const kernels::QuadratureViews& q) {
+  for (const SolverField* f : {&theta, &exner_wt, &norm_u}) ops::exchange_if_dirty(*f);
+  const Coordinates& c = *L.coordinates;
+  const auto g = ops::make_geometry(c);
+  const FunctionSpace &w2 = q22.fs_to(), &wt = theta.fs();
+  const SBasis basis_w2 = solver_basis(w2, q.points, false), diff_wt = solver_basis(wt, q.points, true);
+  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
+  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
+  const auto m = q22.matrix();
+  const Kokkos::View<const S*> th = theta.data(), ex = exner_wt.data(), un = norm_u.data();
+  const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w2.nlayers(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
+  const auto wh = q.wqp_h, wv = q.wqp_v;
+  psy::for_each_cell(
+      "eliminated_theta_q22", w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
+        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
+          for (int i = 0; i < ndf_w2; ++i)
+            for (int j = 0; j < ndf_w2; ++j) m(ik, i, j) = 0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def jac[3][3], dj;
+              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                     diff_basis_chi, p, jac, dj);
+              S grad_theta[3] = {0, 0, 0}, grad_exner[3] = {0, 0, 0};
+              for (int df = 0; df < ndf_wt; ++df) {
+                grad_theta[2] = grad_theta[2] + th(map_wt(cell, df) + k) * diff_wt(2, df, p);
+                grad_exner[2] = grad_exner[2] + ex(map_wt(cell, df) + k) * diff_wt(2, df, p);
+              }
+              grad_theta[2] = grad_theta[2] > S(1) ? grad_theta[2] : S(1);
+              const S wt_dj = static_cast<S>(wh(qp1) * wv(qp2) / dj);
+              for (int df2 = 0; df2 < ndf_w2; ++df2) {
+                S dot = 0;
+                for (int d = 0; d < 3; ++d) dot = dot + grad_theta[d] * basis_w2(d, df2, p);
+                S grad_term[3];
+                for (int d = 0; d < 3; ++d) grad_term[d] = wt_dj * dot * grad_exner[d];
+                for (int df = 0; df < ndf_w2; ++df) {
+                  S dot2 = 0;
+                  for (int d = 0; d < 3; ++d) dot2 = dot2 + basis_w2(d, df, p) * grad_term[d];
+                  m(ik, df, df2) = m(ik, df, df2) + un(map_w2(cell, df) + k) * dot2;
+                }
+              }
+            }
+        }
+      });
+}
+
+// Port of eliminated_theta_q2t_code: the dependence of the wind equation on
+// theta once theta is eliminated, q2t(df2, dft) = -sum norm_u (w_df2 . e_z)
+// dexner/dz gamma_dft w.
+void eliminated_theta_q2t(const SolverOperator& q2t, const SolverField& norm_u, const SolverField& exner_wt,
+                          const QuadratureBasis& b) {
+  for (const SolverField* f : {&norm_u, &exner_wt}) ops::exchange_if_dirty(*f);
+  const FunctionSpace &w2 = q2t.fs_to(), &wt = q2t.fs_from();
+  const auto m = q2t.matrix();
+  const Kokkos::View<const S*> un = norm_u.data(), ex = exner_wt.data();
+  const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
+  const int nlayers = w2.nlayers(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  psy::for_each_cell(
+      "eliminated_theta_q2t", w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          for (int i = 0; i < ndf_w2; ++i)
+            for (int j = 0; j < ndf_wt; ++j) m(ik, i, j) = 0;
+          for (int p = 0; p < nqp; ++p) {
+            S dexnerdz = 0;
+            for (int dft = 0; dft < ndf_wt; ++dft) dexnerdz = dexnerdz + ex(map_wt(cell, dft) + k) * b.diff_wt(2, dft, p);
+            const S wt_q = b.weights(p);
+            for (int dft = 0; dft < ndf_wt; ++dft) {
+              const S integrand = wt_q * dexnerdz * b.wt(0, dft, p);
+              for (int df2 = 0; df2 < ndf_w2; ++df2)
+                m(ik, df2, dft) = m(ik, df2, dft) - un(map_w2(cell, df2) + k) * b.w2(2, df2, p) * integrand;
+            }
+          }
+        }
+      });
+}
+
+// Port of project_eliminated_theta_q32_code: the dependence of the equation
+// of state on the wind through theta, M3^-1 (sigma_df, (dtheta/dz / theta) w_df2 . e_z).
+void project_eliminated_theta_q32(const SolverOperator& q32, const SolverField& theta, const SolverOperator& m3_inv,
+                                  const QuadratureBasis& b) {
+  ops::exchange_if_dirty(theta);
+  const FunctionSpace &w3 = q32.fs_to(), &w2 = q32.fs_from(), &wt = theta.fs();
+  if (w3.ndf() != 1) throw std::runtime_error("project_eliminated_theta_q32: lowest-order W3 only");
+  const auto m = q32.matrix();
+  const Kokkos::View<const S***> minv = m3_inv.matrix();
+  const Kokkos::View<const S*> th = theta.data();
+  const kernels::Dofmap map_wt = wt.dofmap();
+  const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf(), nqp = b.nqp;
+  psy::for_each_cell(
+      "project_eliminated_theta_q32", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          S proj[kernels::max_ndf_vector];
+          for (int df2 = 0; df2 < ndf_w2; ++df2) proj[df2] = 0;
+          for (int p = 0; p < nqp; ++p) {
+            S theta_q = 0, dthetadz = 0;
+            for (int df = 0; df < ndf_wt; ++df) {
+              dthetadz = dthetadz + th(map_wt(cell, df) + k) * b.diff_wt(2, df, p);
+              theta_q = theta_q + th(map_wt(cell, df) + k) * b.wt(0, df, p);
+            }
+            dthetadz = dthetadz > S(1) ? dthetadz : S(1);
+            const S wt_q = b.weights(p);
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              const S integrand = wt_q * dthetadz / theta_q * b.w2(2, df2, p);
+              proj[df2] = proj[df2] + b.w3(0, 0, p) * integrand;
+            }
+          }
+          // MATMUL(inv_m3, proj) with one W3 dof: single products.
+          for (int df2 = 0; df2 < ndf_w2; ++df2) m(ik, 0, df2) = minv(ik, 0, 0) * proj[df2];
+        }
+      });
+}
+
+// Port of elim_helmholtz_operator_code (through
+// invoke_elim_helmholtz_operator_kernel_type): the pressure operator when
+// theta has been eliminated analytically. As helmholtz_operator, without
+// the separate theta terms: they are in q32_theta and q22.
+void elim_helmholtz_operator(SiOperators& o) {
+  for (const SolverField* f : std::initializer_list<const SolverField*>{&o.hb_lumped_inv, &o.u_normalisation})
+    ops::exchange_if_dirty(*f);
+  const FunctionSpace &w2 = o.hb_lumped_inv.fs(), &w3 = o.helmholtz[0].fs();
+  const Mesh& mesh = w2.mesh();
+  const auto helm_c = o.helmholtz[helm_c_i].data(), helm_n = o.helmholtz[helm_n_i].data(),
+             helm_e = o.helmholtz[helm_e_i].data(), helm_s = o.helmholtz[helm_s_i].data(),
+             helm_w = o.helmholtz[helm_w_i].data(), helm_u = o.helmholtz[helm_u_i].data(),
+             helm_uu = o.helmholtz[helm_uu_i].data(), helm_d = o.helmholtz[helm_d_i].data(),
+             helm_dd = o.helmholtz[helm_dd_i].data();
+  const Kokkos::View<const S*> hb = o.hb_lumped_inv.data(), un = o.u_normalisation.data();
+  const Kokkos::View<const S***> div_star = o.div_star.matrix(), m3_exner_star = o.m3_exner_star.matrix(),
+                                 q32_rho = o.compound_div.matrix(), q32_theta = o.eliminated_q32_theta.matrix();
+  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap();
+  const auto adjacent = ops::adjacent_face(mesh);
+  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
+  {
+    const auto host = Kokkos::create_mirror_view(next);
+    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
+      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
+    Kokkos::deep_copy(next, host);
+  }
+  const Kokkos::View<const int**> cell_next = next;
+  const int nlayers = w3.nlayers();
+  const S tau_u_dt_cp = o.tau_u_dt_cp, tau_t_dt = o.tau_t_dt, tau_r_dt = o.tau_r_dt;
+
+  psy::for_each_cell(
+      "elim_helmholtz_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        enum { centre = 0, west = 1, south = 2, east = 3, north = 4, down = 5, up = 6 };
+        for (int k = 0; k < nlayers; ++k) {
+          const int ik = cell * nlayers + k;
+          // a_op(df, e) (the W2 mask is one): -norm_u hb div_star tau_u_dt_cp
+          S a_op[6][7];
+          for (int df = 0; df < 6; ++df) {
+            for (int e = 0; e < 7; ++e) a_op[df][e] = 0;
+            const int here = map_w2(cell, df) + k;
+            a_op[df][centre] = -un(here) * S(1) * hb(here) * div_star(ik, df, 0) * tau_u_dt_cp;
+            for (int e = 1; e <= 4; ++e) {
+              const int nb = cell_next(cell, e - 1);
+              if (nb >= 0) {
+                const int there = map_w2(nb, df) + k;
+                a_op[df][e] = -un(there) * S(1) * hb(there) * div_star(nb * nlayers + k, df, 0) * tau_u_dt_cp;
+              }
+            }
+            if (k > 0) a_op[df][down] = -un(here - 1) * S(1) * hb(here - 1) * div_star(ik - 1, df, 0) * tau_u_dt_cp;
+            if (k < nlayers - 1) a_op[df][up] = -un(here + 1) * S(1) * hb(here + 1) * div_star(ik + 1, df, 0) * tau_u_dt_cp;
+          }
+          if (k == 0)
+            for (int e = centre; e <= north; ++e) a_op[W2_B][e] = 0;
+          if (k == 1) a_op[W2_B][down] = 0;
+          if (k == nlayers - 2) a_op[W2_T][up] = 0;
+          if (k == nlayers - 1)
+            for (int e = centre; e <= north; ++e) a_op[W2_T][e] = 0;
+          S b_op[6];
+          for (int df = 0; df < 6; ++df) b_op[df] = tau_r_dt * q32_rho(ik, 0, df) + tau_t_dt * q32_theta(ik, 0, df);
+          const S c_op = m3_exner_star(ik, 0, 0);
+          const int i3 = map_w3(cell, 0) + k;
+          helm_e(i3) = -b_op[W2_E] * a_op[adjacent(cell, W2_E)][east];
+          helm_w(i3) = -b_op[W2_W] * a_op[adjacent(cell, W2_W)][west];
+          helm_n(i3) = -b_op[W2_N] * a_op[adjacent(cell, W2_N)][north];
+          helm_s(i3) = -b_op[W2_S] * a_op[adjacent(cell, W2_S)][south];
+          helm_u(i3) = -b_op[W2_T] * a_op[W2_B][up];
+          helm_d(i3) = -b_op[W2_B] * a_op[W2_T][down];
+          helm_uu(i3) = 0;
+          helm_dd(i3) = 0;
+          helm_c(i3) = -b_op[W2_E] * a_op[W2_E][centre] - b_op[W2_W] * a_op[W2_W][centre] -
+                       b_op[W2_N] * a_op[W2_N][centre] - b_op[W2_S] * a_op[W2_S][centre] -
+                       b_op[W2_T] * a_op[W2_T][centre] - b_op[W2_B] * a_op[W2_B][centre];
+          helm_c(i3) = helm_c(i3) + c_op;
+        }
+      });
+  for (const SolverField& f : o.helmholtz) f.set_dirty();
+}
+
 // Port of helmholtz_operator_code: the pressure equation left when wind,
 // density and potential temperature are eliminated from the linear system,
 // with the wind's mass matrix replaced by its lumped diagonal. Nine values
@@ -877,8 +1119,9 @@ void trace_fld(const std::string& name, const int level, const SolverField& f) {
 
 void create_si_operators(Model& model, std::vector<SiOperators>& levels, const SiStepper stepper) {
   const Settings& s = model.settings;
-  if (s.si.eliminate_variables != "discrete")
-    throw std::runtime_error("gungho_model port: only eliminate_variables = 'discrete' is ported");
+  if (s.si.eliminate_variables != "discrete" && s.si.eliminate_variables != "analytic")
+    throw std::runtime_error("gungho_model port: unknown eliminate_variables '" + s.si.eliminate_variables + "'");
+  const bool analytic = s.si.eliminate_variables == "analytic";
   if (s.si.pressure_preconditioner != "tridiagonal" && s.si.pressure_preconditioner != "multigrid")
     throw std::runtime_error("gungho_model port: only the tridiagonal and multigrid pressure preconditioners are ported");
   if (s.si.pressure_preconditioner == "multigrid" && !s.l_multigrid)
@@ -905,6 +1148,11 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels, const S
   for (SolverField& f : o.helmholtz) f = SolverField(w3, "helmholtz_operator");
   o.helm_diag = SolverField(w3, "helm_diag");
   o.hb_lumped_inv = SolverField(w2, "hb_lumped_inv");
+  if (analytic) {
+    o.eliminated_q22 = SolverOperator(w2, w2, "eliminated_q22");
+    o.eliminated_q32_theta = SolverOperator(w3, w2, "eliminated_q32_theta");
+    if (i == 0) o.eliminated_q2t = SolverOperator(w2, wt, "eliminated_q2t");
+  }
 
   // The off-centring weights times the time step, formed in 64 bits.
   switch (stepper) {
@@ -912,16 +1160,19 @@ void create_si_operators(Model& model, std::vector<SiOperators>& levels, const S
       o.tau_u_dt_cp = static_cast<S>(s.tau_u * s.dt * s.cp);
       o.tau_t_dt = static_cast<S>(s.tau_t * s.dt);
       o.tau_r_dt = static_cast<S>(s.tau_r * s.dt);
+      o.tau_tu_dt2_cp = static_cast<S>(s.tau_t * s.tau_u * (s.dt * s.dt) * s.cp);
       break;
     case SiStepper::tr:  // tau_u = gamma, tau_r = tau_t = 2 gamma
       o.tau_u_dt_cp = static_cast<S>(tr_gamma * s.dt * s.cp);
       o.tau_t_dt = static_cast<S>(2.0) * static_cast<S>(tr_gamma * s.dt);
       o.tau_r_dt = static_cast<S>(2.0) * static_cast<S>(tr_gamma * s.dt);
+      o.tau_tu_dt2_cp = static_cast<S>(2.0) * static_cast<S>(tr_gamma * tr_gamma * (s.dt * s.dt) * s.cp);
       break;
     case SiStepper::bdf2:  // tau_u = gamma2, tau_r = tau_t = 1
       o.tau_u_dt_cp = static_cast<S>(tr_gamma2 * s.dt * s.cp);
       o.tau_t_dt = static_cast<S>(s.dt);
       o.tau_r_dt = static_cast<S>(s.dt);
+      o.tau_tu_dt2_cp = static_cast<S>(tr_gamma2 * (s.dt * s.dt) * s.cp);
       break;
   }
   }
@@ -1121,6 +1372,7 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
                                  const Field& rho_ref, const Field& exner_ref) {
   const Settings& s = model.settings;
   log_event("Gungho: computing si_operators_common", LogLevel::Debug);
+  const bool analytic = s.si.eliminate_variables == "analytic";
   SolverField exner(exner_ref.fs_ptr()), rho(rho_ref.fs_ptr()), theta(theta_ref.fs_ptr());
   builtins::real_to_real_X(exner, exner_ref);
   builtins::real_to_real_X(rho, rho_ref);
@@ -1152,6 +1404,15 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
     get_w2_normalisation(model, o);
     const SolverField theta_v(theta.fs_ptr());
     builtins::X_times_Y(theta_v, theta, moist_dyn_factor);
+    // Exner pressure at Wtheta nodes (lowest order: interpolated in height).
+    const SolverField exner_in_wth(theta.fs_ptr());
+    if (analytic) {
+      if (!o.height_w3.is_initialised()) {
+        o.height_w3 = compute_height(*L.coordinates, L.fs(FsKind::W3));
+        o.height_wt = compute_height(*L.coordinates, L.fs(FsKind::Wtheta));
+      }
+      sample_w3_to_wtheta_r_solver(exner_in_wth, exner, o.height_wt, o.height_w3);
+    }
 
     if (s.eos_method == "sampled")
       sample_eos_operators(o.m3_exner_star, o.m3_rho_star, o.p3theta, exner, rho, theta, s.kappa, s.rd, s.p_zero);
@@ -1160,6 +1421,7 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
                             exner, rho, theta, s.kappa, s.rd, s.p_zero, level == 0 ? qr_exact : qr);
     else
       throw std::runtime_error("gungho_model port: unrecognised equation-of-state method");
+    if (analytic) eliminated_theta_q22(L, o.eliminated_q22, theta, exner_in_wth, o.u_normalisation, level == 0 ? qr_exact : qr);
     if (s.l_multigrid)
       mg_flux(o.rho_at_u, rho);
     else
@@ -1179,6 +1441,12 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
     weighted_div(o.div_star, theta_v, basis, qrf);
     weighted_proj_theta2_vert(o.ptheta2v, theta, basis);
     compound_operator(o.compound_div, o.m3_rho_star, L.constants->im3_div_r_solver(), o.rho_at_u);
+    if (analytic) {
+      if (level == 0) eliminated_theta_q2t(o.eliminated_q2t, o.u_normalisation, exner_in_wth, basis);
+      if (s.eos_method != "projected")
+        throw std::runtime_error("gungho_model port: analytic elimination is ported with the projected equation of state only");
+      project_eliminated_theta_q32(o.eliminated_q32_theta, theta, L.constants->inverse_mass_matrix_w3_r_solver(), basis);
+    }
 
     // Restrict the reference state to the next coarser level.
     if (level < nlevels - 1) {
@@ -1209,6 +1477,20 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
   get_w2_normalisation(model, o);
   const SolverField& t_normalisation = get_wtheta_normalisation_r_solver(model, o);
 
+  if (s.si.eliminate_variables == "analytic") {
+    // compute_analytic_lumped_inverse_h_b_operator
+    const SolverField ones(w2), m2_u(w2);
+    builtins::setval_c(ones, 1.0);
+    builtins::setval_c(o.hb_lumped_inv, 0.0);
+    builtins::setval_c(m2_u, 0.0);
+    ops::matrix_vector(o.hb_lumped_inv, ones, m2_r_solver);
+    builtins::inc_X_times_Y(o.hb_lumped_inv, o.u_normalisation);
+    ops::matrix_vector(m2_u, ones, o.eliminated_q22);
+    builtins::inc_X_minus_bY(o.hb_lumped_inv, o.tau_tu_dt2_cp, m2_u);
+    builtins::inc_X_minus_Y(o.hb_lumped_inv, m2_u);
+    inc_X_powint_minus_one(o.hb_lumped_inv);
+    elim_helmholtz_operator(o);
+  } else {
   // The inverse of the lumped wind operator: the mass matrix plus the
   // buoyancy term that eliminating theta leaves behind.
   const SolverField ones(w2), theta_adv_term(wt);
@@ -1224,6 +1506,7 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
   inc_X_powint_minus_one(o.hb_lumped_inv);
 
   helmholtz_operator(o, t_normalisation);
+  }
 
   // The tridiagonal (vertical) part, for the preconditioner.
   builtins::setval_X(o.tri_precon[tri_k], o.helmholtz[helm_c_i]);

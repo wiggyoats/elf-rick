@@ -2670,11 +2670,12 @@ void apply_viscosity(Model& model, const Field& theta, const Field& u, const r_d
   builtins::inc_X_plus_bY(u, dt, du);
 }
 
+void hori_wt_update(Model& model, const Field& u_grad_f, const Field& wind_h, const Field& field);  // transport.cpp
+
 Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, const Stepper stepper) {
   const NamelistTransport& t = model.settings.transport;
   log_event("Computing consistent vertical wind...");
-  if (t.horizontal_method[t.index_of("potential_temperature")] == 1)
-    throw std::runtime_error("gungho_model port: consistent_metric with method-of-lines theta transport is not ported");
+  const bool mol_theta = t.horizontal_method[t.index_of("potential_temperature")] == 1;
   const Field wind_adv(wind_n.fs_ptr(), "wind_adv");
   if (stepper == Stepper::siqn || stepper == Stepper::tr)
     builtins::aX_plus_bY(wind_adv, 0.5, wind_n, 0.5, wind_np1);
@@ -2692,7 +2693,10 @@ Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, 
   const FunctionSpace& wt = z.fs();
   const Field inc(z.fs_ptr(), "chi3_inc");
   builtins::setval_c(inc, 0.0);
-  {
+  if (mol_theta) {
+    // hori_wt_update_alg: the method-of-lines horizontal advection of height.
+    hori_wt_update(model, inc, wind_h, z);
+  } else {
     const Stencil2D& st = wt.stencil_cross2d(stencil_depth);
     const auto smap = st.dofmap;
     const auto ssize = st.size;

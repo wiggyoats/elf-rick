@@ -122,10 +122,10 @@ void FunctionSpace::ndof_setup() {
                nedge_g_h * ndof_edge_h_ + nedge_g_v * ndof_edge_v_ + nvert_g * ndof_vert_;
 }
 
-// Port of basis_setup for W0 (lowest order), W2, W2V, W2H, W3, Wtheta and Wchi.
+// Port of basis_setup for W0 (lowest order), W1, W2, W2V, W2H, W3, Wtheta and Wchi.
 void FunctionSpace::basis_setup() {
   const int k_h = k_h_, k_v = k_v_;
-  if (kind_ == FsKind::W1 || (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0)))
+  if (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0))
     throw std::runtime_error(std::string("Pilot port has no basis functions for ") + kind_name(kind_));
 
   // Node sets: x1* for continuous directions, x2* for discontinuous ones.
@@ -221,6 +221,70 @@ void FunctionSpace::basis_setup() {
           basis_nodes_[i][1][n] = a2 * x1h[n] + (1.0 - a2) * x2h[n];
         }
         for (int n = 0; n < k_v + 2; ++n) basis_nodes_[i][2][n] = a3 * x1v[n] + (1.0 - a3) * x2v[n];
+        basis_vector_[i] = unit_vec[i];
+      }
+      break;
+    }
+    case FsKind::W1: {
+      // Edge elements: each dof points along an edge of the cube. The
+      // continuous node set runs across the dof's direction and the
+      // discontinuous one along it.
+      const int edge_idx[12][2] = {{1, 1},       {1, 1},       {k_h + 2, 1},       {k_h + 2, 1},
+                                   {1, 1},       {k_h + 2, 1}, {k_h + 2, k_h + 2}, {1, k_h + 2},
+                                   {1, k_v + 2}, {1, k_v + 2}, {k_h + 2, k_v + 2}, {k_h + 2, k_v + 2}};
+      const int j2l_edge[12][3] = {{2, 1, 3}, {1, 2, 3}, {2, 1, 3}, {1, 2, 3}, {2, 3, 1}, {2, 3, 1},
+                                   {2, 3, 1}, {2, 3, 1}, {2, 1, 3}, {1, 2, 3}, {2, 1, 3}, {1, 2, 3}};
+      // Volume dofs: x components (tangent of edge SB), then y (WB), then z (SW).
+      for (int jz = 2; jz <= k_v + 1; ++jz)
+        for (int jy = 2; jy <= k_h + 1; ++jy)
+          for (int jx = 1; jx <= k_h + 1; ++jx) unit_vec[add(jx, jy, jz)] = ref::tangent_to_edge[ref::SB];
+      for (int jz = 2; jz <= k_v + 1; ++jz)
+        for (int jy = 1; jy <= k_h + 1; ++jy)
+          for (int jx = 2; jx <= k_h + 1; ++jx) unit_vec[add(jx, jy, jz)] = ref::tangent_to_edge[ref::WB];
+      for (int jz = 1; jz <= k_v + 1; ++jz)
+        for (int jy = 2; jy <= k_h + 1; ++jy)
+          for (int jx = 2; jx <= k_h + 1; ++jx) unit_vec[add(jx, jy, jz)] = ref::tangent_to_edge[ref::SW];
+      // Face dofs: two components per face, along its first and second edges.
+      for (int face = 0; face < ref::n_faces; ++face) {
+        const int k_switch = face < ref::n_faces_h ? k_v : k_h;
+        for (int pass = 0; pass < 2; ++pass)
+          for (int j1 = 2 - pass; j1 <= k_switch + 1; ++j1)
+            for (int j2 = 1 + pass; j2 <= k_h + 1; ++j2) {
+              const int j[3] = {j1, j2, face_idx[face]};
+              const int d = add(j[j2l_face[face][0] - 1], j[j2l_face[face][1] - 1], j[j2l_face[face][2] - 1]);
+              unit_vec[d] = ref::tangent_to_edge[ref::edge_on_face[face][pass]];
+              if (face == ref::B) dof_on_vert_boundary_[d][0] = 0;
+              if (face == ref::T) dof_on_vert_boundary_[d][1] = 0;
+            }
+      }
+      // Edge dofs
+      for (int e = 0; e < ref::n_edges; ++e) {
+        const bool bottom = e < ref::n_edges_2d, top = e >= ref::n_edges - ref::n_edges_2d;
+        const int k_switch = bottom || top ? k_h : k_v;
+        for (int j1 = 1; j1 <= k_switch + 1; ++j1) {
+          const int j[3] = {j1, edge_idx[e][0], edge_idx[e][1]};
+          const int d = add(j[j2l_edge[e][0] - 1], j[j2l_edge[e][1] - 1], j[j2l_edge[e][2] - 1]);
+          unit_vec[d] = ref::tangent_to_edge[e];
+          if (bottom) dof_on_vert_boundary_[d][0] = 0;
+          if (top) dof_on_vert_boundary_[d][1] = 0;
+        }
+      }
+      for (int i = 0; i < ndf; ++i) {
+        const r_def a1 = std::fabs(unit_vec[i][0]), a2 = std::fabs(unit_vec[i][1]), a3 = std::fabs(unit_vec[i][2]);
+        nodal_coords_[i][0] = a1 * x2h[lx[i] - 1] + (1.0 - a1) * x1h[lx[i] - 1];
+        nodal_coords_[i][1] = a2 * x2h[ly[i] - 1] + (1.0 - a2) * x1h[ly[i] - 1];
+        nodal_coords_[i][2] = a3 * x2v[lz[i] - 1] + (1.0 - a3) * x1v[lz[i] - 1];
+        basis_order_[i][0] = (k_h + 1) - static_cast<int>(a1);
+        basis_order_[i][1] = (k_h + 1) - static_cast<int>(a2);
+        basis_order_[i][2] = (k_v + 1) - static_cast<int>(a3);
+        basis_nodes_[i][0].resize(k_h + 2);
+        basis_nodes_[i][1].resize(k_h + 2);
+        basis_nodes_[i][2].resize(k_v + 2);
+        for (int n = 0; n < k_h + 2; ++n) {
+          basis_nodes_[i][0][n] = a1 * x2h[n] + (1.0 - a1) * x1h[n];
+          basis_nodes_[i][1][n] = a2 * x2h[n] + (1.0 - a2) * x1h[n];
+        }
+        for (int n = 0; n < k_v + 2; ++n) basis_nodes_[i][2][n] = a3 * x2v[n] + (1.0 - a3) * x1v[n];
         basis_vector_[i] = unit_vec[i];
       }
       break;

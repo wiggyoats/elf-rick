@@ -1987,3 +1987,77 @@ families (method-of-lines FFSL variants, cheap update, density predictor, the
 momentum-equation form of the solver).
 
 Planar: 10 of 19. `ctest` has 150 cases.
+
+## 2026-12-01 (afternoon): the momentum formulation, schar-alt2
+
+Goal: the vector-invariant semi-implicit momentum equation (`si_momentum_equation`,
+`vector_invariant`, `vorticity_in_w1`) with analytic elimination of theta, as the Met
+Office's `gungho-alt2` options use. First target `schar_cart-alt2-BiP100x4-1000x1000`.
+
+### What was ported
+
+- **W1 (edge) elements**: `basis_setup` for W1 (volume, face and edge dofs; the
+  tangent of each edge; continuous nodes across a dof's direction and discontinuous
+  ones along it), the reference cube's `tangent_to_edge` and `edge_on_face`. The
+  dofmap already handled edges.
+- **W1 operators** (`FemConstants`): the W1 mass matrix
+  (`compute_mass_matrix_w1`: (J^-T v).(J^-T w) det J), its diagonal, the lumped
+  inverse (`get_inverse_lumped_mass_matrix_fv(W1)`), and the weak curl operator W1 to
+  W2 (`compute_curl_operator`). The mass-matrix solver now takes W1 (Chebyshev
+  bounds 0.249 and 3.226) and, at lowest order, Wtheta by the direct tridiagonal
+  solve (`operator_tri_solve`, moved out of physics.cpp so both use it).
+- **The momentum terms** (`momentum.cpp`): `compute_vorticity_alg` in W1
+  (M1 xi = C^T u), `kinetic_energy_gradient_kernel` and
+  `vorticity_advection_kernel`, added to `rhs_general_alg`. Wind transport becomes a
+  zero increment and `predictors_alg` skips the wind solve.
+- **Analytic elimination** (`eliminate_variables='analytic'`): the operators
+  `eliminated_theta_q22`, `eliminated_theta_q2t` and
+  `project_eliminated_theta_q32` (32-bit, Exner sampled to Wtheta in 32 bits first),
+  `tau_tu_dt2_cp`, the analytic lumped inverse of the wind operator, the
+  eliminated Helmholtz operator (`elim_helmholtz_operator_kernel`), the analytic
+  mixed operator (theta takes no part in the rows; q32_theta and q22 are added), the
+  analytic Schur right-hand side (`apply_analytic_q32_rhs_kernel`), and the
+  semi-implicit step's analytic branches (the theta residual and increment inverted
+  with the full Wtheta mass matrix; q2t in the first iteration).
+- **The projected equation of state on a plane**: the 32-bit Jacobian had only the
+  cubed-sphere branch.
+- **Method-of-lines transport with `oned_reconstruction`**:
+  `poly1d_flux_coeffs_kernel` (W3) and `poly1d_advective_coeffs_kernel` (Wtheta),
+  `local_distance_1d`, and `poly1d_reconstruction_kernel`.
+- **Consistent metric with method-of-lines theta**: `consistent_wind_alg` takes the
+  horizontal advection of height from `hori_wt_update_alg` instead of the cubic
+  semi-Lagrangian estimate.
+- **`clipping` monotonicity** for method-of-lines transport of Wtheta
+  (`monotonic_update_kernel` on the last Runge-Kutta stage).
+
+### Problems and how they were handled
+
+- **gfortran's MATMUL(TRANSPOSE(A), x) sums in two lanes** for three or more terms in
+  64 bits (Finding 6). I first wrote the W1 mass matrix's J^-T b as sequential fused
+  multiply-adds; it now uses the existing `matmul_transposed_dot`. The transpose
+  matrix-vector product also needed its size limit raised for W1's 12 dofs.
+- **The first full run differed at about 1e-7**, first at the outer solver's ||b||.
+  Running both codes for one step at debug log level showed the momentum, continuity
+  and equation-of-state residuals identical and the energy residual 1e-3 apart.
+  Bisecting with namelist copies: discrete elimination differed the same way (so not
+  the new elimination), and so did turning off the consistent metric (so not the new
+  consistent wind). That left theta's method-of-lines transport. The cause: the port
+  treated `horizontal_monotone = 2` as no limiter because `wt_advective_update_alg`
+  accepts it without acting on it, but `advective_and_flux_alg` applies
+  `monotonic_update_kernel` for it after the last stage. With that ported, every
+  variant matched.
+- **A careless `rm` with a variable path** was stopped by the safety check. Redone
+  with literal paths, as the project's own rule says.
+- **The wrong Fortran binary at first**: I ran the new references with
+  `reference/src/lfric_apps/applications/gungho_model/bin/gungho_model`, which is
+  `install/gungho_model.instrumented26` (it prints extra hex dump lines). Its
+  checksums equal the clean `install/gungho_model.fast-debug`'s; the three new
+  references were regenerated with `fast-debug` and still match the port.
+
+### Results
+
+- `schar_cart-alt2-BiP100x4-1000x1000`, 10 steps: identical on 1 process, on 5, and
+  on 5 x 3 threads (the rose-stem set-up). Also identical with
+  `eliminate_variables='discrete'` at debug log level.
+
+`ctest` has 153 cases.

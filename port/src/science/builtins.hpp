@@ -159,6 +159,14 @@ void inc_max_aX(const Scalar<Real> a, const FieldT<Real>& x) {  // x = max(a, x)
 }
 
 template <class Real>
+void inc_X_minus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {  // x = x - b y
+  const auto xd = x.data();
+  const auto yd = y.data();
+  psy::for_each_dof("inc_X_minus_bY", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) - b * yd(df); });
+  x.set_dirty();
+}
+
+template <class Real>
 void inc_X_plus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {  // x = x + b y
   const auto xd = x.data();
   const auto yd = y.data();
