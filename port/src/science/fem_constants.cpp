@@ -8,8 +8,14 @@
 
 namespace lfric {
 
-FemConstants::FemConstants(const Meshes& meshes, const Coordinates& coordinates, FunctionSpaceCollection& spaces)
-    : meshes_(meshes), coordinates_(coordinates), spaces_(spaces), qr_(QuadratureXYoZ(3, 3, 3)) {}
+FemConstants::FemConstants(const Meshes& meshes, const Coordinates& coordinates, FunctionSpaceCollection& spaces,
+                           const int element_order_h, const int element_order_v)
+    : meshes_(meshes),
+      coordinates_(coordinates),
+      spaces_(spaces),
+      k_h_(element_order_h),
+      k_v_(element_order_v),
+      qr_(QuadratureXYoZ(element_order_h + 3, element_order_h + 3, element_order_v + 3)) {}
 
 const Operator& FemConstants::mass_matrix(const FsKind space) {
   Operator& mm = space == FsKind::W1    ? mm_w1_

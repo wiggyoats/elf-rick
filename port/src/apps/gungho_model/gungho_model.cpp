@@ -504,8 +504,24 @@ void init_theta_field(Model& model) {
 void init_exner_field(Model& model) {
   const Settings& s = model.settings;
   require_gravity_wave_test(s);
+  if (s.pressure_method == "sampled") {
+    // initial_exner_sample_code: the analytic Exner pressure at each W3 node.
+    bring_coordinates_up_to_date(model.coordinates);
+    const FunctionSpace& w3 = model.exner.fs();
+    const NodalCoordinates nodes(model.coordinates, w3);
+    HostData exner = host_copy(model.exner);
+    for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell)
+      for (int k = 0; k < w3.nlayers(); ++k)
+        for (int df = 0; df < w3.ndf(); ++df) {
+          r_def xyz[3];
+          nodes.xyz(cell, k, df, xyz);
+          exner(w3.dofmap_host(cell, df) + k) = idealised::analytic_pressure(s.gw, xyz);
+        }
+    store(model.exner, exner);
+    return;
+  }
   if (s.pressure_method != "balanced")
-    throw std::runtime_error("gungho_model port: only the 'balanced' initial pressure is ported");
+    throw std::runtime_error("gungho_model port: only the 'balanced' and 'sampled' initial pressures are ported");
   bring_coordinates_up_to_date(model.coordinates);
   const FunctionSpace& w3 = model.exner.fs();
   const FunctionSpace& wt = model.theta.fs();
@@ -1114,8 +1130,9 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
 
 void initialise(const std::string& /*program_name*/, Model& model) {
   const Settings& s = model.settings;
-  if (model.config.finite_element.element_order_h != 0 || model.config.finite_element.element_order_v != 0)
-    throw std::runtime_error("gungho_model port: lowest-order elements only");
+  model.k_h = model.config.finite_element.element_order_h;
+  model.k_v = model.config.finite_element.element_order_v;
+  if (model.k_h > 1 || model.k_v > 1) throw std::runtime_error("gungho_model port: element orders above 1 are not ported");
   if (s.moisture_formulation != "dry" && s.moisture_formulation != "traditional")
     throw std::runtime_error("gungho_model port: only dry and 'traditional' moisture are ported");
   if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady" &&
@@ -1210,9 +1227,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       log_event("assign_orography_field: Flat surface requested.");
     }
   }
-  model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces);
+  model.constants = std::make_unique<FemConstants>(model.meshes, model.coordinates, model.spaces, model.k_h, model.k_v);
   for (auto& level : model.coarse_levels)
-    level->constants = std::make_unique<FemConstants>(level->meshes, level->coordinates, model.spaces);
+    level->constants =
+        std::make_unique<FemConstants>(level->meshes, level->coordinates, model.spaces, model.k_h, model.k_v);
   if (model.shifted)
     model.shifted->constants =
         std::make_unique<FemConstants>(model.shifted->meshes, model.shifted->coordinates, model.spaces);
