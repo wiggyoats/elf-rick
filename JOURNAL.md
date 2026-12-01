@@ -2061,3 +2061,50 @@ Office's `gungho-alt2` options use. First target `schar_cart-alt2-BiP100x4-1000x
   `eliminate_variables='discrete'` at debug log level.
 
 `ctest` has 153 cases.
+
+### The sphere: baroclinic-alt2 and sbr-alt2
+
+The `gungho-alt2-spherical` options add to the planar ones: the conjugate-gradient
+mass-matrix solver, `coord_order=1`, and `panel_edge_treatment='extended_mesh'` for
+the method-of-lines transport. The Met Office runs them on `C24_MG_op`, a
+pre-partitioned mesh (one file per process); that is not ported yet, so the tests
+here use the same options on `C24_MG` with the `&partitioning` namelist back (the
+`_op` opt switches it off).
+
+Ported:
+
+- **`conjugate_gradient_type`** (`cg_solve`), and an `Fw.d` formatter for its log.
+- **The extended mesh**: `extend_chi_field_code` (halo cells in another panel get
+  coordinates continuing the panel of the process's first cell; so it only works
+  when each process holds one panel, as on 6 processes),
+  `init_remap_on_extended_mesh_code` (linear: the two cells of the halo's own panel,
+  along the line crossing the edge, nearest the extended position, from a depth-6
+  2D cross stencil) and `remap_on_extended_mesh_code`, applied before the 1D
+  reconstruction. The 1D coefficients use the extended coordinates and the owned
+  panel. Transport's det J (`get_detj_at_w3_r_tran`) becomes det J at each cell
+  centre from the extended coordinates (`calc_detj_at_w3_code`) instead of the
+  mass-matrix diagonal; the coefficients keep using the diagonal.
+- **2D stencils deeper than the halo**: LFRic logs a warning and builds them; the
+  port did the same check as for 1D stencils and stopped. It now warns, with the
+  same text.
+- **Method-of-lines substeps** (`get_number_mol_substeps` > 1), in the
+  conservative W3 and advective Wtheta paths. Not needed by these runs (one
+  substep), but the port no longer stops on it.
+
+Problems:
+
+- The first run's Lipschitz number and vertical Courant number differed in the
+  fourth digit, before any of the new transport code ran. The cause was det J: with
+  the extended mesh LFRic computes transport's det J pointwise from the extended
+  coordinates. With that, both runs matched at once.
+- The configurations crashed the Fortran in the namelist reader until the
+  `&partitioning` namelist was restored.
+
+Not ported: the extended-mesh remap of the reference density in
+`flux_precomputations` (it does not change these runs' results), the high-order
+(cubic) remap (`panel_edge_high_order`), and pre-partitioned meshes.
+
+Results: `baroclinic-alt2` and `sbr-alt2` on C24 (multigrid C24 to C3), 3 steps:
+identical on 6 processes, and `baroclinic-alt2` on 6 x 4 threads.
+
+`ctest` has 155 cases.

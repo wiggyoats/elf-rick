@@ -123,7 +123,10 @@ inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettin
     throw std::runtime_error("mass-matrix preconditioner '" + s.preconditioner + "' is not ported");
   }
   std::unique_ptr<IterativeSolverT<r_def>> solver;
-  if (s.method == "bicgstab") {
+  if (s.method == "cg") {
+    solver = std::make_unique<ConjugateGradientT<r_def>>(op, *prec, s.tolerance, solver_a_tol, s.maximum_iterations,
+                                                         s.monitor_convergence, s.fail_on_non_converged);
+  } else if (s.method == "bicgstab") {
     solver = std::make_unique<BiCGStabT<r_def>>(op, *prec, s.tolerance, solver_a_tol, s.maximum_iterations,
                                                 s.monitor_convergence, s.fail_on_non_converged);
   } else if (s.method == "chebyshev") {
