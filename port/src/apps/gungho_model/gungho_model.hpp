@@ -119,7 +119,12 @@ struct Settings {
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
   r_def omega = 0.0;  // &planet omega, unscaled
+  r_def f_lat = -32768.0 * 32768.0, f_lon = -32768.0 * 32768.0;  // planar: &base_mesh f_lat_deg, &idealised f_lon_deg (rmdi if unset)
   std::vector<r_def> profile_data, profile_heights;  // test 'specified_profiles': &initial_temperature
+  // test 'specified_profiles': &initial_temperature profile_variable
+  // ('potential' or 'absolute') and the &initial_vapour profile (moist runs).
+  std::string temp_profile_variable = "potential", vapour_profile_variable = "mr";
+  std::vector<r_def> vapour_profile_data, vapour_profile_heights;
   bool perturb_init = false;  // &idealised: random perturbation of the initial theta
   int perturb_magnitude = 0, perturb_seed = 0;
   r_def wind_u = 0.0, wind_v = 0.0;
@@ -140,12 +145,35 @@ struct Settings {
     r_def mountain_height = 0, half_width_x = 0, half_width_y = 0, wavelength = 0, x_centre = 0, y_centre = 0;
     std::string direction = "x";
   } cart_mountain;
+// A prescribed forcing or relaxation profile (&temp_tend_data,
+// &vapour_forcing, &wind_forcing, ...): number_heights values at each of
+// number_times times, time-major; data_v holds the v profile of a wind.
+struct ProfileForcing {
+  std::string coordinate = "height";
+  int number_heights = 0, number_times = 0;
+  std::vector<r_def> heights, times, data, data_v;
+  r_def timescale = 0;           // relaxation schemes
+  std::string variable = "mr";   // &vapour_relax
+};
+// &initial_wind's piecewise-linear profiles ('pw_linear' with smp_init_wind).
+struct PwLinearWind {
+  std::vector<r_def> heights_uv, data_u, data_v, heights_w, data_w;
+};
+PwLinearWind pw_linear;
+
+
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
     std::string cloud = "none", evap_condense_placement = "fast";
     bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
     bool external_forcing = false;                        // &section_choice
     bool write_conservation_diag = false;                 // &io (dry runs only)
     std::string theta_forcing = "none", wind_forcing = "none";  // &external_forcing
+    std::string vapour_forcing_kind = "none";                   // &external_forcing vapour_forcing
+    ProfileForcing temp_tend, vapour_forcing, wind_forcing_profile;  // theta 'temp_tend', vapour and wind 'profile'
+    bool geostrophic_forcing = false;                           // &external_forcing
+    ProfileForcing geostrophic;                                 // &geostrophic_forcing (u and v)
+    bool theta_relaxation = false, vapour_relaxation = false, wind_relaxation = false;
+    ProfileForcing theta_relax, vapour_relax, wind_relax;       // &theta_relax, &vapour_relax, &wind_relax
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
   std::string stretching_method = "linear";  // &extrusion: how levels follow the surface
@@ -267,6 +295,7 @@ struct Model {
   lfric::Operator coriolis;            // W2 -> W2, built on first use
   TransportConstants transport;
   std::unique_ptr<TimestepMethod> timestep_method;
+  int timestep = 0;                    // the current step (the clock's step)
   lfric::Field u, rho, theta, exner;   // prognostic fields
   std::array<lfric::Field, num_moist_factors> moist_dyn;
   std::array<lfric::Field, nummr> mr;  // moisture mixing ratios (Wtheta)

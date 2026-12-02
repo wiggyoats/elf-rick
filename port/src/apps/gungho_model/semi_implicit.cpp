@@ -1347,8 +1347,10 @@ class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
-    if (!s.use_wavedynamics || s.horizontal_transport_predictor || s.si.guess_np1 || s.limit_cfl)
+    if (s.horizontal_transport_predictor || s.si.guess_np1 || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
+    if (!s.use_wavedynamics && !s.use_physics)
+      throw std::runtime_error("gungho_model: use_wavedynamics and use_physics are both off");
     if (!s.si.split_w && (model.k_h == 0 && model.k_v == 0)) throw std::runtime_error("gungho_model port: split_w = .false. is ported at higher order only");
     if (static_cast<int>(s.inner_iterations_si.size()) < s.outer_iterations)
       throw std::runtime_error("inner_iterations_si needs a value for each outer iteration");
@@ -1364,12 +1366,55 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_c(dtheta_, 0.0);
     builtins::setval_c(du_, 0.0);
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
-    stage_ = std::make_unique<SiStage>(model, SiStepper::siqn);
+    if (s.use_wavedynamics) stage_ = std::make_unique<SiStage>(model, SiStepper::siqn);
     log_event("semi_implicit_timestep: initialised timestepping algorithm");
+  }
+
+  // The step without wave dynamics (use_wavedynamics = .false.): slow
+  // physics, then in each outer iteration the fast physics from the state
+  // after slow physics, whose increments are added to it.
+  void step_physics_only(Model& model) {
+    const Settings& s = model.settings;
+    ++timestep_;
+    builtins::setval_X(state_[igh_u], model.u);
+    builtins::setval_X(state_[igh_t], model.theta);
+    builtins::setval_X(state_[igh_d], model.rho);
+    builtins::setval_X(state_[igh_p], model.exner);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_n_[i], state_[i]);
+    for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_after_slow_[i], state_[i]);
+    const bool moist = s.moisture_formulation != "dry";
+    if (moist) {
+      if (!mr_after_slow_[0].is_initialised())
+        for (int i = 0; i < nummr; ++i) mr_after_slow_[i] = Field(model.mr[i].fs_ptr(), "mr_after_slow");
+      for (int i = 0; i < nummr; ++i) builtins::setval_X(mr_after_slow_[i], model.mr[i]);
+    }
+    slow_physics(model, du_, dtheta_, mr_after_slow_);
+    builtins::inc_X_plus_Y(state_after_slow_[igh_t], dtheta_);
+    builtins::inc_X_plus_Y(state_after_slow_[igh_u], du_);
+    for (int outer = 1; outer <= s.outer_iterations; ++outer) {
+      if (moist)
+        for (int i = 0; i < nummr; ++i) builtins::setval_X(model.mr[i], mr_after_slow_[i]);
+      calc_phys_predictors_no_dynamics(model, state_after_slow_);
+      fast_physics(model, du_, dtheta_);
+      builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
+      builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
+    }
+    if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], s.dt);
+    if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, s.dt);
+    if (moist) moist_dyn_factors(model);
+    builtins::setval_X(model.u, state_[igh_u]);
+    builtins::setval_X(model.theta, state_[igh_t]);
+    builtins::setval_X(model.rho, state_[igh_d]);
+    builtins::setval_X(model.exner, state_[igh_p]);
+    map_physics_fields(model);
   }
 
   void step(Model& model) override {
     const Settings& s = model.settings;
+    if (!s.use_wavedynamics) {
+      step_physics_only(model);
+      return;
+    }
     FemConstants& c = *model.constants;
     ++timestep_;
     const r_def dt = s.dt;
@@ -1549,6 +1594,7 @@ class TrBdf2Timestep : public TimestepMethod {
 
   void step(Model& model) override {
     const Settings& s = model.settings;
+    if (!s.use_wavedynamics) throw std::runtime_error("gungho_model port: TR-BDF2 without wave dynamics is not ported");
     FemConstants& c = *model.constants;
     ++timestep_;
     const r_def dt = s.dt;

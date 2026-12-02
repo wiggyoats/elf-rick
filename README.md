@@ -141,6 +141,7 @@ Fortran loop order. Single process unless stated.
 | **Planar moist bubbles**: Met Office `bryan_fritsch-dry` and `-moist` (Bryan and Fritsch's bubble, saturated start found by nested Picard iterations on theta_e; the moist one with `evap_condense` physics) and `grabowski-clark` (unsaturated start for a relative-humidity bubble, multigrid); 1 x 4 and 10 (the rose-stem process count, row decomposition) | 10 | all |
 | **Planar**: Met Office `warm3dbubble` (Kelly and Giraldo's 3D bubble, 100 x 100 x 150); 5 and 5 x 3 | 10 | all |
 | **Planar**: Met Office `robert-moist-smag` (Robert's moist bubble: saturated start, horizontal Smagorinsky mixing with conservative, density-weighted fluxes on the shifted mesh); 5 and 5 x 2 over 10 steps, 5 x 2 over 100; `robert-moist-smag-l300` (300 levels) on 10; and with Smagorinsky off | 10, 100 | all |
+| **Planar**: the Met Office single-column tests (4 x 4 cells): `rh_init` (absolute-temperature and relative-humidity profile start), `force_profile` (prescribed tendencies), `geostrophic` (1440 steps), `relax_profile` (relaxation); dynamics off in the last three, Galerkin-projected physics fields; 1 process, and 2 processes or 2 threads for the last three | 90, 1440 | all |
 | Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
@@ -187,7 +188,7 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 - **`gungho_model` is partly ported.** One configuration family (dry gravity-wave
   test, method-of-lines transport, Runge-Kutta or semi-implicit stepping).
   Analytic orography is ported for the DCMIP 2.0.0 mountain in native coordinates
-  only. Physics schemes other than `evap_condense`, Smagorinsky mixing and the idealised theta and wind forcings, orography from files, the remaining FFSL options and other options stop
+  only. Physics schemes other than `evap_condense`, Smagorinsky mixing, the idealised theta and wind forcings and the single-column forcings and relaxation, orography from files, the remaining FFSL options and other options stop
   with a message. Moisture is ported for the dynamics (`traditional`) and for the
   generic physics path with only the `evap_condense` cloud scheme. FFSL transport is ported for the options the
   Met Office's `dcmip200` test uses (other splittings, substepping and remapped panel
@@ -268,6 +269,10 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     it logs then come from the other seven, which hold whatever was there before
     (in the runs here, dt times the density). Diagnostic only, but the logged
     numbers cannot be reproduced; the comparisons leave those lines out.
+19. **The geostrophic forcing discards any wind increment computed before it.** It
+    hands `du_forcing` to `set_wind`, which zeroes its output, so `wind_forcing` or
+    `wind_relaxation` combined with `geostrophic_forcing` would be lost. No shipped
+    configuration combines them (JOURNAL 2026-12-02).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -304,6 +309,7 @@ number instead of being rejected.
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
+| Single-column physics: the step without wave dynamics, Galerkin-projected physics fields and `set_wind`, prescribed-profile and geostrophic forcings, relaxation, the thermodynamic profile start | `apps/gungho_model/column_physics.cpp` |
 
 Not ported: rotated meshes in native coordinates, lon-lat coordinates,
 limited-area (non-periodic) meshes, W1 basis functions, stencils beyond the depth-1
@@ -404,9 +410,9 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 178 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 142 regression tests that require
+`ctest --preset release` runs 186 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 150 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-117 for `gungho_model`; three of these also compare the diagnostics file with
+125 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
