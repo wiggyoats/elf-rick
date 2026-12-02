@@ -19,7 +19,7 @@ using ConstData = Kokkos::View<const r_def*>;
 using Dofmap = Kokkos::View<const int**>;
 using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point)
 
-inline constexpr int max_ndf_chi = 27;  // coordinate spaces up to order 2
+inline constexpr int max_ndf_chi = 36;  // coordinate spaces up to order 2 (Wtheta with xyz: 3 x 3 x 4)
 
 // Port of matrix_invert_3x3.
 KOKKOS_INLINE_FUNCTION void matrix_invert_3x3(const r_def A[3][3], r_def A_inv[3][3]) {

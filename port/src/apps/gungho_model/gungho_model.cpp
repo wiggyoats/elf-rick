@@ -207,6 +207,7 @@ Settings Settings::from_file(const std::string& path) {
     t.oned_reconstruction = nml.get_logical("transport", "oned_reconstruction", false);
     t.cheap_update = nml.get_logical("transport", "cheap_update", false);
     t.use_density_predictor = nml.get_logical("transport", "use_density_predictor", false);
+    if (t.use_density_predictor) t.cap_density_predictor = nml.get_real("transport", "cap_density_predictor");
     t.consistent_metric = nml.get_logical("transport", "consistent_metric", false);
     t.operators = nml.get_string("transport", "operators");
     t.panel_edge_treatment = nml.get_string("transport", "panel_edge_treatment");
@@ -237,8 +238,26 @@ Settings Settings::from_file(const std::string& path) {
   s.rotating = nml.get_logical("formulation", "rotating", false);
   s.viscosity = nml.get_logical("mixing", "viscosity", false);
   if (s.viscosity) s.viscosity_mu = nml.get_real("mixing", "viscosity_mu");
-  if (nml.get_logical("mixing", "smagorinsky", false) || nml.get_logical("mixing", "leonard_term", false))
-    throw std::runtime_error("gungho_model port: Smagorinsky mixing and the Leonard term are not ported");
+  if (nml.get_logical("mixing", "leonard_term", false))
+    throw std::runtime_error("gungho_model port: the Leonard term is not ported");
+  s.smagorinsky.on = nml.get_logical("mixing", "smagorinsky", false);
+  if (s.smagorinsky.on) {
+    Settings::Smagorinsky& sm = s.smagorinsky;
+    sm.mix_factor = nml.get_real("mixing", "mix_factor");
+    sm.max_diff_factor = nml.get_real("mixing", "max_diff_factor");
+    sm.conservative_diffusion = nml.get_logical("mixing", "conservative_diffusion");
+    sm.density_weighted = nml.get_logical("mixing", "density_weighted");
+    sm.fullstress = nml.get_logical("mixing", "fullstress", false);
+    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "UseGeo";
+    if (!nml.get_logical("formulation", "use_physics", false))
+      throw std::runtime_error("gungho_model port: Smagorinsky mixing needs use_physics (its shear is a derived field)");
+    if (nml.get_string("physics", "smagorinsky_placement") != "end")
+      throw std::runtime_error("gungho_model port: only smagorinsky_placement = 'end' is ported");
+    if (nml.get_string("section_choice", "boundary_layer", "none") != "none")
+      throw std::runtime_error("gungho_model port: Smagorinsky mixing with a boundary-layer scheme is not ported");
+    if (!sm.conservative_diffusion)
+      throw std::runtime_error("gungho_model port: only conservative_diffusion Smagorinsky mixing is ported");
+  }
   s.shallow = nml.get_logical("formulation", "shallow", true);
   s.init_exner_bt = nml.get_logical("formulation", "init_exner_bt", true);
   s.eos_method = nml.get_string("formulation", "eos_method");
@@ -301,6 +320,10 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.cold_bubble_x = s.test == "cold_bubble_x";
   s.gw.bryan_fritsch = s.test == "bryan_fritsch";
   s.gw.grabowski_clark = s.test == "grabowski_clark";
+  s.gw.warm_bubble = s.test == "warm_bubble";
+  s.gw.warm_bubble_3d = s.test == "warm_bubble_3d";
+  if ((s.gw.warm_bubble || s.gw.warm_bubble_3d) && !s.gw.planar)
+    throw std::runtime_error("gungho_model port: the warm bubbles are ported on planar meshes only");
   if (s.gw.grabowski_clark && !s.gw.planar) throw std::runtime_error("gungho_model port: grabowski_clark is ported on planar meshes only");
   if (s.gw.bryan_fritsch && !s.gw.planar) throw std::runtime_error("gungho_model port: bryan_fritsch is ported on planar meshes only");
   if (s.gw.cold_bubble_x && !s.gw.planar) throw std::runtime_error("gungho_model port: cold_bubble_x is ported on planar meshes only");
@@ -449,7 +472,7 @@ void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
       s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
       s.test != "isot_cold_atm" && s.test != "cold_bubble_x" && s.test != "bryan_fritsch" &&
-      s.test != "grabowski_clark")
+      s.test != "grabowski_clark" && s.test != "warm_bubble" && s.test != "warm_bubble_3d")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
 }
@@ -735,6 +758,8 @@ void random_perturb_field(const Field& field, const int perturb_magnitude, const
   field.set_dirty();
 }
 
+void initial_mr_saturated(Model& model, const std::array<Field, nummr>& mr_out);
+
 void init_mr_fields(Model& model) {
   const Settings& s = model.settings;
   if (s.moisture_formulation == "dry") {
@@ -742,8 +767,19 @@ void init_mr_fields(Model& model) {
     moist_dyn_factors(model);
     return;
   }
-  if (!s.gw.deep_baroclinic) throw std::runtime_error("gungho_model port: moist initial states are ported for the deep baroclinic wave only");
   if (s.pressure_method != "balanced") throw std::runtime_error("gungho_model port: only the 'balanced' initial pressure is ported");
+  if (s.gw.warm_bubble) {
+    // initial_mr_kernel's default: vapour at 0.99 of saturation, then Exner
+    // and rho rebalanced with the moisture (hydrostatic_exner_kernel,
+    // init_rho_field).
+    if (s.physics.cloud == "um") throw std::runtime_error("gungho_model port: the UM cloud scheme's moisture start is not ported");
+    initial_mr_saturated(model, model.mr);
+    moist_dyn_factors(model);
+    init_exner_field(model);
+    init_rho_field(model);
+    return;
+  }
+  if (!s.gw.deep_baroclinic) throw std::runtime_error("gungho_model port: moist initial states are ported for the deep baroclinic wave and the warm bubble only");
   bring_coordinates_up_to_date(model.coordinates);
   const FunctionSpace& wt = model.theta.fs();
   const NodalCoordinates nodes(model.coordinates, wt);

@@ -13,7 +13,7 @@
 
 namespace lfric::kernels {
 
-inline constexpr int max_restrict_layers = 256;
+inline constexpr int max_restrict_layers = 512;
 
 // Port of restrict_scalar_unweighted_code: each coarse value is the mean of
 // the fine values in the cells it covers. As in the Fortran, each fine value

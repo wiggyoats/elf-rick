@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/physics.hpp"
@@ -48,7 +49,7 @@ enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 // vertical wind.
 enum { isol_u = 0, isol_uv = 0, isol_p = 1, isol_w = 2 };
 
-inline constexpr int max_layers = 256;
+inline constexpr int max_layers = 512;
 
 void require_layers(const int nlayers) {
   if (nlayers + 1 > max_layers) throw std::runtime_error("semi-implicit solver: too many layers for the kernels");
@@ -1328,12 +1329,25 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
 }
 
 
+// The density predictor of predictors_alg: rho is scaled by
+// 1 - beta dt (M3^-1 div u_n), capped to 1 -/+ cap_density_predictor.
+void density_predictor(Model& model, const Field& rho, const Field& wind, const double beta_dt) {
+  const double cap = model.settings.transport.cap_density_predictor;
+  const Field divergence(rho.fs_ptr(), "divergence");
+  const Field div_factor(rho.fs_ptr(), "div_factor");
+  ops::dg_matrix_vector(divergence, wind, model.constants->im3_div());
+  builtins::setval_c(div_factor, 1.0);
+  builtins::inc_X_minus_bY(div_factor, beta_dt, divergence);
+  builtins::inc_max_aX(1.0 - cap, div_factor);
+  builtins::inc_min_aX(1.0 + cap, div_factor);
+  builtins::inc_X_times_Y(rho, div_factor);
+}
+
 class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
-    if (!s.use_wavedynamics || s.horizontal_transport_predictor || s.transport.use_density_predictor ||
-        s.si.guess_np1 || s.limit_cfl)
+    if (!s.use_wavedynamics || s.horizontal_transport_predictor || s.si.guess_np1 || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
     if (!s.si.split_w && (model.k_h == 0 && model.k_v == 0)) throw std::runtime_error("gungho_model port: split_w = .false. is ported at higher order only");
     if (static_cast<int>(s.inner_iterations_si.size()) < s.outer_iterations)
@@ -1395,6 +1409,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(advected_state_[i], state_after_slow_[i]);
     // predictors_alg: the wind that is advected includes the explicit forcing.
     if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
+    if (s.transport.use_density_predictor) density_predictor(model, advected_state_[igh_d], state_n_[igh_u], varbeta * dt);
 
     const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, stage_->levels[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
@@ -1473,7 +1488,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       }
     }
 
-    // mixing_alg: viscosity.
+    // mixing_alg: Smagorinsky mixing, then viscosity.
+    if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
     // The moisture factors from the mixing ratios at the end of the step.
     if (moist) moist_dyn_factors(model);
@@ -1506,7 +1522,7 @@ class TrBdf2Timestep : public TimestepMethod {
   explicit TrBdf2Timestep(Model& model) {
     const Settings& s = model.settings;
     if (s.si_momentum_equation || !s.use_wavedynamics || s.horizontal_transport_predictor ||
-        s.transport.use_density_predictor || s.si.guess_np1 || s.limit_cfl || s.transport.cheap_update)
+        s.si.guess_np1 || s.limit_cfl || s.transport.cheap_update)
       throw std::runtime_error("gungho_model port: this combination of TR-BDF2 options is not ported");
     if (s.moisture_formulation != "dry")
       throw std::runtime_error("gungho_model port: TR-BDF2 is ported for dry dynamics only");
@@ -1563,6 +1579,7 @@ class TrBdf2Timestep : public TimestepMethod {
     rhs_alg(model, rhs_n_, tr_gamma * dt, state_dag_, state_n_, false, true);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_to_adv_[i], state_dag_[i]);
     if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);  // predictors_alg
+    if (s.transport.use_density_predictor) density_predictor(model, state_to_adv_[igh_d], state_n_[igh_u], tr_gamma * dt);
     const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr);
@@ -1640,7 +1657,8 @@ class TrBdf2Timestep : public TimestepMethod {
       }
     }
 
-    if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);  // mixing_alg
+    if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);  // mixing_alg
+    if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
     builtins::setval_X(model.u, state_[igh_u]);
     builtins::setval_X(model.theta, state_[igh_t]);
     builtins::setval_X(model.rho, state_[igh_d]);

@@ -2233,3 +2233,82 @@ The Fortran takes 1.6 to 3.4 minutes on one process. `ctest` has 171 cases.
 The 10-process tests first failed in `ctest`: Open MPI gives one slot per physical
 core (8 on this machine) and refuses more. `run_regression.cmake` now passes
 `--oversubscribe` above 8 ranks. With that, all 171 tests pass.
+
+## 2026-12-02 — warm3dbubble, Robert's moist bubble with Smagorinsky mixing, the density predictor
+
+### warm3dbubble
+
+`warm3dbubble-BiP100x100-10x10` (weekly): Kelly and Giraldo's 3D warm bubble, dry,
+on a 100 x 100 biperiodic mesh with 150 levels. It needed only its initial
+temperature: theta raised by `0.25 (1 + cos(pi l / 250))` within 250 m of
+(0, 0, 350 m) over the neutral background the cold bubble uses. Identical over 10
+steps at the first run, on 5 processes (the rose-stem count) and on 5 x 3 threads
+(the rose-stem layout). The Fortran takes 3.8 minutes for the 10 steps on 5
+processes, the port under a minute.
+
+### Robert's moist bubble
+
+`robert-moist-smag-BiP100x8-10x10` (main suite): Robert's 2D warm bubble with
+moisture and horizontal Smagorinsky mixing, 100 x 8 cells, 150 levels.
+
+- **The moist start**: `initial_mr_kernel`'s default, vapour at 0.99 of saturation
+  (pressure from Exner averaged to the top dof, as for Bryan-Fritsch), then Exner
+  rebalanced hydrostatically with the moisture and rho recomputed. Checked first
+  with a variant of the test with Smagorinsky off (not a rose-stem test,
+  `reference/gm-robert-moist-nosmag-bip100x8-mpi5`): identical at the first run.
+- **Smagorinsky mixing** (`smagorinsky_alg` with `conservative_diffusion` and
+  density weighting, placement 'end', no boundary-layer scheme; new file
+  `smagorinsky.cpp`):
+  - the 3D shear (`smagorinsky_shear_kernel`) from the wind over the face areas, in
+    `map_physics_fields`, with `rho_in_wth` now also mapped;
+  - the coefficients `(mix_factor delta)^2 shear`, capped at `delta^2 / (8 dt)`
+    (`delta_at_wtheta`, the smallest cell width; `max_diff`);
+  - theta, vapour and cloud liquid mixed by fluxes across the shifted mesh's
+    vertical faces (`diffusion_flux_kernel`, `fv_divergence_2d_kernel`), divided
+    by the density at Wtheta;
+  - the wind mixed through momentum fluxes at cell centres, vertical edges and the
+    shifted faces (`diffusion_momentum_flux_kernel`) and their divergence at the
+    faces (`divergence_momentum_flux_kernel`).
+
+  The momentum-flux kernel fills each vertical edge from the first cell (in loop
+  order) whose bottom value is non-zero, so that loop keeps the cell order in the
+  reference-order runs. The Fortran passes Wtheta fields (`rho_in_wth`, `visc_h`,
+  `visc_m`) to kernels on the shifted mesh's W3, which numbers its dofs the same;
+  the port's `Field::viewed_on` does the same. `get_dx_at_w2`, `get_dA_at_w2` and
+  `get_detj_at_w2_fv` now work on the shifted mesh as well.
+
+Identical at the first run over 10 steps on 5 processes and on 5 x 2 threads (the
+rose-stem layout), and over 100 steps (4,578 log lines). The mixing changes the
+wind checksum from the sixth hex digit after 10 steps, so the test does exercise
+it. `robert-moist-smag-l300-BiP200x8-5x5` (weekly; 300 levels, 3 multigrid levels)
+is identical on 10 processes (rose-stem uses 50). It first stopped on fixed
+column sizes of 256 levels in the multigrid restriction, the semi-implicit
+kernels, the mass-matrix tridiagonal solve and the vertical FFSL kernels; they are
+512 now.
+
+One slip on the way: the geometry cache was first a static map of fields, which
+outlived `Kokkos::finalize` and aborted the run at exit after the results had
+been written. It now lives with the model's physics fields.
+
+### Also
+
+- **The density predictor** (`predictors_alg` with `use_density_predictor`): rho
+  is scaled by `1 - beta dt div(u_n)` (capped to `1 -/+ cap_density_predictor`)
+  before transport, in both steppers. No ported test uses it yet; it is the first
+  of the pieces the `alt1` options need (see below), so it is not yet checked
+  against the Fortran.
+- **Coordinate spaces of order 2 in Wtheta with xyz coordinates** have 36 dofs per
+  cell; the kernels' fixed limit was 27.
+- **`straka_200m-alt1`** was surveyed: beyond the density predictor it needs the
+  cheap transport update (outer iterations after the first transport with half
+  the wind change, first order, and add the earlier increment), split transport
+  with method-of-lines horizontal steps and the Koren limiter, semi-Lagrangian
+  vertical steps for theta and the wind, FFSL without `ffsl_unity_3d`, and the
+  iterative minimum-value fix. Its Fortran reference (10 steps, 1 process) is in
+  `reference/gm-straka-alt1-bip256x4`.
+
+Planar: 15 of the 22 planar tests in the main rose-stem task list are bit for bit
+(still to do: the four 4 x 4 column tests, `robert-moist-lam` (limited area),
+`straka_200m-alt1` and `-alt2`), plus `bryan_fritsch-moist`, `grabowski-clark`,
+`warm3dbubble` and `robert-moist-smag-l300` from the weekly list. `ctest` has 178
+cases.

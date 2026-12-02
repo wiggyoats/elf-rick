@@ -38,6 +38,7 @@ struct NamelistTransport {
   std::vector<int> scheme, splitting, equation_form, horizontal_monotone, vertical_monotone;
   std::vector<bool> log_space, reversible, enforce_min_value;
   bool oned_reconstruction = false, cheap_update = false, use_density_predictor = false, consistent_metric = false;
+  double cap_density_predictor = 0.5;
   std::string operators, panel_edge_treatment, substep_transport, calculate_detj;
   // Split and FFSL transport (scheme 3 / method 2).
   std::vector<int> horizontal_method, vertical_method, ffsl_splitting, ffsl_vertical_order;
@@ -107,6 +108,13 @@ struct Settings {
   bool rotating = false, shallow = true, init_exner_bt = true;
   bool viscosity = false;  // &mixing: constant-coefficient viscosity after each step
   r_def viscosity_mu = 0.0;
+  // &mixing with smagorinsky = .true. (horizontal Smagorinsky mixing, without the UM boundary layer).
+  struct Smagorinsky {
+    bool on = false;
+    r_def mix_factor = 0.0, max_diff_factor = 0.0;
+    bool conservative_diffusion = false, density_weighted = false, fullstress = false;
+    bool use_geo = false;  // smag_l_calc = 'UseGeo'
+  } smagorinsky;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
   std::string test, pressure_method, wind_profile;
@@ -241,6 +249,8 @@ struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
 const lfric::Field& get_detj_at_w3(Model& model);
 const lfric::Field& get_detj_at_w2(Model& model);  // get_detj_at_w2_fv (transport.cpp)
+lfric::Field compute_detj_at_w2(const lfric::Coordinates& coordinates,
+                                const std::shared_ptr<const lfric::FunctionSpace>& w2);  // on any mesh
 // The height of each node of a space above the surface (gungho_model.cpp).
 lfric::Field compute_height(Model& model, lfric::FsKind kind);
 lfric::Field compute_height(const lfric::Coordinates& c, const std::shared_ptr<const lfric::FunctionSpace>& fs);
