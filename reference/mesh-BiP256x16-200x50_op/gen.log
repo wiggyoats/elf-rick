@@ -1,0 +1,204 @@
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 1:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_3-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 2:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_5-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 3:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_2-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 4:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_1-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 5:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_7-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 6:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_0-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 7:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_BiP256x16-200x50_op_6-8.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+20261202145349.560+0000:INFO : ====================================================================
+20261202145349.560+0000:INFO : Mesh geometry: planar
+20261202145349.560+0000:INFO : Mesh topology: periodic
+20261202145349.560+0000:INFO : Co-ordinate system: xyz
+20261202145349.560+0000:INFO : Periodic in x-axis: T
+20261202145349.560+0000:INFO : Periodic in y-axis: T
+20261202145349.560+0000:INFO : Domain centre [x,y]: [0.00,0.00]
+20261202145349.560+0000:INFO : Domain size [m]: [51200.00,800.00]
+20261202145349.560+0000:INFO : ====================================================================
+20261202145349.560+0000:INFO : Generating mesh(es):
+20261202145349.560+0000:INFO : ====================================================================
+20261202145349.560+0000:INFO : Generating mesh(es):
+20261202145349.560+0000:INFO :   Creating Mesh: dynamics(256,16)
+20261202145349.560+0000:INFO :     Maps to: multigrid_l1(128,8)
+20261202145349.561+0000:INFO :   Creating Mesh: multigrid_l1(128,8)
+20261202145349.561+0000:INFO :     Maps to: dynamics(256,16) multigrid_l2(64,4)
+20261202145349.561+0000:INFO :   Creating Mesh: multigrid_l2(64,4)
+20261202145349.561+0000:INFO :     Maps to: multigrid_l1(128,8)
+20261202145349.561+0000:INFO : ...generation complete.
+20261202145349.561+0000:INFO : ====================================================================
+20261202145349.573+0000:INFO : Using planar partitioner
+20261202145349.573+0000:INFO : ====================================================================
+20261202145349.588+0000:INFO : Thread 4 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_4-8.nc - 114652 bytes written.
+20261202145349.589+0000:INFO : Thread 3 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_3-8.nc - 114652 bytes written.
+20261202145349.590+0000:INFO : Thread 5 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_5-8.nc - 114652 bytes written.
+20261202145349.591+0000:INFO : Thread 3 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_3-8.nc - 159856 bytes written.
+20261202145349.591+0000:INFO : Thread 2 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_2-8.nc - 114652 bytes written.
+20261202145349.592+0000:INFO : Thread 4 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_4-8.nc - 159856 bytes written.
+20261202145349.593+0000:INFO : Thread 3 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_3-8.nc - 179416 bytes written.
+20261202145349.594+0000:INFO : Thread 4 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_4-8.nc - 179416 bytes written.
+20261202145349.595+0000:INFO : Thread 2 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_2-8.nc - 159856 bytes written.
+20261202145349.596+0000:INFO : Thread 1 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_1-8.nc - 114652 bytes written.
+20261202145349.597+0000:INFO : Thread 7 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_7-8.nc - 114652 bytes written.
+20261202145349.598+0000:INFO : Thread 2 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_2-8.nc - 179416 bytes written.
+20261202145349.599+0000:INFO : Thread 1 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_1-8.nc - 159856 bytes written.
+20261202145349.600+0000:INFO : Thread 5 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_5-8.nc - 159856 bytes written.
+20261202145349.601+0000:INFO : Thread 0 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_0-8.nc - 114652 bytes written.
+20261202145349.602+0000:INFO : Thread 5 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_5-8.nc - 179416 bytes written.
+20261202145349.603+0000:INFO : Thread 1 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_1-8.nc - 179416 bytes written.
+20261202145349.603+0000:INFO : Thread 6 adding mesh (dynamics) to mesh_BiP256x16-200x50_op_6-8.nc - 114652 bytes written.
+20261202145349.605+0000:INFO : Thread 7 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_7-8.nc - 159856 bytes written.
+20261202145349.605+0000:INFO : Thread 0 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_0-8.nc - 159856 bytes written.
+20261202145349.607+0000:INFO : Thread 6 adding mesh (multigrid_l1) to mesh_BiP256x16-200x50_op_6-8.nc - 159856 bytes written.
+20261202145349.608+0000:INFO : Thread 0 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_0-8.nc - 179416 bytes written.
+20261202145349.609+0000:INFO : Thread 7 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_7-8.nc - 179416 bytes written.
+20261202145349.610+0000:INFO : Thread 6 adding mesh (multigrid_l2) to mesh_BiP256x16-200x50_op_6-8.nc - 179416 bytes written.
+20261202145349.614+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261202145349.614+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0001||
+20261202145349.614+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0010||
+20261202145349.614+0000:INFO : ||                partition meshes||                 0.05||                    1||               0.0533||

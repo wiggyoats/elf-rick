@@ -206,6 +206,15 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_geostrophic_column_mpi_2_threads_2|gm-geostrophic-bip4x4-mpi2|2|2|--reference-order"
       "gungho_model|gm_planar_relax_profile_column|gm-relax-profile-bip4x4|1|1|--reference-order"
       "gungho_model|gm_planar_relax_profile_column_mpi_2|gm-relax-profile-bip4x4-mpi2|2|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt2_mpi_8|gm-straka-alt2-bip256x16-op-mpi8|8|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt2_mpi_8_threads_2|gm-straka-alt2-bip256x16-op-mpi8|8|2|--reference-order"
+      "gungho_model|gm_planar_straka_rsolver64_threads_4|gm-straka-bip256x8-rsolver64|1|4|--reference-order"
+      "gungho_model|gm_planar_straka_alt1_split_mol_stage|gm-straka-alt1-s1-bip256x4|1|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt1_split_mol_stage_threads_4|gm-straka-alt1-s1-bip256x4|1|4|--reference-order"
+      "gungho_model|gm_planar_straka_alt1_vertical_sl_stage|gm-straka-alt1-s2-bip256x4|1|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt1|gm-straka-alt1-bip256x4|1|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt1_mpi_8|gm-straka-alt1-bip256x4-mpi8|8|1|--reference-order"
+      "gungho_model|gm_planar_straka_alt1_mpi_8_threads_2|gm-straka-alt1-bip256x4-mpi8|8|2|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
@@ -217,6 +226,16 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
     set(case_reference "${reference_root}/${case_dir}")
     if(NOT EXISTS "${case_reference}/${case_program}-checksums.txt")
       message(STATUS "No Fortran reference in ${case_dir}: skipping regression_${case_name}")
+      continue()
+    endif()
+    # References made with the 64-bit-solver Fortran (a file rsolver64 in the
+    # directory) are compared only by a port built the same way, and the
+    # others only by the default 32-bit build.
+    if(EXISTS "${case_reference}/rsolver64")
+      if(NOT LFRIC_R_SOLVER_PRECISION_64)
+        continue()
+      endif()
+    elseif(LFRIC_R_SOLVER_PRECISION_64)
       continue()
     endif()
     add_test(NAME regression_${case_name}

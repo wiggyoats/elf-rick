@@ -222,6 +222,10 @@ Settings Settings::from_file(const std::string& path) {
 
   s.transport.max_vert_cfl_calc = nml.get_string("transport", "max_vert_cfl_calc", "uniform");
   s.transport.cfl_mol_3d_stab = nml.get_real("transport", "cfl_mol_3d_stab");
+  if (nml.raw("transport", "cfl_mol_2d_stab")) s.transport.cfl_mol_2d_stab = nml.get_real("transport", "cfl_mol_2d_stab");
+  if (nml.raw("transport", "cfl_mol_1d_stab")) s.transport.cfl_mol_1d_stab = nml.get_real("transport", "cfl_mol_1d_stab");
+  s.transport.dry_field_name = nml.get_string("transport", "dry_field_name", "density");
+  s.transport.vertical_sl_order = nml.get_string("transport", "vertical_sl_order", "cubic");
   s.transport.runge_kutta_method = nml.get_string("transport", "runge_kutta_method", "");
   s.transport.fv_horizontal_order = nml.get_int("transport", "fv_horizontal_order");
   s.transport.fv_vertical_order = nml.get_int("transport", "fv_vertical_order");

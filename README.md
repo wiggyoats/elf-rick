@@ -142,6 +142,8 @@ Fortran loop order. Single process unless stated.
 | **Planar**: Met Office `warm3dbubble` (Kelly and Giraldo's 3D bubble, 100 x 100 x 150); 5 and 5 x 3 | 10 | all |
 | **Planar**: Met Office `robert-moist-smag` (Robert's moist bubble: saturated start, horizontal Smagorinsky mixing with conservative, density-weighted fluxes on the shifted mesh); 5 and 5 x 2 over 10 steps, 5 x 2 over 100; `robert-moist-smag-l300` (300 levels) on 10; and with Smagorinsky off | 10, 100 | all |
 | **Planar**: the Met Office single-column tests (4 x 4 cells): `rh_init` (absolute-temperature and relative-humidity profile start), `force_profile` (prescribed tendencies), `geostrophic` (1440 steps), `relax_profile` (relaxation); dynamics off in the last three, Galerkin-projected physics fields; 1 process, and 2 processes or 2 threads for the last three | 90, 1440 | all |
+| **Planar**: Met Office `straka_200m-alt2` (3D method of lines with 1D reconstruction and clipping, consistent metric, the momentum formulation; pre-partitioned mesh); 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
+| **Planar**: Met Office `straka_200m-alt1` (split transport: method-of-lines horizontal steps with the Koren limiter, non-unity vertical FFSL for density, vertical cubic-Hermite semi-Lagrangian steps with the relaxed limiter in log space, the cheap update, the density predictor; 64-bit solver, as the Met Office runs it); 1, 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
 | Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
@@ -273,6 +275,12 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     hands `du_forcing` to `set_wind`, which zeroes its output, so `wind_forcing` or
     `wind_relaxation` combined with `geostrophic_forcing` would be lost. No shipped
     configuration combines them (JOURNAL 2026-12-02).
+20. **BiCGStab ignores its tolerance unless `monitor_convergence` is on.** The
+    convergence test is inside the monitoring branch, so an unmonitored solve
+    always runs `max_iter` iterations; once the residual is exactly zero the next
+    one divides 0 by 0. `straka_200m-alt1` (Helmholtz BiCGStab, unmonitored, 400
+    iterations) gives NaN from the first step with LFRic's default 32-bit solver
+    here; it converges in about 49 iterations when monitored (JOURNAL 2026-12-02).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
@@ -309,6 +317,7 @@ number instead of being rejected.
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
+| Split transport with method-of-lines and semi-Lagrangian steps: directional method-of-lines steps, the Koren limiter, non-unity vertical FFSL (`reset_unity` precomputations), vertical cubic-Hermite semi-Lagrangian with the relaxed limiter, the cheap update | `apps/gungho_model/ffsl.cpp`, `transport.cpp` |
 | Single-column physics: the step without wave dynamics, Galerkin-projected physics fields and `set_wind`, prescribed-profile and geostrophic forcings, relaxation, the thermodynamic profile start | `apps/gungho_model/column_physics.cpp` |
 
 Not ported: rotated meshes in native coordinates, lon-lat coordinates,
@@ -352,9 +361,11 @@ the `file_def_*.xml` files and `metadata/`, as in `reference/gm-io-si`).
 cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
 ```
 
-Two other presets exist: `debug` (unoptimised, bounds-checked; too slow for the
-`gravity_wave` regressions) and `checked` (optimised, bounds-checked; runs everything
-in about 9 minutes).
+Three other presets exist: `debug` (unoptimised, bounds-checked; too slow for the
+`gravity_wave` regressions), `checked` (optimised, bounds-checked; runs everything
+in about 9 minutes) and `release-rsolver64` (a 64-bit solver, LFRic's `rsolver64`
+builds; its `ctest` runs only the cases whose Fortran reference was made with the
+64-bit Fortran, marked by a file `rsolver64` in the reference directory).
 
 Run an app by hand from a directory holding `configuration.nml` and its mesh file:
 
@@ -410,9 +421,11 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 186 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 150 regression tests that require
+`ctest --preset release` runs 188 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 152 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-125 for `gungho_model`; three of these also compare the diagnostics file with
+127 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
-the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output.
+the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output. `ctest --preset release-rsolver64` runs the
+7 regression tests whose references were made with the 64-bit-solver Fortran
+(`straka_200m`, `straka_200m-alt1` and its two stages), with the unit tests.

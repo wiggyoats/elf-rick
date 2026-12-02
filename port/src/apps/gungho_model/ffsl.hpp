@@ -147,7 +147,7 @@ KOKKOS_INLINE_FUNCTION lfric::r_def watkins_column(const int nlayers, const Wind
 
 // --- split_transport_utils_mod --------------------------------------------
 enum class Direction { h, v, d3 };
-enum { splitting_none = 1, splitting_strang_vhv = 2 };
+enum { splitting_none = 1, splitting_strang_vhv = 2, splitting_hv = 5 };
 int get_num_split_steps(int splitting);
 Direction get_splitting_direction(int splitting, int step);  // step 1-based
 int get_splitting_fraction(int splitting, int step);
@@ -193,7 +193,11 @@ struct DepK {
 class FluxPrecomputations {
  public:
   bool is_initialised() const { return initialised_; }
-  void initialise_unity(Model& model, int splitting, int num_substeps, const lfric::Field& flux);
+  // reset_unity: each split step starts from a unit density (the cell
+  // volume), not from the mass the previous steps left (wind_precomputations'
+  // split FFSL precomputations).
+  void initialise_unity(Model& model, int splitting, int num_substeps, const lfric::Field& flux,
+                        bool reset_unity = false);
   // As initialise_unity, but with each split step's flux given (the Watkins
   // adjusted V-H-V fluxes).
   void initialise_unity_steps(Model& model, int splitting, int num_substeps, const std::vector<lfric::Field>& fluxes);
@@ -231,6 +235,7 @@ class FluxPrecomputations {
   Model* model_ = nullptr;
   bool initialised_ = false;
   int splitting_ = 0, num_substeps_ = 1, num_steps_ = 0;
+  bool reset_unity_ = false;
   std::string name_ = "unity";
   std::array<std::vector<Step>, 2> steps_;               // [mesh][num_steps]
   std::array<std::vector<lfric::Field>, 2> ref_masses_;  // [mesh][num_steps + 1]
@@ -241,6 +246,13 @@ class FluxPrecomputations {
 
 // State of one call of gungho_transport_control with split FFSL transport
 // (the parts of transport_controller_type this needs).
+// The method-of-lines Courant numbers of wind_precomputations
+// (compute_courant), computed on first use.
+struct MolCourant {
+  bool computed = false;
+  lfric::r_def max_hori = 0.0, max_vert = 0.0, max_3d = 0.0;
+};
+
 struct FfslTransport {
   Model& model;
   lfric::Field transporting_wind;
@@ -249,6 +261,23 @@ struct FfslTransport {
   int reference_splitting = splitting_strang_vhv;
   FluxPrecomputations unity;    // ffsl_precomputations
   FluxPrecomputations tracer;   // flux_precomputations: the dry density's fluxes
+  MolCourant mol;               // for method-of-lines split steps
+  bool cheap_update_step = false;  // a later outer iteration of the cheap update
+  lfric::Field wind_n, wind_np1;   // the winds the transporting wind was made from (cheap update)
+  // wind_precomputations' split_ffsl_precomputations (without ffsl_unity_3d):
+  // per splitting fraction, unity precomputations of an H-V step with the
+  // wind times that fraction of the step.
+  std::array<FluxPrecomputations, 5> split_ffsl;
+  FluxPrecomputations& get_split_ffsl_precomputations(int splitting, int step);
+  // Vertical semi-Lagrangian weights (wind_precomputations' vert_*_coeff and
+  // _index), per space (W3 0, Wtheta 1), order (linear 0, cubic Hermite 1)
+  // and fraction of the step, built on first use.
+  struct SlWeights {
+    std::array<std::vector<lfric::r_def>, 4> coef;
+    std::array<std::vector<int>, 4> index;  // 1-based levels within the column
+  };
+  std::array<std::array<std::array<SlWeights, 5>, 2>, 2> sl_weights;
+  std::array<std::array<std::array<bool, 5>, 2>, 2> sl_weights_built{};
   bool dep_extent_computed = false;
   int max_courant_num = 0;
   explicit FfslTransport(Model& m) : model(m) {}
@@ -260,6 +289,12 @@ struct FfslTransport {
   lfric::Field ref_field;  // the density at the start of transport (ref_field_rtran)
   int get_dep_stencil_extent();
 };
+
+// One method-of-lines split step (mol_conservative_alg or mol_advective_alg
+// with a horizontal or vertical direction; transport.cpp). For a conservative
+// field the step's flux (times dt), on W2H or W2V, is returned in *flux.
+void mol_split_step(FfslTransport& tc, int field_index, int splitting, int split_step, const lfric::Field& field_np1,
+                    const lfric::Field& field_n, lfric::Field* flux);
 
 // Port of transport_field_r_tran for scheme = split: transports field_n to
 // field_np1 with the settings of transport field `field_index`.

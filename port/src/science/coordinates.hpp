@@ -13,6 +13,8 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <type_traits>
+
 #include "infrastructure/constants.hpp"
 
 namespace lfric::coords {
@@ -382,15 +384,18 @@ KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ_r32(const float alpha, const float 
 // Port of pointwise_coordinate_jacobian_real32 for native coordinates on
 // the cubed sphere (unstretched, unrotated). basis and diff_basis are the
 // single-precision coordinate basis at the evaluation points.
-template <class Basis>
-KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const float scaled_radius, const int ndf, const float* chi_1,
-                                                              const float* chi_2, const float* chi_3, const int panel,
+// It is a template on the solver precision: with a 64-bit solver
+// (LFRIC_R_SOLVER_PRECISION_64) it runs in double precision, where only the
+// Cartesian (planar) branch is ported so far.
+template <class Real, class Basis>
+KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const Real scaled_radius, const int ndf, const Real* chi_1,
+                                                              const Real* chi_2, const Real* chi_3, const int panel,
                                                               const Basis& basis, const Basis& diff_basis,
-                                                              const int point, float jac[3][3], float& dj,
+                                                              const int point, Real jac[3][3], Real& dj,
                                                               const bool planar = false) {
-  float ref[3][3];
+  Real ref[3][3];
   for (int r = 0; r < 3; ++r)
-    for (int d = 0; d < 3; ++d) ref[r][d] = 0.0f;
+    for (int d = 0; d < 3; ++d) ref[r][d] = 0;
   for (int df = 0; df < ndf; ++df)
     for (int dir = 0; dir < 3; ++dir) {
       ref[0][dir] = ref[0][dir] + chi_1[df] * diff_basis(dir, df, point);
@@ -405,15 +410,19 @@ KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const float scaled
          jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
     return;
   }
-  float alpha = 0.0f, beta = 0.0f, radius = scaled_radius;
-  for (int df = 0; df < ndf; ++df) {
-    alpha = alpha + chi_1[df] * basis(0, df, point);
-    beta = beta + chi_2[df] * basis(0, df, point);
-    radius = radius + chi_3[df] * basis(0, df, point);
+  if constexpr (!std::is_same_v<Real, float>) {
+    Kokkos::abort("pointwise_coordinate_jacobian: the 64-bit solver is ported on planar meshes only");
+  } else {
+    float alpha = 0.0f, beta = 0.0f, radius = scaled_radius;
+    for (int df = 0; df < ndf; ++df) {
+      alpha = alpha + chi_1[df] * basis(0, df, point);
+      beta = beta + chi_2[df] * basis(0, df, point);
+      radius = radius + chi_3[df] * basis(0, df, point);
+    }
+    float sph[3][3];
+    jacobian_abr2XYZ_r32(alpha, beta, radius, panel, sph);
+    matmul3_r32(sph, ref, jac);
   }
-  float sph[3][3];
-  jacobian_abr2XYZ_r32(alpha, beta, radius, panel, sph);
-  matmul3_r32(sph, ref, jac);
   dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
        jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
        jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
