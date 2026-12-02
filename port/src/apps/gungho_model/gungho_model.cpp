@@ -1,6 +1,7 @@
 #include "apps/gungho_model/gungho_model.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/lam.hpp"
 
 #include <cmath>
 #include <limits>
@@ -210,6 +211,33 @@ Settings Settings::from_file(const std::string& path) {
     }
     if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
       ph.unported = "encorr_usage";
+  }
+  s.lam.on = nml.get_logical("boundaries", "limited_area", false);
+  if (s.lam.on) {
+    Settings::Lam& l = s.lam;
+    if (nml.get_string("boundaries", "lbc_method") != "coordinate_based")
+      throw std::runtime_error("gungho_model port: only coordinate-based limited-area boundaries are ported");
+    if (nml.get_string("base_mesh", "topology", "fully_periodic") != "fully_periodic")
+      throw std::runtime_error("gungho_model port: limited-area models are ported on periodic meshes only");
+    l.boundary_s = nml.get_int("boundaries", "boundary_s");
+    l.boundary_n = nml.get_int("boundaries", "boundary_n");
+    l.boundary_e = nml.get_int("boundaries", "boundary_e");
+    l.boundary_w = nml.get_int("boundaries", "boundary_w");
+    l.rim_width_ns = nml.get_int("boundaries", "rim_width_ns");
+    l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
+    l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
+    l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
+    if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
+    if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
+    l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
+    l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
+    l.normal_only = nml.get_logical("boundaries", "normal_only", true);
+    if (!l.normal_only) throw std::runtime_error("gungho_model port: normal_only = .false. is not ported");
+    l.blend_frequency = nml.get_string("boundaries", "blend_frequency", "inner");
+    l.lbc_option = nml.get_string("initialization", "lbc_option", "none");
+    if (l.lbc_option != "analytic")
+      throw std::runtime_error("gungho_model port: only analytic lateral boundary conditions are ported");
+    l.tau_r = nml.get_real("timestepping", "tau_r");
   }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
   s.limit_cfl = nml.get_logical("checks", "limit_cfl", false);
@@ -1804,6 +1832,11 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
+  if (s.lam.on) {
+    if (s.method != "semi_implicit")
+      throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit stepper only");
+    lam_initialise(model);
+  }
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);

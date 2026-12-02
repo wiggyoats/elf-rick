@@ -144,6 +144,7 @@ Fortran loop order. Single process unless stated.
 | **Planar**: the Met Office single-column tests (4 x 4 cells): `rh_init` (absolute-temperature and relative-humidity profile start), `force_profile` (prescribed tendencies), `geostrophic` (1440 steps), `relax_profile` (relaxation); dynamics off in the last three, Galerkin-projected physics fields; 1 process, and 2 processes or 2 threads for the last three | 90, 1440 | all |
 | **Planar**: Met Office `straka_200m-alt2` (3D method of lines with 1D reconstruction and clipping, consistent metric, the momentum formulation; pre-partitioned mesh); 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
 | **Planar**: Met Office `straka_200m-alt1` (split transport: method-of-lines horizontal steps with the Koren limiter, non-unity vertical FFSL for density, vertical cubic-Hermite semi-Lagrangian steps with the relaxed limiter in log space, the cheap update, the density predictor; 64-bit solver, as the Met Office runs it); 1, 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
+| **Planar**: Met Office `robert-moist-lam` (Robert's moist bubble as a limited-area model: coordinate-based masks and blending, analytic LBCs, masked solver and multigrid, on the periodic mesh); 5 and 5 x 2 over 10 steps, 5 over the full 648 | 10, 648 | all |
 | Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
 
 Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
@@ -318,10 +319,11 @@ number instead of being rejected.
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
 | Split transport with method-of-lines and semi-Lagrangian steps: directional method-of-lines steps, the Koren limiter, non-unity vertical FFSL (`reset_unity` precomputations), vertical cubic-Hermite semi-Lagrangian with the relaxed limiter, the cheap update | `apps/gungho_model/ffsl.cpp`, `transport.cpp` |
+| Limited-area models on a periodic mesh (coordinate-based boundaries, analytic LBCs): masks and blending weights, LBC right-hand side and blending in the semi-implicit step, masked solver, Helmholtz operator and multigrid | `apps/gungho_model/lam.cpp` |
 | Single-column physics: the step without wave dynamics, Galerkin-projected physics fields and `set_wind`, prescribed-profile and geostrophic forcings, relaxation, the thermodynamic profile start | `apps/gungho_model/column_physics.cpp` |
 
 Not ported: rotated meshes in native coordinates, lon-lat coordinates,
-limited-area (non-periodic) meshes, W1 basis functions, stencils beyond the depth-1
+limited-area models on non-periodic meshes (and LBCs from files), W1 basis functions, stencils beyond the depth-1
 cross, custom panel decompositions, higher-order operators, the other Krylov solvers,
 checkpointing, the clock and calendar. Mesh colouring is a simple greedy scheme, not a
 port of LFRic's.
@@ -421,10 +423,10 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 188 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 152 regression tests that require
+`ctest --preset release` runs 190 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, and 154 regression tests that require
 output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
-127 for `gungho_model`; three of these also compare the diagnostics file with
+129 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output. `ctest --preset release-rsolver64` runs the
 7 regression tests whose references were made with the 64-bit-solver Fortran

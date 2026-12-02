@@ -164,6 +164,18 @@ struct PwLinearWind {
 PwLinearWind pw_linear;
 
 
+  // &boundaries: a limited-area model (lbc_method 'coordinate_based', on a
+  // periodic mesh, with analytic lateral boundary conditions).
+  struct Lam {
+    bool on = false;
+    int boundary_s = 0, boundary_n = 0, boundary_e = 0, boundary_w = 0;
+    int rim_width_ns = 0, rim_width_ew = 0, outer_width_ns = 0, outer_width_ew = 0;
+    int inner_width_ns = 0, inner_width_ew = 0, edge_cells_ns = 0, edge_cells_ew = 0;
+    bool normal_only = true;
+    std::string blend_frequency = "inner", lbc_option = "none";
+    r_def tau_r = 1.0;
+  } lam;
+
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
     std::string cloud = "none", evap_condense_placement = "fast";
     bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
@@ -283,6 +295,7 @@ struct LevelRef {
 };
 
 struct PhysicsFields;  // physics.hpp
+struct LamFields;      // lam.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
@@ -313,6 +326,7 @@ struct Model {
 
   std::vector<std::unique_ptr<MeshLevel>> coarse_levels;  // multigrid levels 1, 2, ...
   std::shared_ptr<FfslState> ffsl;                         // built on first FFSL transport
+  std::shared_ptr<LamFields> lam;                          // limited-area masks and LBCs
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io

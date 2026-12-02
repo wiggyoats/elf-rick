@@ -206,6 +206,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_geostrophic_column_mpi_2_threads_2|gm-geostrophic-bip4x4-mpi2|2|2|--reference-order"
       "gungho_model|gm_planar_relax_profile_column|gm-relax-profile-bip4x4|1|1|--reference-order"
       "gungho_model|gm_planar_relax_profile_column_mpi_2|gm-relax-profile-bip4x4-mpi2|2|1|--reference-order"
+      "gungho_model|gm_planar_robert_moist_lam_mpi_5|gm-robert-moist-lam-bip100x8-mpi5|5|1|--reference-order"
+      "gungho_model|gm_planar_robert_moist_lam_mpi_5_threads_2|gm-robert-moist-lam-bip100x8-mpi5|5|2|--reference-order"
       "gungho_model|gm_planar_straka_alt2_mpi_8|gm-straka-alt2-bip256x16-op-mpi8|8|1|--reference-order"
       "gungho_model|gm_planar_straka_alt2_mpi_8_threads_2|gm-straka-alt2-bip256x16-op-mpi8|8|2|--reference-order"
       "gungho_model|gm_planar_straka_rsolver64_threads_4|gm-straka-bip256x8-rsolver64|1|4|--reference-order"
