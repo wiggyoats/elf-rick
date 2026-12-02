@@ -21,6 +21,16 @@ and to calibrate an estimate for porting the whole model.
 Made on 2026-11-24 from `lfric_core` commit `09be496` (2026-11-23) and the matching
 `lfric_apps`.
 
+## Licence and affiliation
+
+This is an independent, personal port. It is derived from LFRic, Crown Copyright
+Met Office, and like LFRic it is under the BSD 3-Clause Licence: see `LICENCE`.
+It is not affiliated with or endorsed by the Met Office. The port was made from
+`lfric_core` commit `09be4966f7b383b80fd57ab705e015805216c19a` and `lfric_apps`
+commit `614dccfdccbef465f009b59bc2f7a64ee88bf2ce`; the test configurations,
+meshes and reference logs under `reference/` come from those versions and their
+tools.
+
 ## Result
 
 Each reproduces the unmodified Fortran, built here, **bit for bit**: every number
