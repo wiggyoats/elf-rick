@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
@@ -220,6 +221,7 @@ class PressureOperator : public LinearOperatorT<S> {
           for (k = 2; k <= nlayers - 1; ++k) yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1) + dd(m + k) * xd(m + k - 2);
         });
     yf.set_dirty();
+    if (model_.lam) builtins::inc_X_times_Y(yf, model_.lam->mask_w3_rs.at(o_.level));
   }
 
  private:
@@ -349,9 +351,17 @@ class MultigridPreconditioner : public PreconditionerT<S> {
     H_[level]->apply(u_[level], r_[level]);
     builtins::inc_aX_plus_Y(S(-1), r_[level][0], b_[level][0]);  // residual b - H u
     const MeshMap& map = model_.coarse_levels[level]->map_to_finer;
-    ops::restrict_scalar_unweighted(b_[level + 1][0], r_[level][0], map);
-    vcycle(level + 1, true);
-    ops::prolong_scalar_unweighted(u_[level][0], u_[level + 1][0], map);
+    if (model_.lam) {
+      const SolverField& mask = model_.lam->mask_w3_rs.at(level);
+      ops::exchange_if_dirty(mask);
+      ops::restrict_scalar_masked(b_[level + 1][0], r_[level][0], mask, map);
+      vcycle(level + 1, true);
+      ops::prolong_scalar_masked(u_[level][0], u_[level + 1][0], mask, map);
+    } else {
+      ops::restrict_scalar_unweighted(b_[level + 1][0], r_[level][0], map);
+      vcycle(level + 1, true);
+      ops::prolong_scalar_unweighted(u_[level][0], u_[level + 1][0], map);
+    }
     smooth(s.n_postsmooth, level, false);
   }
 
@@ -396,6 +406,8 @@ class MixedOperator : public LinearOperatorT<S> {
   void apply(const SVector& x, const SVector& y) override {
     // LFRic's "optimised operator" needs the vertical-only buoyancy terms.
     if (!model_.settings.p2theta_vert || model_.settings.si.eliminate_variables == "analytic") {
+      if (model_.lam)
+        throw std::runtime_error("gungho_model port: limited-area masks are ported for the optimised mixed operator only");
       apply_general(x, y);
       return;
     }
@@ -504,6 +516,15 @@ class MixedOperator : public LinearOperatorT<S> {
         });
     y_w.set_dirty();
     y_p.set_dirty();
+    if (model_.lam) {
+      // The LAM masks (split into horizontal and vertical parts).
+      const SolverField& w2_mask = model_.lam->mask_w2_rs.at(o_.level);
+      const SolverField w2h_mask(y_uv.fs_ptr(), "w2h_mask"), w2v_mask(y_w.fs_ptr(), "w2v_mask");
+      split_w2_field(w2h_mask, w2v_mask, w2_mask);
+      builtins::inc_X_times_Y(y_uv, w2h_mask);
+      builtins::inc_X_times_Y(y_w, w2v_mask);
+      builtins::inc_X_times_Y(y_p, model_.lam->mask_w3_rs.at(o_.level));
+    }
   }
 
  private:
@@ -679,8 +700,10 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     else
       builtins::setval_X(rhs_uvw, rhs0[isol_u]);
     builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
+    if (model_.lam) builtins::inc_X_times_Y(rhs_u_, model_.lam->mask_w2_rs.at(o_.level));
     if (model_.settings.si.eliminate_variables == "analytic") {
       apply_analytic_q32_rhs(rhs, rhs_p);
+      if (model_.lam) builtins::inc_X_times_Y(rhs, model_.lam->mask_w3_rs.at(o_.level));
       if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
       return;
     }
@@ -726,6 +749,7 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
           }
         });
     rhs.set_dirty();
+    if (model_.lam) builtins::inc_X_times_Y(rhs, model_.lam->mask_w3_rs.at(o_.level));
     if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
     trace_solver_field("schur_rhs_u", rhs_u_);
     trace_solver_field("schur_rhs_p", rhs);
@@ -791,6 +815,7 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
       scaled_matrix_vector(u_inc, exner_inc, o_.div_star, o_.u_normalisation, o_.hb_lumped_inv, o_.tau_u_dt_cp);
       builtins::inc_X_plus_Y(u_inc, rhs_u_);
       ops::enforce_bc(u_inc);
+      if (model_.lam) builtins::inc_X_times_Y(u_inc, model_.lam->mask_w2_rs.at(o_.level));
       builtins::setval_X(state[isol_u], u_inc);
       builtins::setval_X(state[isol_p], exner_inc);
       return;
@@ -810,6 +835,9 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SConstMatrix div = o_.div_star.matrix();
     const kernels::Dofmap maph = w2h.dofmap(), mapv = w2v.dofmap(), map1 = w2.dofmap(), map2 = w3.dofmap();
     const int nlayers = w2.nlayers();
+    const bool lam = static_cast<bool>(model_.lam);
+    if (lam) ops::exchange_if_dirty(model_.lam->mask_w2_rs.at(o_.level));
+    const SConst mask = lam ? SConst(model_.lam->mask_w2_rs.at(o_.level).data()) : SConst(norm);
     psy::for_each_cell_coloured(
         "schur_backsub", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
           const int ij = cell * nlayers, i2 = map2(cell, 0);
@@ -828,6 +856,16 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
           }
           lhs_v(mapv(cell, 0)) = 0;
           lhs_v(mapv(cell, 1) + nlayers - 1) = 0;
+          if (lam) {
+            for (int df = 0; df < 4; ++df) {
+              const int ih = maph(cell, df), i1 = map1(cell, df);
+              for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) * mask(i1 + k);
+            }
+            for (int df = 0; df < 2; ++df) {
+              const int iv = mapv(cell, df), i1 = map1(cell, 4 + df);
+              for (int k = 0; k < nlayers; ++k) lhs_v(iv + k) = lhs_v(iv + k) * mask(i1 + k);
+            }
+          }
         });
     state_uv.set_dirty();
     state_w.set_dirty();
@@ -1366,6 +1404,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     state_[igh_p] = Field(model.exner.fs_ptr());
     for (Bundle* b : {&state_n_, &state_after_slow_, &advected_state_, &rhs_n_, &rhs_np1_, &rhs_adv_, &rhs_phys_})
       *b = clone_bundle(state_);
+    if (s.lam.on) rhs_lbc_ = clone_bundle(state_);
     dtheta_ = Field(model.theta.fs_ptr());
     du_ = Field(model.u.fs_ptr(), "du");
     builtins::setval_c(dtheta_, 0.0);
@@ -1524,10 +1563,25 @@ class SemiImplicitTimestep : public TimestepMethod {
         log_event(line);
         if (inner > 1) rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, false, mm_vel_np1);
 
+        const bool lam = s.lam.on;
+        if (lam && inner == 1 && outer == 1) {
+          // The LAM's boundary wind and its right-hand side.
+          lam_solver_lbc(model, state_[igh_u]);
+          if (s.rotating) throw std::runtime_error("gungho_model port: rotating limited-area models are not ported");
+          const Field rho_at_u(model.fs(FsKind::W2), "rho_at_u");
+          builtins::real_to_real_X(rho_at_u, stage_->levels[0].rho_at_u);
+          calc_rhs_lbc(model, rhs_lbc_, stage_->levels[0].mm_w2_dl, rho_at_u);
+        }
+
         // Residual: (start of step + advection + physics) - (latest estimate).
         for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_np1_[i], -1.0, rhs_np1_[i], rhs_n_[i]);
         for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_adv_[i]);
         for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_phys_[i]);
+        if (lam) {
+          if (inner == 1 && outer == 1)
+            for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_lbc_[i]);
+          apply_mask_rhs(model, rhs_np1_);
+        }
         if (inner > 1) {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
@@ -1557,6 +1611,12 @@ class SemiImplicitTimestep : public TimestepMethod {
           trace("si_mv", model.mr[0]);
         }
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
+        if (lam) {
+          const std::string& bf = s.lam.blend_frequency;
+          if (bf == "inner" || (bf == "outer" && inner == s.inner_iterations_si[outer - 1]) ||
+              (bf == "final" && inner == s.inner_iterations_si[s.outer_iterations - 1] && outer == s.outer_iterations))
+            lam_blend_lbc(model, state_[igh_u], state_[igh_p], state_[igh_d], state_[igh_t]);
+        }
       }
       if (moist_correction && outer == s.outer_iterations) {
         const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
@@ -1580,6 +1640,7 @@ class SemiImplicitTimestep : public TimestepMethod {
  private:
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
   Bundle adv_inc_prev_;  // cheap_update: the previous outer iteration's transport increments
+  Bundle rhs_lbc_;       // limited area: the right-hand side of the boundary conditions
   Field wind_prev_;      // cheap_update: the wind of the latest transport
   std::array<Field, nummr> mr_after_slow_;
   Field du_;  // physics increment to the wind

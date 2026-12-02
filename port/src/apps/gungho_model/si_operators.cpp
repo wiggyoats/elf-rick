@@ -13,6 +13,7 @@
 #include <stdexcept>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/lam.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
@@ -1019,7 +1020,7 @@ void elim_helmholtz_operator(SiOperators& o) {
 // density and potential temperature are eliminated from the linear system,
 // with the wind's mass matrix replaced by its lumped diagonal. Nine values
 // per cell: its own, its four neighbours', and two above and below.
-void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation) {
+void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation, const SolverField* w2_mask) {
   for (const SolverField* f : std::initializer_list<const SolverField*>{&o.hb_lumped_inv, &o.u_normalisation, &t_normalisation})
     ops::exchange_if_dirty(*f);
   const FunctionSpace &w2 = o.hb_lumped_inv.fs(), &w3 = o.helmholtz[0].fs(), &wt = t_normalisation.fs();
@@ -1030,6 +1031,10 @@ void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation) {
              helm_uu = o.helmholtz[helm_uu_i].data(), helm_d = o.helmholtz[helm_d_i].data(),
              helm_dd = o.helmholtz[helm_dd_i].data();
   const Kokkos::View<const S*> hb = o.hb_lumped_inv.data(), un = o.u_normalisation.data(), mt_inv = t_normalisation.data();
+  // The LAM's W2 mask (one elsewhere: the products below are then exact).
+  if (w2_mask) ops::exchange_if_dirty(*w2_mask);
+  const bool masked = w2_mask != nullptr;
+  const Kokkos::View<const S*> mk = masked ? Kokkos::View<const S*>(w2_mask->data()) : un;
   const Kokkos::View<const S***> div_star = o.div_star.matrix(), ptheta2v = o.ptheta2v.matrix(),
                                  compound_div = o.compound_div.matrix(), m3_exner_star = o.m3_exner_star.matrix(),
                                  p3theta = o.p3theta.matrix();
@@ -1059,18 +1064,18 @@ void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation) {
           for (int df = 0; df < 6; ++df) {
             for (int e = 0; e < 9; ++e) a_op[df][e] = 0;
             const int here = map_w2(cell, df) + k;
-            a_op[df][centre] = -un(here) * hb(here) * div_star(ik, df, 0);
+            a_op[df][centre] = -un(here) * (masked ? mk(here) : S(1)) * hb(here) * div_star(ik, df, 0);
             for (int e = 1; e <= 4; ++e) {
               const int nb = cell_next(cell, e - 1);
               if (nb >= 0) {
                 const int there = map_w2(nb, df) + k;
-                a_op[df][e] = -un(there) * hb(there) * div_star(nb * nlayers + k, df, 0);
+                a_op[df][e] = -un(there) * (masked ? mk(there) : S(1)) * hb(there) * div_star(nb * nlayers + k, df, 0);
               }
             }
-            if (k > 1) a_op[df][downdown] = -un(here - 2) * hb(here - 2) * div_star(ik - 2, df, 0);
-            if (k > 0) a_op[df][down] = -un(here - 1) * hb(here - 1) * div_star(ik - 1, df, 0);
-            if (k < nlayers - 1) a_op[df][up] = -un(here + 1) * hb(here + 1) * div_star(ik + 1, df, 0);
-            if (k < nlayers - 2) a_op[df][upup] = -un(here + 2) * hb(here + 2) * div_star(ik + 2, df, 0);
+            if (k > 1) a_op[df][downdown] = -un(here - 2) * (masked ? mk(here - 2) : S(1)) * hb(here - 2) * div_star(ik - 2, df, 0);
+            if (k > 0) a_op[df][down] = -un(here - 1) * (masked ? mk(here - 1) : S(1)) * hb(here - 1) * div_star(ik - 1, df, 0);
+            if (k < nlayers - 1) a_op[df][up] = -un(here + 1) * (masked ? mk(here + 1) : S(1)) * hb(here + 1) * div_star(ik + 1, df, 0);
+            if (k < nlayers - 2) a_op[df][upup] = -un(here + 2) * (masked ? mk(here + 2) : S(1)) * hb(here + 2) * div_star(ik + 2, df, 0);
           }
           // No flow through the bottom and top of the domain.
           if (k == 0)
@@ -1598,7 +1603,7 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
   builtins::inc_X_times_Y(o.hb_lumped_inv, o.u_normalisation);
   inc_X_powint_minus_one(o.hb_lumped_inv);
 
-  helmholtz_operator(o, t_normalisation);
+  helmholtz_operator(o, t_normalisation, model.lam ? &model.lam->mask_w2_rs.at(o.level) : nullptr);
   }
 
   // The tridiagonal (vertical) part, for the preconditioner.
