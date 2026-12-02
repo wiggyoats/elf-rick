@@ -13,6 +13,7 @@ endif()
 
 option(LFRIC_STRICT_FP "Disable FP contraction so results can match the Fortran bit for bit" ON)
 option(LFRIC_PLAIN_MATMUL "Round products and sums separately in matrix products (gfortran's MATMUL on CPUs without FMA)" OFF)
+option(LFRIC_R_SOLVER_PRECISION_64 "64-bit solver precision (LFRic R_SOLVER_PRECISION=64, its rsolver64 builds)" OFF)
 option(LFRIC_BUILD_TESTS "Build unit and regression tests" ON)
 set(LFRIC_REFERENCE_DIR "" CACHE PATH "Directory with the Fortran reference run (for the regression test)")
 
@@ -82,6 +83,9 @@ if(LFRIC_STRICT_FP)
 endif()
 if(LFRIC_PLAIN_MATMUL)
   target_compile_definitions(lfric PUBLIC LFRIC_PLAIN_MATMUL)
+endif()
+if(LFRIC_R_SOLVER_PRECISION_64)
+  target_compile_definitions(lfric PUBLIC LFRIC_R_SOLVER_PRECISION_64)
 endif()
 
 add_executable(simple_diffusion

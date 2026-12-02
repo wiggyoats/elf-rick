@@ -33,6 +33,15 @@
         "Kokkos_ENABLE_DEBUG_BOUNDS_CHECK": "ON",
         "LFRIC_REFERENCE_DIR": "${sourceDir}/../reference/run-kgo"
       }
+    },
+    {
+      "name": "release-rsolver64",
+      "displayName": "Release with a 64-bit solver (rsolver64 tests only)",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/rsolver64",
+      "cacheVariables": {
+        "LFRIC_R_SOLVER_PRECISION_64": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -47,6 +56,10 @@
     {
       "name": "checked",
       "configurePreset": "checked"
+    },
+    {
+      "name": "release-rsolver64",
+      "configurePreset": "release-rsolver64"
     }
   ],
   "testPresets": [
@@ -67,6 +80,13 @@
     {
       "name": "checked",
       "configurePreset": "checked",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release-rsolver64",
+      "configurePreset": "release-rsolver64",
       "output": {
         "outputOnFailure": true
       }

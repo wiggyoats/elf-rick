@@ -1,3 +1,4 @@
+#include <type_traits>
 // The pieces added for gravity_wave: the W2V and W2H spaces, column-assembled
 // operators and their tridiagonal solve, mixed-precision built-ins, the
 // gfortran MATMUL summation rule and list-valued namelist entries.
@@ -140,6 +141,7 @@ TEST_CASE("The tridiagonal column solve inverts its operator") {
 }
 
 TEST_CASE("Solver-precision dot products add 32-bit products in 64 bits") {
+  if (!std::is_same_v<r_solver, float>) return;  // a 64-bit solver build (LFRIC_R_SOLVER_PRECISION_64)
   const auto w3 = space(FsKind::W3);
   const SolverField x(w3), y(w3);
   builtins::setval_c(x, 0.1);
