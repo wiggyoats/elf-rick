@@ -7,6 +7,7 @@
 #include <Kokkos_Core.hpp>
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,15 @@ class FieldT {
   const FunctionSpace& fs() const { return *fs_; }
   std::shared_ptr<const FunctionSpace> fs_ptr() const { return fs_; }
   const Data& data() const { return data_; }
+
+  // The same data and halo state seen through another space that numbers its
+  // dofs alike (a Wtheta field as W3 on the shifted mesh, as LFRic passes it).
+  FieldT viewed_on(std::shared_ptr<const FunctionSpace> fs) const {
+    if (fs->undf() != fs_->undf()) throw std::runtime_error("viewed_on: the spaces differ in size");
+    FieldT f = *this;
+    f.fs_ = std::move(fs);
+    return f;
+  }
 
   // Halo bookkeeping, as on LFRic's field proxy. Depths are 1-based.
   void set_dirty() const { halo_dirty_->assign(halo_dirty_->size(), true); }

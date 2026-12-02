@@ -1,5 +1,6 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/smagorinsky.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <cmath>
@@ -471,9 +472,8 @@ void require(const bool ok, const std::string& what) {
 // the length of the face normal in reference coordinates. Cells are visited
 // in order up to the first halo row and each writes all its faces, so a
 // shared face keeps the value of the later cell, as in the Fortran.
-Field compute_da_at_w2(Model& model) {
-  const Coordinates& c = model.coordinates;
-  const auto w2 = model.fs(FsKind::W2);
+Field compute_da_at_w2(Model& model) { return compute_da_at_w2(model.coordinates, model.fs(FsKind::W2)); }
+Field compute_da_at_w2(const Coordinates& c, const std::shared_ptr<const FunctionSpace>& w2) {
   const Field da(w2, "dA_at_w2");
   builtins::setval_c(da, 0.0);
   for (const Field& f : c.chi) ops::exchange_if_dirty(f);
@@ -542,6 +542,13 @@ void initialise_physics(Model& model) {
   builtins::setval_c(f.u_physics, 0.0);
   f.da_at_w2 = compute_da_at_w2(model);
   f.w2_rmultiplicity = compute_w2_rmultiplicity(model);
+  if (s.smagorinsky.on) {
+    f.rho_in_wth = Field(model.fs(FsKind::Wtheta), "rho_in_wth");
+    f.shear = Field(model.fs(FsKind::Wtheta), "shear");
+    f.visc_h = Field(model.fs(FsKind::Wtheta), "visc_h");
+    f.visc_m = Field(model.fs(FsKind::Wtheta), "visc_m");
+    for (const Field* g : {&f.rho_in_wth, &f.shear, &f.visc_h, &f.visc_m}) builtins::setval_c(*g, 0.0);
+  }
   for (const Field* g : {&f.exner_in_wth, &f.theta_star, &f.u_star, &f.u_in_w3, &f.v_in_w3, &f.w_in_w3,
                          &f.u_in_w2h, &f.v_in_w2h, &f.w_in_wth})
     builtins::setval_c(*g, 0.0);
@@ -565,6 +572,7 @@ void map_physics_fields(Model& model) {
   PhysicsFields& f = fields(model);
   // theta_in_w3, rho_in_wth and the wet densities are not used by any
   // ported scheme, so only exner_in_wth is mapped.
+  if (model.settings.smagorinsky.on) sample_w3_to_wtheta(model, f.rho_in_wth, model.rho);
   sample_w3_to_wtheta(model, f.exner_in_wth, model.exner);
   map_physics_winds(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
   split_wind(model, f.u_in_w2h, f.v_in_w2h, f.w_in_wth, model.u);
@@ -572,6 +580,10 @@ void map_physics_fields(Model& model) {
   print_field_stats(model, f.u_in_w3, "u_in_w3", LogLevel::Info, -150.0, 150.0);
   print_field_stats(model, f.v_in_w3, "v_in_w3", LogLevel::Info, -100.0, 100.0);
   print_field_stats(model, f.w_in_wth, "w_in_wth", LogLevel::Info, -10.0, 10.0);
+  if (model.settings.smagorinsky.on) {
+    log_event("Calculate 3D shear", LogLevel::Debug);
+    smagorinsky_shear(model, f.shear, f.u_physics);
+  }
 }
 
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {

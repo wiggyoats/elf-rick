@@ -152,6 +152,13 @@ void inc_X_minus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = x - y
 }
 
 template <class Real>
+void inc_min_aX(const Scalar<Real> a, const FieldT<Real>& x) {  // x = min(a, x)
+  const auto xd = x.data();
+  psy::for_each_dof("inc_min_aX", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a < xd(df) ? a : xd(df); });
+  x.set_dirty();
+}
+
+template <class Real>
 void inc_max_aX(const Scalar<Real> a, const FieldT<Real>& x) {  // x = max(a, x)
   const auto xd = x.data();
   psy::for_each_dof("inc_max_aX", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a > xd(df) ? a : xd(df); });

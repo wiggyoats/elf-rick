@@ -101,46 +101,48 @@ namespace {
 struct ChiAtW2Nodes {
   kernels::Basis basis, diff_basis;
 };
-ChiAtW2Nodes chi_at_w2_nodes(Model& model) {
-  const FunctionSpace& w2 = *model.fs(FsKind::W2);
+ChiAtW2Nodes chi_at_w2_nodes(const Coordinates& coordinates, const FunctionSpace& w2) {
   std::vector<std::array<r_def, 3>> nodes;
   for (int df = 0; df < w2.ndf(); ++df) nodes.push_back(w2.nodal_coords(df));
-  const FunctionSpace& chi = model.coordinates.chi[0].fs();
+  const FunctionSpace& chi = coordinates.chi[0].fs();
   return {chi.basis_at(nodes, false), chi.basis_at(nodes, true)};
 }
+ChiAtW2Nodes chi_at_w2_nodes(Model& model) { return chi_at_w2_nodes(model.coordinates, *model.fs(FsKind::W2)); }
 
 }  // namespace
 
 // Port of get_detj_at_w2_fv: det J at each W2 node, averaged over the cells
-// that share it.
+// that share it, for the mesh of the given coordinates and W2 space.
+Field compute_detj_at_w2(const Coordinates& coordinates, const std::shared_ptr<const FunctionSpace>& w2) {
+  const Field detj(w2, "detj_at_w2");
+  const Field multiplicity(w2, "multiplicity_w2");
+  const auto g = ops::make_geometry(coordinates);
+  const ChiAtW2Nodes b = chi_at_w2_nodes(coordinates, *w2);
+  const auto d = detj.data(), m = multiplicity.data();
+  const kernels::Dofmap map_w2 = w2->dofmap();
+  const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf();
+  const Mesh& mesh = w2->mesh();
+  const int ncells = mesh.last_halo_cell(1);
+  const auto basis = b.basis, diff_basis = b.diff_basis;
+  builtins::setval_c(detj, 0.0);
+  psy::for_each_cell_coloured(
+      "calc_detj_at_w2", mesh, ncells, KOKKOS_LAMBDA(const int cell) {
+        kernels::calc_detj_at_w2_code(cell, nlayers, d, g.chi1, g.chi2, g.chi3, g.panel_id, g.transform, ndf_w2,
+                                      map_w2, g.ndf_chi, g.map_chi, basis, diff_basis, g.map_pid);
+      });
+  detj.set_dirty();
+  builtins::setval_c(multiplicity, 0.0);
+  psy::for_each_cell_coloured(
+      "multiplicity", mesh, ncells,
+      KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nlayers, m, ndf_w2, map_w2); });
+  multiplicity.set_dirty();
+  builtins::inc_X_divideby_Y(detj, multiplicity);
+  return detj;
+}
+
 const Field& get_detj_at_w2(Model& model) {
   Field& detj = model.transport.detj_at_w2;
-  if (!detj.is_initialised()) {
-    const auto w2 = model.fs(FsKind::W2);
-    detj = Field(w2, "detj_at_w2");
-    const Field multiplicity(w2, "multiplicity_w2");
-    const auto g = ops::make_geometry(model.coordinates);
-    const ChiAtW2Nodes b = chi_at_w2_nodes(model);
-    const auto d = detj.data(), m = multiplicity.data();
-    const kernels::Dofmap map_w2 = w2->dofmap();
-    const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf();
-    const Mesh& mesh = w2->mesh();
-    const int ncells = mesh.last_halo_cell(1);
-    const auto basis = b.basis, diff_basis = b.diff_basis;
-    builtins::setval_c(detj, 0.0);
-    psy::for_each_cell_coloured(
-        "calc_detj_at_w2", mesh, ncells, KOKKOS_LAMBDA(const int cell) {
-          kernels::calc_detj_at_w2_code(cell, nlayers, d, g.chi1, g.chi2, g.chi3, g.panel_id, g.transform, ndf_w2,
-                                        map_w2, g.ndf_chi, g.map_chi, basis, diff_basis, g.map_pid);
-        });
-    detj.set_dirty();
-    builtins::setval_c(multiplicity, 0.0);
-    psy::for_each_cell_coloured(
-        "multiplicity", mesh, ncells,
-        KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nlayers, m, ndf_w2, map_w2); });
-    multiplicity.set_dirty();
-    builtins::inc_X_divideby_Y(detj, multiplicity);
-  }
+  if (!detj.is_initialised()) detj = compute_detj_at_w2(model.coordinates, model.fs(FsKind::W2));
   return detj;
 }
 

@@ -37,6 +37,36 @@ struct FfslMeshConstants {
 
 const FfslMeshConstants& get_ffsl_mesh_constants(Model& model);
 
+// Port of face_from_face_selector: the idx-th face (1-based) a cell
+// computes, W S E N = 0..3, E-W faces first.
+KOKKOS_INLINE_FUNCTION int face_from_face_selector(const int idx, const int ew, const int ns) {
+  const int ew_or_ns = (1 + (Kokkos::abs(ew) - idx >= 0 ? 1 : -1)) / 2;
+  const int face = -1 + ew_or_ns * 2 * (idx - Kokkos::min(0, ew)) +
+                   (1 - ew_or_ns) * (1 + 2 * (idx - Kokkos::abs(ew) - Kokkos::min(0, ns)));
+  return face - 1;
+}
+
+// Port of rotated_panel_neighbour (panel_edge_support_mod): +-1 if the
+// neighbouring panel in `direction` (W, S, E, N = 0..3) is rotated, else 0.
+KOKKOS_INLINE_FUNCTION int rotated_panel_neighbour(const int panel_id, const int direction) {
+  // panel_neighbour: W, S, E, N for panels 1..6
+  const int nb[6][4] = {{4, 6, 2, 5}, {1, 6, 3, 5}, {6, 4, 5, 2}, {6, 1, 5, 3}, {4, 1, 2, 3}, {1, 4, 3, 2}};
+  const int edge = 10 * panel_id + nb[panel_id - 1][direction];
+  switch (edge) {
+    case 41: case 32: case 16: case 25: case 64: case 53: return 1;
+    case 14: case 23: case 61: case 52: case 46: case 35: return -1;
+  }
+  return 0;
+}
+
+// Fields on the prime (m = 0) or shifted (m = 1) mesh (ffsl.cpp).
+std::shared_ptr<const lfric::FunctionSpace> mesh_fs(Model& model, int m, lfric::FsKind kind);
+const lfric::Field& mesh_detj(Model& model, int m);  // get_detj_at_w3_fv
+// get_rmultiplicity_fv for W2H: one over the number of cells sharing each face.
+const lfric::Field& rmultiplicity_w2h(Model& model, int m);
+// w3_to_w2_average_kernel for a W2H field (first halo row included).
+void w3_to_w2_average(const lfric::Field& w2, const lfric::Field& w3, const lfric::Field& rmult);
+
 // Port of watkins_code for one column: the vertical flux of the first V-H-V
 // half step (fv, levels 0..nlayers), adjusted from half the total so that no
 // intermediate Lipschitz number exceeds 0.9 where that can be avoided.

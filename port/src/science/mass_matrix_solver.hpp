@@ -59,7 +59,7 @@ struct MassMatrixSolverSettings {
 // Port of operator_tri_solve_code: y = M^-1 x for the lowest-order Wtheta
 // mass matrix, tridiagonal in each column (cells to the last edge cell).
 inline void operator_tri_solve(const Field& y, const Field& x, const Operator& mm) {
-  constexpr int max_tri = 256;  // largest column (levels + 1)
+  constexpr int max_tri = 512;  // largest column (levels + 1)
   const auto yd = y.data();
   const kernels::ConstData xd = x.data();
   const Kokkos::View<const r_def***> m = mm.matrix();
