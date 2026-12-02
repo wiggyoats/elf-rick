@@ -2288,7 +2288,8 @@ void print_field_stats(Model& model, const Field& f, const std::string& name, co
   if (kind != FsKind::Wtheta && kind != FsKind::W3)
     throw std::runtime_error("gungho_model port: field statistics beyond the print range are ported for Wtheta and W3 only");
   const Coordinates& c = model.coordinates;
-  if (c.transform.xyz || c.transform.to_stretch)
+  const bool planar = !f.fs().mesh().is_spherical();
+  if (!planar && (c.transform.xyz || c.transform.to_stretch))
     throw std::runtime_error("gungho_model port: field statistics are ported for native coordinates only");
   // pre_print_field_stats_alg: latitude and longitude at the cell centres of
   // the 2D mesh (compute_latlon_code; its coordinates have zero height).
@@ -2322,8 +2323,13 @@ void print_field_stats(Model& model, const Field& f, const std::string& name, co
     }
     const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
     r_def x, y, z, lon, lat, r;
-    coords::alphabetar2xyz(a, b, h + radius, ipanel, x, y, z);
-    idealised::xyz2llr(x, y, z, lon, lat, r);
+    if (planar) {  // compute_latlon: the namelist's f_lat and f_lon everywhere
+      lat = model.settings.f_lat;
+      lon = model.settings.f_lon;
+    } else {
+      coords::alphabetar2xyz(a, b, h + radius, ipanel, x, y, z);
+      idealised::xyz2llr(x, y, z, lon, lat, r);
+    }
     const int d2 = fs2d->dofmap_host(cell, 0), d3 = fs.dofmap_host(cell, 0);
     for (int k = 0; k <= k_max; ++k) {
       if (fv[d3 + k] >= printmax) v[2][d2] = v[2][d2] + 1.0;

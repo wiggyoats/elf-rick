@@ -1,5 +1,6 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 
 #include <Kokkos_Core.hpp>
@@ -523,9 +524,7 @@ void initialise_physics(Model& model) {
   require(p.cloud != "evap_condense" || p.evap_condense_placement == "fast",
           "evap_condense_placement='" + p.evap_condense_placement + "'");
   require(p.cloud != "evap_condense" || s.moisture_formulation != "dry", "evap_condense with dry dynamics");
-  require(p.sample_physics_scalars, "sample_physics_scalars=.false.");
-  require(p.sample_physics_winds, "sample_physics_winds=.false.");
-  require(s.use_wavedynamics, "use_wavedynamics=.false.");
+  require(p.sample_physics_scalars || !s.smagorinsky.on, "sample_physics_scalars=.false. with Smagorinsky mixing");
 
   model.physics = std::make_shared<PhysicsFields>();
   PhysicsFields& f = *model.physics;
@@ -572,9 +571,17 @@ void map_physics_fields(Model& model) {
   PhysicsFields& f = fields(model);
   // theta_in_w3, rho_in_wth and the wet densities are not used by any
   // ported scheme, so only exner_in_wth is mapped.
-  if (model.settings.smagorinsky.on) sample_w3_to_wtheta(model, f.rho_in_wth, model.rho);
-  sample_w3_to_wtheta(model, f.exner_in_wth, model.exner);
-  map_physics_winds(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
+  const Settings::Physics& p = model.settings.physics;
+  if (p.sample_physics_scalars) {
+    if (model.settings.smagorinsky.on) sample_w3_to_wtheta(model, f.rho_in_wth, model.rho);
+    sample_w3_to_wtheta(model, f.exner_in_wth, model.exner);
+  } else {
+    galerkin_project_scalar(model, f.exner_in_wth, model.exner);
+  }
+  if (p.sample_physics_winds)
+    map_physics_winds(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
+  else
+    galerkin_project_wind(model, f.u_in_w3, f.v_in_w3, f.w_in_w3, model.u);
   split_wind(model, f.u_in_w2h, f.v_in_w2h, f.w_in_wth, model.u);
   builtins::X_divideby_Y(f.u_physics, model.u, f.da_at_w2);
   print_field_stats(model, f.u_in_w3, "u_in_w3", LogLevel::Info, -150.0, 150.0);
@@ -592,7 +599,17 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
   if (p.external_forcing) {
-    if (p.theta_forcing != "none") {
+    const r_def time_now = static_cast<r_def>(model.timestep) * model.settings.dt;
+    // Relaxation (and the profile forcings) collect their increments in
+    // dtheta_forcing and dmv_forcing, which start at zero.
+    const Field dtheta_relax_forcing(dtheta.fs_ptr(), "dtheta_forcing");
+    if (p.theta_relaxation) builtins::setval_c(dtheta_relax_forcing, 0.0);
+    if (p.theta_forcing == "temp_tend") {
+      const Field dtheta_forcing(dtheta.fs_ptr(), "dtheta_forcing");
+      builtins::setval_c(dtheta_forcing, 0.0);
+      temp_tend_profile(model, dtheta_forcing, fields(model).exner_in_wth, time_now);
+      builtins::inc_X_plus_Y(dtheta, dtheta_forcing);
+    } else if (p.theta_forcing != "none") {
       ThetaForcing kind = ThetaForcing::HeldSuarez;
       if (p.theta_forcing == "held_suarez") {
         log_event("slow_physics: Running Held-Suarez theta forcing");
@@ -614,16 +631,52 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
       theta_forcing(model, dtheta_forcing, model.settings.dt, kind);
       builtins::inc_X_plus_Y(dtheta, dtheta_forcing);
     }
+    if (p.theta_relaxation) {
+      if (p.theta_forcing != "none")
+        throw std::runtime_error("gungho_model port: theta relaxation with a theta forcing is not ported");
+      theta_relax(model, dtheta_relax_forcing, model.theta, time_now);
+      builtins::inc_X_plus_Y(dtheta, dtheta_relax_forcing);
+    }
+    // The wind increments of external_forcing_alg: each scheme that runs
+    // writes du_forcing (the geostrophic forcing overwrites it, as in LFRic).
+    const Field du_forcing(du.fs_ptr(), "du_forcing");
+    bool wind_forcing_done = false;
     if (p.wind_forcing == "held_suarez") {
       log_event("slow_physics: Running Held-Suarez wind forcing");
-      const Field du_forcing(du.fs_ptr(), "du_forcing");
       held_suarez_wind(model, du_forcing, model.settings.dt);
-      builtins::inc_X_plus_Y(du, du_forcing);
+      wind_forcing_done = true;
+    } else if (p.wind_forcing == "profile") {
+      wind_forcing_profile(model, du_forcing, time_now);
+      wind_forcing_done = true;
+    }
+    if (p.wind_relaxation) {
+      if (!wind_forcing_done) builtins::setval_c(du_forcing, 0.0);
+      wind_relax(model, du_forcing, model.u, time_now);
+      wind_forcing_done = true;
+    }
+    if (p.geostrophic_forcing) {
+      if (!wind_forcing_done) builtins::setval_c(du_forcing, 0.0);
+      geostrophic_forcing(model, du_forcing, time_now);
+      wind_forcing_done = true;
+    }
+    if (wind_forcing_done) builtins::inc_X_plus_Y(du, du_forcing);
+    if (p.vapour_forcing_kind == "profile" || p.vapour_relaxation) {
+      const Field dmv_forcing(mr[imr_v].fs_ptr(), "dmv_forcing");
+      builtins::setval_c(dmv_forcing, 0.0);
+      if (p.vapour_forcing_kind == "profile") vapour_forcing_profile(model, dmv_forcing, time_now);
+      if (p.vapour_relaxation) vapour_relax(model, dmv_forcing, model.mr[imr_v], time_now);
+      builtins::inc_X_plus_Y(mr[imr_v], dmv_forcing);
     }
   }
   print_field_stats(model, dtheta, "dtheta slow", LogLevel::Info, -20.0, 20.0);
   if (model.settings.moisture_formulation != "dry")
     for (const Field& m : mr) enforce_lower_bound(m, 0.0);
+}
+
+void calc_phys_predictors_no_dynamics(Model& model, const Bundle& state_after_slow) {
+  PhysicsFields& f = fields(model);
+  builtins::setval_X(f.theta_star, state_after_slow[igh_t]);
+  builtins::setval_X(f.u_star, state_after_slow[igh_u]);
 }
 
 void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs_adv, const Bundle& rhs_n,

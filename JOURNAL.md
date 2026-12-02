@@ -2312,3 +2312,66 @@ Planar: 15 of the 22 planar tests in the main rose-stem task list are bit for bi
 `straka_200m-alt1` and `-alt2`), plus `bryan_fritsch-moist`, `grabowski-clark`,
 `warm3dbubble` and `robert-moist-smag-l300` from the weekly list. `ctest` has 178
 cases.
+
+## 2026-12-02 (afternoon) — The four single-column tests
+
+The four 4 x 4 "column" tests from the main rose-stem list are bit for bit, each on
+the first comparison once its pieces were in:
+
+| Test | What it exercises | Checked on |
+|---|---|---|
+| `rh_init-BiP4x4-600x400` | moist dynamics from an absolute-temperature profile and a relative-humidity profile | 1 process, 90 steps |
+| `force_profile-BiP4x4-600x400` | dynamics off; prescribed theta, vapour and wind tendencies varying in height and time | 1, 1 x 2 threads, 2 processes |
+| `geostrophic-BiP4x4-600x400` | dynamics off, f-plane; geostrophic forcing, 1440 steps | 1, 2 x 2 |
+| `relax_profile-BiP4x4-600x400` | dynamics off; theta, vapour and wind relaxed towards profiles; piecewise-linear initial wind | 1, 2 |
+
+The Fortran references were made for this (fast-debug, the rose-stem step
+counts). The `relax_profile` reference from 1 December had been made with 3 steps
+and was remade with 90.
+
+What was ported:
+
+- **The thermodynamic profile start** (`init_thermo_profile_alg` and
+  `vert_balance_kernel`): theta and vapour interpolated from the namelist profiles,
+  then, for an absolute temperature or a relative humidity, a Newton iteration per
+  level for the hydrostatically balanced Exner pressure, from which theta and the
+  vapour mixing ratio are set. Its Exner pressure is thrown away (the usual
+  `init_exner_field` follows), but theta and the vapour depend on it.
+- **The timestep with `use_wavedynamics = .false.`**: slow physics, then in each
+  outer iteration the fast physics from the state after slow physics, whose
+  increments are added to it. No transport and no solver.
+- **Galerkin projections between the dynamics and physics spaces**
+  (`sample_physics_scalars` and `sample_physics_winds` off): Exner pressure W3 to
+  Wtheta and the wind W2 to three W3 components (`gp_rhs`, `gp_vector_rhs`, then
+  the mass-matrix solves), and `set_wind`'s projection back to W2 through three
+  assembled operators (`compute_map_u_operators`) and a CG mass-matrix solve.
+- **External forcing**: `temp_tend`, the vapour and wind `profile` forcings, the
+  geostrophic forcing, and theta, vapour and wind relaxation (with
+  `horiz_mean_alg`: a global mean per level); `prof_temporal_interp` for profiles
+  that change in time; `profile_interp` without extrapolation for the relaxation
+  targets.
+- **The piecewise-linear initial wind** (`sample_init_u_alg`).
+- **Field statistics on planar meshes**: when a printed field passes its print
+  range, LFRic logs where the extremes are; on a planar mesh the "latitude" and
+  "longitude" it gives are the namelist's `f_lat` and `f_lon` for every cell.
+- The namelist reader now expands Fortran repeat counts (`5*0.1`).
+
+One slip on the way, the same as this morning's: a static holding `set_wind`'s
+operators for the initial wind outlived `Kokkos::finalize`. They are now built for
+the one call before the physics fields exist, and cached with them after.
+
+### Finding 19: the geostrophic forcing discards earlier wind increments
+
+`external_forcing_alg` collects wind increments in `du_forcing`: the wind forcing
+writes it, wind relaxation adds to it, and then `geostrophic_forcing_alg` passes it
+to `set_wind`, which starts by setting its output to zero. With geostrophic forcing
+on, any `wind_forcing` or `wind_relaxation` increment is therefore silently lost.
+No configuration shipped in `lfric_apps` combines them (the three `lfric_atm`
+options with geostrophic forcing use theta relaxation and vertical advection
+forcing, which do not go through `du_forcing` first), so this is a trap rather
+than a live bug. The port does the same.
+
+Planar: 19 of the 22 planar tests in the main rose-stem task list are bit for bit
+(still to do: `robert-moist-lam` (limited area), `straka_200m-alt1` and `-alt2`).
+`ctest` has 186 cases.
+
