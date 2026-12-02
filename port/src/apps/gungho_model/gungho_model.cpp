@@ -1,5 +1,6 @@
 #include "apps/gungho_model/gungho_model.hpp"
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/column_physics.hpp"
 
 #include <cmath>
 #include <limits>
@@ -153,14 +154,56 @@ Settings Settings::from_file(const std::string& path) {
       ph.wind_forcing = nml.get_string("external_forcing", "wind_forcing", "none");
       if (ph.theta_forcing != "none" && ph.theta_forcing != "held_suarez" && ph.theta_forcing != "earth_like" &&
           ph.theta_forcing != "tidally_locked_earth" && ph.theta_forcing != "shallow_hot_jupiter" &&
-          ph.theta_forcing != "deep_hot_jupiter" &&
+          ph.theta_forcing != "deep_hot_jupiter" && ph.theta_forcing != "temp_tend" &&
           ph.unported.empty())
         ph.unported = "theta_forcing='" + ph.theta_forcing + "'";
-      if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.unported.empty())
+      if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.wind_forcing != "profile" &&
+          ph.unported.empty())
         ph.unported = "wind_forcing='" + ph.wind_forcing + "'";
-      if (nml.get_string("external_forcing", "vapour_forcing", "none") != "none" && ph.unported.empty())
-        ph.unported = "vapour_forcing";
-      for (const char* key : {"theta_relaxation", "vapour_relaxation", "wind_relaxation", "geostrophic_forcing",
+      ph.vapour_forcing_kind = nml.get_string("external_forcing", "vapour_forcing", "none");
+      if (ph.vapour_forcing_kind != "none" && ph.vapour_forcing_kind != "profile" && ph.unported.empty())
+        ph.unported = "vapour_forcing='" + ph.vapour_forcing_kind + "'";
+      // The profile namelists: number_heights values at each of number_times
+      // times (u and v for a wind).
+      const auto read_forcing = [&](const std::string& group, const char* data_key, const char* data_v_key,
+                                    ProfileForcing& f) {
+        f.coordinate = nml.get_string(group, "coordinate", "height");
+        f.number_heights = nml.get_int(group, "number_heights");
+        f.number_times = nml.get_int(group, "number_times");
+        f.heights = nml.get_real_list(group, "heights");
+        f.times = nml.get_real_list(group, "times");
+        f.data = nml.get_real_list(group, data_key);
+        if (data_v_key) f.data_v = nml.get_real_list(group, data_v_key);
+        const std::size_t n = static_cast<std::size_t>(f.number_heights) * f.number_times;
+        if (f.heights.size() < static_cast<std::size_t>(f.number_heights) ||
+            f.times.size() < static_cast<std::size_t>(f.number_times) || f.data.size() < n ||
+            (data_v_key && f.data_v.size() < n))
+          throw std::runtime_error("&" + group + ": fewer values than number_heights x number_times");
+      };
+      if (ph.theta_forcing == "temp_tend") read_forcing("temp_tend_data", "profile_data", nullptr, ph.temp_tend);
+      if (ph.vapour_forcing_kind == "profile") read_forcing("vapour_forcing", "profile_data", nullptr, ph.vapour_forcing);
+      if (ph.wind_forcing == "profile")
+        read_forcing("wind_forcing", "profile_data_u", "profile_data_v", ph.wind_forcing_profile);
+      ph.geostrophic_forcing = nml.get_logical("external_forcing", "geostrophic_forcing", false);
+      if (ph.geostrophic_forcing)
+        read_forcing("geostrophic_forcing", "profile_data_u", "profile_data_v", ph.geostrophic);
+      ph.theta_relaxation = nml.get_logical("external_forcing", "theta_relaxation", false);
+      ph.vapour_relaxation = nml.get_logical("external_forcing", "vapour_relaxation", false);
+      ph.wind_relaxation = nml.get_logical("external_forcing", "wind_relaxation", false);
+      if (ph.theta_relaxation) {
+        read_forcing("theta_relax", "profile_data", nullptr, ph.theta_relax);
+        ph.theta_relax.timescale = nml.get_real("theta_relax", "timescale");
+      }
+      if (ph.vapour_relaxation) {
+        read_forcing("vapour_relax", "profile_data", nullptr, ph.vapour_relax);
+        ph.vapour_relax.timescale = nml.get_real("vapour_relax", "timescale");
+        ph.vapour_relax.variable = nml.get_string("vapour_relax", "variable", "mr");
+      }
+      if (ph.wind_relaxation) {
+        read_forcing("wind_relax", "u_profile_data", "v_profile_data", ph.wind_relax);
+        ph.wind_relax.timescale = nml.get_real("wind_relax", "timescale");
+      }
+      for (const char* key : {
                               "vertadvect_forcing", "hs_random", "pc2_force_response"})
         if (nml.get_logical("external_forcing", key, false) && ph.unported.empty())
           ph.unported = std::string(key) + "=.true.";
@@ -273,7 +316,20 @@ Settings Settings::from_file(const std::string& path) {
   if (s.smp_init_wind) {
     if (nml.get_string("base_mesh", "geometry", "spherical") != "planar")
       throw std::runtime_error("Sampling initial wind only implemented for planar geometry");
-    if (s.wind_profile == "pw_linear") throw std::runtime_error("gungho_model port: the pw_linear sampled wind is not ported");
+    if (s.wind_profile == "pw_linear") {
+      const auto read_n = [&](const char* size_key, const char* key) {
+        const int n = nml.get_int("initial_wind", size_key);
+        std::vector<r_def> v = nml.get_real_list("initial_wind", key);
+        if (static_cast<int>(v.size()) < n) throw std::runtime_error(std::string("&initial_wind: too few values of ") + key);
+        v.resize(n);
+        return v;
+      };
+      s.pw_linear.heights_uv = read_n("profile_size_uv", "profile_heights_uv");
+      s.pw_linear.data_u = read_n("profile_size_uv", "profile_data_u");
+      s.pw_linear.data_v = read_n("profile_size_uv", "profile_data_v");
+      s.pw_linear.heights_w = read_n("profile_size_w", "profile_heights_w");
+      s.pw_linear.data_w = read_n("profile_size_w", "profile_data_w");
+    }
     s.wind_u = nml.get_real("initial_wind", "u0");
     s.wind_v = nml.get_real("initial_wind", "v0");
   }
@@ -316,6 +372,10 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
   s.gw.isothermal = s.test == "isot_atm";
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
+  // f_lat and f_lon: the planar mesh's nominal latitude and longitude
+  // (radians, from the namelist's degrees).
+  if (nml.raw("base_mesh", "f_lat_deg")) s.f_lat = nml.get_real("base_mesh", "f_lat_deg") * PI / 180.0;
+  if (nml.raw("idealised", "f_lon_deg")) s.f_lon = nml.get_real("idealised", "f_lon_deg") * PI / 180.0;
   s.gw.isot_cold = s.test == "isot_cold_atm";
   s.gw.cold_bubble_x = s.test == "cold_bubble_x";
   s.gw.bryan_fritsch = s.test == "bryan_fritsch";
@@ -330,18 +390,28 @@ Settings Settings::from_file(const std::string& path) {
   if (s.gw.isot_cold && !s.gw.planar) throw std::runtime_error("gungho_model port: isot_cold_atm is ported on planar meshes only");
   if (s.gw.planar) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
   if (s.test == "specified_profiles") {
-    if (nml.get_string("initial_temperature", "profile_variable", "potential") != "potential")
-      throw std::runtime_error("gungho_model port: only potential-temperature profiles are ported");
-    if (nml.get_string("formulation", "moisture_formulation", "dry") != "dry")
-      throw std::runtime_error("gungho_model port: specified_profiles is ported for dry runs only");
-    const int n = nml.get_int("initial_temperature", "profile_size");
-    const auto data = nml.get_string_list("initial_temperature", "profile_data");
-    const auto heights = nml.get_string_list("initial_temperature", "profile_heights");
-    if (static_cast<int>(data.size()) < n || static_cast<int>(heights.size()) < n)
-      throw std::runtime_error("specified_profiles: fewer profile values than profile_size");
-    for (int i = 0; i < n; ++i) {
-      s.profile_data.push_back(std::strtod(data[i].c_str(), nullptr));
-      s.profile_heights.push_back(std::strtod(heights[i].c_str(), nullptr));
+    s.temp_profile_variable = nml.get_string("initial_temperature", "profile_variable", "potential");
+    if (s.temp_profile_variable != "potential" && s.temp_profile_variable != "absolute")
+      throw std::runtime_error("gungho_model port: unknown initial_temperature profile_variable");
+    if (nml.get_string("initial_temperature", "perturb", "none") != "none")
+      throw std::runtime_error("gungho_model port: perturbed specified profiles are not ported");
+    const auto read_profile = [&](const std::string& group, std::vector<r_def>& pd, std::vector<r_def>& ph) {
+      const int n = nml.get_int(group, "profile_size");
+      const auto data = nml.get_string_list(group, "profile_data");
+      const auto heights = nml.get_string_list(group, "profile_heights");
+      if (static_cast<int>(data.size()) < n || static_cast<int>(heights.size()) < n)
+        throw std::runtime_error("specified_profiles: fewer profile values than profile_size in &" + group);
+      for (int i = 0; i < n; ++i) {
+        pd.push_back(std::strtod(data[i].c_str(), nullptr));
+        ph.push_back(std::strtod(heights[i].c_str(), nullptr));
+      }
+    };
+    read_profile("initial_temperature", s.profile_data, s.profile_heights);
+    if (nml.get_string("formulation", "moisture_formulation", "dry") != "dry") {
+      s.vapour_profile_variable = nml.get_string("initial_vapour", "profile_variable", "mr");
+      if (s.vapour_profile_variable != "mr" && s.vapour_profile_variable != "rh")
+        throw std::runtime_error("gungho_model port: unknown initial_vapour profile_variable");
+      read_profile("initial_vapour", s.vapour_profile_data, s.vapour_profile_heights);
     }
   }
   if (s.gw.const_lapse_rate || s.gw.isothermal) s.gw.theta_surf = nml.get_real("initial_temperature", "theta_surf");
@@ -477,6 +547,120 @@ void require_gravity_wave_test(const Settings& s) {
                              s.test + "'");
 }
 
+// Port of vert_balance_code (one column per cell): Newton iterations for the
+// Exner pressure at each W3 level so the column is hydrostatic with the
+// specified absolute temperature and/or relative humidity; theta and the
+// vapour are set from the balanced Exner pressure.
+void vert_balance(Model& model, const NodalCoordinates& nodes, const HostData theta, const HostData mr_v,
+                  const HostData& temp_specified, const HostData& vapour_specified, const HostData& height_wt,
+                  const int ncells) {
+  const Settings& s = model.settings;
+  const FunctionSpace& wt = model.theta.fs();
+  const FunctionSpace& w3 = model.exner.fs();
+  const HostData height_w3 = host_copy(model.height_w3);
+  const int nlayers = wt.nlayers();
+  const bool absolute = s.temp_profile_variable == "absolute";
+  const bool rh = s.vapour_profile_variable == "rh";
+  const r_def recip_epsilon = gas_constant_h2o / s.rd;
+  const r_def eps = 1.0e-5;
+  const int nitns = 100;
+  const r_def tol = 8.0 * std::numeric_limits<r_def>::epsilon();  // 8 * spacing(1.0)
+  std::vector<r_def> dz(nlayers + 1), g_local(nlayers), wgt(nlayers + 1), exner_itn(nlayers + 1);
+
+  // calc_balance: theta and mr_v (written back) from the specified values at
+  // the interpolated Exner pressure, and the hydrostatic residual.
+  const auto calc_balance = [&](const r_def exner_above, const r_def exner_below, r_def& th, r_def& mv,
+                                const r_def ts, const r_def vs, const r_def dzk, const r_def w, const r_def g) {
+    const r_def exner_theta = (1.0 - w) * exner_below + w * exner_above;
+    r_def temp;
+    if (!absolute) {
+      th = ts;
+      temp = th * exner_theta;
+    } else {
+      temp = ts;
+      th = temp / exner_theta;
+    }
+    if (!rh) {
+      mv = vs;
+    } else {
+      const r_def p = s.p_zero * std::pow(exner_theta, 1.0 / s.kappa);
+      mv = vs * qsaturation(temp, 0.01 * p);
+    }
+    const r_def theta_virtual = (1.0 + recip_epsilon * mv) * th / (1.0 + mv);
+    return g + s.cp * theta_virtual * (exner_above - exner_below) / dzk;
+  };
+
+  for (int cell = 0; cell < ncells; ++cell) {
+    const int mt = wt.dofmap_host(cell, 0), mt2 = wt.dofmap_host(cell, 1), m3 = w3.dofmap_host(cell, 0);
+    r_def xyz[3];
+    nodes.xyz(cell, 0, 0, xyz);
+    exner_itn[0] = idealised::analytic_pressure(s.gw, xyz);
+    for (int k = 0; k < nlayers; ++k) {
+      if (s.shallow) {
+        g_local[k] = s.gravity;
+      } else {
+        const r_def ratio = s.planet_radius / (s.planet_radius + height_wt(mt + k));
+        g_local[k] = s.gravity * (ratio * ratio);
+      }
+    }
+    wgt[0] = 0.0;
+    dz[0] = height_w3(m3) - height_wt(mt);
+    for (int k = 1; k < nlayers; ++k) {
+      dz[k] = height_w3(m3 + k) - height_w3(m3 + k - 1);
+      wgt[k] = (height_wt(mt + k) - height_w3(m3 + k - 1)) / dz[k];
+    }
+    {
+      const int k = nlayers - 1;
+      dz[k + 1] = height_wt(mt2 + k) - height_w3(m3 + k);
+      wgt[k + 1] = (height_wt(mt2 + k) - height_w3(m3 + k - 1)) / dz[k];
+    }
+    if (!absolute) {
+      for (int k = 0; k < nlayers; ++k)
+        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * theta(mt + k));
+    } else {
+      exner_itn[0] = std::log(exner_itn[0]);
+      for (int k = 0; k < nlayers; ++k)
+        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * temp_specified(mt + k));
+      for (r_def& e : exner_itn) e = std::exp(e);
+    }
+    for (int k = 0; k < nlayers; ++k) {
+      r_def delta_exner = 0.0;
+      for (int itn = 0; itn < nitns; ++itn) {
+        const auto bal = [&](const r_def above) {
+          return calc_balance(above, exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
+                              vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
+        };
+        const r_def balance_zero = bal(exner_itn[k + 1]);
+        const r_def balance_minus = bal((1.0 - eps) * exner_itn[k + 1]);
+        const r_def balance_plus = bal((1.0 + eps) * exner_itn[k + 1]);
+        const r_def dbalance_dexner = (balance_plus - balance_minus) / (2.0 * exner_itn[k + 1] * eps);
+        delta_exner = -balance_zero / dbalance_dexner;
+        exner_itn[k + 1] = exner_itn[k + 1] + delta_exner;
+        if (std::abs(delta_exner) <= tol) break;
+      }
+      if (std::abs(delta_exner) > tol)
+        throw std::runtime_error("vert_balance: iteration failed at k = " + std::to_string(k));
+    }
+    const r_def exner_top = std::exp((1.0 - wgt[nlayers]) * std::log(exner_itn[nlayers - 1]) +
+                                     wgt[nlayers] * std::log(exner_itn[nlayers]));
+    const int top = mt2 + nlayers - 1;
+    r_def t_abs_top;
+    if (absolute) {
+      t_abs_top = temp_specified(top);
+      theta(top) = t_abs_top / exner_top;
+    } else {
+      t_abs_top = exner_top * theta(top);
+    }
+    if (rh) {
+      const r_def p_top = s.p_zero * std::pow(exner_top, 1.0 / s.kappa);
+      mr_v(top) = vapour_specified(top) * qsaturation(t_abs_top, 0.01 * p_top);
+    }
+    for (int k = 0; k < nlayers; ++k)
+      calc_balance(exner_itn[k + 1], exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
+                   vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
+  }
+}
+
 // Port of initial_theta_code: sample the analytic potential temperature at
 // the Wtheta nodes.
 void init_theta_field(Model& model) {
@@ -487,36 +671,55 @@ void init_theta_field(Model& model) {
   const NodalCoordinates nodes(model.coordinates, wt);
   const HostData theta = host_copy(model.theta);
   if (s.test == "specified_profiles") {
-    // init_thermo_profile_alg: theta interpolated from the namelist profile
-    // in height (profile_interp_code, extrapolating with the end values).
+    // init_thermo_profile_alg: theta (and, moist, the vapour) interpolated
+    // from the namelist profiles in height (profile_interp_code, extrapolating
+    // with the end values); then, for an absolute-temperature or a relative-
+    // humidity profile, vert_balance_code. Its Exner pressure is discarded
+    // (init_exner_field follows), so only theta and the vapour are kept.
     const HostData height = host_copy(model.height_wth);
-    const std::vector<r_def>& pd = s.profile_data;
-    const std::vector<r_def>& ph = s.profile_heights;
-    const int n = static_cast<int>(pd.size());
-    const bool reversed = ph[n - 1] < ph[0];
-    const r_def coord_lowest = reversed ? ph[n - 1] : ph[0], data_at_lowest = reversed ? pd[n - 1] : pd[0];
-    const r_def coord_highest = reversed ? ph[0] : ph[n - 1], data_at_highest = reversed ? pd[0] : pd[n - 1];
     const int top_df = wt.nlayers() + wt.ndf() - 2;
-    for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
+    const int ncells = wt.mesh().last_halo_cell(1);
+    const auto interpolate = [&](const std::vector<r_def>& pd, const std::vector<r_def>& ph, HostData& out) {
+      const int n = static_cast<int>(pd.size());
+      const bool reversed = ph[n - 1] < ph[0];
+      const r_def coord_lowest = reversed ? ph[n - 1] : ph[0], data_at_lowest = reversed ? pd[n - 1] : pd[0];
+      const r_def coord_highest = reversed ? ph[0] : ph[n - 1], data_at_highest = reversed ? pd[0] : pd[n - 1];
+      for (int cell = 0; cell < ncells; ++cell)
+        for (int k = 0; k <= top_df; ++k) {
+          const int kp = wt.dofmap_host(cell, 0) + k;
+          if (n == 1) {
+            out(kp) = pd[0];
+          } else if (top_df + 1 == n) {
+            out(kp) = pd[k];
+          } else if (height(kp) <= coord_lowest) {
+            out(kp) = data_at_lowest;
+          } else if (height(kp) >= coord_highest) {
+            out(kp) = data_at_highest;
+          } else {
+            int i = 0;
+            for (; i < n - 1; ++i)
+              if ((ph[i + 1] - height(kp)) * (height(kp) - ph[i]) >= 0.0) break;
+            const r_def w = (height(kp) - ph[i]) / (ph[i + 1] - ph[i]);
+            out(kp) = (1.0 - w) * pd[i] + w * pd[i + 1];
+          }
+        }
+    };
+    const bool moist = s.moisture_formulation != "dry";
+    HostData temp_specified("temp_specified", theta.extent(0));
+    HostData vapour_specified("vapour_specified", theta.extent(0));
+    interpolate(s.profile_data, s.profile_heights, temp_specified);
+    if (moist) interpolate(s.vapour_profile_data, s.vapour_profile_heights, vapour_specified);
+    HostData mr_v = host_copy(model.mr[imr_v]);
+    for (int cell = 0; cell < ncells; ++cell)
       for (int k = 0; k <= top_df; ++k) {
         const int kp = wt.dofmap_host(cell, 0) + k;
-        if (n == 1) {
-          theta(kp) = pd[0];
-        } else if (top_df + 1 == n) {
-          theta(kp) = pd[k];
-        } else if (height(kp) <= coord_lowest) {
-          theta(kp) = data_at_lowest;
-        } else if (height(kp) >= coord_highest) {
-          theta(kp) = data_at_highest;
-        } else {
-          int i = 0;
-          for (; i < n - 1; ++i)
-            if ((ph[i + 1] - height(kp)) * (height(kp) - ph[i]) >= 0.0) break;
-          const r_def w = (height(kp) - ph[i]) / (ph[i + 1] - ph[i]);
-          theta(kp) = (1.0 - w) * pd[i] + w * pd[i + 1];
-        }
+        theta(kp) = temp_specified(kp);
+        mr_v(kp) = moist ? vapour_specified(kp) : 0.0;
       }
+    if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr"))
+      vert_balance(model, nodes, theta, mr_v, temp_specified, vapour_specified, height, ncells);
     store(model.theta, theta);
+    store(model.mr[imr_v], mr_v);
     return;
   }
   for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
@@ -1428,9 +1631,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     throw std::runtime_error("gungho_model port: only dry and 'traditional' moisture are ported");
   if (s.wind_profile != "none" && s.wind_profile != "constant_uv" && s.wind_profile != "deep_baroclinic_steady" &&
       s.wind_profile != "deep_baroclinic_perturbed" && s.wind_profile != "solid_body_rotation_alt" &&
-      s.wind_profile != "dcmip301")
+      s.wind_profile != "dcmip301" && !(s.wind_profile == "pw_linear" && s.smp_init_wind))
     throw std::runtime_error("gungho_model port: only the initial wind profiles 'none', 'constant_uv', "
-                             "'deep_baroclinic_steady', 'deep_baroclinic_perturbed', 'solid_body_rotation_alt' and 'dcmip301' are ported");
+                             "'deep_baroclinic_steady', 'deep_baroclinic_perturbed', 'solid_body_rotation_alt', 'dcmip301' and (sampled) 'pw_linear' are ported");
   if (s.method != "no_timestepping" && s.method != "rk" && s.method != "semi_implicit" && s.method != "tr_bdf2")
     throw std::runtime_error("gungho_model port: timestepping method '" + s.method + "' is not ported");
 
@@ -1539,6 +1742,14 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   log_event("Gungho: Initialising prognostic fields");
   if (s.gw.bryan_fritsch) {
     init_saturated_profile(model);
+  } else if (s.test == "specified_profiles") {
+    // init_gungho_prognostics: mixing ratios zero, theta and vapour from the
+    // profiles, the moisture factors, then Exner and rho (no init_mr_fields).
+    for (const Field& f : model.mr) builtins::setval_c(f, 0.0);
+    init_theta_field(model);
+    moist_dyn_factors(model);
+    init_exner_field(model);
+    init_rho_field(model);
   } else {
   init_theta_field(model);
   // The moisture factors start at one; init_mr_fields sets them.
@@ -1557,7 +1768,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
   builtins::setval_c(model.u, 0.0);
-  if (s.smp_init_wind) {
+  if (s.smp_init_wind && s.wind_profile == "pw_linear") {
+    sample_init_u(model);
+  } else if (s.smp_init_wind) {
     // sample_initial_u_kernel: u0 dA on the x faces, -v0 dA on the y faces.
     const Field da = compute_da_at_w2(model);
     ops::exchange_if_dirty(da);
@@ -1598,6 +1811,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
   advance_output(model, timestep);
   log_event("Start of timestep " + std::to_string(timestep));
+  model.timestep = timestep;
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
   const Settings& s = model.settings;

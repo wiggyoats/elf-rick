@@ -13,6 +13,7 @@
 namespace gungho_model {
 
 struct SmagGeometry;  // smagorinsky.cpp
+struct WindMaps;      // column_physics.cpp
 
 // The derived fields physics reads or prints (LFRic's derived_fields).
 struct PhysicsFields {
@@ -25,6 +26,7 @@ struct PhysicsFields {
   lfric::Field rho_in_wth;                    // rho sampled to Wtheta (with Smagorinsky mixing)
   lfric::Field shear, visc_h, visc_m;         // Smagorinsky's shear and diffusion coefficients (Wtheta)
   std::shared_ptr<SmagGeometry> smag_geometry;  // the geometry Smagorinsky mixing reads, built on first use
+  std::shared_ptr<WindMaps> wind_maps;          // set_wind's projection operators, built on first use
 };
 
 // Checks the physics options and, at the start of a run (gungho_init_fields),
@@ -41,6 +43,9 @@ void slow_physics(Model& model, const lfric::Field& du, const lfric::Field& dthe
 // calc_phys_predictors_alg (use_wavedynamics): theta_star and u_star.
 void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs_adv, const Bundle& rhs_n,
                           const Bundle& state);
+
+// calc_phys_predictors_alg without wave dynamics: the state after slow physics.
+void calc_phys_predictors_no_dynamics(Model& model, const Bundle& state_after_slow);
 
 // fast_physics: evaporation and condensation, updating mr; du and dtheta are
 // the increments to u_star and theta_star.

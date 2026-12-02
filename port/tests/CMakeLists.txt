@@ -198,6 +198,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_robert_moist_smagorinsky_mpi_5_threads_2|gm-robert-moist-smag-bip100x8-mpi5|5|2|--reference-order"
       "gungho_model|gm_planar_robert_moist_smagorinsky_100_steps_mpi_5|gm-robert-moist-smag-bip100x8-100-mpi5|5|2|--reference-order"
       "gungho_model|gm_planar_robert_moist_smagorinsky_300_levels_mpi_10|gm-robert-moist-smag-l300-bip200x8-mpi10|10|1|--reference-order"
+      "gungho_model|gm_planar_rh_init_column|gm-rh-init-bip4x4|1|1|--reference-order"
+      "gungho_model|gm_planar_force_profile_column|gm-force-profile-bip4x4|1|1|--reference-order"
+      "gungho_model|gm_planar_force_profile_column_threads_2|gm-force-profile-bip4x4|1|2|--reference-order"
+      "gungho_model|gm_planar_force_profile_column_mpi_2|gm-force-profile-bip4x4-mpi2|2|1|--reference-order"
+      "gungho_model|gm_planar_geostrophic_column|gm-geostrophic-bip4x4|1|1|--reference-order"
+      "gungho_model|gm_planar_geostrophic_column_mpi_2_threads_2|gm-geostrophic-bip4x4-mpi2|2|2|--reference-order"
+      "gungho_model|gm_planar_relax_profile_column|gm-relax-profile-bip4x4|1|1|--reference-order"
+      "gungho_model|gm_planar_relax_profile_column_mpi_2|gm-relax-profile-bip4x4-mpi2|2|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)

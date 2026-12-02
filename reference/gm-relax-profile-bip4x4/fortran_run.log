@@ -52,63 +52,855 @@ Missing key for internal_flux_method enumeration in specified_surface namelist.
 Missing key for surf_temp_forcing enumeration in specified_surface namelist.
 Missing key for time_units enumeration in specified_surface namelist.
 Missing key for time_units_sst enumeration in specified_surface namelist.
-20261201085949.907+0000:INFO : Runtime message logging severity set to log level: INFO
-20261201085949.907+0000:INFO : Initialising gungho
-20261201085949.907+0000:INFO : Checking gungho configuration...
-20261201085949.907+0000:INFO : ...Check gungho config done
-20261201085949.907+0000:INFO : Application built with 64-bit real numbers
-20261201085949.909+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
-20261201085949.909+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
-20261201085949.909+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
-20261201085949.909+0000:INFO : FEM specifics: creating function spaces...
-20261201085949.910+0000:INFO : FEM specifics created
-20261201085949.910+0000:INFO : Initialising I/O context
-20261201085949.910+0000:INFO : Adding empty IO context:
-20261201085949.910+0000:INFO : Initialise surface altitude: Create surface altitude.
-20261201085949.910+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
-20261201085949.919+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
-20261201085949.930+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
-20261201085949.930+0000:INFO : assign_orography_field: Flat surface requested.
-20261201085949.930+0000:INFO : assign_orography_field: Flat surface requested.
-20261201085949.930+0000:INFO : GungHo: Creating prognostics...
-20261201085949.931+0000:INFO : Create physics prognostics
-20261201085949.931+0000:INFO : Gungho: Initialising prognostic fields
-20261201085949.980+0000:INFO : Gungho: Initialised prognostic fields
-20261201085950.005+0000:INFO : Field Min/max u_in_w3 =      10.00058748      10.00058748
-20261201085950.011+0000:INFO : Field Min/max v_in_w3 =      -0.00000000       0.00000000
-20261201085950.023+0000:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
-20261201085950.023+0000:INFO : Gungho: No ancillaries to be read for this run.
-20261201085950.182+0000:INFO : L2 of divergence =  0.39421973E-11
-20261201085950.184+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
-20261201085950.185+0000:INFO : No external coupler is used by this configuration
-20261201085950.185+0000:S1:INFO : Start of timestep 1
-20261201085950.220+0000:S1:INFO : Field Min/max dtheta slow =       0.00000000       0.40000000
-20261201085950.229+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085950.238+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085950.257+0000:S1:INFO : Field Min/max u_in_w3 =      10.00058748      11.00058747
-20261201085950.266+0000:S1:INFO : Field Min/max v_in_w3 =      -0.00000000       0.19803795
-20261201085950.275+0000:S1:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
-20261201085950.275+0000:S1:INFO : End of timestep 1
-20261201085950.275+0000:S1:INFO : \****************************************************************************/
-20261201085950.275+0000:S2:INFO : Start of timestep 2
-20261201085950.284+0000:S2:INFO : Field Min/max dtheta slow =       0.00000000       0.36000000
-20261201085950.293+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085950.302+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085950.324+0000:S2:INFO : Field Min/max u_in_w3 =      10.00058748      11.90058159
-20261201085950.333+0000:S2:INFO : Field Min/max v_in_w3 =      -0.00000000       0.37627094
-20261201085950.342+0000:S2:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
-20261201085950.342+0000:S2:INFO : End of timestep 2
-20261201085950.342+0000:S2:INFO : \****************************************************************************/
-20261201085950.342+0000:S3:INFO : Start of timestep 3
-20261201085950.351+0000:S3:INFO : Field Min/max dtheta slow =       0.00000000       0.32400000
-20261201085950.360+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085950.369+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
-20261201085949.907+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
-20261201085950.391+0000:S3:INFO : Field Min/max u_in_w3 =      10.00058748      12.71057102
-20261201085950.399+0000:S3:INFO : Field Min/max v_in_w3 =      -0.00000000       0.53667959
-20261201085950.408+0000:S3:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
-20261201085950.408+0000:S3:INFO : End of timestep 3
-20261201085950.408+0000:S3:INFO : \****************************************************************************/
-20261201085950.408+0000:INFO : finalise_model_data: all fields have been cleared
-20261201085950.408+0000:INFO : gungho finalised
-20261201085950.408+0000:INFO : gungho_model application completed.
+20261202102053.623+0000:INFO : Runtime message logging severity set to log level: INFO
+20261202102053.623+0000:INFO : Initialising gungho
+20261202102053.623+0000:INFO : Checking gungho configuration...
+20261202102053.623+0000:INFO : ...Check gungho config done
+20261202102053.623+0000:INFO : Application built with 64-bit real numbers
+20261202102053.624+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261202102053.624+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261202102053.624+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261202102053.624+0000:INFO : FEM specifics: creating function spaces...
+20261202102053.625+0000:INFO : FEM specifics created
+20261202102053.625+0000:INFO : Initialising I/O context
+20261202102053.625+0000:INFO : Adding empty IO context:
+20261202102053.625+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261202102053.625+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261202102053.632+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261202102053.636+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261202102053.636+0000:INFO : assign_orography_field: Flat surface requested.
+20261202102053.636+0000:INFO : assign_orography_field: Flat surface requested.
+20261202102053.636+0000:INFO : GungHo: Creating prognostics...
+20261202102053.637+0000:INFO : Create physics prognostics
+20261202102053.637+0000:INFO : Gungho: Initialising prognostic fields
+20261202102053.675+0000:INFO : Gungho: Initialised prognostic fields
+20261202102053.697+0000:INFO : Field Min/max u_in_w3 =      10.00058748      10.00058748
+20261202102053.708+0000:INFO : Field Min/max v_in_w3 =      -0.00000000       0.00000000
+20261202102053.710+0000:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102053.710+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261202102053.863+0000:INFO : L2 of divergence =  0.39421973E-11
+20261202102053.865+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261202102053.865+0000:INFO : No external coupler is used by this configuration
+20261202102053.865+0000:S1:INFO : Start of timestep 1
+20261202102053.886+0000:S1:INFO : Field Min/max dtheta slow =       0.00000000       0.40000000
+20261202102053.897+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102053.906+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102053.927+0000:S1:INFO : Field Min/max u_in_w3 =      10.00058748      11.00058747
+20261202102053.936+0000:S1:INFO : Field Min/max v_in_w3 =      -0.00000000       0.19803795
+20261202102053.945+0000:S1:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102053.945+0000:S1:INFO : End of timestep 1
+20261202102053.945+0000:S1:INFO : \****************************************************************************/
+20261202102053.945+0000:S2:INFO : Start of timestep 2
+20261202102053.953+0000:S2:INFO : Field Min/max dtheta slow =       0.00000000       0.36000000
+20261202102053.959+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102053.959+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102053.980+0000:S2:INFO : Field Min/max u_in_w3 =      10.00058748      11.90058159
+20261202102053.989+0000:S2:INFO : Field Min/max v_in_w3 =      -0.00000000       0.37627094
+20261202102053.999+0000:S2:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102053.999+0000:S2:INFO : End of timestep 2
+20261202102053.999+0000:S2:INFO : \****************************************************************************/
+20261202102053.999+0000:S3:INFO : Start of timestep 3
+20261202102054.005+0000:S3:INFO : Field Min/max dtheta slow =       0.00000000       0.32400000
+20261202102054.006+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.006+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.028+0000:S3:INFO : Field Min/max u_in_w3 =      10.00058748      12.71057102
+20261202102054.038+0000:S3:INFO : Field Min/max v_in_w3 =      -0.00000000       0.53667959
+20261202102054.045+0000:S3:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.045+0000:S3:INFO : End of timestep 3
+20261202102054.045+0000:S3:INFO : \****************************************************************************/
+20261202102054.045+0000:S4:INFO : Start of timestep 4
+20261202102054.053+0000:S4:INFO : Field Min/max dtheta slow =       0.00000000       0.29160000
+20261202102054.063+0000:S4:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.071+0000:S4:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.091+0000:S4:INFO : Field Min/max u_in_w3 =      10.00058748      13.43955674
+20261202102054.100+0000:S4:INFO : Field Min/max v_in_w3 =      -0.00000000       0.68104642
+20261202102054.109+0000:S4:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.109+0000:S4:INFO : End of timestep 4
+20261202102054.109+0000:S4:INFO : \****************************************************************************/
+20261202102054.109+0000:S5:INFO : Start of timestep 5
+20261202102054.119+0000:S5:INFO : Field Min/max dtheta slow =       0.00000000       0.26244000
+20261202102054.125+0000:S5:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.128+0000:S5:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.153+0000:S5:INFO : Field Min/max u_in_w3 =      10.00058748      14.09563961
+20261202102054.159+0000:S5:INFO : Field Min/max v_in_w3 =      -0.00000000       0.81097573
+20261202102054.171+0000:S5:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.171+0000:S5:INFO : End of timestep 5
+20261202102054.171+0000:S5:INFO : \****************************************************************************/
+20261202102054.171+0000:S6:INFO : Start of timestep 6
+20261202102054.184+0000:S6:INFO : Field Min/max dtheta slow =       0.00000000       0.23619600
+20261202102054.192+0000:S6:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.203+0000:S6:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.224+0000:S6:INFO : Field Min/max u_in_w3 =      10.00058748      14.68611033
+20261202102054.233+0000:S6:INFO : Field Min/max v_in_w3 =      -0.00000000       0.92791134
+20261202102054.242+0000:S6:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.242+0000:S6:INFO : End of timestep 6
+20261202102054.242+0000:S6:INFO : \****************************************************************************/
+20261202102054.242+0000:S7:INFO : Start of timestep 7
+20261202102054.251+0000:S7:INFO : Field Min/max dtheta slow =       0.00000000       0.21257640
+20261202102054.260+0000:S7:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.269+0000:S7:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.292+0000:S7:INFO : Field Min/max u_in_w3 =      10.00058748      15.21753052
+20261202102054.305+0000:S7:INFO : Field Min/max v_in_w3 =      -0.00000000       1.03315271
+20261202102054.314+0000:S7:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.314+0000:S7:INFO : End of timestep 7
+20261202102054.314+0000:S7:INFO : \****************************************************************************/
+20261202102054.314+0000:S8:INFO : Start of timestep 8
+20261202102054.323+0000:S8:INFO : Field Min/max dtheta slow =       0.00000000       0.19131876
+20261202102054.334+0000:S8:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.343+0000:S8:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.364+0000:S8:INFO : Field Min/max u_in_w3 =      10.00058748      15.69580556
+20261202102054.373+0000:S8:INFO : Field Min/max v_in_w3 =      -0.00000000       1.12786931
+20261202102054.384+0000:S8:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.384+0000:S8:INFO : End of timestep 8
+20261202102054.384+0000:S8:INFO : \****************************************************************************/
+20261202102054.384+0000:S9:INFO : Start of timestep 9
+20261202102054.394+0000:S9:INFO : Field Min/max dtheta slow =       0.00000000       0.17218688
+20261202102054.403+0000:S9:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.414+0000:S9:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.436+0000:S9:INFO : Field Min/max u_in_w3 =      10.00058748      16.12625029
+20261202102054.444+0000:S9:INFO : Field Min/max v_in_w3 =      -0.00000000       1.21311371
+20261202102054.455+0000:S9:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.455+0000:S9:INFO : End of timestep 9
+20261202102054.455+0000:S9:INFO : \****************************************************************************/
+20261202102054.455+0000:S10:INFO : Start of timestep 10
+20261202102054.467+0000:S10:INFO : Field Min/max dtheta slow =       0.00000000       0.15496820
+20261202102054.476+0000:S10:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.485+0000:S10:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.510+0000:S10:INFO : Field Min/max u_in_w3 =      10.00058748      16.51364802
+20261202102054.519+0000:S10:INFO : Field Min/max v_in_w3 =      -0.00000000       1.28983316
+20261202102054.528+0000:S10:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.528+0000:S10:INFO : End of timestep 10
+20261202102054.528+0000:S10:INFO : \****************************************************************************/
+20261202102054.570+0000:S10:INFO : L2 of divergence =  0.45687456E-11
+20261202102054.571+0000:S11:INFO : Start of timestep 11
+20261202102054.582+0000:S11:INFO : Field Min/max dtheta slow =       0.00000000       0.13947138
+20261202102054.594+0000:S11:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.601+0000:S11:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.622+0000:S11:INFO : Field Min/max u_in_w3 =      10.00058748      16.86230370
+20261202102054.631+0000:S11:INFO : Field Min/max v_in_w3 =      -0.00000000       1.35888021
+20261202102054.640+0000:S11:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.640+0000:S11:INFO : End of timestep 11
+20261202102054.640+0000:S11:INFO : \****************************************************************************/
+20261202102054.640+0000:S12:INFO : Start of timestep 12
+20261202102054.649+0000:S12:INFO : Field Min/max dtheta slow =       0.00000000       0.12552424
+20261202102054.658+0000:S12:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.667+0000:S12:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.687+0000:S12:INFO : Field Min/max u_in_w3 =      10.00058748      17.17609176
+20261202102054.697+0000:S12:INFO : Field Min/max v_in_w3 =      -0.00000000       1.42102216
+20261202102054.706+0000:S12:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.706+0000:S12:INFO : End of timestep 12
+20261202102054.706+0000:S12:INFO : \****************************************************************************/
+20261202102054.706+0000:S13:INFO : Start of timestep 13
+20261202102054.716+0000:S13:INFO : Field Min/max dtheta slow =       0.00000000       0.11297181
+20261202102054.721+0000:S13:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.723+0000:S13:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.746+0000:S13:INFO : Field Min/max u_in_w3 =      10.00058748      17.45849918
+20261202102054.754+0000:S13:INFO : Field Min/max v_in_w3 =      -0.00000000       1.47694954
+20261202102054.762+0000:S13:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.762+0000:S13:INFO : End of timestep 13
+20261202102054.762+0000:S13:INFO : \****************************************************************************/
+20261202102054.762+0000:S14:INFO : Start of timestep 14
+20261202102054.777+0000:S14:INFO : Field Min/max dtheta slow =       0.00000000       0.10167463
+20261202102054.785+0000:S14:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.794+0000:S14:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.814+0000:S14:INFO : Field Min/max u_in_w3 =      10.00058748      17.71266419
+20261202102054.823+0000:S14:INFO : Field Min/max v_in_w3 =      -0.00000000       1.52728386
+20261202102054.832+0000:S14:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.832+0000:S14:INFO : End of timestep 14
+20261202102054.832+0000:S14:INFO : \****************************************************************************/
+20261202102054.832+0000:S15:INFO : Start of timestep 15
+20261202102054.841+0000:S15:INFO : Field Min/max dtheta slow =       0.00000000       0.09150717
+20261202102054.850+0000:S15:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.859+0000:S15:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.883+0000:S15:INFO : Field Min/max u_in_w3 =      10.00058748      17.94141121
+20261202102054.895+0000:S15:INFO : Field Min/max v_in_w3 =      -0.00000000       1.57258445
+20261202102054.903+0000:S15:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.903+0000:S15:INFO : End of timestep 15
+20261202102054.903+0000:S15:INFO : \****************************************************************************/
+20261202102054.903+0000:S16:INFO : Start of timestep 16
+20261202102054.915+0000:S16:INFO : Field Min/max dtheta slow =       0.00000000       0.08235645
+20261202102054.926+0000:S16:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.933+0000:S16:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102054.964+0000:S16:INFO : Field Min/max u_in_w3 =      10.00058748      18.14728218
+20261202102054.976+0000:S16:INFO : Field Min/max v_in_w3 =      -0.00000000       1.61335472
+20261202102054.982+0000:S16:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102054.982+0000:S16:INFO : End of timestep 16
+20261202102054.982+0000:S16:INFO : \****************************************************************************/
+20261202102054.982+0000:S17:INFO : Start of timestep 17
+20261202102054.992+0000:S17:INFO : Field Min/max dtheta slow =       0.00000000       0.07412081
+20261202102055.001+0000:S17:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.010+0000:S17:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.031+0000:S17:INFO : Field Min/max u_in_w3 =      10.00058748      18.33256485
+20261202102055.040+0000:S17:INFO : Field Min/max v_in_w3 =      -0.00000000       1.65004772
+20261202102055.049+0000:S17:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.049+0000:S17:INFO : End of timestep 17
+20261202102055.049+0000:S17:INFO : \****************************************************************************/
+20261202102055.049+0000:S18:INFO : Start of timestep 18
+20261202102055.058+0000:S18:INFO : Field Min/max dtheta slow =       0.00000000       0.06670873
+20261202102055.067+0000:S18:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.076+0000:S18:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.100+0000:S18:INFO : Field Min/max u_in_w3 =      10.00058748      18.49931816
+20261202102055.109+0000:S18:INFO : Field Min/max v_in_w3 =      -0.00000000       1.68307120
+20261202102055.118+0000:S18:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.118+0000:S18:INFO : End of timestep 18
+20261202102055.118+0000:S18:INFO : \****************************************************************************/
+20261202102055.118+0000:S19:INFO : Start of timestep 19
+20261202102055.129+0000:S19:INFO : Field Min/max dtheta slow =       0.00000000       0.06003785
+20261202102055.139+0000:S19:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.148+0000:S19:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.173+0000:S19:INFO : Field Min/max u_in_w3 =      10.00058748      18.64939516
+20261202102055.180+0000:S19:INFO : Field Min/max v_in_w3 =      -0.00000000       1.71279214
+20261202102055.191+0000:S19:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.191+0000:S19:INFO : End of timestep 19
+20261202102055.191+0000:S19:INFO : \****************************************************************************/
+20261202102055.191+0000:S20:INFO : Start of timestep 20
+20261202102055.202+0000:S20:INFO : Field Min/max dtheta slow =       0.00000000       0.05403407
+20261202102055.211+0000:S20:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.218+0000:S20:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.242+0000:S20:INFO : Field Min/max u_in_w3 =      10.00058748      18.78446358
+20261202102055.249+0000:S20:INFO : Field Min/max v_in_w3 =      -0.00000000       1.73954082
+20261202102055.260+0000:S20:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.260+0000:S20:INFO : End of timestep 20
+20261202102055.260+0000:S20:INFO : \****************************************************************************/
+20261202102055.296+0000:S20:INFO : L2 of divergence =  0.48488325E-11
+20261202102055.298+0000:S21:INFO : Start of timestep 21
+20261202102055.311+0000:S21:INFO : Field Min/max dtheta slow =       0.00000000       0.04863066
+20261202102055.318+0000:S21:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.329+0000:S21:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.355+0000:S21:INFO : Field Min/max u_in_w3 =      10.00058748      18.90602436
+20261202102055.362+0000:S21:INFO : Field Min/max v_in_w3 =      -0.00000000       1.76361446
+20261202102055.373+0000:S21:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.373+0000:S21:INFO : End of timestep 21
+20261202102055.373+0000:S21:INFO : \****************************************************************************/
+20261202102055.373+0000:S22:INFO : Start of timestep 22
+20261202102055.391+0000:S22:INFO : Field Min/max dtheta slow =       0.00000000       0.04376760
+20261202102055.398+0000:S22:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.407+0000:S22:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.429+0000:S22:INFO : Field Min/max u_in_w3 =      10.00058748      19.01542835
+20261202102055.438+0000:S22:INFO : Field Min/max v_in_w3 =      -0.00000000       1.78528061
+20261202102055.445+0000:S22:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.445+0000:S22:INFO : End of timestep 22
+20261202102055.445+0000:S22:INFO : \****************************************************************************/
+20261202102055.445+0000:S23:INFO : Start of timestep 23
+20261202102055.454+0000:S23:INFO : Field Min/max dtheta slow =       0.00000000       0.03939084
+20261202102055.466+0000:S23:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.472+0000:S23:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.496+0000:S23:INFO : Field Min/max u_in_w3 =      10.00058748      19.11389130
+20261202102055.504+0000:S23:INFO : Field Min/max v_in_w3 =      -0.00000000       1.80478001
+20261202102055.513+0000:S23:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.513+0000:S23:INFO : End of timestep 23
+20261202102055.513+0000:S23:INFO : \****************************************************************************/
+20261202102055.513+0000:S24:INFO : Start of timestep 24
+20261202102055.522+0000:S24:INFO : Field Min/max dtheta slow =       0.00000000       0.03545175
+20261202102055.531+0000:S24:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.540+0000:S24:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.569+0000:S24:INFO : Field Min/max u_in_w3 =      10.00058748      19.20250738
+20261202102055.576+0000:S24:INFO : Field Min/max v_in_w3 =      -0.00000000       1.82232935
+20261202102055.585+0000:S24:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.585+0000:S24:INFO : End of timestep 24
+20261202102055.585+0000:S24:INFO : \****************************************************************************/
+20261202102055.585+0000:S25:INFO : Start of timestep 25
+20261202102055.594+0000:S25:INFO : Field Min/max dtheta slow =       0.00000000       0.03190658
+20261202102055.603+0000:S25:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.612+0000:S25:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.636+0000:S25:INFO : Field Min/max u_in_w3 =      10.00058748      19.28226132
+20261202102055.644+0000:S25:INFO : Field Min/max v_in_w3 =      -0.00000000       1.83812366
+20261202102055.654+0000:S25:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.654+0000:S25:INFO : End of timestep 25
+20261202102055.654+0000:S25:INFO : \****************************************************************************/
+20261202102055.654+0000:S26:INFO : Start of timestep 26
+20261202102055.667+0000:S26:INFO : Field Min/max dtheta slow =       0.00000000       0.02871592
+20261202102055.675+0000:S26:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.686+0000:S26:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.709+0000:S26:INFO : Field Min/max u_in_w3 =      10.00058748      19.35403941
+20261202102055.716+0000:S26:INFO : Field Min/max v_in_w3 =      -0.00000000       1.85233845
+20261202102055.727+0000:S26:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.727+0000:S26:INFO : End of timestep 26
+20261202102055.727+0000:S26:INFO : \****************************************************************************/
+20261202102055.727+0000:S27:INFO : Start of timestep 27
+20261202102055.740+0000:S27:INFO : Field Min/max dtheta slow =       0.00000000       0.02584433
+20261202102055.751+0000:S27:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.754+0000:S27:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.776+0000:S27:INFO : Field Min/max u_in_w3 =      10.00058748      19.41863926
+20261202102055.786+0000:S27:INFO : Field Min/max v_in_w3 =      -0.00000000       1.86513167
+20261202102055.794+0000:S27:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.794+0000:S27:INFO : End of timestep 27
+20261202102055.794+0000:S27:INFO : \****************************************************************************/
+20261202102055.794+0000:S28:INFO : Start of timestep 28
+20261202102055.803+0000:S28:INFO : Field Min/max dtheta slow =       0.00000000       0.02325989
+20261202102055.808+0000:S28:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.808+0000:S28:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.833+0000:S28:INFO : Field Min/max u_in_w3 =      10.00058748      19.47677875
+20261202102055.840+0000:S28:INFO : Field Min/max v_in_w3 =      -0.00000000       1.87664549
+20261202102055.851+0000:S28:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.851+0000:S28:INFO : End of timestep 28
+20261202102055.851+0000:S28:INFO : \****************************************************************************/
+20261202102055.851+0000:S29:INFO : Start of timestep 29
+20261202102055.865+0000:S29:INFO : Field Min/max dtheta slow =       0.00000000       0.02093391
+20261202102055.875+0000:S29:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.884+0000:S29:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.908+0000:S29:INFO : Field Min/max u_in_w3 =      10.00058748      19.52910395
+20261202102055.917+0000:S29:INFO : Field Min/max v_in_w3 =      -0.00000000       1.88700787
+20261202102055.927+0000:S29:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.927+0000:S29:INFO : End of timestep 29
+20261202102055.927+0000:S29:INFO : \****************************************************************************/
+20261202102055.927+0000:S30:INFO : Start of timestep 30
+20261202102055.936+0000:S30:INFO : Field Min/max dtheta slow =       0.00000000       0.01884051
+20261202102055.947+0000:S30:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.956+0000:S30:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102055.978+0000:S30:INFO : Field Min/max u_in_w3 =      10.00058748      19.57619632
+20261202102055.987+0000:S30:INFO : Field Min/max v_in_w3 =      -0.00000000       1.89633395
+20261202102055.996+0000:S30:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102055.996+0000:S30:INFO : End of timestep 30
+20261202102055.996+0000:S30:INFO : \****************************************************************************/
+20261202102056.032+0000:S30:INFO : L2 of divergence =  0.49555047E-11
+20261202102056.034+0000:S31:INFO : Start of timestep 31
+20261202102056.046+0000:S31:INFO : Field Min/max dtheta slow =       0.00000000       0.01695646
+20261202102056.055+0000:S31:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.066+0000:S31:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.086+0000:S31:INFO : Field Min/max u_in_w3 =      10.00058748      19.61857918
+20261202102056.095+0000:S31:INFO : Field Min/max v_in_w3 =      -0.00000000       1.90472736
+20261202102056.099+0000:S31:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.099+0000:S31:INFO : End of timestep 31
+20261202102056.099+0000:S31:INFO : \****************************************************************************/
+20261202102056.099+0000:S32:INFO : Start of timestep 32
+20261202102056.107+0000:S32:INFO : Field Min/max dtheta slow =       0.00000000       0.01526082
+20261202102056.117+0000:S32:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.118+0000:S32:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.138+0000:S32:INFO : Field Min/max u_in_w3 =      10.00058748      19.65672350
+20261202102056.146+0000:S32:INFO : Field Min/max v_in_w3 =      -0.00000000       1.91228138
+20261202102056.152+0000:S32:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.152+0000:S32:INFO : End of timestep 32
+20261202102056.152+0000:S32:INFO : \****************************************************************************/
+20261202102056.152+0000:S33:INFO : Start of timestep 33
+20261202102056.158+0000:S33:INFO : Field Min/max dtheta slow =       0.00000000       0.01373474
+20261202102056.167+0000:S33:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.178+0000:S33:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.201+0000:S33:INFO : Field Min/max u_in_w3 =      10.00058748      19.69105317
+20261202102056.210+0000:S33:INFO : Field Min/max v_in_w3 =      -0.00000000       1.91907996
+20261202102056.217+0000:S33:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.217+0000:S33:INFO : End of timestep 33
+20261202102056.217+0000:S33:INFO : \****************************************************************************/
+20261202102056.217+0000:S34:INFO : Start of timestep 34
+20261202102056.229+0000:S34:INFO : Field Min/max dtheta slow =       0.00000000       0.01236126
+20261202102056.238+0000:S34:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.247+0000:S34:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.270+0000:S34:INFO : Field Min/max u_in_w3 =      10.00058748      19.72194967
+20261202102056.280+0000:S34:INFO : Field Min/max v_in_w3 =      -0.00000000       1.92519864
+20261202102056.288+0000:S34:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.288+0000:S34:INFO : End of timestep 34
+20261202102056.288+0000:S34:INFO : \****************************************************************************/
+20261202102056.288+0000:S35:INFO : Start of timestep 35
+20261202102056.297+0000:S35:INFO : Field Min/max dtheta slow =       0.00000000       0.01112514
+20261202102056.306+0000:S35:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.315+0000:S35:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.337+0000:S35:INFO : Field Min/max u_in_w3 =      10.00058748      19.74975633
+20261202102056.346+0000:S35:INFO : Field Min/max v_in_w3 =      -0.00000000       1.93070542
+20261202102056.355+0000:S35:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.355+0000:S35:INFO : End of timestep 35
+20261202102056.355+0000:S35:INFO : \****************************************************************************/
+20261202102056.355+0000:S36:INFO : Start of timestep 36
+20261202102056.364+0000:S36:INFO : Field Min/max dtheta slow =       0.00000000       0.01001262
+20261202102056.373+0000:S36:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.382+0000:S36:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.403+0000:S36:INFO : Field Min/max u_in_w3 =      10.00058748      19.77478217
+20261202102056.412+0000:S36:INFO : Field Min/max v_in_w3 =      -0.00000000       1.93566148
+20261202102056.421+0000:S36:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.421+0000:S36:INFO : End of timestep 36
+20261202102056.421+0000:S36:INFO : \****************************************************************************/
+20261202102056.421+0000:S37:INFO : Start of timestep 37
+20261202102056.430+0000:S37:INFO : Field Min/max dtheta slow =       0.00000000       0.00901136
+20261202102056.441+0000:S37:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.450+0000:S37:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.475+0000:S37:INFO : Field Min/max u_in_w3 =      10.00058748      19.79730528
+20261202102056.481+0000:S37:INFO : Field Min/max v_in_w3 =      -0.00000000       1.94012191
+20261202102056.493+0000:S37:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.493+0000:S37:INFO : End of timestep 37
+20261202102056.493+0000:S37:INFO : \****************************************************************************/
+20261202102056.493+0000:S38:INFO : Start of timestep 38
+20261202102056.506+0000:S38:INFO : Field Min/max dtheta slow =       0.00000000       0.00811022
+20261202102056.514+0000:S38:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.520+0000:S38:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.544+0000:S38:INFO : Field Min/max u_in_w3 =      10.00058748      19.81757594
+20261202102056.551+0000:S38:INFO : Field Min/max v_in_w3 =      -0.00000000       1.94413627
+20261202102056.562+0000:S38:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.562+0000:S38:INFO : End of timestep 38
+20261202102056.562+0000:S38:INFO : \****************************************************************************/
+20261202102056.562+0000:S39:INFO : Start of timestep 39
+20261202102056.570+0000:S39:INFO : Field Min/max dtheta slow =       0.00000000       0.00729920
+20261202102056.578+0000:S39:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.587+0000:S39:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.609+0000:S39:INFO : Field Min/max u_in_w3 =      10.00058748      19.83581942
+20261202102056.618+0000:S39:INFO : Field Min/max v_in_w3 =      -0.00000000       1.94774917
+20261202102056.627+0000:S39:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.627+0000:S39:INFO : End of timestep 39
+20261202102056.627+0000:S39:INFO : \****************************************************************************/
+20261202102056.627+0000:S40:INFO : Start of timestep 40
+20261202102056.636+0000:S40:INFO : Field Min/max dtheta slow =       0.00000000       0.00656928
+20261202102056.645+0000:S40:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.654+0000:S40:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.677+0000:S40:INFO : Field Min/max u_in_w3 =      10.00058748      19.85223844
+20261202102056.684+0000:S40:INFO : Field Min/max v_in_w3 =      -0.00000000       1.95100076
+20261202102056.695+0000:S40:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.695+0000:S40:INFO : End of timestep 40
+20261202102056.695+0000:S40:INFO : \****************************************************************************/
+20261202102056.732+0000:S40:INFO : L2 of divergence =  0.49961729E-11
+20261202102056.733+0000:S41:INFO : Start of timestep 41
+20261202102056.745+0000:S41:INFO : Field Min/max dtheta slow =       0.00000000       0.00591235
+20261202102056.754+0000:S41:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.764+0000:S41:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.788+0000:S41:INFO : Field Min/max u_in_w3 =      10.00058748      19.86701546
+20261202102056.795+0000:S41:INFO : Field Min/max v_in_w3 =      -0.00000000       1.95392717
+20261202102056.805+0000:S41:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.805+0000:S41:INFO : End of timestep 41
+20261202102056.805+0000:S41:INFO : \****************************************************************************/
+20261202102056.805+0000:S42:INFO : Start of timestep 42
+20261202102056.822+0000:S42:INFO : Field Min/max dtheta slow =       0.00000000       0.00532112
+20261202102056.830+0000:S42:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.840+0000:S42:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.868+0000:S42:INFO : Field Min/max u_in_w3 =      10.00058748      19.88031470
+20261202102056.873+0000:S42:INFO : Field Min/max v_in_w3 =      -0.00000000       1.95656093
+20261202102056.885+0000:S42:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.885+0000:S42:INFO : End of timestep 42
+20261202102056.885+0000:S42:INFO : \****************************************************************************/
+20261202102056.885+0000:S43:INFO : Start of timestep 43
+20261202102056.897+0000:S43:INFO : Field Min/max dtheta slow =       0.00000000       0.00478901
+20261202102056.910+0000:S43:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.922+0000:S43:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.941+0000:S43:INFO : Field Min/max u_in_w3 =      10.00058748      19.89228393
+20261202102056.952+0000:S43:INFO : Field Min/max v_in_w3 =      -0.00000000       1.95893129
+20261202102056.960+0000:S43:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102056.960+0000:S43:INFO : End of timestep 43
+20261202102056.960+0000:S43:INFO : \****************************************************************************/
+20261202102056.960+0000:S44:INFO : Start of timestep 44
+20261202102056.973+0000:S44:INFO : Field Min/max dtheta slow =       0.00000000       0.00431011
+20261202102056.982+0000:S44:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102056.990+0000:S44:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.012+0000:S44:INFO : Field Min/max u_in_w3 =      10.00058748      19.90305617
+20261202102057.021+0000:S44:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96106460
+20261202102057.035+0000:S44:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.035+0000:S44:INFO : End of timestep 44
+20261202102057.035+0000:S44:INFO : \****************************************************************************/
+20261202102057.035+0000:S45:INFO : Start of timestep 45
+20261202102057.049+0000:S45:INFO : Field Min/max dtheta slow =      -0.39612091       0.00000000
+20261202102057.056+0000:S45:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.067+0000:S45:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.089+0000:S45:INFO : Field Min/max u_in_w3 =      10.00058748      18.91269238
+20261202102057.098+0000:S45:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96298457
+20261202102057.111+0000:S45:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.111+0000:S45:INFO : End of timestep 45
+20261202102057.111+0000:S45:INFO : \****************************************************************************/
+20261202102057.111+0000:S46:INFO : Start of timestep 46
+20261202102057.120+0000:S46:INFO : Field Min/max dtheta slow =      -0.35650881       0.00000000
+20261202102057.131+0000:S46:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.140+0000:S46:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.162+0000:S46:INFO : Field Min/max u_in_w3 =      10.00058748      18.02137078
+20261202102057.171+0000:S46:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96471253
+20261202102057.180+0000:S46:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.180+0000:S46:INFO : End of timestep 46
+20261202102057.180+0000:S46:INFO : \****************************************************************************/
+20261202102057.180+0000:S47:INFO : Start of timestep 47
+20261202102057.190+0000:S47:INFO : Field Min/max dtheta slow =      -0.32085793       0.00000000
+20261202102057.196+0000:S47:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.204+0000:S47:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.227+0000:S47:INFO : Field Min/max u_in_w3 =      10.00058748      17.21918658
+20261202102057.236+0000:S47:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96626768
+20261202102057.245+0000:S47:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.245+0000:S47:INFO : End of timestep 47
+20261202102057.245+0000:S47:INFO : \****************************************************************************/
+20261202102057.245+0000:S48:INFO : Start of timestep 48
+20261202102057.254+0000:S48:INFO : Field Min/max dtheta slow =      -0.28877214       0.00000000
+20261202102057.263+0000:S48:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.272+0000:S48:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.294+0000:S48:INFO : Field Min/max u_in_w3 =      10.00058748      16.49722551
+20261202102057.302+0000:S48:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96766731
+20261202102057.313+0000:S48:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.313+0000:S48:INFO : End of timestep 48
+20261202102057.313+0000:S48:INFO : \****************************************************************************/
+20261202102057.313+0000:S49:INFO : Start of timestep 49
+20261202102057.322+0000:S49:INFO : Field Min/max dtheta slow =      -0.25989493       0.00000000
+20261202102057.331+0000:S49:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.340+0000:S49:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.361+0000:S49:INFO : Field Min/max u_in_w3 =      10.00058748      15.84746479
+20261202102057.370+0000:S49:INFO : Field Min/max v_in_w3 =      -0.00000000       1.96892697
+20261202102057.379+0000:S49:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.379+0000:S49:INFO : End of timestep 49
+20261202102057.379+0000:S49:INFO : \****************************************************************************/
+20261202102057.379+0000:S50:INFO : Start of timestep 50
+20261202102057.392+0000:S50:INFO : Field Min/max dtheta slow =      -0.23390543       0.00000000
+20261202102057.401+0000:S50:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.408+0000:S50:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.431+0000:S50:INFO : Field Min/max u_in_w3 =      10.00058748      15.26268396
+20261202102057.438+0000:S50:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97006066
+20261202102057.447+0000:S50:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.447+0000:S50:INFO : End of timestep 50
+20261202102057.447+0000:S50:INFO : \****************************************************************************/
+20261202102057.487+0000:S50:INFO : L2 of divergence =  0.44992026E-11
+20261202102057.488+0000:S51:INFO : Start of timestep 51
+20261202102057.500+0000:S51:INFO : Field Min/max dtheta slow =      -0.21051489       0.00000000
+20261202102057.508+0000:S51:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.519+0000:S51:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.541+0000:S51:INFO : Field Min/max u_in_w3 =      10.00058748      14.73638464
+20261202102057.551+0000:S51:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97108097
+20261202102057.560+0000:S51:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.560+0000:S51:INFO : End of timestep 51
+20261202102057.560+0000:S51:INFO : \****************************************************************************/
+20261202102057.560+0000:S52:INFO : Start of timestep 52
+20261202102057.574+0000:S52:INFO : Field Min/max dtheta slow =      -0.18946340       0.00000000
+20261202102057.585+0000:S52:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.594+0000:S52:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.617+0000:S52:INFO : Field Min/max u_in_w3 =      10.00058748      14.26271835
+20261202102057.627+0000:S52:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97199924
+20261202102057.633+0000:S52:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.633+0000:S52:INFO : End of timestep 52
+20261202102057.633+0000:S52:INFO : \****************************************************************************/
+20261202102057.633+0000:S53:INFO : Start of timestep 53
+20261202102057.650+0000:S53:INFO : Field Min/max dtheta slow =      -0.17051706       0.00000000
+20261202102057.662+0000:S53:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.674+0000:S53:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.698+0000:S53:INFO : Field Min/max u_in_w3 =      10.00058748      13.83642148
+20261202102057.710+0000:S53:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97282568
+20261202102057.716+0000:S53:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.716+0000:S53:INFO : End of timestep 53
+20261202102057.716+0000:S53:INFO : \****************************************************************************/
+20261202102057.716+0000:S54:INFO : Start of timestep 54
+20261202102057.726+0000:S54:INFO : Field Min/max dtheta slow =      -0.15346535       0.00000000
+20261202102057.735+0000:S54:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.743+0000:S54:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.767+0000:S54:INFO : Field Min/max u_in_w3 =      10.00058748      13.45275679
+20261202102057.774+0000:S54:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97356947
+20261202102057.785+0000:S54:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.785+0000:S54:INFO : End of timestep 54
+20261202102057.785+0000:S54:INFO : \****************************************************************************/
+20261202102057.785+0000:S55:INFO : Start of timestep 55
+20261202102057.799+0000:S55:INFO : Field Min/max dtheta slow =      -0.13811882       0.00000000
+20261202102057.806+0000:S55:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.817+0000:S55:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.841+0000:S55:INFO : Field Min/max u_in_w3 =      10.00058748      13.10746083
+20261202102057.852+0000:S55:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97423888
+20261202102057.862+0000:S55:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.862+0000:S55:INFO : End of timestep 55
+20261202102057.862+0000:S55:INFO : \****************************************************************************/
+20261202102057.862+0000:S56:INFO : Start of timestep 56
+20261202102057.872+0000:S56:INFO : Field Min/max dtheta slow =      -0.12430694       0.00000000
+20261202102057.880+0000:S56:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.891+0000:S56:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.913+0000:S56:INFO : Field Min/max u_in_w3 =      10.00058748      12.79669649
+20261202102057.921+0000:S56:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97484134
+20261202102057.932+0000:S56:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.932+0000:S56:INFO : End of timestep 56
+20261202102057.932+0000:S56:INFO : \****************************************************************************/
+20261202102057.932+0000:S57:INFO : Start of timestep 57
+20261202102057.939+0000:S57:INFO : Field Min/max dtheta slow =      -0.11187624       0.00000000
+20261202102057.947+0000:S57:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.956+0000:S57:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.974+0000:S57:INFO : Field Min/max u_in_w3 =      10.00058748      12.51701041
+20261202102057.976+0000:S57:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97538356
+20261202102057.976+0000:S57:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102057.976+0000:S57:INFO : End of timestep 57
+20261202102057.976+0000:S57:INFO : \****************************************************************************/
+20261202102057.976+0000:S58:INFO : Start of timestep 58
+20261202102057.981+0000:S58:INFO : Field Min/max dtheta slow =      -0.10068862       0.00000000
+20261202102057.981+0000:S58:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102057.982+0000:S58:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.001+0000:S58:INFO : Field Min/max u_in_w3 =      10.00058748      12.26529458
+20261202102058.012+0000:S58:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97587155
+20261202102058.023+0000:S58:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.023+0000:S58:INFO : End of timestep 58
+20261202102058.023+0000:S58:INFO : \****************************************************************************/
+20261202102058.023+0000:S59:INFO : Start of timestep 59
+20261202102058.038+0000:S59:INFO : Field Min/max dtheta slow =      -0.09061976       0.00000000
+20261202102058.044+0000:S59:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.055+0000:S59:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.077+0000:S59:INFO : Field Min/max u_in_w3 =      10.00058748      12.03875182
+20261202102058.086+0000:S59:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97631073
+20261202102058.095+0000:S59:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.095+0000:S59:INFO : End of timestep 59
+20261202102058.095+0000:S59:INFO : \****************************************************************************/
+20261202102058.095+0000:S60:INFO : Start of timestep 60
+20261202102058.101+0000:S60:INFO : Field Min/max dtheta slow =      -0.08155778       0.00000000
+20261202102058.102+0000:S60:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.102+0000:S60:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.119+0000:S60:INFO : Field Min/max u_in_w3 =      10.00058748      11.83486466
+20261202102058.125+0000:S60:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97670600
+20261202102058.125+0000:S60:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.125+0000:S60:INFO : End of timestep 60
+20261202102058.125+0000:S60:INFO : \****************************************************************************/
+20261202102058.159+0000:S60:INFO : L2 of divergence =  0.41883294E-11
+20261202102058.161+0000:S61:INFO : Start of timestep 61
+20261202102058.181+0000:S61:INFO : Field Min/max dtheta slow =      -0.07340200       0.00000000
+20261202102058.195+0000:S61:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.203+0000:S61:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.228+0000:S61:INFO : Field Min/max u_in_w3 =      10.00058748      11.65136741
+20261202102058.237+0000:S61:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97706173
+20261202102058.247+0000:S61:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.247+0000:S61:INFO : End of timestep 61
+20261202102058.247+0000:S61:INFO : \****************************************************************************/
+20261202102058.247+0000:S62:INFO : Start of timestep 62
+20261202102058.259+0000:S62:INFO : Field Min/max dtheta slow =      -0.06606180       0.00000000
+20261202102058.268+0000:S62:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.277+0000:S62:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.300+0000:S62:INFO : Field Min/max u_in_w3 =      10.00058748      11.48622097
+20261202102058.308+0000:S62:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97738190
+20261202102058.320+0000:S62:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.320+0000:S62:INFO : End of timestep 62
+20261202102058.320+0000:S62:INFO : \****************************************************************************/
+20261202102058.320+0000:S63:INFO : Start of timestep 63
+20261202102058.332+0000:S63:INFO : Field Min/max dtheta slow =      -0.05945562       0.00000000
+20261202102058.344+0000:S63:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.350+0000:S63:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.374+0000:S63:INFO : Field Min/max u_in_w3 =      10.00058748      11.33759014
+20261202102058.383+0000:S63:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97767004
+20261202102058.392+0000:S63:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.392+0000:S63:INFO : End of timestep 63
+20261202102058.392+0000:S63:INFO : \****************************************************************************/
+20261202102058.392+0000:S64:INFO : Start of timestep 64
+20261202102058.398+0000:S64:INFO : Field Min/max dtheta slow =      -0.05351006       0.00000000
+20261202102058.399+0000:S64:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.399+0000:S64:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.420+0000:S64:INFO : Field Min/max u_in_w3 =      10.00058748      11.20382327
+20261202102058.429+0000:S64:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97792937
+20261202102058.438+0000:S64:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.438+0000:S64:INFO : End of timestep 64
+20261202102058.438+0000:S64:INFO : \****************************************************************************/
+20261202102058.438+0000:S65:INFO : Start of timestep 65
+20261202102058.447+0000:S65:INFO : Field Min/max dtheta slow =      -0.04815905       0.00000000
+20261202102058.456+0000:S65:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.465+0000:S65:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.488+0000:S65:INFO : Field Min/max u_in_w3 =      10.00058748      11.08343387
+20261202102058.494+0000:S65:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97816276
+20261202102058.506+0000:S65:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.506+0000:S65:INFO : End of timestep 65
+20261202102058.506+0000:S65:INFO : \****************************************************************************/
+20261202102058.506+0000:S66:INFO : Start of timestep 66
+20261202102058.514+0000:S66:INFO : Field Min/max dtheta slow =      -0.04334315       0.00000000
+20261202102058.526+0000:S66:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.534+0000:S66:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.556+0000:S66:INFO : Field Min/max u_in_w3 =      10.00058748      10.97508412
+20261202102058.567+0000:S66:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97837281
+20261202102058.570+0000:S66:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.570+0000:S66:INFO : End of timestep 66
+20261202102058.570+0000:S66:INFO : \****************************************************************************/
+20261202102058.570+0000:S67:INFO : Start of timestep 67
+20261202102058.578+0000:S67:INFO : Field Min/max dtheta slow =      -0.03900883       0.00000000
+20261202102058.579+0000:S67:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.579+0000:S67:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.602+0000:S67:INFO : Field Min/max u_in_w3 =      10.00058748      10.87756998
+20261202102058.611+0000:S67:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97856186
+20261202102058.620+0000:S67:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.620+0000:S67:INFO : End of timestep 67
+20261202102058.620+0000:S67:INFO : \****************************************************************************/
+20261202102058.620+0000:S68:INFO : Start of timestep 68
+20261202102058.629+0000:S68:INFO : Field Min/max dtheta slow =      -0.03510795       0.00000000
+20261202102058.638+0000:S68:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.647+0000:S68:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.665+0000:S68:INFO : Field Min/max u_in_w3 =      10.00058748      10.78980782
+20261202102058.676+0000:S68:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97873200
+20261202102058.688+0000:S68:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.688+0000:S68:INFO : End of timestep 68
+20261202102058.688+0000:S68:INFO : \****************************************************************************/
+20261202102058.688+0000:S69:INFO : Start of timestep 69
+20261202102058.703+0000:S69:INFO : Field Min/max dtheta slow =      -0.03159716       0.00000000
+20261202102058.711+0000:S69:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.721+0000:S69:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.743+0000:S69:INFO : Field Min/max u_in_w3 =      10.00058748      10.71082240
+20261202102058.754+0000:S69:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97888512
+20261202102058.763+0000:S69:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.763+0000:S69:INFO : End of timestep 69
+20261202102058.763+0000:S69:INFO : \****************************************************************************/
+20261202102058.763+0000:S70:INFO : Start of timestep 70
+20261202102058.772+0000:S70:INFO : Field Min/max dtheta slow =      -0.02843744       0.00000000
+20261202102058.779+0000:S70:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.789+0000:S70:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.810+0000:S70:INFO : Field Min/max u_in_w3 =      10.00058748      10.63973599
+20261202102058.815+0000:S70:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97902293
+20261202102058.827+0000:S70:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.827+0000:S70:INFO : End of timestep 70
+20261202102058.827+0000:S70:INFO : \****************************************************************************/
+20261202102058.862+0000:S70:INFO : L2 of divergence =  0.41188882E-11
+20261202102058.864+0000:S71:INFO : Start of timestep 71
+20261202102058.874+0000:S71:INFO : Field Min/max dtheta slow =      -0.02559370       0.00000000
+20261202102058.882+0000:S71:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.891+0000:S71:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.913+0000:S71:INFO : Field Min/max u_in_w3 =      10.00058748      10.57575863
+20261202102058.923+0000:S71:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97914696
+20261202102058.932+0000:S71:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102058.932+0000:S71:INFO : End of timestep 71
+20261202102058.932+0000:S71:INFO : \****************************************************************************/
+20261202102058.932+0000:S72:INFO : Start of timestep 72
+20261202102058.942+0000:S72:INFO : Field Min/max dtheta slow =      -0.02303433       0.00000000
+20261202102058.952+0000:S72:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.960+0000:S72:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102058.983+0000:S72:INFO : Field Min/max u_in_w3 =      10.00058748      10.51817938
+20261202102058.990+0000:S72:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97925859
+20261202102059.003+0000:S72:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.003+0000:S72:INFO : End of timestep 72
+20261202102059.003+0000:S72:INFO : \****************************************************************************/
+20261202102059.003+0000:S73:INFO : Start of timestep 73
+20261202102059.013+0000:S73:INFO : Field Min/max dtheta slow =      -0.02073089       0.00000000
+20261202102059.024+0000:S73:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.034+0000:S73:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.055+0000:S73:INFO : Field Min/max u_in_w3 =      10.00058748      10.46635840
+20261202102059.064+0000:S73:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97935905
+20261202102059.075+0000:S73:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.075+0000:S73:INFO : End of timestep 73
+20261202102059.075+0000:S73:INFO : \****************************************************************************/
+20261202102059.075+0000:S74:INFO : Start of timestep 74
+20261202102059.085+0000:S74:INFO : Field Min/max dtheta slow =      -0.01865780       0.00000000
+20261202102059.094+0000:S74:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.103+0000:S74:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.127+0000:S74:INFO : Field Min/max u_in_w3 =      10.00058748      10.41971982
+20261202102059.134+0000:S74:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97944947
+20261202102059.145+0000:S74:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.145+0000:S74:INFO : End of timestep 74
+20261202102059.145+0000:S74:INFO : \****************************************************************************/
+20261202102059.145+0000:S75:INFO : Start of timestep 75
+20261202102059.163+0000:S75:INFO : Field Min/max dtheta slow =      -0.01679202       0.00000000
+20261202102059.169+0000:S75:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.178+0000:S75:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.202+0000:S75:INFO : Field Min/max u_in_w3 =      10.00058748      10.37774537
+20261202102059.214+0000:S75:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97953084
+20261202102059.222+0000:S75:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.222+0000:S75:INFO : End of timestep 75
+20261202102059.222+0000:S75:INFO : \****************************************************************************/
+20261202102059.222+0000:S76:INFO : Start of timestep 76
+20261202102059.235+0000:S76:INFO : Field Min/max dtheta slow =      -0.01511282       0.00000000
+20261202102059.244+0000:S76:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.253+0000:S76:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.278+0000:S76:INFO : Field Min/max u_in_w3 =      10.00058748      10.33996862
+20261202102059.290+0000:S76:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97960408
+20261202102059.296+0000:S76:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.296+0000:S76:INFO : End of timestep 76
+20261202102059.296+0000:S76:INFO : \****************************************************************************/
+20261202102059.296+0000:S77:INFO : Start of timestep 77
+20261202102059.308+0000:S77:INFO : Field Min/max dtheta slow =      -0.01360154       0.00000000
+20261202102059.318+0000:S77:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.326+0000:S77:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.347+0000:S77:INFO : Field Min/max u_in_w3 =      10.00058748      10.30596976
+20261202102059.358+0000:S77:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97966999
+20261202102059.365+0000:S77:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.365+0000:S77:INFO : End of timestep 77
+20261202102059.365+0000:S77:INFO : \****************************************************************************/
+20261202102059.365+0000:S78:INFO : Start of timestep 78
+20261202102059.374+0000:S78:INFO : Field Min/max dtheta slow =      -0.01224139       0.00000000
+20261202102059.385+0000:S78:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.394+0000:S78:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.414+0000:S78:INFO : Field Min/max u_in_w3 =      10.00058748      10.27537098
+20261202102059.425+0000:S78:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97972931
+20261202102059.434+0000:S78:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.434+0000:S78:INFO : End of timestep 78
+20261202102059.434+0000:S78:INFO : \****************************************************************************/
+20261202102059.434+0000:S79:INFO : Start of timestep 79
+20261202102059.443+0000:S79:INFO : Field Min/max dtheta slow =      -0.01101725       0.00000000
+20261202102059.452+0000:S79:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.462+0000:S79:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.484+0000:S79:INFO : Field Min/max u_in_w3 =      10.00058748      10.24783227
+20261202102059.492+0000:S79:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97978270
+20261202102059.501+0000:S79:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.501+0000:S79:INFO : End of timestep 79
+20261202102059.501+0000:S79:INFO : \****************************************************************************/
+20261202102059.501+0000:S80:INFO : Start of timestep 80
+20261202102059.510+0000:S80:INFO : Field Min/max dtheta slow =      -0.00991552       0.00000000
+20261202102059.519+0000:S80:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.530+0000:S80:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.552+0000:S80:INFO : Field Min/max u_in_w3 =      10.00058748      10.22304759
+20261202102059.561+0000:S80:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97983075
+20261202102059.570+0000:S80:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.570+0000:S80:INFO : End of timestep 80
+20261202102059.570+0000:S80:INFO : \****************************************************************************/
+20261202102059.606+0000:S80:INFO : L2 of divergence =  0.40962199E-11
+20261202102059.608+0000:S81:INFO : Start of timestep 81
+20261202102059.619+0000:S81:INFO : Field Min/max dtheta slow =      -0.00892397       0.00000000
+20261202102059.628+0000:S81:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.637+0000:S81:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.660+0000:S81:INFO : Field Min/max u_in_w3 =      10.00058748      10.20074152
+20261202102059.669+0000:S81:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97987399
+20261202102059.678+0000:S81:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.678+0000:S81:INFO : End of timestep 81
+20261202102059.678+0000:S81:INFO : \****************************************************************************/
+20261202102059.678+0000:S82:INFO : Start of timestep 82
+20261202102059.688+0000:S82:INFO : Field Min/max dtheta slow =      -0.00803157       0.00000000
+20261202102059.697+0000:S82:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.706+0000:S82:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.727+0000:S82:INFO : Field Min/max u_in_w3 =      10.00058748      10.18066619
+20261202102059.736+0000:S82:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97991291
+20261202102059.745+0000:S82:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.745+0000:S82:INFO : End of timestep 82
+20261202102059.745+0000:S82:INFO : \****************************************************************************/
+20261202102059.745+0000:S83:INFO : Start of timestep 83
+20261202102059.754+0000:S83:INFO : Field Min/max dtheta slow =      -0.00722842       0.00000000
+20261202102059.763+0000:S83:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.772+0000:S83:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.793+0000:S83:INFO : Field Min/max u_in_w3 =      10.00058748      10.16259851
+20261202102059.804+0000:S83:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97994794
+20261202102059.813+0000:S83:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.813+0000:S83:INFO : End of timestep 83
+20261202102059.813+0000:S83:INFO : \****************************************************************************/
+20261202102059.813+0000:S84:INFO : Start of timestep 84
+20261202102059.823+0000:S84:INFO : Field Min/max dtheta slow =      -0.00650557       0.00000000
+20261202102059.832+0000:S84:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.841+0000:S84:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.866+0000:S84:INFO : Field Min/max u_in_w3 =      10.00058748      10.14633770
+20261202102059.878+0000:S84:INFO : Field Min/max v_in_w3 =      -0.00000000       1.97997946
+20261202102059.885+0000:S84:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.885+0000:S84:INFO : End of timestep 84
+20261202102059.885+0000:S84:INFO : \****************************************************************************/
+20261202102059.885+0000:S85:INFO : Start of timestep 85
+20261202102059.895+0000:S85:INFO : Field Min/max dtheta slow =      -0.00585502       0.00000000
+20261202102059.904+0000:S85:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.913+0000:S85:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.936+0000:S85:INFO : Field Min/max u_in_w3 =      10.00058748      10.13170307
+20261202102059.944+0000:S85:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98000783
+20261202102059.953+0000:S85:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102059.953+0000:S85:INFO : End of timestep 85
+20261202102059.953+0000:S85:INFO : \****************************************************************************/
+20261202102059.953+0000:S86:INFO : Start of timestep 86
+20261202102059.962+0000:S86:INFO : Field Min/max dtheta slow =      -0.00526952       0.00000000
+20261202102059.971+0000:S86:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102059.980+0000:S86:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.001+0000:S86:INFO : Field Min/max u_in_w3 =      10.00058748      10.11853199
+20261202102100.010+0000:S86:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98003337
+20261202102100.022+0000:S86:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102100.022+0000:S86:INFO : End of timestep 86
+20261202102100.022+0000:S86:INFO : \****************************************************************************/
+20261202102100.022+0000:S87:INFO : Start of timestep 87
+20261202102100.033+0000:S87:INFO : Field Min/max dtheta slow =      -0.00474256       0.00000000
+20261202102100.043+0000:S87:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.051+0000:S87:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.076+0000:S87:INFO : Field Min/max u_in_w3 =      10.00058748      10.10667809
+20261202102100.085+0000:S87:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98005635
+20261202102100.095+0000:S87:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102100.095+0000:S87:INFO : End of timestep 87
+20261202102100.095+0000:S87:INFO : \****************************************************************************/
+20261202102100.095+0000:S88:INFO : Start of timestep 88
+20261202102100.105+0000:S88:INFO : Field Min/max dtheta slow =      -0.00426831       0.00000000
+20261202102100.113+0000:S88:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.124+0000:S88:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.148+0000:S88:INFO : Field Min/max u_in_w3 =      10.00058748      10.09600966
+20261202102100.154+0000:S88:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98007703
+20261202102100.163+0000:S88:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102100.163+0000:S88:INFO : End of timestep 88
+20261202102100.163+0000:S88:INFO : \****************************************************************************/
+20261202102100.163+0000:S89:INFO : Start of timestep 89
+20261202102100.174+0000:S89:INFO : Field Min/max dtheta slow =      -0.00384148       0.00000000
+20261202102100.183+0000:S89:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.192+0000:S89:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.214+0000:S89:INFO : Field Min/max u_in_w3 =      10.00058748      10.08640813
+20261202102100.223+0000:S89:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98009564
+20261202102100.232+0000:S89:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102100.232+0000:S89:INFO : End of timestep 89
+20261202102100.232+0000:S89:INFO : \****************************************************************************/
+20261202102100.232+0000:S90:INFO : Start of timestep 90
+20261202102100.241+0000:S90:INFO : Field Min/max dtheta slow =      -0.00345733       0.00000000
+20261202102100.250+0000:S90:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.259+0000:S90:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202102100.276+0000:S90:INFO : Field Min/max u_in_w3 =      10.00058748      10.07776681
+20261202102100.288+0000:S90:INFO : Field Min/max v_in_w3 =      -0.00000000       1.98011240
+20261202102100.294+0000:S90:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202102100.294+0000:S90:INFO : End of timestep 90
+20261202102100.294+0000:S90:INFO : \****************************************************************************/
+20261202102100.331+0000:S90:INFO : L2 of divergence =  0.40935267E-11
+20261202102100.332+0000:INFO : finalise_model_data: all fields have been cleared
+20261202102100.332+0000:INFO : gungho finalised
+20261202102053.623+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261202102100.333+0000:INFO : gungho_model application completed.

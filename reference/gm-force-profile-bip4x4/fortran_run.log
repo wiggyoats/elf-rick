@@ -1,0 +1,1782 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261202100635.879+0000:INFO : Runtime message logging severity set to log level: INFO
+20261202100635.879+0000:INFO : Initialising gungho
+20261202100635.879+0000:INFO : Checking gungho configuration...
+20261202100635.879+0000:INFO : ...Check gungho config done
+20261202100635.879+0000:INFO : Application built with 64-bit real numbers
+20261202100635.881+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261202100635.881+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261202100635.881+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261202100635.881+0000:INFO : FEM specifics: creating function spaces...
+20261202100635.881+0000:INFO : FEM specifics created
+20261202100635.881+0000:INFO : Initialising I/O context
+20261202100635.881+0000:INFO : Adding empty IO context:
+20261202100635.881+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261202100635.881+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261202100635.894+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261202100635.902+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261202100635.902+0000:INFO : assign_orography_field: Flat surface requested.
+20261202100635.902+0000:INFO : assign_orography_field: Flat surface requested.
+20261202100635.902+0000:INFO : GungHo: Creating prognostics...
+20261202100635.903+0000:INFO : Create physics prognostics
+20261202100635.903+0000:INFO : Gungho: Initialising prognostic fields
+20261202100635.907+0000:INFO : Gungho: Initialised prognostic fields
+20261202100635.932+0000:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100635.939+0000:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100635.950+0000:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100635.950+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261202100636.141+0000:INFO : L2 of divergence =  0.00000000E+00
+20261202100636.142+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261202100636.143+0000:INFO : No external coupler is used by this configuration
+20261202100636.143+0000:S1:INFO : Start of timestep 1
+20261202100636.218+0000:S1:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.230+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.236+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.262+0000:S1:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.268+0000:S1:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.280+0000:S1:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.280+0000:S1:INFO : End of timestep 1
+20261202100636.280+0000:S1:INFO : \****************************************************************************/
+20261202100636.280+0000:S2:INFO : Start of timestep 2
+20261202100636.286+0000:S2:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.298+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.304+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.337+0000:S2:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.343+0000:S2:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.355+0000:S2:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.355+0000:S2:INFO : End of timestep 2
+20261202100636.355+0000:S2:INFO : \****************************************************************************/
+20261202100636.355+0000:S3:INFO : Start of timestep 3
+20261202100636.363+0000:S3:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.373+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.384+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.406+0000:S3:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.416+0000:S3:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.429+0000:S3:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.429+0000:S3:INFO : End of timestep 3
+20261202100636.429+0000:S3:INFO : \****************************************************************************/
+20261202100636.429+0000:S4:INFO : Start of timestep 4
+20261202100636.441+0000:S4:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.453+0000:S4:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.459+0000:S4:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.481+0000:S4:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.491+0000:S4:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.499+0000:S4:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.499+0000:S4:INFO : End of timestep 4
+20261202100636.499+0000:S4:INFO : \****************************************************************************/
+20261202100636.499+0000:S5:INFO : Start of timestep 5
+20261202100636.509+0000:S5:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.518+0000:S5:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.527+0000:S5:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.551+0000:S5:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.563+0000:S5:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.569+0000:S5:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.569+0000:S5:INFO : End of timestep 5
+20261202100636.569+0000:S5:INFO : \****************************************************************************/
+20261202100636.569+0000:S6:INFO : Start of timestep 6
+20261202100636.581+0000:S6:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.593+0000:S6:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.599+0000:S6:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.632+0000:S6:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.640+0000:S6:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.650+0000:S6:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.650+0000:S6:INFO : End of timestep 6
+20261202100636.650+0000:S6:INFO : \****************************************************************************/
+20261202100636.650+0000:S7:INFO : Start of timestep 7
+20261202100636.658+0000:S7:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.666+0000:S7:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.675+0000:S7:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.699+0000:S7:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.708+0000:S7:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.718+0000:S7:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.718+0000:S7:INFO : End of timestep 7
+20261202100636.718+0000:S7:INFO : \****************************************************************************/
+20261202100636.718+0000:S8:INFO : Start of timestep 8
+20261202100636.726+0000:S8:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.736+0000:S8:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.744+0000:S8:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.776+0000:S8:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.783+0000:S8:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.794+0000:S8:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.794+0000:S8:INFO : End of timestep 8
+20261202100636.794+0000:S8:INFO : \****************************************************************************/
+20261202100636.794+0000:S9:INFO : Start of timestep 9
+20261202100636.802+0000:S9:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.812+0000:S9:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.820+0000:S9:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.849+0000:S9:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.855+0000:S9:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.867+0000:S9:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.867+0000:S9:INFO : End of timestep 9
+20261202100636.867+0000:S9:INFO : \****************************************************************************/
+20261202100636.867+0000:S10:INFO : Start of timestep 10
+20261202100636.873+0000:S10:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.885+0000:S10:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.891+0000:S10:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100636.919+0000:S10:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261202100636.925+0000:S10:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261202100636.934+0000:S10:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261202100636.934+0000:S10:INFO : End of timestep 10
+20261202100636.934+0000:S10:INFO : \****************************************************************************/
+20261202100636.972+0000:S10:INFO : L2 of divergence =  0.00000000E+00
+20261202100636.974+0000:S11:INFO : Start of timestep 11
+20261202100636.980+0000:S11:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100636.996+0000:S11:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.004+0000:S11:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.033+0000:S11:INFO : Field Min/max u_in_w3 =      -0.00000000       4.00023499
+20261202100637.042+0000:S11:INFO : Field Min/max v_in_w3 =      -0.00000000       4.00023499
+20261202100637.051+0000:S11:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.051+0000:S11:INFO : End of timestep 11
+20261202100637.051+0000:S11:INFO : \****************************************************************************/
+20261202100637.051+0000:S12:INFO : Start of timestep 12
+20261202100637.060+0000:S12:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.069+0000:S12:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.078+0000:S12:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.103+0000:S12:INFO : Field Min/max u_in_w3 =      -0.00000000      12.00070497
+20261202100637.109+0000:S12:INFO : Field Min/max v_in_w3 =      -0.00000000      12.00070497
+20261202100637.121+0000:S12:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.121+0000:S12:INFO : End of timestep 12
+20261202100637.121+0000:S12:INFO : \****************************************************************************/
+20261202100637.121+0000:S13:INFO : Start of timestep 13
+20261202100637.132+0000:S13:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.141+0000:S13:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.153+0000:S13:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.183+0000:S13:INFO : Field Min/max u_in_w3 =      -0.00000000      24.00140994
+20261202100637.189+0000:S13:INFO : Field Min/max v_in_w3 =      -0.00000000      24.00140994
+20261202100637.201+0000:S13:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.201+0000:S13:INFO : End of timestep 13
+20261202100637.201+0000:S13:INFO : \****************************************************************************/
+20261202100637.201+0000:S14:INFO : Start of timestep 14
+20261202100637.207+0000:S14:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.217+0000:S14:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.225+0000:S14:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.251+0000:S14:INFO : Field Min/max u_in_w3 =      -0.00000000      40.00234990
+20261202100637.261+0000:S14:INFO : Field Min/max v_in_w3 =      -0.00000000      40.00234990
+20261202100637.269+0000:S14:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.269+0000:S14:INFO : End of timestep 14
+20261202100637.269+0000:S14:INFO : \****************************************************************************/
+20261202100637.269+0000:S15:INFO : Start of timestep 15
+20261202100637.279+0000:S15:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.287+0000:S15:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.297+0000:S15:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.326+0000:S15:INFO : Field Min/max u_in_w3 =      -0.00000000      60.00352485
+20261202100637.334+0000:S15:INFO : Field Min/max v_in_w3 =      -0.00000000      60.00352485
+20261202100637.344+0000:S15:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.344+0000:S15:INFO : End of timestep 15
+20261202100637.344+0000:S15:INFO : \****************************************************************************/
+20261202100637.344+0000:S16:INFO : Start of timestep 16
+20261202100637.352+0000:S16:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.362+0000:S16:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.370+0000:S16:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.401+0000:S16:INFO : Field Min/max u_in_w3 =      -0.00000000      84.00493479
+20261202100637.409+0000:S16:INFO : Field Min/max v_in_w3 =      -0.00000000      84.00493479
+20261202100637.420+0000:S16:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.420+0000:S16:INFO : End of timestep 16
+20261202100637.420+0000:S16:INFO : \****************************************************************************/
+20261202100637.420+0000:S17:INFO : Start of timestep 17
+20261202100637.432+0000:S17:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.438+0000:S17:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.447+0000:S17:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.479+0000:S17:INFO : Field Min/max u_in_w3 =      -0.00000000     112.00657972
+20261202100637.491+0000:S17:INFO : Field Min/max v_in_w3 =      -0.00000000     112.00657972
+20261202100637.491+0000:S17:INFO :    excess count =                0              176
+20261202100637.491+0000:S17:INFO :    degeneracy =                1                6
+20261202100637.491+0000:S17:INFO :      at level =               17               12
+20261202100637.491+0000:S17:INFO :     at height =   4.60526316E+03   3.37719298E+03
+20261202100637.491+0000:S17:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.491+0000:S17:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.497+0000:S17:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.497+0000:S17:INFO : End of timestep 17
+20261202100637.497+0000:S17:INFO : \****************************************************************************/
+20261202100637.497+0000:S18:INFO : Start of timestep 18
+20261202100637.509+0000:S18:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.516+0000:S18:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.525+0000:S18:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.557+0000:S18:INFO : Field Min/max u_in_w3 =      -0.00000000     144.00845964
+20261202100637.563+0000:S18:INFO : Field Min/max v_in_w3 =      -0.00000000     144.00845964
+20261202100637.563+0000:S18:INFO :    excess count =                0              176
+20261202100637.563+0000:S18:INFO :    degeneracy =                1                1
+20261202100637.563+0000:S18:INFO :      at level =               17               11
+20261202100637.563+0000:S18:INFO :     at height =   4.60526316E+03   3.02631579E+03
+20261202100637.563+0000:S18:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.563+0000:S18:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.575+0000:S18:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.575+0000:S18:INFO : End of timestep 18
+20261202100637.575+0000:S18:INFO : \****************************************************************************/
+20261202100637.575+0000:S19:INFO : Start of timestep 19
+20261202100637.584+0000:S19:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.596+0000:S19:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.603+0000:S19:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.635+0000:S19:INFO : Field Min/max u_in_w3 =      -0.00000000     180.01057455
+20261202100637.635+0000:S19:INFO :    excess count =                0              176
+20261202100637.635+0000:S19:INFO :    degeneracy =                1                6
+20261202100637.635+0000:S19:INFO :      at level =               19               12
+20261202100637.635+0000:S19:INFO :     at height =   5.13157895E+03   3.28947368E+03
+20261202100637.635+0000:S19:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.635+0000:S19:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.646+0000:S19:INFO : Field Min/max v_in_w3 =      -0.00000000     180.01057455
+20261202100637.646+0000:S19:INFO :    excess count =                0              176
+20261202100637.646+0000:S19:INFO :    degeneracy =                1                1
+20261202100637.646+0000:S19:INFO :      at level =               17               10
+20261202100637.646+0000:S19:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100637.646+0000:S19:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.646+0000:S19:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.653+0000:S19:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.653+0000:S19:INFO : End of timestep 19
+20261202100637.653+0000:S19:INFO : \****************************************************************************/
+20261202100637.653+0000:S20:INFO : Start of timestep 20
+20261202100637.664+0000:S20:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.671+0000:S20:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.684+0000:S20:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.715+0000:S20:INFO : Field Min/max u_in_w3 =      -0.00000000     220.01292445
+20261202100637.715+0000:S20:INFO :    excess count =                0              176
+20261202100637.715+0000:S20:INFO :    degeneracy =                1                1
+20261202100637.715+0000:S20:INFO :      at level =               19               10
+20261202100637.715+0000:S20:INFO :     at height =   5.13157895E+03   2.76315789E+03
+20261202100637.715+0000:S20:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.715+0000:S20:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.724+0000:S20:INFO : Field Min/max v_in_w3 =      -0.00000000     220.01292445
+20261202100637.724+0000:S20:INFO :    excess count =                0              176
+20261202100637.724+0000:S20:INFO :    degeneracy =                1                2
+20261202100637.724+0000:S20:INFO :      at level =               17                7
+20261202100637.724+0000:S20:INFO :     at height =   4.60526316E+03   1.97368421E+03
+20261202100637.724+0000:S20:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.724+0000:S20:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.741+0000:S20:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.741+0000:S20:INFO : End of timestep 20
+20261202100637.741+0000:S20:INFO : \****************************************************************************/
+20261202100637.797+0000:S20:INFO : L2 of divergence =  0.41132420E-10
+20261202100637.800+0000:S21:INFO : Start of timestep 21
+20261202100637.811+0000:S21:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.822+0000:S21:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.831+0000:S21:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.865+0000:S21:INFO : Field Min/max u_in_w3 =      -0.00000000     264.01550934
+20261202100637.865+0000:S21:INFO :    excess count =                0              176
+20261202100637.865+0000:S21:INFO :    degeneracy =                1                2
+20261202100637.865+0000:S21:INFO :      at level =               19               10
+20261202100637.865+0000:S21:INFO :     at height =   5.13157895E+03   2.76315789E+03
+20261202100637.865+0000:S21:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.865+0000:S21:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.878+0000:S21:INFO : Field Min/max v_in_w3 =      -0.00000000     264.01550934
+20261202100637.878+0000:S21:INFO :    excess count =                0              176
+20261202100637.878+0000:S21:INFO :    degeneracy =                1                1
+20261202100637.878+0000:S21:INFO :      at level =               17               10
+20261202100637.878+0000:S21:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100637.878+0000:S21:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.878+0000:S21:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.889+0000:S21:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.889+0000:S21:INFO : End of timestep 21
+20261202100637.889+0000:S21:INFO : \****************************************************************************/
+20261202100637.889+0000:S22:INFO : Start of timestep 22
+20261202100637.898+0000:S22:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.908+0000:S22:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.917+0000:S22:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.941+0000:S22:INFO : Field Min/max u_in_w3 =      -0.00000000     312.01832922
+20261202100637.941+0000:S22:INFO :    excess count =                0              176
+20261202100637.941+0000:S22:INFO :    degeneracy =                1                7
+20261202100637.941+0000:S22:INFO :      at level =               19               12
+20261202100637.941+0000:S22:INFO :     at height =   5.13157895E+03   3.28947368E+03
+20261202100637.941+0000:S22:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.941+0000:S22:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.953+0000:S22:INFO : Field Min/max v_in_w3 =      -0.00000000     312.01832922
+20261202100637.953+0000:S22:INFO :    excess count =                0              176
+20261202100637.953+0000:S22:INFO :    degeneracy =                1                2
+20261202100637.953+0000:S22:INFO :      at level =               17                6
+20261202100637.953+0000:S22:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100637.953+0000:S22:INFO :   at latitude =      45.00000000      45.00000000
+20261202100637.953+0000:S22:INFO :  at longitude =       0.00000000       0.00000000
+20261202100637.959+0000:S22:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100637.959+0000:S22:INFO : End of timestep 22
+20261202100637.959+0000:S22:INFO : \****************************************************************************/
+20261202100637.959+0000:S23:INFO : Start of timestep 23
+20261202100637.968+0000:S23:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100637.977+0000:S23:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100637.986+0000:S23:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.009+0000:S23:INFO : Field Min/max u_in_w3 =      -0.00000000     364.02138409
+20261202100638.009+0000:S23:INFO :    excess count =                0              176
+20261202100638.009+0000:S23:INFO :    degeneracy =                1                3
+20261202100638.009+0000:S23:INFO :      at level =               19               11
+20261202100638.009+0000:S23:INFO :     at height =   5.13157895E+03   3.11403509E+03
+20261202100638.009+0000:S23:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.009+0000:S23:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.018+0000:S23:INFO : Field Min/max v_in_w3 =      -0.00000000     364.02138409
+20261202100638.018+0000:S23:INFO :    excess count =                0              176
+20261202100638.018+0000:S23:INFO :    degeneracy =                1                1
+20261202100638.018+0000:S23:INFO :      at level =               17               10
+20261202100638.018+0000:S23:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100638.018+0000:S23:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.018+0000:S23:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.026+0000:S23:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.026+0000:S23:INFO : End of timestep 23
+20261202100638.026+0000:S23:INFO : \****************************************************************************/
+20261202100638.026+0000:S24:INFO : Start of timestep 24
+20261202100638.035+0000:S24:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100638.044+0000:S24:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.056+0000:S24:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.077+0000:S24:INFO : Field Min/max u_in_w3 =      -0.00000000     420.02467395
+20261202100638.077+0000:S24:INFO :    excess count =                0              176
+20261202100638.077+0000:S24:INFO :    degeneracy =                1                5
+20261202100638.077+0000:S24:INFO :      at level =               19               13
+20261202100638.077+0000:S24:INFO :     at height =   5.13157895E+03   3.55263158E+03
+20261202100638.077+0000:S24:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.077+0000:S24:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.090+0000:S24:INFO : Field Min/max v_in_w3 =      -0.00000000     420.02467395
+20261202100638.090+0000:S24:INFO :    excess count =                0              176
+20261202100638.090+0000:S24:INFO :    degeneracy =                1                1
+20261202100638.090+0000:S24:INFO :      at level =               17               12
+20261202100638.090+0000:S24:INFO :     at height =   4.60526316E+03   3.28947368E+03
+20261202100638.090+0000:S24:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.090+0000:S24:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.098+0000:S24:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.098+0000:S24:INFO : End of timestep 24
+20261202100638.098+0000:S24:INFO : \****************************************************************************/
+20261202100638.098+0000:S25:INFO : Start of timestep 25
+20261202100638.107+0000:S25:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100638.116+0000:S25:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.130+0000:S25:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.157+0000:S25:INFO : Field Min/max u_in_w3 =      -0.00000000     480.02819880
+20261202100638.157+0000:S25:INFO :    excess count =                0              176
+20261202100638.157+0000:S25:INFO :    degeneracy =                1                2
+20261202100638.157+0000:S25:INFO :      at level =               19               11
+20261202100638.157+0000:S25:INFO :     at height =   5.13157895E+03   3.02631579E+03
+20261202100638.157+0000:S25:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.157+0000:S25:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.164+0000:S25:INFO : Field Min/max v_in_w3 =      -0.00000000     480.02819880
+20261202100638.164+0000:S25:INFO :    excess count =                0              176
+20261202100638.164+0000:S25:INFO :    degeneracy =                1                1
+20261202100638.164+0000:S25:INFO :      at level =               17               11
+20261202100638.164+0000:S25:INFO :     at height =   4.60526316E+03   3.02631579E+03
+20261202100638.164+0000:S25:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.164+0000:S25:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.173+0000:S25:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.173+0000:S25:INFO : End of timestep 25
+20261202100638.173+0000:S25:INFO : \****************************************************************************/
+20261202100638.173+0000:S26:INFO : Start of timestep 26
+20261202100638.182+0000:S26:INFO : Field Min/max dtheta slow =       6.01486226       8.94898634
+20261202100638.191+0000:S26:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.200+0000:S26:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.222+0000:S26:INFO : Field Min/max u_in_w3 =      -0.00000000     544.03195864
+20261202100638.222+0000:S26:INFO :    excess count =                0              176
+20261202100638.222+0000:S26:INFO :    degeneracy =                1                1
+20261202100638.222+0000:S26:INFO :      at level =               19               11
+20261202100638.222+0000:S26:INFO :     at height =   5.13157895E+03   3.02631579E+03
+20261202100638.222+0000:S26:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.222+0000:S26:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.234+0000:S26:INFO : Field Min/max v_in_w3 =      -0.00000000     544.03195864
+20261202100638.234+0000:S26:INFO :    excess count =                0              176
+20261202100638.234+0000:S26:INFO :    degeneracy =                1                8
+20261202100638.234+0000:S26:INFO :      at level =               17               10
+20261202100638.234+0000:S26:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100638.234+0000:S26:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.234+0000:S26:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.240+0000:S26:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.240+0000:S26:INFO : End of timestep 26
+20261202100638.240+0000:S26:INFO : \****************************************************************************/
+20261202100638.240+0000:S27:INFO : Start of timestep 27
+20261202100638.252+0000:S27:INFO : Field Min/max dtheta slow =       6.01486226       9.29317813
+20261202100638.258+0000:S27:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.270+0000:S27:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.289+0000:S27:INFO : Field Min/max u_in_w3 =      -0.00000000     612.03595347
+20261202100638.289+0000:S27:INFO :    excess count =                0              176
+20261202100638.289+0000:S27:INFO :    degeneracy =                1                7
+20261202100638.289+0000:S27:INFO :      at level =               19                6
+20261202100638.289+0000:S27:INFO :     at height =   5.13157895E+03   1.93609023E+03
+20261202100638.289+0000:S27:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.289+0000:S27:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.298+0000:S27:INFO : Field Min/max v_in_w3 =      -0.00000000     612.03595347
+20261202100638.298+0000:S27:INFO :    excess count =                0              176
+20261202100638.298+0000:S27:INFO :    degeneracy =                1                1
+20261202100638.298+0000:S27:INFO :      at level =               17                4
+20261202100638.298+0000:S27:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100638.298+0000:S27:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.298+0000:S27:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.298+0000:S27:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.298+0000:S27:INFO : End of timestep 27
+20261202100638.298+0000:S27:INFO : \****************************************************************************/
+20261202100638.298+0000:S28:INFO : Start of timestep 28
+20261202100638.299+0000:S28:INFO : Field Min/max dtheta slow =       6.01486226       9.63736991
+20261202100638.305+0000:S28:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.321+0000:S28:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.344+0000:S28:INFO : Field Min/max u_in_w3 =      -0.00000000     684.04018329
+20261202100638.344+0000:S28:INFO :    excess count =                0              176
+20261202100638.344+0000:S28:INFO :    degeneracy =                1                1
+20261202100638.344+0000:S28:INFO :      at level =               19               14
+20261202100638.344+0000:S28:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100638.344+0000:S28:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.344+0000:S28:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.353+0000:S28:INFO : Field Min/max v_in_w3 =      -0.00000000     684.04018329
+20261202100638.353+0000:S28:INFO :    excess count =                0              176
+20261202100638.353+0000:S28:INFO :    degeneracy =                1                3
+20261202100638.353+0000:S28:INFO :      at level =               17                5
+20261202100638.353+0000:S28:INFO :     at height =   4.60526316E+03   1.53508772E+03
+20261202100638.353+0000:S28:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.353+0000:S28:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.362+0000:S28:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.362+0000:S28:INFO : End of timestep 28
+20261202100638.362+0000:S28:INFO : \****************************************************************************/
+20261202100638.362+0000:S29:INFO : Start of timestep 29
+20261202100638.371+0000:S29:INFO : Field Min/max dtheta slow =       6.01486226       9.98156169
+20261202100638.380+0000:S29:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.389+0000:S29:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.408+0000:S29:INFO : Field Min/max u_in_w3 =      -0.00000000     760.04464810
+20261202100638.408+0000:S29:INFO :    excess count =                0              176
+20261202100638.408+0000:S29:INFO :    degeneracy =                1                5
+20261202100638.408+0000:S29:INFO :      at level =               19               11
+20261202100638.408+0000:S29:INFO :     at height =   5.13157895E+03   3.13157895E+03
+20261202100638.408+0000:S29:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.408+0000:S29:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.420+0000:S29:INFO : Field Min/max v_in_w3 =      -0.00000000     760.04464810
+20261202100638.420+0000:S29:INFO :    excess count =                0              176
+20261202100638.420+0000:S29:INFO :    degeneracy =                1                8
+20261202100638.420+0000:S29:INFO :      at level =               17               11
+20261202100638.420+0000:S29:INFO :     at height =   4.60526316E+03   3.02631579E+03
+20261202100638.420+0000:S29:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.420+0000:S29:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.431+0000:S29:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.431+0000:S29:INFO : End of timestep 29
+20261202100638.431+0000:S29:INFO : \****************************************************************************/
+20261202100638.431+0000:S30:INFO : Start of timestep 30
+20261202100638.438+0000:S30:INFO : Field Min/max dtheta slow =       6.01486226      10.32575347
+20261202100638.446+0000:S30:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.455+0000:S30:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.483+0000:S30:INFO : Field Min/max u_in_w3 =      -0.00000000     840.04934790
+20261202100638.483+0000:S30:INFO :    excess count =                0              176
+20261202100638.483+0000:S30:INFO :    degeneracy =                1                5
+20261202100638.483+0000:S30:INFO :      at level =               19               13
+20261202100638.483+0000:S30:INFO :     at height =   5.13157895E+03   3.55263158E+03
+20261202100638.483+0000:S30:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.483+0000:S30:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.490+0000:S30:INFO : Field Min/max v_in_w3 =      -0.00000000     840.04934790
+20261202100638.490+0000:S30:INFO :    excess count =                0              176
+20261202100638.490+0000:S30:INFO :    degeneracy =                1                2
+20261202100638.490+0000:S30:INFO :      at level =               17               12
+20261202100638.490+0000:S30:INFO :     at height =   4.60526316E+03   3.28947368E+03
+20261202100638.490+0000:S30:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.490+0000:S30:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.507+0000:S30:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.507+0000:S30:INFO : End of timestep 30
+20261202100638.507+0000:S30:INFO : \****************************************************************************/
+20261202100638.561+0000:S30:INFO : L2 of divergence =  0.15494739E-09
+20261202100638.564+0000:S31:INFO : Start of timestep 31
+20261202100638.574+0000:S31:INFO : Field Min/max dtheta slow =       6.01486226      10.66994526
+20261202100638.592+0000:S31:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.600+0000:S31:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.622+0000:S31:INFO : Field Min/max u_in_w3 =      -0.00000000     924.05428269
+20261202100638.622+0000:S31:INFO :    excess count =                0              176
+20261202100638.622+0000:S31:INFO :    degeneracy =                1                4
+20261202100638.622+0000:S31:INFO :      at level =               19                4
+20261202100638.622+0000:S31:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100638.622+0000:S31:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.622+0000:S31:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.630+0000:S31:INFO : Field Min/max v_in_w3 =      -0.00000000     924.05428269
+20261202100638.630+0000:S31:INFO :    excess count =                0              176
+20261202100638.630+0000:S31:INFO :    degeneracy =                1                3
+20261202100638.630+0000:S31:INFO :      at level =               17                4
+20261202100638.630+0000:S31:INFO :     at height =   4.60526316E+03   1.27192982E+03
+20261202100638.630+0000:S31:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.630+0000:S31:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.639+0000:S31:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.639+0000:S31:INFO : End of timestep 31
+20261202100638.639+0000:S31:INFO : \****************************************************************************/
+20261202100638.639+0000:S32:INFO : Start of timestep 32
+20261202100638.648+0000:S32:INFO : Field Min/max dtheta slow =       6.01486226      11.01413704
+20261202100638.657+0000:S32:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.666+0000:S32:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.688+0000:S32:INFO : Field Min/max u_in_w3 =      -0.00000000    1012.05945247
+20261202100638.688+0000:S32:INFO :    excess count =                0              176
+20261202100638.688+0000:S32:INFO :    degeneracy =                1                1
+20261202100638.688+0000:S32:INFO :      at level =               19               14
+20261202100638.688+0000:S32:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100638.688+0000:S32:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.688+0000:S32:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.697+0000:S32:INFO : Field Min/max v_in_w3 =      -0.00000000    1012.05945247
+20261202100638.697+0000:S32:INFO :    excess count =                0              176
+20261202100638.697+0000:S32:INFO :    degeneracy =                1                5
+20261202100638.697+0000:S32:INFO :      at level =               17                6
+20261202100638.697+0000:S32:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100638.697+0000:S32:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.697+0000:S32:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.706+0000:S32:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.706+0000:S32:INFO : End of timestep 32
+20261202100638.706+0000:S32:INFO : \****************************************************************************/
+20261202100638.706+0000:S33:INFO : Start of timestep 33
+20261202100638.715+0000:S33:INFO : Field Min/max dtheta slow =       6.01486226      11.35832882
+20261202100638.724+0000:S33:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.733+0000:S33:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.754+0000:S33:INFO : Field Min/max u_in_w3 =      -0.00000000    1104.06485725
+20261202100638.754+0000:S33:INFO :    excess count =                0              176
+20261202100638.754+0000:S33:INFO :    degeneracy =                1                3
+20261202100638.754+0000:S33:INFO :      at level =               19               11
+20261202100638.754+0000:S33:INFO :     at height =   5.13157895E+03   3.11403509E+03
+20261202100638.754+0000:S33:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.754+0000:S33:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.763+0000:S33:INFO : Field Min/max v_in_w3 =      -0.00000000    1104.06485725
+20261202100638.763+0000:S33:INFO :    excess count =                0              176
+20261202100638.763+0000:S33:INFO :    degeneracy =                1                1
+20261202100638.763+0000:S33:INFO :      at level =               17               11
+20261202100638.763+0000:S33:INFO :     at height =   4.60526316E+03   3.02631579E+03
+20261202100638.763+0000:S33:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.763+0000:S33:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.774+0000:S33:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.774+0000:S33:INFO : End of timestep 33
+20261202100638.774+0000:S33:INFO : \****************************************************************************/
+20261202100638.774+0000:S34:INFO : Start of timestep 34
+20261202100638.786+0000:S34:INFO : Field Min/max dtheta slow =       6.01486226      11.70252060
+20261202100638.793+0000:S34:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.801+0000:S34:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.822+0000:S34:INFO : Field Min/max u_in_w3 =      -0.00000000    1200.07049701
+20261202100638.822+0000:S34:INFO :    excess count =                0              176
+20261202100638.822+0000:S34:INFO :    degeneracy =                1                3
+20261202100638.822+0000:S34:INFO :      at level =               19               11
+20261202100638.822+0000:S34:INFO :     at height =   5.13157895E+03   3.11403509E+03
+20261202100638.822+0000:S34:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.822+0000:S34:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.831+0000:S34:INFO : Field Min/max v_in_w3 =      -0.00000000    1200.07049701
+20261202100638.831+0000:S34:INFO :    excess count =                0              176
+20261202100638.831+0000:S34:INFO :    degeneracy =                1                9
+20261202100638.831+0000:S34:INFO :      at level =               17               10
+20261202100638.831+0000:S34:INFO :     at height =   4.60526316E+03   2.85087719E+03
+20261202100638.831+0000:S34:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.831+0000:S34:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.840+0000:S34:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.840+0000:S34:INFO : End of timestep 34
+20261202100638.840+0000:S34:INFO : \****************************************************************************/
+20261202100638.840+0000:S35:INFO : Start of timestep 35
+20261202100638.852+0000:S35:INFO : Field Min/max dtheta slow =       6.01486226      12.04671239
+20261202100638.862+0000:S35:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.869+0000:S35:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.892+0000:S35:INFO : Field Min/max u_in_w3 =      -0.00000000    1300.07637176
+20261202100638.892+0000:S35:INFO :    excess count =                0              176
+20261202100638.892+0000:S35:INFO :    degeneracy =                1                2
+20261202100638.892+0000:S35:INFO :      at level =               19               12
+20261202100638.892+0000:S35:INFO :     at height =   5.13157895E+03   3.28947368E+03
+20261202100638.892+0000:S35:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.892+0000:S35:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.901+0000:S35:INFO : Field Min/max v_in_w3 =      -0.00000000    1300.07637176
+20261202100638.901+0000:S35:INFO :    excess count =                0              176
+20261202100638.901+0000:S35:INFO :    degeneracy =                1                3
+20261202100638.901+0000:S35:INFO :      at level =               17                8
+20261202100638.901+0000:S35:INFO :     at height =   4.60526316E+03   2.41228070E+03
+20261202100638.901+0000:S35:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.901+0000:S35:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.909+0000:S35:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.909+0000:S35:INFO : End of timestep 35
+20261202100638.909+0000:S35:INFO : \****************************************************************************/
+20261202100638.909+0000:S36:INFO : Start of timestep 36
+20261202100638.920+0000:S36:INFO : Field Min/max dtheta slow =       6.01486226      12.39090417
+20261202100638.929+0000:S36:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.938+0000:S36:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100638.961+0000:S36:INFO : Field Min/max u_in_w3 =      -0.00000000    1404.08248150
+20261202100638.961+0000:S36:INFO :    excess count =                0              176
+20261202100638.961+0000:S36:INFO :    degeneracy =                1                3
+20261202100638.961+0000:S36:INFO :      at level =               19                4
+20261202100638.961+0000:S36:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100638.961+0000:S36:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.961+0000:S36:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.968+0000:S36:INFO : Field Min/max v_in_w3 =      -0.00000000    1404.08248150
+20261202100638.968+0000:S36:INFO :    excess count =                0              176
+20261202100638.968+0000:S36:INFO :    degeneracy =                1                2
+20261202100638.968+0000:S36:INFO :      at level =               17                4
+20261202100638.968+0000:S36:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100638.968+0000:S36:INFO :   at latitude =      45.00000000      45.00000000
+20261202100638.968+0000:S36:INFO :  at longitude =       0.00000000       0.00000000
+20261202100638.979+0000:S36:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100638.979+0000:S36:INFO : End of timestep 36
+20261202100638.979+0000:S36:INFO : \****************************************************************************/
+20261202100638.979+0000:S37:INFO : Start of timestep 37
+20261202100638.986+0000:S37:INFO : Field Min/max dtheta slow =       6.01486226      12.73509595
+20261202100638.995+0000:S37:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.004+0000:S37:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.030+0000:S37:INFO : Field Min/max u_in_w3 =      -0.00000000    1512.08882623
+20261202100639.030+0000:S37:INFO :    excess count =                0              176
+20261202100639.030+0000:S37:INFO :    degeneracy =                1                5
+20261202100639.030+0000:S37:INFO :      at level =               19                5
+20261202100639.030+0000:S37:INFO :     at height =   5.13157895E+03   1.50000000E+03
+20261202100639.030+0000:S37:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.030+0000:S37:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.037+0000:S37:INFO : Field Min/max v_in_w3 =      -0.00000000    1512.08882623
+20261202100639.037+0000:S37:INFO :    excess count =                0              176
+20261202100639.037+0000:S37:INFO :    degeneracy =                1                1
+20261202100639.037+0000:S37:INFO :      at level =               17               10
+20261202100639.037+0000:S37:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100639.037+0000:S37:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.037+0000:S37:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.046+0000:S37:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.046+0000:S37:INFO : End of timestep 37
+20261202100639.046+0000:S37:INFO : \****************************************************************************/
+20261202100639.046+0000:S38:INFO : Start of timestep 38
+20261202100639.055+0000:S38:INFO : Field Min/max dtheta slow =       6.01486226      13.07928773
+20261202100639.064+0000:S38:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.071+0000:S38:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.098+0000:S38:INFO : Field Min/max u_in_w3 =      -0.00000000    1624.09540595
+20261202100639.098+0000:S38:INFO :    excess count =                0              176
+20261202100639.098+0000:S38:INFO :    degeneracy =                1                2
+20261202100639.098+0000:S38:INFO :      at level =               19                4
+20261202100639.098+0000:S38:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100639.098+0000:S38:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.098+0000:S38:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.107+0000:S38:INFO : Field Min/max v_in_w3 =      -0.00000000    1624.09540595
+20261202100639.107+0000:S38:INFO :    excess count =                0              176
+20261202100639.107+0000:S38:INFO :    degeneracy =                1                9
+20261202100639.107+0000:S38:INFO :      at level =               17                4
+20261202100639.107+0000:S38:INFO :     at height =   4.60526316E+03   1.21345029E+03
+20261202100639.107+0000:S38:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.107+0000:S38:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.115+0000:S38:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.115+0000:S38:INFO : End of timestep 38
+20261202100639.115+0000:S38:INFO : \****************************************************************************/
+20261202100639.115+0000:S39:INFO : Start of timestep 39
+20261202100639.124+0000:S39:INFO : Field Min/max dtheta slow =       6.01486226      13.42347952
+20261202100639.132+0000:S39:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.139+0000:S39:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.159+0000:S39:INFO : Field Min/max u_in_w3 =      -0.00000000    1740.10222066
+20261202100639.159+0000:S39:INFO :    excess count =                0              176
+20261202100639.159+0000:S39:INFO :    degeneracy =                1                4
+20261202100639.159+0000:S39:INFO :      at level =               19                6
+20261202100639.159+0000:S39:INFO :     at height =   5.13157895E+03   1.84210526E+03
+20261202100639.159+0000:S39:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.159+0000:S39:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.171+0000:S39:INFO : Field Min/max v_in_w3 =      -0.00000000    1740.10222066
+20261202100639.171+0000:S39:INFO :    excess count =                0              176
+20261202100639.171+0000:S39:INFO :    degeneracy =                1                2
+20261202100639.171+0000:S39:INFO :      at level =               17               12
+20261202100639.171+0000:S39:INFO :     at height =   4.60526316E+03   3.28947368E+03
+20261202100639.171+0000:S39:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.171+0000:S39:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.177+0000:S39:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.177+0000:S39:INFO : End of timestep 39
+20261202100639.177+0000:S39:INFO : \****************************************************************************/
+20261202100639.177+0000:S40:INFO : Start of timestep 40
+20261202100639.189+0000:S40:INFO : Field Min/max dtheta slow =       6.01486226      13.76767130
+20261202100639.195+0000:S40:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.207+0000:S40:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.234+0000:S40:INFO : Field Min/max u_in_w3 =      -0.00000000    1860.10927036
+20261202100639.234+0000:S40:INFO :    excess count =                0              176
+20261202100639.234+0000:S40:INFO :    degeneracy =                1                1
+20261202100639.234+0000:S40:INFO :      at level =               19               14
+20261202100639.234+0000:S40:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100639.234+0000:S40:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.234+0000:S40:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.240+0000:S40:INFO : Field Min/max v_in_w3 =      -0.00000000    1860.10927036
+20261202100639.240+0000:S40:INFO :    excess count =                0              176
+20261202100639.240+0000:S40:INFO :    degeneracy =                1                2
+20261202100639.240+0000:S40:INFO :      at level =               17               14
+20261202100639.240+0000:S40:INFO :     at height =   4.60526316E+03   3.81578947E+03
+20261202100639.240+0000:S40:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.240+0000:S40:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.252+0000:S40:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.252+0000:S40:INFO : End of timestep 40
+20261202100639.252+0000:S40:INFO : \****************************************************************************/
+20261202100639.308+0000:S40:INFO : L2 of divergence =  0.32443678E-09
+20261202100639.311+0000:S41:INFO : Start of timestep 41
+20261202100639.320+0000:S41:INFO : Field Min/max dtheta slow =       6.01486226      13.53821011
+20261202100639.327+0000:S41:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.336+0000:S41:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.360+0000:S41:INFO : Field Min/max u_in_w3 =      -0.00000000    1976.11608507
+20261202100639.360+0000:S41:INFO :    excess count =                0              176
+20261202100639.360+0000:S41:INFO :    degeneracy =                1                1
+20261202100639.360+0000:S41:INFO :      at level =               19                4
+20261202100639.360+0000:S41:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100639.360+0000:S41:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.360+0000:S41:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.368+0000:S41:INFO : Field Min/max v_in_w3 =      -0.00000000    1976.11608507
+20261202100639.368+0000:S41:INFO :    excess count =                0              176
+20261202100639.368+0000:S41:INFO :    degeneracy =                1                1
+20261202100639.368+0000:S41:INFO :      at level =               17                4
+20261202100639.368+0000:S41:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100639.368+0000:S41:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.368+0000:S41:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.378+0000:S41:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.378+0000:S41:INFO : End of timestep 41
+20261202100639.378+0000:S41:INFO : \****************************************************************************/
+20261202100639.378+0000:S42:INFO : Start of timestep 42
+20261202100639.386+0000:S42:INFO : Field Min/max dtheta slow =       6.01486226      13.30874892
+20261202100639.395+0000:S42:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.409+0000:S42:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.428+0000:S42:INFO : Field Min/max u_in_w3 =      -0.00000000    2088.12266479
+20261202100639.428+0000:S42:INFO :    excess count =                0              176
+20261202100639.428+0000:S42:INFO :    degeneracy =                1                8
+20261202100639.428+0000:S42:INFO :      at level =               19                4
+20261202100639.428+0000:S42:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100639.428+0000:S42:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.428+0000:S42:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.440+0000:S42:INFO : Field Min/max v_in_w3 =      -0.00000000    2088.12266479
+20261202100639.440+0000:S42:INFO :    excess count =                0              176
+20261202100639.440+0000:S42:INFO :    degeneracy =                1                3
+20261202100639.440+0000:S42:INFO :      at level =               17                5
+20261202100639.440+0000:S42:INFO :     at height =   4.60526316E+03   1.44736842E+03
+20261202100639.440+0000:S42:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.440+0000:S42:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.447+0000:S42:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.447+0000:S42:INFO : End of timestep 42
+20261202100639.447+0000:S42:INFO : \****************************************************************************/
+20261202100639.447+0000:S43:INFO : Start of timestep 43
+20261202100639.458+0000:S43:INFO : Field Min/max dtheta slow =       6.01486226      13.07928773
+20261202100639.465+0000:S43:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.476+0000:S43:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.504+0000:S43:INFO : Field Min/max u_in_w3 =      -0.00000000    2196.12900952
+20261202100639.504+0000:S43:INFO :    excess count =                0              176
+20261202100639.504+0000:S43:INFO :    degeneracy =                1                2
+20261202100639.504+0000:S43:INFO :      at level =               19               10
+20261202100639.504+0000:S43:INFO :     at height =   5.13157895E+03   2.76315789E+03
+20261202100639.504+0000:S43:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.504+0000:S43:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.518+0000:S43:INFO : Field Min/max v_in_w3 =      -0.00000000    2196.12900952
+20261202100639.518+0000:S43:INFO :    excess count =                0              176
+20261202100639.518+0000:S43:INFO :    degeneracy =                1                8
+20261202100639.518+0000:S43:INFO :      at level =               17                6
+20261202100639.518+0000:S43:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100639.518+0000:S43:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.518+0000:S43:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.524+0000:S43:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.524+0000:S43:INFO : End of timestep 43
+20261202100639.524+0000:S43:INFO : \****************************************************************************/
+20261202100639.524+0000:S44:INFO : Start of timestep 44
+20261202100639.531+0000:S44:INFO : Field Min/max dtheta slow =       6.01486226      12.84982654
+20261202100639.540+0000:S44:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.549+0000:S44:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.571+0000:S44:INFO : Field Min/max u_in_w3 =      -0.00000000    2300.13511926
+20261202100639.571+0000:S44:INFO :    excess count =                0              176
+20261202100639.571+0000:S44:INFO :    degeneracy =                1                7
+20261202100639.571+0000:S44:INFO :      at level =               19                4
+20261202100639.571+0000:S44:INFO :     at height =   5.13157895E+03   1.29699248E+03
+20261202100639.571+0000:S44:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.571+0000:S44:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.582+0000:S44:INFO : Field Min/max v_in_w3 =      -0.00000000    2300.13511926
+20261202100639.582+0000:S44:INFO :    excess count =                0              176
+20261202100639.582+0000:S44:INFO :    degeneracy =                1                4
+20261202100639.582+0000:S44:INFO :      at level =               17                5
+20261202100639.582+0000:S44:INFO :     at height =   4.60526316E+03   1.44736842E+03
+20261202100639.582+0000:S44:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.582+0000:S44:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.590+0000:S44:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.590+0000:S44:INFO : End of timestep 44
+20261202100639.590+0000:S44:INFO : \****************************************************************************/
+20261202100639.590+0000:S45:INFO : Start of timestep 45
+20261202100639.599+0000:S45:INFO : Field Min/max dtheta slow =       6.01486226      12.62036536
+20261202100639.608+0000:S45:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.617+0000:S45:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.639+0000:S45:INFO : Field Min/max u_in_w3 =      -0.00000000    2400.14099401
+20261202100639.639+0000:S45:INFO :    excess count =                0              176
+20261202100639.639+0000:S45:INFO :    degeneracy =                1                3
+20261202100639.639+0000:S45:INFO :      at level =               19               12
+20261202100639.639+0000:S45:INFO :     at height =   5.13157895E+03   3.46491228E+03
+20261202100639.639+0000:S45:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.639+0000:S45:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.647+0000:S45:INFO : Field Min/max v_in_w3 =      -0.00000000    2400.14099401
+20261202100639.647+0000:S45:INFO :    excess count =                0              176
+20261202100639.647+0000:S45:INFO :    degeneracy =                1                9
+20261202100639.647+0000:S45:INFO :      at level =               17               11
+20261202100639.647+0000:S45:INFO :     at height =   4.60526316E+03   3.11403509E+03
+20261202100639.647+0000:S45:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.647+0000:S45:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.656+0000:S45:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.656+0000:S45:INFO : End of timestep 45
+20261202100639.656+0000:S45:INFO : \****************************************************************************/
+20261202100639.656+0000:S46:INFO : Start of timestep 46
+20261202100639.665+0000:S46:INFO : Field Min/max dtheta slow =       6.01486226      12.39090417
+20261202100639.674+0000:S46:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.682+0000:S46:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.711+0000:S46:INFO : Field Min/max u_in_w3 =      -0.00000000    2496.14663377
+20261202100639.711+0000:S46:INFO :    excess count =                0              176
+20261202100639.711+0000:S46:INFO :    degeneracy =                1                1
+20261202100639.711+0000:S46:INFO :      at level =               19               14
+20261202100639.711+0000:S46:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100639.711+0000:S46:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.711+0000:S46:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.724+0000:S46:INFO : Field Min/max v_in_w3 =      -0.00000000    2496.14663377
+20261202100639.724+0000:S46:INFO :    excess count =                0              176
+20261202100639.724+0000:S46:INFO :    degeneracy =                1                3
+20261202100639.724+0000:S46:INFO :      at level =               17               11
+20261202100639.724+0000:S46:INFO :     at height =   4.60526316E+03   3.02631579E+03
+20261202100639.724+0000:S46:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.724+0000:S46:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.733+0000:S46:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.733+0000:S46:INFO : End of timestep 46
+20261202100639.733+0000:S46:INFO : \****************************************************************************/
+20261202100639.733+0000:S47:INFO : Start of timestep 47
+20261202100639.745+0000:S47:INFO : Field Min/max dtheta slow =       6.01486226      12.16144298
+20261202100639.754+0000:S47:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.769+0000:S47:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.805+0000:S47:INFO : Field Min/max u_in_w3 =      -0.00000000    2588.15203854
+20261202100639.805+0000:S47:INFO :    excess count =                0              176
+20261202100639.805+0000:S47:INFO :    degeneracy =                1                5
+20261202100639.805+0000:S47:INFO :      at level =               19               11
+20261202100639.805+0000:S47:INFO :     at height =   5.13157895E+03   3.02631579E+03
+20261202100639.805+0000:S47:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.805+0000:S47:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.816+0000:S47:INFO : Field Min/max v_in_w3 =      -0.00000000    2588.15203854
+20261202100639.816+0000:S47:INFO :    excess count =                0              176
+20261202100639.816+0000:S47:INFO :    degeneracy =                1                1
+20261202100639.816+0000:S47:INFO :      at level =               17               10
+20261202100639.816+0000:S47:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100639.816+0000:S47:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.816+0000:S47:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.823+0000:S47:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.825+0000:S47:INFO : End of timestep 47
+20261202100639.825+0000:S47:INFO : \****************************************************************************/
+20261202100639.825+0000:S48:INFO : Start of timestep 48
+20261202100639.832+0000:S48:INFO : Field Min/max dtheta slow =       6.01486226      11.93198179
+20261202100639.842+0000:S48:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.856+0000:S48:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.883+0000:S48:INFO : Field Min/max u_in_w3 =      -0.00000000    2676.15720832
+20261202100639.883+0000:S48:INFO :    excess count =                0              176
+20261202100639.883+0000:S48:INFO :    degeneracy =                1                5
+20261202100639.883+0000:S48:INFO :      at level =               19               11
+20261202100639.883+0000:S48:INFO :     at height =   5.13157895E+03   3.07894737E+03
+20261202100639.883+0000:S48:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.883+0000:S48:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.891+0000:S48:INFO : Field Min/max v_in_w3 =      -0.00000000    2676.15720832
+20261202100639.891+0000:S48:INFO :    excess count =                0              176
+20261202100639.891+0000:S48:INFO :    degeneracy =                1                5
+20261202100639.891+0000:S48:INFO :      at level =               17               12
+20261202100639.891+0000:S48:INFO :     at height =   4.60526316E+03   3.34210526E+03
+20261202100639.891+0000:S48:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.891+0000:S48:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.901+0000:S48:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.901+0000:S48:INFO : End of timestep 48
+20261202100639.901+0000:S48:INFO : \****************************************************************************/
+20261202100639.901+0000:S49:INFO : Start of timestep 49
+20261202100639.908+0000:S49:INFO : Field Min/max dtheta slow =       6.01486226      11.70252060
+20261202100639.919+0000:S49:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.931+0000:S49:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.955+0000:S49:INFO : Field Min/max u_in_w3 =      -0.00000000    2760.16214311
+20261202100639.955+0000:S49:INFO :    excess count =                0              176
+20261202100639.955+0000:S49:INFO :    degeneracy =                1                3
+20261202100639.955+0000:S49:INFO :      at level =               19               10
+20261202100639.955+0000:S49:INFO :     at height =   5.13157895E+03   2.76315789E+03
+20261202100639.955+0000:S49:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.955+0000:S49:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.963+0000:S49:INFO : Field Min/max v_in_w3 =      -0.00000000    2760.16214311
+20261202100639.963+0000:S49:INFO :    excess count =                0              176
+20261202100639.963+0000:S49:INFO :    degeneracy =                1                3
+20261202100639.963+0000:S49:INFO :      at level =               17               11
+20261202100639.963+0000:S49:INFO :     at height =   4.60526316E+03   3.11403509E+03
+20261202100639.963+0000:S49:INFO :   at latitude =      45.00000000      45.00000000
+20261202100639.963+0000:S49:INFO :  at longitude =       0.00000000       0.00000000
+20261202100639.972+0000:S49:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100639.972+0000:S49:INFO : End of timestep 49
+20261202100639.972+0000:S49:INFO : \****************************************************************************/
+20261202100639.972+0000:S50:INFO : Start of timestep 50
+20261202100639.983+0000:S50:INFO : Field Min/max dtheta slow =       6.01486226      11.47305941
+20261202100639.989+0000:S50:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100639.998+0000:S50:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.026+0000:S50:INFO : Field Min/max u_in_w3 =      -0.00000000    2840.16684291
+20261202100640.026+0000:S50:INFO :    excess count =                0              176
+20261202100640.026+0000:S50:INFO :    degeneracy =                1                1
+20261202100640.026+0000:S50:INFO :      at level =               19               14
+20261202100640.026+0000:S50:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100640.026+0000:S50:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.026+0000:S50:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.037+0000:S50:INFO : Field Min/max v_in_w3 =      -0.00000000    2840.16684291
+20261202100640.037+0000:S50:INFO :    excess count =                0              176
+20261202100640.037+0000:S50:INFO :    degeneracy =                1                7
+20261202100640.037+0000:S50:INFO :      at level =               17                7
+20261202100640.037+0000:S50:INFO :     at height =   4.60526316E+03   1.97368421E+03
+20261202100640.037+0000:S50:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.037+0000:S50:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.047+0000:S50:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.047+0000:S50:INFO : End of timestep 50
+20261202100640.047+0000:S50:INFO : \****************************************************************************/
+20261202100640.095+0000:S50:INFO : L2 of divergence =  0.49095237E-09
+20261202100640.097+0000:S51:INFO : Start of timestep 51
+20261202100640.107+0000:S51:INFO : Field Min/max dtheta slow =       6.01486226      11.24359823
+20261202100640.116+0000:S51:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.125+0000:S51:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.148+0000:S51:INFO : Field Min/max u_in_w3 =      -0.00000000    2916.17130772
+20261202100640.148+0000:S51:INFO :    excess count =                0              176
+20261202100640.148+0000:S51:INFO :    degeneracy =                1                3
+20261202100640.148+0000:S51:INFO :      at level =               19               12
+20261202100640.148+0000:S51:INFO :     at height =   5.13157895E+03   3.46491228E+03
+20261202100640.148+0000:S51:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.148+0000:S51:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.155+0000:S51:INFO : Field Min/max v_in_w3 =      -0.00000000    2916.17130772
+20261202100640.155+0000:S51:INFO :    excess count =                0              176
+20261202100640.155+0000:S51:INFO :    degeneracy =                1                6
+20261202100640.155+0000:S51:INFO :      at level =               17                6
+20261202100640.155+0000:S51:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100640.155+0000:S51:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.155+0000:S51:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.166+0000:S51:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.166+0000:S51:INFO : End of timestep 51
+20261202100640.166+0000:S51:INFO : \****************************************************************************/
+20261202100640.166+0000:S52:INFO : Start of timestep 52
+20261202100640.175+0000:S52:INFO : Field Min/max dtheta slow =       6.01486226      11.01413704
+20261202100640.185+0000:S52:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.194+0000:S52:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.218+0000:S52:INFO : Field Min/max u_in_w3 =      -0.00000000    2988.17553754
+20261202100640.218+0000:S52:INFO :    excess count =                0              176
+20261202100640.218+0000:S52:INFO :    degeneracy =                1                2
+20261202100640.218+0000:S52:INFO :      at level =               19               13
+20261202100640.218+0000:S52:INFO :     at height =   5.13157895E+03   3.55263158E+03
+20261202100640.218+0000:S52:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.218+0000:S52:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.226+0000:S52:INFO : Field Min/max v_in_w3 =      -0.00000000    2988.17553754
+20261202100640.226+0000:S52:INFO :    excess count =                0              176
+20261202100640.226+0000:S52:INFO :    degeneracy =                1                1
+20261202100640.226+0000:S52:INFO :      at level =               17               13
+20261202100640.226+0000:S52:INFO :     at height =   4.60526316E+03   3.55263158E+03
+20261202100640.226+0000:S52:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.226+0000:S52:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.238+0000:S52:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.238+0000:S52:INFO : End of timestep 52
+20261202100640.238+0000:S52:INFO : \****************************************************************************/
+20261202100640.238+0000:S53:INFO : Start of timestep 53
+20261202100640.244+0000:S53:INFO : Field Min/max dtheta slow =       6.01486226      10.78467585
+20261202100640.258+0000:S53:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.264+0000:S53:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.290+0000:S53:INFO : Field Min/max u_in_w3 =      -0.00000000    3056.17953237
+20261202100640.290+0000:S53:INFO :    excess count =                0              176
+20261202100640.290+0000:S53:INFO :    degeneracy =                1                4
+20261202100640.290+0000:S53:INFO :      at level =               19               12
+20261202100640.290+0000:S53:INFO :     at height =   5.13157895E+03   3.28947368E+03
+20261202100640.290+0000:S53:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.290+0000:S53:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.304+0000:S53:INFO : Field Min/max v_in_w3 =      -0.00000000    3056.17953237
+20261202100640.304+0000:S53:INFO :    excess count =                0              176
+20261202100640.304+0000:S53:INFO :    degeneracy =                1               11
+20261202100640.304+0000:S53:INFO :      at level =               17               10
+20261202100640.304+0000:S53:INFO :     at height =   4.60526316E+03   2.85885167E+03
+20261202100640.304+0000:S53:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.304+0000:S53:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.314+0000:S53:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.314+0000:S53:INFO : End of timestep 53
+20261202100640.314+0000:S53:INFO : \****************************************************************************/
+20261202100640.314+0000:S54:INFO : Start of timestep 54
+20261202100640.326+0000:S54:INFO : Field Min/max dtheta slow =       6.01486226      10.55521466
+20261202100640.335+0000:S54:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.344+0000:S54:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.372+0000:S54:INFO : Field Min/max u_in_w3 =      -0.00000000    3120.18329221
+20261202100640.372+0000:S54:INFO :    excess count =                0              176
+20261202100640.372+0000:S54:INFO :    degeneracy =                1                4
+20261202100640.372+0000:S54:INFO :      at level =               19                6
+20261202100640.372+0000:S54:INFO :     at height =   5.13157895E+03   1.90789474E+03
+20261202100640.372+0000:S54:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.372+0000:S54:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.378+0000:S54:INFO : Field Min/max v_in_w3 =      -0.00000000    3120.18329221
+20261202100640.378+0000:S54:INFO :    excess count =                0              176
+20261202100640.378+0000:S54:INFO :    degeneracy =                1                5
+20261202100640.378+0000:S54:INFO :      at level =               17                4
+20261202100640.378+0000:S54:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100640.378+0000:S54:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.378+0000:S54:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.389+0000:S54:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.389+0000:S54:INFO : End of timestep 54
+20261202100640.389+0000:S54:INFO : \****************************************************************************/
+20261202100640.389+0000:S55:INFO : Start of timestep 55
+20261202100640.397+0000:S55:INFO : Field Min/max dtheta slow =       6.01486226      10.32575347
+20261202100640.406+0000:S55:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.415+0000:S55:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.449+0000:S55:INFO : Field Min/max u_in_w3 =      -0.00000000    3180.18681706
+20261202100640.449+0000:S55:INFO :    excess count =                0              176
+20261202100640.449+0000:S55:INFO :    degeneracy =                1                6
+20261202100640.449+0000:S55:INFO :      at level =               19                5
+20261202100640.449+0000:S55:INFO :     at height =   5.13157895E+03   1.53508772E+03
+20261202100640.449+0000:S55:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.449+0000:S55:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.460+0000:S55:INFO : Field Min/max v_in_w3 =      -0.00000000    3180.18681706
+20261202100640.460+0000:S55:INFO :    excess count =                0              176
+20261202100640.460+0000:S55:INFO :    degeneracy =                1               12
+20261202100640.460+0000:S55:INFO :      at level =               17                4
+20261202100640.460+0000:S55:INFO :     at height =   4.60526316E+03   1.20614035E+03
+20261202100640.460+0000:S55:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.460+0000:S55:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.467+0000:S55:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.467+0000:S55:INFO : End of timestep 55
+20261202100640.467+0000:S55:INFO : \****************************************************************************/
+20261202100640.467+0000:S56:INFO : Start of timestep 56
+20261202100640.477+0000:S56:INFO : Field Min/max dtheta slow =       6.01486226      10.09629229
+20261202100640.485+0000:S56:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.494+0000:S56:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.524+0000:S56:INFO : Field Min/max u_in_w3 =      -0.00000000    3236.19010693
+20261202100640.524+0000:S56:INFO :    excess count =                0              176
+20261202100640.524+0000:S56:INFO :    degeneracy =                1                1
+20261202100640.524+0000:S56:INFO :      at level =               19                4
+20261202100640.524+0000:S56:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100640.524+0000:S56:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.524+0000:S56:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.530+0000:S56:INFO : Field Min/max v_in_w3 =      -0.00000000    3236.19010693
+20261202100640.530+0000:S56:INFO :    excess count =                0              176
+20261202100640.530+0000:S56:INFO :    degeneracy =                1                5
+20261202100640.530+0000:S56:INFO :      at level =               17                4
+20261202100640.530+0000:S56:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100640.530+0000:S56:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.530+0000:S56:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.539+0000:S56:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.539+0000:S56:INFO : End of timestep 56
+20261202100640.539+0000:S56:INFO : \****************************************************************************/
+20261202100640.539+0000:S57:INFO : Start of timestep 57
+20261202100640.546+0000:S57:INFO : Field Min/max dtheta slow =       6.01486226       9.86683110
+20261202100640.554+0000:S57:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.563+0000:S57:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.590+0000:S57:INFO : Field Min/max u_in_w3 =      -0.00000000    3288.19316180
+20261202100640.590+0000:S57:INFO :    excess count =                0              176
+20261202100640.590+0000:S57:INFO :    degeneracy =                1                8
+20261202100640.590+0000:S57:INFO :      at level =               19                4
+20261202100640.590+0000:S57:INFO :     at height =   5.13157895E+03   1.25000000E+03
+20261202100640.590+0000:S57:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.590+0000:S57:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.599+0000:S57:INFO : Field Min/max v_in_w3 =      -0.00000000    3288.19316180
+20261202100640.599+0000:S57:INFO :    excess count =                0              176
+20261202100640.599+0000:S57:INFO :    degeneracy =                1                3
+20261202100640.599+0000:S57:INFO :      at level =               17                4
+20261202100640.599+0000:S57:INFO :     at height =   4.60526316E+03   1.18421053E+03
+20261202100640.599+0000:S57:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.599+0000:S57:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.609+0000:S57:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.609+0000:S57:INFO : End of timestep 57
+20261202100640.609+0000:S57:INFO : \****************************************************************************/
+20261202100640.609+0000:S58:INFO : Start of timestep 58
+20261202100640.618+0000:S58:INFO : Field Min/max dtheta slow =       6.01486226       9.63736991
+20261202100640.627+0000:S58:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.636+0000:S58:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.658+0000:S58:INFO : Field Min/max u_in_w3 =      -0.00000000    3336.19598168
+20261202100640.658+0000:S58:INFO :    excess count =                0              176
+20261202100640.658+0000:S58:INFO :    degeneracy =                1                8
+20261202100640.658+0000:S58:INFO :      at level =               19               11
+20261202100640.658+0000:S58:INFO :     at height =   5.13157895E+03   3.02631579E+03
+20261202100640.658+0000:S58:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.658+0000:S58:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.671+0000:S58:INFO : Field Min/max v_in_w3 =      -0.00000000    3336.19598168
+20261202100640.671+0000:S58:INFO :    excess count =                0              176
+20261202100640.671+0000:S58:INFO :    degeneracy =                1                1
+20261202100640.671+0000:S58:INFO :      at level =               17               10
+20261202100640.671+0000:S58:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100640.671+0000:S58:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.671+0000:S58:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.677+0000:S58:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.677+0000:S58:INFO : End of timestep 58
+20261202100640.677+0000:S58:INFO : \****************************************************************************/
+20261202100640.677+0000:S59:INFO : Start of timestep 59
+20261202100640.686+0000:S59:INFO : Field Min/max dtheta slow =       6.01486226       9.40790872
+20261202100640.695+0000:S59:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.705+0000:S59:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.730+0000:S59:INFO : Field Min/max u_in_w3 =      -0.00000000    3380.19856657
+20261202100640.730+0000:S59:INFO :    excess count =                0              176
+20261202100640.730+0000:S59:INFO :    degeneracy =                1                9
+20261202100640.730+0000:S59:INFO :      at level =               19               12
+20261202100640.730+0000:S59:INFO :     at height =   5.13157895E+03   3.31871345E+03
+20261202100640.730+0000:S59:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.730+0000:S59:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.739+0000:S59:INFO : Field Min/max v_in_w3 =      -0.00000000    3380.19856657
+20261202100640.739+0000:S59:INFO :    excess count =                0              176
+20261202100640.739+0000:S59:INFO :    degeneracy =                1                5
+20261202100640.739+0000:S59:INFO :      at level =               17               11
+20261202100640.739+0000:S59:INFO :     at height =   4.60526316E+03   3.18421053E+03
+20261202100640.739+0000:S59:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.739+0000:S59:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.748+0000:S59:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.748+0000:S59:INFO : End of timestep 59
+20261202100640.748+0000:S59:INFO : \****************************************************************************/
+20261202100640.748+0000:S60:INFO : Start of timestep 60
+20261202100640.757+0000:S60:INFO : Field Min/max dtheta slow =       6.01486226       9.17844753
+20261202100640.767+0000:S60:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.776+0000:S60:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.804+0000:S60:INFO : Field Min/max u_in_w3 =      -0.00000000    3420.20091647
+20261202100640.804+0000:S60:INFO :    excess count =                0              176
+20261202100640.804+0000:S60:INFO :    degeneracy =                1                1
+20261202100640.804+0000:S60:INFO :      at level =               19               14
+20261202100640.804+0000:S60:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100640.804+0000:S60:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.804+0000:S60:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.812+0000:S60:INFO : Field Min/max v_in_w3 =      -0.00000000    3420.20091647
+20261202100640.812+0000:S60:INFO :    excess count =                0              176
+20261202100640.812+0000:S60:INFO :    degeneracy =                1                1
+20261202100640.812+0000:S60:INFO :      at level =               17               10
+20261202100640.812+0000:S60:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100640.812+0000:S60:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.812+0000:S60:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.822+0000:S60:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.822+0000:S60:INFO : End of timestep 60
+20261202100640.822+0000:S60:INFO : \****************************************************************************/
+20261202100640.866+0000:S60:INFO : L2 of divergence =  0.61442208E-09
+20261202100640.867+0000:S61:INFO : Start of timestep 61
+20261202100640.888+0000:S61:INFO : Field Min/max dtheta slow =       6.01486226       8.94898634
+20261202100640.898+0000:S61:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.904+0000:S61:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.930+0000:S61:INFO : Field Min/max u_in_w3 =      -0.00000000    3456.20303138
+20261202100640.930+0000:S61:INFO :    excess count =                0              176
+20261202100640.930+0000:S61:INFO :    degeneracy =                1                2
+20261202100640.930+0000:S61:INFO :      at level =               19               13
+20261202100640.930+0000:S61:INFO :     at height =   5.13157895E+03   3.55263158E+03
+20261202100640.930+0000:S61:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.930+0000:S61:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.939+0000:S61:INFO : Field Min/max v_in_w3 =      -0.00000000    3456.20303138
+20261202100640.939+0000:S61:INFO :    excess count =                0              176
+20261202100640.939+0000:S61:INFO :    degeneracy =                1                1
+20261202100640.939+0000:S61:INFO :      at level =               17               10
+20261202100640.939+0000:S61:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100640.939+0000:S61:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.939+0000:S61:INFO :  at longitude =       0.00000000       0.00000000
+20261202100640.947+0000:S61:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100640.947+0000:S61:INFO : End of timestep 61
+20261202100640.947+0000:S61:INFO : \****************************************************************************/
+20261202100640.947+0000:S62:INFO : Start of timestep 62
+20261202100640.956+0000:S62:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100640.963+0000:S62:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.972+0000:S62:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100640.999+0000:S62:INFO : Field Min/max u_in_w3 =      -0.00000000    3488.20491130
+20261202100640.999+0000:S62:INFO :    excess count =                0              176
+20261202100640.999+0000:S62:INFO :    degeneracy =                1                8
+20261202100640.999+0000:S62:INFO :      at level =               19               12
+20261202100640.999+0000:S62:INFO :     at height =   5.13157895E+03   3.48684211E+03
+20261202100640.999+0000:S62:INFO :   at latitude =      45.00000000      45.00000000
+20261202100640.999+0000:S62:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.009+0000:S62:INFO : Field Min/max v_in_w3 =      -0.00000000    3488.20491130
+20261202100641.009+0000:S62:INFO :    excess count =                0              176
+20261202100641.009+0000:S62:INFO :    degeneracy =                1                3
+20261202100641.009+0000:S62:INFO :      at level =               17                8
+20261202100641.009+0000:S62:INFO :     at height =   4.60526316E+03   2.23684211E+03
+20261202100641.009+0000:S62:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.009+0000:S62:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.015+0000:S62:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.015+0000:S62:INFO : End of timestep 62
+20261202100641.015+0000:S62:INFO : \****************************************************************************/
+20261202100641.015+0000:S63:INFO : Start of timestep 63
+20261202100641.024+0000:S63:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.035+0000:S63:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.041+0000:S63:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.070+0000:S63:INFO : Field Min/max u_in_w3 =      -0.00000000    3516.20655623
+20261202100641.070+0000:S63:INFO :    excess count =                0              176
+20261202100641.070+0000:S63:INFO :    degeneracy =                1                2
+20261202100641.070+0000:S63:INFO :      at level =               19               10
+20261202100641.070+0000:S63:INFO :     at height =   5.13157895E+03   2.76315789E+03
+20261202100641.070+0000:S63:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.070+0000:S63:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.079+0000:S63:INFO : Field Min/max v_in_w3 =      -0.00000000    3516.20655623
+20261202100641.079+0000:S63:INFO :    excess count =                0              176
+20261202100641.079+0000:S63:INFO :    degeneracy =                1               11
+20261202100641.079+0000:S63:INFO :      at level =               17                5
+20261202100641.079+0000:S63:INFO :     at height =   4.60526316E+03   1.68660287E+03
+20261202100641.079+0000:S63:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.079+0000:S63:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.088+0000:S63:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.088+0000:S63:INFO : End of timestep 63
+20261202100641.088+0000:S63:INFO : \****************************************************************************/
+20261202100641.088+0000:S64:INFO : Start of timestep 64
+20261202100641.096+0000:S64:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.104+0000:S64:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.104+0000:S64:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.132+0000:S64:INFO : Field Min/max u_in_w3 =      -0.00000000    3540.20796617
+20261202100641.132+0000:S64:INFO :    excess count =                0              176
+20261202100641.132+0000:S64:INFO :    degeneracy =                1                7
+20261202100641.132+0000:S64:INFO :      at level =               19               12
+20261202100641.132+0000:S64:INFO :     at height =   5.13157895E+03   3.51503759E+03
+20261202100641.132+0000:S64:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.132+0000:S64:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.140+0000:S64:INFO : Field Min/max v_in_w3 =      -0.00000000    3540.20796617
+20261202100641.140+0000:S64:INFO :    excess count =                0              176
+20261202100641.140+0000:S64:INFO :    degeneracy =                1                2
+20261202100641.140+0000:S64:INFO :      at level =               17               10
+20261202100641.140+0000:S64:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100641.140+0000:S64:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.140+0000:S64:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.150+0000:S64:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.150+0000:S64:INFO : End of timestep 64
+20261202100641.150+0000:S64:INFO : \****************************************************************************/
+20261202100641.150+0000:S65:INFO : Start of timestep 65
+20261202100641.158+0000:S65:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.167+0000:S65:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.176+0000:S65:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.200+0000:S65:INFO : Field Min/max u_in_w3 =      -0.00000000    3560.20914112
+20261202100641.200+0000:S65:INFO :    excess count =                0              176
+20261202100641.200+0000:S65:INFO :    degeneracy =                1                2
+20261202100641.200+0000:S65:INFO :      at level =               19               13
+20261202100641.200+0000:S65:INFO :     at height =   5.13157895E+03   3.55263158E+03
+20261202100641.200+0000:S65:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.200+0000:S65:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.209+0000:S65:INFO : Field Min/max v_in_w3 =      -0.00000000    3560.20914112
+20261202100641.209+0000:S65:INFO :    excess count =                0              176
+20261202100641.209+0000:S65:INFO :    degeneracy =                1                1
+20261202100641.209+0000:S65:INFO :      at level =               17                6
+20261202100641.209+0000:S65:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100641.209+0000:S65:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.209+0000:S65:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.216+0000:S65:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.216+0000:S65:INFO : End of timestep 65
+20261202100641.216+0000:S65:INFO : \****************************************************************************/
+20261202100641.216+0000:S66:INFO : Start of timestep 66
+20261202100641.224+0000:S66:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.233+0000:S66:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.243+0000:S66:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.268+0000:S66:INFO : Field Min/max u_in_w3 =      -0.00000000    3576.21008108
+20261202100641.268+0000:S66:INFO :    excess count =                0              176
+20261202100641.268+0000:S66:INFO :    degeneracy =                1                1
+20261202100641.268+0000:S66:INFO :      at level =               19                4
+20261202100641.268+0000:S66:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.268+0000:S66:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.268+0000:S66:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.277+0000:S66:INFO : Field Min/max v_in_w3 =      -0.00000000    3576.21008108
+20261202100641.277+0000:S66:INFO :    excess count =                0              176
+20261202100641.277+0000:S66:INFO :    degeneracy =                1                8
+20261202100641.277+0000:S66:INFO :      at level =               17                5
+20261202100641.277+0000:S66:INFO :     at height =   4.60526316E+03   1.48026316E+03
+20261202100641.277+0000:S66:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.277+0000:S66:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.287+0000:S66:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.287+0000:S66:INFO : End of timestep 66
+20261202100641.287+0000:S66:INFO : \****************************************************************************/
+20261202100641.287+0000:S67:INFO : Start of timestep 67
+20261202100641.295+0000:S67:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.304+0000:S67:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.312+0000:S67:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.340+0000:S67:INFO : Field Min/max u_in_w3 =      -0.00000000    3588.21078605
+20261202100641.340+0000:S67:INFO :    excess count =                0              176
+20261202100641.340+0000:S67:INFO :    degeneracy =                1                2
+20261202100641.340+0000:S67:INFO :      at level =               19                4
+20261202100641.340+0000:S67:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.340+0000:S67:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.340+0000:S67:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.349+0000:S67:INFO : Field Min/max v_in_w3 =      -0.00000000    3588.21078605
+20261202100641.349+0000:S67:INFO :    excess count =                0              176
+20261202100641.349+0000:S67:INFO :    degeneracy =                1                3
+20261202100641.349+0000:S67:INFO :      at level =               17                6
+20261202100641.349+0000:S67:INFO :     at height =   4.60526316E+03   1.71052632E+03
+20261202100641.349+0000:S67:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.349+0000:S67:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.352+0000:S67:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.352+0000:S67:INFO : End of timestep 67
+20261202100641.352+0000:S67:INFO : \****************************************************************************/
+20261202100641.352+0000:S68:INFO : Start of timestep 68
+20261202100641.359+0000:S68:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.365+0000:S68:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.371+0000:S68:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.388+0000:S68:INFO : Field Min/max u_in_w3 =      -0.00000000    3596.21125603
+20261202100641.388+0000:S68:INFO :    excess count =                0              176
+20261202100641.388+0000:S68:INFO :    degeneracy =                1                1
+20261202100641.388+0000:S68:INFO :      at level =               19               14
+20261202100641.388+0000:S68:INFO :     at height =   5.13157895E+03   3.81578947E+03
+20261202100641.388+0000:S68:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.388+0000:S68:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.400+0000:S68:INFO : Field Min/max v_in_w3 =      -0.00000000    3596.21125603
+20261202100641.400+0000:S68:INFO :    excess count =                0              176
+20261202100641.400+0000:S68:INFO :    degeneracy =                1                1
+20261202100641.400+0000:S68:INFO :      at level =               17               10
+20261202100641.400+0000:S68:INFO :     at height =   4.60526316E+03   2.76315789E+03
+20261202100641.400+0000:S68:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.400+0000:S68:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.406+0000:S68:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.406+0000:S68:INFO : End of timestep 68
+20261202100641.406+0000:S68:INFO : \****************************************************************************/
+20261202100641.406+0000:S69:INFO : Start of timestep 69
+20261202100641.418+0000:S69:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.425+0000:S69:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.431+0000:S69:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.453+0000:S69:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.453+0000:S69:INFO :    excess count =                0              176
+20261202100641.453+0000:S69:INFO :    degeneracy =                1                1
+20261202100641.453+0000:S69:INFO :      at level =               19                4
+20261202100641.453+0000:S69:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.453+0000:S69:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.453+0000:S69:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.462+0000:S69:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.462+0000:S69:INFO :    excess count =                0              176
+20261202100641.462+0000:S69:INFO :    degeneracy =                1                3
+20261202100641.462+0000:S69:INFO :      at level =               17                4
+20261202100641.462+0000:S69:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.462+0000:S69:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.462+0000:S69:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.469+0000:S69:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.469+0000:S69:INFO : End of timestep 69
+20261202100641.469+0000:S69:INFO : \****************************************************************************/
+20261202100641.469+0000:S70:INFO : Start of timestep 70
+20261202100641.477+0000:S70:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.485+0000:S70:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.494+0000:S70:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.518+0000:S70:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.518+0000:S70:INFO :    excess count =                0              176
+20261202100641.518+0000:S70:INFO :    degeneracy =                1                1
+20261202100641.518+0000:S70:INFO :      at level =               19                4
+20261202100641.518+0000:S70:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.518+0000:S70:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.518+0000:S70:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.525+0000:S70:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.525+0000:S70:INFO :    excess count =                0              176
+20261202100641.525+0000:S70:INFO :    degeneracy =                1                3
+20261202100641.525+0000:S70:INFO :      at level =               17                4
+20261202100641.525+0000:S70:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.525+0000:S70:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.525+0000:S70:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.532+0000:S70:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.532+0000:S70:INFO : End of timestep 70
+20261202100641.532+0000:S70:INFO : \****************************************************************************/
+20261202100641.571+0000:S70:INFO : L2 of divergence =  0.65750996E-09
+20261202100641.572+0000:S71:INFO : Start of timestep 71
+20261202100641.580+0000:S71:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.591+0000:S71:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.600+0000:S71:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.624+0000:S71:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.624+0000:S71:INFO :    excess count =                0              176
+20261202100641.624+0000:S71:INFO :    degeneracy =                1                1
+20261202100641.624+0000:S71:INFO :      at level =               19                4
+20261202100641.624+0000:S71:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.624+0000:S71:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.624+0000:S71:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.634+0000:S71:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.634+0000:S71:INFO :    excess count =                0              176
+20261202100641.634+0000:S71:INFO :    degeneracy =                1                3
+20261202100641.634+0000:S71:INFO :      at level =               17                4
+20261202100641.634+0000:S71:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.634+0000:S71:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.634+0000:S71:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.644+0000:S71:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.644+0000:S71:INFO : End of timestep 71
+20261202100641.644+0000:S71:INFO : \****************************************************************************/
+20261202100641.644+0000:S72:INFO : Start of timestep 72
+20261202100641.654+0000:S72:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.663+0000:S72:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.673+0000:S72:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.704+0000:S72:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.704+0000:S72:INFO :    excess count =                0              176
+20261202100641.704+0000:S72:INFO :    degeneracy =                1                1
+20261202100641.704+0000:S72:INFO :      at level =               19                4
+20261202100641.704+0000:S72:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.704+0000:S72:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.704+0000:S72:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.713+0000:S72:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.713+0000:S72:INFO :    excess count =                0              176
+20261202100641.713+0000:S72:INFO :    degeneracy =                1                3
+20261202100641.713+0000:S72:INFO :      at level =               17                4
+20261202100641.713+0000:S72:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.713+0000:S72:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.713+0000:S72:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.723+0000:S72:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.723+0000:S72:INFO : End of timestep 72
+20261202100641.723+0000:S72:INFO : \****************************************************************************/
+20261202100641.723+0000:S73:INFO : Start of timestep 73
+20261202100641.732+0000:S73:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.740+0000:S73:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.748+0000:S73:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.773+0000:S73:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.773+0000:S73:INFO :    excess count =                0              176
+20261202100641.773+0000:S73:INFO :    degeneracy =                1                1
+20261202100641.773+0000:S73:INFO :      at level =               19                4
+20261202100641.773+0000:S73:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.773+0000:S73:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.773+0000:S73:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.779+0000:S73:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.779+0000:S73:INFO :    excess count =                0              176
+20261202100641.779+0000:S73:INFO :    degeneracy =                1                3
+20261202100641.779+0000:S73:INFO :      at level =               17                4
+20261202100641.779+0000:S73:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.779+0000:S73:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.779+0000:S73:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.790+0000:S73:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.790+0000:S73:INFO : End of timestep 73
+20261202100641.790+0000:S73:INFO : \****************************************************************************/
+20261202100641.790+0000:S74:INFO : Start of timestep 74
+20261202100641.799+0000:S74:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.811+0000:S74:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.820+0000:S74:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.843+0000:S74:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.843+0000:S74:INFO :    excess count =                0              176
+20261202100641.843+0000:S74:INFO :    degeneracy =                1                1
+20261202100641.843+0000:S74:INFO :      at level =               19                4
+20261202100641.843+0000:S74:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.843+0000:S74:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.843+0000:S74:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.851+0000:S74:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.851+0000:S74:INFO :    excess count =                0              176
+20261202100641.851+0000:S74:INFO :    degeneracy =                1                3
+20261202100641.851+0000:S74:INFO :      at level =               17                4
+20261202100641.851+0000:S74:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.851+0000:S74:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.851+0000:S74:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.859+0000:S74:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.859+0000:S74:INFO : End of timestep 74
+20261202100641.859+0000:S74:INFO : \****************************************************************************/
+20261202100641.859+0000:S75:INFO : Start of timestep 75
+20261202100641.867+0000:S75:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.868+0000:S75:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.868+0000:S75:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.891+0000:S75:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.891+0000:S75:INFO :    excess count =                0              176
+20261202100641.891+0000:S75:INFO :    degeneracy =                1                1
+20261202100641.891+0000:S75:INFO :      at level =               19                4
+20261202100641.891+0000:S75:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.891+0000:S75:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.891+0000:S75:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.900+0000:S75:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.900+0000:S75:INFO :    excess count =                0              176
+20261202100641.900+0000:S75:INFO :    degeneracy =                1                3
+20261202100641.900+0000:S75:INFO :      at level =               17                4
+20261202100641.900+0000:S75:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.900+0000:S75:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.900+0000:S75:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.909+0000:S75:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.909+0000:S75:INFO : End of timestep 75
+20261202100641.909+0000:S75:INFO : \****************************************************************************/
+20261202100641.909+0000:S76:INFO : Start of timestep 76
+20261202100641.917+0000:S76:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.924+0000:S76:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.933+0000:S76:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100641.956+0000:S76:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100641.956+0000:S76:INFO :    excess count =                0              176
+20261202100641.956+0000:S76:INFO :    degeneracy =                1                1
+20261202100641.956+0000:S76:INFO :      at level =               19                4
+20261202100641.956+0000:S76:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100641.956+0000:S76:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.956+0000:S76:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.967+0000:S76:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100641.967+0000:S76:INFO :    excess count =                0              176
+20261202100641.967+0000:S76:INFO :    degeneracy =                1                3
+20261202100641.967+0000:S76:INFO :      at level =               17                4
+20261202100641.967+0000:S76:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100641.967+0000:S76:INFO :   at latitude =      45.00000000      45.00000000
+20261202100641.967+0000:S76:INFO :  at longitude =       0.00000000       0.00000000
+20261202100641.976+0000:S76:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100641.976+0000:S76:INFO : End of timestep 76
+20261202100641.976+0000:S76:INFO : \****************************************************************************/
+20261202100641.976+0000:S77:INFO : Start of timestep 77
+20261202100641.985+0000:S77:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100641.994+0000:S77:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.001+0000:S77:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.026+0000:S77:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.026+0000:S77:INFO :    excess count =                0              176
+20261202100642.026+0000:S77:INFO :    degeneracy =                1                1
+20261202100642.026+0000:S77:INFO :      at level =               19                4
+20261202100642.026+0000:S77:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.026+0000:S77:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.026+0000:S77:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.032+0000:S77:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.032+0000:S77:INFO :    excess count =                0              176
+20261202100642.032+0000:S77:INFO :    degeneracy =                1                3
+20261202100642.032+0000:S77:INFO :      at level =               17                4
+20261202100642.032+0000:S77:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.032+0000:S77:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.032+0000:S77:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.041+0000:S77:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.041+0000:S77:INFO : End of timestep 77
+20261202100642.041+0000:S77:INFO : \****************************************************************************/
+20261202100642.041+0000:S78:INFO : Start of timestep 78
+20261202100642.051+0000:S78:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.064+0000:S78:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.071+0000:S78:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.106+0000:S78:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.106+0000:S78:INFO :    excess count =                0              176
+20261202100642.106+0000:S78:INFO :    degeneracy =                1                1
+20261202100642.106+0000:S78:INFO :      at level =               19                4
+20261202100642.106+0000:S78:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.106+0000:S78:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.106+0000:S78:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.118+0000:S78:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.118+0000:S78:INFO :    excess count =                0              176
+20261202100642.118+0000:S78:INFO :    degeneracy =                1                3
+20261202100642.118+0000:S78:INFO :      at level =               17                4
+20261202100642.118+0000:S78:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.118+0000:S78:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.118+0000:S78:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.125+0000:S78:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.125+0000:S78:INFO : End of timestep 78
+20261202100642.125+0000:S78:INFO : \****************************************************************************/
+20261202100642.125+0000:S79:INFO : Start of timestep 79
+20261202100642.136+0000:S79:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.142+0000:S79:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.154+0000:S79:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.183+0000:S79:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.183+0000:S79:INFO :    excess count =                0              176
+20261202100642.183+0000:S79:INFO :    degeneracy =                1                1
+20261202100642.183+0000:S79:INFO :      at level =               19                4
+20261202100642.183+0000:S79:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.183+0000:S79:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.183+0000:S79:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.190+0000:S79:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.190+0000:S79:INFO :    excess count =                0              176
+20261202100642.190+0000:S79:INFO :    degeneracy =                1                3
+20261202100642.190+0000:S79:INFO :      at level =               17                4
+20261202100642.190+0000:S79:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.190+0000:S79:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.190+0000:S79:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.198+0000:S79:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.198+0000:S79:INFO : End of timestep 79
+20261202100642.198+0000:S79:INFO : \****************************************************************************/
+20261202100642.198+0000:S80:INFO : Start of timestep 80
+20261202100642.205+0000:S80:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.214+0000:S80:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.227+0000:S80:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.263+0000:S80:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.263+0000:S80:INFO :    excess count =                0              176
+20261202100642.263+0000:S80:INFO :    degeneracy =                1                1
+20261202100642.263+0000:S80:INFO :      at level =               19                4
+20261202100642.263+0000:S80:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.263+0000:S80:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.263+0000:S80:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.269+0000:S80:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.269+0000:S80:INFO :    excess count =                0              176
+20261202100642.269+0000:S80:INFO :    degeneracy =                1                3
+20261202100642.269+0000:S80:INFO :      at level =               17                4
+20261202100642.269+0000:S80:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.269+0000:S80:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.269+0000:S80:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.281+0000:S80:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.281+0000:S80:INFO : End of timestep 80
+20261202100642.281+0000:S80:INFO : \****************************************************************************/
+20261202100642.337+0000:S80:INFO : L2 of divergence =  0.65750996E-09
+20261202100642.339+0000:S81:INFO : Start of timestep 81
+20261202100642.347+0000:S81:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.356+0000:S81:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.365+0000:S81:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.388+0000:S81:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.388+0000:S81:INFO :    excess count =                0              176
+20261202100642.388+0000:S81:INFO :    degeneracy =                1                1
+20261202100642.388+0000:S81:INFO :      at level =               19                4
+20261202100642.388+0000:S81:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.388+0000:S81:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.388+0000:S81:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.396+0000:S81:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.396+0000:S81:INFO :    excess count =                0              176
+20261202100642.396+0000:S81:INFO :    degeneracy =                1                3
+20261202100642.396+0000:S81:INFO :      at level =               17                4
+20261202100642.396+0000:S81:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.396+0000:S81:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.396+0000:S81:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.406+0000:S81:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.406+0000:S81:INFO : End of timestep 81
+20261202100642.406+0000:S81:INFO : \****************************************************************************/
+20261202100642.406+0000:S82:INFO : Start of timestep 82
+20261202100642.417+0000:S82:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.426+0000:S82:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.432+0000:S82:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.464+0000:S82:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.464+0000:S82:INFO :    excess count =                0              176
+20261202100642.464+0000:S82:INFO :    degeneracy =                1                1
+20261202100642.464+0000:S82:INFO :      at level =               19                4
+20261202100642.464+0000:S82:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.464+0000:S82:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.464+0000:S82:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.476+0000:S82:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.476+0000:S82:INFO :    excess count =                0              176
+20261202100642.476+0000:S82:INFO :    degeneracy =                1                3
+20261202100642.476+0000:S82:INFO :      at level =               17                4
+20261202100642.476+0000:S82:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.476+0000:S82:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.476+0000:S82:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.483+0000:S82:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.483+0000:S82:INFO : End of timestep 82
+20261202100642.483+0000:S82:INFO : \****************************************************************************/
+20261202100642.483+0000:S83:INFO : Start of timestep 83
+20261202100642.494+0000:S83:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.502+0000:S83:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.511+0000:S83:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.533+0000:S83:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.533+0000:S83:INFO :    excess count =                0              176
+20261202100642.533+0000:S83:INFO :    degeneracy =                1                1
+20261202100642.533+0000:S83:INFO :      at level =               19                4
+20261202100642.533+0000:S83:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.533+0000:S83:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.533+0000:S83:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.542+0000:S83:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.542+0000:S83:INFO :    excess count =                0              176
+20261202100642.542+0000:S83:INFO :    degeneracy =                1                3
+20261202100642.542+0000:S83:INFO :      at level =               17                4
+20261202100642.542+0000:S83:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.542+0000:S83:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.542+0000:S83:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.551+0000:S83:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.551+0000:S83:INFO : End of timestep 83
+20261202100642.551+0000:S83:INFO : \****************************************************************************/
+20261202100642.551+0000:S84:INFO : Start of timestep 84
+20261202100642.560+0000:S84:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.571+0000:S84:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.580+0000:S84:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.603+0000:S84:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.603+0000:S84:INFO :    excess count =                0              176
+20261202100642.603+0000:S84:INFO :    degeneracy =                1                1
+20261202100642.603+0000:S84:INFO :      at level =               19                4
+20261202100642.603+0000:S84:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.603+0000:S84:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.603+0000:S84:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.613+0000:S84:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.613+0000:S84:INFO :    excess count =                0              176
+20261202100642.613+0000:S84:INFO :    degeneracy =                1                3
+20261202100642.613+0000:S84:INFO :      at level =               17                4
+20261202100642.613+0000:S84:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.613+0000:S84:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.613+0000:S84:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.625+0000:S84:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.625+0000:S84:INFO : End of timestep 84
+20261202100642.625+0000:S84:INFO : \****************************************************************************/
+20261202100642.625+0000:S85:INFO : Start of timestep 85
+20261202100642.631+0000:S85:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.640+0000:S85:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.649+0000:S85:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.675+0000:S85:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.675+0000:S85:INFO :    excess count =                0              176
+20261202100642.675+0000:S85:INFO :    degeneracy =                1                1
+20261202100642.675+0000:S85:INFO :      at level =               19                4
+20261202100642.675+0000:S85:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.675+0000:S85:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.675+0000:S85:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.685+0000:S85:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.685+0000:S85:INFO :    excess count =                0              176
+20261202100642.685+0000:S85:INFO :    degeneracy =                1                3
+20261202100642.685+0000:S85:INFO :      at level =               17                4
+20261202100642.685+0000:S85:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.685+0000:S85:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.685+0000:S85:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.697+0000:S85:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.697+0000:S85:INFO : End of timestep 85
+20261202100642.697+0000:S85:INFO : \****************************************************************************/
+20261202100642.697+0000:S86:INFO : Start of timestep 86
+20261202100642.703+0000:S86:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.713+0000:S86:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.722+0000:S86:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.757+0000:S86:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.757+0000:S86:INFO :    excess count =                0              176
+20261202100642.757+0000:S86:INFO :    degeneracy =                1                1
+20261202100642.757+0000:S86:INFO :      at level =               19                4
+20261202100642.757+0000:S86:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.757+0000:S86:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.757+0000:S86:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.764+0000:S86:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.764+0000:S86:INFO :    excess count =                0              176
+20261202100642.764+0000:S86:INFO :    degeneracy =                1                3
+20261202100642.764+0000:S86:INFO :      at level =               17                4
+20261202100642.764+0000:S86:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.764+0000:S86:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.764+0000:S86:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.774+0000:S86:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.774+0000:S86:INFO : End of timestep 86
+20261202100642.774+0000:S86:INFO : \****************************************************************************/
+20261202100642.774+0000:S87:INFO : Start of timestep 87
+20261202100642.781+0000:S87:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.791+0000:S87:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.799+0000:S87:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.826+0000:S87:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.826+0000:S87:INFO :    excess count =                0              176
+20261202100642.826+0000:S87:INFO :    degeneracy =                1                1
+20261202100642.826+0000:S87:INFO :      at level =               19                4
+20261202100642.826+0000:S87:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.826+0000:S87:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.826+0000:S87:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.833+0000:S87:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.833+0000:S87:INFO :    excess count =                0              176
+20261202100642.833+0000:S87:INFO :    degeneracy =                1                3
+20261202100642.833+0000:S87:INFO :      at level =               17                4
+20261202100642.833+0000:S87:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.833+0000:S87:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.833+0000:S87:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.844+0000:S87:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.844+0000:S87:INFO : End of timestep 87
+20261202100642.844+0000:S87:INFO : \****************************************************************************/
+20261202100642.844+0000:S88:INFO : Start of timestep 88
+20261202100642.856+0000:S88:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.863+0000:S88:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.874+0000:S88:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.903+0000:S88:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.903+0000:S88:INFO :    excess count =                0              176
+20261202100642.903+0000:S88:INFO :    degeneracy =                1                1
+20261202100642.903+0000:S88:INFO :      at level =               19                4
+20261202100642.903+0000:S88:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.903+0000:S88:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.903+0000:S88:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.913+0000:S88:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.913+0000:S88:INFO :    excess count =                0              176
+20261202100642.913+0000:S88:INFO :    degeneracy =                1                3
+20261202100642.913+0000:S88:INFO :      at level =               17                4
+20261202100642.913+0000:S88:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.913+0000:S88:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.913+0000:S88:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.921+0000:S88:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.921+0000:S88:INFO : End of timestep 88
+20261202100642.921+0000:S88:INFO : \****************************************************************************/
+20261202100642.921+0000:S89:INFO : Start of timestep 89
+20261202100642.930+0000:S89:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100642.939+0000:S89:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.948+0000:S89:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100642.973+0000:S89:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100642.973+0000:S89:INFO :    excess count =                0              176
+20261202100642.973+0000:S89:INFO :    degeneracy =                1                1
+20261202100642.973+0000:S89:INFO :      at level =               19                4
+20261202100642.973+0000:S89:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100642.973+0000:S89:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.973+0000:S89:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.981+0000:S89:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100642.981+0000:S89:INFO :    excess count =                0              176
+20261202100642.981+0000:S89:INFO :    degeneracy =                1                3
+20261202100642.981+0000:S89:INFO :      at level =               17                4
+20261202100642.981+0000:S89:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100642.981+0000:S89:INFO :   at latitude =      45.00000000      45.00000000
+20261202100642.981+0000:S89:INFO :  at longitude =       0.00000000       0.00000000
+20261202100642.990+0000:S89:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100642.990+0000:S89:INFO : End of timestep 89
+20261202100642.990+0000:S89:INFO : \****************************************************************************/
+20261202100642.990+0000:S90:INFO : Start of timestep 90
+20261202100643.001+0000:S90:INFO : Field Min/max dtheta slow =       6.01486226       8.85989538
+20261202100643.013+0000:S90:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100643.026+0000:S90:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261202100643.049+0000:S90:INFO : Field Min/max u_in_w3 =      -0.00000000    3600.21149102
+20261202100643.049+0000:S90:INFO :    excess count =                0              176
+20261202100643.049+0000:S90:INFO :    degeneracy =                1                1
+20261202100643.049+0000:S90:INFO :      at level =               19                4
+20261202100643.049+0000:S90:INFO :     at height =   5.13157895E+03   1.18421053E+03
+20261202100643.049+0000:S90:INFO :   at latitude =      45.00000000      45.00000000
+20261202100643.049+0000:S90:INFO :  at longitude =       0.00000000       0.00000000
+20261202100643.056+0000:S90:INFO : Field Min/max v_in_w3 =      -0.00000000    3600.21149102
+20261202100643.056+0000:S90:INFO :    excess count =                0              176
+20261202100643.056+0000:S90:INFO :    degeneracy =                1                3
+20261202100643.056+0000:S90:INFO :      at level =               17                4
+20261202100643.056+0000:S90:INFO :     at height =   4.60526316E+03   1.35964912E+03
+20261202100643.056+0000:S90:INFO :   at latitude =      45.00000000      45.00000000
+20261202100643.056+0000:S90:INFO :  at longitude =       0.00000000       0.00000000
+20261202100643.068+0000:S90:INFO : Field Min/max w_in_wth =      -0.00000000       0.00000000
+20261202100643.068+0000:S90:INFO : End of timestep 90
+20261202100643.068+0000:S90:INFO : \****************************************************************************/
+20261202100643.119+0000:S90:INFO : L2 of divergence =  0.65750996E-09
+20261202100635.879+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261202100643.122+0000:INFO : finalise_model_data: all fields have been cleared
+20261202100643.122+0000:INFO : gungho finalised
+20261202100643.122+0000:INFO : gungho_model application completed.
