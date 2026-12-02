@@ -1,0 +1,26 @@
+20261202011653.011+0000:INFO : ====================================================================
+20261202011653.011+0000:INFO : Mesh geometry: planar
+20261202011653.011+0000:INFO : Mesh topology: periodic
+20261202011653.011+0000:INFO : Co-ordinate system: xyz
+20261202011653.011+0000:INFO : Periodic in x-axis: T
+20261202011653.011+0000:INFO : Periodic in y-axis: T
+20261202011653.011+0000:INFO : Domain centre [x,y]: [0.00,0.00]
+20261202011653.011+0000:INFO : Domain size [m]: [1000.00,1000.00]
+20261202011653.011+0000:INFO : ====================================================================
+20261202011653.011+0000:INFO : Generating mesh(es):
+20261202011653.011+0000:INFO : ====================================================================
+20261202011653.011+0000:INFO : Generating mesh(es):
+20261202011653.011+0000:INFO :   Creating Mesh: dynamics(100,100)
+20261202011653.011+0000:INFO :     Maps to: multigrid_l1(50,50)
+20261202011653.013+0000:INFO :   Creating Mesh: multigrid_l1(50,50)
+20261202011653.013+0000:INFO :     Maps to: dynamics(100,100) multigrid_l2(25,25)
+20261202011653.014+0000:INFO :   Creating Mesh: multigrid_l2(25,25)
+20261202011653.014+0000:INFO :     Maps to: multigrid_l1(50,50)
+20261202011653.014+0000:INFO : ...generation complete.
+20261202011653.014+0000:INFO : ====================================================================
+20261202011653.017+0000:INFO : Adding mesh (dynamics) to mesh_BiP100x100-10x10.nc - 1003396 bytes written.
+20261202011653.020+0000:INFO : Adding mesh (multigrid_l1) to mesh_BiP100x100-10x10.nc - 1297252 bytes written.
+20261202011653.022+0000:INFO : Adding mesh (multigrid_l2) to mesh_BiP100x100-10x10.nc - 1370692 bytes written.
+20261202011653.022+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261202011653.022+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0001||
+20261202011653.022+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0025||
