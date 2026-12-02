@@ -2520,3 +2520,38 @@ lines and the checksums identical.
 Planar: 21 of the 22 planar tests in the main rose-stem task list are bit for bit;
 `robert-moist-lam` (limited area) is the one left.
 
+## 2026-12-03 — Robert's moist bubble as a limited-area model
+
+`robert-moist-lam-BiP100x8-10x10`, the last of the planar tests in the main
+rose-stem list, is `robert-moist-smag`'s bubble with `limited_area` on and
+analytic lateral boundary conditions. Its mesh is the same biperiodic one, so every
+Fortran branch that needs a limited area *and* a non-periodic mesh (blending-zone
+overwrites in transport, the physics predictor, FFSL and SL edges) is off. What is
+left is in the solver and around it (`LAM_PLAN.md`):
+
+- **Masks and blending weights** from coordinates (`lbc_method =
+  'coordinate_based'`): the solver masks for W2, W3 and Wtheta, the W2 boundary
+  mask, the LBC masks and the blending weights, each from the position of its
+  nodes against boundaries counted in cells in from the domain edges, and the
+  coarse multigrid levels' W3 and W2 masks restricted from the finer ones with
+  the mask as weight (`restrict_scalar_masked`, `restrict_masked_w2`). The node
+  positions are computed as the Fortran does, through Wchi of `coord_order`,
+  because the boundary mask tests positions to 1e-15.
+- **Analytic LBCs**: the initial state on the LBC region, fixed in time.
+- **The semi-implicit step**: before the first solve of a step the boundary wind
+  difference (`lam_solver_lbc`) and its right-hand side (`calc_rhs_lbc`: the W2
+  mass matrix and density-weighted divergence of it); before every solve the masks
+  on the right-hand side; after every solve the state blended towards the LBCs.
+- **The solver**: masks on the optimised mixed operator's output, on the Schur
+  preconditioner's right-hand sides and back-substitution, on the pressure
+  operator's output, inside the Helmholtz operator (the W2 mask on every
+  multigrid level), and masked multigrid restriction and prolongation. Each is a
+  multiplication by 0 or 1, so the masks leave every other test unchanged.
+
+Bit for bit at the first comparison: 10 steps on 5 processes and on 5 x 2 threads
+(the rose-stem layout), all 396 log lines and the checksums.
+And over the full rose-stem length, 648 steps on 5 processes (Fortran 9.5
+minutes): all 28,085 log lines identical.
+
+Planar: all 22 planar tests in the main rose-stem task list are bit for bit.
+
