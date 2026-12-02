@@ -1,0 +1,27 @@
+20261129195529.172+0000:INFO : ====================================================================
+20261129195529.172+0000:INFO : Mesh geometry: spherical
+20261129195529.172+0000:INFO : Mesh topology: periodic
+20261129195529.172+0000:INFO : Co-ordinate system: ll
+20261129195529.172+0000:INFO : ====================================================================
+20261129195529.172+0000:INFO : Additional transformations
+20261129195529.172+0000:INFO :   Smoothing passes: 0
+20261129195529.172+0000:INFO :   Equatorial latitude: 16.26
+20261129195529.172+0000:INFO : ====================================================================
+20261129195529.172+0000:INFO : Generating mesh(es):
+20261129195529.172+0000:INFO :   Creating Mesh: dynamics(24,24)
+20261129195529.172+0000:INFO :     Maps to: multigrid_l1(12,12)
+20261129195529.174+0000:INFO :   Creating Mesh: multigrid_l1(12,12)
+20261129195529.174+0000:INFO :     Maps to: dynamics(24,24) multigrid_l2(6,6)
+20261129195529.174+0000:INFO :   Creating Mesh: multigrid_l2(6,6)
+20261129195529.174+0000:INFO :     Maps to: multigrid_l1(12,12) multigrid_l3(3,3)
+20261129195529.175+0000:INFO :   Creating Mesh: multigrid_l3(3,3)
+20261129195529.175+0000:INFO :     Maps to: multigrid_l2(6,6)
+20261129195529.175+0000:INFO : ...generation complete.
+20261129195529.175+0000:INFO : ====================================================================
+20261129195529.178+0000:INFO : Adding mesh (dynamics) to mesh_C24s_MG.nc - 348952 bytes written.
+20261129195529.180+0000:INFO : Adding mesh (multigrid_l1) to mesh_C24s_MG.nc - 452980 bytes written.
+20261129195529.183+0000:INFO : Adding mesh (multigrid_l2) to mesh_C24s_MG.nc - 481868 bytes written.
+20261129195529.185+0000:INFO : Adding mesh (multigrid_l3) to mesh_C24s_MG.nc - 491312 bytes written.
+20261129195529.185+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261129195529.185+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0001||
+20261129195529.185+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0029||

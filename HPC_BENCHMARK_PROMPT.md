@@ -77,7 +77,7 @@ note their compiler and flags.
 
 ## Step 2: build the port
 
-Requirements: CMake ≥ 3.24 (check the file), a C++20 compiler, MPI, NetCDF-C, and
+Requirements: CMake ≥ 3.25, a C++20 compiler, MPI, NetCDF-C, and
 Kokkos ≥ 4.5. If no Kokkos is installed, CMake fetches Kokkos 5.3.0. If the compute
 nodes can't reach the internet, fetch it on a login node first or use a Kokkos
 module. XIOS is optional: leave `LFRIC_XIOS_DIR` empty for no file output, which

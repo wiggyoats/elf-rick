@@ -1,0 +1,160 @@
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 1:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_C24_MG_op_5-6.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 2:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_C24_MG_op_2-6.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 3:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_C24_MG_op_1-6.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 4:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_C24_MG_op_3-6.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+HDF5-DIAG: Error detected in HDF5 (1.14.6) thread 5:
+  #000: ../../../src/H5F.c line 496 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: ../../../src/H5VLcallback.c line 3913 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: ../../../src/H5VLcallback.c line 3848 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: ../../../src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: ../../../src/H5Fint.c line 1055 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: ../../../src/H5FD.c line 787 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: ../../../src/H5FDsec2.c line 323 in H5FD__sec2_open(): unable to open file: name = 'mesh_C24_MG_op_4-6.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+20261201150933.377+0000:INFO : ====================================================================
+20261201150933.377+0000:INFO : Mesh geometry: spherical
+20261201150933.377+0000:INFO : Mesh topology: periodic
+20261201150933.377+0000:INFO : Co-ordinate system: ll
+20261201150933.377+0000:INFO : ====================================================================
+20261201150933.377+0000:INFO : Additional transformations
+20261201150933.377+0000:INFO :   Smoothing passes: 0
+20261201150933.377+0000:INFO :   Equatorial latitude: 0.00
+20261201150933.379+0000:INFO : ====================================================================
+20261201150933.379+0000:INFO : Generating mesh(es):
+20261201150933.379+0000:INFO :   Creating Mesh: dynamics(24,24)
+20261201150933.379+0000:INFO :     Maps to: multigrid_l1(12,12)
+20261201150933.380+0000:INFO :   Creating Mesh: multigrid_l1(12,12)
+20261201150933.380+0000:INFO :     Maps to: dynamics(24,24) multigrid_l2(6,6)
+20261201150933.381+0000:INFO :   Creating Mesh: multigrid_l2(6,6)
+20261201150933.381+0000:INFO :     Maps to: multigrid_l1(12,12) multigrid_l3(3,3)
+20261201150933.381+0000:INFO :   Creating Mesh: multigrid_l3(3,3)
+20261201150933.381+0000:INFO :     Maps to: multigrid_l2(6,6)
+20261201150933.381+0000:INFO : ...generation complete.
+20261201150933.381+0000:INFO : ====================================================================
+20261201150933.383+0000:INFO : Using parallel cubed sphere partitioner
+20261201150933.383+0000:INFO : ====================================================================
+20261201150933.431+0000:INFO : Thread 0 adding mesh (dynamics) to mesh_C24_MG_op_0-6.nc - 176748 bytes written.
+20261201150933.432+0000:INFO : Thread 5 adding mesh (dynamics) to mesh_C24_MG_op_5-6.nc - 176748 bytes written.
+20261201150933.434+0000:INFO : Thread 0 adding mesh (multigrid_l1) to mesh_C24_MG_op_0-6.nc - 253064 bytes written.
+20261201150933.436+0000:INFO : Thread 5 adding mesh (multigrid_l1) to mesh_C24_MG_op_5-6.nc - 253064 bytes written.
+20261201150933.437+0000:INFO : Thread 2 adding mesh (dynamics) to mesh_C24_MG_op_2-6.nc - 176748 bytes written.
+20261201150933.438+0000:INFO : Thread 1 adding mesh (dynamics) to mesh_C24_MG_op_1-6.nc - 176748 bytes written.
+20261201150933.439+0000:INFO : Thread 2 adding mesh (multigrid_l1) to mesh_C24_MG_op_2-6.nc - 253064 bytes written.
+20261201150933.442+0000:INFO : Thread 0 adding mesh (multigrid_l2) to mesh_C24_MG_op_0-6.nc - 288180 bytes written.
+20261201150933.443+0000:INFO : Thread 1 adding mesh (multigrid_l1) to mesh_C24_MG_op_1-6.nc - 253064 bytes written.
+20261201150933.445+0000:INFO : Thread 0 adding mesh (multigrid_l3) to mesh_C24_MG_op_0-6.nc - 302080 bytes written.
+20261201150933.447+0000:INFO : Thread 2 adding mesh (multigrid_l2) to mesh_C24_MG_op_2-6.nc - 288180 bytes written.
+20261201150933.448+0000:INFO : Thread 3 adding mesh (dynamics) to mesh_C24_MG_op_3-6.nc - 176748 bytes written.
+20261201150933.449+0000:INFO : Thread 2 adding mesh (multigrid_l3) to mesh_C24_MG_op_2-6.nc - 302080 bytes written.
+20261201150933.451+0000:INFO : Thread 3 adding mesh (multigrid_l1) to mesh_C24_MG_op_3-6.nc - 253064 bytes written.
+20261201150933.452+0000:INFO : Thread 1 adding mesh (multigrid_l2) to mesh_C24_MG_op_1-6.nc - 288180 bytes written.
+20261201150933.454+0000:INFO : Thread 3 adding mesh (multigrid_l2) to mesh_C24_MG_op_3-6.nc - 288180 bytes written.
+20261201150933.454+0000:INFO : Thread 4 adding mesh (dynamics) to mesh_C24_MG_op_4-6.nc - 176748 bytes written.
+20261201150933.456+0000:INFO : Thread 5 adding mesh (multigrid_l2) to mesh_C24_MG_op_5-6.nc - 288180 bytes written.
+20261201150933.458+0000:INFO : Thread 3 adding mesh (multigrid_l3) to mesh_C24_MG_op_3-6.nc - 302080 bytes written.
+20261201150933.460+0000:INFO : Thread 5 adding mesh (multigrid_l3) to mesh_C24_MG_op_5-6.nc - 302080 bytes written.
+20261201150933.461+0000:INFO : Thread 4 adding mesh (multigrid_l1) to mesh_C24_MG_op_4-6.nc - 253064 bytes written.
+20261201150933.462+0000:INFO : Thread 1 adding mesh (multigrid_l3) to mesh_C24_MG_op_1-6.nc - 302080 bytes written.
+20261201150933.464+0000:INFO : Thread 4 adding mesh (multigrid_l2) to mesh_C24_MG_op_4-6.nc - 288180 bytes written.
+20261201150933.465+0000:INFO : Thread 4 adding mesh (multigrid_l3) to mesh_C24_MG_op_4-6.nc - 302080 bytes written.
+20261201150933.471+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261201150933.471+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0013||
+20261201150933.471+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0025||
+20261201150933.471+0000:INFO : ||                partition meshes||                 0.09||                    1||               0.0901||
