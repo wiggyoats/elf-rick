@@ -55,6 +55,8 @@ struct GravityWaveTest {
   bool cold_bubble_x = false;  // test 'cold_bubble_x' (Straka's density current; planar only)
   bool bryan_fritsch = false;  // test 'bryan_fritsch' (Bryan and Fritsch 2002; planar only)
   bool grabowski_clark = false;  // test 'grabowski_clark' (Grabowski and Clark 1991; planar only)
+  bool warm_bubble = false;      // test 'warm_bubble' (Robert's 2D bubble; planar only)
+  bool warm_bubble_3d = false;   // test 'warm_bubble_3d' (Kelly and Giraldo's 3D bubble; planar only)
   r_def sbr_u0 = 0.0, sbr_angle_lat = 0.0, sbr_angle_lon = 0.0;
 };
 
@@ -216,7 +218,7 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
     const r_def z = xyz[2];
     const r_def exner_surf = std::pow(t.surface_pressure / t.p_zero, t.kappa);
     ReferenceState s;
-    if (t.cold_bubble_x) {  // neutral: theta_surf throughout
+    if (t.cold_bubble_x || t.warm_bubble || t.warm_bubble_3d) {  // neutral: theta_surf throughout
       s.theta = t.theta_surf;
       s.exner = exner_surf - t.gravity / (t.cp * t.theta_surf) * z;
     } else if (t.bryan_fritsch || t.grabowski_clark) {  // reference_profile's default branch: constant
@@ -285,6 +287,34 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
       temperature = temperature - dt / ref.exner;
     }
     return temperature;
+  }
+  if (t.warm_bubble) {
+    // Robert's bubble: theta raised by 0.5 within 50 m of (0, 260 m), with a
+    // Gaussian fall-off of width 100 m beyond.
+    const r_def xc = 0.0, zc_hot = 260.0;
+    const r_def dx = xyz[0] - xc, dz = xyz[2] - zc_hot;
+    const r_def l = std::sqrt(dx * dx + dz * dz);
+    r_def dt;
+    if (l <= 50.0) {
+      dt = 0.5;
+    } else {
+      dt = 0.5 * std::exp(-((l - 50.0) * (l - 50.0)) / (100.0 * 100.0));
+    }
+    return reference_profile(t, xyz).theta + dt;
+  }
+  if (t.warm_bubble_3d) {
+    // Kelly and Giraldo's bubble: theta raised by 0.25 (1 + cos(pi l / 250))
+    // within 250 m of (0, 0, 350 m).
+    const r_def xc = 0.0, yc = 0.0, zc_3d = 350.0;
+    const r_def dx = xyz[0] - xc, dy = xyz[1] - yc, dz = xyz[2] - zc_3d;
+    const r_def l = std::sqrt(dx * dx + dy * dy + dz * dz);
+    r_def dt;
+    if (std::abs(l) <= 250.0) {
+      dt = 0.25 * (1.0 + std::cos(PI * l / 250.0));
+    } else {
+      dt = 0.0;
+    }
+    return reference_profile(t, xyz).theta + dt;
   }
   if (t.grabowski_clark) {
     // Constant stability 1.3e-5 per metre from a surface temperature of 283 K.

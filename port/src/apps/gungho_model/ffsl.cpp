@@ -295,27 +295,6 @@ void vert_dep_dist_ffsl(const Field& dep_dist, const Field& frac_flux, const Fie
   frac_flux.set_dirty();
 }
 
-// Port of face_from_face_selector: the idx-th face (1-based) a cell
-// computes, W S E N = 0..3, E-W faces first.
-KOKKOS_INLINE_FUNCTION int face_from_face_selector(const int idx, const int ew, const int ns) {
-  const int ew_or_ns = (1 + (Kokkos::abs(ew) - idx >= 0 ? 1 : -1)) / 2;
-  const int face = -1 + ew_or_ns * 2 * (idx - Kokkos::min(0, ew)) +
-                   (1 - ew_or_ns) * (1 + 2 * (idx - Kokkos::abs(ew) - Kokkos::min(0, ns)));
-  return face - 1;
-}
-
-// Port of rotated_panel_neighbour (panel_edge_support_mod): +-1 if the
-// neighbouring panel in `direction` (W, S, E, N = 0..3) is rotated, else 0.
-KOKKOS_INLINE_FUNCTION int rotated_panel_neighbour(const int panel_id, const int direction) {
-  // panel_neighbour: W, S, E, N for panels 1..6
-  const int nb[6][4] = {{4, 6, 2, 5}, {1, 6, 3, 5}, {6, 4, 5, 2}, {6, 1, 5, 3}, {4, 1, 2, 3}, {1, 4, 3, 2}};
-  const int edge = 10 * panel_id + nb[panel_id - 1][direction];
-  switch (edge) {
-    case 41: case 32: case 16: case 25: case 64: case 53: return 1;
-    case 14: case 23: case 61: case 52: case 46: case 35: return -1;
-  }
-  return 0;
-}
 
 // Port of crosses_rotated_panel_edge. `direction` is W (x) or S (y).
 KOKKOS_INLINE_FUNCTION bool crosses_rotated_panel_edge(const int edge_dist_left, const int edge_dist_right,
@@ -347,7 +326,7 @@ KOKKOS_INLINE_FUNCTION void hori_dep_dist_1d(
     const int max_extent, const Kokkos::View<int*>& dep_lowest_k, const Kokkos::View<int*>& dep_highest_k,
     const int ipanel, const int panel_edge_dist_l, const int panel_edge_dist_r, const int face_selector,
     const int ndep, const kernels::Dofmap& map_w2h, const kernels::Dofmap& map_depk) {
-  constexpr int maxl = 256;
+  constexpr int maxl = 512;
   const int local_dofs[2] = {x_direction ? face_W : face_S, x_direction ? face_E : face_N};
   const r_def direction = x_direction ? 1.0 : -1.0;
   const int ndep_half = (ndep - 1) / 2;
@@ -1133,7 +1112,7 @@ void ffsl_flux_z_ppm(const Field& flux, const Field& frac_wind, const Field& dep
                            mj = detj.data();
   const kernels::Dofmap map_w2v = flux.fs().dofmap(), map_w3 = field.fs().dofmap();
   const int nlayers = field.fs().nlayers();
-  constexpr int maxl = 256;
+  constexpr int maxl = 512;
   if (nlayers + 1 > maxl || nlayers < 4) throw std::runtime_error("ffsl_flux_z_ppm: unsupported number of layers");
   const r_def inv_dt = 1.0 / dt;
   psy::for_each_cell(
@@ -1271,7 +1250,7 @@ void ffsl_flux_z_nirvana(const Field& flux, const Field& frac_wind, const Field&
                            b3 = dl.dlb[2].data(), dzd = dz.data(), mj = detj.data();
   const kernels::Dofmap map_w2v = flux.fs().dofmap(), map_w3 = field.fs().dofmap();
   const int nlayers = field.fs().nlayers();
-  constexpr int maxl = 256;
+  constexpr int maxl = 512;
   if (nlayers + 1 > maxl || nlayers < 3) throw std::runtime_error("ffsl_flux_z_nirvana: unsupported number of layers");
   const r_def inv_dt = 1.0 / dt;
   psy::for_each_cell(
@@ -1404,7 +1383,7 @@ template <class EdgeDist>
 KOKKOS_INLINE_FUNCTION void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
                                             const EdgeDist& ped_r, const EdgeDist& ped_sw_l,
                                             const EdgeDist& ped_sw_r) {
-  constexpr int maxl = 256, maxs = 33;
+  constexpr int maxl = 512, maxs = 33;
   const int order = 1;
   const int order_offset = special ? 1 : 0;
   const int recon_size = special ? 3 + 2 * order : 1 + 2 * order;
@@ -1947,7 +1926,7 @@ void inject_sh_w3_to_wt(const Field& wt, const Field& sh) {
 
 // Port of get_rmultiplicity_fv for W2H on the shifted mesh: one over the
 // number of cells sharing each face.
-const Field& rmultiplicity_w2h(Model& model, const int m) {
+const Field& rmultiplicity_w2h_impl(Model& model, const int m) {
   const auto fs = mesh_fs(model, m, FsKind::W2H);
   Field& r = state(model).rmultiplicity[fs.get()];
   if (!r.is_initialised()) {
@@ -1972,7 +1951,7 @@ const Field& rmultiplicity_w2h(Model& model, const int m) {
 
 // Port of w3_to_w2_average_kernel for a W2H field: each face the
 // multiplicity-weighted sum of its cells' values.
-void w3_to_w2_average(const Field& w2, const Field& w3, const Field& rmult) {
+void w3_to_w2_average_impl(const Field& w2, const Field& w3, const Field& rmult) {
   // The loop includes the first halo cells, so they need up-to-date values.
   ops::exchange_if_dirty(w3);
   ops::exchange_if_dirty(rmult);
@@ -2081,7 +2060,7 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
   const bool to_compute_field_np1 = t.theta_dispersion_correction && is_theta && final_split_step;
   if (t.theta_dispersion_correction && is_theta && flux.fs().kind() == FsKind::W2H) {
     const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
-    const Field& rmult = rmultiplicity_w2h(model, 1);
+    const Field& rmult = rmultiplicity_w2h_impl(model, 1);
     const Field& dry_flux = fp.ref_flux(ft.split_step, 0);
     const Field theta_factor_wt(mr_start.fs_ptr(), "theta_factor_wt");
     const Field theta_factor_w2(flux.fs_ptr(), "theta_factor_w2_shifted");
@@ -2090,7 +2069,7 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     theta_dispersion_factor(theta_factor_wt, mr_start, model.height_wth, ft.log_space);
     inject_wt_to_sh_w3(theta_factor_w3, theta_factor_wt);
     builtins::setval_c(theta_factor_w2, 0.0);
-    w3_to_w2_average(theta_factor_w2, theta_factor_w3, rmult);
+    w3_to_w2_average_impl(theta_factor_w2, theta_factor_w3, rmult);
     builtins::setval_c(correction, 0.0);
     consistent_dispersion(model, correction, dry_flux, theta_factor_w2);
     builtins::inc_X_plus_Y(flux, correction);
@@ -2802,5 +2781,8 @@ Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, 
   log_event("Recomputing transport controller with consistent wind...");
   return wind_adv;
 }
+
+const Field& rmultiplicity_w2h(Model& model, const int m) { return rmultiplicity_w2h_impl(model, m); }
+void w3_to_w2_average(const Field& w2, const Field& w3, const Field& rmult) { w3_to_w2_average_impl(w2, w3, rmult); }
 
 }  // namespace gungho_model

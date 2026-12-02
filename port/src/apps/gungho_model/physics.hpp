@@ -6,10 +6,13 @@
 #pragma once
 
 #include <array>
+#include <memory>
 
 #include "apps/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
+
+struct SmagGeometry;  // smagorinsky.cpp
 
 // The derived fields physics reads or prints (LFRic's derived_fields).
 struct PhysicsFields {
@@ -19,6 +22,9 @@ struct PhysicsFields {
   lfric::Field u_in_w2h, v_in_w2h, w_in_wth;  // split_wind
   lfric::Field u_physics;                     // the wind divided by the face areas
   lfric::Field da_at_w2, w2_rmultiplicity;    // face areas; one over the cells sharing each face
+  lfric::Field rho_in_wth;                    // rho sampled to Wtheta (with Smagorinsky mixing)
+  lfric::Field shear, visc_h, visc_m;         // Smagorinsky's shear and diffusion coefficients (Wtheta)
+  std::shared_ptr<SmagGeometry> smag_geometry;  // the geometry Smagorinsky mixing reads, built on first use
 };
 
 // Checks the physics options and, at the start of a run (gungho_init_fields),
@@ -59,6 +65,8 @@ KOKKOS_INLINE_FUNCTION r_def qsaturation(const r_def T, const r_def p) {
 void sample_w3_to_wtheta(Model& model, const lfric::Field& field_wt, const lfric::Field& field_w3);
 // get_dA_at_w2: the area of each W2 face.
 lfric::Field compute_da_at_w2(Model& model);
+lfric::Field compute_da_at_w2(const lfric::Coordinates& coordinates,
+                              const std::shared_ptr<const lfric::FunctionSpace>& w2);
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
 void split_wind(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,
                 const lfric::Field& wind);

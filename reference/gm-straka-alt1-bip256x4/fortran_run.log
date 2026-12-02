@@ -1,0 +1,142 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for boundary_layer enumeration in section_choice namelist.
+Missing key for chemistry enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for orographic_drag enumeration in section_choice namelist.
+Missing key for radiation enumeration in section_choice namelist.
+Missing key for spectral_gwd enumeration in section_choice namelist.
+Missing key for stochastic_physics enumeration in section_choice namelist.
+Missing key for surface enumeration in section_choice namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for profile_variable enumeration in initial_temperature namelist.
+Missing key for profile_variable enumeration in initial_vapour namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for radiation_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261202012247.600+0000:INFO : Runtime message logging severity set to log level: INFO
+20261202012247.601+0000:INFO : Initialising gungho
+20261202012247.601+0000:INFO : Checking gungho configuration...
+20261202012247.601+0000:INFO : ...Check gungho config done
+20261202012247.601+0000:INFO : Application built with 64-bit real numbers
+20261202012247.634+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261202012247.635+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261202012247.635+0000:INFO : FEM specifics: creating function spaces...
+20261202012247.689+0000:INFO : FEM specifics created
+20261202012247.690+0000:INFO : Initialising I/O context
+20261202012247.691+0000:INFO : Adding empty IO context:
+20261202012247.691+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261202012247.691+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261202012247.693+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261202012247.693+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261202012247.693+0000:INFO : assign_orography_field: Flat surface requested.
+20261202012247.693+0000:INFO : GungHo: Creating prognostics...
+20261202012247.694+0000:INFO : Gungho: Initialising prognostic fields
+20261202012247.694+0000:INFO : Initialise u with projection
+20261202012249.373+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261202012249.601+0000:INFO : Gungho: Initialised prognostic fields
+20261202012253.094+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261202012257.102+0000:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261202012257.752+0000:INFO : L2 of divergence =  0.00000000E+00
+20261202012257.832+0000:INFO : Transport scheme built with 64-bit real numbers
+20261202012257.832+0000:INFO : SI solver built with 32-bit real numbers
+20261202012257.832+0000:INFO : Constructing pressure operator...
+20261202012257.832+0000:INFO : done
+20261202012257.832+0000:INFO : create_pressure_preconditioner: starting
+20261202012257.832+0000:INFO : Constructing pressure preconditioner...
+20261202012257.832+0000:INFO : done
+20261202012257.832+0000:INFO : create_pressure_preconditioner: done
+20261202012257.832+0000:INFO : create_pressure_solver: starting
+20261202012257.832+0000:INFO : bicgstab_constructor:
+20261202012257.832+0000:INFO : create_pressure_solver: done
+20261202012257.832+0000:INFO : create_mixed_preconditioner: starting
+20261202012257.832+0000:INFO : create_mixed_preconditioner: done
+20261202012257.832+0000:INFO : create_mixed_solver: starting
+20261202012257.832+0000:INFO : create_mixed_solver: done
+20261202012257.832+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261202012257.859+0000:INFO : No external coupler is used by this configuration
+20261202012257.859+0000:S1:INFO : Start of timestep 1
+20261202012258.803+0000:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261202012258.838+0000:S1:INFO : Transport: max horizontal MoL Courant   0.00000000E+00
+20261202012258.838+0000:S1:INFO : Transport: max vertical MoL Courant   0.00000000E+00
+20261202012258.838+0000:S1:INFO : Transport: max total MoL Courant   0.00000000E+00
+20261202012259.098+0000:S1:INFO : Transport: number of MoL substeps in horizontal direction =    1
+20261202012300.048+0000:S1:INFO : cg converged in 0 iterations... ||b|| =  0.00000000E+00
+20261202012300.051+0000:S1:INFO : loop indices (o, i):   1  1
+20261202012302.242+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.78158381E+02
+20261202012305.836+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012309.438+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 2, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012313.058+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 3, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012316.658+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 4, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+Note: The following floating-point exceptions are signalling: IEEE_INVALID_FLAG IEEE_DIVIDE_BY_ZERO IEEE_UNDERFLOW_FLAG IEEE_DENORMAL
+STOP 1
+20261202012338.209+0000:S1:ERROR: BLOCK_GCR solver_algorithm: NOT converged in  10 iters, Res=            NaN
+20261202012320.289+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 5, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012323.869+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 6, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012327.451+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 7, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012331.032+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 8, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012334.623+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 9, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012338.209+0000:S1:INFO : BLOCK_GCR solver_algorithm: [10, 4], iters, init=  0.7816E+02 final=            NaN abs=            NaN
+20261202012338.209+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.78158181E+02  0.00000000E+00  0.00000000E+00
+20261202012338.209+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.00000000E+00  0.00000000E+00
+20261202012338.209+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10000000E-03             NaN             NaN

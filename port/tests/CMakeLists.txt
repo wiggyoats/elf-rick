@@ -191,6 +191,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_bryan_fritsch_moist_mpi_10_ranks|gm-bryan-fritsch-moist-bip200x10-mpi10|10|1|--reference-order"
       "gungho_model|gm_planar_grabowski_clark_unsaturated_profile|gm-grabowski-clark-bip200x10|1|4|--reference-order"
       "gungho_model|gm_planar_grabowski_clark_mpi_10_ranks|gm-grabowski-clark-bip200x10-mpi10|10|1|--reference-order"
+      "gungho_model|gm_planar_warm3dbubble_mpi_5|gm-warm3dbubble-bip100x100-mpi5|5|1|--reference-order"
+      "gungho_model|gm_planar_warm3dbubble_mpi_5_threads_3|gm-warm3dbubble-bip100x100-mpi5|5|3|--reference-order"
+      "gungho_model|gm_planar_robert_moist_no_smagorinsky_mpi_5|gm-robert-moist-nosmag-bip100x8-mpi5|5|1|--reference-order"
+      "gungho_model|gm_planar_robert_moist_smagorinsky_mpi_5|gm-robert-moist-smag-bip100x8-mpi5|5|1|--reference-order"
+      "gungho_model|gm_planar_robert_moist_smagorinsky_mpi_5_threads_2|gm-robert-moist-smag-bip100x8-mpi5|5|2|--reference-order"
+      "gungho_model|gm_planar_robert_moist_smagorinsky_100_steps_mpi_5|gm-robert-moist-smag-bip100x8-100-mpi5|5|2|--reference-order"
+      "gungho_model|gm_planar_robert_moist_smagorinsky_300_levels_mpi_10|gm-robert-moist-smag-l300-bip200x8-mpi10|10|1|--reference-order"
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
