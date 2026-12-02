@@ -2375,3 +2375,148 @@ Planar: 19 of the 22 planar tests in the main rose-stem task list are bit for bi
 (still to do: `robert-moist-lam` (limited area), `straka_200m-alt1` and `-alt2`).
 `ctest` has 186 cases.
 
+## 2026-12-02 (evening) — `straka_200m-alt2`, 64-bit solver builds, Finding 20
+
+### `straka_200m-alt2-BiP256x16-200x50_op`
+
+The Met Office's second alternative Straka configuration (3D method of lines
+with 1D reconstruction and clipping, consistent metric, the momentum
+formulation; a pre-partitioned mesh for 8 processes) ran in the port with no
+new code. On 8 processes it is bit for bit over 10 steps (also 8 x 2 threads)
+and over the full rose-stem length, 180 steps: all 8,740 log lines and the
+checksums (Fortran 15 minutes, port about 7).
+
+Except, at first, two of those 8,740 lines: the "max 3D Lipschitz" printed when
+the transport controller is set up again with the consistent wind differed in
+the eighth digit at steps 78 and 124, with every checksum still identical. The
+maximum was in a cell on a partition boundary (row decomposition, two rows per
+process), where the divergence reads a face whose value this process holds as an
+annexed copy of its neighbour's. In `consistent_wind_alg`, with method-of-lines
+theta transport, the Fortran copies the horizontal wind to an r_tran field and
+exchanges the copy; the port exchanged the horizontal wind itself, which then
+went back into the consistent wind's annexed values. Transport reads the owner's
+copy, so the state was unaffected; only this diagnostic saw it. Exchanging a copy,
+as the Fortran does, made all lines identical. This is the lesson from the
+cubed-sphere MPI work again: copy the generated code's exchanges exactly.
+
+### Finding 20: BiCGStab without monitoring never stops, and then breaks down
+
+The morning's `straka_200m-alt1` reference was not a valid run: the Fortran gives
+NaN from the first solve and the log continues with NaN to the end. The cause is in
+LFRic's BiCGStab (`sci_iterative_solver_mod`): its convergence test sits inside
+`if (self%monitor_convergence)`, so with monitoring off the solver ignores its
+tolerance and always runs `max_iter` iterations. `alt1` uses BiCGStab for the
+Helmholtz (pressure) problem with `monitor_convergence = .false.` and 400
+iterations. It converges in about 49; in the 32-bit solver precision that LFRic
+builds by default the residual then reaches exactly zero, and the next iteration
+computes `omega = ts/tt = 0/0`. With monitoring switched on the same run converges
+and is finite. Besides the NaN, every unmonitored solve does eight times the work
+it needs. The Met Office runs this test only with a 64-bit solver (`rsolver64`),
+where the breakdown does not occur in the steps tried, and their 32-bit known-good
+output for another platform is finite, so the breakdown depends on the platform's
+rounding.
+
+### 64-bit solver builds
+
+- Fortran: `reference/scripts/build_gungho_model_rsolver64.sh` builds with
+  `R_SOLVER_PRECISION=64` in its own working directory
+  (`working-rsolver64`, 4 minutes) and installs
+  `install/gungho_model.fast-debug-rsolver64`.
+- Port: CMake option `LFRIC_R_SOLVER_PRECISION_64` and preset
+  `release-rsolver64` (`port/build/rsolver64`). The single-precision coordinate
+  Jacobian of the solver operators became a template on the precision; on the
+  sphere the 64-bit branch stops with a message (only planar is needed so far).
+- A reference directory holding a file `rsolver64` is compared with the 64-bit
+  port (`compare_run.sh` picks the binary; `ctest` registers such cases only in
+  the `release-rsolver64` build, and the others only in `release`).
+- Check: `straka_200m` (3 steps) with both 64-bit builds is bit for bit, 1 x 4
+  threads.
+
+The `alt1` references were remade with the 64-bit Fortran (the full test and two
+stages towards it; `ALT1_PLAN.md`).
+
+Planar: 20 of the 22 planar tests in the main rose-stem task list are bit for bit
+(still to do: `robert-moist-lam` and `straka_200m-alt1`).
+
+### `alt1`, stage 1: split transport with method-of-lines steps
+
+`reference/gm-straka-alt1-s1-bip256x4` is `alt1` with the cheap update off and
+method-of-lines (not semi-Lagrangian) vertical steps for theta and the wind: Strang
+V-H-V splitting, density by non-unity vertical FFSL (log space) and a conservative
+horizontal method-of-lines step, theta advective with the Koren limiter
+horizontally, the wind components advective. Bit for bit over its 10 steps, on 1
+thread and on 4 (343 log lines).
+
+Ported for it:
+
+- **Method-of-lines split steps** (`mol_conservative_alg` and `mol_advective_alg`
+  with a horizontal or vertical direction): the existing 3D kernels with a
+  direction switch (the horizontal and vertical parts of the 3D wind are the
+  values of the split W2H and W2V winds), the number of substeps per direction and
+  fraction of the step from `wind_precomputations`' Courant numbers, and the
+  step's flux handed to the split scheme's end-of-step for the density.
+- **The Koren limiter** for Wtheta (`polyh_wtheta_koren`).
+- **Vertical FFSL without `ffsl_unity_3d`**: departure distances from
+  `wind_precomputations`' split FFSL precomputations (H-V unity precomputations
+  of the wind over that fraction of the step, with `reset_unity`), the cell volume
+  as the mass, and the advective increment for the next split step
+  (`ffsl_advective_increment` with the advected unity).
+- `reset_unity` in the flux precomputations: every step's departure distances
+  are taken against the cell volume, and every reference mass is built from the
+  first one. Without it the vertical departure distances differed.
+
+Found on the way, with hash probes in a copy of the 64-bit Fortran (restored
+afterwards):
+
+- **The 2D polynomial reconstruction weights were wrong on planar meshes.** The
+  port's `poly2d_flux_coeffs` always used the spherical local distance; on a
+  planar mesh the Fortran uses the plane displacement (with the periodic wrap)
+  and sets the second point's height to the first's. No earlier planar test used
+  2D (rather than 1D) horizontal reconstruction. Every method-of-lines field
+  differed from the second outer iteration; with the planar branch the 3D and
+  split cases match.
+- Three of the 99,328 values of the wind's transport increment differ in the last
+  bit, all within round-off of zero (1e-26 and 1e-44). They do not reach any
+  logged number or checksum over 10 steps; not yet explained.
+- The bisection needed one-step variants of the configuration in both 64-bit
+  builds (`run-port/bisect/try.sh`), and showed that a Helmholtz solver with
+  monitoring off can hide where a difference starts: it runs 400 iterations past
+  convergence, which turns any last-bit difference into a large one. Switching
+  monitoring on for the bisection kept the differences small and local.
+
+### `alt1`, stages 3 and 4: vertical semi-Lagrangian steps, the cheap update
+
+- **Vertical semi-Lagrangian transport in advective form**
+  (`vertical_sl_advective_alg`): with `reversible` on, every field in `alt1` uses
+  cubic Hermite interpolation. The weights and indices
+  (`compute_vertical_cubic_coef`, `compute_cubic_hermite_coeffs`), and the linear
+  ones the limiter needs, are built from the vertical departure distances of the
+  split FFSL precomputations (the same `reset_unity` H-V ones the density's
+  vertical FFSL uses), for W3 and Wtheta columns; then `vertical_cubic_sl_code`
+  (log space for theta) and `monotone_cubic_sl` (the relaxed limiter, high
+  order). As in the Fortran, the kernel leaves the top W3 layer and the top
+  Wtheta level unchanged. `gm-straka-alt1-s2-bip256x4` (cheap update off) was bit
+  for bit at the first comparison.
+- **The cheap update**: in outer iterations after the first, transport with half
+  the change in wind (from the wind of the last transport, after the second
+  outer iteration), from the state already advanced by the previous increments
+  (the wind by the mass-matrix solve of its increment), with a reference density
+  advanced the same way, and add the previous increments back. In those
+  iterations vertical FFSL drops to first order (`ffsl_flux_z_constant`);
+  method-of-lines and semi-Lagrangian steps do not change.
+- One difference left after that: the vertical method-of-lines Courant number
+  logged with `max_vert_cfl_calc = 'dep_point'`. The Fortran computes it from the
+  mean of the winds at the start and end of the step the precomputations were
+  given, which in a cheap-update iteration is not the transporting wind (half
+  their difference). The port had used the transporting wind, which is the same
+  thing whenever the cheap update is off.
+
+`straka_200m-alt1` (10 steps, 1 process, 64-bit solver): bit for bit, all 343
+log lines and the checksums.
+On the rose-stem layout too: 8 processes (row decomposition) and 8 x 2 over 10
+steps, and 8 processes over the full 180 steps (Fortran 9 minutes), all 6,127 log
+lines and the checksums identical.
+
+Planar: 21 of the 22 planar tests in the main rose-stem task list are bit for bit;
+`robert-moist-lam` (limited area) is the one left.
+

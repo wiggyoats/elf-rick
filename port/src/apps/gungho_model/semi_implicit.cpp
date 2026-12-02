@@ -935,6 +935,11 @@ void xh(const std::string& name, const Field& f) {
   char buf[32];
   std::snprintf(buf, sizeof buf, "%016llX", static_cast<unsigned long long>(h));
   log_event("DBG " + name + " " + buf);
+  if (std::getenv("LFRIC_DUMP_XH")) {
+    std::FILE* out = std::fopen(("p_" + name + ".bin").c_str(), "wb");
+    std::fwrite(d.data(), sizeof(r_def), f.fs().last_dof_owned(), out);
+    std::fclose(out);
+  }
 }
 
 // Port of rhs_project_eos_code: the equation-of-state residual projected
@@ -1458,11 +1463,38 @@ class SemiImplicitTimestep : public TimestepMethod {
 
     const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, stage_->levels[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
+    const bool cheap_update = s.transport.cheap_update;
+    if (cheap_update) {
+      if (!wind_prev_.is_initialised()) {
+        wind_prev_ = Field(model.u.fs_ptr(), "wind_prev");
+        adv_inc_prev_ = clone_bundle(state_);
+      }
+      builtins::setval_X(wind_prev_, state_[igh_u]);
+    }
     if (moist_correction && !dry_flux_.is_initialised()) dry_flux_ = Field(model.u.fs_ptr(), "dry_flux_solver");
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
       if (moist_correction) builtins::setval_c(dry_flux_, 0.0);
+      xh("st0_u", state_[igh_u]);
+      xh("st0_t", state_[igh_t]);
+      xh("st0_d", state_[igh_d]);
+      xh("st0_p", state_[igh_p]);
+      xh("adv_u", advected_state_[igh_u]);
+      xh("adv_t", advected_state_[igh_t]);
+      xh("adv_d", advected_state_[igh_d]);
+      const TransportOuterState outer_state{outer, cheap_update ? &adv_inc_prev_ : nullptr,
+                                            cheap_update ? &wind_prev_ : nullptr, &state_after_slow_[igh_d]};
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
-                                   moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr);
+                                   moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr, &outer_state);
+      if (cheap_update && outer < s.outer_iterations) {
+        // The cheap transport update: keep the increments, and advance the
+        // state the next outer iteration transports by them.
+        for (int i = 0; i < bundle_size; ++i) builtins::setval_X(adv_inc_prev_[i], rhs_adv_[i]);
+        mass_matrix_solver_alg(c, s.solver, du_, rhs_adv_[igh_u]);
+        builtins::inc_X_plus_Y(advected_state_[igh_d], rhs_adv_[igh_d]);
+        builtins::inc_X_plus_Y(advected_state_[igh_t], rhs_adv_[igh_t]);
+        builtins::inc_X_plus_Y(advected_state_[igh_u], du_);
+        builtins::setval_X(wind_prev_, state_[igh_u]);
+      }
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_after_slow_[igh_d], rhs_adv_[igh_d]);
       xh("tr_u", rhs_adv_[igh_u]);
@@ -1547,6 +1579,8 @@ class SemiImplicitTimestep : public TimestepMethod {
 
  private:
   Bundle state_, state_n_, state_after_slow_, advected_state_, rhs_n_, rhs_np1_, rhs_adv_, rhs_phys_;
+  Bundle adv_inc_prev_;  // cheap_update: the previous outer iteration's transport increments
+  Field wind_prev_;      // cheap_update: the wind of the latest transport
   std::array<Field, nummr> mr_after_slow_;
   Field du_;  // physics increment to the wind
   Field dry_flux_;  // dry_flux_solver

@@ -1,0 +1,3 @@
+Inner product checksum rho = 40DA1439DD9A4639
+Inner product checksum theta = 41E69AF6535FBDA0
+Inner product checksum u = 42E095E258AFFE0C
