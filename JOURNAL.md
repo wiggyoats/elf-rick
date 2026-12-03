@@ -2674,3 +2674,72 @@ routines) took longer.
   temperature-tendency forcing) is under way. Added so far: the L85 extrusion,
   repeat counts in profile namelists, and `theta_variable` checked only with
   wave dynamics.
+
+## 2026-12-04 (small hours) — Every BOMEX physics kernel ported; Stage 1 done
+
+**Kernels.** All 24 physics kernels that BOMEX calls (31 call sites) are bit
+for bit on every captured call in both cases. All 115 calls pass in one build;
+ctest runs `kcap_<kernel>` and `kcap_<kernel>_rand`, 50 tests. Since the
+previous entry:
+
+- **The boundary layer**: `bl_exp` (bdy_expl2, kmkhz_9c, ex_coef, excf_nl_9c
+  and the convection diagnosis conv_diag-6a with its parcel ascent), and
+  `bl_exp_du`, `bl_imp`, `bl_imp2`, `bl_imp_du` (bdy_impl3/4, bl_lsp, and the
+  PC2 boundary-layer response).
+- **JULES**: `jules_exp`, `jules_imp` and `jules_extra`, for an all-sea column
+  with prescribed fluxes: COARE sea roughness, fcdch, sf_flux, im_sf_pt2 and
+  the screen diagnostics. Land, sea ice and coast points throw.
+- **Microphysics**: `mphys` (ls_ppn and the warm-rain processes). It runs in
+  32-bit (`real_lsprec`), with the Fortran's mixed-precision spots. The agent
+  also mutated one digit of a constant on purpose to show the harness catches
+  it.
+- **Convection**: `conv_gr` (Gregory-Rowntree, shallow, 44 UM routines, about
+  5,000 executed lines). The agent wrote a Fortran-to-C++ translator for it
+  (`port/src/physics/f2c`). It reads the preprocessed source and the gcov
+  counts, turns never-run branches into throws, and keeps names, structure
+  and loop order. The generated files were not edited by hand. The translator
+  may make later schemes (radiation) much cheaper.
+- `lw_rad_tile`, the start-up kernels (`initial_*`, `process_soil`) and
+  `profile_interp`.
+
+**Stage 1** (Sonnet agent): the port runs `scm-bomex-nophys` bit for bit over 72
+steps. The new regression test is `regression_atm_scm_bomex_nophys`. Changes:
+- sampled physics winds in `set_wind` (planar `compute_sample_u_ops`,
+  `average_w2b_to_w2`);
+- `--program-name=lfric_atm` (checksum file name);
+- XIOS skipped on planar meshes without diagnostics;
+- whitespace-separated namelist items.
+
+The full regression suite still passes (190/190).
+
+**Namelist reader.** It now keeps repeated groups (`group_count`, `instance`).
+`&jules_pftparm` appears once per plant type, and a kernel port had been
+re-reading the file through `/proc/self/cmdline` to get them.
+
+**Finding 21** (README): `bl_exp_kernel` reads `weight1d(i,2)` from an array
+`alloc_bl_expl` allocated as `(1,1)`. It resets the flag the kernel set just
+before. lfric_atm is built without bounds checking, so the read goes
+unnoticed. It only feeds the `bl_weight_1dbl` diagnostic.
+
+**Other notes from the agents' reports (checked where it mattered):**
+- **`science_fixes_mod`**: `um_physics_init` sets `l_pc2_homog_turb_q_neg =
+  .true.` unconditionally. A port had kept the module default (false); now
+  fixed. The captures never reach that branch, so the kernel test could not
+  catch it. This is what scattered per-runner `init`s lead to. A single
+  `um_physics_init` port is still to do.
+- **Unset values**: `-finit-logical=true` in the reference build, so unset
+  logicals are true (the conv_gr translator mirrors it). Several kernels pass
+  never-set arrays that are not read.
+- **Coverage**: gcov gives no line counts inside OpenMP regions, so agents read
+  the source for those routines.
+- **Agents as a team**: parallel agents twice overwrote a shared module header
+  (`timestep_mod`, `tuning_segments_mod`). The owners re-added their parts, and
+  every kernel was re-tested afterwards.
+
+**Next: integration.** One agent wires the kernels into the port's step
+(`reference/kcap/INTEGRATION_BRIEF.md`) without re-typing argument lists. For
+each Fortran call site it builds a `kcap::Record` from the port's fields and
+calls the kernel's registered runner with `kcap::call`. With `LFRIC_KCAP_DIR`
+set, the port writes its own captures. `compare_captures.py` then finds the
+first call whose inputs (an integration error) or outputs (a kernel error)
+differ from the Fortran's.
