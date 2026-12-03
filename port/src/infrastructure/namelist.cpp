@@ -68,7 +68,9 @@ NamelistFile::NamelistFile(const std::string& path) : path_(path) {
 
     // Split the group body into "key = value" items. Items are separated by
     // commas or newlines; the group ends at an unquoted '/'.
-    auto& entries = groups_[group];
+    // This occurrence's items; merged into groups_ (a repeated group's later
+    // values win, key by key) and kept in instances_ in file order.
+    std::map<std::string, std::string> entries;
     std::string item;
     char quote = 0;
     std::size_t i = name_end;
@@ -143,8 +145,26 @@ NamelistFile::NamelistFile(const std::string& path) : path_(path) {
       }
     }
     flush();
+    for (const auto& [k, v] : entries) groups_[group][k] = v;
+    instances_[group].push_back(entries);
     pos = i;
   }
+}
+
+int NamelistFile::group_count(const std::string& group) const {
+  const auto g = instances_.find(group);
+  return g == instances_.end() ? 0 : static_cast<int>(g->second.size());
+}
+
+NamelistFile NamelistFile::instance(const std::string& group, const int n) const {
+  const auto g = instances_.find(group);
+  if (g == instances_.end() || n < 0 || n >= static_cast<int>(g->second.size()))
+    throw std::runtime_error("Namelist group &" + group + " occurrence " + std::to_string(n + 1) + " not in " + path_);
+  NamelistFile one;
+  one.path_ = path_;
+  one.groups_[group] = g->second[n];
+  one.instances_[group] = {g->second[n]};
+  return one;
 }
 
 std::optional<std::string> NamelistFile::raw(const std::string& group, const std::string& key) const {

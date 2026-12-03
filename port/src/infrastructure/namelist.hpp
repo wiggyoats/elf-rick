@@ -14,6 +14,12 @@ class NamelistFile {
   explicit NamelistFile(const std::string& path);
 
   bool has_group(const std::string& group) const { return groups_.count(group) > 0; }
+  const std::string& path() const { return path_; }
+  // Groups that appear several times (e.g. &jules_pftparm, one per plant
+  // functional type): how many times, and occurrence n (0-based, file order)
+  // on its own. The plain getters see each key's last value.
+  int group_count(const std::string& group) const;
+  NamelistFile instance(const std::string& group, int n) const;
   std::optional<std::string> raw(const std::string& group, const std::string& key) const;
 
   std::string get_string(const std::string& group, const std::string& key) const;
@@ -29,9 +35,11 @@ class NamelistFile {
   bool get_logical(const std::string& group, const std::string& key, bool fallback) const;
 
  private:
+  NamelistFile() = default;
   std::string require(const std::string& group, const std::string& key) const;
   std::string path_;
   std::map<std::string, std::map<std::string, std::string>> groups_;
+  std::map<std::string, std::vector<std::map<std::string, std::string>>> instances_;
 };
 
 }  // namespace lfric
