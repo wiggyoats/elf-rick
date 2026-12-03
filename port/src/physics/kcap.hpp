@@ -1,0 +1,100 @@
+// Kernel-argument captures from the Fortran lfric_atm (reference/kcap): the
+// reader, the registry of ported physics kernels, and what a kernel's test
+// runner is given. tests/kcap_main.cpp runs a ported kernel on the captured
+// inputs of a call and compares every argument with the captured outputs,
+// bit for bit.
+//
+// Conventions for ported physics kernels (src/physics/kernels):
+// - <kernel>_code takes the Fortran kernel's arguments in the same order, as
+//   raw pointers to the field data (Fortran element 1 is index 0) and the
+//   dofmaps unchanged (1-based dof numbers, as in the Fortran), so
+//   field(map(1) + k) in Fortran is field[map[0] + k - 1] in C++.
+// - The runner, registered with LFRIC_KCAP_KERNEL, takes the arrays from the
+//   record by their recorded names (the manifest's "name") and calls the
+//   kernel; per-cell kernels loop cell = kcap_loop_start .. kcap_loop_stop and
+//   pass map + (cell - 1) * ndf.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "infrastructure/namelist.hpp"
+
+namespace lfric::kcap {
+
+enum Type : int32_t { R8 = 1, R4 = 2, I4 = 3, I8 = 4, L4 = 5 };
+
+struct Array {
+  std::string name;
+  int32_t type = 0, rank = 0;
+  std::array<int32_t, 3> shape{1, 1, 1};
+  std::vector<unsigned char> bytes;
+
+  std::size_t count() const { return std::size_t(shape[0]) * shape[1] * shape[2]; }
+  std::size_t elem_size() const { return (type == R8 || type == I8) ? 8 : 4; }
+  double* r8() { check(R8); return reinterpret_cast<double*>(bytes.data()); }
+  float* r4() { check(R4); return reinterpret_cast<float*>(bytes.data()); }
+  int32_t* i4() { check(I4); return reinterpret_cast<int32_t*>(bytes.data()); }
+  int64_t* i8() { check(I8); return reinterpret_cast<int64_t*>(bytes.data()); }
+  // Logicals are stored as int32 0/1.
+  int32_t* l4() { check(L4); return reinterpret_cast<int32_t*>(bytes.data()); }
+
+ private:
+  void check(int32_t t) const {
+    if (type != t) throw std::runtime_error("kcap: argument " + name + " has another type");
+  }
+};
+
+// One captured call: every argument the PSy layer passed, by recorded name.
+struct Record {
+  std::vector<Array> args;
+
+  bool has(const std::string& name) const;
+  Array& get(const std::string& name);
+  double* r8(const std::string& name) { return get(name).r8(); }
+  int32_t* i4(const std::string& name) { return get(name).i4(); }
+  double r8s(const std::string& name) { return *get(name).r8(); }
+  int32_t i4s(const std::string& name) { return *get(name).i4(); }
+  bool l4s(const std::string& name) { return *get(name).l4() != 0; }
+};
+
+Record read(const std::string& path);
+
+// One argument of the call as the manifest lists it.
+struct Arg {
+  std::string expr;  // the Fortran actual argument
+  std::string name;  // the recorded name (empty for a literal)
+  bool literal = false;
+};
+
+// What a runner is given besides the record: the case's configuration
+// namelist (configuration.nml) and the call site's argument list, for the
+// literal arguments (Arg::expr, e.g. "0.0_r_def").
+struct Context {
+  const NamelistFile& config;
+  std::string key;
+  std::vector<Arg> args;
+};
+
+using Runner = std::function<void(Record&, const Context&)>;
+
+std::map<std::string, Runner>& registry();
+
+struct Registrar {
+  Registrar(const char* kernel, Runner r) { registry()[kernel] = std::move(r); }
+};
+
+}  // namespace lfric::kcap
+
+#define LFRIC_KCAP_CONCAT2(a, b) a##b
+#define LFRIC_KCAP_CONCAT(a, b) LFRIC_KCAP_CONCAT2(a, b)
+// Registers the runner for a kernel (the name without _code, e.g.
+// "pc2_checks"); it is used for every call site of that kernel.
+#define LFRIC_KCAP_KERNEL(kernel, runner) \
+  static ::lfric::kcap::Registrar LFRIC_KCAP_CONCAT(kcap_registrar_, __LINE__)(kernel, runner)
