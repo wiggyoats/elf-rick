@@ -108,3 +108,62 @@ differ). Integration into the port's step follows (Stage 1 first).
 - Next: cases that exercise more of the physics. Radiation (SOCRATES), ice
   microphysics and deep convection, land surface, then the global aquaplanet;
   and more processes and threads.
+
+## Single-column test survey
+
+The Met Office's single-column `lfric_atm` tests (rose-stem group `lfric_atm_scm_azspice_developer`, all on
+the BiP2x2-50000x50000 mesh) as Fortran references in `reference/atm/scm-<test>`. Made by
+`reference/scripts/make_scm_survey_cases.sh`, which calls `make_rose_stem_atm_case.py` (base app, then the
+resolution opt, then the task's `opt_confs` in order, `DT`/steps substituted; indexed namelists such as
+`jules_pftparm` written one group each; `case_info.txt` in each directory records opts, dt and steps). Each has
+`write_diag=.false.` and `using_server` false like `scm-bomex`. All start from `init_option='analytic'`, no ancils,
+no start dump (the `start_dump_*` paths in the namelist are unused). Radiation cases link `spec -> src/socrates/data/spectra/ga9`
+(`sp_lw_ga9`, `sp_sw_ga9`, `mcica_data`); those files are in the **socrates** repo at 2026.07.1 (sparse clone in
+`reference/src/socrates`), not in socrates-spectral (which has only the exotic spectra). Run with fast-debug on one
+process; 18 of 19 complete, each run twice with identical checksums, and the coverage binary gives the same
+checksums. `coverage.txt` is in each directory; the lines-run column is extra lines executed over `scm-bomex`
+(gal9 BOMEX, what the port does now), counted file by file (so it is rough), without generated `_psy` files and namelist readers.
+
+| test | runs? | steps x dt | checksums repeat | physics added beyond BOMEX (rough extra executed lines) |
+|---|---|---|---|---|
+| gal10_cbl_dry | yes (3 s) | 48 x 600 | yes | no convection/cloud/microphysics/radiation, no forcing, dry BL with `specified_scalars` fluxes, u initial from a kernel (+43) |
+| gal10_bomex | yes | 72 x 1200 | yes | gal10 options on BOMEX: more of LSP ice (`lsp_deposition`, `lsp_fall`, `lsp_tidy`), convection tails (+200) |
+| llcs | yes | 48 x 1200 | yes | Lambert-Lewis convection `llcs` + `conv_ll` kernel, no cloud scheme (+450) |
+| rad_gas | yes | 288 x 3600 | yes | SOCRATES radiation only (surface/BL/cloud off): `read_spectrum`, `radiance_calc`, `solve_band_k_eqv_scl`, `def_spectrum`, `socrates_set_*`, LW/SW kernels, gas mixing ratios (+5500: radiance_core 3260, interface_core 1100, algorithm/kernel 880, illumination 225) |
+| gal10_sahara | yes | 36 x 900 | yes | radiation + JULES surface albedo/tile radiation (`sw_rad_tile`, `Jin11_osa`, land and sea-ice-surface albedo; +720 over rad_gas), no clouds, no convection |
+| gal10_seaice | yes | 56 x 900 | yes | rad + methane oxidation (`methox`); sea ice itself adds almost nothing new (+70 over sahara) |
+| gal10_comp_tran_ref | yes | 216 x 1200 | yes | clouds in radiation (MCICA: `mcica_*`, `socrates_set_cld*`, `socrates_cloud_gen`, ice optics), `bm_cld`, vertical-advection forcing (+1500 over rad_gas+sahara) |
+| gal10_toga | yes (25 s) | 1368 x 1200 | yes | spectral (USSP) gravity wave drag (`gw_ussp*`, +250), downdraughts and mid-level convection (`dd_all_call`, `mid_conv`; +270) (+850) |
+| gal10_gabls4 | yes (40 s) | 2160 x 60 | yes | JULES extra: snow layers, hydrology, rivers, fire, ECOSSE soil, water resources (`jules_extra_kernel`; +2150, mostly jules/control and jules/science), LW rad tile |
+| gal10_dice2 | yes | 432 x 600 | yes | orographic drag (`gw_wave`, `gw_block`, `gw_setup`; +640), soil heat/hydrology, wetland methane (+1400) |
+| gal10_snow | yes | 432 x 600 | yes | dice2 plus a snow initial state: only snow albedo changes (+35 over dice2) |
+| ral4_urban2t | yes | 432 x 600 | yes | RAL4: CASIM microphysics (`micro_main`, `mphys_*`, `sedimentation`, +2460), bimodal cloud (`bm_*`), `sw_inc`/`lw_inc` radiation increments, 2-tile urban (+3450 in total) |
+| ral4_moruses | yes | 432 x 600 | yes | urban2t plus MORUSES urban canyon (`canyonalb`, `get_us`, `urbanz0`, `urbanemis`; +280) |
+| ral4_constrain | yes | 56 x 900 | yes | CASIM tails (ice accretion, melting, deposition, riming) and mixed overlap in radiation (`overlap_coupled`, `solver_mix_direct_hogan`, `mix_column`; +1100) |
+| coma9_bomex | yes | 72 x 1200 | yes | CoMorph convection (`conv_comorph_kernel`, `comorph_ctl`, `conv_sweep_ctl`, closure, genesis, parcels; +6300), modified graupel in LSP, `precfrac`, new PC2 options (+7400) |
+| coma9_toga | yes (45 s) | 1368 x 1200 | yes | coma9 plus radiation and spectral GWD; CoMorph melting/ice (+650 over coma9_bomex) |
+| comorph_dev_bomex | yes | 72 x 1200 | yes | coma9 plus Smagorinsky 3D diffusion (`smagorinsky_*`, `diffusion_*_flux`, +450), more PC2/BM options (+550 over coma9_bomex) |
+| comorph_dev_toga | yes (50 s) | 1368 x 1200 | yes | the above with radiation; CoMorph melt toggle, LSP riming/melting (+240) |
+| ukca_land | **no** | 432 x 600 (crun 2) | - | UKCA/RADAER aerosol and chemistry; stops reading `lut/nml_ac_lw` |
+
+`ukca_land` needs the RADAER look-up tables (`$BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1`, the `lut` directory) and the
+precalculated spectral files (`um_aux/spectral/ga7_1`, `precalc`). They are Met Office internal data; I found them in neither the UKCA nor
+the socrates repository. (`ukca_sea`, not in this group, needs the same.) The task also has `crun: 2`, which runs
+the 432 steps as two restarted segments.
+
+**Suggested port order** (a greedy order on new executed lines; each step adds the code the previous ones did not run):
+1. `gal10_cbl_dry` (+43) and `gal10_bomex` (+200): gal10 options only, ports the section-off paths.
+2. `llcs` (+450): one convection scheme.
+3. `rad_gas` (+5500): all of SOCRATES' clear-sky machinery, with nothing else in the way; then
+   `gal10_sahara` (+720, JULES albedo into the radiation) and `gal10_seaice` (+70, methane oxidation).
+4. `gal10_comp_tran_ref` (+1500): clouds in the radiation (MCICA).
+5. `gal10_toga` (+850): downdraughts, mid-level convection, spectral GWD, with 1368 steps for drift.
+6. `gal10_dice2` (+1400, orographic drag, soil) then `gal10_snow` (+35); `gal10_gabls4` (+2150, JULES snow/hydrology;
+   2160 steps at 60 s).
+7. `ral4_urban2t` (+3450, CASIM), `ral4_moruses` (+280), `ral4_constrain` (+1100).
+8. `coma9_bomex` (+7400, CoMorph, the biggest block), then `coma9_toga` (+650), `comorph_dev_bomex` (+550),
+   `comorph_dev_toga` (+240).
+9. `ukca_land` only if the RADAER data can be had.
+
+The gcov data in `working-coverage` holds `scm-bomex` (the last coverage run was `scm-bomex`; its `coverage.txt`
+re-derived identically). Per-case counts include only lines gcov can see; OpenMP regions give no counts.

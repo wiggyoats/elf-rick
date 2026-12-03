@@ -1,0 +1,10 @@
+mesh_BiP2x2-50000x50000 dt=600 steps=432 opts=BiP2x2-50000x50000,l70_40km,no_aerosol,dice2,snow_init
+needs: file:$DESTINATION_DIRECTORY 
+needs: file:iodef.xml $ROSE_SUITE_DIR/app/lfric_atm/file/iodef_idealised.xml
+needs: file:lut $BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1
+needs: file:precalc $BIG_DATA_DIR/um_aux/spectral/ga7_1
+needs: file:spec $SOURCE_ROOT/socrates/data/spectra/ga9
+needs: file:mesh_BiP2x2-50000x50000.nc $MESH_DIR/mesh_BiP2x2-50000x50000.nc
+files: ancil_directory = ''
+files: start_dump_directory = '$BIG_DATA_DIR/start_dumps/nwp-gal9/apps1.1'
+files: start_dump_filename = 'nwp-gal9_N320L70_BiP2x2-50000x50000L70'
