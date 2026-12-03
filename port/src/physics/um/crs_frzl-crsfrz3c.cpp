@@ -62,14 +62,50 @@ void crs_frzl(int npnts, lg* bddwt_km1_p, double* exk_p, double* exkm1_p, double
       precip_frez(i) = 0.0;
       factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
       if (((((thdd_km1(i) * exkm1(i)) > tm)) && ((snow(i) > 0.0)))) {
-        throw std::runtime_error("crs_frzl: lines 154-179 not ported (not run in the BOMEX reference)");
+        if (((3.0 * melt_tscale) > (((thdd_km1(i) * exkm1(i)) - tm)))) {
+          precip_melt(i) = (((snow(i) * (((thdd_km1(i) * exkm1(i)) - tm))) * (((thdd_km1(i) * exkm1(i)) - (thdd_k(i) * exk(i))))) * r_melt_tscale2);
+        } else {
+          precip_melt(i) = snow(i);
+        }
+        precip_melt(i) = fmax2(0.0, precip_melt(i));
+        precip_limit = (((thdd_km1(i) - (tm / exkm1(i)))) * factor);
+        precip_melt(i) = fmin2(precip_limit, precip_melt(i));
+        precip_melt(i) = fmin2(snow(i), precip_melt(i));
+        thdd_km1(i) = (thdd_km1(i) - (precip_melt(i) / factor));
+        rain(i) = (rain(i) + precip_melt(i));
+        snow(i) = (snow(i) - precip_melt(i));
       }
       if ((((pr_melt_frz_opt == pr_melt_frz_tdep) && (((thdd_km1(i) * exkm1(i)) < tm))) && ((rain(i) > 0.0)))) {
-        throw std::runtime_error("crs_frzl: lines 186-204 not ported (not run in the BOMEX reference)");
+        precip_frez(i) = (((rain(i) * ((tm - (thdd_km1(i) * exkm1(i))))) * (((thdd_km1(i) * exkm1(i)) - (thdd_k(i) * exk(i))))) * r_frez_tscale2);
+        precip_frez(i) = fmax2(0.0, precip_frez(i));
+        precip_limit = ((((tm / exkm1(i)) - thdd_km1(i))) * factor);
+        precip_frez(i) = fmin2(precip_limit, precip_frez(i));
+        precip_frez(i) = fmin2(rain(i), precip_frez(i));
+        thdd_km1(i) = (thdd_km1(i) + (precip_frez(i) / factor));
+        rain(i) = (rain(i) - precip_frez(i));
+        snow(i) = (snow(i) + precip_frez(i));
       }
     } }
   } else {
-    throw std::runtime_error("crs_frzl: lines 212-237 not ported (not run in the BOMEX reference)");
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
+      precip_melt(i) = 0.0;
+      precip_frez(i) = 0.0;
+      factor = ((((exkm1(i) * cp) * flx_dd_km1(i))) / ((lf * g)));
+      if (((!bddwt_km1(i) && (rain(i) > 0.0)) && (((thdd_km1(i) * exkm1(i)) < tm)))) {
+        precip_frez(i) = ((((tm / exkm1(i)) - thdd_km1(i))) * factor);
+        precip_frez(i) = fmin2(rain(i), precip_frez(i));
+        thdd_km1(i) = (thdd_km1(i) + (precip_frez(i) / factor));
+        rain(i) = (rain(i) - precip_frez(i));
+        snow(i) = (snow(i) + precip_frez(i));
+      } else if ((bddwt_km1(i) && (snow(i) > 0.0))) {
+        precip_melt(i) = (((thdd_km1(i) - (tm / exkm1(i)))) * factor);
+        precip_melt(i) = fmin2(snow(i), precip_melt(i));
+        thdd_km1(i) = (thdd_km1(i) - (precip_melt(i) / factor));
+        rain(i) = (rain(i) + precip_melt(i));
+        snow(i) = (snow(i) - precip_melt(i));
+      }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("crs_frzl: lines 245-247 not ported (not run in the BOMEX reference)");

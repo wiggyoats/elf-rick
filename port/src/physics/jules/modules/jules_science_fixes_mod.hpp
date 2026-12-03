@@ -10,6 +10,7 @@ constexpr int ip_fix_neg_snow_none = 0, ip_fix_neg_snow_none_corr = 1;
 // Values jules_physics_init_mod sets unconditionally (module defaults: imdi / .false.); init() below repeats them.
 inline int ctile_orog_fix = correct_sea_only, i_fix_neg_snow = 0;
 inline bool l_accurate_rho = true, l_fix_wind_snow = true;
+inline bool l_fix_osa_chloro = true;  // jules_physics_init_mod sets .true. (module default .false.)
 
 // jules_physics_init_mod (idempotent): these are hard-wired there.
 inline void init() {

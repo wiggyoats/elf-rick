@@ -32,8 +32,7 @@ void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* 
                   const float* uk, const float* vkp1, const float* vk, float one_over_tsi,
                   const float* r_theta_levels_c, const float* fv_cos_theta_latitude_c, const bool* l_use_agg_vt,
                   float one_over_tsi_unused) {
-  (void)tcgi; (void)tcgci; (void)frac_ice_above; (void)area_clear; (void)area_ice; (void)ukp1; (void)uk; (void)vkp1;
-  (void)vk; (void)r_theta_levels_c; (void)fv_cos_theta_latitude_c; (void)cfice; (void)one_over_tsi_unused;
+  (void)tcgi; (void)tcgci; (void)one_over_tsi_unused;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_mcr_qgraup;
   using mphys_inputs_mod::l_psd;
@@ -44,7 +43,7 @@ void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* 
   if (!l_psd || !l_diff_icevt) throw std::runtime_error("lsp_fall_ice: not generic PSD not ported");
 
   std::vector<float> m_bi_di(points), m_bic_dic(points), qcf_cry(points), qcf_agg(points), fqi_agg(points),
-      fqi_cry(points), deltacf(points), deltacff(points);
+      fqi_cry(points), deltacf(points), deltacff(points), save_vf_agg(points);
   float mixratio_fromabove, fqirqi2_agg, fqirqi_agg, fqirqi_cry;
 
   lsp_moments(points, rho, t, qcf_agg_0, cficei, cx[182], m_bic_dic.data());
@@ -53,6 +52,8 @@ void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* 
   for (int i = 1; i <= points; ++i) {
     qcf_cry[i - 1] = qcf_cry_0[i - 1];
     qcf_agg[i - 1] = qcf_agg_0[i - 1];
+    // Save the fall speed coming in from the layer above (vf_cry is not used: no crystals)
+    save_vf_agg[i - 1] = vf_agg[i - 1];
   }
 
   for (int i = 1; i <= points; ++i) {
@@ -106,7 +107,49 @@ void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
     if ((qcf_cry[j] + qcf_agg[j]) > zero) {
-      throw std::runtime_error("lsp_fall_ice: falling ice (cloud fraction shear terms) not ported");
+      using cloud_inputs_mod::falliceshear_method;
+      float temp3, overhang, mwfv, dudz, dvdz, shear, horiz_scale, lateral_disp, cff_perimeter;
+      if (falliceshear_method == cloud_inputs_mod::original_but_wrong) {
+        // This incorrectly uses the fall velocities in THIS layer rather than those from the layer ABOVE.
+        temp3 = dhi[j] * vf_agg[j];
+        overhang = fmax2(frac_ice_above[j] - cff[j], zero);
+        if (temp3 > zero) {
+          overhang = overhang + wind_shear_factor / temp3 * timestep_mp;
+        }
+        overhang = fmin2(overhang, one - cff[j]);
+        temp3 = fmin2(fmax2(temp3, zero), one);
+        temp3 = temp3 * overhang;
+        deltacff[j] = temp3;
+        if (temp3 <= zero) {
+          deltacf[j] = temp3 * area_ice[j] * cficei[j];
+        } else if (cfice[j] < one) {
+          deltacf[j] = fmin2(temp3, area_clear[j]);
+        }
+      } else if (falliceshear_method == cloud_inputs_mod::real_shear) {
+        mwfv = save_vf_agg[j];
+        temp3 = mwfv * dhi[j];
+        temp3 = fmax2(temp3, zero);
+        overhang = fmax2(frac_ice_above[j] - cff[j], zero);
+        // real_shear
+        dudz = (ukp1[j] - uk[j]);
+        dvdz = (vkp1[j] - vk[j]);
+        shear = std::sqrt((dudz * dudz) + (dvdz * dvdz));
+        horiz_scale = std::sqrt(r_theta_levels_c[j] * delta_lambda * r_theta_levels_c[j] * delta_phi *
+                                fv_cos_theta_latitude_c[j]);
+        lateral_disp = shear * timestep_mp;
+        overhang = overhang + (lateral_disp / horiz_scale);
+        deltacff[j] = fmin2(temp3 * overhang, one - cff[j]);
+        cff_perimeter = -(two * cff[j] * cff[j]) + (two * cff[j]);
+        deltacff[j] = deltacff[j] + (cff_spread_rate * cff_perimeter * timestep_mp);
+        deltacff[j] = fmin2(deltacff[j], one - cff[j]);
+        if (cfice[j] < one) {
+          deltacf[j] = fmin2(deltacff[j], area_clear[j]);
+        } else if (cfice[j] >= one) {
+          deltacf[j] = zero;
+        }
+      } else {
+        throw std::runtime_error("lsp_fall_ice: falliceshear_method not ported");
+      }
     } else {
       deltacff[j] = -cff[j];
       deltacf[j] = (cfl[j] - cf[j]);

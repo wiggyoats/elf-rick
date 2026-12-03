@@ -224,7 +224,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the same case with the full UM physics (boundary layer, JULES, microphysics, PC2, convection), and with theta
       # perturbed at random so the four columns differ (its perturbation is the Fortran run's: see run_regression.cmake)
       "gungho_model|atm_scm_bomex|atm/scm-bomex|1|1|--program-name=lfric_atm"
-      "gungho_model|atm_scm_bomex_rand|atm/scm-bomex-rand|1|1|--program-name=lfric_atm")
+      "gungho_model|atm_scm_bomex_rand|atm/scm-bomex-rand|1|1|--program-name=lfric_atm"
+      # the Met Office's gal10 configuration of BOMEX (ice microphysics tails, convection options)
+      "gungho_model|atm_scm_gal10_bomex|atm/scm-gal10_bomex|1|1|--program-name=lfric_atm")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
@@ -272,24 +274,30 @@ else()
 endif()
 
 # Physics kernels against calls captured from the Fortran lfric_atm
-# (reference/kcap, reference/scripts/capture_atm.sh): one test per ported
-# kernel file src/physics/kernels/<kernel>.cpp.
-set(LFRIC_KCAP_CASE "${CMAKE_SOURCE_DIR}/../reference/atm/scm-bomex"
-    CACHE PATH "lfric_atm reference run whose kcap/ directory holds the captures")
+# (reference/kcap, reference/scripts/capture_atm.sh): for every ported kernel
+# file src/physics/kernels/<kernel>.cpp and every case below whose capture
+# directory holds calls of that kernel, a test kcap_<kernel>_<case>.
+set(LFRIC_KCAP_ROOT "${CMAKE_SOURCE_DIR}/../reference/atm"
+    CACHE PATH "Directory of the lfric_atm reference runs with kcap/ captures")
+set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas scm-gal10_sahara scm-gal10_comp_tran_ref
+    CACHE STRING "lfric_atm cases whose captures the kernel tests use")
 add_executable(kcap_tests kcap_main.cpp)
 target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
-if(EXISTS "${LFRIC_KCAP_CASE}/kcap")
-  file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
+file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
+foreach(case IN LISTS LFRIC_KCAP_CASES)
+  set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  if(NOT EXISTS "${dir}/kcap")
+    message(STATUS "No captures in ${dir}/kcap: its physics kernel tests are skipped")
+    continue()
+  endif()
+  string(REGEX REPLACE "^scm-" "" short "${case}")
   foreach(f IN LISTS kcap_kernel_files)
     get_filename_component(k "${f}" NAME_WE)
-    add_test(NAME kcap_${k}
-      COMMAND kcap_tests --dir ${LFRIC_KCAP_CASE}/kcap --config ${LFRIC_KCAP_CASE}/configuration.nml --kernel ${k})
-    # the same case with perturbed theta: the columns differ
-    if(EXISTS "${LFRIC_KCAP_CASE}-rand/kcap")
-      add_test(NAME kcap_${k}_rand
-        COMMAND kcap_tests --dir ${LFRIC_KCAP_CASE}-rand/kcap --config ${LFRIC_KCAP_CASE}-rand/configuration.nml --kernel ${k})
+    file(GLOB calls "${dir}/kcap/${k}_*_in.bin" "${dir}/kcap/${k}.*_in.bin")
+    if(calls)
+      add_test(NAME kcap_${k}_${short}
+        COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
+        WORKING_DIRECTORY ${dir})
     endif()
   endforeach()
-else()
-  message(STATUS "No lfric_atm captures in ${LFRIC_KCAP_CASE}/kcap: physics kernel tests disabled")
-endif()
+endforeach()

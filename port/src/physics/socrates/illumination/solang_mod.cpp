@@ -1,0 +1,90 @@
+// solang_mod (SOCRATES illumination): zenith angle and lit fraction.
+#include "physics/socrates/illumination/solang_mod.hpp"
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+#include "infrastructure/constants.hpp"
+#include "physics/fortran.hpp"
+
+namespace lfric::physics::socrates {
+
+namespace {
+// Fortran MODULO for reals: fmod, then the result takes the sign of p.
+inline double fmodulo(double a, double p) {
+  double r = std::fmod(a, p);
+  if (r != 0.0 && ((r < 0.0) != (p < 0.0))) r += p;
+  return r;
+}
+}  // namespace
+
+void solang(const StrOrbit& orbit, double t, double dt, double sindec, double eqt, const double* lat,
+            const double* lon, int k, double* lit, double* cosz) {
+  const double pi = PI;
+  const double seconds_per_day = 86400.0;
+  const double twopi = 2.0 * pi;
+  const double eps = std::numeric_limits<double>::epsilon();
+
+  double delta_hour_angle;
+  if (orbit.i_spin == ip_spin_earth_day) {
+    delta_hour_angle = twopi;
+  } else {
+    throw std::runtime_error("solang: spin other than earth_day not ported");
+  }
+
+  if (std::fabs(delta_hour_angle) < eps) throw std::runtime_error("solang: fixed hour angle not ported");
+
+  const double seconds_to_radians = delta_hour_angle / seconds_per_day;
+  const double trad = t * seconds_to_radians - pi;
+  const double dtrad = dt * seconds_to_radians;
+  for (int j = 0; j < k; ++j) {
+    double coshld = 0.0, hld = 0.0;
+    double omega1, omega2, omegab, omegae, omegas;
+    const double sinlat = std::sin(lat[j]);
+    const double sinsin = sindec * sinlat;
+    const double coscos = std::sqrt((1.0 - fipow(sindec, 2)) * (1.0 - fipow(sinlat, 2)));
+    if (sinsin < -coscos) {
+      lit[j] = 0.0;
+      cosz[j] = 0.0;
+    } else {
+      const double hat = lon[j] + trad + eqt;
+      if (sinsin > coscos) {
+        omega1 = hat;
+        omega2 = hat + dtrad;
+      } else {
+        coshld = sinsin / coscos;
+        hld = std::acos(-coshld);
+        omegab = fmodulo(hat + hld, twopi);
+        omegae = fmodulo(omegab + dtrad, twopi);
+        omegas = 2.0 * hld;
+        if (omegab <= omegas || omegab < omegae) {
+          omega1 = omegab - hld;
+        } else {
+          omega1 = -hld;
+        }
+        if (omegae <= omegas) {
+          omega2 = omegae - hld;
+        } else {
+          omega2 = omegas - hld;
+        }
+        if (omegae > omegab && omegab > omegas) omega2 = omega1;
+      }
+      double difsin = std::sin(omega2) - std::sin(omega1);
+      double diftim = omega2 - omega1;
+      if (diftim < 0.0) {
+        difsin = difsin + 2.0 * std::sqrt(1.0 - fipow(coshld, 2));
+        diftim = diftim + 2.0 * hld;
+      }
+      if (diftim == 0.0) {
+        cosz[j] = 0.0;
+        lit[j] = 0.0;
+      } else {
+        cosz[j] = fmin2(fmax2(difsin * coscos / diftim + sinsin, 0.0), 1.0);
+        lit[j] = diftim / dtrad;
+      }
+    }
+  }
+}
+
+}  // namespace lfric::physics::socrates

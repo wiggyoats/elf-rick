@@ -93,7 +93,10 @@ void cloud_w_6a(int k, int npnts, int* start_lev_p, double* flxkp1_p, double* qc
         qclpkp1(i) = xmin(i);
       }
     } else {
-      throw std::runtime_error("cloud_w_6a: lines 287-290 not ported (not run in the BOMEX reference)");
+      if ((qcfpkp1(i) > xmin(i))) {
+        prekp1(i) = ((((qcfpkp1(i) - xmin(i))) * flxkp1(i)) / g);
+        qcfpkp1(i) = xmin(i);
+      }
     }
     ccwkp1(i) = fmax2((qclpkp1(i) + qcfpkp1(i)), 0.0);
   } }

@@ -66,6 +66,8 @@ inline bool l_cloud_deep = false;
 inline bool l_mom = false;
 inline bool l_eman_dd = false;
 inline bool l_anvil = false;
+inline int anv_opt = imdi;
+inline double anvil_factor = rmdi, tower_factor = rmdi;
 inline bool l_snow_rain = false;
 inline bool l_ccrad = false;
 inline bool l_conv_hist = false;
@@ -131,6 +133,9 @@ inline void init_gr(const lfric::NamelistFile& nml) {
   init(nml);
   mparwtr = nml.get_real("convection", "mparwtr");
   adapt = 8;
+  anv_opt = 0;  // anv_pressure
+  anvil_factor = 1.0;
+  tower_factor = 1.0;
   cape_ts_max = 14400.0;
   cape_ts_min = 1800.0;
   cape_timescale = nml.get_real("convection", "cape_timescale");

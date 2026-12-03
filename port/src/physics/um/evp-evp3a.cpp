@@ -25,6 +25,14 @@ void evp(int npnts, int iphase, lg* bevap_p, double area_fac, double* precip_p, 
   using cv_param_mod::rho_lqp2;
   using cv_param_mod::rho_lqa;
   using cv_param_mod::rho_lqb;
+  using cv_param_mod::p_ice2;
+  using cv_param_mod::rho_icp2;
+  using cv_param_mod::rho_icea;
+  using cv_param_mod::rho_iceb;
+  using cv_param_mod::ice_a;
+  using cv_param_mod::ice_b;
+  using cv_param_mod::ice_c;
+  using cv_param_mod::ice_d;
   using cv_param_mod::lq_a;
   using cv_param_mod::lq_b;
   using cv_param_mod::lq_c;
@@ -72,7 +80,10 @@ void evp(int npnts, int iphase, lg* bevap_p, double area_fac, double* precip_p, 
               full_evap(i) = true;
             }
           } else {
-            throw std::runtime_error("evp: lines 154-158 not ported (not run in the BOMEX reference)");
+            c1 = (((rho_lqa * area)) * frpow((((lrate * lrate) * rho(i))), tl1));
+            c2 = ((((rho_lqb * area)) * (frpow(lrate, p_lq2))) * (frpow(rho(i), rho_lqp2)));
+            evap(i) = fmin2(((((econ * (c1 + c2)) * delq(i)) * delpkm1(i)) / g), lrate);
+            if ((evap(i) == lrate)) full_evap(i) = true;
           }
         } else {
           evap(i) = 0.0;
@@ -84,7 +95,29 @@ void evp(int npnts, int iphase, lg* bevap_p, double area_fac, double* precip_p, 
     for (i = 1; i <= _e3; ++i) {
       if (bevap(i)) {
         if ((precip(i) > 0.0)) {
-          throw std::runtime_error("evp: lines 176-212 not ported (not run in the BOMEX reference)");
+          if ((tevp(i) <= 243.58)) {
+            econ = ((ice_d * ((100000.0 / pkm1(i)))));
+          } else {
+            econ = (((((((ice_a * tevp(i)) + ice_b)) * tevp(i)) + ice_c)) * ((100000.0 / pkm1(i))));
+          }
+          area = (area_fac * cca(i));
+          lrate = (precip(i) / area);
+          if (l_fix_conv_precip_evap) {
+            c1 = (rho_icea * frpow((((lrate * lrate) * rho(i))), ti1));
+            c2 = ((rho_iceb * (frpow(lrate, p_ice2))) * (frpow(rho(i), rho_icp2)));
+            evap(i) = ((((econ * ((c1 + c2))) * delq(i)) * delpkm1(i)) / g);
+            if ((evap(i) >= lrate)) {
+              evap(i) = lrate;
+              full_evap(i) = true;
+            } else if ((evap(i) < 0.0)) {
+              evap(i) = 0.0;
+            }
+          } else {
+            c1 = (((rho_icea * area)) * frpow((((lrate * lrate) * rho(i))), ti1));
+            c2 = ((((rho_iceb * area)) * (frpow(lrate, p_ice2))) * (frpow(rho(i), rho_icp2)));
+            evap(i) = fmax2(0.0, fmin2(((((econ * (c1 + c2)) * delq(i)) * delpkm1(i)) / g), lrate));
+            if ((evap(i) == lrate)) full_evap(i) = true;
+          }
         } else {
           evap(i) = 0.0;
         }

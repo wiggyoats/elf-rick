@@ -1058,7 +1058,11 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
         }
       }
       if ((cf_frozen_conv(i, 1, k) > 0.0)) {
-        throw std::runtime_error("conv_gr_code: lines 2674-2679 not ported (not run in the BOMEX reference)");
+        if ((((qcf_conv(i, 1, k) / cf_frozen_conv(i, 1, k))) > 2.0e-3)) {
+          orig_value = cf_frozen_conv(i, 1, k);
+          cf_frozen_conv(i, 1, k) = fmin2(1.0, (qcf_conv(i, 1, k) / 2.0e-3));
+          bulk_cf_conv(i, 1, k) = ((bulk_cf_conv(i, 1, k) + cf_frozen_conv(i, 1, k)) - orig_value);
+        }
       }
     } }
   } }

@@ -1,0 +1,44 @@
+// solpos_mod (SOCRATES illumination): position of the sun for the earth_fixed orbit.
+#include "physics/socrates/illumination/solpos_mod.hpp"
+
+#include <cmath>
+#include <stdexcept>
+
+#include "infrastructure/constants.hpp"
+#include "physics/fortran.hpp"
+#include "physics/socrates/illumination/orbprm_mod.hpp"
+
+namespace lfric::physics::socrates {
+
+void solpos(const StrOrbit& orbit, int year, int day, double /*seconds*/, double /*timestep*/, double& sindec,
+            double& eqt, double& scs, bool l_observer, bool l_calendar_360) {
+  double e, gamph, oblq, m, v, y;
+  if (l_observer) throw std::runtime_error("solpos: observer not ported");
+
+  if (orbit.i_elements == ip_elements_earth_fixed) {
+    orbprm(day, year, false, l_calendar_360, e, gamph, oblq, m);
+  } else {
+    throw std::runtime_error("solpos: orbital elements other than earth_fixed not ported");
+  }
+
+  const double e1 = e * (2.0 - 0.25 * e * e);
+  const double e2 = 1.25 * e * e;
+  const double e3 = e * e * e * 13.0 / 12.0;
+  v = m + e1 * std::sin(m) + e2 * std::sin(2.0 * m) + e3 * std::sin(3.0 * m);
+
+  const double e4 = fipow(1.0 / (1.0 - e * e), 2);
+  scs = e4 * fipow(1.0 + e * std::cos(v), 2);
+
+  sindec = std::sin(oblq) * std::sin(v - gamph);
+
+  if (orbit.i_eqt == ip_smart) {
+    y = fipow(std::tan(0.5 * oblq), 2);
+    eqt = y * std::sin(2.0 * (m - gamph)) - 2.0 * e * std::sin(m) +
+          4.0 * e * y * std::sin(m) * std::cos(2.0 * (m - gamph)) - 0.5 * y * y * std::sin(4.0 * (m - gamph)) -
+          e2 * std::sin(2.0 * m);
+  } else {
+    throw std::runtime_error("solpos: equation of time other than ip_smart not ported");
+  }
+}
+
+}  // namespace lfric::physics::socrates

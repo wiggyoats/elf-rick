@@ -20,6 +20,10 @@ void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int*
   using cv_param_mod::deep_dp;
   using cv_run_mod::l_cloud_deep;
   using cv_run_mod::l_ccrad;
+  using cv_run_mod::anv_opt;
+  using cv_run_mod::anvil_factor;
+  using cv_run_mod::tower_factor;
+  const int n_cca_lev_ = n_cca_lev;
   V1<int> cld_base{cld_base_p, 1};
   V1<int> cld_top{cld_top_p, 1};
   V2<double> p_lyr_bnds{p_lyr_bnds_p, 1, (np_field), 0};
@@ -62,7 +66,12 @@ void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int*
       tp_of_lp(i) = cld_top(i);
     } }
   } else {
-    throw std::runtime_error("calc_3d_cca: lines 190-195 not ported (not run in the BOMEX reference)");
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
+      cbct_crit(i) = true;
+      base_crit(i) = (((cld_base(i) < nbl) && ((cld_top(i) > frz_lev(i)))));
+      tp_of_lp(i) = (cld_top(i) - 1);
+    } }
   }
   if (l_cloud_deep) {
     { const int _e3 = npnts;
@@ -72,7 +81,9 @@ void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int*
       dep_crit(i) = (((p_cld_base - p_cld_top)) >= deep_dp);
     } }
   } else {
-    throw std::runtime_error("calc_3d_cca: lines 208-210 not ported (not run in the BOMEX reference)");
+    { const int _e3 = npnts;
+    for (i = 1; i <= _e3; ++i) dep_crit(i) = true;
+    }
   }
   { const int _e4 = npnts;
   for (i = 1; i <= _e4; ++i) {
@@ -84,7 +95,41 @@ void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int*
   for (i = 1; i <= _e5; ++i) {
     if ((cbct_crit(i) && ((cca_2d(i) > 0.0)))) {
       if (anv_on(i)) {
-        throw std::runtime_error("calc_3d_cca: lines 237-338 not ported (not run in the BOMEX reference)");
+        if (anv_opt == cv_param_mod::anv_height) {
+          anv_lev = std::max<int>(cld_base(i), frz_lev(i));
+          anv_z_dep = (z_rho(i, cld_top(i)) - z_rho(i, (anv_lev - 1)));
+          for (k = anv_lev; k <= cld_top(i); ++k) {
+            cca_3d(i, k) = (((((((anvil_factor - tower_factor)) * cca_2d(i)) * ((z_theta(i, k) - z_rho(i, (anv_lev - 1))))) / anv_z_dep) + ((cca_2d(i) * tower_factor))));
+            if ((cca_3d(i, k) >= 1.0)) cca_3d(i, k) = 0.99;
+          }
+        } else if (anv_opt == cv_param_mod::anv_model_levels) {
+          anv_lev = std::max<int>(cld_base(i), frz_lev(i));
+          anv_dep = (cld_top(i) - anv_lev);
+          for (k = anv_lev; k <= tp_of_lp(i); ++k) {
+            cca_3d(i, k) = (((((((anvil_factor - tower_factor)) * cca_2d(i)) * ((k - anv_lev) + 1)) / anv_dep) + ((cca_2d(i) * tower_factor))));
+            if ((cca_3d(i, k) >= 1.0)) cca_3d(i, k) = 0.99;
+          }
+        } else if (anv_opt == cv_param_mod::anv_pressure) {
+          anv_lev = std::max<int>(cld_base(i), frz_lev(i));
+          anv_p_dep = (p_lyr_bnds(i, (anv_lev - 1)) - p_lyr_bnds(i, cld_top(i)));
+          for (k = anv_lev; k <= tp_of_lp(i); ++k) {
+            cca_3d(i, k) = (((((((anvil_factor - tower_factor)) * cca_2d(i)) * ((p_lyr_bnds(i, (anv_lev - 1)) - p_lyr_bnds(i, k)))) / anv_p_dep) + ((cca_2d(i) * tower_factor))));
+            if ((cca_3d(i, k) >= 1.0)) cca_3d(i, k) = 0.99;
+          }
+        } else if (anv_opt == cv_param_mod::anv_limited_pressure_depth) {
+          anv_p_base = (p_lyr_bnds(i, cld_top(i)) + 5000.0);
+          for (k = 1; k <= (tp_of_lp(i) - 1); ++k) {
+            if ((p_lyr_bnds(i, k) > anv_p_base)) anv_lev = k;
+          }
+          anv_p_dep = (p_lyr_bnds(i, (anv_lev - 1)) - p_lyr_bnds(i, cld_top(i)));
+          for (k = anv_lev; k <= tp_of_lp(i); ++k) {
+            cca_3d(i, k) = (((((((anvil_factor - tower_factor)) * cca_2d(i)) * ((p_lyr_bnds(i, (anv_lev - 1)) - p_lyr_bnds(i, k)))) / anv_p_dep) + ((cca_2d(i) * tower_factor))));
+            if ((cca_3d(i, k) >= 1.0)) cca_3d(i, k) = 0.99;
+          }
+        }
+        for (k = cld_base(i); k <= (anv_lev - 1); ++k) {
+          cca_3d(i, k) = (tower_factor * cca_2d(i));
+        }
       } else {
         { const int _e6 = tp_of_lp(i);
         for (k = cld_base(i); k <= _e6; ++k) {
@@ -92,7 +137,10 @@ void calc_3d_cca(int np_field, int npnts, int nlev, int n_cca_lev, int nbl, int*
         } }
       }
       if ((!l_ccrad)) {
-        throw std::runtime_error("calc_3d_cca: lines 354-362 not ported (not run in the BOMEX reference)");
+        for (k = 1; k <= (cld_base(i) - 1); ++k) cca_3d(i, k) = 0.0;
+        if ((cld_top(i) > 0)) {
+          for (k = cld_top(i); k <= n_cca_lev_; ++k) cca_3d(i, k) = 0.0;
+        }
       }
     }
   } }
