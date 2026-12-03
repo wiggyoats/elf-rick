@@ -1,0 +1,293 @@
+// mphys_kernel_mod (lfric_atm), ported bit for bit.
+//
+// The kernel works on all seg_len columns at once (DOMAIN kernel); mphys_alg is wrapped in
+// um_sizes_init(ncells) by slow_physics_alg, so the UM routines see tdims%i_len = seg_len.
+// Local arrays (seg_len,1,nlayers) are flat vectors with element (i,k) at i-1 + seg_len*(k-1).
+//
+// Ported: UM microphysics with graupel_scheme 'none', prognostic rain, no prognostic precipitation
+// fraction, no prognostic tnuc, no prognostic murk, no diagnostic output fields.
+#include "physics/kernels/mphys.hpp"
+
+#include <limits>
+#include <stdexcept>
+#include <vector>
+
+#include "physics/fortran.hpp"
+#include "physics/kcap.hpp"
+#include "physics/um/ls_ppn.hpp"
+#include "physics/um/lsp_froude_moist.hpp"
+#include "physics/um/modules/cderived_mod.hpp"
+#include "physics/um/modules/cloud_inputs_mod.hpp"
+#include "physics/um/modules/extrusion_config_mod.hpp"
+#include "physics/um/modules/fsd_parameters_mod.hpp"
+#include "physics/um/modules/mphys_bypass_mod.hpp"
+#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/rad_input_mod.hpp"
+#include "physics/um/modules/timestep_mod.hpp"
+#include "physics/um/modules/tuning_segments_mod.hpp"
+
+namespace lfric::physics {
+
+namespace {
+bool jules_hydrology_l_var_rainfrac = false;  // jules_hydrology_mod (set from the namelist)
+}
+
+void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const double* ml_wth, const double* ms_wth,
+                const double* mr_wth, const double* mg_wth, const double* cf_wth, const double* cfl_wth,
+                const double* cff_wth, const double* u_in_w3, const double* v_in_w3, const double* theta_in_wth,
+                const double* exner_in_wth, const double* wetrho_in_w3, const double* dry_rho_in_w3,
+                const double* height_w3, const double* height_wth, const double* cloud_drop_no_conc, double* murk,
+                const double* sd_orog, double* dmv_wth, double* dml_wth, double* dms_wth, double* dmr_wth,
+                double* dmg_wth, double* ls_rain_2d, double* ls_snow_2d, double* ls_graup_2d, double* lsca_2d,
+                double* precfrac, double* ls_rain_3d, double* ls_snow_3d, double* autoconv, double* accretion,
+                double* rim_cry, double* rim_agg, double* dtheta, double* dcfl_wth, double* dcff_wth,
+                double* dbcf_wth, const double* f_arr_wth, const double* tnuc, double* superc_liq_wth,
+                double* superc_rain_wth, double* sfwater, double* sfrain, double* sfsnow, double* refl_tot,
+                double* refl_1km, double* conv_ppn_frac, int32_t ndf_wth, int32_t /*undf_wth*/,
+                const int32_t* map_wth, int32_t ndf_w3, int32_t /*undf_w3*/, const int32_t* map_w3, int32_t ndf_2d,
+                int32_t /*undf_2d*/, const int32_t* map_2d, int32_t ndf_farr, int32_t /*undf_farr*/,
+                const int32_t* map_farr) {
+  using namespace mphys_inputs_mod;
+  using planet_constants_mod::kappa;
+  using planet_constants_mod::p_zero;
+  const double planet_radius = extrusion_config_mod::planet_radius;
+  const double snan = std::numeric_limits<double>::signaling_NaN();
+
+  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km || conv_ppn_frac)
+    throw std::runtime_error("mphys: diagnostic output fields not ported");
+  if (l_progn_tnuc) throw std::runtime_error("mphys: prog_tnuc not ported");
+  if (murk != nullptr) throw std::runtime_error("mphys: murk_prognostic not ported");
+  if (l_mcr_qgraup) throw std::runtime_error("mphys: graupel not ported");
+  if (l_mcr_precfrac) throw std::runtime_error("mphys: l_mcr_precfrac not ported");
+  if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
+  if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
+  if (!(l_orograin && l_orograin_block)) throw std::runtime_error("mphys: orog_rain/orog_block off not ported");
+  if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) throw std::runtime_error("mphys: i_cld_off not ported");
+  (void)mg_wth; (void)dmg_wth; (void)precfrac; (void)autoconv; (void)accretion; (void)rim_cry; (void)rim_agg;
+  (void)tnuc;
+
+  const int n1 = seg_len * nlayers, n0 = seg_len * (nlayers + 1);
+  // (i,1,k) with k from 1 / from 0
+  auto K1 = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(seg_len) * (k - 1); };
+  auto K0 = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(seg_len) * k; };
+  // map_xxx(1,i), and a 1-based Fortran element (map_xxx(1,i) + k) is x[map + k - 1]
+  auto Mw = [&](int i) { return map_wth[std::size_t(i - 1) * ndf_wth]; };
+  auto M3 = [&](int i) { return map_w3[std::size_t(i - 1) * ndf_w3]; };
+  auto M2 = [&](int i) { return map_2d[std::size_t(i - 1) * ndf_2d]; };
+  auto Mf = [&](int i) { return map_farr[std::size_t(i - 1) * ndf_farr]; };
+
+  std::vector<double> u_on_p(n1, snan), v_on_p(n1, snan), q_work(n1, snan), qcl_work(n1, snan), qcf_work(n1, snan),
+      deltaz(n1, snan), cfl_work(n1, snan), cff_work(n1, snan), cf_work(n1, snan), rhodz_dry(n1, snan),
+      rhodz_moist(n1, snan), t_n(n1, snan), t_work(n1, snan), p_theta_levels(n1, snan), ls_rain3d(n1, snan),
+      ls_snow3d(n1, snan), ls_graup3d(n1, snan), rainfrac3d(n1, snan), n_drop_pot(n1, snan), n_drop_3d(n1, snan),
+      rho_r2(n1, snan), dry_rho(n1, snan), ukca_cdnc_array(n1, snan), tnuc_new(n1, snan), theta(n1, snan),
+      z_rho(n1, snan), z_theta(n1, snan), r_rho_levels(n1, snan), qrain_work(n1, snan), qcf2_work(n1, snan),
+      qgraup_work(n1, snan), r_theta_levels(n0, snan), f_arr(std::size_t(3) * n1, snan);
+  std::vector<double> ls_rain(seg_len, snan), ls_snow(seg_len, snan), ls_graup(seg_len, snan), hmteff(seg_len, snan),
+      zb(seg_len, snan), cos_theta_latitude(seg_len, snan), ls_rainfrac(seg_len, snan), rhcpt(nlayers, snan);
+  std::vector<int> land_index(seg_len);
+
+  for (int i = 1; i <= seg_len; ++i)
+    for (int k = 1; k <= nlayers; ++k) ukca_cdnc_array[K1(i, k)] = cloud_drop_no_conc[Mw(i) + k - 1];
+
+  for (int i = 1; i <= seg_len; ++i) land_index[i - 1] = i;
+
+  for (int i = 1; i <= seg_len; ++i) {
+    for (int k = 1; k <= nlayers; ++k) {
+      r_rho_levels[K1(i, k)] = height_w3[M3(i) + k - 1 - 1] + planet_radius;
+      rho_r2[K1(i, k)] = wetrho_in_w3[M3(i) + k - 1 - 1] * (r_rho_levels[K1(i, k)] * r_rho_levels[K1(i, k)]);
+      dry_rho[K1(i, k)] = dry_rho_in_w3[M3(i) + k - 1 - 1];
+
+      u_on_p[K1(i, k)] = u_in_w3[M3(i) + k - 1 - 1];
+      v_on_p[K1(i, k)] = v_in_w3[M3(i) + k - 1 - 1];
+      t_n[K1(i, k)] = theta_in_wth[Mw(i) + k - 1] * exner_in_wth[Mw(i) + k - 1];
+      t_work[K1(i, k)] = t_n[K1(i, k)] + dtheta[Mw(i) + k - 1];
+
+      p_theta_levels[K1(i, k)] = p_zero * frpow(exner_in_wth[Mw(i) + k - 1], 1.0 / kappa);
+      q_work[K1(i, k)] = mv_wth[Mw(i) + k - 1] + dmv_wth[Mw(i) + k - 1];
+      qcl_work[K1(i, k)] = ml_wth[Mw(i) + k - 1] + dml_wth[Mw(i) + k - 1];
+      qcf_work[K1(i, k)] = ms_wth[Mw(i) + k - 1] + dms_wth[Mw(i) + k - 1];
+    }
+  }
+
+  for (int i = 1; i <= seg_len; ++i)
+    for (int k = 0; k <= nlayers; ++k) r_theta_levels[K0(i, k)] = height_wth[Mw(i) + k - 1] + planet_radius;
+
+  // l_mcr_qrain
+  for (int i = 1; i <= seg_len; ++i)
+    for (int k = 1; k <= nlayers; ++k) qrain_work[K1(i, k)] = mr_wth[Mw(i) + k - 1];
+
+  // cld_fsd_hill
+  for (int i = 1; i <= seg_len; ++i)
+    for (int n = 1; n <= 3; ++n)
+      for (int k = 1; k <= nlayers; ++k)
+        f_arr[(n - 1) + std::size_t(3) * (i - 1) + std::size_t(3) * seg_len * (k - 1)] =
+            f_arr_wth[Mf(i) + (n - 1) * (nlayers + 1) + k - 1];
+
+  for (int i = 1; i <= seg_len; ++i) cos_theta_latitude[i - 1] = 1.0;
+
+  // i_cld_vn /= i_cld_off
+  for (int k = 1; k <= nlayers; ++k) {
+    for (int i = 1; i <= seg_len; ++i) {
+      cf_work[K1(i, k)] = cf_wth[Mw(i) + k - 1] + dbcf_wth[Mw(i) + k - 1];
+      cfl_work[K1(i, k)] = cfl_wth[Mw(i) + k - 1] + dcfl_wth[Mw(i) + k - 1];
+      cff_work[K1(i, k)] = cff_wth[Mw(i) + k - 1] + dcff_wth[Mw(i) + k - 1];
+    }
+    rhcpt[k - 1] = cloud_inputs_mod::rhcrit[k];
+  }
+
+  // orog_rain
+  for (int i = 1; i <= seg_len; ++i) {
+    zb[i - 1] = 0.0;
+    hmteff[i - 1] = sd_orog[M2(i) - 1] * nsigmasf;
+  }
+  // orog_block
+  for (int i = 1; i <= seg_len; ++i) {
+    for (int k = 1; k <= nlayers; ++k) {
+      theta[K1(i, k)] = theta_in_wth[Mw(i) + k - 1];
+      z_rho[K1(i, k)] = r_rho_levels[K1(i, k)] - r_theta_levels[K0(i, 0)];
+      z_theta[K1(i, k)] = r_theta_levels[K0(i, k)] - r_theta_levels[K0(i, 0)];
+    }
+  }
+  lsp_froude_moist(nlayers, seg_len, u_on_p.data(), v_on_p.data(), theta.data(), z_rho.data(), z_theta.data(),
+                   hmteff.data(), zb.data());
+
+  LsPpnArgs a;
+  a.ni = seg_len;
+  a.nz = nlayers;
+  a.p_theta_levels = p_theta_levels.data();
+  a.deltaz = deltaz.data();
+  a.r_theta_levels = r_theta_levels.data();
+  a.r_rho_levels = r_rho_levels.data();
+  a.cf = cf_work.data();
+  a.cfl = cfl_work.data();
+  a.cff = cff_work.data();
+  a.rhcrit = rhcpt.data();
+  a.f_arr = f_arr.data();
+  a.cos_theta_latitude = cos_theta_latitude.data();
+  a.rho_r2 = rho_r2.data();
+  a.rho_dry = dry_rho.data();
+  a.q = q_work.data();
+  a.qcf = qcf_work.data();
+  a.qcl = qcl_work.data();
+  a.qcf2 = qcf2_work.data();
+  a.qrain = qrain_work.data();
+  a.qgraup = qgraup_work.data();
+  a.t = t_work.data();
+  a.u_on_p = u_on_p.data();
+  a.v_on_p = v_on_p.data();
+  a.ukca_cdnc = ukca_cdnc_array.data();
+  a.lsrain = ls_rain.data();
+  a.lssnow = ls_snow.data();
+  a.lsgraup_mean = ls_graup.data();
+  a.lsrain3d = ls_rain3d.data();
+  a.lssnow3d = ls_snow3d.data();
+  a.lsgraup3d = ls_graup3d.data();
+  a.rainfrac3d = rainfrac3d.data();
+  a.n_drop_tpr = n_drop_pot.data();
+  a.n_drop_3d = n_drop_3d.data();
+  a.rhodz_dry = rhodz_dry.data();
+  a.rhodz_moist = rhodz_moist.data();
+  a.ls_rainfrac = ls_rainfrac.data();
+  a.land_index = land_index.data();
+  a.land_points = seg_len;
+  a.l_var_rainfrac = true;
+  a.hmteff = hmteff.data();
+  a.zb = zb.data();
+  a.tnuc_new = tnuc_new.data();
+  a.l_var_rainfrac = jules_hydrology_l_var_rainfrac;
+  ls_ppn(a);
+
+  for (int i = 1; i <= seg_len; ++i) {
+    for (int k = 1; k <= nlayers; ++k) {
+      dtheta[Mw(i) + k - 1] = (t_work[K1(i, k)] - t_n[K1(i, k)]) / exner_in_wth[Mw(i) + k - 1];
+      dmv_wth[Mw(i) + k - 1] = q_work[K1(i, k)] - mv_wth[Mw(i) + k - 1];
+      dml_wth[Mw(i) + k - 1] = qcl_work[K1(i, k)] - ml_wth[Mw(i) + k - 1];
+      dms_wth[Mw(i) + k - 1] = qcf_work[K1(i, k)] - ms_wth[Mw(i) + k - 1];
+    }
+  }
+
+  for (int i = 1; i <= seg_len; ++i) {
+    dtheta[Mw(i) + 0 - 1] = dtheta[Mw(i) + 1 - 1];
+    dmv_wth[Mw(i) + 0 - 1] = dmv_wth[Mw(i) + 1 - 1];
+    dml_wth[Mw(i) + 0 - 1] = dml_wth[Mw(i) + 1 - 1];
+    dms_wth[Mw(i) + 0 - 1] = dms_wth[Mw(i) + 1 - 1];
+  }
+
+  // l_mcr_qrain
+  for (int i = 1; i <= seg_len; ++i) {
+    dmr_wth[Mw(i) + 0 - 1] = qrain_work[K1(i, 1)] - mr_wth[Mw(i) + 0 - 1];
+    for (int k = 1; k <= nlayers; ++k) dmr_wth[Mw(i) + k - 1] = qrain_work[K1(i, k)] - mr_wth[Mw(i) + k - 1];
+  }
+
+  for (int i = 1; i <= seg_len; ++i) {
+    for (int k = 1; k <= nlayers; ++k) {
+      dbcf_wth[Mw(i) + k - 1] = cf_work[K1(i, k)] - cf_wth[Mw(i) + k - 1];
+      dcfl_wth[Mw(i) + k - 1] = cfl_work[K1(i, k)] - cfl_wth[Mw(i) + k - 1];
+      dcff_wth[Mw(i) + k - 1] = cff_work[K1(i, k)] - cff_wth[Mw(i) + k - 1];
+    }
+    dbcf_wth[Mw(i) + 0 - 1] = dbcf_wth[Mw(i) + 1 - 1];
+    dcfl_wth[Mw(i) + 0 - 1] = dcfl_wth[Mw(i) + 1 - 1];
+    dcff_wth[Mw(i) + 0 - 1] = dcff_wth[Mw(i) + 1 - 1];
+
+    ls_rain_2d[M2(i) - 1] = ls_rain[i - 1];
+    ls_snow_2d[M2(i) - 1] = ls_snow[i - 1];
+    ls_graup_2d[M2(i) - 1] = ls_graup[i - 1];
+    lsca_2d[M2(i) - 1] = ls_rainfrac[i - 1];
+    for (int k = 1; k <= nlayers; ++k) {
+      ls_rain_3d[Mw(i) + k - 1] = ls_rain3d[K1(i, k)];
+      ls_snow_3d[Mw(i) + k - 1] = ls_snow3d[K1(i, k)];
+    }
+  }
+}
+
+namespace {
+
+void run(kcap::Record& r, const kcap::Context& ctx) {
+  const lfric::NamelistFile& nml = ctx.config;
+  static bool initialised = false;
+  const int32_t seg_len = r.i4s("ncell_2d_no_halos");
+  if (!initialised) {
+    planet_constants_mod::init(nml);
+    extrusion_config_mod::init_planet_radius(nml);
+    timestep_mod::init(nml);
+    mphys_inputs_mod::init_precip(nml);
+    mphys_bypass_mod::init(nml);
+    cloud_inputs_mod::init_precip_cloud(nml);
+    fsd_parameters_mod::init(nml);
+    rad_input_mod::init(nml);
+    initialised = true;
+  }
+  cderived_mod::init(nml, r.i4s("undf_wtheta"));
+  tuning_segments_mod::init_precip_segment_size(nml, seg_len);
+  jules_hydrology_l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac");
+
+  // The optional diagnostic fields are the empty field (one element) unless a diagnostic is requested.
+  auto opt = [&](const char* name) -> double* {
+    kcap::Array& a = r.get(name);
+    return a.count() > 1 ? r.r8(name) : nullptr;
+  };
+  mphys_code(r.i4s("nlayers_mr_n"), seg_len, r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"),
+             r.r8("mr_n_3_data"), r.r8("mr_n_4_data"), r.r8("bcf_in_data"), r.r8("cfl_in_data"), r.r8("cff_in_data"),
+             r.r8("u_in_w3_data"), r.r8("v_in_w3_data"), r.r8("theta_data"), r.r8("exner_in_wth_data"),
+             r.r8("wetrho_in_w3_data"), r.r8("dry_rho_in_w3_data"), r.r8("height_w3_data"), r.r8("height_wth_data"),
+             r.r8("cloud_drop_no_conc_data"), opt("murk_data"), r.r8("sd_orog_data"), r.r8("dmr_mphys_data"),
+             r.r8("dmr_mphys_1_data"), r.r8("dmr_mphys_2_data"), r.r8("dmr_mphys_3_data"), r.r8("dmr_mphys_4_data"),
+             r.r8("ls_rain_data"), r.r8("ls_snow_data"), r.r8("ls_graup_data"), r.r8("lsca_2d_data"),
+             r.r8("precfrac_data"), r.r8("ls_rain_3d_data"), r.r8("ls_snow_3d_data"), r.r8("autoconv_data"),
+             r.r8("accretion_data"), r.r8("rim_cry_data"), r.r8("rim_agg_data"), r.r8("dtheta_mphys_data"),
+             r.r8("dcfl_mphys_data"), r.r8("dcff_mphys_data"), r.r8("dbcf_mphys_data"), r.r8("f_arr_data"),
+             r.r8("tnuc_data"), opt("superc_liq_data"), opt("superc_rain_data"), opt("sfwater_data"),
+             opt("sfrain_data"), opt("sfsnow_data"), opt("refl_tot_data"), opt("refl_1km_data"),
+             opt("conv_ppn_frac_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
+             r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_sd_orog"),
+             r.i4s("undf_ads1_sd_orog"), r.i4("map_ads1_sd_orog"), r.i4s("ndf_ads2_f_arr"), r.i4s("undf_ads2_f_arr"),
+             r.i4("map_ads2_f_arr"));
+}
+
+}  // namespace
+
+LFRIC_KCAP_KERNEL("mphys", run);
+
+}  // namespace lfric::physics
