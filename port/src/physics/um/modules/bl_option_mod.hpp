@@ -11,7 +11,7 @@
 namespace lfric::physics::bl_option_mod {
 
 constexpr double rmdi = -32768.0 * 32768.0;
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 
 constexpr int off = 0, on = 1;
 // sbl_op

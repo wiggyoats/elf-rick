@@ -3,12 +3,13 @@
 
 namespace lfric::physics::jules_science_fixes_mod {
 
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 constexpr int correct_sea_only = 2;
 constexpr int ip_fix_neg_snow_none = 0, ip_fix_neg_snow_none_corr = 1;
 
-inline int ctile_orog_fix = imdi, i_fix_neg_snow = imdi;
-inline bool l_accurate_rho = false, l_fix_wind_snow = false;
+// Values jules_physics_init_mod sets unconditionally (module defaults: imdi / .false.); init() below repeats them.
+inline int ctile_orog_fix = correct_sea_only, i_fix_neg_snow = 0;
+inline bool l_accurate_rho = true, l_fix_wind_snow = true;
 
 // jules_physics_init_mod (idempotent): these are hard-wired there.
 inline void init() {

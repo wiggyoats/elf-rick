@@ -5,7 +5,7 @@
 namespace lfric::physics::stochastic_physics_run_mod {
 
 inline bool l_rp2 = false;
-inline int rp_idx = 1;
+inline int rp_idx = 2;  // stochastic_physics_run_mod: rp_idx = 2 (rp_min_idx = 1)
 inline double m_ci_rp[3] = {-1073741824.0, -1073741824.0, -1073741824.0};  // rmdi (n_rp = 3)
 
 }  // namespace lfric::physics::stochastic_physics_run_mod
