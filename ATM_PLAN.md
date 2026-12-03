@@ -95,14 +95,16 @@ captured from the Fortran (`reference/kcap`, `port/tools/kcap_check.sh`) in two
 cases: `scm-bomex`, and `scm-bomex-rand` (theta perturbed, so the columns
 differ). Integration into the port's step follows (Stage 1 first).
 
-## Status (2026-12-04)
+## Status (2026-12-04, morning)
 
-- Every kernel BOMEX calls is ported and bit for bit on its captured calls
-  (24 kernels, 31 call sites; `ctest -R kcap`, both cases).
-- Stage 1 done: `regression_atm_scm_bomex_nophys`.
-- Next: integration of the kernels into the step (one agent,
-  `reference/kcap/INTEGRATION_BRIEF.md`), aiming straight at `scm-bomex` and
-  `scm-bomex-rand` bit for bit, using port-side captures to localise
-  differences instead of the staged references.
-- Then: a single `um_physics_init` port, and cases that exercise more (ice,
-  land, radiation).
+- **BOMEX with the full physics is bit for bit** through the port's own step:
+  `regression_atm_scm_bomex` and `regression_atm_scm_bomex_rand`, plus
+  `_nophys`. All 72 steps match, every log line and checksum, and every kernel
+  call's arguments at calls 1, 2, 3, 36 and 72.
+- Integration: `port/src/apps/gungho_model/atm_fields.*` and `atm_physics.*`;
+  call sites from `tools/gen_atm_sites.py`.
+- Limits: one process, `outer_iterations = 1`, BOMEX's options only (others
+  throw).
+- Next: cases that exercise more of the physics. Radiation (SOCRATES), ice
+  microphysics and deep convection, land surface, then the global aquaplanet;
+  and more processes and threads.

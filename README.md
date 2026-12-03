@@ -409,9 +409,9 @@ writes the outer solver's vectors for those iterations as raw files.
   kernels that the BOMEX single-column case calls are ported and bit for bit on
   calls captured from the Fortran (2026-12-04): UM boundary layer, JULES
   surface for open sea, UM large-scale precipitation, PC2 cloud,
-  Gregory-Rowntree shallow convection. With every scheme off, the whole run is
-  bit for bit (`regression_atm_scm_bomex_nophys`). Wiring the kernels into the
-  time step is in progress. Not ported: land, sea ice, radiation, deep
+  Gregory-Rowntree shallow convection. The whole BOMEX run is bit for bit
+  through the port's own time step with the full physics, 72 steps on one
+  process (`regression_atm_scm_bomex`, `_rand`, `_nophys`). Not ported: land, sea ice, radiation, deep
   convection, ice microphysics, aerosol and chemistry; they throw (`ATM_PLAN.md`).
 
 ## Fortran reference build
