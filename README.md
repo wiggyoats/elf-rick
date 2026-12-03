@@ -291,6 +291,13 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     unnoticed and returns whatever follows on the heap (1.0 in BOMEX here). Only
     the diagnostic is affected (`bl_extra_diags`); the port writes 1.0, the value
     with Smagorinsky blending off (JOURNAL 2026-12-03 night).
+22. **With radiation off, `rad_tile_alg` sizes a field from an unset band count.**
+    `n_lw_band` (`socrates_init_mod`, no initial value) is set only when SOCRATES
+    is initialised, but `rad_tile_alg` runs anyway and builds a space with
+    `n_lw_band * n_surf_tile` values per cell. In the debug build the unset value
+    is the 31173 fill, so every step allocates 1.37 million values per cell for
+    `tile_lw_albedo` in BOMEX; otherwise it depends on what the compiler leaves
+    there. Harmless to the results (JOURNAL 2026-12-04).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.

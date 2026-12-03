@@ -2743,3 +2743,48 @@ calls the kernel's registered runner with `kcap::call`. With `LFRIC_KCAP_DIR`
 set, the port writes its own captures. `compare_captures.py` then finds the
 first call whose inputs (an integration error) or outputs (a kernel error)
 differ from the Fortran's.
+
+
+## 2026-12-03 (night, later) — BOMEX with the full UM physics, bit for bit
+
+`gungho_model --program-name=lfric_atm` on `reference/atm/scm-bomex` (boundary layer, JULES, microphysics, PC2,
+Gregory-Rowntree convection, temperature forcing) reproduces the Fortran's 365 numeric log lines and all nine
+checksums, and every one of the 210 kernel-call comparisons (`compare_captures.py`, calls 1, 2, 3, 36 and 72 of
+every call site) is identical. Added as `regression_atm_scm_bomex` and `regression_atm_scm_bomex_rand`.
+
+**How it is built.**
+- `port/src/apps/gungho_model/atm_fields.{hpp,cpp}`: the physics fields as host arrays laid out as the Fortran's
+  (`Store`, one `Fld` per field, on the model's function spaces so the maps are the model's own) and
+  `Store::call(site, scalars, alias)`, which fills a `kcap::Record` for a kernel call site, runs the ported kernel
+  and copies the written arguments back.
+- `tools/gen_atm_sites.py` writes `atm_sites.inc` from the manifest, the algorithms' `.x90` (the invoke's actual
+  arguments, resolved through the algorithm's `get_field` calls), the kernels' metadata (which function-space label
+  each argument has: PSyclone gives one `(ndf, undf, map)` triple per label) and the capture (type and size of each
+  field), and the values the `init_*_fields` algorithms give with `setval_c`. So the long argument lists of 31
+  call sites are not typed by hand: an algorithm port names its local fields and the aliases of its dummy arguments.
+- `atm_physics.{hpp,cpp}`: `init_physics_prognostics_alg`, the constants (heights on W1 and W2 averaged over the
+  cells that share a dof as `height_continuous_code` does, `dz`, `delta`, `rdz`, `dtrdz`, face selectors),
+  `map_physics_fields`, the slow physics (forcing, PC2 force response, `fsd_condensate`, microphysics, `rad_tile`,
+  `jules_exp`, `bl_exp`, `interp_bl`, `bl_exp_du`, `bm_tau`, PC2 checks), the fast physics (`conv_gr`, PC2
+  convection coupling, `bl_imp_alg` with its two loops, `jules_extra`) and `cld_alg` at the end of the step. The
+  stepper (`semi_implicit.cpp`, `physics.cpp`) calls them when `section_choice` has `um`/`jules` schemes.
+
+**Things found.**
+- A multidata field's map is not `dof * ndata + 1`: the layout is layer first, so the upper dof of a stack (Wtheta
+  top, W2 vertical faces, W1 upper edges) is the lower one plus one.
+- Empty diagnostic fields hold one value (zero) but are in a space; some kernels read their `undf`. Two diagnostics
+  become real fields at the 6-hourly output steps (`latent_heat`, `grid_snow_mass`); the port reads `iodef.xml` to
+  know when.
+- Fortran oddities: `n_lw_band` is never set (31173, the debug fill), so `rad_tile_alg` allocates
+  `tile_lw_albedo` with 1.4 million values every step; `cloud_horizontal_liq_fsd` and `max_diff_factor` are not in
+  the namelist and are `rmdi` (so `max_diff_smag` is -2.8e14 and `sigma_ml` is -1.07e9; harmless here).
+- **The random perturbation** (correction, Opus, same night). The agent
+  concluded that `scm-bomex-rand` could not be regenerated, and made the port
+  read its starting theta from a kernel capture. That was wrong. Three Fortran
+  runs give the same checksums. `gungho_model_mod` calls
+  `random_seed(put=perturb_seed_in + rank*1234567)` when `perturb_init` is set
+  *or* `perturb == 'random'`, with `perturb_seed_in = 0` when `perturb_init` is
+  off. The agent's test program, which never seeded, really does draw from the
+  operating system, which misled it. The port now seeds the same way, the
+  capture shortcut (`LFRIC_THETA_FROM_KCAP`) and the `LFRIC_RANDOM_SEED`
+  option are gone, and `regression_atm_scm_bomex_rand` passes on its own.

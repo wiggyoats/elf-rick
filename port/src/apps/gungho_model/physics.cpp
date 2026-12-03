@@ -1,5 +1,6 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 
@@ -523,7 +524,7 @@ void initialise_physics(Model& model) {
   const Settings& s = model.settings;
   const Settings::Physics& p = s.physics;
   require(p.unported.empty(), p.unported);
-  require(p.cloud == "none" || p.cloud == "evap_condense", "cloud='" + p.cloud + "'");
+  require(p.cloud == "none" || p.cloud == "evap_condense" || (p.cloud == "um" && p.um_physics), "cloud='" + p.cloud + "'");
   require(p.cloud != "evap_condense" || p.evap_condense_placement == "fast",
           "evap_condense_placement='" + p.evap_condense_placement + "'");
   require(p.cloud != "evap_condense" || s.moisture_formulation != "dry", "evap_condense with dry dynamics");
@@ -567,6 +568,10 @@ void initialise_physics(Model& model) {
         });
     model.u.set_dirty();
   }
+  if (p.um_physics) {
+    model.atm = std::make_shared<AtmPhysics>(model, model.config_path);
+    model.atm->initialise();
+  }
   map_physics_fields(model);
 }
 
@@ -594,6 +599,7 @@ void map_physics_fields(Model& model) {
     log_event("Calculate 3D shear", LogLevel::Debug);
     smagorinsky_shear(model, f.shear, f.u_physics);
   }
+  if (model.atm) model.atm->map_physics_fields();
 }
 
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {
@@ -601,7 +607,9 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
   if (p.write_conservation_diag) moisture_conservation(model, model.rho, "Before slow");
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
-  if (p.external_forcing) {
+  if (p.um_physics) {
+    model.atm->slow_physics(du, dtheta, mr);
+  } else if (p.external_forcing) {
     const r_def time_now = static_cast<r_def>(model.timestep) * model.settings.dt;
     // Relaxation (and the profile forcings) collect their increments in
     // dtheta_forcing and dmv_forcing, which start at zero.
@@ -703,6 +711,12 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
 void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);
+  if (s.physics.um_physics) {
+    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, 1);
+    print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
+    for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
+    return;
+  }
   const Field theta_latest(f.theta_star.fs_ptr(), "theta_latest"), u_latest(f.u_star.fs_ptr(), "u_latest");
   builtins::setval_X(theta_latest, f.theta_star);
   builtins::setval_X(u_latest, f.u_star);
@@ -730,6 +744,11 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
   if (s.moisture_formulation != "dry")
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
+}
+
+// map_physics_winds (the sampled winds at cell centres) for the algorithms of the UM physics.
+void map_physics_winds_of(Model& model, const Field& u1, const Field& u2, const Field& u3, const Field& wind) {
+  map_physics_winds(model, u1, u2, u3, wind);
 }
 
 }  // namespace gungho_model
