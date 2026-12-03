@@ -259,3 +259,21 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
 else()
   message(STATUS "No Fortran reference run found: regression tests disabled")
 endif()
+
+# Physics kernels against calls captured from the Fortran lfric_atm
+# (reference/kcap, reference/scripts/capture_atm.sh): one test per ported
+# kernel file src/physics/kernels/<kernel>.cpp.
+set(LFRIC_KCAP_CASE "${CMAKE_SOURCE_DIR}/../reference/atm/scm-bomex"
+    CACHE PATH "lfric_atm reference run whose kcap/ directory holds the captures")
+add_executable(kcap_tests kcap_main.cpp)
+target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
+if(EXISTS "${LFRIC_KCAP_CASE}/kcap")
+  file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
+  foreach(f IN LISTS kcap_kernel_files)
+    get_filename_component(k "${f}" NAME_WE)
+    add_test(NAME kcap_${k}
+      COMMAND kcap_tests --dir ${LFRIC_KCAP_CASE}/kcap --config ${LFRIC_KCAP_CASE}/configuration.nml --kernel ${k})
+  endforeach()
+else()
+  message(STATUS "No lfric_atm captures in ${LFRIC_KCAP_CASE}/kcap: physics kernel tests disabled")
+endif()

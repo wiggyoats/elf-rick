@@ -114,6 +114,13 @@ add_executable(gungho_model
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 
+# lfric_atm physics (src/physics): ported UM, JULES and interface kernels, each
+# checked against calls captured from the Fortran (tests/kcap_main.cpp). An
+# object library, so every kernel's test runner registration is linked in.
+file(GLOB_RECURSE LFRIC_PHYSICS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/*.cpp)
+add_library(lfric_physics OBJECT ${LFRIC_PHYSICS_SOURCES})
+target_link_libraries(lfric_physics PUBLIC lfric)
+
 if(LFRIC_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
