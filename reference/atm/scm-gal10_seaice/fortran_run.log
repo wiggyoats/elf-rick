@@ -1,0 +1,980 @@
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_bcorr_io namelist: missing profile name.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261203220247.895+0000:INFO : Runtime message logging severity set to log level: INFO
+20261203220247.895+0000:INFO : Initialising gungho
+20261203220247.895+0000:INFO : Checking gungho configuration...
+20261203220247.895+0000:INFO : ...Check gungho config done
+20261203220247.895+0000:INFO : Application built with 64-bit real numbers
+20261203220247.896+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261203220247.896+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261203220247.897+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261203220247.897+0000:INFO : FEM specifics: creating function spaces...
+20261203220247.897+0000:INFO : FEM specifics created
+20261203220247.906+0000:INFO : SW bands:
+20261203220247.906+0000:INFO :   1  0.20000000E-06  0.32000000E-06
+20261203220247.906+0000:INFO :   2  0.32000000E-06  0.50500000E-06
+20261203220247.906+0000:INFO :   3  0.50500000E-06  0.69000000E-06
+20261203220247.906+0000:INFO :   4  0.69000000E-06  0.11900000E-05
+20261203220247.906+0000:INFO :   5  0.11900000E-05  0.23800000E-05
+20261203220247.906+0000:INFO :   6  0.23800000E-05  0.10000000E-04
+20261203220247.921+0000:INFO : LW bands:
+20261203220247.921+0000:INFO :   1  0.25000000E-04  0.10000000E-01
+20261203220247.921+0000:INFO :   2  0.18181818E-04  0.25000000E-04
+20261203220247.921+0000:INFO :   3  0.12500000E-04  0.18181818E-04
+20261203220247.921+0000:INFO :   4  0.13333333E-04  0.16949153E-04
+20261203220247.921+0000:INFO :   5  0.83333333E-05  0.12500000E-04
+20261203220247.921+0000:INFO :   6  0.89285714E-05  0.10101010E-04
+20261203220247.921+0000:INFO :   7  0.75187970E-05  0.83333333E-05
+20261203220247.921+0000:INFO :   8  0.66666667E-05  0.75187970E-05
+20261203220247.921+0000:INFO :   9  0.33388982E-05  0.66666667E-05
+20261203220247.950+0000:INFO : Read MCICA data file.
+20261203220247.950+0000:INFO : jules_control_init
+20261203220247.950+0000:INFO : JULES surface scheme is being used.
+20261203220247.950+0000:INFO : set_derived_variables_jules_surface_types: Derived variables from jules_surface_types
+20261203220247.950+0000:INFO : set_derived_variables_jules_surface_types:    ntype =            9
+20261203220247.950+0000:INFO : set_derived_variables_jules_surface_types:    nnpft =            5
+20261203220247.950+0000:INFO : set_derived_variables_jules_surface_types: - - - - - - end of derived variables - - - - - -
+20261203220247.950+0000:INFO : jules_surface_types: Contents of namelist jules_surface_types
+20261203220247.950+0000:INFO : jules_surface_types:    npft =            5
+20261203220247.950+0000:INFO : jules_surface_types:    ncpft =            0
+20261203220247.950+0000:INFO : jules_surface_types:    nnvg =            4
+20261203220247.950+0000:INFO : jules_surface_types:    brd_leaf =            1
+20261203220247.950+0000:INFO : jules_surface_types:    ndl_leaf =            2
+20261203220247.950+0000:INFO : jules_surface_types:    c3_grass =            3
+20261203220247.950+0000:INFO : jules_surface_types:    c4_grass =            4
+20261203220247.950+0000:INFO : jules_surface_types:    shrub =            5
+20261203220247.950+0000:INFO : jules_surface_types:    urban =            6
+20261203220247.950+0000:INFO : jules_surface_types:    lake =            7
+20261203220247.950+0000:INFO : jules_surface_types:    soil =            8
+20261203220247.950+0000:INFO : jules_surface_types:    ice =            9
+20261203220247.950+0000:INFO : jules_surface_types: - - - - - - end of namelist - - - - - -
+20261203220247.950+0000:INFO : set_tile_id_arrays:  Surface types present =      1      2      3      4      5      6      7      8      9
+20261203220247.950+0000:INFO : CHECK_JULES_MODEL_ENVIRONMENT: Land surface model selected is JULES
+20261203220247.950+0000:INFO : jules_physics_init
+20261203220247.950+0000:INFO : jules_hydrology: Contents of namelist jules_hydrology
+20261203220247.950+0000:INFO : jules_hydrology:    l_top =  T
+20261203220247.950+0000:INFO : jules_hydrology:    l_pdm =  F
+20261203220247.950+0000:INFO : jules_hydrology:    l_spdmvar =  F
+20261203220247.950+0000:INFO : jules_hydrology:    l_baseflow_corr =  T
+20261203220247.950+0000:INFO : jules_hydrology:    l_var_rainfrac =  T
+20261203220247.950+0000:INFO : jules_hydrology:    l_wetland_unfrozen =  F
+20261203220247.950+0000:INFO : jules_hydrology:    l_limit_gsoil =  F
+20261203220247.950+0000:INFO : jules_hydrology:    l_inland =  F
+20261203220247.950+0000:INFO : jules_hydrology:    dz_pdm =   -1073741824.0000000
+20261203220247.950+0000:INFO : jules_hydrology:    b_pdm =   -1073741824.0000000
+20261203220247.950+0000:INFO : jules_hydrology:    s_pdm =   -1073741824.0000000
+20261203220247.950+0000:INFO : jules_hydrology:    slope_pdm_max =   -1073741824.0000000
+20261203220247.950+0000:INFO : jules_hydrology:    ti_max =    10.000000000000000
+20261203220247.950+0000:INFO : jules_hydrology:    ti_wetl =    1.5000000000000000
+20261203220247.950+0000:INFO : jules_hydrology:    zw_max =    6.0000000000000000
+20261203220247.950+0000:INFO : jules_hydrology:    nfita =           30
+20261203220247.950+0000:INFO : jules_hydrology: - - - - - - end of namelist - - - - - -
+20261203220247.950+0000:INFO : jules_radiation: Contents of namelist jules_radiation
+20261203220247.950+0000:INFO : jules_radiation:    l_spec_albedo =  T
+20261203220247.950+0000:INFO : jules_radiation:    l_spec_alb_bs =  F
+20261203220247.950+0000:INFO : jules_radiation:    l_niso_direct =  T
+20261203220247.950+0000:INFO : jules_radiation:    l_snow_albedo =  F
+20261203220247.950+0000:INFO : jules_radiation:    l_embedded_snow =  T
+20261203220247.950+0000:INFO : jules_radiation:    l_mask_snow_orog =  T
+20261203220247.950+0000:INFO : jules_radiation:    l_albedo_obs =  F
+20261203220247.950+0000:INFO : jules_radiation:    l_dolr_land_black =  F
+20261203220247.950+0000:INFO : jules_radiation:    l_spec_sea_alb =  T
+20261203220247.950+0000:INFO : jules_radiation:    l_sea_alb_var_chl =  T
+20261203220247.950+0000:INFO : jules_radiation:    i_sea_alb_method =            3
+20261203220247.950+0000:INFO : jules_radiation:    fixed_sea_albedo =   -1073741824.0000000
+20261203220247.950+0000:INFO : jules_radiation:    wght_alb =    0.0000000000000000       0.50000000000000000        0.0000000000000000       0.50000000000000000
+20261203220247.950+0000:INFO : jules_radiation:    l_partition_albsoil =  T
+20261203220247.950+0000:INFO : jules_radiation:    ratio_albsoil =    2.0000000000000000
+20261203220247.950+0000:INFO : jules_radiation:    swdn_frac_albsoil =   0.50000000000000000
+20261203220247.950+0000:INFO : jules_radiation:    l_hapke_soil =  T
+20261203220247.950+0000:INFO : jules_radiation: - - - - - - end of namelist - - - - - -
+20261203220247.950+0000:INFO : jules_sea_seaice: Contents of namelist jules_sea_seaice
+20261203220247.950+0000:INFO : jules_sea_seaice:    nice =            1
+20261203220247.950+0000:INFO : jules_sea_seaice:    nice_use =            1
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_tstar_sice_new =  T
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_ssice_albedo =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_sice_scattering =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_sice_swpen=  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_sice_meltponds =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    meltpond_alb_vn =            0
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_zenith_albedo =  T
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_sice_multilayers =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_cice_alb =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_saldep_freeze =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_icerough_prognostic =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_sice_heatflux =  T
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_ctile =  T
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_use_dtstar_sea =  F
+20261203220247.950+0000:INFO : jules_sea_seaice:    iseasurfalg =            3
+20261203220247.950+0000:INFO : jules_sea_seaice:    i_high_wind_drag =            2
+20261203220247.950+0000:INFO : jules_sea_seaice:    l_10m_neut =  T
+20261203220247.950+0000:INFO : jules_sea_seaice:    a_chrn_coare =    1.6000000000000001E-003
+20261203220247.950+0000:INFO : jules_sea_seaice:    b_chrn_coare =   -3.5000000000000001E-003
+20261203220247.950+0000:INFO : jules_sea_seaice:    u10_min_coare =    0.0000000000000000
+20261203220247.950+0000:INFO : jules_sea_seaice:    u10_max_coare =    22.000000000000000
+20261203220247.950+0000:INFO : jules_sea_seaice:   cdn_max_sea =  0.300E-02
+20261203220247.950+0000:INFO : jules_sea_seaice:   cdn_hw_sea =  0.200E-02
+20261203220247.950+0000:INFO : jules_sea_seaice:   u_cdn_max =  0.330E+02
+20261203220247.950+0000:INFO : jules_sea_seaice:   u_cdn_hw =  0.550E+02
+20261203220247.950+0000:INFO : jules_sea_seaice:    buddy_sea =            0
+20261203220247.950+0000:INFO : jules_sea_seaice:    z0miz =   0.10000000000000001
+20261203220247.950+0000:INFO : jules_sea_seaice:    z0sice =    5.0000000000000001E-004
+20261203220247.950+0000:INFO : jules_sea_seaice:    z0h_z0m_miz =   0.20000000000000001
+20261203220247.950+0000:INFO : jules_sea_seaice:    z0h_z0m_sice =   0.20000000000000001
+20261203220247.950+0000:INFO : jules_sea_seaice:    z0hsea =    4.0000000000000003E-005
+20261203220247.950+0000:INFO : jules_sea_seaice:    emis_sea =   0.98499999999999999
+20261203220247.950+0000:INFO : jules_sea_seaice:    emis_sice =   0.97599999999999998
+20261203220247.950+0000:INFO : jules_surface:    kappai =    2.0899999999999999
+20261203220247.950+0000:INFO : jules_surface:    kappai_snow =   0.25600000000000001
+20261203220247.951+0000:INFO : jules_sea_seaice:    kappa_seasurf =   0.50000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:    SeaSalinityFactor =   0.97999999999999998
+20261203220247.951+0000:INFO : jules_sea_seaice:    charnock =    1.0999999999999999E-002
+20261203220247.951+0000:INFO : jules_sea_seaice:   alpham =   0.71999999999999997
+20261203220247.951+0000:INFO : jules_sea_seaice:   ssalpham =   0.71999999999999997
+20261203220247.951+0000:INFO : jules_sea_seaice:   alphac =   0.80000000000000004
+20261203220247.951+0000:INFO : jules_sea_seaice:   ssalphac =   0.80000000000000004
+20261203220247.951+0000:INFO : jules_sea_seaice:   alphab =   0.60999999999999999
+20261203220247.951+0000:INFO : jules_sea_seaice:   dtice =    2.0000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:   ssdtice =    2.0000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:   dt_bare =    1.0000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:   dalb_bare_wet =   -7.4999999999999997E-002
+20261203220247.951+0000:INFO : jules_sea_seaice:   pen_rad_frac =   0.20000000000000001
+20261203220247.951+0000:INFO : jules_sea_seaice:   sw_beta =   0.59999999999999998
+20261203220247.951+0000:INFO : jules_sea_seaice:   albicev_cice  =   0.78000000000000003
+20261203220247.951+0000:INFO : jules_sea_seaice:   albicei_cice  =   0.35999999999999999
+20261203220247.951+0000:INFO : jules_sea_seaice:   albsnowv_cice  =   0.97999999999999998
+20261203220247.951+0000:INFO : jules_sea_seaice:   albsnowi_cice  =   0.69999999999999996
+20261203220247.951+0000:INFO : jules_sea_seaice:   albpondv_cice  =   0.27000000000000002
+20261203220247.951+0000:INFO : jules_sea_seaice:   albpondi_cice  =    7.0000000000000007E-002
+20261203220247.951+0000:INFO : jules_sea_seaice:   ahmax =   0.29999999999999999
+20261203220247.951+0000:INFO : jules_sea_seaice:   dalb_mlt_cice =   -7.4999999999999997E-002
+20261203220247.951+0000:INFO : jules_sea_seaice:   dalb_mlts_v_cice =  -0.10000000000000001
+20261203220247.951+0000:INFO : jules_sea_seaice:   dalb_mlts_i_cice =  -0.14999999999999999
+20261203220247.951+0000:INFO : jules_sea_seaice:   dt_bare_cice =    1.0000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:   dt_snow_cice =    1.0000000000000000
+20261203220247.951+0000:INFO : jules_sea_seaice:   pen_rad_frac_cice =   0.40000000000000002
+20261203220247.951+0000:INFO : jules_sea_seaice:   sw_beta_cice =   0.59999999999999998
+20261203220247.951+0000:INFO : jules_sea_seaice:   snowpatch =    2.0000000000000000E-002
+20261203220247.951+0000:INFO : jules_sea_seaice:  l_iceformdrag_lupkes = T
+20261203220247.951+0000:INFO : jules_sea_seaice:  l_stability_lupkes = T
+20261203220247.951+0000:INFO : jules_sea_seaice:  h_freeboard_min =  0.2860
+20261203220247.951+0000:INFO : jules_sea_seaice:  h_freeboard_max =  0.5340
+20261203220247.951+0000:INFO : jules_sea_seaice:  beta_floe =   1.000
+20261203220247.951+0000:INFO : jules_sea_seaice:  d_floe_min =   8.000
+20261203220247.951+0000:INFO : jules_sea_seaice:  d_floe_max =   300.0
+20261203220247.951+0000:INFO : jules_sea_seaice:  ss_floe =  0.5000
+20261203220247.951+0000:INFO : jules_sea_seaice:  ce_floe =  0.2220
+20261203220247.951+0000:INFO : jules_sea_seaice:  hcap_sea =   0.000
+20261203220247.951+0000:INFO : jules_sea_seaice:  beta_evap =   1.000
+20261203220247.951+0000:INFO : jules_sea_seaice:  snow_grain_size_min =   70.00
+20261203220247.951+0000:INFO : jules_sea_seaice:  snow_grain_size_max =   140.0
+20261203220247.951+0000:INFO : jules_sea_seaice: - - - - - - end of namelist - - - - - -
+20261203220247.951+0000:INFO : jules_soil: Contents of namelist jules_soil
+20261203220247.951+0000:INFO : jules_soil:    l_vg_soil =  F
+20261203220247.951+0000:INFO : jules_soil:    l_dpsids_dsdz =  T
+20261203220247.951+0000:INFO : jules_soil:    l_soil_sat_down =  T
+20261203220247.951+0000:INFO : jules_soil:    l_holdwater =  F
+20261203220247.951+0000:INFO : jules_soil:    l_bedrock =  F
+20261203220247.951+0000:INFO : jules_soil:    l_tile_soil =  F
+20261203220247.951+0000:INFO : jules_soil:    soilhc_method =            2
+20261203220247.951+0000:INFO : jules_soil:    cs_min =    9.9999999999999995E-007
+20261203220247.951+0000:INFO : jules_soil:    zsmc =    1.0000000000000000
+20261203220247.951+0000:INFO : jules_soil:    zst =    1.0000000000000000
+20261203220247.951+0000:INFO : jules_soil:    confrac =   0.29999999999999999
+20261203220247.951+0000:INFO : jules_soil:    ns_deep =       -32768
+20261203220247.951+0000:INFO : jules_soil:    hcapdeep =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_soil:    hcondeep =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_soil:    dzdeep =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_soil:    dzsoil_io =   0.10000000000000001       0.25000000000000000       0.65000000000000002        2.0000000000000000
+20261203220247.951+0000:INFO : jules_soil:    dzsoil_elev =   -1.0000000000000000
+20261203220247.951+0000:INFO : jules_soil: - - - - - - end of namelist - - - - - -
+20261203220247.951+0000:INFO : jules_surface: Contents of namelist jules_surface
+20261203220247.951+0000:INFO : jules_surface:    l_flake_model =  F
+20261203220247.951+0000:INFO : jules_surface:    l_epot_corr =  T
+20261203220247.951+0000:INFO : jules_surface:    l_point_data =  F
+20261203220247.951+0000:INFO : jules_surface:    l_aggregate =  F
+20261203220247.951+0000:INFO : jules_surface:    l_elev_land_ice=  F
+20261203220247.951+0000:INFO : jules_surface:    l_land_ice_imp =  T
+20261203220247.951+0000:INFO : jules_surface:    l_elev_lw_down=  F
+20261203220247.951+0000:INFO : jules_surface:    l_anthrop_heat_src =  F
+20261203220247.951+0000:INFO : jules_surface:    anthrop_heat_option =       -32768
+20261203220247.951+0000:INFO : jules_surface:    anthrop_heat_mean =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_surface:    l_vary_z0m_soil =  T
+20261203220247.951+0000:INFO : jules_surface:    l_urban2t =  F
+20261203220247.951+0000:INFO : jules_surface:    l_mo_buoyancy_calc =  T
+20261203220247.951+0000:INFO : jules_surface:    i_modiscopt =            1
+20261203220247.951+0000:INFO : jules_surface:    all_tiles =            0
+20261203220247.951+0000:INFO : jules_surface:    cor_mo_iter =            4
+20261203220247.951+0000:INFO : jules_surface:    iscrntdiag =            2
+20261203220247.951+0000:INFO : jules_surface:    i_aggregate_opt =       -32768
+20261203220247.951+0000:INFO : jules_surface:    formdrag =            2
+20261203220247.951+0000:INFO : jules_surface:    fd_stability_dep =            0
+20261203220247.951+0000:INFO : jules_surface:    fd_hill_option =            2
+20261203220247.951+0000:INFO : jules_surface:    srf_ex_cnv_gust =            1
+20261203220247.951+0000:INFO : jules_surface:    orog_drag_param =   0.14999999999999999
+20261203220247.951+0000:INFO : jules_surface:    beta_cnv_bl =    4.0000000000000001E-002
+20261203220247.951+0000:INFO : jules_surface:    hleaf =    57000.000000000000
+20261203220247.951+0000:INFO : jules_surface:    hwood =    11000.000000000000
+20261203220247.951+0000:INFO : jules_surface:    beta1 =   0.82999999999999996
+20261203220247.951+0000:INFO : jules_surface:    beta2 =   0.93000000000000005
+20261203220247.951+0000:INFO : jules_surface:    fwe_c3 =   0.50000000000000000
+20261203220247.951+0000:INFO : jules_surface:    fwe_c4 =    20000.000000000000
+20261203220247.951+0000:INFO : jules_surface: - - - - - - end of namelist - - - - - -
+20261203220247.951+0000:INFO : jules_vegetation_mod: Contents of namelist jules_vegetation
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_nrun_mid_trif =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trif_init_accum =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_phenol =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_triffid =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trif_eq =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_veg_compete =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_ht_compete =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trif_crop =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trif_biocrop =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trif_fire =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_trait_phys =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_landuse =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_ag_expand =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_leaf_n_resp_fix =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_stem_resp_fix =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_scale_resp_pm =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_nitrogen =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_vegcan_soilfx =  T
+20261203220247.951+0000:INFO : jules_vegetation_mod:   phenol_period =       -32768
+20261203220247.951+0000:INFO : jules_vegetation_mod:   triffid_period =       -32768
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_bvoc_emis =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_o3_damage =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_vegdrag_pft =  F F F F F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_rsl_scalar =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   can_model =            4
+20261203220247.951+0000:INFO : jules_vegetation_mod:   can_rad_mod =            6
+20261203220247.951+0000:INFO : jules_vegetation_mod:   ilayers =           10
+20261203220247.951+0000:INFO : jules_vegetation_mod:   frac_min =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   frac_seed =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   pow =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   cd_leaf =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   c1_usuh =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   c2_usuh =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   c3_usuh =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   stanton_leaf =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   photo_model =            1
+20261203220247.951+0000:INFO : jules_vegetation_mod:   photo_acclim_model =       -32768
+20261203220247.951+0000:INFO : jules_vegetation_mod:   photo_act_model =       -32768
+20261203220247.951+0000:INFO : jules_vegetation_mod:   photo_jv_model =       -32768
+20261203220247.951+0000:INFO : jules_vegetation_mod:   n_alloc_jmax =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   n_alloc_vcmax =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   dsj_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   dsv_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   jv25_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   act_j_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   act_v_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   n_day_photo_acclim =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_vegetation_mod:   stomata_model =            1
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_sugar =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod:   l_red =  F
+20261203220247.951+0000:INFO : jules_vegetation_mod: - - - - - - end of namelist - - - - - -
+20261203220247.951+0000:INFO : jules_urban: Contents of namelist jules_urban
+20261203220247.951+0000:INFO : jules_urban:   anthrop_heat_scale =   -1073741824.0000000
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_albedo =  F
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_emissivity =  F
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_rough =  F
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_storage =  F
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_storage_thin =  F
+20261203220247.951+0000:INFO : jules_urban:   l_moruses_macdonald =  F
+20261203220247.951+0000:INFO : jules_urban: - - - - - - end of namelist - - - - - -
+20261203220247.952+0000:INFO : pftparm: Contents of namelist jules_pftparm
+20261203220247.952+0000:INFO : pftparm:   a_wl =   0.65000000000000002       0.65000000000000002        5.0000000000000001E-003   5.0000000000000001E-003  0.10000000000000001
+20261203220247.952+0000:INFO : pftparm:   a_ws =    10.000000000000000        10.000000000000000        1.0000000000000000        1.0000000000000000        10.000000000000000
+20261203220247.952+0000:INFO : pftparm:   act_jmax =    50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000
+20261203220247.952+0000:INFO : pftparm:   act_vcmax =    72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000
+20261203220247.952+0000:INFO : pftparm:   aef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   albsnc_max =   0.25000000000000000       0.25000000000000000       0.59999999999999998       0.59999999999999998       0.40000000000000002
+20261203220247.952+0000:INFO : pftparm:   albsnc_min =   0.29999999999999999       0.29999999999999999       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261203220247.952+0000:INFO : pftparm:   albsnf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   alpha =    8.0000000000000002E-002   8.0000000000000002E-002   8.0000000000000002E-002   4.0000000000000001E-002   8.0000000000000002E-002
+20261203220247.952+0000:INFO : pftparm:   alpha_elec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   alnir =   0.34100000000000003       0.27200000000000002       0.36899999999999999       0.36799999999999999       0.39500000000000002
+20261203220247.952+0000:INFO : pftparm:   alpar =    5.7000000000000002E-002   4.1000000000000002E-002   7.0999999999999994E-002   8.3000000000000004E-002   7.3999999999999996E-002
+20261203220247.952+0000:INFO : pftparm:   avg_ba =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   b_wl =    1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000
+20261203220247.952+0000:INFO : pftparm:   c3 =            1           1           1           0           1
+20261203220247.952+0000:INFO : pftparm:   can_struct_a =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261203220247.952+0000:INFO : pftparm:   catch0 =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261203220247.952+0000:INFO : pftparm:   ccleaf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   ccleaf_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   ccwood_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   ccwood_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   ci_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   dcatch_dlai =    5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261203220247.952+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   dfp_dcuo =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.952+0000:INFO : pftparm:   dgl_dm =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261203220247.952+0000:INFO : pftparm:   dgl_dt =    9.0000000000000000        9.0000000000000000        0.0000000000000000        0.0000000000000000        9.0000000000000000
+20261203220247.952+0000:INFO : pftparm:   dqcrit =    8.9999999999999997E-002   5.9999999999999998E-002  0.10000000000000001        7.4999999999999997E-002  0.10000000000000001
+20261203220247.952+0000:INFO : pftparm:   ds_jmax =    646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000
+20261203220247.952+0000:INFO : pftparm:   ds_vcmax =    649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000
+20261203220247.952+0000:INFO : pftparm:   dust_veg_scj =    0.0000000000000000        0.0000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261203220247.952+0000:INFO : pftparm:   dz0v_dh =    5.0000000000000003E-002   5.0000000000000003E-002  0.10000000000000001       0.10000000000000001       0.10000000000000001
+20261203220247.953+0000:INFO : pftparm:   emis_pft =   0.97999999999999998       0.98999999999999999       0.97999999999999998       0.97999999999999998       0.97999999999999998
+20261203220247.953+0000:INFO : pftparm:   eta_sl =    1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002
+20261203220247.953+0000:INFO : pftparm:   f0 =   0.87500000000000000       0.87500000000000000       0.90000000000000002       0.80000000000000004       0.90000000000000002
+20261203220247.953+0000:INFO : pftparm:   fd =    1.4999999999999999E-002   1.4999999999999999E-002   1.4999999999999999E-002   2.5000000000000001E-002   1.4999999999999999E-002
+20261203220247.953+0000:INFO : pftparm:   fef_bc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_ch4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_co =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_co2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_nox =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_oc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_so2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_c2h4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_c2h6 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_c3h8 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_hcho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_mecho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_nh3 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fef_dms =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fire_mort =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fl_o3_ct =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   fsmc_of =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   fsmc_p0 =   0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998
+20261203220247.953+0000:INFO : pftparm:   sug_g0 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   g1_stomata =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   g_leaf_0 =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261203220247.953+0000:INFO : pftparm:   glmin =    9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007
+20261203220247.953+0000:INFO : pftparm:   gpp_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   sug_grec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   gsoil_f =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   hw_sw =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261203220247.953+0000:INFO : pftparm:   ief =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   infil_f =    4.0000000000000000        4.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   jv25_ratio =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   kext =   0.50000000000000000       0.50000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261203220247.953+0000:INFO : pftparm:   kn =   0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003
+20261203220247.953+0000:INFO : pftparm:   knl =   0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001
+20261203220247.953+0000:INFO : pftparm:   kpar =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261203220247.953+0000:INFO : pftparm:   lai_alb_lim =    5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003
+20261203220247.953+0000:INFO : pftparm:   lma =    8.2400000000000001E-002  0.22630000000000000        4.9799999999999997E-002  0.13700000000000001        6.9500000000000006E-002
+20261203220247.953+0000:INFO : pftparm:   mef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   neff =    8.0000000000000004E-004   8.0000000000000004E-004   8.0000000000000004E-004   4.0000000000000002E-004   8.0000000000000004E-004
+20261203220247.953+0000:INFO : pftparm:   nl0 =    4.0000000000000001E-002   2.9999999999999999E-002   5.9999999999999998E-002   2.9999999999999999E-002   2.9999999999999999E-002
+20261203220247.953+0000:INFO : pftparm:   nmass =    2.1000000000000001E-002   1.1500000000000000E-002   2.1899999999999999E-002   1.3100000000000001E-002   2.1899999999999999E-002
+20261203220247.953+0000:INFO : pftparm:   nr_nl =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   ns_nl =   0.10000000000000001       0.10000000000000001        1.0000000000000000        1.0000000000000000       0.10000000000000001
+20261203220247.953+0000:INFO : pftparm:   nsw =    7.1999999999999998E-003   8.3000000000000001E-003   1.6039999999999999E-002   2.0199999999999999E-002   7.1999999999999998E-003
+20261203220247.953+0000:INFO : pftparm:   nr =    1.7260000000000001E-002   7.8399999999999997E-003   1.6199999999999999E-002   8.3999999999999995E-003   1.7260000000000001E-002
+20261203220247.953+0000:INFO : pftparm:   omega =   0.10100000000000001        8.3000000000000004E-002  0.13200000000000001       0.13500000000000001       0.11500000000000000
+20261203220247.953+0000:INFO : pftparm:   omnir =   0.78800000000000003       0.54500000000000004       0.86399999999999999       0.78700000000000003       0.78500000000000003
+20261203220247.953+0000:INFO : pftparm:   orient =            0           0           0           0           0
+20261203220247.953+0000:INFO : pftparm:   q10_leaf =    2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   r_grow =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261203220247.953+0000:INFO : pftparm:   rootd_ft =    3.0000000000000000        1.0000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261203220247.953+0000:INFO : pftparm:   sigl =    3.7499999999999999E-002  0.10000000000000001        2.5000000000000001E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261203220247.953+0000:INFO : pftparm:   tef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   tleaf_of =    273.14999999999998        243.15000000000001        258.14999999999998        258.14999999999998        243.15000000000001
+20261203220247.953+0000:INFO : pftparm:   tlow =    0.0000000000000000       -5.0000000000000000        0.0000000000000000        13.000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   tupp =    36.000000000000000        31.000000000000000        36.000000000000000        45.000000000000000        36.000000000000000
+20261203220247.953+0000:INFO : pftparm:   vint =    5.7300000000000004        6.3200000000000003        6.4199999999999999        0.0000000000000000        14.710000000000001
+20261203220247.953+0000:INFO : pftparm:   vsl =    29.809999999999999        18.149999999999999        40.960000000000001        10.240000000000000        23.149999999999999
+20261203220247.953+0000:INFO : pftparm:   sug_yg =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   z0v =    1.1000000000000001        1.1000000000000001       0.22000000000000000       0.22000000000000000        1.0000000000000000
+20261203220247.953+0000:INFO : pftparm:   sox_a =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   sox_p50 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm:   sox_rp_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : pftparm: - - - - - - end of namelist - - - - - -
+20261203220247.953+0000:INFO : nvegparm: Contents of namelist jules_nvegparm
+20261203220247.953+0000:INFO : nvegparm:   albsnc_nvg =   0.40000000000000002       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261203220247.953+0000:INFO : nvegparm:   albsnf_nvg =   0.17999999999999999       0.12000000000000000       -1.0000000000000000       0.75000000000000000
+20261203220247.953+0000:INFO : nvegparm:   albsnf_nvgl =
+20261203220247.953+0000:INFO : nvegparm:   albsnf_nvgu =
+20261203220247.953+0000:INFO : nvegparm:   catch_nvg =   0.50000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : nvegparm:   ch_nvg =    280000.00000000000        21100000.000000000        0.0000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : nvegparm:   emis_nvg =   0.96999999999999997       0.98499999999999999       0.90000000000000002       0.98999999999999999
+20261203220247.953+0000:INFO : nvegparm:   gs_nvg =    0.0000000000000000        0.0000000000000000        1.0000000000000000E-002   1000000.0000000000
+20261203220247.953+0000:INFO : nvegparm:   infil_nvg =   0.10000000000000001        0.0000000000000000       0.50000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : nvegparm:   vf_nvg =    1.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000
+20261203220247.953+0000:INFO : nvegparm:   z0_nvg =    1.0000000000000000        1.0000000000000000E-004   1.0000000000000000E-003   5.0000000000000001E-004
+20261203220247.953+0000:INFO : nvegparm: - - - - - - end of namelist - - - - - -
+20261203220247.953+0000:INFO : C_Z0H_Z0M_PRINT: Contents of c_z0h_z0m
+20261203220247.953+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m_classic =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261203220247.953+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m =    1.0000000000000000        1.0000000000000000        1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   9.9999999999999995E-008  0.25000000000000000       0.20000000000000001       0.20000000000000001
+20261203220247.953+0000:INFO : C_Z0H_Z0M_PRINT: - - - - - - end of c_z0h_z0m - - - - - -
+20261203220247.953+0000:INFO : Initialising I/O context
+20261203220247.954+0000:INFO : XIOS domain ['node'] is already registered.
+20261203220247.954+0000:INFO : XIOS domain ['edge'] is already registered.
+20261203220247.954+0000:INFO : XIOS domain ['face'] is already registered.
+20261203220247.979+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261203220247.979+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261203220247.980+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261203220247.980+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261203220247.980+0000:INFO : assign_orography_field: Flat surface requested.
+20261203220247.980+0000:INFO : assign_orography_field: Flat surface requested.
+20261203220247.981+0000:INFO : GungHo: Creating prognostics...
+20261203220247.981+0000:INFO : Create physics prognostics
+20261203220247.984+0000:INFO : Physics field collections initialised
+20261203220247.984+0000:INFO : Gungho: Initialising prognostic fields
+20261203220247.988+0000:INFO : Gungho: Initialised prognostic fields
+20261203220247.989+0000:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09288000
+20261203220247.989+0000:INFO : Field Min/max v_in_w3 =     -46.68480000     -12.28070000
+20261203220247.989+0000:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220247.989+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261203220247.990+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261203220247.990+0000:S1:INFO : Start of timestep 1
+20261203220248.011+0000:S1:INFO : Radiation timestep
+20261203220248.021+0000:S1:INFO : Field Min/max dtheta slow =      -0.81207278      -0.00367608
+20261203220248.041+0000:S1:INFO : Field Min/max dtheta fast =      -0.21150048       0.00051563
+20261203220248.042+0000:S1:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09285523
+20261203220248.042+0000:S1:INFO : Field Min/max v_in_w3 =     -46.68480000     -10.65616592
+20261203220248.042+0000:S1:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.042+0000:S1:INFO : End of timestep 1
+20261203220248.042+0000:S1:INFO : \****************************************************************************/
+20261203220248.042+0000:S2:INFO : Start of timestep 2
+20261203220248.045+0000:S2:INFO : Field Min/max dtheta slow =      -0.81207278      -0.00367608
+20261203220248.047+0000:S2:INFO : Field Min/max dtheta fast =      -0.13327624       0.00050841
+20261203220248.048+0000:S2:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09282996
+20261203220248.048+0000:S2:INFO : Field Min/max v_in_w3 =     -46.68480000      -9.74468924
+20261203220248.048+0000:S2:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.048+0000:S2:INFO : End of timestep 2
+20261203220248.048+0000:S2:INFO : \****************************************************************************/
+20261203220248.048+0000:S3:INFO : Start of timestep 3
+20261203220248.051+0000:S3:INFO : Radiation timestep
+20261203220248.058+0000:S3:INFO : Field Min/max dtheta slow =      -0.80775209      -0.00368207
+20261203220248.060+0000:S3:INFO : Field Min/max dtheta fast =      -0.08352827       0.00050140
+20261203220248.061+0000:S3:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09280417
+20261203220248.061+0000:S3:INFO : Field Min/max v_in_w3 =     -46.68480000      -9.04199837
+20261203220248.061+0000:S3:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.061+0000:S3:INFO : End of timestep 3
+20261203220248.061+0000:S3:INFO : \****************************************************************************/
+20261203220248.061+0000:S4:INFO : Start of timestep 4
+20261203220248.064+0000:S4:INFO : Field Min/max dtheta slow =      -0.80775209      -0.00368207
+20261203220248.066+0000:S4:INFO : Field Min/max dtheta fast =      -0.04458439       0.00049453
+20261203220248.067+0000:S4:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09277786
+20261203220248.067+0000:S4:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.62715928
+20261203220248.067+0000:S4:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.067+0000:S4:INFO : End of timestep 4
+20261203220248.067+0000:S4:INFO : \****************************************************************************/
+20261203220248.067+0000:S5:INFO : Start of timestep 5
+20261203220248.071+0000:S5:INFO : Radiation timestep
+20261203220248.078+0000:S5:INFO : Field Min/max dtheta slow =      -0.80358442      -0.00368478
+20261203220248.079+0000:S5:INFO : Field Min/max dtheta fast =      -0.02651106       0.00048784
+20261203220248.081+0000:S5:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09275104
+20261203220248.081+0000:S5:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.33248757
+20261203220248.081+0000:S5:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.081+0000:S5:INFO : End of timestep 5
+20261203220248.081+0000:S5:INFO : \****************************************************************************/
+20261203220248.081+0000:S6:INFO : Start of timestep 6
+20261203220248.084+0000:S6:INFO : Field Min/max dtheta slow =      -0.80358442      -0.00368478
+20261203220248.085+0000:S6:INFO : Field Min/max dtheta fast =      -0.02093512       0.01056776
+20261203220248.087+0000:S6:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09272371
+20261203220248.087+0000:S6:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.04532795
+20261203220248.087+0000:S6:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.087+0000:S6:INFO : End of timestep 6
+20261203220248.087+0000:S6:INFO : \****************************************************************************/
+20261203220248.087+0000:S7:INFO : Start of timestep 7
+20261203220248.089+0000:S7:INFO : Radiation timestep
+20261203220248.097+0000:S7:INFO : Field Min/max dtheta slow =      -0.79946489      -0.00368709
+20261203220248.098+0000:S7:INFO : Field Min/max dtheta fast =      -0.01692031       0.01572684
+20261203220248.099+0000:S7:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09269585
+20261203220248.099+0000:S7:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.84476681
+20261203220248.099+0000:S7:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.099+0000:S7:INFO : End of timestep 7
+20261203220248.099+0000:S7:INFO : \****************************************************************************/
+20261203220248.099+0000:S8:INFO : Start of timestep 8
+20261203220248.103+0000:S8:INFO : Field Min/max dtheta slow =      -0.79946489      -0.00368709
+20261203220248.104+0000:S8:INFO : Field Min/max dtheta fast =      -0.01636696       0.02577364
+20261203220248.105+0000:S8:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09266747
+20261203220248.105+0000:S8:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.65904334
+20261203220248.105+0000:S8:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.105+0000:S8:INFO : End of timestep 8
+20261203220248.105+0000:S8:INFO : \****************************************************************************/
+20261203220248.105+0000:S9:INFO : Start of timestep 9
+20261203220248.109+0000:S9:INFO : Radiation timestep
+20261203220248.117+0000:S9:INFO : Field Min/max dtheta slow =      -0.79537569      -0.00368953
+20261203220248.118+0000:S9:INFO : Field Min/max dtheta fast =      -0.01381610       0.02570765
+20261203220248.119+0000:S9:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09263858
+20261203220248.119+0000:S9:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.49823301
+20261203220248.119+0000:S9:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.119+0000:S9:INFO : End of timestep 9
+20261203220248.119+0000:S9:INFO : \****************************************************************************/
+20261203220248.119+0000:S10:INFO : Start of timestep 10
+20261203220248.123+0000:S10:INFO : Field Min/max dtheta slow =      -0.79537569      -0.00368953
+20261203220248.124+0000:S10:INFO : Field Min/max dtheta fast =      -0.01391761       0.03196873
+20261203220248.125+0000:S10:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09260916
+20261203220248.125+0000:S10:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.36512675
+20261203220248.125+0000:S10:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.125+0000:S10:INFO : End of timestep 10
+20261203220248.125+0000:S10:INFO : \****************************************************************************/
+20261203220248.125+0000:S11:INFO : Start of timestep 11
+20261203220248.128+0000:S11:INFO : Radiation timestep
+20261203220248.135+0000:S11:INFO : Field Min/max dtheta slow =      -0.79131673      -0.00369208
+20261203220248.137+0000:S11:INFO : Field Min/max dtheta fast =      -0.01403628       0.03040283
+20261203220248.138+0000:S11:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09257923
+20261203220248.138+0000:S11:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.25502321
+20261203220248.138+0000:S11:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.138+0000:S11:INFO : End of timestep 11
+20261203220248.138+0000:S11:INFO : \****************************************************************************/
+20261203220248.138+0000:S12:INFO : Start of timestep 12
+20261203220248.141+0000:S12:INFO : Field Min/max dtheta slow =      -0.79131673      -0.00369208
+20261203220248.143+0000:S12:INFO : Field Min/max dtheta fast =      -0.01508132       0.03519903
+20261203220248.144+0000:S12:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09254878
+20261203220248.144+0000:S12:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.20506698
+20261203220248.144+0000:S12:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.144+0000:S12:INFO : End of timestep 12
+20261203220248.144+0000:S12:INFO : \****************************************************************************/
+20261203220248.144+0000:S13:INFO : Start of timestep 13
+20261203220248.148+0000:S13:INFO : Radiation timestep
+20261203220248.155+0000:S13:INFO : Field Min/max dtheta slow =      -0.78728760      -0.00369477
+20261203220248.157+0000:S13:INFO : Field Min/max dtheta fast =      -0.01317832       0.03223134
+20261203220248.158+0000:S13:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09251781
+20261203220248.158+0000:S13:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.14770635
+20261203220248.158+0000:S13:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.158+0000:S13:INFO : End of timestep 13
+20261203220248.158+0000:S13:INFO : \****************************************************************************/
+20261203220248.158+0000:S14:INFO : Start of timestep 14
+20261203220248.161+0000:S14:INFO : Field Min/max dtheta slow =      -0.78728760      -0.00369477
+20261203220248.162+0000:S14:INFO : Field Min/max dtheta fast =      -0.01381683       0.03321962
+20261203220248.164+0000:S14:INFO : Field Min/max u_in_w3 =     -53.17440000       5.09248633
+20261203220248.164+0000:S14:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.09565625
+20261203220248.164+0000:S14:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.164+0000:S14:INFO : End of timestep 14
+20261203220248.164+0000:S14:INFO : \****************************************************************************/
+20261203220248.164+0000:S15:INFO : Start of timestep 15
+20261203220248.166+0000:S15:INFO : Radiation timestep
+20261203220248.174+0000:S15:INFO : Field Min/max dtheta slow =      -0.78329163      -0.00369750
+20261203220248.175+0000:S15:INFO : Field Min/max dtheta fast =      -0.37654979       0.29172004
+20261203220248.177+0000:S15:INFO : Field Min/max u_in_w3 =     -53.17440000       5.04336274
+20261203220248.177+0000:S15:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.43649928
+20261203220248.177+0000:S15:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.177+0000:S15:INFO : End of timestep 15
+20261203220248.177+0000:S15:INFO : \****************************************************************************/
+20261203220248.177+0000:S16:INFO : Start of timestep 16
+20261203220248.180+0000:S16:INFO : Field Min/max dtheta slow =      -0.78329163      -0.00369750
+20261203220248.181+0000:S16:INFO : Field Min/max dtheta fast =      -0.34662150       0.34888702
+20261203220248.183+0000:S16:INFO : Field Min/max u_in_w3 =     -53.17440000       5.01365294
+20261203220248.183+0000:S16:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.68800399
+20261203220248.183+0000:S16:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.183+0000:S16:INFO : End of timestep 16
+20261203220248.183+0000:S16:INFO : \****************************************************************************/
+20261203220248.183+0000:S17:INFO : Start of timestep 17
+20261203220248.187+0000:S17:INFO : Radiation timestep
+20261203220248.194+0000:S17:INFO : Field Min/max dtheta slow =      -0.77934272      -0.00370088
+20261203220248.195+0000:S17:INFO : Field Min/max dtheta fast =      -0.35879275       0.41700161
+20261203220248.197+0000:S17:INFO : Field Min/max u_in_w3 =     -53.17440000       4.99392329
+20261203220248.197+0000:S17:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.88683021
+20261203220248.197+0000:S17:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.197+0000:S17:INFO : End of timestep 17
+20261203220248.197+0000:S17:INFO : \****************************************************************************/
+20261203220248.197+0000:S18:INFO : Start of timestep 18
+20261203220248.200+0000:S18:INFO : Field Min/max dtheta slow =      -0.77934272      -0.00370088
+20261203220248.201+0000:S18:INFO : Field Min/max dtheta fast =      -0.01845652       0.04613600
+20261203220248.203+0000:S18:INFO : Field Min/max u_in_w3 =     -53.17440000       4.97313320
+20261203220248.203+0000:S18:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.02903061
+20261203220248.203+0000:S18:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.203+0000:S18:INFO : End of timestep 18
+20261203220248.203+0000:S18:INFO : \****************************************************************************/
+20261203220248.203+0000:S19:INFO : Start of timestep 19
+20261203220248.205+0000:S19:INFO : Radiation timestep
+20261203220248.213+0000:S19:INFO : Field Min/max dtheta slow =      -0.77546454      -0.00370394
+20261203220248.214+0000:S19:INFO : Field Min/max dtheta fast =      -0.02795908       0.03901731
+20261203220248.216+0000:S19:INFO : Field Min/max u_in_w3 =     -53.17440000       4.95043942
+20261203220248.216+0000:S19:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.13546918
+20261203220248.216+0000:S19:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.216+0000:S19:INFO : End of timestep 19
+20261203220248.216+0000:S19:INFO : \****************************************************************************/
+20261203220248.216+0000:S20:INFO : Start of timestep 20
+20261203220248.219+0000:S20:INFO : Field Min/max dtheta slow =      -0.77546454      -0.00370394
+20261203220248.220+0000:S20:INFO : Field Min/max dtheta fast =      -0.02089842       0.03487047
+20261203220248.222+0000:S20:INFO : Field Min/max u_in_w3 =     -53.17440000       4.92893602
+20261203220248.222+0000:S20:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.20747883
+20261203220248.222+0000:S20:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.222+0000:S20:INFO : End of timestep 20
+20261203220248.222+0000:S20:INFO : \****************************************************************************/
+20261203220248.222+0000:S21:INFO : Start of timestep 21
+20261203220248.226+0000:S21:INFO : Radiation timestep
+20261203220248.233+0000:S21:INFO : Field Min/max dtheta slow =      -0.77160979      -0.00370701
+20261203220248.235+0000:S21:INFO : Field Min/max dtheta fast =      -0.06289846       0.03042128
+20261203220248.236+0000:S21:INFO : Field Min/max u_in_w3 =     -53.17440000       4.91947379
+20261203220248.236+0000:S21:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.26832439
+20261203220248.236+0000:S21:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.236+0000:S21:INFO : End of timestep 21
+20261203220248.236+0000:S21:INFO : \****************************************************************************/
+20261203220248.236+0000:S22:INFO : Start of timestep 22
+20261203220248.239+0000:S22:INFO : Field Min/max dtheta slow =      -0.77160979      -0.00370701
+20261203220248.241+0000:S22:INFO : Field Min/max dtheta fast =      -0.05358565       0.02788973
+20261203220248.242+0000:S22:INFO : Field Min/max u_in_w3 =     -53.17440000       4.91692481
+20261203220248.242+0000:S22:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.31076961
+20261203220248.242+0000:S22:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.242+0000:S22:INFO : End of timestep 22
+20261203220248.242+0000:S22:INFO : \****************************************************************************/
+20261203220248.242+0000:S23:INFO : Start of timestep 23
+20261203220248.245+0000:S23:INFO : Radiation timestep
+20261203220248.252+0000:S23:INFO : Field Min/max dtheta slow =      -0.76778378      -0.00371031
+20261203220248.254+0000:S23:INFO : Field Min/max dtheta fast =      -0.04201486       0.02358152
+20261203220248.255+0000:S23:INFO : Field Min/max u_in_w3 =     -53.17440000       4.91442954
+20261203220248.255+0000:S23:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.33759560
+20261203220248.255+0000:S23:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.255+0000:S23:INFO : End of timestep 23
+20261203220248.255+0000:S23:INFO : \****************************************************************************/
+20261203220248.255+0000:S24:INFO : Start of timestep 24
+20261203220248.258+0000:S24:INFO : Field Min/max dtheta slow =      -0.76778378      -0.00371031
+20261203220248.260+0000:S24:INFO : Field Min/max dtheta fast =      -0.07059291       0.02219115
+20261203220248.261+0000:S24:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.261+0000:S24:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.36142803
+20261203220248.261+0000:S24:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.261+0000:S24:INFO : End of timestep 24
+20261203220248.261+0000:S24:INFO : \****************************************************************************/
+20261203220248.261+0000:S25:INFO : Start of timestep 25
+20261203220248.265+0000:S25:INFO : Radiation timestep
+20261203220248.273+0000:S25:INFO : Field Min/max dtheta slow =      -0.76398656      -0.00371375
+20261203220248.274+0000:S25:INFO : Field Min/max dtheta fast =      -0.05601840       0.02044470
+20261203220248.276+0000:S25:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.276+0000:S25:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.37619759
+20261203220248.276+0000:S25:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.276+0000:S25:INFO : End of timestep 25
+20261203220248.276+0000:S25:INFO : \****************************************************************************/
+20261203220248.276+0000:S26:INFO : Start of timestep 26
+20261203220248.279+0000:S26:INFO : Field Min/max dtheta slow =      -0.76398656      -0.00371375
+20261203220248.280+0000:S26:INFO : Field Min/max dtheta fast =      -0.04267420       0.01889020
+20261203220248.282+0000:S26:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.282+0000:S26:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.38272554
+20261203220248.282+0000:S26:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.282+0000:S26:INFO : End of timestep 26
+20261203220248.282+0000:S26:INFO : \****************************************************************************/
+20261203220248.282+0000:S27:INFO : Start of timestep 27
+20261203220248.284+0000:S27:INFO : Radiation timestep
+20261203220248.292+0000:S27:INFO : Field Min/max dtheta slow =      -0.76021855      -0.00371727
+20261203220248.293+0000:S27:INFO : Field Min/max dtheta fast =      -0.03219888       0.01715241
+20261203220248.295+0000:S27:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.295+0000:S27:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.38811632
+20261203220248.295+0000:S27:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.295+0000:S27:INFO : End of timestep 27
+20261203220248.295+0000:S27:INFO : \****************************************************************************/
+20261203220248.295+0000:S28:INFO : Start of timestep 28
+20261203220248.298+0000:S28:INFO : Field Min/max dtheta slow =      -0.76021855      -0.00371727
+20261203220248.300+0000:S28:INFO : Field Min/max dtheta fast =      -0.02432163       0.01577002
+20261203220248.301+0000:S28:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.301+0000:S28:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.38157723
+20261203220248.301+0000:S28:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.301+0000:S28:INFO : End of timestep 28
+20261203220248.301+0000:S28:INFO : \****************************************************************************/
+20261203220248.301+0000:S29:INFO : Start of timestep 29
+20261203220248.305+0000:S29:INFO : Radiation timestep
+20261203220248.312+0000:S29:INFO : Field Min/max dtheta slow =      -0.75647839      -0.00372078
+20261203220248.314+0000:S29:INFO : Field Min/max dtheta fast =      -0.18566797       0.49027862
+20261203220248.315+0000:S29:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.315+0000:S29:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.38373063
+20261203220248.315+0000:S29:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.315+0000:S29:INFO : End of timestep 29
+20261203220248.315+0000:S29:INFO : \****************************************************************************/
+20261203220248.315+0000:S30:INFO : Start of timestep 30
+20261203220248.318+0000:S30:INFO : Field Min/max dtheta slow =      -0.75647839      -0.00372078
+20261203220248.320+0000:S30:INFO : Field Min/max dtheta fast =      -0.09346274       0.03934931
+20261203220248.321+0000:S30:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.321+0000:S30:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.40705338
+20261203220248.321+0000:S30:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.321+0000:S30:INFO : End of timestep 30
+20261203220248.321+0000:S30:INFO : \****************************************************************************/
+20261203220248.321+0000:S31:INFO : Start of timestep 31
+20261203220248.324+0000:S31:INFO : Radiation timestep
+20261203220248.332+0000:S31:INFO : Field Min/max dtheta slow =      -0.75277035      -0.00372453
+20261203220248.333+0000:S31:INFO : Field Min/max dtheta fast =      -0.14017389       0.04582863
+20261203220248.334+0000:S31:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.334+0000:S31:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.40532347
+20261203220248.334+0000:S31:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.334+0000:S31:INFO : End of timestep 31
+20261203220248.334+0000:S31:INFO : \****************************************************************************/
+20261203220248.334+0000:S32:INFO : Start of timestep 32
+20261203220248.338+0000:S32:INFO : Field Min/max dtheta slow =      -0.75277035      -0.00372453
+20261203220248.339+0000:S32:INFO : Field Min/max dtheta fast =      -0.04460868       0.01123880
+20261203220248.340+0000:S32:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.340+0000:S32:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.39327697
+20261203220248.340+0000:S32:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.340+0000:S32:INFO : End of timestep 32
+20261203220248.340+0000:S32:INFO : \****************************************************************************/
+20261203220248.341+0000:S33:INFO : Start of timestep 33
+20261203220248.344+0000:S33:INFO : Radiation timestep
+20261203220248.352+0000:S33:INFO : Field Min/max dtheta slow =      -0.74908682      -0.00372799
+20261203220248.353+0000:S33:INFO : Field Min/max dtheta fast =      -0.03787868       0.02346844
+20261203220248.355+0000:S33:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.355+0000:S33:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.38056006
+20261203220248.355+0000:S33:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.355+0000:S33:INFO : End of timestep 33
+20261203220248.355+0000:S33:INFO : \****************************************************************************/
+20261203220248.355+0000:S34:INFO : Start of timestep 34
+20261203220248.358+0000:S34:INFO : Field Min/max dtheta slow =      -0.74908682      -0.00372799
+20261203220248.359+0000:S34:INFO : Field Min/max dtheta fast =      -0.04122796       0.01783576
+20261203220248.361+0000:S34:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.361+0000:S34:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.36497205
+20261203220248.361+0000:S34:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.361+0000:S34:INFO : End of timestep 34
+20261203220248.361+0000:S34:INFO : \****************************************************************************/
+20261203220248.361+0000:S35:INFO : Start of timestep 35
+20261203220248.363+0000:S35:INFO : Radiation timestep
+20261203220248.371+0000:S35:INFO : Field Min/max dtheta slow =      -0.74543124      -0.00373145
+20261203220248.372+0000:S35:INFO : Field Min/max dtheta fast =      -0.04289843       0.01488835
+20261203220248.374+0000:S35:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.374+0000:S35:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.34475996
+20261203220248.374+0000:S35:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.374+0000:S35:INFO : End of timestep 35
+20261203220248.374+0000:S35:INFO : \****************************************************************************/
+20261203220248.374+0000:S36:INFO : Start of timestep 36
+20261203220248.377+0000:S36:INFO : Field Min/max dtheta slow =      -0.74543124      -0.00373145
+20261203220248.379+0000:S36:INFO : Field Min/max dtheta fast =      -0.04481252       0.01447928
+20261203220248.380+0000:S36:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.380+0000:S36:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.32017196
+20261203220248.380+0000:S36:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.380+0000:S36:INFO : End of timestep 36
+20261203220248.380+0000:S36:INFO : \****************************************************************************/
+20261203220248.380+0000:S37:INFO : Start of timestep 37
+20261203220248.384+0000:S37:INFO : Radiation timestep
+20261203220248.391+0000:S37:INFO : Field Min/max dtheta slow =      -0.74180471      -0.00300885
+20261203220248.393+0000:S37:INFO : Field Min/max dtheta fast =      -0.04326531       0.03253373
+20261203220248.394+0000:S37:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.394+0000:S37:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.28951518
+20261203220248.394+0000:S37:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.394+0000:S37:INFO : End of timestep 37
+20261203220248.394+0000:S37:INFO : \****************************************************************************/
+20261203220248.394+0000:S38:INFO : Start of timestep 38
+20261203220248.398+0000:S38:INFO : Field Min/max dtheta slow =      -0.74180471      -0.00300885
+20261203220248.399+0000:S38:INFO : Field Min/max dtheta fast =      -0.04270282       0.02300641
+20261203220248.400+0000:S38:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.400+0000:S38:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.26073227
+20261203220248.400+0000:S38:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.400+0000:S38:INFO : End of timestep 38
+20261203220248.400+0000:S38:INFO : \****************************************************************************/
+20261203220248.400+0000:S39:INFO : Start of timestep 39
+20261203220248.403+0000:S39:INFO : Radiation timestep
+20261203220248.414+0000:S39:INFO : Field Min/max dtheta slow =      -0.73820552      -0.00177397
+20261203220248.415+0000:S39:INFO : Field Min/max dtheta fast =      -0.04161251       0.01775902
+20261203220248.417+0000:S39:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.417+0000:S39:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.22677128
+20261203220248.417+0000:S39:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.417+0000:S39:INFO : End of timestep 39
+20261203220248.417+0000:S39:INFO : \****************************************************************************/
+20261203220248.417+0000:S40:INFO : Start of timestep 40
+20261203220248.420+0000:S40:INFO : Field Min/max dtheta slow =      -0.72998177      -0.00159359
+20261203220248.421+0000:S40:INFO : Field Min/max dtheta fast =      -0.04421865       0.01581169
+20261203220248.423+0000:S40:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.423+0000:S40:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.19151451
+20261203220248.423+0000:S40:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.423+0000:S40:INFO : End of timestep 40
+20261203220248.423+0000:S40:INFO : \****************************************************************************/
+20261203220248.423+0000:S41:INFO : Start of timestep 41
+20261203220248.427+0000:S41:INFO : Radiation timestep
+20261203220248.437+0000:S41:INFO : Field Min/max dtheta slow =      -0.72083115       0.00035155
+20261203220248.439+0000:S41:INFO : Field Min/max dtheta fast =      -0.03900968       0.03367986
+20261203220248.440+0000:S41:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.440+0000:S41:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.15410999
+20261203220248.440+0000:S41:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.440+0000:S41:INFO : End of timestep 41
+20261203220248.440+0000:S41:INFO : \****************************************************************************/
+20261203220248.440+0000:S42:INFO : Start of timestep 42
+20261203220248.443+0000:S42:INFO : Field Min/max dtheta slow =      -0.71249470       0.00080079
+20261203220248.445+0000:S42:INFO : Field Min/max dtheta fast =      -0.03776249       0.02330935
+20261203220248.446+0000:S42:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.446+0000:S42:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.12204175
+20261203220248.446+0000:S42:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.446+0000:S42:INFO : End of timestep 42
+20261203220248.446+0000:S42:INFO : \****************************************************************************/
+20261203220248.446+0000:S43:INFO : Start of timestep 43
+20261203220248.449+0000:S43:INFO : Radiation timestep
+20261203220248.460+0000:S43:INFO : Field Min/max dtheta slow =      -0.70896192       0.00379743
+20261203220248.461+0000:S43:INFO : Field Min/max dtheta fast =      -0.03633785       0.01759707
+20261203220248.462+0000:S43:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.462+0000:S43:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.08694649
+20261203220248.462+0000:S43:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.462+0000:S43:INFO : End of timestep 43
+20261203220248.462+0000:S43:INFO : \****************************************************************************/
+20261203220248.463+0000:S44:INFO : Start of timestep 44
+20261203220248.466+0000:S44:INFO : Field Min/max dtheta slow =      -0.70394268       0.00416312
+20261203220248.467+0000:S44:INFO : Field Min/max dtheta fast =      -0.04526785       0.01661096
+20261203220248.469+0000:S44:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.469+0000:S44:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.04913066
+20261203220248.469+0000:S44:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.469+0000:S44:INFO : End of timestep 44
+20261203220248.469+0000:S44:INFO : \****************************************************************************/
+20261203220248.469+0000:S45:INFO : Start of timestep 45
+20261203220248.473+0000:S45:INFO : Radiation timestep
+20261203220248.484+0000:S45:INFO : Field Min/max dtheta slow =      -0.70068651       0.00712082
+20261203220248.485+0000:S45:INFO : Field Min/max dtheta fast =      -0.03365536       0.03392514
+20261203220248.486+0000:S45:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.486+0000:S45:INFO : Field Min/max v_in_w3 =     -46.68480000      -8.01308724
+20261203220248.486+0000:S45:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.486+0000:S45:INFO : End of timestep 45
+20261203220248.486+0000:S45:INFO : \****************************************************************************/
+20261203220248.487+0000:S46:INFO : Start of timestep 46
+20261203220248.490+0000:S46:INFO : Field Min/max dtheta slow =      -0.69750754       0.00740106
+20261203220248.491+0000:S46:INFO : Field Min/max dtheta fast =      -0.03258833       0.02357494
+20261203220248.493+0000:S46:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.493+0000:S46:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.97638771
+20261203220248.493+0000:S46:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.493+0000:S46:INFO : End of timestep 46
+20261203220248.493+0000:S46:INFO : \****************************************************************************/
+20261203220248.493+0000:S47:INFO : Start of timestep 47
+20261203220248.495+0000:S47:INFO : Radiation timestep
+20261203220248.506+0000:S47:INFO : Field Min/max dtheta slow =      -0.69428412       0.01002978
+20261203220248.507+0000:S47:INFO : Field Min/max dtheta fast =      -0.03142482       0.01801074
+20261203220248.509+0000:S47:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.509+0000:S47:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.93883523
+20261203220248.509+0000:S47:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.509+0000:S47:INFO : End of timestep 47
+20261203220248.509+0000:S47:INFO : \****************************************************************************/
+20261203220248.509+0000:S48:INFO : Start of timestep 48
+20261203220248.512+0000:S48:INFO : Field Min/max dtheta slow =      -0.69245102       0.01021044
+20261203220248.514+0000:S48:INFO : Field Min/max dtheta fast =      -0.04501061       0.01741339
+20261203220248.515+0000:S48:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.515+0000:S48:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.90046158
+20261203220248.515+0000:S48:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.515+0000:S48:INFO : End of timestep 48
+20261203220248.515+0000:S48:INFO : \****************************************************************************/
+20261203220248.515+0000:S49:INFO : Start of timestep 49
+20261203220248.519+0000:S49:INFO : Radiation timestep
+20261203220248.530+0000:S49:INFO : Field Min/max dtheta slow =      -0.68922201       0.01231923
+20261203220248.531+0000:S49:INFO : Field Min/max dtheta fast =      -0.02934274       0.03482940
+20261203220248.532+0000:S49:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.533+0000:S49:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.85838611
+20261203220248.533+0000:S49:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.533+0000:S49:INFO : End of timestep 49
+20261203220248.533+0000:S49:INFO : \****************************************************************************/
+20261203220248.533+0000:S50:INFO : Start of timestep 50
+20261203220248.536+0000:S50:INFO : Field Min/max dtheta slow =      -0.68853384       0.01239074
+20261203220248.538+0000:S50:INFO : Field Min/max dtheta fast =      -0.02862960       0.02451268
+20261203220248.539+0000:S50:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.539+0000:S50:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.81846995
+20261203220248.539+0000:S50:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.539+0000:S50:INFO : End of timestep 50
+20261203220248.539+0000:S50:INFO : \****************************************************************************/
+20261203220248.539+0000:S51:INFO : Start of timestep 51
+20261203220248.542+0000:S51:INFO : Radiation timestep
+20261203220248.552+0000:S51:INFO : Field Min/max dtheta slow =      -0.68528963       0.01388549
+20261203220248.554+0000:S51:INFO : Field Min/max dtheta fast =      -0.02781204       0.01887956
+20261203220248.555+0000:S51:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.555+0000:S51:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.77780041
+20261203220248.555+0000:S51:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.555+0000:S51:INFO : End of timestep 51
+20261203220248.555+0000:S51:INFO : \****************************************************************************/
+20261203220248.555+0000:S52:INFO : Start of timestep 52
+20261203220248.559+0000:S52:INFO : Field Min/max dtheta slow =      -0.68568188       0.01384450
+20261203220248.560+0000:S52:INFO : Field Min/max dtheta fast =      -0.02696915       0.01545890
+20261203220248.561+0000:S52:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.561+0000:S52:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.73625061
+20261203220248.561+0000:S52:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.561+0000:S52:INFO : End of timestep 52
+20261203220248.561+0000:S52:INFO : \****************************************************************************/
+20261203220248.562+0000:S53:INFO : Start of timestep 53
+20261203220248.565+0000:S53:INFO : Radiation timestep
+20261203220248.576+0000:S53:INFO : Field Min/max dtheta slow =      -0.68241701       0.01463538
+20261203220248.578+0000:S53:INFO : Field Min/max dtheta fast =      -0.04330690       0.01934623
+20261203220248.579+0000:S53:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.579+0000:S53:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.69404729
+20261203220248.579+0000:S53:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.579+0000:S53:INFO : End of timestep 53
+20261203220248.579+0000:S53:INFO : \****************************************************************************/
+20261203220248.579+0000:S54:INFO : Start of timestep 54
+20261203220248.582+0000:S54:INFO : Field Min/max dtheta slow =      -0.68392334       0.01448425
+20261203220248.584+0000:S54:INFO : Field Min/max dtheta fast =      -0.02560875       0.03370297
+20261203220248.585+0000:S54:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.585+0000:S54:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.65096085
+20261203220248.585+0000:S54:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.585+0000:S54:INFO : End of timestep 54
+20261203220248.585+0000:S54:INFO : \****************************************************************************/
+20261203220248.585+0000:S55:INFO : Start of timestep 55
+20261203220248.588+0000:S55:INFO : Radiation timestep
+20261203220248.598+0000:S55:INFO : Field Min/max dtheta slow =      -0.68062751       0.01452470
+20261203220247.895+0000:WARN : Diagnostic output not enabled
+20261203220247.895+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261203220248.600+0000:S55:INFO : Field Min/max dtheta fast =      -0.02522376       0.02432611
+20261203220248.601+0000:S55:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.601+0000:S55:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.60737323
+20261203220248.601+0000:S55:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.601+0000:S55:INFO : End of timestep 55
+20261203220248.601+0000:S55:INFO : \****************************************************************************/
+20261203220248.601+0000:S56:INFO : Start of timestep 56
+20261203220248.604+0000:S56:INFO : Field Min/max dtheta slow =      -0.68340001       0.01427171
+20261203220248.606+0000:S56:INFO : Field Min/max dtheta fast =      -0.02469959       0.01897535
+20261203220248.607+0000:S56:INFO : Field Min/max u_in_w3 =     -53.17440000       4.89148000
+20261203220248.607+0000:S56:INFO : Field Min/max v_in_w3 =     -46.68480000      -7.56300169
+20261203220248.607+0000:S56:INFO : Field Min/max w_in_wth =      -0.03930870       0.04995830
+20261203220248.607+0000:S56:INFO : End of timestep 56
+20261203220248.607+0000:S56:INFO : \****************************************************************************/
+20261203220248.608+0000:INFO : finalise_model_data: all fields have been cleared
+20261203220250.587+0000:INFO : gungho finalised
+20261203220250.587+0000:INFO : lfric_atm application completed.
