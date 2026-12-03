@@ -2596,3 +2596,81 @@ It runs with `dynamics = 'none'`, the physics-only step the port already has.
 **Next:** the plan is in `ATM_PLAN.md`. Stages are physics off, then boundary
 layer and surface, then microphysics and PC2, then convection, each with its own
 reference made by switching schemes off.
+
+## 2026-12-03 (night) — The physics harness, and the first kernels ported by Sonnet
+
+Chris asked for the physics to be ported by cheaper Sonnet subagents, with me
+orchestrating, and to keep going without him. The GPU is busy tonight, so
+Strata is not used.
+
+**The harness.** Each physics kernel is tested on its own, against the
+Fortran's real inputs and outputs, before any of it is wired into the port:
+- `reference/kcap/patch_psy.py` patches the PSy layer of a separate lfric_atm
+  build (`build_lfric_atm_capture.sh`, working directory `working-capture`). It
+  covers the generated `*_psy.f90` files and the hand-written
+  `psykal_lite_phys_mod`.
+- Around every physics kernel call (around the whole cell loop, for per-cell
+  kernels) the patched build writes every argument before and after the call,
+  when `KCAP_KERNELS` is set (`kcap_mod.f90`).
+- The capture build gives the same checksums as the plain build, with capture
+  on or off.
+- `scripts/capture_atm.sh <case>` captures calls 1, 2, 3, 36 and 72 of every call
+  site: 115 calls of 31 call sites, 119 MB per case (git-ignored, regenerated).
+- On the port side, `src/physics/kcap.{hpp,cpp}` reads a record and keeps the
+  registry of ported kernels. `tests/kcap_main.cpp` runs a ported kernel on the
+  "before" arrays and compares every argument with the "after" arrays, bit for
+  bit, printing the first differences in decimal and hex.
+- `tools/kcap_check.sh <kernel> <files>` builds one kernel's test with plain g++
+  and the release flags, so agents working in parallel do not break each
+  other's builds. ctest gets one `kcap_<kernel>` test per kernel file.
+- `reference/kcap/annotate.sh <file>` prints a Fortran source with gcov counts
+  from the coverage build, so a port can be limited to what runs.
+
+**Two cases.** BOMEX's four columns are identical by construction, so a
+kernel that indexes the wrong column would still pass. `scm-bomex-rand` is
+BOMEX with `perturb='random'` (`theta_pert_size=0.1` up to 1.5 km); its columns
+differ bitwise. Every kernel must pass both.
+
+**The brief** (`reference/kcap/BRIEF.md`) tells an agent:
+- where the Fortran is (the preprocessed working tree);
+- the file layout: kernels, UM routines one file per Fortran file, and module
+  state as namespace-scope variables in `um/modules/<module>.hpp`, each with an
+  idempotent `init` from the namelist that ports `um_physics_init`;
+- the bit-for-bit rules: `-fdefault-real-8`, `-Og`, integer powers through
+  `__powidf2`, real powers through `pow`, no FMA, and the debug build's sNaN
+  and 31173 fills;
+- when to stop, and what to report.
+
+`src/physics/fortran.hpp` holds the Fortran-exact helpers.
+
+**Results so far.** Eight kernels are bit for bit on every captured call in
+both cases:
+- `fsd_condensate`, `pc2_checks`, `interp_bl`, `bm_tau`;
+- `pc2_homogeneous` (two call sites), `pc2_conv_coupling`, `mphys_turb_gen`,
+  `pc2_initiation`;
+- with about 15 UM routines (qsat, `pc2_*`, `bm_*`, `lsp_moments`,
+  `mphys_turb_gen_mixed_phase`).
+
+Most took one to three build-and-test attempts. `pc2_initiation` (six UM
+routines) took longer.
+
+**Problems and notes:**
+- An agent's report claimed a Fortran bug in `mphys_turb_gen`: UM routines
+  given `(1,1,k)` arrays, mixing columns. It was wrong. `slow_physics` calls
+  `um_sizes_init(ncells)` before `mphys_alg`, which resets `row_length` and the
+  `tdims` bounds. The agent's port passed only because BOMEX's columns are
+  identical, which is how the second case came about. The ports are re-checked
+  on it, and the brief now says to check which bounds the calling algorithm
+  sets. Lesson: an agent's "Fortran bug" is a hypothesis until I have checked it.
+- Paths the captures do not exercise are ported but unverified. Examples are
+  snow (`lsp_moments` with `qcf > 0`), mixed-phase turbulent generation below
+  freezing, `bm_cld` (not ported: it throws), and several PC2 erosion and
+  homogenisation options. Agents report them. The full integrated run will test
+  more paths, and a deeper case (with ice) is needed later.
+- Each runner calls the module `init` functions it knows it needs. Integration
+  needs a single `um_physics_init` that sets everything once, as the Fortran
+  does.
+- Integration (Stage 1, `scm-bomex-nophys`: all schemes off except the
+  temperature-tendency forcing) is under way. Added so far: the L85 extrusion,
+  repeat counts in profile namelists, and `theta_variable` checked only with
+  wave dynamics.
