@@ -2555,3 +2555,44 @@ minutes): all 28,085 log lines identical.
 
 Planar: all 22 planar tests in the main rose-stem task list are bit for bit.
 
+
+## 2026-12-03 (evening) — The full model: lfric_atm builds and runs
+
+Chris asked whether I had looked for the full physics code. I had not, and had
+assumed it was mostly closed. It is not:
+
+- The UM physics schemes are in lfric_apps itself (`science/physics_schemes`,
+  about 190k lines: convection 102k, boundary layer 30k, large-scale
+  precipitation 27k, cloud 14k, gravity-wave drag 4.5k), with 115k lines of
+  LFRic interfaces.
+- JULES, SOCRATES, socrates-spectral, CASIM, UKCA, moci and shumlib are public
+  Met Office GitHub repositories. The build clones them at the commits pinned in
+  `dependencies.yaml` (switched here from `git@` to https). The UM is not needed.
+
+**Built:**
+- shumlib (serially; parallel make races on `.mod` files).
+- `lfric_atm` itself, at the first attempt in about 5 minutes, with no source
+  changes (`reference/scripts/build_lfric_atm.sh`).
+
+**First reference, `reference/atm/scm-bomex`:** the app's canned BOMEX single
+column (trade cumulus), 72 steps of 1200 s, 6 s to run. It needed:
+- `../metadata` reachable (a link in `reference/atm`);
+- the usual `using_server` false and `write_diag` false;
+- after that, a second run gave identical checksums.
+
+**What it executes:** a gcov build (`build_lfric_atm_coverage.sh`) of the same
+case gives the same checksums, and `atm_coverage.py` shows it executes about 21k
+lines of physics:
+- convection 5.2k;
+- JULES 6.7k, mostly set-up;
+- interface kernels 3.5k;
+- large-scale precipitation 2.2k;
+- physics algorithms 1.8k;
+- boundary layer 0.8k;
+- PC2 cloud 0.5k.
+
+It runs with `dynamics = 'none'`, the physics-only step the port already has.
+
+**Next:** the plan is in `ATM_PLAN.md`. Stages are physics off, then boundary
+layer and surface, then microphysics and PC2, then convection, each with its own
+reference made by switching schemes off.
