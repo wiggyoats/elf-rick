@@ -1,0 +1,142 @@
+// illuminate_kernel_mod: illumination of the atmosphere by the star (cos zenith angle, lit fraction).
+#include "physics/kernels/illuminate.hpp"
+
+#include <stdexcept>
+
+#include "physics/kcap.hpp"
+#include "physics/socrates/illumination/socrates_illuminate.hpp"
+#include "physics/um/modules/cosp_config_mod.hpp"
+#include "physics/um/modules/orbit_config_mod.hpp"
+#include "physics/um/modules/radiation_config_mod.hpp"
+#include "physics/um/modules/star_config_mod.hpp"
+
+namespace lfric::physics {
+
+void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_fraction,
+                     double* cos_zenith_angle_rts, double* lit_fraction_rts, double* lit_fraction_cosp,
+                     double* stellar_irradiance_rts, double* sin_stellar_declination_rts,
+                     double* stellar_eqn_of_time_rts, double* orographic_correction_rts,
+                     const double* /*slope_angle*/, const double* /*slope_aspect*/,
+                     const double* /*horizon_angle*/, const double* /*horizon_aspect*/, const double* latitude,
+                     const double* longitude, int32_t timestep, double dt, int32_t current_year,
+                     int32_t day_of_year, double second_of_day, int32_t /*ndf_2d*/, int32_t /*undf_2d*/,
+                     const int32_t* map_2d, int32_t, int32_t, const int32_t* /*map_h_ang*/, int32_t, int32_t,
+                     const int32_t* /*map_h_asp*/) {
+  using namespace radiation_config_mod;
+  namespace soc = socrates;
+  const int n_profile = 1;
+  const int m = map_2d[0] - 1;  // map_2d(1) as a 0-based index
+
+  // Set orbital elements
+  int i_elements;
+  if (orbit_config_mod::elements == "user") i_elements = soc::ip_elements_user;
+  else if (orbit_config_mod::elements == "earth_fixed") i_elements = soc::ip_elements_earth_fixed;
+  else if (orbit_config_mod::elements == "earth_secular_variation")
+    i_elements = soc::ip_elements_earth_secular_variation;
+  else i_elements = soc::ip_elements_earth_fixed;
+
+  // Set motion of sun across the sky
+  int i_spin;
+  if (orbit_config_mod::spin == "user") i_spin = soc::ip_spin_user;
+  else if (orbit_config_mod::spin == "earth_day") i_spin = soc::ip_spin_earth_day;
+  else if (orbit_config_mod::spin == "fixed_sun") i_spin = soc::ip_spin_fixed_sun;
+  else i_spin = soc::ip_spin_earth_day;
+
+  // Orographic correction
+  bool l_slope, l_shading;
+  if (topography == "slope" || topography == "horizon")
+    throw std::runtime_error("illuminate: topography slope/horizon not ported");
+  else {
+    l_slope = false;
+    l_shading = false;
+  }
+
+  if ((timestep - 1) % n_radstep == 0) {
+    // Calculate parameters for external illumination of the atmosphere over the radiation timestep
+    soc::IlluminateArgs a;
+    a.l_stellar_position = true;
+    a.l_stellar_angle = true;
+    a.l_slope = l_slope;
+    a.l_shading = l_shading;
+    a.has_slope_flags = true;
+    a.n_profile = n_profile;
+    a.i_elements = i_elements;
+    a.i_spin = i_spin;
+    a.year = current_year;
+    a.day_of_year = day_of_year;
+    a.second_of_day = second_of_day;
+    a.length_of_timestep = dt * double(n_radstep);
+    a.observer_lat = orbit_config_mod::observer_lat;
+    a.observer_lon = orbit_config_mod::observer_lon;
+    a.latitude = latitude + m;
+    a.longitude = longitude + m;
+    a.stellar_constant = star_config_mod::stellar_constant;
+    a.has_stellar_constant = true;
+    a.sin_stellar_declination = sin_stellar_declination_rts + m;
+    a.stellar_eqn_of_time = stellar_eqn_of_time_rts + m;
+    a.cos_zenith_angle = cos_zenith_angle_rts + m;
+    a.lit_fraction = lit_fraction_rts + m;
+    a.stellar_irradiance = stellar_irradiance_rts + m;
+    a.orographic_correction = orographic_correction_rts + m;
+    soc::illuminate(a);
+  }
+
+  if (n_radstep == 1) {
+    cos_zenith_angle[m] = cos_zenith_angle_rts[m];
+    lit_fraction[m] = lit_fraction_rts[m];
+  } else {
+    // Calculate parameters for external illumination of the atmosphere over the model timestep
+    soc::IlluminateArgs a;
+    a.l_stellar_angle = true;
+    a.n_profile = n_profile;
+    a.i_spin = i_spin;
+    a.i_elements = i_elements;  // (the Fortran passes no elements here, so set_orbit uses its default; the
+                                // elements do not matter for solang)
+    a.second_of_day = second_of_day;
+    a.length_of_timestep = dt;
+    a.observer_lat = orbit_config_mod::observer_lat;
+    a.observer_lon = orbit_config_mod::observer_lon;
+    a.latitude = latitude + m;
+    a.longitude = longitude + m;
+    a.sin_stellar_declination = sin_stellar_declination_rts + m;
+    a.stellar_eqn_of_time = stellar_eqn_of_time_rts + m;
+    a.cos_zenith_angle = cos_zenith_angle + m;
+    a.lit_fraction = lit_fraction + m;
+    soc::illuminate(a);
+  }
+
+  if (cosp_config_mod::l_cosp) {
+    (void)lit_fraction_cosp;
+    throw std::runtime_error("illuminate: COSP (l_cosp) not ported");
+  }
+}
+
+namespace {
+
+void run(kcap::Record& r, const kcap::Context& ctx) {
+  radiation_config_mod::init_illumination(ctx.config);
+  orbit_config_mod::init(ctx.config);
+  star_config_mod::init(ctx.config);
+  cosp_config_mod::init(ctx.config);
+  const int32_t ndf = r.i4s("ndf_a1_cs_zh_ae"), nha = r.i4s("ndf_ads2_horizon_angle"),
+                nhs = r.i4s("ndf_ads3_horizon_aspect");
+  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+    illuminate_code(r.i4s("nlayers_cos_zenith_angle"), r.r8("cos_zenith_angle_data"), r.r8("lit_fraction_data"),
+                    r.r8("cos_zenith_angle_rts_data"), r.r8("lit_fraction_rts_data"),
+                    r.r8("lit_fraction_cosp_data"), r.r8("stellar_irradiance_rts_data"),
+                    r.r8("sin_stellar_declination_rts_data"), r.r8("stellar_eqn_of_time_rts_data"),
+                    r.r8("orographic_correction_rts_data"), r.r8("slope_angle_data"), r.r8("slope_aspect_data"),
+                    r.r8("horizon_angle_data"), r.r8("horizon_aspect_data"), r.r8("latitude_data"),
+                    r.r8("longitude_data"), r.i4s("timestep"), r.r8s("dt"), r.i4s("current_year"),
+                    r.i4s("day_of_year"), r.r8s("second_of_day"), ndf, r.i4s("undf_a1_cs_zh_ae"),
+                    r.i4("map_a1_cs_zh_ae") + std::size_t(cell - 1) * ndf, nha,
+                    r.i4s("undf_ads2_horizon_angle"), r.i4("map_ads2_horizon_angle") + std::size_t(cell - 1) * nha,
+                    nhs, r.i4s("undf_ads3_horizon_aspect"),
+                    r.i4("map_ads3_horizon_aspect") + std::size_t(cell - 1) * nhs);
+}
+
+}  // namespace
+
+LFRIC_KCAP_KERNEL("illuminate", run);
+
+}  // namespace lfric::physics

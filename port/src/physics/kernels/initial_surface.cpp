@@ -14,16 +14,17 @@ namespace lfric::physics {
 void initial_surface_code(int32_t /*nlayers*/, double* tile_fraction, double* leaf_area_index, double* canopy_height,
                           double* tile_temperature, double* tile_lw_grey_albedo, int32_t /*ndf_tile*/,
                           int32_t /*undf_tile*/, const int32_t* map_tile, int32_t /*ndf_pft*/, int32_t /*undf_pft*/,
-                          const int32_t* map_pft) {
+                          const int32_t* map_pft, bool surface_jules) {
   namespace cfg = ideal_surface_config_mod;
   using namespace jules_control_init_mod;
   const int npft = jules_surface_types_mod::npft;
-  // section_choice surface == surface_jules in this configuration (the only option ported)
 
   for (int i = 1; i <= n_surf_tile; ++i) {
     tile_fraction[map_tile[0] + i - 2] = cfg::surf_tile_fracs[i - 1];
     tile_temperature[map_tile[0] + i - 2] = cfg::surf_tile_temps[i - 1];
   }
+
+  if (!surface_jules) return;  // surface /= surface_jules: the rest is skipped
 
   for (int i = 1; i <= npft; ++i) {
     leaf_area_index[map_pft[0] + i - 2] = cfg::leaf_area_index[i - 1];
@@ -47,12 +48,16 @@ void initial_surface_code(int32_t /*nlayers*/, double* tile_fraction, double* le
 namespace {
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
-  if (ctx.config.get_string("section_choice", "surface") != "jules")
-    throw std::runtime_error("initial_surface: surface scheme other than jules not ported");
+  const std::string surface = ctx.config.get_string("section_choice", "surface");
+  if (surface != "jules" && surface != "none")
+    throw std::runtime_error("initial_surface: surface scheme " + surface + " not ported");
+  const bool surface_jules = surface == "jules";
   ideal_surface_config_mod::init(ctx.config);
   jules_control_init_mod::init(ctx.config);
-  nvegparm::init(ctx.config);
-  pftparm::init(ctx.config);
+  if (surface_jules) {
+    nvegparm::init(ctx.config);
+    pftparm::init(ctx.config);
+  }
   const int32_t ndf_tile = r.i4s("ndf_ads1_tile_fraction"), ndf_pft = r.i4s("ndf_ads2_leaf_area_index");
   for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
     initial_surface_code(r.i4s("nlayers_tile_fraction"), r.r8("tile_fraction_data"), r.r8("leaf_area_index_data"),
@@ -60,7 +65,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                          r.r8("tile_lw_grey_albedo_data"), ndf_tile, r.i4s("undf_ads1_tile_fraction"),
                          r.i4("map_ads1_tile_fraction") + std::size_t(cell - 1) * ndf_tile, ndf_pft,
                          r.i4s("undf_ads2_leaf_area_index"),
-                         r.i4("map_ads2_leaf_area_index") + std::size_t(cell - 1) * ndf_pft);
+                         r.i4("map_ads2_leaf_area_index") + std::size_t(cell - 1) * ndf_pft, surface_jules);
 }
 
 }  // namespace
