@@ -5,6 +5,7 @@
 #include "physics/um/modules/cderived_mod.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/conversions_mod.hpp"
+#include "physics/um/modules/fsd_parameters_mod.hpp"
 #include "physics/um/modules/lsp_autoc_consts_mod.hpp"
 #include "physics/um/modules/lsp_dif_mod.hpp"
 #include "physics/um/modules/mphys_constants_mod.hpp"
@@ -12,6 +13,7 @@
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/mphys_radar_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/rad_input_mod.hpp"
 #include "physics/um/modules/timestep_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
 
@@ -63,6 +65,7 @@ inline rl lcrcp, lfrcp, cp, r, repsilon, recip_epsilon, one_minus_epsilon, g;
 inline rl timestep;
 inline rl ice_width, cff_spread_rate;
 inline rl delta_lambda, delta_phi;
+inline rl f_cons[4], fsd_eff_lam, fsd_eff_phi, two_d_fsd_factor;  // f_cons(1:3) is f_cons[1..3]
 inline rl timestep_mp, cx[201], constp[201], qclmin_rime, area_ratio_prefac, area_ratio_expn, rho_q_veloc;
 inline rl lam_evap_enh, ec_auto, tnuc;
 inline rl apb1, apb2, apb3, apb4, apb5, apb6;
@@ -83,6 +86,10 @@ inline void lsprec_set_reals() {
   cff_spread_rate = rl(cloud_inputs_mod::cff_spread_rate);
   delta_lambda = rl(cderived_mod::delta_lambda);
   delta_phi = rl(cderived_mod::delta_phi);
+  for (int n = 1; n <= 3; ++n) f_cons[n] = rl(fsd_parameters_mod::f_cons[n - 1]);
+  fsd_eff_lam = rl(fsd_parameters_mod::fsd_eff_lam);
+  fsd_eff_phi = rl(fsd_parameters_mod::fsd_eff_phi);
+  two_d_fsd_factor = rl(rad_input_mod::two_d_fsd_factor);
   timestep_mp = rl(mphys_constants_mod::timestep_mp);
   for (int n = 0; n < 201; ++n) {
     cx[n] = rl(mphys_constants_mod::cx[n]);
