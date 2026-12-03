@@ -20,3 +20,5 @@ reference/**/lfric_diag.nc
 reference/**/diagGungho_*
 reference/build_*.log
 reference/**/coverage-*.txt.gz
+reference/atm/*/kcap/
+reference/atm/.capture-*/

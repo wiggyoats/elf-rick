@@ -1,0 +1,33 @@
+#!/bin/bash
+# Captures the arguments of every physics kernel call (reference/kcap) for the
+# lfric_atm reference run in reference/atm/<case>, into reference/atm/<case>/kcap:
+# <key>_<n>_in.bin / _out.bin for calls n in KCAP_CALLS (default 1,2,3,36,72)
+# and <key>.args (the call site's argument list, from kcap/manifest.json).
+# Runs install/lfric_atm.capture (build_lfric_atm_capture.sh) in a scratch copy
+# of the case, so the case's own log and checksums are left alone; checks the
+# copy's checksums equal the case's.   capture_atm.sh <case>
+source "$(dirname "$0")/env.sh"
+name=${1:?case name}
+C=$R/atm/$name; T=$R/atm/.capture-$name
+rm -rf "$T"; mkdir -p "$T/kcap"
+cp "$C/configuration.nml" "$C"/*.nc "$T/"
+cp "$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml" "$T/"
+sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' "$T/iodef.xml"
+ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
+cd "$T" || exit 1
+export LD_LIBRARY_PATH=$R/install/yaxt/lib:$R/install/shumlib/lib:$LD_LIBRARY_PATH
+export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1
+KCAP_KERNELS=all KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
+  "$R/install/lfric_atm.capture" configuration.nml > run.log 2>&1 || { tail run.log; exit 1; }
+cmp lfric_atm-checksums.txt "$C/lfric_atm-checksums.txt" || { echo "capture run differs from the reference"; exit 1; }
+python3 - "$R/kcap/manifest.json" kcap <<'PY'
+import json, os, sys
+m = json.load(open(sys.argv[1]))
+keys = {f.rsplit("_", 2)[0] for f in os.listdir(sys.argv[2]) if f.endswith(".bin")}
+for k in keys:
+    with open(os.path.join(sys.argv[2], k + ".args"), "w") as fh:
+        for a in m[k]["args"]:
+            fh.write(f"L|{a['expr']}\n" if a["literal"] else f"A|{a['name']}|{a['expr']}\n")
+PY
+rm -rf "$C/kcap"; mv kcap "$C/kcap"; cd "$R" && rm -rf "$T"
+echo "captured $(ls "$C/kcap" | grep -c _in.bin) calls of $(ls "$C/kcap" | grep -c '\.args') call sites into $C/kcap"
