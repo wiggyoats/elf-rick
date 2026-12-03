@@ -220,7 +220,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order"
       # lfric_atm, BOMEX single column (85 levels, 72 steps) with every
       # physics scheme off but the temperature forcing (ATM_PLAN.md stage 1)
-      "gungho_model|atm_scm_bomex_nophys|atm/scm-bomex-nophys|1|1|--program-name=lfric_atm")
+      "gungho_model|atm_scm_bomex_nophys|atm/scm-bomex-nophys|1|1|--program-name=lfric_atm"
+      # the same case with the full UM physics (boundary layer, JULES, microphysics, PC2, convection), and with theta
+      # perturbed at random so the four columns differ (its perturbation is the Fortran run's: see run_regression.cmake)
+      "gungho_model|atm_scm_bomex|atm/scm-bomex|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_bomex_rand|atm/scm-bomex-rand|1|1|--program-name=lfric_atm")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

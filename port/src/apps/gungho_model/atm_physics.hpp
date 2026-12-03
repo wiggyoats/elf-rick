@@ -1,0 +1,53 @@
+// lfric_atm's physics for the BOMEX single column: ports of the algorithms
+// (init_physics_prognostics_alg, slow_physics_alg, fast_physics_alg and what
+// they call) that run the ported kernels (src/physics) on the host-array
+// fields of atm_fields.hpp.
+#pragma once
+
+#include <array>
+#include <map>
+#include <memory>
+#include <string>
+
+#include "apps/gungho_model/atm_fields.hpp"
+#include "apps/gungho_model/gungho_model.hpp"
+
+namespace gungho_model {
+
+class AtmPhysics {
+ public:
+  AtmPhysics(Model& model, const std::string& config_path);
+
+  // init_physics_prognostics_alg: creates the fields and sets their initial values.
+  void initialise();
+  // The fields map_physics_fields_alg derives from the model's, and the
+  // prognostic ones themselves, copied into the store.
+  void map_physics_fields();
+  // slow_physics_alg and fast_physics_alg: the increments the step adds.
+  void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
+  // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments
+  // dtheta and du are set and the mixing ratios the model holds updated.
+  void fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star, const lfric::Field& u_star,
+                    int outer);
+  // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment
+  // dtheta_cld, and the mixing ratios, which the model holds.
+  void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld);
+
+  atm::Store store;
+
+ private:
+  void geometry();  // the constants: heights, dz, delta, rdz, dtrdz, face selectors ...
+  bool sampled(const std::string& unique_id) const;  // is the diagnostic sampled at this step
+  atm::Fld& fresh(const std::string& name);  // a field local to an algorithm: unset again
+  atm::Fld& fresh_like(const std::string& name, const std::string& like);  // copy_field_properties: made anew, unset
+  void planet_constants_mod_init();
+
+  Model& model_;
+  lfric::Field rho_in_wth_p_, dtheta_forcing_p_, exner_wth_p_;
+  void bl_imp_alg(int outer);
+  void pc2_conv_coupling_alg();
+  std::map<std::string, lfric::Field> port_tmp_;  // model fields the port's own routines work on
+  lfric::NamelistFile nml_;
+};
+
+}  // namespace gungho_model

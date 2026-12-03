@@ -189,8 +189,12 @@ PwLinearWind pw_linear;
     ProfileForcing geostrophic;                                 // &geostrophic_forcing (u and v)
     bool theta_relaxation = false, vapour_relaxation = false, wind_relaxation = false;
     ProfileForcing theta_relax, vapour_relax, wind_relax;       // &theta_relax, &vapour_relax, &wind_relax
+    bool um_physics = false;  // lfric_atm's UM/JULES schemes (atm_physics.cpp)
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
+  // &initial_temperature perturb='random': Gaussian-free uniform noise of +-size on theta between start and end (m)
+  bool theta_perturb_random = false;
+  r_def theta_pert_size = 0, theta_pert_start = 0, theta_pert_end = 0;
   std::string stretching_method = "linear";  // &extrusion: how levels follow the surface
   r_def stretching_height = 0;
 
@@ -296,6 +300,7 @@ struct LevelRef {
 };
 
 struct PhysicsFields;  // physics.hpp
+class AtmPhysics;      // atm_physics.hpp
 struct LamFields;      // lam.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct Model;
@@ -330,6 +335,8 @@ struct Model {
   std::shared_ptr<LamFields> lam;                          // limited-area masks and LBCs
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
+  std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
+  std::string config_path;                                 // the configuration namelist file
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 
   int k_h = 0, k_v = 0;  // element orders (finite_element namelist)

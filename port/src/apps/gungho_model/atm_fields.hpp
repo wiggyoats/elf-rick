@@ -1,0 +1,107 @@
+// The fields of lfric_atm's physics, held as plain host arrays laid out per
+// column as the Fortran lays them out on one process (1-based dofmaps: cell
+// c, level k of a W3 field is value (c - 1) * nlayers + k), and the machinery
+// that calls the ported physics kernels (src/physics) on them.
+//
+// A Fortran field collection's fields are held by name. A kernel call site
+// (kcap::site_args) is filled from the store by the names the Fortran
+// algorithm passes (atm_sites.inc, generated from the algorithms' .x90 by
+// tools/gen_atm_sites.py); an algorithm that passes a field under another
+// name (a dummy argument) gives an alias for the call.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "infrastructure/field.hpp"
+#include "infrastructure/function_space.hpp"
+#include "infrastructure/namelist.hpp"
+#include "physics/kcap.hpp"
+
+namespace gungho_model::atm {
+
+// A scalar argument of a kernel call.
+struct Sc {
+  enum Kind { Real, Int, Bool } kind = Real;
+  double d = 0.0;
+  std::int32_t i = 0;
+  bool b = false;
+  Sc() = default;
+  Sc(double x) : kind(Real), d(x) {}
+  Sc(int x) : kind(Int), i(x) {}
+  Sc(bool x) : kind(Bool), b(x) {}
+};
+
+inline constexpr std::uint64_t snan_bits = 0x7ff4000000000000ULL;  // the reference build's fill for reals
+inline constexpr std::int32_t imdi = -2147483647;                  // ... and for integers
+
+struct Fld {
+  std::string name;
+  bool is_int = false;
+  bool empty = false;  // an empty field holds a single value
+  std::shared_ptr<const lfric::FunctionSpace> fs;  // the model's space (3D or 2D mesh); null for an empty field
+  int ndata = 1;       // values per dof (multidata fields)
+  int ndf = 1;         // dofs of a cell the kernel sees (1 W3, 2 Wtheta, 6 W2, 12 W1)
+  int nlay = 1;        // layers a kernel's nlayers argument gives (1 for a 2D field)
+  std::vector<double> r;
+  std::vector<std::int32_t> i;
+  std::size_t count() const { return is_int ? i.size() : r.size(); }
+};
+
+using Alias = std::map<std::string, std::string>;  // the Fortran actual argument -> the store's name
+
+class Store {
+ public:
+  int ncells = 0;    // cells of the column mesh
+  int nlayers = 0;   // layers of the model
+  // The model's function space of a kind on its 3D or 2D (surface) mesh.
+  std::function<std::shared_ptr<const lfric::FunctionSpace>(lfric::FsKind, bool twod)> get_space;
+  const lfric::NamelistFile* config = nullptr;
+
+  // Creates a field as the Fortran did for BOMEX (layout_table), filled with
+  // the reference build's unset values.
+  Fld& create(const std::string& name);
+  // A new field with another's layout (copy_field_properties), unset.
+  Fld& create_like(const std::string& name, const Fld& like);
+  bool has(const std::string& name) const { return f_.count(name) > 0; }
+  Fld& operator[](const std::string& name);
+  void erase(const std::string& name) { f_.erase(name); }
+
+  // Sets every value (setval_c).
+  static void setval(Fld& f, double v);
+  static void setval(Fld& f, std::int32_t v);
+
+  // Calls the kernel at call site `key`. Arguments of the call are the
+  // Fortran actual arguments of the invoke (atm_sites.inc), found in the
+  // store by their names (or `alias`), plus the scalars `sc` by the recorded
+  // name. Per-cell kernels loop cells loop_start..loop_stop (default all).
+  void call(const std::string& key, const std::map<std::string, Sc>& sc = {}, const Alias& alias = {},
+            int loop_stop = -1);
+
+ private:
+  std::map<std::string, Fld> f_;
+};
+
+double real_unset();
+
+// The builtins the algorithms invoke, on whole fields (values in order).
+void setval_X(Fld& x, const Fld& y);                  // x = y
+void inc_X_plus_Y(Fld& x, const Fld& y);              // x = x + y
+void X_plus_Y(Fld& z, const Fld& x, const Fld& y);    // z = x + y
+void X_minus_Y(Fld& z, const Fld& x, const Fld& y);   // z = x - y
+void X_times_Y(Fld& z, const Fld& x, const Fld& y);   // z = x * y
+void X_divideby_Y(Fld& z, const Fld& x, const Fld& y);  // z = x / y
+void inc_X_minus_bY(Fld& x, double b, const Fld& y);  // x = x - b y
+void inc_a_times_X(double a, Fld& x);                 // x = a x
+void inc_X_divideby_Y(Fld& x, const Fld& y);          // x = x / y
+
+// Values of the model's fields (the port's lfric::Field) in the store's
+// layout: the cells' columns in order (a W2 field value for value).
+void import_field(Fld& f, const lfric::Field& p, int ncells);
+void export_field(const Fld& f, const lfric::Field& p, int ncells);
+
+}  // namespace gungho_model::atm

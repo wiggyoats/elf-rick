@@ -13,6 +13,7 @@ if(EXISTS "${REFERENCE_DIR}/metadata")
   file(COPY "${REFERENCE_DIR}/metadata" DESTINATION "${WORK_DIR}")
 endif()
 
+
 set(ENV{OMP_NUM_THREADS} "${THREADS}")
 set(ENV{OMP_PROC_BIND} "false")
 if(RANKS EQUAL 1)

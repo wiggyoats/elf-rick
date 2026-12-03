@@ -111,6 +111,8 @@ add_executable(gungho_model
   src/apps/gungho_model/lam.cpp
   src/apps/gungho_model/conservation.cpp
   src/apps/gungho_model/momentum.cpp
+  src/apps/gungho_model/atm_fields.cpp
+  src/apps/gungho_model/atm_physics.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 
@@ -120,6 +122,7 @@ target_link_libraries(gungho_model PRIVATE lfric)
 file(GLOB_RECURSE LFRIC_PHYSICS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/*.cpp)
 add_library(lfric_physics OBJECT ${LFRIC_PHYSICS_SOURCES})
 target_link_libraries(lfric_physics PUBLIC lfric)
+target_sources(gungho_model PRIVATE $<TARGET_OBJECTS:lfric_physics>)
 
 if(LFRIC_BUILD_TESTS)
   enable_testing()

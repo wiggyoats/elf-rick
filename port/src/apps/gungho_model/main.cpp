@@ -42,6 +42,7 @@ int run(int argc, char* argv[]) {
     gungho_model::Model model;
     model.config = lfric::Config::from_file(filename);
     model.settings = gungho_model::Settings::from_file(filename);
+    model.config_path = filename;
 
     auto& logger = lfric::Logger::instance();
     logger.set_parallel(program_name, lfric::parallel::rank(), lfric::parallel::size());

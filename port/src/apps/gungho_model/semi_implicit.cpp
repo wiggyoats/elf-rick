@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
@@ -1444,6 +1445,15 @@ class SemiImplicitTimestep : public TimestepMethod {
       builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
       builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
     }
+    if (s.physics.um_physics) {
+      // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
+      if (!dtheta_cld_.is_initialised()) {
+        dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
+        builtins::setval_c(dtheta_cld_, 0.0);
+      }
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
+    }
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], s.dt);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, s.dt);
     if (moist) moist_dyn_factors(model);
@@ -1647,6 +1657,7 @@ class SemiImplicitTimestep : public TimestepMethod {
   Field du_;  // physics increment to the wind
   Field dry_flux_;  // dry_flux_solver
   Field dtheta_;
+  Field dtheta_cld_;
   std::unique_ptr<SiStage> stage_;
   int timestep_ = 0;
 };

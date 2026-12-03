@@ -74,6 +74,7 @@ struct Record {
   void put_i4(const std::string& name, int32_t x) { put_i4(name, &x, 1); }
   void put_l4(const std::string& name, bool x);
   void take_r8(const std::string& name, double* p) const;
+  void take_i4(const std::string& name, int32_t* p) const;
 };
 
 // Writes a record in the capture format (reference/kcap/kcap_mod.f90).
