@@ -298,6 +298,14 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     is the 31173 fill, so every step allocates 1.37 million values per cell for
     `tile_lw_albedo` in BOMEX; otherwise it depends on what the compiler leaves
     there. Harmless to the results (JOURNAL 2026-12-04).
+23. **JULES's ocean-albedo table has a typo that changes results.** In
+    `Jin11_osa_mod`, the 62-wavelength table `wl_bw` behind the water
+    backscattering coefficient ends `... 780.0, 790.0, 00.0, 5000.0`: `800.0`
+    lost its 8. The table is interpolated linearly, so for wavelengths between
+    790 nm and 5000 nm (the near-infrared part of the solar spectrum) the
+    interpolation runs over a non-monotonic table, and the sea-surface albedo
+    with the Jin et al. (2011) scheme comes out wrong there. The port
+    reproduces it (JOURNAL 2026-12-04).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.

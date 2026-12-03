@@ -98,7 +98,10 @@ void layer_dd_6a(int npnts, int k, int kct, double* the_k_p, double* the_km1_p, 
     }
     if ((bddi(i) && (pk(i) < (pstar(i) - det_lyr)))) {
       if ((k == kmin(i))) {
-        throw std::runtime_error("layer_dd_6a: lines 222-225 not ported (not run in the BOMEX reference)");
+        double incr_fac = (((flx_strt(i) * cv_param_mod::ddcoef1)) * recip_pstar(i));
+        if ((incr_fac > 6.0)) incr_fac = 6.0;
+        ekm14(i) = (ekm14(i) * incr_fac);
+        ekm34(i) = (ekm34(i) * incr_fac);
       } else {
         ekm14(i) = (ekm14(i) * ddcoef2a);
         ekm34(i) = (ekm34(i) * ddcoef2a);

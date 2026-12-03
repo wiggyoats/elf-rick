@@ -181,12 +181,22 @@ void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, in
       }
       if (l_fix_pc2_cnv_mix_phase) {
         if ((tmp_dqcfekp1 > 0.0)) {
-          throw std::runtime_error("environ_6a: lines 575-581 not ported (not run in the BOMEX reference)");
+          dqclekp1(i) = (dqclekp1(i) + (frac_liqkp1 * tmp_dqcfekp1));
+          dthekp1(i) = (dthekp1(i) - (((frac_liqkp1 * tmp_dqcfekp1) * lf) / ((exkp1(i) * cp))));
+          dqcfekp1(i) = (dqcfekp1(i) + (frac_icekp1 * tmp_dqcfekp1));
+          if (l_wtrac_conv) dqcfekp1_mlt(i) = (frac_liqkp1 * tmp_dqcfekp1);
         } else {
           dqcfekp1(i) = (dqcfekp1(i) + tmp_dqcfekp1);
         }
       } else {
-        throw std::runtime_error("environ_6a: lines 587-597 not ported (not run in the BOMEX reference)");
+        if ((tmp_dqcfekp1 > 0.0)) {
+          dqclekp1(i) = (frac_liqkp1 * tmp_dqcfekp1);
+          dthekp1(i) = (dthekp1(i) - (((frac_liqkp1 * tmp_dqcfekp1) * lf) / ((exkp1(i) * cp))));
+          dqcfekp1(i) = (frac_icekp1 * tmp_dqcfekp1);
+          if (l_wtrac_conv) dqcfekp1_mlt(i) = (frac_liqkp1 * tmp_dqcfekp1);
+        } else {
+          dqcfekp1(i) = tmp_dqcfekp1;
+        }
       }
       if (((i_pc2_conv_coupling == pc2_conv_original) || (i_pc2_conv_coupling == pc2_conv_maxincldqc))) {
         dqclek(i) = (dqclek(i) + tmp_dqclek);
@@ -204,7 +214,10 @@ void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, in
           dqclek(i) = (dqclek(i) + tmp_dqclek);
         }
         if ((tmp_dqcfek > 0.0)) {
-          throw std::runtime_error("environ_6a: lines 632-637 not ported (not run in the BOMEX reference)");
+          dqclek(i) = (dqclek(i) + (frac_liqk * tmp_dqcfek));
+          dthek(i) = (dthek(i) - (((frac_liqk * tmp_dqcfek) * lfrcp) / exk(i)));
+          dqcfek(i) = (dqcfek(i) + (frac_icek * tmp_dqcfek));
+          if (l_wtrac_conv) dqcfek_mlt(i) = (frac_liqk * tmp_dqcfek);
         } else {
           dqcfek(i) = (dqcfek(i) + tmp_dqcfek);
         }
