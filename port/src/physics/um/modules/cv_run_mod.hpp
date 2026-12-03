@@ -61,6 +61,7 @@ inline void init(const lfric::NamelistFile& nml) {
 
 
 // (added for conv_gr)
+inline int adapt = imdi, termconv = imdi;
 inline bool l_cloud_deep = false;
 inline bool l_mom = false;
 inline bool l_eman_dd = false;
@@ -112,5 +113,78 @@ inline double eff_dcfl = rmdi;
 inline double eff_dcff = rmdi;
 inline double efrac = rmdi;
 inline double thpixs_mid = rmdi;
+
+
+// (added for conv_gr)
+inline bool l_safe_conv = false;
+inline bool l_conv_prog_dtheta = false;
+inline bool l_conv_prog_dq = false;
+inline int n_conv_calls = imdi;
+inline double tau_conv_prog_precip = rmdi;
+inline double tau_conv_prog_dtheta = rmdi;
+inline double tau_conv_prog_dq = rmdi;
+constexpr double qmin_conv = 1.0e-8;
+
+// The cv_scheme = gregory_rowntree case of um_physics_init_mod (convection = um), for the
+// items conv_gr uses; the first part (conv_diag items) is init() above.  Idempotent.
+inline void init_gr(const lfric::NamelistFile& nml) {
+  init(nml);
+  mparwtr = nml.get_real("convection", "mparwtr");
+  adapt = 8;
+  cape_ts_max = 14400.0;
+  cape_ts_min = 1800.0;
+  cape_timescale = nml.get_real("convection", "cape_timescale");
+  cca2d_md_opt = 2;
+  cca2d_sh_opt = 2;
+  cca_md_knob = nml.get_real("convection", "cca_md_scaling");
+  cca_sh_knob = 0.40;
+  ccw_for_precip_opt = 4;
+  ccw_md_knob = 1.00;
+  ccw_sh_knob = 1.00;
+  cnv_wat_load_opt = 0;
+  cpress_term = nml.get_real("convection", "cpress_term");
+  dd_opt = 1;
+  eff_dcff = 3.0;
+  eff_dcfl = 1.0;
+  efrac = nml.get_real("convection", "efrac");
+  ent_fac_md = 1.00;
+  ent_opt_dp = 7;
+  ent_opt_md = 6;
+  fdet_opt = 2;
+  iconv_mid = 1;
+  iconv_shallow = 1;
+  l_cloud_deep = true;
+  l_anvil = true;
+  l_ccrad = true;
+  l_cmt_heating = true;
+  l_conv_prog_precip = true;
+  l_conv_prog_dtheta = nml.get_logical("convection", "l_conv_prog_dtheta");
+  l_conv_prog_dq = nml.get_logical("convection", "l_conv_prog_dq");
+  l_cv_conserve_check = true;
+  l_fcape = true;
+  l_mom = true;
+  l_prog_pert = false;
+  l_safe_conv = true;
+  md_pert_opt = 1;  // md_pert_efrac
+  mdet_opt_md = 0;
+  mid_cmt_opt = 2;
+  mid_cnv_pmin = 10000.00;
+  midtrig_opt = 2;  // mtrig_ntml
+  n_conv_calls = nml.get_int("convection", "number_of_convection_substeps");
+  pr_melt_frz_opt = 2;
+  r_det = nml.get_real("convection", "r_det");
+  sh_pert_opt = 1;
+  t_melt_snow = 276.15;
+  termconv = 2;
+  tice = 263.1500;
+  thpixs_mid = nml.get_real("convection", "thpixs_mid");
+  tau_conv_prog_precip = 10800.0;
+  tau_conv_prog_dtheta = 2700.0;
+  tau_conv_prog_dq = 2700.0;
+  ent_fac_sh = nml.get_real("convection", "ent_fac_sh");
+  c_mass_sh = nml.get_real("convection", "c_mass_sh");
+  orig_mdet_fac = nml.get_real("convection", "orig_mdet_fac");
+  // l_eman_dd, l_snow_rain, l_conv_hist, l_conv_prog_flx, l_ccp_parcel_md keep their module defaults (.false.)
+}
 
 }  // namespace lfric::physics::cv_run_mod

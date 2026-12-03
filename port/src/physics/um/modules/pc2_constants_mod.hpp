@@ -39,4 +39,8 @@ constexpr int pc2init_logic_smooth_fix = 4;
 constexpr double ls_bl0 = 1.0e-4;
 constexpr double max_in_cloud_qcf = 2.0e-3;
 
+
+// (added for conv_gr)
+constexpr int i_cld_pc2 = 2;
+
 }  // namespace lfric::physics::pc2_constants_mod

@@ -13,8 +13,8 @@ inline bool l_fix_tidy_rainfracs = true, l_fix_conv_precip_evap = true;
 
 
 // (added for conv_gr)
-inline bool l_fix_ccb_cct = false;
-inline bool l_fix_pc2_cnv_mix_phase = false;
-inline bool l_improve_cv_cons = false;
+inline bool l_fix_ccb_cct = true;  // um_physics_init_mod
+inline bool l_fix_pc2_cnv_mix_phase = true;  // um_physics_init_mod
+inline bool l_improve_cv_cons = true;  // um_physics_init_mod
 
 }  // namespace lfric::physics::science_fixes_mod

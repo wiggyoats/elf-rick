@@ -12,7 +12,7 @@ inline void init(const lfric::NamelistFile& nml) { two_d_fsd_factor = nml.get_re
 
 
 // (added for conv_gr)
-inline bool l_cca_md_prog = false;
+inline bool l_cca_md_prog = false;  // set only for i_fsd = regime cases (radiation control, not run here)
 inline bool l_cca_sh_prog = false;
 
 }  // namespace lfric::physics::rad_input_mod

@@ -1,0 +1,194 @@
+// ex_coef (UM boundary_layer/ex_coef.f90), ported for the lfric_atm BOMEX
+// configuration (Kprof, no stochastic physics, no Smagorinsky blending).
+#include "physics/um/ex_coef.hpp"
+
+#include <cfloat>
+#include <cmath>
+#include <stdexcept>
+
+#include "physics/fortran.hpp"
+#include "physics/um/modules/bl_option_mod.hpp"
+#include "physics/um/modules/conversions_mod.hpp"
+#include "physics/um/modules/gen_phys_inputs_mod.hpp"
+
+namespace lfric::physics {
+
+void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> sigma_h, V1<double> flandg,
+             V2<double> dvdzm, V2<double> ri, V2<double> rho_wet_tq, V2<double> z_uv, V2<double> z_tq, V1<double> z0m,
+             V1<double> zhnl, V1<double> zhpar, V1<double> zhsc, V1<double> zdsc_base, V1<int> ntpar, V1<int> ntml_nl,
+             V1<int> ntdsc, V1<int> nbdsc, V1<double> cumulus_cth, V2<double> rmlmax2, V2<double> rneutml_sq,
+             V1<double> delta_smag, V1<int> cumulus, V2<double> weight_1dbl, double& lambda_min, V1<double> zh_local,
+             V1<int> ntml_local, V2<double> elm, V2<double> elh, V2<double> elh_rho, V2<double> rhokm, V2<double> rhokh,
+             V2<double> fm_3d, V2<double> fh_3d, V2<double> tke_loc) {
+  using namespace bl_option_mod;
+  (void)rmlmax2; (void)rneutml_sq; (void)delta_smag; (void)zhpar; (void)zhsc; (void)zdsc_base; (void)ntdsc; (void)nbdsc;
+  (void)cumulus_cth; (void)weight_1dbl; (void)sigma_h; (void)fm_3d; (void)fh_3d; (void)zhnl; (void)ntml_nl;
+  constexpr double vkman = 0.4;
+  constexpr double eh = 25.0, em = 4.0, r_c_tke = one / 0.41;
+  constexpr double subbmin = 1.43, subcmin = 1.43, subbmax = 40.0, subcmax = 16.0;
+  (void)subbmin; (void)subcmin; (void)subbmax; (void)subcmax;
+  (void)k_log_layr;
+
+  if (blending_option != off) throw std::runtime_error("ex_coef: blending_option not ported");
+  if (local_fa != to_sharp_across_1km) throw std::runtime_error("ex_coef: local_fa not ported");
+  if (sg_orog_mixing != off) throw std::runtime_error("ex_coef: sg_orog_mixing not ported");
+  if (sbl_op != sharp_sea_mes_land) throw std::runtime_error("ex_coef: sbl_op not ported");
+  if (cbl_op != lem_conven) throw std::runtime_error("ex_coef: cbl_op not ported");
+  if (Variable_RiC != on) throw std::runtime_error("ex_coef: Variable_RiC off not ported");
+
+  A1<double> func(1, n), prandtl_number(1, n), ricrit(1, n), weight_bltop(1, n), sharp(1, n);
+  A1<int> topbl(1, n);
+  A2<double> turb_length(1, n, 2, bl_levels + 1), BL_weight(1, n, 1, bl_levels);
+
+  // l_rp2 false
+  const double g0 = 10.0;
+  const double a_ri = (one - g0 * ritrans) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  const double b_ri = (g0 / 2.0) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  const double dh = g0 / eh;
+  const double dm = g0 / em;
+  (void)dh; (void)dm;
+
+  double pr_n = one;
+  if (Prandtl == LockMailhot2004) pr_n = 0.7;
+  if (sbl_op == lem_stability || cbl_op == lem_std || cbl_op == lem_conven || cbl_op == lem_adjust) pr_n = 0.7;
+  const double r_pr_n = one / pr_n;
+
+  lambda_min = lambda_min_nml;
+
+  // cbl_op == lem_conven
+  const double subb = 1.43;
+  const double subc = 1.43;
+  (void)subb;
+  const double rlambda_fac = one / lambda_fac;
+
+  for (int i = 1; i <= n; ++i) {
+    topbl(i) = 0;
+    prandtl_number(i) = pr_n;
+    weight_bltop(i) = one;
+  }
+  for (int i = 1; i <= n; ++i) ricrit(i) = one;
+
+  // Variable_RiC == on, sbl_op == sharp_sea_mes_land
+  for (int i = 1; i <= n; ++i) {
+    if (flandg(i) < one_half) ricrit(i) = RiCrit_sharp;
+    else ricrit(i) = one;
+  }
+
+  for (int k = 2; k <= bl_levels; ++k) {
+    for (int i = 1; i <= n; ++i) {
+      if (!topbl(i) && (ri(i, k) > ricrit(i) || k == bl_levels)) {
+        topbl(i) = 1;
+        if (local_fa >= ntml_level_corrn) ntml_local(i) = (k - 2 > 1) ? k - 2 : 1;
+        else ntml_local(i) = k - 1;
+        zh_local(i) = z_uv(i, ntml_local(i) + 1);
+      }
+    }
+  }
+
+  for (int i = 1; i <= n; ++i)
+    if (ishear_bl == 1 && ntml_local(i) > ntpar(i)) cumulus(i) = 0;
+
+  // local_fa /= smooth_to_bdys
+  for (int k = 2; k <= bl_levels; ++k)
+    for (int i = 1; i <= n; ++i) turb_length(i, k) = lambda_min * rlambda_fac;
+
+  const double lambda_min_use = lambda_min;
+  for (int k = 2; k <= bl_levels; ++k) {
+    for (int i = 1; i <= n; ++i) {
+      double z_scale = zh_local(i);
+      double lambdam = fmax2(lambda_min_use, lambda_fac * z_scale);
+      if (k >= ntml_local(i) + 2) lambdam = lambda_min_use;
+      const double lambdah = lambdam;
+      if (k <= k_log_layr) {
+        double vkz = vkman * (z_uv(i, k) - z_uv(i, k - 1));
+        double f_log = std::log((z_uv(i, k) + z0m(i)) / (z_uv(i, k - 1) + z0m(i)));
+        elm(i, k) = vkz / (f_log + vkz / lambdam);
+        elh(i, k) = vkz / (f_log + vkz / lambdah);
+        vkz = vkman * (z_tq(i, k) - z_tq(i, k - 1));
+        f_log = std::log((z_tq(i, k) + z0m(i)) / (z_tq(i, k - 1) + z0m(i)));
+        elh_rho(i, k) = vkz / (f_log + vkz / lambdah);
+      } else {
+        double vkz = vkman * (z_tq(i, k - 1) + z0m(i));
+        elm(i, k) = vkz / (one + vkz / lambdam);
+        elh(i, k) = vkz / (one + vkz / lambdah);
+        vkz = vkman * (z_uv(i, k) + z0m(i));
+        elh_rho(i, k) = vkz / (one + vkz / lambdah);
+      }
+    }
+  }
+
+  for (int k = 1; k <= bl_levels; ++k)
+    for (int i = 1; i <= n; ++i) BL_weight(i, k) = one;
+
+  // local_fa == to_sharp_across_1km
+  {
+    const double z_scale = 1000.0;
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double zpr = z_tq(i, k - 1) / z_scale;
+        BL_weight(i, k) = one_half * (one - std::tanh(3.0 * (zpr - one)));
+      }
+  }
+
+  for (int k = 2; k <= bl_levels; ++k) {
+    // sbl_op == sharp_sea_mes_land
+    {
+      const double z_scale = 200.0;
+      for (int i = 1; i <= n; ++i) {
+        double fm, fm_louis;
+        if (ri(i, k) >= zero) {
+          fm = one / (one + one_half * g0 * ri(i, k));
+          fm_louis = fm * fm;
+        } else {
+          fm_louis = one;
+        }
+        if (ri(i, k) < ritrans) fm = one - one_half * g0 * ri(i, k);
+        else fm = one / (a_ri + b_ri * ri(i, k));
+        const double fm_sharpest = fm * fm;
+        if (flandg(i) < one_half) {
+          func(i) = fm_sharpest;
+        } else {
+          if (z_tq(i, k - 1) >= z_scale) func(i) = fm_sharpest;
+          else func(i) = fm_louis * (one - z_tq(i, k - 1) / z_scale) + fm_sharpest * z_tq(i, k - 1) / z_scale;
+        }
+      }
+    }
+
+    // local_fa == to_sharp_across_1km
+    for (int i = 1; i <= n; ++i) {
+      if (ri(i, k) < ritrans) sharp(i) = one - one_half * g0 * ri(i, k);
+      else sharp(i) = one / (a_ri + b_ri * ri(i, k));
+      sharp(i) = sharp(i) * sharp(i);
+      func(i) = func(i) * BL_weight(i, k) + sharp(i) * (one - BL_weight(i, k));
+    }
+
+    // Prandtl == LockMailhot2004 (sbl_op /= lem_stability)
+    for (int i = 1; i <= n; ++i) prandtl_number(i) = fmin2(pr_max, pr_n * (one + 2.0 * ri(i, k)));
+
+    for (int i = 1; i <= n; ++i) {
+      if (BL_diag.l_elm3d) BL_diag.elm3d(i, k) = elm(i, k);
+      double fm, fh;
+      if (ri(i, k) >= zero) {
+        fh = func(i) * r_pr_n;
+        fm = fh * prandtl_number(i);
+      } else {
+        // cbl_op == lem_conven
+        fm = std::sqrt(one - subc * ri(i, k));
+        fh = std::sqrt(one - subb * ri(i, k)) * r_pr_n;
+      }
+      rhokm(i, k) = rho_wet_tq(i, k - 1) * elm(i, k) * elm(i, k) * dvdzm(i, k) * fm;
+      // l_mr_physics
+      rhokh(i, k) = elm(i, k) * dvdzm(i, k) * fh;
+      if (BL_diag.l_tke) {
+        const double rpr = fh / fmax2(fm, DBL_MIN);
+        double rifac;
+        if (improved_tke_diag) rifac = fmax2(one_half, one - ri(i, k) * rpr);
+        else rifac = fmax2(one_half, fmin2(10.0, one - ri(i, k) * rpr));
+        tke_loc(i, k) = frpow(r_c_tke * elm(i, k) * dvdzm(i, k) * dvdzm(i, k) * (rhokm(i, k) / rho_wet_tq(i, k - 1)) * rifac,
+                              two_thirds);
+      }
+    }
+  }
+}
+
+}  // namespace lfric::physics
