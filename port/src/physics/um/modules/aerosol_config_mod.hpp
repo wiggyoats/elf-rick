@@ -10,6 +10,6 @@
 namespace lfric::physics::aerosol_config_mod {
 
 constexpr int glomap_mode_dust_and_clim = 406618193;
-inline int glomap_mode = 0;  // glomap_mode_off in BOMEX (never dust_and_clim)
+inline int glomap_mode = -1;  // emdi: no &aerosol namelist in BOMEX (never dust_and_clim)
 
 }  // namespace lfric::physics::aerosol_config_mod

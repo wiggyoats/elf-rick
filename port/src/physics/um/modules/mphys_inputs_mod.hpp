@@ -10,7 +10,7 @@
 
 namespace lfric::physics::mphys_inputs_mod {
 
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 constexpr int i_mcr_iter_none = 0, i_mcr_iter_niters = 1, i_mcr_iter_tstep = 2;
 constexpr int no_graupel = 0, gr_orig = 1, gr_srcols = 2, gr_field_psd = 3;
 constexpr int all_sed_start = 1, fall_end = 2, all_sed_end = 3, rain_sed_end = 4, warm_sed_end = 5;

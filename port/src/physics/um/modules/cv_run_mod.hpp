@@ -10,7 +10,7 @@
 
 namespace lfric::physics::cv_run_mod {
 
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 constexpr double rmdi = -32768.0 * 32768.0;
 constexpr int i_convection_vn_6a = 6;
 

@@ -24,7 +24,7 @@ inline void init_precip_segment_size(const lfric::NamelistFile& nml, int ncells)
 
 
 // (added for conv_gr)
-inline int conv_gr_segment_size = -2147483647;  // imdi
+inline int conv_gr_segment_size = -32768;  // imdi
 
 // um_sizes_init(ncells): conv_gr_segment (configure_segments and row_length > 1), else row_length.
 inline void init_conv_gr_segment(const lfric::NamelistFile& nml, int row_length) {
@@ -39,7 +39,7 @@ inline void init_conv_gr_segment(const lfric::NamelistFile& nml, int row_length)
 
 
 // bl_segment_size (um_sizes_init(ncells): configure_segments .and. row_length > 1 selects bl_segment, else row_length)
-inline int bl_segment_size = -2147483647;  // imdi
+inline int bl_segment_size = -32768;  // imdi
 inline void init_bl_segment_size(const lfric::NamelistFile& nml, int ncells) {
   const bool configure_segments = nml.get_logical("physics", "configure_segments");
   if (configure_segments && ncells > 1) {
