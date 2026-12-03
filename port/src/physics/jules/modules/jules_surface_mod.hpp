@@ -33,8 +33,11 @@ constexpr bool eff_int = false;
 constexpr double h_blend_min = 0.0;
 constexpr bool l_aggregate = false;
 
-inline int cor_mo_iter = 0, i_modiscopt = 0, iscrntdiag = 0, srf_ex_cnv_gust = 0;
-inline double beta_cnv_bl = 0.0;
+constexpr int imdi = -32768;
+constexpr double rmdi = -32768.0 * 32768.0;
+// Module defaults of jules_surface_mod: cor_mo_iter, iscrntdiag = imdi, beta_cnv_bl = rmdi (set by init_explicit)
+inline int cor_mo_iter = imdi, i_modiscopt = 0, iscrntdiag = imdi, srf_ex_cnv_gust = 0;
+inline double beta_cnv_bl = rmdi;
 inline bool l_epot_corr = false, l_mo_buoyancy_calc = false;
 
 // jules_physics_init_mod, the jules_surface part (idempotent). Options not ported throw.

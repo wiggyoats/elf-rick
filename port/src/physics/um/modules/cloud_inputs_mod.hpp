@@ -12,7 +12,7 @@ namespace lfric::physics::cloud_inputs_mod {
 constexpr int i_bm_ez_orig = 1;
 constexpr int i_bm_ez_subcrit = 2;
 constexpr int i_bm_ez_entpar = 3;
-inline int i_bm_ez_opt = -2147483647;  // imdi
+inline int i_bm_ez_opt = -32768;  // imdi
 
 // The select case on bm_ez_opt in um_physics_init_mod.
 inline void init_bm_ez_opt(const lfric::NamelistFile& nml) {
@@ -26,7 +26,7 @@ inline void init_bm_ez_opt(const lfric::NamelistFile& nml) {
 // PC2 homogeneous forcing (pc2_homog_plus_turb)
 inline bool l_fixbug_pc2_qcl_incr = true;  // parameter in the Fortran
 inline bool l_fixbug_pc2_mixph = true;     // parameter in the Fortran
-inline int i_pc2_homog_g_method = -2147483647;  // imdi
+inline int i_pc2_homog_g_method = -32768;  // imdi
 
 // The select case on pc2_homog_g_method in um_physics_init_mod.
 inline void init_pc2_homog_g_method(const lfric::NamelistFile& nml) {
@@ -38,8 +38,8 @@ inline void init_pc2_homog_g_method(const lfric::NamelistFile& nml) {
 }
 
 // PC2 convection coupling (pc2_conv_coupling kernel, pc2_hom_conv)
-inline int i_pc2_erosion_method = -2147483647;    // imdi
-inline int i_pc2_erosion_numerics = -2147483647;  // imdi
+inline int i_pc2_erosion_method = -32768;    // imdi
+inline int i_pc2_erosion_numerics = -32768;  // imdi
 inline double dbsdtbs_turb_0 = -32768.0 * 32768.0;  // rmdi
 inline bool l_pc2_homog_conv_pressure = false;
 
@@ -57,8 +57,8 @@ inline void init_pc2_conv(const lfric::NamelistFile& nml) {
 }
 
 // PC2 initiation (pc2_initiation_ctl, pc2_bm_initiate, bm_ez_diagnosis)
-inline int i_pc2_init_method = -2147483647;  // imdi
-inline int i_pc2_init_logic = -2147483647;   // imdi
+inline int i_pc2_init_method = -32768;  // imdi
+inline int i_pc2_init_logic = -32768;   // imdi
 inline double cloud_pc2_tol = -32768.0 * 32768.0;    // rmdi
 inline double cloud_pc2_tol_2 = -32768.0 * 32768.0;  // rmdi
 inline double ez_max_bm = -32768.0 * 32768.0;        // rmdi
@@ -96,8 +96,8 @@ inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
 // Cloud items used by the large-scale precipitation (um_physics_init_mod, UM cloud scheme settings).
 constexpr int i_cld_off = 0, i_cld_smith = 1, i_cld_pc2 = 2;
 constexpr int ignore_shear = 0, original_but_wrong = 1, real_shear = 2;
-inline int i_cld_vn = -2147483647;  // imdi
-inline int falliceshear_method = -2147483647;
+inline int i_cld_vn = -32768;  // imdi
+inline int falliceshear_method = -32768;
 inline bool l_subgrid_qv = false;
 inline double ice_width = -1073741824.0, cff_spread_rate = -1073741824.0;
 inline double rhcrit[86];  // rhcrit(1:model_levels), Fortran index k is rhcrit[k]
@@ -123,8 +123,8 @@ inline void init_precip_cloud(const lfric::NamelistFile& nml) {
 // Items of the cloud scheme settings used by the boundary layer (um_physics_init_mod).
 constexpr int forced_cu_off = 0, forced_cu_on = 1, cbl_and_cu = 2, forced_cu_cca = 3;
 constexpr int rhcpt_off = 0, rhcpt_tke_based = 2;
-inline int forced_cu = -2147483647;  // imdi
-inline int i_rhcpt = -2147483647;    // imdi
+inline int forced_cu = -32768;  // imdi
+inline int i_rhcpt = -32768;    // imdi
 
 // rh_crit_opt and the scheme_pc2 forced_cu setting (cloud = 'um', scheme = 'pc2'; idempotent).
 inline void init_bl_cloud(const lfric::NamelistFile& nml) {
@@ -142,8 +142,9 @@ inline double forced_cu_fac = 0.5;
 
 
 // (added for conv_gr)
-inline int i_pc2_conv_coupling = -2147483647;  // imdi
-inline double starticetkelvin = -32768.0 * 32768.0;  // rmdi
-inline double allicetdegc = -32768.0 * 32768.0;  // rmdi
+// um_physics_init_mod (cloud = 'um', scheme = 'pc2'): i_pc2_conv_coupling = 3, allicetdegc = -20, starticetkelvin = 263.15
+inline int i_pc2_conv_coupling = 3;
+inline double starticetkelvin = 263.15;
+inline double allicetdegc = -20.0;
 
 }  // namespace lfric::physics::cloud_inputs_mod

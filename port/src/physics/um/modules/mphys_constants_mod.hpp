@@ -4,8 +4,16 @@
 namespace lfric::physics::mphys_constants_mod {
 
 constexpr double rmdi = -1073741824.0;  // -32768*32768
-inline double cx[201] = {};             // cx(1:200), Fortran index n is cx[n]
-inline double constp[201] = {};
+namespace detail {
+struct RmdiArray {
+  double v[201];
+  RmdiArray() { for (double& x : v) x = rmdi; }
+};
+}  // namespace detail
+// cx(1:200) = rmdi, constp(1:200) = rmdi in the Fortran; Fortran index n is [n] (element 0 unused)
+inline detail::RmdiArray cx_store, constp_store;
+inline double (&cx)[201] = cx_store.v;
+inline double (&constp)[201] = constp_store.v;
 constexpr double mp_smallnum = 2.2e-14;
 constexpr double mp_one_third = 1.0 / 3.0;
 

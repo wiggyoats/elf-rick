@@ -9,7 +9,7 @@
 
 namespace lfric::physics::model_domain_mod {
 
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 
 constexpr int mt_single_column = 5;
 constexpr int mt_lfric = 10;

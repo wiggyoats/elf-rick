@@ -9,7 +9,7 @@
 
 namespace lfric::physics::cv_dependent_switch_mod {
 
-constexpr int imdi = -2147483647;
+constexpr int imdi = -32768;
 
 inline bool l_new_det = false;
 inline int sh_on = 0;
