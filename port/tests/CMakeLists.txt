@@ -217,7 +217,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|gm_planar_straka_alt1|gm-straka-alt1-bip256x4|1|1|--reference-order"
       "gungho_model|gm_planar_straka_alt1_mpi_8|gm-straka-alt1-bip256x4-mpi8|8|1|--reference-order"
       "gungho_model|gm_planar_straka_alt1_mpi_8_threads_2|gm-straka-alt1-bip256x4-mpi8|8|2|--reference-order"
-      "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order")
+      "gungho_model|gm_moist_metoffice_options_initial_state|gm-mb2-notimestep|1|1|--reference-order"
+      # lfric_atm, BOMEX single column (85 levels, 72 steps) with every
+      # physics scheme off but the temperature forcing (ATM_PLAN.md stage 1)
+      "gungho_model|atm_scm_bomex_nophys|atm/scm-bomex-nophys|1|1|--program-name=lfric_atm")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
@@ -226,7 +229,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
     list(GET case_parts 4 case_threads)
     list(GET case_parts 5 case_flag)
     set(case_reference "${reference_root}/${case_dir}")
-    if(NOT EXISTS "${case_reference}/${case_program}-checksums.txt")
+    set(case_checksum_name "${case_program}")
+    if(case_flag MATCHES "--program-name=([A-Za-z0-9_]+)")
+      set(case_checksum_name "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT EXISTS "${case_reference}/${case_checksum_name}-checksums.txt")
       message(STATUS "No Fortran reference in ${case_dir}: skipping regression_${case_name}")
       continue()
     endif()
