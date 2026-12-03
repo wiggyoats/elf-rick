@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "infrastructure/namelist.hpp"
 
@@ -90,5 +91,59 @@ inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
   else if (m == "bimodal") i_pc2_init_method = 2;
   else throw std::runtime_error("cloud_inputs_mod: unknown pc2_init_method " + m);
 }
+
+
+// Cloud items used by the large-scale precipitation (um_physics_init_mod, UM cloud scheme settings).
+constexpr int i_cld_off = 0, i_cld_smith = 1, i_cld_pc2 = 2;
+constexpr int ignore_shear = 0, original_but_wrong = 1, real_shear = 2;
+inline int i_cld_vn = -2147483647;  // imdi
+inline int falliceshear_method = -2147483647;
+inline bool l_subgrid_qv = false;
+inline double ice_width = -1073741824.0, cff_spread_rate = -1073741824.0;
+inline double rhcrit[86];  // rhcrit(1:model_levels), Fortran index k is rhcrit[k]
+
+inline void init_precip_cloud(const lfric::NamelistFile& nml) {
+  cff_spread_rate = nml.get_real("cloud", "cff_spread_rate");
+  const std::string f = nml.get_string("cloud", "falliceshear_method");
+  if (f == "off") falliceshear_method = ignore_shear;
+  else if (f == "constant") falliceshear_method = original_but_wrong;
+  else if (f == "real") falliceshear_method = real_shear;
+  else throw std::runtime_error("cloud_inputs_mod: unknown falliceshear_method " + f);
+  ice_width = nml.get_real("cloud", "ice_width");
+  l_subgrid_qv = nml.get_logical("cloud", "subgrid_qv");
+  const std::vector<double> rh = nml.get_real_list("cloud", "rh_crit");
+  for (std::size_t k = 0; k < rh.size() && k < 85; ++k) rhcrit[k + 1] = rh[k];
+  const std::string sch = nml.get_string("cloud", "scheme");
+  if (sch == "pc2") i_cld_vn = i_cld_pc2;
+  else if (sch == "smith") i_cld_vn = i_cld_smith;
+  else throw std::runtime_error("cloud_inputs_mod: cloud scheme " + sch + " not ported for the precipitation");
+}
+
+
+// Items of the cloud scheme settings used by the boundary layer (um_physics_init_mod).
+constexpr int forced_cu_off = 0, forced_cu_on = 1, cbl_and_cu = 2, forced_cu_cca = 3;
+constexpr int rhcpt_off = 0, rhcpt_tke_based = 2;
+inline int forced_cu = -2147483647;  // imdi
+inline int i_rhcpt = -2147483647;    // imdi
+
+// rh_crit_opt and the scheme_pc2 forced_cu setting (cloud = 'um', scheme = 'pc2'; idempotent).
+inline void init_bl_cloud(const lfric::NamelistFile& nml) {
+  const std::string o = nml.get_string("cloud", "rh_crit_opt");
+  if (o == "namelist") i_rhcpt = rhcpt_off;
+  else if (o == "tke") i_rhcpt = rhcpt_tke_based;
+  else throw std::runtime_error("cloud_inputs_mod: unknown rh_crit_opt " + o);
+  const std::string sch = nml.get_string("cloud", "scheme");
+  if (sch != "pc2") throw std::runtime_error("cloud_inputs_mod: cloud scheme " + sch + " not ported for forced_cu");
+  forced_cu = nml.get_string("convection", "cv_scheme") == "comorph" ? forced_cu_cca : cbl_and_cu;
+}
+
+// um_physics_init_mod: forced_cu_fac = 0.5
+inline double forced_cu_fac = 0.5;
+
+
+// (added for conv_gr)
+inline int i_pc2_conv_coupling = -2147483647;  // imdi
+inline double starticetkelvin = -32768.0 * 32768.0;  // rmdi
+inline double allicetdegc = -32768.0 * 32768.0;  // rmdi
 
 }  // namespace lfric::physics::cloud_inputs_mod

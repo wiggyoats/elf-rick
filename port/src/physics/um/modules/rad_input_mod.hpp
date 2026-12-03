@@ -10,4 +10,9 @@ inline double two_d_fsd_factor = -1073741789.0;  // rmdi
 
 inline void init(const lfric::NamelistFile& nml) { two_d_fsd_factor = nml.get_real("cloud", "two_d_fsd_factor"); }
 
+
+// (added for conv_gr)
+inline bool l_cca_md_prog = false;
+inline bool l_cca_sh_prog = false;
+
 }  // namespace lfric::physics::rad_input_mod
