@@ -71,14 +71,53 @@ void chg_phse(int npnts, double* rain_p, double* snow_p, double* dthbydt_km1_p, 
       factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
       precip_area = (precip_area_fac * cca(i));
       if ((bppnwt_km1 && ((snow(i) > 0.0)))) {
-        throw std::runtime_error("chg_phse: lines 175-201 not ported (not run in the BOMEX reference)");
+        if (((3.0 * melt_tscale) > (((the_km1_new * exkm1(i)) - tm)))) {
+          precip_melt(i) = (((snow(i) * (((the_km1_new * exkm1(i)) - tm))) * (((the_km1_new * exkm1(i)) - (the_k(i) * exk(i))))) * r_melt_tscale2);
+        } else {
+          precip_melt(i) = snow(i);
+        }
+        precip_melt(i) = fmax2(0.0, precip_melt(i));
+        precip_limit = ((precip_area * ((the_km1_new - (tm / exkm1(i))))) / ((timestep * factor)));
+        precip_melt(i) = fmin2(precip_limit, precip_melt(i));
+        precip_melt(i) = fmin2(snow(i), precip_melt(i));
+        dthbydt_km1(i) = (dthbydt_km1(i) - (precip_melt(i) * factor));
+        rain(i) = (rain(i) + precip_melt(i));
+        snow(i) = (snow(i) - precip_melt(i));
       }
       if (((pr_melt_frz_opt == pr_melt_frz_tdep) && (((!bppnwt_km1) && ((rain(i) > 0.0)))))) {
-        throw std::runtime_error("chg_phse: lines 208-227 not ported (not run in the BOMEX reference)");
+        precip_frez(i) = (((rain(i) * ((tm - (the_km1_new * exkm1(i))))) * (((the_km1_new * exkm1(i)) - (the_k(i) * exk(i))))) * r_frez_tscale2);
+        precip_frez(i) = fmax2(0.0, precip_frez(i));
+        precip_limit = ((precip_area * (((tm / exkm1(i)) - the_km1_new))) / ((timestep * factor)));
+        precip_frez(i) = fmin2(precip_limit, precip_frez(i));
+        precip_frez(i) = fmin2(rain(i), precip_frez(i));
+        dthbydt_km1(i) = (dthbydt_km1(i) + (precip_frez(i) * factor));
+        rain(i) = (rain(i) - precip_frez(i));
+        snow(i) = (snow(i) + precip_frez(i));
       }
     } }
   } else {
-    throw std::runtime_error("chg_phse: lines 236-267 not ported (not run in the BOMEX reference)");
+    { const int _e2 = npnts;
+    for (i = 1; i <= _e2; ++i) {
+      precip_melt(i) = 0.0;
+      precip_frez(i) = 0.0;
+      the_km1_new = (the_km1(i) + (timestep * dthbydt_km1(i)));
+      bppnwt_k = (the_k(i) > (tm / exk(i)));
+      bppnwt_km1 = (the_km1_new > (tm / exkm1(i)));
+      factor = ((lf * g) / (((exkm1(i) * cp) * delpkm1(i))));
+      precip_area = (precip_area_fac * cca(i));
+      if ((!bppnwt_km1 && ((bppnwt_k || (rain(i) > 0.0))))) {
+        precip_frez(i) = fmin2(rain(i), (((precip_area * (((tm / exkm1(i)) - the_km1_new))) / ((timestep * factor)))));
+        dthbydt_km1(i) = (dthbydt_km1(i) + (precip_frez(i) * factor));
+        snow(i) = (snow(i) + precip_frez(i));
+        rain(i) = (rain(i) - precip_frez(i));
+      }
+      if ((bppnwt_km1 && ((!bppnwt_k || (snow(i) > 0.0))))) {
+        precip_melt(i) = fmin2(snow(i), (((precip_area * ((the_km1_new - (tm / exkm1(i))))) / ((timestep * factor)))));
+        dthbydt_km1(i) = (dthbydt_km1(i) - (precip_melt(i) * factor));
+        rain(i) = (rain(i) + precip_melt(i));
+        snow(i) = (snow(i) - precip_melt(i));
+      }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("chg_phse: lines 275-277 not ported (not run in the BOMEX reference)");
