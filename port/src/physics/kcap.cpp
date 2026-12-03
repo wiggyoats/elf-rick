@@ -104,6 +104,16 @@ void Record::take_r8(const std::string& name, double* p) const {
   throw std::runtime_error("kcap: no argument " + name + " in the record");
 }
 
+void Record::take_i4(const std::string& name, int32_t* p) const {
+  for (const auto& a : args)
+    if (a.name == name) {
+      if (a.type != I4 && a.type != L4) throw std::runtime_error("kcap: argument " + name + " is not int32");
+      std::memcpy(p, a.bytes.data(), a.bytes.size());
+      return;
+    }
+  throw std::runtime_error("kcap: no argument " + name + " in the record");
+}
+
 void write(const std::string& path, const Record& r) {
   std::ofstream out(path, std::ios::binary);
   if (!out) throw std::runtime_error("kcap: cannot write " + path);

@@ -1,4 +1,5 @@
 #include "apps/gungho_model/gungho_model.hpp"
+#include "physics/kcap.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
@@ -142,7 +143,14 @@ Settings Settings::from_file(const std::string& path) {
     for (const char* key : {"aerosol", "boundary_layer", "chemistry", "microphysics", "orographic_drag", "radiation",
                             "spectral_gwd", "stochastic_physics", "surface", "electric", "convection"}) {
       const std::string v = nml.get_string("section_choice", key, "none");
-      if (v != "none" && ph.unported.empty()) ph.unported = std::string(key) + "='" + v + "'";
+      const std::string k = key;
+      if ((k == "boundary_layer" || k == "microphysics" || k == "convection") && v == "um") {
+        ph.um_physics = true;
+      } else if (k == "surface" && v == "jules") {
+        ph.um_physics = true;
+      } else if (v != "none" && ph.unported.empty()) {
+        ph.unported = std::string(key) + "='" + v + "'";
+      }
     }
     for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
              {"section_choice", "iau"}, {"section_choice", "iau_sst"},
@@ -210,7 +218,7 @@ Settings Settings::from_file(const std::string& path) {
           ph.unported = std::string(key) + "=.true.";
       // pc2_force_response only acts with the UM cloud scheme (PC2).
       if (nml.get_logical("external_forcing", "pc2_force_response", false) && ph.cloud != "none" &&
-          ph.cloud != "evap_condense" && ph.unported.empty())
+          ph.cloud != "evap_condense" && ph.cloud != "um" && ph.unported.empty())
         ph.unported = "pc2_force_response=.true. with cloud='" + ph.cloud + "'";
     }
     if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
@@ -377,8 +385,17 @@ Settings Settings::from_file(const std::string& path) {
     s.perturb_seed = nml.get_int("idealised", "perturb_seed");
     if (s.perturb_seed == 0) throw std::runtime_error("Gungho: Perturbation seed is zero");
   }
-  if (nml.get_string("initial_temperature", "perturb", "none") != "none")
-    throw std::runtime_error("gungho_model port: initial_temperature perturb is not ported");
+  {
+    const std::string perturb = nml.get_string("initial_temperature", "perturb", "none");
+    if (perturb == "random") {
+      s.theta_perturb_random = true;
+      s.theta_pert_size = nml.get_real("initial_temperature", "theta_pert_size");
+      s.theta_pert_start = nml.get_real("initial_temperature", "theta_pert_start");
+      s.theta_pert_end = nml.get_real("initial_temperature", "theta_pert_end");
+    } else if (perturb != "none") {
+      throw std::runtime_error("gungho_model port: initial_temperature perturb '" + perturb + "' is not ported");
+    }
+  }
 
   s.gravity = nml.get_real("planet", "gravity");
   s.cp = nml.get_real("planet", "cp");
@@ -431,8 +448,6 @@ Settings Settings::from_file(const std::string& path) {
     s.temp_profile_variable = nml.get_string("initial_temperature", "profile_variable", "potential");
     if (s.temp_profile_variable != "potential" && s.temp_profile_variable != "absolute")
       throw std::runtime_error("gungho_model port: unknown initial_temperature profile_variable");
-    if (nml.get_string("initial_temperature", "perturb", "none") != "none")
-      throw std::runtime_error("gungho_model port: perturbed specified profiles are not ported");
     const auto read_profile = [&](const std::string& group, std::vector<r_def>& pd, std::vector<r_def>& ph) {
       const int n = nml.get_int(group, "profile_size");
       // get_real_list expands repeat counts (86*0.0)
@@ -757,6 +772,24 @@ void init_theta_field(Model& model) {
       }
     if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr"))
       vert_balance(model, nodes, theta, mr_v, temp_specified, vapour_specified, height, ncells);
+    if (s.theta_perturb_random) {
+      // random_perturb_kernel: pert(0:nlayers-1) from RANDOM_NUMBER, scaled to +-theta_pert_size, added where the
+      // height lies in [start, end]. gungho_model_mod seeds RANDOM_NUMBER with perturb_seed_in + rank * 1234567,
+      // where perturb_seed_in is perturb_seed with perturb_init on and 0 otherwise.
+      {
+        GfortranRandom rng((s.perturb_init ? s.perturb_seed : 0) + parallel::rank() * 1234567);
+        const int nl = wt.nlayers();
+        std::vector<r_def> pert(nl);
+        for (int cell = 0; cell < ncells; ++cell) {
+          for (int k = 0; k < nl; ++k) pert[k] = rng.next();
+          for (int k = 0; k < nl; ++k) pert[k] = 2.0 * s.theta_pert_size * (pert[k] - 0.5);
+          for (int k = 0; k < nl; ++k) {
+            const int kp = wt.dofmap_host(cell, 0) + k;
+            if (height(kp) <= s.theta_pert_end && height(kp) >= s.theta_pert_start) theta(kp) = theta(kp) + pert[k];
+          }
+        }
+      }
+    }
     store(model.theta, theta);
     store(model.mr[imr_v], mr_v);
     return;

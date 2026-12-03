@@ -1,0 +1,286 @@
+#include "apps/gungho_model/atm_fields.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+namespace gungho_model::atm {
+namespace kcap = lfric::kcap;
+
+namespace {
+// The 1-based dof of the Fortran's map for dof df of cell c of a field with ndata values per dof: layer first, so
+// a dof on top of another (the upper dof of Wtheta, the vertical faces of W2, the upper edges of W1) is the lower
+// one plus one and the stack of the lower one begins at ndata times its unit-ndata index.
+int fortran_map(const Fld& f, int c, int df) {
+  const int b = f.fs->dofmap_host(c, df);
+  if (f.ndata == 1) return b + 1;
+  int ref = df;
+  if (f.ndf == 2 && df == 1) ref = 0;
+  if (f.ndf == 6 && df == 5) ref = 4;
+  if (f.ndf == 12 && df >= 8) ref = df - 8;
+  const int bb = f.fs->dofmap_host(c, ref);
+  return bb * f.ndata + 1 + (b - bb);
+}
+}  // namespace
+
+namespace {
+#include "apps/gungho_model/atm_sites.inc"
+
+constexpr int ncells_reference = 4;  // the 2x2 mesh the layout was recorded on
+}  // namespace
+
+double real_unset() {
+  double x;
+  std::memcpy(&x, &snan_bits, 8);
+  return x;
+}
+
+Fld& Store::create(const std::string& name) {
+  const LayoutInfo* li = nullptr;
+  for (const auto& l : layout_table)
+    if (name == l.field) li = &l;
+  if (!li) throw std::runtime_error("atm physics: no layout recorded for field " + name);
+  Fld f;
+  f.name = name;
+  f.is_int = li->type == 3;
+  std::size_t n = 1;
+  const int c = li->count == 1 ? li->space_count : li->count;
+  if (li->count == 1) f.empty = true;
+  if (c > 0) {
+    // The space and its multidata size from the number of dofs per cell and of values the Fortran held
+    // (the 2x2 mesh of the reference: 4 cells).
+    lfric::FsKind kind;
+    bool twod = false;
+    int per = 0;  // values of one component of the field on this mesh
+    switch (li->ndf) {
+      case 12: kind = lfric::FsKind::W1; per = 1028; break;
+      case 6: kind = lfric::FsKind::W2; if (c % 1024 == 0) per = 1024; else { twod = true; per = 16; } break;
+      case 2: kind = lfric::FsKind::Wtheta; per = 344; break;
+      case 1: kind = lfric::FsKind::W3; if (c % 340 == 0) per = 340; else { twod = true; per = 4; } break;
+      default: throw std::runtime_error("atm physics: field " + name + " is in a space that is not ported");
+    }
+    if (c % per != 0) throw std::runtime_error("atm physics: odd layout for field " + name);
+    f.ndata = c / per;
+    f.fs = get_space(kind, twod);
+    f.ndf = f.fs->ndf();
+    f.nlay = f.fs->nlayers();
+    n = std::size_t(f.fs->undf()) * f.ndata;
+    if (n != std::size_t(c)) throw std::runtime_error("atm physics: field " + name + " has another size in the model than in the reference");
+    if (f.empty) n = 1;
+  }
+  if (f.is_int)
+    f.i.assign(n, f.empty ? 0 : imdi);
+  else
+    f.r.assign(n, f.empty ? 0.0 : real_unset());
+  return f_[name] = std::move(f);
+}
+
+Fld& Store::create_like(const std::string& name, const Fld& like) {
+  Fld f = like;
+  f.name = name;
+  if (f.is_int)
+    f.i.assign(f.i.size(), f.empty ? 0 : imdi);
+  else
+    f.r.assign(f.r.size(), f.empty ? 0.0 : real_unset());
+  return f_[name] = std::move(f);
+}
+
+Fld& Store::operator[](const std::string& name) {
+  auto it = f_.find(name);
+  if (it == f_.end()) throw std::runtime_error("atm physics: no field " + name + " in the store");
+  return it->second;
+}
+
+void Store::setval(Fld& f, double v) {
+  if (f.is_int) throw std::runtime_error("atm physics: setval of a real into integer field " + f.name);
+  std::fill(f.r.begin(), f.r.end(), v);
+}
+void Store::setval(Fld& f, std::int32_t v) {
+  if (!f.is_int) throw std::runtime_error("atm physics: setval of an integer into real field " + f.name);
+  std::fill(f.i.begin(), f.i.end(), v);
+}
+
+namespace {
+void check_like(const Fld& a, const Fld& b, const char* op) {
+  if (a.count() != b.count() || a.is_int != b.is_int)
+    throw std::runtime_error(std::string("atm physics: ") + op + " of fields " + a.name + " and " + b.name + " of different layouts");
+}
+}  // namespace
+
+void setval_X(Fld& x, const Fld& y) {
+  check_like(x, y, "setval_X");
+  if (x.is_int) x.i = y.i; else x.r = y.r;
+}
+void inc_X_plus_Y(Fld& x, const Fld& y) {
+  check_like(x, y, "inc_X_plus_Y");
+  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] + y.r[k];
+}
+void X_plus_Y(Fld& z, const Fld& x, const Fld& y) {
+  check_like(z, x, "X_plus_Y"); check_like(x, y, "X_plus_Y");
+  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] + y.r[k];
+}
+void X_minus_Y(Fld& z, const Fld& x, const Fld& y) {
+  check_like(z, x, "X_minus_Y"); check_like(x, y, "X_minus_Y");
+  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] - y.r[k];
+}
+void X_times_Y(Fld& z, const Fld& x, const Fld& y) {
+  check_like(z, x, "X_times_Y"); check_like(x, y, "X_times_Y");
+  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] * y.r[k];
+}
+void X_divideby_Y(Fld& z, const Fld& x, const Fld& y) {
+  check_like(z, x, "X_divideby_Y"); check_like(x, y, "X_divideby_Y");
+  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = x.r[k] / y.r[k];
+}
+void inc_X_minus_bY(Fld& x, double b, const Fld& y) {
+  check_like(x, y, "inc_X_minus_bY");
+  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] - b * y.r[k];
+}
+void inc_a_times_X(double a, Fld& x) {
+  for (double& v : x.r) v = a * v;
+}
+void inc_X_divideby_Y(Fld& x, const Fld& y) {
+  check_like(x, y, "inc_X_divideby_Y");
+  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] / y.r[k];
+}
+
+void import_field(Fld& f, const lfric::Field& p, int /*ncells*/) {
+  const auto d = p.data();
+  if (f.fs.get() != &p.fs() && f.fs->undf() != p.fs().undf())
+    throw std::runtime_error("atm physics: field " + f.name + " is in another space than the model's");
+  for (std::size_t k = 0; k < f.r.size(); ++k) f.r[k] = d(k);
+}
+
+void export_field(const Fld& f, const lfric::Field& p, int /*ncells*/) {
+  const auto d = p.data();
+  if (f.fs->undf() != p.fs().undf()) throw std::runtime_error("atm physics: field " + f.name + " is in another space than the model's");
+  for (std::size_t k = 0; k < f.r.size(); ++k) d(k) = f.r[k];
+  p.set_dirty();
+}
+
+void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, const Alias& alias, int loop_stop) {
+  const SiteInfo* site = nullptr;
+  for (const auto& s : site_table)
+    if (key == s.key) site = &s;
+  if (!site) throw std::runtime_error("atm physics: call site " + key + " has no argument table");
+
+  // The fields of the call, by their PSy-layer variable; and the distinct
+  // function spaces of the kernel's arguments (a fixed space or one of the
+  // metadata's ANY_SPACE_n) in order of first appearance: the (ndf, undf,
+  // map) triples of the call follow them.
+  std::map<std::string, Fld*> by_psy;
+  struct Space {
+    std::string label;
+    const Fld* f = nullptr;
+  };
+  std::vector<Space> spaces;
+  for (const auto& a : site->args) {
+    if (std::string(a.field).empty()) continue;
+    std::string name = a.field;
+    auto al = alias.find(a.expr);
+    if (al != alias.end()) name = al->second;
+    Fld* f = &(*this)[name];
+    by_psy[a.psy] = f;
+    Space* sp = nullptr;
+    for (auto& s : spaces)
+      if (s.label == a.space) sp = &s;
+    if (!sp) {
+      spaces.push_back({a.space, nullptr});
+      sp = &spaces.back();
+    }
+    if (!sp->f && f->fs) sp->f = f;
+  }
+  {
+    std::size_t n_ndf = 0;
+    for (const auto& a : kcap::site_args(key))
+      if (a.name.rfind("ndf_", 0) == 0) ++n_ndf;
+    if (n_ndf != spaces.size())
+      throw std::runtime_error("atm physics: " + key + ": the call has " + std::to_string(n_ndf) + " spaces but its fields are in " +
+                               std::to_string(spaces.size()));
+  }
+  kcap::Record rec;
+  const int stop = loop_stop < 0 ? ncells : loop_stop;
+  std::size_t triple = 0;
+  rec.put_i4("kcap_loop_start", 1);
+  rec.put_i4("kcap_loop_stop", stop);
+  const auto& margs = kcap::site_args(key);
+  for (std::size_t ia = 0; ia < margs.size(); ++ia) {
+    const kcap::Arg& a = margs[ia];
+    if (a.literal || a.name.empty()) continue;
+    const std::string& n = a.name;
+    auto starts = [&](const char* p) { return n.rfind(p, 0) == 0; };
+    if (n == "kcap_loop_start") {
+      rec.put_i4(n, 1);
+    } else if (n == "kcap_loop_stop") {
+      rec.put_i4(n, stop);
+    } else if (n == "ncell_2d_no_halos" || n == "ncells") {
+      rec.put_i4(n, ncells);
+    } else if (n == "ncells_halo") {
+      rec.put_i4(n, ncells);  // (stencil depth 0)
+    } else if (n == "nlayers") {
+      rec.put_i4(n, nlayers);
+    } else if (starts("nlayers_")) {
+      auto it = by_psy.find(n.substr(8));
+      if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
+      rec.put_i4(n, it->second->nlay);
+    } else if (starts("ndf_") || starts("undf_") || starts("map_")) {
+      if (starts("ndf_")) ++triple;
+      if (triple == 0 || triple > spaces.size())
+        throw std::runtime_error("atm physics: " + key + ": " + n + " has no space in the call's fields");
+      if (!spaces[triple - 1].f) throw std::runtime_error("atm physics: " + key + ": the space " + spaces[triple - 1].label + " is not known");
+      const Fld& f = *spaces[triple - 1].f;
+      if (starts("ndf_")) {
+        rec.put_i4(n, f.ndf);
+      } else if (starts("undf_")) {
+        rec.put_i4(n, f.fs->undf() * f.ndata);
+      } else {
+        std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
+        for (int c = 0; c < ncells; ++c)
+          for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+        rec.put_i4(n, map.data(), map.size(), {f.ndf, ncells, 0});
+      }
+    } else if (n.size() > 13 && n.compare(n.size() - 13, 13, "_stencil_size") == 0) {
+      // depth-0 stencils: each cell is its own stencil
+      const std::vector<std::int32_t> ones(ncells, 1);
+      rec.put_i4(n, ones.data(), ones.size());
+    } else if (n.size() > 15 && n.compare(n.size() - 15, 15, "_stencil_dofmap") == 0) {
+      auto it = by_psy.find(n.substr(0, n.size() - 15));
+      if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
+      const Fld& f = *it->second;
+      std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
+      for (int c = 0; c < ncells; ++c)
+        for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+      rec.put_i4(n, map.data(), map.size(), {f.ndf, 1, ncells});
+    } else {
+      std::string psy = n;
+      if (psy.size() > 5 && psy.compare(psy.size() - 5, 5, "_data") == 0) psy.resize(psy.size() - 5);
+      auto it = by_psy.find(psy);
+      if (it != by_psy.end()) {
+        Fld& f = *it->second;
+        if (f.is_int)
+          rec.put_i4(n, f.i.data(), f.i.size());
+        else
+          rec.put_r8(n, f.r.data(), f.r.size());
+      } else {
+        auto s = sc.find(n);
+        if (s == sc.end()) throw std::runtime_error("atm physics: " + key + ": no value for scalar argument " + n);
+        switch (s->second.kind) {
+          case Sc::Real: rec.put_r8(n, s->second.d); break;
+          case Sc::Int: rec.put_i4(n, s->second.i); break;
+          case Sc::Bool: rec.put_l4(n, s->second.b); break;
+        }
+      }
+    }
+  }
+  kcap::call(key, rec, *config);
+  for (auto& [psy, f] : by_psy) {
+    const std::string n = psy + "_data";
+    const std::string rn = rec.has(n) ? n : psy;
+    if (!rec.has(rn)) continue;
+    if (f->is_int)
+      rec.take_i4(rn, f->i.data());
+    else
+      rec.take_r8(rn, f->r.data());
+  }
+}
+
+}  // namespace gungho_model::atm

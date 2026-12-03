@@ -75,6 +75,8 @@ lfric::Field w2_rmultiplicity_fv(Model& model);
 lfric::Field compute_da_at_w2(const lfric::Coordinates& coordinates,
                               const std::shared_ptr<const lfric::FunctionSpace>& w2);
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);
+void map_physics_winds_of(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,
+                         const lfric::Field& wind);
 void split_wind(Model& model, const lfric::Field& u1, const lfric::Field& u2, const lfric::Field& u3,
                 const lfric::Field& wind);
 
