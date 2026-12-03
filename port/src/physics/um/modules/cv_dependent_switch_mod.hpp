@@ -18,4 +18,16 @@ inline int md_on = 0;
 inline int md_new_termc = 0;
 inline int cor_method = imdi;
 
+// cv_set_dependent_switches for adapt = 8, termconv = 2, l_cv_conserve_check, icvdiag = 1, i_convection_vn = 6a
+// (the only case ported: the others throw).
+inline void init(int adapt, int termconv, int icvdiag, bool l_cv_conserve_check) {
+  if (adapt != 8 || termconv != 2 || icvdiag == 4 || icvdiag == 5)
+    throw std::runtime_error("cv_dependent_switch_mod: adapt/termconv/icvdiag option not ported");
+  sh_on = 1;
+  md_on = 1;
+  sh_new_termc = 2;
+  md_new_termc = 2;
+  if (l_cv_conserve_check) cor_method = 2;  // method_en_mx_rho
+}
+
 }  // namespace lfric::physics::cv_dependent_switch_mod

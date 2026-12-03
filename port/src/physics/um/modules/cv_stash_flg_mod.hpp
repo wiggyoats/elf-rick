@@ -9,44 +9,44 @@
 
 namespace lfric::physics::cv_stash_flg_mod {
 
-inline bool flg_up_flx = false;  // set in init
-inline bool flg_up_flx_half = false;  // set in init
-inline bool flg_dwn_flx = false;  // set in init
-inline bool flg_entr_up = false;  // set in init
-inline bool flg_entr_dwn = false;  // set in init
-inline bool flg_detr_up = false;  // set in init
-inline bool flg_detr_dwn = false;  // set in init
-inline bool flg_uw_dp = false;  // set in init
-inline bool flg_vw_dp = false;  // set in init
-inline bool flg_uw_shall = false;  // set in init
-inline bool flg_vw_shall = false;  // set in init
-inline bool flg_uw_mid = false;  // set in init
-inline bool flg_vw_mid = false;  // set in init
-inline bool flg_area_ud = false;  // set in init
-inline bool flg_wqt_flux = false;  // set in init
-inline bool flg_wql_flux = false;  // set in init
-inline bool flg_wthetal_flux = false;  // set in init
-inline bool flg_wthetav_flux = false;  // set in init
-inline bool flg_mf_deep = false;  // set in init
-inline bool flg_mf_congest = false;  // set in init
-inline bool flg_mf_shall = false;  // set in init
-inline bool flg_mf_midlev = false;  // set in init
-inline bool flg_dt_deep = false;  // set in init
-inline bool flg_dt_congest = false;  // set in init
-inline bool flg_dt_shall = false;  // set in init
-inline bool flg_dt_midlev = false;  // set in init
-inline bool flg_dq_deep = false;  // set in init
-inline bool flg_dq_congest = false;  // set in init
-inline bool flg_dq_shall = false;  // set in init
-inline bool flg_dq_midlev = false;  // set in init
-inline bool flg_du_deep = false;  // set in init
-inline bool flg_du_congest = false;  // set in init
-inline bool flg_du_shall = false;  // set in init
-inline bool flg_du_midlev = false;  // set in init
-inline bool flg_dv_deep = false;  // set in init
-inline bool flg_dv_congest = false;  // set in init
-inline bool flg_dv_shall = false;  // set in init
-inline bool flg_dv_midlev = false;  // set in init
-inline bool flg_w_eqn = false;  // set in init
+inline bool flg_up_flx = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_up_flx_half = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dwn_flx = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_entr_up = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_entr_dwn = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_detr_up = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_detr_dwn = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_uw_dp = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_vw_dp = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_uw_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_vw_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_uw_mid = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_vw_mid = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_area_ud = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_wqt_flux = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_wql_flux = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_wthetal_flux = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_wthetav_flux = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_mf_deep = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_mf_congest = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_mf_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_mf_midlev = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dt_deep = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dt_congest = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dt_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dt_midlev = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dq_deep = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dq_congest = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dq_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dq_midlev = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_du_deep = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_du_congest = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_du_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_du_midlev = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dv_deep = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dv_congest = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dv_shall = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_dv_midlev = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
+inline bool flg_w_eqn = true;  // model_type = lfric: all diagnostics flags set (set_convection_output_flags)
 
 }  // namespace lfric::physics::cv_stash_flg_mod
