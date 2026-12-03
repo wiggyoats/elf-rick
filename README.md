@@ -388,6 +388,12 @@ Two environment variables help when hunting a difference from the Fortran:
 `LFRIC_TRACE=1` logs a fingerprint of chosen fields, and `LFRIC_DUMP_GCR=first,last`
 writes the outer solver's vectors for those iterations as raw files.
 
+- **`lfric_atm` (the full model with physics) is not ported yet.** Its Fortran
+  reference builds and runs here (2026-12-03; `ATM_PLAN.md`). All the physics
+  source is available: the UM schemes are in lfric_apps, and JULES, SOCRATES, CASIM,
+  UKCA and shumlib are public on GitHub. The first case, BOMEX in a single column,
+  runs about 21k executable lines of physics.
+
 ## Fortran reference build
 
 Built from source here: XIOS2 (from the IPSL GitLab mirror), YAXT 0.11.5.2, PSyclone 3.3.1
@@ -402,6 +408,13 @@ Since 2026-11-27 a second XIOS (`reference/src/xios-par`) is built against the s
 MPI NetCDF and OpenMPI HDF5, and `reference/scripts/build_gungho_model_xios_par.sh`
 links the model against it. That build writes UGRID diagnostics into one file from any
 number of processes (`reference/gm-io-si`, `-mpi6`).
+
+`lfric_atm` (2026-12-03): `reference/scripts/build_lfric_atm.sh`, after shumlib is
+built into `reference/install/shumlib`; the external science repositories are cloned
+over https at the commits in `lfric_apps/dependencies.yaml`. Run directories live in
+`reference/atm` (`make_atm_case.sh`, `run_atm.sh`); a gcov build
+(`build_lfric_atm_coverage.sh`, `atm_coverage.py`) shows what a case executes.
+See `ATM_PLAN.md`.
 
 ## Why bit-for-bit worked
 
