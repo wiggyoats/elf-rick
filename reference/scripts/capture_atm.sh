@@ -11,6 +11,7 @@ name=${1:?case name}
 C=$R/atm/$name; T=$R/atm/.capture-$name
 rm -rf "$T"; mkdir -p "$T/kcap"
 cp "$C/configuration.nml" "$C"/*.nc "$T/"
+[ -e "$C/spec" ] && cp -P "$C/spec" "$T/"   # SOCRATES spectral files (radiation cases)
 cp "$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml" "$T/"
 sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' "$T/iodef.xml"
 ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
