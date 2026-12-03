@@ -2788,3 +2788,54 @@ every call site) is identical. Added as `regression_atm_scm_bomex` and `regressi
   operating system, which misled it. The port now seeds the same way, the
   capture shortcut (`LFRIC_THETA_FROM_KCAP`) and the `LFRIC_RANDOM_SEED`
   option are gone, and `regression_atm_scm_bomex_rand` passes on its own.
+
+## 2026-12-04 (morning) — The Met Office single-column suite, gal10 BOMEX, radiation started
+
+**Survey.** I made Fortran references for the Met Office's own single-column
+tests (the 19 in rose-stem's `lfric_atm_scm_azspice_developer` group):
+- `reference/scripts/make_rose_stem_atm_case.py` builds each configuration
+  from the rose-stem app and its opts; `make_scm_survey_cases.sh` builds all.
+- 18 of the 19 run and reproduce, with nothing but analytic initial
+  conditions and, for radiation, the SOCRATES ga9 spectral files from the
+  public socrates repository.
+- `ukca_land` needs the Met Office's RADAER look-up tables, which are not
+  public.
+- Coverage and kernel captures were made for each case. ATM_PLAN has the
+  table and a porting order.
+- A first run of the ported kernels on every case's captures shows what each
+  needs.
+
+**gal10_bomex** (case agent, `reference/kcap/CASE_BRIEF.md`): bit for bit,
+`regression_atm_scm_gal10_bomex`. It needed only new branches in convection
+(frozen condensate precipitation, PC2 melting, snow evaporation, anvils) and
+microphysics (ice fall fraction, deposition and sublimation, emergency snow
+melt). The integration needed no change.
+
+**Radiation set-up kernels** (illuminate, rand_seed, set_n_cloud_layer,
+set_rad_cloud, set_thermodynamic, sw_rad_tile with the JULES Jin et al. sea
+albedo) are bit for bit on the captures of rad_gas, gal10_sahara and
+gal10_comp_tran_ref. The SOCRATES solvers (lw, sw) are being ported, through
+the f2c translator. Until they compile they are left out of the CMake build
+(`LFRIC_PHYSICS_EXCLUDE`).
+
+**Finding 23** (README): JULES's Jin11 ocean albedo table `wl_bw` reads
+`790.0, 00.0, 5000.0`. The `800.0` lost its 8, so the near-infrared sea
+albedo is interpolated over a non-monotonic table. This one changes results.
+
+**Kernel tests per case.** ctest now has `kcap_<kernel>_<case>` for every
+ported kernel and every completed case that captured it (`LFRIC_KCAP_CASES`).
+A case joins the list when all its kernels pass.
+
+**Speed, for interest only.** The port runs BOMEX's 72 steps in 0.8 s; the
+Fortran reference takes 5.9 s. That is not a fair comparison: the reference
+is a debug build (`-Og`, run-time checks), and it allocates Finding 22's
+1.4-million-value array every step.
+
+**Notes:**
+- A commit of mine silently missed files. One wrong pathspec aborts the
+  whole `git add`, and I had sent its error to /dev/null. The next commit
+  caught them. Lesson: never hide `git add`'s errors.
+- The integration agent claimed `scm-bomex-rand` could not be regenerated
+  (gfortran seeding from the OS), and worked around it by reading theta from a
+  capture. Checked and corrected: LFRic seeds with `perturb_seed_in +
+  rank*1234567` for `perturb='random'` too (entry above).
