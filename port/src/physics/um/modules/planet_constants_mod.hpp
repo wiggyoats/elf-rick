@@ -47,4 +47,8 @@ inline void init(const lfric::NamelistFile& nml) {
   initialised = true;
 }
 
+
+// (added for conv_gr)
+inline double recip_a2 = 0;  // set in init
+
 }  // namespace lfric::physics::planet_constants_mod

@@ -1,0 +1,116 @@
+// Mirror of cv_run_mod (UM): the convection-diagnosis items used by conv_diag,
+// with the assignments of um_physics_init_mod for convection='um',
+// cv_scheme='gregory_rowntree' (other schemes throw).
+#pragma once
+
+#include <stdexcept>
+#include <string>
+
+#include "infrastructure/namelist.hpp"
+
+namespace lfric::physics::cv_run_mod {
+
+constexpr int imdi = -2147483647;
+constexpr double rmdi = -32768.0 * 32768.0;
+constexpr int i_convection_vn_6a = 6;
+
+inline int i_convection_vn = imdi;
+inline int cape_bottom = imdi, cape_top = imdi, cldbase_opt_dp = imdi, cldbase_opt_sh = imdi, cldbase_opt_md = imdi,
+           cvdiag_inv = imdi, dil_plume_water_load = imdi, iconv_congestus = imdi, iconv_deep = imdi, icvdiag = imdi,
+           limit_pert_opt = imdi, plume_water_load = imdi, tv1_sd_opt = imdi, cnv_cold_pools = 0;
+inline int iwtcs_diag1 = 0, iwtcs_diag2 = 0;
+inline double cvdiag_sh_wtest = rmdi, ent_fac_dp = rmdi, w_cape_limit = rmdi, fac_qsat = rmdi, qlmin = rmdi,
+              phi_ccp = rmdi, prog_ent_grad = rmdi, prog_ent_int = rmdi, prog_ent_min = rmdi, prog_ent_max = rmdi;
+inline bool l_jules_flux = false, l_reset_neg_delthvu = false, l_cvdiag_ctop_qmax = false, l_param_conv = false,
+            l_wvar_for_conv = false, l_ccp_blv = false;
+
+// The convection = 'um', cv_scheme = 'gregory_rowntree' part of um_physics_init (idempotent).
+inline void init(const lfric::NamelistFile& nml) {
+  if (nml.get_string("section_choice", "convection") != "um") throw std::runtime_error("cv_run_mod: convection /= um not ported");
+  if (nml.get_string("convection", "cv_scheme") != "gregory_rowntree")
+    throw std::runtime_error("cv_run_mod: cv_scheme not ported");
+  cape_bottom = 5;
+  cape_top = 50;
+  cldbase_opt_dp = 8;
+  cldbase_opt_sh = 0;
+  cvdiag_inv = 0;
+  cvdiag_sh_wtest = 0.02;
+  dil_plume_water_load = 0;
+  ent_fac_dp = 1.0;
+  iconv_congestus = 0;
+  iconv_deep = 0;
+  icvdiag = 1;
+  l_jules_flux = true;
+  limit_pert_opt = 2;
+  plume_water_load = 0;
+  tv1_sd_opt = 2;
+  w_cape_limit = 0.4;
+  l_reset_neg_delthvu = true;
+  l_cvdiag_ctop_qmax = nml.get_logical("convection", "l_cvdiag_ctop_qmax");
+  l_param_conv = true;
+  fac_qsat = 0.350;
+  qlmin = nml.get_real("convection", "qlmin");
+  i_convection_vn = i_convection_vn_6a;
+  cldbase_opt_md = 2;
+  cnv_cold_pools = 0;
+  prog_ent_grad = nml.get_real("convection", "prog_ent_grad");
+  prog_ent_int = nml.get_real("convection", "prog_ent_int");
+  prog_ent_min = nml.get_real("convection", "prog_ent_min");
+  prog_ent_max = nml.get_real("convection", "prog_ent_max");
+}
+
+
+// (added for conv_gr)
+inline bool l_cloud_deep = false;
+inline bool l_mom = false;
+inline bool l_eman_dd = false;
+inline bool l_anvil = false;
+inline bool l_snow_rain = false;
+inline bool l_ccrad = false;
+inline bool l_conv_hist = false;
+inline bool l_conv_prog_flx = false;
+inline bool l_conv_prog_precip = false;
+inline bool l_prog_pert = false;
+inline bool l_fcape = false;
+inline bool l_ccp_parcel_md = false;
+inline bool l_cv_conserve_check = false;
+inline bool l_cmt_heating = false;
+inline int iconv_shallow = imdi;
+inline int iconv_mid = imdi;
+inline int mid_cmt_opt = imdi;
+inline int midtrig_opt = imdi;
+inline int fdet_opt = imdi;
+inline int ent_opt_dp = imdi;
+inline int ent_opt_md = imdi;
+inline int mdet_opt_md = imdi;
+inline int sh_pert_opt = imdi;
+inline int md_pert_opt = imdi;
+inline int dd_opt = imdi;
+inline int cnv_wat_load_opt = imdi;
+inline int cca2d_sh_opt = imdi;
+inline int cca2d_md_opt = imdi;
+inline int ccw_for_precip_opt = imdi;
+inline int pr_melt_frz_opt = imdi;
+inline double cca_sh_knob = rmdi;
+inline double cca_md_knob = rmdi;
+inline double ccw_sh_knob = rmdi;
+inline double ccw_md_knob = rmdi;
+inline double r_det = rmdi;
+inline double cape_ts_min = rmdi;
+inline double cape_ts_max = rmdi;
+inline double c_mass_sh = rmdi;
+inline double mparwtr = rmdi;
+inline double mid_cnv_pmin = rmdi;
+inline double orig_mdet_fac = rmdi;
+inline double tice = rmdi;
+inline double t_melt_snow = rmdi;
+inline double ent_fac_sh = rmdi;
+inline double ent_fac_md = rmdi;
+inline double cape_timescale = rmdi;
+inline double cpress_term = rmdi;
+inline double eff_dcfl = rmdi;
+inline double eff_dcff = rmdi;
+inline double efrac = rmdi;
+inline double thpixs_mid = rmdi;
+
+}  // namespace lfric::physics::cv_run_mod

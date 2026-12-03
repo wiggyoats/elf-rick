@@ -56,6 +56,7 @@ constexpr double WeightLouisToLong = 0.0, lambda_max_nml = 500.0, lambda_fac = 0
                  two_thirds = 2.0 * one_third, zero = 0.0, one = 1.0, one_half = 1.0 / 2.0, max_tke = 5.0,
                  sc_cftol = 0.1;
 constexpr bool L_SBLco = true;
+constexpr double rbl_eps = 2.220446049250313e-16;  // um_types: epsilon(0.0_r_bl)
 
 inline int i_bl_vn = imdi, sbl_op = imdi, i_interp_local = imdi, cbl_op = imdi, local_fa = imdi, Keep_Ri_FA = imdi,
            sg_orog_mixing = imdi, fric_heating = imdi, flux_bc_opt = imdi, idyndiag = imdi, flux_grad = imdi,
