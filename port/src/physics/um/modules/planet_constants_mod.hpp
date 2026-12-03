@@ -14,6 +14,8 @@ constexpr double rv = gas_constant_h2o;  // planet_constants_mod parameter rv
 
 inline double r = 0.0, cp = 0.0, g = 0.0, pref = 0.0, repsilon = 0.0, recip_epsilon = 0.0, kappa = 0.0;
 inline double p_zero = 0.0, recip_kappa = 0.0, grcp = 0.0, lcrcp = 0.0, lfrcp = 0.0, ls = 0.0, lsrcp = 0.0;
+inline double c_virtual = 0.0, etar = 0.0, one_minus_epsilon = 0.0;
+constexpr double vkman = 0.4;
 inline bool initialised = false;
 
 // set_planet_constants (idempotent).
@@ -34,6 +36,9 @@ inline void init(const lfric::NamelistFile& nml) {
   kappa = rd / lfric_cp;
   p_zero = pref;
   recip_kappa = 1.0 / kappa;
+  c_virtual = 1.0 / epsilon - 1.0;
+  etar = 1.0 / (1.0 - epsilon);
+  one_minus_epsilon = 1.0 - epsilon;
   grcp = gravity / lfric_cp;
   lcrcp = latent_heat_h2o_condensation / lfric_cp;
   lfrcp = latent_heat_h2o_fusion / lfric_cp;
