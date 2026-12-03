@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <stdexcept>
 
@@ -73,7 +74,49 @@ NamelistFile::NamelistFile(const std::string& path) : path_(path) {
     std::size_t i = name_end;
     // An item with no '=' continues the list of values of the key before it.
     std::string last_key;
-    auto flush = [&] {
+    // Where a second "name =" starts in an item whose items were separated
+    // by white space only, as Fortran allows ("a=.true. b=.false."): the
+    // position of the white space before it, or npos.
+    const auto next_key = [](const std::string& it) {
+      const auto first_eq = it.find('=');
+      if (first_eq == std::string::npos) return std::string::npos;
+      char q = 0;
+      for (std::size_t j = first_eq + 1; j < it.size(); ++j) {
+        const char ch = it[j];
+        if (q) {
+          if (ch == q) q = 0;
+        } else if (ch == '\'' || ch == '"') {
+          q = ch;
+        } else if (ch == ' ' || ch == '\t' || ch == '\r') {
+          std::size_t k = j;
+          while (k < it.size() && (it[k] == ' ' || it[k] == '\t' || it[k] == '\r')) ++k;
+          const std::size_t name_start = k;
+          if (k < it.size() && (std::isalpha(static_cast<unsigned char>(it[k])) || it[k] == '_')) {
+            while (k < it.size() && (std::isalnum(static_cast<unsigned char>(it[k])) || it[k] == '_')) ++k;
+            if (k < it.size() && it[k] == '(') {
+              const auto close = it.find(')', k);
+              if (close == std::string::npos) continue;
+              k = close + 1;
+            }
+            while (k < it.size() && (it[k] == ' ' || it[k] == '\t')) ++k;
+            if (k < it.size() && it[k] == '=' && (k + 1 >= it.size() || it[k + 1] != '=')) return name_start;
+          }
+          j = name_start > j ? name_start - 1 : j;
+        }
+      }
+      return std::string::npos;
+    };
+    std::function<void()> flush;
+    flush = [&] {
+      const auto split_at = next_key(item);
+      if (split_at != std::string::npos) {
+        const std::string rest = item.substr(split_at);
+        item.erase(split_at);
+        flush();
+        item = rest;
+        flush();
+        return;
+      }
       const auto eq = item.find('=');
       if (eq != std::string::npos) {
         last_key = lower(trim(item.substr(0, eq)));

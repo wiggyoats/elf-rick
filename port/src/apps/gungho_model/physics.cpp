@@ -469,6 +469,9 @@ void require(const bool ok, const std::string& what) {
 
 }  // namespace
 
+// get_rmultiplicity_fv for W2 (physics.hpp).
+Field w2_rmultiplicity_fv(Model& model) { return compute_w2_rmultiplicity(model); }
+
 // Port of calc_dA_at_w2_code (get_dA_at_w2): the area of each face, dj times
 // the length of the face normal in reference coordinates. Cells are visited
 // in order up to the first halo row and each writes all its faces, so a

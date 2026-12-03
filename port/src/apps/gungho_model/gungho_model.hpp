@@ -178,7 +178,8 @@ PwLinearWind pw_linear;
 
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
     std::string cloud = "none", evap_condense_placement = "fast";
-    bool sample_physics_scalars = true, sample_physics_winds = true, zero_w2v_wind = false;
+    bool sample_physics_scalars = true, sample_physics_winds = true, sample_physics_winds_correction = false,
+         zero_w2v_wind = false;
     bool external_forcing = false;                        // &section_choice
     bool write_conservation_diag = false;                 // &io (dry runs only)
     std::string theta_forcing = "none", wind_forcing = "none";  // &external_forcing

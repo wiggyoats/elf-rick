@@ -23,7 +23,7 @@ enum class ExtrusionId { Prime, TwoD, Shifted };
 // bottom and top.
 // How the levels are spaced (gungho_extrusion_mod): uniform, the dcmip
 // stretching, or one of the UM's fixed level sets.
-enum class EtaProfile { Uniform, Dcmip, UmL70_50t_20s_80km };
+enum class EtaProfile { Uniform, Dcmip, UmL70_50t_20s_80km, UmL85_50t_35s_85km };
 
 struct UniformExtrusion {
   r_def atmosphere_bottom;

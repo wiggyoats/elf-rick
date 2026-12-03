@@ -1390,7 +1390,8 @@ class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
-    if (s.horizontal_transport_predictor || s.si.guess_np1 || s.limit_cfl)
+    // (the predictor and guess_np1 are read by the wave-dynamics branches only)
+    if ((s.use_wavedynamics && (s.horizontal_transport_predictor || s.si.guess_np1)) || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
     if (!s.use_wavedynamics && !s.use_physics)
       throw std::runtime_error("gungho_model: use_wavedynamics and use_physics are both off");

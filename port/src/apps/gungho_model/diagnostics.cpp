@@ -217,7 +217,9 @@ r_def l2_norm(Model& model, const Field& f) {
 
 void initialise_output(Model& model) {
   const Config::Io& io = model.config.io;
-  if (io.use_xios_io) {
+  // XIOS output of planar meshes is not ported; with no diagnostic output
+  // requested there is nothing for it to write (the port writes no checkpoints).
+  if (io.use_xios_io && (io.write_diag || model.u.fs().mesh().is_spherical())) {
     io::XiosSetup s;
     s.client_id = "gungho_model";
     s.context_id = "gungho_atm";

@@ -70,6 +70,8 @@ KOKKOS_INLINE_FUNCTION r_def qsaturation(const r_def T, const r_def p) {
 void sample_w3_to_wtheta(Model& model, const lfric::Field& field_wt, const lfric::Field& field_w3);
 // get_dA_at_w2: the area of each W2 face.
 lfric::Field compute_da_at_w2(Model& model);
+// get_rmultiplicity_fv for W2: one over the number of cells sharing each face.
+lfric::Field w2_rmultiplicity_fv(Model& model);
 lfric::Field compute_da_at_w2(const lfric::Coordinates& coordinates,
                               const std::shared_ptr<const lfric::FunctionSpace>& w2);
 void dg_convert_hdiv_native(Model& model, const std::array<lfric::Field, 3>& physical, const lfric::Field& hdiv);

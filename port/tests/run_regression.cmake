@@ -43,10 +43,16 @@ if(NOT run_result EQUAL 0)
   message(FATAL_ERROR "${PROGRAM} failed (${run_result}): ${err}")
 endif()
 
+# --program-name=NAME (lfric_atm cases) names the checksum file as the
+# Fortran program does.
+set(checksum_name "${PROGRAM}")
+if(FLAG MATCHES "--program-name=([A-Za-z0-9_]+)")
+  set(checksum_name "${CMAKE_MATCH_1}")
+endif()
 execute_process(
   COMMAND "${PYTHON}" -I "${COMPARE}"
-          "${reference_log}" "${REFERENCE_DIR}/${PROGRAM}-checksums.txt"
-          "${port_log}" "${WORK_DIR}/${PROGRAM}-checksums.txt"
+          "${reference_log}" "${REFERENCE_DIR}/${checksum_name}-checksums.txt"
+          "${port_log}" "${WORK_DIR}/${checksum_name}-checksums.txt"
   RESULT_VARIABLE compare_result
   OUTPUT_VARIABLE compare_output)
 message("${compare_output}")
