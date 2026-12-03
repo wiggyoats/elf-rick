@@ -325,6 +325,7 @@ number instead of being rejected.
 | `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
 | `gungho_model` initial state, Runge-Kutta step, method-of-lines transport (any of its Runge-Kutta schemes) | `apps/gungho_model/gungho_model.cpp`, `transport.cpp` |
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
+| lfric_atm physics kernels (BOMEX set: UM boundary layer, JULES sea surface, UM large-scale precipitation, PC2, Gregory-Rowntree convection) and the UM/JULES routines and module state they use | `physics/kernels`, `physics/um`, `physics/jules`; tested on captured Fortran calls (`physics/kcap`, `reference/kcap`) |
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
 | Split transport with method-of-lines and semi-Lagrangian steps: directional method-of-lines steps, the Koren limiter, non-unity vertical FFSL (`reset_unity` precomputations), vertical cubic-Hermite semi-Lagrangian with the relaxed limiter, the cheap update | `apps/gungho_model/ffsl.cpp`, `transport.cpp` |
@@ -397,11 +398,14 @@ Two environment variables help when hunting a difference from the Fortran:
 `LFRIC_TRACE=1` logs a fingerprint of chosen fields, and `LFRIC_DUMP_GCR=first,last`
 writes the outer solver's vectors for those iterations as raw files.
 
-- **`lfric_atm` (the full model with physics) is not ported yet.** Its Fortran
-  reference builds and runs here (2026-12-03; `ATM_PLAN.md`). All the physics
-  source is available: the UM schemes are in lfric_apps, and JULES, SOCRATES, CASIM,
-  UKCA and shumlib are public on GitHub. The first case, BOMEX in a single column,
-  runs about 21k executable lines of physics.
+- **`lfric_atm` (the full model with physics) is partly ported.** All its physics
+  kernels that the BOMEX single-column case calls are ported and bit for bit on
+  calls captured from the Fortran (2026-12-04): UM boundary layer, JULES
+  surface for open sea, UM large-scale precipitation, PC2 cloud,
+  Gregory-Rowntree shallow convection. With every scheme off, the whole run is
+  bit for bit (`regression_atm_scm_bomex_nophys`). Wiring the kernels into the
+  time step is in progress. Not ported: land, sea ice, radiation, deep
+  convection, ice microphysics, aerosol and chemistry; they throw (`ATM_PLAN.md`).
 
 ## Fortran reference build
 
