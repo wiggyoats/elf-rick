@@ -62,7 +62,22 @@ struct Record {
   double r8s(const std::string& name) { return *get(name).r8(); }
   int32_t i4s(const std::string& name) { return *get(name).i4(); }
   bool l4s(const std::string& name) { return *get(name).l4() != 0; }
+
+  // Building a record from the port's own arrays (the integration calls a
+  // kernel's registered runner on such a record): put copies the values in,
+  // take copies an argument's values back out after the call.
+  // shape: the Fortran array's extents when a runner needs them (e.g. a map
+  // (ndf, ncells)); default 1-D.
+  void put_r8(const std::string& name, const double* p, std::size_t n, std::array<int32_t, 3> shape = {0, 0, 0});
+  void put_r8(const std::string& name, double x) { put_r8(name, &x, 1); }
+  void put_i4(const std::string& name, const int32_t* p, std::size_t n, std::array<int32_t, 3> shape = {0, 0, 0});
+  void put_i4(const std::string& name, int32_t x) { put_i4(name, &x, 1); }
+  void put_l4(const std::string& name, bool x);
+  void take_r8(const std::string& name, double* p) const;
 };
+
+// Writes a record in the capture format (reference/kcap/kcap_mod.f90).
+void write(const std::string& path, const Record& r);
 
 Record read(const std::string& path);
 
@@ -85,6 +100,16 @@ struct Context {
 using Runner = std::function<void(Record&, const Context&)>;
 
 std::map<std::string, Runner>& registry();
+
+// Calls the registered runner of a kernel on a record the integration built,
+// as call site <key> (the Fortran capture's key, e.g. "pc2_homogeneous.2").
+// With LFRIC_KCAP_DIR set, calls whose count is in LFRIC_KCAP_CALLS (default
+// 1,2,3,36,72) are also written there as <key>_<n>_in.bin / _out.bin, and
+// their order to <dir>/sequence.txt, for reference/kcap/compare_captures.py.
+// args: the call site's argument list; by default the Fortran's, from the
+// table generated from reference/kcap/manifest.json (site_args).
+void call(const std::string& key, Record& rec, const NamelistFile& config);
+const std::vector<Arg>& site_args(const std::string& key);
 
 struct Registrar {
   Registrar(const char* kernel, Runner r) { registry()[kernel] = std::move(r); }
