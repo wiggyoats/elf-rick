@@ -1,9 +1,10 @@
-// Mirror of science_fixes_mod (UM): l_pc2_homog_turb_q_neg (default .false.; not set by LFRic).
+// Mirror of science_fixes_mod (UM) with the values um_physics_init_mod sets
+// (all the fixes on, unconditionally, in lfric_atm).
 #pragma once
 
 namespace lfric::physics::science_fixes_mod {
 
-inline bool l_pc2_homog_turb_q_neg = false;
+inline bool l_pc2_homog_turb_q_neg = true;  // um_physics_init_mod (module default .false.)
 
 // Fixes used by the large-scale precipitation; um_physics_init_mod sets them all .true. / second_fix.
 constexpr int first_fix = 1, second_fix = 2;
