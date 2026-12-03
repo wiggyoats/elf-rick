@@ -280,6 +280,11 @@ if(EXISTS "${LFRIC_KCAP_CASE}/kcap")
     get_filename_component(k "${f}" NAME_WE)
     add_test(NAME kcap_${k}
       COMMAND kcap_tests --dir ${LFRIC_KCAP_CASE}/kcap --config ${LFRIC_KCAP_CASE}/configuration.nml --kernel ${k})
+    # the same case with perturbed theta: the columns differ
+    if(EXISTS "${LFRIC_KCAP_CASE}-rand/kcap")
+      add_test(NAME kcap_${k}_rand
+        COMMAND kcap_tests --dir ${LFRIC_KCAP_CASE}-rand/kcap --config ${LFRIC_KCAP_CASE}-rand/configuration.nml --kernel ${k})
+    endif()
   endforeach()
 else()
   message(STATUS "No lfric_atm captures in ${LFRIC_KCAP_CASE}/kcap: physics kernel tests disabled")
