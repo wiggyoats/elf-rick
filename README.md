@@ -282,6 +282,15 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
     one divides 0 by 0. `straka_200m-alt1` (Helmholtz BiCGStab, unmonitored, 400
     iterations) gives NaN from the first step with LFRic's default 32-bit solver
     here; it converges in about 49 iterations when monitored (JOURNAL 2026-12-02).
+21. **`bl_exp_kernel` reads past the end of a one-element array.** It sets
+    `bl_diag%l_weight1d = .true.`, but `alloc_bl_expl`, called next, resets the
+    flag from the STASH switches (false in lfric_atm) and allocates
+    `weight1d(1,1)`. The kernel then copies `BL_diag%weight1d(i,2)` into the
+    `bl_weight_1dbl` diagnostic for every column, outside the array. lfric_atm is
+    built without bounds checking (`-fcheck=all,no-bounds`), so the read goes
+    unnoticed and returns whatever follows on the heap (1.0 in BOMEX here). Only
+    the diagnostic is affected (`bl_extra_diags`); the port writes 1.0, the value
+    with Smagorinsky blending off (JOURNAL 2026-12-03 night).
 
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
