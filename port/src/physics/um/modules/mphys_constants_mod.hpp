@@ -13,6 +13,7 @@ constexpr double mp_one_third = 1.0 / 3.0;
 inline double m_ci_sav = 1.0;
 inline double rho_q_veloc = 3.0e-4;
 inline bool l_calc_mp_const = true;
+constexpr bool l_inhomog = true;
 constexpr double mprog_min = 1.0e-8;
 constexpr double mprog_abs = 0.01 * mprog_min;
 constexpr double tnuc = -10.00;
