@@ -39,8 +39,7 @@ inline double arcl_inhom_sc = rmdi, ar = rmdi, arc = rmdi, mp_dz_scal = rmdi, qc
 inline double a_ratio_fac = rmdi, a_ratio_exp = rmdi, fcrit = rmdi, nsigmasf = rmdi, nscalesf = rmdi;
 inline double wvarfac = rmdi, mp_czero = rmdi, mp_tau_lim = rmdi, heavy_rain_evap_fac = rmdi;
 
-// The assignments of um_physics_init_mod (and check_run_precip) for these items (idempotent).
-// Only the UM (not CASIM) microphysics with graupel_scheme 'none' is ported.
+// The assignments of um_physics_init_mod for the items the bimodal cloud scheme needs (idempotent).
 inline void init(const lfric::NamelistFile& nml) {
   ai = nml.get_real("microphysics", "ai");
   bi = 2.00;
@@ -48,10 +47,16 @@ inline void init(const lfric::NamelistFile& nml) {
   mphys_constants_mod::constp[35] = 1.0;
   mp_czero = 10.0;
   mp_tau_lim = 1200.0;
-  x1r = 2.2000e-1;
-  x2r = 2.2000;
   mp_dz_scal = nml.get_real("microphysics", "mp_dz_scal");
   l_casim = nml.get_logical("microphysics", "microphysics_casim", false);
+}
+
+// The rest of the UM microphysics assignments of um_physics_init_mod and check_run_precip (idempotent).
+// Only the UM (not CASIM) microphysics with graupel_scheme 'none' is ported.
+inline void init_precip(const lfric::NamelistFile& nml) {
+  init(nml);
+  x1r = 2.2000e-1;
+  x2r = 2.2000;
   if (l_casim) throw std::runtime_error("mphys_inputs_mod: microphysics_casim not ported");
   l_mcr_qrain = true;
   l_mphys_nonshallow = true;

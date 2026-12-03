@@ -72,4 +72,9 @@ constexpr int alpha_opt = 2;
 constexpr int wcalcmethod = 1;
 constexpr int ccp_off = 0;
 
+
+// (added for conv_gr)
+constexpr double dthetadt_conv_active_threshold = (0.001 / 86400.0)  /* rsec_per_day */;
+constexpr double conv_prog_precip_min_threshold = 1.0e-5;
+
 }  // namespace lfric::physics::cv_param_mod
