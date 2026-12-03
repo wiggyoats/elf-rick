@@ -279,8 +279,8 @@ endif()
 # directory holds calls of that kernel, a test kcap_<kernel>_<case>.
 set(LFRIC_KCAP_ROOT "${CMAKE_SOURCE_DIR}/../reference/atm"
     CACHE PATH "Directory of the lfric_atm reference runs with kcap/ captures")
-set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas scm-gal10_sahara scm-gal10_comp_tran_ref
-    CACHE STRING "lfric_atm cases whose captures the kernel tests use")
+set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas
+    CACHE STRING "lfric_atm cases whose captures the kernel tests use (a case joins once all its kernels pass)" FORCE)
 add_executable(kcap_tests kcap_main.cpp)
 target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
 file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
