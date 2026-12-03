@@ -1,4 +1,8 @@
-// [mpirun -n N] gungho_model <configuration.nml> [--reference-order] [Kokkos options]
+// [mpirun -n N] gungho_model <configuration.nml> [--reference-order] [--program-name=NAME] [Kokkos options]
+//
+// --program-name=NAME  the name the Fortran app of the same configuration has
+//                    (default gungho_model; lfric_atm for lfric_atm's cases): the
+//                    checksums are written to NAME-checksums.txt.
 //
 // --reference-order  run shared-write loops and reductions in the same order
 //                    as the unthreaded Fortran, for bit-for-bit comparison.
@@ -18,16 +22,18 @@
 namespace {
 
 int run(int argc, char* argv[]) {
-  const std::string program_name = "gungho_model";
+  std::string program_name = "gungho_model";
   std::string filename;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--reference-order") == 0)
       lfric::psy::options().reference_order = true;
+    else if (std::strncmp(argv[i], "--program-name=", 15) == 0)
+      program_name = argv[i] + 15;
     else if (argv[i][0] != '-')
       filename = argv[i];
   }
   if (filename.empty()) {
-    std::fprintf(stderr, "usage: %s <configuration.nml> [--reference-order]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s <configuration.nml> [--reference-order] [--program-name=NAME]\n", argv[0]);
     return 2;
   }
 

@@ -136,6 +136,7 @@ Settings Settings::from_file(const std::string& path) {
     ph.evap_condense_placement = nml.get_string("physics", "evap_condense_placement", "fast");
     ph.sample_physics_scalars = nml.get_logical("physics", "sample_physics_scalars", true);
     ph.sample_physics_winds = nml.get_logical("physics", "sample_physics_winds", true);
+    ph.sample_physics_winds_correction = nml.get_logical("physics", "sample_physics_winds_correction", false);
     ph.zero_w2v_wind = nml.get_logical("initialization", "zero_w2v_wind", false);
     // Schemes the port lacks: each must be off.
     for (const char* key : {"aerosol", "boundary_layer", "chemistry", "microphysics", "orographic_drag", "radiation",
@@ -204,10 +205,13 @@ Settings Settings::from_file(const std::string& path) {
         read_forcing("wind_relax", "u_profile_data", "v_profile_data", ph.wind_relax);
         ph.wind_relax.timescale = nml.get_real("wind_relax", "timescale");
       }
-      for (const char* key : {
-                              "vertadvect_forcing", "hs_random", "pc2_force_response"})
+      for (const char* key : {"vertadvect_forcing", "hs_random"})
         if (nml.get_logical("external_forcing", key, false) && ph.unported.empty())
           ph.unported = std::string(key) + "=.true.";
+      // pc2_force_response only acts with the UM cloud scheme (PC2).
+      if (nml.get_logical("external_forcing", "pc2_force_response", false) && ph.cloud != "none" &&
+          ph.cloud != "evap_condense" && ph.unported.empty())
+        ph.unported = "pc2_force_response=.true. with cloud='" + ph.cloud + "'";
     }
     if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
       ph.unported = "encorr_usage";
@@ -304,7 +308,9 @@ Settings Settings::from_file(const std::string& path) {
     t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
     t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
     t.theta_dispersion_correction = nml.get_logical("transport", "theta_dispersion_correction", false);
-    if (nml.get_string("transport", "theta_variable", "dry") != "dry")
+    // Transport only runs with wave dynamics (lfric_atm's single-column
+    // configurations set theta_variable = 'moist' with use_wavedynamics off).
+    if (s.use_wavedynamics && nml.get_string("transport", "theta_variable", "dry") != "dry")
       throw std::runtime_error("gungho_model port: only theta_variable = 'dry' is ported");
     t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", true);
     t.departure_horizontal_limit = nml.get_string("departure_points", "horizontal_limit", "cap");
@@ -429,13 +435,14 @@ Settings Settings::from_file(const std::string& path) {
       throw std::runtime_error("gungho_model port: perturbed specified profiles are not ported");
     const auto read_profile = [&](const std::string& group, std::vector<r_def>& pd, std::vector<r_def>& ph) {
       const int n = nml.get_int(group, "profile_size");
-      const auto data = nml.get_string_list(group, "profile_data");
-      const auto heights = nml.get_string_list(group, "profile_heights");
+      // get_real_list expands repeat counts (86*0.0)
+      const auto data = nml.get_real_list(group, "profile_data");
+      const auto heights = nml.get_real_list(group, "profile_heights");
       if (static_cast<int>(data.size()) < n || static_cast<int>(heights.size()) < n)
         throw std::runtime_error("specified_profiles: fewer profile values than profile_size in &" + group);
       for (int i = 0; i < n; ++i) {
-        pd.push_back(std::strtod(data[i].c_str(), nullptr));
-        ph.push_back(std::strtod(heights[i].c_str(), nullptr));
+        pd.push_back(data[i]);
+        ph.push_back(heights[i]);
       }
     };
     read_profile("initial_temperature", s.profile_data, s.profile_heights);
