@@ -7,4 +7,8 @@ namespace lfric::physics {
 void lsp_moments(int points, const double* rho, const double* t, const double* qcf, const double* cficei,
                  double n_out, double* moment_out);
 
+// lsp_moments_32b (the real_32 specific of the lsp_moments interface).
+void lsp_moments(int points, const float* rho, const float* t, const float* qcf, const float* cficei, float n_out,
+                 float* moment_out);
+
 }  // namespace lfric::physics
