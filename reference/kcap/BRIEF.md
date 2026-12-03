@@ -27,7 +27,14 @@ the Fortran reference run. A close answer is a failure.
   `<key>.args` lists the call's arguments in order (`A|recorded name|Fortran
   expression`, `L|literal`). The case is BOMEX (shallow cumulus, single column
   on a 2x2 periodic mesh, 4 identical-ish columns, 85 levels, dt 1200 s); its
-  configuration is `reference/atm/scm-bomex/configuration.nml`.
+  configuration is `reference/atm/scm-bomex/configuration.nml`. The same
+  calls are also captured from `reference/atm/scm-bomex-rand` (theta randomly
+  perturbed, so the 4 columns differ); `kcap_check.sh` runs both, and both
+  must pass. In BOMEX the UM routines see all columns at once when the
+  algorithm calls `um_sizes_init(ncells)` first (it resets `row_length` and the
+  `tdims`/`tdims_l` bounds); check the calling algorithm
+  (`working/algorithm/*_alg_mod.f90`) to know the bounds a UM routine really
+  gets, and do not assume `row_length = 1`.
 - **The harness.** `port/src/physics/kcap.hpp` (read its header comment: the
   record API and the conventions). `port/tools/kcap_check.sh <kernel> [extra
   .cpp files...]` compiles your kernel file with the test driver and runs it on
@@ -59,8 +66,9 @@ the Fortran reference run. A close answer is a failure.
    ...); port the assignments you need into an `init(const lfric::NamelistFile&)`
    function in that module header (or a .cpp beside it), made idempotent, and
    call the inits your kernel needs at the start of your runner. If a module
-   header already exists, add only what is missing. `nlsizes` for a column:
-   `row_length = rows = 1`, `model_levels` = number of layers.
+   header already exists, add only what is missing. Module sizes
+   (`row_length`, `rows`, `tdims`...) follow `um_sizes_init(ncells)` when the
+   calling algorithm calls it (otherwise 1); `model_levels` = number of layers.
 4. Your runner may only read the record and `ctx.config`; it must not use
    anything else captured (no peeking at outputs).
 

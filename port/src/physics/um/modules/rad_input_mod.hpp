@@ -1,0 +1,13 @@
+// Mirror of rad_input_mod (radiation_control): only two_d_fsd_factor so far,
+// set in um_physics_init_mod from the cloud namelist.
+#pragma once
+
+#include "infrastructure/namelist.hpp"
+
+namespace lfric::physics::rad_input_mod {
+
+inline double two_d_fsd_factor = -1073741789.0;  // rmdi
+
+inline void init(const lfric::NamelistFile& nml) { two_d_fsd_factor = nml.get_real("cloud", "two_d_fsd_factor"); }
+
+}  // namespace lfric::physics::rad_input_mod
