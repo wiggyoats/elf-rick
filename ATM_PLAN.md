@@ -87,6 +87,20 @@ journal entry.
 After that: radiation (SOCRATES) on a case that uses it, then the global
 aquaplanet configurations.
 
-## Status (2026-12-03)
+## The kernel harness (2026-12-03)
 
-Fortran reference built, BOMEX run and its coverage measured. No porting yet.
+Kernels are ported one at a time, by Sonnet subagents following
+`reference/kcap/BRIEF.md`. Each is checked bit for bit against kernel arguments
+captured from the Fortran (`reference/kcap`, `port/tools/kcap_check.sh`) in two
+cases: `scm-bomex`, and `scm-bomex-rand` (theta perturbed, so the columns
+differ). Integration into the port's step follows (Stage 1 first).
+
+## Status (2026-12-03, night)
+
+- Kernels bit for bit on their captures: fsd_condensate, pc2_checks,
+  interp_bl, bm_tau, pc2_homogeneous, pc2_conv_coupling, mphys_turb_gen,
+  pc2_initiation.
+- In progress: bl_exp, bl_exp_du, bl_imp, bl_imp2, bl_imp_du, jules_exp, mphys,
+  conv_gr, initial_*/process_soil/profile_interp.
+- Still to start: jules_imp, jules_extra, lw_rad_tile.
+- Stage 1 (port on scm-bomex-nophys) is in progress.
