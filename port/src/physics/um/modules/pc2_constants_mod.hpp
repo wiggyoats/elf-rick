@@ -35,4 +35,8 @@ constexpr int pc2init_logic_simplified = 2;
 constexpr int pc2init_logic_smooth = 3;
 constexpr int pc2init_logic_smooth_fix = 4;
 
+// PC2 boundary layer ice forcing (pc2_bl_inhom_ice)
+constexpr double ls_bl0 = 1.0e-4;
+constexpr double max_in_cloud_qcf = 2.0e-3;
+
 }  // namespace lfric::physics::pc2_constants_mod

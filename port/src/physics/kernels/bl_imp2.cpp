@@ -1,0 +1,519 @@
+// bl_imp2_kernel_mod (lfric_atm), ported bit for bit for the UM boundary layer
+// with the PC2 cloud scheme (the Smith and bimodal cloud schemes, Leonard
+// terms, water tracers and CASIM throw).
+#include "physics/kernels/bl_imp2.hpp"
+
+#include <cmath>
+#include <stdexcept>
+
+#include "physics/fortran.hpp"
+#include "physics/kcap.hpp"
+#include "physics/um/bdy_impl4.hpp"
+#include "physics/um/bl_lsp.hpp"
+#include "physics/um/farray.hpp"
+#include "physics/um/modules/bl_option_mod.hpp"
+#include "physics/um/modules/cloud_inputs_mod.hpp"
+#include "physics/um/modules/cv_run_mod.hpp"
+#include "physics/um/modules/extrusion_config_mod.hpp"
+#include "physics/um/modules/free_tracers_inputs_mod.hpp"
+#include "physics/um/modules/gen_phys_inputs_mod.hpp"
+#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "physics/um/modules/pc2_constants_mod.hpp"
+#include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/timestep_mod.hpp"
+#include "physics/um/modules/water_constants_mod.hpp"
+#include "physics/um/pc2_bl_forced_cu.hpp"
+#include "physics/um/pc2_bl_inhom_ice.hpp"
+#include "physics/um/pc2_delta_hom_turb.hpp"
+
+namespace lfric::physics {
+
+namespace {
+
+enum LowestLevel { lowest_level_constant, lowest_level_flux, lowest_level_gradient };
+
+// Configuration values the kernel reads from namelists (set by the runner).
+struct Config {
+  bool cloud_um = false, scheme_pc2 = false, fric_heating = false, leonard_term = false;
+  int outer_iterations = 0;
+  LowestLevel lowest_level = lowest_level_gradient;
+} cfg;
+
+}  // namespace
+
+void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop, const double* wetrho_in_wth,
+                  const double* /*exner_in_w3*/, const double* exner_in_wth, const double* theta_latest,
+                  const double* height_w3, const double* height_wth, const int32_t* ntml_2d,
+                  const int32_t* cumulus_2d, double* dtheta_bl, const double* diss_u, const double* diss_v,
+                  double* m_v, double* m_cl, const double* m_ci, double* m_s, double* cf_area, double* cf_ice,
+                  double* cf_liq, double* cf_bulk, double* cca, double* ccw, const double* /*rh_crit_wth*/,
+                  const double* /*dsldzm*/, const double* /*mix_len_bm*/, const double* /*wvar*/,
+                  const double* /*gradrinr*/, const double* /*tau_dec_bm*/, const double* /*tau_hom_bm*/,
+                  const double* /*tau_mph_bm*/, double* rhokh_bl, const double* bq_bl, const double* bt_bl,
+                  double* moist_flux_bl, double* heat_flux_bl, const double* dtrdz_tq_bl, const double* rdz_tq_bl,
+                  const double* thetal_inc_leonard_wth, const double* mt_inc_leonard_wth, double* z_lcl,
+                  const double* inv_depth, const double* qcl_at_inv_top, const double* zh_nonloc,
+                  const double* zh_2d, const double* /*zhsc_2d*/, const int32_t* bl_type_ind, double* dqw_wth,
+                  double* dtl_wth, const double* dqw_nt_wth, const double* dtl_nt_wth, double* qw_wth,
+                  double* tl_wth, const double* ct_ctq_wth, double* fqw_star_w3, double* ftl_star_w3,
+                  int32_t ndf_wth, int32_t, const int32_t* map_wth, int32_t ndf_w3, int32_t, const int32_t* map_w3,
+                  int32_t ndf_2d, int32_t, const int32_t* map_2d, int32_t ndf_bl, int32_t,
+                  const int32_t* map_bl) {
+  using namespace bl_option_mod;
+  using planet_constants_mod::cp;  // cp_bl
+  using planet_constants_mod::g;   // g_bl
+  using planet_constants_mod::kappa;
+  using planet_constants_mod::lcrcp;
+  using planet_constants_mod::p_zero;
+  const int bl_levels = nlsizes_namelist_mod::bl_levels;
+  const double planet_radius = extrusion_config_mod::planet_radius;
+  const double lc = water_constants_mod::lc;
+  const double timestep = timestep_mod::timestep;
+  const double sqrt2 = std::sqrt(2.0);
+  const int n = seg_len;
+
+  // Fortran f(i) is f[i - 1]; map(1,i) is map[(i-1)*ndf].
+  auto wth = [&](int i) { return map_wth[(i - 1) * ndf_wth]; };
+  auto w3 = [&](int i) { return map_w3[(i - 1) * ndf_w3]; };
+  auto d2 = [&](int i) { return map_2d[(i - 1) * ndf_2d]; };
+  auto bl = [&](int i) { return map_bl[(i - 1) * ndf_bl]; };
+
+  // Locals (uninitialised until set: signalling NaN / 31173)
+  A2<double> t_latest(1, n, 1, nlayers), q_latest(1, n, 1, nlayers), qcl_latest(1, n, 1, nlayers),
+      qcf_latest(1, n, 1, nlayers), qcf2_latest(1, n, 1, nlayers), area_cloud_fraction(1, n, 1, nlayers),
+      cf_latest(1, n, 1, nlayers), cfl_latest(1, n, 1, nlayers), cff_latest(1, n, 1, nlayers),
+      t_earliest(1, n, 1, nlayers), q_earliest(1, n, 1, nlayers), qcl_earliest(1, n, 1, nlayers),
+      qcf_earliest(1, n, 1, nlayers), cf_earliest(1, n, 1, nlayers), cfl_earliest(1, n, 1, nlayers),
+      cff_earliest(1, n, 1, nlayers), qt_force(1, n, 1, nlayers), tl_force(1, n, 1, nlayers),
+      t_inc_pc2(1, n, 1, nlayers), q_inc_pc2(1, n, 1, nlayers), qcl_inc_pc2(1, n, 1, nlayers),
+      bcf_inc_pc2(1, n, 1, nlayers), cfl_inc_pc2(1, n, 1, nlayers), z_theta(1, n, 1, nlayers),
+      z_rho(1, n, 1, nlayers), cca0(1, n, 1, nlayers), ccw0(1, n, 1, nlayers);
+  A2<double> r_rho_levels(1, n, 1, nlayers), rho_wet_tq(1, n, 1, nlayers);
+  A2<double> fqw(1, n, 1, bl_levels), ftl(1, n, 1, bl_levels), rhokh(1, n, 1, bl_levels),
+      bq_gb(1, n, 1, bl_levels), bt_gb(1, n, 1, bl_levels), dtrdz_charney_grid(1, n, 1, bl_levels),
+      rdz_charney_grid(1, n, 1, bl_levels), qw(1, n, 1, bl_levels), tl(1, n, 1, bl_levels),
+      dqw(1, n, 1, bl_levels), dtl(1, n, 1, bl_levels), fqw_star(1, n, 1, bl_levels),
+      ftl_star(1, n, 1, bl_levels), ct_ctq(1, n, 1, bl_levels), dqw_nt(1, n, 1, bl_levels),
+      dtl_nt(1, n, 1, bl_levels), dissip_u(1, n, 1, bl_levels), dissip_v(1, n, 1, bl_levels);
+  A2<double> p_theta_levels(1, n, 0, nlayers);
+  A1<double> zh(1, n), bl_type_3(1, n), bl_type_4(1, n), bl_type_6(1, n), zhnl(1, n), zlcl_mix(1, n), zlcl(1, n),
+      dzh(1, n), qcl_inv_top(1, n);
+  A1<double> gamma1(1, n), gamma2(1, n), fric_heating_blyr(1, n), fric_heating_incv(1, n);
+  A1<int> ntml(1, n), nblyr(1, n), ccb0(1, n), cct0(1, n), lcbase0(1, n);
+  A1<int> cumulus(1, n, 0);  // logical
+  A1<double> i1(1, n), e1(1, n), e2(1, n);
+  double weight1, weight2, weight3, ftl_m, fqw_m, f_buoy_m, dissip_mol, fric_heating_inc, z_blyr;
+  bool l_correct;
+  (void)ccb0; (void)cct0; (void)lcbase0;
+
+  // Initialisation of variables and arrays
+  for (int i = 1; i <= n; ++i)
+    for (int k = 1; k <= nlayers; ++k) r_rho_levels(i, k) = height_w3[w3(i) + k - 1 - 1] + planet_radius;
+  if (loop == 1) {
+    for (int i = 1; i <= n; ++i)
+      for (int k = 1; k <= bl_levels; ++k) {
+        dqw_nt(i, k) = dqw_nt_wth[wth(i) + k - 1];
+        dtl_nt(i, k) = dtl_nt_wth[wth(i) + k - 1];
+        dtrdz_charney_grid(i, k) = dtrdz_tq_bl[wth(i) + k - 1];
+      }
+  } else {
+    for (int i = 1; i <= n; ++i)
+      for (int k = 2; k <= bl_levels; ++k) {
+        fqw_star(i, k) = fqw_star_w3[w3(i) + k - 1 - 1];
+        ftl_star(i, k) = ftl_star_w3[w3(i) + k - 1 - 1];
+      }
+  }
+
+  // Things passed from other parametrization schemes on this timestep
+  for (int i = 1; i <= n; ++i)
+    for (int k = 1; k <= bl_levels; ++k) {
+      rhokh(i, k) = rhokh_bl[w3(i) + k - 1 - 1];
+      fqw(i, k) = moist_flux_bl[w3(i) + k - 1 - 1];
+      ftl(i, k) = heat_flux_bl[w3(i) + k - 1 - 1];
+      dqw(i, k) = dqw_wth[wth(i) + k - 1];
+      dtl(i, k) = dtl_wth[wth(i) + k - 1];
+      qw(i, k) = qw_wth[wth(i) + k - 1];
+      tl(i, k) = tl_wth[wth(i) + k - 1];
+      ct_ctq(i, k) = ct_ctq_wth[wth(i) + k - 1];
+      rdz_charney_grid(i, k) = rdz_tq_bl[w3(i) + k - 1 - 1];
+    }
+
+  // Increments / fields with increments added
+  if (loop == 2 && cfg.scheme_pc2) {
+    for (int i = 1; i <= n; ++i)
+      for (int k = 1; k <= nlayers; ++k) {
+        t_earliest(i, k) = theta_latest[wth(i) + k - 1] * exner_in_wth[wth(i) + k - 1];
+        q_earliest(i, k) = m_v[wth(i) + k - 1];
+      }
+  }
+
+  // Code from ni_imp_ctl
+  const bool l_ftl = true, l_fqw = true;  // bl_diag%l_ftl, l_fqw
+
+  for (int i = 1; i <= n; ++i) {
+    const double p1 = bl_type_ind[bl(i) + 0 - 1] * pstb + (1.0 - bl_type_ind[bl(i) + 0 - 1]) * puns;
+    const double p2 = bl_type_ind[bl(i) + 1 - 1] * pstb + (1.0 - bl_type_ind[bl(i) + 1 - 1]) * puns;
+    const double pnonl = fmax2(p1, p2);
+    i1(i) = (1.0 + 1.0 / sqrt2) * (1.0 + pnonl);
+    e1(i) = (1.0 + 1.0 / sqrt2) * (pnonl + (1.0 / sqrt2) + std::sqrt(pnonl * (sqrt2 - 1.0) + 0.5));
+    e2(i) = (1.0 + 1.0 / sqrt2) * (pnonl + (1.0 / sqrt2) - std::sqrt(pnonl * (sqrt2 - 1.0) + 0.5));
+    gamma1(i) = i1(i);
+  }
+
+  if (loop == 1) {
+    for (int i = 1; i <= n; ++i) gamma2(i) = i1(i) - e1(i);
+    l_correct = false;
+  } else {
+    for (int i = 1; i <= n; ++i) gamma2(i) = i1(i) - e2(i);
+    l_correct = true;
+  }
+
+  bdy_impl4(n, bl_levels, l_correct, gamma1, gamma2, rdz_charney_grid, r_rho_levels, dtrdz_charney_grid, ct_ctq,
+            dqw_nt, dtl_nt, qw, tl, fqw, ftl, fqw_star, ftl_star, dqw, dtl, rhokh, l_ftl, l_fqw, t_latest, q_latest);
+
+  if (loop == 2) {
+    for (int i = 1; i <= n; ++i) zh(i) = zh_2d[d2(i) - 1];
+    for (int k = 1; k <= nlayers; ++k)
+      for (int i = 1; i <= n; ++i) {
+        z_theta(i, k) = height_wth[wth(i) + k - 1] - height_wth[wth(i) - 1];
+        z_rho(i, k) = height_w3[w3(i) + k - 1 - 1] - height_wth[wth(i) - 1];
+      }
+
+    if (cfg.fric_heating) {
+      for (int i = 1; i <= n; ++i)
+        for (int k = 1; k <= bl_levels; ++k) {
+          rho_wet_tq(i, k) = wetrho_in_wth[wth(i) + k - 1];
+          bq_gb(i, k) = bq_bl[wth(i) + k - 1 - 1];
+          bt_gb(i, k) = bt_bl[wth(i) + k - 1 - 1];
+          dissip_u(i, k) = diss_u[w3(i) + k - 1 - 1];
+          dissip_v(i, k) = diss_v[w3(i) + k - 1 - 1];
+        }
+
+      for (int i = 1; i <= n; ++i) {
+        nblyr(i) = 1;
+        int k = 1;
+
+        weight1 = z_rho(i, k + 1);
+        weight2 = z_theta(i, k);
+        weight3 = z_rho(i, k + 1) - z_theta(i, k);
+        ftl_m = weight2 * ftl(i, k + 1) + weight3 * ftl(i, k);
+        fqw_m = weight2 * fqw(i, k + 1) + weight3 * fqw(i, k);
+        f_buoy_m = g * (bt_gb(i, k) * (ftl_m / cp) + bq_gb(i, k) * fqw_m) / weight1;
+
+        dissip_mol = dissip_u(i, k) + dissip_v(i, k) + f_buoy_m;
+        fric_heating_inc = fmax2(0.0, timestep * dissip_mol / (cp * rho_wet_tq(i, k)));
+
+        fric_heating_blyr(i) = fric_heating_inc * z_rho(i, 2);
+      }
+
+      for (int k = 2; k <= bl_levels - 1; ++k) {
+        for (int i = 1; i <= n; ++i) {
+          weight1 = z_rho(i, k + 1) - z_rho(i, k);
+          weight2 = z_theta(i, k) - z_rho(i, k);
+          weight3 = z_rho(i, k + 1) - z_theta(i, k);
+          ftl_m = weight2 * ftl(i, k + 1) + weight3 * ftl(i, k);
+          fqw_m = weight2 * fqw(i, k + 1) + weight3 * fqw(i, k);
+
+          f_buoy_m = g * (bt_gb(i, k) * (ftl_m / cp) + bq_gb(i, k) * fqw_m) / weight1;
+
+          dissip_mol = dissip_u(i, k) + dissip_v(i, k) + f_buoy_m;
+          fric_heating_incv(i) = fmax2(0.0, timestep * dissip_mol / (cp * rho_wet_tq(i, k)));
+
+          if (z_theta(i, k) <= zh(i)) {
+            nblyr(i) = k;
+            fric_heating_blyr(i) = fric_heating_blyr(i) + fric_heating_incv(i) * (z_rho(i, k + 1) - z_rho(i, k));
+          } else {
+            t_latest(i, k) = t_latest(i, k) + fric_heating_incv(i);
+            // bl_diag%l_dtfric is false (no STASH request): dtfric diagnostic not stored
+          }
+        }
+      }
+
+      for (int i = 1; i <= n; ++i) {
+        z_blyr = z_rho(i, nblyr(i) + 1);
+        fric_heating_blyr(i) = fric_heating_blyr(i) / z_blyr;
+
+        for (int k = 1; k <= nblyr(i); ++k) {
+          fric_heating_inc = 2.0 * fric_heating_blyr(i) * (1.0 - z_theta(i, k) / z_blyr);
+          t_latest(i, k) = t_latest(i, k) + fric_heating_inc;
+        }
+      }
+    }  // fric_heating
+
+    // Cloud section from ni_imp_ctl
+    for (int i = 1; i <= n; ++i)
+      for (int k = bl_levels + 1; k <= nlayers; ++k) {
+        t_latest(i, k) = theta_latest[wth(i) + k - 1] * exner_in_wth[wth(i) + k - 1] - (lc * m_cl[wth(i) + k - 1]) / cp;
+        q_latest(i, k) = m_v[wth(i) + k - 1] + m_cl[wth(i) + k - 1];
+      }
+
+    if (cfg.cloud_um) {
+      for (int i = 1; i <= n; ++i) {
+        cumulus(i) = (cumulus_2d[d2(i) - 1] == 1);
+        ntml(i) = ntml_2d[d2(i) - 1];
+        dzh(i) = inv_depth[d2(i) - 1];
+        for (int k = 0; k <= nlayers; ++k) p_theta_levels(i, k) = p_zero * frpow(exner_in_wth[wth(i) + k - 1], 1.0 / kappa);
+        for (int k = 1; k <= nlayers; ++k) {
+          qcl_latest(i, k) = m_cl[wth(i) + k - 1];
+          qcf_latest(i, k) = m_s[wth(i) + k - 1];
+          qcf2_latest(i, k) = m_ci[wth(i) + k - 1];
+        }
+      }
+      if (cfg.scheme_pc2) {
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) {
+            qcl_earliest(i, k) = qcl_latest(i, k);
+            qcf_earliest(i, k) = qcf_latest(i, k);
+          }
+      }
+
+      for (int i = 1; i <= n; ++i)
+        for (int k = 1; k <= nlayers; ++k) {
+          cfl_latest(i, k) = cf_liq[wth(i) + k - 1];
+          cff_latest(i, k) = cf_ice[wth(i) + k - 1];
+          cf_latest(i, k) = cf_bulk[wth(i) + k - 1];
+        }
+
+      // Remove qcf from T(liquid) and Q(vapour+liquid)
+      if (!l_noice_in_turb) bl_lsp(n, bl_levels, qcf_latest, q_latest, t_latest);
+
+      if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_pc2) {
+        for (int i = 1; i <= n; ++i) {
+          zhnl(i) = zh_nonloc[d2(i) - 1];
+          zlcl(i) = z_lcl[d2(i) - 1];
+          qcl_inv_top(i) = qcl_at_inv_top[d2(i) - 1];
+          bl_type_3(i) = bl_type_ind[bl(i) + 2 - 1];
+          bl_type_4(i) = bl_type_ind[bl(i) + 3 - 1];
+          bl_type_6(i) = bl_type_ind[bl(i) + 5 - 1];
+          zlcl_mix(i) = 0.0;
+        }
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) {
+            cf_earliest(i, k) = cf_latest(i, k);
+            cfl_earliest(i, k) = cfl_latest(i, k);
+            cff_earliest(i, k) = cff_latest(i, k);
+          }
+
+        // Inhomogeneous forcing of ice
+        if (!mphys_inputs_mod::l_casim)
+          pc2_bl_inhom_ice(n, nlayers, qcf_latest, qcf_earliest, cff_earliest, cff_latest, cf_latest);
+
+        // Homogeneous forcing of the liquid cloud
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) {
+            qt_force(i, k) = (q_latest(i, k) - (q_earliest(i, k) + qcl_earliest(i, k)));
+            tl_force(i, k) = (t_latest(i, k) - (t_earliest(i, k) - lc * qcl_earliest(i, k) / cp));
+          }
+
+        if (cfg.leonard_term) throw std::runtime_error("bl_imp2: leonard_term not ported");
+        (void)thetal_inc_leonard_wth; (void)mt_inc_leonard_wth;
+
+        V2<double> p_th{&p_theta_levels(1, 1), 1, n, 1};
+        pc2_delta_hom_turb(n, nlayers, p_th, t_earliest, q_earliest, qcl_earliest, cf_latest, cfl_latest,
+                           cff_latest, tl_force, qt_force, t_inc_pc2, q_inc_pc2, qcl_inc_pc2, bcf_inc_pc2,
+                           cfl_inc_pc2, 0.0, 0.0, gen_phys_inputs_mod::l_mr_physics);
+
+        if (cloud_inputs_mod::i_pc2_init_logic < pc2_constants_mod::pc2init_logic_smooth) {
+          for (int k = 1; k <= nlayers; ++k)
+            for (int i = 1; i <= n; ++i) {
+              if ((cumulus(i) && k <= ntml(i)) ||
+                  (cloud_inputs_mod::forced_cu >= on && (bl_type_3(i) > 0.5 || bl_type_4(i) > 0.5) &&
+                   z_theta(i, k) < zlcl(i))) {
+                t_inc_pc2(i, k) = (-lcrcp) * qcl_earliest(i, k);
+                q_inc_pc2(i, k) = qcl_earliest(i, k);
+                qcl_inc_pc2(i, k) = (-qcl_earliest(i, k));
+                cfl_inc_pc2(i, k) = (-cfl_earliest(i, k));
+                bcf_inc_pc2(i, k) = cff_latest(i, k) - cf_earliest(i, k);
+              }
+            }
+        }
+
+        if (!cv_run_mod::l_param_conv) {
+          for (int i = 1; i <= n; ++i)
+            if (cumulus(i)) zlcl_mix(i) = zlcl(i);
+        }
+
+        if (cloud_inputs_mod::forced_cu >= on) {
+          for (int i = 1; i <= n; ++i)
+            if (bl_type_3(i) > 0.5 || bl_type_4(i) > 0.5) zlcl_mix(i) = zlcl(i);
+        }
+
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) {
+            t_latest(i, k) = t_earliest(i, k) + tl_force(i, k) + t_inc_pc2(i, k);
+            q_latest(i, k) = q_earliest(i, k) + qt_force(i, k) + q_inc_pc2(i, k);
+            qcl_latest(i, k) = qcl_earliest(i, k) + qcl_inc_pc2(i, k);
+            cfl_latest(i, k) = cfl_earliest(i, k) + cfl_inc_pc2(i, k);
+            cf_latest(i, k) = cf_earliest(i, k) + bcf_inc_pc2(i, k);
+          }
+
+        // Parametrize "forced cumulus clouds" at top of well-mixed BL
+        if (cloud_inputs_mod::forced_cu >= on) {
+          for (int i = 1; i <= n; ++i)
+            for (int k = 1; k <= nlayers; ++k) {
+              cca0(i, k) = cca[wth(i) + k - 1];
+              ccw0(i, k) = ccw[wth(i) + k - 1];
+            }
+          pc2_bl_forced_cu(n, nlayers, zhnl, dzh, zlcl, bl_type_3, bl_type_6, z_theta, qcl_inv_top, cca0, ccw0,
+                           ccb0, cct0, lcbase0, cfl_latest, cf_latest, qcl_latest, q_latest, t_latest,
+                           free_tracers_inputs_mod::l_wtrac);
+          for (int k = 1; k <= nlayers; ++k)
+            for (int i = 1; i <= n; ++i) {
+              cca[wth(i) + k - 1] = cca0(i, k);
+              ccw[wth(i) + k - 1] = ccw0(i, k);
+            }
+        }
+
+        // Copy updated cloud fractions to the in/out variables
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i)
+            area_cloud_fraction(i, k) = fmax2(fmin2(cf_latest(i, k), 1.0), 0.0);
+
+        // update BL prognostics
+        if (outer == cfg.outer_iterations)
+          for (int i = 1; i <= n; ++i) z_lcl[d2(i) - 1] = zlcl_mix(i);
+      } else if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith) {
+        throw std::runtime_error("bl_imp2: Smith cloud scheme (ls_arcld) not ported");
+      } else {
+        throw std::runtime_error("bl_imp2: bimodal cloud scheme (bm_ctl) not ported");
+      }
+
+      // update cloud fractions only if using cloud scheme
+      for (int k = 1; k <= nlayers; ++k)
+        for (int i = 1; i <= n; ++i) {
+          cf_bulk[wth(i) + k - 1] = cf_latest(i, k);
+          cf_ice[wth(i) + k - 1] = cff_latest(i, k);
+          cf_liq[wth(i) + k - 1] = cfl_latest(i, k);
+          cf_area[wth(i) + k - 1] = area_cloud_fraction(i, k);
+        }
+      for (int i = 1; i <= n; ++i) {
+        cf_ice[wth(i) + 0 - 1] = cf_ice[wth(i) + 1 - 1];
+        cf_liq[wth(i) + 0 - 1] = cf_liq[wth(i) + 1 - 1];
+        cf_bulk[wth(i) + 0 - 1] = cf_bulk[wth(i) + 1 - 1];
+        cf_area[wth(i) + 0 - 1] = cf_area[wth(i) + 1 - 1];
+      }
+    }  // cloud_um
+
+    // Update main model prognostics
+    for (int i = 1; i <= n; ++i)
+      for (int k = 1; k <= nlayers; ++k) {
+        dtheta_bl[wth(i) + k - 1] = t_latest(i, k) / exner_in_wth[wth(i) + k - 1] - theta_latest[wth(i) + k - 1];
+        m_v[wth(i) + k - 1] = q_latest(i, k);
+      }
+    if (cfg.cloud_um) {
+      for (int k = 1; k <= nlayers; ++k)
+        for (int i = 1; i <= n; ++i) m_cl[wth(i) + k - 1] = qcl_latest(i, k);
+      for (int i = 1; i <= n; ++i) m_cl[wth(i) - 1] = m_cl[wth(i) + 1 - 1];
+      if (!mphys_inputs_mod::l_casim) {
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) m_s[wth(i) + k - 1] = qcf_latest(i, k);
+        for (int i = 1; i <= n; ++i) m_s[wth(i) - 1] = m_s[wth(i) + 1 - 1];
+      }
+    }
+
+    // Update lowest-level values
+    switch (cfg.lowest_level) {
+      case lowest_level_constant:
+        for (int i = 1; i <= n; ++i) {
+          dtheta_bl[wth(i) - 1] = t_latest(i, 1) / exner_in_wth[wth(i) + 1 - 1] - theta_latest[wth(i) - 1];
+          m_v[wth(i) - 1] = m_v[wth(i) + 1 - 1];
+        }
+        break;
+      case lowest_level_gradient:
+        for (int i = 1; i <= n; ++i) {
+          dtheta_bl[wth(i) - 1] = t_latest(i, 1) / exner_in_wth[wth(i) + 1 - 1] -
+                                  z_theta(i, 1) *
+                                      (t_latest(i, 2) / exner_in_wth[wth(i) + 2 - 1] -
+                                       t_latest(i, 1) / exner_in_wth[wth(i) + 1 - 1]) /
+                                      (z_theta(i, 2) - z_theta(i, 1)) -
+                                  theta_latest[wth(i) - 1];
+          m_v[wth(i) - 1] = m_v[wth(i) + 1 - 1] -
+                            z_theta(i, 1) * (m_v[wth(i) + 2 - 1] - m_v[wth(i) + 1 - 1]) / (z_theta(i, 2) - z_theta(i, 1));
+        }
+        break;
+      case lowest_level_flux:
+        for (int i = 1; i <= n; ++i) {
+          dtheta_bl[wth(i) - 1] = t_latest(i, 1) / exner_in_wth[wth(i) + 1 - 1] + ftl(i, 1) / (cp * rhokh(i, 1)) -
+                                  theta_latest[wth(i) - 1];
+          m_v[wth(i) - 1] = m_v[wth(i) + 1 - 1] + fqw(i, 1) / rhokh(i, 1);
+        }
+        break;
+    }
+  } else {  // loop = 1
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        fqw_star_w3[w3(i) + k - 1] = fqw_star(i, k + 1);
+        ftl_star_w3[w3(i) + k - 1] = ftl_star(i, k + 1);
+      }
+  }
+
+  for (int k = 0; k <= bl_levels - 1; ++k)
+    for (int i = 1; i <= n; ++i) {
+      heat_flux_bl[w3(i) + k - 1] = ftl(i, k + 1);
+      moist_flux_bl[w3(i) + k - 1] = fqw(i, k + 1);
+      rhokh_bl[w3(i) + k - 1] = rhokh(i, k + 1);
+    }
+  for (int k = 1; k <= bl_levels; ++k)
+    for (int i = 1; i <= n; ++i) {
+      dqw_wth[wth(i) + k - 1] = dqw(i, k);
+      dtl_wth[wth(i) + k - 1] = dtl(i, k);
+      qw_wth[wth(i) + k - 1] = qw(i, k);
+      tl_wth[wth(i) + k - 1] = tl(i, k);
+    }
+}
+
+namespace {
+
+void run(kcap::Record& r, const kcap::Context& ctx) {
+  const auto& c = ctx.config;
+  nlsizes_namelist_mod::init_bl_levels(c);
+  bl_option_mod::init(c);
+  planet_constants_mod::init(c);
+  extrusion_config_mod::init_planet_radius(c);
+  timestep_mod::init(c);
+  gen_phys_inputs_mod::l_mr_physics = true;
+  cloud_inputs_mod::init_precip_cloud(c);
+  cloud_inputs_mod::init_bl_cloud(c);
+  cloud_inputs_mod::init_pc2_homog_g_method(c);
+  cloud_inputs_mod::init_pc2_initiation(c);
+  cv_run_mod::init(c);
+  mphys_inputs_mod::init(c);
+  cfg.cloud_um = c.get_string("section_choice", "cloud") == "um";
+  cfg.scheme_pc2 = c.get_string("cloud", "scheme") == "pc2";
+  cfg.fric_heating = c.get_logical("blayer", "fric_heating");
+  cfg.leonard_term = c.get_logical("mixing", "leonard_term", false);
+  cfg.outer_iterations = c.get_int("timestepping", "outer_iterations");
+  const std::string ll = c.get_string("physics", "lowest_level");
+  if (ll == "constant") cfg.lowest_level = lowest_level_constant;
+  else if (ll == "flux") cfg.lowest_level = lowest_level_flux;
+  else if (ll == "gradient") cfg.lowest_level = lowest_level_gradient;
+  else throw std::runtime_error("bl_imp2: unknown lowest_level " + ll);
+  if (!cfg.cloud_um) throw std::runtime_error("bl_imp2: cloud /= um not ported");
+  if (mphys_inputs_mod::l_casim) throw std::runtime_error("bl_imp2: CASIM not ported");
+
+  bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),
+               r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),
+               r.r8("height_w3_data"), r.r8("height_wth_data"), r.i4("ntml_data"), r.i4("cumulus_data"),
+               r.r8("dtheta_bl_data"), r.r8("diss_u_data"), r.r8("diss_v_data"), r.r8("mr_data"),
+               r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"), r.r8("cf_area_data"), r.r8("cf_fro_data"),
+               r.r8("cf_liq_data"), r.r8("cf_bulk_data"), r.r8("cca_data"), r.r8("ccw_data"), r.r8("rh_crit_data"),
+               r.r8("dsldzm_data"), r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"),
+               r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"), r.r8("rhokh_data"),
+               r.r8("bq_bl_data"), r.r8("bt_bl_data"), r.r8("fqw_data"), r.r8("ftl_data"),
+               r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"), r.r8("thetal_inc_leonard_data"),
+               r.r8("mt_inc_leonard_data"), r.r8("z_lcl_data"), r.r8("inv_depth_data"),
+               r.r8("qcl_at_inv_top_data"), r.r8("zh_nonloc_data"), r.r8("zh_data"), r.r8("zhsc_data"),
+               r.i4("bl_type_ind_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"),
+               r.r8("dtl_nt_data"), r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("fqw_star_data"),
+               r.r8("ftl_star_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
+               r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_ntml"),
+               r.i4s("undf_ads1_ntml"), r.i4("map_ads1_ntml"), r.i4s("ndf_ads2_bl_type_ind"),
+               r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind"));
+}
+
+}  // namespace
+
+LFRIC_KCAP_KERNEL("bl_imp2", run);
+
+}  // namespace lfric::physics
