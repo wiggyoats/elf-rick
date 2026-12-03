@@ -120,6 +120,14 @@ target_link_libraries(gungho_model PRIVATE lfric)
 # checked against calls captured from the Fortran (tests/kcap_main.cpp). An
 # object library, so every kernel's test runner registration is linked in.
 file(GLOB_RECURSE LFRIC_PHYSICS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/*.cpp)
+# Kernels still being ported (tested on their own with tools/kcap_check.sh) are
+# left out of the build until they compile and pass.
+set(LFRIC_PHYSICS_EXCLUDE "src/physics/socrates/[^/]+\\.cpp$|src/physics/kernels/(lw|sw|lw_mts|sw_mts)\\.cpp$"
+    CACHE STRING "Regular expression of physics sources not yet in the build")
+if(LFRIC_PHYSICS_EXCLUDE)
+  list(FILTER LFRIC_PHYSICS_SOURCES EXCLUDE REGEX "${LFRIC_PHYSICS_EXCLUDE}")
+  list(APPEND LFRIC_PHYSICS_SOURCES ${CMAKE_SOURCE_DIR}/src/physics/socrates/spectral_bands.cpp)
+endif()
 add_library(lfric_physics OBJECT ${LFRIC_PHYSICS_SOURCES})
 target_link_libraries(lfric_physics PUBLIC lfric)
 target_sources(gungho_model PRIVATE $<TARGET_OBJECTS:lfric_physics>)
