@@ -95,12 +95,14 @@ captured from the Fortran (`reference/kcap`, `port/tools/kcap_check.sh`) in two
 cases: `scm-bomex`, and `scm-bomex-rand` (theta perturbed, so the columns
 differ). Integration into the port's step follows (Stage 1 first).
 
-## Status (2026-12-03, night)
+## Status (2026-12-04)
 
-- Kernels bit for bit on their captures: fsd_condensate, pc2_checks,
-  interp_bl, bm_tau, pc2_homogeneous, pc2_conv_coupling, mphys_turb_gen,
-  pc2_initiation.
-- In progress: bl_exp, bl_exp_du, bl_imp, bl_imp2, bl_imp_du, jules_exp, mphys,
-  conv_gr, initial_*/process_soil/profile_interp.
-- Still to start: jules_imp, jules_extra, lw_rad_tile.
-- Stage 1 (port on scm-bomex-nophys) is in progress.
+- Every kernel BOMEX calls is ported and bit for bit on its captured calls
+  (24 kernels, 31 call sites; `ctest -R kcap`, both cases).
+- Stage 1 done: `regression_atm_scm_bomex_nophys`.
+- Next: integration of the kernels into the step (one agent,
+  `reference/kcap/INTEGRATION_BRIEF.md`), aiming straight at `scm-bomex` and
+  `scm-bomex-rand` bit for bit, using port-side captures to localise
+  differences instead of the staged references.
+- Then: a single `um_physics_init` port, and cases that exercise more (ice,
+  land, radiation).
