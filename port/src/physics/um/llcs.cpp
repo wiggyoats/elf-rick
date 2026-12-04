@@ -360,13 +360,11 @@ void conserve_moisture(int nlevels, double* delta_p_p, double* q_start_p, double
           q_start_mass(k) = ((std::abs(q_start(k)) * delta_p(k)) / g);
           q_adj_rlx_mass(k) = ((std::abs(q_adj_rlx(k)) * delta_p(k)) / g);
         } }
-        /* F2C-UNSUPPORTED (line 895): intrinsic sum */
-        throw std::runtime_error("conserve_moisture: line 895 not ported (intrinsic sum)");
-        /* F2C-UNSUPPORTED (line 896): intrinsic sum */
-        throw std::runtime_error("conserve_moisture: line 896 not ported (intrinsic sum)");
+        q_start_total_mass = [&]() { double _sum8 = 0.0; for (int _i7 = bottom; _i7 <= top; ++_i7)  _sum8 += (q_start_mass(_i7)); return _sum8; }();
+        q_adj_rlx_total_mass = [&]() { double _sum10 = 0.0; for (int _i9 = bottom; _i9 <= top; ++_i9)  _sum10 += (q_adj_rlx_mass(_i9)); return _sum10; }();
         q_inc_ratio = (q_start_total_mass / q_adj_rlx_total_mass);
-        { const int _e7 = top;
-        for (k = bottom; k <= _e7; ++k) {
+        { const int _e11 = top;
+        for (k = bottom; k <= _e11; ++k) {
           q_conserve(k) = (std::abs(q_adj_rlx(k)) * q_inc_ratio);
         } }
       } else {
@@ -464,56 +462,52 @@ void rain(int nlevels, double* theta_start_p, double* theta_noq_adj_rlx_p, doubl
         latent(k) = (((delta_p(k) / g) * cp) * ((temp(k) - temp_noq(k))));
         is_conv(k) = true;
       } }
-      /* F2C-UNSUPPORTED (line 1041): intrinsic sum */
-      throw std::runtime_error("rain: line 1041 not ported (intrinsic sum)");
+      total_latent = [&]() { double _sum14 = 0.0; for (int _i13 = bottom; _i13 <= top; ++_i13)  _sum14 += (latent(_i13)); return _sum14; }();
       if ((total_latent > 0.0)) {
-        { const int _e13 = top;
-        for (k = bottom; k <= _e13; ++k) {
+        { const int _e15 = top;
+        for (k = bottom; k <= _e15; ++k) {
           qcl_inc(k) = ((latent(k) * ((g / delta_p(k)))) / lc);
           if ((qcl_inc(k) > 0.0)) {
             cloud_frac(k) = ((llcs_detrain_coef * timestep) / llcs_timescale);
           }
         } }
         rain_out = (total_latent / lc);
-        { const int _e14 = top;
-        for (k = bottom; k <= _e14; ++k) {
+        { const int _e16 = top;
+        for (k = bottom; k <= _e16; ++k) {
           q_level(k) = (((delta_p(k) / g)) * q_conserve(k));
         } }
-        /* F2C-UNSUPPORTED (line 1063): intrinsic sum */
-        throw std::runtime_error("rain: line 1063 not ported (intrinsic sum)");
+        event_q_total = [&]() { double _sum18 = 0.0; for (int _i17 = bottom; _i17 <= top; ++_i17)  _sum18 += (q_level(_i17)); return _sum18; }();
         if ((rain_out > event_q_total)) {
           throw std::runtime_error("rain: lines 1072-1082 not ported (not run in the BOMEX reference)");
         }
-        { const int _e15 = top;
-        for (k = bottom; k <= _e15; ++k) {
+        { const int _e19 = top;
+        for (k = bottom; k <= _e19; ++k) {
           q_level(k) = ((q_level(k) * ((event_q_total - rain_out))) / event_q_total);
           q_final(k) = (((g / delta_p(k))) * q_level(k));
         } }
       }
     }
   } }
-  { const auto _c16 = llcs_cloud_precip;
-  if (_c16 == llcs_opt_all_rain) {
-    /* F2C-UNSUPPORTED (line 1099): intrinsic sum */
-    throw std::runtime_error("rain: line 1099 not ported (intrinsic sum)");
-    for (int _i17 = 1; _i17 <= nlevels; ++_i17)
-      qcl_inc(_i17) = 0.0;
-    for (int _i18 = 1; _i18 <= nlevels; ++_i18)
-      cloud_frac(_i18) = 0.0;
+  { const auto _c20 = llcs_cloud_precip;
+  if (_c20 == llcs_opt_all_rain) {
+    rain_sec = ([&]() { double _sum22 = 0.0; for (int _i21 = 1; _i21 <= nlevels; ++_i21)  _sum22 += (((qcl_inc(_i21) * delta_p(_i21)) / g)); return _sum22; }() / timestep);
+    for (int _i23 = 1; _i23 <= nlevels; ++_i23)
+      qcl_inc(_i23) = 0.0;
+    for (int _i24 = 1; _i24 <= nlevels; ++_i24)
+      cloud_frac(_i24) = 0.0;
   }
-  else if (_c16 == llcs_opt_all_cloud) {
+  else if (_c20 == llcs_opt_all_cloud) {
     rain_sec = 0.0;
   }
-  else if (_c16 == llcs_opt_crit_condens) {
+  else if (_c20 == llcs_opt_crit_condens) {
     throw std::runtime_error("rain: lines 1110-1120 not ported (not run in the BOMEX reference)");
   }
-  else if (_c16 == llcs_opt_const_frac) {
-    /* F2C-UNSUPPORTED (line 1124): intrinsic sum */
-    throw std::runtime_error("rain: line 1124 not ported (intrinsic sum)");
-    for (int _i19 = 1; _i19 <= nlevels; ++_i19)
-      qcl_inc(_i19) = (qcl_inc(_i19) * ((1 - llcs_rain_frac)));
-    for (int _i20 = 1; _i20 <= nlevels; ++_i20)
-      cloud_frac(_i20) = (cloud_frac(_i20) * ((1 - llcs_rain_frac)));
+  else if (_c20 == llcs_opt_const_frac) {
+    rain_sec = ([&]() { double _sum26 = 0.0; for (int _i25 = 1; _i25 <= nlevels; ++_i25)  _sum26 += ((((qcl_inc(_i25) * llcs_rain_frac) * delta_p(_i25)) / g)); return _sum26; }() / timestep);
+    for (int _i27 = 1; _i27 <= nlevels; ++_i27)
+      qcl_inc(_i27) = (qcl_inc(_i27) * ((1 - llcs_rain_frac)));
+    for (int _i28 = 1; _i28 <= nlevels; ++_i28)
+      cloud_frac(_i28) = (cloud_frac(_i28) * ((1 - llcs_rain_frac)));
   }
   }
 }
@@ -570,13 +564,11 @@ void conserve_enthalpy(int nlevels, double* theta_start_p, double* theta_adj_rlx
           mass(k) = (delta_p(k) / g);
           dry_heating(k) = ((cp * ((temp_noq_adj_rlx(k) - temp_start(k)))) * mass(k));
         } }
-        /* F2C-UNSUPPORTED (line 1213): intrinsic sum */
-        throw std::runtime_error("conserve_enthalpy: line 1213 not ported (intrinsic sum)");
-        /* F2C-UNSUPPORTED (line 1214): intrinsic sum */
-        throw std::runtime_error("conserve_enthalpy: line 1214 not ported (intrinsic sum)");
+        total_mass = [&]() { double _sum10 = 0.0; for (int _i9 = bottom; _i9 <= top; ++_i9)  _sum10 += (mass(_i9)); return _sum10; }();
+        total_heating = [&]() { double _sum12 = 0.0; for (int _i11 = bottom; _i11 <= top; ++_i11)  _sum12 += (dry_heating(_i11)); return _sum12; }();
         temp_correction = (total_heating / ((cp * total_mass)));
-        { const int _e9 = top;
-        for (k = bottom; k <= _e9; ++k) {
+        { const int _e13 = top;
+        for (k = bottom; k <= _e13; ++k) {
           temp_final(k) = (temp_adj_rlx(k) - temp_correction);
           theta_final(k) = potential_temp(temp_final(k), p_full(k));
         } }
