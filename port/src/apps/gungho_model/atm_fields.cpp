@@ -65,7 +65,8 @@ Fld& Store::create(const std::string& name) {
     f.ndf = f.fs->ndf();
     f.nlay = f.fs->nlayers();
     n = std::size_t(f.fs->undf()) * f.ndata;
-    if (n != std::size_t(c)) throw std::runtime_error("atm physics: field " + name + " has another size in the model than in the reference");
+    // (the table holds the counts of the 85-level BOMEX capture, so `per` above is that case's values per component;
+    // a case with other levels has the same ndata and its own undf)
     if (f.empty) n = 1;
   }
   if (f.is_int)

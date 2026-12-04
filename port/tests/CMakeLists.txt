@@ -293,7 +293,7 @@ foreach(case IN LISTS LFRIC_KCAP_CASES)
   string(REGEX REPLACE "^scm-" "" short "${case}")
   foreach(f IN LISTS kcap_kernel_files)
     get_filename_component(k "${f}" NAME_WE)
-    file(GLOB calls "${dir}/kcap/${k}_*_in.bin" "${dir}/kcap/${k}.*_in.bin")
+    file(GLOB calls "${dir}/kcap/${k}[_.][0-9]*_in.bin")
     if(calls)
       add_test(NAME kcap_${k}_${short}
         COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}

@@ -13,6 +13,7 @@ namespace lfric::physics::cv_run_mod {
 constexpr int imdi = -32768;
 constexpr double rmdi = -32768.0 * 32768.0;
 constexpr int i_convection_vn_6a = 6;
+constexpr int i_cv_llcs = 10;
 
 inline int i_convection_vn = imdi;
 inline int cape_bottom = imdi, cape_top = imdi, cldbase_opt_dp = imdi, cldbase_opt_sh = imdi, cldbase_opt_md = imdi,
@@ -26,9 +27,12 @@ inline bool l_jules_flux = false, l_reset_neg_delthvu = false, l_cvdiag_ctop_qma
 
 // The convection = 'um', cv_scheme = 'gregory_rowntree' part of um_physics_init (idempotent).
 inline void init(const lfric::NamelistFile& nml) {
-  if (nml.get_string("section_choice", "convection") != "um") throw std::runtime_error("cv_run_mod: convection /= um not ported");
-  if (nml.get_string("convection", "cv_scheme") != "gregory_rowntree")
-    throw std::runtime_error("cv_run_mod: cv_scheme not ported");
+  const std::string conv = nml.get_string("section_choice", "convection", "none");
+  if (conv != "um" && conv != "none") throw std::runtime_error("cv_run_mod: convection " + conv + " not ported");
+  const bool conv_um = conv == "um";
+  const std::string cv_scheme = conv_um ? nml.get_string("convection", "cv_scheme") : std::string("none");
+  if (conv_um && cv_scheme != "gregory_rowntree" && cv_scheme != "lambert_lewis")
+    throw std::runtime_error("cv_run_mod: cv_scheme " + cv_scheme + " not ported");
   cape_bottom = 5;
   cape_top = 50;
   cldbase_opt_dp = 8;
@@ -47,9 +51,18 @@ inline void init(const lfric::NamelistFile& nml) {
   w_cape_limit = 0.4;
   l_reset_neg_delthvu = true;
   l_cvdiag_ctop_qmax = nml.get_logical("convection", "l_cvdiag_ctop_qmax");
+  if (!conv_um) {  // convection /= convection_um: only the version of the diagnosis is set
+    i_convection_vn = i_convection_vn_6a;
+    return;
+  }
   l_param_conv = true;
   fac_qsat = 0.350;
   qlmin = nml.get_real("convection", "qlmin");
+  if (cv_scheme == "lambert_lewis") {
+    // case(cv_scheme_lambert_lewis): the llcs_* options are set in init_llcs; the conv_diag items stay
+    i_convection_vn = i_cv_llcs;
+    return;
+  }
   i_convection_vn = i_convection_vn_6a;
   cldbase_opt_md = 2;
   cnv_cold_pools = 0;
@@ -126,6 +139,30 @@ inline double tau_conv_prog_precip = rmdi;
 inline double tau_conv_prog_dtheta = rmdi;
 inline double tau_conv_prog_dq = rmdi;
 constexpr double qmin_conv = 1.0e-8;
+
+// Lambert-Lewis (llcs) options (cv_run_mod.f90 declarations).
+constexpr int llcs_opt_all_rain = 0, llcs_opt_all_cloud = 1, llcs_opt_crit_condens = 2, llcs_opt_const_frac = 3;
+inline int llcs_cloud_precip = imdi;
+inline double llcs_rhcrit = rmdi, llcs_timescale = rmdi, llcs_detrain_coef = rmdi, llcs_rain_frac = rmdi;
+
+// The cv_scheme = lambert_lewis case of um_physics_init_mod, plus the llcs_first_outer
+// block. Sets the llcs_* options the llcs scheme reads. Idempotent.
+inline void init_llcs(const lfric::NamelistFile& nml) {
+  init(nml);
+  const bool lambert = nml.get_string("section_choice", "convection", "none") == "um" &&
+                       nml.get_string("convection", "cv_scheme", "none") == "lambert_lewis";
+  const bool first_outer = nml.get_logical("convection", "llcs_first_outer", false);
+  if (lambert || first_outer) {
+    if (nml.get_string("section_choice", "cloud", "none") == "pc2") {
+      llcs_cloud_precip = llcs_opt_crit_condens;
+      llcs_detrain_coef = 0.6;
+    } else {
+      llcs_cloud_precip = llcs_opt_all_rain;
+    }
+    llcs_rhcrit = 0.8;
+    llcs_timescale = 3600.0;
+  }
+}
 
 // The cv_scheme = gregory_rowntree case of um_physics_init_mod (convection = um), for the
 // items conv_gr uses; the first part (conv_diag items) is init() above.  Idempotent.
