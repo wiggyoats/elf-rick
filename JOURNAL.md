@@ -3324,3 +3324,23 @@ bit-for-bit — the `-301` garbage is a scheme-logic issue, not array syntax.)
 The llcs scheme itself is the f2c translation (`time_relax` hand-added) using the
 new f2c array-expression/sum support. **These two runner fixes likely apply to any
 remaining per-column f2c-translated scheme.** In the linked build; suite green.
+
+### bm / derived-type component support — f2c works; blocked on rank-4 arrays
+
+Implemented f2c derived-type groundwork and **validated it on `bm`**: `Gen.__init__`
+already brings `use`d module variables into the symbol table with their type, so
+`desig`/`comp` emit `pdims.i_start`, `tdims.j_end`, etc. Added
+`modules/atm_fields_bounds_mod.hpp` (the `array_dims` struct + `pdims`/`tdims` +
+`set_bounds(row_length,rows,model_levels)`). f2c then translated `bm_code`, `bm_ctl`,
+`bm_cld`, `bm_entrain_parcel`, `bm_ez_diagnosis`, `bm_ql_mean`, `umerf` with **no
+`expr comp` failures** and `pdims`/`tdims` access correct.
+
+**Blocker:** `bm_cld` uses **rank-4 array dummies** (`sl_modes`, `qw_modes`,
+`rh_modes`, `sd_modes`). `farray.hpp` and f2c support rank <= 3 only (no `V4`/`A4`/
+`Fal4`; f2c `view_decl` raises for rank 4). Next: add rank-4 wrappers to
+`farray.hpp` + f2c signature/view_decl, then `cloud_config_mod` needs `bm_ez_opt` /
+`bm_ez_opt_entpar`, then a bm runner (um_sizes_init: row_length=ncells, rows=1;
+atm_fields_bounds set_bounds; model_levels). The bm draft was removed from `um/` to
+keep the build green. (Mistake fixed: `bm_ez_diagnosis`/`bm_ql_mean` are pre-existing
+*tracked* files used by `pc2_bm_initiate`/`bm_tau`; they were briefly deleted when I
+cleaned the draft and were restored with `git checkout`.)
