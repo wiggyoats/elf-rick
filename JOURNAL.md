@@ -3344,3 +3344,21 @@ atm_fields_bounds set_bounds; model_levels). The bm draft was removed from `um/`
 keep the build green. (Mistake fixed: `bm_ez_diagnosis`/`bm_ql_mean` are pre-existing
 *tracked* files used by `pc2_bm_initiate`/`bm_tau`; they were briefly deleted when I
 cleaned the draft and were restored with `git checkout`.)
+
+### f2c rank-4 arrays (for bm); bm blocked on shared-routine variant conflict
+
+Added rank-4 support: `farray.hpp` `V4`/`A4` (copy of V3/A3 with a 4th dim) and
+`f2c.py` `view_decl`/`local_decl` rank-4. With this + the derived-type comp support,
+the `bm` chain translates fully: `bm_cld`, `bm_entrain_parcel`, `umerf` compile;
+`pdims`/`tdims` access and rank-4 arrays (`sl_modes` etc.) are handled.
+
+**Blocker (integration, not f2c):** `bm_ctl` calls `bm_ez_diagnosis`/`bm_ql_mean`
+with the **full Fortran signatures**, but the *tracked* ports of those two routines
+(used by `pc2_bm_initiate` and `bm_tau`, both in the suite) have **reduced
+signatures**. Same name, incompatible arg lists. So bm needs either (a) the full
+versions used everywhere and `pc2_bm_initiate`/`bm_tau` re-verified, or (b) a
+different approach. Also `cloud_inputs_mod` needs `ice_fraction_method`/
+`cloud_top_temp` and `cloud_config_mod` needs `bm_ez_opt`/`bm_ez_opt_entpar`. The bm
+draft was removed again to keep the build green. Next: resolve the shared
+`bm_ez_diagnosis`/`bm_ql_mean` variant (full vs reduced) and re-check
+`kcap_bm_tau_bomex`/`pc2_bm_initiate`.

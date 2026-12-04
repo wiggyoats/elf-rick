@@ -1016,6 +1016,8 @@ class Gen:
             return 'V2<%s> %s{%s, %s, %s, %s};' % (ct, mangle(name), ptr, los[0], ns[0], los[1])
         if rk == 3:
             return 'V3<%s> %s{%s, %s, %s, %s, %s, %s};' % (ct, mangle(name), ptr, los[0], ns[0], los[1], ns[1], los[2])
+        if rk == 4:
+            return 'V4<%s> %s{%s, %s, %s, %s, %s, %s, %s, %s};' % (ct, mangle(name), ptr, los[0], ns[0], los[1], ns[1], los[2], ns[2], los[3])
         raise Unsupported('rank %d dummy %s' % (rk, name))
 
     def local_decl(self, s):
@@ -1038,7 +1040,7 @@ class Gen:
                 return '[[maybe_unused]] lg %s = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)' % nm
             return '[[maybe_unused]] %s %s = uninit_value<%s>();' % (ct, nm, ct)
         rk = len(s.dims)
-        if rk > 3:
+        if rk > 4:
             return '// rank-%d array %s not supported (unused)' % (rk, nm)
         if s.alloc:
             return '[[maybe_unused]] A%d<%s> %s;' % (rk, ct, nm)
