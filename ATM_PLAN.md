@@ -234,3 +234,12 @@ them). `socrates_init` droplet_effective_radius=liu and non-flat orography now
 ported (completes on sahara). Next radiation blockers: `augment_channel` (MCICA /
 augment radiance, lines 370-387) for the tiled/mcica solvers, then wire the
 radiation algorithm into the step for `regression_atm_scm_rad_gas`.
+
+## Status (2026-12-05, overnight) — conv_ll + many kernels bit-for-bit
+Newly bit-for-bit this session (verified on captures): conv_ll (llcs), process_urban,
+casim_ice_act, casim_activate, lsp_precfrac_checks, lw_mts, sw_mts, lw, sw (+ earlier
+bl_exp, methox, profile_interp). f2c.py gained whole-array/elemental + sum/maxval/minval.
+Two runner rules learned: set nlsizes model_levels; per-column kernels loop
+undf/(nlayers+1) cells. Remaining kernels (bm, spectral_gwd, casim, conv_comorph,
+lw_inc/sw_inc) need derived-type f2c support + atm_fields_bounds infrastructure — see
+handoff.

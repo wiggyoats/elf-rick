@@ -66,6 +66,40 @@ def parsed(path, bodies=False):
 INDEX = get_index()
 
 
+# ---------------------------------------------------------------- derived types
+_types = {}
+
+
+def _load_types_from(path):
+    mods, _ = parsed(path, True)
+    for mn, mi in mods.items():
+        for t, comps in mi.get('types', {}).items():
+            _types.setdefault(t, (comps, mn, path))
+
+
+def type_info(tname):
+    if tname not in _types:
+        for mod, paths in INDEX['module'].items():
+            for p in paths:
+                try:
+                    _load_types_from(p)
+                except Exception:
+                    continue
+            if tname in _types:
+                break
+    if tname not in _types:
+        raise Unsupported('unknown derived type ' + str(tname))
+    return _types[tname]  # (comps, module, path)
+
+
+def type_comps(tname):
+    return type_info(tname)[0]
+
+
+def ctype_of(s):
+    return s.tname if s.ftype == 'type' else s.ctype()
+
+
 def find_module(name):
     ps = INDEX['module'].get(name)
     if not ps:
@@ -212,6 +246,32 @@ class Gen:
     def sym(self, name):
         return self.tab.get(name)
 
+    def desig(self, e):
+        """resolve a designator (name or component chain x%y) -> (code, Sym)."""
+        if e[0] == 'name':
+            n = e[1]
+            s = self.sym(n)
+            if s is None:
+                raise Unsupported('unknown name ' + n)
+            code = mangle(n)
+            if s.ftype == 'type' and s.dummy:
+                # derived-type dummy is passed as void* x_p (see signature())
+                code = '(*static_cast<%s*>(%s_p))' % (s.tname, mangle(n))
+            elif s.optional and s.dummy and s.dims is None:
+                code = '(*%s_p)' % mangle(n)
+            return code, s
+        if e[0] == 'comp':
+            bc, bs = self.desig(e[1])
+            if bs.ftype != 'type':
+                raise Unsupported('component of non-type')
+            if bs.dims is not None and bs.rank() > 0:
+                raise Unsupported('component of array of types')
+            for c in type_comps(bs.tname):
+                if c.name == e[2]:
+                    return bc + '.' + mangle(e[2]), c
+            raise Unsupported('no component %s in %s' % (e[2], bs.tname))
+        raise Unsupported('desig ' + str(e[0]))
+
     def isarr(self, node):
         if node[0] == 'name':
             s = self.sym(node[1])
@@ -243,12 +303,21 @@ class Gen:
             s = self.sym(n)
             if s is None:
                 raise Unsupported('unknown name ' + n)
+            if s.ftype == 'type':
+                code, _ = self.desig(e)
+                return code, 't'
             t = {'real': 'r', 'integer': 'i', 'logical': 'l', 'character': 'c'}.get(s.ftype)
             if t is None:
                 raise Unsupported('type of ' + n)
             if s.optional and s.dummy and s.dims is None:
                 return '(*%s_p)' % mangle(n), t
             return mangle(n), t
+        if k == 'comp':
+            code, s = self.desig(e)
+            t = {'real': 'r', 'integer': 'i', 'logical': 'l', 'character': 'c', 'type': 't'}.get(s.ftype)
+            if t is None:
+                raise Unsupported('type of component')
+            return code, t
         if k == 'un':
             c, t = self.ex(e[2])
             if e[1] == '-':
@@ -819,6 +888,8 @@ class Gen:
                     idx.append('%s' % self.off(vars_[j], lhs_lo[j], lo_c))
                 return '%s(%s)' % (mangle(e[1]), ', '.join(idx)), {'real': 'r', 'integer': 'i', 'logical': 'l'}[s.ftype]
             return self.ex(e)
+        if k == 'comp':
+            return self.ex(e)  # scalar component (array components not handled here)
         if k == 'call' and e[1][0] == 'name':
             s = self.sym(e[1][1])
             if s is not None and s.dims is not None and any(a is not None and a[0] == 'range' for a in e[2]):
