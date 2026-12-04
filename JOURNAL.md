@@ -3290,3 +3290,18 @@ gw_ussp_mod.cpp (derived-type/complex expression components f2c can't handle) an
 did NOT generate gw_ussp_core (775 lines). So spectral_gwd needs major f2c
 extension (structure components / complex) — not a quick port. Same likely for
 bm (bm_ctl) and casim.
+
+### f2c.py: whole-array/elemental expansion + sum/maxval/minval (tool improvement)
+
+Added to `port/src/physics/f2c/f2c.py`:
+- `sum`/`maxval`/`minval` of an array (or array expression / section): emit an
+  accumulating loop over the operand's range (via `sections`/`range_dims`/
+  `subst_section`), like the existing `any`/`all`.
+- `subst_section` now expands intrinsic and user elemental functions over array
+  arguments elementwise (`abs`, `sqrt`, `exp`, `log`, `sin`, `cos`, `max`/`min`,
+  and user functions such as `real_temp`), instead of falling back to `ex` with
+  unindexed operands.
+Effect: re-translating `conv_ll` now **compiles straight from f2c** (previously
+~10 manual per-site array-expression fixes were needed). Verified `f2c` imports
+and the tree builds; `um/llcs.cpp` regenerated with it. (conv_ll still is not
+bit-for-bit — the `-301` garbage is a scheme-logic issue, not array syntax.)

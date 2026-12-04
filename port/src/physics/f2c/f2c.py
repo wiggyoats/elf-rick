@@ -394,7 +394,24 @@ class Gen:
             if n == 'any':
                 return '[&]() { %sif (%s) return true; return false; }()' % (loops, cond), 'l'
             return '[&]() { %sif (!(%s)) return false; return true; }()' % (loops, cond), 'l'
-        if n in ('size', 'sum', 'all', 'any', 'maxval', 'minval', 'count', 'shape', 'transfer', 'dot_product', 'matmul'):
+        if n in ('sum', 'maxval', 'minval'):
+            secs = []
+            self.sections(args[0], secs)
+            if not secs:
+                raise Unsupported(n + ' without arrays')
+            rd, s0 = self.range_dims(secs[0])
+            vars_ = [self.tmp('i') for _ in rd]
+            lo_c = [self.ex(lo)[0] if lo is not None else '1' for _, lo, _ in rd]
+            hi_c = [self.ex(hi)[0] for _, _, hi in rd]
+            elem, _ = self.subst_section(args[0], vars_, lo_c)
+            loops = ''.join('for (int %s = %s; %s <= %s; ++%s) ' % (vars_[j], lo_c[j], vars_[j], hi_c[j], vars_[j]) for j in range(len(rd)))
+            acc = self.tmp('sum')
+            if n == 'sum':
+                return '[&]() { double %s = 0.0; %s %s += (%s); return %s; }()' % (acc, loops, acc, elem, acc), 'r'
+            if n == 'maxval':
+                return '[&]() { double %s = -std::numeric_limits<double>::infinity(); %s %s = fmax2(%s, (%s)); return %s; }()' % (acc, loops, acc, acc, elem, acc), 'r'
+            return '[&]() { double %s = std::numeric_limits<double>::infinity(); %s %s = fmin2(%s, (%s)); return %s; }()' % (acc, loops, acc, acc, elem, acc), 'r'
+        if n in ('size', 'all', 'any', 'count', 'shape', 'transfer', 'dot_product', 'matmul'):
             raise Unsupported('intrinsic ' + n)
         return None
 
@@ -817,6 +834,23 @@ class Gen:
                     else:
                         idx.append(self.ex(a)[0])
                 return '%s(%s)' % (mangle(e[1][1]), ', '.join(idx)), {'real': 'r', 'integer': 'i', 'logical': 'l'}[s.ftype]
+            if s is not None:
+                return self.ex(e)  # array element (scalar) in an array expression
+            # intrinsic / user elemental function over array arguments: expand elementwise
+            nm = e[1][1]
+            simple = {'abs': 'std::abs', 'sqrt': 'std::sqrt', 'exp': 'std::exp', 'log': 'std::log',
+                      'log10': 'std::log10', 'sin': 'std::sin', 'cos': 'std::cos', 'tan': 'std::tan',
+                      'tanh': 'std::tanh', 'sinh': 'std::sinh', 'cosh': 'std::cosh', 'asin': 'std::asin',
+                      'acos': 'std::acos', 'atan': 'std::atan'}
+            if nm in simple:
+                ac, _ = self.subst_section(e[2][0], vars_, lhs_lo)
+                return '%s(%s)' % (simple[nm], ac), 'r'
+            if nm in ('max', 'min') and len(e[2]) == 2:
+                a, _ = self.subst_section(e[2][0], vars_, lhs_lo)
+                b, _ = self.subst_section(e[2][1], vars_, lhs_lo)
+                return 'f%s2(%s, %s)' % (nm, a, b), 'r'
+            codes = [self.subst_section(a, vars_, lhs_lo)[0] if a is not None else '' for a in e[2]]
+            return '%s(%s)' % (mangle(nm), ', '.join(codes)), 'r'
         if k == 'bin':
             lc, lt = self.subst_section(e[2], vars_, lhs_lo)
             rc, rt = self.subst_section(e[3], vars_, lhs_lo)
