@@ -3305,3 +3305,22 @@ Effect: re-translating `conv_ll` now **compiles straight from f2c** (previously
 ~10 manual per-site array-expression fixes were needed). Verified `f2c` imports
 and the tree builds; `um/llcs.cpp` regenerated with it. (conv_ll still is not
 bit-for-bit — the `-301` garbage is a scheme-logic issue, not array syntax.)
+
+### conv_ll (llcs) — bit for bit! (the two fixes)
+
+`conv_ll` on `scm-llcs` now reproduces all 4 captured calls bit for bit. Two fixes:
+1. **`model_levels` was never initialised.** `llcs_control` sets its `nlevels`
+   from `nlsizes_namelist_mod::model_levels`; the runner didn't set it, so
+   `nlevels=0`, `convection_scheme` never ran `initialise` (which copies
+   `theta_start`->`theta_final`), so the `theta_inc` output stayed at its zeroed
+   value and `conv_ll_code`'s `theta_inc - theta_conv` gave `-theta_conv` ≈ -300 ->
+   the `dt_conv ≈ -301` garbage. Fix: `nlsizes_namelist_mod::init_model_levels(nml)`
+   in the runner.
+2. **Per-column kernels process all `n_profile` cells in one captured call**
+   (map `(1,2,87,88,...)`, `undf = n_profile*(nlayers+1)`). `conv_ll_code` only
+   did `map(1)`. Fix: loop `n_profile = undf_wth/(nlayers+1)` cells, per-cell
+   maps — same pattern as process_urban/casim_*.
+
+The llcs scheme itself is the f2c translation (`time_relax` hand-added) using the
+new f2c array-expression/sum support. **These two runner fixes likely apply to any
+remaining per-column f2c-translated scheme.** In the linked build; suite green.
