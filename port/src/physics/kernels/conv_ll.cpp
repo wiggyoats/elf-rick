@@ -3,6 +3,7 @@
 
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/timestep_mod.hpp"
 
@@ -15,6 +16,7 @@ void init_conv_ll(const lfric::NamelistFile& nml) {
   planet_constants_mod::init_radius(nml);
   cv_run_mod::init_llcs(nml);  // llcs_* options + i_convection_vn
   timestep_mod::init(nml);     // timestep (used by time_relax / rain)
+  nlsizes_namelist_mod::init_model_levels(nml);  // model_levels = nlayers (llcs_control reads it)
 }
 
 void run(kcap::Record& r, const kcap::Context& ctx) {

@@ -47,17 +47,22 @@ void conv_ll_code(int nlayers, double* dt_conv_p, double* dmv_conv_p, double* dm
   [[maybe_unused]] A3<double> p_rho_minus_one(1, row_length, 1, rows, 0, nlayers);
   [[maybe_unused]] A2<double> conv_rain(1, row_length, 1, rows);
   [[maybe_unused]] A2<double> p_star(1, row_length, 1, rows);
+  const int _np = nlayers > 0 ? undf_wth / (nlayers + 1) : 1;
+  for (int _cell = 1; _cell <= _np; ++_cell) {
+    const int mw = map_wth(((_cell - 1) * ndf_wth + 1));
+    const int mw3 = map_w3(((_cell - 1) * ndf_w3 + 1));
+    const int m2 = map_2d(((_cell - 1) * ndf_2d + 1));
   { const int _e1 = nlayers;
   for (k = 1; k <= _e1; ++k) {
-    theta_conv(1, 1, k) = theta_star((map_wth(1) + k));
-    q_conv(1, 1, k) = m_v((map_wth(1) + k));
-    qcl_conv(1, 1, k) = m_cl((map_wth(1) + k));
-    p_theta_levels(1, 1, k) = (p_zero * frpow((exner_in_wth((map_wth(1) + k))), ((1.0 / kappa))));
+    theta_conv(1, 1, k) = theta_star((mw + k));
+    q_conv(1, 1, k) = m_v((mw + k));
+    qcl_conv(1, 1, k) = m_cl((mw + k));
+    p_theta_levels(1, 1, k) = (p_zero * frpow((exner_in_wth((mw + k))), ((1.0 / kappa))));
   } }
-  p_rho_minus_one(1, 1, 0) = (p_zero * frpow((exner_in_wth(map_wth(1))), ((1.0 / kappa))));
+  p_rho_minus_one(1, 1, 0) = (p_zero * frpow((exner_in_wth(mw)), ((1.0 / kappa))));
   { const int _e2 = (nlayers - 1);
   for (k = 1; k <= _e2; ++k) {
-    p_rho_minus_one(1, 1, k) = (p_zero * frpow((exner_in_w3((map_w3(1) + k))), ((1.0 / kappa))));
+    p_rho_minus_one(1, 1, k) = (p_zero * frpow((exner_in_w3((mw3 + k))), ((1.0 / kappa))));
   } }
   p_rho_minus_one(1, 1, nlayers) = 0.0;
   for (int _i5 = 1; _i5 <= nlayers; ++_i5)
@@ -84,16 +89,17 @@ void conv_ll_code(int nlayers, double* dt_conv_p, double* dmv_conv_p, double* dm
   for (k = 1; k <= _e17; ++k) {
     theta_inc(1, 1, k) = (theta_inc(1, 1, k) - theta_conv(1, 1, k));
     q_inc(1, 1, k) = (q_inc(1, 1, k) - q_conv(1, 1, k));
-    dt_conv((map_wth(1) + k)) = (theta_inc(1, 1, k) * exner_in_wth((map_wth(1) + k)));
-    dmv_conv((map_wth(1) + k)) = q_inc(1, 1, k);
-    dmcl_conv((map_wth(1) + k)) = qcl_inc(1, 1, k);
-    dcfl_conv((map_wth(1) + k)) = cf_liquid_inc(1, 1, k);
+    dt_conv((mw + k)) = (theta_inc(1, 1, k) * exner_in_wth((mw + k)));
+    dmv_conv((mw + k)) = q_inc(1, 1, k);
+    dmcl_conv((mw + k)) = qcl_inc(1, 1, k);
+    dcfl_conv((mw + k)) = cf_liquid_inc(1, 1, k);
   } }
-  dt_conv(map_wth(1)) = (theta_inc(1, 1, 1) * exner_in_wth(map_wth(1)));
-  dmv_conv(map_wth(1)) = dmv_conv((map_wth(1) + 1));
-  dmcl_conv(map_wth(1)) = dmcl_conv((map_wth(1) + 1));
-  dcfl_conv(map_wth(1)) = dcfl_conv((map_wth(1) + 1));
-  conv_rain_2d(map_2d(1)) = conv_rain(1, 1);
+  dt_conv(mw) = (theta_inc(1, 1, 1) * exner_in_wth(mw));
+  dmv_conv(mw) = dmv_conv((mw + 1));
+  dmcl_conv(mw) = dmcl_conv((mw + 1));
+  dcfl_conv(mw) = dcfl_conv((mw + 1));
+  conv_rain_2d(m2) = conv_rain(1, 1);
+  }  // cell loop
 }
 
 }  // namespace lfric::physics
