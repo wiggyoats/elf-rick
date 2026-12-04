@@ -41,13 +41,13 @@ inline double wvarfac = rmdi, mp_czero = rmdi, mp_tau_lim = rmdi, heavy_rain_eva
 
 // The assignments of um_physics_init_mod for the items the bimodal cloud scheme needs (idempotent).
 inline void init(const lfric::NamelistFile& nml) {
-  ai = nml.get_real("microphysics", "ai");
+  ai = nml.has_group("microphysics") ? nml.get_real("microphysics", "ai") : rmdi;  // ai_in is rmdi when absent
   bi = 2.00;
   mphys_constants_mod::cx[84] = 1.0;
   mphys_constants_mod::constp[35] = 1.0;
   mp_czero = 10.0;
   mp_tau_lim = 1200.0;
-  mp_dz_scal = nml.get_real("microphysics", "mp_dz_scal");
+  if (nml.get_string("section_choice", "microphysics", "none") == "um") mp_dz_scal = nml.get_real("microphysics", "mp_dz_scal");
   l_casim = nml.get_logical("microphysics", "microphysics_casim", false);
 }
 

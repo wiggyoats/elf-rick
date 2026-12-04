@@ -29,6 +29,8 @@ constexpr double z_10m = 10.0;
 inline int nice_use = 0, iseasurfalg = ip_ss_fixed, i_high_wind_drag = ip_hwdrag_null;
 inline bool l_ctile = false, l_iceformdrag_lupkes = false, l_stability_lupkes = false, l_10m_neut = true,
             l_use_dtstar_sea = false, l_icerough_prognostic = false, l_sice_swpen = false;
+inline bool specified_roughness = false;  // iseasurfalg == iseasurfalg_specified_roughness (the configuration key)
+inline double z0m_specified = rmdi, z0h_specified = rmdi;
 inline bool buddy_sea_on = false;  // buddy_sea == on
 inline double z0miz = 1.0e-1, z0sice = 3.0e-3, z0h_z0m_miz = 1.0, z0h_z0m_sice = 1.0, z0hsea = 4.0e-5,
               SeaSalinityFactor = 1.0, charnock = 0.011, cdn_max_sea = rmdi, cdn_hw_sea = rmdi, u_cdn_max = rmdi,
@@ -44,7 +46,13 @@ inline void init_explicit(const lfric::NamelistFile& nml) {
   const std::string alg = nml.get_string("jules_sea_seaice", "iseasurfalg");
   if (alg == "surf_div") iseasurfalg = ip_ss_surf_div;
   else if (alg == "coare") iseasurfalg = ip_ss_coare_mq;
-  else throw std::runtime_error("jules_sea_seaice_mod: iseasurfalg " + alg + " not ported");
+  else if (alg == "specified_roughness") {
+    // jules_physics_init_mod has no case for it: iseasurfalg keeps its default, ip_ss_fixed (the kernel sets l_spec_z0)
+    iseasurfalg = ip_ss_fixed;
+    specified_roughness = true;
+    z0m_specified = nml.get_real("jules_sea_seaice", "z0m_specified");
+    z0h_specified = nml.get_real("jules_sea_seaice", "z0h_specified");
+  } else throw std::runtime_error("jules_sea_seaice_mod: iseasurfalg " + alg + " not ported");
   const std::string hw = nml.get_string("jules_sea_seaice", "i_high_wind_drag");
   if (hw == "null") i_high_wind_drag = ip_hwdrag_null;
   else if (hw == "limited") i_high_wind_drag = ip_hwdrag_limited;

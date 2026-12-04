@@ -21,6 +21,7 @@
 #include "physics/um/buoy_tq.hpp"
 #include "physics/um/farray.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/timestep_mod.hpp"
@@ -413,6 +414,17 @@ void jules_exp_code(
     forcing.pstar_ij(i, 1) = p_zero * frpow(at(exner_in_wth, mwth(1, i) + 0), 1.0 / kappa);
   }
 
+  // surface forcing: iseasurfalg == iseasurfalg_specified_roughness
+  const bool l_spec_z0 = jules_sea_seaice_mod::specified_roughness;
+  A2<double> z0m_specified(1, n, 1, 1), z0h_specified(1, n, 1, 1);
+  if (l_spec_z0) {
+    for (int i = 1; i <= n; ++i) {
+      z0m_specified(i, 1) = jules_sea_seaice_mod::z0m_specified;
+      z0h_specified(i, 1) = jules_sea_seaice_mod::z0h_specified;
+    }
+    for (int i = 1; i <= n; ++i) at(z0msea_2d, m2d(1, i)) = z0m_specified(i, 1);
+  }
+
   // things saved from one timestep to the next
   A2<double> ddmfx(1, n, 1, 1);
   for (int i = 1; i <= n; ++i) {
@@ -486,7 +498,8 @@ void jules_exp_code(
   f.ashtf_prime = ashtf_prime;
   f.rhokh_sice = rhokh_sice;
   f.dtstar_sice = dtstar_sice;
-  const bool l_spec_z0 = false;  // iseasurfalg /= specified_roughness
+  f.z0m_scm = z0m_specified;
+  f.z0h_scm = z0h_specified;
   surf_couple_explicit(land_field, nice_use, ssi_pts, sea_pts, l_spec_z0, sf_diag, f, ainfo, coast, jules_vars,
                        fluxes, forcing, progs);
 
@@ -521,8 +534,32 @@ void jules_exp_code(
       }
     }
     // (land points: none)
-    if (bl_option_mod::flux_bc_opt == bl_option_mod::specified_fluxes_only)
-      throw std::runtime_error("jules_exp: flux_bc_opt = specified_fluxes_only not ported");
+    if (bl_option_mod::flux_bc_opt == bl_option_mod::specified_fluxes_only) {
+      // recalculate the surface temperature here to be consistent with fixed fluxes
+      using planet_constants_mod::grcp;
+      using planet_constants_mod::r;
+      using planet_constants_mod::repsilon;
+      A2<double> qs_star(1, n, 1, 1);
+      for (int i = 1; i <= n; ++i) {
+        // start with simple extrapolation from level 1
+        fluxes.tstar_ij(i, 1) = temperature(i, 1) + grcp * ainfo.z1_tq_ij(i, 1);
+        qsat_mix(&qs_star(i, 1), &fluxes.tstar_ij(i, 1), &forcing.pstar_ij(i, 1), 1);
+        const double dqsdt_star = repsilon * lc * qs_star(i, 1) / (r * fluxes.tstar_ij(i, 1) * fluxes.tstar_ij(i, 1));
+        const double theta1 = temperature(i, 1) * frpow(p_zero / p_theta_levels(i, 1), kappa);
+        const double wthvbar =
+            theta1 * (1.0 + c_virtual * q(i, 1) - qcl(i, 1) - qcf(i, 1)) * fb_surf(i, 1) / g;
+        const double ch = rhokh(i, 1) / (vshr(i, 1) * rhostar(i, 1));
+        // Now more complicated formula based on fluxes
+        fluxes.tstar_ij(i, 1) =
+            (theta1 + wthvbar / (ch * fmax2(0.1, vshr(i, 1))) -
+             c_virtual * theta1 * (qs_star(i, 1) - q(i, 1) - dqsdt_star * fluxes.tstar_ij(i, 1))) /
+            (frpow(p_zero / forcing.pstar_ij(i, 1), kappa) + c_virtual * theta1 * dqsdt_star);
+        tstar_land(i, 1) = fluxes.tstar_ij(i, 1);
+        coast.tstar_sea_ij(i, 1) = fluxes.tstar_ij(i, 1);
+        for (int k = 1; k <= nice_use; ++k) coast.tstar_sice_sicat(i, 1, k) = fluxes.tstar_ij(i, 1);
+        coast.tstar_ssi_ij(i, 1) = fluxes.tstar_ij(i, 1);
+      }
+    }
   }
 
   // dust: l_dust_flux_only is .false.
@@ -646,8 +683,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   if (nml.get_string("section_choice", "surface") != "jules")
     throw std::runtime_error("jules_exp: surface scheme other than jules not ported");
-  if (nml.get_string("jules_sea_seaice", "iseasurfalg") == "specified_roughness")
-    throw std::runtime_error("jules_exp: iseasurfalg = specified_roughness not ported");
   planet_constants_mod::init(nml);
   timestep_mod::init(nml);
   bl_option_mod::init(nml);

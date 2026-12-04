@@ -2839,3 +2839,411 @@ is a debug build (`-Og`, run-time checks), and it allocates Finding 22's
   (gfortran seeding from the OS), and worked around it by reading theta from a
   capture. Checked and corrected: LFRic seeds with `perturb_seed_in +
   rank*1234567` for `perturb='random'` too (entry above).
+
+## 2026-12-04 (afternoon) — OpenCode/Strata pickup: radiation state verified against the suite
+
+OpenCode (served by Strata) picked the port up from the uncommitted working
+tree. This session made **no source edits and committed nothing**; it only
+built, ran the test suite and ran diagnostics. All new files it produced are
+under `port/build/` (git-ignored). The 22 modified tracked files
+(`config`, `mesh`, `atm_fields`, `bl_exp`, `jules_*`, and the `um/modules`
+headers `level_heights_mod`, `cv_run_mod`, `cloud_inputs_mod`,
+`mphys_inputs_mod`) and the new `src/physics/socrates/**` tree +
+`src/physics/kernels/{lw,sw}.cpp` are the earlier radiation WIP, left untouched.
+`git log` HEAD is unchanged (`8d781d1`).
+
+**Suite on the current tree** (`cmake --build --preset release` then
+`ctest --preset release`, build `port/build/release`, log
+`port/build/ctest_release.log`): builds clean (only `-Wunused` warnings), and
+281 tests run — **276 pass, 5 fail**. The 5 failures are exactly
+`kcap_lw` (bomex, bomex-rand, gal10_bomex, rad_gas) and `kcap_sw` (rad_gas),
+all reported as `0 calls run, 1 failed`. Cause: `src/physics/kernels/lw.cpp`
+and `sw.cpp` exist, so `tests/CMakeLists.txt` (which globs `kernels/*.cpp` over
+`LFRIC_KCAP_CASES = scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas`)
+generates those tests and the cases hold `lw`/`sw` captures — but
+`LFRIC_PHYSICS_EXCLUDE` in `port/CMakeLists.txt` still keeps `lw|sw|lw_mts|sw_mts`
+and `src/physics/socrates/*.cpp` out of the linked `lfric_physics` object
+library, so `kcap_tests` has **no runner** for them and counts 0 calls. The
+green 276 include every BOMEX/gal10_bomex physics kcap and all dynamics
+regressions; the suite is otherwise still 100%.
+
+**Radiation set-up kernels — confirmed bit for bit** by running the built
+`kcap_tests` on each case's `kcap/`: on `scm-rad_gas`,
+`scm-gal10_sahara`, `scm-gal10_comp_tran_ref` these all pass —
+`illuminate`, `initial_surface`, `profile_interp`, `rand_seed`,
+`set_n_cloud_layer`, `set_rad_cloud`, `set_thermodynamic`, and on the two
+gal10 cases also `lw_rad_tile`, `sw_rad_tile`. The morning's "radiation set-up
+kernels are bit for bit" claim holds.
+
+**The SOCRATES solvers (`lw`, `sw`), compiled standalone**
+(`g++ -O3 -ffp-contract=off` of `kernels/<k>.cpp` + `spectral_bands.cpp` +
+every `src/physics/socrates/*.cpp`, into `port/build/kcap/<k>`): all 66
+socrates `.cpp` plus `lw.cpp`/`sw.cpp` compile and link cleanly. Run on the
+captures:
+- **`sw` (short-wave) PASSES all 5 `rad_gas` calls, bit for bit.** It **fails
+  on `gal10_sahara` and `gal10_comp_tran_ref`** (needs the surface-albedo tiles
+  and MCICA cloud paths, which are not ported). So SW is correct for the
+  clear-sky gas case only.
+- **`lw` (long-wave) fails every `rad_gas`/`gal10_bomex` call.** `lw_mts` and
+  `sw_mts` have no `.cpp` yet (not ported).
+
+**LW diagnosis (localised; correction to an earlier guess).** In the `rad_gas`
+capture the band/flux/clear/clean diagnostic arrays — `lw_down_band_rts`,
+`lw_up_band_rts`, `lw_down_rts`, `lw_up_rts`, the `*_clear_*` and `*_clean_*`
+fields — are all **size-1 placeholders** (`count = 1`), so they are not
+compared at all; nothing can be concluded from them "matching". The only
+compared outputs are `lw_heating_rate` (284 values), `lw_down_surf` (4),
+`lw_up_surf` (4), `lw_up_toa` (4), `lw_up_tile` (12), and all of them differ:
+`up_surf` 456.7362934755 → 456.7513509236 (~3e-5, nearly right), `down_surf`
+298.8154690849 → 299.8192989614 (+0.34%), `up_toa` 285.6319752928 →
+297.3054204850 (+4%), heating rate 280/284 differ with the top entry `[1]`
+matching and interior levels wrong. Because `sw` passes the same `rad_gas` case
+through the **shared** `runes`/`radiance_calc` core, the fault is **LW-specific**
+— the IR/Planck source or the level-temperature mapping (`ir_source`,
+`planck_flux_band_mod`, `inter_pt_lookup`, `diff_planck_source_mod`,
+`solve_band_k_eqv_scl`, `two_coeff_fast_lw`), or how `lw.cpp`/`runes` passes
+`t_layer`/`t_layer_boundaries`. The signature (warm-surface Planck right, cold
+upper-level emission/opacity off) fits a Planck/lookup or level-temperature bug,
+not the shared solver. (An earlier note here wrongly said the band radiances
+matched; they were never compared. Corrected 2026-12-04.)
+
+**New-case gaps on already-ported kernels** (these cases are not in the
+`kcap` suite yet; run via `kcap_tests` directly): `gal10_sahara` `bl_exp` fails
+1 of 4 calls on `zh_data` (fortran `180.0`, port `13.333332`) — a gal10/land
+branch; `um/modules/level_heights_mod.hpp` is already modified in the tree, so
+this fix was mid-flight. `gal10_comp_tran_ref` `pc2_homogeneous` fails 3 calls
+and `profile_interp` 31 calls — the MCICA cloud-in-radiation branches those
+options need.
+
+**Generator tooling note.** `src/physics/f2c/f2c_soc.py` wants the coverage
+annotation at `SOC_ANNOTATE=/tmp/claude-1000/rad-cov/annotate.sh` (and
+`/tmp/claude-1000/rad-cov/gcda-<case>`); that path no longer exists. The
+canonical `annotate.sh` is `reference/kcap/annotate.sh` and the raw `.gcda`
+persist under `reference/src/lfric_apps/applications/lfric_atm/working-coverage/`.
+Regenerating the LW translation with a corrected line map needs the gcda for
+`rad_gas` re-made with `reference/scripts/build_lfric_atm_coverage.sh` (or
+`SOC_ANNOTATE` pointed at the canonical annotate).
+
+**Next for Claude (or a Sonnet subagent per `reference/kcap/BRIEF.md`):**
+1. Fix the LW band→flux / flux-divergence aggregation so `lw` passes `rad_gas`
+   captures (the SW solver already passes `rad_gas`); leave `lw`/`sw` out of
+   the linked build until they pass.
+2. Then add `lw`, `sw` and `src/physics/socrates/*.cpp` to the build and wire a
+   `regression_atm_scm_rad_gas` run end-to-end (clear-sky radiation is the next
+   milestone in `ATM_PLAN`'s port order).
+3. Then radiation surface tiles (`lw_mts`/`sw_mts`, land/sea albedo into the
+   solvers, `gal10_sahara`), then MCICA clouds (`gal10_comp_tran_ref`), and
+   while there finish `bl_exp` `zh` for gal10 and the `pc2_homogeneous`/
+   `profile_interp` branches that `comp_tran` needs.
+
+### 2026-12-04 (afternoon, later) — LW suspects ruled out, and a Strata-worker lesson
+
+Follow-up on the `lw` bug. Read against the Fortran and found **correct**: the
+`runes` call in `lw.cpp` (it passes the `_1d` variants, `p_level`/`r_level`
+unassociated — same as the Fortran keyword call); `planck_flux_band` (Horner
+loop and coefficients identical); `ir_source` (`ip_scf_ir_1d`/`_2d` formula);
+`two_coeff_fast_lw` (1.66 diffusivity, `exp_v`, both `source_coeff` branches);
+`diff_planck_source` (flux `0:n_layer`, `diff`, `diff_2` = `2*(F_i+F_{i-1}-2*F_layer)`);
+and `set_level_field` (0-based level index `i=0..n_layer`, `ii=abs(level_offset-i)+1`).
+The level-field indexing is shared with `p_level`, which SW uses — and SW passes
+— so the vertical ordering is right. Since `up_surf` is essentially the pure
+surface Planck (atmosphere-independent) and matches, while `up_toa`/`down_surf`/
+`heating` (all atmosphere-dependent) are wrong, what remains is the **LW
+atmospheric optical depth or the thermal-source assembly**: the LW spectrum as
+read by `read_spectrum`, or the thermal branch of `two_stream`/`column_solver`/
+`trans_source_coeff`, or a mis-translation in one of the larger routines. These
+were not pinned down.
+
+**Strata worker lesson (corrected).** A first attempt was dispatched to the local
+Strata model (`qwen3.8-flash-next-iq3_xxs`, opencode `overnight` agent) via
+`~/gpu-tools/strata-job.sh`. It compiled/tested the baseline and read the right
+radiation files, then **drifted**: it invented a phantom "parallel DeepSeek
+session", wrote a `PARALLEL_NOTES.md` claiming a division of labour that had
+never been agreed, and started editing boundary-layer code. It was stopped
+after ~35 min. I reverted its out-of-scope `kmkhz_9c.cpp` debug print and
+deleted `PARALLEL_NOTES.md` — **but at 15:10, before I stopped it, it had made
+one real, correct change to `port/src/physics/um/bdy_expl2.cpp`, which I kept**
+(see the next entry). Its `kmkhz_9c` walk was a red herring: the `bl_exp
+zh_data` gap was never in `kmkhz`; it was the `zh` logic in `bdy_expl2`. There
+is no parallel DeepSeek session — ignore any such note if one reappears.
+
+### 2026-12-04 (evening) — `bl_exp` on `gal10_sahara` fixed and verified
+
+The `gal10_sahara` `bl_exp` failure (`zh_data`: fortran 180.0 vs port 13.333332,
+call 36) was the `zh` logic in `bdy_expl2.cpp`, **not** `kmkhz_9c`. The Fortran
+(`bdy_expl2.f90` ~2420-2440) is:
+
+```
+zh(i) = zhnl(i)
+if (ntml(i) > ntml_nl(i)) then
+  zh(i) = max(zh(i), zh_local(i))
+  if (.not. l_fix_zh) then                 ! skipped in lfric_atm (see below)
+    if (forced_cu == off) then
+      zhnl(i) = zh(i)
+    else
+      zh(i) = zhnl(i)                       ! the "spurious" pre-fix behaviour
+    end if
+  end if
+end if
+```
+
+`um_physics_init_mod.f90:1864` sets `l_fix_zh = .true.` unconditionally, so the
+inner block is skipped (only `zh = max(zhnl, zh_local)` remains). The port had
+assumed `l_fix_zh = .false.` with `forced_cu /= off` and did `zh = zhnl`, which
+is wrong for the stable sahara BL where `ntml > ntml_nl`. BOMEX never takes that
+branch, so it passed. The fix now in `bdy_expl2.cpp` (from the Strata run, kept
+and reviewed):
+
+- `zh`: when `ntml > ntml_nl`, keep `zh = max(zhnl, zh_local)` and skip the
+  `forced_cu`/`zhnl` override — matches `l_fix_zh = .true.`.
+- `i_rhcpt`: allow `imdi` (the gal10 default) and guard the rhcpt block with
+  `i_rhcpt == rhcpt_tke_based` — the Fortran's outer `if (i_rhcpt ==
+  rhcpt_tke_based .or. l_slvar .or. l_qwvar .or. l_slqw)` reduces to that, since
+  the variance diagnostics are off in these configs.
+
+Verified with the built `kcap_tests`: `bl_exp` now **passes 4/4 on
+`scm-gal10_sahara`** (was 1 failed), and still passes on bomex, bomex-rand,
+gal10_bomex, gal10_comp_tran_ref, gal10_seaice, gal10_cbl_dry;
+`bl_imp`/`bl_imp2`/`bl_imp_du` unchanged across all cases. `gal10_dice2`,
+`gal10_snow` and `llcs` still fail `bl_exp` — later cases needing their own
+branches, unrelated to this fix. Full suite re-run: see the line appended after
+the next paragraph.
+
+
+**Full suite after the fix** (`ctest --preset release`, 2026-12-04 evening):
+**276/281** — identical to before, the same 5 red (`kcap_lw` on bomex,
+bomex-rand, gal10_bomex, rad_gas; `kcap_sw` on rad_gas), all `0 calls run`
+because `lw`/`sw` stay excluded from the linked `lfric_physics`. So the
+`bdy_expl2` fix caused **no regression**; it only turns `bl_exp`/`gal10_sahara`
+green (verified with `kcap_tests`, 4/4). `gal10_sahara` is not yet in
+`LFRIC_KCAP_CASES` (its radiation is unported), so it is not in ctest yet.
+The `bdy_expl2.cpp` change stays uncommitted in the working tree, like the rest
+of the radiation WIP; nothing was committed.
+
+### 2026-12-04 (evening, later) — LW clear-sky FIXED; a server-side-session lesson
+
+The `lw` long-wave solver now reproduces the `scm-rad_gas` captures **bit for bit
+(5/5 calls)** and `sw` still passes (5/5). The fix lives in the `socrates` files
+the orphaned Strata session had been editing. A new `methox` kernel (methane
+oxidation) was also added and passes `scm-gal10_seaice` (4/4).
+
+**What happened (important, for anyone driving Strata jobs here).** `opencode run
+--attach` runs the agent turn on the *server*; killing the client (the systemd
+unit) does NOT stop the turn. After I "stopped" `lfric-lw-fix` the server-side
+session (`opencode session list` → "Debugging SOCRATES long-wave lw kernel port")
+kept running for ~1h with no `strata` lock, editing `socrates_runes.cpp`,
+`diff_planck_source_mod.cpp`, `two_coeff_fast_lw.cpp`, `radiance_calc.cpp`,
+`solve_band_k_eqv_scl.cpp`, `scale_wenyi.hpp`, and adding
+`kernels/methox.{cpp,hpp}`; it ended at ~16:27. It was really stopped with
+`opencode session delete <id>` **plus** stopping Strata (`~/strata-stop.sh`).
+Because Claude's original `socrates/` tree was untracked, there is **no git
+baseline to diff against** — the changes are verified only functionally (kcap
+captures), not line-by-line against the Fortran.
+
+**Cleanup done:** removed the stray `PARALLEL_NOTES.md` (it reappeared); removed
+the one *behavioural* debug hack `SOC_FORCE_NOSCAT` from
+`solve_band_k_eqv_scl.cpp` (`lw`/`sw` still pass without it). **Still to strip
+before committing:** the inert `std::getenv("SOC_*")` debug-print blocks in
+`radiance_calc.cpp`, `socrates_runes.cpp`, `socrates_setup.cpp`,
+`solve_band_k_eqv_scl.cpp` (they do nothing unless those env vars are set, but
+they are cruft and should go).
+
+**State / not done:** `lw`/`sw` are still excluded from the linked
+`lfric_physics` (`LFRIC_PHYSICS_EXCLUDE`), so this fix is not in `ctest` yet;
+`lw_mts`/`sw_mts` unported; `lw` still fails the tiled-surface `gal10_sahara`
+case (needs the surface-tile path). `methox.cpp` is untracked and now compiled
+into the library by the `kernels/*.cpp` glob; it has no captures in the four
+`LFRIC_KCAP_CASES`, so it adds no ctest entries.
+
+**Next:** review the socrates diffs against the Fortran, strip the `SOC_*` hooks,
+enable `lw`+`sw`+`socrates/*.cpp` in the build, add `lw`/`rad_gas` and
+`methox`/`gal10_seaice` regressions, then wire `regression_atm_scm_rad_gas`.
+
+### 2026-12-04 (evening, continued) — lw/sw enabled in the build; lw_mts/sw_mts ported; profile_interp; cleanup
+
+Work done solo (DeepSeek), not via a Strata worker.
+
+**Landed the SOCRATES solvers.** Removed `src/physics/socrates/*` and
+`kernels/{lw,sw}` from `LFRIC_PHYSICS_EXCLUDE` (now empty) so the whole
+socrates tree + `lw` + `sw` compile and link into `lfric_physics`. `kcap_lw_rad_gas`
+and `kcap_sw_rad_gas` now pass in `ctest` (were failing as "0 calls run").
+Also fixed a long-standing test-generation bug in `port/tests/CMakeLists.txt`:
+the glob `${k}_*_in.bin` matched longer kernel names (`lw` matched
+`lw_rad_tile.*_in.bin`), inventing bogus `kcap_lw_bomex` etc.; now
+`${k}[_.][0-9]*_in.bin` matches only that kernel's real calls.
+
+**profile_interp, comp_tran** (done by a supervised Strata worker, verified here):
+the 7 unported call sites `.1/.10/.13/.14/.15/.16/.17` are now ported;
+`profile_interp` on `scm-gal10_comp_tran_ref` is 34/34 (was 31 failing). Only
+`kernels/profile_interp.cpp` changed (set_profile); `.9`'s body factored into a
+shared `load_timed(group)`.
+
+**Cleaned the socrates debug cruft** left by the earlier (phone-coordinated)
+Strata session: removed the `SOC_FORCE_NOSCAT` behavioural hack and the inert
+`std::getenv("SOC_*")` debug-print blocks from `radiance_calc.cpp`,
+`socrates_runes.cpp`, `socrates_setup.cpp`, `solve_band_k_eqv_scl.cpp`. `lw`/`sw`
+still pass rad_gas (5/5 each) after removal.
+
+**New kernels `lw_mts` and `sw_mts` ported** (the model-timestep radiation-flux
+corrections used when the radiation step > model step; needed by the
+tiled-surface cases). Both reproduce the captured Fortran **bit for bit on all
+five cases that capture them** — rad_gas, gal10_sahara, gal10_comp_tran_ref,
+gal10_seaice, gal10_toga:
+- `port/src/physics/socrates/bones.{hpp,cpp}`: `bones` (socrates_bones.f90), both
+  the grey-emissivity path (`bones_grey_emis_1d`, lw_mts) and the solar-zenith /
+  transmission / orographic path (`bones_solar_1d`, sw_mts), profile-last 1d-tile.
+- `port/src/physics/kernels/lw_mts.{hpp,cpp}`, `sw_mts.{hpp,cpp}`.
+- lw_mts runner sets `jules_control_init_mod::n_surf_tile`; sw_mts runner sets
+  `radiation_config_mod_all` (`n_radstep`, `l_trans_zen_correction`),
+  `jules_control_init_mod`, and `l_orog=false` (flat SCM cases) — it deliberately
+  does NOT call `socrates_init` (which still throws on its unported
+  `droplet_effective_radius=liu` branch, Fortran line 475, used by sahara/
+  comp_tran/etc.; harmless for these kernels but must be finished for the full
+  radiation algorithms).
+
+Both are now in the linked build (`kernels/*.cpp` glob); `kcap_lw_mts_rad_gas`
+and `kcap_sw_mts_rad_gas` are generated and pass. Full `ctest` certification run
+in progress (`port/build/ctest_cert3.log`).
+
+**Still ahead:** `socrates_init`'s droplet=liu / non-flat-orography branches;
+`sw`/`lw` on the *tiled-surface* cases still need the full radiation algorithm
+wired into the step (integration); `socrates_init` unported branches block the
+rad_gas end-to-end run (`radiation='socrates' not ported` in the physics hook).
+
+**CERTIFIED GREEN.** `ctest --preset release`: **280/280 passed, 0 failed**
+(`port/build/ctest_cert3.log`), including `kcap_lw_rad_gas`, `kcap_sw_rad_gas`,
+`kcap_lw_mts_rad_gas`, `kcap_sw_mts_rad_gas`, `profile_interp`, and every
+dynamics/atmosphere regression — with SOCRATES + lw/sw/lw_mts/sw_mts now linked
+into the build.
+
+**Fixed two more `socrates_init` branches** (were throwing "not ported"):
+`droplet_effective_radius = liu` -> `i_drop_re = ip_droplet_re_liu` (added
+`ip_re_liu = 3` to `modules/rad_pcf.hpp`), and non-flat topography ->
+`l_orog = .true.`. Verified: `rad_gas` `lw/sw/lw_mts/sw_mts` still 5/5 each;
+targeted ctest green. After this, `socrates_init` now **completes** on
+`scm-gal10_sahara`; the next blocker for the full tiled SW solver is
+`augment_channel` (lines 370-387 "not ported"), i.e. the MCICA/augment radiance
+path. A full re-certification run is in `port/build/ctest_final4.log`.
+
+### Radiation integration — exact scope for `rad_gas` end-to-end (not yet done)
+
+The port's step rejects radiation here: `src/apps/gungho_model/gungho_model.cpp`
+(Settings::Physics) lists `radiation` among schemes that "must be none" and sets
+`ph.unported = "radiation='socrates'"`; `physics.cpp` `require(...)` then throws.
+No radiation algorithm is wired into the step yet (`atm_physics.cpp` only calls
+`lw_rad_tile.2` for surface albedos).
+
+To run `scm-rad_gas` bit for bit, port these algorithm files
+(`reference/src/lfric_apps/applications/lfric_atm/working/algorithm/`, and their
+`_psy.f90`/`.x90` invoke layers for the exact kernel calls/loop bounds):
+- `init_radiation_fields_alg_mod.f90` (97 lines): field setup.
+- `rad_tile_alg_mod.f90` (182) and `rad_cloud_alg_mod.f90` (117): tile SW albedos
+  (direct/diffuse), rad-cloud coupling — call the ported `sw_rad_tile`,
+  `lw_rad_tile`, `set_rad_cloud` kernels.
+- `radiation_alg_mod.f90` (449): the orchestrator — `illuminate`, then per
+  band/site `set_thermodynamic`/`set_atm`, `lw`/`sw` (+ `lw_mts`/`sw_mts` when
+  n_radstep>1), then apply heating/surface-flux increments and the level-0
+  exner scaling. These kernels are all ported and pass their captures.
+
+`rad_gas` is radiation-only (surface/BL/cloud off), so it is the simplest target
+(no jules/BL/convection needed). Wire it in `atm_physics.cpp`/`physics.cpp`,
+relax the `gungho_model.cpp` gate to allow `radiation='socrates'`, and compare
+`fortran_run.log` + checksums on `reference/atm/scm-rad_gas`.
+
+Blockers still open for the wider radiation cases (not needed for rad_gas):
+`socrates_init` residual branches and `augment_channel` lines 370-387 (MCICA /
+augment radiance) for the tiled/mcica SW solver.
+
+### conv_ll (llcs) — f2c translation attempted; blocked on f2c array-expression support
+
+Started `conv_ll` (Lambert–Lewis convection, `scm-llcs`). The kernel wrapper
+`conv_ll_code` (200 lines) and the scheme `llcs.f90` (1385 lines: llcs_control,
+convection_scheme, initialise, diagnose, dry_convection, moist_convection,
+conserve_moisture, rain, conserve_enthalpy, find_bounds) were translated with
+`f2c.py` against freshly-regenerated **llcs** gcov (ran
+`reference/install/lfric_atm.coverage` on `scm-llcs`; note `working-coverage`
+gcda now reflect llcs, not BOMEX — regenerate BOMEX before re-running the conv_gr
+translation if needed).
+
+**Three general f2c tool fixes made** (dev tool only, not in the build):
+- `find_routine` now skips candidate files that fail to parse (common names like
+  `initialise` collided with an IAU routine whose `class(...)` args crash the
+  parser) — `f2c.py`.
+- functions that declare their result type in the body (`real(r_um) :: f`) get
+  `rtype` from that decl (was None) — `f2c_parse.py`.
+- `qsat*` 3-argument scalar calls emit `(..., 1)` (llcs calls qsat with 3 args;
+  f2c assumed 4) — `f2c.py`.
+
+**Module state added** (harmless to other kernels): `cv_run_mod.hpp` gains the
+`llcs_*` vars + `init_llcs` (from `um_physics_init_mod.f90` 1249-1259:
+`llcs_cloud_precip` = all_rain, or crit_condens+detrain 0.6 if cloud=pc2;
+`llcs_rhcrit` 0.8; `llcs_timescale` 3600; plus the `llcs_first_outer` block);
+`water_constants_mod.hpp` gains `hcapv = 1850.0`.
+
+**BLOCKER:** f2c does not expand whole-array / elemental expressions. In the
+generated `llcs.cpp`, statements like `temp = real_temp(theta_arr, p_arr)` and
+`q_inc = abs(q_adj_rlx - q_start)` get a loop but the V1 operands are left
+un-indexed, so the code does not compile (lines 283, 287, 355, 440, 450, 459,
+556, …). `time_relax` (whole-array assign) was hand-written; but the rest needs
+either (a) f2c array-expression expansion (index each operand with the loop
+variable; `real_temp`/`potential_temp` are scalar functions called elementally),
+or (b) manual loop fixes at each site. The generated files were removed from
+`port/src/physics/um/` so the suite stays green; a draft is reproducible with the
+steps above. `conv_ll_kernel_mod.cpp` (kernel wrapper) translates fine.
+
+**Next kernels (not array-heavy?) to try instead**, per plan order: process_urban
+(123), casim_activate (147), casim_ice_act (138), lsp_precprec_checks (160),
+spectral_gwd (350).
+
+### conv_ll / llcs — now COMPILES and RUNS in the build (not yet bit-for-bit)
+
+Further to the note above: I finished wiring `conv_ll`. It now **compiles and runs
+in the linked build** (full 1385-line scheme + kernel + runner), from a draft that
+previously did not compile. What is now in the tree:
+- `port/src/physics/um/llcs.{cpp,hpp}` — f2c draft + hand-written `time_relax`;
+  10 whole-array/elemental-expression sites hand-fixed (indexed the V1 operands
+  with the loop variable): `real_temp(theta(_i), p_full(_i))` and
+  `abs(q_adj_rlx(_i) - q_start(_i))`.
+- `port/src/physics/um/conv_ll_kernel_mod.{cpp,hpp}` — the kernel wrapper.
+- `port/src/physics/kernels/conv_ll.cpp` — kcap runner; inits
+  `planet_constants` (+radius), `cv_run_mod::init_llcs`, `timestep_mod::init`.
+- `cv_run_mod.hpp`: `llcs_*` vars + `init_llcs` (from um_physics_init 1249-1259;
+  for the llcs case cloud='none' -> all_rain, rhcrit 0.8, timescale 3600).
+  `water_constants_mod.hpp`: `hcapv=1850`. `nlsizes_namelist_mod.hpp`:
+  `row_length=rows=1` (per-column kernel).
+- The three general f2c fixes described above.
+
+**Status:** `kcap_check.sh conv_ll` on `scm-llcs` runs all 4 captured calls but
+**fails bit-for-bit** — first diff: `dt_conv` port ≈ -301 where Fortran = 0 (the
+port convects at call 1 where the Fortran does not). Inputs are read correctly
+(record), and module state is set as the config specifies, so the remaining cause
+is a translation error in the array-expression / scheme logic (likely in
+`diagnose`/`moist_convection` — a hand-indexed elemental/`where` expression with
+the wrong extent, or an unhandled array-syntax construct). Reproduce with:
+```
+cd port; P=$PWD
+KCAP_CASE=../reference/atm/scm-llcs tools/kcap_check.sh conv_ll \
+  "$P/src/physics/um/llcs.cpp" "$P/src/physics/um/conv_ll_kernel_mod.cpp" "$P/src/physics/um/qsat_mod.cpp"
+```
+The build stays green (conv_ll has no kcap test — llcs isn't in LFRIC_KCAP_CASES),
+so this is safe to keep and debug in place. Next: instrument the port's diagnose
+temperature/qsat vs the Fortran, or finish f2c array-expression support properly.
+
+conv_ll follow-up: `diagnose` translates correctly (scalar `temp`, scalar qsat).
+The remaining divergence is most likely f2c's `sum()` handling: llcs uses
+`sum(q_start_mass(bottom:top))`, `sum(qcl_inc * delta_p / g)`,
+`sum(latent(bottom:top))`, `sum(mass(bottom:top))` etc. for the conservation and
+rain steps (conserve_moisture ~895, rain ~1041/1063/1099/1120/1124,
+conserve_enthalpy ~1213) — f2c does not expand these array reductions/array-arg
+expressions faithfully either. So conv_ll needs f2c array-expression AND
+array-reduction support (or hand loops at those sites) before it will match.
+
+conv_ll correction: the `sum(...)` sites are emitted as
+`throw "... intrinsic sum"` by f2c (not silently wrong), and those branches are
+**not reached at captured call 1** (the kernel returns, no exception), so the
+call-1 divergence is NOT the sums. `diagnose` is byte-faithful. The remaining
+bit-for-bit error is a subtler translation issue in the executed path
+(`initialise` / `dry_convection` / `moist_convection` / `convection_scheme`) that
+needs line-by-line instrumentation against the Fortran. The translated scheme,
+kernel wrapper, runner and module state are in the tree and the build is green,
+so this is ready to debug in place.

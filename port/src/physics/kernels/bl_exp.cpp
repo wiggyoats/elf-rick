@@ -430,16 +430,22 @@ void bl_exp_code(int32_t nlayers,
     I2(cumulus_2d, i) = cumulus_l(i) ? 1 : 0;
   }
 
-  // rh_crit_opt == tke
-  for (int i = 1; i <= n; ++i) WTH(rh_crit, i, 0) = rhcpt(i, 1);
-  for (int k = 1; k <= nl; ++k)
-    for (int i = 1; i <= n; ++i) WTH(rh_crit, i, k) = rhcpt(i, k);
+  // rh_crit_opt == tke (the group &cloud is absent, so rh_crit_opt = emdi, when cloud = 'none')
+  if (cloud_inputs_mod::i_rhcpt == cloud_inputs_mod::rhcpt_tke_based) {
+    for (int i = 1; i <= n; ++i) WTH(rh_crit, i, 0) = rhcpt(i, 1);
+    for (int k = 1; k <= nl; ++k)
+      for (int i = 1; i <= n; ++i) WTH(rh_crit, i, k) = rhcpt(i, k);
+  }
 
   // scheme pc2 with bimodal initiation: bm_ez_opt subcrit
-  for (int k = 1; k <= nl; ++k)
-    for (int i = 1; i <= n; ++i) WTH(dsldzm, i, k) = tgrad_bm(i, k);
-  for (int k = 2; k <= nl + 1; ++k)
-    for (int i = 1; i <= n; ++i) WTH(wvar, i, k - 1) = bl_w_var(i, k);
+  const bool bimodal_cloud = cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_pc2 &&
+                             cloud_inputs_mod::i_pc2_init_method == 2;  // pc2_init_method_bimodal
+  if (bimodal_cloud)
+    for (int k = 1; k <= nl; ++k)
+      for (int i = 1; i <= n; ++i) WTH(dsldzm, i, k) = tgrad_bm(i, k);
+  if (bimodal_cloud || mphys_inputs_mod::l_subgrid_qcl_mp)
+    for (int k = 2; k <= nl + 1; ++k)
+      for (int i = 1; i <= n; ++i) WTH(wvar, i, k - 1) = bl_w_var(i, k);
 }
 
 namespace {
@@ -455,8 +461,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   cloud_inputs_mod::init_precip_cloud(nml);
   cloud_inputs_mod::init_pc2_initiation(nml);
   cloud_inputs_mod::init_bl_cloud(nml);
-  mphys_inputs_mod::l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph");
-  mphys_inputs_mod::l_progn_tnuc = nml.get_logical("microphysics", "prog_tnuc");
+  mphys_inputs_mod::l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph", false);
+  mphys_inputs_mod::l_progn_tnuc = nml.get_logical("microphysics", "prog_tnuc", false);
   timestep_mod::init(nml);
   level_heights_mod::init(nml);
   const int nlayers = r.i4s("nlayers_theta"), seg_len = r.i4s("ncell_2d_no_halos");

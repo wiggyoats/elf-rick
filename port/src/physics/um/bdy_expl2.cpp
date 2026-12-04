@@ -59,7 +59,6 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   const double pref = planet_constants_mod::pref;
   const double kappa = planet_constants_mod::kappa;
   const int k_end = nlsizes_namelist_mod::model_levels;  // tdims%k_end
-  const int forced_cu = cloud_inputs_mod::forced_cu;
 
   if (idyndiag != DynDiag_ZL_CuOnly) throw std::runtime_error("bdy_expl2: idyndiag option not ported");
   if (i_interp_local != i_interp_local_cf_dbdz) throw std::runtime_error("bdy_expl2: i_interp_local option not ported");
@@ -68,12 +67,12 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   if (non_local_bl != on) throw std::runtime_error("bdy_expl2: non_local_bl off not ported");
   if (blending_option != off) throw std::runtime_error("bdy_expl2: blending_option not ported");
   if (local_fa != to_sharp_across_1km) throw std::runtime_error("bdy_expl2: local_fa not ported");
-  if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based) throw std::runtime_error("bdy_expl2: i_rhcpt not ported");
+  if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based && cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::imdi_rhcpt)
+    throw std::runtime_error("bdy_expl2: i_rhcpt option not ported");
   if (cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar) throw std::runtime_error("bdy_expl2: bm_ez_opt entpar not ported");
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("bdy_expl2: l_mr_physics false not ported");
   if (improved_tke_diag) throw std::runtime_error("bdy_expl2: improved_tke_diag not ported");
   if (!BL_diag.l_tke) throw std::runtime_error("bdy_expl2: l_tke false not ported");
-  (void)forced_cu;
 
   A1<int> dynamic_bl_diag(1, n), ntml_save(1, n), ntml_local(1, n), ntml_nl(1, n), sml_disc_inv(1, n),
       dsc_disc_inv(1, n), kplume(1, n), unstable(1, n), dsc(1, n), coupled(1, n), topbl(1, n);
@@ -348,8 +347,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     zh(i) = zhnl(i);
     if (ntml(i) > ntml_nl(i)) {
       zh(i) = fmax2(zh(i), zh_local(i));
-      // l_fix_zh false; forced_cu /= off
-      zh(i) = zhnl(i);
+      // l_fix_zh true: no forced_cu override
     }
     bl_type_1(i) = zero;
     bl_type_2(i) = zero;
@@ -443,7 +441,8 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     else shallowc(i) = zero;
   }
 
-  // i_rhcpt == rhcpt_tke_based
+  // i_rhcpt == rhcpt_tke_based (the variance diagnostics l_slvar, l_qwvar, l_slqw are off)
+  if (cloud_inputs_mod::i_rhcpt == cloud_inputs_mod::rhcpt_tke_based) {
   const double b2 = 15.0;
   const double root6 = std::sqrt(6.0);
   {
@@ -505,6 +504,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   }
   for (int k = bl_levels - 1; k <= k_end; ++k)
     for (int i = 1; i <= n; ++i) rhcpt(i, k) = 0.8;
+  }  // i_rhcpt
 
   // PC2 with bimodal initiation
   if (cloud_inputs_mod::i_cld_vn == 3 ||
