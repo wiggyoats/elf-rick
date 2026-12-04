@@ -3247,3 +3247,25 @@ bit-for-bit error is a subtler translation issue in the executed path
 needs line-by-line instrumentation against the Fortran. The translated scheme,
 kernel wrapper, runner and module state are in the tree and the build is green,
 so this is ready to debug in place.
+
+### More kernels ported bit-for-bit — process_urban, casim_ice_act, casim_activate
+
+Hand-ported (verified on the `ral4_moruses` and `ral4_urban2t` captures):
+- `process_urban` (kernels/process_urban.*): the kernel plus
+  `calc_urban_aero_fields`, `urbanemis` and `matinv` (Numerical-Recipes gaussj,
+  replicated 1-based), and the `urban_param_mod` constants. Discovery: the kcap
+  capture is one call covering all `n_profile` columns (map `(1,2,3,4)`), so the
+  kernel loops `n_profile = undf/ndf` (cells), not just `map(1)`.
+- `casim_ice_act` (kernels/casim_ice_act.*): Cooper ice number; TWO call sites —
+  `.1` (`mci_init`/`ni_mphys`) and `.2` (`conv_frozen_*`) — dispatched on
+  `ctx.key`. 10/10 both cases.
+- `casim_activate` (kernels/casim_activate.*): droplet number with taper curves;
+  runner reads `droplet_tpr`/`ndrop_surf`/`z_surf` from the `microphysics`
+  namelist (`l_rp2` off here so `ndrop_surf_local = ndrop_surf`). 5/5 both cases.
+- `casim_ice_act`/`casim_activate` loop cells with
+  `n_profile = undf_wtheta/(nlayers+1)` (works with ndf_wtheta=2 here).
+
+Remaining captured kernels, not ported: `lsp_precfrac_checks` (needs
+`atm_fields_bounds::pdims` + the `lsp_precfrac_checks` checker), `bm` (368),
+`spectral_gwd` (350), `casim` (1035), `lw_inc`/`sw_inc` (need `l_inc_radstep`),
+`conv_comorph` (3520). `conv_ll` still compiles+runs but not bit-for-bit.
