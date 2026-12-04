@@ -3269,3 +3269,24 @@ Remaining captured kernels, not ported: `lsp_precfrac_checks` (needs
 `atm_fields_bounds::pdims` + the `lsp_precfrac_checks` checker), `bm` (368),
 `spectral_gwd` (350), `casim` (1035), `lw_inc`/`sw_inc` (need `l_inc_radstep`),
 `conv_comorph` (3520). `conv_ll` still compiles+runs but not bit-for-bit.
+
+### lsp_precfrac_checks ported bit-for-bit (both branches)
+
+kernels/lsp_precfrac_checks.*: the precipitation-fraction safety checks
+(lsp_precfrac_checks.f90) as a 1-column routine (row_length=rows=1) — both the
+improved branch (qp_max from q,qcl,qcf,(qcf2),(qrain),(qgraup), vertical
+p_rho-weighted recurrence, then precfrac = clamp(sqrt(qrain(+qgraup)/qp_max)))
+and the legacy branch (precfrac = max(precfrac, qrain(+qgraup)/max_in_cloud_qcf),
+clamped). Verified: scm-coma9_bomex (l_improve=false) 5/5; scm-comorph_dev_bomex
+(l_improve=true) 10/10 (both call sites). Flags derived from the config as
+um_physics_init does: l_mcr_qrain=true, l_mcr_qcf2=false (UM, not CASIM),
+l_mcr_qgraup = graupel_scheme/=none, l_subgrid_graupel_frac = l_mcr_precfrac;
+max_in_cloud_qcf=2.0e-3; p_rho from exner_w3 via p_zero,kappa.
+
+### spectral_gwd — f2c-blocked
+Ran the coverage binary on scm-gal10_toga (30 s) and f2c-translated
+spectral_gwd_code; it generated 7 files but emitted many `expr comp` throws in
+gw_ussp_mod.cpp (derived-type/complex expression components f2c can't handle) and
+did NOT generate gw_ussp_core (775 lines). So spectral_gwd needs major f2c
+extension (structure components / complex) — not a quick port. Same likely for
+bm (bm_ctl) and casim.
