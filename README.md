@@ -464,9 +464,13 @@ be needed.
 
 ## Tests
 
-`ctest --preset release` runs 190 tests in a few minutes: 33 unit tests, the
-halo-exchange tests under 1, 2 and 6 processes, and 154 regression tests that require
-output identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
+`ctest --preset release` runs 289 tests in a few minutes: 33 unit tests, the
+halo-exchange tests under 1, 2 and 6 processes, the atmosphere/physics kernel tests
+(`kcap_*` — every ported lfric_atm kernel checked bit for bit against captured
+Fortran calls: `lw`, `sw`, `lw_mts`, `sw_mts`, `conv_ll`, `process_urban`,
+`casim_ice_act`, `casim_activate`, `lsp_precfrac_checks`, `methox`,
+`profile_interp`, `bl_exp`, …), and the dynamics regressions that require output
+identical to the Fortran (10 for `simple_diffusion`, 15 for `gravity_wave`,
 129 for `gungho_model`; three of these also compare the diagnostics file with
 `compare_nc.sh`). The full 864-step `dcmip200` run (about 4 minutes) is not in
 the suite; `reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output. `ctest --preset release-rsolver64` runs the

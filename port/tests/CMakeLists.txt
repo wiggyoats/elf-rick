@@ -301,3 +301,20 @@ foreach(case IN LISTS LFRIC_KCAP_CASES)
     endif()
   endforeach()
 endforeach()
+
+# Explicit regressions for kernels on cases not in LFRIC_KCAP_CASES (so the
+# newly-ported kernels are locked in and can't silently regress).
+foreach(kc "conv_ll|scm-llcs"
+           "process_urban|scm-ral4_moruses" "process_urban|scm-ral4_urban2t"
+           "casim_ice_act|scm-ral4_moruses" "casim_ice_act|scm-ral4_urban2t"
+           "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"
+           "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex")
+  string(REPLACE "|" ";" parts "${kc}")
+  list(GET parts 0 k)
+  list(GET parts 1 case)
+  set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  string(REGEX REPLACE "^scm-" "" short "${case}")
+  add_test(NAME kcap_${k}_${short}
+    COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
+    WORKING_DIRECTORY ${dir})
+endforeach()
