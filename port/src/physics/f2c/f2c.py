@@ -109,7 +109,10 @@ def find_routine(name, prefer_mods=()):
         return None
     cands = []
     for p in ps:
-        mods, routines = parsed(p, True)
+        try:
+            mods, routines = parsed(p, True)
+        except Exception:
+            continue  # a candidate file that does not parse cannot define a usable routine
         for r in routines:
             if r.name == name:
                 cands.append(r)
@@ -580,7 +583,9 @@ class Gen:
             if n in ('qsat', 'qsat_mix', 'qsat_wat', 'qsat_wat_mix'):
                 self.uses_qsat = True
                 a = st.args
-                return [ind + '%s(%s, %s, %s, %s);' % (n, self.array_actual(a[0]), self.array_actual(a[1]), self.array_actual(a[2]), self.ex(a[3])[0])]
+                if len(a) >= 4:
+                    return [ind + '%s(%s, %s, %s, %s);' % (n, self.array_actual(a[0]), self.array_actual(a[1]), self.array_actual(a[2]), self.ex(a[3])[0])]
+                return [ind + '%s(%s, %s, %s, 1);' % (n, self.array_actual(a[0]), self.array_actual(a[1]), self.array_actual(a[2]))]
             callee = find_routine(n, self.prefer())
             if callee is None:
                 raise Unsupported('unknown routine ' + n)
@@ -1200,6 +1205,45 @@ def modgen(need, moddir, apply=False):
             s, defmod, orig = r
             byfile.setdefault(defmod, {}).setdefault('syms', {})[orig] = s
     report = []
+
+    def ast_names(e, out):
+        if isinstance(e, tuple):
+            if e and e[0] == 'name':
+                out.add(e[1])
+            for x in e[1:]:
+                ast_names(x, out)
+        elif isinstance(e, list):
+            for x in e:
+                ast_names(x, out)
+
+    def dep_names(s):
+        out = set(re.findall(r'[a-z_][a-z0-9_]*', s.init)) if s.init else set()
+        for dd in (s.dims or []):
+            ast_names(dd, out)
+        return out
+    # closure: names an init expression or dimension needs, in the defining module or imported by it
+    changed = True
+    while changed:
+        changed = False
+        for defmod in list(byfile):
+            syms = byfile[defmod].setdefault('syms', {})
+            mi = parsed(find_module(defmod))[0][defmod]
+            for n in list(syms):
+                for m in dep_names(syms[n]):
+                    if m in syms or m == n:
+                        continue
+                    s2 = next((x for x in mi['decls'] if x.name == m), None)
+                    if s2 is not None:
+                        syms[m] = s2
+                        changed = True
+                        continue
+                    r = module_sym(defmod, m)
+                    if r is not None:
+                        s3, dm3, o3 = r
+                        d3 = byfile.setdefault(dm3, {}).setdefault('syms', {})
+                        if o3 not in d3:
+                            d3[o3] = s3
+                            changed = True
     for defmod, d in byfile.items():
         path = os.path.join(moddir, defmod + '.hpp')
         existing = open(path).read() if os.path.exists(path) else ''
@@ -1208,7 +1252,7 @@ def modgen(need, moddir, apply=False):
         order = {s.name: i for i, s in enumerate(mi['decls'])}
         syms = d.get('syms', {})
         # closure over init-expression dependencies
-        todo = list(syms)
+        todo = []
         while todo:
             n = todo.pop()
             s = syms[n]

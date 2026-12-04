@@ -70,22 +70,17 @@ void set_profile(const kcap::Context& ctx) {
       profile_heights[i] = h.at(i);
     }
   };
-  const std::string& k = ctx.key;
-  if (k == "profile_interp.2") load("initial_temperature", "profile_data", "profile_heights", "profile_size");
-  else if (k == "profile_interp.3") load("initial_vapour", "profile_data", "profile_heights", "profile_size");
-  else if (k == "profile_interp.4") load("initial_wind", "profile_data_u", "profile_heights_uv", "profile_size_uv");
-  else if (k == "profile_interp.5") load("initial_wind", "profile_data_v", "profile_heights_uv", "profile_size_uv");
-  else if (k == "profile_interp.6") load("initial_wind", "profile_data_w", "profile_heights_w", "profile_size_w");
-  else if (k == "profile_interp.9") {
-    // temp_tend_profile_alg
-    if (c.get_int("temp_tend_data", "number_times") != 1)
-      throw std::runtime_error("profile_interp: temp_tend_data with several times not ported");
-    const int number_heights = c.get_int("temp_tend_data", "number_heights");
+  // A timed profile (number_times x number_heights): the alg copies the data of the
+  // single time (prof_temporal_interp otherwise) and converts heights from pressure.
+  auto load_timed = [&](const std::string& group) {
+    if (c.get_int(group, "number_times") != 1)
+      throw std::runtime_error("profile_interp: " + group + " with several times not ported");
+    const int number_heights = c.get_int(group, "number_heights");
     if (number_heights == 1) throw std::runtime_error("profile_interp: profile_size == 1 uses another kernel");
-    const std::string coordinate = c.get_string("temp_tend_data", "coordinate");
+    const std::string coordinate = c.get_string(group, "coordinate");
     if (coordinate != "height" && coordinate != "pressure")
       throw std::runtime_error("profile_interp: unknown coordinate " + coordinate);
-    const auto d = c.get_real_list("temp_tend_data", "profile_data"), h = c.get_real_list("temp_tend_data", "heights");
+    const auto d = c.get_real_list(group, "profile_data"), h = c.get_real_list(group, "heights");
     profile_size = number_heights;
     for (int i = 0; i < profile_size; ++i) {
       profile_data[i] = d.at(i);
@@ -95,7 +90,37 @@ void set_profile(const kcap::Context& ctx) {
       const double p_zero = planet_constants_mod::p_zero, kappa = planet_constants_mod::kappa;
       for (int i = 0; i < number_heights; ++i) profile_heights[i] = frpow(profile_heights[i] / p_zero, kappa);
     }
-  } else
+  };
+  // vertadvect's w profile: the alg copies profile_data_w of the single time onto heights.
+  auto load_vertadvect_w = [&]() {
+    if (c.get_int("vertadvect", "number_times") != 1)
+      throw std::runtime_error("profile_interp: vertadvect with several times not ported");
+    const int number_heights = c.get_int("vertadvect", "number_heights");
+    if (number_heights == 1) throw std::runtime_error("profile_interp: profile_size == 1 uses another kernel");
+    const auto d = c.get_real_list("vertadvect", "profile_data_w"), h = c.get_real_list("vertadvect", "heights");
+    profile_size = number_heights;
+    for (int i = 0; i < profile_size; ++i) {
+      profile_data[i] = d.at(i);
+      profile_heights[i] = h.at(i);
+    }
+  };
+
+  const std::string& k = ctx.key;
+  if (k == "profile_interp.1")
+    load("radiative_gases", "o3_profile_data", "o3_profile_heights", "o3_profile_size");  // init_radiation_fields_alg
+  else if (k == "profile_interp.2") load("initial_temperature", "profile_data", "profile_heights", "profile_size");
+  else if (k == "profile_interp.3") load("initial_vapour", "profile_data", "profile_heights", "profile_size");
+  else if (k == "profile_interp.4") load("initial_wind", "profile_data_u", "profile_heights_uv", "profile_size_uv");
+  else if (k == "profile_interp.5") load("initial_wind", "profile_data_v", "profile_heights_uv", "profile_size_uv");
+  else if (k == "profile_interp.6") load("initial_wind", "profile_data_w", "profile_heights_w", "profile_size_w");
+  else if (k == "profile_interp.9")
+    load_timed("temp_tend_data");  // temp_tend_profile_alg
+  else if (k == "profile_interp.10")
+    load_timed("theta_relax");  // theta_relax_alg
+  else if (k == "profile_interp.13" || k == "profile_interp.14" || k == "profile_interp.15" ||
+           k == "profile_interp.16" || k == "profile_interp.17")
+    load_vertadvect_w();  // vertadvect_forcing_alg (w_rholev on W3 / w_thlev on Wtheta)
+  else
     throw std::runtime_error("profile_interp: call site " + k + " not ported");
 }
 

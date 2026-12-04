@@ -109,6 +109,53 @@ differ). Integration into the port's step follows (Stage 1 first).
   microphysics and deep convection, land surface, then the global aquaplanet;
   and more processes and threads.
 
+## Status (2026-12-04, afternoon) — verified by OpenCode/Strata pickup
+
+The tree was picked up from the uncommitted radiation WIP (nothing committed;
+HEAD still `8d781d1`; no source changed). Full `ctest --preset release`:
+**276/281 pass**. The 5 red are `kcap_lw` (bomex, bomex-rand, gal10_bomex,
+rad_gas) and `kcap_sw` (rad_gas), all `0 calls run` because `lw.cpp`/`sw.cpp`
+are excluded from the linked `lfric_physics` (`LFRIC_PHYSICS_EXCLUDE`), so
+`kcap_tests` has no runner. Details in `JOURNAL.md`.
+
+- Radiation **set-up** kernels confirmed bit for bit on rad_gas / gal10_sahara
+  / gal10_comp_tran_ref (illuminate, initial_surface, profile_interp, rand_seed,
+  set_n_cloud_layer, set_rad_cloud, set_thermodynamic, lw_rad_tile, sw_rad_tile).
+- SOCRATES solvers compiled standalone (`port/build/kcap/lw`, `sw`, all
+  `src/physics/socrates/*.cpp` + `spectral_bands.cpp`): they compile and link.
+  **`sw` passes all `rad_gas` captures** (fails sahara/comp_tran: no surface
+  tiles / MCICA). **`lw` fails every `rad_gas`/`gal10_bomex` call.** `lw_mts`/
+  `sw_mts` have no `.cpp` yet.
+- **`lw` localised**: in rad_gas the band/flux/clear/clean diagnostic arrays are
+  size-1 placeholders (count=1) and are **not compared** — only `lw_heating_rate`
+  (284), `lw_down_surf`/`lw_up_surf`/`lw_up_toa` (4 each) and `lw_up_tile` (12)
+  are, and all differ (`up_surf` ~3e-5, `down_surf` +0.34%, `up_toa` +4%,
+  heating interior wrong, top level [1] matches). Because `sw` passes the same
+  `rad_gas` case through the shared `runes`/`radiance_calc` core, the fault is
+  **LW-specific**: the IR/Planck source or the level-temperature mapping
+  (`ir_source`, `planck_flux_band_mod`, `inter_pt_lookup`,
+  `diff_planck_source_mod`, `solve_band_k_eqv_scl`, `two_coeff_fast_lw`), or
+  `t_layer`/`t_layer_boundaries` handling — not the shared solver.
+- Also found: `gal10_sahara` `bl_exp` fails 1/4 (`zh_data` fortran 180.0 vs port
+  13.333332; `level_heights_mod.hpp` already mid-fix in tree); `gal10_comp_tran_ref`
+  `pc2_homogeneous` (3) and `profile_interp` (31) fail — MCICA branches unported.
+- **FIXED (2026-12-04 evening):** `gal10_sahara` `bl_exp` now passes 4/4. The bug
+  was `bdy_expl2`'s `zh` logic, not `kmkhz_9c`: `um_physics_init_mod` sets
+  `l_fix_zh = .true.`, so the `forced_cu`/`zhnl` override must be skipped (BOMEX
+  never takes that branch). Also allowed `i_rhcpt = imdi` and guarded the rhcpt
+  block with `i_rhcpt == rhcpt_tke_based`. `bl_exp` still fails `gal10_dice2`,
+  `gal10_snow`, `llcs` (later cases, own branches).
+
+**LW clear-sky now PASSES (2026-12-04 evening):** `lw`/`rad_gas` is 5/5 bit for
+bit and `sw`/`rad_gas` still 5/5 (fix came from the orphaned Strata
+server-side session; verified independently, `SOC_FORCE_NOSCAT` hack removed).
+A new `methox` kernel passes `gal10_seaice` 4/4. **Next:** review the socrates
+diffs against the Fortran and strip the leftover `std::getenv("SOC_*")` debug
+blocks; then enable `lw`+`sw`+`src/physics/socrates/*.cpp` in the build and add
+`lw`/`rad_gas` (and `methox`/`gal10_seaice`) regressions; then wire
+`regression_atm_scm_rad_gas` end to end. `lw` still fails the tiled-surface
+`gal10_sahara`; `lw_mts`/`sw_mts` still unported.
+
 ## Single-column test survey
 
 The Met Office's single-column `lfric_atm` tests (rose-stem group `lfric_atm_scm_azspice_developer`, all on
@@ -167,3 +214,23 @@ the 432 steps as two restarted segments.
 
 The gcov data in `working-coverage` holds `scm-bomex` (the last coverage run was `scm-bomex`; its `coverage.txt`
 re-derived identically). Per-case counts include only lines gcov can see; OpenMP regions give no counts.
+
+## Status (2026-12-04, night) — radiation solvers landed; lw_mts/sw_mts ported
+- `lw`/`sw`/`socrates/*` are now IN the linked `lfric_physics` build
+  (`LFRIC_PHYSICS_EXCLUDE` empty); `kcap_lw_rad_gas` + `kcap_sw_rad_gas` pass.
+  Fixed the kcap test-gen glob (`${k}_[_.][0-9]*`) that invented bogus `kcap_lw_bomex`.
+- New `lw_mts` + `sw_mts` (model-timestep flux corrections) ported, bit for bit on
+  rad_gas/sahara/comp_tran/seaice/toga; `bones` (grey + solar paths) ported.
+- `profile_interp` comp_tran 34/34 (was 31 failing). `SOC_*` debug hooks stripped;
+  `SOC_FORCE_NOSCAT` removed.
+- **Next:** finish `socrates_init` (droplet_effective_radius=liu, non-flat orography),
+  then wire the radiation algorithm into the step for the tiled-surface cases and
+  `rad_gas` end-to-end (`regression_atm_scm_rad_gas`).
+
+## Status (2026-12-04, late night) — suite 100% green with radiation
+`ctest --preset release` = **280/280** with SOCRATES + `lw`/`sw`/`lw_mts`/`sw_mts`
+linked in (new kernels `lw_mts`/`sw_mts` bit-for-bit on all 5 cases that capture
+them). `socrates_init` droplet_effective_radius=liu and non-flat orography now
+ported (completes on sahara). Next radiation blockers: `augment_channel` (MCICA /
+augment radiance, lines 370-387) for the tiled/mcica solvers, then wire the
+radiation algorithm into the step for `regression_atm_scm_rad_gas`.

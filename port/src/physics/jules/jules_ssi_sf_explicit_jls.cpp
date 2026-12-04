@@ -42,7 +42,8 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
                            V2<double> tl_1, V2<double> flandg, V3<double> ice_fract_cat, V3<double> k_sice,
                            V2<double> charnock_w, V2<double> pstar, V2<double> lw_down, V2<double> zh,
                            V2<double> ddmfx, bool l_mr_physics, V3<double> ti, V3<double> ti_cat, V2<double> tstar_sea,
-                           V3<double> tstar_sice_cat, V2<double> z_land, bool l_spec_z0, bool l_cdr10m_snow,
+                           V3<double> tstar_sice_cat, V2<double> z_land, bool l_spec_z0, V2<double> z0m_scm,
+                           V2<double> z0h_scm, bool l_cdr10m_snow,
                            strnewsfdiag& sf_diag, V2<double> z0msea, V2<double> rhostar, V2<double> fqw_1,
                            V2<double> ftl_1, V2<double> t1_sd, V2<double> q1_sd, V2<double> cdr10m,
                            V2<double> recip_l_mo_sea, V3<double> radnet_sice, V2<double> rhokm_ssi,
@@ -84,8 +85,8 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   if (nice_use != 1) throw std::runtime_error("jules_ssi_sf_explicit: nice_use > 1 not ported");
   if (l_icerough_prognostic) throw std::runtime_error("jules_ssi_sf_explicit: l_icerough_prognostic not ported");
   if (!l_iceformdrag_lupkes) throw std::runtime_error("jules_ssi_sf_explicit: .not. l_iceformdrag_lupkes not ported");
-  if (iseasurfalg != ip_ss_coare_mq) throw std::runtime_error("jules_ssi_sf_explicit: iseasurfalg other than coare not ported");
-  if (l_spec_z0) throw std::runtime_error("jules_ssi_sf_explicit: l_spec_z0 not ported");
+  if (iseasurfalg != ip_ss_coare_mq && iseasurfalg != ip_ss_fixed)
+    throw std::runtime_error("jules_ssi_sf_explicit: iseasurfalg other than coare and fixed not ported");
   if (sf_diag.l_tau_1 || sf_diag.l_tau_surft || sf_diag.l_cd_ssi || sf_diag.l_ch_ssi || sf_diag.l_radnet_sea ||
       sf_diag.sfme || sf_diag.l_t10m || sf_diag.l_q10m)
     throw std::runtime_error("jules_ssi_sf_explicit: optional sea/sea-ice diagnostics not ported");
@@ -280,6 +281,15 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     }
 
   // iseasurfalg == coare: z0h_sea keeps its initial value (CASE DEFAULT)
+  if (iseasurfalg == ip_ss_fixed) {
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) z0h_sea(i, j) = z0hsea;
+  }
+  if (l_spec_z0) {
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i)
+        if (z0h_scm(i, j) > 0.0) z0h_sea(i, j) = z0h_scm(i, j);
+  }
 
   // bulk Richardson numbers
   sf_rib(ssi_pts, sea_pts, ssi_index, sea_index, bq_1, bt_1, as1(qstar_sea), as1(qw_1), array_one.view(), as1(tl_1),
@@ -390,6 +400,10 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
 
   // iseasurfalg == coare: z0msea_max is not set here (only used by .not. reduced_v1 limited drag)
   double z0msea_max = uninit_value<double>();
+  if (iseasurfalg == ip_ss_fixed || iseasurfalg == ip_ss_surf_div) {
+    if (i_high_wind_drag == ip_hwdrag_limited || i_high_wind_drag == ip_hwdrag_reduced_v1)
+      z0msea_max = z_10m / (std::exp(vkman / std::sqrt(cdn_max_sea)) - 1.0);
+  }
 
   // sea roughness length from the stress
   for (int j = 1; j <= t_j_length; ++j)
@@ -398,6 +412,16 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
         double tau = rhokm_ssi(i, j) * vshr_ssi(i, j);
         if (ice_fract(i, j) > 0.0) tau = rhostarmom_sea(i, j) * cd_sea(i, j) * vshr_ssi(i, j) * vshr_ssi(i, j);
         // iseasurfalg == coare: CASE DEFAULT, z0msea is left as it is
+        if (iseasurfalg == ip_ss_fixed || iseasurfalg == ip_ss_surf_div) {
+          // Limit Z0MSEA to 0.154m for TAU very small
+          if (rhostarmom_sea(i, j) > std::numeric_limits<double>::epsilon()) {
+            z0msea(i, j) = 1.54e-6 / (std::sqrt(tau / rhostarmom_sea(i, j)) + 1.0e-5) +
+                           (charnock / g) * (tau / rhostarmom_sea(i, j));
+            z0msea(i, j) = fmax2(z0hsea, z0msea(i, j));
+          } else {
+            z0msea(i, j) = z0hsea;
+          }
+        }
         switch (i_high_wind_drag) {
           case ip_hwdrag_limited:
             z0msea(i, j) = fmin2(z0msea(i, j), z0msea_max);
@@ -421,6 +445,15 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
         }
       }
     }
+
+  if (l_spec_z0) {
+    // prescribed surface roughness lengths from the SCM namelist
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) {
+        if (z0m_scm(i, j) > 0.0) z0msea(i, j) = z0m_scm(i, j);
+        if (z0h_scm(i, j) > 0.0) z0h_sea(i, j) = z0h_scm(i, j);
+      }
+  }
 
   // diagnostics: neutral 10 m winds, 1.5 m exchange (iscrntdiag = decpl2), 10 m exchange for snow
   if (sf_diag.su10 || sf_diag.sv10 || sf_diag.sq1p5 || sf_diag.st1p5 || sf_diag.suv10m_n || sf_diag.l_t10m ||

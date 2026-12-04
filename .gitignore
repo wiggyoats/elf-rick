@@ -22,3 +22,7 @@ reference/build_*.log
 reference/**/coverage-*.txt.gz
 reference/atm/*/kcap/
 reference/atm/.capture-*/
+
+# Python caches (f2c / helper scripts)
+__pycache__/
+*.pyc

@@ -11,7 +11,7 @@ namespace lfric::physics {
 struct SurfCoupleExplicitFields {
   V2<double> bq_1, bt_1, fqw_1, ftl_1, rhokm_1, rhokm_land, rhokm_ssi, cdr10m, alpha1_sea, ashtf_prime_sea, rhokh,
       rhokh_sea, dtstar_sea, z0hssi, z0mssi, chr1p5m_sice, charnock_w, flandg, z1_uv_top, z1_tq_top, ddmfx,
-      recip_l_mo_sea, rib, flandfac, fseafac, fb_surf, u_s, t1_sd, q1_sd, rhostar, vshr;
+      recip_l_mo_sea, rib, flandfac, fseafac, fb_surf, u_s, t1_sd, q1_sd, rhostar, vshr, z0m_scm, z0h_scm;
   V3<double> radnet_sice, alpha1_sice, ashtf_prime, rhokh_sice, dtstar_sice;
 };
 

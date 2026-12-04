@@ -9,6 +9,15 @@
 
 namespace lfric::physics::cloud_inputs_mod {
 
+// section_choice cloud = 'um'.  With cloud = 'none' (the &cloud group absent) the cloud_config_mod items keep their
+// defaults (emdi, rmdi) and um_physics_init sets only i_cld_vn = i_cld_off, forced_cu = off and rhcrit(1) = 0.96;
+// every other cloud_inputs_mod item keeps its module default.
+inline bool cloud_um(const lfric::NamelistFile& nml) {
+  const std::string c = nml.get_string("section_choice", "cloud", "none");  // absent: emdi, not um
+  if (c != "um" && c != "none") throw std::runtime_error("cloud_inputs_mod: cloud = " + c + " not ported");
+  return c == "um";
+}
+
 constexpr int i_bm_ez_orig = 1;
 constexpr int i_bm_ez_subcrit = 2;
 constexpr int i_bm_ez_entpar = 3;
@@ -16,6 +25,7 @@ inline int i_bm_ez_opt = -32768;  // imdi
 
 // The select case on bm_ez_opt in um_physics_init_mod.
 inline void init_bm_ez_opt(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) return;
   const std::string o = nml.get_string("cloud", "bm_ez_opt");
   if (o == "orig") i_bm_ez_opt = i_bm_ez_orig;
   else if (o == "subcrit") i_bm_ez_opt = i_bm_ez_subcrit;
@@ -30,6 +40,7 @@ inline int i_pc2_homog_g_method = -32768;  // imdi
 
 // The select case on pc2_homog_g_method in um_physics_init_mod.
 inline void init_pc2_homog_g_method(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) return;
   const std::string o = nml.get_string("cloud", "pc2_homog_g_method");
   if (o == "cf") i_pc2_homog_g_method = 1;
   else if (o == "width") i_pc2_homog_g_method = 2;
@@ -45,6 +56,7 @@ inline bool l_pc2_homog_conv_pressure = false;
 
 // The scheme_pc2 case of um_physics_init_mod (idempotent).
 inline void init_pc2_conv(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) return;
   dbsdtbs_turb_0 = nml.get_real("cloud", "dbsdtbs_turb_0");
   // cv_scheme == comorph: forced_cu_cca and the pressure forcing
   l_pc2_homog_conv_pressure = nml.get_string("convection", "cv_scheme") == "comorph";
@@ -72,6 +84,7 @@ inline bool l_bm_tweaks = false;
 // The cloud_pc2_tol assignments, the bimodal options and the scheme_pc2 case of
 // um_physics_init_mod for these items (idempotent).
 inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) return;
   cloud_pc2_tol = nml.get_real("cloud", "cloud_pc2_tol");
   cloud_pc2_tol_2 = nml.get_real("cloud", "cloud_pc2_tol_2");
   ez_max_bm = nml.get_real("cloud", "ez_max");
@@ -103,6 +116,11 @@ inline double ice_width = -1073741824.0, cff_spread_rate = -1073741824.0;
 inline double rhcrit[86];  // rhcrit(1:model_levels), Fortran index k is rhcrit[k]
 
 inline void init_precip_cloud(const lfric::NamelistFile& nml) {
+  rhcrit[1] = 0.96;
+  if (!cloud_um(nml)) {
+    i_cld_vn = i_cld_off;
+    return;
+  }
   cff_spread_rate = nml.get_real("cloud", "cff_spread_rate");
   const std::string f = nml.get_string("cloud", "falliceshear_method");
   if (f == "off") falliceshear_method = ignore_shear;
@@ -125,9 +143,14 @@ constexpr int forced_cu_off = 0, forced_cu_on = 1, cbl_and_cu = 2, forced_cu_cca
 constexpr int rhcpt_off = 0, rhcpt_tke_based = 2;
 inline int forced_cu = -32768;  // imdi
 inline int i_rhcpt = -32768;    // imdi
+constexpr int imdi_rhcpt = -32768;
 
 // rh_crit_opt and the scheme_pc2 forced_cu setting (cloud = 'um', scheme = 'pc2'; idempotent).
 inline void init_bl_cloud(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) {
+    forced_cu = forced_cu_off;
+    return;
+  }
   const std::string o = nml.get_string("cloud", "rh_crit_opt");
   if (o == "namelist") i_rhcpt = rhcpt_off;
   else if (o == "tke") i_rhcpt = rhcpt_tke_based;

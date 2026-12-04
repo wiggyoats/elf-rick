@@ -268,6 +268,12 @@ class Parser:
             return ('lit', v)
         if k == 'op' and v == '(':
             e = self.p_eqv()
+            if self.peek() == ('op', ','):
+                rest = []
+                while self.accept('op', ','):
+                    rest.append(self.p_arg())
+                self.expect('op', ')')
+                return ('implied', [e] + rest)
             self.expect('op', ')')
             return ('paren', e)
         if k == 'op' and v in ('(/', '['):
@@ -525,6 +531,7 @@ class Routine:
         self.module = None
         self.sym = {}
         self.internal = []
+        self.host = None
 
 
 IF_RE = re.compile(r'^if\s*\(')
@@ -573,8 +580,8 @@ def parse_statement_simple(text, a, b):
                 raise SyntaxError('call args: ' + t)
         return Stmt('call', a, b, name=mm.group(1), args=args, text=t)
     w = t.split()[0] if t.split() else ''
-    if re.match(r'^(return|exit|cycle|continue|stop|go\s*to|write|print|read|open|close|nullify|format|flush|rewind)\b', t):
-        mm = re.match(r'^(return|exit|cycle|continue|stop|goto|go\s*to|write|print|read|open|close|nullify|format|flush|rewind)\b\s*(.*)$', t)
+    if re.match(r'^(return|exit|cycle|continue|stop|go\s*to|write|print|read|open|close|nullify|format|flush|rewind|inquire|backspace)\b', t):
+        mm = re.match(r'^(return|exit|cycle|continue|stop|goto|go\s*to|write|print|read|open|close|nullify|format|flush|rewind|inquire|backspace)\b\s*(.*)$', t)
         k = mm.group(1).replace(' ', '')
         return Stmt(k, a, b, arg=mm.group(2).strip(), text=t)
     if re.match(r'^(allocate|deallocate)\s*\(', t):
@@ -620,6 +627,9 @@ def parse_body(lls, pos, stop):
     while pos < len(lls):
         a, b, t = lls[pos]
         tt = t.strip()
+        ml = re.match(r'^(\d+)\s+((?:if|do|select)\b.*)$', tt)
+        if ml:
+            tt = ml.group(2)
         # named construct
         label = None
         m = re.match(r'^([a-z_][a-z0-9_]*)\s*:\s*(do|if|select)\b(.*)$', tt)
@@ -730,7 +740,22 @@ def parse_body(lls, pos, stop):
                 out.append(Stmt('where1', a, b, cond=parse_expr(tt[tt.index('(') + 1:j]), stmt=parse_statement_simple(rest, a, b)))
                 pos += 1
                 continue
-            raise SyntaxError('block where unsupported')
+            node = Stmt('where', a, b, cond=parse_expr(tt[tt.index('(') + 1:j]), branches=[])
+            pos += 1
+            cur = node.cond
+            while True:
+                body, pos, term = parse_body(lls, pos, [r'^else\s*where\b', r'^elsewhere\b', r'^end\s*where\b', r'^endwhere\b'])
+                node.branches.append((cur, body, lls[pos][0]))
+                if re.match(r'^else\s*where|^elsewhere', term):
+                    rest2 = re.sub(r'^else\s*where\s*', '', term)
+                    cur = parse_expr(rest2[1:rest2.rindex(')')]) if rest2.startswith('(') else None
+                    pos += 1
+                    continue
+                node.end = lls[pos][1]
+                pos += 1
+                break
+            out.append(node)
+            continue
         if re.match(r'^(associate|interface|block)\b', tt):
             raise SyntaxError('unsupported construct: ' + tt)
         out.append(parse_statement_simple(tt, a, b))
@@ -739,6 +764,155 @@ def parse_body(lls, pos, stop):
 
 
 ROUTINE_RE = re.compile(r'^(?:(?:pure|elemental|recursive|impure)\s+)*(?:(real|integer|logical|character|double precision|type)\s*(\(.*?\))?\s*)?(?:(?:pure|elemental|recursive)\s+)*(subroutine|function)\s+([a-z_][a-z0-9_]*)\s*(\((.*?)\))?\s*(result\s*\(\s*([a-z0-9_]+)\s*\))?\s*$')
+
+
+
+def apply_parameter_stmt(t, decls):
+    """parameter(a=1, b=2): marks already-declared symbols as named constants"""
+    inner = t[t.index('(') + 1:t.rindex(')')]
+    for item in split_top(inner, ','):
+        nm, val = item.split('=', 1)
+        nm = nm.strip()
+        for s in decls:
+            if s.name == nm:
+                s.param = True
+                s.init = val.strip()
+                break
+        else:
+            raise SyntaxError('parameter for undeclared ' + nm)
+
+
+def apply_data_stmt(t, decls):
+    """data x /v1, v2, .../ : attaches an initial value list to the declared symbol"""
+    body = t[4:].strip()
+    for m in re.finditer(r'([a-z_][a-z0-9_]*)\s*/([^/]*)/', body):
+        nm, vals = m.group(1), m.group(2)
+        for s in decls:
+            if s.name == nm:
+                s.data = [v.strip() for v in vals.split(',') if v.strip()]
+                s.save = True
+                break
+        else:
+            raise SyntaxError('data for undeclared ' + nm)
+
+
+def _parse_routine(lls, pos, cur_mod, path, want_bodies, rm, a):
+    r = Routine()
+    r.file = path
+    r.first = a
+    r.module = cur_mod
+    r.kind = rm.group(3)
+    r.name = rm.group(4)
+    r.args = [x.strip() for x in rm.group(6).split(',')] if rm.group(6) and rm.group(6).strip() else []
+    r.result = rm.group(8)
+    rtype = rm.group(1)
+    if rtype:
+        s = Sym(r.result or r.name)
+        s.ftype = 'real' if rtype == 'double precision' else rtype
+        sel = rm.group(2)
+        if sel:
+            sel = sel.strip()[1:-1]
+            sel = re.sub(r'^kind\s*=\s*', '', sel)
+            if rtype == 'type':
+                s.tname = sel
+            elif rtype == 'character':
+                s.charlen = sel
+            else:
+                s.kind = sel
+        r.rtype = s
+    pos += 1
+    # spec part
+    while pos < len(lls):
+        a2, b2, t2 = lls[pos]
+        t2s = t2.strip()
+        um = re.match(r'^use\s+([a-z_][a-z0-9_]*)\s*(,\s*only\s*:\s*(.*))?$', t2s)
+        if um:
+            names = None
+            if um.group(3) is not None:
+                names = []
+                for n in split_top(um.group(3), ','):
+                    n = n.strip()
+                    if n:
+                        if '=>' in n:
+                            l, rr = n.split('=>')
+                            names.append((l.strip(), rr.strip()))
+                        else:
+                            names.append((n, n))
+            r.uses.append((um.group(1), names))
+            pos += 1
+            continue
+        if re.match(r'^(implicit|save|private|public)\b', t2s) or re.match(r'^(external|intrinsic)\b', t2s):
+            pos += 1
+            continue
+        if re.match(r'^(interface)\b', t2s):
+            # skip interface block
+            while not re.match(r'^end\s*interface', lls[pos][2].strip()):
+                pos += 1
+            pos += 1
+            continue
+        if re.match(r'^type\s*[,:a-z]', t2s) and not re.match(r'^type\s*\(', t2s):
+            # derived type definition: skip
+            while not re.match(r'^end\s*type', lls[pos][2].strip()):
+                pos += 1
+            pos += 1
+            continue
+        d = None
+        if TYPE_RE.match(t2s):
+            d = parse_decl(t2s)
+        if d is not None:
+            for s in d:
+                s.dummy = s.name in r.args
+                r.decls.append(s)
+            pos += 1
+            continue
+        if re.match(r'^parameter\s*\(', t2s):
+            apply_parameter_stmt(t2s, r.decls)
+            pos += 1
+            continue
+        if re.match(r'^data\b', t2s):
+            apply_data_stmt(t2s, r.decls)
+            pos += 1
+            continue
+        if re.match(r'^(dimension)\b', t2s):
+            raise SyntaxError('unsupported spec stmt ' + t2s)
+        break
+    # A function may declare its result type in the body (`real :: f`) instead of a
+    # type prefix on the header; use that declaration as the result type.
+    if r.kind == 'function' and r.rtype is None:
+        for s in r.decls:
+            if s.name == r.name:
+                r.rtype = s
+                break
+    # body
+    endre = r'^end\s*(subroutine|function)\b'
+    if not want_bodies:
+        depth = 0
+        while True:
+            tl = lls[pos][2].strip()
+            if re.match(endre, tl):
+                if depth == 0:
+                    break
+                depth -= 1
+            elif ROUTINE_RE.match(tl):
+                depth += 1
+            pos += 1
+        r.last = lls[pos][1]
+        pos += 1
+        return r, pos
+    body, pos, term = parse_body(lls, pos, [endre, r'^contains$'])
+    r.body = body
+    if term == 'contains':
+        pos += 1
+        while not re.match(endre, lls[pos][2].strip()):
+            rm2 = ROUTINE_RE.match(lls[pos][2].strip())
+            if not rm2:
+                raise SyntaxError('bad internal procedure line: ' + lls[pos][2])
+            r2, pos = _parse_routine(lls, pos, cur_mod, path, want_bodies, rm2, lls[pos][0])
+            r2.host = r
+            r.internal.append(r2)
+    r.last = lls[pos][1]
+    pos += 1
+    return r, pos
 
 
 def parse_file(path, want_bodies=True):
@@ -772,95 +946,7 @@ def parse_file(path, want_bodies=True):
             continue
         rm = ROUTINE_RE.match(tt)
         if rm:
-            r = Routine()
-            r.file = path
-            r.first = a
-            r.module = cur_mod
-            r.kind = rm.group(3)
-            r.name = rm.group(4)
-            r.args = [x.strip() for x in rm.group(6).split(',')] if rm.group(6) and rm.group(6).strip() else []
-            r.result = rm.group(8)
-            rtype = rm.group(1)
-            if rtype:
-                s = Sym(r.result or r.name)
-                s.ftype = 'real' if rtype == 'double precision' else rtype
-                sel = rm.group(2)
-                if sel:
-                    sel = sel.strip()[1:-1]
-                    sel = re.sub(r'^kind\s*=\s*', '', sel)
-                    if rtype == 'type':
-                        s.tname = sel
-                    elif rtype == 'character':
-                        s.charlen = sel
-                    else:
-                        s.kind = sel
-                r.rtype = s
-            pos += 1
-            # spec part
-            while pos < len(lls):
-                a2, b2, t2 = lls[pos]
-                t2s = t2.strip()
-                um = re.match(r'^use\s+([a-z_][a-z0-9_]*)\s*(,\s*only\s*:\s*(.*))?$', t2s)
-                if um:
-                    names = None
-                    if um.group(3) is not None:
-                        names = []
-                        for n in split_top(um.group(3), ','):
-                            n = n.strip()
-                            if n:
-                                if '=>' in n:
-                                    l, rr = n.split('=>')
-                                    names.append((l.strip(), rr.strip()))
-                                else:
-                                    names.append((n, n))
-                    r.uses.append((um.group(1), names))
-                    pos += 1
-                    continue
-                if re.match(r'^(implicit|save|private|public)\b', t2s) or re.match(r'^(external|intrinsic)\b', t2s):
-                    pos += 1
-                    continue
-                if re.match(r'^(interface)\b', t2s):
-                    # skip interface block
-                    while not re.match(r'^end\s*interface', lls[pos][2].strip()):
-                        pos += 1
-                    pos += 1
-                    continue
-                if re.match(r'^type\s*[,:a-z]', t2s) and not re.match(r'^type\s*\(', t2s):
-                    # derived type definition: skip
-                    while not re.match(r'^end\s*type', lls[pos][2].strip()):
-                        pos += 1
-                    pos += 1
-                    continue
-                d = None
-                if TYPE_RE.match(t2s):
-                    d = parse_decl(t2s)
-                if d is not None:
-                    for s in d:
-                        s.dummy = s.name in r.args
-                        r.decls.append(s)
-                    pos += 1
-                    continue
-                if re.match(r'^data\b', t2s) and not want_bodies:
-                    pos += 1
-                    continue
-                if re.match(r'^(dimension|parameter|data)\b', t2s):
-                    raise SyntaxError('unsupported spec stmt ' + t2s)
-                break
-            # body
-            endre = r'^end\s*(subroutine|function)\b'
-            if not want_bodies:
-                while not re.match(endre, lls[pos][2].strip()):
-                    pos += 1
-                r.last = lls[pos][1]
-                pos += 1
-                routines.append(r)
-                continue
-            body, pos, term = parse_body(lls, pos, [endre, r'^contains$'])
-            r.body = body
-            if term == 'contains':
-                raise SyntaxError('internal procedures not supported in ' + r.name)
-            r.last = lls[pos][1]
-            pos += 1
+            r, pos = _parse_routine(lls, pos, cur_mod, path, want_bodies, rm, a)
             routines.append(r)
             continue
         # module specification part
@@ -890,8 +976,16 @@ def parse_file(path, want_bodies=True):
                         s.line = a
                         modinfo['decls'].append(s)
             elif re.match(r'^type\s*[,:a-z]', tt) and not re.match(r'^type\s*\(', tt):
+                tm = re.match(r'^type\s*(?:,[^:]*)?(?:::)?\s*([a-z_][a-z0-9_]*)\s*$', tt)
+                comps = []
+                pos += 1
                 while not re.match(r'^end\s*type', lls[pos][2].strip()):
+                    ct = lls[pos][2].strip()
+                    if TYPE_RE.match(ct):
+                        comps += parse_decl(ct)
                     pos += 1
+                if tm:
+                    modinfo.setdefault('types', {})[tm.group(1)] = comps
             elif re.match(r'^interface\b', tt):
                 while not re.match(r'^end\s*interface', lls[pos][2].strip()):
                     pos += 1

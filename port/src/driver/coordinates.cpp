@@ -16,6 +16,7 @@ EtaProfile eta_profile_of(const Config& config) {
   switch (config.extrusion.method) {
     case ExtrusionMethod::Dcmip: return EtaProfile::Dcmip;
     case ExtrusionMethod::UmL70_50t_20s_80km: return EtaProfile::UmL70_50t_20s_80km;
+    case ExtrusionMethod::UmL70_61t_9s_40km: return EtaProfile::UmL70_61t_9s_40km;
     case ExtrusionMethod::UmL85_50t_35s_85km: return EtaProfile::UmL85_50t_35s_85km;
     default: return EtaProfile::Uniform;
   }

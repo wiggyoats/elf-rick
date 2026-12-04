@@ -479,8 +479,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   cloud_inputs_mod::init_pc2_initiation(c);
   cv_run_mod::init(c);
   mphys_inputs_mod::init(c);
-  cfg.cloud_um = c.get_string("section_choice", "cloud") == "um";
-  cfg.scheme_pc2 = c.get_string("cloud", "scheme") == "pc2";
+  cfg.cloud_um = cloud_inputs_mod::cloud_um(c);
+  cfg.scheme_pc2 = cfg.cloud_um && c.get_string("cloud", "scheme") == "pc2";
   cfg.fric_heating = c.get_logical("blayer", "fric_heating");
   cfg.leonard_term = c.get_logical("mixing", "leonard_term", false);
   cfg.outer_iterations = c.get_int("timestepping", "outer_iterations");
@@ -489,7 +489,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   else if (ll == "flux") cfg.lowest_level = lowest_level_flux;
   else if (ll == "gradient") cfg.lowest_level = lowest_level_gradient;
   else throw std::runtime_error("bl_imp2: unknown lowest_level " + ll);
-  if (!cfg.cloud_um) throw std::runtime_error("bl_imp2: cloud /= um not ported");
   if (mphys_inputs_mod::l_casim) throw std::runtime_error("bl_imp2: CASIM not ported");
 
   bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),

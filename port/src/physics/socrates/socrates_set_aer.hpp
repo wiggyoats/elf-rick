@@ -1,0 +1,16 @@
+// socrates_set_aer (SOCRATES)
+#pragma once
+
+#include <string>
+
+#include "physics/socrates/fio.hpp"
+#include "physics/socrates/def_aer.hpp"
+#include "physics/socrates/def_control.hpp"
+#include "physics/socrates/def_dimen.hpp"
+#include "physics/socrates/def_spectrum.hpp"
+
+namespace lfric::physics {
+
+void set_aer(straer& aer, strctrl& control, strdim& dimen, strspecdata& spectrum, int n_profile, int n_layer, int* n_aer_mode_p, Fa<int, 1> profile_list_a, int* n_layer_stride_p, int* n_aer_layer_p, Fa<double, 3> aer_mix_ratio_a, Fa<double, 4> aer_absorption_a, Fa<double, 4> aer_scattering_a, Fa<double, 4> aer_asymmetry_a, Fa<double, 1> aer_mix_ratio_1d_a, Fa<double, 1> aer_absorption_1d_a, Fa<double, 1> aer_scattering_1d_a, Fa<double, 1> aer_asymmetry_1d_a, Fa<double, 2> mean_rel_humidity_a, Fa<double, 1> mean_rel_humidity_1d_a, lg* l_water_soluble_p, Fa<double, 2> water_soluble_a, Fa<double, 1> water_soluble_1d_a, lg* l_dust_like_p, Fa<double, 2> dust_like_a, Fa<double, 1> dust_like_1d_a, lg* l_oceanic_p, Fa<double, 2> oceanic_a, Fa<double, 1> oceanic_1d_a, lg* l_soot_p, Fa<double, 2> soot_a, Fa<double, 1> soot_1d_a, lg* l_ash_p, Fa<double, 2> ash_a, Fa<double, 1> ash_1d_a, lg* l_sulphuric_p, Fa<double, 2> sulphuric_a, Fa<double, 1> sulphuric_1d_a, lg* l_ammonium_sulphate_p, Fa<double, 2> ammonium_sulphate_a, Fa<double, 1> ammonium_sulphate_1d_a, lg* l_saharan_dust_p, Fa<double, 2> saharan_dust_a, Fa<double, 1> saharan_dust_1d_a, lg* l_accum_sulphate_p, Fa<double, 2> accum_sulphate_a, Fa<double, 1> accum_sulphate_1d_a, lg* l_aitken_sulphate_p, Fa<double, 2> aitken_sulphate_a, Fa<double, 1> aitken_sulphate_1d_a, lg* l_fresh_soot_p, Fa<double, 2> fresh_soot_a, Fa<double, 1> fresh_soot_1d_a, lg* l_aged_soot_p, Fa<double, 2> aged_soot_a, Fa<double, 1> aged_soot_1d_a, lg* l_sodium_chloride_p, Fa<double, 2> sodium_chloride_a, Fa<double, 1> sodium_chloride_1d_a, lg* l_seasalt_film_p, Fa<double, 2> seasalt_film_a, Fa<double, 1> seasalt_film_1d_a, lg* l_seasalt_jet_p, Fa<double, 2> seasalt_jet_a, Fa<double, 1> seasalt_jet_1d_a, lg* l_dust_div1_p, Fa<double, 2> dust_div1_a, Fa<double, 1> dust_div1_1d_a, lg* l_dust_div2_p, Fa<double, 2> dust_div2_a, Fa<double, 1> dust_div2_1d_a, lg* l_dust_div3_p, Fa<double, 2> dust_div3_a, Fa<double, 1> dust_div3_1d_a, lg* l_dust_div4_p, Fa<double, 2> dust_div4_a, Fa<double, 1> dust_div4_1d_a, lg* l_dust_div5_p, Fa<double, 2> dust_div5_a, Fa<double, 1> dust_div5_1d_a, lg* l_dust_div6_p, Fa<double, 2> dust_div6_a, Fa<double, 1> dust_div6_1d_a, lg* l_biomass_1_p, Fa<double, 2> biomass_1_a, Fa<double, 1> biomass_1_1d_a, lg* l_biomass_2_p, Fa<double, 2> biomass_2_a, Fa<double, 1> biomass_2_1d_a, lg* l_biogenic_p, Fa<double, 2> biogenic_a, Fa<double, 1> biogenic_1d_a, lg* l_ocff_fresh_p, Fa<double, 2> ocff_fresh_a, Fa<double, 1> ocff_fresh_1d_a, lg* l_ocff_aged_p, Fa<double, 2> ocff_aged_a, Fa<double, 1> ocff_aged_1d_a, lg* l_delta_p, Fa<double, 2> delta_a, Fa<double, 1> delta_1d_a, lg* l_murk_p, Fa<double, 2> murk_a, Fa<double, 1> murk_1d_a, lg* l_nitrate_p, Fa<double, 2> nitrate_a, Fa<double, 1> nitrate_1d_a, lg* l_twobindust_1_p, Fa<double, 2> twobindust_1_a, Fa<double, 1> twobindust_1_1d_a, lg* l_twobindust_2_p, Fa<double, 2> twobindust_2_a, Fa<double, 1> twobindust_2_1d_a, lg* l_invert_p, lg* l_profile_last_p);
+
+}  // namespace lfric::physics
