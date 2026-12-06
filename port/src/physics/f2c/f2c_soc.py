@@ -4,8 +4,10 @@
 #
 #   COVCASES=rad_gas python3 f2c_soc.py <outdir> <routine> [<routine> ...]
 #
-# COVCASES: comma-separated reference/atm case names whose gcov counts (private copies under
-# /tmp/claude-1000/rad-cov/gcda-<case>, see annotate.sh there) are summed; a line counts as run if any runs it.
+# COVCASES: comma-separated reference/atm case names whose gcov counts are summed; a line counts as run if
+# any runs it. SOC_ANNOTATE must name a script like reference/kcap/annotate.sh that reads the gcda files of
+# case $COVCASE (the 12-04 one kept private copies of each case's gcda files outside the repo; it is gone,
+# so it has to be recreated before the generator is run again).
 # Writes <outdir>/<fortran file stem>.{cpp,hpp} for every routine reached (callees included); routines named in
 # <outdir>/skip.txt are not translated (hand-written C++ is expected); type definitions are written to
 # <outdir>/<module file stem>.hpp.
@@ -14,7 +16,9 @@ from f2c_parse import *
 import f2c
 from f2c import mangle, lit_real, find_routine, module_sym, parsed, find_module, INDEX, Unsupported
 
-ANNOTATE = os.environ.get('SOC_ANNOTATE', '/tmp/claude-1000/rad-cov/annotate.sh')
+ANNOTATE = os.environ.get('SOC_ANNOTATE')
+if not ANNOTATE:
+    sys.exit('f2c_soc.py: set SOC_ANNOTATE to a per-case coverage script (see the header comment)')
 COVCASES = [c for c in os.environ.get('COVCASES', 'rad_gas').split(',') if c]
 RT = 'physics/socrates/fio.hpp'
 
@@ -1826,7 +1830,7 @@ def write_kernel(outdir, g, key):
     R = g.R
     kdir = os.path.join(outdir, '..', 'kernels')
     stem = os.path.basename(R.file)[:-4]
-    argsf = '~/lfric-kokkos/reference/atm/scm-rad_gas/kcap/%s.args' % key
+    argsf = os.path.join(ROOT, 'reference/atm/scm-rad_gas/kcap/%s.args' % key)
     rec = [l.strip().split('|')[1] for l in open(argsf)]
     if len(rec) != len(R.args):
         print('WARNING: %s: %d recorded args, %d dummies' % (key, len(rec), len(R.args)))
@@ -1867,8 +1871,7 @@ double model_seconds_of_call(const lfric::NamelistFile& nml) {
   model_call_number() = n;
   const int n_radstep = nml.get_int("radiation", "n_radstep");
   const double dt = nml.get_real("timestepping", "dt");
-  const char* t0 = std::getenv("SOC_T0_STEPS");
-  return dt * ((double(n) - 1.0) * n_radstep + (t0 ? std::atof(t0) : 0.0));
+  return dt * ((double(n) - 1.0) * n_radstep);
 }
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
@@ -1876,8 +1879,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   socrates_setup::gas_now(ctx.config, model_seconds_of_call(ctx.config));
   %s(
       %s);
-  // debugging aid: SOC_DUMP=<dir> writes the record after the call (compare with <key>_<n>_out.bin)
-  if (const char* d = std::getenv("SOC_DUMP")) kcap::write(std::string(d) + "/%s_" + std::to_string(model_call_number()) + "_port.bin", r);
 }
 
 }  // namespace

@@ -2,7 +2,8 @@
 # statement tree, expression AST.  Used by f2c.py.
 import re, os, sys, pickle
 
-WORK = '~/lfric-kokkos/reference/src/lfric_apps/applications/lfric_atm/working'
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))  # repo root
+WORK = os.path.join(ROOT, 'reference/src/lfric_apps/applications/lfric_atm/working')
 
 
 def logical_lines(path):

@@ -1,5 +1,5 @@
 # Environment for building the Fortran reference (sourced by build_reference.sh)
-export R=~/lfric-kokkos/reference
+export R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH=$R/venv/bin:$PATH
 export FC=gfortran
 export LDMPI=mpif90
