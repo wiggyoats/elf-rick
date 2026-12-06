@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/gen/lat_heat_mod.hpp"
 

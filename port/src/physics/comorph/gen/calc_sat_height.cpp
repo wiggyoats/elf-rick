@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/sublevs_mod.hpp"
 
@@ -91,7 +92,9 @@ void calc_sat_height(int n_points, int n_points_sublevs, lg l_mean_with_core, lg
                 i_sat(ic) = i_core_sat(ic);
               }
             } else {
-              throw std::runtime_error("calc_sat_height: lines 193-196 not ported (not run in the BOMEX reference)");
+              if ((sublevs(ic, j_height, i_core_sat(ic)) >= sat_height(ic))) {
+                i_sat(ic) = i_core_sat(ic);
+              }
             }
           }
           if ((i_sat(ic) == i_core_sat(ic))) {
@@ -123,71 +126,65 @@ void calc_sat_height(int n_points, int n_points_sublevs, lg l_mean_with_core, lg
         ic = index_ic_new(ic2);
         i_sat(ic) = (i_prev + 1);
         if ((i_next(ic) > (i_prev + 1))) {
-          throw std::runtime_error("calc_sat_height: lines 249-253 not ported (not run in the BOMEX reference)");
+          { const int _e9 = (i_next(ic) - 1);
+          for (i_lev = (i_prev + 1); i_lev <= _e9; ++i_lev) {
+            if ((sat_height(ic) <= sublevs(ic, j_height, i_lev))) {
+              i_sat(ic) = (i_lev + 1);
+            }
+          } }
         }
       } }
     } else {
-      { const int _e9 = n_new;
-      for (ic2 = 1; ic2 <= _e9; ++ic2) {
+      { const int _e10 = n_new;
+      for (ic2 = 1; ic2 <= _e10; ++ic2) {
         ic = index_ic_new(ic2);
         i_sat(ic) = (i_prev + 1);
         if ((i_next(ic) > (i_prev + 1))) {
-          throw std::runtime_error("calc_sat_height: lines 261-265 not ported (not run in the BOMEX reference)");
+          { const int _e11 = (i_next(ic) - 1);
+          for (i_lev = (i_prev + 1); i_lev <= _e11; ++i_lev) {
+            if ((sat_height(ic) >= sublevs(ic, j_height, i_lev))) {
+              i_sat(ic) = (i_lev + 1);
+            }
+          } }
         }
       } }
     }
-    { const int _e10 = n_new;
-    for (ic2 = 1; ic2 <= _e10; ++ic2) {
+    { const int _e12 = n_new;
+    for (ic2 = 1; ic2 <= _e12; ++ic2) {
       ic = index_ic_new(ic2);
-      { const int _e11 = i_sat(ic); const int _s12 = (-1);
-      for (i_lev = i_next(ic); _s12 > 0 ? i_lev <= _e11 : i_lev >= _e11; i_lev += _s12) {
-        { const int _e13 = n_sublev_vars;
-        for (i_field = 1; i_field <= _e13; ++i_field) {
+      { const int _e13 = i_sat(ic); const int _s14 = (-1);
+      for (i_lev = i_next(ic); _s14 > 0 ? i_lev <= _e13 : i_lev >= _e13; i_lev += _s14) {
+        { const int _e15 = n_sublev_vars;
+        for (i_field = 1; i_field <= _e15; ++i_field) {
           sublevs(ic, i_field, (i_lev + 1)) = sublevs(ic, i_field, i_lev);
         } }
       } }
       i_next(ic) = (i_next(ic) + 1);
       interp = (((sat_height(ic) - sublevs(ic, j_height, i_prev))) / ((sublevs(ic, j_height, i_next(ic)) - sublevs(ic, j_height, i_prev))));
-      { const int _e14 = (j_mean_buoy - 1);
-      for (i_field = (j_height + 1); i_field <= _e14; ++i_field) {
+      { const int _e16 = (j_mean_buoy - 1);
+      for (i_field = (j_height + 1); i_field <= _e16; ++i_field) {
         sublevs(ic, i_field, i_sat(ic)) = ((((one - interp)) * sublevs(ic, i_field, i_prev)) + (interp * sublevs(ic, i_field, i_next(ic))));
       } }
       sublevs(ic, j_height, i_sat(ic)) = sat_height(ic);
     } }
     if ((l_mean_with_core && (i_core_sat_p != nullptr))) {
-      { const int _e15 = n_new;
-      for (ic2 = 1; ic2 <= _e15; ++ic2) {
+      { const int _e17 = n_new;
+      for (ic2 = 1; ic2 <= _e17; ++ic2) {
         ic = index_ic_new(ic2);
         if ((i_core_sat(ic) >= i_sat(ic))) i_core_sat(ic) = (i_core_sat(ic) + 1);
       } }
     }
-    { const int _e16 = n_sat;
-    for (ic2 = 1; ic2 <= _e16; ++ic2) {
+    { const int _e18 = n_sat;
+    for (ic2 = 1; ic2 <= _e18; ++ic2) {
       ic = index_ic_sat(ic2);
       sublevs(ic, j_buoy, i_sat(ic)) = (sat_par_virt_temp(ic) - sublevs(ic, j_env_tv, i_sat(ic)));
     } }
   }
   if ((l_mean_with_core && (i_core_sat_p != nullptr))) {
     n_sat = 0;
-    { const int _e17 = n_points;
-    for (ic = 1; ic <= _e17; ++ic) {
-      if (((i_core_sat(ic) > 0) && ((!(i_sat(ic) == i_core_sat(ic)))))) {
-        n_sat = (n_sat + 1);
-        index_ic_sat(n_sat) = ic;
-      }
-    } }
-    if ((n_sat > 0)) {
-      { const int _e18 = n_sat;
-      for (ic2 = 1; ic2 <= _e18; ++ic2) {
-        ic = index_ic_sat(ic2);
-        interp = (((sublevs(ic, j_height, i_core_sat(ic)) - sublevs(ic, j_height, (i_core_sat(ic) - 1)))) / ((sublevs(ic, j_height, (i_core_sat(ic) + 1)) - sublevs(ic, j_height, (i_core_sat(ic) - 1)))));
-        sublevs(ic, j_mean_buoy, i_core_sat(ic)) = ((((one - interp)) * sublevs(ic, j_mean_buoy, (i_core_sat(ic) - 1))) + (interp * sublevs(ic, j_mean_buoy, (i_core_sat(ic) + 1))));
-      } }
-    }
-    n_sat = 0;
     { const int _e19 = n_points;
     for (ic = 1; ic <= _e19; ++ic) {
-      if (((i_sat(ic) > 0) && ((!(i_sat(ic) == i_core_sat(ic)))))) {
+      if (((i_core_sat(ic) > 0) && ((!(i_sat(ic) == i_core_sat(ic)))))) {
         n_sat = (n_sat + 1);
         index_ic_sat(n_sat) = ic;
       }
@@ -195,6 +192,22 @@ void calc_sat_height(int n_points, int n_points_sublevs, lg l_mean_with_core, lg
     if ((n_sat > 0)) {
       { const int _e20 = n_sat;
       for (ic2 = 1; ic2 <= _e20; ++ic2) {
+        ic = index_ic_sat(ic2);
+        interp = (((sublevs(ic, j_height, i_core_sat(ic)) - sublevs(ic, j_height, (i_core_sat(ic) - 1)))) / ((sublevs(ic, j_height, (i_core_sat(ic) + 1)) - sublevs(ic, j_height, (i_core_sat(ic) - 1)))));
+        sublevs(ic, j_mean_buoy, i_core_sat(ic)) = ((((one - interp)) * sublevs(ic, j_mean_buoy, (i_core_sat(ic) - 1))) + (interp * sublevs(ic, j_mean_buoy, (i_core_sat(ic) + 1))));
+      } }
+    }
+    n_sat = 0;
+    { const int _e21 = n_points;
+    for (ic = 1; ic <= _e21; ++ic) {
+      if (((i_sat(ic) > 0) && ((!(i_sat(ic) == i_core_sat(ic)))))) {
+        n_sat = (n_sat + 1);
+        index_ic_sat(n_sat) = ic;
+      }
+    } }
+    if ((n_sat > 0)) {
+      { const int _e22 = n_sat;
+      for (ic2 = 1; ic2 <= _e22; ++ic2) {
         ic = index_ic_sat(ic2);
         interp = (((sublevs(ic, j_height, i_sat(ic)) - sublevs(ic, j_height, (i_sat(ic) - 1)))) / ((sublevs(ic, j_height, (i_sat(ic) + 1)) - sublevs(ic, j_height, (i_sat(ic) - 1)))));
         sublevs(ic, j_core_buoy, i_sat(ic)) = ((((one - interp)) * sublevs(ic, j_core_buoy, (i_sat(ic) - 1))) + (interp * sublevs(ic, j_core_buoy, (i_sat(ic) + 1))));

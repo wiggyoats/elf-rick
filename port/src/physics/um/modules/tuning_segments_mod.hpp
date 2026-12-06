@@ -51,4 +51,8 @@ inline void init_bl_segment_size(const lfric::NamelistFile& nml, int ncells) {
   }
 }
 
+// (added for the USSP spectral gravity-wave drag) um_sizes_init: ussp_segment when configure_segments and
+// row_length > 1, else row_length. Not read by the single-segment port of gw_ussp.
+inline int ussp_seg_size = -32768;
+
 }  // namespace lfric::physics::tuning_segments_mod

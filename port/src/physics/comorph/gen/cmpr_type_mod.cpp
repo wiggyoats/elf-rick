@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 
 namespace lfric::physics::cm {
@@ -82,10 +83,25 @@ void cmpr_merge(cmpr_type& cmpr_a, cmpr_type& cmpr_b, cmpr_type& cmpr_m, int* in
         if ((i_a > cmpr_a.n_points)) {
           l_continue = false;
           if ((i_b <= cmpr_b.n_points)) {
-            throw std::runtime_error("cmpr_merge: lines 199-204 not ported (not run in the BOMEX reference)");
+            { const int _e1 = cmpr_b.n_points;
+            for (i = i_b; i <= _e1; ++i) {
+              cmpr_m.index_i(i_m) = cmpr_b.index_i(i);
+              cmpr_m.index_j(i_m) = cmpr_b.index_j(i);
+              index_ic_b(i) = i_m;
+              i_m = (i_m + 1);
+            } }
           }
         } else if ((i_b > cmpr_b.n_points)) {
-          throw std::runtime_error("cmpr_merge: lines 209-218 not ported (not run in the BOMEX reference)");
+          l_continue = false;
+          if ((i_a <= cmpr_a.n_points)) {
+            { const int _e2 = cmpr_a.n_points;
+            for (i = i_a; i <= _e2; ++i) {
+              cmpr_m.index_i(i_m) = cmpr_a.index_i(i);
+              cmpr_m.index_j(i_m) = cmpr_a.index_j(i);
+              index_ic_a(i) = i_m;
+              i_m = (i_m + 1);
+            } }
+          }
         }
       } }
       cmpr_m.n_points = (i_m - 1);

@@ -1,0 +1,1040 @@
+area                                          files run  files  lines run    lines
+configuration                                       112    176      12833    28698
+algorithm                                            82    187      11466    35331
+algorithm/transport                                  40     73       4847    16564
+kernel                                               36    110       4259    14274
+convection                                           46    104       4041    14114
+jules/control                                        35     57       3998     7835
+socrates/radiance_core                               57    137       3787    13300
+algorithm/solver                                     24     31       3336     7250
+jules/science                                        57    142       3120    10741
+mesh                                                 24     32       2199     6297
+large_scale_precipitation                            26     48       2134     4858
+algorithm/physics                                    12     38       1879     8241
+driver                                               14     25       1590     3787
+socrates/interface_core                              13     18       1547     3237
+kernel/transport                                     27    104       1436     6027
+algorithm/runtime_constants                          11     12       1390     4680
+function_space                                        6      8       1135     1659
+support                                               7     17        852     2279
+boundary_layer                                       16     52        831     4683
+config_loader_mod                                     1      1        803     1522
+utilities                                            17     24        763     1907
+algorithm/timestepping                                5     10        678     3291
+kernel/solver                                        15     31        641     1384
+field                                                 9      9        586     1136
+io                                                    5     11        558     2223
+large_scale_cloud                                    15     28        529     1784
+kernel/geometry                                      16     20        522     1346
+inventory                                            14     19        484     1303
+algorithm/initialisation                              5     15        476     2238
+algorithm/core_dynamics                               4     16        430     3915
+kernel/inter_function_space                          14     35        416     1125
+psy                                                   4      5        387     1806
+lfric_xios_setup_mod                                  1      1        342      389
+diagnostics                                          13     41        284     4382
+kernel/core_dynamics                                 12     24        280      727
+kernel/algebra                                       14     22        266      491
+solver                                                1      2        227      707
+config_mod                                            1      1        222      764
+lfric_xios_setup_mod_psy                              1      1        220      229
+orography                                             8     15        220      995
+socrates/illumination                                 4      6        216      403
+function_space/dofmap                                 4      4        198      228
+legacy/top_level                                      2      5        188      379
+quadrature                                            3      7        182      389
+legacy/misc                                           2      6        178      659
+key_value                                             2      3        156      433
+atmosphere_service                                    1     10        136      546
+driver_coordinates_mod                                1      1        132      256
+time                                                  4      4        114      214
+kernel/fem                                            4     10        111      375
+kernel/initialisation                                 3     16        107      646
+physics                                               2      3         92      130
+operator                                              3      3         90      137
+kernel/inter_mesh                                     6     29         88     1113
+lfric_xios_context_mod                                1      1         75       92
+jules/initialisation                                  3      5         72      239
+driver_mesh_mod                                       1      1         70      103
+driver_fem_mod                                        1      1         68       81
+lfric_xios_file_mod                                   1      1         67      174
+constants                                             1      1         57       59
+initialisation                                        3      8         55      587
+io_context_collection_mod                             1      1         51      101
+lfric_xios_diag_mod                                   1      1         50      126
+driver_io_mod                                         1      1         47       79
+lfric_atm                                             1      1         40       43
+driver_model_data_mod                                 1      1         39       65
+algorithm/diagnostics                                 2     30         38     5440
+legacy/qxreconf                                       1      1         37       37
+aerosols                                              1      5         37      793
+driver_time_mod                                       1      1         29       31
+lfric_xios_action_mod                                 1      1         27       47
+driver_collections_mod                                1      1         24       24
+lfric_xios_utils_mod                                  1      1         21      105
+scalar                                                2      3         20       75
+driver_comm_mod                                       1      1         18       19
+driver_config_mod                                     1      1         17       26
+driver_log_mod                                        1      1         17       22
+jules_pftparm_nml_iterator_mod                        1      1         16       16
+lfric_xios_temporal_mod                               1      1         11      147
+lfric_xios_driver_mod                                 1      1         10       11
+interface_modules                                     2      2         10       10
+ukca/control                                          1     60         10    11509
+kernel/diagnostics                                    1     13         10      488
+driver_counter_mod                                    1      1          6       10
+jules/util                                            1      2          5       80
+algorithm/diffusion                                   1      8          5     1913
+um_utils                                              1      2          3       14
+driver_modeldb_mod                                    0      1          0        3
+iau_addinf_io_nml_iterator_mod                        0      1          0       16
+iau_ainc_io_nml_iterator_mod                          0      1          0       16
+iau_bcorr_io_nml_iterator_mod                         0      1          0       16
+lfric_xios_field_mod                                  0      1          0      103
+lfric_xios_format_mod                                 0      1          0       54
+lfric_xios_metafile_mod                               0      1          0       97
+lfric_xios_mock_data_mod                              0      1          0       13
+lfric_xios_mock_mod                                   0      1          0      143
+lfric_xios_process_output_mod                         0      1          0       27
+lfric_xios_read_mod                                   0      1          0      204
+lfric_xios_temporal_mod_psy                           0      1          0       63
+lfric_xios_time_axis_mod                              0      1          0      175
+lfric_xios_time_axis_mod_psy                          0      1          0       44
+lfric_xios_write_mod                                  0      1          0      203
+variable_fields_mod                                   0      1          0       27
+large_scale_precipitation/CASIM                       0      4          0      476
+iau                                                   0      3          0      199
+free_tracers                                          0      5          0      275
+kernel_metadata                                       0      1          0        5
+casim                                                 0     46          0     7832
+casim/shipway_activation                              0      3          0      415
+driver/iau_multifile_io                               0      3          0      165
+convection/comorph                                    0    155          0     8938
+physics_diagnostics                                   0      1          0       76
+legacy/grids                                          0      3          0       65
+legacy/dummy_libs                                     0      1          0        4
+legacy/glomap_clim_interface                          0      1          0      110
+legacy/ukca_interface                                 0      9          0      807
+legacy/stash                                          0      5          0      184
+legacy/modules                                        0      3          0       25
+electric                                              0      5          0      110
+socrates/cosp_github                                  0     25          0     5195
+socrates/cosp_control                                 0      6          0      852
+stochastic_physics                                    0      1          0      265
+tracer_advection                                      0      1          0       20
+algorithm/iau                                         0     15          0     2070
+algorithm/limited_area                                0      8          0     2396
+gravity_wave_drag                                     0      7          0     1316
+ukca/science                                          0    219          0    33446
+kernel/iau                                            0      8          0      290
+kernel/external_forcing                               0     20          0      549
+kernel/stph                                           0     17          0      413
+kernel/inter_element_order                            0      6          0      236
+kernel/limited_area                                   0     16          0      689
+kernel/diffusion                                      0     12          0      820
+diffusion_and_filtering                               0      1          0      224
+radiation_control                                     0      3          0      293
+TOTAL                                                               79064   325957
+
+per file (lines run / executable lines):
+     37     123  aerosols/dust_parameters_mod
+    129     150  algorithm/bl_exp_alg_mod
+    618     800  algorithm/bl_exp_alg_mod_psy
+    129     155  algorithm/bl_imp_alg_mod
+    546     691  algorithm/bl_imp_alg_mod_psy
+     21      22  algorithm/bm_tau_alg_mod
+     52      52  algorithm/bm_tau_alg_mod_psy
+     35      77  algorithm/cld_alg_mod
+     65     291  algorithm/cld_alg_mod_psy
+    208     229  algorithm/conv_gr_alg_mod
+    885     902  algorithm/conv_gr_alg_mod_psy
+      4       7  algorithm/core_dynamics/moist_dyn_factors_alg_mod
+     64     165  algorithm/core_dynamics/moist_dyn_factors_alg_mod_psy
+     37     113  algorithm/core_dynamics/rhs_alg_mod
+    325    1156  algorithm/core_dynamics/rhs_alg_mod_psy
+      3      57  algorithm/cosp_diags_mod
+     10      12  algorithm/diagnostics/checks_and_balances_alg_mod
+     28     129  algorithm/diagnostics/print_field_stats_alg_mod
+      5      19  algorithm/diffusion/mixing_alg_mod
+     13      13  algorithm/fsd_condensate_alg_mod
+     55      55  algorithm/fsd_condensate_alg_mod_psy
+     84     181  algorithm/gas_calc_all_mod
+     30      39  algorithm/illuminate_alg_mod
+     72      73  algorithm/illuminate_alg_mod_psy
+     34     125  algorithm/init_aerosol_fields_alg_mod
+    266    2622  algorithm/init_aerosol_fields_alg_mod_psy
+     12      13  algorithm/init_cloud_fields_alg_mod
+     98      98  algorithm/init_cloud_fields_alg_mod_psy
+     28      29  algorithm/init_convection_fields_alg_mod
+    244     244  algorithm/init_convection_fields_alg_mod_psy
+     20      27  algorithm/init_microphysics_fields_alg_mod
+    146     218  algorithm/init_microphysics_fields_alg_mod_psy
+      9       9  algorithm/init_orography_fields_alg_mod
+     66      66  algorithm/init_orography_fields_alg_mod_psy
+     32      44  algorithm/init_radiation_fields_alg_mod
+    266     307  algorithm/init_radiation_fields_alg_mod_psy
+     15      16  algorithm/init_snow_fields_alg_mod
+    129     129  algorithm/init_snow_fields_alg_mod_psy
+     33      38  algorithm/init_soil_fields_alg_mod
+    424     441  algorithm/init_soil_fields_alg_mod_psy
+      3      11  algorithm/init_stph_fields_alg_mod
+     40      60  algorithm/init_surface_fields_alg_mod
+    393     547  algorithm/init_surface_fields_alg_mod_psy
+     37      44  algorithm/init_turbulence_fields_alg_mod
+    228     296  algorithm/init_turbulence_fields_alg_mod_psy
+     71     132  algorithm/initialisation/init_gungho_prognostics_alg_mod
+    247     917  algorithm/initialisation/init_gungho_prognostics_alg_mod_psy
+     18      20  algorithm/initialisation/init_physics_prognostics_alg_mod
+     30      38  algorithm/initialisation/init_thermo_profile_alg_mod
+    110     258  algorithm/initialisation/init_thermo_profile_alg_mod_psy
+    135     155  algorithm/jules_exp_alg_mod
+     17      34  algorithm/jules_exp_alg_mod_psy
+     78      96  algorithm/jules_extra_alg_mod
+    190     190  algorithm/jules_extra_alg_mod_psy
+     75      89  algorithm/jules_imp_alg_mod
+    304     304  algorithm/jules_imp_alg_mod_psy
+      7      11  algorithm/log_field_alg_mod
+     22      26  algorithm/methox_alg_mod
+     24      24  algorithm/methox_alg_mod_psy
+     58      73  algorithm/mphys_alg_mod
+    297     375  algorithm/mphys_alg_mod_psy
+     17      27  algorithm/pc2_checks_alg_mod
+     71      71  algorithm/pc2_checks_alg_mod_psy
+     24      33  algorithm/pc2_conv_coupling_alg_mod
+    124     163  algorithm/pc2_conv_coupling_alg_mod_psy
+     45      57  algorithm/pc2_initiation_alg_mod
+    218     218  algorithm/pc2_initiation_alg_mod_psy
+     22      29  algorithm/pc2_pressure_forcing_alg_mod
+    140     140  algorithm/pc2_pressure_forcing_alg_mod_psy
+     18      24  algorithm/pc2_rad_response_alg_mod
+     84      84  algorithm/pc2_rad_response_alg_mod_psy
+     20      26  algorithm/physics/calc_phys_predictors_alg_mod
+     76     104  algorithm/physics/calc_phys_predictors_alg_mod_psy
+     58     109  algorithm/physics/fast_physics_alg_mod
+    149     470  algorithm/physics/fast_physics_alg_mod_psy
+     20     153  algorithm/physics/map_fd_to_prognostics_alg_mod
+    108    1108  algorithm/physics/map_fd_to_prognostics_alg_mod_psy
+     35      44  algorithm/physics/map_physics_fields_alg_mod
+     65     125  algorithm/physics/map_physics_fields_alg_mod_psy
+     86     104  algorithm/physics/physics_mappings_alg_mod
+    636     962  algorithm/physics/physics_mappings_alg_mod_psy
+    231     392  algorithm/physics/slow_physics_alg_mod
+    395     943  algorithm/physics/slow_physics_alg_mod_psy
+     44      48  algorithm/rad_cloud_alg_mod
+    107     181  algorithm/rad_cloud_alg_mod_psy
+     60      91  algorithm/rad_tile_alg_mod
+    184     450  algorithm/rad_tile_alg_mod_psy
+    166     233  algorithm/radiation_alg_mod
+    848    1259  algorithm/radiation_alg_mod_psy
+     84     285  algorithm/radiation_diags_mod
+    110     171  algorithm/runtime_constants/dycore_constants_mod
+    212     350  algorithm/runtime_constants/dycore_constants_mod_psy
+     23     414  algorithm/runtime_constants/limited_area_constants_mod
+     97     214  algorithm/runtime_constants/physics_constants_mod
+    236     364  algorithm/runtime_constants/physics_constants_mod_psy
+     22      28  algorithm/runtime_constants/runtime_constants_mod
+     13      43  algorithm/runtime_constants/runtime_tools_mod
+    115     183  algorithm/runtime_constants/solver_constants_mod
+    233     334  algorithm/runtime_constants/solver_constants_mod_psy
+    148     813  algorithm/runtime_constants/transport_constants_mod
+    181    1621  algorithm/runtime_constants/transport_constants_mod_psy
+     37      54  algorithm/sci_checksum_alg_mod
+     68     102  algorithm/sci_checksum_alg_mod_psy
+    264     605  algorithm/sci_fem_constants_mod
+    384    1493  algorithm/sci_fem_constants_mod_psy
+     24      64  algorithm/sci_field_bundle_builtins_mod
+     71     160  algorithm/sci_field_bundle_builtins_mod_psy
+     15      36  algorithm/sci_field_minmax_alg_mod
+    357     589  algorithm/sci_geometric_constants_mod
+    711    1224  algorithm/sci_geometric_constants_mod_psy
+    121     476  algorithm/sci_mapping_constants_mod
+    196     920  algorithm/sci_mapping_constants_mod_psy
+     25      28  algorithm/sci_split_combine_w2_alg_mod
+     93      95  algorithm/sci_split_combine_w2_alg_mod_psy
+     89     123  algorithm/socrates_init_mod
+     59      96  algorithm/solver/mixed_operator_alg_mod
+    125     730  algorithm/solver/mixed_operator_alg_mod_psy
+     97     120  algorithm/solver/mixed_schur_preconditioner_alg_mod
+    268     549  algorithm/solver/mixed_schur_preconditioner_alg_mod_psy
+     32      67  algorithm/solver/pressure_operator_alg_mod
+     53     320  algorithm/solver/pressure_operator_alg_mod_psy
+     20      32  algorithm/solver/pressure_precon_alg_mod
+     32      32  algorithm/solver/pressure_precon_alg_mod_psy
+     19      26  algorithm/solver/sci_diagonal_preconditioner_alg_mod
+     19      19  algorithm/solver/sci_diagonal_preconditioner_alg_mod_psy
+     77     145  algorithm/solver/sci_field_vector_mod
+    103     188  algorithm/solver/sci_field_vector_mod_psy
+     24      25  algorithm/solver/sci_hori_mass_matrix_solver_alg_mod
+     16      16  algorithm/solver/sci_hori_mass_matrix_solver_alg_mod_psy
+     18      23  algorithm/solver/sci_mass_matrix_operator_alg_mod
+     67      68  algorithm/solver/sci_mass_matrix_operator_alg_mod_psy
+     71     102  algorithm/solver/sci_mass_matrix_solver_alg_mod
+     44      77  algorithm/solver/sci_mass_matrix_solver_alg_mod_psy
+    115     167  algorithm/solver/sci_r_solver_field_vector_mod
+    152     205  algorithm/solver/sci_r_solver_field_vector_mod_psy
+    151     223  algorithm/solver/semi_implicit_solver_alg_mod
+    616     833  algorithm/solver/semi_implicit_solver_alg_mod_psy
+    322     469  algorithm/solver/si_operators_alg_mod
+    836    1936  algorithm/solver/si_operators_alg_mod_psy
+    284     378  algorithm/timestepping/semi_implicit_timestep_alg_mod
+    354     581  algorithm/timestepping/semi_implicit_timestep_alg_mod_psy
+      5       5  algorithm/timestepping/timestep_method_mod
+     18      39  algorithm/timestepping/timestepping_common_mod
+     17      17  algorithm/timestepping/timestepping_common_mod_psy
+     24     125  algorithm/transport/common/calc_dep_pts_alg_mod
+    147    1135  algorithm/transport/common/calc_dep_pts_alg_mod_psy
+    176     273  algorithm/transport/common/end_of_transport_step_alg_mod
+    448     984  algorithm/transport/common/end_of_transport_step_alg_mod_psy
+    523     777  algorithm/transport/common/flux_precomputations_mod
+    418    1003  algorithm/transport/common/flux_precomputations_mod_psy
+      7      13  algorithm/transport/common/map_w2_to_sh_w2_alg_mod
+     53     106  algorithm/transport/common/map_w2_to_sh_w2_alg_mod_psy
+     13      25  algorithm/transport/common/predictors_alg_mod
+     80     196  algorithm/transport/common/split_transport_utils_mod
+     59      95  algorithm/transport/common/transport_counter_mod
+     17      17  algorithm/transport/common/transport_counter_mod_psy
+     31      39  algorithm/transport/common/transport_metadata_collection_mod
+     89     109  algorithm/transport/common/transport_metadata_mod
+     47     555  algorithm/transport/common/wind_precomputations_mod
+     93     150  algorithm/transport/control/gungho_transport_control_alg_mod
+     52     216  algorithm/transport/control/gungho_transport_control_alg_mod_psy
+     13      14  algorithm/transport/control/moist_mr_transport_alg_mod
+     17      17  algorithm/transport/control/moist_mr_transport_alg_mod_psy
+     35      83  algorithm/transport/control/split_transport_mod
+     34      67  algorithm/transport/control/split_transport_mod_psy
+     52      77  algorithm/transport/control/theta_transport_alg_mod
+    194     284  algorithm/transport/control/theta_transport_alg_mod_psy
+     17      47  algorithm/transport/control/tracer_collection_transport_alg_mod
+    201     343  algorithm/transport/control/transport_controller_mod
+    251     475  algorithm/transport/control/transport_controller_mod_psy
+     25      40  algorithm/transport/control/transport_field_mod
+     34      68  algorithm/transport/control/transport_field_mod_psy
+     51     107  algorithm/transport/control/wind_transport_alg_mod
+    218    1050  algorithm/transport/control/wind_transport_alg_mod_psy
+      8      13  algorithm/transport/ffsl/ffsl_advective_updates_alg_mod
+     52      71  algorithm/transport/ffsl/ffsl_advective_updates_alg_mod_psy
+     50      52  algorithm/transport/ffsl/ffsl_control_alg_mod
+    124     124  algorithm/transport/ffsl/ffsl_control_alg_mod_psy
+    231     411  algorithm/transport/ffsl/ffsl_hori_alg_mod
+    393    1925  algorithm/transport/ffsl/ffsl_hori_alg_mod_psy
+    101     119  algorithm/transport/ffsl/ffsl_vert_alg_mod
+    148     300  algorithm/transport/ffsl/ffsl_vert_alg_mod_psy
+     76      93  algorithm/transport/sl/horizontal_sl_advective_alg_mod
+    245     392  algorithm/transport/sl/horizontal_sl_advective_alg_mod_psy
+      7       7  algorithm/um_control_init_mod
+     37      42  algorithm/um_domain_init_mod
+     36      36  algorithm/um_domain_init_mod_psy
+    136     280  atmosphere_service/qsat_mod
+    150     174  boundary_layer/bdy_expl2
+     18      18  boundary_layer/bdy_impl3
+     21      21  boundary_layer/bdy_impl4
+    172     400  boundary_layer/bl_diags_mod
+      7       7  boundary_layer/bl_lsp
+     11      11  boundary_layer/btq_int
+     11      22  boundary_layer/buoy_tq
+     67      95  boundary_layer/ex_coef
+     25      25  boundary_layer/ex_flux_tq
+     10      10  boundary_layer/ex_flux_uv
+    107     113  boundary_layer/excf_nl_9c
+     12      12  boundary_layer/excfnl_cci
+     22      25  boundary_layer/excfnl_compin
+     19      20  boundary_layer/fm_drag
+     11      16  boundary_layer/kmkh
+    168     232  boundary_layer/kmkhz_9c
+    803    1522  config_loader_mod
+    222     764  config_mod
+     37     374  configuration/aerosol_config_mod
+    104     168  configuration/base_mesh_config_mod
+     18      25  configuration/base_mesh_nml_mod
+    512     990  configuration/blayer_config_mod
+    226     360  configuration/boundaries_config_mod
+    194     510  configuration/check_configuration_mod
+     41      60  configuration/checks_config_mod
+     27     313  configuration/chemistry_config_mod
+    326     549  configuration/cloud_config_mod
+     46     392  configuration/comorph_config_mod
+    153     210  configuration/convection_config_mod
+     46      66  configuration/cosp_config_mod
+     59      98  configuration/damping_layer_config_mod
+    115     218  configuration/departure_points_config_mod
+      4       5  configuration/derived_config_mod
+     67     128  configuration/energy_correction_config_mod
+     34      52  configuration/esm_couple_config_mod
+     21     224  configuration/external_forcing_config_mod
+    106     173  configuration/extrusion_config_mod
+     15      22  configuration/extrusion_nml_mod
+    431     528  configuration/files_config_mod
+    124     214  configuration/finite_element_config_mod
+     30      34  configuration/finite_element_nml_mod
+    165     238  configuration/formulation_config_mod
+      6      64  configuration/formulation_nml_mod
+     12     190  configuration/geostrophic_forcing_config_mod
+    109     174  configuration/helmholtz_solver_config_mod
+     49      68  configuration/iau_addinf_io_config_mod
+     49      68  configuration/iau_ainc_io_config_mod
+     49      68  configuration/iau_bcorr_io_config_mod
+    117     170  configuration/iau_config_mod
+    197     276  configuration/ideal_surface_config_mod
+     77     120  configuration/idealised_config_mod
+      3      19  configuration/idealised_nml_mod
+     79     106  configuration/initial_density_config_mod
+     51      92  configuration/initial_pressure_config_mod
+    134     220  configuration/initial_temperature_config_mod
+     79     138  configuration/initial_vapour_config_mod
+    196     271  configuration/initial_wind_config_mod
+    204     400  configuration/initialization_config_mod
+    177     244  configuration/io_config_mod
+     15      64  configuration/io_nml_mod
+     44      64  configuration/jules_hydrology_config_mod
+      9      10  configuration/jules_hydrology_nml_mod
+     44      79  configuration/jules_model_environment_lfric_config_mod
+    221     310  configuration/jules_nvegparm_config_mod
+     36      37  configuration/jules_nvegparm_nml_mod
+    638     826  configuration/jules_pftparm_config_mod
+    340     340  configuration/jules_pftparm_nml_mod
+    101     148  configuration/jules_radiation_config_mod
+     33      34  configuration/jules_radiation_nml_mod
+    232     358  configuration/jules_sea_seaice_config_mod
+     75      91  configuration/jules_sea_seaice_nml_mod
+    138     241  configuration/jules_snow_config_mod
+     24      25  configuration/jules_snow_nml_mod
+     44      64  configuration/jules_soil_config_mod
+      9      10  configuration/jules_soil_nml_mod
+    254     459  configuration/jules_surface_config_mod
+     84      85  configuration/jules_surface_nml_mod
+     94     124  configuration/jules_surface_types_config_mod
+     11      84  configuration/jules_urban_config_mod
+    119     200  configuration/jules_vegetation_config_mod
+     33      34  configuration/jules_vegetation_nml_mod
+     62      92  configuration/logging_config_mod
+      6       7  configuration/logging_nml_mod
+    231     360  configuration/microphysics_config_mod
+      6      91  configuration/microphysics_nml_mod
+    155     242  configuration/mixed_solver_config_mod
+    114     166  configuration/mixing_config_mod
+     13     117  configuration/multigrid_config_mod
+     19     280  configuration/multires_coupling_config_mod
+     59     132  configuration/namelist_item_mod
+     65     103  configuration/namelist_mod
+     23     215  configuration/nudging_config_mod
+    149     226  configuration/orbit_config_mod
+     14     136  configuration/orographic_drag_config_mod
+     11     116  configuration/orography_agnesi_cartesian_config_mod
+     15     114  configuration/orography_agnesi_spherical_config_mod
+     11     116  configuration/orography_bell_cartesian_config_mod
+     12      88  configuration/orography_bell_spherical_config_mod
+     83     142  configuration/orography_config_mod
+     14     108  configuration/orography_dcmip200_spherical_config_mod
+     12     122  configuration/orography_schar_cartesian_config_mod
+     12      92  configuration/orography_schar_spherical_config_mod
+     91     160  configuration/partitioning_config_mod
+     21      25  configuration/partitioning_nml_mod
+    283     531  configuration/physics_config_mod
+    112     146  configuration/planet_config_mod
+      6      40  configuration/planet_nml_mod
+    301     518  configuration/radiation_config_mod
+   1970    3010  configuration/radiative_gases_config_mod
+    266     572  configuration/section_choice_config_mod
+     99     162  configuration/solver_config_mod
+     24      25  configuration/solver_nml_mod
+    269     459  configuration/specified_surface_config_mod
+     10      78  configuration/spectral_gwd_config_mod
+     39      58  configuration/star_config_mod
+    104    1051  configuration/stochastic_physics_config_mod
+     77     136  configuration/surface_config_mod
+     11     167  configuration/temp_tend_data_config_mod
+     12     175  configuration/theta_relax_config_mod
+     92     143  configuration/time_config_mod
+     15      19  configuration/time_nml_mod
+    163     257  configuration/timestepping_config_mod
+     15      43  configuration/timestepping_nml_mod
+    600    1020  configuration/transport_config_mod
+     21     172  configuration/transport_nml_mod
+     11     167  configuration/vapour_forcing_config_mod
+     13     213  configuration/vapour_relax_config_mod
+     10     129  configuration/vertadvect_config_mod
+     12     190  configuration/wind_forcing_config_mod
+     13     198  configuration/wind_relax_config_mod
+     57      59  constants/planet_constants_mod
+     49      84  convection/calc_3d_cca-cal3dcca
+     28      30  convection/calc_w_eqn
+     50      71  convection/chg_phse-chgphs3c
+     35      55  convection/cloud_w_mod-6a
+     24      24  convection/cmt_heating_mod-6a
+     35      61  convection/con_rad_mod-6a
+     74     102  convection/conv_diag-6a
+    135     372  convection/conv_diag_comp-6a
+     77      92  convection/convec2_mod-6a
+    145     182  convection/cor_engy_mod-6a
+     35      50  convection/correct_small_q_conv
+     41      61  convection/crs_frzl-crsfrz3c
+     10      10  convection/cumulus_test_5a
+     15      16  convection/cv_parcel_neutral_dil
+    127     493  convection/cv_run_mod
+     33      85  convection/cv_set_dependent_switches
+    133     331  convection/cv_stash_flg_mod
+    189     224  convection/dd_call-ddcall6a
+     27      47  convection/dd_env-ddenv6a
+     35      49  convection/dd_init-ddinit6a
+     81     122  convection/ddraught-6a
+     41      57  convection/det_rate_mod-6a
+     54      61  convection/devap-devap3a
+    142     226  convection/downd-downd6a
+    148     200  convection/environ_mod-6a
+     48      57  convection/evp-evp3a
+      9       9  convection/flag_wet-flagw3c
+     12      13  convection/flx_init-flxini6a
+    683    1610  convection/glue_conv-6a
+    243     255  convection/init_conv6a_mod
+     74     234  convection/layer_cn_mod-6a
+     58      58  convection/layer_dd-layerd6a
+     16      18  convection/lift_cond_lev_5a
+     84     105  convection/lift_par_mod-6a
+     51      51  convection/lift_undil_par_mod-6a
+      9       9  convection/mean_w_layer
+    622     982  convection/mid_conv_mod-6a
+     49      50  convection/parcel_ascent_5a
+    105     118  convection/parcel_mod-6a
+     48      54  convection/pevp_bcb-5a
+     22      22  convection/satcal-5a
+     18      26  convection/termdd-termdd2a
+     37      63  convection/thetar_mod-6a
+     28      30  convection/thp_det_mod-6a
+     11      14  convection/water_loading_mod-6a
+     51     209  convection/wtrac_conv
+      6      33  diagnostics/bl_exp_diags_mod
+     26     101  diagnostics/bl_imp_diags_mod
+      7     124  diagnostics/cld_diags_mod
+     84     164  diagnostics/conv_diags_mod
+     16     660  diagnostics/conv_diags_mod_psy
+     30      34  diagnostics/initialise_diagnostics_mod
+     10      28  diagnostics/jules_exp_diags_mod
+     46     122  diagnostics/jules_imp_diags_mod
+     16     441  diagnostics/jules_imp_diags_mod_psy
+      7      27  diagnostics/jules_snow_diags_mod
+     16      49  diagnostics/jules_snow_diags_mod_psy
+     10      36  diagnostics/jules_soil_diags_mod
+     10      47  diagnostics/mphys_diagnostics_mod
+     37      42  driver/create_gungho_prognostics_mod
+    578     755  driver/create_physics_prognostics_mod
+     21      28  driver/field_from_metadata_mod
+    120     183  driver/field_maker_mod
+     78     100  driver/field_mapper_mod
+     42      53  driver/field_spec_mod
+     85     160  driver/gungho_driver_mod
+    229     483  driver/gungho_init_fields_mod
+     22      29  driver/gungho_init_prognostics_driver_mod
+    277     422  driver/gungho_model_mod
+     48     256  driver/gungho_setup_io_mod
+     34      72  driver/gungho_step_mod
+     12      34  driver/gungho_time_axes_mod
+      7      10  driver/initial_output_mod
+     24      24  driver_collections_mod
+     18      19  driver_comm_mod
+     17      26  driver_config_mod
+    132     256  driver_coordinates_mod
+      6      10  driver_counter_mod
+     68      81  driver_fem_mod
+     47      79  driver_io_mod
+     17      22  driver_log_mod
+     70     103  driver_mesh_mod
+     39      65  driver_model_data_mod
+     29      31  driver_time_mod
+     45      48  field/exchange_map_collection_mod
+     21      22  field/field_array_mod
+     16      22  field/field_collection_iterator_mod
+    152     231  field/field_collection_mod
+     64     208  field/field_int32_mod
+     77     126  field/field_parent_mod
+     67     208  field/field_real32_mod
+     84     208  field/field_real64_mod
+     60      63  field/halo_routing_collection_mod
+     22      23  function_space/dofmap/master_dofmap_mod
+     54      61  function_space/dofmap/stencil_2d_dofmap_mod
+     51      53  function_space/dofmap/stencil_dofmap_helper_functions_mod
+     71      91  function_space/dofmap/stencil_dofmap_mod
+      6      35  function_space/fs_continuity_mod
+      6      14  function_space/fs_eigenvalues_mod
+     48      60  function_space/function_space_collection_mod
+    807    1094  function_space/function_space_constructor_helper_functions_mod
+    242     330  function_space/function_space_mod
+     26      26  function_space/polynomial_mod
+     16      63  initialisation/analytic_pressure_profiles_mod
+     22     192  initialisation/analytic_wind_profiles_mod
+     17      57  initialisation/runge_kutta_init_mod
+      7       7  interface_modules/file_manager
+      3       3  interface_modules/rad_ccf
+      6       6  inventory/id_abstract_pair_mod
+     20      29  inventory/id_integer_field_array_pair_mod
+     16      24  inventory/id_integer_field_pair_mod
+     22      32  inventory/id_r32_field_array_2d_pair_mod
+     20      29  inventory/id_r32_field_array_pair_mod
+     16      23  inventory/id_r32_field_pair_mod
+     13      17  inventory/id_r32_operator_pair_mod
+     28      28  inventory/id_r64_field_array_pair_mod
+     22      23  inventory/id_r64_field_pair_mod
+     13      17  inventory/id_r64_operator_pair_mod
+      8       8  inventory/id_real32_pair_mod
+     79     324  inventory/inventory_by_integer_mod
+     99     290  inventory/inventory_by_local_mesh_mod
+    122     381  inventory/inventory_by_mesh_mod
+      7       7  io/io_context_mod
+     34      42  io/io_utility_mod
+     12      40  io/io_value_mod
+    342    1426  io/ncdf_quad_mod
+    163     458  io/ugrid_2d_mod
+     51     101  io_context_collection_mod
+     12      46  jules/control/lfric/check_unavailable_options_mod
+     12      81  jules/control/shared/CN_utils_mod
+     68      72  jules/control/shared/aero
+    180     184  jules/control/shared/ancil_info
+    121     125  jules/control/shared/coastal
+    204     250  jules/control/shared/crop_vars_mod
+    258     262  jules/control/shared/fluxes
+    103     162  jules/control/shared/jules_chemvars_mod
+     84      88  jules/control/shared/jules_forcing_mod
+     48      73  jules/control/shared/jules_hydrology_mod
+      4     105  jules/control/shared/jules_irrig_mod
+    120     135  jules/control/shared/jules_mod
+     12      41  jules/control/shared/jules_model_environment_mod
+      3       3  jules/control/shared/jules_print_mgr
+     50      62  jules/control/shared/jules_radiation_mod
+    175     191  jules/control/shared/jules_sea_seaice_mod
+     12     101  jules/control/shared/jules_snow_mod
+     46     252  jules/control/shared/jules_soil_biogeochem_mod
+     59      89  jules/control/shared/jules_soil_mod
+     88     144  jules/control/shared/jules_surface_mod
+    122     187  jules/control/shared/jules_surface_types_mod
+     31      51  jules/control/shared/jules_urban_mod
+    137     256  jules/control/shared/jules_vegetation_mod
+    219     269  jules/control/shared/jules_wtrac_type_mod
+    131     138  jules/control/shared/lake_mod
+     54     113  jules/control/shared/land_tile_ids_mod
+    142     152  jules/control/shared/p_s_parms
+    300     331  jules/control/shared/prognostics
+    164     233  jules/control/shared/surf_couple_explicit_mod
+    100     141  jules/control/shared/surf_couple_implicit_mod
+     38      52  jules/control/shared/surf_couple_radiation_mod
+      7       7  jules/control/shared/tilepts_jls
+    665     674  jules/control/shared/trif_vars_mod
+    163     167  jules/control/shared/trifctl
+     66     214  jules/control/shared/veg3_field_mod
+     32     105  jules/initialisation/shared/check_compatible_options_mod
+      7      33  jules/initialisation/shared/check_compatible_options_rivers_mod
+     33      45  jules/initialisation/shared/freeze_soil
+      6       7  jules/science/params/c_irrigation_mod
+     23      24  jules/science/params/c_z0h_z0m_mod
+     12      17  jules/science/params/check_jules_nml_values_mod
+      3       3  jules/science/params/cropparm_mod
+     77      80  jules/science/params/nvegparm_mod
+    497     803  jules/science/params/pftparm_mod
+      4      40  jules/science/params/trif_mod
+     50      72  jules/science/params/urban_param_mod
+     40     138  jules/science/params/veg3_param_mod
+    197     246  jules/science/radiation/Jin11_osa_mod
+     36      48  jules/science/radiation/albpft_jls_mod
+     29      29  jules/science/radiation/albsnow_ts_jls_mod
+    134     482  jules/science/radiation/jules_land_albedo_jls_mod
+     87     287  jules/science/radiation/jules_ssi_albedo_jls_mod
+      8       9  jules/science/radiation/set_soil_alb_components
+     82      83  jules/science/soil/calc_fsat_mod
+      5       5  jules/science/surface/calc_air_dens_jls_mod
+      7       7  jules/science/surface/cancap_jls
+     11      11  jules/science/surface/dewpnt_jls
+     17      18  jules/science/surface/elevate
+     81     130  jules/science/surface/fcdch
+     19      19  jules/science/surface/ice_formdrag_lupkes_mod
+     26      26  jules/science/surface/im_sf_pt2_jls
+     22      22  jules/science/surface/jules_grid_update_implicit_jls
+     54      62  jules/science/surface/jules_griddiag_sf_explicit_jls
+     32      33  jules/science/surface/jules_griddiag_sf_implicit_jls
+     23      26  jules/science/surface/jules_gridinit_sf_explicit_jls
+    238     377  jules/science/surface/jules_land_sf_explicit_jls
+     51      56  jules/science/surface/jules_land_sf_implicit.jls
+    195     276  jules/science/surface/jules_ssi_sf_explicit_jls
+     63      92  jules/science/surface/jules_ssi_sf_implicit.jls
+     22      23  jules/science/surface/leaf_jls_mod
+     21      28  jules/science/surface/leaf_limits_mod
+      7       7  jules/science/surface/leaf_lit_jls
+     17      25  jules/science/surface/microbe_jls
+     21      21  jules/science/surface/phi_m_h
+     23      23  jules/science/surface/phi_m_h_vol
+    199     328  jules/science/surface/physiol_jls_mod
+     10      10  jules/science/surface/raero_jls
+     49      56  jules/science/surface/screen_tq_jls
+     19      35  jules/science/surface/sea_rough_int
+     17      19  jules/science/surface/sf_aero
+    189     377  jules/science/surface/sf_diags_mod
+     24      24  jules/science/surface/sf_evap_jls
+     12      12  jules/science/surface/sf_flux_mod
+     25      25  jules/science/surface/sf_melt_jls
+     13      13  jules/science/surface/sf_resist_jls
+     12      12  jules/science/surface/sf_rib
+    153     236  jules/science/surface/sf_stom_jls_mod
+     30      34  jules/science/surface/sfl_int_mod
+     13      15  jules/science/surface/sice_htf_jls
+     38      65  jules/science/surface/smc_ext_jls_mod
+      8       8  jules/science/surface/soil_evap_jls
+     13      13  jules/science/surface/stdev1
+     18      26  jules/science/vegetation/nvg_sparm_jls_mod
+     12      22  jules/science/vegetation/pft_sparm_jls_mod
+     26      78  jules/science/vegetation/sparm_jls_mod
+      5      12  jules/util/shared/metstats/metstats_mod
+     16      16  jules_pftparm_nml_iterator_mod
+     28      29  kernel/algebra/dg_inc_matrix_vector_kernel_mod
+     34      35  kernel/algebra/dg_matrix_vector_kernel_mod
+     28      29  kernel/algebra/matrix_vector_kernel_mod
+     14      15  kernel/algebra/sci_compound_operator_kernel_mod
+     20      21  kernel/algebra/sci_enforce_bc_kernel_mod
+      7      15  kernel/algebra/sci_enforce_lower_bound_kernel_mod
+      8       9  kernel/algebra/sci_face_selector_kernel_mod
+     41      41  kernel/algebra/sci_face_selector_support_mod
+     10      11  kernel/algebra/sci_invert_local_operator_kernel_mod
+     10      21  kernel/algebra/sci_mm_diagonal_kernel_mod
+     25      52  kernel/algebra/sci_operator_algebra_kernel_mod
+      9      19  kernel/algebra/sci_operator_x_times_y_kernel_mod
+     18      41  kernel/algebra/sci_sort_column_above_kernel_mod
+     14      29  kernel/algebra/sci_sort_ref_kernel_mod
+     52      54  kernel/bl_exp_du_kernel_mod
+    356     435  kernel/bl_exp_kernel_mod
+    320     391  kernel/bl_imp2_kernel_mod
+    146     153  kernel/bl_imp_du_kernel_mod
+    116     126  kernel/bl_imp_kernel_mod
+     56      65  kernel/bm_tau_kernel_mod
+    591    1286  kernel/conv_gr_kernel_mod
+     10      11  kernel/core_dynamics/assemble_w2h_from_w2hb_kernel_mod
+     38      40  kernel/core_dynamics/compute_coriolis_matrix_kernel_mod
+     75      79  kernel/core_dynamics/compute_dl_matrix_kernel_mod
+     15      17  kernel/core_dynamics/compute_geopotential_kernel_mod
+     14      15  kernel/core_dynamics/lagged_orog_operator_kernel_mod
+      9      10  kernel/core_dynamics/moist_dyn_gas_kernel_mod
+     16      17  kernel/core_dynamics/moist_dyn_mass_kernel_mod
+     23      24  kernel/core_dynamics/pressure_gradient_p0_kernel_mod
+     26      27  kernel/core_dynamics/rhs_sample_eos_kernel_mod
+     22      53  kernel/core_dynamics/rotation_vector_mod
+     22      23  kernel/core_dynamics/sample_eos_rho_kernel_mod
+     10      11  kernel/core_dynamics/theta_moist_source_kernel_mod
+     10      36  kernel/diagnostics/reference_profile_mod
+     34      36  kernel/fem/sci_compute_div_operator_kernel_mod
+     34      35  kernel/fem/sci_compute_mass_matrix_kernel_w2_mod
+     35     109  kernel/fem/sci_compute_mass_matrix_kernel_w_scalar_mod
+      8      17  kernel/fem/sci_multiplicity_kernel_mod
+     41      45  kernel/fsd_condensate_kernel_mod
+     32      33  kernel/geometry/sci_calc_da_at_w2_kernel_mod
+     13      14  kernel/geometry/sci_calc_delta_at_wtheta_kernel_mod
+     23      24  kernel/geometry/sci_calc_detj_at_w2_kernel_mod
+      8       9  kernel/geometry/sci_calc_dz_centre_kernel_mod
+     12      13  kernel/geometry/sci_calc_dz_face_kernel_mod
+     44     146  kernel/geometry/sci_chi_transform_mod
+     22      23  kernel/geometry/sci_compute_latlon_kernel_mod
+      3       4  kernel/geometry/sci_convert_cart2sphere_vector_kernel_mod
+    192     662  kernel/geometry/sci_coordinate_jacobian_mod
+      9      10  kernel/geometry/sci_get_dz_w3_kernel_mod
+     23      39  kernel/geometry/sci_height_continuous_kernel_mod
+     23      39  kernel/geometry/sci_height_discontinuous_kernel_mod
+     69     158  kernel/geometry/sci_native_jacobian_mod
+     19      20  kernel/geometry/sci_nodal_coordinates_kernel_mod
+     20      21  kernel/geometry/sci_nodal_xyz_coordinates_kernel_mod
+     10      11  kernel/geometry/sci_pointwise_convert_xyz2llr_kernel_mod
+     41      64  kernel/illuminate_kernel_mod
+      8       9  kernel/initial_cloud_kernel_mod
+     22      23  kernel/initial_snow_kernel_mod
+      9      10  kernel/initial_soil_kernel_mod
+     25      26  kernel/initial_surface_kernel_mod
+     23      34  kernel/initialisation/generate_global_gw_fields_mod
+     41      53  kernel/initialisation/hydrostatic_exner_kernel_mod
+     43      48  kernel/initialisation/initial_u_kernel_mod
+     44      51  kernel/inter_function_space/combine_w2_field_kernel_mod
+     16      33  kernel/inter_function_space/sample_flux_kernel_mod
+     18      19  kernel/inter_function_space/sci_average_w2b_to_w2_kernel_mod
+      9      10  kernel/inter_function_space/sci_average_w3_to_w0_kernel_mod
+     65      88  kernel/inter_function_space/sci_compute_sample_u_ops_kernel_mod
+     42      43  kernel/inter_function_space/sci_convert_hdiv_native_kernel_mod
+     44      45  kernel/inter_function_space/sci_dg_convert_hdiv_native_kernel_mod
+     14      29  kernel/inter_function_space/sci_extract_uv_kernel_mod
+      9      19  kernel/inter_function_space/sci_extract_w_kernel_mod
+     34      35  kernel/inter_function_space/sci_project_ws_to_w2_operator_kernel_mod
+     56      59  kernel/inter_function_space/sci_sample_w3_to_wtheta_kernel_mod
+      9      10  kernel/inter_function_space/sci_sample_wtheta_to_w3_kernel_mod
+     12      35  kernel/inter_function_space/sci_w3_to_w2_average_kernel_mod
+     44      51  kernel/inter_function_space/split_w2_field_kernel_mod
+     22      45  kernel/inter_mesh/sci_consist_w2_to_sh_w2_kernel_mod
+     17      35  kernel/inter_mesh/sci_consist_w2h_to_sh_w2h_kernel_mod
+     13      27  kernel/inter_mesh/sci_consist_w2v_to_sh_w2v_kernel_mod
+     12      25  kernel/inter_mesh/sci_inject_sh_w3_to_wt_kernel_mod
+     12      25  kernel/inter_mesh/sci_inject_wt_to_sh_w3_kernel_mod
+     12      25  kernel/inter_mesh/sci_shift_mass_w3_kernel_mod
+     25      26  kernel/interp_bl_kernel_mod
+    513     729  kernel/jules_exp_kernel_mod
+    122     406  kernel/jules_extra_kernel_mod
+    474     678  kernel/jules_imp_kernel_mod
+    105     139  kernel/lw_kernel_mod
+     32      33  kernel/lw_mts_kernel_mod
+     65     145  kernel/lw_rad_tile_kernel_mod
+     11      12  kernel/methox_kernel_mod
+    208     340  kernel/mphys_kernel_mod
+     78      84  kernel/mphys_turb_gen_kernel_mod
+     58      59  kernel/pc2_checks_kernel_mod
+     59      77  kernel/pc2_conv_coupling_kernel_mod
+     53      54  kernel/pc2_homogeneous_kernel_mod
+    139     152  kernel/pc2_initiation_kernel_mod
+     55      65  kernel/process_soil_kernel_mod
+     29      37  kernel/profile_interp_kernel_mod
+      7       8  kernel/rand_seed_kernel_mod
+     15      16  kernel/set_n_cloud_layer_kernel_mod
+     32      33  kernel/set_rad_cloud_kernel_mod
+     29      30  kernel/set_thermodynamic_kernel_mod
+     21      32  kernel/solver/apply_helmholtz_operator_kernel_mod
+     32      33  kernel/solver/apply_mixed_u_operator_kernel_mod
+     55      56  kernel/solver/apply_mixed_wp_operator_kernel_mod
+     96      97  kernel/solver/helmholtz_operator_kernel_mod
+     55     111  kernel/solver/opt_apply_variable_hx_kernel_mod
+     33      34  kernel/solver/sample_eos_operators_kernel_mod
+     33      42  kernel/solver/schur_backsub_kernel_mod
+     30      31  kernel/solver/sci_operator_tri_solve_kernel_mod
+     21      43  kernel/solver/sci_tri_solve_kernel_mod
+     31      32  kernel/solver/w2_normalisation_kernel_mod
+     47      48  kernel/solver/weighted_div_bd_kernel_mod
+     44      45  kernel/solver/weighted_div_kernel_mod
+     52      53  kernel/solver/weighted_proj_2thetav_kernel_mod
+     46      47  kernel/solver/weighted_proj_theta2_vert_kernel_mod
+     45      46  kernel/solver/weighted_proj_theta2v_kernel_mod
+    134     201  kernel/sw_kernel_mod
+     32      43  kernel/sw_mts_kernel_mod
+    201     251  kernel/sw_rad_tile_kernel_mod
+     19      20  kernel/transport/common/consistent_dispersion_kernel_mod
+     85     141  kernel/transport/common/hori_dep_dist_ffsl_kernel_mod
+    158     177  kernel/transport/common/hori_dep_dist_ffsl_sphere_kernel_mod
+     41      42  kernel/transport/common/panel_edge_dist_kernel_mod
+     78      88  kernel/transport/common/panel_edge_support_mod
+     32      36  kernel/transport/common/theta_dispersion_factor_kernel_mod
+     36      38  kernel/transport/common/vert_dep_dist_ffsl_kernel_mod
+     66      85  kernel/transport/common/watkins_kernel_mod
+     75     119  kernel/transport/ffsl/ffsl_flux_xy_kernel_mod
+    228     239  kernel/transport/ffsl/ffsl_flux_xy_special_edge_kernel_mod
+     63      83  kernel/transport/ffsl/ffsl_flux_z_nirvana_kernel_mod
+     65      66  kernel/transport/ffsl/ffsl_flux_z_ppm_kernel_mod
+     25      26  kernel/transport/ffsl/ffsl_fourth_dldz_kernel_mod
+     20      21  kernel/transport/ffsl/ffsl_third_dldz_kernel_mod
+     14      15  kernel/transport/ffsl/fv_difference_2d_kernel_mod
+     12      13  kernel/transport/ffsl/fv_difference_x_kernel_mod
+     12      13  kernel/transport/ffsl/fv_difference_y_kernel_mod
+     11      12  kernel/transport/ffsl/fv_difference_z_kernel_mod
+     16      33  kernel/transport/ffsl/fv_divergence_3d_kernel_mod
+     34      52  kernel/transport/ffsl/subgrid_common_support_mod
+     12      44  kernel/transport/ffsl/subgrid_horizontal_support_mod
+     96     112  kernel/transport/ffsl/subgrid_vertical_support_mod
+      3       4  kernel/transport/ffsl/swift_inner_update_kernel_mod
+      3       4  kernel/transport/ffsl/swift_outer_update_kernel_mod
+     50      84  kernel/transport/sl/horizontal_cubic_sl_kernel_mod
+    113     117  kernel/transport/sl/horizontal_cubic_sl_sphere_kernel_mod
+     69      70  kernel/transport/sl/horizontal_linear_sl_kernel_mod
+     71     264  key_value/key_value_collection_mod
+     85     152  key_value/key_value_mod
+     32      44  large_scale_cloud/bm_calc_tau
+     17      17  large_scale_cloud/bm_ez_diagnosis
+      5       5  large_scale_cloud/bm_ql_mean
+     27     154  large_scale_cloud/cloud_inputs_mod
+     18      18  large_scale_cloud/pc2_bl_forced_cu
+      9      10  large_scale_cloud/pc2_bl_inhom_ice
+     70      70  large_scale_cloud/pc2_bm_initiate
+     23      35  large_scale_cloud/pc2_checks
+     25      26  large_scale_cloud/pc2_checks2
+     46      46  large_scale_cloud/pc2_delta_hom_turb
+     33      41  large_scale_cloud/pc2_environ_mod-6a
+    130     261  large_scale_cloud/pc2_hom_conv
+     20      20  large_scale_cloud/pc2_homog_plus_turb
+     48      79  large_scale_cloud/pc2_initiation_ctl
+     26      30  large_scale_cloud/pc2_total_cf
+     15      30  large_scale_precipitation/gammaf-lspcon3c
+     85      85  large_scale_precipitation/ls_ppn
+    255     347  large_scale_precipitation/ls_ppnc
+     54      97  large_scale_precipitation/lsp_accretion
+     82     153  large_scale_precipitation/lsp_autoc
+     61     133  large_scale_precipitation/lsp_capture
+     93     111  large_scale_precipitation/lsp_deposition
+     74      88  large_scale_precipitation/lsp_evap
+     32      56  large_scale_precipitation/lsp_evap_snow
+    171     229  large_scale_precipitation/lsp_fall
+    216     483  large_scale_precipitation/lsp_ice-lspice3d
+    118     150  large_scale_precipitation/lsp_init
+     63     124  large_scale_precipitation/lsp_melting
+     86      86  large_scale_precipitation/lsp_moments
+     27      85  large_scale_precipitation/lsp_nucleation
+     41     127  large_scale_precipitation/lsp_riming
+     23      23  large_scale_precipitation/lsp_sedim_eulexp
+     38      73  large_scale_precipitation/lsp_settle
+    101     145  large_scale_precipitation/lsp_subgrid
+     28      59  large_scale_precipitation/lsp_taper_ndrop
+     98     196  large_scale_precipitation/lsp_tidy
+    219     377  large_scale_precipitation/lspcon-lspcon3c
+     40      40  large_scale_precipitation/lsprec_mod
+     16      17  large_scale_precipitation/mphys_air_density_mod
+     54     230  large_scale_precipitation/mphys_inputs_mod
+     44      56  large_scale_precipitation/mphys_turb_gen_mixed_phase
+    146     234  legacy/misc/chk_opts_mod
+     32      48  legacy/misc/vectlib_mod
+     37      37  legacy/qxreconf/calc_fit_fsat
+    180     181  legacy/top_level/atm_fields_bounds_mod
+      8       9  legacy/top_level/atmos_physics2_save_restore
+     40      43  lfric_atm
+     27      47  lfric_xios_action_mod
+     75      92  lfric_xios_context_mod
+     50     126  lfric_xios_diag_mod
+     10      11  lfric_xios_driver_mod
+     67     174  lfric_xios_file_mod
+    342     389  lfric_xios_setup_mod
+    220     229  lfric_xios_setup_mod_psy
+     11     147  lfric_xios_temporal_mod
+     21     105  lfric_xios_utils_mod
+      9      43  mesh/add_mesh_map_mod
+     21      25  mesh/check_global_mesh_mod
+     30      51  mesh/create_mesh_mod
+     40      77  mesh/domain_mod
+     40     115  mesh/extrusion_mod
+     52     105  mesh/global_mesh_collection_mod
+     11      48  mesh/global_mesh_map_collection_mod
+    192     460  mesh/global_mesh_mod
+     21     113  mesh/gungho_extrusion_mod
+     24      29  mesh/load_global_mesh_mod
+     26      65  mesh/local_mesh_collection_mod
+    342     865  mesh/local_mesh_mod
+     86     111  mesh/mesh_collection_mod
+    100     248  mesh/mesh_colouring_mod
+    154     155  mesh/mesh_constructor_helper_functions_mod
+     12      45  mesh/mesh_map_collection_mod
+    389    1291  mesh/mesh_mod
+     69     611  mesh/mesh_tiling_mod
+     33     255  mesh/panel_decomposition_mod
+    121     431  mesh/partition_mod
+    283     467  mesh/reference_element_mod
+     13      23  mesh/runtime_partition_lfric_mod
+     44     119  mesh/runtime_partition_mod
+     87     134  mesh/ugrid_mesh_data_mod
+     18      45  operator/operator_parent_mod
+     36      46  operator/operator_real32_mod
+     36      46  operator/operator_real64_mod
+     28     238  orography/assign_orography_field_mod
+     15      30  orography/init_altitude_mod
+     16      59  orography/init_altitude_mod_psy
+     17      44  orography/orography_helper_functions_mod
+     52     156  orography/setup_orography_alg_mod
+     17     141  orography/setup_orography_alg_mod_psy
+      5       5  orography/surface_altitude_alg_mod
+     70      71  orography/surface_altitude_alg_mod_psy
+     65      74  physics/multidata_field_dimensions_mod
+     27      52  physics/time_dimensions_mod
+     57     349  psy/psykal_lite_mod
+    254     543  psy/psykal_lite_phys_mod
+     62     268  psy/sci_psykal_builtin_light_mod
+     14     349  psy/sci_psykal_light_mod
+     75     119  quadrature/quadrature_face_mod
+     24      25  quadrature/quadrature_rule_gaussian_mod
+     83      89  quadrature/quadrature_xyoz_mod
+      8      25  scalar/scalar_int32_mod
+     12      25  scalar/scalar_real64_mod
+     55      71  socrates/illumination/def_orbit
+     53      99  socrates/illumination/socrates_illuminate
+     59      83  socrates/illumination/solang_mod
+     49      69  socrates/illumination/solpos_mod
+     98     126  socrates/interface_core/socrates_bones
+    132     180  socrates/interface_core/socrates_cloud_gen
+    124     162  socrates/interface_core/socrates_runes
+     99     222  socrates/interface_core/socrates_set_aer
+    112     228  socrates/interface_core/socrates_set_atm
+    104     265  socrates/interface_core/socrates_set_bound
+    170     431  socrates/interface_core/socrates_set_cld
+     81     140  socrates/interface_core/socrates_set_cld_dim
+     62      79  socrates/interface_core/socrates_set_cld_mcica
+    143     208  socrates/interface_core/socrates_set_control
+    210     569  socrates/interface_core/socrates_set_diag
+     55     111  socrates/interface_core/socrates_set_dimen
+    157     254  socrates/interface_core/socrates_set_spectrum
+     21      72  socrates/radiance_core/adjust_ir_radiance
+     76     222  socrates/radiance_core/augment_channel_mod
+    103     315  socrates/radiance_core/augment_radiance
+     55      98  socrates/radiance_core/augment_tiled_radiance
+     13      48  socrates/radiance_core/calc_photolysis_incr_mod
+     29      38  socrates/radiance_core/column_solver
+     20      33  socrates/radiance_core/copy_clr_full
+     50      63  socrates/radiance_core/def_aer
+     43      56  socrates/radiance_core/def_atm
+     49      61  socrates/radiance_core/def_bound
+     91     113  socrates/radiance_core/def_cld
+     31      34  socrates/radiance_core/def_control
+     48      83  socrates/radiance_core/def_mcica
+    156     341  socrates/radiance_core/def_out
+     22      30  socrates/radiance_core/def_planck
+    324     694  socrates/radiance_core/def_spectrum
+     15      71  socrates/radiance_core/def_spherical_geometry
+     60      61  socrates/radiance_core/def_ss_prop
+     34      48  socrates/radiance_core/diff_planck_source_mod
+     11      30  socrates/radiance_core/finalise_photol_incr_mod
+    192     476  socrates/radiance_core/grey_opt_prop
+     35      65  socrates/radiance_core/inter_pt_lookup
+     12      16  socrates/radiance_core/ir_source
+     83     119  socrates/radiance_core/map_sub_bands_mod
+    133     189  socrates/radiance_core/mcica_column
+     97     200  socrates/radiance_core/mcica_sample
+     36      50  socrates/radiance_core/monochromatic_gas_flux
+     48      95  socrates/radiance_core/monochromatic_radiance
+     42      79  socrates/radiance_core/monochromatic_radiance_tseq
+     44     216  socrates/radiance_core/opt_prop_aerosol
+     31      48  socrates/radiance_core/opt_prop_baran_mod
+     36     255  socrates/radiance_core/opt_prop_ice_cloud
+     27      44  socrates/radiance_core/opt_prop_pade_2_mod
+     29     173  socrates/radiance_core/opt_prop_water_cloud
+      9      11  socrates/radiance_core/planck_flux_band_mod
+    318     683  socrates/radiance_core/radiance_calc
+    682    1852  socrates/radiance_core/read_spectrum
+     33      48  socrates/radiance_core/rescale_continuum
+     20      35  socrates/radiance_core/rescale_phase_fnc
+     10      10  socrates/radiance_core/rescale_tau_omega
+     53     100  socrates/radiance_core/scale_absorb
+     15      19  socrates/radiance_core/set_cloud_geometry
+     22      53  socrates/radiance_core/set_cloud_pointer
+     20      30  socrates/radiance_core/set_n_cloud_parameter
+      5       6  socrates/radiance_core/set_n_source_coeff
+     22      27  socrates/radiance_core/single_scattering
+     13      19  socrates/radiance_core/single_scattering_all
+     28      56  socrates/radiance_core/solar_coefficient_basic
+     22      44  socrates/radiance_core/solar_source
+    221     363  socrates/radiance_core/solve_band_k_eqv_scl
+     34      34  socrates/radiance_core/solver_homogen_direct
+     17      17  socrates/radiance_core/solver_no_scat
+     50      60  socrates/radiance_core/trans_source_coeff
+     22      22  socrates/radiance_core/two_coeff
+     23      70  socrates/radiance_core/two_coeff_basic
+     28      28  socrates/radiance_core/two_coeff_fast_lw
+     24      25  socrates/radiance_core/two_stream
+    227     702  solver/sci_iterative_solver_mod
+     46      53  support/jules_control_init_mod
+    134     141  support/jules_pftparm_init_mod
+    258     292  support/jules_physics_init_mod
+      4       4  support/um_clock_init_mod
+    335     737  support/um_physics_init_mod
+     36      65  support/um_sizes_init_mod
+     39     564  support/um_ukca_init_mod
+     12      28  time/event_actor_mod
+     13      26  time/event_mod
+     62      91  time/model_clock_mod
+     27      69  time/step_calendar_mod
+     10     133  ukca/control/core/interface/ukca_tracers_mod
+      3       5  um_utils/umprintmgr
+     38      69  utilities/cli_mod
+      7       7  utilities/convert_to_upper_mod
+    101     317  utilities/coord_transform_mod
+      5       5  utilities/cross_product_mod
+    131     152  utilities/halo_comms_mod
+      6       6  utilities/hash_mod
+     19      32  utilities/lfric_core_version_mod
+    148     373  utilities/lfric_mpi_mod
+      6       6  utilities/linked_list_data_mod
+     63     127  utilities/linked_list_mod
+     71     146  utilities/log_mod
+     43     214  utilities/matrix_invert_mod
+     19      59  utilities/remove_duplicates_mod
+     12      22  utilities/sci_query_mod
+      9       9  utilities/signalling_value_mod
+     81     108  utilities/space_from_metadata_mod
+      4       9  utilities/timing_mod

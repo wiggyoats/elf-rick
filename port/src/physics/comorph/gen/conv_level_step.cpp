@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/env_half_mod.hpp"
@@ -227,7 +228,7 @@ void conv_level_step(int n_points, int max_points, int n_points_res, int n_point
   }
   i_call = i_call_mean;
   parcel_dyn(n_points, n_points, max_points, max_points, n_points_res, n_points, n_points_diag, n_diags_super, n_fields_tot, l_down, l_tracer, cmpr, k, std::string(draft_string), i_call, ptr(grid_prev_super), ptr(grid_next_super), ptr(l_within_bl), ptr(layer_mass_step), ptr(sum_massflux), &par_conv_super(1, i_massflux_d), &par_conv_super(1, i_radius), ptr(env_k_fields), ptr(nsq_dry), &par_prev_mean_fields(1, i_temperature), ptr(par_conv_mean_fields), ptr(sublevs), ptr(i_next), ptr(i_sat), ptr(par_mean_w_drag), ptr(par_prev_mean_ss), ptr(par_next_mean_ss), ptr(par_prev_mean_tvl), ptr(par_next_mean_tvl), ptr(res_source_fields), &plume_model_diags, ptr(diags_super), ptr(i_core_sat), ptr(par_conv_core_fields), ptr(core_mean_ratio));
-  i_next_max = [&]() { int _sum13 = -std::numeric_limits<int>::max(); for (int _i12 = 1; _i12 <= n_points; ++_i12)  _sum13 = fmax2(_sum13, (i_next(_i12))); return _sum13; }();
+  i_next_max = [&]() { int _sum13 = -std::numeric_limits<int>::max(); for (int _i12 = 1; _i12 <= n_points; ++_i12)  _sum13 = std::max<int>(_sum13, (i_next(_i12))); return _sum13; }();
   l_reverse = false;
   fields_k_conserved_vars(n_points, max_points, n_fields_tot, l_reverse, ptr(par_conv_mean_fields));
   if (l_par_core) {

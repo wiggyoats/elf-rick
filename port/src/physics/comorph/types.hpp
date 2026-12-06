@@ -8,6 +8,7 @@
 
 namespace lfric::physics::cm {
 
+struct array_dims;
 struct fields_list_type;
 struct cloudfracs_type;
 struct cmpr_type;
@@ -37,6 +38,20 @@ struct ragged_array_type;
 struct ragged_super_type;
 struct res_source_type;
 struct turb_type;
+
+struct array_dims {
+  int i_start = uninit_value<int>();
+  int i_end = uninit_value<int>();
+  int i_len = uninit_value<int>();
+  int j_start = uninit_value<int>();
+  int j_end = uninit_value<int>();
+  int j_len = uninit_value<int>();
+  int k_start = uninit_value<int>();
+  int k_end = uninit_value<int>();
+  int k_len = uninit_value<int>();
+  int halo_i = uninit_value<int>();
+  int halo_j = uninit_value<int>();
+};
 
 struct fields_list_type {
   V3<double> pt;
@@ -126,7 +141,7 @@ struct subregion_diags_type {
 struct genesis_diags_type {
   int n_diags = 0;
   V1<diag_list_type> list;
-  A1<subregion_diags_type> subregion_diags;  // explicit-shape component: size not translated (unsupported)
+  A1<subregion_diags_type> subregion_diags = A1<subregion_diags_type>(1, 4);  // hand: n_regions
 };
 
 struct parcel_diags_type {

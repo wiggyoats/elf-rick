@@ -13,4 +13,8 @@ constexpr int prstatus_normal = 2;
 constexpr int prstatus_diag = 4;
 inline int printstatus = prstatus_normal;
 
+
+// (added for CoMorph) NEW_LINE("a")
+inline const std::string newline = "\n";
+
 }  // namespace lfric::physics::umprintmgr

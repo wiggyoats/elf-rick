@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/subregion_mod.hpp"
 #include "physics/comorph/modules/cloudfracs_type_mod.hpp"
@@ -117,84 +118,98 @@ void calc_env_region_tq_nb(int n_points, int n_points_super, float* temperature_
     dtv_dqsat_liq(ic) = (dtv_dt(ic) / dqsatdt_liq(ic));
   } }
   if ([&]() { for (int _i11 = 1; _i11 <= n_points; ++_i11) if ((temperature(_i11) < melt_temp)) return true; return false; }()) {
-    throw std::runtime_error("calc_env_region_tq_nb: lines 216-218 not ported (not run in the BOMEX reference)");
+    { const int _e12 = n_points;
+    for (ic = 1; ic <= _e12; ++ic) {
+      dtv_dqsat_ice(ic) = (dtv_dt(ic) / dqsatdt_ice(ic));
+    } }
   }
-  { const int _e12 = n_points;
-  for (ic = 1; ic <= _e12; ++ic) {
+  { const int _e13 = n_points;
+  for (ic = 1; ic <= _e13; ++ic) {
     supersat(ic) = fmax2(zero, (q_vap(ic) - qsat_liq(ic)));
   } }
   nc = 0;
-  { const int _e13 = n_points;
-  for (ic = 1; ic <= _e13; ++ic) {
+  { const int _e14 = n_points;
+  for (ic = 1; ic <= _e14; ++ic) {
     if ((frac_r(ic, i_liq) > min_delta)) {
       nc = (nc + 1);
       index_ic(nc) = ic;
     }
   } }
   if ((nc > 0)) {
-    { const int _e14 = nc;
-    for (ic2 = 1; ic2 <= _e14; ++ic2) {
+    { const int _e15 = nc;
+    for (ic2 = 1; ic2 <= _e15; ++ic2) {
       ic = index_ic(ic2);
       q_vap_r(ic, i_liq) = (((((((qsat_liq(ic) + supersat(ic))) * dtv_dqsat_liq(ic)) + (q_vap(ic) * dtv_dqv(ic))) - (qc_excess(ic, i_liq) * dtv_dqc(ic)))) / ((dtv_dqsat_liq(ic) + dtv_dqv(ic))));
     } }
   }
   nc = 0;
-  { const int _e15 = n_points;
-  for (ic = 1; ic <= _e15; ++ic) {
+  { const int _e16 = n_points;
+  for (ic = 1; ic <= _e16; ++ic) {
     if ((frac_r(ic, i_mph) > min_delta)) {
       nc = (nc + 1);
       index_ic(nc) = ic;
     }
   } }
   if ((nc > 0)) {
-    throw std::runtime_error("calc_env_region_tq_nb: lines 299-307 not ported (not run in the BOMEX reference)");
+    { const int _e17 = nc;
+    for (ic2 = 1; ic2 <= _e17; ++ic2) {
+      ic = index_ic(ic2);
+      q_vap_r(ic, i_mph) = (((((((qsat_liq(ic) + supersat(ic))) * dtv_dqsat_liq(ic)) + (q_vap(ic) * dtv_dqv(ic))) - (qc_excess(ic, i_mph) * dtv_dqc(ic)))) / ((dtv_dqsat_liq(ic) + dtv_dqv(ic))));
+    } }
   }
-  { const int _e16 = n_points;
-  for (ic = 1; ic <= _e16; ++ic) {
+  { const int _e18 = n_points;
+  for (ic = 1; ic <= _e18; ++ic) {
     temperature_noliq(ic) = temperature(ic);
     q_vap_noliq(ic) = q_vap(ic);
   } }
   nc = 0;
-  { const int _e17 = n_points;
-  for (ic = 1; ic <= _e17; ++ic) {
+  { const int _e19 = n_points;
+  for (ic = 1; ic <= _e19; ++ic) {
     if (((((frac_r(ic, i_liq) > min_delta) || (frac_r(ic, i_mph) > min_delta))) && (((frac_r(ic, i_dry) > min_delta) || (frac_r(ic, i_icr) > min_delta))))) {
       nc = (nc + 1);
       index_ic(nc) = ic;
     }
   } }
   if ((nc > 0)) {
-    { const int _e18 = nc;
-    for (ic2 = 1; ic2 <= _e18; ++ic2) {
+    { const int _e20 = nc;
+    for (ic2 = 1; ic2 <= _e20; ++ic2) {
       ic = index_ic(ic2);
       q_vap_noliq(ic) = (q_vap(ic) - ((((frac_r(ic, i_liq) * ((q_vap_r(ic, i_liq) - q_vap(ic)))) + (frac_r(ic, i_mph) * ((q_vap_r(ic, i_mph) - q_vap(ic)))))) / ((one - cloudfracs(ic, i_frac_liq)))));
     } }
-    { const int _e19 = nc;
-    for (ic2 = 1; ic2 <= _e19; ++ic2) {
+    { const int _e21 = nc;
+    for (ic2 = 1; ic2 <= _e21; ++ic2) {
       ic = index_ic(ic2);
       if ((q_vap_noliq(ic) < zero)) {
-        throw std::runtime_error("calc_env_region_tq_nb: lines 370-381 not ported (not run in the BOMEX reference)");
+        tmp = (q_vap(ic) / (((frac_r(ic, i_liq) * q_vap_r(ic, i_liq)) + (frac_r(ic, i_mph) * q_vap_r(ic, i_mph)))));
+        if ((frac_r(ic, i_liq) > min_delta)) {
+          q_vap_r(ic, i_liq) = (q_vap_r(ic, i_liq) * tmp);
+        }
+        if ((frac_r(ic, i_mph) > min_delta)) {
+          q_vap_r(ic, i_mph) = (q_vap_r(ic, i_mph) * tmp);
+        }
+        q_vap_noliq(ic) = zero;
       }
     } }
-    { const int _e20 = nc;
-    for (ic2 = 1; ic2 <= _e20; ++ic2) {
+    { const int _e22 = nc;
+    for (ic2 = 1; ic2 <= _e22; ++ic2) {
       ic = index_ic(ic2);
       qc_excess_noliq = (-((((frac_r(ic, i_liq) * qc_excess(ic, i_liq)) + (frac_r(ic, i_mph) * qc_excess(ic, i_mph)))) / ((one - cloudfracs(ic, i_frac_liq)))));
       temperature_noliq(ic) = (temperature(ic) - ((((((q_vap_noliq(ic) - q_vap(ic))) * dtv_dqv(ic)) + (qc_excess_noliq * dtv_dqc(ic)))) / dtv_dt(ic)));
     } }
   }
-  { const int _e21 = n_points;
-  for (ic = 1; ic <= _e21; ++ic) {
+  { const int _e23 = n_points;
+  for (ic = 1; ic <= _e23; ++ic) {
     q_ice_loc(ic) = zero;
   } }
-  { const int _e22 = n_cond_species;
-  for (i_cond = (n_cond_species_liq + 1); i_cond <= _e22; ++i_cond) {
-    { const int _e23 = n_points;
-    for (ic = 1; ic <= _e23; ++ic) {
+  { const int _e24 = n_cond_species;
+  for (i_cond = (n_cond_species_liq + 1); i_cond <= _e24; ++i_cond) {
+    { const int _e25 = n_points;
+    for (ic = 1; ic <= _e25; ++ic) {
       q_ice_loc(ic) = (q_ice_loc(ic) + q_cond_loc(ic, i_cond));
     } }
   } }
-  { const int _e24 = n_points;
-  for (ic = 1; ic <= _e24; ++ic) {
+  { const int _e26 = n_points;
+  for (ic = 1; ic <= _e26; ++ic) {
     if (((frac_r(ic, i_icr) > min_delta) && (frac_r(ic, i_dry) > min_delta))) {
       q_vap_r(ic, i_icr) = (((((qsat_liq(ic) * dtv_dqsat_liq(ic)) + (q_vap(ic) * dtv_dqv(ic))) - (qc_excess(ic, i_icr) * dtv_dqc(ic)))) / ((dtv_dqsat_liq(ic) + dtv_dqv(ic))));
       if ((((temperature_noliq(ic) < melt_temp) && (temperature(ic) < melt_temp)) && (q_ice_loc(ic) > zero))) {
@@ -227,19 +242,19 @@ void calc_env_region_tq_nb(int n_points, int n_points_super, float* temperature_
       }
     }
   } }
-  { const int _e25 = n_regions;
-  for (i_region = 1; i_region <= _e25; ++i_region) {
+  { const int _e27 = n_regions;
+  for (i_region = 1; i_region <= _e27; ++i_region) {
     nc = 0;
-    { const int _e26 = n_points;
-    for (ic = 1; ic <= _e26; ++ic) {
+    { const int _e28 = n_points;
+    for (ic = 1; ic <= _e28; ++ic) {
       if ((frac_r(ic, i_region) > min_delta)) {
         nc = (nc + 1);
         index_ic(nc) = ic;
       }
     } }
     if ((nc > 0)) {
-      { const int _e27 = nc;
-      for (ic2 = 1; ic2 <= _e27; ++ic2) {
+      { const int _e29 = nc;
+      for (ic2 = 1; ic2 <= _e29; ++ic2) {
         ic = index_ic(ic2);
         temperature_r(ic, i_region) = (temperature(ic) - ((((((q_vap_r(ic, i_region) - q_vap(ic))) * dtv_dqv(ic)) + (qc_excess(ic, i_region) * dtv_dqc(ic)))) / dtv_dt(ic)));
       } }

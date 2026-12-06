@@ -12,5 +12,8 @@ inline double q10_soil = rmdi, kaps = rmdi, tau_resp = rmdi, fsthsat_cs_decomp_o
 inline double kaps_4pool[4] = {rmdi, rmdi, rmdi, rmdi};
 inline bool l_layeredC = false, l_q10 = true, l_soil_resp_lev2 = false;
 inline int cs_decomp_soil_moist_func = 0;
+// ---- added for soil_htc (HYD_B) ----
+inline bool l_bgc_heat = false;  // module default .FALSE.
+inline double heat_of_respiration = rmdi;
 
 }  // namespace lfric::physics::jules_soil_biogeochem_mod

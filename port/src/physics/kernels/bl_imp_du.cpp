@@ -257,8 +257,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     throw std::runtime_error("bl_imp_du: bl_scheme other than Kprof not ported");
   if (ctx.config.get_logical("blayer", "bl_mix_w", false))
     throw std::runtime_error("bl_imp_du: bl_mix_w (copy of dw_bl into du_bl) not ported");
-  if (ctx.config.get_logical("mixing", "smagorinsky", false))
-    throw std::runtime_error("bl_imp_du: smagorinsky not ported");
+  // smagorinsky only copies dw_bl for bl_scheme HoC (rejected above)
   g_fric_heating = ctx.config.get_logical("blayer", "fric_heating");
   g_outer_iterations = ctx.config.get_int("timestepping", "outer_iterations");
 

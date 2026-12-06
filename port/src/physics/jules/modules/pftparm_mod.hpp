@@ -99,3 +99,23 @@ inline void init(const lfric::NamelistFile& nml) {
 }
 
 }  // namespace lfric::physics::pftparm
+
+// ---- added for infiltration_rate (HYD_A) ----
+namespace lfric::physics::pftparm {
+inline std::vector<double> infil_f;  // 0-based: element i-1 is pft i
+// jules_pftparm_init for infil_f (idempotent): occurrence n of &jules_pftparm goes to the pft named by pft_name_io.
+inline void init_infil(const lfric::NamelistFile& nml) {
+  constexpr double rmdi = -32768.0 * 32768.0;
+  const int npft = nml.get_int("jules_surface_types", "npft");
+  infil_f.assign(npft, rmdi);
+  for (int n = 0; n < nml.group_count("jules_pftparm"); ++n) {
+    const lfric::NamelistFile g = nml.instance("jules_pftparm", n);
+    const std::string name = g.get_string("jules_pftparm", "pft_name_io");
+    int i = 0;
+    for (const char* k : {"brd_leaf", "ndl_leaf", "c3_grass", "c4_grass", "shrub"})
+      if (name == k) i = nml.get_int("jules_surface_types", k);
+    if (i < 1 || i > npft) throw std::runtime_error("pftparm: pft name " + name + " not recognised");
+    if (g.raw("jules_pftparm", "infil_f_io")) infil_f[i - 1] = g.get_real("jules_pftparm", "infil_f_io");
+  }
+}
+}  // namespace lfric::physics::pftparm

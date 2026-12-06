@@ -1,11 +1,15 @@
 // im_sf_pt2 (JULES jules/science/surface/im_sf_pt2_jls.f90).
 #include "physics/jules/im_sf_pt2_jls.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
 #include "physics/jules/modules/jules_science_fixes_mod.hpp"
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
+#include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
@@ -17,7 +21,7 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
                V3<double> ashtf_prime, V2<double> ashtf_prime_sea, V3<double> dtstar_sice, V2<double> dtstar_sea,
                V3<double> rhokh1_sice, V2<double> rhokh1_sea, V2<double> ctctq1, V2<double> dqw1_1,
                V2<double> dtl1_1, V2<double> fqw_gb, V2<double> ftl_gb, V3<double> fqw_ice, V3<double> ftl_ice,
-               V2<double> e_sea, V2<double> h_sea, bool l_correct) {
+               V2<double> e_sea, V2<double> h_sea, bool l_correct, ImSfPt2Land* L) {
   using jules_sea_seaice_mod::beta_evap;
   using jules_sea_seaice_mod::l_use_dtstar_sea;
   using planet_constants_mod::cp;
@@ -26,10 +30,14 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
   (void)land_pts;
   const bool l_dtcanfix = jules_science_fixes_mod::l_dtcanfix;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
+  if (jules_science_fixes_mod::i_fix_neg_snow != 0 && land_pts > 0)
+    throw std::runtime_error("im_sf_pt2: i_fix_neg_snow other than none not ported");
   for (int n = 1; n <= nsurft; ++n)
-    if (surft_pts(n) > 0) throw std::runtime_error("im_sf_pt2: land tiles not ported");
-
-  // (epot_calc is initialised for the land points: none)
+    if (surft_pts(n) > 0 && !L) throw std::runtime_error("im_sf_pt2: land tiles not ported");
+  const bool l_epot_corr = jules_surface_mod::l_epot_corr;
+  std::vector<double> rhokpm(std::max(land_pts, 1) * nsurft, 0.0), e_epot(std::max(land_pts, 1) * nsurft, 0.0);
+  std::vector<char> epot_calc(std::max(land_pts, 1) * nsurft, 0);
+  auto lx = [&](int l, int n) { return (l - 1) + (n - 1) * land_pts; };
   if (!l_correct) {
     // Initialise APART and BPART to zero (apart(i,j,1:2), bpart(i,j,1:2))
     std::vector<double> apart1(ni * nj), apart2(ni * nj), bpart1(ni * nj), bpart2(ni * nj), recip(ni * nj),
@@ -47,7 +55,26 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
         fqw_sice[ix(i, j)] = 0.0;
       }
 
-    // Land tiles: none (surft_pts = 0)
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int j = (L->land_index(l) - 1) / ni + 1;
+        const int i = L->land_index(l) - (j - 1) * ni;
+        const int q = ix(i, j);
+        double lat_ht = lc;
+        if (L->snow_surft(l, n) > 0.0) lat_ht = ls;
+        rhokpm[lx(l, n)] = L->rhokh_surft(l, n) /
+                           (L->ashtf_prime_surft(l, n) + L->rhokh_surft(l, n) * (lat_ht * L->alpha1(l, n) * L->resft(l, n) + cp));
+        apart1[q] = apart1[q] - L->tile_frac(l, n) * r_gamma * rhokpm[lx(l, n)] *
+                                    (lat_ht * L->resft(l, n) * L->rhokh_surft(l, n) * L->alpha1(l, n) +
+                                     L->ashtf_prime_surft(l, n));
+        apart2[q] = apart2[q] + L->tile_frac(l, n) * r_gamma * rhokpm[lx(l, n)] * lat_ht * L->resft(l, n) *
+                                    L->rhokh_surft(l, n);
+        bpart1[q] = bpart1[q] + L->tile_frac(l, n) * r_gamma * L->resft(l, n) * rhokpm[lx(l, n)] * cp *
+                                    L->rhokh_surft(l, n) * L->alpha1(l, n);
+        bpart2[q] = bpart2[q] - L->tile_frac(l, n) * r_gamma * L->resft(l, n) * rhokpm[lx(l, n)] *
+                                    (cp * L->rhokh_surft(l, n) + L->ashtf_prime_surft(l, n));
+      }
 
     // Sea points
     std::vector<double> rhokpm_sea(ni * nj, 0.0);
@@ -130,7 +157,15 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
           }
         }
 
-    // Land tiles (e_epot_surft): none
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        e_epot[lx(l, n)] = 1.0;
+        if (L->epot_surft(l, n) > 0.0 && L->fqw_surft(l, n) > std::sqrt(std::numeric_limits<double>::min())) {
+          e_epot[lx(l, n)] = L->epot_surft(l, n) / L->fqw_surft(l, n);
+          epot_calc[lx(l, n)] = 1;
+        }
+      }
 
     // Calculate grid-box fluxes of heat and moisture
     for (int j = 1; j <= nj; ++j)
@@ -152,7 +187,44 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
                        recip[k];
       }
 
-    // Make implicit correction to tile fluxes: land tiles (none)
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int j = (L->land_index(l) - 1) / ni + 1;
+        const int i = L->land_index(l) - (j - 1) * ni;
+        const int q = ix(i, j);
+        double lat_ht = lc;
+        if (L->snow_surft(l, n) > 0.0) lat_ht = ls;
+        const double rk = rhokpm[lx(l, n)];
+        const double rh = L->rhokh_surft(l, n), rs = L->resft(l, n), a1 = L->alpha1(l, n),
+                     ap = L->ashtf_prime_surft(l, n);
+        L->ftl_surft(l, n) = L->ftl_surft(l, n) -
+                             r_gamma * rk * (lat_ht * rs * rh * a1 + ap) * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                             r_gamma * rk * lat_ht * rs * rh * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j));
+        L->fqw_surft(l, n) = L->fqw_surft(l, n) +
+                             r_gamma * rs * rk * cp * rh * a1 * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) -
+                             r_gamma * rs * rk * (cp * rh + ap) * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j));
+        if (l_epot_corr) {
+          if (epot_calc[lx(l, n)]) L->epot_surft(l, n) = L->fqw_surft(l, n) * e_epot[lx(l, n)];
+        } else {
+          L->epot_surft(l, n) = L->fqw_surft(l, n) * e_epot[lx(l, n)];
+        }
+        fqw_land[q] = fqw_land[q] + L->fqw_surft(l, n) * L->tile_frac(l, n);
+        ftl_land[q] = ftl_land[q] + L->ftl_surft(l, n) * L->tile_frac(l, n);
+        if (l_dtcanfix) {
+          L->dtstar_surft(l, n) = L->dtstar_surft(l, n) +
+                                  r_gamma *
+                                      (cp * rh * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                                       lat_ht * rs * rh * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j))) /
+                                      (rh * (cp + lat_ht * rs * a1) + ap);
+        } else {
+          L->dtstar_surft(l, n) = L->dtstar_surft(l, n) +
+                                  r_gamma *
+                                      (cp * rh * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                                       lat_ht * rs * rh * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j))) /
+                                      (cp * rh * (cp + lat_ht * rs * a1) + ap);
+        }
+      }
     for (int n = 1; n <= nice_use; ++n)
       for (int j = 1; j <= nj; ++j)
         for (int i = 1; i <= ni; ++i) {

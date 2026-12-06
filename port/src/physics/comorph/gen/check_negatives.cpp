@@ -8,12 +8,15 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/linear_qs_mod.hpp"
 #include "physics/comorph/modules/phase_change_coefs_mod.hpp"
-#include "physics/comorph/gen/modify_coefs_liq.hpp"
+#include "physics/comorph/gen/modify_coefs_ice.hpp"
 #include "physics/comorph/gen/solve_tq.hpp"
+#include "physics/comorph/gen/melt_ctl.hpp"
 #include "physics/comorph/gen/proc_incr.hpp"
+#include "physics/comorph/gen/modify_coefs_liq.hpp"
 
 namespace lfric::physics::cm {
 
@@ -75,17 +78,20 @@ void check_negatives(int n_points, int n_points_super, int* nc_p, int* index_ic_
   { const int _e3 = n_cond_species;
   for (i_cond = (n_cond_species_liq + 1); i_cond <= _e3; ++i_cond) {
     if ((nc(i_cond) > 0)) {
-      throw std::runtime_error("check_negatives: lines 190-192 not ported (not run in the BOMEX reference)");
+      { const int _e4 = nc(i_cond);
+      for (ic2 = 1; ic2 <= _e4; ++ic2) {
+        l_trunc_mlt(index_ic(ic2, i_cond), i_cond) = false;
+      } }
     }
   } }
   iter = 0;
-  { while ((([&]() { int _sum5 = -std::numeric_limits<int>::max(); for (int _i4 = 1; _i4 <= n_cond_species; ++_i4)  _sum5 = fmax2(_sum5, (nc_check(_i4))); return _sum5; }() > 0) && (iter < n_cond_species))) {
+  { while ((([&]() { int _sum6 = -std::numeric_limits<int>::max(); for (int _i5 = 1; _i5 <= n_cond_species; ++_i5)  _sum6 = std::max<int>(_sum6, (nc_check(_i5))); return _sum6; }() > 0) && (iter < n_cond_species))) {
     iter = (iter + 1);
-    { const int _e6 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e6; ++i_cond) {
+    { const int _e7 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e7; ++i_cond) {
       if ((nc_check(i_cond) > 0)) {
-        { const int _e7 = nc_check(i_cond);
-        for (ic2 = 1; ic2 <= _e7; ++ic2) {
+        { const int _e8 = nc_check(i_cond);
+        for (ic2 = 1; ic2 <= _e8; ++ic2) {
           ic = index_ic_check(ic2, i_cond);
           l_checked(ic) = false;
           l_check_again(ic) = false;
@@ -93,34 +99,66 @@ void check_negatives(int n_points, int n_points_super, int* nc_p, int* index_ic_
       }
     } }
     if ((n_cond_species_ice > 0)) {
-      { const int _e8 = n_cond_species;
-      for (i_ice = (n_cond_species_liq + 1); i_ice <= _e8; ++i_ice) {
+      { const int _e9 = n_cond_species;
+      for (i_ice = (n_cond_species_liq + 1); i_ice <= _e9; ++i_ice) {
         if ((nc_check(i_ice) > 0)) {
-          throw std::runtime_error("check_negatives: lines 257-332 not ported (not run in the BOMEX reference)");
+          nc_cor = 0;
+          { const int _e10 = nc_check(i_ice);
+          for (ic2 = 1; ic2 <= _e10; ++ic2) {
+            ic = index_ic_check(ic2, i_ice);
+            if (((q_cond(ic, i_ice) + ((dq_cond(ic, i_ice) - dq_melt(ic, i_ice)))) < zero)) {
+              nc_cor = (nc_cor + 1);
+              index_ic_cor(nc_cor) = ic;
+            }
+          } }
+          if ((nc_cor > 0)) {
+            { const int _e11 = nc_cor;
+            for (ic2 = 1; ic2 <= _e11; ++ic2) {
+              ic = index_ic_cor(ic2);
+              l_check_again(ic) = (l_check_again(ic) || l_checked(ic));
+            } }
+            modify_coefs_ice(n_points, nc_cor, ptr(index_ic_cor), ptr(l_sub), ptr(l_fus), ptr(cp_tot), &q_cond(1, i_ice), &dq_cond(1, i_ice), &dq_melt(1, i_ice), &l_melt(1, i_ice), &coefs_cond(1, 1, i_ice), &coefs_melt(1, 1, i_ice), &coefs_cond_m(1, 1, i_ice), ptr(coefs_temp), ptr(coefs_q_vap));
+            solve_tq(n_points, l_full_do_false, &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), ptr(coefs_temp), ptr(coefs_q_vap), ptr(temperature), ptr(q_vap), ptr(imp_temp), ptr(imp_q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_cond), ptr(coefs_cond_m), ptr(coefs_melt), &nc_cor, ptr(index_ic_cor));
+            melt_ctl(n_points, ptr(nc_check), ptr(index_ic_check), ptr(linear_qs), ptr(cp_tot), ptr(l_sub), ptr(l_fus), ptr(temperature), ptr(q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_melt), ptr(coefs_cond), ptr(coefs_cond_m), ptr(dq_melt), ptr(l_melt), ptr(coefs_temp), ptr(coefs_q_vap), ptr(imp_temp), ptr(imp_q_vap), &nc_cor, ptr(index_ic_cor), ptr(l_trunc_mlt));
+            { const int _e12 = n_cond_species;
+            for (i_cond = 1; i_cond <= _e12; ++i_cond) {
+              proc_incr(n_points, nc_cor, ptr(index_ic_cor), l_full_do_false, ptr(imp_temp), ptr(imp_q_vap), &coefs_cond(1, 1, i_cond), &dq_cond(1, i_cond));
+            } }
+          }
+          { const int _e13 = nc_check(i_ice);
+          for (ic2 = 1; ic2 <= _e13; ++ic2) {
+            ic = index_ic_check(ic2, i_ice);
+            l_checked(ic) = true;
+          } }
         }
       } }
     }
-    { const int _e9 = n_cond_species_liq;
-    for (i_liq = 1; i_liq <= _e9; ++i_liq) {
+    { const int _e14 = n_cond_species_liq;
+    for (i_liq = 1; i_liq <= _e14; ++i_liq) {
       if ((nc_check(i_liq) > 0)) {
-        { const int _e10 = nc_check(i_liq);
-        for (ic2 = 1; ic2 <= _e10; ++ic2) {
+        { const int _e15 = nc_check(i_liq);
+        for (ic2 = 1; ic2 <= _e15; ++ic2) {
           melt_source(ic2) = zero;
         } }
         l_any_melt = false;
         if ((n_cond_species_ice > 0)) {
-          { const int _e11 = n_cond_species;
-          for (i_ice = (n_cond_species_liq + 1); i_ice <= _e11; ++i_ice) {
+          { const int _e16 = n_cond_species;
+          for (i_ice = (n_cond_species_liq + 1); i_ice <= _e16; ++i_ice) {
             if ((cond_params(i_ice).pt->i_cond_frzmlt == i_liq)) {
               if ((nc(i_ice) > 0)) {
-                throw std::runtime_error("check_negatives: lines 362-368 not ported (not run in the BOMEX reference)");
+                l_any_melt = true;
+                { const int _e17 = nc_check(i_liq);
+                for (ic2 = 1; ic2 <= _e17; ++ic2) {
+                  ic = index_ic_check(ic2, i_liq);
+                  melt_source(ic2) = (melt_source(ic2) + dq_melt(ic, i_ice));
+                } }
               }
             }
           } }
         }
         nc_cor = 0;
-        { const int _e12 = nc_check(i_liq);
-        for (ic2 = 1; ic2 <= _e12; ++ic2) {
+        { const int _e18 = nc_check(i_liq);
+        for (ic2 = 1; ic2 <= _e18; ++ic2) {
           ic = index_ic_check(ic2, i_liq);
           if (((q_cond(ic, i_liq) + ((dq_cond(ic, i_liq) + melt_source(ic2)))) < zero)) {
             nc_cor = (nc_cor + 1);
@@ -128,37 +166,37 @@ void check_negatives(int n_points, int n_points_super, int* nc_p, int* index_ic_
           }
         } }
         if ((nc_cor > 0)) {
-          { const int _e13 = nc_cor;
-          for (ic2 = 1; ic2 <= _e13; ++ic2) {
+          { const int _e19 = nc_cor;
+          for (ic2 = 1; ic2 <= _e19; ++ic2) {
             ic = index_ic_cor(ic2);
             l_check_again(ic) = (l_check_again(ic) || l_checked(ic));
           } }
           modify_coefs_liq(n_points, nc_cor, ptr(index_ic_cor), l_any_melt, i_liq, ptr(l_con), ptr(cp_tot), &q_cond(1, i_liq), ptr(l_melt), ptr(l_trunc_mlt), ptr(coefs_melt), &coefs_cond(1, 1, i_liq), ptr(coefs_temp), ptr(coefs_q_vap));
           solve_tq(n_points, l_full_do_false, &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), ptr(coefs_temp), ptr(coefs_q_vap), ptr(temperature), ptr(q_vap), ptr(imp_temp), ptr(imp_q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_cond), ptr(coefs_cond_m), ptr(coefs_melt), &nc_cor, ptr(index_ic_cor));
           if ((n_cond_species_ice > 0)) {
-            if (([&]() { int _sum15 = -std::numeric_limits<int>::max(); for (int _i14 = (n_cond_species_liq + 1); _i14 <= n_cond_species; ++_i14)  _sum15 = fmax2(_sum15, (nc_check(_i14))); return _sum15; }() > 0)) {
-              throw std::runtime_error("check_negatives: lines 422-429 not ported (not run in the BOMEX reference)");
+            if (([&]() { int _sum21 = -std::numeric_limits<int>::max(); for (int _i20 = (n_cond_species_liq + 1); _i20 <= n_cond_species; ++_i20)  _sum21 = std::max<int>(_sum21, (nc_check(_i20))); return _sum21; }() > 0)) {
+              melt_ctl(n_points, ptr(nc_check), ptr(index_ic_check), ptr(linear_qs), ptr(cp_tot), ptr(l_sub), ptr(l_fus), ptr(temperature), ptr(q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_melt), ptr(coefs_cond), ptr(coefs_cond_m), ptr(dq_melt), ptr(l_melt), ptr(coefs_temp), ptr(coefs_q_vap), ptr(imp_temp), ptr(imp_q_vap), &nc_cor, ptr(index_ic_cor), ptr(l_trunc_mlt));
             }
           }
-          { const int _e16 = n_cond_species;
-          for (i_cond = 1; i_cond <= _e16; ++i_cond) {
+          { const int _e22 = n_cond_species;
+          for (i_cond = 1; i_cond <= _e22; ++i_cond) {
             proc_incr(n_points, nc_cor, ptr(index_ic_cor), l_full_do_false, ptr(imp_temp), ptr(imp_q_vap), &coefs_cond(1, 1, i_cond), &dq_cond(1, i_cond));
           } }
         }
-        { const int _e17 = nc_check(i_liq);
-        for (ic2 = 1; ic2 <= _e17; ++ic2) {
+        { const int _e23 = nc_check(i_liq);
+        for (ic2 = 1; ic2 <= _e23; ++ic2) {
           ic = index_ic_check(ic2, i_liq);
           l_checked(ic) = true;
         } }
       }
     } }
-    { const int _e18 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e18; ++i_cond) {
+    { const int _e24 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e24; ++i_cond) {
       if ((nc_check(i_cond) > 0)) {
         nc_cor = nc_check(i_cond);
         nc_check(i_cond) = 0;
-        { const int _e19 = nc_cor;
-        for (ic2 = 1; ic2 <= _e19; ++ic2) {
+        { const int _e25 = nc_cor;
+        for (ic2 = 1; ic2 <= _e25; ++ic2) {
           ic = index_ic_check(ic2, i_cond);
           if (l_check_again(ic)) {
             nc_check(i_cond) = (nc_check(i_cond) + 1);

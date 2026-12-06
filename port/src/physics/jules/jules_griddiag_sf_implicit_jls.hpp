@@ -2,6 +2,7 @@
 // diagnostics after the implicit surface update (calls screen_tq). Sea points only.
 #pragma once
 
+#include "physics/jules/screen_tq_jls.hpp"
 #include "physics/jules/sf_diags_mod.hpp"
 #include "physics/um/farray.hpp"
 
@@ -17,6 +18,6 @@ void jules_griddiag_sf_implicit(int land_pts, int nsurft, int nice_use, V2<doubl
                                 V2<double> ftl_1, V2<double> olr, V2<double> tscrndcl_ssi, V2<double> tstbtrans,
                                 strnewsfdiag& sf_diag, V2<double> surf_ht_flux, V2<double> tstar, V2<double> ei,
                                 V2<double> rhokh_mix, V2<double> pstar, V2<double> rho1, V2<double> f3_at_p, V2<double> ustargbm,
-                                V2<double> tstar_ssi_old);
+                                V2<double> tstar_ssi_old, ScreenTqLand* L = nullptr, V2<double> emis_surft = {});
 
 }  // namespace lfric::physics

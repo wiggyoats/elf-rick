@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
@@ -82,7 +83,7 @@ void conv_sweep_compress(int k, int k_next, int dk, int max_points, int ij_first
   for (int _i4 = 1; _i4 <= 2; ++_i4)
     ub2(_i4) = turb.z_bl_top.ub(_i4 - (1) + 1);
   set_l_within_bl(cmpr, k, ptr(lb), ptr(ub), ptr(grid.height_half), ptr(lb2), ptr(ub2), ptr(turb.z_bl_top), ptr(l_within_bl));
-  grid_compress(grid, cmpr, &k, grid_k_super.view(), &k_half, grid_half_super.view());
+  grid_compress(grid, cmpr, &k, cm_tmp(grid_k_super.view()), &k_half, cm_tmp(grid_half_super.view()));
   { const int _e5 = n_fields_tot;
   for (i_field = 1; i_field <= _e5; ++i_field) {
     for (int _i6 = 1; _i6 <= 3; ++_i6)

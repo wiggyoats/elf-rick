@@ -25,3 +25,11 @@ inline void init(const lfric::NamelistFile& nml) {
 }
 
 }  // namespace lfric::physics::nvegparm
+
+// ---- added for infiltration_rate (HYD_A) ----
+namespace lfric::physics::nvegparm {
+inline std::vector<double> infil_nvg;  // 0-based: element n-1 is non-vegetated type n
+inline void init_infil(const lfric::NamelistFile& nml) {
+  infil_nvg = nml.get_real_list("jules_nvegparm", "infil_nvg_io");
+}
+}  // namespace lfric::physics::nvegparm

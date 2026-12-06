@@ -33,7 +33,7 @@ void bm_cld(int row_length, const double* p_l, const double* qsl_l, const double
   using water_constants_mod::lc;
   using water_constants_mod::lf;
 
-  if (i_cld_vn != pc2_constants_mod::i_cld_pc2) throw std::runtime_error("bm_cld: i_cld_vn /= pc2 not ported");
+  const bool l_pc2_cld = (i_cld_vn == pc2_constants_mod::i_cld_pc2);  // else the bimodal scheme: ice cloud fraction diagnosed here
 
   const int n_rl = row_length;
   auto L = [n_rl](int ii, int kk) { return std::size_t(ii - 1) + std::size_t(n_rl) * (kk - 1); };  // (ii,1,kk)
@@ -232,8 +232,30 @@ void bm_cld(int row_length, const double* p_l, const double* qsl_l, const double
             }
 
             if (qcf_f[i2] > 0.0) {
-              // i_cld_vn == pc2 (checked above): the ice cloud fraction is the one passed in
-              cff[kk] = cff_f[i2];
+              if (!l_pc2_cld) {
+                const double bsf_ = sq6 * sgllay[kk];
+                double qcfrbs;
+                if (ice_fraction_method == smith_orig) {
+                  qcfrbs = qcf_f[i2] / bsf_;
+                } else if (ice_fraction_method == min_liq_overlap) {
+                  qcfrbs = fmax2(1.0 - cfl_max[i2], 0.05) * qcf_f[i2] / bsf_;
+                } else if (ice_fraction_method == min_liq_overlap_local) {
+                  qcfrbs = fmax2(1.0 - cfl[kk], 0.05) * qcf_f[i2] / bsf_;
+                } else {
+                  qcfrbs = 1.0;
+                }
+                if (0.0 < qcfrbs && (6.0 * qcfrbs) <= 1.0) {
+                  cff[kk] = 0.5 * frpow(6.0 * qcfrbs, 2.0 / 3.0);
+                } else if (1.0 < (6.0 * qcfrbs) && qcfrbs < 1.0) {
+                  const double phiqcf_ = std::acos(sq2 * 0.75 * (1.0 - qcfrbs));
+                  const double cosqcf_ = std::cos((phiqcf_ + (4.0 * pi)) / 3.0);
+                  cff[kk] = 1.0 - (4.0 * cosqcf_ * cosqcf_);
+                } else if (qcfrbs >= 1.0) {
+                  cff[kk] = 1.0;
+                }
+              } else {
+                cff[kk] = cff_f[i2];
+              }
 
               muedq = muelay[kk] - dqsat[kk];
 
@@ -298,7 +320,10 @@ void bm_cld(int row_length, const double* p_l, const double* qsl_l, const double
 
         qcl_f[i2] = fmin2(wsum(qcl), max_qcl[ikk]);
 
-        // i_cld_vn == pc2: cff_f and cf_f are left alone
+        if (!l_pc2_cld) {
+          cff_f[i2] = fmin2(wsum(cff), 1.0);
+          cf_f[i2] = fmin2(wsum(cf), 1.0);
+        }
 
         sskew[i2] = phi / frpow(sigma2, 1.5);
         if (qcf_f[i2] > 0.0) {
@@ -318,7 +343,6 @@ void bm_cld(int row_length, const double* p_l, const double* qsl_l, const double
       }  // T_if
     }    // Its_do
   }      // Points_do1
-  (void)cf_f;
 }
 
 }  // namespace lfric::physics

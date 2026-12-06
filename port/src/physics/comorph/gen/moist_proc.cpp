@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/linear_qs_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
@@ -129,7 +130,7 @@ void moist_proc(int n_points, int n_points_super, float* linear_qs_p, float* del
     } }
   } }
   microphysics_1(n_points, n_points_super, ptr(nc), ptr(index_ic), &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), &linear_qs(1, i_dqsatdt_liq), ptr(delta_t), ptr(vert_len), ptr(rho_dry), ptr(rho_wet), ptr(cp_tot), ptr(temperature), ptr(q_vap), ptr(q_cond), ptr(q_loc_cond), ptr(wf_cond), ptr(kq_cond), ptr(kt_cond), ptr(dq_frz_cond), l_diags, moist_proc_diags, n_points_diag, n_diags, ptr(diags_super));
-  if (([&]() { int _sum8 = -std::numeric_limits<int>::max(); for (int _i7 = 1; _i7 <= n_cond_species; ++_i7)  _sum8 = fmax2(_sum8, (nc(_i7))); return _sum8; }() > 0)) {
+  if (([&]() { int _sum8 = -std::numeric_limits<int>::max(); for (int _i7 = 1; _i7 <= n_cond_species; ++_i7)  _sum8 = std::max<int>(_sum8, (nc(_i7))); return _sum8; }() > 0)) {
     phase_change_solve(n_points, n_points_super, ptr(nc), ptr(index_ic), cmpr, k, std::string(call_string), ptr(linear_qs), ptr(delta_z), ptr(delta_t), ptr(wind_w_excess), ptr(prev_temp), ptr(kq_cond), ptr(kt_cond), ptr(wf_cond), ptr(dq_frz_cond), ptr(q_loc_cond), ptr(q_cond), ptr(cp_tot), ptr(temperature), ptr(q_vap), l_diags, moist_proc_diags, n_points_diag, n_diags, ptr(diags_super));
     microphysics_2(n_points, n_points_super, ptr(nc), ptr(index_ic), ptr(delta_t), ptr(vert_len), ptr(wf_cond), ptr(q_cond), l_diags, moist_proc_diags, n_points_diag, n_diags, ptr(diags_super));
     { const int _e9 = n_cond_species;

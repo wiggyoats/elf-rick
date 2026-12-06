@@ -64,3 +64,8 @@ inline void init(const lfric::NamelistFile& nml) {
 }
 
 }  // namespace lfric::physics::jules_vegetation_mod
+
+// ---- added for hydrol (HYD_A) ----
+namespace lfric::physics::jules_vegetation_mod {
+inline bool l_nitrogen = false;  // module default, not set by LFRic
+}  // namespace lfric::physics::jules_vegetation_mod

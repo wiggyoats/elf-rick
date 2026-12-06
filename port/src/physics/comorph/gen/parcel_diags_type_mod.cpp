@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
 #include "physics/comorph/gen/diag_type_mod.hpp"
@@ -47,11 +48,11 @@ void parcel_diags_assign(std::string parent_name, lg l_count_diags, dom_type& do
   if (l_count_diags) parcel_diags.n_diags_par = i_diag;
   if (((parcel_diags.mean.n_diags > 0) || l_count_diags)) {
     diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_mean"));
-    fields_diags_assign(std::string(diag_name), l_count_diags, doms, parcel_diags.mean, parcel_diags.list.view(), i_diag, i_super, &l_mean_true);
+    fields_diags_assign(std::string(diag_name), l_count_diags, doms, parcel_diags.mean, parcel_diags.list.view(), i_diag, i_super, cm_tmp(l_mean_true));
   }
   if (((parcel_diags.core.n_diags > 0) || l_count_diags)) {
     diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_core"));
-    fields_diags_assign(std::string(diag_name), l_count_diags, doms, parcel_diags.core, parcel_diags.list.view(), i_diag, i_super, &l_mean_true);
+    fields_diags_assign(std::string(diag_name), l_count_diags, doms, parcel_diags.core, parcel_diags.list.view(), i_diag, i_super, cm_tmp(l_mean_true));
   }
   if (((parcel_diags.core.n_diags > 0) && ((!l_par_core)))) {
     raise_fatal(std::string(routinename), std::string((std::string((std::string((std::string("Diagnostics have been requested for parcel core ") + std::string("properties, but l_par_core is set to "))) + std::string(newline))) + std::string("false, so the parcel core properties don't exist!"))));

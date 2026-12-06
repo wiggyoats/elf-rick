@@ -278,3 +278,97 @@ Re-checked by running every kernel with a runner against every captured case
 - **Kernels not started**: `bm`, `spectral_gwd`, `lw_inc`/`sw_inc`.
 - **Integration**: only the BOMEX cases and gal10_bomex run through the port's step. Every other case still has to
   be wired (INTEGRATION_BRIEF.md) once its kernels pass.
+
+## Global lfric_atm survey (2026-12-06)
+
+What a small global `lfric_atm` run executes beyond the single-column survey, to size the rest of the port.
+Fortran side only; nothing under `port/` was touched.
+
+**Cases** (`reference/atm/glob-<name>`, made by `scripts/make_glob_cases.sh [aqua|gal10]`, which runs
+`make_rose_stem_atm_case.py` on a rose-stem task and then `scripts/nml_patch.py` for the changes below). Both are C12
+(864 columns, `mesh_C12.nc` from `make_rose_stem_mesh.sh C12`), 24 steps of 1800 s (12 h), `dynamics='gungho'`
+(semi-implicit, Chebyshev solver, FFSL transport with ssp3, moist, shallow, rotating), one process, fast-debug:
+
+| case | rose-stem task | physics | run time |
+|---|---|---|---|
+| `glob-aqua` | `aquaplanet-C12` (L38, `no_aerosol`) | UM BL, GR convection, PC2 cloud, UM LSP, SOCRATES (`n_radstep` 2), methane oxidation, JULES over a 300 K sea; orography none, drag none | 65 s |
+| `glob-gal10` | `nwp_gal10-C12` + `l70_40km,no_aerosol` | the above at L70 with a 50% sea / 50% land tile mix (5 vegetation tiles + bare soil) at every column, orographic drag, spectral GWD | 92 s |
+
+Both complete; **checksums repeat** (two fast-debug runs identical each; the coverage binary gives the same checksums
+as fast-debug for both). `glob-aqua-mpi6` is the same case on 6 ranks: its checksums repeat across two runs, but
+**differ from the 1-rank ones in the low bits** (e.g. rho `40CF5C5DD17ED87A` on 1 rank, `40CF5C5DC60AF23F` on 6), as expected
+from the global-sum order, so a port compared against the 1-rank file needs the same reduction order and the 6-rank
+case needs its own reference.
+
+**Not used because of Met Office-only data:** every real global task starts from a start dump and ancillaries under
+`$BIG_DATA_DIR` (`start_dumps/aquaplanet/Quagga`, `start_dumps/...` for `nwp_gal10-C12`, `ancils/...` for land fraction, soil,
+vegetation, orography mean and sub-grid, ozone, aerosol climatology, SST, sea ice). I found none locally, so
+both cases replace them: `init_option='analytic'`, `ancil_option='none'`, `idealised.test='specified_profiles'`
+(theta and humidity piecewise-linear in height, wind zero), surface from the `ideal_surface` namelist (uniform in
+space), flat orography (`orog_init_option='none'`). That means **no real land/sea contrast, no orography, no ozone
+or aerosol climatology, no snow or sea ice, no sub-grid orography drag input** (the drag kernels run, with the
+ancil-less defaults, as in `scm-gal10_dice2`). The SCM `lut`/`precalc` files are needed by neither case (no RADAER). The
+exoplanet tasks `hd209458b-C24` and `camembert_case3_gj1214b-C12` are analytic and global but need the `socrates-spectral`
+repository (`gj1214b`, `hd209458b` spectra; not cloned here, only `socrates/data/spectra/ga9` is) and flexchem/UKCA
+(hd209458b) or `idealised` ancil files (camembert); not run. 24 steps from a hydrostatic rest state say nothing about
+climate behaviour: the point is the code path. (`l70_40km` is used for `glob-gal10` because the task's 80 km L70 grid
+with this profile stopped with a floating-point exception in `sample_eos_rho` at start-up, probably a negative Exner at
+the top; not investigated.)
+
+**Executed lines.** `scripts/atm_case_lines.py <case> [--summary]` runs `install/lfric_atm.coverage` on a case (gcda to a
+temporary `GCOV_PREFIX`, gcno from `working-coverage`, so the tree is untouched) and writes the executed-line set to
+`reference/coverage/lines/<case>.txt.gz` (3.8 MB for 21 cases; `--summary` also writes `atm/<case>/coverage.txt`).
+`scripts/atm_lines_all.sh` did the 19 SCM cases (all of the survey except `ukca_land`, plus `scm-bomex`) and the two
+global ones in 6 minutes. `scripts/atm_lines_diff.py glob-aqua+glob-gal10` compares. Same counting as the SCM table (gcov lines,
+without `_psy` files; but the namelist readers in `configuration/` are included here). Union of the 19 SCM cases:
+78,690 lines. The two global cases together: 67,475 lines (aqua 61,258, gal10 67,402), of which 61,381 some SCM case also runs and
+**6,094 no SCM case runs** (aqua 5,935, gal10 6,045).
+
+| only-global lines | area | lines |
+|---|---|---|
+| dynamics, 5,879 | `algorithm/transport` (FFSL horizontal/vertical, transport controller, flux precomputations, end of step) + `kernel/transport` | 1,984 + 1,436 |
+| | `algorithm/solver` + `kernel/solver` + `solver/` (semi-implicit, mixed Schur preconditioner, Helmholtz, Chebyshev iteration) | 533 + 273 + 169 |
+| | `kernel/geometry`, `kernel/core_dynamics`, `kernel/inter_mesh`, `kernel/inter_function_space`, `kernel/algebra`, `kernel/initialisation` | 201, 144, 88, 111, 69, 66 |
+| | `algorithm/runtime_constants` (transport constants), `mesh/`, `utilities/` (coordinate transforms), `algorithm/sci_*_constants` (mapping, geometry) | 160, 138, 97, 86 |
+| | everything else (driver, io, xios set-up, field, psy, timestepping, namelist readers) | ~330 |
+| physics, 215 | SOCRATES `illumination` (`solpos`, `solinc`, `def_orbit`, `socrates_illuminate`; sphere solar geometry), `illuminate_kernel` | 56 |
+| | SOCRATES `radiance_core` (`augment_channel` 39, `def_out`, `solar_source`) and `interface_core` | 53 |
+| | large-scale precipitation tails (`lsp_melting` 20, `lsp_evap_snow` 20, `lspice3d` 6) | 46 |
+| | `algorithm/physics` (`calc_phys_predictors`, `physics_mappings`, `slow_physics`: dynamics-to-physics mapping) | 22 |
+| | gravity-wave drag (`gw_ussp_core`, `gw_block`, `gw_setup`), JULES (`jules_exp_kernel` 9, `surf_couple_extra`), orography helpers, others | ~38 |
+
+Almost all of the extra is the **dynamical core and its set-up, which the port already has as `gungho_model`** (not checked
+line by line against `lfric_atm`'s configuration: lfric_atm uses `physics_mappings`, sampled EoS, `theta_moist_source`, the
+w2h from w2hb assembly and the `sci_*` consistency kernels that a plain `gungho_model` case may not call). **Physics
+adds about 215 lines (3.5% of the extra)**: no new scheme, only the solar position on a sphere, MCICA channel augmentation,
+two LSP tails and the dynamics-to-physics mappings.
+
+**Kernels that a global run calls and no SCM case calls: 48 files, all dynamics** (no physics kernel): transport 23
+(`ffsl_flux_xy`, `..._special_edge`, `ffsl_flux_z_ppm`, `..._nirvana`, `ffsl_third/fourth_dldz`, `fv_difference_x/y/z/2d`,
+`fv_divergence_3d`, `swift_inner/outer_update`, `hori_dep_dist_ffsl(_sphere)`, `vert_dep_dist_ffsl`, `panel_edge_dist`,
+`watkins`, `consistent_dispersion`, `theta_dispersion_factor`, `horizontal_cubic_sl(_sphere)`, `horizontal_linear_sl`);
+solver 7 (`apply_helmholtz_operator`, `apply_mixed_u_operator`, `apply_mixed_wp_operator`, `opt_apply_variable_hx`,
+`schur_backsub`, `sci_operator_tri_solve`, `sci_tri_solve`); inter_mesh 6 (`sci_consist_*_to_sh_*`, `sci_inject_*`,
+`sci_shift_mass_w3`); core_dynamics 4 (`compute_dl_matrix`, `rhs_sample_eos`, `assemble_w2h_from_w2hb`,
+`theta_moist_source`); geometry 4 (`sci_compute_latlon`, `sci_convert_cart2sphere_vector`, `sci_get_dz_w3`,
+`sci_pointwise_convert_xyz2llr`); algebra 2; `initial_u`; `sci_project_ws_to_w2_operator`. The full list with line counts is the
+last block of `atm_lines_diff.py glob-aqua+glob-gal10`.
+
+**The reverse is bigger:** 17,309 lines the SCM cases run, the global cases do not: `convection/comorph` 7,119, `casim` 3,009,
+SCM-only `kernel/` 1,556, namelist readers 1,039, LSP 541, SOCRATES `radiance_core` 535 (clouds, overlap), JULES science 401,
+`large_scale_cloud` 250. The global cases are therefore not a superset; they add the dynamics coupling, not a new physics list.
+
+**Size of the rest of the port**, from this: the physics list is the SCM survey (above, unchanged); a global `lfric_atm` run
+needs in addition the dycore coupled to physics (about 5,900 lines of dynamics code the SCM does not touch, most already
+ported for `gungho_model`), the 215 physics lines, and the dynamics-to-physics mappings (`physics_mappings`,
+`calc_phys_predictors`, sampling of winds/scalars: 22 lines in these cases). What the survey cannot size without Met Office
+data: land/sea contrast and ancillary reading (`init_ancils`, `create_fd_ancils`), start-dump reading, ozone and aerosol
+climatologies, real orography and its sub-grid fields, snow and sea ice on a real surface, and `ukca`/RADAER.
+
+## Status (2026-12-06, evening) — kernel level complete for the SCM cases
+`tools/kcap_matrix.sh`: 574/574. Every kernel captured in any SCM case is ported and bit for bit on every captured
+call. What remains:
+- Wiring the cases through the port's step (one `regression_atm_scm_<case>` each). In progress.
+- The global cases (see the global survey above): mostly dynamics/transport/solver paths of lfric_atm that the
+  gungho_model port may already cover, plus ~215 physics lines.
+- ukca_land, which needs Met Office-only data.

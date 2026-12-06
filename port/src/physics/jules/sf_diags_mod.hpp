@@ -14,6 +14,7 @@ struct strnewsfdiag {
        l_tau_1 = false, l_tau_surft = false, l_ra = false, l_et_stom = false, l_et_stom_surft = false;
   bool simlt = false, smlt = false;
   A2<double> z0m_gb, z0h_eff_gb, cdr10m_n, cd10m_n, chr10m;
+  bool l_snice = false;  // snow mass-balance diagnostics (snow_jls throws if set)
 };
 
 }  // namespace lfric::physics

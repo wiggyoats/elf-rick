@@ -32,4 +32,8 @@ inline void init_casim(const lfric::NamelistFile& nml) {
   else throw std::runtime_error("microphysics_config_mod: unknown casim_cdnc_opt " + c);
 }
 
+
+// (added for CoMorph) set by cm_config init from &microphysics
+inline bool microphysics_casim = false;
+
 }  // namespace lfric::physics::microphysics_config_mod

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/gen/cmpr_type_mod.hpp"
 #include "physics/comorph/gen/fields_type_mod.hpp"
@@ -98,10 +99,39 @@ void mass_rearrange(int n_points_super, int n_fields_tot, int ij_first, int ij_l
   }
   { while ((n_points_incr_k2 > 0)) {
     if ((n_points_incr_k2 < cmpr_add.n_points)) {
-      throw std::runtime_error("mass_rearrange: lines 248-289 not ported (not run in the BOMEX reference)");
+      ic_first = 0;
+      { const int _e8 = n_points_incr_k2;
+      for (ic_incr = 1; ic_incr <= _e8; ++ic_incr) {
+        if ((!(index_ic_incr_k2(ic_incr) == ic_incr))) {
+          ic_first = ic_incr;
+          goto over_n_points_incr_k2_exit;
+        }
+      } }
+      over_n_points_incr_k2_exit:;
+      if ((!(ic_first == 0))) {
+        { const int _e9 = n_points_incr_k2;
+        for (ic_incr = ic_first; ic_incr <= _e9; ++ic_incr) {
+          ic = index_ic_incr_k2(ic_incr);
+          layer_mass_k(ic_incr) = layer_mass_k(ic);
+          layer_mass_k2(ic_incr) = layer_mass_k2(ic);
+          cmpr_add.index_i(ic_incr) = cmpr_add.index_i(ic);
+          cmpr_add.index_j(ic_incr) = cmpr_add.index_j(ic);
+          ij(ic_incr) = ij(ic);
+          pressure_k2(ic_incr) = pressure_k2(ic);
+        } }
+        { const int _e10 = n_fields_tot;
+        for (i_field = 1; i_field <= _e10; ++i_field) {
+          { const int _e11 = n_points_incr_k2;
+          for (ic_incr = ic_first; ic_incr <= _e11; ++ic_incr) {
+            ic = index_ic_incr_k2(ic_incr);
+            fields_k_super(ic_incr, i_field) = fields_k_super(ic, i_field);
+          } }
+        } }
+      }
+      cmpr_add.n_points = n_points_incr_k2;
     }
-    { const int _e8 = cmpr_add.n_points;
-    for (ic = 1; ic <= _e8; ++ic) {
+    { const int _e12 = cmpr_add.n_points;
+    for (ic = 1; ic <= _e12; ++ic) {
       if ((index_ic(ij(ic), (k2(ij(ic)) + 1)) > 0)) {
         k2(ij(ic)) = (k2(ij(ic)) + 1);
         layer_mass_k2_added(ij(ic)) = zero;
@@ -113,12 +143,12 @@ void mass_rearrange(int n_points_super, int n_fields_tot, int ij_first, int ij_l
         layer_mass_k2_added(ij(ic)) = zero;
       }
     } }
-    { const int _e9 = cmpr_add.n_points;
-    for (ic = 1; ic <= _e9; ++ic) {
+    { const int _e13 = cmpr_add.n_points;
+    for (ic = 1; ic <= _e13; ++ic) {
       pressure_k(ic) = pressure_k2(ic);
     } }
-    { const int _e10 = cmpr_add.n_points;
-    for (ic = 1; ic <= _e10; ++ic) {
+    { const int _e14 = cmpr_add.n_points;
+    for (ic = 1; ic <= _e14; ++ic) {
       i = cmpr_add.index_i(ic);
       j = cmpr_add.index_j(ic);
       layer_mass_k2(ic) = static_cast<float>(layer_mass(i, j, k2(ij(ic))));
@@ -126,10 +156,10 @@ void mass_rearrange(int n_points_super, int n_fields_tot, int ij_first, int ij_l
     } }
     fields_k_pressure_adjust(cmpr_add.n_points, n_points_super, n_fields_tot, ptr(pressure_k), ptr(pressure_k2), ptr(fields_k_super));
     mass_rearrange_calc(cmpr_add, n_points_incr_k2, ptr(index_ic_incr_k2), ij_first, ij_last, ptr(ij), ptr(layer_mass_k2), ptr(layer_mass_k2_added), ptr(layer_mass_k), ptr(frac_k2_from_k));
-    { const int _e11 = n_fields_tot;
-    for (i_field = 1; i_field <= _e11; ++i_field) {
-      { const int _e12 = cmpr_add.n_points;
-      for (ic = 1; ic <= _e12; ++ic) {
+    { const int _e15 = n_fields_tot;
+    for (i_field = 1; i_field <= _e15; ++i_field) {
+      { const int _e16 = cmpr_add.n_points;
+      for (ic = 1; ic <= _e16; ++ic) {
         ic_k2 = index_ic(ij(ic), k2(ij(ic)));
         fields_cmpr(k2(ij(ic))).super(ic_k2, i_field) = (fields_cmpr(k2(ij(ic))).super(ic_k2, i_field) + (fields_k_super(ic, i_field) * frac_k2_from_k(ic)));
       } }

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/linear_qs_mod.hpp"
 #include "physics/comorph/modules/phase_change_coefs_mod.hpp"
@@ -17,6 +18,7 @@
 #include "physics/comorph/gen/lat_heat_mod.hpp"
 #include "physics/comorph/gen/calc_phase_change_coefs.hpp"
 #include "physics/comorph/gen/solve_tq.hpp"
+#include "physics/comorph/gen/melt_ctl.hpp"
 #include "physics/comorph/gen/proc_incr.hpp"
 #include "physics/comorph/gen/check_negatives.hpp"
 #include "physics/comorph/gen/moist_proc_consistency.hpp"
@@ -49,6 +51,8 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
   using fields_type_mod::i_q_vap;
   using fields_type_mod::i_qc_first;
   using lat_heat_mod::i_phase_change_con;
+  using lat_heat_mod::i_phase_change_dep;
+  using lat_heat_mod::i_phase_change_mlt;
   V1<int> nc{nc_p, 1};
   V2<int> index_ic{index_ic_p, 1, (n_points), 1, (n_cond_species)};
   V2<float> linear_qs{linear_qs_p, 1, (n_points), 1, (n_linear_qs_fields)};
@@ -102,22 +106,22 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
     { const int _e1 = n_cond_species;
     for (i_cond = 1; i_cond <= _e1; ++i_cond) {
       field_name = (std::string("q_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &q_cond(1, i_cond), std::string(where_string), std::string(field_name), &field_min(((i_qc_first - 1) + i_cond)), &(field_max(((i_qc_first - 1) + i_cond)) * 100.0f), nullptr);
+      check_bad_values_cmpr(cmpr, k, &q_cond(1, i_cond), std::string(where_string), std::string(field_name), &field_min(((i_qc_first - 1) + i_cond)), cm_tmp((field_max(((i_qc_first - 1) + i_cond)) * 100.0f)), nullptr);
     } }
     { const int _e2 = n_cond_species;
     for (i_cond = 1; i_cond <= _e2; ++i_cond) {
       field_name = (std::string("kq_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &kq_cond(1, i_cond), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
+      check_bad_values_cmpr(cmpr, k, &kq_cond(1, i_cond), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
     } }
     { const int _e3 = n_cond_species;
     for (i_cond = 1; i_cond <= _e3; ++i_cond) {
       field_name = (std::string("kt_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &kt_cond(1, i_cond), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
+      check_bad_values_cmpr(cmpr, k, &kt_cond(1, i_cond), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
     } }
     { const int _e4 = n_cond_species;
     for (i_cond = 1; i_cond <= _e4; ++i_cond) {
       field_name = (std::string("wf_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &wf_cond(1, i_cond), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
+      check_bad_values_cmpr(cmpr, k, &wf_cond(1, i_cond), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
     } }
     { const int _e5 = n_cond_species;
     for (i_cond = 1; i_cond <= _e5; ++i_cond) {
@@ -127,7 +131,7 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
     { const int _e6 = n_cond_species;
     for (i_ice = (n_cond_species_liq + 1); i_ice <= _e6; ++i_ice) {
       field_name = (std::string("dq_frz_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_ice).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &dq_frz_cond(1, i_ice), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
+      check_bad_values_cmpr(cmpr, k, &dq_frz_cond(1, i_ice), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
     } }
   }
   { const int _e7 = n_cond_species;
@@ -192,8 +196,8 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
   }
   solve_tq(n_points, l_full_do_true, &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), ptr(coefs_temp), ptr(coefs_q_vap), ptr(temperature), ptr(q_vap), ptr(imp_temp), ptr(imp_q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_cond), ptr(coefs_cond_m), ptr(coefs_melt), nullptr, nullptr);
   if ((n_cond_species_ice > 0)) {
-    if (([&]() { int _sum20 = -std::numeric_limits<int>::max(); for (int _i19 = (n_cond_species_liq + 1); _i19 <= n_cond_species; ++_i19)  _sum20 = fmax2(_sum20, (nc(_i19))); return _sum20; }() > 0)) {
-      throw std::runtime_error("phase_change_solve: lines 462-467 not ported (not run in the BOMEX reference)");
+    if (([&]() { int _sum20 = -std::numeric_limits<int>::max(); for (int _i19 = (n_cond_species_liq + 1); _i19 <= n_cond_species; ++_i19)  _sum20 = std::max<int>(_sum20, (nc(_i19))); return _sum20; }() > 0)) {
+      melt_ctl(n_points, ptr(nc), ptr(index_ic), ptr(linear_qs), ptr(cp_tot), ptr(l_sub), ptr(l_fus), ptr(temperature), ptr(q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_melt), ptr(coefs_cond), ptr(coefs_cond_m), ptr(dq_melt), ptr(l_melt), ptr(coefs_temp), ptr(coefs_q_vap), ptr(imp_temp), ptr(imp_q_vap), nullptr, nullptr, nullptr);
     }
   }
   if ((i_check_bad_values_cmpr > i_check_bad_none)) {
@@ -244,15 +248,31 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
     { const int _e28 = n_cond_species;
     for (i_ice = (n_cond_species_liq + 1); i_ice <= _e28; ++i_ice) {
       if ((nc(i_ice) > 0)) {
-        throw std::runtime_error("phase_change_solve: lines 595-639 not ported (not run in the BOMEX reference)");
+        if (l_full_do(i_ice)) {
+          { const int _e29 = n_points;
+          for (ic = 1; ic <= _e29; ++ic) {
+            q_cond(ic, i_ice) = (q_cond(ic, i_ice) + dq_cond(ic, i_ice));
+            q_vap(ic) = (q_vap(ic) - dq_cond(ic, i_ice));
+          } }
+          lat_heat_incr(n_points, nc(i_ice), i_phase_change_dep, ptr(cp_tot), ptr(temperature), nullptr, nullptr, &dq_cond(1, i_ice));
+          i_liq = cond_params(i_ice).pt->i_cond_frzmlt;
+          { const int _e30 = n_points;
+          for (ic = 1; ic <= _e30; ++ic) {
+            q_cond(ic, i_ice) = (q_cond(ic, i_ice) - dq_melt(ic, i_ice));
+            q_cond(ic, i_liq) = (q_cond(ic, i_liq) + dq_melt(ic, i_ice));
+          } }
+          lat_heat_incr(n_points, nc(i_ice), i_phase_change_mlt, ptr(cp_tot), ptr(temperature), nullptr, nullptr, &dq_melt(1, i_ice));
+        } else {
+          throw std::runtime_error("phase_change_solve: lines 617-638 not ported (not run in the BOMEX reference)");
+        }
       }
     } }
   }
-  { const int _e29 = n_cond_species;
-  for (i_cond = 1; i_cond <= _e29; ++i_cond) {
+  { const int _e31 = n_cond_species;
+  for (i_cond = 1; i_cond <= _e31; ++i_cond) {
     if ((nc(i_cond) > 0)) {
-      { const int _e30 = nc(i_cond);
-      for (ic2 = 1; ic2 <= _e30; ++ic2) {
+      { const int _e32 = nc(i_cond);
+      for (ic2 = 1; ic2 <= _e32; ++ic2) {
         ic = index_ic(ic2, i_cond);
         q_cond(ic, i_cond) = fmax2(q_cond(ic, i_cond), zero);
       } }
@@ -262,22 +282,28 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
     moist_proc_consistency_2(cmpr, k, std::string(call_string), ptr(imp_temp), ptr(imp_q_vap), ptr(temperature), ptr(q_vap), &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), ptr(dq_cond), ptr(dq_melt), ptr(cp_tot));
   }
   if (l_diags) {
-    { const int _e31 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e31; ++i_cond) {
+    { const int _e33 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e33; ++i_cond) {
       if ((nc(i_cond) > 0)) {
         if (moist_proc_diags.diags_cond(i_cond).pt->dq_cond.flag) {
           throw std::runtime_error("phase_change_solve: lines 686-698 not ported (not run in the BOMEX reference)");
         }
       }
     } }
-    { const int _e32 = n_cond_species;
-    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e32; ++i_ice) {
+    { const int _e34 = n_cond_species;
+    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e34; ++i_ice) {
       if ((nc(i_ice) > 0)) {
-        throw std::runtime_error("phase_change_solve: lines 708-750 not ported (not run in the BOMEX reference)");
+        if (moist_proc_diags.diags_cond(i_ice).pt->dq_frzmlt.flag) {
+          throw std::runtime_error("phase_change_solve: lines 711-725 not ported (not run in the BOMEX reference)");
+        }
+        i_liq = cond_params(i_ice).pt->i_cond_frzmlt;
+        if (moist_proc_diags.diags_cond(i_liq).pt->dq_frzmlt.flag) {
+          throw std::runtime_error("phase_change_solve: lines 735-749 not ported (not run in the BOMEX reference)");
+        }
       }
     } }
-    { const int _e33 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e33; ++i_cond) {
+    { const int _e35 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e35; ++i_cond) {
       if ((nc(i_cond) > 0)) {
         if (moist_proc_diags.diags_cond(i_cond).pt->cond_temp.flag) {
           throw std::runtime_error("phase_change_solve: lines 763-789 not ported (not run in the BOMEX reference)");
@@ -291,33 +317,33 @@ void phase_change_solve(int n_points, int n_points_super, int* nc_p, int* index_
     check_bad_values_cmpr(cmpr, k, ptr(temperature), std::string(where_string), std::string(field_name), &field_min(i_temperature), &field_max(i_temperature), nullptr);
     field_name = "q_vap";
     check_bad_values_cmpr(cmpr, k, ptr(q_vap), std::string(where_string), std::string(field_name), &field_min(i_q_vap), &field_max(i_q_vap), nullptr);
-    { const int _e34 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e34; ++i_cond) {
-      field_name = (std::string("q_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &q_cond(1, i_cond), std::string(where_string), std::string(field_name), &field_min(((i_qc_first - 1) + i_cond)), &(field_max(((i_qc_first - 1) + i_cond)) * 100.0f), nullptr);
-    } }
-    { const int _e35 = n_cond_species;
-    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e35; ++i_ice) {
-      field_name = (std::string("dq_melt_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_ice).pt->cond_name))))));
-      check_bad_values_cmpr(cmpr, k, &dq_melt(1, i_ice), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
-    } }
     { const int _e36 = n_cond_species;
     for (i_cond = 1; i_cond <= _e36; ++i_cond) {
+      field_name = (std::string("q_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
+      check_bad_values_cmpr(cmpr, k, &q_cond(1, i_cond), std::string(where_string), std::string(field_name), &field_min(((i_qc_first - 1) + i_cond)), cm_tmp((field_max(((i_qc_first - 1) + i_cond)) * 100.0f)), nullptr);
+    } }
+    { const int _e37 = n_cond_species;
+    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e37; ++i_ice) {
+      field_name = (std::string("dq_melt_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_ice).pt->cond_name))))));
+      check_bad_values_cmpr(cmpr, k, &dq_melt(1, i_ice), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
+    } }
+    { const int _e38 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e38; ++i_cond) {
       field_name = (std::string("dq_cond_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))));
       check_bad_values_cmpr(cmpr, k, &dq_cond(1, i_cond), std::string(where_string), std::string(field_name), nullptr, nullptr, nullptr);
     } }
-    { const int _e37 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e37; ++i_cond) {
-      { const int _e38 = n_coefs;
-      for (i_coef = 1; i_coef <= _e38; ++i_coef) {
+    { const int _e39 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e39; ++i_cond) {
+      { const int _e40 = n_coefs;
+      for (i_coef = 1; i_coef <= _e40; ++i_coef) {
         field_name = (std::string((std::string((std::string("coefs_cond_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_cond).pt->cond_name))))))) + std::string("_c"))) + std::string(ftrim(std::string(fadjustl(std::string(field_name))))));
         check_bad_values_cmpr(cmpr, k, &coefs_cond(1, i_coef, i_cond), std::string(where_string), std::string(field_name), nullptr, nullptr, nullptr);
       } }
     } }
-    { const int _e39 = n_cond_species;
-    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e39; ++i_ice) {
-      { const int _e40 = n_coefs;
-      for (i_coef = 1; i_coef <= _e40; ++i_coef) {
+    { const int _e41 = n_cond_species;
+    for (i_ice = (n_cond_species_liq + 1); i_ice <= _e41; ++i_ice) {
+      { const int _e42 = n_coefs;
+      for (i_coef = 1; i_coef <= _e42; ++i_coef) {
         field_name = (std::string((std::string((std::string("coefs_melt_") + std::string(ftrim(std::string(fadjustl(std::string(cond_params(i_ice).pt->cond_name))))))) + std::string("_c"))) + std::string(ftrim(std::string(fadjustl(std::string(field_name))))));
         check_bad_values_cmpr(cmpr, k, &coefs_melt(1, i_coef, i_ice), std::string(where_string), std::string(field_name), nullptr, nullptr, nullptr);
       } }

@@ -8,8 +8,12 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
+#include "physics/comorph/modules/lat_heat_mod.hpp"
 #include "physics/comorph/gen/collision_rate.hpp"
+#include "physics/comorph/gen/lat_heat_mod.hpp"
+#include "physics/comorph/gen/ice_rain_to_graupel.hpp"
 
 namespace lfric::physics::cm {
 
@@ -22,6 +26,9 @@ void collision_ctl(int n_points, int n_points_super, int* nc_p, int* index_ic_p,
   using comorph_constants_mod::l_cv_cf;
   using comorph_constants_mod::l_cv_graup;
   using comorph_constants_mod::i_cond_rain;
+  using comorph_constants_mod::i_cond_cf;
+  using comorph_constants_mod::i_cond_graup;
+  using lat_heat_mod::i_phase_change_frz;
   V1<int> nc{nc_p, 1};
   V2<int> index_ic{index_ic_p, 1, (n_points), 1, (n_cond_species)};
   V2<float> q_loc_cond{q_loc_cond_p, 1, (n_points), 1, (n_cond_species)};
@@ -83,12 +90,19 @@ void collision_ctl(int n_points, int n_points_super, int* nc_p, int* index_ic_p,
             for (int _i6 = 1; _i6 <= nc(i_cond1); ++_i6)
               index_ic_col(_i6, i_cond2) = index_ic(_i6, i_cond1);
           } else {
-            throw std::runtime_error("collision_ctl: lines 213-219 not ported (not run in the BOMEX reference)");
+            { const int _e7 = nc(i_cond2);
+            for (ic2 = 1; ic2 <= _e7; ++ic2) {
+              ic = index_ic(ic2, i_cond2);
+              if ((q_cond(ic, i_cond1) > zero)) {
+                nc_col(i_cond2) = (nc_col(i_cond2) + 1);
+                index_ic_col(nc_col(i_cond2), i_cond2) = ic;
+              }
+            } }
           }
           if ((nc_col(i_cond2) > 0)) {
             collision_rate_cmpr(n_points, nc_col(i_cond2), &index_ic_col(1, i_cond2), &q_loc_cond(1, i_cond1), &n_cond(1, i_cond2), &r_cond(1, i_cond1), &r_cond(1, i_cond2), &wf_cond(1, i_cond1), &wf_cond(1, i_cond2), ptr(delta_t), ptr(rho_dry), ptr(rho_wet), cond_params(i_cond1).pt->rho, cond_params(i_cond2).pt->rho, cond_params(i_cond1).pt->area_coef, cond_params(i_cond2).pt->area_coef, &dq_col_cond(1, i_cond2));
-            { const int _e7 = nc_col(i_cond2);
-            for (ic2 = 1; ic2 <= _e7; ++ic2) {
+            { const int _e8 = nc_col(i_cond2);
+            for (ic2 = 1; ic2 <= _e8; ++ic2) {
               ic = index_ic_col(ic2, i_cond2);
               dq_col_cond(ic, i_cond1) = (dq_col_cond(ic, i_cond1) + dq_col_cond(ic, i_cond2));
             } }
@@ -98,8 +112,8 @@ void collision_ctl(int n_points, int n_points_super, int* nc_p, int* index_ic_p,
       } }
       if (l_collect) {
         nc_tmp = 0;
-        { const int _e8 = nc(i_cond1);
-        for (ic2 = 1; ic2 <= _e8; ++ic2) {
+        { const int _e9 = nc(i_cond1);
+        for (ic2 = 1; ic2 <= _e9; ++ic2) {
           ic = index_ic(ic2, i_cond1);
           if ((dq_col_cond(ic, i_cond1) > q_cond(ic, i_cond1))) {
             nc_tmp = (nc_tmp + 1);
@@ -107,35 +121,57 @@ void collision_ctl(int n_points, int n_points_super, int* nc_p, int* index_ic_p,
           }
         } }
         if ((nc_tmp > 0)) {
-          throw std::runtime_error("collision_ctl: lines 275-293 not ported (not run in the BOMEX reference)");
+          { const int _e10 = nc_tmp;
+          for (ic2 = 1; ic2 <= _e10; ++ic2) {
+            ic = index_ic_tmp(ic2);
+            factor(ic) = (q_cond(ic, i_cond1) / dq_col_cond(ic, i_cond1));
+            dq_col_cond(ic, i_cond1) = q_cond(ic, i_cond1);
+          } }
+          { const int _e11 = n_cond_species;
+          for (i_cond2 = (i_cond1 + 1); i_cond2 <= _e11; ++i_cond2) {
+            if ((nc_col(i_cond2) > 0)) {
+              { const int _e12 = nc_tmp;
+              for (ic2 = 1; ic2 <= _e12; ++ic2) {
+                ic = index_ic_tmp(ic2);
+                dq_col_cond(ic, i_cond2) = (dq_col_cond(ic, i_cond2) * factor(ic));
+              } }
+            }
+          } }
         }
-        { const int _e9 = nc(i_cond1);
-        for (ic2 = 1; ic2 <= _e9; ++ic2) {
+        { const int _e13 = nc(i_cond1);
+        for (ic2 = 1; ic2 <= _e13; ++ic2) {
           ic = index_ic(ic2, i_cond1);
           q_cond(ic, i_cond1) = (q_cond(ic, i_cond1) - dq_col_cond(ic, i_cond1));
         } }
-        { const int _e10 = n_cond_species;
-        for (i_cond2 = (i_cond1 + 1); i_cond2 <= _e10; ++i_cond2) {
+        { const int _e14 = n_cond_species;
+        for (i_cond2 = (i_cond1 + 1); i_cond2 <= _e14; ++i_cond2) {
           if ((nc_col(i_cond2) > 0)) {
-            { const int _e11 = nc_col(i_cond2);
-            for (ic2 = 1; ic2 <= _e11; ++ic2) {
+            { const int _e15 = nc_col(i_cond2);
+            for (ic2 = 1; ic2 <= _e15; ++ic2) {
               ic = index_ic_col(ic2, i_cond2);
               q_cond(ic, i_cond2) = (q_cond(ic, i_cond2) + dq_col_cond(ic, i_cond2));
             } }
             if ((cond_params(i_cond2).pt->l_ice && ((!cond_params(i_cond1).pt->l_ice)))) {
-              throw std::runtime_error("collision_ctl: lines 319-329 not ported (not run in the BOMEX reference)");
+              lat_heat_incr(n_points, nc_col(i_cond2), i_phase_change_frz, ptr(cp_tot), ptr(temperature), &index_ic_col(1, i_cond2), nullptr, &dq_col_cond(1, i_cond2));
+              { const int _e16 = nc_col(i_cond2);
+              for (ic2 = 1; ic2 <= _e16; ++ic2) {
+                ic = index_ic_col(ic2, i_cond2);
+                dq_frz_cond(ic, i_cond2) = (dq_frz_cond(ic, i_cond2) + dq_col_cond(ic, i_cond2));
+              } }
             }
           }
         } }
         if ((((i_cond1 == i_cond_rain) && l_cv_cf) && l_cv_graup)) {
-          throw std::runtime_error("collision_ctl: lines 339-355 not ported (not run in the BOMEX reference)");
+          if ((nc_col(i_cond_cf) > 0)) {
+            ice_rain_to_graupel(n_points, nc_col(i_cond_cf), &index_ic_col(1, i_cond_cf), nc(i_cond_graup), &index_ic(1, i_cond_graup), &dq_col_cond(1, i_cond_cf), &dq_col_cond(1, i_cond1), &q_cond(1, i_cond1), &kq_cond(1, i_cond1), &kt_cond(1, i_cond1), &n_cond(1, i_cond_cf), &n_cond(1, i_cond1), &q_loc_cond(1, i_cond_cf), &q_loc_cond(1, i_cond1), &q_cond(1, i_cond_cf), &q_cond(1, i_cond_graup), &dq_frz_cond(1, i_cond_cf), &dq_frz_cond(1, i_cond_graup), &kq_cond(1, i_cond_graup), &kt_cond(1, i_cond_graup));
+          }
         }
       }
     }
   } }
   if (l_diags) {
-    { const int _e12 = n_cond_species;
-    for (i_cond = 1; i_cond <= _e12; ++i_cond) {
+    { const int _e17 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e17; ++i_cond) {
       if ((nc(i_cond) > 0)) {
         if (moist_proc_diags.diags_cond(i_cond).pt->dq_col.flag) {
           throw std::runtime_error("collision_ctl: lines 373-380 not ported (not run in the BOMEX reference)");

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/subregion_mod.hpp"
 #include "physics/comorph/modules/cloudfracs_type_mod.hpp"
@@ -93,7 +94,8 @@ void calc_env_regions(int n_points, int n_points_super, cmpr_type& cmpr, int k, 
   set_qsat_liq(n_points, ptr(temperature), ptr(pressure), ptr(qsat_liq));
   set_dqsatdt_liq(n_points, ptr(temperature), ptr(qsat_liq), ptr(dqsatdt_liq));
   if ([&]() { for (int _i1 = 1; _i1 <= n_points; ++_i1) if ((temperature(_i1) < melt_temp)) return true; return false; }()) {
-    throw std::runtime_error("calc_env_regions: lines 197-198 not ported (not run in the BOMEX reference)");
+    set_qsat_ice(n_points, ptr(temperature), ptr(pressure), ptr(qsat_ice));
+    set_dqsatdt_ice(n_points, ptr(temperature), ptr(qsat_ice), ptr(dqsatdt_ice));
   }
   calc_virt_temp(n_points, n_points_super, ptr(temperature), ptr(q_vap), ptr(q_cond), ptr(virt_temp));
   { const int _e2 = n_points;
@@ -178,7 +180,7 @@ void calc_env_regions(int n_points, int n_points_super, cmpr_type& cmpr, int k, 
     { const int _e17 = n_regions;
     for (i_region = 1; i_region <= _e17; ++i_region) {
       field_name = (std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))) + std::string("_frac"));
-      check_bad_values_cmpr(cmpr, k, &frac_r(1, i_region), std::string(where_string), std::string(field_name), &zero, &one, nullptr);
+      check_bad_values_cmpr(cmpr, k, &frac_r(1, i_region), std::string(where_string), std::string(field_name), cm_tmp(zero), cm_tmp(one), nullptr);
       field_name = (std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))) + std::string("_temperature"));
       check_bad_values_cmpr(cmpr, k, &temperature_r(1, i_region), std::string(where_string), std::string(field_name), &field_min(i_temperature), &field_max(i_temperature), nullptr);
       field_name = (std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))) + std::string("_q_vap"));

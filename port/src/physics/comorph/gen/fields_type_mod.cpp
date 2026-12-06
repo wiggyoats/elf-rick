@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
 #include "physics/comorph/gen/calc_q_tot.hpp"
@@ -16,6 +17,28 @@
 #include "physics/comorph/gen/dry_adiabat.hpp"
 
 namespace lfric::physics::cm {
+
+// fields_nullify (fields_type_mod.f90 lines 381-407)
+void fields_nullify(fields_type& fields) {
+  [[maybe_unused]] int i_tracer = uninit_value<int>();
+  fields.wind_u = decltype(fields.wind_u){};
+  fields.wind_v = decltype(fields.wind_v){};
+  fields.wind_w = decltype(fields.wind_w){};
+  fields.temperature = decltype(fields.temperature){};
+  fields.q_vap = decltype(fields.q_vap){};
+  fields.q_cl = decltype(fields.q_cl){};
+  fields.q_rain = decltype(fields.q_rain){};
+  fields.q_cf = decltype(fields.q_cf){};
+  fields.q_snow = decltype(fields.q_snow){};
+  fields.q_graup = decltype(fields.q_graup){};
+  fields.cf_liq = decltype(fields.cf_liq){};
+  fields.cf_ice = decltype(fields.cf_ice){};
+  fields.cf_bulk = decltype(fields.cf_bulk){};
+  if (fields.tracers.allocated()) {
+    throw std::runtime_error("fields_nullify: lines 401-403 not ported (not run in the BOMEX reference)");
+  }
+  return;
+}
 
 // fields_set_addresses (fields_type_mod.f90 lines 179-373)
 void fields_set_addresses() {

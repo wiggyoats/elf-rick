@@ -14,6 +14,6 @@ inline constexpr int i_dry = 1;
 inline constexpr int i_liq = 2;
 inline constexpr int i_mph = 3;
 inline constexpr int i_icr = 4;
-// F2C-TODO: region_names: character array region_names
+inline A1<std::string> region_names = mk1<std::string>(1, {std::string("dry"), std::string("liq"), std::string("mph"), std::string("icr")});
 
 }  // namespace lfric::physics::cm::subregion_mod

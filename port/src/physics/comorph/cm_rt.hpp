@@ -50,3 +50,8 @@ inline std::string fadjustl(std::string s) {
 }
 
 }  // namespace lfric::physics
+
+namespace lfric::physics {
+// Address of a temporary (an expression passed to an optional scalar dummy); valid to the end of the call.
+template <class T> inline T* cm_tmp(const T& v) { return const_cast<T*>(&v); }
+}  // namespace lfric::physics

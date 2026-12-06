@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
@@ -230,7 +231,10 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
           }
           if ((nc2 > 0)) {
             if ((nc2 < nc)) {
-              throw std::runtime_error("init_mass_moist_frac: lines 492-494 not ported (not run in the BOMEX reference)");
+              { const int _e9 = nc2;
+              for (ic2 = ic2_first; ic2 <= _e9; ++ic2) {
+                index_ic(ic2) = index_ic(index_ic2(ic2));
+              } }
             }
           }
           nc = nc2;
@@ -256,24 +260,24 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
           call_string = (std::string((std::string("init_mass_moist_frac, region: ") + std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))))) + std::string(" updraft"));
           cmpr_alloc(cmpr_check, nc_up);
           cmpr_check.n_points = nc_up;
-          { const int _e9 = nc_up;
-          for (ic2 = 1; ic2 <= _e9; ++ic2) {
+          { const int _e10 = nc_up;
+          for (ic2 = 1; ic2 <= _e10; ++ic2) {
             ic = index_ic_up(ic2);
             cmpr_check.index_i(ic2) = cmpr_init.index_i(ic);
             cmpr_check.index_j(ic2) = cmpr_init.index_j(ic);
           } }
-          { const int _e10 = n_updraft_types;
-          for (i_type = 1; i_type <= _e10; ++i_type) {
+          { const int _e11 = n_updraft_types;
+          for (i_type = 1; i_type <= _e11; ++i_type) {
             check_bad_values_cmpr(cmpr_check, k, &init_mass_up_t(1, i_type), std::string(call_string), std::string(field_name), &par_min(i_massflux_d), &par_max(i_massflux_d), nullptr);
           } }
-          { const int _e11 = n_fields;
-          for (i_field = i_temperature; i_field <= _e11; ++i_field) {
+          { const int _e12 = n_fields;
+          for (i_field = i_temperature; i_field <= _e12; ++i_field) {
             check_bad_values_cmpr(cmpr_check, k, &fields_par_up(1, i_field), std::string(call_string), std::string(field_names(i_field)), &field_min(i_field), &field_max(i_field), nullptr);
           } }
-          { const int _e12 = n_updraft_types;
-          for (i_type = 1; i_type <= _e12; ++i_type) {
-            { const int _e13 = nc_up;
-            for (ic2 = 1; ic2 <= _e13; ++ic2) {
+          { const int _e13 = n_updraft_types;
+          for (i_type = 1; i_type <= _e13; ++i_type) {
+            { const int _e14 = nc_up;
+            for (ic2 = 1; ic2 <= _e14; ++ic2) {
               work1(ic2) = (fields_par_up(ic2, i_temperature) + (par_gen_core_fac * pert_tl_up_t(ic2, i_type)));
               work2(ic2) = (fields_par_up(ic2, i_q_vap) + (par_gen_core_fac * pert_qt_up_t(ic2, i_type)));
             } }
@@ -286,24 +290,24 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
           call_string = (std::string((std::string("init_mass_moist_frac, region: ") + std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))))) + std::string(" dndraft"));
           cmpr_alloc(cmpr_check, nc_dn);
           cmpr_check.n_points = nc_dn;
-          { const int _e14 = nc_dn;
-          for (ic2 = 1; ic2 <= _e14; ++ic2) {
+          { const int _e15 = nc_dn;
+          for (ic2 = 1; ic2 <= _e15; ++ic2) {
             ic = index_ic_dn(ic2);
             cmpr_check.index_i(ic2) = cmpr_init.index_i(ic);
             cmpr_check.index_j(ic2) = cmpr_init.index_j(ic);
           } }
-          { const int _e15 = n_dndraft_types;
-          for (i_type = 1; i_type <= _e15; ++i_type) {
+          { const int _e16 = n_dndraft_types;
+          for (i_type = 1; i_type <= _e16; ++i_type) {
             check_bad_values_cmpr(cmpr_check, k, &init_mass_dn_t(1, i_type), std::string(call_string), std::string(field_name), &par_min(i_massflux_d), &par_max(i_massflux_d), nullptr);
           } }
-          { const int _e16 = n_fields;
-          for (i_field = i_temperature; i_field <= _e16; ++i_field) {
+          { const int _e17 = n_fields;
+          for (i_field = i_temperature; i_field <= _e17; ++i_field) {
             check_bad_values_cmpr(cmpr_check, k, &fields_par_dn(1, i_field), std::string(call_string), std::string(field_names(i_field)), &field_min(i_field), &field_max(i_field), nullptr);
           } }
-          { const int _e17 = n_dndraft_types;
-          for (i_type = 1; i_type <= _e17; ++i_type) {
-            { const int _e18 = nc_dn;
-            for (ic2 = 1; ic2 <= _e18; ++ic2) {
+          { const int _e18 = n_dndraft_types;
+          for (i_type = 1; i_type <= _e18; ++i_type) {
+            { const int _e19 = nc_dn;
+            for (ic2 = 1; ic2 <= _e19; ++ic2) {
               work1(ic2) = (fields_par_dn(ic2, i_temperature) + (par_gen_core_fac * pert_tl_dn_t(ic2, i_type)));
               work2(ic2) = (fields_par_dn(ic2, i_q_vap) + (par_gen_core_fac * pert_qt_dn_t(ic2, i_type)));
             } }
@@ -314,25 +318,25 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
         }
       }
       if ((nc_up > 0)) {
-        { const int _e19 = n_updraft_types;
-        for (i_type = 1; i_type <= _e19; ++i_type) {
+        { const int _e20 = n_updraft_types;
+        for (i_type = 1; i_type <= _e20; ++i_type) {
           add_region_parcel(n_points, nc_up, ptr(index_ic_up), &init_mass_up_t(1, i_type), ptr(fields_par_up), &pert_tl_up_t(1, i_type), &pert_qt_up_t(1, i_type), ptr(updraft_par_gen(i_type).par_super), ptr(updraft_par_gen(i_type).mean_super), ptr(updraft_par_gen(i_type).core_super));
         } }
       }
       if ((nc_dn > 0)) {
-        { const int _e20 = n_dndraft_types;
-        for (i_type = 1; i_type <= _e20; ++i_type) {
+        { const int _e21 = n_dndraft_types;
+        for (i_type = 1; i_type <= _e21; ++i_type) {
           add_region_parcel(n_points, nc_dn, ptr(index_ic_dn), &init_mass_dn_t(1, i_type), ptr(fields_par_dn), &pert_tl_dn_t(1, i_type), &pert_qt_dn_t(1, i_type), ptr(dndraft_par_gen(i_type).par_super), ptr(dndraft_par_gen(i_type).mean_super), ptr(dndraft_par_gen(i_type).core_super));
         } }
       }
     }
   } }
   if (l_updraft) {
-    { const int _e21 = n_updraft_types;
-    for (i_type = 1; i_type <= _e21; ++i_type) {
+    { const int _e22 = n_updraft_types;
+    for (i_type = 1; i_type <= _e22; ++i_type) {
       nc = 0;
-      { const int _e22 = n_points;
-      for (ic = 1; ic <= _e22; ++ic) {
+      { const int _e23 = n_points;
+      for (ic = 1; ic <= _e23; ++ic) {
         if ((updraft_par_gen(i_type).par_super(ic, i_massflux_d) > zero)) {
           nc = (nc + 1);
           index_ic(nc) = ic;
@@ -345,11 +349,11 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
     } }
   }
   if (l_dndraft) {
-    { const int _e23 = n_dndraft_types;
-    for (i_type = 1; i_type <= _e23; ++i_type) {
+    { const int _e24 = n_dndraft_types;
+    for (i_type = 1; i_type <= _e24; ++i_type) {
       nc = 0;
-      { const int _e24 = n_points;
-      for (ic = 1; ic <= _e24; ++ic) {
+      { const int _e25 = n_points;
+      for (ic = 1; ic <= _e25; ++ic) {
         if ((dndraft_par_gen(i_type).par_super(ic, i_massflux_d) > zero)) {
           nc = (nc + 1);
           index_ic(nc) = ic;
@@ -364,15 +368,15 @@ void init_mass_moist_frac(int n_points, int n_points_super, lg l_tracer, int n_f
   if ((i_check_bad_values_cmpr > i_check_bad_none)) {
     if (l_updraft) {
       call_string = "End of init_mass_moist_frac; updraft_par_gen";
-      { const int _e25 = n_updraft_types;
-      for (i_type = 1; i_type <= _e25; ++i_type) {
+      { const int _e26 = n_updraft_types;
+      for (i_type = 1; i_type <= _e26; ++i_type) {
         parcel_check_bad_values(updraft_par_gen(i_type), n_fields_tot, k, std::string(call_string));
       } }
     }
     if (l_dndraft) {
       call_string = "End of init_mass_moist_frac; dndraft_par_gen";
-      { const int _e26 = n_dndraft_types;
-      for (i_type = 1; i_type <= _e26; ++i_type) {
+      { const int _e27 = n_dndraft_types;
+      for (i_type = 1; i_type <= _e27; ++i_type) {
         parcel_check_bad_values(dndraft_par_gen(i_type), n_fields_tot, k, std::string(call_string));
       } }
     }

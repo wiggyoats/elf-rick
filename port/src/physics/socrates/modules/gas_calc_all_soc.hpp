@@ -95,6 +95,36 @@ inline double gas_calc(int gas_index_max, const std::vector<int>& gas_year, cons
   return gas_conc[gas_index - 1] + (gas_conc[gas_index] - gas_conc[gas_index - 1]) * fraction;
 }
 
+// True if any radiative gas follows its time-varying climatology (then the model date matters).
+inline bool any_time_varying() {
+  if (radiative_gases_config_mod::cfc11_rad_opt == radiative_gases_config_mod::cfc11_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::cfc113_rad_opt == radiative_gases_config_mod::cfc113_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::cfc12_rad_opt == radiative_gases_config_mod::cfc12_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::ch4_rad_opt == radiative_gases_config_mod::ch4_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::co_rad_opt == radiative_gases_config_mod::co_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::co2_rad_opt == radiative_gases_config_mod::co2_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::cs_rad_opt == radiative_gases_config_mod::cs_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::h2_rad_opt == radiative_gases_config_mod::h2_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::h2o_rad_opt == radiative_gases_config_mod::h2o_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::hcfc22_rad_opt == radiative_gases_config_mod::hcfc22_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::hcn_rad_opt == radiative_gases_config_mod::hcn_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::he_rad_opt == radiative_gases_config_mod::he_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::hfc134a_rad_opt == radiative_gases_config_mod::hfc134a_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::k_rad_opt == radiative_gases_config_mod::k_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::li_rad_opt == radiative_gases_config_mod::li_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::n2_rad_opt == radiative_gases_config_mod::n2_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::n2o_rad_opt == radiative_gases_config_mod::n2o_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::na_rad_opt == radiative_gases_config_mod::na_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::nh3_rad_opt == radiative_gases_config_mod::nh3_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::o2_rad_opt == radiative_gases_config_mod::o2_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::o3_rad_opt == radiative_gases_config_mod::o3_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::rb_rad_opt == radiative_gases_config_mod::rb_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::so2_rad_opt == radiative_gases_config_mod::so2_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::tio_rad_opt == radiative_gases_config_mod::tio_rad_opt_time_varying) return true;
+  if (radiative_gases_config_mod::vo_rad_opt == radiative_gases_config_mod::vo_rad_opt_time_varying) return true;
+  return false;
+}
+
 inline void gas_calc_all(double model_seconds) {
   {  // cfc11
     if (radiative_gases_config_mod::cfc11_rad_opt == radiative_gases_config_mod::cfc11_rad_opt_off) {

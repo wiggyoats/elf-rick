@@ -9,6 +9,7 @@
 namespace lfric::physics::tuning_segments_mod_soc {
 
 inline int sw_seg_limit_size = -2147483647, lw_seg_limit_size = -2147483647;
+inline int sw_inc_seg_limit_size = -2147483647, lw_inc_seg_limit_size = -2147483647;
 
 inline void init(const lfric::NamelistFile& nml, int ncells) {
   const bool seg = nml.get_logical("physics", "configure_segments") && ncells > 1;
@@ -20,6 +21,8 @@ inline void init(const lfric::NamelistFile& nml, int ncells) {
   };
   sw_seg_limit_size = size("sw_segment_limit");
   lw_seg_limit_size = size("lw_segment_limit");
+  if (nml.raw("physics", "sw_inc_segment_limit")) sw_inc_seg_limit_size = size("sw_inc_segment_limit");
+  if (nml.raw("physics", "lw_inc_segment_limit")) lw_inc_seg_limit_size = size("lw_inc_segment_limit");
 }
 
 }  // namespace lfric::physics::tuning_segments_mod_soc

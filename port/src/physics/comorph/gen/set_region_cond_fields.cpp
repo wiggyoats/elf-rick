@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
 #include "physics/comorph/modules/subregion_mod.hpp"
@@ -91,26 +92,40 @@ void set_region_cond_fields(int n_points, int nc, int* index_ic_p, int n_points_
     }
   }
   else if (_c1 == i_mph) {
-    throw std::runtime_error("set_region_cond_fields: lines 140-153 not ported (not run in the BOMEX reference)");
-  }
-  else if (_c1 == i_icr) {
     { const int _e9 = n_cond_species;
     for (i_cond = 1; i_cond <= _e9; ++i_cond) {
+      { const int _e10 = nc;
+      for (ic2 = 1; ic2 <= _e10; ++ic2) {
+        fields_reg(ic2, ((i_qc_first - 1) + i_cond)) = q_cond_loc(index_ic(ic2), i_cond);
+      } }
+    } }
+    if (l_cv_cloudfrac) {
+      { const int _e11 = nc;
+      for (ic2 = 1; ic2 <= _e11; ++ic2) {
+        fields_reg(ic2, i_cf_liq) = one;
+        fields_reg(ic2, i_cf_ice) = one;
+        fields_reg(ic2, i_cf_bulk) = one;
+      } }
+    }
+  }
+  else if (_c1 == i_icr) {
+    { const int _e12 = n_cond_species;
+    for (i_cond = 1; i_cond <= _e12; ++i_cond) {
       if ((cond_params(i_cond).pt->i_sg == i_sg_frac_liq)) {
-        { const int _e10 = nc;
-        for (ic2 = 1; ic2 <= _e10; ++ic2) {
+        { const int _e13 = nc;
+        for (ic2 = 1; ic2 <= _e13; ++ic2) {
           fields_reg(ic2, ((i_qc_first - 1) + i_cond)) = zero;
         } }
       } else {
-        { const int _e11 = nc;
-        for (ic2 = 1; ic2 <= _e11; ++ic2) {
+        { const int _e14 = nc;
+        for (ic2 = 1; ic2 <= _e14; ++ic2) {
           fields_reg(ic2, ((i_qc_first - 1) + i_cond)) = q_cond_loc(index_ic(ic2), i_cond);
         } }
       }
     } }
     if (l_cv_cloudfrac) {
-      { const int _e12 = nc;
-      for (ic2 = 1; ic2 <= _e12; ++ic2) {
+      { const int _e15 = nc;
+      for (ic2 = 1; ic2 <= _e15; ++ic2) {
         ic = index_ic(ic2);
         frac = (((cf_ice(ic) - frac_r(ic, i_mph))) / fmax2(frac_r(ic, i_icr), sqrt_min_float));
         fields_reg(ic2, i_cf_liq) = zero;

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/subregion_mod.hpp"
 #include "physics/comorph/gen/subregion_diags_type_mod.hpp"
 

@@ -1,3 +1,8 @@
+&cubedsphere_mesh
+edge_cells=12,
+equatorial_latitude=0.0,
+smooth_passes=0,
+/
 &mesh
 coord_sys='ll',
 geometry='spherical',
@@ -7,9 +12,4 @@ n_meshes=1,
 partition_mesh=.false.,
 rotate_mesh=.false.,
 topology='periodic',
-/
-&cubedsphere_mesh
-edge_cells=12,
-equatorial_latitude=0.0,
-smooth_passes=0,
 /

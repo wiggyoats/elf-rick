@@ -1,0 +1,41 @@
+#!/bin/bash
+# Makes the global lfric_atm reference cases reference/atm/glob-<name> from rose-stem tasks, changed
+# to need no Met Office data: analytic initial state (init_option 'analytic', ancil_option 'none',
+# specified profiles, uniform surface from the ideal_surface namelist) in place of the start dump.
+#   make_glob_cases.sh [aqua ...]     (default: all)
+source "$(dirname "$0")/env.sh"
+P="python3 -I $R/scripts/nml_patch.py"
+mk() {  # name task steps
+  local d=$R/atm/glob-$1 mesh
+  mkdir -p "$d"
+  python3 -I "$R/scripts/make_rose_stem_atm_case.py" "$2" "$d" "$3" > "$d/case_info.txt"
+  mesh=$(grep -o "file_prefix='[^']*'" "$d/configuration.nml" | head -1 | cut -d"'" -f2)
+  [ -f "$R/mesh-${mesh#mesh_}/$mesh.nc" ] || bash "$R/scripts/make_rose_stem_mesh.sh" "${mesh#mesh_}" > /dev/null
+  cp "$R/mesh-${mesh#mesh_}/$mesh.nc" "$d/"
+  cp "$R/atm/scm-bomex/iodef.xml" "$d/"
+  sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
+  ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+  $P "$d/configuration.nml" \
+    initialization.ancil_option="'none'" initialization.init_option="'analytic'" \
+    idealised.test="'specified_profiles'" \
+    initial_wind.profile="'constant_uv'" initial_wind.smp_init_wind=.false. initial_wind.u0=0.0 initial_wind.v0=0.0 \
+    initial_temperature.profile_variable="'potential'" initial_temperature.profile_size=10 \
+    initial_temperature.profile_heights=0.0,800.0,1200.0,3500.0,8200.0,12500.0,13500.0,20000.0,40000.0,90000.0 \
+    initial_temperature.profile_data=300.0,300.0,302.0,309.0,321.0,342.0,352.0,445.0,880.0,2000.0 \
+    initial_vapour.profile_variable="'mr'" initial_vapour.profile_size=7 \
+    initial_vapour.profile_heights=0.0,680.0,1300.0,3500.0,5200.0,7000.0,12000.0 \
+    initial_vapour.profile_data=17.0e-3,13.0e-3,8.5e-3,4.3e-3,1.5e-3,1.0e-4,1.0e-6
+  echo "$1: $(head -1 $d/case_info.txt)"
+}
+for t in ${@:-aqua}; do
+  case $t in
+    aqua) mk aqua aquaplanet-C12 24 ;;
+    gal10)   # nwp_gal10-C12 with the 40 km L70 grid (as the SCM gal10 tasks) and no aerosol ancils; land/sea mix from the ideal_surface namelist
+      ATM_EXTRA_OPTS=l70_40km,no_aerosol mk gal10 nwp_gal10-C12 24
+      $P "$R/atm/glob-gal10/configuration.nml" \
+        orography.orog_init_option="'none'" \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    *) echo "unknown case $t"; exit 1 ;;
+  esac
+done

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
@@ -250,29 +251,59 @@ void region_parcel_calcs(int n_points, int n_points_super, int n_conv_types, int
   }
   if ((nc2 > 0)) {
     if ((nc2 < nc)) {
-      throw std::runtime_error("region_parcel_calcs: lines 487-513 not ported (not run in the BOMEX reference)");
-    } else {
+      cmpr.n_points = nc2;
       { const int _e22 = nc2;
-      for (ic2 = 1; ic2 <= _e22; ++ic2) {
+      for (ic2 = ic2_first; ic2 <= _e22; ++ic2) {
+        cmpr.index_i(ic2) = cmpr.index_i(index_ic2(ic2));
+        cmpr.index_j(ic2) = cmpr.index_j(index_ic2(ic2));
+      } }
+      { const int _e23 = n_fields;
+      for (i_field = i_temperature; i_field <= _e23; ++i_field) {
+        { const int _e24 = nc2;
+        for (ic2 = ic2_first; ic2 <= _e24; ++ic2) {
+          fields_par(ic2, i_field) = fields_par(index_ic2(ic2), i_field);
+        } }
+      } }
+      { const int _e25 = n_grid;
+      for (i_field = 1; i_field <= _e25; ++i_field) {
+        { const int _e26 = nc2;
+        for (ic2 = ic2_first; ic2 <= _e26; ++ic2) {
+          grid_k_cmpr(ic2, i_field) = grid_k_cmpr(index_ic2(ic2), i_field);
+        } }
+      } }
+      { const int _e27 = nc2;
+      for (ic2 = ic2_first; ic2 <= _e27; ++ic2) {
+        { const int _e28 = n_conv_types;
+        for (i_type = 1; i_type <= _e28; ++i_type) {
+          init_mass_t(ic2, i_type) = init_mass_t(index_ic2(ic2), i_type);
+        } }
+      } }
+      { const int _e29 = nc2;
+      for (ic2 = 1; ic2 <= _e29; ++ic2) {
+        index_ic2(ic2) = index_ic(index_ic2(ic2));
+      } }
+    } else {
+      { const int _e30 = nc2;
+      for (ic2 = 1; ic2 <= _e30; ++ic2) {
         index_ic2(ic2) = index_ic(ic2);
       } }
     }
-    { const int _e23 = n_conv_types;
-    for (i_type = 1; i_type <= _e23; ++i_type) {
+    { const int _e31 = n_conv_types;
+    for (i_type = 1; i_type <= _e31; ++i_type) {
       calc_init_par_fields(n_points, nc2, ptr(index_ic2), l_down, i_region, &grid_k_cmpr(1, i_pressure), &cloudfracs_k(1, i_frac_liq), ptr(turb_tl), ptr(turb_qt), ptr(delta_temp_neut), ptr(delta_qvap_neut), &rhpert_t(1, i_type), ptr(fields_par), &pert_tl_t(1, i_type), &pert_qt_t(1, i_type));
     } }
     if ((i_check_bad_values_cmpr > i_check_bad_none)) {
       call_string = (std::string((std::string((std::string("On output from region_parcel_calcs, region: ") + std::string(ftrim(std::string(fadjustl(std::string(region_names(i_region)))))))) + std::string(" "))) + std::string(ftrim(std::string(fadjustl(std::string(draft_string))))));
-      { const int _e24 = n_conv_types;
-      for (i_type = 1; i_type <= _e24; ++i_type) {
+      { const int _e32 = n_conv_types;
+      for (i_type = 1; i_type <= _e32; ++i_type) {
         check_bad_values_cmpr(cmpr, k, &init_mass_t(1, i_type), std::string(call_string), std::string(field_name), &par_min(i_massflux_d), &par_max(i_massflux_d), nullptr);
       } }
-      { const int _e25 = n_fields;
-      for (i_field = i_temperature; i_field <= _e25; ++i_field) {
+      { const int _e33 = n_fields;
+      for (i_field = i_temperature; i_field <= _e33; ++i_field) {
         check_bad_values_cmpr(cmpr, k, &fields_par(1, i_field), std::string(call_string), std::string(field_names(i_field)), &field_min(i_field), &field_max(i_field), nullptr);
       } }
-      { const int _e26 = n_conv_types;
-      for (i_type = 1; i_type <= _e26; ++i_type) {
+      { const int _e34 = n_conv_types;
+      for (i_type = 1; i_type <= _e34; ++i_type) {
         check_bad_values_cmpr(cmpr, k, &pert_tl_t(1, i_type), std::string(call_string), std::string(field_name), nullptr, nullptr, nullptr);
         check_bad_values_cmpr(cmpr, k, &pert_qt_t(1, i_type), std::string(call_string), std::string(field_name), nullptr, nullptr, nullptr);
       } }

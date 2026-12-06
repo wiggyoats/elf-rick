@@ -8,6 +8,7 @@
 
 namespace lfric::physics::cm {
 
+void turb_nullify(turb_type& turb);
 void turb_list_make(turb_type& turb);
 void turb_check_bad_values(turb_type& turb, std::string where_string);
 void turb_check_consistent(turb_type& turb);

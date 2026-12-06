@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/sublevs_mod.hpp"
 #include "physics/comorph/modules/subregion_mod.hpp"
@@ -49,7 +50,10 @@ void calc_init_mass(int n_points, int nc, int* index_ic_p, int n_conv_types, int
   for (ic2 = 1; ic2 <= _e1; ++ic2) {
     i_lev(ic2) = i_prev;
     if ((std::abs((sublevs(ic2, j_height, (i_prev + 1)) - sublevs(ic2, j_height, i_prev))) < (min_precision * sublevs(ic2, j_height, i_prev)))) {
-      throw std::runtime_error("calc_init_mass: lines 123-139 not ported (not run in the BOMEX reference)");
+      i_lev(ic2) = (i_lev(ic2) + 1);
+      if ((i_lev(ic2) >= i_next(ic2))) {
+        throw std::runtime_error("calc_init_mass: lines 131-138 not ported (not run in the BOMEX reference)");
+      }
     }
   } }
   { const int _e2 = nc;

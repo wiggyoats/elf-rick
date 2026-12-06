@@ -61,6 +61,11 @@ struct LandState {
       chr1p5m, canhc_surft, flake, vfrac_surft, rib_surft, cd_land_dummy;
   A3<double> wt_ext_surft;  // (land, sm_levels, nsurft)
   A1<double> hcons_soilt, emis_soil, resp_s_tot_soilt;
+  // implicit scheme (jules_imp)
+  A1<double> fland, lake_evap;
+  A2<double> ecan_surft, esoil_surft, ei_surft, melt_surft, snowinc_surft, le_surft, radnet_surft, surf_htf_surft,
+      surf_ht_store_surft, tstar_surft_old, tscrndcl_surft, ecan_ij;
+  A3<double> ext_soilt, esoil_ij_soilt;  // (land, 1, sm_levels), (i, j, 1)
   // z0h/z0m ratio per tile (c_z0h_z0m)
   std::vector<double> z0h_z0m;
 };

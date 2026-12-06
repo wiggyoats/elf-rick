@@ -1,6 +1,7 @@
 // screen_tq (JULES jules/science/surface/screen_tq_jls.f90), sea points, decoupled_trans diagnostic.
 #include "physics/jules/screen_tq_jls.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -19,7 +20,7 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
                V2<double> pstar, V2<double> qw_1, V2<double> tl_1, V2<double> tstar_ssi, V2<double> z0hssi,
                V2<double> z0mssi, V2<double> z1, V2<double> tstar_ssi_old, double co2_mmr, V2<double> f3_at_p,
                V2<double> ustargbm, V2<double> rho1, V2<double> tscrndcl_ssi, V2<double> tstbtrans,
-               bool l_mr_physics) {
+               bool l_mr_physics, ScreenTqLand* L) {
   using csigma::sbcon;
   using jules_surface_mod::z_obs_tq;
   using planet_constants_mod::cp;
@@ -36,7 +37,7 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
                    t_scale_h2o_rfit = 0.015, t_scale_co2_rfit = 0.02;
   constexpr double epsilon_ks = 2.220446049250313e-16;  // EPSILON(ks)
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
-  if (land_pts > 0) throw std::runtime_error("screen_tq: land points not ported");
+  if (land_pts > 0 && !L) throw std::runtime_error("screen_tq: land points not ported");
   if (jules_surface_mod::iscrntdiag != jules_surface_mod::ip_scrndecpl2)
     throw std::runtime_error("screen_tq: iscrntdiag other than decoupled_trans not ported");
   if (!l_mr_physics) throw std::runtime_error("screen_tq: l_mr_physics = .false. not ported");
@@ -68,6 +69,38 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
       }
     }
 
+  // Land tiles: humidity and temperature at 1.5 m
+  std::vector<double> q1p5m_surft(std::max(land_pts, 1) * nsurft, 0.0), t1p5m_surft(std::max(land_pts, 1) * nsurft, 0.0),
+      t1p5m0_surft(std::max(land_pts, 1) * nsurft, 0.0);
+  auto lx = [&](int l, int n) { return (l - 1) + (n - 1) * land_pts; };
+  std::vector<int> i_ind(std::max(land_pts, 1)), j_ind(std::max(land_pts, 1));
+  if (land_pts > 0) {
+    std::vector<double> pstar_land(land_pts), qs_surft(land_pts);
+    for (int l = 1; l <= land_pts; ++l) {
+      j_ind[l - 1] = (L->land_index(l) - 1) / ni + 1;
+      i_ind[l - 1] = L->land_index(l) - (j_ind[l - 1] - 1) * ni;
+      pstar_land[l - 1] = pstar(i_ind[l - 1], j_ind[l - 1]);
+    }
+    for (int n = 1; n <= nsurft; ++n) {
+      qsat_mix(qs_surft.data(), &L->tstar_surft(1, n), pstar_land.data(), land_pts);
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int i = i_ind[l - 1], j = j_ind[l - 1];
+        const double cer1p5m = L->resft(l, n) * (L->chr1p5m(l, n) - 1.0);
+        q1p5m_surft[lx(l, n)] = qw_1(i, j) + cer1p5m * (qw_1(i, j) - qs_surft[l - 1]);
+      }
+    }
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int i = i_ind[l - 1], j = j_ind[l - 1];
+        t1p5m_surft[lx(l, n)] =
+            L->tstar_surft(l, n) - grcp * z_obs_tq +
+            L->chr1p5m(l, n) * (tl_1(i, j) - L->tstar_surft(l, n) + grcp * (z1(i, j) + L->z0m_surft(l, n) - L->z0h_surft(l, n)));
+        t1p5m0_surft[lx(l, n)] = t1p5m_surft[lx(l, n)];
+      }
+  }
+
   // Decoupled diagnosis with transitional effects: grid-box mean surface temperatures
   std::vector<double> tstargbm(ni * nj);
   std::vector<char> ldcldiag(ni * nj);
@@ -76,6 +109,13 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
       if (flandg(i, j) < 1.0) tstargbm[ix(i, j)] = (1.0 - flandg(i, j)) * tstar_ssi(i, j);
       else tstargbm[ix(i, j)] = 0.0;
     }
+  if (land_pts > 0)
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int i = i_ind[l - 1], j = j_ind[l - 1];
+        tstargbm[ix(i, j)] = tstargbm[ix(i, j)] + flandg(i, j) * L->tile_frac(l, n) * L->tstar_surft(l, n);
+      }
 
   for (int j = 1; j <= nj; ++j)
     for (int i = 1; i <= ni; ++i) {
@@ -101,6 +141,14 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
       if (tstbtrans(i, j) >= 0.0 && flandg(i, j) < 1.0 && !ldcldiag[ix(i, j)])
         tscrndcl_ssi(i, j) = t1p5m_ssi[ix(i, j)];
     }
+
+  if (land_pts > 0)
+    for (int n = 1; n <= nsurft; ++n)
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int i = i_ind[l - 1], j = j_ind[l - 1];
+        if (tstbtrans(i, j) >= 0.0 && !ldcldiag[ix(i, j)]) L->tscrndcl_surft(l, n) = t1p5m_surft[lx(l, n)];
+      }
 
   // Calculate the radiative temperatures at valid points (sea and sea-ice)
   for (int j = 1; j <= nj; ++j)
@@ -159,6 +207,52 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
         // (epsilon_ssi, the air-surface-decoupled humidity factor, is only used for the sf_diag humidities)
       }
     }
+
+  // Land tiles: decoupled screen temperature
+  if (land_pts > 0) {
+    std::vector<double> pstar_land(land_pts), qs_surft(land_pts);
+    for (int l = 1; l <= land_pts; ++l) pstar_land[l - 1] = pstar(i_ind[l - 1], j_ind[l - 1]);
+    for (int n = 1; n <= nsurft; ++n) {
+      qsat_mix(qs_surft.data(), &L->tstar_surft(1, n), pstar_land.data(), land_pts);
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int i = i_ind[l - 1], j = j_ind[l - 1];
+        if (ldcldiag[ix(i, j)]) {
+          double WaterPath = rho1(i, j) * z_obs_tq * (qs_surft[l - 1] + 0.5 * (qw_1(i, j) - qs_surft[l - 1]) * (z_obs_tq / z1(i, j)));
+          double QScrn = q1p5m_surft[lx(l, n)];
+          double CO2Path = rho1(i, j) * co2_mmr * z_obs_tq;
+          double CO2Scrn = co2_mmr;
+          double lp, tx;
+          if (WaterPath < 0.04) {
+            lp = std::log(fmax2(1.0e-05, WaterPath));
+            lp = std::exp(cc_h[0] + lp * (cc_h[1] + lp * (cc_h[2] + lp * (cc_h[3] + lp * (cc_h[4] + lp * cc_h[5])))));
+          } else {
+            lp = cc_h_large / WaterPath;
+          }
+          tx = (L->tstar_surft(l, n) - t0_rfit) / dt_rfit;
+          double ks = QScrn * lp * (1.0 + t_scale_h2o_rfit * tx) * (pl0_h2o_rfit + pl1_h2o_rfit * tx);
+          lp = std::log(CO2Path);
+          lp = cc_c[0] + lp * (cc_c[1] + lp * (cc_c[2] + lp * (cc_c[3] + lp * (cc_c[4] + lp * cc_c[5]))));
+          tx = (L->tstar_surft(l, n) - t0_rfit) / dt_rfit;
+          ks = ks + CO2Scrn * std::exp(lp) * (1.0 - t_scale_co2_rfit * tx) * (pl0_co2_rfit - pl1_co2_rfit * tx);
+          ks = fmax2(4.0 * sbcon * fipow(L->tstar_surft(l, n), 3) * ks / cp, epsilon_ks);
+          const double exks = std::exp(-ks * timestep);
+          const double TRadCool = L->tstar_surft(l, n) + (L->tscrndcl_surft(l, n) - L->tstar_surft_old(l, n)) * exks -
+                                  (L->tstar_surft(l, n) - L->tstar_surft_old(l, n)) * (1.0 - exks) / (ks * timestep);
+          const double tRotational_Inv = 0.4 * std::fabs(f3_at_p(i, j));
+          const double ThDot = (L->tstar_surft(l, n) - L->tstar_surft_old(l, n)) / timestep;
+          const double LTrans2 =
+              (fipow(ustargbm(i, j), 3) / ((g / L->tstar_surft(l, n)) * (1.0e-08 + std::fabs(ThDot)))) *
+              fipow(std::log(1.0 + z_obs_tq / L->z0m_surft(l, n)) / std::log(1.0 + z_obs_tq / 0.05), 2);
+          const double WeightDcl =
+              std::exp(-timestep * tstbtrans(i, j) * fipow(tRotational_Inv, 2)) * 1.0 /
+              (1.0 + fmin2(0.2 * ustargbm(i, j) * timestep / z_obs_tq, LTrans2 / fipow(z_obs_tq, 2)) * (timestep / 300.0));
+          t1p5m_surft[lx(l, n)] = t1p5m_surft[lx(l, n)] + WeightDcl * fmax2(0.0, (TRadCool - t1p5m_surft[lx(l, n)]));
+          L->tscrndcl_surft(l, n) = t1p5m_surft[lx(l, n)];
+        }
+      }
+    }
+  }
 }
 
 }  // namespace lfric::physics

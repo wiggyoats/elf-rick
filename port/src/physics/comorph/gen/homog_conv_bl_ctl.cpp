@@ -8,10 +8,12 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
 #include "physics/comorph/gen/homog_conv_bl.hpp"
 #include "physics/comorph/gen/set_l_within_bl.hpp"
+#include "physics/comorph/gen/res_source_type_mod.hpp"
 
 namespace lfric::physics::cm {
 
@@ -167,7 +169,7 @@ void homog_conv_bl_ctl(int n_conv_types, int n_conv_layers, int max_points, int 
             if ((n_above < res_source(i_type, i_layr, k).cmpr.n_points)) {
               res_source(i_type, i_layr, k).cmpr.n_points = n_above;
               if ((n_above > 0)) {
-                throw std::runtime_error("homog_conv_bl_ctl: lines 304-305 not ported (not run in the BOMEX reference)");
+                res_source_compress(n_fields_tot, n_above, ptr(index_ic_above), res_source(i_type, i_layr, k));
               }
             }
           }

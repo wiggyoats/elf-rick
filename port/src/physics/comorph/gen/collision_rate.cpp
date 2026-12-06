@@ -8,12 +8,14 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 
 namespace lfric::physics::cm {
 
 // collision_rate_cmpr (collision_rate.f90 lines 230-353)
 void collision_rate_cmpr(int n_points, int nc, int* index_ic_p, float* q_cond_1_p, float* n_cond_2_p, float* r_cond_1_p, float* r_cond_2_p, float* wf_cond_1_p, float* wf_cond_2_p, float* delta_t_p, float* rho_dry_p, float* rho_wet_p, float rho_cond_1, float rho_cond_2, float area_coef_1, float area_coef_2, float* dq_col_p) {
+  using comorph_constants_mod::zero;
   using comorph_constants_mod::cmpr_thresh;
   V1<int> index_ic{index_ic_p, 1};
   V1<float> q_cond_1{q_cond_1_p, 1};
@@ -43,7 +45,31 @@ void collision_rate_cmpr(int n_points, int nc, int* index_ic_p, float* q_cond_1_
   if ((static_cast<float>(nc) > (cmpr_thresh * static_cast<float>(n_points)))) {
     collision_rate(n_points, ptr(q_cond_1), ptr(n_cond_2), ptr(r_cond_1), ptr(r_cond_2), ptr(wf_cond_1), ptr(wf_cond_2), ptr(delta_t), ptr(rho_dry), ptr(rho_wet), rho_cond_1, rho_cond_2, area_coef_1, area_coef_2, ptr(dq_col));
   } else {
-    throw std::runtime_error("collision_rate_cmpr: lines 307-347 not ported (not run in the BOMEX reference)");
+    args_cmpr = A2<float>(1, nc, 1, n_args);
+    { const int _e1 = nc;
+    for (ic2 = 1; ic2 <= _e1; ++ic2) {
+      ic = index_ic(ic2);
+      args_cmpr(ic2, i_q_cond_1) = q_cond_1(ic);
+      args_cmpr(ic2, i_n_cond_2) = n_cond_2(ic);
+      args_cmpr(ic2, i_r_cond_1) = r_cond_1(ic);
+      args_cmpr(ic2, i_r_cond_2) = r_cond_2(ic);
+      args_cmpr(ic2, i_wf_cond_1) = wf_cond_1(ic);
+      args_cmpr(ic2, i_wf_cond_2) = wf_cond_2(ic);
+      args_cmpr(ic2, i_delta_t) = delta_t(ic);
+      args_cmpr(ic2, i_rho_dry) = rho_dry(ic);
+      args_cmpr(ic2, i_rho_wet) = rho_wet(ic);
+    } }
+    collision_rate(nc, &args_cmpr(args_cmpr.lb(1), i_q_cond_1), &args_cmpr(args_cmpr.lb(1), i_n_cond_2), &args_cmpr(args_cmpr.lb(1), i_r_cond_1), &args_cmpr(args_cmpr.lb(1), i_r_cond_2), &args_cmpr(args_cmpr.lb(1), i_wf_cond_1), &args_cmpr(args_cmpr.lb(1), i_wf_cond_2), &args_cmpr(args_cmpr.lb(1), i_delta_t), &args_cmpr(args_cmpr.lb(1), i_rho_dry), &args_cmpr(args_cmpr.lb(1), i_rho_wet), rho_cond_1, rho_cond_2, area_coef_1, area_coef_2, &args_cmpr(args_cmpr.lb(1), i_dq_col));
+    { const int _e2 = n_points;
+    for (ic = 1; ic <= _e2; ++ic) {
+      dq_col(ic) = zero;
+    } }
+    { const int _e3 = nc;
+    for (ic2 = 1; ic2 <= _e3; ++ic2) {
+      ic = index_ic(ic2);
+      dq_col(ic) = args_cmpr(ic2, i_dq_col);
+    } }
+    args_cmpr = decltype(args_cmpr)();
   }
   return;
 }
