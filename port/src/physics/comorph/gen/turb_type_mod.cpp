@@ -8,10 +8,24 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/turb_type_mod.hpp"
 
 namespace lfric::physics::cm {
+
+// turb_nullify (turb_type_mod.f90 lines 110-125)
+void turb_nullify(turb_type& turb) {
+  turb.w_var = decltype(turb.w_var){};
+  turb.f_templ = decltype(turb.f_templ){};
+  turb.f_q_tot = decltype(turb.f_q_tot){};
+  turb.f_wind_u = decltype(turb.f_wind_u){};
+  turb.f_wind_v = decltype(turb.f_wind_v){};
+  turb.lengthscale = decltype(turb.lengthscale){};
+  turb.par_radius_amp = decltype(turb.par_radius_amp){};
+  turb.z_bl_top = decltype(turb.z_bl_top){};
+  return;
+}
 
 // turb_list_make (turb_type_mod.f90 lines 135-253)
 void turb_list_make(turb_type& turb) {

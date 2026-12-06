@@ -19,5 +19,7 @@ $R/install/lfric_atm.coverage configuration.nml > run.log 2>&1
 rm -rf $R/coverage/$name; mkdir -p $R/coverage/$name
 (cd $W && find . -name "*.gcno" | cpio -pdm --quiet $R/coverage/$name)
 (cd $G$W && find . -name "*.gcda" | cpio -pdm --quiet $R/coverage/$name)
+# the Fortran sources beside them (gcov reads them), as links
+(cd $W && find . -name "*.f90" | while read f; do ln -sf "$W/$f" "$R/coverage/$name/$f"; done)
 rm -rf $G $T
 echo "coverage tree in reference/coverage/$name"

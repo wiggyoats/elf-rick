@@ -49,7 +49,7 @@ void zero_procs(V3<process_rate> procs, int ixy, const V1<process_name>* iprocs,
 // zero_procs(procs(:,:,ixy), (/ iproc /))
 void zero_procs(V3<process_rate> procs, int ixy, const process_name& iproc) {
   process_name one = iproc;
-  V1<process_name> v{&one, 1};
+  V1<process_name> v{&one, 1, 1};
   zero_procs(slice3(procs, ixy), procs.lo2 + procs.n2 - 1, &v, 1);
 }
 

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
@@ -118,7 +119,9 @@ void parcel_init_zero(lg l_tracer, parcel_type& parcel) {
 void parcel_compress(lg l_tracer, parcel_type& parcel) {
   using comorph_constants_mod::n_tracers;
   using comorph_constants_mod::zero;
+  using comorph_constants_mod::l_par_core;
   using fields_type_mod::n_fields;
+  using parcel_type_mod::n_par;
   using parcel_type_mod::i_massflux_d;
   [[maybe_unused]] int n_points_new = uninit_value<int>();
   [[maybe_unused]] A1<int> index_ic;
@@ -151,7 +154,34 @@ void parcel_compress(lg l_tracer, parcel_type& parcel) {
     }
     parcel.cmpr.n_points = n_points_new;
     if ((n_points_new >= ic_first)) {
-      throw std::runtime_error("parcel_compress: lines 422-451 not ported (not run in the BOMEX reference)");
+      { const int _e3 = n_points_new;
+      for (ic = ic_first; ic <= _e3; ++ic) {
+        parcel.cmpr.index_i(ic) = parcel.cmpr.index_i(index_ic(ic));
+        parcel.cmpr.index_j(ic) = parcel.cmpr.index_j(index_ic(ic));
+      } }
+      { const int _e4 = n_par;
+      for (i_field = 1; i_field <= _e4; ++i_field) {
+        { const int _e5 = n_points_new;
+        for (ic = ic_first; ic <= _e5; ++ic) {
+          parcel.par_super(ic, i_field) = parcel.par_super(index_ic(ic), i_field);
+        } }
+      } }
+      { const int _e6 = n_fields_tot;
+      for (i_field = 1; i_field <= _e6; ++i_field) {
+        { const int _e7 = n_points_new;
+        for (ic = ic_first; ic <= _e7; ++ic) {
+          parcel.mean_super(ic, i_field) = parcel.mean_super(index_ic(ic), i_field);
+        } }
+      } }
+      if (l_par_core) {
+        { const int _e8 = n_fields_tot;
+        for (i_field = 1; i_field <= _e8; ++i_field) {
+          { const int _e9 = n_points_new;
+          for (ic = ic_first; ic <= _e9; ++ic) {
+            parcel.core_super(ic, i_field) = parcel.core_super(index_ic(ic), i_field);
+          } }
+        } }
+      }
     }
   }
   return;
@@ -162,6 +192,101 @@ void parcel_check_bad_values(parcel_type& parcel, int n_fields_tot, int k, std::
   std::string field_name;
   [[maybe_unused]] int i_field = uninit_value<int>();
   throw std::runtime_error("parcel_check_bad_values: lines 797-828 not ported (not run in the BOMEX reference)");
+}
+
+// parcel_expand (parcel_type_mod.f90 lines 466-590)
+void parcel_expand(lg l_tracer, int n_points_new, int* index_ic_p, parcel_type& parcel) {
+  using comorph_constants_mod::n_tracers;
+  using comorph_constants_mod::zero;
+  using comorph_constants_mod::l_par_core;
+  using fields_type_mod::n_fields;
+  using parcel_type_mod::n_par;
+  V1<int> index_ic{index_ic_p, 1};
+  [[maybe_unused]] int n_fields_tot = uninit_value<int>();
+  [[maybe_unused]] int n_vacant = uninit_value<int>();
+  [[maybe_unused]] A1<int> index_vacant(1, n_points_new);
+  [[maybe_unused]] int ic = uninit_value<int>();
+  [[maybe_unused]] int ic2 = uninit_value<int>();
+  [[maybe_unused]] int ic_first = uninit_value<int>();
+  [[maybe_unused]] int i_field = uninit_value<int>();
+  n_fields_tot = n_fields;
+  if (l_tracer) n_fields_tot = (n_fields_tot + n_tracers);
+  ic_first = 0;
+  { const int _e1 = parcel.cmpr.n_points;
+  for (ic = 1; ic <= _e1; ++ic) {
+    if ((!(index_ic(ic) == ic))) {
+      ic_first = ic;
+      goto over_n_points_exit;
+    }
+  } }
+  over_n_points_exit:;
+  if ((ic_first > 0)) {
+    { const int _e2 = n_par;
+    for (i_field = 1; i_field <= _e2; ++i_field) {
+      { const int _e3 = ic_first; const int _s4 = (-1);
+      for (ic = parcel.cmpr.n_points; _s4 > 0 ? ic <= _e3 : ic >= _e3; ic += _s4) {
+        parcel.par_super(index_ic(ic), i_field) = parcel.par_super(ic, i_field);
+      } }
+    } }
+    { const int _e5 = n_fields_tot;
+    for (i_field = 1; i_field <= _e5; ++i_field) {
+      { const int _e6 = ic_first; const int _s7 = (-1);
+      for (ic = parcel.cmpr.n_points; _s7 > 0 ? ic <= _e6 : ic >= _e6; ic += _s7) {
+        parcel.mean_super(index_ic(ic), i_field) = parcel.mean_super(ic, i_field);
+      } }
+    } }
+    if (l_par_core) {
+      { const int _e8 = n_fields_tot;
+      for (i_field = 1; i_field <= _e8; ++i_field) {
+        { const int _e9 = ic_first; const int _s10 = (-1);
+        for (ic = parcel.cmpr.n_points; _s10 > 0 ? ic <= _e9 : ic >= _e9; ic += _s10) {
+          parcel.core_super(index_ic(ic), i_field) = parcel.core_super(ic, i_field);
+        } }
+      } }
+    }
+  }
+  n_vacant = 0;
+  { const int _e11 = n_points_new;
+  for (ic2 = 1; ic2 <= _e11; ++ic2) {
+    index_vacant(ic2) = 0;
+  } }
+  { const int _e12 = parcel.cmpr.n_points;
+  for (ic = 1; ic <= _e12; ++ic) {
+    index_vacant(index_ic(ic)) = 1;
+  } }
+  { const int _e13 = n_points_new;
+  for (ic2 = 1; ic2 <= _e13; ++ic2) {
+    if ((index_vacant(ic2) == 0)) {
+      n_vacant = (n_vacant + 1);
+      index_vacant(n_vacant) = ic2;
+    }
+  } }
+  if ((n_vacant > 0)) {
+    { const int _e14 = n_par;
+    for (i_field = 1; i_field <= _e14; ++i_field) {
+      { const int _e15 = n_vacant;
+      for (ic = 1; ic <= _e15; ++ic) {
+        parcel.par_super(index_vacant(ic), i_field) = zero;
+      } }
+    } }
+    { const int _e16 = n_fields_tot;
+    for (i_field = 1; i_field <= _e16; ++i_field) {
+      { const int _e17 = n_vacant;
+      for (ic = 1; ic <= _e17; ++ic) {
+        parcel.mean_super(index_vacant(ic), i_field) = zero;
+      } }
+    } }
+    if (l_par_core) {
+      { const int _e18 = n_fields_tot;
+      for (i_field = 1; i_field <= _e18; ++i_field) {
+        { const int _e19 = n_vacant;
+        for (ic = 1; ic <= _e19; ++ic) {
+          parcel.core_super(index_vacant(ic), i_field) = zero;
+        } }
+      } }
+    }
+  }
+  return;
 }
 
 // parcel_combine (parcel_type_mod.f90 lines 649-761)
@@ -236,26 +361,23 @@ void parcel_copy(lg l_tracer, parcel_type& parcel, parcel_type& parcel_new, int*
   n_fields_tot = n_fields;
   if (l_tracer) n_fields_tot = (n_fields_tot + n_tracers);
   if ((index_ic_p != nullptr)) {
-    throw std::runtime_error("parcel_copy: lines 269-294 not ported (not run in the BOMEX reference)");
-  } else {
-    parcel_new.cmpr.n_points = parcel.cmpr.n_points;
     { const int _e1 = parcel_new.cmpr.n_points;
     for (ic = 1; ic <= _e1; ++ic) {
-      parcel_new.cmpr.index_i(ic) = parcel.cmpr.index_i(ic);
-      parcel_new.cmpr.index_j(ic) = parcel.cmpr.index_j(ic);
+      parcel_new.cmpr.index_i(ic) = parcel.cmpr.index_i(index_ic(ic));
+      parcel_new.cmpr.index_j(ic) = parcel.cmpr.index_j(index_ic(ic));
     } }
     { const int _e2 = n_par;
     for (i_field = 1; i_field <= _e2; ++i_field) {
       { const int _e3 = parcel_new.cmpr.n_points;
       for (ic = 1; ic <= _e3; ++ic) {
-        parcel_new.par_super(ic, i_field) = parcel.par_super(ic, i_field);
+        parcel_new.par_super(ic, i_field) = parcel.par_super(index_ic(ic), i_field);
       } }
     } }
     { const int _e4 = n_fields_tot;
     for (i_field = 1; i_field <= _e4; ++i_field) {
       { const int _e5 = parcel_new.cmpr.n_points;
       for (ic = 1; ic <= _e5; ++ic) {
-        parcel_new.mean_super(ic, i_field) = parcel.mean_super(ic, i_field);
+        parcel_new.mean_super(ic, i_field) = parcel.mean_super(index_ic(ic), i_field);
       } }
     } }
     if (l_par_core) {
@@ -263,6 +385,36 @@ void parcel_copy(lg l_tracer, parcel_type& parcel, parcel_type& parcel_new, int*
       for (i_field = 1; i_field <= _e6; ++i_field) {
         { const int _e7 = parcel_new.cmpr.n_points;
         for (ic = 1; ic <= _e7; ++ic) {
+          parcel_new.core_super(ic, i_field) = parcel.core_super(index_ic(ic), i_field);
+        } }
+      } }
+    }
+  } else {
+    parcel_new.cmpr.n_points = parcel.cmpr.n_points;
+    { const int _e8 = parcel_new.cmpr.n_points;
+    for (ic = 1; ic <= _e8; ++ic) {
+      parcel_new.cmpr.index_i(ic) = parcel.cmpr.index_i(ic);
+      parcel_new.cmpr.index_j(ic) = parcel.cmpr.index_j(ic);
+    } }
+    { const int _e9 = n_par;
+    for (i_field = 1; i_field <= _e9; ++i_field) {
+      { const int _e10 = parcel_new.cmpr.n_points;
+      for (ic = 1; ic <= _e10; ++ic) {
+        parcel_new.par_super(ic, i_field) = parcel.par_super(ic, i_field);
+      } }
+    } }
+    { const int _e11 = n_fields_tot;
+    for (i_field = 1; i_field <= _e11; ++i_field) {
+      { const int _e12 = parcel_new.cmpr.n_points;
+      for (ic = 1; ic <= _e12; ++ic) {
+        parcel_new.mean_super(ic, i_field) = parcel.mean_super(ic, i_field);
+      } }
+    } }
+    if (l_par_core) {
+      { const int _e13 = n_fields_tot;
+      for (i_field = 1; i_field <= _e13; ++i_field) {
+        { const int _e14 = parcel_new.cmpr.n_points;
+        for (ic = 1; ic <= _e14; ++ic) {
           parcel_new.core_super(ic, i_field) = parcel.core_super(ic, i_field);
         } }
       } }

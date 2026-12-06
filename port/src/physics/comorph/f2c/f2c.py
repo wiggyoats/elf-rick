@@ -7,7 +7,7 @@
 import re, os, sys, subprocess, collections
 from f2c_parse import *
 
-CAT = os.path.join(ROOT, 'reference/kcap/annotate_case.sh')  # per case: set COVCASE
+CAT = os.environ.get('F2C_CAT') or os.path.join(ROOT, 'reference/kcap/annotate_case.sh')  # per case: set COVCASE
 CXX_RESERVED = set('''alignas alignof and and_eq asm auto bitand bitor bool break case catch char class compl const
 constexpr continue decltype default delete do double else enum explicit export extern false float for friend goto if
 inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register
@@ -152,8 +152,11 @@ def find_routine(name, prefer_mods=()):
         for r in routines:
             if r.name == name:
                 cands.append(r)
+                r._path = p
     if not cands:
         return None
+    # name clashes with unrelated UM routines (e.g. flexchem calc_cond_temp): comorph's own wins
+    cands.sort(key=lambda r: '/convection/comorph/' not in getattr(r, '_path', ''))
     for r in cands:
         if r.module in prefer_mods:
             return r
@@ -164,7 +167,12 @@ class Unsupported(Exception):
     pass
 
 
+CUR_CONFLICT = set()
+
+
 def mangle(n):
+    if n in CUR_CONFLICT:
+        return n + '__'
     return n + '_' if n in CXX_RESERVED else n
 
 
@@ -188,6 +196,7 @@ def lit_tag(v):
 
 
 TYPES_NEEDED = collections.OrderedDict()
+HAND_CALLS = {'brent_dekker_solve': 'sssaapsssaaaaa'}
 DUMP = False
 PROBES = {}
 if os.path.exists(os.environ.get('F2C_PROBES', '/nonexistent')):
@@ -209,6 +218,9 @@ class Gen:
         self.labels_cycle = set()
         self.tmpn = 0
         self.warn = []
+        self.hand_used = set()
+        CUR_CONFLICT.clear()
+        CUR_CONFLICT.update(a + '_p' for a in routine.args)
         R = routine
         for s in R.decls:
             self.tab[s.name] = s
@@ -680,6 +692,18 @@ class Gen:
                 if len(a) >= 4:
                     return [ind + '%s(%s, %s, %s, %s);' % (n, self.array_actual(a[0]), self.array_actual(a[1]), self.array_actual(a[2]), self.ex(a[3])[0])]
                 return [ind + '%s(%s, %s, %s, 1);' % (n, self.array_actual(a[0]), self.array_actual(a[1]), self.array_actual(a[2]))]
+            if n in HAND_CALLS:
+                kinds = HAND_CALLS[n]
+                outa = []
+                for kd, a in zip(kinds, st.args):
+                    if kd == 's':
+                        outa.append(self.ex(a)[0])
+                    elif kd == 'a':
+                        outa.append(self.array_actual(a))
+                    else:
+                        outa.append(a[1]); self.callees.append(a[1])
+                self.hand_used.add(n)
+                return [ind + '%s(%s);' % (n, ', '.join(outa))]
             callee = find_routine(n, self.prefer())
             if callee is None:
                 raise Unsupported('unknown routine ' + n)
@@ -983,6 +1007,8 @@ class Gen:
                     ps.append('V%d<%s>& %s' % (rk, ct, nm))
                 elif s.alloc:
                     ps.append('A%d<%s>& %s' % (rk, ct, nm))
+                elif s.optional:
+                    ps.append('V%d<%s>* %s_p' % (rk, ct, nm))
                 else:
                     ps.append('V%d<%s> %s_v' % (rk, ct, nm))
             elif s.dims is not None:
@@ -1033,6 +1059,17 @@ class Gen:
         nm = mangle(s.name)
         if s.ftype == 'character':
             if s.dims is not None:
+                rk = len(s.dims)
+                if s.pointer:
+                    return '[[maybe_unused]] V%d<std::string> %s;' % (rk, nm)
+                if s.alloc:
+                    return '[[maybe_unused]] A%d<std::string> %s;' % (rk, nm)
+                if s.init and rk == 1:
+                    e = parse_expr(s.init)
+                    if e[0] == 'ctor':
+                        lo = self.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
+                        items = ', '.join('std::string(%s)' % self.ex(x)[0] for x in e[1])
+                        return 'A1<std::string> %s = mk1<std::string>(%s, {%s});' % (nm, lo, items)
                 raise Unsupported('character array local ' + s.name)
             if s.param:
                 return 'const std::string %s = %s;' % (nm, self.ex(parse_expr(s.init))[0])
@@ -1078,7 +1115,7 @@ class Gen:
         if rk == 1 and e[0] == 'ctor':
             lo = self.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
             items = ', '.join(self.ex(x)[0] for x in e[1])
-            return 'const A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
+            return 'A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
         raise Unsupported('parameter array ' + s.name)
 
     def dump_stmts(self, ind):
@@ -1123,7 +1160,10 @@ class Gen:
             if s.dims is not None and any(d[2] == 'a' for d in s.dims):
                 if not s.alloc:
                     los = ', '.join((self.ex(d[0])[0] if d[0] is not None else '1') for d in s.dims)
-                    body.append(ind + 'V%d<%s> %s = rebase(%s_v, %s);' % (len(s.dims), ctype_of(s), mangle(a), mangle(a), los))
+                    if s.optional:
+                        body.append(ind + 'V%d<%s> %s = %s_p ? rebase(*%s_p, %s) : V%d<%s>{};' % (len(s.dims), ctype_of(s), mangle(a), mangle(a), mangle(a), los, len(s.dims), ctype_of(s)))
+                    else:
+                        body.append(ind + 'V%d<%s> %s = rebase(%s_v, %s);' % (len(s.dims), ctype_of(s), mangle(a), mangle(a), los))
             elif s.dims is not None:
                 try:
                     body.append(ind + self.view_decl(s, a, mangle(a) + '_p'))
@@ -1280,7 +1320,7 @@ def main():
     for stem, items in byfile.items():
         with open(os.path.join(gendir, stem + '.cpp'), 'w') as f:
             f.write('// %s (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py\n' % stem)
-            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "physics/comorph/cm_rt.hpp"\n#include "physics/comorph/types.hpp"\n' % (GEN_STEM_HDR % stem))
+            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "physics/comorph/cm_rt.hpp"\n#include "physics/comorph/types.hpp"\n#include "physics/um/qsat_mod.hpp"\n' % (GEN_STEM_HDR % stem))
             mods = collections.OrderedDict()
             for n, g, lines in items:
                 for m, nm in g.used_mods.items():
@@ -1298,6 +1338,9 @@ def main():
                             callee_hdrs['physics/comorph/hand/%s.hpp' % c] = 1
                         elif cs != stem:
                             callee_hdrs[GEN_STEM_HDR % cs] = 1
+            for n, g, lines in items:
+                for hn in g.hand_used:
+                    callee_hdrs['physics/comorph/hand/%s.hpp' % hn] = 1
             for cs in callee_hdrs:
                 f.write('#include "%s"\n' % cs)
             f.write('\nnamespace lfric::physics::cm {\n\n')

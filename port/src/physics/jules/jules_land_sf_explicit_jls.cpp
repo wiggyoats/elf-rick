@@ -1,5 +1,6 @@
 // jules_land_sf_explicit (JULES jules/science/surface/jules_land_sf_explicit_jls.f90), land_pts = 0.
 #include "physics/jules/jules_land_sf_explicit_jls.hpp"
+#include "physics/jules/urbanz0_jls.hpp"
 
 #include <stdexcept>
 
@@ -113,8 +114,6 @@ bool jules_land_sf_explicit_land(
   if (sf_diag.l_tau_1 || sf_diag.l_tau_surft || sf_diag.l_ra || sf_diag.su10 || sf_diag.sv10 || sf_diag.st1p5 ||
       sf_diag.sq1p5 || sf_diag.l_et_stom || sf_diag.l_et_stom_surft)
     throw std::runtime_error("jules_land_sf_explicit: land diagnostics not ported");
-  if (jules_urban_mod::l_moruses_storage || jules_urban_mod::l_moruses_rough || jules_urban_mod::l_moruses_emissivity)
-    throw std::runtime_error("jules_land_sf_explicit: MORUSES not ported");
   if (jules_surface_mod::l_flake_model) throw std::runtime_error("jules_land_sf_explicit: l_flake_model not ported");
   if (jules_surface_mod::formdrag == jules_surface_mod::effective_z0)
     throw std::runtime_error("jules_land_sf_explicit: formdrag = effective_z0 not ported");
@@ -277,7 +276,13 @@ bool jules_land_sf_explicit_land(
     for (int i = 1; i <= t_i_length; ++i) rhostar_mom(i, j) = rhostar(i, j);
   if (jules_science_fixes_mod::l_accurate_rho) calc_air_dens(gen_phys_inputs_mod::l_mr_physics, qw_1, rhostar, rhostar_mom);
 
-  // (l_moruses_storage, l_flake_model and l_elev_lw_down are off)
+  if (jules_urban_mod::l_moruses_storage) {
+    const int n = jules_surface_types_mod::urban_canyon;
+    for (int l = 1; l <= land_pts; ++l)
+      if (L.frac_surft(l, n) > 0.0)
+        scaling_urban(l, n) = (L.frac_surft(l, n) + L.frac_surft(l, jules_surface_types_mod::urban_roof)) / L.frac_surft(l, n);
+  }
+  // (l_flake_model and l_elev_lw_down are off)
   A2<double> tsurf(1, land_pts, 1, nsurft), dzsurf(1, land_pts, 1, nsurft), canhc_surf(1, land_pts, 1, nsurft),
       hcons_surf(1, land_pts, 1, nsurft), ashtf_surft(1, land_pts, 1, nsurft);
   for (int n = 1; n <= nsurft; ++n)
@@ -300,9 +305,19 @@ bool jules_land_sf_explicit_land(
             jules_snow_mod::l_snow_nocan_hc)
           canhc_surf(l, n) = 0.0;
       }
+      if (jules_urban_mod::l_moruses_storage && n == jules_surface_types_mod::urban_roof) {
+        if (jules_science_fixes_mod::l_fix_moruses_roof_rad_coupling) {
+          if (L.vfrac_surft(l, n) == 0.0) hcons_surf(l, n) = 0.0;
+        } else {
+          hcons_surf(l, n) = 0.0;
+        }
+      }
       ashtf_surft(l, n) = 2.0 * hcons_surf(l, n) / dzsurf(l, n);
       ashtf_surft(l, n) = ashtf_surft(l, n) * scaling_urban(l, n);
-      if (L.snowdepth_surft(l, n) > 0.0 && L.l_soil_point(l) && L.nsnow_surft(l, n) == 0) {
+      if (L.snowdepth_surft(l, n) > 0.0 && L.l_soil_point(l) && L.nsnow_surft(l, n) == 0 &&
+          jules_urban_mod::l_moruses_storage && n == jules_surface_types_mod::urban_roof) {
+        ashtf_surft(l, n) = 0.0;
+      } else if (L.snowdepth_surft(l, n) > 0.0 && L.l_soil_point(l) && L.nsnow_surft(l, n) == 0) {
         const double ds_ratio = 2.0 * L.snowdepth_surft(l, n) / dzsurf(l, n);
         if (ds_ratio <= 1.0) {
           ashtf_surft(l, n) = ashtf_surft(l, n) / (1.0 + ds_ratio * (hcons_surf(l, n) / jules_snow_mod::snow_hcon - 1.0));
@@ -313,7 +328,10 @@ bool jules_land_sf_explicit_land(
     }
 
   // roughness lengths (l_aggregate off)
-  for (int n = 1; n <= nsurft; ++n)
+  const bool moruses_rough = jules_urban_mod::l_moruses_rough;
+  for (int n = 1; n <= nsurft; ++n) {
+    if (moruses_rough && (n == jules_surface_types_mod::urban_canyon || n == jules_surface_types_mod::urban_roof))
+      continue;
     for (int k = 1; k <= L.surft_pts(n); ++k) {
       const int l = L.surft_index(k, n);
       if (L.snow_surft(l, n) > 0.0 && L.l_soil_point(l)) {
@@ -325,6 +343,22 @@ bool jules_land_sf_explicit_land(
       }
       L.z0h_surft(l, n) = L.z0h_z0m[n - 1] * L.z0m_surft(l, n);
     }
+  }
+  if (moruses_rough) {
+    const int n = jules_surface_types_mod::urban_canyon;
+    const int nr = jules_surface_types_mod::urban_roof;
+    for (int k = 1; k <= L.surft_pts(n); ++k) {
+      const int l = L.surft_index(k, n);
+      L.z0m_surft(l, n) = L.z0_surft(l, n);
+      L.z0m_surft(l, nr) = L.z0_surft(l, nr);
+      const int j = (L.land_index(l) - 1) / t_i_length + 1;
+      const int i = L.land_index(l) - (j - 1) * t_i_length;
+      urbanz0(n, z1_uv(i, j), z1_tq(i, j), L.urban_hgt_gb(l), L.urban_hwr_gb(l), L.urban_disp_gb(l), z0m_mat,
+              L.z0m_surft(l, n), L.z0h_surft(l, n));
+      urbanz0(nr, z1_uv(i, j), z1_tq(i, j), L.urban_hgt_gb(l), L.urban_hwr_gb(l), L.urban_disp_gb(l), z0m_mat,
+              L.z0m_surft(l, nr), L.z0h_surft(l, nr));
+    }
+  }
 
   // formdrag /= effective_z0
   A2<double> wind_profile_factor(1, land_pts, 1, nsurft), z0m_eff_surft(1, land_pts, 1, nsurft);

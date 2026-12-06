@@ -108,4 +108,11 @@ inline void init_explicit(const lfric::NamelistFile& nml) {
   l_mo_buoyancy_calc = nml.get_logical("jules_surface", "l_mo_buoyancy_calc");
 }
 
+// ---- added for surf_hyd / ice_htc (HYD_B) ----
+inline bool l_point_data = false;    // module default .false. (not set by LFRic jules_physics_init)
+inline bool l_land_ice_imp = false;  // module default; LFRic sets it from the namelist
+inline void init_land_ice(const lfric::NamelistFile& nml) {
+  l_land_ice_imp = nml.get_logical("jules_surface", "l_land_ice_imp");
+}
+
 }  // namespace lfric::physics::jules_surface_mod

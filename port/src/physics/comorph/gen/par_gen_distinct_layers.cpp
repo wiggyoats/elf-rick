@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/gen/parcel_type_mod.hpp"
 
@@ -93,7 +94,7 @@ void par_gen_distinct_layers(lg l_down, lg l_tracer, int ij_first, int ij_last, 
         } }
       }
     } }
-    n_conv_layers = std::max<int>(n_conv_layers, ([&]() { int _sum10 = -std::numeric_limits<int>::max(); for (int _i9 = ij_first; _i9 <= ij_last; ++_i9)  _sum10 = fmax2(_sum10, (i_layr_ij(_i9))); return _sum10; }() - 1));
+    n_conv_layers = std::max<int>(n_conv_layers, ([&]() { int _sum10 = -std::numeric_limits<int>::max(); for (int _i9 = ij_first; _i9 <= ij_last; ++_i9)  _sum10 = std::max<int>(_sum10, (i_layr_ij(_i9))); return _sum10; }() - 1));
   } }
   if ((n_conv_layers > 0)) {
     par_gen = A3<parcel_type>(1, n_conv_types, 1, n_conv_layers, k_bot_conv, k_top_conv);
@@ -122,7 +123,24 @@ void par_gen_distinct_layers(lg l_down, lg l_tracer, int ij_first, int ij_last, 
           } }
           over_n_points_exit:;
           if (l_multi_layer) {
-            throw std::runtime_error("par_gen_distinct_layers: lines 248-283 not ported (not run in the BOMEX reference)");
+            index_ic = A1<int>(1, par_gen_tmp(i_type, k).cmpr.n_points);
+            { const int _e22 = [&]() { int _sum21 = -std::numeric_limits<int>::max(); for (int _i20 = i_layr_cmpr(i_type, k).i.lb(1); _i20 <= i_layr_cmpr(i_type, k).i.ub(1); ++_i20)  _sum21 = std::max<int>(_sum21, (i_layr_cmpr(i_type, k).i(_i20))); return _sum21; }();
+            for (i_layr = [&]() { int _sum19 = std::numeric_limits<int>::max(); for (int _i18 = i_layr_cmpr(i_type, k).i.lb(1); _i18 <= i_layr_cmpr(i_type, k).i.ub(1); ++_i18)  _sum19 = std::min<int>(_sum19, (i_layr_cmpr(i_type, k).i(_i18))); return _sum19; }(); i_layr <= _e22; ++i_layr) {
+              n_points = 0;
+              { const int _e23 = par_gen_tmp(i_type, k).cmpr.n_points;
+              for (ic = 1; ic <= _e23; ++ic) {
+                if ((i_layr_cmpr(i_type, k).i(ic) == i_layr)) {
+                  n_points = (n_points + 1);
+                  index_ic(n_points) = ic;
+                }
+              } }
+              if ((n_points > 0)) {
+                par_gen(i_type, i_layr, k).cmpr.n_points = n_points;
+                parcel_alloc(l_tracer, n_points, par_gen(i_type, i_layr, k));
+                parcel_copy(l_tracer, par_gen_tmp(i_type, k), par_gen(i_type, i_layr, k), ptr(index_ic));
+              }
+            } }
+            index_ic = decltype(index_ic)();
           } else {
             i_layr = i_layr_cmpr(i_type, k).i(1);
             n_points = par_gen_tmp(i_type, k).cmpr.n_points;

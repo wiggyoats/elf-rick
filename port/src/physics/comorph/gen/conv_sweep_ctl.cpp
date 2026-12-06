@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/env_half_mod.hpp"
@@ -338,7 +339,12 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
               l_ent = true;
               entdet_res_source(par_gen(i_type, i_layr, k).cmpr.n_points, n_points_gen, max_points, n_fields_tot, l_ent, &par_gen(i_type, i_layr, k).par_super(par_gen(i_type, i_layr, k).par_super.lb(1), i_massflux_d), ptr(par_gen(i_type, i_layr, k).mean_super), ptr(res_source_gen.res_super), ptr(res_source_gen.fields_super));
               if ((cmpr_combined(i_type, i_layr).n_points > par_conv(i_type, i_layr).cmpr.n_points)) {
-                throw std::runtime_error("conv_sweep_ctl: lines 854-870 not ported (not run in the BOMEX reference)");
+                parcel_expand(l_tracer, cmpr_combined(i_type, i_layr).n_points, &index_ic_conv(1, i_type, i_layr), par_conv(i_type, i_layr));
+                cmpr_copy(cmpr_combined(i_type, i_layr), par_conv(i_type, i_layr).cmpr);
+                res_source_expand(l_tracer, cmpr_combined(i_type, i_layr).n_points, &index_ic_conv(1, i_type, i_layr), res_source(i_type, i_layr, k));
+                if ((draft_diags.plume_model.n_diags > 0)) {
+                  throw std::runtime_error("conv_sweep_ctl: lines 865-869 not ported (not run in the BOMEX reference)");
+                }
               }
               parcel_combine(l_tracer, l_down, &index_ic_gen(1, i_type, i_layr), par_gen(i_type, i_layr, k), par_conv(i_type, i_layr));
               res_source_combine(l_tracer, &index_ic_gen(1, i_type, i_layr), res_source_gen, res_source(i_type, i_layr, k));
@@ -424,7 +430,7 @@ void conv_sweep_ctl(int n_fields_tot, int n_conv_types, int n_conv_layers, int m
               if ((draft_diags.par.n_diags > 0)) {
                 diags_super_alloc(par_conv(i_type, i_layr).cmpr.n_points, draft_diags.par.n_diags_super, draft_diags_super.par(i_type, i_layr, k_next));
                 cmpr_copy(par_conv(i_type, i_layr).cmpr, draft_diags_super.par(i_type, i_layr, k_next).cmpr);
-                grid_compress(grid, par_conv(i_type, i_layr).cmpr, nullptr, nullptr, &k_next, grid_next_super.view());
+                grid_compress(grid, par_conv(i_type, i_layr).cmpr, nullptr, nullptr, &k_next, cm_tmp(grid_next_super.view()));
                 parcel_diags_copy(n_fields_tot, draft_diags.par, par_conv(i_type, i_layr), &grid_next_super(1, i_pressure), ptr(draft_diags_super.par(i_type, i_layr, k_next).super));
               }
               l_reverse = true;

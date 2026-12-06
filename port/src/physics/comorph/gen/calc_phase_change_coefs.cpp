@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/phase_change_coefs_mod.hpp"
 
@@ -22,6 +23,8 @@ void calc_phase_change_coefs(int n_points, int* nc_p, int* index_ic_p, lg* l_ful
   using comorph_constants_mod::cp_dry;
   using comorph_constants_mod::cp_vap;
   using comorph_constants_mod::cp_liq;
+  using comorph_constants_mod::cp_ice;
+  using comorph_constants_mod::melt_temp;
   using comorph_constants_mod::sqrt_min_float;
   using phase_change_coefs_mod::n_coefs;
   using phase_change_coefs_mod::i_q;
@@ -169,7 +172,76 @@ void calc_phase_change_coefs(int n_points, int* nc_p, int* index_ic_p, lg* l_ful
   { const int _e28 = n_cond_species;
   for (i_ice = (n_cond_species_liq + 1); i_ice <= _e28; ++i_ice) {
     if ((nc(i_ice) > 0)) {
-      throw std::runtime_error("calc_phase_change_coefs: lines 312-481 not ported (not run in the BOMEX reference)");
+      if (l_full_do(i_ice)) {
+        { const int _e29 = n_points;
+        for (ic = 1; ic <= _e29; ++ic) {
+          kt_cp(ic) = (kt_cond(ic, i_ice) * ((cp_dry + (cp_vap * q_vap(ic)))));
+        } }
+        { const int _e30 = n_points;
+        for (ic = 1; ic <= _e30; ++ic) {
+          kt_cp(ic) = fmax2(kt_cp(ic), sqrt_min_float);
+        } }
+        { const int _e31 = n_points;
+        for (ic = 1; ic <= _e31; ++ic) {
+          fall_term(ic) = (((((q_loc_cond(ic, i_ice) * cp_ice) * ((wind_w(ic) - wf_cond(ic, i_ice)))) / delta_z(ic))) / ((kt_cp(ic) / delta_t(ic))));
+        } }
+        { const int _e32 = n_points;
+        for (ic = 1; ic <= _e32; ++ic) {
+          fall_term(ic) = fmin2(fall_term(ic), one);
+        } }
+        { const int _e33 = n_points;
+        for (ic = 1; ic <= _e33; ++ic) {
+          coefs_cond(ic, i_q, i_ice) = (kq_cond(ic, i_ice) / ((one + (((kq_cond(ic, i_ice) * l_sub(ic)) * dqsatdt_ice(ic)) / kt_cp(ic)))));
+        } }
+        { const int _e34 = n_points;
+        for (ic = 1; ic <= _e34; ++ic) {
+          coefs_cond(ic, i_t, i_ice) = ((dqsatdt_ice(ic) * coefs_cond(ic, i_q, i_ice)) * (((-one) + fall_term(ic))));
+        } }
+        { const int _e35 = n_points;
+        for (ic = 1; ic <= _e35; ++ic) {
+          coefs_cond(ic, i_0, i_ice) = ((dqsatdt_ice(ic) * coefs_cond(ic, i_q, i_ice)) * ((((fall_term(ic) * ((ref_temp(ic) - prev_temp(ic)))) - (l_fus(ic) * ((dq_frz_cond(ic, i_ice) / kt_cp(ic))))) - (((qsat_ice_ref(ic) - qsat_liq_ref(ic))) / dqsatdt_ice(ic)))));
+        } }
+        { const int _e36 = n_points;
+        for (ic = 1; ic <= _e36; ++ic) {
+          coefs_melt(ic, i_q, i_ice) = ((kq_cond(ic, i_ice) * l_sub(ic)) / l_fus(ic));
+        } }
+        { const int _e37 = n_points;
+        for (ic = 1; ic <= _e37; ++ic) {
+          coefs_melt(ic, i_t, i_ice) = ((kt_cond(ic, i_ice) * ((cp_dry + (cp_vap * q_vap(ic))))) / l_fus(ic));
+        } }
+        { const int _e38 = n_points;
+        for (ic = 1; ic <= _e38; ++ic) {
+          coefs_melt(ic, i_0, i_ice) = (((((coefs_melt(ic, i_t, i_ice) + (coefs_melt(ic, i_q, i_ice) * dqsatdt_ice(ic)))) * ((ref_temp(ic) - melt_temp))) - (coefs_melt(ic, i_q, i_ice) * ((qsat_ice_ref(ic) - qsat_liq_ref(ic))))) + dq_frz_cond(ic, i_ice));
+        } }
+        { const int _e39 = n_points;
+        for (ic = 1; ic <= _e39; ++ic) {
+          coefs_cond_m(ic, i_q, i_ice) = kq_cond(ic, i_ice);
+        } }
+        { const int _e40 = n_points;
+        for (ic = 1; ic <= _e40; ++ic) {
+          coefs_cond_m(ic, i_t, i_ice) = zero;
+        } }
+        { const int _e41 = n_points;
+        for (ic = 1; ic <= _e41; ++ic) {
+          coefs_cond_m(ic, i_0, i_ice) = (-(kq_cond(ic, i_ice) * (((qsat_ice_ref(ic) - qsat_liq_ref(ic)) + (dqsatdt_ice(ic) * ((melt_temp - ref_temp(ic))))))));
+        } }
+        { const int _e42 = n_coefs;
+        for (i_coef = 1; i_coef <= _e42; ++i_coef) {
+          { const int _e43 = n_points;
+          for (ic = 1; ic <= _e43; ++ic) {
+            coefs_q_vap(ic, i_coef) = (coefs_q_vap(ic, i_coef) + coefs_cond(ic, i_coef, i_ice));
+          } }
+        } }
+        { const int _e44 = n_coefs;
+        for (i_coef = 1; i_coef <= _e44; ++i_coef) {
+          { const int _e45 = n_points;
+          for (ic = 1; ic <= _e45; ++ic) {
+            coefs_temp(ic, i_coef) = (coefs_temp(ic, i_coef) + (coefs_cond(ic, i_coef, i_ice) * lrcp(ic)));
+          } }
+        } }
+      } else {
+        throw std::runtime_error("calc_phase_change_coefs: lines 421-479 not ported (not run in the BOMEX reference)");
+      }
     }
   } }
   return;

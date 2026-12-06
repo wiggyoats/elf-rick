@@ -9,6 +9,7 @@
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/bdy_impl4.hpp"
+#include "physics/um/bm_ctl.hpp"
 #include "physics/um/bl_lsp.hpp"
 #include "physics/um/farray.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
@@ -48,13 +49,13 @@ void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop,
                   const int32_t* cumulus_2d, double* dtheta_bl, const double* diss_u, const double* diss_v,
                   double* m_v, double* m_cl, const double* m_ci, double* m_s, double* cf_area, double* cf_ice,
                   double* cf_liq, double* cf_bulk, double* cca, double* ccw, const double* /*rh_crit_wth*/,
-                  const double* /*dsldzm*/, const double* /*mix_len_bm*/, const double* /*wvar*/,
-                  const double* /*gradrinr*/, const double* /*tau_dec_bm*/, const double* /*tau_hom_bm*/,
-                  const double* /*tau_mph_bm*/, double* rhokh_bl, const double* bq_bl, const double* bt_bl,
+                  const double* dsldzm, const double* mix_len_bm, const double* wvar,
+                  const double* gradrinr, const double* tau_dec_bm, const double* tau_hom_bm,
+                  const double* tau_mph_bm, double* rhokh_bl, const double* bq_bl, const double* bt_bl,
                   double* moist_flux_bl, double* heat_flux_bl, const double* dtrdz_tq_bl, const double* rdz_tq_bl,
                   const double* thetal_inc_leonard_wth, const double* mt_inc_leonard_wth, double* z_lcl,
                   const double* inv_depth, const double* qcl_at_inv_top, const double* zh_nonloc,
-                  const double* zh_2d, const double* /*zhsc_2d*/, const int32_t* bl_type_ind, double* dqw_wth,
+                  const double* zh_2d, const double* zhsc_2d, const int32_t* bl_type_ind, double* dqw_wth,
                   double* dtl_wth, const double* dqw_nt_wth, const double* dtl_nt_wth, double* qw_wth,
                   double* tl_wth, const double* ct_ctq_wth, double* fqw_star_w3, double* ftl_star_w3,
                   int32_t ndf_wth, int32_t, const int32_t* map_wth, int32_t ndf_w3, int32_t, const int32_t* map_w3,
@@ -376,7 +377,56 @@ void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop,
       } else if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith) {
         throw std::runtime_error("bl_imp2: Smith cloud scheme (ls_arcld) not ported");
       } else {
-        throw std::runtime_error("bl_imp2: bimodal cloud scheme (bm_ctl) not ported");
+        // Bimodal cloud scheme (Section BL.4v)
+        A1<double> zhsc(1, n), bl_type_7(1, n);
+        A2<double> tau_dec_in(1, n, 1, nlayers), tau_hom_in(1, n, 1, nlayers), tau_mph_in(1, n, 1, nlayers),
+            wvar_in(1, n, 1, nlayers), mix_len_in(1, n, 1, nlayers), tgrad_in(1, n, 1, nlayers),
+            ri_bm(1, n, 1, nlayers), qcf_total(1, n, 1, nlayers), sskew(1, n, 1, nlayers),
+            svar_turb(1, n, 1, nlayers), svar_bm(1, n, 1, nlayers), entzone(1, n, 1, nlayers);
+        for (int i = 1; i <= n; ++i) {
+          zhsc(i) = zhsc_2d[d2(i) - 1];
+          bl_type_7(i) = bl_type_ind[bl(i) + 6 - 1];
+          for (int k = 1; k <= nlayers; ++k) {
+            tau_dec_in(i, k) = tau_dec_bm[wth(i) + k - 1];
+            tau_hom_in(i, k) = tau_hom_bm[wth(i) + k - 1];
+            tau_mph_in(i, k) = tau_mph_bm[wth(i) + k - 1];
+            wvar_in(i, k) = wvar[wth(i) + k - 1];
+          }
+        }
+        if (cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar) {
+          // Length-scale used for entraining parcel mode construction method
+          for (int i = 1; i <= n; ++i)
+            for (int k = 1; k <= nlayers; ++k) mix_len_in(i, k) = mix_len_bm[wth(i) + k - 1];
+        } else {
+          // SL-gradient used for stable-layer mode construction method
+          for (int i = 1; i <= n; ++i)
+            for (int k = 1; k <= nlayers; ++k) tgrad_in(i, k) = dsldzm[wth(i) + k - 1];
+        }
+
+        // Store Richardson number and components for zh_eff
+        for (int i = 1; i <= n; ++i) {
+          for (int k = 1; k <= bl_levels - 1; ++k) ri_bm(i, k) = gradrinr[wth(i) + k - 1];
+          for (int k = bl_levels; k <= nlayers; ++k) ri_bm(i, k) = 10.0;
+        }
+
+        if (mphys_inputs_mod::l_casim && mphys_inputs_mod::l_mcr_qcf2) {
+          // Two ice prognostics in use. Sum them together
+          for (int k = 1; k <= nlayers; ++k)
+            for (int i = 1; i <= n; ++i) qcf_total(i, k) = qcf_latest(i, k) + qcf2_latest(i, k);
+        } else {
+          for (int k = 1; k <= nlayers; ++k)
+            for (int i = 1; i <= n; ++i) qcf_total(i, k) = qcf_latest(i, k);
+        }
+
+        bm_ctl(n, &p_theta_levels(1, 1), tgrad_in.v.data(), wvar_in.v.data(), tau_dec_in.v.data(),
+               tau_hom_in.v.data(), tau_mph_in.v.data(), z_theta.v.data(), ri_bm.v.data(), mix_len_in.v.data(),
+               zh.v.data(), zhsc.v.data(), dzh.v.data(), bl_type_7.v.data(), nlayers,
+               gen_phys_inputs_mod::l_mr_physics, t_latest.v.data(), cf_latest.v.data(), q_latest.v.data(),
+               qcf_total.v.data(), qcl_latest.v.data(), cfl_latest.v.data(), cff_latest.v.data(), sskew.v.data(),
+               svar_turb.v.data(), svar_bm.v.data(), entzone.v.data(), false);
+
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i) area_cloud_fraction(i, k) = cf_latest(i, k);
       }
 
       // update cloud fractions only if using cloud scheme
@@ -490,6 +540,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   else if (ll == "gradient") cfg.lowest_level = lowest_level_gradient;
   else throw std::runtime_error("bl_imp2: unknown lowest_level " + ll);
   // CASIM: l_casim only skips pc2_bl_inhom_ice and the m_s update (done in bl_imp2_code)
+  if (mphys_inputs_mod::l_casim) mphys_inputs_mod::l_mcr_qcf2 = true;  // um_physics_init_mod, microphysics_casim
 
   bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),
                r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),

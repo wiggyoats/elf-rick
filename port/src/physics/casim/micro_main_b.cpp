@@ -43,7 +43,7 @@ namespace {
 
 // (/ a, b, c /): a Fortran array constructor of process names, as a view valid for the whole expression
 inline V1<process_name> pnv(std::initializer_list<process_name> l) {
-  return V1<process_name>{const_cast<process_name*>(l.begin()), 1};
+  return V1<process_name>{const_cast<process_name*>(l.begin()), 1, int(l.size())};
 }
 
 }  // namespace
@@ -51,7 +51,7 @@ inline V1<process_name> pnv(std::initializer_list<process_name> l) {
 // local named process-name list `name` (a view) for optional arguments that need an lvalue
 #define PNLIST(name, ...)                          \
   process_name name##_arr[] = {__VA_ARGS__};       \
-  V1<process_name> name{name##_arr, 1}
+  V1<process_name> name{name##_arr, 1, int(sizeof(name##_arr) / sizeof(name##_arr[0]))}
 
 // microphysics_common (micro_main.f90)
 void microphysics_common(int nxy_inner_loop, int ixy_outer, int is_in, int js_in, int je_in, double dt,

@@ -27,4 +27,22 @@ inline void set_bounds(int row_length, int rows, int model_levels) {
   tdims.halo_i = 0; tdims.halo_j = 0;
 }
 
+
+// (added for CoMorph) the other bounds the UM code reads. LFRic's um_sizes_init calls
+// atm_fields_bounds_init with all halos 0, so the _s and _l bounds equal the plain ones
+// (wdims/tdims run k = 0..model_levels, pdims/udims/vdims k = 1..model_levels).
+inline array_dims wdims{}, wdims_s{}, wdims_l{}, tdims_s{}, tdims_l{}, pdims_s{}, pdims_l{}, udims{}, vdims{};
+
+inline void set_bounds_all(int row_length, int rows, int model_levels) {
+  set_bounds(row_length, rows, model_levels);
+  wdims = tdims;
+  wdims_s = wdims_l = tdims_s = tdims_l = tdims;
+  pdims_s = pdims_l = pdims;
+  udims = vdims = pdims;
+}
+
+// (added for the USSP spectral gravity-wave drag) with all halos 0, as the other _s bounds
+inline array_dims udims_s{}, vdims_s{};
+inline void set_bounds_uv_s() { udims_s = vdims_s = pdims; }
+
 }  // namespace lfric::physics::atm_fields_bounds_mod

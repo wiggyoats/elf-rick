@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/gen/diag_type_mod.hpp"
 #include "physics/comorph/gen/fields_diags_type_mod.hpp"
 

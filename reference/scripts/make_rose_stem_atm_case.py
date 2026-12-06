@@ -12,6 +12,7 @@ writes <out dir>/configuration.nml.  Differences from the gungho_model variant
 (make_rose_stem_case.py): indexed namelists (jules_pftparm(:), iau_*_io(:)) are written one
 &group per instance, and the [file:...] entries and the [namelist:files] paths that the run
 needs are listed on stdout (as "needs: ...") so the caller can see which inputs are missing.
+Environment ATM_EXTRA_OPTS (comma list) appends opts after the task's opt_confs.
 Does not change use_xios_io or write_diag (the run script setup does that).
 """
 import importlib.util
@@ -46,6 +47,7 @@ def task(conf_name):
 def main():
     conf_name, out = sys.argv[1], sys.argv[2]
     opts, res, dt, tsteps = task(conf_name)
+    opts = opts + [o for o in os.environ.get("ATM_EXTRA_OPTS", "").split(",") if o]  # e.g. no_aerosol
     steps = sys.argv[3] if len(sys.argv) > 3 else tsteps
     sections, ignored = {}, {}
     for opt in [None, res] + opts:

@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/gen/diag_type_mod.hpp"
 #include "physics/comorph/gen/moist_proc_diags_type_mod.hpp"
 #include "physics/comorph/gen/fields_diags_type_mod.hpp"
@@ -43,11 +44,11 @@ void plume_model_diags_assign(std::string parent_name, lg l_count_diags, dom_typ
   diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_ent_mass_d"));
   diag_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.ent_mass_d, plume_model_diags.list.view(), i_diag, i_super, nullptr);
   diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_ent"));
-  fields_diags_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.ent_fields, plume_model_diags.list.view(), i_diag, i_super, &l_mean_true);
+  fields_diags_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.ent_fields, plume_model_diags.list.view(), i_diag, i_super, cm_tmp(l_mean_true));
   diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_det_mass_d"));
   diag_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.det_mass_d, plume_model_diags.list.view(), i_diag, i_super, nullptr);
   diag_name = (std::string(ftrim(std::string(fadjustl(std::string(parent_name))))) + std::string("_det"));
-  fields_diags_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.det_fields, plume_model_diags.list.view(), i_diag, i_super, &l_mean_true);
+  fields_diags_assign(std::string(diag_name), l_count_diags, doms, plume_model_diags.det_fields, plume_model_diags.list.view(), i_diag, i_super, cm_tmp(l_mean_true));
   parent_i_diag = (parent_i_diag + i_diag);
   if (l_count_diags) {
     plume_model_diags.n_diags = i_diag;

@@ -8,6 +8,7 @@
 
 namespace lfric::physics::cm {
 
+void cloudfracs_nullify(cloudfracs_type& cloudfracs);
 void cloudfracs_set_addresses();
 void cloudfracs_list_make(cloudfracs_type& cloudfracs);
 void cloudfracs_check_bad_values(cloudfracs_type& cloudfracs, std::string where_string);

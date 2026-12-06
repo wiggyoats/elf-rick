@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/parcel_type_mod.hpp"
 #include "physics/comorph/gen/set_l_within_bl.hpp"
 #include "physics/comorph/gen/cmpr_type_mod.hpp"
