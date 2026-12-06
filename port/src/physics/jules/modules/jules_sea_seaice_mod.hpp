@@ -29,6 +29,8 @@ constexpr double z_10m = 10.0;
 inline int nice_use = 0, iseasurfalg = ip_ss_fixed, i_high_wind_drag = ip_hwdrag_null;
 inline bool l_ctile = false, l_iceformdrag_lupkes = false, l_stability_lupkes = false, l_10m_neut = true,
             l_use_dtstar_sea = false, l_icerough_prognostic = false, l_sice_swpen = false;
+inline bool l_sice_heatflux = false, l_saldep_freeze = false, l_tstar_sice_new = true, l_sice_multilayers = false;
+inline double kappai = 2.09, kappai_snow = 0.31, dtice = 0.0;
 inline bool specified_roughness = false;  // iseasurfalg == iseasurfalg_specified_roughness (the configuration key)
 inline double z0m_specified = rmdi, z0h_specified = rmdi;
 inline bool buddy_sea_on = false;  // buddy_sea == on
@@ -73,6 +75,13 @@ inline void init_explicit(const lfric::NamelistFile& nml) {
   l_stability_lupkes = nml.get_logical("jules_sea_seaice", "l_stability_lupkes");
   l_use_dtstar_sea = nml.get_logical("jules_sea_seaice", "l_use_dtstar_sea");
   if (l_use_dtstar_sea) hcap_sea = nml.get_real("jules_sea_seaice", "hcap_sea");
+  l_sice_heatflux = nml.get_logical("jules_sea_seaice", "l_sice_heatflux");
+  kappai = nml.get_real("jules_sea_seaice", "kappai");
+  kappai_snow = nml.get_real("jules_sea_seaice", "kappai_snow");
+  dtice = nml.get_real("jules_sea_seaice", "dtice");
+  l_saldep_freeze = false;
+  l_tstar_sice_new = true;      // .not. l_couple_sea_ice
+  l_sice_multilayers = false;   // .not. l_couple_sea_ice
   SeaSalinityFactor = 0.98;
   u_cdn_hw = nml.get_real("jules_sea_seaice", "u_cdn_hw");
   u_cdn_max = nml.get_real("jules_sea_seaice", "u_cdn_max");

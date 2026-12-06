@@ -9,8 +9,13 @@
 #include "physics/socrates/fio.hpp"
 #include "physics/socrates/modules/rad_pcf.hpp"
 #include "physics/socrates/single_scattering_all.hpp"
+#include "physics/socrates/rescale_tau_csr.hpp"
 #include "physics/socrates/rescale_tau_omega.hpp"
+#include "physics/socrates/spherical_trans_coeff.hpp"
 #include "physics/socrates/monochromatic_radiance_tseq.hpp"
+#include "physics/socrates/monochromatic_radiance_sph.hpp"
+#include "physics/socrates/gauss_angle.hpp"
+#include "physics/socrates/calc_contrib_func.hpp"
 #include "physics/socrates/def_atm.hpp"
 #include "physics/socrates/def_bound.hpp"
 #include "physics/socrates/def_cld.hpp"
@@ -28,6 +33,7 @@ void monochromatic_radiance(int& ierr, strctrl& control, stratm& atm, strcld& cl
   using rad_pcf::ip_ir_gauss;
   using rad_pcf::ip_spherical_harmonic;
   using rad_pcf::ip_two_stream;
+  using rad_pcf::ip_surf_alb_diff;
   Fa<double, 2> d_mass(d_mass_p, 1, nd_profile, 1, nd_layer);
   Fa<int, 1> ls_local_trunc(ls_local_trunc_p, 0, nd_max_order);
   Fa<int, 1> ia_sph_mm(ia_sph_mm_p, 0, nd_max_order);
@@ -82,29 +88,79 @@ void monochromatic_radiance(int& ierr, strctrl& control, stratm& atm, strcld& cl
     if ((((i_angular_integration == ip_two_stream)) || ((i_angular_integration == ip_spherical_harmonic)))) {
       if (l_rescale) {
         if ((control.i_direct_tau == ip_direct_csr_scaling)) {
-          throw std::runtime_error("monochromatic_radiance: lines 477-491 not ported (not run in the reference cases)");
+          rescale_tau_csr(n_profile, 1, (n_cloud_top - 1), ss_prop.forward_scatter_clr_csr.p, ss_prop.tau_clr.p, ss_prop.tau_clr_dir.p, ss_prop.omega_clr.p, nd_profile, nd_layer_clr, 1);
+          rescale_tau_csr(n_profile, n_cloud_top, n_layer, ss_prop.forward_scatter_csr.sec<2>(RG(ss_prop.forward_scatter_csr.lbound(1), ss_prop.forward_scatter_csr.ubound(1), 1), RG(ss_prop.forward_scatter_csr.lbound(2), ss_prop.forward_scatter_csr.ubound(2), 1), IX(0)).p, ss_prop.tau.sec<2>(RG(ss_prop.tau.lbound(1), ss_prop.tau.ubound(1), 1), RG(ss_prop.tau.lbound(2), ss_prop.tau.ubound(2), 1), IX(0)).p, ss_prop.tau_dir.sec<2>(RG(ss_prop.tau_dir.lbound(1), ss_prop.tau_dir.ubound(1), 1), RG(ss_prop.tau_dir.lbound(2), ss_prop.tau_dir.ubound(2), 1), IX(0)).p, ss_prop.omega.sec<2>(RG(ss_prop.omega.lbound(1), ss_prop.omega.ubound(1), 1), RG(ss_prop.omega.lbound(2), ss_prop.omega.ubound(2), 1), IX(0)).p, nd_profile, nd_layer, id_ct);
         } else if ((control.i_direct_tau == ip_direct_noscaling)) {
-          throw std::runtime_error("monochromatic_radiance: lines 493-502 not ported (not run in the reference cases)");
+          { const int _e2 = (n_cloud_top - 1);
+          for (i = 1; i <= _e2; ++i) {
+            { const int _e3 = n_profile;
+            for (l = 1; l <= _e3; ++l) {
+              ss_prop.tau_clr_dir(l, i) = ss_prop.tau_clr(l, i);
+            } }
+          } }
+          { const int _e4 = n_layer;
+          for (i = n_cloud_top; i <= _e4; ++i) {
+            { const int _e5 = n_profile;
+            for (l = 1; l <= _e5; ++l) {
+              ss_prop.tau_dir(l, i, 0) = ss_prop.tau(l, i, 0);
+            } }
+          } }
         }
         rescale_tau_omega(n_profile, 1, (n_cloud_top - 1), ss_prop.tau_clr.p, ss_prop.omega_clr.p, ss_prop.forward_scatter_clr.p, nd_profile, nd_layer_clr, 1);
         rescale_tau_omega(n_profile, n_cloud_top, n_layer, ss_prop.tau.sec<2>(RG(ss_prop.tau.lbound(1), ss_prop.tau.ubound(1), 1), RG(ss_prop.tau.lbound(2), ss_prop.tau.ubound(2), 1), IX(0)).p, ss_prop.omega.sec<2>(RG(ss_prop.omega.lbound(1), ss_prop.omega.ubound(1), 1), RG(ss_prop.omega.lbound(2), ss_prop.omega.ubound(2), 1), IX(0)).p, ss_prop.forward_scatter.sec<2>(RG(ss_prop.forward_scatter.lbound(1), ss_prop.forward_scatter.ubound(1), 1), RG(ss_prop.forward_scatter.lbound(2), ss_prop.forward_scatter.ubound(2), 1), IX(0)).p, nd_profile, nd_layer, id_ct);
         if (l_cloud) {
-          throw std::runtime_error("monochromatic_radiance: lines 518-544 not ported (not run in the reference cases)");
+          if ((control.i_direct_tau == ip_direct_csr_scaling)) {
+            { const int _e6 = cld.n_cloud_type;
+            for (k = 1; k <= _e6; ++k) {
+              rescale_tau_csr(n_profile, n_cloud_top, n_layer, ss_prop.forward_scatter_csr.sec<2>(RG(ss_prop.forward_scatter_csr.lbound(1), ss_prop.forward_scatter_csr.ubound(1), 1), RG(ss_prop.forward_scatter_csr.lbound(2), ss_prop.forward_scatter_csr.ubound(2), 1), IX(k)).p, ss_prop.tau.sec<2>(RG(ss_prop.tau.lbound(1), ss_prop.tau.ubound(1), 1), RG(ss_prop.tau.lbound(2), ss_prop.tau.ubound(2), 1), IX(k)).p, ss_prop.tau_dir.sec<2>(RG(ss_prop.tau_dir.lbound(1), ss_prop.tau_dir.ubound(1), 1), RG(ss_prop.tau_dir.lbound(2), ss_prop.tau_dir.ubound(2), 1), IX(k)).p, ss_prop.omega.sec<2>(RG(ss_prop.omega.lbound(1), ss_prop.omega.ubound(1), 1), RG(ss_prop.omega.lbound(2), ss_prop.omega.ubound(2), 1), IX(k)).p, nd_profile, nd_layer, id_ct);
+            } }
+          } else if ((control.i_direct_tau == ip_direct_noscaling)) {
+            { const int _e7 = cld.n_cloud_type;
+            for (k = 1; k <= _e7; ++k) {
+              { const int _e8 = n_layer;
+              for (i = n_cloud_top; i <= _e8; ++i) {
+                { const int _e9 = n_profile;
+                for (l = 1; l <= _e9; ++l) {
+                  ss_prop.tau_dir(l, i, k) = ss_prop.tau(l, i, k);
+                } }
+              } }
+            } }
+          }
+          { const int _e10 = cld.n_cloud_type;
+          for (k = 1; k <= _e10; ++k) {
+            rescale_tau_omega(n_profile, n_cloud_top, n_layer, ss_prop.tau.sec<2>(RG(ss_prop.tau.lbound(1), ss_prop.tau.ubound(1), 1), RG(ss_prop.tau.lbound(2), ss_prop.tau.ubound(2), 1), IX(k)).p, ss_prop.omega.sec<2>(RG(ss_prop.omega.lbound(1), ss_prop.omega.ubound(1), 1), RG(ss_prop.omega.lbound(2), ss_prop.omega.ubound(2), 1), IX(k)).p, ss_prop.forward_scatter.sec<2>(RG(ss_prop.forward_scatter.lbound(1), ss_prop.forward_scatter.ubound(1), 1), RG(ss_prop.forward_scatter.lbound(2), ss_prop.forward_scatter.ubound(2), 1), IX(k)).p, nd_profile, nd_layer, id_ct);
+          } }
         }
       }
     }
     if (control.l_spherical_solar) {
-      throw std::runtime_error("monochromatic_radiance: lines 554-555 not ported (not run in the reference cases)");
+      spherical_trans_coeff(n_profile, n_layer, n_cloud_top, ss_prop, sph);
     }
     if ((i_angular_integration == ip_two_stream)) {
       monochromatic_radiance_tseq(ierr, control, cld, bound, n_profile, n_layer, i_2stream, i_solver, i_scatter_method, l_scale_solar, adjust_solar_ke.p, isolir, planck.diff.p, control.l_ir_source_quad, planck.diff_2.p, zen_0.p, flux_inc_direct.p, flux_inc_down.p, d_planck_flux_surface.p, rho_alb.p, sph, ss_prop, i_cloud, n_cloud_top, index_subcol, n_region, k_clr, i_region_cloud.p, frac_region.p, w_free.p, cloud_overlap.p, n_column_slv.p, list_column_slv.p, i_clm_lyr_chn.p, i_clm_cld_typ.p, area_column.p, flux_direct.sec<2>(RG(flux_direct.lbound(1), flux_direct.ubound(1), 1), RG(flux_direct.lbound(2), flux_direct.ubound(2), 1), IX(i_n_term_inner)).p, flux_total.sec<2>(RG(flux_total.lbound(1), flux_total.ubound(1), 1), RG(flux_total.lbound(2), flux_total.ubound(2), 1), IX(i_n_term_inner)).p, l_actinic, actinic_flux.sec<2>(RG(actinic_flux.lbound(1), actinic_flux.ubound(1), 1), RG(actinic_flux.lbound(2), actinic_flux.ubound(2), 1), IX(i_n_term_inner)).p, l_clear, i_solver_clear, flux_direct_clear.sec<2>(RG(flux_direct_clear.lbound(1), flux_direct_clear.ubound(1), 1), RG(flux_direct_clear.lbound(2), flux_direct_clear.ubound(2), 1), IX(i_n_term_inner)).p, flux_total_clear.sec<2>(RG(flux_total_clear.lbound(1), flux_total_clear.ubound(1), 1), RG(flux_total_clear.lbound(2), flux_total_clear.ubound(2), 1), IX(i_n_term_inner)).p, actinic_flux_clear.sec<2>(RG(actinic_flux_clear.lbound(1), actinic_flux_clear.ubound(1), 1), RG(actinic_flux_clear.lbound(2), actinic_flux_clear.ubound(2), 1), IX(i_n_term_inner)).p, nd_profile, nd_layer, nd_layer_clr, id_ct, nd_column, nd_cloud_type, nd_region, nd_overlap_coeff, nd_source_coeff, nd_max_order);
     } else if ((i_angular_integration == ip_spherical_harmonic)) {
-      throw std::runtime_error("monochromatic_radiance: lines 615-662 not ported (not run in the reference cases)");
+      monochromatic_radiance_sph(ierr, control, n_profile, n_layer, n_order_phase, ms_min, ms_max, i_truncation, ls_local_trunc.p, accuracy_adaptive, euler_factor, i_sph_algorithm, i_sph_mode, l_rescale, ia_sph_mm.p, cg_coeff.p, uplm_zero.p, uplm_sol.p, l_scale_solar, adjust_solar_ke.p, isolir, planck.diff.p, control.l_ir_source_quad, planck.diff_2.p, zen_0.p, flux_inc_down.p, i_direct.sec<2>(RG(i_direct.lbound(1), i_direct.ubound(1), 1), RG(i_direct.lbound(2), i_direct.ubound(2), 1), IX(i_n_term_inner)).p, d_planck_flux_surface.p, ls_brdf_trunc, n_brdf_basis_fnc, rho_alb.p, f_brdf.p, brdf_sol.p, brdf_hemi.p, ss_prop, i_cloud, n_cloud_top, n_column_slv.p, list_column_slv.p, i_clm_lyr_chn.p, i_clm_cld_typ.p, area_column.p, n_viewing_level, i_rad_layer.p, frac_rad_layer.p, n_direction, direction.p, flux_direct.sec<2>(RG(flux_direct.lbound(1), flux_direct.ubound(1), 1), RG(flux_direct.lbound(2), flux_direct.ubound(2), 1), IX(i_n_term_inner)).p, flux_total.sec<2>(RG(flux_total.lbound(1), flux_total.ubound(1), 1), RG(flux_total.lbound(2), flux_total.ubound(2), 1), IX(i_n_term_inner)).p, radiance.sec<3>(RG(radiance.lbound(1), radiance.ubound(1), 1), RG(radiance.lbound(2), radiance.ubound(2), 1), RG(radiance.lbound(3), radiance.ubound(3), 1), IX(i_n_term_inner)).p, j_radiance.sec<2>(RG(j_radiance.lbound(1), j_radiance.ubound(1), 1), RG(j_radiance.lbound(2), j_radiance.ubound(2), 1), IX(i_n_term_inner)).p, nd_profile, nd_layer, nd_layer_clr, id_ct, nd_column, nd_flux_profile, nd_radiance_profile, nd_j_profile, nd_max_order, nd_sph_coeff, nd_brdf_basis_fnc, nd_brdf_trunc, nd_viewing_level, nd_direction);
     } else if ((i_angular_integration == ip_ir_gauss)) {
-      throw std::runtime_error("monochromatic_radiance: lines 668-690 not ported (not run in the reference cases)");
+      tau_clr_f.allocate(1, nd_profile, 1, nd_layer);
+      { const int _e11 = (n_cloud_top - 1);
+      for (i = 1; i <= _e11; ++i) {
+        { const int _e12 = n_profile;
+        for (l = 1; l <= _e12; ++l) {
+          tau_clr_f(l, i) = ss_prop.tau_clr(l, i);
+        } }
+      } }
+      { const int _e13 = n_layer;
+      for (i = n_cloud_top; i <= _e13; ++i) {
+        { const int _e14 = n_profile;
+        for (l = 1; l <= _e14; ++l) {
+          tau_clr_f(l, i) = ss_prop.tau(l, i, 0);
+        } }
+      } }
+      gauss_angle(n_profile, n_layer, n_order_gauss, tau_clr_f.p, flux_inc_down.p, planck.diff.p, d_planck_flux_surface.p, &rho_alb(1, ip_surf_alb_diff), flux_total.sec<2>(RG(flux_total.lbound(1), flux_total.ubound(1), 1), RG(flux_total.lbound(2), flux_total.ubound(2), 1), IX(i_n_term_inner)).p, nd_profile, nd_layer);
+      tau_clr_f.deallocate();
     }
     if ((control.l_contrib_func || control.l_contrib_func_band)) {
-      throw std::runtime_error("monochromatic_radiance: lines 696-699 not ported (not run in the reference cases)");
+      calc_contrib_func(n_profile, n_layer, n_cloud_top, atm.p_level.p, planck.flux.p, ss_prop, contrib_funci_part.sec<2>(RG(contrib_funci_part.lbound(1), contrib_funci_part.ubound(1), 1), RG(contrib_funci_part.lbound(2), contrib_funci_part.ubound(2), 1), IX(i_n_term_inner)).p, contrib_funcf_part.sec<2>(RG(contrib_funcf_part.lbound(1), contrib_funcf_part.ubound(1), 1), RG(contrib_funcf_part.lbound(2), contrib_funcf_part.ubound(2), 1), IX(i_n_term_inner)).p, nd_profile, nd_layer);
     }
   } }
 }

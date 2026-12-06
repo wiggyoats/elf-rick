@@ -38,7 +38,11 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
   using rad_pcf::ip_solver_triple_hogan;
   using rad_pcf::ip_two_stream;
   using rad_pcf::ip_spherical_harmonic;
+  using rad_pcf::ip_sph_mode_flux;
+  using rad_pcf::ip_trunc_triangular;
+  using rad_pcf::ip_trunc_azim_sym;
   using rad_pcf::i_normal;
+  using rad_pcf::i_err_fatal;
   using errormessagelength_mod::errormessagelength;
   const std::string routinename = "SET_DIMEN";
   static int ierr = i_normal;
@@ -46,16 +50,18 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
   dimen.nd_profile = n_profile;
   dimen.nd_layer = n_layer;
   if ((n_channel_p != nullptr)) {
-    throw std::runtime_error("set_dimen: lines 80-80 not ported (not run in the reference cases)");
+    dimen.nd_channel = (*n_channel_p);
   } else {
     dimen.nd_channel = 1;
   }
   { const auto _c1 = control.i_cloud_representation;
   if (_c1 == ip_cloud_homogen || _c1 == ip_cloud_ice_water || _c1 == ip_cloud_combine_homogen || _c1 == ip_cloud_combine_ice_water) {
-    throw std::runtime_error("set_dimen: lines 90-91 not ported (not run in the reference cases)");
+    dimen.nd_cloud_type = 2;
+    dimen.nd_cloud_component = 2;
   }
   else if (_c1 == ip_cloud_conv_strat || _c1 == ip_cloud_csiw || _c1 == ip_cloud_split_homogen || _c1 == ip_cloud_split_ice_water) {
-    throw std::runtime_error("set_dimen: lines 94-95 not ported (not run in the reference cases)");
+    dimen.nd_cloud_type = 4;
+    dimen.nd_cloud_component = 4;
   }
   else {
     dimen.nd_cloud_type = 1;
@@ -64,7 +70,11 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
   }
   { const auto _c2 = control.i_cloud;
   if (_c2 == ip_cloud_column_max) {
-    throw std::runtime_error("set_dimen: lines 102-106 not ported (not run in the reference cases)");
+    if ((n_cloud_layer_p != nullptr)) {
+      dimen.nd_column = ((3 * (*n_cloud_layer_p)) + 2);
+    } else {
+      dimen.nd_column = ((3 * n_layer) + 2);
+    }
   }
   else {
     dimen.nd_column = 1;
@@ -72,16 +82,16 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
   }
   if ((mcica_data_p != nullptr)) {
     if ((n_subcol_gen_p != nullptr)) {
-      throw std::runtime_error("set_dimen: lines 112-112 not ported (not run in the reference cases)");
+      dimen.nd_subcol_gen = (*n_subcol_gen_p);
     } else {
       dimen.nd_subcol_gen = (*mcica_data_p).n_subcol_gen;
     }
     { const auto _c3 = control.i_mcica_sampling;
     if (_c3 == ip_mcica_full_sampling) {
-      throw std::runtime_error("set_dimen: lines 118-118 not ported (not run in the reference cases)");
+      dimen.nd_subcol_req = dimen.nd_subcol_gen;
     }
     else if (_c3 == ip_mcica_single_sampling) {
-      throw std::runtime_error("set_dimen: lines 120-120 not ported (not run in the reference cases)");
+      dimen.nd_subcol_req = (*mcica_data_p).n_subcol_req_single;
     }
     else if (_c3 == ip_mcica_optimal_sampling) {
       dimen.nd_subcol_req = (*mcica_data_p).n_subcol_req_optimal;
@@ -91,10 +101,17 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
     }
     }
   } else {
-    throw std::runtime_error("set_dimen: lines 127-128 not ported (not run in the reference cases)");
+    dimen.nd_subcol_gen = 1;
+    dimen.nd_subcol_req = 1;
   }
   if (control.l_cloud) {
-    throw std::runtime_error("set_dimen: lines 132-138 not ported (not run in the reference cases)");
+    if ((n_cloud_layer_p != nullptr)) {
+      dimen.id_cloud_top = ((dimen.nd_layer + 1) - std::max<int>(1, (*n_cloud_layer_p)));
+      dimen.nd_layer_clr = (dimen.nd_layer - std::max<int>(0, (*n_cloud_layer_p)));
+    } else {
+      dimen.id_cloud_top = 1;
+      dimen.nd_layer_clr = dimen.nd_layer;
+    }
   } else {
     dimen.id_cloud_top = dimen.nd_layer;
     dimen.nd_layer_clr = dimen.nd_layer;
@@ -102,25 +119,25 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
   if ((n_aer_mode_p != nullptr)) {
     dimen.nd_aerosol_mode = std::max<int>(1, (*n_aer_mode_p));
   } else {
-    throw std::runtime_error("set_dimen: lines 149-149 not ported (not run in the reference cases)");
+    dimen.nd_aerosol_mode = 1;
   }
   if ((n_profile_aerosol_prsc_p != nullptr)) {
-    throw std::runtime_error("set_dimen: lines 154-154 not ported (not run in the reference cases)");
+    dimen.nd_profile_aerosol_prsc = (*n_profile_aerosol_prsc_p);
   } else {
     dimen.nd_profile_aerosol_prsc = 1;
   }
   if ((n_profile_cloud_prsc_p != nullptr)) {
-    throw std::runtime_error("set_dimen: lines 159-159 not ported (not run in the reference cases)");
+    dimen.nd_profile_cloud_prsc = (*n_profile_cloud_prsc_p);
   } else {
     dimen.nd_profile_cloud_prsc = 1;
   }
   if ((n_opt_level_aerosol_prsc_p != nullptr)) {
-    throw std::runtime_error("set_dimen: lines 164-164 not ported (not run in the reference cases)");
+    dimen.nd_opt_level_aerosol_prsc = (*n_opt_level_aerosol_prsc_p);
   } else {
     dimen.nd_opt_level_aerosol_prsc = 1;
   }
   if ((n_opt_level_cloud_prsc_p != nullptr)) {
-    throw std::runtime_error("set_dimen: lines 169-169 not ported (not run in the reference cases)");
+    dimen.nd_opt_level_cloud_prsc = (*n_opt_level_cloud_prsc_p);
   } else {
     dimen.nd_opt_level_cloud_prsc = 1;
   }
@@ -129,10 +146,11 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
     if ((n_tile_p != nullptr)) {
       dimen.nd_tile = (*n_tile_p);
     } else {
-      throw std::runtime_error("set_dimen: lines 181-181 not ported (not run in the reference cases)");
+      dimen.nd_tile = 1;
     }
   } else {
-    throw std::runtime_error("set_dimen: lines 184-185 not ported (not run in the reference cases)");
+    dimen.nd_point_tile = 1;
+    dimen.nd_tile = 1;
   }
   if ((control.i_angular_integration == ip_two_stream)) {
     dimen.nd_viewing_level = 1;
@@ -148,10 +166,12 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
     dimen.nd_sph_coeff = 1;
     { const auto _c4 = control.i_solver;
     if (_c4 == ip_solver_mix_app_scat || _c4 == ip_solver_mix_direct || _c4 == ip_solver_mix_direct_hogan) {
-      throw std::runtime_error("set_dimen: lines 205-206 not ported (not run in the reference cases)");
+      dimen.nd_overlap_coeff = 8;
+      dimen.nd_region = 2;
     }
     else if (_c4 == ip_solver_triple_app_scat || _c4 == ip_solver_triple || _c4 == ip_solver_triple_hogan) {
-      throw std::runtime_error("set_dimen: lines 208-209 not ported (not run in the reference cases)");
+      dimen.nd_overlap_coeff = 18;
+      dimen.nd_region = 3;
     }
     else {
       dimen.nd_overlap_coeff = 1;
@@ -159,7 +179,48 @@ void set_dimen(strdim& dimen, strctrl& control, int n_profile, int n_layer, strm
     }
     }
   } else if ((control.i_angular_integration == ip_spherical_harmonic)) {
-    throw std::runtime_error("set_dimen: lines 217-261 not ported (not run in the reference cases)");
+    if ((n_direction_p != nullptr)) {
+      dimen.nd_direction = (*n_direction_p);
+    } else {
+      dimen.nd_direction = 1;
+    }
+    if ((n_brdf_basis_fnc_p != nullptr)) {
+      dimen.nd_brdf_basis_fnc = (*n_brdf_basis_fnc_p);
+    } else {
+      dimen.nd_brdf_basis_fnc = 2;
+    }
+    if ((n_brdf_trunc_p != nullptr)) {
+      dimen.nd_brdf_trunc = (*n_brdf_trunc_p);
+    } else {
+      dimen.nd_brdf_trunc = 1;
+    }
+    dimen.nd_radiance_profile = dimen.nd_profile;
+    dimen.nd_j_profile = 1;
+    if ((control.i_sph_mode == ip_sph_mode_flux)) {
+      dimen.nd_viewing_level = (n_layer + 1);
+      dimen.nd_flux_profile = dimen.nd_profile;
+    } else {
+      if ((n_viewing_level_p != nullptr)) {
+        dimen.nd_viewing_level = (*n_viewing_level_p);
+      } else {
+        dimen.nd_viewing_level = 1;
+      }
+      dimen.nd_flux_profile = 1;
+    }
+    dimen.nd_2sg_profile = 1;
+    dimen.nd_source_coeff = 1;
+    dimen.nd_overlap_coeff = 1;
+    dimen.nd_region = 1;
+    dimen.nd_max_order = (control.ls_global_trunc + 2);
+    if ((control.i_truncation == ip_trunc_triangular)) {
+      dimen.nd_sph_coeff = ((((control.ls_global_trunc + 3)) * ((control.ls_global_trunc + 4))) / 2);
+    } else if ((control.i_truncation == ip_trunc_azim_sym)) {
+      dimen.nd_sph_coeff = (control.ls_global_trunc + 2);
+    } else {
+      cmessage = "Illegal truncation";
+      ierr = i_err_fatal;
+      throw std::runtime_error("set_dimen: error exit (ereport): " + ftrim(cmessage));
+    }
   }
 }
 

@@ -20,7 +20,7 @@ struct LsPpncArgs {
   double *vfall = nullptr, *vfall2 = nullptr, *vfall_rain = nullptr, *vfall_graup = nullptr;
   double *frac_ice_above = nullptr, *cttemp = nullptr, *rainfrac = nullptr;
   const double* rainfrac_impr = nullptr;
-  double *precfrac_k = nullptr, *precfrac_fall = nullptr;
+  double *precfrac_k = nullptr, *precfrac_fall = nullptr;  // precfrac_k: level k of the prognostic fraction
   int niters_mp = 0;
   const double *uk = nullptr, *vk = nullptr, *ukp1 = nullptr, *vkp1 = nullptr;
 };

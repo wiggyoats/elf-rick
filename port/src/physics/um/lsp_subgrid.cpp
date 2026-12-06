@@ -1,5 +1,5 @@
-// lsp_subgrid (UM large_scale_precipitation/lsp_subgrid.f90), without prognostic precipitation
-// fraction (l_mcr_precfrac) and water tracers.
+// lsp_subgrid (UM large_scale_precipitation/lsp_subgrid.f90), with the prognostic precipitation
+// fraction (l_mcr_precfrac), without water tracers.
 #include "physics/um/lsp_subgrid.hpp"
 
 #include <stdexcept>
@@ -56,11 +56,30 @@ void lsp_subgrid(int points, float* q, float* qcf_cry, float* qcf_agg, const flo
                  float* cf, float* cff, float* rainfrac, float* rainfraci, const float* precfrac_k, float* rain_new,
                  float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear, float* dqprec_new,
                  float lsrcp, const float* rhcpt) {
-  (void)rainfraci; (void)precfrac_k; (void)rain_new; (void)dqprec_liq; (void)dqprec_mix; (void)dqprec_ice;
-  (void)dqprec_clear; (void)dqprec_new;
-  if (mphys_inputs_mod::l_mcr_precfrac) throw std::runtime_error("lsp_subgrid: l_mcr_precfrac not ported");
+  using mphys_inputs_mod::i_homog_areas;
+  using mphys_inputs_mod::i_update_precfrac;
+  using mphys_inputs_mod::l_mcr_precfrac;
   const bool l_subgrid_qv = cloud_inputs_mod::l_subgrid_qv;
   float width = 0.0f, temp7;
+
+  if (l_mcr_precfrac) {
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      rainfrac[j] = fmax2(precfrac_k[j], 0.001f);
+      rainfraci[j] = one / rainfrac[j];
+      rain_new[j] = zero;
+    }
+    if (i_update_precfrac == i_homog_areas) {
+      for (int i = 1; i <= points; ++i) {
+        const int j = i - 1;
+        dqprec_liq[j] = zero;
+        dqprec_mix[j] = zero;
+        dqprec_ice[j] = zero;
+        dqprec_clear[j] = zero;
+        dqprec_new[j] = zero;
+      }
+    }
+  }
 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
@@ -83,6 +102,10 @@ void lsp_subgrid(int points, float* q, float* qcf_cry, float* qcf_agg, const flo
     if (area_mix[j] < 0.0001f) {
       area_mix[j] = zero;
       areamix_over_cfliq[j] = zero;
+    }
+
+    if (l_mcr_precfrac) {
+      area_liq[j] = cfliq[j] - area_mix[j];
     }
 
     area_ice[j] = fmax2(cftot[j] - cfliq[j], zero);

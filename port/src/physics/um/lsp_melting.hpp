@@ -4,7 +4,7 @@
 namespace lfric::physics {
 
 // lsp_melting_mod: lsp_melting
-void lsp_melting(int points, float timestep, float* q, const float* q_ice, float* qgraup, float* qcf,
+void lsp_melting(int points, float timestep, const float* q, const float* q_ice, const float* qgraup, float* qcf,
                  const float* qcft, float* qrain, const float* qsl, float* t, const float* p, const float* area_liq,
                  const float* area_mix, const float* area_ice, const float* area_clear, const float* cficei,
                  const float* frac_ice_above, float* rainfrac, float* rain_liq, float* rain_mix, float* rain_ice,
@@ -13,6 +13,6 @@ void lsp_melting(int points, float timestep, float* q, const float* q_ice, float
                  const float* ice_nofall, float lfrcp, int ice_type, bool l_psd, float* ptransfer,
                  float one_over_tsi, float* cftransfer, float* cfftransfer, float* rftransfer,
                  const bool* l_use_agg_vt, float* dqprec_ice, float* dqprec_mix, float* dqprec_new,
-                 const float* precfrac_k);
+                 float* precfrac_k);
 
 }  // namespace lfric::physics

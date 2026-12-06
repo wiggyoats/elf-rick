@@ -1,0 +1,28 @@
+// compress (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
+#include "physics/comorph/gen/compress.hpp"
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+#include "physics/comorph/cm_rt.hpp"
+#include "physics/comorph/types.hpp"
+
+namespace lfric::physics::cm {
+
+// compress (compress.f90 lines 37-76)
+void compress(cmpr_type& cmpr, int* lb_p, int* ub_p, double* field_full_p, float* field_cmpr_p) {
+  V1<int> lb{lb_p, 1};
+  V1<int> ub{ub_p, 1};
+  V2<double> field_full{field_full_p, lb(1), (ub(1)) - (lb(1)) + 1, lb(2), (ub(2)) - (lb(2)) + 1};
+  V1<float> field_cmpr{field_cmpr_p, 1};
+  [[maybe_unused]] int ic = uninit_value<int>();
+  { const int _e1 = cmpr.n_points;
+  for (ic = 1; ic <= _e1; ++ic) {
+    field_cmpr(ic) = static_cast<float>(field_full(cmpr.index_i(ic), cmpr.index_j(ic)));
+  } }
+  return;
+}
+
+}  // namespace lfric::physics::cm

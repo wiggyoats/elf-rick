@@ -74,38 +74,54 @@ void trans_source_coeff(strctrl& control, int n_profile, int i_layer_first, int 
   } }
   if ((control.isolir == ip_solar)) {
     if (control.l_spherical_solar) {
-      throw std::runtime_error("trans_source_coeff: lines 187-200 not ported (not run in the reference cases)");
-    } else {
       { const int _e4 = i_layer_last;
       for (i = i_layer_first; i <= _e4; ++i) {
         { const int _e5 = n_profile;
         for (l = 1; l <= _e5; ++l) {
+          temp(l) = (-(tau(l, i) * path_div(l, i)));
+        } }
+        exp_v(n_profile, temp.p, &trans_0(1, i));
+        { const int _e6 = n_profile;
+        for (l = 1; l <= _e6; ++l) {
+          source_coeff(l, i, ip_scf_solar_up) = ((gamma_up(l, i) - (reflect(l, i) * gamma_down(l, i))) - ((gamma_up(l, i) * trans(l, i)) * trans_0(l, i)));
+          source_coeff(l, i, ip_scf_solar_down) = ((trans_0(l, i) * ((gamma_down(l, i) - (gamma_up(l, i) * reflect(l, i))))) - (gamma_down(l, i) * trans(l, i)));
+        } }
+      } }
+    } else {
+      { const int _e7 = i_layer_last;
+      for (i = i_layer_first; i <= _e7; ++i) {
+        { const int _e8 = n_profile;
+        for (l = 1; l <= _e8; ++l) {
           temp(l) = (-(tau(l, i) * sec_0(l)));
         } }
         exp_v(n_profile, temp.p, &trans_0(1, i));
         if (((control.i_direct_tau == ip_direct_noscaling) || (control.i_direct_tau == ip_direct_csr_scaling))) {
-          throw std::runtime_error("trans_source_coeff: lines 209-212 not ported (not run in the reference cases)");
+          { const int _e9 = n_profile;
+          for (l = 1; l <= _e9; ++l) {
+            temp(l) = (-(tau_dir(l, i) * sec_0(l)));
+          } }
+          exp_v(n_profile, temp.p, &trans_0_dir(1, i));
         }
-        { const int _e6 = n_profile;
-        for (l = 1; l <= _e6; ++l) {
+        { const int _e10 = n_profile;
+        for (l = 1; l <= _e10; ++l) {
           source_coeff(l, i, ip_scf_solar_up) = (((gamma_up(l, i) - (reflect(l, i) * ((1.0 + gamma_down(l, i)))))) - ((gamma_up(l, i) * trans(l, i)) * trans_0(l, i)));
           source_coeff(l, i, ip_scf_solar_down) = ((trans_0(l, i) * (((1.0 + gamma_down(l, i)) - (gamma_up(l, i) * reflect(l, i))))) - (((1.0 + gamma_down(l, i))) * trans(l, i)));
         } }
       } }
     }
   } else if ((control.isolir == ip_infra_red)) {
-    { const int _e7 = i_layer_last;
-    for (i = i_layer_first; i <= _e7; ++i) {
-      { const int _e8 = n_profile;
-      for (l = 1; l <= _e8; ++l) {
+    { const int _e11 = i_layer_last;
+    for (i = i_layer_first; i <= _e11; ++i) {
+      { const int _e12 = n_profile;
+      for (l = 1; l <= _e12; ++l) {
         source_coeff(l, i, ip_scf_ir_1d) = (((((1.0 - trans(l, i)) + reflect(l, i)) + sq_eps_r)) / ((sq_eps_r + (tau(l, i) * sum(l, i)))));
       } }
     } }
     if (control.l_ir_source_quad) {
-      { const int _e9 = i_layer_last;
-      for (i = i_layer_first; i <= _e9; ++i) {
-        { const int _e10 = n_profile;
-        for (l = 1; l <= _e10; ++l) {
+      { const int _e13 = i_layer_last;
+      for (i = i_layer_first; i <= _e13; ++i) {
+        { const int _e14 = n_profile;
+        for (l = 1; l <= _e14; ++l) {
           if ((tau(l, i) > tol)) {
             source_coeff(l, i, ip_scf_ir_2d) = (-((2.0 * ((((1.0 - trans(l, i)) - reflect(l, i)) + sq_eps_r))) / (((diff(l, i) * tau(l, i)) + sq_eps_r))));
           } else {

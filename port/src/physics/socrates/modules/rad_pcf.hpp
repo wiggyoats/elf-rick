@@ -61,6 +61,8 @@ constexpr int ip_cloud_combine_ice_water = 7;
 constexpr int ip_cloud_split_homogen = 8;
 constexpr int ip_cloud_split_ice_water = 9;
 constexpr int ip_zero_entrapment = 2;
+constexpr int ip_max_entrapment = 1;
+constexpr int ip_solver_no_scat = 2;
 constexpr int ip_homogeneous = 0;
 constexpr int ip_mcica = 2;
 constexpr int ip_max_rand = 0;
@@ -175,4 +177,47 @@ constexpr int ip_re_default = 1;
 constexpr int ip_re_liu = 3;
 constexpr int ip_re_constant = 4;
 
+
+// added from the full (all-lines) translation
+constexpr int ip_aerosol_unparametrized = 3;
+constexpr int ip_aerosol_param_phf_dry = 4;
+constexpr int ip_clcmp_st_water = 1;
+constexpr int ip_clcmp_st_ice = 2;
+constexpr int ip_clcmp_cnv_water = 3;
+constexpr int ip_clcmp_cnv_ice = 4;
+constexpr int ip_drop_unparametrized = 3;
+constexpr int ip_drop_pade_2_phf = 7;
+constexpr int ip_region_clear = 1;
+constexpr int ip_region_strat = 2;
+constexpr int ip_region_conv = 3;
+constexpr int ip_cairns = 3;
+constexpr int ip_tripleclouds_2019 = 4;
+constexpr int ip_cloud_type_homogen = 1;
+constexpr int ip_cloud_type_water = 1;
+constexpr int ip_cloud_type_ice = 2;
+constexpr int ip_cloud_type_strat = 1;
+constexpr int ip_cloud_type_conv = 2;
+constexpr int ip_cloud_type_sw = 1;
+constexpr int ip_cloud_type_si = 2;
+constexpr int ip_cloud_type_cw = 3;
+constexpr int ip_cloud_type_ci = 4;
+constexpr int ip_cont_h2o = 1;
+constexpr int ip_cont_o4 = 2;
+constexpr int ip_cont_o2n2_2 = 4;
+constexpr int i_err_range = 5;
+constexpr int i_warning = (-1);
+constexpr int ip_ice_unparametrized = 3;
+constexpr int ip_ice_agg_de = 12;
+constexpr int ip_ice_agg_de_sun = 16;
+constexpr int ip_phase_water = 1;
+constexpr int ip_phase_ice = 2;
+constexpr int ip_sph_direct = 1;
+constexpr int ip_sph_reduced_iter = 2;
+constexpr int ip_trunc_triangular = 1;
+constexpr int ip_trunc_rhombohedral = 2;
+constexpr int ip_trunc_azim_sym = 3;
+constexpr int ip_trunc_adaptive = 4;
+
+// added from the full (all-lines) translation
+constexpr int ip_rand = 1;
 }  // namespace lfric::physics::rad_pcf

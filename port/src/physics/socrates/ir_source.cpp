@@ -36,7 +36,14 @@ void ir_source(int n_profile, int i_layer_first, int i_layer_last, double* sourc
       } }
     } }
   } else {
-    throw std::runtime_error("ir_source: lines 122-128 not ported (not run in the reference cases)");
+    { const int _e3 = i_layer_last;
+    for (i = i_layer_first; i <= _e3; ++i) {
+      { const int _e4 = n_profile;
+      for (l = 1; l <= _e4; ++l) {
+        s_up(l, i) = (source_coeff(l, i, ip_scf_ir_1d) * del_planck(l, i));
+        s_down(l, i) = (-s_up(l, i));
+      } }
+    } }
   }
 }
 

@@ -7,11 +7,16 @@
 #include <string>
 
 #include "physics/socrates/fio.hpp"
+#include "physics/socrates/modules/rad_ccf.hpp"
+#include "physics/socrates/modules/gas_list_pcf.hpp"
 
 namespace lfric::physics {
 
 // inter_pt_lookup (inter_pt_lookup.f90 lines 27-282)
 void inter_pt_lookup(int nd_profile, int nd_layer, int nd_pre, int nd_tmp, int nd_gas_frac, int nd_species, int nd_species_sb, int n_profile, int n_layer, int n_gas_frac, int n_absorb, int* type_absorb_p, lg* l_self_broadening_p, int* index_sb_p, lg l_water, lg l_mixing_ratio, int i_pointer_water, double* p_p, double* t_p, double* gas_mix_ratio_p, double* p_lookup_p, double* t_lookup_p, double* gf_lookup_p, double* fac00_p, double* fac01_p, double* fac10_p, double* fac11_p, int* jp_p, int* jt_p, int* jtt_p, double* fgf_p, int* jgf_p, int* jgfp1_p) {
+  using rad_ccf::mol_weight_air;
+  using gas_list_pcf::molar_weight;
+  using gas_list_pcf::ip_h2o;
   Fa<int, 1> type_absorb(type_absorb_p, 1, nd_species);
   Fa<lg, 1> l_self_broadening(l_self_broadening_p, 1, nd_species);
   Fa<int, 1> index_sb(index_sb_p, 1, nd_species);
@@ -77,7 +82,65 @@ void inter_pt_lookup(int nd_profile, int nd_layer, int nd_pre, int nd_tmp, int n
     } }
   } }
   if ([&]() { const auto _v37 = fview(l_self_broadening.sec<1>(RG(1, n_absorb, 1))); bool _acc = false; for (int _i30 = 1; _i30 <= _v37.ext[0]; ++_i30) { if (_v37.at(_i30)) _acc = true; } return _acc; }()) {
-    throw std::runtime_error("inter_pt_lookup: lines 214-277 not ported (not run in the reference cases)");
+    gf_lookup_min = (gf_lookup(1) + fmax2((gf_lookup(1) * eps), eps));
+    gf_lookup_max = (gf_lookup(n_gas_frac) - fmax2((gf_lookup(n_gas_frac) * eps), eps));
+    { const int _e38 = n_absorb;
+    for (j = 1; j <= _e38; ++j) {
+      if (l_self_broadening(j)) {
+        j_sb = index_sb(j);
+        ratio_gas = (mol_weight_air / ((molar_weight(type_absorb(j)) * 1.0e-03)));
+        if (l_water) {
+          ratio_water = (mol_weight_air / ((molar_weight(ip_h2o) * 1.0e-03)));
+          if (l_mixing_ratio) {
+            { const int _e39 = n_layer;
+            for (i = 1; i <= _e39; ++i) {
+              { const int _e40 = n_profile;
+              for (l = 1; l <= _e40; ++l) {
+                gf_layer(l, i) = ((gas_mix_ratio(l, i, j) * ratio_gas) / ((1.0 + (gas_mix_ratio(l, i, i_pointer_water) * ratio_water))));
+              } }
+            } }
+          } else {
+            { const int _e41 = n_layer;
+            for (i = 1; i <= _e41; ++i) {
+              { const int _e42 = n_profile;
+              for (l = 1; l <= _e42; ++l) {
+                gf_layer(l, i) = ((gas_mix_ratio(l, i, j) * ratio_gas) / ((1.0 + (gas_mix_ratio(l, i, i_pointer_water) * ((ratio_water - 1.0))))));
+              } }
+            } }
+          }
+        } else {
+          { const int _e43 = n_layer;
+          for (i = 1; i <= _e43; ++i) {
+            { const int _e44 = n_profile;
+            for (l = 1; l <= _e44; ++l) {
+              gf_layer(l, i) = (gas_mix_ratio(l, i, j) * ratio_gas);
+            } }
+          } }
+        }
+        if ((n_gas_frac == 1)) {
+          { const int _e45 = n_layer;
+          for (i = 1; i <= _e45; ++i) {
+            { const int _e46 = n_profile;
+            for (l = 1; l <= _e46; ++l) {
+              jgf(l, i, j_sb) = 1;
+              jgfp1(l, i, j_sb) = 1;
+              fgf(l, i, j_sb) = 1.0;
+            } }
+          } }
+        } else {
+          { const int _e47 = n_layer;
+          for (i = 1; i <= _e47; ++i) {
+            { const int _e48 = n_profile;
+            for (l = 1; l <= _e48; ++l) {
+              gf_layer_loc = fmin2(fmax2(gf_layer(l, i), gf_lookup_min), gf_lookup_max);
+              jgf(l, i, j_sb) = [&]() { const auto _v56 = fview(gf_lookup.sec<1>(RG(1, n_gas_frac, 1))); const auto _v57 = fview(gf_lookup.sec<1>(RG(1, n_gas_frac, 1))); int _acc = 0; double _best = 0; for (int _i49 = 1; _i49 <= _v56.ext[0]; ++_i49) { if (((gf_layer_loc - _v57.at(_i49)) >= 0.0)) { const double _x = (gf_layer_loc - _v56.at(_i49)); if (_acc == 0 || _x < _best) { _best = _x; _acc = _i49; } } } return _acc; }();
+              jgfp1(l, i, j_sb) = (jgf(l, i, j_sb) + 1);
+              fgf(l, i, j_sb) = (1.0 - (((gf_layer_loc - gf_lookup(jgf(l, i, j_sb)))) / ((gf_lookup((jgf(l, i, j_sb) + 1)) - gf_lookup(jgf(l, i, j_sb))))));
+            } }
+          } }
+        }
+      }
+    } }
   }
 }
 

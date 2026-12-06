@@ -12,4 +12,7 @@ namespace lfric::physics::diffusivity_factor {
 constexpr double elsasser_factor = 1.66e+00;
 constexpr double diffusivity_factor_minor = 1.66e+00;
 
+
+// added from the full (all-lines) translation
+constexpr double diffusivity_factor_cf = 2.0;
 }  // namespace lfric::physics::diffusivity_factor

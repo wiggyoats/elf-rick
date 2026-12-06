@@ -78,7 +78,6 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   (void)ddmfx;
   (void)charnock_w;
   (void)zh;
-  (void)sw_sicat;
   (void)alpha1_sice;
 
   // Options this port does not cover (none of them is used by the BOMEX case).
@@ -96,7 +95,6 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     for (int i = 1; i <= t_i_length; ++i)
       if (flandg(i, j) > 0.0 && flandg(i, j) < 1.0)
         throw std::runtime_error("jules_ssi_sf_explicit: coastal points (0 < flandg < 1) not ported");
-  if (sice_pts_ncat(1) > 0) throw std::runtime_error("jules_ssi_sf_explicit: sea-ice points not ported");
 
   // Local arrays
   A1<double> array_zero(1, npts), array_one(1, npts), array_emis(1, npts), zdt_dummy(1, npts), dzssi(1, npts),
@@ -176,6 +174,13 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     const int i = ssi_index(l) - (j - 1) * t_i_length;
     radnet_sea(i, j) = sw_sea(l) + emis_sea * (lw_down(i, j) - sbcon * fipow(tstar_sea(i, j), 4));
   }
+  for (int n = 1; n <= nice_use; ++n)
+    for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+      const int l = sice_index_ncat(k, n);
+      const int j = (ssi_index(l) - 1) / t_i_length + 1;
+      const int i = ssi_index(l) - (j - 1) * t_i_length;
+      radnet_sice(i, j, n) = sw_sicat(l, n) + emis_sice * (lw_down(i, j) - sbcon * fipow(tstar_sice_cat(i, j, n), 4));
+    }
 
   // heights of the lowest levels (no coastal points, so the land-height corrections do nothing)
   for (int j = 1; j <= t_j_length; ++j)
@@ -389,7 +394,14 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
           z1_tq_sea, lh0, array_emis.view(), array_one.view(), 1.0, array_zero.view(), false, lev1(alpha1_sice, 1),
           lev1(ashtf_prime, 1), lev1(fqw_ice, 1), epot_ice.view(), lev1(ftl_ice, 1), lev1(dtstar_sice, 1), sea_point);
 
-  // nothing to add to ftl_1/fqw_1 from the sea ice (no points)
+  for (int n = 1; n <= nice_use; ++n)
+    for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+      const int l = sice_index_ncat(k, n);
+      const int j = (ssi_index(l) - 1) / t_i_length + 1;
+      const int i = ssi_index(l) - (j - 1) * t_i_length;
+      ftl_1(i, j) = ftl_1(i, j) + fssi_ij(i, j) * sice_frac_ncat(l, n) * ftl_ice(i, j, n);
+      fqw_1(i, j) = fqw_1(i, j) + fssi_ij(i, j) * sice_frac_ncat(l, n) * fqw_ice(i, j, n);
+    }
 
   // standard deviations of level-1 temperature and humidity
   stdev1(ssi_pts, sea_pts, ssi_index, sea_index, fssi_ij, bq_1, bt_1, as1(e_sea), as1(h_sea), as1(rhokm_ssi_nohalo),
@@ -468,7 +480,12 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     for (int n = 1; n <= nice_use; ++n)
       for (int j = 1; j <= t_j_length; ++j)
         for (int i = 1; i <= t_i_length; ++i) chr1p5m_sice(i, j, n) = 0.0;
-    // sfl_int for the sea-ice categories: no points
+    for (int n = 1; n <= nice_use; ++n)
+      sfl_int(ssi_pts, sice_pts_ncat(n), l_cdr10m_snow, col(sice_index_ncat, n), ssi_index, fssi_ij, vshr_ssi,
+              cd_std_ice.view(), lev1(cd_ice, n), lev1(ch_ice, n), col(sice_frac_ncat, n), lev1(z0m_ice, n),
+              lev1(z0m_ice, n), lev1(z0h_ice, n), lev1(recip_l_mo_ice, n), lev1(v_s_ice, n), v_s_std_ice.view(),
+              z1_uv, z1_tq_ctile, lev1(db_ice, n), sf_diag, cdr10m, sf_diag.cdr10m_n, sf_diag.cd10m_n,
+              lev1(chr1p5m_sice, n), V1<double>{nullptr, 1});
     // nice_use == 1
     for (int j = 1; j <= t_j_length; ++j)
       for (int i = 1; i <= t_i_length; ++i) {

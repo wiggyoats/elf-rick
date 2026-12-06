@@ -20,6 +20,23 @@ inline void init_formdrag(const lfric::NamelistFile& nml) {
   else if (f == "dist_drag") formdrag = explicit_stress;
 }
 
+// fm_drag (bl_exp): fd_hill_option (capped_lowhill = 2), fd_stability_dep (0 none, 1 surf_ri), orog_drag_param
+constexpr int steep_hill = 0, low_hill = 1, capped_lowhill = 2;
+inline int fd_hill_option = -32768, fd_stability_dep = -32768;
+inline double orog_drag_param = -32768.0 * 32768.0;
+inline void init_fm_drag(const lfric::NamelistFile& nml) {
+  init_formdrag(nml);
+  if (formdrag != explicit_stress) return;  // the fm_drag options are read only when used
+  const std::string h = nml.get_string("jules_surface", "fd_hill_option");
+  if (h == "capped_lowhill") fd_hill_option = capped_lowhill;
+  else throw std::runtime_error("jules_surface_mod: fd_hill_option " + h + " not ported");
+  const std::string sd = nml.get_string("jules_surface", "fd_stability_dep");
+  if (sd == "none") fd_stability_dep = 0;
+  else if (sd == "surf_ri") fd_stability_dep = 1;
+  else throw std::runtime_error("jules_surface_mod: fd_stability_dep " + sd + " not ported");
+  orog_drag_param = nml.get_real("jules_surface", "orog_drag_param");
+}
+
 // ---- the rest of the module used by the explicit surface scheme (jules_exp) ----
 constexpr int off = 0, on = 1;
 constexpr int Limit_ObukhovL = 3, Improve_Initial_Guess = 4;
@@ -32,6 +49,38 @@ constexpr double z_obs_tq = 1.5, z_obs_wind = 10.0;
 constexpr bool eff_int = false;
 constexpr double h_blend_min = 0.0;
 constexpr bool l_aggregate = false;
+
+// ---- added for physiol / sf_stom / leaf / raero / cancap ----
+constexpr int iter = 3;
+constexpr double ratio = 1.6, ratio_o3 = 1.67, o2 = 0.23, cmass = 0.40, ah = 10.0, cz = 4.0;
+inline bool l_flake_model = false;  // module default .false.
+inline double beta1 = -1073741824.0, beta2 = -1073741824.0, fwe_c3 = -1073741824.0, fwe_c4 = -1073741824.0,
+              hleaf = -1073741824.0, hwood = -1073741824.0;  // rmdi until set
+// jules_physics_init_mod, the jules_surface vegetation part (idempotent).
+inline void init_veg(const lfric::NamelistFile& nml) {
+  auto opt = [&](const char* k, double& v) {
+    if (nml.raw("jules_surface", k)) v = nml.get_real("jules_surface", k);
+  };
+  opt("beta1", beta1);
+  opt("beta2", beta2);
+  opt("fwe_c3", fwe_c3);
+  opt("fwe_c4", fwe_c4);
+  opt("hleaf", hleaf);
+  opt("hwood", hwood);
+  l_flake_model = nml.get_logical("jules_surface", "l_flake_model", false);
+}
+// tilepts / sparm (jules_physics_init_mod); defaults of the module otherwise
+inline int all_tiles = 0;  // 0 'off', 1 'on'
+inline bool l_elev_land_ice = false, l_vary_z0m_soil = false;
+inline int i_aggregate_opt = 0;  // only used with l_aggregate
+inline void init_tiles(const lfric::NamelistFile& nml) {
+  const std::string at = nml.get_string("jules_surface", "all_tiles");
+  if (at == "off") all_tiles = 0;
+  else if (at == "on") all_tiles = 1;
+  else throw std::runtime_error("jules_surface_mod: all_tiles " + at + " not ported");
+  l_elev_land_ice = nml.get_logical("jules_surface", "l_elev_land_ice", false);
+  l_vary_z0m_soil = nml.get_logical("jules_surface", "l_vary_z0m_soil", false);
+}
 
 constexpr int imdi = -32768;
 constexpr double rmdi = -32768.0 * 32768.0;

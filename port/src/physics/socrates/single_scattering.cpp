@@ -53,7 +53,14 @@ void single_scattering(int i_scatter_method_band, int n_profile, int i_first_lay
       } }
     } }
   } else if ((i_scatter_method_band == ip_no_scatter_ext)) {
-    throw std::runtime_error("single_scattering: lines 167-173 not ported (not run in the reference cases)");
+    { const int _e5 = i_last_layer;
+    for (i = i_first_layer; i <= _e5; ++i) {
+      { const int _e6 = n_profile;
+      for (l = 1; l <= _e6; ++l) {
+        tau(l, i) = (((k_grey_tot(l, i) + k_gas_abs(l, i))) * d_mass(l, i));
+        omega(l, i) = 0.0e+00;
+      } }
+    } }
   }
 }
 

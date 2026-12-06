@@ -45,7 +45,13 @@ void set_spectrum(int* n_instances_p, strspecdata* spectrum_p, std::string* spec
   spec = nullptr;
   if ((!spectrum_array.allocated())) {
     if ((n_instances_p != nullptr)) {
-      throw std::runtime_error("set_spectrum: lines 116-118 not ported (not run in the reference cases)");
+      spectrum_array.allocate(1, (*n_instances_p));
+      spectrum_array_name.allocate(1, (*n_instances_p));
+      {
+        const auto _l8 = fview(spectrum_array_name);
+        for (int _i1 = 1; _i1 <= _l8.ext[0]; ++_i1)
+          _l8.at(_i1) = "";
+      }
     } else {
       spectrum_array.allocate(1, nd_instances);
       spectrum_array_name.allocate(1, nd_instances);

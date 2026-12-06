@@ -10,5 +10,8 @@ constexpr double rho_water = 1000.0;         // density_h2o
 constexpr double dpsidt = 114.3;             // jules_dpsidt
 constexpr double tfs = 271.35;               // t_freeze_h2o_sea
 constexpr double lf = 0.334e6;               // latent_heat_h2o_fusion
+constexpr double hcapw = 4180.0;             // heat_capacity_h2o
+constexpr double hcapi = 2100.0;             // heat_capacity_ice
+constexpr double rho_ice = 917.0;            // density_ice
 
 }  // namespace lfric::physics::water_constants_mod

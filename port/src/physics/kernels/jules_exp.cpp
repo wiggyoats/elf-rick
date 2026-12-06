@@ -3,6 +3,8 @@
 // specified_scalars_tstar). Land points, sea ice and the optional diagnostics throw.
 #include "physics/kernels/jules_exp.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 #include "physics/fortran.hpp"
@@ -12,6 +14,13 @@
 #include "physics/jules/modules/jules_science_fixes_mod.hpp"
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
 #include "physics/jules/modules/jules_snow_mod.hpp"
+#include "physics/jules/modules/jules_radiation_mod.hpp"
+#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "physics/jules/modules/jules_urban_mod.hpp"
+#include "physics/jules/modules/jules_vegetation_mod.hpp"
+#include "physics/jules/sparm_jls.hpp"
+#include "physics/jules/tilepts_jls.hpp"
+#include "physics/jules/physiol_jls.hpp"
 #include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/jules_surface_types_mod.hpp"
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
@@ -22,6 +31,7 @@
 #include "physics/um/farray.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
+#include "physics/um/modules/gas_calc_all_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/timestep_mod.hpp"
@@ -31,6 +41,12 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
 namespace lfric::physics {
+
+namespace {
+// c_z0h_z0m: z0h_z0m(1:npft) from the jules_pftparm groups, z0h_z0m(npft+1:ntype) from jules_nvegparm
+std::vector<double> g_z0h_z0m;
+std::vector<double> z0h_z0m_tiles() { return g_z0h_z0m; }
+}  // namespace
 
 void jules_exp_code(
     int32_t nlayers,
@@ -212,12 +228,9 @@ void jules_exp_code(
   if (nice_use != n_sea_ice_tile) throw std::runtime_error("jules_exp: nice_use /= n_sea_ice_tile");
   const bool z0h_eff_wanted = z0h_eff != nullptr;
   const bool chr10m_wanted = chr10m != nullptr;
-  (void)soil_respiration;
-  (void)gross_prim_prod;
   (void)tile_snow_mass;
   (void)n_snow_layers;
   (void)snow_depth;
-  (void)canopy_water;
 
   // Fortran dofmap(d,i) / stencil(d,m,i) helpers
   auto map1 = [](const int32_t* map, int ndf, int d, int i) { return map[(d - 1) + (i - 1) * ndf]; };
@@ -240,6 +253,10 @@ void jules_exp_code(
   auto mw3 = [&](int d, int i) { return map1(map_w3, ndf_w3, d, i); };
   auto m2d = [&](int d, int i) { return map1(map_2d, ndf_2d, d, i); };
   auto mtile = [&](int d, int i) { return map1(map_tile, ndf_tile, d, i); };
+  auto mpft = [&](int d, int i) { return map1(map_pft, ndf_pft, d, i); };
+  auto msnow = [&](int d, int i) { return map1(map_snow, ndf_snow, d, i); };
+  auto msoil = [&](int d, int i) { return map1(map_soil, ndf_soil, d, i); };
+  auto msmtile = [&](int d, int i) { return map1(map_smtile, ndf_smtile, d, i); };
   auto msice = [&](int d, int i) { return map1(map_sice, ndf_sice, d, i); };
   auto msurf = [&](int d, int i) { return map1(map_surf, ndf_surf, d, i); };
   auto mdust = [&](int d, int i) { return map1(map_dust, ndf_dust, d, i); };
@@ -257,9 +274,9 @@ void jules_exp_code(
     flandg(i, 1) = 0.0;
     for (int nn = 1; nn <= n_land_tile; ++nn) flandg(i, 1) = flandg(i, 1) + at(tile_fraction, tile_st(1, 1, i) + nn - 1);
   }
+  int land_field = 0;
   for (int i = 1; i <= n; ++i)
-    if (flandg(i, 1) > 0.0) throw std::runtime_error("jules_exp: land points not ported");
-  const int land_field = 0;
+    if (flandg(i, 1) > 0.0) ++land_field;
 
   ainfo_type ainfo;
   coastal_type coast;
@@ -315,8 +332,12 @@ void jules_exp_code(
       ainfo.ice_fract_ncat_sicat(i, 1, i_sice) = at(tile_fraction, tile_st(1, 1, i) + nn - 1);
     }
     if (at(tile_fraction, tile_st(1, 1, i) + first_sea_tile - 1) == 0.0 && ainfo.ice_fract_ij(i, 1) == 0.0)
-      throw std::runtime_error("jules_exp: columns with neither sea nor ice (set to land) not ported");
-    if (ainfo.ice_fract_ij(i, 1) > 0.0) throw std::runtime_error("jules_exp: sea ice not ported");
+      flandg(i, 1) = 1.0;
+    if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+      ainfo.ice_fract_ij(i, 1) = ainfo.ice_fract_ij(i, 1) / (1.0 - flandg(i, 1));
+      for (int k = 1; k <= n_sea_ice_tile; ++k)
+        ainfo.ice_fract_ncat_sicat(i, 1, k) = ainfo.ice_fract_ncat_sicat(i, 1, k) / (1.0 - flandg(i, 1));
+    }
   }
 
   A2<double> flandfac(1, nh, 1, 1), fseafac(1, nh, 1, 1);
@@ -334,7 +355,203 @@ void jules_exp_code(
     jules_vars.v_0_p_ij(i, 1) = at(sea_v_current, sv_st(1, 1, i));
   }
 
-  // tilepts: no land points, surft_pts = 0
+  // land points
+  const int ntype = jules_surface_types_mod::ntype, npft = jules_surface_types_mod::npft;
+  const int sm_levels = jules_soil_mod::sm_levels, nsmax = jules_snow_mod::nsmax;
+  LandState LS;
+  A2<double> tstar_land(1, n, 1, 1, 0.0);
+  {
+    const int lf = land_field;
+    LS.land_pts = lf;
+    LS.nsurft = n_land_tile;
+    LS.ntype = ntype;
+    LS.npft = npft;
+    LS.sm_levels = sm_levels;
+    LS.nsmax = nsmax;
+    LS.co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
+    auto Z1 = [&](int a) { return A1<double>(1, a, 0.0); };
+    auto Z2 = [&](int a, int b) { return A2<double>(1, a, 1, b, 0.0); };
+    auto Z3 = [&](int a, int b, int c) { return A3<double>(1, a, 1, b, 1, c, 0.0); };
+    auto U2 = [&](int a, int b) { return A2<double>(1, a, 1, b); };
+    LS.land_index = A1<int>(1, lf, 0);
+    LS.surft_pts = A1<int>(1, ntype, 0);
+    LS.surft_index = A2<int>(1, lf, 1, ntype, 0);
+    LS.frac_surft = Z2(lf, ntype);
+    LS.l_lice_point = B1(lf, false);
+    LS.l_soil_point = B1(lf, false);
+    LS.l_lice_surft = B1(ntype, false);
+    LS.catch_surft = U2(lf, n_land_tile);
+    LS.catch_snow_surft = U2(lf, n_land_tile);
+    LS.z0_surft = U2(lf, n_land_tile);
+    LS.z0h_bare_surft = U2(lf, n_land_tile);
+    LS.albsoil_soilt = Z2(lf, 1);
+    LS.z0m_soil_gb = Z1(lf);
+    LS.hcon_soilt = Z3(lf, 1, sm_levels);
+    LS.smvccl_soilt = Z3(lf, 1, sm_levels);
+    LS.smvcst_soilt = Z3(lf, 1, sm_levels);
+    LS.smvcwt_soilt = Z3(lf, 1, sm_levels);
+    LS.sthf_soilt = Z3(lf, 1, sm_levels);
+    LS.sthu_soilt = Z3(lf, 1, sm_levels);
+    LS.bexp_soilt = Z3(lf, 1, sm_levels);
+    LS.sathh_soilt = Z3(lf, 1, sm_levels);
+    LS.cosz_ij = Z2(n, 1);
+    LS.canopy_surft = Z2(lf, n_land_tile);
+    LS.snow_surft = Z2(lf, n_land_tile);
+    LS.canht_pft = Z2(lf, npft);
+    LS.lai_pft = Z2(lf, npft);
+    LS.tstar_surft = Z2(lf, n_land_tile);
+    LS.smc_soilt = Z2(lf, 1);
+    LS.gc_surft = Z2(lf, n_land_tile);
+    LS.snowdepth_surft = Z2(lf, n_land_tile);
+    LS.tsurf_elev_surft = Z2(lf, n_land_tile);
+    LS.t_soil_soilt = Z3(lf, 1, sm_levels);
+    LS.gs_gb = Z1(lf);
+    LS.nsnow_surft = A2<int>(1, lf, 1, n_land_tile, 0);
+    LS.ds_surft = Z3(lf, n_land_tile, nsmax);
+    LS.sice_surft = Z3(lf, n_land_tile, nsmax);
+    LS.sliq_surft = Z3(lf, n_land_tile, nsmax);
+    LS.tsnow_surft = Z3(lf, n_land_tile, nsmax);
+    LS.sw_surft = Z2(lf, n_land_tile);
+    LS.emis_surft = Z2(lf, n_land_tile);
+    LS.ftl_surft = Z2(lf, n_land_tile);
+    LS.fqw_surft = Z2(lf, n_land_tile);
+    LS.z0h_surft = Z2(lf, n_land_tile);
+    LS.z0m_surft = Z2(lf, n_land_tile);
+    LS.anthrop_heat_surft = Z2(lf, n_land_tile);
+    LS.fsmc_pft = Z2(lf, npft);
+    LS.l_emis_surft_set = B1(n_land_tile, false);
+    LS.ho2r2_orog_gb = Z1(lf);
+    LS.sil_orog_land_gb = Z1(lf);
+    LS.diff_frac = Z1(lf);
+    LS.surf_hgt_surft = Z2(lf, n_land_tile);
+    LS.lw_down_elevcorr_surft = Z2(lf, n_land_tile);
+    LS.snowdep_surft = Z2(lf, n_land_tile);
+    LS.unload_backgrnd_pft = Z2(lf, npft);
+    LS.o3_gb = Z1(lf);
+    LS.gpp_gb = Z1(lf);
+    LS.npp_gb = Z1(lf);
+    LS.resp_p_gb = Z1(lf);
+    LS.urban_hwr_gb = Z1(lf);
+    LS.urban_ztm_gb = Z1(lf);
+    LS.urban_hgt_gb = Z1(lf);
+    LS.urban_disp_gb = Z1(lf);
+    LS.urban_wrr_gb = Z1(lf);
+    LS.urban_emisr_gb = Z1(lf);
+    LS.urban_emisw_gb = Z1(lf);
+    LS.non_lake_frac = Z1(lf);
+    LS.gc_corr = Z2(lf, npft);
+    for (auto* a : {&LS.g_leaf_pft, &LS.gpp_pft, &LS.npp_pft, &LS.resp_p_pft, &LS.resp_l_pft, &LS.resp_r_pft,
+                    &LS.resp_w_pft, &LS.n_leaf_pft, &LS.n_root_pft, &LS.n_stem_pft, &LS.lai_bal_pft, &LS.f_nsc_pft,
+                    &LS.growth_sug_pft, &LS.psi_root_zone_pft, &LS.lwp_c_pft, &LS.flux_o3_pft, &LS.fo3_pft,
+                    &LS.isoprene_pft, &LS.terpene_pft, &LS.methanol_pft, &LS.acetone_pft, &LS.fapar_diag_pft,
+                    &LS.apar_diag_pft})
+      *a = Z2(lf, npft);
+    LS.resp_s_soilt = A4<double>(1, lf, 1, 1, 1, LS.dim_cslayer, 1, LS.dim_cs1, 0.0);
+    LS.cs_pool_soilt = A4<double>(1, lf, 1, 1, 1, LS.dim_cslayer, 1, LS.dim_cs1, 0.0);
+    for (auto* a : {&LS.growth_sug_gb, &LS.isoprene_gb, &LS.terpene_gb, &LS.methanol_gb, &LS.acetone_gb,
+                    &LS.apar_diag_gb})
+      *a = Z1(lf);
+    LS.smc_irr_soilt = Z2(lf, 1);
+    LS.alpha1 = U2(lf, n_land_tile);
+    LS.ashtf_prime_surft = U2(lf, n_land_tile);
+    LS.epot_surft = Z2(lf, n_land_tile);
+    LS.fracaero_t = Z2(lf, n_land_tile);
+    LS.fracaero_s = Z2(lf, n_land_tile);
+    LS.resfs = U2(lf, n_land_tile);
+    LS.resft = U2(lf, n_land_tile);
+    LS.rhokh_surft = U2(lf, n_land_tile);
+    LS.dtstar_surft = U2(lf, n_land_tile);
+    LS.chr1p5m = U2(lf, n_land_tile);
+    LS.canhc_surft = U2(lf, n_land_tile);
+    LS.flake = U2(lf, n_land_tile);
+    LS.vfrac_surft = Z2(lf, n_land_tile);
+    LS.rib_surft = Z2(lf, n_land_tile);
+    LS.wt_ext_surft = A3<double>(1, lf, 1, sm_levels, 1, n_land_tile);
+    LS.hcons_soilt = A1<double>(1, lf);
+    LS.emis_soil = A1<double>(1, lf);
+    LS.resp_s_tot_soilt = A1<double>(1, lf);
+    LS.z0h_z0m = z0h_z0m_tiles();
+    if (jules_vegetation_mod::can_rad_mod == 6)
+      for (int l = 1; l <= lf; ++l) LS.diff_frac(l) = 0.4;
+    int l = 0;
+    for (int i = 1; i <= n; ++i)
+      if (flandg(i, 1) > 0.0) LS.land_index(++l) = i;
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      const double fland = flandg(i, 1);
+      for (int nn = 1; nn <= n_land_tile; ++nn)
+        LS.frac_surft(l, nn) = at(tile_fraction, tile_st(1, 1, i) + nn - 1) / fland;
+    }
+    tilepts(lf, LS.frac_surft, LS.surft_pts, LS.surft_index, LS.l_lice_point.view(), LS.l_lice_surft.view());
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      for (int nn = 1; nn <= n_land_tile; ++nn) {
+        LS.tstar_surft(l, nn) = at(tile_temperature, mtile(1, i) + nn - 1);
+        tstar_land(i, 1) = tstar_land(i, 1) + LS.frac_surft(l, nn) * LS.tstar_surft(l, nn);
+      }
+    }
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      for (int nn = 1; nn <= npft; ++nn) {
+        LS.lai_pft(l, nn) = at(leaf_area_index, mpft(1, i) + nn - 1);
+        LS.canht_pft(l, nn) = at(canopy_height, mpft(1, i) + nn - 1);
+      }
+      LS.z0m_soil_gb(l) = at(soil_roughness, m2d(1, i));
+    }
+    if (jules_urban_mod::l_urban2t) throw std::runtime_error("jules_exp: l_urban2t not ported");
+    sparm(lf, n_land_tile, LS.surft_pts, LS.surft_index, LS.frac_surft, LS.canht_pft, LS.lai_pft, LS.z0m_soil_gb,
+          LS.catch_snow_surft, LS.catch_surft, LS.z0_surft, LS.z0h_bare_surft, LS.urban_ztm_gb);
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      LS.albsoil_soilt(l, 1) = at(soil_albedo, m2d(1, i));
+      for (int m = 1; m <= sm_levels; ++m) {
+        LS.smvcwt_soilt(l, 1, m) = at(soil_moist_wilt, m2d(1, i));
+        LS.smvccl_soilt(l, 1, m) = at(soil_moist_crit, m2d(1, i));
+        LS.smvcst_soilt(l, 1, m) = at(soil_moist_sat, m2d(1, i));
+        LS.sathh_soilt(l, 1, m) = at(soil_suction_sat, m2d(1, i));
+        LS.bexp_soilt(l, 1, m) = at(clapp_horn_b, m2d(1, i));
+        LS.t_soil_soilt(l, 1, m) = at(soil_temperature, msoil(1, i) + m - 1);
+        LS.sthu_soilt(l, 1, m) = at(unfrozen_soil_moisture, msoil(1, i) + m - 1);
+        LS.sthf_soilt(l, 1, m) = at(frozen_soil_moisture, msoil(1, i) + m - 1);
+        LS.hcon_soilt(l, 1, m) = at(soil_thermal_cond, m2d(1, i));
+      }
+      if (LS.smvcst_soilt(l, 1, 1) > 0.0) LS.l_soil_point(l) = true;
+    }
+    if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("jules_exp: l_albedo_obs not ported");
+    for (int i = 1; i <= n; ++i) LS.cosz_ij(i, 1) = at(cos_zen_angle, m2d(1, i));
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      for (int nn = 1; nn <= n_land_tile; ++nn) {
+        LS.sw_surft(l, nn) = at(sw_down_surf, m2d(1, i)) - at(sw_up_tile, mtile(1, i) + nn - 1);
+        LS.emis_surft(l, nn) = 1.0 - at(tile_lw_grey_albedo, mtile(1, i) + nn - 1);
+      }
+    }
+    for (int nn = 1; nn <= n_land_tile; ++nn) LS.l_emis_surft_set(nn) = true;
+    for (l = 1; l <= lf; ++l) LS.o3_gb(l) = at(ozone, mwth(1, LS.land_index(l)));
+    for (l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      LS.ho2r2_orog_gb(l) = at(peak_to_trough_orog, m2d(1, i));
+      LS.sil_orog_land_gb(l) = at(silhouette_area_orog, m2d(1, i));
+      LS.gs_gb(l) = at(surface_conductance, m2d(1, i));
+      for (int nn = 1; nn <= n_land_tile; ++nn)
+        LS.canopy_surft(l, nn) = at(canopy_water, mtile(1, i) + nn - 1);
+      int i_snow = 0;
+      for (int nn = 1; nn <= n_land_tile; ++nn) {
+        LS.snow_surft(l, nn) = at(tile_snow_mass, mtile(1, i) + nn - 1);
+        LS.nsnow_surft(l, nn) = at(n_snow_layers, mtile(1, i) + nn - 1);
+        LS.snowdepth_surft(l, nn) = at(snow_depth, mtile(1, i) + nn - 1);
+        for (int j = 1; j <= nsmax; ++j) {
+          LS.ds_surft(l, nn, j) = at(snow_layer_thickness, msnow(1, i) + i_snow);
+          LS.sice_surft(l, nn, j) = at(snow_layer_ice_mass, msnow(1, i) + i_snow);
+          LS.sliq_surft(l, nn, j) = at(snow_layer_liq_mass, msnow(1, i) + i_snow);
+          LS.tsnow_surft(l, nn, j) = at(snow_layer_temp, msnow(1, i) + i_snow);
+          ++i_snow;
+        }
+      }
+    }
+  }
+  A2<double> photosynth_act_rad(1, n, 1, 1, 0.0);
+  const bool have_land = land_field > 0;
   const int ssi_pts = seg_len;
   for (int i = 1; i <= n; ++i) {
     if (flandg(i, 1) < 1.0) ainfo.ssi_index(i) = i;
@@ -350,29 +567,58 @@ void jules_exp_code(
       }
     }
   }
-  // sea-ice points: none (ice_fract_ncat_sicat = 0)
+  for (int i = 1; i <= n; ++i) {
+    for (int nn = 1; nn <= nice_use; ++nn) {
+      if (ainfo.ssi_index(i) > 0 && ainfo.ice_fract_ncat_sicat(i, 1, nn) > 0.0) {
+        ainfo.sice_pts_ncat(nn) = ainfo.sice_pts_ncat(nn) + 1;
+        ainfo.sice_index_ncat(ainfo.sice_pts_ncat(nn), nn) = i;
+        ainfo.sice_frac_ncat(i, nn) = ainfo.ice_fract_ncat_sicat(i, 1, nn);
+      }
+    }
+  }
 
   // surface temperatures
-  A2<double> tstar_land(1, n, 1, 1, 0.0), tstar_sice(1, n, 1, 1);
+  A2<double> tstar_sice(1, n, 1, 1);
   for (int i = 1; i <= n; ++i) {
     if (at(tile_fraction, tile_st(1, 1, i) + first_sea_tile - 1) > 0.0) {
       coast.tstar_sea_ij(i, 1) = at(tile_temperature, mtile(1, i) + first_sea_tile - 1);
     } else {
-      throw std::runtime_error("jules_exp: zero sea fraction (tstar_sea = tfs) not ported");
+      coast.tstar_sea_ij(i, 1) = water_constants_mod::tfs;
     }
   }
-  for (int i = 1; i <= n; ++i) tstar_sice(i, 1) = 0.0;
+  for (int i = 1; i <= n; ++i) {
+    tstar_sice(i, 1) = 0.0;
+    if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+      for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
+        const int i_sice = nn - first_sea_ice_tile + 1;
+        coast.tstar_sice_sicat(i, 1, i_sice) = at(tile_temperature, mtile(1, i) + nn - 1);
+        tstar_sice(i, 1) = tstar_sice(i, 1) + ainfo.ice_fract_ncat_sicat(i, 1, i_sice) *
+                                                  coast.tstar_sice_sicat(i, 1, i_sice) / ainfo.ice_fract_ij(i, 1);
+      }
+    }
+  }
   for (int i = 1; i <= n; ++i) {
     coast.tstar_ssi_ij(i, 1) =
         (1.0 - ainfo.ice_fract_ij(i, 1)) * coast.tstar_sea_ij(i, 1) + ainfo.ice_fract_ij(i, 1) * tstar_sice(i, 1);
     fluxes.tstar_ij(i, 1) = flandg(i, 1) * tstar_land(i, 1) + (1.0 - flandg(i, 1)) * coast.tstar_ssi_ij(i, 1);
   }
 
+  for (int i = 1; i <= n; ++i) {
+    if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+      for (int nn = 1; nn <= n_sea_ice_tile; ++nn) {
+        progs.k_sice_sicat(i, 1, nn) = at(sea_ice_conductivity, msice(1, i) + nn - 1);
+        ainfo.ti_cat_sicat(i, 1, nn) = at(sea_ice_temperature, msice(1, i) + nn - 1);
+        progs.ti_sicat(i, 1, 1) =
+            progs.ti_sicat(i, 1, 1) + ainfo.ice_fract_ncat_sicat(i, 1, nn) * ainfo.ti_cat_sicat(i, 1, nn) / ainfo.ice_fract_ij(i, 1);
+      }
+    }
+  }
   for (int i = 1; i <= n; ++i) forcing.lw_down_ij(i, 1) = at(lw_down_surf, m2d(1, i));
 
   // radiation
   for (int i = 1; i <= n; ++i) {
     fluxes.sw_sea(i) = at(sw_down_surf, m2d(1, i)) - at(sw_up_tile, mtile(1, i) + first_sea_tile - 1);
+    photosynth_act_rad(i, 1) = at(sw_down_blue_surf, m2d(1, i));
     // l_sice_swpen is .false.
     for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
       const int i_sice = nn - first_sea_ice_tile + 1;
@@ -392,6 +638,21 @@ void jules_exp_code(
     ainfo.z1_uv_ij(i, 1) = at(height_w3, mw3(1, i) + k_blend_uv - 1) - at(height_wth, mwth(1, i));
     z1_uv_top(i, 1) = at(height_wth, mwth(1, i) + 1) - at(height_wth, mwth(1, i));
     z1_tq_top(i, 1) = at(height_w3, mw3(1, i) + 1) - at(height_wth, mwth(1, i));
+  }
+
+  if (have_land) {
+    int l = 0;
+    for (int i = 1; i <= n; ++i) {
+      if (flandg(i, 1) > 0.0) {
+        ++l;
+        const double fl = flandg(i, 1);
+        if ((jules_sea_seaice_mod::l_ctile && fl > 0.0 && fl < 1.0)) {
+          jules_vars.z_land_ij(i, 1) = (at(height_wth, mwth(1, i)) + planet_constants_mod::planet_radius) -
+                                       planet_constants_mod::planet_radius;
+          if (jules_vars.z_land_ij(i, 1) < 0.0) jules_vars.z_land_ij(i, 1) = 0.0;
+        }
+      }
+    }
   }
 
   // thermodynamic variables and pressure
@@ -498,6 +759,8 @@ void jules_exp_code(
   f.ashtf_prime = ashtf_prime;
   f.rhokh_sice = rhokh_sice;
   f.dtstar_sice = dtstar_sice;
+  f.photosynth_act_rad = photosynth_act_rad;
+  if (have_land) f.land = &LS;
   f.z0m_scm = z0m_specified;
   f.z0h_scm = z0h_specified;
   surf_couple_explicit(land_field, nice_use, ssi_pts, sea_pts, l_spec_z0, sf_diag, f, ainfo, coast, jules_vars,
@@ -533,7 +796,11 @@ void jules_exp_code(
         q1_sd(i, 1) = 0.0;
       }
     }
-    // (land points: none)
+    for (int l = 1; l <= land_field; ++l)
+      for (int nn = 1; nn <= n_land_tile; ++nn) {
+        LS.fqw_surft(l, nn) = fqw(LS.land_index(l), 1);
+        LS.ftl_surft(l, nn) = ftl(LS.land_index(l), 1);
+      }
     if (bl_option_mod::flux_bc_opt == bl_option_mod::specified_fluxes_only) {
       // recalculate the surface temperature here to be consistent with fixed fluxes
       using planet_constants_mod::grcp;
@@ -594,7 +861,36 @@ void jules_exp_code(
     at(gradrinr, mwth(1, i)) = rib_gb(i, 1);
   }
 
-  // surface prognostics and things needed elsewhere (land tiles: no land points)
+  // surface prognostics and things needed elsewhere
+  for (int nn = 1; nn <= n_land_tile; ++nn) {
+    for (int l = 1; l <= land_field; ++l) {
+      const int i = LS.land_index(l);
+      at(alpha1_tile, mtile(1, i) + nn - 1) = LS.alpha1(l, nn);
+      at(fracaero_t_tile, mtile(1, i) + nn - 1) = LS.fracaero_t(l, nn);
+      at(fracaero_s_tile, mtile(1, i) + nn - 1) = LS.fracaero_s(l, nn);
+      at(z0h_tile, mtile(1, i) + nn - 1) = LS.z0h_surft(l, nn);
+      at(z0m_tile, mtile(1, i) + nn - 1) = LS.z0m_surft(l, nn);
+      at(chr1p5m_tile, mtile(1, i) + nn - 1) = LS.chr1p5m(l, nn);
+      at(resfs_tile, mtile(1, i) + nn - 1) = LS.resfs(l, nn);
+      at(gc_tile, mtile(1, i) + nn - 1) = LS.gc_surft(l, nn);
+      at(canhc_tile, mtile(1, i) + nn - 1) = LS.canhc_surft(l, nn);
+    }
+    for (int m = 1; m <= LS.surft_pts(nn); ++m) {
+      const int l = LS.surft_index(m, nn);
+      const int i = LS.land_index(l);
+      at(ashtf_prime_tile, mtile(1, i) + nn - 1) = LS.ashtf_prime_surft(l, nn);
+      at(dtstar_tile, mtile(1, i) + nn - 1) = LS.dtstar_surft(l, nn);
+      at(rhokh_tile, mtile(1, i) + nn - 1) = LS.rhokh_surft(l, nn);
+    }
+  }
+  for (int nn = 1; nn <= n_land_tile; ++nn)
+    for (int m = 1; m <= sm_levels; ++m) {
+      const int i_tile = sm_levels * (nn - 1) + m - 1;
+      for (int k = 1; k <= LS.surft_pts(nn); ++k) {
+        const int l = LS.surft_index(k, nn);
+        at(tile_water_extract, msmtile(1, LS.land_index(l)) + i_tile) = LS.wt_ext_surft(l, m, nn);
+      }
+    }
   for (int i = 1; i <= n; ++i) {
     at(alpha1_tile, mtile(1, i) + first_sea_tile - 1) = alpha1_sea(i, 1);
     at(z0m_tile, mtile(1, i) + first_sea_tile - 1) = progs.z0msea_ij(i, 1);
@@ -610,7 +906,11 @@ void jules_exp_code(
       at(alpha1_tile, mtile(1, i) + nn - 1) = alpha1_sice(i, 1, i_sice);
       at(rhokh_tile, mtile(1, i) + nn - 1) = rhokh_sice(i, 1, i_sice);
     }
-    // dtstar over the sea-ice points: none
+    for (int l = 1; l <= ainfo.sice_pts_ncat(i_sice); ++l) {
+      const int i = ainfo.sice_index_ncat(l, i_sice);
+      at(ashtf_prime_tile, mtile(1, i) + nn - 1) = ashtf_prime(i, 1, i_sice);
+      at(dtstar_tile, mtile(1, i) + nn - 1) = dtstar_sice(i, 1, i_sice);
+    }
   }
   for (int i = 1; i <= n; ++i) {
     at(z0h_tile, mtile(1, i) + first_sea_ice_tile - 1) = z0hssi(i, 1);
@@ -619,6 +919,31 @@ void jules_exp_code(
     at(blend_height_tq, m2d(1, i)) = k_blend_tq;
     at(z0m_eff, m2d(1, i)) = jules_vars.z0m_eff_ij(i, 1);
     at(ustar, m2d(1, i)) = ustargbm(i, 1);
+  }
+
+  for (int l = 1; l <= land_field; ++l) at(soil_moist_avail, m2d(1, LS.land_index(l))) = LS.smc_soilt(l, 1);
+  for (int nn = 1; nn <= npft; ++nn)
+    for (int l = 1; l <= land_field; ++l)
+      at(snow_unload_rate, mpft(1, LS.land_index(l)) + nn - 1) = LS.unload_backgrnd_pft(l, nn);
+  for (int nn = 1; nn <= n_land_tile; ++nn)
+    for (int l = 1; l <= land_field; ++l) {
+      const int i = LS.land_index(l);
+      at(tile_temperature, mtile(1, i) + nn - 1) = LS.tstar_surft(l, nn);
+      at(tile_heat_flux, mtile(1, i) + nn - 1) = LS.ftl_surft(l, nn);
+      at(tile_moisture_flux, mtile(1, i) + nn - 1) = LS.fqw_surft(l, nn);
+    }
+  for (int l = 1; l <= land_field; ++l) {
+    const int i = LS.land_index(l);
+    at(net_prim_prod, m2d(1, i)) = LS.npp_gb(l);
+    at(surface_conductance, m2d(1, i)) = LS.gs_gb(l);
+    at(thermal_cond_wet_soil, m2d(1, i)) = LS.hcons_soilt(l);
+  }
+  if (soil_respiration)
+    for (int l = 1; l <= land_field; ++l)
+      at(soil_respiration, m2d(1, LS.land_index(l))) = LS.resp_s_soilt(l, 1, 1, 1);
+  if (gross_prim_prod) {
+    for (int i = 1; i <= n; ++i) at(gross_prim_prod, m2d(1, i)) = 0.0;
+    for (int l = 1; l <= land_field; ++l) at(gross_prim_prod, m2d(1, LS.land_index(l))) = LS.gpp_gb(l);
   }
 
   // sea temperature
@@ -684,6 +1009,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   if (nml.get_string("section_choice", "surface") != "jules")
     throw std::runtime_error("jules_exp: surface scheme other than jules not ported");
   planet_constants_mod::init(nml);
+  planet_constants_mod::init_radius(nml);
   timestep_mod::init(nml);
   bl_option_mod::init(nml);
   jules_control_init_mod::init(nml);
@@ -691,6 +1017,24 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   jules_surface_mod::init_explicit(nml);
   jules_science_fixes_mod::init();
   jules_snow_mod::init_canopy_snow(nml);
+  physiol_init(nml);
+  gas_calc_all_mod::init(nml);
+  jules_surface_mod::init_tiles(nml);
+  jules_urban_mod::init(nml);
+  {
+    // c_z0h_z0m
+    const int npft = nml.get_int("jules_surface_types", "npft");
+    g_z0h_z0m.assign(npft, 0.0);
+    for (int k = 0; k < nml.group_count("jules_pftparm"); ++k) {
+      const lfric::NamelistFile g = nml.instance("jules_pftparm", k);
+      const std::string name = g.get_string("jules_pftparm", "pft_name_io");
+      int i = 0;
+      for (const char* kk : {"brd_leaf", "ndl_leaf", "c3_grass", "c4_grass", "shrub"})
+        if (name == kk) i = nml.get_int("jules_surface_types", kk);
+      g_z0h_z0m[i - 1] = g.get_real("jules_pftparm", "z0hm_pft_io");
+    }
+    for (double v : nml.get_real_list("jules_nvegparm", "z0hm_nvg_io")) g_z0h_z0m.push_back(v);
+  }
   c_kappai_mod::init(nml);
 
   jules_exp_code(

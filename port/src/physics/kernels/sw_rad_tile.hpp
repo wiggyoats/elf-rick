@@ -4,9 +4,9 @@
 
 namespace lfric::physics {
 
-// sw_rad_tile_kernel_mod: sw_rad_tile_code (arguments as the Fortran; wavelength_short/long are the
-// socrates_init_mod module arrays the Fortran reads). Only open-sea (and zero-fraction) tiles are ported:
-// land or sea-ice tiles with a non-zero fraction throw.
+// sw_rad_tile_kernel_mod: sw_rad_tile_code (arguments as the Fortran; wavelength_short/long and
+// weight_blue are the socrates_init_mod module arrays the Fortran reads). Land albedo: spectral albedo with
+// embedded snow; sea ice: the operational NWP scheme; l_albedo_obs throws.
 void sw_rad_tile_code(int32_t nlayers, int32_t seg_len, double* tile_sw_direct_albedo,
                       double* tile_sw_diffuse_albedo, const double* tile_fraction, const double* leaf_area_index,
                       const double* canopy_height, const double* sd_orog_2d, const double* soil_albedo,
@@ -25,6 +25,7 @@ void sw_rad_tile_code(int32_t nlayers, int32_t seg_len, double* tile_sw_direct_a
                       int32_t undf_scal, const int32_t* map_scal, int32_t ndf_sice, int32_t undf_sice,
                       const int32_t* map_sice, int32_t ndf_w3, int32_t undf_w3, const int32_t* map_w3,
                       int32_t ndf_wth, int32_t undf_wth, const int32_t* map_wth,
-                      const std::vector<double>& wavelength_short, const std::vector<double>& wavelength_long);
+                      const std::vector<double>& wavelength_short, const std::vector<double>& wavelength_long,
+                      const std::vector<double>& weight_blue);
 
 }  // namespace lfric::physics

@@ -49,7 +49,6 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
   constexpr double max_svl_grad = 1.0e-3, ct_resid = 200.0, svl_coup_max = one, svl_coup = one_half, dfsw_frac = 0.35,
                    fgf = zero;
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("kmkhz_9c: l_mr_physics false not ported");
-  if (l_noice_in_turb) throw std::runtime_error("kmkhz_9c: l_noice_in_turb not ported");
   if (flux_grad != Locketal2000) throw std::runtime_error("kmkhz_9c: flux_grad option not ported");
   (void)bt; (void)bq; (void)a_qs;
   // ---- locals (all uninitialised unless set below) ----
@@ -105,8 +104,12 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
       svl(i, k) = sl(i, k) * (one + c_virtual * qw(i, k));
     }
 
-  // l_noice_in_turb false, l_mr_physics
-  for (int k = 1; k <= bl_levels; ++k) qsat_mix(&qs(1, k), &t(1, k), &p(1, k), n);
+  // l_mr_physics; l_noice_in_turb: qsat with respect to liquid water only
+  if (l_noice_in_turb) {
+    for (int k = 1; k <= bl_levels; ++k) qsat_wat_mix(&qs(1, k), &t(1, k), &p(1, k), n);
+  } else {
+    for (int k = 1; k <= bl_levels; ++k) qsat_mix(&qs(1, k), &t(1, k), &p(1, k), n);
+  }
 
   for (int k = 1; k <= bl_levels; ++k) {
     const int km = k - 1 > 1 ? k - 1 : 1;
@@ -254,9 +257,59 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
         }
   }
 
-  if (sc_diag_opt == sc_diag_cu_rh_max || sc_diag_opt == sc_diag_all_rh_max || sc_diag_opt == sc_diag_cu_relax)
-    throw std::runtime_error("kmkhz_9c: sc_diag_opt not ported");
-  // sc_diag_opt == sc_diag_orig
+  if (sc_diag_opt == sc_diag_cu_rh_max || sc_diag_opt == sc_diag_all_rh_max) {
+    // Sc-top from the max total-water RH method
+    for (int i = 1; i <= n; ++i) rht_max(i) = zero;
+    double rht_k = uninit_value<double>(), rht_kp1 = uninit_value<double>(), rht_kp2 = uninit_value<double>();
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if ((cumulus(i) && z_tq(i, k) > z_lcl(i)) ||
+            (sc_diag_opt == sc_diag_all_rh_max && !cumulus(i) && k > ntml(i) + 1)) {
+          if (cf(i, k) > sc_cftol && z_tq(i, k) < zmaxt_for_dsc) {
+            qsat_wat_mix(&rht_k, &tl(i, k), &p(i, k), 1);
+            qsat_wat_mix(&rht_kp1, &tl(i, k + 1), &p(i, k + 1), 1);
+            rht_k = qw(i, k) / rht_k;
+            rht_kp1 = qw(i, k + 1) / rht_kp1;
+            if (rht_k > rht_max(i) && rht_k > rht_kp1) {
+              ntdsc(i) = k;
+              rht_max(i) = rht_k;
+            }
+          }
+        }
+      }
+    for (int i = 1; i <= n; ++i) {
+      if (ntdsc(i) > 0 && !dsc(i)) {
+        dsc(i) = 1;
+        const int k = ntdsc(i);
+        const int kp2 = (k + 2) < bl_levels ? (k + 2) : bl_levels;
+        rht_k = rht_max(i);
+        qsat_wat_mix(&rht_kp1, &tl(i, k + 1), &p(i, k + 1), 1);
+        qsat_wat_mix(&rht_kp2, &tl(i, kp2), &p(i, kp2), 1);
+        rht_kp1 = qw(i, k + 1) / rht_kp1;
+        rht_kp2 = qw(i, kp2) / rht_kp2;
+        if (rht_kp2 < rht_kp1) {
+          const double interp = (rht_kp1 - rht_kp2) / (rht_k - rht_kp2);
+          zhsc(i) = (one - interp) * z_uv(i, k + 1) + interp * z_uv(i, kp2);
+        } else {
+          zhsc(i) = z_uv(i, k + 1);
+        }
+      }
+    }
+  } else
+  if (sc_diag_opt == sc_diag_cu_relax) {
+    // diagnosed simply if significant cloud fraction at zhpar below the height threshold zmaxt_for_dsc
+    for (int i = 1; i <= n; ++i) {
+      const int k = ntpar(i);
+      if (cumulus(i) && k < bl_levels) {
+        if (z_tq(i, k) < zmaxt_for_dsc &&
+            (fmax2(fmax2(cf(i, k - 1), cf(i, k)), cf(i, k + 1)) > sc_cftol)) {
+          dsc(i) = 1;
+          zhsc(i) = zhpar(i);
+          ntdsc(i) = ntpar(i);
+        }
+      }
+    }
+  } else  // sc_diag_opt == sc_diag_orig
   for (int i = 1; i <= n; ++i) {
     if ((l_param_conv && l_shallow(i) && ntpar(i) < bl_levels) || (!l_param_conv && cumulus(i) && ntpar(i) < bl_levels)) {
       if (cf(i, ntpar(i)) > sc_cftol || cf(i, ntpar(i) + 1) > sc_cftol) {
@@ -266,7 +319,15 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
       }
     }
   }
-  if (l_use_sml_dsc_fixes) throw std::runtime_error("kmkhz_9c: l_use_sml_dsc_fixes not ported");
+  if (l_use_sml_dsc_fixes) {
+    // abort any DSC diagnosis higher up if conv_diag diagnosed a SML rising well above cloud-base
+    for (int i = 1; i <= n; ++i)
+      if (unstable(i) && !cumulus(i) && dsc(i))
+        if (zh(i) - z_lcl(i) >= 400.0) {
+          dsc(i) = 0;
+          ntdsc(i) = 0;
+        }
+  }
 
   for (int i = 1; i <= n; ++i) {
     k_cloud_dsct(i) = 0;
@@ -553,9 +614,8 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
       }
     }
 
-  // l_use_sml_dsc_fixes false
-  const int p1 = 0;
-  (void)p1;
+  // l_use_sml_dsc_fixes: also check for cloud at ntml+1 (and ntdsc+1)
+  const int p1 = l_use_sml_dsc_fixes ? 1 : 0;
 
   for (int i = 1; i <= n; ++i) {
     grad_t_adj(i) = zero;
@@ -590,8 +650,7 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
       }
     }
   }
-  // l_use_sml_dsc_fixes false: l_check_ntp1 = false, p1 = 0
-  const bool l_check_ntp1 = false;
+  const bool l_check_ntp1 = l_use_sml_dsc_fixes;
   double z_cbase = uninit_value<double>(), zdsc_cbase = uninit_value<double>();
   for (int i = 1; i <= n; ++i) {
     cloud_base(i) = 0;
@@ -1057,7 +1116,29 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
       dzh(i) = rmdi;
     }
   }
-  // l_use_sml_dsc_fixes false
+  if (l_use_sml_dsc_fixes) {
+    for (int i = 1; i <= n; ++i) {
+      if (dsc_removed(i) == 1) {
+        // decoupled layer removed in EXCF_NL because it had no turbulence forcing
+        dsl_dsc(i) = zero;
+        dqw_dsc(i) = zero;
+        dsc_disc_inv(i) = 0;
+        df_inv_dsc(i) = zero;
+      } else if (dsc_removed(i) == 2) {
+        // decoupled layer recoupled with surface layer
+        dsl_sml(i) = dsl_dsc(i);
+        dqw_sml(i) = dqw_dsc(i);
+        dsl_dsc(i) = zero;
+        dqw_dsc(i) = zero;
+        sml_disc_inv(i) = dsc_disc_inv(i);
+        dsc_disc_inv(i) = 0;
+        df_inv_sml(i) = df_inv_dsc(i);
+        df_inv_dsc(i) = zero;
+        res_inv(i) = 0;
+        dzh(i) = rmdi;
+      }
+    }
+  } else
   for (int i = 1; i <= n; ++i) {
     if (!dsc(i) && dsc_save(i)) {
       if (ntml_save(i) == ntml(i)) {

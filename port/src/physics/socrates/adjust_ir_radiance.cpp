@@ -8,6 +8,7 @@
 
 #include "physics/socrates/fio.hpp"
 #include "physics/socrates/modules/rad_pcf.hpp"
+#include "physics/socrates/modules/rad_ccf.hpp"
 #include "physics/socrates/def_atm.hpp"
 #include "physics/socrates/def_control.hpp"
 #include "physics/socrates/def_out.hpp"
@@ -19,8 +20,11 @@ namespace lfric::physics {
 // adjust_ir_radiance (adjust_ir_radiance.f90 lines 25-250)
 void adjust_ir_radiance(strctrl& control, strspecdata& spectrum, stratm& atm, strout& radout, strplanck& planck, int i_band, lg l_clear) {
   using rad_pcf::ip_ir_gauss;
+  using rad_pcf::ip_sph_mode_flux;
   using rad_pcf::ip_spherical_harmonic;
   using rad_pcf::ip_two_stream;
+  using rad_pcf::ip_sph_mode_rad;
+  using rad_ccf::pi;
   constexpr int zhook_in = 0;
   constexpr int zhook_out = 1;
   const std::string routinename = "ADJUST_IR_RADIANCE";
@@ -45,14 +49,58 @@ void adjust_ir_radiance(strctrl& control, strspecdata& spectrum, stratm& atm, st
         } }
       } }
       if (l_clear) {
-        throw std::runtime_error("adjust_ir_channel: lines 206-215 not ported (not run in the reference cases)");
+        { const int _e3 = atm.n_layer;
+        for (i = 0; i <= _e3; ++i) {
+          { const int _e4 = atm.n_profile;
+          for (l = 1; l <= _e4; ++l) {
+            radout.flux_up_clear(l, i, i_channel) = (radout.flux_up_clear(l, i, i_channel) + (planck.flux(l, i) * weight_channel_incr));
+            radout.flux_down_clear(l, i, i_channel) = (radout.flux_down_clear(l, i, i_channel) + (planck.flux(l, i) * weight_channel_incr));
+          } }
+        } }
       }
     } else if ((control.i_angular_integration == ip_spherical_harmonic)) {
-      throw std::runtime_error("adjust_ir_channel: lines 223-244 not ported (not run in the reference cases)");
+      if ((control.i_sph_mode == ip_sph_mode_flux)) {
+        { const int _e5 = atm.n_layer;
+        for (i = 0; i <= _e5; ++i) {
+          { const int _e6 = atm.n_profile;
+          for (l = 1; l <= _e6; ++l) {
+            radout.flux_up(l, i, i_channel) = (radout.flux_up(l, i, i_channel) + ((pi * planck.radiance(l, (i + 1))) * weight_channel_incr));
+            radout.flux_down(l, i, i_channel) = (radout.flux_down(l, i, i_channel) + ((pi * planck.radiance(l, (i + 1))) * weight_channel_incr));
+          } }
+        } }
+      } else if ((control.i_sph_mode == ip_sph_mode_rad)) {
+        { const int _e7 = atm.n_direction;
+        for (id = 1; id <= _e7; ++id) {
+          { const int _e8 = atm.n_viewing_level;
+          for (i = 1; i <= _e8; ++i) {
+            { const int _e9 = atm.n_profile;
+            for (l = 1; l <= _e9; ++l) {
+              radout.radiance(l, i, id, i_channel) = (radout.radiance(l, i, id, i_channel) + (planck.radiance(l, i) * weight_channel_incr));
+            } }
+          } }
+        } }
+      }
     }
   };
   if (control.l_map_sub_bands) {
-    throw std::runtime_error("adjust_ir_radiance: lines 83-101 not ported (not run in the reference cases)");
+    if ((spectrum.gas.n_band_absorb(i_band) > 0)) {
+      i_major = spectrum.gas.index_absorb(1, i_band);
+      { const int _e10 = spectrum.gas.i_band_k(i_band, i_major);
+      for (iex = 1; iex <= _e10; ++iex) {
+        { const int _e11 = spectrum.map.n_sub_band_k(iex, i_band);
+        for (i_sub_k = 1; i_sub_k <= _e11; ++i_sub_k) {
+          i_sub = spectrum.map.list_sub_band_k(i_sub_k, iex, i_band);
+          i_channel = control.map_channel(i_sub);
+          weight_channel_incr = (control.weight_band(i_band) * spectrum.map.weight_sub_band_k(i_sub_k, iex, i_band));
+          adjust_ir_channel();
+        } }
+      } }
+    } else {
+      i_sub = spectrum.map.list_sub_band_k(1, 1, i_band);
+      i_channel = control.map_channel(i_sub);
+      weight_channel_incr = control.weight_band(i_band);
+      adjust_ir_channel();
+    }
   } else {
     i_channel = control.map_channel(i_band);
     weight_channel_incr = control.weight_band(i_band);
@@ -60,16 +108,64 @@ void adjust_ir_radiance(strctrl& control, strspecdata& spectrum, stratm& atm, st
   }
   if ((((control.i_angular_integration == ip_two_stream)) || ((control.i_angular_integration == ip_ir_gauss)))) {
     if (control.l_flux_up_band) {
-      throw std::runtime_error("adjust_ir_radiance: lines 114-120 not ported (not run in the reference cases)");
+      { const int _e12 = atm.n_layer;
+      for (i = 0; i <= _e12; ++i) {
+        { const int _e13 = atm.n_profile;
+        for (l = 1; l <= _e13; ++l) {
+          radout.flux_up_band(l, i, i_band) = (radout.flux_up_band(l, i, i_band) + (planck.flux(l, i) * control.weight_band(i_band)));
+        } }
+      } }
     }
     if (control.l_flux_down_band) {
-      throw std::runtime_error("adjust_ir_radiance: lines 123-129 not ported (not run in the reference cases)");
+      { const int _e14 = atm.n_layer;
+      for (i = 0; i <= _e14; ++i) {
+        { const int _e15 = atm.n_profile;
+        for (l = 1; l <= _e15; ++l) {
+          radout.flux_down_band(l, i, i_band) = (radout.flux_down_band(l, i, i_band) + (planck.flux(l, i) * control.weight_band(i_band)));
+        } }
+      } }
     }
     if (l_clear) {
-      throw std::runtime_error("adjust_ir_radiance: lines 132-149 not ported (not run in the reference cases)");
+      if (control.l_flux_up_clear_band) {
+        { const int _e16 = atm.n_layer;
+        for (i = 0; i <= _e16; ++i) {
+          { const int _e17 = atm.n_profile;
+          for (l = 1; l <= _e17; ++l) {
+            radout.flux_up_clear_band(l, i, i_band) = (radout.flux_up_clear_band(l, i, i_band) + (planck.flux(l, i) * control.weight_band(i_band)));
+          } }
+        } }
+      }
+      if (control.l_flux_down_clear_band) {
+        { const int _e18 = atm.n_layer;
+        for (i = 0; i <= _e18; ++i) {
+          { const int _e19 = atm.n_profile;
+          for (l = 1; l <= _e19; ++l) {
+            radout.flux_down_clear_band(l, i, i_band) = (radout.flux_down_clear_band(l, i, i_band) + (planck.flux(l, i) * control.weight_band(i_band)));
+          } }
+        } }
+      }
     }
   } else if ((control.i_angular_integration == ip_spherical_harmonic)) {
-    throw std::runtime_error("adjust_ir_radiance: lines 157-176 not ported (not run in the reference cases)");
+    if ((control.i_sph_mode == ip_sph_mode_flux)) {
+      if (control.l_flux_up_band) {
+        { const int _e20 = atm.n_layer;
+        for (i = 0; i <= _e20; ++i) {
+          { const int _e21 = atm.n_profile;
+          for (l = 1; l <= _e21; ++l) {
+            radout.flux_up_band(l, i, i_band) = (radout.flux_up_band(l, i, i_band) + ((pi * planck.radiance(l, (i + 1))) * control.weight_band(i_band)));
+          } }
+        } }
+      }
+      if (control.l_flux_down_band) {
+        { const int _e22 = atm.n_layer;
+        for (i = 0; i <= _e22; ++i) {
+          { const int _e23 = atm.n_profile;
+          for (l = 1; l <= _e23; ++l) {
+            radout.flux_down_band(l, i, i_band) = (radout.flux_down_band(l, i, i_band) + ((pi * planck.radiance(l, (i + 1))) * control.weight_band(i_band)));
+          } }
+        } }
+      }
+    }
   }
 }
 

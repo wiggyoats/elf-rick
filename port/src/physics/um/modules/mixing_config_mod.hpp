@@ -9,7 +9,17 @@
 
 namespace lfric::physics::mixing_config_mod {
 
+constexpr int smag_l_calc_use_geo = 719646236, smag_l_calc_UseDx = 742303331;
 inline bool smagorinsky = false;
-inline void init(const lfric::NamelistFile& nml) { smagorinsky = nml.get_logical("mixing", "smagorinsky"); }
+inline int smag_l_calc = -2147483647;  // emdi
+inline void init(const lfric::NamelistFile& nml) {
+  smagorinsky = nml.get_logical("mixing", "smagorinsky", false);
+  if (smagorinsky) {
+    const std::string c = nml.get_string("mixing", "smag_l_calc");
+    if (c == "use_geo") smag_l_calc = smag_l_calc_use_geo;
+    else if (c == "UseDx") smag_l_calc = smag_l_calc_UseDx;
+    else throw std::runtime_error("mixing_config_mod: smag_l_calc " + c + " unknown");
+  }
+}
 
 }  // namespace lfric::physics::mixing_config_mod

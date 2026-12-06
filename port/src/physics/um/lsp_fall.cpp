@@ -1,6 +1,6 @@
 // lsp_fall (UM large_scale_precipitation/lsp_fall.f90).
 // Ported: lsp_fall, lsp_fall_ice (without crystals, l_mcr_qcf2 and the falling-ice cloud-fraction
-// shear terms), lsp_fall_rain. lsp_fall_graupel is not ported (no graupel).
+// shear terms), lsp_fall_rain. lsp_fall_graupel.
 #include "physics/um/lsp_fall.hpp"
 
 #include <cmath>
@@ -197,7 +197,52 @@ void lsp_fall(int points, float* qcf_cry_0, float* qcf_agg_0, const float* frac_
     lsp_fall_rain(points, qrain_0, rho, rhor, corr, dhi, dhir, rainrate, rainratet, vf_rain, one_over_tsi, rainfrac,
                   d_qrain_dt);
   }
-  if (mphys_inputs_mod::l_mcr_qgraup) throw std::runtime_error("lsp_fall: lsp_fall_graupel not ported");
+  if (mphys_inputs_mod::l_mcr_qgraup) {
+    lsp_fall_graupel(points, qgraup_0, rho, rhor, corr, dhi, dhir, grauprate, graupratet, vf_graup, one_over_tsi,
+                     rainfrac, d_qgraup_dt);
+  }
+}
+
+// lsp_fall_mod: lsp_fall_graupel
+void lsp_fall_graupel(int points, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
+                      const float* dhi, const float* dhir, const float* grauprate, float* graupratet, float* vf_graup,
+                      float one_over_tsi, const float* rainfrac, float* d_qgraup_dt) {
+  std::vector<float> qgraup(points), fqi_graup(points);
+  std::vector<int> ix(points + 1);
+  int npts = 0;
+
+  for (int i = 1; i <= points; ++i) {
+    qgraup[i - 1] = qgraup_0[i - 1];
+    if (qgraup[i - 1] > m0) {
+      npts = npts + 1;
+      ix[npts] = i;
+    } else {
+      fqi_graup[i - 1] = zero;
+    }
+  }
+
+  if (mphys_inputs_mod::l_subgrid_graupel_frac) {
+    for (int c = 1; c <= npts; ++c) {
+      const int j = ix[c] - 1;
+      fqi_graup[j] = constp[64] * corr[j] * frpow(rho[j] * qgraup[j] * constp[65] / rainfrac[j], cx[63]);
+    }
+  } else {
+    for (int c = 1; c <= npts; ++c) {
+      const int j = ix[c] - 1;
+      fqi_graup[j] = constp[64] * corr[j] * frpow(rho[j] * qgraup[j] * constp[65], cx[63]);
+    }
+  }
+
+  for (int i = 1; i <= points; ++i) graupratet[i - 1] = zero;
+
+  lsp_sedim_eulexp(points, m0, dhi, dhir, rho, rhor, grauprate, fqi_graup.data(), qgraup.data(), vf_graup,
+                   graupratet);
+
+  for (int i = 1; i <= points; ++i) {
+    const int j = i - 1;
+    d_qgraup_dt[j] = d_qgraup_dt[j] + (qgraup[j] - qgraup_0[j]) * one_over_tsi;
+    qgraup_0[j] = qgraup[j];
+  }
 }
 
 // lsp_fall_rain

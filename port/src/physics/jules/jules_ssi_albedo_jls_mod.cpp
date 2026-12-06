@@ -8,14 +8,31 @@
 #include "physics/fortran.hpp"
 #include "physics/jules/jin11_osa_mod.hpp"
 #include "physics/jules/modules/jules_radiation_mod.hpp"
+#include "physics/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
-void jules_ssi_albedo(const double* flandg, const double* aice, const double* /*tstar*/, const double* cosz,
-                      const double* ws_10m, const double* chloro, int n_points, int n_band_dim, int n_bands,
-                      int /*nice*/, int nice_use, const double* spec_band_bot, const double* spec_band_top,
-                      double* sa_sice, double* saos, const int* sea_index, const int* /*ssi_index*/,
-                      const int* sice_pts_ncat, int sea_pts, double* alb_sicat, double* penabs_rad_frac) {
+namespace {
+double alpham = 0.5, alphac = 0.8, dtice = 0.0;  // jules_sea_seaice_mod: set by jules_ssi_albedo_init
+}
+
+void jules_ssi_albedo_init(const lfric::NamelistFile& nml) {
+  if (nml.get_logical("jules_sea_seaice", "l_ssice_albedo", false))
+    throw std::runtime_error("jules_ssi_albedo: l_ssice_albedo not ported");
+  if (nml.get_logical("jules_sea_seaice", "l_cice_alb", false))
+    throw std::runtime_error("jules_ssi_albedo: l_cice_alb not ported");
+  alpham = nml.raw("jules_sea_seaice", "alpham") ? nml.get_real("jules_sea_seaice", "alpham") : 0.5;
+  alphac = nml.raw("jules_sea_seaice", "alphac") ? nml.get_real("jules_sea_seaice", "alphac") : 0.8;
+  dtice = nml.get_real("jules_sea_seaice", "dtice");
+}
+
+void jules_ssi_albedo(const double* flandg, const double* aice, const double* /*tstar*/,
+                      const double* tstar_sice_cat, const double* cosz, const double* ws_10m, const double* chloro,
+                      int n_points, int n_band_dim, int n_bands, int /*nice*/, int nice_use,
+                      const double* spec_band_bot, const double* spec_band_top, double* sa_sice, double* saos,
+                      const int* sea_index, const int* ssi_index, const int* sice_index_ncat,
+                      const double* sice_frac_ncat, const int* sice_pts_ncat, int sea_pts, double* alb_sicat,
+                      double* penabs_rad_frac) {
   using namespace jules_radiation_mod;
   const double adifc = 0.06;
   const double chloro_constant = 5.0e-7;
@@ -99,10 +116,36 @@ void jules_ssi_albedo(const double* flandg, const double* aice, const double* /*
         penabs_rad_frac[ix] = 0.0;
       }
 
-  // Sea-ice albedo (l_cice_alb or the operational NWP scheme) only acts on points with sea ice.
-  for (int n = 1; n <= nice_use; ++n)
-    if (sice_pts_ncat[n - 1] > 0) throw std::runtime_error("jules_ssi_albedo: sea-ice albedo not ported");
-  (void)aice;
+  // Sea-ice albedo, the operational NWP scheme (l_ssice_albedo and l_cice_alb are false)
+  const double tm = water_constants_mod::tm;
+  const double tcice = tm - dtice;
+  const double ice1 = (alpham - alphac) / dtice;
+  const double ice2 = alpham - tm * ice1;
+  auto SI = [&](int i, int n) { return (i - 1) + std::size_t(n_points) * (n - 1); };  // (n_points, nice_use)
+  auto AS = [&](int i, int n, int band) -> double& {
+    return alb_sicat[(i - 1) + std::size_t(n_points) * ((n - 1) + std::size_t(nice_use) * (band - 1))];
+  };
+  for (int n = 1; n <= nice_use; ++n) {
+    for (int l = 1; l <= sice_pts_ncat[n - 1]; ++l) {
+      const int ll = sice_index_ncat[SI(l, n)];
+      const int j = ssi_index[ll - 1];
+      if (tstar_sice_cat[SI(j, n)] < tcice)
+        AS(ll, n, 1) = alphac;
+      else
+        AS(ll, n, 1) = ice1 * tstar_sice_cat[SI(j, n)] + ice2;
+      if (AS(ll, n, 1) < 0.0) AS(ll, n, 1) = alpham;
+      for (int band = 2; band <= 4; ++band) AS(ll, n, band) = AS(ll, n, 1);
+    }
+  }
+  for (int band = 1; band <= 4; ++band)
+    for (int n = 1; n <= nice_use; ++n)
+      for (int l = 1; l <= sice_pts_ncat[n - 1]; ++l) {
+        const int ll = sice_index_ncat[SI(l, n)];
+        const int j = ssi_index[ll - 1];
+        double& sa = sa_sice[(j - 1) + std::size_t(n_points) * (band - 1)];
+        sa = sa + AS(ll, n, band) * sice_frac_ncat[SI(ll, n)] / aice[j - 1];
+      }
+
 }
 
 }  // namespace lfric::physics

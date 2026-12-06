@@ -16,7 +16,6 @@ void cumulus_test(int npnts, int mbl, V1<int> ntml, V1<int> k_plume, V1<double> 
   using bl_option_mod::sc_cftol;
   using bl_option_mod::zero;
   const int model_levels = nlsizes_namelist_mod::model_levels;
-  if (cv_run_mod::l_cvdiag_ctop_qmax) throw std::runtime_error("cumulus_test: l_cvdiag_ctop_qmax not ported");
   A1<int> kcucheck(1, npnts);
   double grad_cld = uninit_value<double>(), grad_sub = uninit_value<double>();
 
@@ -24,6 +23,17 @@ void cumulus_test(int npnts, int mbl, V1<int> ntml, V1<int> k_plume, V1<double> 
   for (int k = 2; k <= model_levels; ++k)
     for (int ii = 1; ii <= npnts; ++ii)
       if (z_theta(ii, k) > 2500.0 && kcucheck(ii) == 1) kcucheck(ii) = k - 1;
+
+  if (cv_run_mod::l_cvdiag_ctop_qmax) {
+    for (int ii = 1; ii <= npnts; ++ii) {
+      kcucheck(ii) = kcucheck(ii) < ntml(ii) ? kcucheck(ii) : ntml(ii);
+      if (kcucheck(ii) > nlcl(ii) + 2) {
+        const int kk = kcucheck(ii);
+        for (int k = nlcl(ii) + 2; k <= kk; ++k)
+          if (qw(ii, k) < qw(ii, kcucheck(ii))) kcucheck(ii) = k;
+      }
+    }
+  }
 
   for (int ii = 1; ii <= npnts; ++ii) {
     if (ntml(ii) - nlcl(ii) >= 3 && nlcl(ii) < mbl - 1 && zhpar(ii) - z_lcl(ii) >= 400.0) {

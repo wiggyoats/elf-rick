@@ -21,4 +21,9 @@ void lsp_fall_rain(int points, float* qrain_0, const float* rho, const float* rh
                    const float* dhi, const float* dhir, const float* rainrate, float* rainratet, float* vf_rain,
                    float one_over_tsi, const float* rainfrac, float* d_qrain_dt);
 
+// lsp_fall_mod: lsp_fall_graupel
+void lsp_fall_graupel(int points, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
+                      const float* dhi, const float* dhir, const float* grauprate, float* graupratet, float* vf_graup,
+                      float one_over_tsi, const float* rainfrac, float* d_qgraup_dt);
+
 }  // namespace lfric::physics

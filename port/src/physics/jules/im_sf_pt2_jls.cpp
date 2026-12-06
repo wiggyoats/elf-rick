@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "physics/jules/modules/jules_science_fixes_mod.hpp"
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -23,11 +24,7 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
   using planet_constants_mod::ls;
   using water_constants_mod::lc;
   (void)land_pts;
-  (void)alpha1_sice;
-  (void)ashtf_prime;
-  (void)dtstar_sice;
-  (void)fqw_ice;
-  (void)ftl_ice;
+  const bool l_dtcanfix = jules_science_fixes_mod::l_dtcanfix;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
   for (int n = 1; n <= nsurft; ++n)
     if (surft_pts(n) > 0) throw std::runtime_error("im_sf_pt2: land tiles not ported");
@@ -114,11 +111,24 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
       }
 
     // Seaice points
+    std::vector<double> rhokpm_sice(ni * nj * nice_use, 0.0);
     for (int n = 1; n <= nice_use; ++n)
       for (int j = 1; j <= nj; ++j)
-        for (int i = 1; i <= ni; ++i)
-          if (flandg(i, j) < 1.0 && ice_fract_cat(i, j, n) > 0.0)
-            throw std::runtime_error("im_sf_pt2: sea ice not ported");
+        for (int i = 1; i <= ni; ++i) {
+          if (flandg(i, j) < 1.0 && ice_fract_cat(i, j, n) > 0.0) {
+            const int k = ix(i, j);
+            double& rk = rhokpm_sice[k + (n - 1) * ni * nj];
+            rk = rhokh1_sice(i, j, n) / (ashtf_prime(i, j, n) + rhokh1_sice(i, j, n) * (ls * alpha1_sice(i, j, n) + cp));
+            apart1[k] = apart1[k] - r_gamma * (1.0 - flandg(i, j)) * ice_fract_cat(i, j, n) * rk *
+                                        (ls * rhokh1_sice(i, j, n) * alpha1_sice(i, j, n) + ashtf_prime(i, j, n));
+            apart2[k] = apart2[k] + r_gamma * (1.0 - flandg(i, j)) * ice_fract_cat(i, j, n) * rk * ls *
+                                        rhokh1_sice(i, j, n);
+            bpart1[k] = bpart1[k] + r_gamma * ice_fract_cat(i, j, n) * (1.0 - flandg(i, j)) * rk * cp *
+                                        rhokh1_sice(i, j, n) * alpha1_sice(i, j, n);
+            bpart2[k] = bpart2[k] - r_gamma * ice_fract_cat(i, j, n) * (1.0 - flandg(i, j)) * rk *
+                                        (cp * rhokh1_sice(i, j, n) + ashtf_prime(i, j, n));
+          }
+        }
 
     // Land tiles (e_epot_surft): none
 
@@ -142,7 +152,40 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
                        recip[k];
       }
 
-    // Make implicit correction to tile fluxes: land tiles (none), sea ice category fluxes (none)
+    // Make implicit correction to tile fluxes: land tiles (none)
+    for (int n = 1; n <= nice_use; ++n)
+      for (int j = 1; j <= nj; ++j)
+        for (int i = 1; i <= ni; ++i) {
+          if (flandg(i, j) < 1.0 && ice_fract_cat(i, j, n) > 0.0) {
+            const int k = ix(i, j);
+            const double rk = rhokpm_sice[k + (n - 1) * ni * nj];
+            ftl_ice(i, j, n) = ftl_ice(i, j, n) -
+                               r_gamma * rk * (ls * rhokh1_sice(i, j, n) * alpha1_sice(i, j, n) + ashtf_prime(i, j, n)) *
+                                   (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                               r_gamma * rk * ls * rhokh1_sice(i, j, n) * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j));
+            fqw_ice(i, j, n) = fqw_ice(i, j, n) +
+                               r_gamma * rk * cp * rhokh1_sice(i, j, n) * alpha1_sice(i, j, n) *
+                                   (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) -
+                               r_gamma * rk * (cp * rhokh1_sice(i, j, n) + ashtf_prime(i, j, n)) *
+                                   (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j));
+            fqw_sice[k] = fqw_sice[k] + fqw_ice(i, j, n) * ice_fract_cat(i, j, n) / ice_fract(i, j);
+            ftl_sice[k] = ftl_sice[k] + ftl_ice(i, j, n) * ice_fract_cat(i, j, n) / ice_fract(i, j);
+            if (l_dtcanfix) {
+              dtstar_sice(i, j, n) = dtstar_sice(i, j, n) +
+                                     r_gamma *
+                                         (cp * rhokh1_sice(i, j, n) * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                                          ls * rhokh1_sice(i, j, n) * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j))) /
+                                         (rhokh1_sice(i, j, n) * (cp + ls * alpha1_sice(i, j, n)) + ashtf_prime(i, j, n));
+            } else {
+              dtstar_sice(i, j, n) = dtstar_sice(i, j, n) +
+                                     r_gamma *
+                                         (cp * rhokh1_sice(i, j, n) * (dtl1_1(i, j) - ctctq1(i, j) * ftl_gb(i, j)) +
+                                          ls * rhokh1_sice(i, j, n) * (dqw1_1(i, j) - ctctq1(i, j) * fqw_gb(i, j))) /
+                                         (cp * rhokh1_sice(i, j, n) * (cp + ls * alpha1_sice(i, j, n)) +
+                                          ashtf_prime(i, j, n));
+            }
+          }
+        }
 
     // Sea points  (= GBM - land fluxes - sea ice fluxes)
     for (int j = 1; j <= nj; ++j)

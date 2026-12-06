@@ -88,22 +88,34 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   jules_surface_mod::init_formdrag(ctx.config);
 
   const int32_t nfaces = std::atoi(ctx.args[1].expr.c_str());
-  const int32_t ndf_half = r.i4s("ndf_as1_tau_w2"), ndf_2d = r.i4s("ndf_as2_tau_land_w2"),
-                ndf_full = r.i4s("ndf_as3_rhokm_w2"), ndf_rdz = r.i4s("ndf_as4_rdz_fd1"),
-                ndf_surf = r.i4s("ndf_as5_surf_interp_w2"), ndf_curr = r.i4s("ndf_a6_sa_ct_w2_pr"),
+  // Two call sites: the W2 version (tau_w2 ...) and the W3 version for each wind component (tauy ...):
+  // the argument names differ, the order is the same.
+  const bool w2 = r.has("tau_w2_data");
+  auto nm = [&](const char* w2name, const char* w3name) { return std::string(w2 ? w2name : w3name); };
+  // (the W3 site is called for the x component, then the y component)
+  const bool wx = !w2 && r.has("taux_data");
+  const std::string c = wx ? "x" : "y";
+  const std::string tau = w2 ? "tau_w2" : "tau" + c, tau_land = w2 ? "tau_land_w2" : "tau" + c + "_land",
+                    rhokm = w2 ? "rhokm_w2" : "rhokm_bl", rdz = w2 ? "rdz_fd1" : "rdz_wth",
+                    surf = w2 ? "surf_interp_w2" : "surf_interp", curr = w2 ? "sa_ct_w2_pr" : (wx ? "sa_u_ct_pr" : "sa_v_ct_pr");
+  const int32_t ndf_half = r.i4s("ndf_as1_" + tau), ndf_2d = r.i4s("ndf_as2_" + tau_land),
+                ndf_full = r.i4s("ndf_as3_" + rhokm), ndf_rdz = r.i4s("ndf_as4_" + rdz),
+                ndf_surf = r.i4s("ndf_as5_" + surf), ndf_curr = r.i4s("ndf_a6_" + curr),
                 ndf_w3_2d = r.i4s("ndf_a3_fe_sr_ew");
   for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
-    bl_exp_du_code(r.i4s("nlayers_tau_w2"), nfaces, r.r8("tau_w2_data"), r.r8("tau_land_w2_data"),
-                   r.r8("tau_ssi_w2_data"), r.r8("rhokm_w2_data"), r.r8("rdz_fd1_data"), r.r8("u_physics_data"),
-                   r.r8("surf_interp_w2_data"), r.r8("ngstress_w2_data"), r.r8("fd_tau_w2_data"),
-                   r.r8("sea_current_w2_ptr_data"), r.i4("face_selector_ew_data"), r.i4("face_selector_ns_data"),
-                   ndf_half, r.i4s("undf_as1_tau_w2"), r.i4("map_as1_tau_w2") + (cell - 1) * ndf_half, ndf_2d,
-                   r.i4s("undf_as2_tau_land_w2"), r.i4("map_as2_tau_land_w2") + (cell - 1) * ndf_2d, ndf_full,
-                   r.i4s("undf_as3_rhokm_w2"), r.i4("map_as3_rhokm_w2") + (cell - 1) * ndf_full, ndf_rdz,
-                   r.i4s("undf_as4_rdz_fd1"), r.i4("map_as4_rdz_fd1") + (cell - 1) * ndf_rdz, ndf_surf,
-                   r.i4s("undf_as5_surf_interp_w2"), r.i4("map_as5_surf_interp_w2") + (cell - 1) * ndf_surf,
-                   ndf_curr, r.i4s("undf_a6_sa_ct_w2_pr"), r.i4("map_a6_sa_ct_w2_pr") + (cell - 1) * ndf_curr,
-                   ndf_w3_2d, r.i4s("undf_a3_fe_sr_ew"), r.i4("map_a3_fe_sr_ew") + (cell - 1) * ndf_w3_2d);
+    bl_exp_du_code(r.i4s("nlayers_" + tau), nfaces, r.r8(tau + "_data"), r.r8(tau_land + "_data"),
+                   r.r8((w2 ? std::string("tau_ssi_w2") : "tau" + c + "_ssi") + "_data"), r.r8(rhokm + "_data"), r.r8(rdz + "_data"),
+                   r.r8(nm("u_physics", wx ? "u_in_w3" : "v_in_w3") + "_data"), r.r8(surf + "_data"),
+                   r.r8(nm("ngstress_w2", "ngstress_bl") + "_data"), r.r8(nm("fd_tau_w2", wx ? "fd_taux" : "fd_tauy") + "_data"),
+                   r.r8(nm("sea_current_w2_ptr", wx ? "sea_u_current_ptr" : "sea_v_current_ptr") + "_data"), r.i4("face_selector_ew_data"),
+                   r.i4("face_selector_ns_data"), ndf_half, r.i4s("undf_as1_" + tau),
+                   r.i4("map_as1_" + tau) + (cell - 1) * ndf_half, ndf_2d, r.i4s("undf_as2_" + tau_land),
+                   r.i4("map_as2_" + tau_land) + (cell - 1) * ndf_2d, ndf_full, r.i4s("undf_as3_" + rhokm),
+                   r.i4("map_as3_" + rhokm) + (cell - 1) * ndf_full, ndf_rdz, r.i4s("undf_as4_" + rdz),
+                   r.i4("map_as4_" + rdz) + (cell - 1) * ndf_rdz, ndf_surf, r.i4s("undf_as5_" + surf),
+                   r.i4("map_as5_" + surf) + (cell - 1) * ndf_surf, ndf_curr, r.i4s("undf_a6_" + curr),
+                   r.i4("map_a6_" + curr) + (cell - 1) * ndf_curr, ndf_w3_2d, r.i4s("undf_a3_fe_sr_ew"),
+                   r.i4("map_a3_fe_sr_ew") + (cell - 1) * ndf_w3_2d);
 }
 
 }  // namespace

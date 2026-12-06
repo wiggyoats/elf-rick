@@ -7,6 +7,7 @@
 #include <string>
 
 #include "infrastructure/namelist.hpp"
+#include "physics/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics::bl_option_mod {
 
@@ -78,7 +79,7 @@ inline double alpha_cd(int k) { return k == 1 ? 2.0 : 1.5; }
 inline void init(const lfric::NamelistFile& nml) {
   const std::string bl_scheme = nml.get_string("blayer", "bl_scheme");
   if (bl_scheme != "Kprof") throw std::runtime_error("bl_option_mod: bl_scheme " + bl_scheme + " not ported");
-  if (nml.get_logical("mixing", "smagorinsky", false)) throw std::runtime_error("bl_option_mod: smagorinsky not ported");
+  turb_diff_mod::init(nml);  // smagorinsky 2d_smag: blending_option off, sub-filter horizontal only
   const std::string cbl = nml.get_string("blayer", "cbl_opt");
   if (cbl == "conventional") cbl_op = lem_conven;
   else if (cbl == "standard") cbl_op = lem_std;
@@ -153,10 +154,15 @@ inline void init(const lfric::NamelistFile& nml) {
   l_use_sml_dsc_fixes = nml.get_logical("blayer", "l_use_sml_dsc_fixes");
   l_converge_ga = nml.get_logical("blayer", "l_converge_ga");
   num_sweeps_bflux = nml.get_int("blayer", "num_sweeps_bflux");
-  // not smagorinsky
-  blending_option = off;
+  blending_option = off;  // 2d_smag (others throw in turb_diff_mod::init)
   ishear_bl = on;
   non_local_bl = on;
+  // cv_scheme lambert_lewis (llcs) in um_physics_init switches the non-local scheme and NG stress off
+  if (nml.get_string("section_choice", "convection", "none") == "um" &&
+      nml.get_string("convection", "cv_scheme") == "lambert_lewis") {
+    non_local_bl = off;
+    ng_stress = off;
+  }
 }
 
 }  // namespace lfric::physics::bl_option_mod

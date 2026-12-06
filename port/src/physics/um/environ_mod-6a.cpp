@@ -132,7 +132,12 @@ void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, in
       dq_detcond(i) = 0.0;
     } }
   } else {
-    throw std::runtime_error("environ_6a: lines 391-395 not ported (not run in the BOMEX reference)");
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
+      dth_detcond(i) = (((planet_constants_mod::lcrcp * qclpk(i)) + (planet_constants_mod::lsrcp * qcfpk(i))) / exk(i));
+      dq_detcond(i) = (qclpk(i) + qcfpk(i));
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("environ_6a: lines 400-414 not ported (not run in the BOMEX reference)");
@@ -224,7 +229,14 @@ void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, in
       }
     } }
   } else {
-    throw std::runtime_error("environ_6a: lines 650-657 not ported (not run in the BOMEX reference)");
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
+      dqclek(i) = 0.0;
+      dqclekp1(i) = 0.0;
+      dqcfek(i) = 0.0;
+      dqcfekp1(i) = 0.0;
+    } }
   }
   if (l_mom_gk) {
     up_ref = A1<double>(1, npnts);

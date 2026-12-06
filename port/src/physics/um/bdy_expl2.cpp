@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 #include "physics/fortran.hpp"
 #include "physics/um/btq_int.hpp"
@@ -14,16 +15,95 @@
 #include "physics/um/kmkh.hpp"
 #include "physics/um/kmkhz_9c.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
+#include "physics/um/modules/turb_diff_mod.hpp"
+#include "physics/um/modules/mixing_config_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
+#include "physics/um/modules/conversions_mod.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "physics/um/modules/pc2_constants_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
+#include "physics/jules/modules/jules_surface_mod.hpp"
 
 namespace lfric::physics {
+
+// fm_drag (UM boundary_layer/fm_drag.f90): orographic form drag stress profiles, formdrag == explicit_stress
+static void fm_drag(int n, int land_pts, V1<int> land_index, int bl_levels, V2<double> u_p, V2<double> v_p,
+                    V2<double> tl, V2<double> qw, V2<double> bt_gb, V2<double> bq_gb, V2<double> rho_wet_tq,
+                    V2<double> z_uv, V2<double> z_tq, V1<double> z0m, V1<double> zh, V1<double> rib_surf,
+                    V1<double> sil_orog_land, V2<double> tau_fd_x, V2<double> tau_fd_y) {
+  using namespace jules_surface_mod;
+  const double vkman = planet_constants_mod::vkman, g = planet_constants_mod::g;
+  const double grcp = planet_constants_mod::grcp;
+  const double ri_crit = 0.5;  // c_surf_mod
+  constexpr double alpha = 12.0, beta = 1.0, fd_decay = 0.3333, max_ht_scale = 300.0, min_ht_scale = 100.0;
+  const double pi_squared = conversions_mod::pi * conversions_mod::pi;
+  for (int k = 1; k <= bl_levels; ++k)
+    for (int i = 1; i <= n; ++i) {
+      tau_fd_x(i, k) = 0.0;
+      tau_fd_y(i, k) = 0.0;
+    }
+  if (land_pts > 0) {
+    std::vector<double> h_m(land_pts + 1), u_hm(land_pts + 1), v_hm(land_pts + 1), tl_hm(land_pts + 1),
+        qw_hm(land_pts + 1), rib(land_pts + 1), db_surf(land_pts + 1), fp_x(land_pts + 1), fp_y(land_pts + 1);
+    std::vector<int> k_for_buoy(land_pts + 1);
+    (void)grcp; (void)g; (void)tl; (void)qw; (void)bt_gb; (void)bq_gb; (void)db_surf;
+    for (int l = 1; l <= land_pts; ++l) {
+      const int i = land_index(l);
+      h_m[l] = fmin2(max_ht_scale, fd_decay * zh(i));
+      h_m[l] = fmax2(min_ht_scale, h_m[l]);
+      k_for_buoy[l] = 0;
+      u_hm[l] = 0.0; v_hm[l] = 0.0; tl_hm[l] = 0.0; qw_hm[l] = 0.0; rib[l] = 0.0;
+    }
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int l = 1; l <= land_pts; ++l) {
+        const int i = land_index(l);
+        if (h_m[l] <= z_uv(i, k) && h_m[l] >= z_uv(i, k - 1)) {
+          k_for_buoy[l] = k - 1;
+          const double wta = (h_m[l] - z_uv(i, k - 1)) / (z_uv(i, k) - z_uv(i, k - 1));
+          const double wtb = (z_uv(i, k) - h_m[l]) / (z_uv(i, k) - z_uv(i, k - 1));
+          u_hm[l] = wta * u_p(i, k) + wtb * u_p(i, k - 1);
+          v_hm[l] = wta * v_p(i, k) + wtb * v_p(i, k - 1);
+        }
+      }
+    // fd_stability_dep == use_bulk_ri (2) is not an LFRic option (only none, surf_ri)
+    for (int l = 1; l <= land_pts; ++l) {
+      const int i = land_index(l);
+      double rib_fn;
+      if (fd_stability_dep >= 1) {
+        rib_fn = 1.0 - rib_surf(i) / ri_crit;
+        if (rib_fn > 1.0) rib_fn = 1.0;
+        if (rib_fn < 0.0) rib_fn = 0.0;
+      } else {
+        rib_fn = 1.0;
+      }
+      const double zeta = std::log(h_m[l] / z0m(i));
+      double tausx = u_hm[l] * std::sqrt(u_hm[l] * u_hm[l] + v_hm[l] * v_hm[l]);
+      double tausy = v_hm[l] * std::sqrt(u_hm[l] * u_hm[l] + v_hm[l] * v_hm[l]);
+      const double fp_x_steep = 0.5 * rho_wet_tq(i, 1) * orog_drag_param * sil_orog_land(l) * rib_fn * tausx;
+      const double fp_y_steep = 0.5 * rho_wet_tq(i, 1) * orog_drag_param * sil_orog_land(l) * rib_fn * tausy;
+      tausx = (vkman / zeta) * (vkman / zeta) * tausx;
+      tausy = (vkman / zeta) * (vkman / zeta) * tausy;
+      const double fp_x_low = rho_wet_tq(i, 1) * alpha * beta * pi_squared * sil_orog_land(l) * sil_orog_land(l) * rib_fn * tausx;
+      const double fp_y_low = rho_wet_tq(i, 1) * alpha * beta * pi_squared * sil_orog_land(l) * sil_orog_land(l) * rib_fn * tausy;
+      fp_x[l] = fmin2(fp_x_low, fp_x_steep);
+      fp_y[l] = fmin2(fp_y_low, fp_y_steep);
+      tau_fd_x(i, 1) = fp_x[l];
+      tau_fd_y(i, 1) = fp_y[l];
+    }
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int l = 1; l <= land_pts; ++l) {
+        const int i = land_index(l);
+        const double height_fac = std::exp(fmin2(z_tq(i, k - 1) / h_m[l], 80.0));
+        tau_fd_x(i, k) = tau_fd_x(i, 1) / height_fac;
+        tau_fd_y(i, k) = tau_fd_y(i, 1) / height_fac;
+      }
+  }
+}
 
 void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double> p_theta_levels,
                V2<double> r_theta_levels, V2<double> u_p, V2<double> v_p, V1<double> u_0_px, V1<double> v_0_px,
@@ -49,7 +129,6 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   using namespace bl_option_mod;
   using namespace planet_constants_mod;
   using bl_option_mod::rmdi;
-  (void)tau_fd_x; (void)tau_fd_y; (void)rneutml_sq; (void)visc_m; (void)visc_h; (void)delta_smag; (void)max_diff;
   (void)micro_tends; (void)rad_hr; (void)tstar; (void)pstar; (void)rhostar; (void)rib_gb; (void)sil_orog_land;
   (void)ho2r2_orog; (void)u_p; (void)v_p;
   constexpr int k_log_layr = 2;
@@ -61,17 +140,16 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   const int k_end = nlsizes_namelist_mod::model_levels;  // tdims%k_end
 
   if (idyndiag != DynDiag_ZL_CuOnly) throw std::runtime_error("bdy_expl2: idyndiag option not ported");
-  if (i_interp_local != i_interp_local_cf_dbdz) throw std::runtime_error("bdy_expl2: i_interp_local option not ported");
   if (l_use_surf_in_ri) throw std::runtime_error("bdy_expl2: l_use_surf_in_ri not ported");
-  if (sg_orog_mixing != off) throw std::runtime_error("bdy_expl2: sg_orog_mixing not ported");
-  if (non_local_bl != on) throw std::runtime_error("bdy_expl2: non_local_bl off not ported");
+  if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda)
+    throw std::runtime_error("bdy_expl2: sg_orog_mixing extended_tail not ported");
   if (blending_option != off) throw std::runtime_error("bdy_expl2: blending_option not ported");
-  if (local_fa != to_sharp_across_1km) throw std::runtime_error("bdy_expl2: local_fa not ported");
-  if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based && cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::imdi_rhcpt)
+  if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
+    throw std::runtime_error("bdy_expl2: local_fa not ported");
+  if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based && cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::imdi_rhcpt &&
+      cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_off)
     throw std::runtime_error("bdy_expl2: i_rhcpt option not ported");
-  if (cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar) throw std::runtime_error("bdy_expl2: bm_ez_opt entpar not ported");
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("bdy_expl2: l_mr_physics false not ported");
-  if (improved_tke_diag) throw std::runtime_error("bdy_expl2: improved_tke_diag not ported");
   if (!BL_diag.l_tke) throw std::runtime_error("bdy_expl2: l_tke false not ported");
 
   A1<int> dynamic_bl_diag(1, n), ntml_save(1, n), ntml_local(1, n), ntml_nl(1, n), sml_disc_inv(1, n),
@@ -114,49 +192,73 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     dqwdz(i, 1) = dqwdz(i, 2);
   }
 
-  // i_interp_local == i_interp_local_cf_dbdz
-  for (int k = 1; k <= bl_levels; ++k) {
-    qsat_mix(&qs_tl(1), &tl(1, k), &p_theta_levels(1, k), n);
-    for (int i = 1; i <= n; ++i) supersat(i, k) = a_qs(i, k) * (qw(i, k) - qs_tl(i));
-  }
-  for (int k = 2; k <= bl_levels; ++k)
-    for (int i = 1; i <= n; ++i) {
-      const double frac_sat = fmin2(cf_bulk(i, k - 1), cf_bulk(i, k));
-      const double frac_dry = one - fmax2(cf_bulk(i, k - 1), cf_bulk(i, k));
-      const double frac_edg = one - (frac_sat + frac_dry);
-      double frac_lev;
-      if (cf_bulk(i, k - 1) > cf_bulk(i, k)) {
-        const double qc_tot = (qcl(i, k - 1) + qcf(i, k - 1)) / cf_bulk(i, k - 1);
-        if (supersat(i, k - 1) - supersat(i, k) > qc_tot) frac_lev = qc_tot / (supersat(i, k - 1) - supersat(i, k));
-        else frac_lev = one;
-      } else if (cf_bulk(i, k) > cf_bulk(i, k - 1)) {
-        const double qc_tot = (qcl(i, k) + qcf(i, k)) / cf_bulk(i, k);
-        if (supersat(i, k) - supersat(i, k - 1) > qc_tot) frac_lev = qc_tot / (supersat(i, k) - supersat(i, k - 1));
-        else frac_lev = one;
-      } else {
-        frac_lev = zero;
+  if (i_interp_local == i_interp_local_gradients) {
+    // interpolate gradients to theta-levels, then calculate dbdz on theta-levels (dbdz(k) is on theta-level k-1)
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double weight1 = z_uv(i, k) - z_uv(i, k - 1);
+        const double weight2 = z_tq(i, k - 1) - z_uv(i, k - 1);
+        const double weight3 = z_uv(i, k) - z_tq(i, k - 1);
+        dsldzm(i, k) = weight2 * dsldz(i, k) + weight3 * dsldz(i, k - 1);
+        dqwdzm(i, k) = weight2 * dqwdz(i, k) + weight3 * dqwdz(i, k - 1);
+        dbdz(i, k) = g * (bt_gb(i, k - 1) * dsldzm(i, k) + bq_gb(i, k - 1) * dqwdzm(i, k)) / weight1;
+        const double dsldzm_ga = weight2 * dsldz_ga(i, k) + weight3 * dsldz_ga(i, k - 1);
+        dbdz_ga(i, k) = g * (bt_gb(i, k - 1) * dsldzm_ga + bq_gb(i, k - 1) * dqwdzm(i, k)) / weight1;
+        dsldzm(i, k) = dsldzm(i, k) / weight1;
+        dqwdzm(i, k) = dqwdzm(i, k) / weight1;
       }
-      const double weight2 = frac_sat + frac_lev * frac_edg;
-      const double weight1 = (z_uv(i, k) - z_tq(i, k - 1)) / (z_tq(i, k) - z_tq(i, k - 1));
-      const double bt_rh = weight2 * ((one - weight1) * bt_cld(i, k - 1) + weight1 * bt_cld(i, k)) +
-                           (one - weight2) * ((one - weight1) * bt(i, k - 1) + weight1 * bt(i, k));
-      const double bq_rh = weight2 * ((one - weight1) * bq_cld(i, k - 1) + weight1 * bq_cld(i, k)) +
-                           (one - weight2) * ((one - weight1) * bq(i, k - 1) + weight1 * bq(i, k));
-      dbdz_rh(i, k) = g * (bt_rh * dsldz(i, k) + bq_rh * dqwdz(i, k));
-      dbdz_ga_rh(i, k) = g * (bt_rh * dsldz_ga(i, k) + bq_rh * dqwdz(i, k));
+    // .not. l_use_surf_in_ri: overwrite element 2 with the level 1 to 2 gradients
+    {
+      const int k = 2;
+      for (int i = 1; i <= n; ++i) {
+        dbdz(i, k) = g * (bt_gb(i, k - 1) * dsldz(i, k) + bq_gb(i, k - 1) * dqwdz(i, k));
+        dbdz_ga(i, k) = g * (bt_gb(i, k - 1) * dsldz_ga(i, k) + bq_gb(i, k - 1) * dqwdz(i, k));
+      }
     }
-  for (int i = 1; i <= n; ++i) {
-    dbdz_rh(i, 1) = g * (bt_gb(i, 1) * dsldz(i, 1) + bq_gb(i, 1) * dqwdz(i, 1));
-    dbdz_ga_rh(i, 1) = g * (bt_gb(i, 1) * dsldz_ga(i, 1) + bq_gb(i, 1) * dqwdz(i, 1));
-  }
-  for (int k = 2; k <= bl_levels; ++k)
+  } else {  // i_interp_local == i_interp_local_cf_dbdz
+    for (int k = 1; k <= bl_levels; ++k) {
+      qsat_mix(&qs_tl(1), &tl(1, k), &p_theta_levels(1, k), n);
+      for (int i = 1; i <= n; ++i) supersat(i, k) = a_qs(i, k) * (qw(i, k) - qs_tl(i));
+    }
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double frac_sat = fmin2(cf_bulk(i, k - 1), cf_bulk(i, k));
+        const double frac_dry = one - fmax2(cf_bulk(i, k - 1), cf_bulk(i, k));
+        const double frac_edg = one - (frac_sat + frac_dry);
+        double frac_lev;
+        if (cf_bulk(i, k - 1) > cf_bulk(i, k)) {
+          const double qc_tot = (qcl(i, k - 1) + qcf(i, k - 1)) / cf_bulk(i, k - 1);
+          if (supersat(i, k - 1) - supersat(i, k) > qc_tot) frac_lev = qc_tot / (supersat(i, k - 1) - supersat(i, k));
+          else frac_lev = one;
+        } else if (cf_bulk(i, k) > cf_bulk(i, k - 1)) {
+          const double qc_tot = (qcl(i, k) + qcf(i, k)) / cf_bulk(i, k);
+          if (supersat(i, k) - supersat(i, k - 1) > qc_tot) frac_lev = qc_tot / (supersat(i, k) - supersat(i, k - 1));
+          else frac_lev = one;
+        } else {
+          frac_lev = zero;
+        }
+        const double weight2 = frac_sat + frac_lev * frac_edg;
+        const double weight1 = (z_uv(i, k) - z_tq(i, k - 1)) / (z_tq(i, k) - z_tq(i, k - 1));
+        const double bt_rh = weight2 * ((one - weight1) * bt_cld(i, k - 1) + weight1 * bt_cld(i, k)) +
+                             (one - weight2) * ((one - weight1) * bt(i, k - 1) + weight1 * bt(i, k));
+        const double bq_rh = weight2 * ((one - weight1) * bq_cld(i, k - 1) + weight1 * bq_cld(i, k)) +
+                             (one - weight2) * ((one - weight1) * bq(i, k - 1) + weight1 * bq(i, k));
+        dbdz_rh(i, k) = g * (bt_rh * dsldz(i, k) + bq_rh * dqwdz(i, k));
+        dbdz_ga_rh(i, k) = g * (bt_rh * dsldz_ga(i, k) + bq_rh * dqwdz(i, k));
+      }
     for (int i = 1; i <= n; ++i) {
-      const double weight1 = (z_tq(i, k - 1) - z_uv(i, k - 1)) / (z_uv(i, k) - z_uv(i, k - 1));
-      dbdz(i, k) = (one - weight1) * dbdz_rh(i, k - 1) + weight1 * dbdz_rh(i, k);
-      dbdz_ga(i, k) = (one - weight1) * dbdz_ga_rh(i, k - 1) + weight1 * dbdz_ga_rh(i, k);
-      dsldzm(i, k) = (one - weight1) * dsldz(i, k - 1) + weight1 * dsldz(i, k);
-      dqwdzm(i, k) = (one - weight1) * dqwdz(i, k - 1) + weight1 * dqwdz(i, k);
+      dbdz_rh(i, 1) = g * (bt_gb(i, 1) * dsldz(i, 1) + bq_gb(i, 1) * dqwdz(i, 1));
+      dbdz_ga_rh(i, 1) = g * (bt_gb(i, 1) * dsldz_ga(i, 1) + bq_gb(i, 1) * dqwdz(i, 1));
     }
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double weight1 = (z_tq(i, k - 1) - z_uv(i, k - 1)) / (z_uv(i, k) - z_uv(i, k - 1));
+        dbdz(i, k) = (one - weight1) * dbdz_rh(i, k - 1) + weight1 * dbdz_rh(i, k);
+        dbdz_ga(i, k) = (one - weight1) * dbdz_ga_rh(i, k - 1) + weight1 * dbdz_ga_rh(i, k);
+        dsldzm(i, k) = (one - weight1) * dsldz(i, k - 1) + weight1 * dsldz(i, k);
+        dqwdzm(i, k) = (one - weight1) * dqwdz(i, k - 1) + weight1 * dqwdz(i, k);
+      }
+  }
 
   // .not. l_subfilter_vert
   for (int k = 2; k <= bl_levels; ++k)
@@ -166,10 +268,42 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       dvdzm(i, k) = fmax2(1.0e-12, std::sqrt(dzu * dzu + dzv * dzv) * rdz(i, k));
     }
 
+  A2<double> rmlmax2(1, n, 1, bl_levels);
+  if (turb_diff_mod::l_subfilter_horiz || turb_diff_mod::l_subfilter_vert) {
+    if (mixing_config_mod::smag_l_calc == mixing_config_mod::smag_l_calc_use_geo) {
+      for (int k = 1; k <= bl_levels; ++k)
+        for (int i = 1; i <= n; ++i)
+          rmlmax2(i, k) = frpow(delta_smag(i) * delta_smag(i) * dzl_charney(i, k), one_third);
+    } else {
+      for (int k = 1; k <= bl_levels; ++k)
+        for (int i = 1; i <= n; ++i) rmlmax2(i, k) = delta_smag(i);
+    }
+    // l_rp2 false
+    for (int k = 1; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) rmlmax2(i, k) = fipow(turb_diff_mod::mix_factor * rmlmax2(i, k), 2);
+    const double vkman_s = planet_constants_mod::vkman;
+    for (int k = 1; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i)
+        rneutml_sq(i, k) = one / (one / fipow(vkman_s * (z_tq(i, k) + z0m_eff_gb(i)), 2) + one / rmlmax2(i, k));
+  }
+
   for (int i = 1; i <= n; ++i) sigma_h(i) = zero;
   for (int l = 1; l <= land_pts; ++l) {
     const int il = land_index(l);
     sigma_h(il) = fmin2(sd_orog(l), 300.0);
+  }
+
+  // enhance resolved shear through unresolved subgrid drainage flows
+  if (sg_orog_mixing == sg_shear || sg_orog_mixing == sg_shear_enh_lambda) {
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (sigma_h(i) > one) {
+          const double zpr = z_tq(i, k - 1) / sigma_h(i);
+          const double weight1 = one_half * (one - std::tanh(4.0 * (zpr - one)));
+          const double slope = one / std::sqrt(25.0 + fipow(h_scale / sigma_h(i), 2));
+          dvdzm(i, k) = fmax2(dvdzm(i, k), weight1 * slope * t_drain * dbdz(i, k));
+        }
+      }
   }
 
   A2<double> ri_work(1, n, 2, bl_levels);
@@ -184,7 +318,10 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     for (int k = 2; k <= bl_levels; ++k)
       for (int i = 1; i <= n; ++i) BL_diag.gradrich(i, k) = ri(i, k);
 
-  // formdrag /= explicit_stress: no form-drag stress here
+  if (jules_surface_mod::formdrag == jules_surface_mod::explicit_stress) {
+    fm_drag(n, land_pts, land_index, bl_levels, u_p, v_p, tl, qw, bt_gb, bq_gb, rho_wet_tq, z_uv, z_tq, z0m_eff_gb,
+            zh_prev, rib_gb, sil_orog_land, tau_fd_x, tau_fd_y);
+  }
 
   for (int i = 1; i <= n; ++i) {
     if (fb_surf(i) < zero) {
@@ -262,7 +399,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     zhnl(i) = zh(i);
   }
 
-  // non_local_bl == on
+  if (non_local_bl == on) {
   kmkhz_9c(n, bl_levels, BL_diag, p_theta_levels, rho_wet_tq, rho_mix, rho_mix_tq, t, q, qcl, qcf, cf_bulk, qw, tl,
            dzl_charney, rdz_charney_grid, z_tq, z_uv, rad_hr, micro_tends, bt, bq, btm, bqm, dqsdt, btm_cld, bqm_cld,
            a_qs, a_qsm, a_dqsdtm, u_s, fb_surf, rhostar, ntpar, zh_prev, zhpar, z_lcl, zmaxb_for_dsc, zmaxt_for_dsc,
@@ -270,12 +407,46 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
            rhokh_top, zhsc, zdsc_base, unstable, dsc, coupled, sml_disc_inv, dsc_disc_inv, ntdsc, nbdsc, f_ngstress,
            tke_nl, grad_t_adj, grad_q_adj, rhof2, rhofsc, ft_nt, fq_nt, ft_nt_dscb, fq_nt_dscb, tothf_zh, tothf_zhsc,
            totqf_zh, totqf_zhsc, kent, we_lim, t_frac, zrzi, kent_dsc, we_lim_dsc, t_frac_dsc, zrzi_dsc, kplume);
+  } else {
+    // not non_local_bl: all variables from the non-local scheme set to zero or "off"
+    for (int i = 1; i <= n; ++i) {
+      unstable(i) = (fb_surf(i) > zero);
+      cumulus(i) = 0;
+      l_shallow(i) = 0;
+      sml_disc_inv(i) = 0;
+      ntpar(i) = 0;
+      ntml_nl(i) = -1;
+      zhnl(i) = zero;
+      dzh(i) = zero;
+      grad_t_adj(i) = zero;
+      grad_q_adj(i) = zero;
+      dsc(i) = 0;
+      dsc_disc_inv(i) = 0;
+      ntdsc(i) = 0;
+      nbdsc(i) = 0;
+      zhsc(i) = zero;
+      zdsc_base(i) = zero;
+      coupled(i) = 0;
+      kent(i) = 2;
+      kent_dsc(i) = 2;
+      kplume(i) = 1;
+    }
+    for (int ient = 1; ient <= 3; ++ient)
+      for (int i = 1; i <= n; ++i) {
+        t_frac(i, ient) = zero;
+        zrzi(i, ient) = zero;
+        we_lim(i, ient) = zero;
+        t_frac_dsc(i, ient) = zero;
+        zrzi_dsc(i, ient) = zero;
+        we_lim_dsc(i, ient) = zero;
+      }
+  }
 
   A1<double> cumulus_cth(1, n);
   for (int i = 1; i <= n; ++i) cumulus_cth(i) = zero;
 
   A2<double> elm(1, n, 2, bl_levels), elh(1, n, 2, bl_levels), elh_rho(1, n, 2, bl_levels), rhokh_th(1, n, 1, bl_levels),
-      fm_3d(1, n, 1, bl_levels), fh_3d(1, n, 1, bl_levels), rmlmax2(1, n, 1, bl_levels);
+      fm_3d(1, n, 1, bl_levels), fh_3d(1, n, 1, bl_levels);
   double lambda_min = uninit_value<double>();
   ex_coef(n, bl_levels, k_log_layr, BL_diag, sigma_h, flandg, dvdzm, ri, rho_wet_tq, z_uv, z_tq, z0m_eff_gb, zhnl, zhpar,
           zhsc, zdsc_base, ntpar, ntml_nl, ntdsc, nbdsc, cumulus_cth, rmlmax2, rneutml_sq, delta_smag, cumulus,
@@ -288,9 +459,23 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       const double weight3 = z_uv(i, k) - z_tq(i, k - 1);
       if (k == bl_levels) rhokh(i, k) = (weight2 / weight1) * rhokh_th(i, k);
       else rhokh(i, k) = (weight3 / weight1) * rhokh_th(i, k + 1) + (weight2 / weight1) * rhokh_th(i, k);
-      // local_fa is not free_trop_layers or smooth_to_bdys
-      if ((sbl_op != equilibrium_sbl) || (fb_surf(i) > zero)) {
-        // sg_orog_mixing /= sg_shear_enh_lambda
+      if (local_fa == free_trop_layers || local_fa == smooth_to_bdys) {
+        // elh is already included in rhokh_th, so elh_rho is not applied here
+      } else if ((sbl_op != equilibrium_sbl) || (fb_surf(i) > zero)) {
+        if (sg_orog_mixing == sg_shear_enh_lambda) {
+          // reinstate the UKV drainage flow bug here: lambdah was not enhanced as intended (and as done in ex_coef)
+          const double vkman = planet_constants_mod::vkman;
+          double lambdah = fmax2(lambda_min, 0.15 * zh_local(i));
+          if (k >= ntml_local(i) + 2) lambdah = lambda_min;
+          if (k <= k_log_layr) {
+            const double vkz = vkman * (z_tq(i, k) - z_tq(i, k - 1));
+            const double f_log = std::log((z_tq(i, k) + z0m_eff_gb(i)) / (z_tq(i, k - 1) + z0m_eff_gb(i)));
+            elh_rho(i, k) = vkz / (f_log + vkz / lambdah);
+          } else {
+            const double vkz = vkman * (z_uv(i, k) + z0m_eff_gb(i));
+            elh_rho(i, k) = vkz / (one + vkz / lambdah);
+          }
+        }
         rhokh(i, k) = elh_rho(i, k) * rhokh(i, k);
       }
       // l_mr_physics
@@ -324,8 +509,40 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       BL_diag.tke(i, k) = fmax2(tke_loc(i, k), tke_nl(i, k));
       BL_diag.tke(i, k) = tke_diag_fac * BL_diag.tke(i, k);
     }
-  for (int k = 2; k <= bl_levels; ++k)
-    for (int i = 1; i <= n; ++i) BL_diag.tke(i, k) = fmin2(max_tke, BL_diag.tke(i, k));
+  if (!improved_tke_diag)
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) BL_diag.tke(i, k) = fmin2(max_tke, BL_diag.tke(i, k));
+
+  if (cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar) {
+    // mixing-length for the bimodal cloud scheme, using Km and TKE
+    constexpr double bm_tiny = pc2_constants_mod::bm_tiny;
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (BL_diag.tke(i, k + 1) > 0.0)
+          mix_len_bm(i, k) = fmax2((rhokm(i, k + 1) / rho_wet_tq(i, k)) / std::sqrt(two_thirds * BL_diag.tke(i, k + 1)), bm_tiny);
+        else
+          mix_len_bm(i, k) = bm_tiny;
+      }
+    for (int i = 1; i <= n; ++i) {
+      int k;
+      if (sml_disc_inv(i) > 0 && ntml_nl(i) > 1) {
+        k = ntml_nl(i) + 1;
+        if (zhnl(i) < z_uv(i, k)) k = k - 1;
+        if (zhnl(i) > z_uv(i, k + 1)) k = k + 1;
+        const double weight1 = (zhnl(i) - z_uv(i, k)) / (z_uv(i, k + 1) - z_uv(i, k));
+        mix_len_bm(i, k) = mix_len_bm(i, k) + weight1 * fmax2(one_half * mix_len_bm(i, k - 1) - mix_len_bm(i, k), zero);
+      }
+      if (dsc_disc_inv(i) > 0 && ntdsc(i) > 1) {
+        k = ntdsc(i) + 1;
+        if (zhsc(i) < z_uv(i, k)) k = k - 1;
+        if (zhsc(i) > z_uv(i, k + 1)) k = k + 1;
+        const double weight1 = (zhsc(i) - z_uv(i, k)) / (z_uv(i, k + 1) - z_uv(i, k));
+        mix_len_bm(i, k) = mix_len_bm(i, k) + weight1 * fmax2(one_half * mix_len_bm(i, k - 1) - mix_len_bm(i, k), zero);
+      }
+    }
+    for (int k = bl_levels; k <= k_end; ++k)
+      for (int i = 1; i <= n; ++i) mix_len_bm(i, k) = bm_tiny;
+  }
 
   // l_subgrid_qcl_mp (turb_gen_mixph) or PC2 with bimodal initiation
   if (mphys_inputs_mod::l_subgrid_qcl_mp || cv_run_mod::l_wvar_for_conv || cloud_inputs_mod::i_cld_vn == 3 ||
@@ -337,10 +554,34 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
         if (BL_diag.tke(i, k) > 1.0e-12) bl_w_var(i, k) = two_thirds * BL_diag.tke(i, k);
   }
 
+  if (improved_tke_diag)
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) BL_diag.tke(i, k) = fmin2(max_tke, BL_diag.tke(i, k));
+
   for (int i = 1; i <= n; ++i) {
     int kp = 2;
     while (kp < bl_levels && rhokmz(i, kp + 1) > rhokmz(i, kp)) kp = kp + 1;
     for (int k = 2; k <= kp - 1; ++k) BL_diag.tke(i, k) = fmax2(tke_loc(i, k), tke_nl(i, kp));
+  }
+
+  if (turb_diff_mod::l_subfilter_horiz || turb_diff_mod::l_subfilter_vert) {
+    // 2d_smag (blending off): visc_m, visc_h on entry are the shear; now lambda^2*S*FM and lambda^2*S*FH
+    if (blending_option != off || turb_diff_mod::l_subfilter_vert)
+      throw std::runtime_error("bdy_expl2: smagorinsky blending/vertical not ported");
+    for (int k = 1; k <= bl_levels; ++k) {
+      for (int i = 1; i <= n; ++i) {
+        visc_m(i, k) = visc_m(i, k) * rneutml_sq(i, k);
+        visc_h(i, k) = visc_h(i, k) * rneutml_sq(i, k);
+      }
+      if (k < bl_levels) {
+        for (int i = 1; i <= n; ++i) {
+          visc_h(i, k) = visc_h(i, k) * fh_3d(i, k + 1);
+          visc_m(i, k) = visc_m(i, k) * fm_3d(i, k + 1);
+          visc_h(i, k) = fmin2(visc_h(i, k), max_diff(i));
+          visc_m(i, k) = fmin2(visc_m(i, k), max_diff(i));
+        }
+      }
+    }
   }
 
   for (int i = 1; i <= n; ++i) {
@@ -390,11 +631,16 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   for (int i = 1; i <= n; ++i) {
     uw0(i) = -rhokm(i, 1) * (u_p(i, 1) - u_0_px(i));
     vw0(i) = -rhokm(i, 1) * (v_p(i, 1) - v_0_px(i));
+    if (jules_surface_mod::formdrag == jules_surface_mod::explicit_stress) {
+      uw0(i) = uw0(i) - tau_fd_x(i, 1);
+      vw0(i) = vw0(i) - tau_fd_y(i, 1);
+    }
   }
 
-  // non_local_bl == on
   for (int i = 1; i <= n; ++i) {
-    if (cumulus(i)) {
+    if (non_local_bl != on) {
+      ntml(i) = ntml_local(i);
+    } else if (cumulus(i)) {
       if (!cv_run_mod::l_param_conv) ntml(i) = 2 > ntml_nl(i) - 1 ? 2 : ntml_nl(i) - 1;
     } else {
       ntml(i) = ntml_nl(i) > ntdsc(i) ? ntml_nl(i) : ntdsc(i);
@@ -521,7 +767,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
           tgrad_bm(i, k - 1) = dsldzm(i, k);
       }
   }
-  (void)mix_len_bm; (void)dzl_charney; (void)bt_gb;
+  (void)bt_gb;
 }
 
 }  // namespace lfric::physics

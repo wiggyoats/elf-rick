@@ -41,6 +41,7 @@ inline int i_pc2_homog_g_method = -32768;  // imdi
 // The select case on pc2_homog_g_method in um_physics_init_mod.
 inline void init_pc2_homog_g_method(const lfric::NamelistFile& nml) {
   if (!cloud_um(nml)) return;
+  if (nml.get_string("cloud", "scheme") != "pc2") return;  // set in the scheme_pc2 case only
   const std::string o = nml.get_string("cloud", "pc2_homog_g_method");
   if (o == "cf") i_pc2_homog_g_method = 1;
   else if (o == "width") i_pc2_homog_g_method = 2;
@@ -80,6 +81,7 @@ inline double turb_var_fac_bm = -32768.0 * 32768.0;  // rmdi
 inline double min_sigx_fac = 2.5;
 inline bool l_bm_sigma_s_grad = false;
 inline bool l_bm_tweaks = false;
+inline double ent_coef_bm = -32768.0 * 32768.0;  // rmdi (bm_ez_opt entpar only)
 
 // The cloud_pc2_tol assignments, the bimodal options and the scheme_pc2 case of
 // um_physics_init_mod for these items (idempotent).
@@ -93,7 +95,10 @@ inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
   turb_var_fac_bm = nml.get_real("cloud", "turb_var_fac_bm");
   l_bm_sigma_s_grad = nml.get_logical("cloud", "l_bm_sigma_s_grad");
   l_bm_tweaks = nml.get_logical("cloud", "l_bm_tweaks");
+  // ent_coef_bm_in is rmdi when the &cloud namelist omits it
+  ent_coef_bm = nml.raw("cloud", "ent_coef_bm") ? nml.get_real("cloud", "ent_coef_bm") : -32768.0 * 32768.0;
   init_bm_ez_opt(nml);
+  if (nml.get_string("cloud", "scheme") != "pc2") return;  // pc2_init_logic/method are set in the scheme_pc2 case only
   const std::string l = nml.get_string("cloud", "pc2_init_logic");
   if (l == "original") i_pc2_init_logic = 1;
   else if (l == "smooth") i_pc2_init_logic = 3;
@@ -107,7 +112,7 @@ inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
 
 
 // Cloud items used by the large-scale precipitation (um_physics_init_mod, UM cloud scheme settings).
-constexpr int i_cld_off = 0, i_cld_smith = 1, i_cld_pc2 = 2;
+constexpr int i_cld_off = 0, i_cld_smith = 1, i_cld_pc2 = 2, i_cld_bimodal = 3;
 constexpr int ignore_shear = 0, original_but_wrong = 1, real_shear = 2;
 inline int i_cld_vn = -32768;  // imdi
 inline int falliceshear_method = -32768;
@@ -127,13 +132,15 @@ inline void init_precip_cloud(const lfric::NamelistFile& nml) {
   else if (f == "constant") falliceshear_method = original_but_wrong;
   else if (f == "real") falliceshear_method = real_shear;
   else throw std::runtime_error("cloud_inputs_mod: unknown falliceshear_method " + f);
-  ice_width = nml.get_real("cloud", "ice_width");
+  // ice_width is only in the namelist when subgrid_qv is on (rose-meta trigger); otherwise the cloud_config_mod default rmdi
+  ice_width = nml.raw("cloud", "ice_width") ? nml.get_real("cloud", "ice_width") : -1073741824.0;
   l_subgrid_qv = nml.get_logical("cloud", "subgrid_qv");
   const std::vector<double> rh = nml.get_real_list("cloud", "rh_crit");
   for (std::size_t k = 0; k < rh.size() && k < 85; ++k) rhcrit[k + 1] = rh[k];
   const std::string sch = nml.get_string("cloud", "scheme");
   if (sch == "pc2") i_cld_vn = i_cld_pc2;
   else if (sch == "smith") i_cld_vn = i_cld_smith;
+  else if (sch == "bimodal") i_cld_vn = i_cld_bimodal;
   else throw std::runtime_error("cloud_inputs_mod: cloud scheme " + sch + " not ported for the precipitation");
 }
 
@@ -156,6 +163,10 @@ inline void init_bl_cloud(const lfric::NamelistFile& nml) {
   else if (o == "tke") i_rhcpt = rhcpt_tke_based;
   else throw std::runtime_error("cloud_inputs_mod: unknown rh_crit_opt " + o);
   const std::string sch = nml.get_string("cloud", "scheme");
+  if (sch == "bimodal") {  // scheme_bimodal: forced_cu = off
+    forced_cu = forced_cu_off;
+    return;
+  }
   if (sch != "pc2") throw std::runtime_error("cloud_inputs_mod: cloud scheme " + sch + " not ported for forced_cu");
   forced_cu = nml.get_string("convection", "cv_scheme") == "comorph" ? forced_cu_cca : cbl_and_cu;
 }

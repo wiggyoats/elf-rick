@@ -1,15 +1,18 @@
 // pc2_bm_initiate (UM large_scale_cloud/pc2_bm_initiate.f90), ported bit for bit
-// for the options the BOMEX case uses (bm_ez_opt orig/subcrit; entpar not ported).
+// (all bm_ez_opt options; the mode diagnostics of l_calc_diag are not ported).
 #include "physics/um/pc2_bm_initiate.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/um/bm_cld.hpp"
+#include "physics/um/bm_entrain_parcel.hpp"
 #include "physics/um/bm_ez_diagnosis.hpp"
 #include "physics/um/bm_ql_mean.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
@@ -24,10 +27,10 @@ namespace lfric::physics {
 
 void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* cumulus, const double* tgrad_bm,
                      const double* bl_w_var, const double* tau_dec_bm, const double* tau_hom_bm,
-                     const double* tau_mph_bm, const double* ri_bm, const double* /*mix_len_bm*/, const double* zh,
+                     const double* tau_mph_bm, const double* ri_bm, const double* mix_len_bm, const double* zh,
                      const double* zhsc, const double* dzh, const double* bl_type_7, int nlevels,
                      const double* zlcl_mixed, const double* r_theta_levels, const double* z_theta, double* t,
-                     double* /*cf*/, double* cfl, double* cff, double* q, double* qcl, const double* qcf, double* sskew,
+                     double* cf, double* cfl, double* cff, double* q, double* qcl, const double* qcf, double* sskew,
                      double* svar_turb, double* svar_bm, bool l_calc_diag, bool l_mixing_ratio) {
   using namespace cloud_inputs_mod;
   using namespace pc2_constants_mod;
@@ -41,7 +44,7 @@ void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* c
   using water_constants_mod::lc;
 
   if (l_calc_diag) throw std::runtime_error("pc2_bm_initiate: l_calc_diag (mode diagnostics) not ported");
-  if (i_bm_ez_opt == i_bm_ez_entpar) throw std::runtime_error("pc2_bm_initiate: bm_ez_opt entpar not ported");
+  if (!l_mixing_ratio) throw std::runtime_error("pc2_bm_initiate: l_mixing_ratio false not ported");
 
   const int n = row_length;
   auto ix = [n](int i, int k) { return std::size_t(i - 1) + std::size_t(n) * (k - 1); };
@@ -82,9 +85,21 @@ void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* c
 
   bm_ql_mean(n, nlevels, qt_in.data(), p_theta_levels, ql_mean.data());
 
-  // select case (i_bm_ez_opt): orig and subcrit
-  bm_ez_diagnosis(n, p_theta_levels, tgrad_bm, z_theta, ri_bm, zh, zhsc, dzh, bl_type_7, nlevels, tl_in.data(),
-                  qt_in.data(), l_mixing_ratio, kez_inv.data(), kez_bottom.data(), kez_top.data());
+  std::vector<double> tl_above(n3), qt_above(n3), tau_dec_above(n3), tau_hom_above(n3), wvar_above(n3),
+      dtldz_above(n3), dqtdz_above(n3), tl_below(n3), qt_below(n3), tau_dec_below(n3), tau_hom_below(n3),
+      wvar_below(n3), dtldz_below(n3), dqtdz_below(n3);
+
+  // select case (i_bm_ez_opt)
+  if (i_bm_ez_opt == i_bm_ez_orig || i_bm_ez_opt == i_bm_ez_subcrit) {
+    bm_ez_diagnosis(n, p_theta_levels, tgrad_bm, z_theta, ri_bm, zh, zhsc, dzh, bl_type_7, nlevels, tl_in.data(),
+                    qt_in.data(), l_mixing_ratio, kez_inv.data(), kez_bottom.data(), kez_top.data());
+  } else if (i_bm_ez_opt == i_bm_ez_entpar) {
+    bm_entrain_parcel(n, nlevels, zh, zhsc, dzh, bl_type_7, z_theta, bl_w_var, tau_dec_bm, tau_hom_bm, mix_len_bm,
+                      tl_in.data(), qt_in.data(), tl_below.data(), qt_below.data(), wvar_below.data(),
+                      tau_dec_below.data(), tau_hom_below.data(), dtldz_below.data(), dqtdz_below.data(),
+                      tl_above.data(), qt_above.data(), wvar_above.data(), tau_dec_above.data(),
+                      tau_hom_above.data(), dtldz_above.data(), dqtdz_above.data());
+  }
 
   for (int k = nlevels; k >= 1; --k) {  // need to work down for cfl_max
     km1 = std::max(k - 1, 1);
@@ -160,7 +175,39 @@ void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* c
       svar_turb[ix(i, k)] = sigx[lx(i, 2)];
     }
 
-    // else branch of (i_bm_ez_opt == i_bm_ez_entpar)
+    if (i_bm_ez_opt == i_bm_ez_entpar) {
+      for (int i = 1; i <= n; ++i) {
+        l_set_modes[i - 1] = mix_len_bm[ix(i, k)] > 0.0001 * (z_theta[ix(i, kp1)] - z_theta[ix(i, km1)]);
+        if (l_set_modes[i - 1]) {
+          tlx = tl_above[ix(i, k)];
+          qsat_wat_mix(&qsl_lay[lx(i, 3)], &tlx, &p_theta_levels[ix(i, k)], 1);
+          qsat_mix(&qsi_lay[lx(i, 3)], &tlx, &p_theta_levels[ix(i, k)], 1);
+          tl_lay[lx(i, 3)] = tlx;
+          ql_lay[lx(i, 3)] = qt_above[ix(i, k)];
+          wvar_lay[lx(i, 3)] = fmax2(wvar_above[ix(i, k)], bm_tiny);
+          tdc_lay[lx(i, 3)] = fmax2(tau_dec_above[ix(i, k)], bm_tiny);
+          inv_thm_lay[lx(i, 3)] = 1.0 / fmax2(tau_hom_above[ix(i, k)], bm_tiny);
+          dtldz_lay[lx(i, 3)] = dtldz_above[ix(i, k)];
+          dqtdz_lay[lx(i, 3)] = dqtdz_above[ix(i, k)];
+          svar_ini[lx(i, 3)] =
+              fmax2((0.5 * wvar_above[ix(i, k)] * tau_dec_above[ix(i, k)]) / (1.0 / tau_hom_above[ix(i, k)]),
+                    bm_tiny);
+          tlx = tl_below[ix(i, k)];
+          qsat_wat_mix(&qsl_lay[lx(i, 1)], &tlx, &p_theta_levels[ix(i, k)], 1);
+          qsat_mix(&qsi_lay[lx(i, 1)], &tlx, &p_theta_levels[ix(i, k)], 1);
+          tl_lay[lx(i, 1)] = tlx;
+          ql_lay[lx(i, 1)] = qt_below[ix(i, k)];
+          wvar_lay[lx(i, 1)] = fmax2(wvar_below[ix(i, k)], bm_tiny);
+          tdc_lay[lx(i, 1)] = fmax2(tau_dec_below[ix(i, k)], bm_tiny);
+          inv_thm_lay[lx(i, 1)] = 1.0 / fmax2(tau_hom_below[ix(i, k)], bm_tiny);
+          dtldz_lay[lx(i, 1)] = dtldz_below[ix(i, k)];
+          dqtdz_lay[lx(i, 1)] = dqtdz_below[ix(i, k)];
+          svar_ini[lx(i, 1)] =
+              fmax2((0.5 * wvar_below[ix(i, k)] * tau_dec_below[ix(i, k)]) / (1.0 / tau_hom_below[ix(i, k)]),
+                    bm_tiny);
+        }
+      }
+    } else {
     for (int i = 1; i <= n; ++i) {
       l_set_modes[i - 1] = (k > 2) && (k < nlevels - 2) && (kez_inv[ix(i, k)] > 1) &&
                            (kez_bottom[ix(i, kez_inv[ix(i, k)])] < k);
@@ -205,6 +252,7 @@ void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* c
             fmax2((0.5 * bl_w_var[ix(i, kk)] * tau_dec_bm[ix(i, kk)]) / (1.0 / tau_hom_bm[ix(i, kk)]), bm_tiny);
       }
     }
+    }  // (i_bm_ez_opt == i_bm_ez_entpar)
 
     for (int i = 1; i <= n; ++i) {
       if (l_set_modes[i - 1]) {
@@ -267,10 +315,82 @@ void pc2_bm_initiate(int row_length, const double* p_theta_levels, const bool* c
       }
     }
 
-    if (!idx.empty()) {
-      // bm_cld never ran in the reference case
-      throw std::runtime_error("pc2_bm_initiate: bm_cld (cloud points to initiate) not ported");
-    }
+    const int qc_points = int(idx.size());
+    if (qc_points > 0) {
+      bm_cld(n, &p_theta_levels[ix(1, k)], qsl_lay.data(), qsi_lay.data(), ql_lay.data(), tl_lay.data(),
+             inv_thm_lay.data(), tdc_lay.data(), inv_tmp_lay.data(), wvar_lay.data(), dtldz_lay.data(),
+             dqtdz_lay.data(), &ql_mean[ix(1, k)], &qcl3d[ix(1, k)], &qcf3d[ix(1, k)], &cfl3d[ix(1, k)],
+             &cff3d[ix(1, k)], &cf3d[ix(1, k)], cfl_max.data(), &qt3d[ix(1, k)], &tl3d[ix(1, k)], &sskew[ix(1, k)],
+             &svar_turb[ix(1, k)], &svar_bm[ix(1, k)], idx.data(), qc_points, l_mixing_ratio);
+
+      std::vector<double> cf_c(qc_points), cfl_c(qc_points), cff_c(qc_points), deltacl_c(qc_points),
+          deltaql_c(qc_points), deltacf_c(qc_points);
+      for (int c = 1; c <= qc_points; ++c) {
+        const int ii = idx[c - 1];
+        deltacl_c[c - 1] = cfl3d[ix(ii, k)] - cfl[ix(ii, k)];
+        deltacf_c[c - 1] = 0.0;
+        deltaql_c[c - 1] = qcl3d[ix(ii, k)] - qcl[ix(ii, k)];
+
+        cf_c[c - 1] = cf[ix(ii, k)];
+        cfl_c[c - 1] = cfl[ix(ii, k)];
+        cff_c[c - 1] = cff[ix(ii, k)];
+      }
+
+      pc2_total_cf(qc_points, cfl_c.data(), cff_c.data(), deltacl_c.data(), deltacf_c.data(), cf_c.data());
+
+      if (i_pc2_init_logic >= pc2init_logic_smooth) {
+        if (i_pc2_init_logic == pc2init_logic_smooth_fix) {
+          for (int c = 1; c <= qc_points; ++c) {
+            const int ii = idx[c - 1];
+            tlx = tl_in[ix(ii, k)];
+            qsat_wat_mix(&qsl, &tlx, &p_theta_levels[ix(ii, k)], 1);
+            if ((qsl > qt_in[ix(ii, k)]) == (deltacl_c[c - 1] > 0.0)) {
+              cfl[ix(ii, k)] = cfl3d[ix(ii, k)];
+              cf[ix(ii, k)] = cf_c[c - 1];
+            }
+          }
+        } else {  // pc2init_logic_smooth
+          for (int c = 1; c <= qc_points; ++c) {
+            const int ii = idx[c - 1];
+            if (deltaql_c[c - 1] > 0.0) {
+              tlx = tl_in[ix(ii, k)];
+              qsat_wat_mix(&qsl, &tlx, &p_theta_levels[ix(ii, k)], 1);
+              alphal = alphl * qsl / (tlx * tlx);
+              alx = 1.0 / (1.0 + (lcrcp * alphal));
+              const double qcc = alx * (qt_in[ix(ii, k)] - qsl);
+              double frac_init;
+              if (qcc < 0.0) {
+                frac_init = deltaql_c[c - 1] / qcl3d[ix(ii, k)];
+              } else {
+                frac_init = deltaql_c[c - 1] / (qcl3d[ix(ii, k)] - fmin2(qcc, qcl[ix(ii, k)]));
+              }
+              cf[ix(ii, k)] = frac_init * cf_c[c - 1] + (1.0 - frac_init) * cf[ix(ii, k)];
+              cfl[ix(ii, k)] = frac_init * cfl3d[ix(ii, k)] + (1.0 - frac_init) * cfl[ix(ii, k)];
+            }
+          }
+        }
+
+        for (int c = 1; c <= qc_points; ++c) {
+          const int ii = idx[c - 1];
+          if (deltaql_c[c - 1] > 0.0) {
+            q[ix(ii, k)] = qt3d[ix(ii, k)];
+            qcl[ix(ii, k)] = qcl3d[ix(ii, k)];
+            t[ix(ii, k)] = tl3d[ix(ii, k)];
+          }
+        }
+      } else {
+        for (int c = 1; c <= qc_points; ++c) {
+          const int ii = idx[c - 1];
+          if ((cfl[ix(ii, k)] < 0.5 && deltaql_c[c - 1] > 0.0) || (cfl[ix(ii, k)] >= 0.5 && deltaql_c[c - 1] < 0.0)) {
+            q[ix(ii, k)] = qt3d[ix(ii, k)];
+            qcl[ix(ii, k)] = qcl[ix(ii, k)] + deltaql_c[c - 1];
+            t[ix(ii, k)] = tl3d[ix(ii, k)];
+            cf[ix(ii, k)] = cf_c[c - 1];
+            cfl[ix(ii, k)] = cfl_c[c - 1] + deltacl_c[c - 1];
+          }
+        }
+      }
+    }  // Qc_points_if
   }  // k loop
 }
 

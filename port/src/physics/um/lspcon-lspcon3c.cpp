@@ -1,6 +1,6 @@
 // lspcon (UM large_scale_precipitation/lspcon-lspcon3c.f90): microphysics constants.
 // Ported: the UM (not CASIM) scheme with the generic ice PSD (l_psd, l_diff_icevt), no crystals
-// (l_crystals), no graupel, no random parameters, no droplet tapering.
+// (l_crystals), with graupel (modified), no random parameters, no droplet tapering.
 #include "physics/um/lspcon-lspcon3c.hpp"
 
 #include <cmath>
@@ -46,11 +46,11 @@ void lspcon() {
   (void)g;
 
   double temp, g1, g2, g3, gb1, gb2, gb3, gbd1, gd3, gd52, gdr3, gdr4, gdr52, gd1r3, gd2r3, gd1r4, gd2r4, gr2, gr4,
-      gr5, gr6, g7, gref1x4i, ci, di, cic, dic;
+      gr5, gr6, g7, gref1x4i, ci, di, cic, dic, gg1 = 0.0, ggb1 = 0.0, ggbd1 = 0.0, gg2 = 0.0, gdg52 = 0.0,
+      gdg3 = 0.0, gg3 = 0.0, gref1x4g = 0.0;
   (void)gb2;
 
   if (mphys_bypass_mod::l_crystals) throw std::runtime_error("lspcon: l_crystals not ported");
-  if (l_mcr_qgraup) throw std::runtime_error("lspcon: l_mcr_qgraup not ported");
   if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("lspcon: l_rp2 not ported");
   if (!l_mcr_qrain) throw std::runtime_error("lspcon: .not. l_mcr_qrain not ported");
   if (l_ice_shape_parameter) throw std::runtime_error("lspcon: l_ice_shape_parameter not ported");
@@ -123,6 +123,22 @@ void lspcon() {
   cx[61] = 3.0 + d1r + x4r;
   cx[62] = 3.0 + d2r + x4r;
 
+  // Graupel
+  if (l_mcr_qgraup) {
+    cx[63] = dg / (bg + 1.0 + x4g - x2g);
+    cx[64] = (2.0 + x4g - x2g) / (bg + 1.0 + x4g - x2g);
+    cx[65] = (5.0 + dg + 2.0 * x4g - 2.0 * x2g) * 0.5 / (bg + 1.0 + x4g - x2g);
+    cx[66] = (3.0 + dg + x4g - x2g) / (bg + 1.0 + x4g - x2g);
+    cx[67] = 1.0 / (x2g - x4g - 1.0 - bg);
+    cx[68] = 1.0 + x4g;
+    cx[69] = 2.0 + x4g;
+    cx[70] = 3.0 + x4g;
+    cx[71] = x2g;
+    cx[73] = 3.0 + x4g + bg;
+    cx[74] = 2.0 + x4g + bg;
+    cx[75] = 1.0 + x4g + bg;
+  }
+
   cx[81] = 2.0 + di;
   cx[82] = di + bi;
   cx[83] = 1.0 + bi;
@@ -135,6 +151,10 @@ void lspcon() {
   }
   cx[91] = 6.0 / (pi * rho_water);
   cx[92] = x2r - (1.0 + (2.0 * 3.0) + x4r);
+  if (l_mcr_qgraup) {
+    cx[93] = 1.0 / (bg + 1.0 + x4g - x2g);
+    cx[96] = -1.0 * (1.0 + x4g + (2.0 * bg) - x2g);
+  }
   cx[95] = 1.0 / (bi + 1.0 + x4i - x2i);
   cx[98] = -1.0 * (1.0 + x4i + (2.0 * bi) - x2i);
   cx[181] = 2.0 + dic;
@@ -181,8 +201,29 @@ void lspcon() {
   gammaf(temp, gd1r4);
   temp = 4.0 + d2r + x4r;
   gammaf(temp, gd2r4);
+  // Graupel
+  if (l_mcr_qgraup) {
+    temp = 1.0 + x4g;
+    gammaf(temp, gg1);
+    temp = bg + 1.0 + x4g;
+    gammaf(temp, ggb1);
+    temp = bg + dg + 1.0 + x4g;
+    gammaf(temp, ggbd1);
+    temp = 2.0 + x4g;
+    gammaf(temp, gg2);
+    temp = (dg + 5.0 + 2.0 * x4g) * 0.5;
+    gammaf(temp, gdg52);
+    temp = dg + 3.0 + x4g;
+    gammaf(temp, gdg3);
+    temp = 3.0 + x4g;
+    gammaf(temp, gg3);
+  }
   temp = 1.0 + (2.0 * 3.0) + x4r;
   gammaf(temp, g7);
+  if (l_mcr_qgraup) {
+    temp = 1.0 + x4g + (2.0 * bg);
+    gammaf(temp, gref1x4g);
+  }
   temp = 1.0 + x4i + (2.0 * bi);
   gammaf(temp, gref1x4i);
 
@@ -231,6 +272,21 @@ void lspcon() {
   constp[57] = (pi / 6.0) * rho_water * x1r;
   constp[58] = 20.0 * pi * pi * rho_water * x1r;
 
+  // Graupel
+  if (l_mcr_qgraup) {
+    constp[64] = cg * ggbd1 / ggb1;
+    constp[65] = 1.0 / (ag * x1g * ggb1);
+    constp[67] = vent_rain1 * gg2;
+    constp[68] = vent_rain2 * sc_third / visc_half * std::sqrt(cg) * gdg52;
+    constp[69] = pi * 0.25 * x1g * cg * gdg3;
+    constp[74] = 2.0 * pi * air_conductivity0 * x1g / lf;
+    constp[76] = gg1 * gb3;
+    constp[77] = 2.0 * gg2 * gb2;
+    constp[78] = gg3 * gb1;
+    constp[79] = ai * x1g * x1i * pi / 4.0;
+    constp[80] = pi * pi / 24.0 * x1g * ag;
+  }
+
   constp[81] = pi * 0.25 * ci;
   constp[82] = ci * ai;
   constp[83] = 2.0 * pi * constp[35];
@@ -244,7 +300,12 @@ void lspcon() {
   constp[91] = gb3;
   constp[92] = 2.0 * gb2;
   constp[93] = gb1;
+  if (l_mcr_qgraup) constp[100] = ag * x1g * ggb1;
   constp[102] = ai * x1i * gb1;
+  if (l_mcr_qgraup) {
+    const double q = 6.0 / (pi * mphys_radar_mod::rho_g);
+    constp[103] = x1g * (ag * ag) * gref1x4g * (q * q);
+  }
   {
     const double q = 6.0 / (pi * mphys_radar_mod::rho_i);
     constp[105] = x1i * (ai * ai) * gref1x4i * (q * q);

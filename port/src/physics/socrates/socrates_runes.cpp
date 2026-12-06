@@ -2,8 +2,6 @@
 #include "physics/socrates/socrates_runes.hpp"
 
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -43,6 +41,7 @@ void runes(int n_profile, int n_layer, strdiag& diag, strspecdata* spectrum_p, s
   using socrates_set_spectrum::mcica_data_array;
   using errormessagelength_mod::errormessagelength;
   using rad_pcf::i_normal;
+  using rad_pcf::i_err_fatal;
   const auto& ip_cloud_representation_off = rad_pcf::ip_cloud_off;
   const auto& ip_inhom_mcica = rad_pcf::ip_mcica;
   Fa<int, 1> profile_list = profile_list_a.rebase(1);
@@ -358,7 +357,9 @@ void runes(int n_profile, int n_layer, strdiag& diag, strspecdata* spectrum_p, s
     for (id_spec = 1; id_spec <= _e1; ++id_spec) {
       if ((fseq(spectrum_array_name(id_spec), (*spectrum_name_p)))) break;
       if ((id_spec == fsize(spectrum_array))) {
-        throw std::runtime_error("runes: lines 743-745 not ported (not run in the reference cases)");
+        cmessage = "Spectrum name not found.";
+        ierr = i_err_fatal;
+        throw std::runtime_error("runes: error exit (ereport): " + ftrim(cmessage));
       }
     } }
     spec = &spectrum_array(id_spec);
@@ -370,19 +371,37 @@ void runes(int n_profile, int n_layer, strdiag& diag, strspecdata* spectrum_p, s
           for (id_mcica = 1; id_mcica <= _e2; ++id_mcica) {
             if ((fseq(mcica_spectrum_name((*i_source_p), id_mcica), (*spectrum_name_p)))) break;
             if ((id_mcica == fsize(mcica_data_array))) {
-              throw std::runtime_error("runes: lines 757-759 not ported (not run in the reference cases)");
+              cmessage = "Spectrum name not associated with MCICA data.";
+              ierr = i_err_fatal;
+              throw std::runtime_error("runes: error exit (ereport): " + ftrim(cmessage));
             }
           } }
           mcica = &mcica_data_array(id_mcica);
         } else {
-          throw std::runtime_error("runes: lines 764-766 not ported (not run in the reference cases)");
+          cmessage = "MCICA data has not been read in correctly.";
+          ierr = i_err_fatal;
+          throw std::runtime_error("runes: error exit (ereport): " + ftrim(cmessage));
         }
       }
     }
   } else if ((spectrum_p != nullptr)) {
-    throw std::runtime_error("runes: lines 771-784 not ported (not run in the reference cases)");
+    spec = spectrum_p;
+    mcica = &mcica_dummy;
+    if (((i_cloud_representation_p != nullptr) && (i_inhom_p != nullptr))) {
+      if (((((*i_cloud_representation_p) != ip_cloud_representation_off)) && (((*i_inhom_p) == ip_inhom_mcica)))) {
+        if ((mcica_data_p != nullptr)) {
+          mcica = mcica_data_p;
+        } else {
+          cmessage = "No mcica_data object has been passed to socrates_runes.";
+          ierr = i_err_fatal;
+          throw std::runtime_error("runes: error exit (ereport): " + ftrim(cmessage));
+        }
+      }
+    }
   } else {
-    throw std::runtime_error("runes: lines 786-788 not ported (not run in the reference cases)");
+    cmessage = "No spectrum name or object supplied.";
+    ierr = i_err_fatal;
+    throw std::runtime_error("runes: error exit (ereport): " + ftrim(cmessage));
   }
   set_control(control, diag, &(*spec), tmpaddr(static_cast<lg>(true)), l_rayleigh_p, nullptr, nullptr, nullptr, l_orog_p, nullptr, nullptr, nullptr, l_mixing_ratio_p, nullptr, l_aerosol_mode_p, nullptr, l_tile_p, l_flux_ground_p, l_flux_tile, n_tile_p, n_cloud_layer_p, n_aer_mode_p, i_source_p, i_scatter_method_p, i_gas_overlap_p, i_cloud_representation_p, i_overlap_p, i_inhom_p, i_cloud_entrapment_p, i_mcica_sampling_p, i_st_water_p, i_cnv_water_p, i_st_ice_p, i_cnv_ice_p, i_drop_re_p);
   set_dimen(dimen, control, n_profile, n_layer, &(*mcica), nullptr, n_tile_p, n_cloud_layer_p, n_aer_mode_p, n_subcol_gen_p, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -393,7 +412,24 @@ void runes(int n_profile, int n_layer, strdiag& diag, strspecdata* spectrum_p, s
   set_cld_mcica(cld, (*mcica), control, dimen, (*spec), atm, profile_list, rand_seed);
   set_aer(aer, control, dimen, (*spec), n_profile, n_layer, n_aer_mode_p, profile_list, n_layer_stride_p, n_aer_layer_p, aer_mix_ratio, aer_absorption, aer_scattering, aer_asymmetry, aer_mix_ratio_1d, aer_absorption_1d, aer_scattering_1d, aer_asymmetry_1d, mean_rel_humidity, mean_rel_humidity_1d, l_water_soluble_p, water_soluble, water_soluble_1d, l_dust_like_p, dust_like, dust_like_1d, l_oceanic_p, oceanic, oceanic_1d, l_soot_p, soot, soot_1d, l_ash_p, ash, ash_1d, l_sulphuric_p, sulphuric, sulphuric_1d, l_ammonium_sulphate_p, ammonium_sulphate, ammonium_sulphate_1d, l_saharan_dust_p, saharan_dust, saharan_dust_1d, l_accum_sulphate_p, accum_sulphate, accum_sulphate_1d, l_aitken_sulphate_p, aitken_sulphate, aitken_sulphate_1d, l_fresh_soot_p, fresh_soot, fresh_soot_1d, l_aged_soot_p, aged_soot, aged_soot_1d, l_sodium_chloride_p, sodium_chloride, sodium_chloride_1d, l_seasalt_film_p, seasalt_film, seasalt_film_1d, l_seasalt_jet_p, seasalt_jet, seasalt_jet_1d, l_dust_div1_p, dust_div1, dust_div1_1d, l_dust_div2_p, dust_div2, dust_div2_1d, l_dust_div3_p, dust_div3, dust_div3_1d, l_dust_div4_p, dust_div4, dust_div4_1d, l_dust_div5_p, dust_div5, dust_div5_1d, l_dust_div6_p, dust_div6, dust_div6_1d, l_biomass_1_p, biomass_1, biomass_1_1d, l_biomass_2_p, biomass_2, biomass_2_1d, l_biogenic_p, biogenic, biogenic_1d, l_ocff_fresh_p, ocff_fresh, ocff_fresh_1d, l_ocff_aged_p, ocff_aged, ocff_aged_1d, l_delta_p, delta, delta_1d, l_murk_p, murk, murk_1d, l_nitrate_p, nitrate, nitrate_1d, l_twobindust_1_p, twobindust_1, twobindust_1_1d, l_twobindust_2_p, twobindust_2, twobindust_2_1d, l_invert_p, l_profile_last_p);
   if ((control.l_clean || control.l_clear_clean)) {
-    throw std::runtime_error("runes: lines 1021-1044 not ported (not run in the reference cases)");
+    control_clean = control;
+    control_clean.l_aerosol = false;
+    control_clean.l_aerosol_mode = false;
+    control_clean.l_clear = control.l_clear_clean;
+    control_clean.l_flux_direct_band = (diag.flux_direct_clean_band.p != nullptr);
+    control_clean.l_flux_down_band = (diag.flux_down_clean_band.p != nullptr);
+    control_clean.l_flux_up_band = (diag.flux_up_clean_band.p != nullptr);
+    control_clean.l_flux_direct_clear_band = (diag.flux_direct_clear_clean_band.p != nullptr);
+    control_clean.l_flux_down_clear_band = (diag.flux_down_clear_clean_band.p != nullptr);
+    control_clean.l_flux_up_clear_band = (diag.flux_up_clear_clean_band.p != nullptr);
+    control_clean.l_photolysis_rate = control.l_photolysis_rate_clean;
+    control_clean.l_photolysis_rate_clear = control.l_photolysis_rate_clear_clean;
+    control_clean.l_aerosol_absorption_band = false;
+    control_clean.l_aerosol_scattering_band = false;
+    control_clean.l_aerosol_asymmetry_band = false;
+    control_clean.l_cloud_extinction = false;
+    control_clean.l_cloud_absorptivity = false;
+    radiance_calc(control_clean, dimen, (*spec), atm, cld, aer, bound, radout_clean);
   }
   if (((((((((((((((((((diag.heating_rate.p != nullptr) || (diag.flux_direct.p != nullptr)) || (diag.flux_down.p != nullptr)) || (diag.flux_up.p != nullptr)) || (diag.flux_direct_surf.p != nullptr)) || (diag.flux_down_surf.p != nullptr)) || (diag.flux_up_surf.p != nullptr)) || (diag.flux_direct_toa.p != nullptr)) || (diag.flux_down_toa.p != nullptr)) || (diag.flux_up_toa.p != nullptr)) || (diag.flux_up_tile.p != nullptr)) || control.l_clear) || control.l_blue_flux_surf) || control.l_aerosol_absorption_band) || control.l_aerosol_scattering_band) || control.l_aerosol_asymmetry_band) || control.l_cloud_absorptivity) || control.l_cloud_extinction)) {
     radiance_calc(control, dimen, (*spec), atm, cld, aer, bound, radout);

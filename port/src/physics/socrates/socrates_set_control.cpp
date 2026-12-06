@@ -41,13 +41,31 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
   using rad_pcf::ip_cloud_split_homogen;
   using rad_pcf::ip_cloud_split_ice_water;
   using rad_pcf::ip_max_rand;
+  using rad_pcf::ip_exponential_rand;
   using rad_pcf::ip_homogeneous;
+  using rad_pcf::ip_mcica;
+  using rad_pcf::ip_cloud_mcica;
   using rad_pcf::ip_zero_entrapment;
+  using rad_pcf::ip_max_entrapment;
   using rad_pcf::ip_no_scatter_abs;
   using rad_pcf::ip_no_scatter_ext;
+  using rad_pcf::ip_solver_no_scat;
   using rad_pcf::ip_solver_homogen_direct;
+  using rad_pcf::ip_scatter_approx;
+  using rad_pcf::ip_solver_mix_app_scat;
+  using rad_pcf::ip_solver_mix_direct;
+  using rad_pcf::ip_solver_mix_direct_hogan;
+  using rad_pcf::ip_cloud_mix_max;
+  using rad_pcf::ip_cloud_part_corr;
+  using rad_pcf::ip_cloud_mix_random;
+  using rad_pcf::ip_solver_triple_app_scat;
+  using rad_pcf::ip_solver_triple;
+  using rad_pcf::ip_solver_triple_hogan;
+  using rad_pcf::ip_cloud_triple;
+  using rad_pcf::ip_cloud_part_corr_cnv;
   using rad_pcf::ip_cloud_clear;
   using rad_pcf::ip_scale_ses2;
+  using rad_pcf::ip_overlap_mix_ses2;
   using rad_pcf::ip_re_external;
   using rad_pcf::i_normal;
   using rad_pcf::i_err_fatal;
@@ -80,7 +98,8 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
   if ((l_aerosol_mode_p != nullptr)) control.l_aerosol_mode = (*l_aerosol_mode_p);
   if ((l_aerosol_ccn_p != nullptr)) control.l_aerosol_ccn = (*l_aerosol_ccn_p);
   if ((l_tile_p != nullptr)) {
-    throw std::runtime_error("set_control: lines 113-114 not ported (not run in the reference cases)");
+    control.l_tile = (*l_tile_p);
+    control.l_tile_emissivity = (*l_tile_p);
   }
   if ((l_flux_ground_p != nullptr)) control.l_flux_ground = (*l_flux_ground_p);
   if ((isolir_p != nullptr)) control.isolir = (*isolir_p);
@@ -114,10 +133,10 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
     control.l_clear = true;
   }
   if ((((((((((((((diag.flux_direct_clean.p != nullptr) || (diag.flux_down_clean.p != nullptr)) || (diag.flux_up_clean.p != nullptr)) || (diag.flux_direct_clean_surf.p != nullptr)) || (diag.flux_down_clean_surf.p != nullptr)) || (diag.flux_up_clean_surf.p != nullptr)) || (diag.flux_direct_clean_toa.p != nullptr)) || (diag.flux_down_clean_toa.p != nullptr)) || (diag.flux_up_clean_toa.p != nullptr)) || (diag.flux_direct_clean_band.p != nullptr)) || (diag.flux_down_clean_band.p != nullptr)) || (diag.flux_up_clean_band.p != nullptr)) || control.l_photolysis_rate_clean)) {
-    throw std::runtime_error("set_control: lines 186-186 not ported (not run in the reference cases)");
+    control.l_clean = true;
   }
   if ((((((((((((((diag.flux_direct_clear_clean.p != nullptr) || (diag.flux_down_clear_clean.p != nullptr)) || (diag.flux_up_clear_clean.p != nullptr)) || (diag.flux_direct_clear_clean_surf.p != nullptr)) || (diag.flux_down_clear_clean_surf.p != nullptr)) || (diag.flux_up_clear_clean_surf.p != nullptr)) || (diag.flux_direct_clear_clean_toa.p != nullptr)) || (diag.flux_down_clear_clean_toa.p != nullptr)) || (diag.flux_up_clear_clean_toa.p != nullptr)) || (diag.flux_direct_clear_clean_band.p != nullptr)) || (diag.flux_down_clear_clean_band.p != nullptr)) || (diag.flux_up_clear_clean_band.p != nullptr)) || control.l_photolysis_rate_clear_clean)) {
-    throw std::runtime_error("set_control: lines 202-202 not ported (not run in the reference cases)");
+    control.l_clear_clean = true;
   }
   if ((((diag.flux_up_blue_tile.p != nullptr) || (diag.flux_direct_blue_surf.p != nullptr)) || (diag.flux_down_blue_surf.p != nullptr))) {
     control.l_blue_flux_surf = true;
@@ -129,19 +148,20 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
   if ((diag.flux_down_uv_clear_surf.p != nullptr)) control.l_flux_down_clear_band = true;
   if ((diag.flux_up_uv_clear_surf.p != nullptr)) control.l_flux_up_clear_band = true;
   if ((diag.aerosol_optical_depth.p != nullptr)) {
-    throw std::runtime_error("set_control: lines 225-226 not ported (not run in the reference cases)");
+    control.l_aerosol_absorption_band = true;
+    control.l_aerosol_scattering_band = true;
   }
   if ((diag.aerosol_scat_optical_depth.p != nullptr)) {
-    throw std::runtime_error("set_control: lines 229-229 not ported (not run in the reference cases)");
+    control.l_aerosol_scattering_band = true;
   }
   if ((diag.aerosol_asymmetry_scat.p != nullptr)) {
-    throw std::runtime_error("set_control: lines 232-232 not ported (not run in the reference cases)");
+    control.l_aerosol_asymmetry_band = true;
   }
   if (((diag.cloud_absorptivity.p != nullptr) || (diag.cloud_weight_absorptivity.p != nullptr))) {
-    throw std::runtime_error("set_control: lines 237-237 not ported (not run in the reference cases)");
+    control.l_cloud_absorptivity = true;
   }
   if (((diag.cloud_extinction.p != nullptr) || (diag.cloud_weight_extinction.p != nullptr))) {
-    throw std::runtime_error("set_control: lines 241-241 not ported (not run in the reference cases)");
+    control.l_cloud_extinction = true;
   }
   if ((l_set_defaults_p != nullptr)) {
     if ((*l_set_defaults_p)) {
@@ -185,7 +205,7 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
         if ((n_tile_p != nullptr)) {
           if (((*n_tile_p) < 1)) control.l_tile = false;
         } else {
-          throw std::runtime_error("set_control: lines 299-299 not ported (not run in the reference cases)");
+          control.l_tile = false;
         }
         set_int_default(control.i_cloud_representation, ip_cloud_off);
         set_int_default(control.i_overlap, ip_max_rand);
@@ -199,10 +219,60 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
         }
         { const auto _c4 = control.i_cloud_representation;
         if (_c4 == ip_cloud_homogen || _c4 == ip_cloud_ice_water || _c4 == ip_cloud_combine_homogen || _c4 == ip_cloud_combine_ice_water) {
-          throw std::runtime_error("set_control: lines 316-347 not ported (not run in the reference cases)");
+          control.l_cloud = true;
+          if (((!control.l_drop) && (!control.l_ice))) {
+            control.l_drop = true;
+            control.l_ice = true;
+          }
+          if ((control.i_inhom == ip_mcica)) {
+            control.i_cloud = ip_cloud_mcica;
+            if ((((control.i_scatter_method == ip_no_scatter_abs)) || ((control.i_scatter_method == ip_no_scatter_ext)))) {
+              control.i_solver = ip_solver_no_scat;
+              control.i_solver_clear = ip_solver_no_scat;
+            } else {
+              control.i_solver = ip_solver_homogen_direct;
+              control.i_solver_clear = ip_solver_homogen_direct;
+            }
+          } else {
+            if ((control.i_scatter_method == ip_scatter_approx)) {
+              control.i_solver = ip_solver_mix_app_scat;
+            } else if ((control.i_cloud_entrapment == ip_max_entrapment)) {
+              control.i_solver = ip_solver_mix_direct;
+            } else {
+              control.i_solver = ip_solver_mix_direct_hogan;
+            }
+            control.i_solver_clear = ip_solver_homogen_direct;
+            if ((control.i_overlap == ip_max_rand)) {
+              control.i_cloud = ip_cloud_mix_max;
+            } else if ((control.i_overlap == ip_exponential_rand)) {
+              control.i_cloud = ip_cloud_part_corr;
+            } else {
+              control.i_cloud = ip_cloud_mix_random;
+            }
+          }
         }
         else if (_c4 == ip_cloud_conv_strat || _c4 == ip_cloud_csiw || _c4 == ip_cloud_split_homogen || _c4 == ip_cloud_split_ice_water) {
-          throw std::runtime_error("set_control: lines 351-371 not ported (not run in the reference cases)");
+          if ((control.i_inhom == ip_mcica)) control.i_inhom = ip_homogeneous;
+          control.l_cloud = true;
+          if (((!control.l_drop) && (!control.l_ice))) {
+            control.l_drop = true;
+            control.l_ice = true;
+          }
+          if ((control.i_scatter_method == ip_scatter_approx)) {
+            control.i_solver = ip_solver_triple_app_scat;
+          } else if ((control.i_cloud_entrapment == ip_max_entrapment)) {
+            control.i_solver = ip_solver_triple;
+          } else {
+            control.i_solver = ip_solver_triple_hogan;
+          }
+          control.i_solver_clear = ip_solver_homogen_direct;
+          if ((control.i_overlap == ip_max_rand)) {
+            control.i_cloud = ip_cloud_triple;
+          } else if ((control.i_overlap == ip_exponential_rand)) {
+            control.i_cloud = ip_cloud_part_corr_cnv;
+          } else {
+            control.i_cloud = ip_cloud_mix_random;
+          }
         }
         else if (_c4 == ip_cloud_off) {
           control.l_cloud = false;
@@ -211,7 +281,8 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
           control.l_microphysics = false;
           control.i_cloud = ip_cloud_clear;
           if ((((control.i_scatter_method == ip_no_scatter_abs)) || ((control.i_scatter_method == ip_no_scatter_ext)))) {
-            throw std::runtime_error("set_control: lines 381-382 not ported (not run in the reference cases)");
+            control.i_solver = ip_solver_no_scat;
+            control.i_solver_clear = ip_solver_no_scat;
           } else {
             control.i_solver = ip_solver_homogen_direct;
             control.i_solver_clear = ip_solver_homogen_direct;
@@ -222,7 +293,7 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
         if ((n_aer_mode_p != nullptr)) {
           if (((*n_aer_mode_p) < 1)) control.l_aerosol_mode = false;
         } else {
-          throw std::runtime_error("set_control: lines 394-394 not ported (not run in the reference cases)");
+          control.l_aerosol_mode = false;
         }
       }
       else if (_c2 == ip_ir_gauss || _c2 == ip_spherical_harmonic) {
@@ -238,21 +309,24 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
   if ((spectrum_p != nullptr)) {
     allocate_control(control, spectrum_p, nullptr);
     if ((control.n_channel == ((control.last_band - control.first_band) + 1))) {
-      throw std::runtime_error("set_control: lines 419-421 not ported (not run in the reference cases)");
-    } else {
-      { const int _e5 = (*spectrum_p).basic.n_band;
+      { const int _e5 = control.n_channel;
       for (i = 1; i <= _e5; ++i) {
+        control.map_channel(((control.first_band + i) - 1)) = i;
+      } }
+    } else {
+      { const int _e6 = (*spectrum_p).basic.n_band;
+      for (i = 1; i <= _e6; ++i) {
         control.map_channel(i) = 1;
       } }
     }
-    { const int _e6 = (*spectrum_p).basic.n_band;
-    for (i = 1; i <= _e6; ++i) {
+    { const int _e7 = (*spectrum_p).basic.n_band;
+    for (i = 1; i <= _e7; ++i) {
       control.weight_band(i) = 1.0;
       control.weight_diag(i) = 0.0;
       control.i_scatter_method_band(i) = control.i_scatter_method;
       control.i_gas_overlap_band(i) = control.i_gas_overlap;
-      if ([&]() { const auto _v14 = fview((*spectrum_p).gas.i_scale_fnc.sec<1>(IX(i), RG((*spectrum_p).gas.i_scale_fnc.lbound(2), (*spectrum_p).gas.i_scale_fnc.ubound(2), 1))); bool _acc = false; for (int _i7 = 1; _i7 <= _v14.ext[0]; ++_i7) { if ((_v14.at(_i7) == ip_scale_ses2)) _acc = true; } return _acc; }()) {
-        throw std::runtime_error("set_control: lines 434-434 not ported (not run in the reference cases)");
+      if ([&]() { const auto _v15 = fview((*spectrum_p).gas.i_scale_fnc.sec<1>(IX(i), RG((*spectrum_p).gas.i_scale_fnc.lbound(2), (*spectrum_p).gas.i_scale_fnc.ubound(2), 1))); bool _acc = false; for (int _i8 = 1; _i8 <= _v15.ext[0]; ++_i8) { if ((_v15.at(_i8) == ip_scale_ses2)) _acc = true; } return _acc; }()) {
+        control.i_gas_overlap_band(i) = ip_overlap_mix_ses2;
       }
     } }
     if ((control.isolir == ip_solar)) {
@@ -260,7 +334,10 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
         set_weight_blue((*spectrum_p), control.weight_diag, &diag.wavelength_uv);
       }
       if ((((diag.flux_direct_uv_clear_surf.p != nullptr) || (diag.flux_down_uv_clear_surf.p != nullptr)) || (diag.flux_up_uv_clear_surf.p != nullptr))) {
-        throw std::runtime_error("set_control: lines 451-453 not ported (not run in the reference cases)");
+        { const int _e16 = (*spectrum_p).basic.n_band;
+        for (i = 1; i <= _e16; ++i) {
+          control.l_clear_band(i) = (control.weight_diag(i) > 0.0);
+        } }
       }
     }
   }
@@ -268,10 +345,10 @@ void set_control(strctrl& control, strdiag& diag, strspecdata* spectrum_p, lg* l
     allocate_control(control, nullptr, n_tile_p);
     if ((l_flux_tile.p != nullptr)) {
       {
-        const auto _l23 = fview(control.l_flux_tile);
-        const auto _v22 = fview(l_flux_tile);
-        for (int _i15 = 1; _i15 <= _l23.ext[0]; ++_i15)
-          _l23.at(_i15) = _v22.at(_i15);
+        const auto _l25 = fview(control.l_flux_tile);
+        const auto _v24 = fview(l_flux_tile);
+        for (int _i17 = 1; _i17 <= _l25.ext[0]; ++_i17)
+          _l25.at(_i17) = _v24.at(_i17);
       }
     }
   }

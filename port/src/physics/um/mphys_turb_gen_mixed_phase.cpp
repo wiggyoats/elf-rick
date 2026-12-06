@@ -2,6 +2,7 @@
 #include "physics/um/mphys_turb_gen_mixed_phase.hpp"
 
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <vector>
 
@@ -28,7 +29,7 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
                                 const double* p_layer_centres, const double* rhodz_dry, const double* rhodz_moist,
                                 const double* deltaz, double* qcl_mpt, double* tau_d, double* inv_prt,
                                 double* disprate, double* inv_mt, double* si_avg, double* dcfl_mp,
-                                double* sigma2_s, int model_levels) {
+                                double* sigma2_s, int model_levels, int row_length) {
   using namespace mphys_inputs_mod;
   using namespace mphys_constants_mod;
   using namespace planet_constants_mod;
@@ -38,7 +39,11 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
   using water_constants_mod::lc;
   using water_constants_mod::lf;
 
-  // tdims: row_length = rows = 1
+  // tdims: row_length = rl (the kernel's seg_len: the Fortran sees the columns in tdims), rows = 1.
+  // (i,1,k) with k from 1 -> (i-1) + rl*(k-1); with k from 0 -> (i-1) + rl*k.
+  const int rl = row_length;
+  auto i1 = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(rl) * (k - 1); };
+  auto i0 = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(rl) * k; };
   const int k_end = model_levels;
   const int nbins_mp = 100;
   const bool l_subgrid_cfl_mp_by_erosion = false;
@@ -47,119 +52,126 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("mphys_turb_gen_mixed_phase: l_mr_physics=.false. not ported");
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("mphys_turb_gen_mixed_phase: l_wtrac not ported");
   // l_rp2 .and. i_rp_scheme == i_rp2b (stochastic physics random parameters) is off in this configuration.
+  (void)rhodz_moist;
 
-  double t_local2d, q_local2d, qsi_2d, qsw_2d, mom1, rho_air, rho_dry;
-  std::vector<double> cff_inv(k_end + 1);
+  std::vector<double> t_local2d(rl), q_local2d(rl), qsi_2d(rl), qsw_2d(rl), mom1(rl), rho_air(rl), rho_dry(rl);
+  std::vector<double> cff_inv(std::size_t(rl) * k_end);
 
   double t_limit = zerodegc - 0.01;
   double siw_lim = mp_smallnum;
 
-  for (int k = 1; k <= k_end; ++k) {
-    dqcl_mp[k - 1] = 0.0;
-    qcl_mpt[k - 1] = 0.0;
-    tau_d[k - 1] = -2.0;  // To isolate points where the scheme is not used.
-    inv_prt[k - 1] = 0.0;
-    disprate[k - 1] = 0.0;
-    inv_mt[k - 1] = 0.0;
-    si_avg[k - 1] = 0.0;
-    dcfl_mp[k - 1] = 0.0;
-    sigma2_s[k - 1] = 0.0;
-  }
+  for (int k = 1; k <= k_end; ++k)
+    for (int i = 1; i <= rl; ++i) {
+      const std::size_t x = i1(i, k);
+      dqcl_mp[x] = 0.0;
+      qcl_mpt[x] = 0.0;
+      tau_d[x] = -2.0;  // To isolate points where the scheme is not used.
+      inv_prt[x] = 0.0;
+      disprate[x] = 0.0;
+      inv_mt[x] = 0.0;
+      si_avg[x] = 0.0;
+      dcfl_mp[x] = 0.0;
+      sigma2_s[x] = 0.0;
+    }
 
   for (int k = 1; k <= bl_levels - 1; ++k) {
-    q_local2d = q_work[k - 1];
-    t_local2d = t_work[k - 1];
+    for (int i = 1; i <= rl; ++i) {
+      q_local2d[i - 1] = q_work[i1(i, k)];
+      t_local2d[i - 1] = t_work[i1(i, k)];
+      rho_dry[i - 1] = rhodz_dry[i1(i, k)] / deltaz[i1(i, k)];
+      rho_air[i - 1] = rho_dry[i - 1];
+      cff_inv[i1(i, k)] = 1.0 / fmax2(cff_work[i1(i, k)], 0.001);
+    }
 
-    rho_dry = rhodz_dry[k - 1] / deltaz[k - 1];
-    rho_air = rho_dry;
-    (void)rhodz_moist;
+    qsat_mix(qsi_2d.data(), t_local2d.data(), &p_layer_centres[i0(1, k)], rl);
+    qsat_wat_mix(qsw_2d.data(), t_local2d.data(), &p_layer_centres[i0(1, k)], rl);
 
-    cff_inv[k] = 1.0 / fmax2(cff_work[k - 1], 0.001);
+    lsp_moments(rl, rho_air.data(), t_local2d.data(), &qcf_work[i1(1, k)], &cff_inv[i1(1, k)], cx[84], mom1.data());
 
-    qsat_mix(&qsi_2d, &t_local2d, &p_layer_centres[k], 1);
-    qsat_wat_mix(&qsw_2d, &t_local2d, &p_layer_centres[k], 1);
+    for (int i = 1; i <= rl; ++i) {
+      const std::size_t x = i1(i, k), y = i0(i, k);
+      const double pk = p_layer_centres[y];
+      if (q_local2d[i - 1] > mp_smallnum && t_local2d[i - 1] < t_limit && bl_w_var[x] > 1e-12) {
+        const double ql = q_local2d[i - 1], tl = t_local2d[i - 1];
+        double rhice = ql / qsi_2d[i - 1];
+        double siw = (qsw_2d[i - 1] / qsi_2d[i - 1]) - 1.0;
+        double ei = qsi_2d[i - 1] * pk / (qsi_2d[i - 1] + repsilon);
 
-    lsp_moments(1, &rho_air, &t_local2d, &qcf_work[k - 1], &cff_inv[k], cx[84], &mom1);
+        double t_corr = (frpow(tl / zerodegc, cpwr)) * (tcor1 / (tl + tcor2));
+        double p_corr = (pref / pk);
+        double dv = air_diffusivity0 * t_corr * p_corr;
+        double ka = air_conductivity0 * t_corr;
 
-    if (q_local2d > mp_smallnum && t_local2d < t_limit && bl_w_var[k - 1] > 1e-12) {
-      double rhice = q_local2d / qsi_2d;
-      double siw = (qsw_2d / qsi_2d) - 1.0;
-      double ei = qsi_2d * p_layer_centres[k] / (qsi_2d + repsilon);
+        double bi_l = 1.0 / ql + fipow(lc + lf, 2) / (cp * rv * fipow(tl, 2));
+        double Ai = 1.0 / (mphys_ice_mod::rhoi * fipow(lc + lf, 2) / (ka * rv * fipow(tl, 2)) +
+                           mphys_ice_mod::rhoi * rv * tl / (ei * dv));
 
-      double t_corr = (frpow(t_local2d / zerodegc, cpwr)) * (tcor1 / (t_local2d + tcor2));
-      double p_corr = (pref / p_layer_centres[k]);
-      double dv = air_diffusivity0 * t_corr * p_corr;
-      double ka = air_conductivity0 * t_corr;
+        double b0 = 4.0 * pi * constp[35] * mphys_ice_mod::rhoi * Ai / rho_air[i - 1];
 
-      double bi_l = 1.0 / q_local2d + fipow(lc + lf, 2) / (cp * rv * fipow(t_local2d, 2));
-      double Ai = 1.0 / (mphys_ice_mod::rhoi * fipow(lc + lf, 2) / (ka * rv * fipow(t_local2d, 2)) +
-                         mphys_ice_mod::rhoi * rv * t_local2d / (ei * dv));
+        double aa = (g / (r * tl) * ((lc + lf) * r / (cp * rv * tl) - 1.0));
 
-      double b0 = 4.0 * pi * constp[35] * mphys_ice_mod::rhoi * Ai / rho_air;
+        double dz_scal = mp_dz_scal * deltaz[x];
 
-      double aa = (g / (r * t_local2d) * ((lc + lf) * r / (cp * rv * t_local2d) - 1.0));
+        disprate[x] = 2.0 * frpow(bl_w_var[x], 1.5) / (mp_czero * dz_scal);
 
-      double dz_scal = mp_dz_scal * deltaz[k - 1];
+        double tau_d_work = 2.0 * bl_w_var[x] / (disprate[x] * mp_czero);
 
-      disprate[k - 1] = 2.0 * frpow(bl_w_var[k - 1], 1.5) / (mp_czero * dz_scal);
+        inv_prt[x] = bi_l * b0 * mom1[i - 1];
 
-      double tau_d_work = 2.0 * bl_w_var[k - 1] / (disprate[k - 1] * mp_czero);
+        inv_mt[x] = frpow(disprate[x] / fipow(dz_scal, 2), mp_one_third);
 
-      inv_prt[k - 1] = bi_l * b0 * mom1;
+        double fac = 1.0 / (inv_prt[x] + inv_mt[x]);
 
-      inv_mt[k - 1] = frpow(disprate[k - 1] / fipow(dz_scal, 2), mp_one_third);
+        sigma2_s[x] = 0.5 * fipow(aa, 2) * std::sqrt(bl_w_var[x]) * dz_scal * fac;
 
-      double fac = 1.0 / (inv_prt[k - 1] + inv_mt[k - 1]);
+        si_avg[x] = (rhice - 1.0) * inv_mt[x] * fac;
 
-      sigma2_s[k - 1] = 0.5 * fipow(aa, 2) * std::sqrt(bl_w_var[k - 1]) * dz_scal * fac;
+        if (siw > siw_lim && aa > mp_smallnum && tau_d_work <= mp_tau_lim) {
+          tau_d[x] = tau_d_work;
 
-      si_avg[k - 1] = (rhice - 1.0) * inv_mt[k - 1] * fac;
+          double four_root_sigmas = 4 * std::sqrt(sigma2_s[x]);
+          double fac2 = std::sqrt(2 * pi * sigma2_s[x]);
+          double deltas = four_root_sigmas / nbins_mp;
 
-      if (siw > siw_lim && aa > mp_smallnum && tau_d_work <= mp_tau_lim) {
-        tau_d[k - 1] = tau_d_work;
+          for (int ibin = 0; ibin <= nbins_mp - 1; ++ibin) {
+            double sice = siw + ibin * deltas;
+            double qv_excess = qsi_2d[i - 1] * ibin * deltas;
 
-        double four_root_sigmas = 4 * std::sqrt(sigma2_s[k - 1]);
-        double fac2 = std::sqrt(2 * pi * sigma2_s[k - 1]);
-        double deltas = four_root_sigmas / nbins_mp;
+            double fdist;
+            if (std::fabs(sice - si_avg[x]) <= four_root_sigmas) {
+              fdist = std::exp(-(fipow(sice - si_avg[x], 2) / (2 * sigma2_s[x]))) / fac2;
+            } else {
+              fdist = 0.0;
+            }
 
-        for (int ibin = 0; ibin <= nbins_mp - 1; ++ibin) {
-          double sice = siw + ibin * deltas;
-          double qv_excess = qsi_2d * ibin * deltas;
-
-          double fdist;
-          if (std::fabs(sice - si_avg[k - 1]) <= four_root_sigmas) {
-            fdist = std::exp(-(fipow(sice - si_avg[k - 1], 2) / (2 * sigma2_s[k - 1]))) / fac2;
-          } else {
-            fdist = 0.0;
+            qcl_mpt[x] = qcl_mpt[x] + qv_excess * fdist * deltas;
+            dcfl_mp[x] = dcfl_mp[x] + fdist * deltas;
           }
 
-          qcl_mpt[k - 1] = qcl_mpt[k - 1] + qv_excess * fdist * deltas;
-          dcfl_mp[k - 1] = dcfl_mp[k - 1] + fdist * deltas;
+          if (cfl_work[x] < mp_smallnum || !l_subgrid_cfl_mp_by_erosion) {
+            qcl_mpt[x] = fmin2(qcl_mpt[x], q_n[y] - qcl_inc[y]);
+
+            qcl_inc[y] = qcl_inc[y] + qcl_mpt[x];
+            q_inc[y] = q_inc[y] - qcl_mpt[x];
+            t_inc[x] = t_inc[x] + lc * qcl_mpt[x] / cp;
+
+            cfl_inc[y] = fmin2(cfl_inc[y] + dcfl_mp[x], 1.0 - cfl_n[y]);
+
+            cf_inc[y] = fmin2(cf_inc[y] + dcfl_mp[x], 1.0 - cf_n[y]);
+
+            qcl_work[x] = qcl_work[x] + qcl_mpt[x];
+            q_work[x] = q_work[x] - qcl_mpt[x];
+            t_work[x] = t_work[x] + lc * qcl_mpt[x] / cp;
+
+            cfl_work[x] = fmin2(cfl_work[x] + dcfl_mp[x], 1.0);
+
+            cf_work[x] = fmin2(cf_work[x] + dcfl_mp[x], 1.0);
+          } else {
+            dqcl_mp[x] = qcl_mpt[x] - qcl_work[x];
+          }
+        } else if (tau_d_work > mp_tau_lim) {
+          tau_d[x] = -1.0;  // Flag for tau_d limit exceeded
         }
-
-        if (cfl_work[k - 1] < mp_smallnum || !l_subgrid_cfl_mp_by_erosion) {
-          qcl_mpt[k - 1] = fmin2(qcl_mpt[k - 1], q_n[k] - qcl_inc[k]);
-
-          qcl_inc[k] = qcl_inc[k] + qcl_mpt[k - 1];
-          q_inc[k] = q_inc[k] - qcl_mpt[k - 1];
-          t_inc[k - 1] = t_inc[k - 1] + lc * qcl_mpt[k - 1] / cp;
-
-          cfl_inc[k] = fmin2(cfl_inc[k] + dcfl_mp[k - 1], 1.0 - cfl_n[k]);
-
-          cf_inc[k] = fmin2(cf_inc[k] + dcfl_mp[k - 1], 1.0 - cf_n[k]);
-
-          qcl_work[k - 1] = qcl_work[k - 1] + qcl_mpt[k - 1];
-          q_work[k - 1] = q_work[k - 1] - qcl_mpt[k - 1];
-          t_work[k - 1] = t_work[k - 1] + lc * qcl_mpt[k - 1] / cp;
-
-          cfl_work[k - 1] = fmin2(cfl_work[k - 1] + dcfl_mp[k - 1], 1.0);
-
-          cf_work[k - 1] = fmin2(cf_work[k - 1] + dcfl_mp[k - 1], 1.0);
-        } else {
-          dqcl_mp[k - 1] = qcl_mpt[k - 1] - qcl_work[k - 1];
-        }
-      } else if (tau_d_work > mp_tau_lim) {
-        tau_d[k - 1] = -1.0;  // Flag for tau_d limit exceeded
       }
     }
   }

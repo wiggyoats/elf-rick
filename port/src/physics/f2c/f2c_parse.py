@@ -995,7 +995,7 @@ def parse_file(path, want_bodies=True):
 
 
 # ---------------------------------------------------------------- index
-IDX = '/tmp/claude-1000/f2c_index.pkl'
+IDX = os.path.join(ROOT, 'port', 'build', 'f2c_index_%s.pkl' % os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # one cache per f2c copy
 
 
 def build_index():

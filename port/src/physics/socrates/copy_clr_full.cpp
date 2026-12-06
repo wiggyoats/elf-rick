@@ -47,7 +47,7 @@ void copy_clr_full(int n_profile, int n_layer, int n_cloud_top, strctrl& control
     for (k = 2; k <= _e3; ++k) {
       { const int _e4 = n_profile;
       for (l = 1; l <= _e4; ++l) {
-        throw std::runtime_error("copy_clr_full: lines 137-137 not ported (not run in the reference cases)");
+        phase_fnc_clr_f(l, i, k) = phase_fnc_clr(l, i, k);
       } }
     } }
   } }
@@ -55,15 +55,33 @@ void copy_clr_full(int n_profile, int n_layer, int n_cloud_top, strctrl& control
   for (i = n_cloud_top; i <= _e5; ++i) {
     { const int _e6 = n_profile;
     for (l = 1; l <= _e6; ++l) {
-      throw std::runtime_error("copy_clr_full: lines 145-147 not ported (not run in the reference cases)");
+      tau_clr_f(l, i) = tau(l, i);
+      omega_clr_f(l, i) = omega(l, i);
+      phase_fnc_clr_f(l, i, 1) = phase_fnc(l, i, 1);
     } }
     { const int _e7 = n_order_phase;
     for (k = 2; k <= _e7; ++k) {
-      throw std::runtime_error("copy_clr_full: lines 150-152 not ported (not run in the reference cases)");
+      { const int _e8 = n_profile;
+      for (l = 1; l <= _e8; ++l) {
+        phase_fnc_clr_f(l, i, k) = phase_fnc(l, i, k);
+      } }
     } }
   } }
   if (((control.i_direct_tau == ip_direct_noscaling) || (control.i_direct_tau == ip_direct_csr_scaling))) {
-    throw std::runtime_error("copy_clr_full: lines 159-170 not ported (not run in the reference cases)");
+    { const int _e9 = (n_cloud_top - 1);
+    for (i = 1; i <= _e9; ++i) {
+      { const int _e10 = n_profile;
+      for (l = 1; l <= _e10; ++l) {
+        tau_clr_dir_f(l, i) = tau_clr_dir(l, i);
+      } }
+    } }
+    { const int _e11 = n_layer;
+    for (i = n_cloud_top; i <= _e11; ++i) {
+      { const int _e12 = n_profile;
+      for (l = 1; l <= _e12; ++l) {
+        tau_clr_dir_f(l, i) = tau_dir(l, i);
+      } }
+    } }
   }
 }
 

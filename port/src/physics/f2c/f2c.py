@@ -182,8 +182,8 @@ def lit_real(v):
 
 DUMP = False
 PROBES = {}
-if os.path.exists('/tmp/claude-1000/probes.txt'):
-    for _l in open('/tmp/claude-1000/probes.txt'):
+if os.path.exists(os.environ.get('F2C_PROBES', '/nonexistent')):
+    for _l in open(os.environ.get('F2C_PROBES', '/nonexistent')):
         _p = _l.split(None, 2)
         if len(_p) == 3 and not _l.startswith('#'):
             PROBES.setdefault((_p[0], int(_p[1])), []).extend(x.strip() for x in _p[2].split(';') if x.strip())

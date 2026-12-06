@@ -47,12 +47,15 @@ inline void init(const lfric::NamelistFile& nml) {
   mphys_constants_mod::constp[35] = 1.0;
   mp_czero = 10.0;
   mp_tau_lim = 1200.0;
-  if (nml.get_string("section_choice", "microphysics", "none") == "um") mp_dz_scal = nml.get_real("microphysics", "mp_dz_scal");
+  // mp_dz_scal_in stays rmdi when the &microphysics namelist omits it (microphysics_config_mod initialises it
+  // to rmdi and the namelist read leaves absent items alone); only mphys_turb_gen_mixed_phase uses it.
+  if (nml.get_string("section_choice", "microphysics", "none") == "um")
+    mp_dz_scal = nml.raw("microphysics", "mp_dz_scal") ? nml.get_real("microphysics", "mp_dz_scal") : rmdi;
   l_casim = nml.get_logical("microphysics", "microphysics_casim", false);
 }
 
 // The rest of the UM microphysics assignments of um_physics_init_mod and check_run_precip (idempotent).
-// Only the UM (not CASIM) microphysics with graupel_scheme 'none' is ported.
+// Only the UM (not CASIM) microphysics with graupel_scheme 'none' or 'modified' is ported.
 inline void init_precip(const lfric::NamelistFile& nml) {
   init(nml);
   x1r = 2.2000e-1;
@@ -65,10 +68,22 @@ inline void init_precip(const lfric::NamelistFile& nml) {
   l_progn_tnuc = nml.get_logical("microphysics", "prog_tnuc");
   l_proc_fluxes = nml.get_logical("microphysics", "l_proc_fluxes");
   l_mcr_precfrac = nml.get_logical("microphysics", "l_mcr_precfrac");
-  if (l_mcr_precfrac) throw std::runtime_error("mphys_inputs_mod: l_mcr_precfrac not ported");
+  if (l_mcr_precfrac) {
+    const std::string up = nml.get_string("microphysics", "update_precfrac_opt");
+    if (up == "homog") i_update_precfrac = i_homog_areas;
+    else if (up == "correl") i_update_precfrac = i_sg_correl;
+    else throw std::runtime_error("mphys_inputs_mod: update_precfrac_opt " + up + " not ported");
+    l_improve_precfrac_checks = nml.get_logical("microphysics", "l_improve_precfrac_checks");
+  }
   const std::string gs = nml.get_string("microphysics", "graupel_scheme");
-  if (gs == "none") graupel_option = no_graupel;
-  else throw std::runtime_error("mphys_inputs_mod: graupel_scheme " + gs + " not ported");
+  if (gs == "none") {
+    graupel_option = no_graupel;
+  } else if (gs == "modified") {
+    graupel_option = gr_srcols;
+    l_subgrid_graupel_frac = l_mcr_precfrac;
+  } else {
+    throw std::runtime_error("mphys_inputs_mod: graupel_scheme " + gs + " not ported");
+  }
   a_ratio_exp = nml.get_real("microphysics", "a_ratio_exp");
   a_ratio_fac = nml.get_real("microphysics", "a_ratio_fac");
   ar = 1.00;
@@ -100,5 +115,21 @@ inline void init_precip(const lfric::NamelistFile& nml) {
   if (!l_rain) graupel_option = no_graupel;
   l_mcr_qgraup = graupel_option != no_graupel;
 }
+
+// (added for CASIM: casim_set_dependent_switches / casim_init; Fortran defaults of mphys_inputs_mod)
+// Choice for each microphysical species for CASIM
+inline int casim_moments_choice = imdi;
+// Activation option for CASIM (0 fixed number, 3 ukca/murk/arcl aerosol, 4 tracers)
+inline int casim_iopt_act = imdi;
+constexpr int fixed_number = 0, abdul_razzak_ghan = 3, arg_dust_ft = 4;
+// CASIM options (values known to work with CASIM)
+inline int casim_aerosol_option = 0;
+inline int casim_aerosol_couple_choice = 0;
+inline int casim_aerosol_process_level = 0;
+constexpr double fixed_accum_sol_mass = 1.5e-9;
+constexpr double fixed_accum_sol_number = 100.0e6;
+constexpr double casim_max_sed_length = 120.0;
+inline int casim_iopt_inuc = 1;
+constexpr bool l_separate_process_rain = false;
 
 }  // namespace lfric::physics::mphys_inputs_mod

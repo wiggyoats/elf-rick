@@ -29,6 +29,17 @@ using socrates_init_mod::sw_wavelength_long;
 using socrates_init_mod::sw_weight_blue;
 using socrates_init_mod::lw_wavelength_short;
 using socrates_init_mod::lw_wavelength_long;
+using socrates_init_mod::n_swinc_band;
+using socrates_init_mod::n_lwinc_band;
+using socrates_init_mod::swinc_n_band_exclude;
+using socrates_init_mod::swinc_index_exclude;
+using socrates_init_mod::lwinc_n_band_exclude;
+using socrates_init_mod::lwinc_index_exclude;
+using socrates_init_mod::swinc_wavelength_short;
+using socrates_init_mod::swinc_wavelength_long;
+using socrates_init_mod::swinc_weight_blue;
+using socrates_init_mod::lwinc_wavelength_short;
+using socrates_init_mod::lwinc_wavelength_long;
 using socrates_init_mod::n_pathway;
 using socrates_init_mod::sw_550nm;
 using socrates_init_mod::lw_11um;
@@ -82,6 +93,8 @@ void socrates_init() {
   using radiation_config_mod_all::droplet_effective_radius_constant;
   using radiation_config_mod_all::droplet_effective_radius_liu;
   using radiation_config_mod_all::l_inc_radstep;
+  using radiation_config_mod_all::spectral_file_swinc;
+  using radiation_config_mod_all::spectral_file_lwinc;
   using radiation_config_mod_all::topography;
   using radiation_config_mod_all::topography_flat;
   using radiative_gases_config_mod::cfc11_rad_opt;
@@ -135,14 +148,23 @@ void socrates_init() {
   using radiative_gases_config_mod::vo_rad_opt;
   using radiative_gases_config_mod::vo_rad_opt_off;
   using rad_pcf::ip_scatter_full;
+  const auto& ip_scatter_none = rad_pcf::ip_no_scatter_abs;
+  using rad_pcf::ip_scatter_approx;
   using rad_pcf::ip_scatter_hybrid;
   const auto& ip_cloud_representation_off = rad_pcf::ip_cloud_off;
+  const auto& ip_cloud_representation_ice_water = rad_pcf::ip_cloud_ice_water;
   const auto& ip_cloud_representation_combine_ice_water = rad_pcf::ip_cloud_combine_ice_water;
+  const auto& ip_cloud_representation_csiw = rad_pcf::ip_cloud_csiw;
+  const auto& ip_cloud_representation_split_ice_water = rad_pcf::ip_cloud_split_ice_water;
   const auto& ip_overlap_max_random = rad_pcf::ip_max_rand;
+  const auto& ip_overlap_random = rad_pcf::ip_rand;
   const auto& ip_overlap_exponential_random = rad_pcf::ip_exponential_rand;
   const auto& ip_inhom_homogeneous = rad_pcf::ip_homogeneous;
   const auto& ip_inhom_scaling = rad_pcf::ip_scaling;
   const auto& ip_inhom_mcica = rad_pcf::ip_mcica;
+  const auto& ip_inhom_cairns = rad_pcf::ip_cairns;
+  const auto& ip_inhom_tripleclouds_2019 = rad_pcf::ip_tripleclouds_2019;
+  const auto& ip_cloud_entrapment_max = rad_pcf::ip_max_entrapment;
   const auto& ip_cloud_entrapment_zero = rad_pcf::ip_zero_entrapment;
   const auto& ip_droplet_re_default = rad_pcf::ip_re_default;
   const auto& ip_droplet_re_constant = rad_pcf::ip_re_constant;
@@ -201,7 +223,11 @@ void socrates_init() {
   l_vo = ((vo_rad_opt != vo_rad_opt_off));
   set_socrates_constants();
   if (l_inc_radstep) {
-    throw std::runtime_error("socrates_init: lines 205-277 not ported (not run in the reference cases)");
+    n_spectral_files = 4;
+    set_spectrum(&n_spectral_files, nullptr, tmpaddr(std::string("swinc")), tmpaddr(std::string(spectral_file_swinc)), tmpaddr(static_cast<lg>(l_h2o)), tmpaddr(static_cast<lg>(l_co2)), tmpaddr(static_cast<lg>(l_o3)), tmpaddr(static_cast<lg>(l_n2o)), tmpaddr(static_cast<lg>(l_co)), tmpaddr(static_cast<lg>(l_ch4)), tmpaddr(static_cast<lg>(l_o2)), nullptr, tmpaddr(static_cast<lg>(l_so2)), nullptr, tmpaddr(static_cast<lg>(l_nh3)), nullptr, tmpaddr(static_cast<lg>(l_n2)), tmpaddr(static_cast<lg>(l_cfc11)), tmpaddr(static_cast<lg>(l_cfc12)), tmpaddr(static_cast<lg>(l_cfc113)), tmpaddr(static_cast<lg>(l_hcfc22)), nullptr, tmpaddr(static_cast<lg>(l_hfc134a)), nullptr, tmpaddr(static_cast<lg>(l_tio)), tmpaddr(static_cast<lg>(l_vo)), tmpaddr(static_cast<lg>(l_h2)), tmpaddr(static_cast<lg>(l_he)), nullptr, tmpaddr(static_cast<lg>(l_na)), tmpaddr(static_cast<lg>(l_k)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_li)), tmpaddr(static_cast<lg>(l_rb)), tmpaddr(static_cast<lg>(l_cs)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_hcn)), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    get_spectrum(std::string("swinc"), nullptr, &n_swinc_band, nullptr, &swinc_n_band_exclude, &swinc_index_exclude, nullptr, nullptr, nullptr, &swinc_wavelength_short, &swinc_wavelength_long, &swinc_weight_blue);
+    set_spectrum(nullptr, nullptr, tmpaddr(std::string("lwinc")), tmpaddr(std::string(spectral_file_lwinc)), tmpaddr(static_cast<lg>(l_h2o)), tmpaddr(static_cast<lg>(l_co2)), tmpaddr(static_cast<lg>(l_o3)), tmpaddr(static_cast<lg>(l_n2o)), tmpaddr(static_cast<lg>(l_co)), tmpaddr(static_cast<lg>(l_ch4)), tmpaddr(static_cast<lg>(l_o2)), nullptr, tmpaddr(static_cast<lg>(l_so2)), nullptr, tmpaddr(static_cast<lg>(l_nh3)), nullptr, tmpaddr(static_cast<lg>(l_n2)), tmpaddr(static_cast<lg>(l_cfc11)), tmpaddr(static_cast<lg>(l_cfc12)), tmpaddr(static_cast<lg>(l_cfc113)), tmpaddr(static_cast<lg>(l_hcfc22)), nullptr, tmpaddr(static_cast<lg>(l_hfc134a)), nullptr, tmpaddr(static_cast<lg>(l_tio)), tmpaddr(static_cast<lg>(l_vo)), tmpaddr(static_cast<lg>(l_h2)), tmpaddr(static_cast<lg>(l_he)), nullptr, tmpaddr(static_cast<lg>(l_na)), tmpaddr(static_cast<lg>(l_k)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_li)), tmpaddr(static_cast<lg>(l_rb)), tmpaddr(static_cast<lg>(l_cs)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_hcn)), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    get_spectrum(std::string("lwinc"), nullptr, &n_lwinc_band, nullptr, &lwinc_n_band_exclude, &lwinc_index_exclude, nullptr, nullptr, nullptr, &lwinc_wavelength_short, &lwinc_wavelength_long, nullptr);
   }
   set_spectrum(nullptr, nullptr, tmpaddr(std::string("sw")), tmpaddr(std::string(spectral_file_sw)), tmpaddr(static_cast<lg>(l_h2o)), tmpaddr(static_cast<lg>(l_co2)), tmpaddr(static_cast<lg>(l_o3)), tmpaddr(static_cast<lg>(l_n2o)), tmpaddr(static_cast<lg>(l_co)), tmpaddr(static_cast<lg>(l_ch4)), tmpaddr(static_cast<lg>(l_o2)), nullptr, tmpaddr(static_cast<lg>(l_so2)), nullptr, tmpaddr(static_cast<lg>(l_nh3)), nullptr, tmpaddr(static_cast<lg>(l_n2)), tmpaddr(static_cast<lg>(l_cfc11)), tmpaddr(static_cast<lg>(l_cfc12)), tmpaddr(static_cast<lg>(l_cfc113)), tmpaddr(static_cast<lg>(l_hcfc22)), nullptr, tmpaddr(static_cast<lg>(l_hfc134a)), nullptr, tmpaddr(static_cast<lg>(l_tio)), tmpaddr(static_cast<lg>(l_vo)), tmpaddr(static_cast<lg>(l_h2)), tmpaddr(static_cast<lg>(l_he)), nullptr, tmpaddr(static_cast<lg>(l_na)), tmpaddr(static_cast<lg>(l_k)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_li)), tmpaddr(static_cast<lg>(l_rb)), tmpaddr(static_cast<lg>(l_cs)), nullptr, nullptr, tmpaddr(static_cast<lg>(l_hcn)), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   get_spectrum(std::string("sw"), nullptr, &n_sw_band, &n_pathway, &sw_n_band_exclude, &sw_index_exclude, nullptr, nullptr, nullptr, &sw_wavelength_short, &sw_wavelength_long, &sw_weight_blue);
@@ -220,13 +246,13 @@ void socrates_init() {
   }
   { const auto _c3 = scatter_method_lw;
   if (_c3 == scatter_method_lw_full) {
-    throw std::runtime_error("socrates_init: lines 387-387 not ported (not run in the reference cases)");
+    i_scatter_method_lw = ip_scatter_full;
   }
   else if (_c3 == scatter_method_lw_none) {
-    throw std::runtime_error("socrates_init: lines 389-389 not ported (not run in the reference cases)");
+    i_scatter_method_lw = ip_scatter_none;
   }
   else if (_c3 == scatter_method_lw_approx) {
-    throw std::runtime_error("socrates_init: lines 391-391 not ported (not run in the reference cases)");
+    i_scatter_method_lw = ip_scatter_approx;
   }
   else if (_c3 == scatter_method_lw_hybrid) {
     i_scatter_method_lw = ip_scatter_hybrid;
@@ -237,16 +263,16 @@ void socrates_init() {
   }
   { const auto _c4 = scatter_method_lwinc;
   if (_c4 == scatter_method_lwinc_full) {
-    throw std::runtime_error("socrates_init: lines 401-401 not ported (not run in the reference cases)");
+    i_scatter_method_lwinc = ip_scatter_full;
   }
   else if (_c4 == scatter_method_lwinc_none) {
-    throw std::runtime_error("socrates_init: lines 403-403 not ported (not run in the reference cases)");
+    i_scatter_method_lwinc = ip_scatter_none;
   }
   else if (_c4 == scatter_method_lwinc_approx) {
-    throw std::runtime_error("socrates_init: lines 405-405 not ported (not run in the reference cases)");
+    i_scatter_method_lwinc = ip_scatter_approx;
   }
   else if (_c4 == scatter_method_lwinc_hybrid) {
-    throw std::runtime_error("socrates_init: lines 407-407 not ported (not run in the reference cases)");
+    i_scatter_method_lwinc = ip_scatter_hybrid;
   }
   else {
     i_scatter_method_lwinc = ip_scatter_full;
@@ -254,19 +280,19 @@ void socrates_init() {
   }
   { const auto _c5 = cloud_representation;
   if (_c5 == cloud_representation_no_cloud) {
-    throw std::runtime_error("socrates_init: lines 415-415 not ported (not run in the reference cases)");
+    i_cloud_representation = ip_cloud_representation_off;
   }
   else if (_c5 == cloud_representation_liquid_and_ice) {
-    throw std::runtime_error("socrates_init: lines 417-417 not ported (not run in the reference cases)");
+    i_cloud_representation = ip_cloud_representation_ice_water;
   }
   else if (_c5 == cloud_representation_combined) {
     i_cloud_representation = ip_cloud_representation_combine_ice_water;
   }
   else if (_c5 == cloud_representation_conv_strat_liq_ice) {
-    throw std::runtime_error("socrates_init: lines 421-421 not ported (not run in the reference cases)");
+    i_cloud_representation = ip_cloud_representation_csiw;
   }
   else if (_c5 == cloud_representation_split) {
-    throw std::runtime_error("socrates_init: lines 423-423 not ported (not run in the reference cases)");
+    i_cloud_representation = ip_cloud_representation_split_ice_water;
   }
   else {
     i_cloud_representation = ip_cloud_representation_off;
@@ -274,10 +300,10 @@ void socrates_init() {
   }
   { const auto _c6 = cloud_overlap;
   if (_c6 == cloud_overlap_maximum_random) {
-    throw std::runtime_error("socrates_init: lines 430-430 not ported (not run in the reference cases)");
+    i_overlap = ip_overlap_max_random;
   }
   else if (_c6 == cloud_overlap_random) {
-    throw std::runtime_error("socrates_init: lines 432-432 not ported (not run in the reference cases)");
+    i_overlap = ip_overlap_random;
   }
   else if (_c6 == cloud_overlap_exponential_random) {
     i_overlap = ip_overlap_exponential_random;
@@ -288,19 +314,19 @@ void socrates_init() {
   }
   { const auto _c7 = cloud_inhomogeneity;
   if (_c7 == cloud_inhomogeneity_homogeneous) {
-    throw std::runtime_error("socrates_init: lines 441-441 not ported (not run in the reference cases)");
+    i_inhom = ip_inhom_homogeneous;
   }
   else if (_c7 == cloud_inhomogeneity_scaling) {
-    throw std::runtime_error("socrates_init: lines 443-443 not ported (not run in the reference cases)");
+    i_inhom = ip_inhom_scaling;
   }
   else if (_c7 == cloud_inhomogeneity_mcica) {
     i_inhom = ip_inhom_mcica;
   }
   else if (_c7 == cloud_inhomogeneity_cairns) {
-    throw std::runtime_error("socrates_init: lines 447-447 not ported (not run in the reference cases)");
+    i_inhom = ip_inhom_cairns;
   }
   else if (_c7 == cloud_inhomogeneity_tripleclouds) {
-    throw std::runtime_error("socrates_init: lines 449-449 not ported (not run in the reference cases)");
+    i_inhom = ip_inhom_tripleclouds_2019;
   }
   else {
     i_inhom = ip_inhom_homogeneous;
@@ -309,14 +335,14 @@ void socrates_init() {
   if ((i_inhom == ip_inhom_mcica)) {
     i_inhom_inc = ip_inhom_scaling;
   } else {
-    throw std::runtime_error("socrates_init: lines 459-459 not ported (not run in the reference cases)");
+    i_inhom_inc = i_inhom;
   }
   { const auto _c8 = cloud_entrapment;
   if (_c8 == cloud_entrapment_max) {
-    throw std::runtime_error("socrates_init: lines 464-464 not ported (not run in the reference cases)");
+    i_cloud_entrapment = ip_cloud_entrapment_max;
   }
   else if (_c8 == cloud_entrapment_zero) {
-    throw std::runtime_error("socrates_init: lines 466-466 not ported (not run in the reference cases)");
+    i_cloud_entrapment = ip_cloud_entrapment_zero;
   }
   else {
     i_cloud_entrapment = ip_cloud_entrapment_zero;

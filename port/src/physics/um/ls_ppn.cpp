@@ -1,6 +1,6 @@
 // ls_ppn (UM large_scale_precipitation/ls_ppn.f90).
-// Ported: the LFRic settings (see ls_ppnc): prognostic rain, no second ice or graupel prognostic, no
-// prognostic precipitation fraction, no diagnostics, no water tracers.
+// Ported: the LFRic settings (see ls_ppnc): prognostic rain, graupel, the prognostic precipitation
+// fraction, no second ice prognostic, no diagnostics, no water tracers.
 #include "physics/um/ls_ppn.hpp"
 
 #include <cfloat>
@@ -31,9 +31,7 @@ void ls_ppn(LsPpnArgs& a) {
   const int ni = a.ni, nz = a.nz;
   constexpr double cfmin = 1.0e-3;
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("ls_ppn: l_wtrac not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("ls_ppn: l_mcr_precfrac not ported");
   if (l_mcr_qcf2) throw std::runtime_error("ls_ppn: l_mcr_qcf2 not ported");
-  if (l_mcr_qgraup) throw std::runtime_error("ls_ppn: l_mcr_qgraup not ported");
   if (!l_mcr_qrain) throw std::runtime_error("ls_ppn: .not. l_mcr_qrain not ported");
 
   using namespace mphys_constants_mod;
@@ -101,6 +99,7 @@ void ls_ppn(LsPpnArgs& a) {
         const int j = i - 1;
         double work = a.qcf[K(i, k)];
         work = work + a.qrain[K(i, k)];
+        if (l_mcr_qgraup) work = work + a.qgraup[K(i, k)] + lsgraup[j];
         work = work + droplet_flux[j];
         if (a.cfl[K(i, k)] > cfmin || (lsrain[j] + lssnow[j]) > 0.0 || work > 0.0) {
           l_use_gridbox[j] = true;
@@ -109,21 +108,23 @@ void ls_ppn(LsPpnArgs& a) {
         }
       }
 
-      for (int i = 1; i <= ni; ++i) rainfrac_impr[i - 1] = rainfrac[i - 1];
-      for (int i = 1; i <= ni; ++i) {
-        const int j = i - 1;
-        if (k != nz) cf_max[j] = fmax2(cf_max[j], a.cf[K(i, k + 1)]);
-        if (a.qrain[K(i, k)] > 0.0) {
-          if (rainfrac_impr[j] == 0.0) rainfrac_impr[j] = fmax2(a.cf[K(i, k)], cf_max[j]);
-          if (rainfrac_impr[j] == 0.0) {
-            rainfrac_impr[j] = 0.5;
-          } else if (rainfrac_impr[j] <= 0.01) {
-            rainfrac_impr[j] = 0.01;
+      if (!l_mcr_precfrac) {
+        for (int i = 1; i <= ni; ++i) rainfrac_impr[i - 1] = rainfrac[i - 1];
+        for (int i = 1; i <= ni; ++i) {
+          const int j = i - 1;
+          if (k != nz) cf_max[j] = fmax2(cf_max[j], a.cf[K(i, k + 1)]);
+          if (a.qrain[K(i, k)] > 0.0) {
+            if (rainfrac_impr[j] == 0.0) rainfrac_impr[j] = fmax2(a.cf[K(i, k)], cf_max[j]);
+            if (rainfrac_impr[j] == 0.0) {
+              rainfrac_impr[j] = 0.5;
+            } else if (rainfrac_impr[j] <= 0.01) {
+              rainfrac_impr[j] = 0.01;
+            }
           }
         }
-      }
-      if (l_warm_new) {
-        for (int i = 1; i <= ni; ++i) rainfrac[i - 1] = rainfrac_impr[i - 1];
+        if (l_warm_new) {
+          for (int i = 1; i <= ni; ++i) rainfrac[i - 1] = rainfrac_impr[i - 1];
+        }
       }
 
       int n = 0;
@@ -179,7 +180,7 @@ void ls_ppn(LsPpnArgs& a) {
         c.cttemp = cttemp.data();
         c.rainfrac = rainfrac.data();
         c.rainfrac_impr = rainfrac_impr.data();
-        c.precfrac_k = nullptr;
+        c.precfrac_k = a.precfrac ? a.precfrac + o : nullptr;
         c.precfrac_fall = precfrac_fall.data();
         c.niters_mp = niters_mp;
         c.uk = a.u_on_p + o;

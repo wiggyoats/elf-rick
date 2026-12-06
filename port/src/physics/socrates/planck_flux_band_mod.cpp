@@ -7,6 +7,7 @@
 #include <string>
 
 #include "physics/socrates/fio.hpp"
+#include "physics/socrates/interp1d.hpp"
 #include "physics/socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
@@ -18,7 +19,7 @@ double planck_flux_band(strspecdata& spectrum, int i_band, double temperature) {
   double planck_flux_band = uninit_value<double>();
   t_ratio = (temperature / spectrum.planck.t_ref_planck);
   if (spectrum.planck.l_planck_tbl) {
-    throw std::runtime_error("planck_flux_band: lines 48-50 not ported (not run in the reference cases)");
+    planck_flux_band = interp1d(spectrum.planck.theta_planck_tbl.p, spectrum.planck.thermal_coeff.sec<1>(RG(spectrum.planck.thermal_coeff.lbound(1), spectrum.planck.thermal_coeff.ubound(1), 1), IX(i_band)).p, t_ratio, spectrum.dim.nd_thermal_coeff);
   } else {
     planck_flux_band = spectrum.planck.thermal_coeff(spectrum.planck.n_deg_fit, i_band);
     { const int _e1 = 0; const int _s2 = (-1);

@@ -13,7 +13,7 @@ namespace lfric::physics::cv_run_mod {
 constexpr int imdi = -32768;
 constexpr double rmdi = -32768.0 * 32768.0;
 constexpr int i_convection_vn_6a = 6;
-constexpr int i_cv_llcs = 10;
+constexpr int i_cv_llcs = 10, i_cv_comorph = 12;
 
 inline int i_convection_vn = imdi;
 inline int cape_bottom = imdi, cape_top = imdi, cldbase_opt_dp = imdi, cldbase_opt_sh = imdi, cldbase_opt_md = imdi,
@@ -31,7 +31,8 @@ inline void init(const lfric::NamelistFile& nml) {
   if (conv != "um" && conv != "none") throw std::runtime_error("cv_run_mod: convection " + conv + " not ported");
   const bool conv_um = conv == "um";
   const std::string cv_scheme = conv_um ? nml.get_string("convection", "cv_scheme") : std::string("none");
-  if (conv_um && cv_scheme != "gregory_rowntree" && cv_scheme != "lambert_lewis")
+  if (conv_um && cv_scheme != "gregory_rowntree" && cv_scheme != "lambert_lewis" &&
+      cv_scheme != "comorph")
     throw std::runtime_error("cv_run_mod: cv_scheme " + cv_scheme + " not ported");
   cape_bottom = 5;
   cape_top = 50;
@@ -61,6 +62,21 @@ inline void init(const lfric::NamelistFile& nml) {
   if (cv_scheme == "lambert_lewis") {
     // case(cv_scheme_lambert_lewis): the llcs_* options are set in init_llcs; the conv_diag items stay
     i_convection_vn = i_cv_llcs;
+    return;
+  }
+  if (cv_scheme == "comorph") {
+    // case(cv_scheme_comorph): the conv_diag options are unset. (cldbase_opt_dp/sh, ent_fac_dp, w_cape_limit are
+    // assigned rmdi; the integers truncate it. The CoMorph namelist items are for CoMorph itself, not ported here.)
+    i_convection_vn = i_cv_comorph;
+    cape_bottom = imdi;
+    cape_top = imdi;
+    cldbase_opt_dp = int(rmdi);
+    cldbase_opt_sh = int(rmdi);
+    ent_fac_dp = rmdi;
+    iconv_congestus = imdi;
+    iconv_deep = imdi;
+    w_cape_limit = rmdi;
+    l_reset_neg_delthvu = false;
     return;
   }
   i_convection_vn = i_convection_vn_6a;

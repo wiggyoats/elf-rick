@@ -41,7 +41,78 @@ void calc_photolysis_incr(strspecdata& sp, double* photolysis_rate_incr_p, int n
     i_wl = sp.photol.qy_sub(i_sub, i_path);
     i_gas = sp.photol.pathway_absorber(i_path);
     if (((i_wl > 0) && (sp.map.n_k_sub_band(i_gas, i_sub) > 0))) {
-      throw std::runtime_error("calc_photolysis_incr: lines 108-180 not ported (not run in the reference cases)");
+      l_path(i_path) = true;
+      if ((i_gas != i_gas_last)) {
+        { const int _e2 = sp.gas.n_band_absorb(i_band);
+        for (i_abs = 1; i_abs <= _e2; ++i_abs) {
+          if ((sp.gas.index_absorb(i_abs, i_band) == i_gas)) break;
+        } }
+        if ((iex_minor(i_abs) > 0)) {
+          { const int _e3 = sp.map.n_k_sub_band(i_gas, i_sub);
+          for (i_k_sub = 1; i_k_sub <= _e3; ++i_k_sub) {
+            i_k = sp.map.list_k_sub_band(i_k_sub, i_gas, i_sub);
+            if ((i_k == iex_minor(i_abs))) {
+              { const int _e4 = n_layer;
+              for (i = 1; i <= _e4; ++i) {
+                { const int _e5 = n_profile;
+                for (l = 1; l <= _e5; ++l) {
+                  photol_work(l, i) = (k_abs_layer(l, i, i_k, i_abs) * sub_band_work);
+                } }
+              } }
+              break;
+            } else if ((i_k_sub == sp.map.n_k_sub_band(i_gas, i_sub))) {
+              {
+                const auto _l13 = fview(photol_work);
+                for (int _i7 = 1; _i7 <= _l13.ext[1]; ++_i7)
+                  for (int _i6 = 1; _i6 <= _l13.ext[0]; ++_i6)
+                    _l13.at(_i6, _i7) = 0.0;
+              }
+            }
+          } }
+        } else if ((sp.map.n_k_sub_band(i_gas, i_sub) > 1)) {
+          { const int _e14 = n_layer;
+          for (i = 1; i <= _e14; ++i) {
+            { const int _e15 = n_profile;
+            for (l = 1; l <= _e15; ++l) {
+              i_k = sp.map.list_k_sub_band(1, i_gas, i_sub);
+              photol_work(l, i) = (sp.map.weight_k_sub_band(1, i_gas, i_sub) * k_abs_layer(l, i, i_k, i_abs));
+              { const int _e16 = sp.map.n_k_sub_band(i_gas, i_sub);
+              for (i_k_sub = 2; i_k_sub <= _e16; ++i_k_sub) {
+                i_k = sp.map.list_k_sub_band(i_k_sub, i_gas, i_sub);
+                photol_work(l, i) = (photol_work(l, i) + (sp.map.weight_k_sub_band(i_k_sub, i_gas, i_sub) * k_abs_layer(l, i, i_k, i_abs)));
+              } }
+              photol_work(l, i) = (photol_work(l, i) * sub_band_work);
+            } }
+          } }
+        } else {
+          i_k = sp.map.list_k_sub_band(1, i_gas, i_sub);
+          { const int _e17 = n_layer;
+          for (i = 1; i <= _e17; ++i) {
+            { const int _e18 = n_profile;
+            for (l = 1; l <= _e18; ++l) {
+              photol_work(l, i) = (k_abs_layer(l, i, i_k, i_abs) * sub_band_work);
+            } }
+          } }
+        }
+      }
+      if ((sp.photol.n_t_lookup_photol(i_path) > 1)) {
+        { const int _e19 = n_layer;
+        for (i = 1; i <= _e19; ++i) {
+          { const int _e20 = n_profile;
+          for (l = 1; l <= _e20; ++l) {
+            photolysis_rate_incr(l, i, i_path) = (photolysis_rate_incr(l, i, i_path) + (photol_work(l, i) * photol(i_path).qy(l, i, i_wl)));
+          } }
+        } }
+      } else {
+        { const int _e21 = n_layer;
+        for (i = 1; i <= _e21; ++i) {
+          { const int _e22 = n_profile;
+          for (l = 1; l <= _e22; ++l) {
+            photolysis_rate_incr(l, i, i_path) = (photolysis_rate_incr(l, i, i_path) + (photol_work(l, i) * sp.photol.quantum_yield(1, i_wl, i_path)));
+          } }
+        } }
+      }
+      i_gas_last = i_gas;
     }
   } }
 }

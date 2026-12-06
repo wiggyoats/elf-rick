@@ -1177,11 +1177,17 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_n_cca_lev(nml);
   tuning_segments_mod::init_conv_gr_segment(nml, ncells);
-  if (nml.get_string("cloud", "scheme") != "pc2") throw std::runtime_error("conv_gr: cloud scheme /= pc2 not ported");
-  cloud_inputs_mod::i_cld_vn = cloud_inputs_mod::i_cld_pc2;
+  const std::string cld_scheme = nml.get_string("cloud", "scheme");
+  if (cld_scheme != "pc2" && cld_scheme != "bimodal") throw std::runtime_error("conv_gr: cloud scheme /= pc2, bimodal not ported");
   cloud_inputs_mod::allicetdegc = -20.0;
   cloud_inputs_mod::starticetkelvin = 263.15;
-  cloud_inputs_mod::i_pc2_conv_coupling = 3;
+  if (cld_scheme == "pc2") {
+    cloud_inputs_mod::i_cld_vn = cloud_inputs_mod::i_cld_pc2;
+    cloud_inputs_mod::i_pc2_conv_coupling = 3;
+  } else {  // scheme_bimodal: i_pc2_conv_coupling keeps its default (imdi)
+    cloud_inputs_mod::i_cld_vn = cloud_inputs_mod::i_cld_bimodal;
+    cloud_inputs_mod::i_pc2_conv_coupling = -32768;
+  }
 }
 
 namespace {

@@ -26,3 +26,5 @@ reference/atm/.capture-*/
 # Python caches (f2c / helper scripts)
 __pycache__/
 *.pyc
+# Per-case gcov trees (reference/kcap/case_coverage.sh)
+reference/coverage/

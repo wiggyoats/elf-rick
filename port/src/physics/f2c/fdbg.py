@@ -44,8 +44,8 @@ for nm in names:
                 out.append(out_) if False else None
                 yield out_
     ins = []   # (line index (0-based), text, mode) mode 'before'
-    if os.path.exists('/tmp/claude-1000/probes.txt'):
-        for _l in open('/tmp/claude-1000/probes.txt'):
+    if os.path.exists(os.environ.get('F2C_PROBES', '/nonexistent')):
+        for _l in open(os.environ.get('F2C_PROBES', '/nonexistent')):
             _p = _l.split(None, 2)
             if len(_p) == 3 and not _l.startswith('#') and _p[0] == nm:
                 txt = []

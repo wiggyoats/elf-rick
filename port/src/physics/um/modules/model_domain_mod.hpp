@@ -15,4 +15,7 @@ constexpr int mt_single_column = 5;
 constexpr int mt_lfric = 10;
 inline int model_type = mt_lfric;
 
+// (added for CASIM)
+constexpr int mt_lam = 2;
+
 }  // namespace lfric::physics::model_domain_mod

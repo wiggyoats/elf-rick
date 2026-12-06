@@ -489,7 +489,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   else if (ll == "flux") cfg.lowest_level = lowest_level_flux;
   else if (ll == "gradient") cfg.lowest_level = lowest_level_gradient;
   else throw std::runtime_error("bl_imp2: unknown lowest_level " + ll);
-  if (mphys_inputs_mod::l_casim) throw std::runtime_error("bl_imp2: CASIM not ported");
+  // CASIM: l_casim only skips pc2_bl_inhom_ice and the m_s update (done in bl_imp2_code)
 
   bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),
                r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),

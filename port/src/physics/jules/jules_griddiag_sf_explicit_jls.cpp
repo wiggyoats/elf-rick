@@ -6,6 +6,7 @@
 
 #include "physics/fortran.hpp"
 #include "physics/jules/modules/jules_science_fixes_mod.hpp"
+#include "physics/jules/modules/jules_snow_mod.hpp"
 #include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
@@ -21,12 +22,13 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
                                 V2<double> z0h_sea, V2<double> ice_fract, V2<double> rhokh_1_sice,
                                 strnewsfdiag& sf_diag, V2<double> rhostar, V2<double> rhokm_1, V2<double> rib,
                                 V2<double> fb_surf, V2<double> u_s, V2<double> blendht, V2<double> rhokh,
-                                V2<double> h_blend_orog, V2<double> z0hssi, V2<double> z0mssi, V2<double> z0m_eff) {
+                                V2<double> h_blend_orog, V2<double> z0hssi, V2<double> z0mssi, V2<double> z0m_eff, LandState* L,
+                                V2<double> cdr10m) {
   using planet_constants_mod::g;
   constexpr double lb = 20.0;  // blend_h: blending height (m)
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
-  if (land_pts > 0) throw std::runtime_error("jules_griddiag_sf_explicit: land points not ported");
+  (void)land_pts;
   if (nice_use != 1) throw std::runtime_error("jules_griddiag_sf_explicit: nice_use > 1 not ported");
   if (jules_surface_mod::formdrag == jules_surface_mod::effective_z0)
     throw std::runtime_error("jules_griddiag_sf_explicit: formdrag = effective_z0 not ported");
@@ -55,7 +57,19 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
       fz0h(i, j) = fz0h(i, j) + tmp1 / (tmp2 * std::log(lb / z0h_ice(i, j, 1)));
     }
 
-  // (land tiles: surft_pts(n) = 0)
+  if (L) {
+    for (int n = 1; n <= L->nsurft; ++n)
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int j = (L->land_index(l) - 1) / t_i_length + 1;
+        const int i = L->land_index(l) - (j - 1) * t_i_length;
+        const double tmp1 = flandg(i, j) * L->frac_surft(l, n);
+        const double tmp2 = std::log(lb / L->z0m_surft(l, n));
+        rib(i, j) = rib(i, j) + tmp1 * L->rib_surft(l, n);
+        fz0(i, j) = fz0(i, j) + tmp1 / fipow(tmp2, 2);
+        fz0h(i, j) = fz0h(i, j) + tmp1 / (tmp2 * std::log(lb / L->z0h_surft(l, n)));
+      }
+  }
 
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
@@ -92,6 +106,15 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
       }
     }
 
+  if (L) {
+    for (int n = 1; n <= L->nsurft; ++n)
+      for (int k = 1; k <= L->surft_pts(n); ++k) {
+        const int l = L->surft_index(k, n);
+        const int j = (L->land_index(l) - 1) / t_i_length + 1;
+        const int i = L->land_index(l) - (j - 1) * t_i_length;
+        rhokh(i, j) = rhokh(i, j) + flandg(i, j) * L->frac_surft(l, n) * L->rhokh_surft(l, n);
+      }
+  }
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
       u_s(i, j) = std::sqrt(flandg(i, j) * cd_land(i, j) * vshr_land(i, j) * vshr_land(i, j) +
@@ -118,7 +141,22 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
       z0mssi(i, j) = z0msea(i, j);
       z0hssi(i, j) = z0h_sea(i, j);
     }
-  // unload_backgrnd_pft: land points only
+  if (L) {
+    for (int n = 1; n <= L->nsurft; ++n) {
+      if (n <= int(jules_snow_mod::cansnowtile.size()) && jules_snow_mod::cansnowtile[n - 1]) {
+        for (int l = 1; l <= L->land_pts; ++l) L->unload_backgrnd_pft(l, n) = 0.0;  // unload_rate_cnst(n)
+        if (n <= int(jules_snow_mod::unload_rate_u.size()) && jules_snow_mod::unload_rate_u[n - 1] != 0.0) {
+          for (int k = 1; k <= L->surft_pts(n); ++k) {
+            const int l = L->surft_index(k, n);
+            const int j = (L->land_index(l) - 1) / t_i_length + 1;
+            const int i = L->land_index(l) - (j - 1) * t_i_length;
+            const double ws10 = cdr10m(i, j) * vshr_land(i, j);
+            L->unload_backgrnd_pft(l, n) = L->unload_backgrnd_pft(l, n) + jules_snow_mod::unload_rate_u[n - 1] * ws10;
+          }
+        }
+      }
+    }
+  }
 }
 
 }  // namespace lfric::physics

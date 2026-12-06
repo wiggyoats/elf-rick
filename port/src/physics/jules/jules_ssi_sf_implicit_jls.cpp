@@ -3,7 +3,12 @@
 
 #include <stdexcept>
 
+#include "physics/fortran.hpp"
+#include "physics/jules/modules/csigma_mod.hpp"
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
+#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "physics/jules/sf_melt_jls.hpp"
+#include "physics/um/modules/timestep_mod.hpp"
 #include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/jules/sice_htf_jls.hpp"
@@ -20,11 +25,20 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V3<double> surf_ht_flux_sice, V2<double> tstar_sice, V2<double> e_sea, V2<double> h_sea,
                            V3<double> ei_sice, V2<double> surf_ht_flux_sice_sm, V2<double> ei_sice_sm,
                            V2<double> tstar_ssi_old, V3<double> sice_melt, V2<int> ocn_cpl_point,
-                           V1<int> sice_pts_ncat, int sice_pts, V2<double> sw_sicat) {
+                           V1<int> sice_pts_ncat, int sice_pts, V2<double> sw_sicat, double r_gamma,
+                           V3<double> alpha1_sice, V3<double> ashtf_prime, V2<double> dtrdz_charney_grid_1,
+                           V3<double> rhokh_sice, V2<double> fqw_1, V2<double> ftl_1, V3<double> dtstar_sice,
+                           V1<int> ssi_index, V1<int> sice_index, V2<int> sice_index_ncat, V2<double> fssi_ij,
+                           V1<double> sice_frac, V2<double> sice_frac_ncat) {
   using planet_constants_mod::cp;
   using water_constants_mod::tfs;
-  (void)lw_down;
-  (void)sw_sicat;
+  using csigma::sbcon;
+  using jules_sea_seaice_mod::emis_sice;
+  using planet_constants_mod::ls;
+  using water_constants_mod::lf;
+  (void)sice_frac;
+  const double timestep = timestep_mod::timestep;
+  const int t_i_length = theta_field_sizes::t_i_length;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
 
   if (!l_correct) {
@@ -42,7 +56,7 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
     // Control logical l_sice_new_code: nice_use == nice == 1 follows l_tstar_sice_new
     // (.true. when not coupled to a sea-ice model); other combinations are not ported.
     if (nice_use != 1 || nice != 1) throw std::runtime_error("jules_ssi_sf_implicit: nice_use /= 1 not ported");
-    const bool l_sice_new_code = true;  // l_tstar_sice_new
+    const bool l_sice_new_code = jules_sea_seaice_mod::l_tstar_sice_new;
 
     // Store old surface temperature for sea and sea-ice (decoupled screen diagnostic)
     if (jules_surface_mod::iscrntdiag == jules_surface_mod::ip_scrndecpl2 ||
@@ -70,13 +84,27 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
       for (int j = 1; j <= nj; ++j)
         for (int i = 1; i <= ni; ++i)
           if (flandg(i, j) < 1.0 && ice_fract_cat_use(i, j, n) > 0)
-            throw std::runtime_error("jules_ssi_sf_implicit: sea ice not ported");
+            tstar_sice_cat(i, j, n) = tstar_sice_cat(i, j, n) + dtstar_sice(i, j, n);
 
-    // sf_melt on each category: no sea-ice points (sice_pts_ncat(n) = 0), so nothing to do
-    for (int n = 1; n <= nice_use; ++n)
-      if (sice_pts_ncat(n) > 0) throw std::runtime_error("jules_ssi_sf_implicit: sea ice not ported");
-
-    // (water tracers are off)
+    A1<double> array_one(1, ni * nj), array_one_e_six(1, ni * nj), snowdepth_dummy(1, ni * nj);
+    for (int l = 1; l <= ni * nj; ++l) {
+      array_one(l) = 1.0;
+      array_one_e_six(l) = 1.0e6;
+      snowdepth_dummy(l) = array_one_e_six(l) / jules_snow_mod::rho_snow_const;
+    }
+    A2<double> snowinc_sice(1, ni, 1, nj, 0.0);
+    for (int n = 1; n <= nice_use; ++n) {
+      V1<double> alpha1_n{&alpha1_sice(1, 1, n), 1}, ashtf_n{&ashtf_prime(1, 1, n), 1};
+      V1<double> rhokh_n{&rhokh_sice(1, 1, n), 1}, ei_n{&ei_sice(1, 1, n), 1}, fqw_n{&fqw_ice(1, 1, n), 1};
+      V1<double> ftl_n{&ftl_ice(1, 1, n), 1}, tstar_n{&tstar_sice_cat(1, 1, n), 1}, melt_n{&sice_melt(1, 1, n), 1};
+      V1<int> idx_n{&sice_index_ncat(1, n), 1};
+      V1<double> frac_n{&sice_frac_ncat(1, n), 1};
+      sf_melt(ni * nj, ssi_index, idx_n, sice_pts_ncat(n), fssi_ij, alpha1_n, ashtf_n, dtrdz_charney_grid_1,
+              array_one.view(), array_one.view(), rhokh_n, frac_n, timestep, r_gamma, ei_n, fqw_1, ftl_1, fqw_n, ftl_n,
+              tstar_n, array_one_e_six.view(), snowdepth_dummy.view(), melt_n, V1<double>{&snowinc_sice(1, 1), 1});
+      (void)sf_diag.simlt;
+    }
+    (void)sice_index;
 
     // Gridbox-mean surface temperature and net surface heat fluxes
     for (int n = 1; n <= nice_use; ++n)
@@ -84,7 +112,12 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
         for (int i = 1; i <= ni; ++i) radnet_sice(i, j, n) = 0.0;
 
     // nice_use = 1: indexing over all sea-ice points
-    if (sice_pts > 0) throw std::runtime_error("jules_ssi_sf_implicit: sea ice not ported");
+    for (int k = 1; k <= sice_pts; ++k) {
+      const int l = sice_index(k);
+      const int j = (ssi_index(l) - 1) / t_i_length + 1;
+      const int i = ssi_index(l) - (j - 1) * t_i_length;
+      radnet_sice(i, j, 1) = sw_sicat(l, 1);
+    }
 
     if (l_sice_new_code) {
       for (int j = 1; j <= nj; ++j)
@@ -92,7 +125,25 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
           surf_ht_flux_sice_sm(i, j) = 0.0;
           for (int n = 1; n <= nice_use; ++n) surf_ht_flux_sice(i, j, n) = 0.0;
           if (flandg(i, j) < 1.0 && ice_fract(i, j) > 0.0) {
-            throw std::runtime_error("jules_ssi_sf_implicit: sea ice not ported");
+            tstar_sice(i, j) = 0.0;
+            for (int n = 1; n <= nice_use; ++n) {
+              if (ice_fract_ncat(i, j, n) > 0.0) {
+                tstar_sice(i, j) = tstar_sice(i, j) + (ice_fract_ncat(i, j, n) / ice_fract(i, j)) * tstar_sice_cat(i, j, n);
+              } else {
+                tstar_sice_cat(i, j, n) = tfs;  // copy setting in sice_htf
+              }
+            }
+            tstar_ssi(i, j) = (1.0 - ice_fract(i, j)) * tstar_sea(i, j) + ice_fract(i, j) * tstar_sice(i, j);
+            for (int n = 1; n <= nice_use; ++n) {
+              if (ice_fract_cat_use(i, j, n) > 0.0) {
+                radnet_sice(i, j, n) =
+                    radnet_sice(i, j, n) + emis_sice * (lw_down(i, j) - sbcon * fipow(tstar_sice_cat(i, j, n), 4));
+                surf_ht_flux_sice(i, j, n) =
+                    radnet_sice(i, j, n) - ftl_ice(i, j, n) - ls * fqw_ice(i, j, n) - lf * sice_melt(i, j, n);
+                surf_ht_flux_sice_sm(i, j) =
+                    surf_ht_flux_sice_sm(i, j) + (ice_fract_cat_use(i, j, n) / ice_fract(i, j)) * surf_ht_flux_sice(i, j, n);
+              }
+            }
           } else if (flandg(i, j) < 1.0) {  // non-icy ocean point
             for (int n = 1; n <= nice_use; ++n) tstar_sice_cat(i, j, n) = tfs;
             tstar_ssi(i, j) = tstar_sea(i, j);
@@ -101,6 +152,8 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
             tstar_sice(i, j) = tstar_sice_cat(i, j, 1);  // Ensure these are the same at all points
           }
         }
+    } else {
+      throw std::runtime_error("jules_ssi_sf_implicit: old sea-ice temperature code not ported");
     }
 
     // Calculate sea mean diagnostics (_sm)

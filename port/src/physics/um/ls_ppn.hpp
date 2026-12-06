@@ -12,6 +12,7 @@ struct LsPpnArgs {
   double* deltaz = nullptr;
   double *r_theta_levels = nullptr, *r_rho_levels = nullptr;
   double *cf = nullptr, *cfl = nullptr, *cff = nullptr;
+  double* precfrac = nullptr;  // prognostic precipitation fraction (l_mcr_precfrac)
   const double* rhcrit = nullptr;  // rhcrit(1,1,k) = rhcrit[k-1]
   const double* f_arr = nullptr;   // f_arr(3,ni,1,nz)
   const double* cos_theta_latitude = nullptr;

@@ -9,8 +9,11 @@
 #include "physics/socrates/fio.hpp"
 #include "physics/socrates/modules/rad_pcf.hpp"
 #include "physics/socrates/modules/errormessagelength_mod.hpp"
+#include "physics/socrates/spherical_solar_source.hpp"
 #include "physics/socrates/solar_source.hpp"
 #include "physics/socrates/solver_no_scat.hpp"
+#include "physics/socrates/set_matrix_pentadiagonal.hpp"
+#include "physics/socrates/band_solver.hpp"
 #include "physics/socrates/solver_homogen_direct.hpp"
 #include "physics/socrates/def_bound.hpp"
 #include "physics/socrates/def_control.hpp"
@@ -20,6 +23,7 @@ namespace lfric::physics {
 
 // column_solver (column_solver.f90 lines 32-259)
 void column_solver(int& ierr, strctrl& control, strbound& bound, strsphcommon& sph_common, strsphcomp& sph_comp, int n_profile, int n_layer, int i_scatter_method, int i_solver_clear, double* trans_p, double* reflect_p, double* trans_0_dir_p, double* trans_0_p, double* source_coeff_p, int isolir, double* flux_inc_direct_p, double* flux_inc_down_p, double* s_down_p, double* s_up_p, double* albedo_surface_diff_p, double* albedo_surface_dir_p, double* d_planck_flux_surface_p, lg l_scale_solar, double* adjust_solar_ke_p, double* flux_direct_p, double* flux_total_p, int nd_profile, int nd_layer, int nd_source_coeff) {
+  using rad_pcf::i_err_fatal;
   using rad_pcf::ip_solar;
   using rad_pcf::ip_no_scatter_abs;
   using rad_pcf::ip_no_scatter_ext;
@@ -54,28 +58,36 @@ void column_solver(int& ierr, strctrl& control, strbound& bound, strsphcommon& s
   std::string cmessage(errormessagelength, ' ');
   if ((isolir == ip_solar)) {
     if (control.l_spherical_solar) {
-      throw std::runtime_error("column_solver: lines 173-182 not ported (not run in the reference cases)");
-    } else {
-      solar_source(control, bound, n_profile, n_layer, flux_inc_direct.p, trans_0_dir.p, trans_0.p, source_coeff.p, l_scale_solar, adjust_solar_ke.p, flux_direct.p, s_down.p, s_up.p, nd_profile, nd_layer, nd_source_coeff);
+      spherical_solar_source(bound, sph_common, sph_comp, n_profile, n_layer, trans_0.p, source_coeff.p, l_scale_solar, adjust_solar_ke.p, s_down.p, s_up.p, nd_profile, nd_layer, nd_source_coeff);
       { const int _e1 = n_profile;
       for (l = 1; l <= _e1; ++l) {
+        source_ground(l) = (albedo_surface_dir(l) * sph_comp.flux_direct(l, (n_layer + 1)));
+      } }
+    } else {
+      solar_source(control, bound, n_profile, n_layer, flux_inc_direct.p, trans_0_dir.p, trans_0.p, source_coeff.p, l_scale_solar, adjust_solar_ke.p, flux_direct.p, s_down.p, s_up.p, nd_profile, nd_layer, nd_source_coeff);
+      { const int _e2 = n_profile;
+      for (l = 1; l <= _e2; ++l) {
         source_ground(l) = (((albedo_surface_dir(l) - albedo_surface_diff(l))) * flux_direct(l, n_layer));
       } }
     }
   } else {
-    { const int _e2 = n_profile;
-    for (l = 1; l <= _e2; ++l) {
+    { const int _e3 = n_profile;
+    for (l = 1; l <= _e3; ++l) {
       source_ground(l) = (((1.0 - albedo_surface_diff(l))) * d_planck_flux_surface(l));
     } }
   }
   if ((((i_scatter_method == ip_no_scatter_abs)) || ((i_scatter_method == ip_no_scatter_ext)))) {
     solver_no_scat(n_profile, n_layer, trans.p, s_down.p, s_up.p, albedo_surface_diff.p, flux_inc_down.p, d_planck_flux_surface.p, flux_total.p, nd_profile, nd_layer);
   } else if ((i_solver_clear == ip_solver_pentadiagonal)) {
-    throw std::runtime_error("column_solver: lines 216-233 not ported (not run in the reference cases)");
+    set_matrix_pentadiagonal(n_profile, n_layer, trans.p, reflect.p, s_down.p, s_up.p, albedo_surface_diff.p, flux_inc_down.p, source_ground.p, a5.p, b.p, nd_profile, nd_layer);
+    n_equation = ((2 * n_layer) + 2);
+    band_solver(n_profile, n_equation, 2, 2, a5.p, b.p, flux_total.p, work_1.p, nd_profile, 5, ((2 * nd_layer) + 2));
   } else if ((i_solver_clear == ip_solver_homogen_direct)) {
     solver_homogen_direct(n_profile, n_layer, trans.p, reflect.p, s_down.p, s_up.p, albedo_surface_diff.p, flux_inc_down.p, source_ground.p, flux_total.p, nd_profile, nd_layer);
   } else {
-    throw std::runtime_error("column_solver: lines 250-252 not ported (not run in the reference cases)");
+    cmessage = "*** Error: The specified solver is not valid.";
+    ierr = i_err_fatal;
+    throw std::runtime_error("column_solver: error exit (ereport): " + ftrim(cmessage));
   }
 }
 

@@ -87,7 +87,12 @@ void lift_par_6a(int k, int npnts, int n_wtrac, double* thek_p, double* thekp1_p
       throw std::runtime_error("lift_par_6a: lines 259-274 not ported (not run in the BOMEX reference)");
     }
   } else {
-    throw std::runtime_error("lift_par_6a: lines 279-285 not ported (not run in the BOMEX reference)");
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
+      qclpkp1(i) = (qclpk(i) * factor(i));
+      qcfpkp1(i) = (qcfpk(i) * factor(i));
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("lift_par_6a: lines 293-294 not ported (not run in the BOMEX reference)");

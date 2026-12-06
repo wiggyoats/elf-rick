@@ -4,6 +4,7 @@
 #include <string>
 
 #include "physics/socrates/fio.hpp"
+#include "physics/socrates/def_dimen.hpp"
 
 namespace lfric::physics {
 
@@ -28,6 +29,7 @@ struct strsphgeo {
   strsphcomp allsky;
 };
 
+void allocate_sph(strsphgeo& sph, strdim& dimen);
 void deallocate_sph(strsphgeo& sph);
 
 }  // namespace lfric::physics
