@@ -1,11 +1,12 @@
 // lsp_evap (UM large_scale_precipitation/lsp_evap.f90).
-// Ported: prognostic rain (l_mcr_qrain) without the prognostic precipitation fraction.
+// Ported: prognostic rain (l_mcr_qrain) with the prognostic precipitation fraction.
 #include "physics/um/lsp_evap.hpp"
 
 #include <stdexcept>
 #include <vector>
 
 #include "physics/fortran32.hpp"
+#include "physics/um/lsp_evap_precfrac.hpp"
 #include "physics/um/modules/lsprec_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 
@@ -14,18 +15,18 @@ namespace lfric::physics {
 using namespace lsprec_mod;
 
 // lsp_evap
-void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain, float* t, const float* /*qgraup*/,
+void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain, float* t, const float* qgraup,
               const float* q_ice, const float* q_clear, float* rainfrac, float* rain_liq, float* rain_mix,
               float* rain_ice, float* rain_clear, const float* rho, const float* /*corr*/, const float* corr2,
               const float* rocor, const float* /*dhir*/, float lcrcp, const float* lheat_correc_liq,
               const float* qsl, const float* esw, const float* rain_nofall, float* ptransfer, float* rftransfer,
-              float one_over_tsi, float* /*dqprec_ice*/, float* /*dqprec_clear*/, float* /*precfrac_k*/) {
+              float one_over_tsi, float* dqprec_ice, float* dqprec_clear, float* precfrac_k) {
   using mphys_inputs_mod::l_mcr_qrain;
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_warm_new;
   using mphys_inputs_mod::heavy_rain_evap_fac;
   if (!l_mcr_qrain) throw std::runtime_error("lsp_evap: .not. l_mcr_qrain not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("lsp_evap: l_mcr_precfrac not ported");
+  using mphys_inputs_mod::l_subgrid_graupel_frac;
   std::vector<float> dpr(points), pr04(points);
   std::vector<int> ix(points + 1);
   float lamr1, lamr2, lamr3, temp7;
@@ -39,12 +40,14 @@ void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain
       q[j] = q[j] + dpr[j];
       qrain[j] = zero;
       ptransfer[j] = ptransfer[j] + dpr[j] * one_over_tsi;
-      rftransfer[j] = rftransfer[j] - rainfrac[j] * one_over_tsi;
-      rainfrac[j] = zero;
-      rain_liq[j] = zero;
-      rain_mix[j] = zero;
-      rain_ice[j] = zero;
-      rain_clear[j] = zero;
+      if (!l_mcr_precfrac) {
+        rftransfer[j] = rftransfer[j] - rainfrac[j] * one_over_tsi;
+        rainfrac[j] = zero;
+        rain_liq[j] = zero;
+        rain_mix[j] = zero;
+        rain_ice[j] = zero;
+        rain_clear[j] = zero;
+      }
     }
   }
 
@@ -79,6 +82,11 @@ void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain
     } else {
       dpr[j] = fmin2(dpr[j], qrain[j]);
     }
+  }
+
+  if (l_mcr_precfrac) {
+    lsp_evap_precfrac(points, npts, ix.data(), l_subgrid_graupel_frac, rainfrac, rain_clear, rain_ice, dqprec_clear,
+                      dqprec_ice, qrain, qgraup, dpr.data(), precfrac_k);
   }
 
   for (int c = 1; c <= npts; ++c) {

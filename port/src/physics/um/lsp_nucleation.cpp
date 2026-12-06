@@ -1,9 +1,10 @@
-// lsp_nucleation (UM large_scale_precipitation/lsp_nucleation.f90), without prognostic precipitation
-// fraction (l_mcr_precfrac), heterogeneous freezing of rain (l_het_freezing_rain) and water tracers.
+// lsp_nucleation (UM large_scale_precipitation/lsp_nucleation.f90), with prognostic precipitation
+// fraction (l_mcr_precfrac), without heterogeneous freezing of rain (l_het_freezing_rain) and water tracers.
 #include "physics/um/lsp_nucleation.hpp"
 
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 #include "physics/fortran32.hpp"
 #include "physics/um/modules/lsprec_mod.hpp"
@@ -15,21 +16,32 @@ using namespace lsprec_mod;
 
 // lsp_nucleation
 void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const float* tnuc_new, float* qrain,
-                    float* qcf, float* /*qgraup*/, float* t, const float* qs, const float* qsl, const float* cfliq,
+                    float* qcf, float* qgraup, float* t, const float* qs, const float* qsl, const float* cfliq,
                     const float* area_liq, const float* area_mix, float* cf, float* cfl, float* cff,
-                    float* rainfrac, const float* /*rain_liq*/, const float* /*rain_mix*/, const float* /*rain_ice*/,
-                    const float* /*rain_clear*/, const float* /*rainfraci*/, const float* /*rho*/, const float* rhor,
+                    float* rainfrac, const float* rain_liq, const float* rain_mix, const float* rain_ice,
+                    const float* rain_clear, const float* rainfraci, const float* /*rho*/, const float* rhor,
                     const float* lheat_correc_ice, const float* /*corr*/, const float* /*dhir*/,
                     const float* /*rain_nofall*/, float lfrcp, float lsrcp, float* hettransfer,
                     float* /*hettransfer2*/, float* homtransfer, float* homtransfer2, float one_over_tsi,
                     float* /*cftransfer*/, float* cfltransfer, float* cfftransfer, float* rf_transfer_diag,
-                    float* /*dqprec_liq*/, float* /*dqprec_mix*/, float* /*dqprec_ice*/, float* /*dqprec_clear*/) {
+                    float* dqprec_liq, float* dqprec_mix, float* dqprec_ice, float* dqprec_clear) {
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_het_freezing_rain;
   using mphys_inputs_mod::l_progn_tnuc;
-  if (l_mcr_precfrac) throw std::runtime_error("lsp_nucleation: l_mcr_precfrac not ported");
+  using mphys_inputs_mod::i_homog_areas;
+  using mphys_inputs_mod::i_update_precfrac;
+  using mphys_inputs_mod::l_subgrid_graupel_frac;
   if (l_het_freezing_rain) throw std::runtime_error("lsp_nucleation: l_het_freezing_rain not ported");
   float dqi, dqil, rhnuc, tnuc_kelvin;
+  std::vector<float> dqprec(points);
+
+  if (l_mcr_precfrac && i_update_precfrac == i_homog_areas) {
+    if (l_subgrid_graupel_frac) {
+      for (int i = 1; i <= points; ++i) dqprec[i - 1] = qrain[i - 1] + qgraup[i - 1];
+    } else {
+      for (int i = 1; i <= points; ++i) dqprec[i - 1] = qrain[i - 1];
+    }
+  }
 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
@@ -47,8 +59,10 @@ void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const 
     if (t[j] < (zerodegc + thomo) && qrain[j] > zero) {
       cfftransfer[j] = cfftransfer[j] + (cf[j] - cff[j]) * one_over_tsi;
       cff[j] = cf[j];
-      rf_transfer_diag[j] = rf_transfer_diag[j] - rainfrac[j] * one_over_tsi;
-      rainfrac[j] = zero;
+      if (!l_mcr_precfrac) {
+        rf_transfer_diag[j] = rf_transfer_diag[j] - rainfrac[j] * one_over_tsi;
+        rainfrac[j] = zero;
+      }
       homtransfer2[j] = homtransfer2[j] + qrain[j] * one_over_tsi;
       qcf[j] = qcf[j] + qrain[j];
       t[j] = t[j] + lfrcp * qrain[j];
@@ -83,6 +97,21 @@ void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const 
       q[j] = q[j] - dqi;
       cfftransfer[j] = cfftransfer[j] + (cf[j] - cff[j]) * one_over_tsi;
       cff[j] = cf[j];
+    }
+  }
+
+  if (l_mcr_precfrac && i_update_precfrac == i_homog_areas) {
+    if (l_subgrid_graupel_frac) {
+      for (int i = 1; i <= points; ++i) dqprec[i - 1] = qrain[i - 1] + qgraup[i - 1] - dqprec[i - 1];
+    } else {
+      for (int i = 1; i <= points; ++i) dqprec[i - 1] = qrain[i - 1] - dqprec[i - 1];
+    }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      dqprec_liq[j] = dqprec[j] * rain_liq[j] * rainfraci[j];
+      dqprec_mix[j] = dqprec[j] * rain_mix[j] * rainfraci[j];
+      dqprec_ice[j] = dqprec[j] * rain_ice[j] * rainfraci[j];
+      dqprec_clear[j] = dqprec[j] * rain_clear[j] * rainfraci[j];
     }
   }
 }

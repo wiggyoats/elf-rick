@@ -248,20 +248,46 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
     Fa<double, 2> full_field = full_field_a.rebase(1, 1);
     Fa<double, 1> oned_field = oned_field_a.rebase(1);
     if ((full_field.p != nullptr)) {
-      throw std::runtime_error("set_layer_field: lines 461-475 not ported (not run in the reference cases)");
-    } else if ((oned_field.p != nullptr)) {
       if (l_last) {
         { const int _e1 = n_layer;
         for (i = 1; i <= _e1; ++i) {
           ii = std::abs((layer_offset - i));
           { const int _e2 = n_profile;
           for (l = 1; l <= _e2; ++l) {
+            out_field(l, i) = static_cast<double>(full_field(ii, list(l)));
+          } }
+        } }
+      } else {
+        { const int _e3 = n_layer;
+        for (i = 1; i <= _e3; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e4 = n_profile;
+          for (l = 1; l <= _e4; ++l) {
+            out_field(l, i) = static_cast<double>(full_field(list(l), ii));
+          } }
+        } }
+      }
+    } else if ((oned_field.p != nullptr)) {
+      if (l_last) {
+        { const int _e5 = n_layer;
+        for (i = 1; i <= _e5; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e6 = n_profile;
+          for (l = 1; l <= _e6; ++l) {
             ll = ((stride_layer * ((list(l) - 1))) + ii);
             out_field(l, i) = static_cast<double>(oned_field(ll));
           } }
         } }
       } else {
-        throw std::runtime_error("set_layer_field: lines 486-492 not ported (not run in the reference cases)");
+        { const int _e7 = n_layer;
+        for (i = 1; i <= _e7; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e8 = n_profile;
+          for (l = 1; l <= _e8; ++l) {
+            ll = ((n_profile * ((ii - 1))) + list(l));
+            out_field(l, i) = static_cast<double>(oned_field(ll));
+          } }
+        } }
       }
     }
   };
@@ -270,28 +296,54 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
     Fa<double, 2> full_field = full_field_a.rebase(1, 1);
     Fa<double, 1> oned_field = oned_field_a.rebase(1);
     if ((full_field.p != nullptr)) {
-      throw std::runtime_error("set_level_field: lines 509-523 not ported (not run in the reference cases)");
+      if (l_last) {
+        { const int _e9 = n_layer;
+        for (i = 0; i <= _e9; ++i) {
+          ii = (std::abs((level_offset - i)) + 1);
+          { const int _e10 = n_profile;
+          for (l = 1; l <= _e10; ++l) {
+            out_field(l, i) = static_cast<double>(full_field(ii, list(l)));
+          } }
+        } }
+      } else {
+        { const int _e11 = n_layer;
+        for (i = 0; i <= _e11; ++i) {
+          ii = (std::abs((level_offset - i)) + 1);
+          { const int _e12 = n_profile;
+          for (l = 1; l <= _e12; ++l) {
+            out_field(l, i) = static_cast<double>(full_field(list(l), ii));
+          } }
+        } }
+      }
     } else if ((oned_field.p != nullptr)) {
       if (l_last) {
-        { const int _e3 = n_layer;
-        for (i = 0; i <= _e3; ++i) {
+        { const int _e13 = n_layer;
+        for (i = 0; i <= _e13; ++i) {
           ii = (std::abs((level_offset - i)) + 1);
-          { const int _e4 = n_profile;
-          for (l = 1; l <= _e4; ++l) {
+          { const int _e14 = n_profile;
+          for (l = 1; l <= _e14; ++l) {
             ll = ((stride_level * ((list(l) - 1))) + ii);
             out_field(l, i) = static_cast<double>(oned_field(ll));
           } }
         } }
       } else {
-        throw std::runtime_error("set_level_field: lines 534-540 not ported (not run in the reference cases)");
+        { const int _e15 = n_layer;
+        for (i = 0; i <= _e15; ++i) {
+          ii = (std::abs((level_offset - i)) + 1);
+          { const int _e16 = n_profile;
+          for (l = 1; l <= _e16; ++l) {
+            ll = ((n_profile * ((ii - 1))) + list(l));
+            out_field(l, i) = static_cast<double>(oned_field(ll));
+          } }
+        } }
       }
     }
   };
   auto set_photol_only = [&]() -> void {
-    { const int _e5 = spectrum.photol.n_pathway;
-    for (i = 1; i <= _e5; ++i) {
+    { const int _e17 = spectrum.photol.n_pathway;
+    for (i = 1; i <= _e17; ++i) {
       if ((spectrum.photol.pathway_absorber(i) == i_gas)) {
-        throw std::runtime_error("set_photol_only: lines 642-642 not ported (not run in the reference cases)");
+        control.l_photol_only(spectrum.gas.type_absorb(i_gas)) = true;
       }
     } }
   };
@@ -317,40 +369,66 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
         i_select = ip_well_mixed;
       }
     }
-    { const auto _c6 = i_select;
-    if (_c6 == ip_full_field) {
-      throw std::runtime_error("set_gas_mix_ratio: lines 581-597 not ported (not run in the reference cases)");
-    }
-    else if (_c6 == ip_oned_field) {
+    { const auto _c18 = i_select;
+    if (_c18 == ip_full_field) {
       if (l_last) {
-        { const int _e7 = n_layer;
-        for (i = 1; i <= _e7; ++i) {
+        { const int _e19 = n_layer;
+        for (i = 1; i <= _e19; ++i) {
           ii = std::abs((layer_offset - i));
-          { const int _e8 = n_profile;
-          for (l = 1; l <= _e8; ++l) {
+          { const int _e20 = n_profile;
+          for (l = 1; l <= _e20; ++l) {
+            atm.gas_mix_ratio(l, i, i_gas) = fmax2(static_cast<double>(full_field(ii, list(l))), 0.0);
+          } }
+        } }
+      } else {
+        { const int _e21 = n_layer;
+        for (i = 1; i <= _e21; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e22 = n_profile;
+          for (l = 1; l <= _e22; ++l) {
+            atm.gas_mix_ratio(l, i, i_gas) = fmax2(static_cast<double>(full_field(list(l), ii)), 0.0);
+          } }
+        } }
+      }
+    }
+    else if (_c18 == ip_oned_field) {
+      if (l_last) {
+        { const int _e23 = n_layer;
+        for (i = 1; i <= _e23; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e24 = n_profile;
+          for (l = 1; l <= _e24; ++l) {
             ll = ((stride_layer * ((list(l) - 1))) + ii);
             atm.gas_mix_ratio(l, i, i_gas) = fmax2(static_cast<double>(oned_field(ll)), 0.0);
           } }
         } }
       } else {
-        throw std::runtime_error("set_gas_mix_ratio: lines 609-616 not ported (not run in the reference cases)");
+        { const int _e25 = n_layer;
+        for (i = 1; i <= _e25; ++i) {
+          ii = std::abs((layer_offset - i));
+          { const int _e26 = n_profile;
+          for (l = 1; l <= _e26; ++l) {
+            ll = ((n_profile * ((ii - 1))) + list(l));
+            atm.gas_mix_ratio(l, i, i_gas) = fmax2(static_cast<double>(oned_field(ll)), 0.0);
+          } }
+        } }
       }
     }
-    else if (_c6 == ip_well_mixed) {
-      { const int _e9 = n_layer;
-      for (i = 1; i <= _e9; ++i) {
-        { const int _e10 = n_profile;
-        for (l = 1; l <= _e10; ++l) {
+    else if (_c18 == ip_well_mixed) {
+      { const int _e27 = n_layer;
+      for (i = 1; i <= _e27; ++i) {
+        { const int _e28 = n_profile;
+        for (l = 1; l <= _e28; ++l) {
           atm.gas_mix_ratio(l, i, i_gas) = static_cast<double>((*mix_ratio_p));
         } }
       } }
       if (((*mix_ratio_p) < std::numeric_limits<double>::epsilon())) set_photol_only();
     }
-    else if (_c6 == ip_zero) {
-      { const int _e11 = n_layer;
-      for (i = 1; i <= _e11; ++i) {
-        { const int _e12 = n_profile;
-        for (l = 1; l <= _e12; ++l) {
+    else if (_c18 == ip_zero) {
+      { const int _e29 = n_layer;
+      for (i = 1; i <= _e29; ++i) {
+        { const int _e30 = n_profile;
+        for (l = 1; l <= _e30; ++l) {
           atm.gas_mix_ratio(l, i, i_gas) = 0.0;
         } }
       } }
@@ -363,13 +441,16 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
   atm.n_layer = n_layer;
   if ((profile_list.p != nullptr)) {
     {
-      const auto _l21 = fview(list);
-      const auto _v20 = fview(profile_list.sec<1>(RG(1, n_profile, 1)));
-      for (int _i13 = 1; _i13 <= _l21.ext[0]; ++_i13)
-        _l21.at(_i13) = _v20.at(_i13);
+      const auto _l39 = fview(list);
+      const auto _v38 = fview(profile_list.sec<1>(RG(1, n_profile, 1)));
+      for (int _i31 = 1; _i31 <= _l39.ext[0]; ++_i31)
+        _l39.at(_i31) = _v38.at(_i31);
     }
   } else {
-    throw std::runtime_error("set_atm: lines 224-226 not ported (not run in the reference cases)");
+    { const int _e40 = n_profile;
+    for (l = 1; l <= _e40; ++l) {
+      list(l) = l;
+    } }
   }
   layer_offset = 0;
   level_offset = 0;
@@ -382,15 +463,15 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
   if ((l_profile_last_p != nullptr)) {
     l_last = (*l_profile_last_p);
   } else {
-    throw std::runtime_error("set_atm: lines 242-242 not ported (not run in the reference cases)");
+    l_last = false;
   }
   if ((n_layer_stride_p != nullptr)) {
     stride_layer = (*n_layer_stride_p);
   } else {
-    throw std::runtime_error("set_atm: lines 249-249 not ported (not run in the reference cases)");
+    stride_layer = n_layer;
   }
   if ((n_level_stride_p != nullptr)) {
-    throw std::runtime_error("set_atm: lines 252-252 not ported (not run in the reference cases)");
+    stride_level = (*n_level_stride_p);
   } else {
     stride_level = (n_layer + 1);
   }
@@ -402,218 +483,233 @@ void set_atm(stratm& atm, strctrl& control, strdim& dimen, strspecdata& spectrum
   set_level_field(atm.p_level, p_level, p_level_1d);
   set_level_field(atm.t_level, t_level, t_level_1d);
   set_level_field(atm.r_level, r_level, r_level_1d);
-  { const int _e22 = spectrum.gas.n_absorb;
-  for (i_gas = 1; i_gas <= _e22; ++i_gas) {
-    { const auto _c23 = spectrum.gas.type_absorb(i_gas);
-    if (_c23 == ip_h2o) {
+  { const int _e41 = spectrum.gas.n_absorb;
+  for (i_gas = 1; i_gas <= _e41; ++i_gas) {
+    { const auto _c42 = spectrum.gas.type_absorb(i_gas);
+    if (_c42 == ip_h2o) {
       set_gas_mix_ratio(h2o, h2o_1d, h2o_mix_ratio_p, l_h2o_well_mixed_p);
     }
-    else if (_c23 == ip_co2) {
+    else if (_c42 == ip_co2) {
       set_gas_mix_ratio(co2, co2_1d, co2_mix_ratio_p, l_co2_well_mixed_p);
     }
-    else if (_c23 == ip_o3) {
+    else if (_c42 == ip_o3) {
       set_gas_mix_ratio(o3, o3_1d, o3_mix_ratio_p, l_o3_well_mixed_p);
     }
-    else if (_c23 == ip_n2o) {
+    else if (_c42 == ip_n2o) {
       set_gas_mix_ratio(n2o, n2o_1d, n2o_mix_ratio_p, l_n2o_well_mixed_p);
     }
-    else if (_c23 == ip_co) {
-      throw std::runtime_error("set_atm: lines 280-280 not ported (not run in the reference cases)");
+    else if (_c42 == ip_co) {
+      set_gas_mix_ratio(co, co_1d, co_mix_ratio_p, l_co_well_mixed_p);
     }
-    else if (_c23 == ip_ch4) {
+    else if (_c42 == ip_ch4) {
       set_gas_mix_ratio(ch4, ch4_1d, ch4_mix_ratio_p, l_ch4_well_mixed_p);
     }
-    else if (_c23 == ip_o2) {
+    else if (_c42 == ip_o2) {
       set_gas_mix_ratio(o2, o2_1d, o2_mix_ratio_p, l_o2_well_mixed_p);
     }
-    else if (_c23 == ip_no) {
-      throw std::runtime_error("set_atm: lines 286-286 not ported (not run in the reference cases)");
+    else if (_c42 == ip_no) {
+      set_gas_mix_ratio(no, no_1d, no_mix_ratio_p, l_no_well_mixed_p);
     }
-    else if (_c23 == ip_so2) {
+    else if (_c42 == ip_so2) {
       set_gas_mix_ratio(so2, so2_1d, so2_mix_ratio_p, l_so2_well_mixed_p);
     }
-    else if (_c23 == ip_no2) {
-      throw std::runtime_error("set_atm: lines 290-290 not ported (not run in the reference cases)");
+    else if (_c42 == ip_no2) {
+      set_gas_mix_ratio(no2, no2_1d, no2_mix_ratio_p, l_no2_well_mixed_p);
     }
-    else if (_c23 == ip_nh3) {
-      throw std::runtime_error("set_atm: lines 292-292 not ported (not run in the reference cases)");
+    else if (_c42 == ip_nh3) {
+      set_gas_mix_ratio(nh3, nh3_1d, nh3_mix_ratio_p, l_nh3_well_mixed_p);
     }
-    else if (_c23 == ip_hno3) {
-      throw std::runtime_error("set_atm: lines 294-294 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hno3) {
+      set_gas_mix_ratio(hno3, hno3_1d, hno3_mix_ratio_p, l_hno3_well_mixed_p);
     }
-    else if (_c23 == ip_n2) {
-      throw std::runtime_error("set_atm: lines 296-296 not ported (not run in the reference cases)");
+    else if (_c42 == ip_n2) {
+      set_gas_mix_ratio(n2, n2_1d, n2_mix_ratio_p, l_n2_well_mixed_p);
     }
-    else if (_c23 == ip_cfc11) {
+    else if (_c42 == ip_cfc11) {
       set_gas_mix_ratio(cfc11, cfc11_1d, cfc11_mix_ratio_p, l_cfc11_well_mixed_p);
     }
-    else if (_c23 == ip_cfc12) {
+    else if (_c42 == ip_cfc12) {
       set_gas_mix_ratio(cfc12, cfc12_1d, cfc12_mix_ratio_p, l_cfc12_well_mixed_p);
     }
-    else if (_c23 == ip_cfc113) {
+    else if (_c42 == ip_cfc113) {
       set_gas_mix_ratio(cfc113, cfc113_1d, cfc113_mix_ratio_p, l_cfc113_well_mixed_p);
     }
-    else if (_c23 == ip_hcfc22) {
+    else if (_c42 == ip_hcfc22) {
       set_gas_mix_ratio(hcfc22, hcfc22_1d, hcfc22_mix_ratio_p, l_hcfc22_well_mixed_p);
     }
-    else if (_c23 == ip_hfc125) {
-      throw std::runtime_error("set_atm: lines 308-309 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hfc125) {
+      set_gas_mix_ratio(hfc125, hfc125_1d, hfc125_mix_ratio_p, l_hfc125_well_mixed_p);
     }
-    else if (_c23 == ip_hfc134a) {
+    else if (_c42 == ip_hfc134a) {
       set_gas_mix_ratio(hfc134a, hfc134a_1d, hfc134a_mix_ratio_p, l_hfc134a_well_mixed_p);
     }
-    else if (_c23 == ip_cfc114) {
-      throw std::runtime_error("set_atm: lines 314-315 not ported (not run in the reference cases)");
+    else if (_c42 == ip_cfc114) {
+      set_gas_mix_ratio(cfc114, cfc114_1d, cfc114_mix_ratio_p, l_cfc114_well_mixed_p);
     }
-    else if (_c23 == ip_tio) {
-      throw std::runtime_error("set_atm: lines 317-317 not ported (not run in the reference cases)");
+    else if (_c42 == ip_tio) {
+      set_gas_mix_ratio(tio, tio_1d, tio_mix_ratio_p, l_tio_well_mixed_p);
     }
-    else if (_c23 == ip_vo) {
-      throw std::runtime_error("set_atm: lines 319-319 not ported (not run in the reference cases)");
+    else if (_c42 == ip_vo) {
+      set_gas_mix_ratio(vo, vo_1d, vo_mix_ratio_p, l_vo_well_mixed_p);
     }
-    else if (_c23 == ip_h2) {
-      throw std::runtime_error("set_atm: lines 321-321 not ported (not run in the reference cases)");
+    else if (_c42 == ip_h2) {
+      set_gas_mix_ratio(h2, h2_1d, h2_mix_ratio_p, l_h2_well_mixed_p);
     }
-    else if (_c23 == ip_he) {
-      throw std::runtime_error("set_atm: lines 323-323 not ported (not run in the reference cases)");
+    else if (_c42 == ip_he) {
+      set_gas_mix_ratio(he, he_1d, he_mix_ratio_p, l_he_well_mixed_p);
     }
-    else if (_c23 == ip_ocs) {
+    else if (_c42 == ip_ocs) {
       set_gas_mix_ratio(ocs, ocs_1d, ocs_mix_ratio_p, l_ocs_well_mixed_p);
     }
-    else if (_c23 == ip_na) {
-      throw std::runtime_error("set_atm: lines 327-327 not ported (not run in the reference cases)");
+    else if (_c42 == ip_na) {
+      set_gas_mix_ratio(na, na_1d, na_mix_ratio_p, l_na_well_mixed_p);
     }
-    else if (_c23 == ip_k) {
-      throw std::runtime_error("set_atm: lines 329-329 not ported (not run in the reference cases)");
+    else if (_c42 == ip_k) {
+      set_gas_mix_ratio(k, k_1d, k_mix_ratio_p, l_k_well_mixed_p);
     }
-    else if (_c23 == ip_feh) {
-      throw std::runtime_error("set_atm: lines 331-331 not ported (not run in the reference cases)");
+    else if (_c42 == ip_feh) {
+      set_gas_mix_ratio(feh, feh_1d, feh_mix_ratio_p, l_feh_well_mixed_p);
     }
-    else if (_c23 == ip_crh) {
-      throw std::runtime_error("set_atm: lines 333-333 not ported (not run in the reference cases)");
+    else if (_c42 == ip_crh) {
+      set_gas_mix_ratio(crh, crh_1d, crh_mix_ratio_p, l_crh_well_mixed_p);
     }
-    else if (_c23 == ip_li) {
-      throw std::runtime_error("set_atm: lines 335-335 not ported (not run in the reference cases)");
+    else if (_c42 == ip_li) {
+      set_gas_mix_ratio(li, li_1d, li_mix_ratio_p, l_li_well_mixed_p);
     }
-    else if (_c23 == ip_rb) {
-      throw std::runtime_error("set_atm: lines 337-337 not ported (not run in the reference cases)");
+    else if (_c42 == ip_rb) {
+      set_gas_mix_ratio(rb, rb_1d, rb_mix_ratio_p, l_rb_well_mixed_p);
     }
-    else if (_c23 == ip_cs) {
-      throw std::runtime_error("set_atm: lines 339-339 not ported (not run in the reference cases)");
+    else if (_c42 == ip_cs) {
+      set_gas_mix_ratio(cs, cs_1d, cs_mix_ratio_p, l_cs_well_mixed_p);
     }
-    else if (_c23 == ip_ph3) {
-      throw std::runtime_error("set_atm: lines 341-341 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ph3) {
+      set_gas_mix_ratio(ph3, ph3_1d, ph3_mix_ratio_p, l_ph3_well_mixed_p);
     }
-    else if (_c23 == ip_c2h2) {
-      throw std::runtime_error("set_atm: lines 343-343 not ported (not run in the reference cases)");
+    else if (_c42 == ip_c2h2) {
+      set_gas_mix_ratio(c2h2, c2h2_1d, c2h2_mix_ratio_p, l_c2h2_well_mixed_p);
     }
-    else if (_c23 == ip_hcn) {
-      throw std::runtime_error("set_atm: lines 345-345 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hcn) {
+      set_gas_mix_ratio(hcn, hcn_1d, hcn_mix_ratio_p, l_hcn_well_mixed_p);
     }
-    else if (_c23 == ip_h2s) {
-      throw std::runtime_error("set_atm: lines 347-347 not ported (not run in the reference cases)");
+    else if (_c42 == ip_h2s) {
+      set_gas_mix_ratio(h2s, h2s_1d, h2s_mix_ratio_p, l_h2s_well_mixed_p);
     }
-    else if (_c23 == ip_ar) {
-      throw std::runtime_error("set_atm: lines 349-349 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ar) {
+      set_gas_mix_ratio(ar, ar_1d, ar_mix_ratio_p, l_ar_well_mixed_p);
     }
-    else if (_c23 == ip_o) {
-      throw std::runtime_error("set_atm: lines 351-351 not ported (not run in the reference cases)");
+    else if (_c42 == ip_o) {
+      set_gas_mix_ratio(o, o_1d, o_mix_ratio_p, l_o_well_mixed_p);
     }
-    else if (_c23 == ip_n) {
-      throw std::runtime_error("set_atm: lines 353-353 not ported (not run in the reference cases)");
+    else if (_c42 == ip_n) {
+      set_gas_mix_ratio(n, n_1d, n_mix_ratio_p, l_n_well_mixed_p);
     }
-    else if (_c23 == ip_no3) {
-      throw std::runtime_error("set_atm: lines 355-355 not ported (not run in the reference cases)");
+    else if (_c42 == ip_no3) {
+      set_gas_mix_ratio(no3, no3_1d, no3_mix_ratio_p, l_no3_well_mixed_p);
     }
-    else if (_c23 == ip_n2o5) {
-      throw std::runtime_error("set_atm: lines 357-357 not ported (not run in the reference cases)");
+    else if (_c42 == ip_n2o5) {
+      set_gas_mix_ratio(n2o5, n2o5_1d, n2o5_mix_ratio_p, l_n2o5_well_mixed_p);
     }
-    else if (_c23 == ip_hono) {
-      throw std::runtime_error("set_atm: lines 359-359 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hono) {
+      set_gas_mix_ratio(hono, hono_1d, hono_mix_ratio_p, l_hono_well_mixed_p);
     }
-    else if (_c23 == ip_ho2no2) {
-      throw std::runtime_error("set_atm: lines 361-362 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ho2no2) {
+      set_gas_mix_ratio(ho2no2, ho2no2_1d, ho2no2_mix_ratio_p, l_ho2no2_well_mixed_p);
     }
-    else if (_c23 == ip_h2o2) {
-      throw std::runtime_error("set_atm: lines 364-364 not ported (not run in the reference cases)");
+    else if (_c42 == ip_h2o2) {
+      set_gas_mix_ratio(h2o2, h2o2_1d, h2o2_mix_ratio_p, l_h2o2_well_mixed_p);
     }
-    else if (_c23 == ip_c2h6) {
-      throw std::runtime_error("set_atm: lines 366-366 not ported (not run in the reference cases)");
+    else if (_c42 == ip_c2h6) {
+      set_gas_mix_ratio(c2h6, c2h6_1d, c2h6_mix_ratio_p, l_c2h6_well_mixed_p);
     }
-    else if (_c23 == ip_ch3) {
-      throw std::runtime_error("set_atm: lines 368-368 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3) {
+      set_gas_mix_ratio(ch3, ch3_1d, ch3_mix_ratio_p, l_ch3_well_mixed_p);
     }
-    else if (_c23 == ip_h2co) {
-      throw std::runtime_error("set_atm: lines 370-370 not ported (not run in the reference cases)");
+    else if (_c42 == ip_h2co) {
+      set_gas_mix_ratio(h2co, h2co_1d, h2co_mix_ratio_p, l_h2co_well_mixed_p);
     }
-    else if (_c23 == ip_ho2) {
-      throw std::runtime_error("set_atm: lines 372-372 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ho2) {
+      set_gas_mix_ratio(ho2, ho2_1d, ho2_mix_ratio_p, l_ho2_well_mixed_p);
     }
-    else if (_c23 == ip_hdo) {
-      throw std::runtime_error("set_atm: lines 374-374 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hdo) {
+      set_gas_mix_ratio(hdo, hdo_1d, hdo_mix_ratio_p, l_hdo_well_mixed_p);
     }
-    else if (_c23 == ip_hcl) {
-      throw std::runtime_error("set_atm: lines 376-376 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hcl) {
+      set_gas_mix_ratio(hcl, hcl_1d, hcl_mix_ratio_p, l_hcl_well_mixed_p);
     }
-    else if (_c23 == ip_hf) {
-      throw std::runtime_error("set_atm: lines 378-378 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hf) {
+      set_gas_mix_ratio(hf, hf_1d, hf_mix_ratio_p, l_hf_well_mixed_p);
     }
-    else if (_c23 == ip_cosso) {
-      throw std::runtime_error("set_atm: lines 380-380 not ported (not run in the reference cases)");
+    else if (_c42 == ip_cosso) {
+      set_gas_mix_ratio(cosso, cosso_1d, cosso_mix_ratio_p, l_cosso_well_mixed_p);
     }
-    else if (_c23 == ip_tosso) {
-      throw std::runtime_error("set_atm: lines 382-382 not ported (not run in the reference cases)");
+    else if (_c42 == ip_tosso) {
+      set_gas_mix_ratio(tosso, tosso_1d, tosso_mix_ratio_p, l_tosso_well_mixed_p);
     }
-    else if (_c23 == ip_yosos) {
-      throw std::runtime_error("set_atm: lines 384-384 not ported (not run in the reference cases)");
+    else if (_c42 == ip_yosos) {
+      set_gas_mix_ratio(yosos, yosos_1d, yosos_mix_ratio_p, l_yosos_well_mixed_p);
     }
-    else if (_c23 == ip_ch3cho) {
-      throw std::runtime_error("set_atm: lines 386-387 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3cho) {
+      set_gas_mix_ratio(ch3cho, ch3cho_1d, ch3cho_mix_ratio_p, l_ch3cho_well_mixed_p);
     }
-    else if (_c23 == ip_ch3ooh) {
-      throw std::runtime_error("set_atm: lines 389-390 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3ooh) {
+      set_gas_mix_ratio(ch3ooh, ch3ooh_1d, ch3ooh_mix_ratio_p, l_ch3ooh_well_mixed_p);
     }
-    else if (_c23 == ip_ch3coch3) {
-      throw std::runtime_error("set_atm: lines 392-393 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3coch3) {
+      set_gas_mix_ratio(ch3coch3, ch3coch3_1d, ch3coch3_mix_ratio_p, l_ch3coch3_well_mixed_p);
     }
-    else if (_c23 == ip_ch3cocho) {
-      throw std::runtime_error("set_atm: lines 395-396 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3cocho) {
+      set_gas_mix_ratio(ch3cocho, ch3cocho_1d, ch3cocho_mix_ratio_p, l_ch3cocho_well_mixed_p);
     }
-    else if (_c23 == ip_chocho) {
-      throw std::runtime_error("set_atm: lines 398-399 not ported (not run in the reference cases)");
+    else if (_c42 == ip_chocho) {
+      set_gas_mix_ratio(chocho, chocho_1d, chocho_mix_ratio_p, l_chocho_well_mixed_p);
     }
-    else if (_c23 == ip_c2h5cho) {
-      throw std::runtime_error("set_atm: lines 401-402 not ported (not run in the reference cases)");
+    else if (_c42 == ip_c2h5cho) {
+      set_gas_mix_ratio(c2h5cho, c2h5cho_1d, c2h5cho_mix_ratio_p, l_c2h5cho_well_mixed_p);
     }
-    else if (_c23 == ip_hoch2cho) {
-      throw std::runtime_error("set_atm: lines 404-405 not ported (not run in the reference cases)");
+    else if (_c42 == ip_hoch2cho) {
+      set_gas_mix_ratio(hoch2cho, hoch2cho_1d, hoch2cho_mix_ratio_p, l_hoch2cho_well_mixed_p);
     }
-    else if (_c23 == ip_c2h5coch3) {
-      throw std::runtime_error("set_atm: lines 407-408 not ported (not run in the reference cases)");
+    else if (_c42 == ip_c2h5coch3) {
+      set_gas_mix_ratio(c2h5coch3, c2h5coch3_1d, c2h5coch3_mix_ratio_p, l_c2h5coch3_well_mixed_p);
     }
-    else if (_c23 == ip_mvk) {
-      throw std::runtime_error("set_atm: lines 410-410 not ported (not run in the reference cases)");
+    else if (_c42 == ip_mvk) {
+      set_gas_mix_ratio(mvk, mvk_1d, mvk_mix_ratio_p, l_mvk_well_mixed_p);
     }
-    else if (_c23 == ip_macr) {
-      throw std::runtime_error("set_atm: lines 412-412 not ported (not run in the reference cases)");
+    else if (_c42 == ip_macr) {
+      set_gas_mix_ratio(macr, macr_1d, macr_mix_ratio_p, l_macr_well_mixed_p);
     }
-    else if (_c23 == ip_pan) {
-      throw std::runtime_error("set_atm: lines 414-414 not ported (not run in the reference cases)");
+    else if (_c42 == ip_pan) {
+      set_gas_mix_ratio(pan, pan_1d, pan_mix_ratio_p, l_pan_well_mixed_p);
     }
-    else if (_c23 == ip_ch3ono2) {
-      throw std::runtime_error("set_atm: lines 416-417 not ported (not run in the reference cases)");
+    else if (_c42 == ip_ch3ono2) {
+      set_gas_mix_ratio(ch3ono2, ch3ono2_1d, ch3ono2_mix_ratio_p, l_ch3ono2_well_mixed_p);
     }
     else {
-      { const int _e24 = n_layer;
-      for (i = 1; i <= _e24; ++i) {
-        throw std::runtime_error("set_atm: lines 420-422 not ported (not run in the reference cases)");
+      { const int _e43 = n_layer;
+      for (i = 1; i <= _e43; ++i) {
+        { const int _e44 = n_profile;
+        for (l = 1; l <= _e44; ++l) {
+          atm.gas_mix_ratio(l, i, i_gas) = 0.0;
+        } }
       } }
       set_photol_only();
     }
     }
   } }
   if ((l_debug_p != nullptr)) {
-    throw std::runtime_error("set_atm: lines 429-445 not ported (not run in the reference cases)");
+    if ((*l_debug_p)) {
+      if ((i_profile_debug_p != nullptr)) {
+        l = (*i_profile_debug_p);
+      } else {
+        l = 1;
+      }
+      { const int _e45 = n_layer;
+      for (i = 1; i <= _e45; ++i) {
+      } }
+      { const int _e46 = n_layer;
+      for (i = 0; i <= _e46; ++i) {
+      } }
+    }
   }
 }
 

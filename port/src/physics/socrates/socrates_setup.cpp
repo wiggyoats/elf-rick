@@ -44,7 +44,10 @@ void init(const lfric::NamelistFile& nml, int ncells) {
   rc::spectral_file_sw = resolve(dir, rc::spectral_file_sw);
   rc::spectral_file_lw = resolve(dir, rc::spectral_file_lw);
   rc::mcica_data_file = resolve(dir, rc::mcica_data_file);
-  if (rc::l_inc_radstep) throw std::runtime_error("socrates_setup: l_inc_radstep (increment radiation) not ported");
+  if (rc::l_inc_radstep) {
+    rc::spectral_file_swinc = resolve(dir, rc::spectral_file_swinc);
+    rc::spectral_file_lwinc = resolve(dir, rc::spectral_file_lwinc);
+  }
   socrates_init();
   um_physics_init_mod::init(nml, socrates_init_mod::n_sw_band, socrates_init_mod::n_lw_band);
   // calendar origin for the time-varying gases

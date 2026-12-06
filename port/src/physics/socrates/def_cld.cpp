@@ -78,4 +78,14 @@ void allocate_cld_prsc(strcld& cld, strdim& dimen, strspecdata& sp) {
   if ((!cld.ice_phase_fnc_prsc.allocated())) cld.ice_phase_fnc_prsc.allocate(1, dimen.nd_profile_cloud_prsc, 1, dimen.nd_opt_level_cloud_prsc, 1, dimen.nd_phf_term_cloud_prsc, 1, sp.dim.nd_band);
 }
 
+// allocate_cld_mcica (def_cld.f90 lines 236-270)
+void allocate_cld_mcica(strcld& cld, strdim& dimen, strspecdata& sp) {
+  if ((!cld.c_sub.allocated())) cld.c_sub.allocate(1, dimen.nd_profile, dimen.id_cloud_top, dimen.nd_layer, 1, dimen.nd_subcol_gen, 1, cld.n_cloud_type);
+  if ((!cld.frac_cloudy.allocated())) cld.frac_cloudy.allocate(1, dimen.nd_profile);
+  if ((!cld.n_subcol_cld.allocated())) cld.n_subcol_cld.allocate(1, dimen.nd_profile);
+  if ((!cld.subcol_k.allocated())) cld.subcol_k.allocate(1, sp.dim.nd_band, 1, sp.dim.nd_k_term);
+  if ((!cld.first_subcol_k.allocated())) cld.first_subcol_k.allocate(1, sp.dim.nd_band, 1, (sp.dim.nd_k_term + 1));
+  if ((!cld.subcol_reorder.allocated())) cld.subcol_reorder.allocate(1, dimen.nd_subcol_req);
+}
+
 }  // namespace lfric::physics

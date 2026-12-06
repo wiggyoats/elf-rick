@@ -5,7 +5,7 @@
 # Uses port/build/release/tests/kcap_tests unless -b is given (e.g. a kcap_check.sh binary from build/kcap/<k>).
 P=$(cd "$(dirname "$0")/.." && pwd); R=$P/../reference/atm
 T=$P/build/release/tests/kcap_tests
-[ "$1" = "-b" ] && { T=$2; shift 2; }
+[ "$1" = "-b" ] && { T=$(realpath "$2"); shift 2; }
 ks=("$@"); [ ${#ks[@]} -eq 0 ] && ks=($(ls $P/src/physics/kernels/*.cpp | xargs -n1 basename | sed 's/\.cpp$//'))
 for c in $(ls $R | grep '^scm-'); do
   d=$R/$c/kcap; [ -d $d ] || continue

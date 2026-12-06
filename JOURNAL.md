@@ -3397,3 +3397,88 @@ Tidied up after the check:
 - **`f2c_soc.py` coverage script:** its default coverage script was a per-case one in /tmp, which
   has since been cleared. Falling back to `reference/kcap/annotate.sh`, which ignores `COVCASE`,
   would quietly use BOMEX coverage. So `f2c_soc.py` now stops unless `SOC_ANNOTATE` is set.
+
+## 2026-12-06 (day) — Four Sonnet agents at once: radiation, surface, BL, convection, microphysics, CASIM
+
+Agents ran in parallel in the one checkout, each owning its own files and testing with
+`port/tools/kcap_check.sh`, so none of them used the CMake build. I verified their work with a
+fresh release build and `port/tools/kcap_matrix.sh` (new: every kernel on every captured case),
+then ran the full ctest suite.
+
+- **The run of every kernel on every case went from 450/555 to 534/558.** There are no regressions.
+  - The total grew because `casim` now has a runner on the three ral4 cases.
+  - The 4 silent mismatches from this morning are fixed.
+  - 3 combinations now give wrong values instead of throwing. These are work in progress: see below.
+- **Radiation is complete on every captured case.** That covers `lw`, `sw`, `sw_rad_tile`,
+  `lw_rad_tile`, `lw_mts`, `sw_mts` and `illuminate`.
+  - SOCRATES branches added: `set_control`, `augment_channel`/MCICA and increment radiation.
+  - JULES albedo added: land, snow, sea ice and the urban canyon (`albpft`, `albsnow_ts`,
+    `canyonalb`, `jules_land_albedo`).
+- **Boundary layer:**
+  - The `bl_exp` silent mismatches had two causes:
+    - On dice2, gabls4 and snow, `bdy_expl2` never called `fm_drag` (formdrag = `dist_drag`).
+    - On llcs, `cv_scheme = lambert_lewis` turns off `non_local_bl` and `ng_stress`
+      (`um_physics_init_mod.f90:1248`).
+  - Also added:
+    - When the namelist omits `ice_width`, it now gets the Fortran's `rmdi`.
+    - The bimodal / `noice_in_turb` options.
+    - The `bl_exp_du` W3 call site.
+    - Most of Smagorinsky for the BL (2d_smag), including `turb_diff_mod` and `smag_l_calc`.
+  - comorph_dev still throws in `bl_exp` (`l_converge_ga`), `bl_imp2` (`pc2_homog_g_method rev`)
+    and `bl_imp_du` (Smagorinsky).
+- **Convection, cloud and microphysics:**
+  - `mphys_turb_gen` on snow had been written for one column. It now loops over `row_length`.
+  - `conv_gr`:
+    - mid-level false-convection reset;
+    - shallow convection downdraughts (`dd_all_call_6a`);
+    - the bimodal cloud scheme.
+  - PC2 options; `bm_cld` (bimodal cloud).
+  - Microphysics:
+    - riming;
+    - the prognostic precipitation fraction (`l_mcr_precfrac`: five new `lsp_*_precfrac` routines);
+    - graupel `modified`;
+    - full ports of `lsp_melting`, `lsp_capture` and `lsp_evap_snow`.
+  - `mphys` passes all 12 cases that capture it. The new ice and graupel branches are barely
+    exercised by the captured calls.
+- **JULES:**
+  - Sea ice now passes in `jules_exp`/`jules_imp`.
+  - Land in `jules_exp`:
+    - Ported (`jules_land_sf_explicit`, physiol, sf_stom, raero, sf_resist, soil, snow thermal).
+    - gabls4 passes.
+    - dice2 and snow give wrong values on calls 1–3 (columns 3 and 4 differ; the suspect is the
+      per-column `ra` from `raero`).
+    - The urban cases throw `l_urban2t`.
+  - `jules_imp` land and `jules_extra` (snow, hydrology) are not started.
+- **CASIM:**
+  - New `casim` kernel and `port/src/physics/casim` (~50 files). It passes ral4_urban2t and
+    ral4_moruses.
+  - ral4_constrain gives wrong values from call 2: number concentrations come out zero where the
+    Fortran's are not, so some process probably doesn't trigger.
+  - The CASIM branch of `bl_imp2` is in. Those calls now stop at `bm_ctl` (bimodal cloud, not
+    ported).
+- **CoMorph: not ported yet.**
+  - An extended f2c copy in `port/src/physics/comorph/f2c` handles real32 (`real_cvprec` is
+    real32: `comorph_constants_mod.f90:66`), structs, arrays of structs, pointers and allocate.
+  - It generated ~16k lines into `comorph/gen` that have never been compiled. They are kept out of
+    the build with `LFRIC_PHYSICS_EXCLUDE` in `port/CMakeLists.txt`.
+  - Next: compile the generated code, hand-write the kernel wrapper, `calc_conv_incs`,
+    `brent_dekker_solve` and the init.
+- **Shared tools:**
+  - `um/farray.hpp`: `V1` gained an element count `n`, plus extent/`lb`/`ub`/`size`/`allocated`
+    helpers (additive).
+  - Per-case coverage: `reference/kcap/case_coverage.sh <case>` runs the coverage build of
+    lfric_atm on one case into `reference/coverage/<case>` (git-ignored). I rewrote it from the
+    agent's commands and haven't run it yet.
+  - `reference/kcap/annotate_case.sh` (with `COVCASE=<case>`) annotates from that tree. The four
+    CoMorph cases' trees are there now.
+  - All f2c copies cache their index in `port/build/` and take probes from `$F2C_PROBES`, instead
+    of hard-coded /tmp paths.
+- **Fortran oddities reported by the agents (unverified):**
+  - CASIM: `thresh_tidy(i_m3g)` uses `qs_tidy`/`ns_tidy` (mphys_switches.f90). In micro_main.f90
+    (~856), `da8` is not zeroed on the non-process branch.
+  - JULES: `z0_soil` is read uninitialised (nvg_sparm_jls_mod.f90:132). `q10_soil`/`kaps` = rmdi
+    make `resp_s_soilt` NaN (microbe_jls.f90:147).
+  - BL: excf_nl_9c.f90 ~1240 loops from `pdims%j_start` where `i_start` is meant (harmless here).
+  - UM: `um_physics_init_mod.f90:1058-1059` assigns `rmdi` to the integers
+    `cldbase_opt_dp`/`cldbase_opt_sh`.
+  - lsp_tidy.f90: zeroes `rainfrac` before using it.

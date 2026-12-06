@@ -27,6 +27,7 @@
 #include "physics/um/convec2_mod-6a.hpp"
 #include "physics/um/mix_ipert_mod-6a.hpp"
 #include "physics/um/evap_bcb_nodd_all-evpuda6a.hpp"
+#include "physics/um/dd_all_call-ddacall6a.hpp"
 #include "physics/um/shallow_grad_stress-sgrdstrs4a.hpp"
 #include "physics/um/shallow_base_stress-shbsstrs4a.hpp"
 #include "physics/um/shallow_cmt_incr-shcmtinc4a.hpp"
@@ -963,7 +964,14 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
       }
     } }
     if ((npossdd > 0)) {
-      throw std::runtime_error("shallow_conv_6a: lines 2209-2224 not ported (not run in the BOMEX reference)");
+      kmax_term = 2;
+      { const int _edd = npossdd;
+      for (i = 1; i <= _edd; ++i) {
+        if ((kterm(index_possdd(i)) > kmax_term)) {
+          kmax_term = kterm(index_possdd(i));
+        }
+      } }
+      dd_all_call_6a(n_sh, npossdd, kmax_term, nlev, trlev, ntra, n_wtrac, ptr(kterm), ptr(iccb), ptr(icct), ptr(index_possdd), l_tracer, &bwater(1, 2), ptr(exner_layer_centres), ptr(exner_layer_boundaries), ptr(p_layer_centres), ptr(p_layer_boundaries), ptr(pstar), ptr(recip_pstar), timestep, ptr(cca_2d), &thp(1, 1), &qp(1, 1), &th(1, 1), &q(1, 1), ptr(qse), ptr(trap), ptr(tracer), &flx(1, 1), &precip(1, 1), &dthbydt(1, 1), &dqbydt(1, 1), ptr(dtrabydt), ptr(rain), ptr(snow), ptr(rain_3d), ptr(snow_3d), nullptr, nullptr, ptr(dwn_flux), ptr(entrain_dwn), ptr(detrain_dwn), ptr(dt_dd), ptr(dq_dd));
     }
     nnodd = 0;
     { const int _e81 = n_sh;

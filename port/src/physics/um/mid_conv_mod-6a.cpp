@@ -839,7 +839,20 @@ void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, int np
       for (j = 1; j <= _e63; ++j) {
         i = index_nterm(j);
         if (((((flx_init_new(i) <= minflx)) || ((((icct(i) - iccb(i))) <= 3))) || ((!blatent(i))))) {
-          throw std::runtime_error("mid_conv_6a: lines 2079-2092 not ported (not run in the BOMEX reference)");
+          flx_init(i) = 0.0;
+          flx_init_new(i) = 0.0;
+          scale_f(i) = 0.0;
+          cca_2d(i) = 0.0;
+          iccb(i) = 0;
+          icct(i) = 0;
+          tcw(i) = 0.0;
+          cclwp(i) = 0.0;
+          lcca(i) = 0.0;
+          lctop(i) = 0;
+          lcbase(i) = 0;
+          kterm_mid(i) = 0;
+          kterm(i) = 0;
+          det_lev(i) = 0;
         } else {
           l_mid_all(i) = true;
           kterm_mid(i) = k;

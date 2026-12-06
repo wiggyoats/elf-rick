@@ -76,7 +76,16 @@ void pc2_environ(int npnts, double* qclek_p, double* qclekp1_p, double* qcfek_p,
       }
     } }
   } else {
-    throw std::runtime_error("pc2_environ: lines 218-226 not ported (not run in the BOMEX reference)");
+    { const int _enp = ni;
+    for (m = 1; m <= _enp; ++m) {
+      i = idx(m);
+      dcflek(i) = 0.0;
+      dcflekp1(i) = 0.0;
+      dcffek(i) = 0.0;
+      dcffekp1(i) = 0.0;
+      dbcfek(i) = 0.0;
+      dbcfekp1(i) = 0.0;
+    } }
   }
   return;
 }

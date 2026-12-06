@@ -1,4 +1,4 @@
-// buoy_tq_64b (UM boundary_layer/buoy_tq.f90), ported for l_mr_physics, l_noice_in_turb = false.
+// buoy_tq_64b (UM boundary_layer/buoy_tq.f90), ported for l_mr_physics, l_noice_in_turb either way.
 #include "physics/um/buoy_tq.hpp"
 
 #include <stdexcept>
@@ -17,14 +17,17 @@ void buoy_tq(int n, int bl_levels, V2<double> p, V2<double> t, V2<double> q, V2<
   using namespace planet_constants_mod;
   using water_constants_mod::lc;
   using water_constants_mod::tm;
-  if (bl_option_mod::l_noice_in_turb) throw std::runtime_error("buoy_tq: l_noice_in_turb not ported");
+  const bool l_noice_in_turb = bl_option_mod::l_noice_in_turb;
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("buoy_tq: l_mr_physics false not ported");
   A1<double> qs(1, n), tmp1(1, n), tmp2(1, n);
   // t(:,k) and p(:,k) are contiguous columns of n values
   for (int k = 1; k <= bl_levels; ++k) {
-    qsat_mix(&qs(1), &t(1, k), &p(1, k), n);
+    if (l_noice_in_turb)
+      qsat_wat_mix(&qs(1), &t(1, k), &p(1, k), n);
+    else
+      qsat_mix(&qs(1), &t(1, k), &p(1, k), n);
     for (int i = 1; i <= n; ++i) {
-      if (t(i, k) > tm) {
+      if (t(i, k) > tm || l_noice_in_turb) {
         tmp1(i) = lc;
         tmp2(i) = lcrcp;
       } else {

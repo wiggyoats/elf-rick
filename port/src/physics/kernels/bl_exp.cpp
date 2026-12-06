@@ -6,6 +6,7 @@
 
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
+#include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/um/atmos_physics2_save_restore.hpp"
 #include "physics/um/bdy_expl2.hpp"
 #include "physics/um/buoy_tq.hpp"
@@ -18,6 +19,7 @@
 #include "physics/um/modules/cv_run_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
+#include "physics/um/modules/mixing_config_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -146,8 +148,8 @@ void bl_exp_code(int32_t nlayers,
   using namespace planet_constants_mod;
   (void)undf_wth; (void)undf_w3; (void)undf_2d; (void)undf_tile; (void)undf_surf; (void)undf_bl; (void)undf_ent;
   (void)ndf_2d; (void)ndf_tile; (void)ndf_bl; (void)ndf_ent; (void)map_tile; (void)tile_fraction; (void)tile_temperature;
-  (void)cf_liquid; (void)tnuc; (void)tnuc_nlcl; (void)visc_m_blend; (void)visc_h_blend; (void)dw_bl; (void)shear;
-  (void)delta; (void)max_diff_smag; (void)mix_len_bm; 
+  (void)tnuc; (void)tnuc_nlcl; (void)dw_bl;
+
   const int nl = nlayers;
   const int n = seg_len;
   const int bl_levels = nlsizes_namelist_mod::bl_levels;
@@ -169,7 +171,6 @@ void bl_exp_code(int32_t nlayers,
   auto I2 = [&](int32_t* f, int i) -> int32_t& { return f[M2D(i) - 1]; };
 
   if (bl_option_mod::l_use_surf_in_ri) throw std::runtime_error("bl_exp: l_use_surf_in_ri not ported");
-  if (bl_option_mod::l_noice_in_turb) throw std::runtime_error("bl_exp: l_noice_in_turb not ported");
   if (mphys_inputs_mod::l_progn_tnuc) throw std::runtime_error("bl_exp: prog_tnuc not ported");
   if (bl_option_mod::blending_option != bl_option_mod::off) throw std::runtime_error("bl_exp: smagorinsky not ported");
   if (cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3) throw std::runtime_error("bl_exp: L_cape_opt not ported");
@@ -264,12 +265,19 @@ void bl_exp_code(int32_t nlayers,
       bulk_cf_conv(i, k) = WTH(cf_bulk, i, k);
     }
   }
-  // l_noice_in_turb false
-  for (int i = 1; i <= n; ++i)
-    for (int k = 1; k <= nl; ++k) {
-      qcf(i, k) = WTH(m_ci_n, i, k);
-      bulk_cloud_fraction(i, k) = WTH(cf_bulk, i, k);
-    }
+  if (bl_option_mod::l_noice_in_turb) {
+    for (int i = 1; i <= n; ++i)
+      for (int k = 1; k <= nl; ++k) {
+        qcf(i, k) = 0.0;
+        bulk_cloud_fraction(i, k) = WTH(cf_liquid, i, k);
+      }
+  } else {
+    for (int i = 1; i <= n; ++i)
+      for (int k = 1; k <= nl; ++k) {
+        qcf(i, k) = WTH(m_ci_n, i, k);
+        bulk_cloud_fraction(i, k) = WTH(cf_bulk, i, k);
+      }
+  }
 
   for (int i = 1; i <= n; ++i) {
     p_star(i) = p_theta_levels(i, 0);
@@ -337,8 +345,17 @@ void bl_exp_code(int32_t nlayers,
                zlcl_uv, delthvu, ql_ad, ntml_l, ntpar, nlcl, cumulus_l, l_shallow, l_congestus, l_congestus2, conv_type,
                cin_undilute, cape_undilute, entrain_coef, qsat_lcl);
 
-  A2<double> mix_len_tmp_unused(1, n, 1, 1);
-  (void)mix_len_tmp_unused;
+  if (mixing_config_mod::smagorinsky) {
+    for (int i = 1; i <= n; ++i) {
+      delta_smag(i) = WTH(delta, i, 0);
+      max_diff(i) = WTH(max_diff_smag, i, 0);
+      for (int k = 1; k <= nl; ++k) {
+        visc_m(i, k) = WTH(shear, i, k);
+        visc_h(i, k) = WTH(shear, i, k);
+      }
+    }
+  }
+
   bdy_expl2(n, bl_levels, land_field, land_index, p_theta_levels, r_theta_levels, u_p, v_p, u_0_p, v_0_p, rho_dry,
             rho_wet_tq, rho_mix_tq, dzl_charney, rdz, rdz_charney_grid, z_theta, z_rho, rhostar, bt, bq, bt_cld, bq_cld,
             bt_gb, bq_gb, a_qs, a_dqsdt, dqsdt, recip_l_mo_sea, flandg, rib_gb, sil_orog_land_gb, z0m_eff_gb,
@@ -350,6 +367,28 @@ void bl_exp_code(int32_t nlayers,
             ntdsc, nbdsc, wstar, wthvs, uw0, vw0, rhcpt, tgrad_bm, mix_len_tmp);
 
   // bl_mix_w is false (blayer namelist)
+
+  // update blended Smagorinsky diffusion coefficients only if using Smagorinsky scheme
+  if (mixing_config_mod::smagorinsky) {
+    for (int i = 1; i <= n; ++i) {
+      WTH(visc_m_blend, i, 0) = visc_m(i, 1);
+      WTH(visc_h_blend, i, 0) = visc_h(i, 1);
+    }
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        WTH(visc_m_blend, i, k) = visc_m(i, k);
+        WTH(visc_h_blend, i, k) = visc_h(i, k);
+      }
+    for (int i = 1; i <= n; ++i) {
+      WTH(visc_m_blend, i, bl_levels) = visc_m(i, bl_levels - 1);
+      WTH(visc_h_blend, i, bl_levels) = visc_h(i, bl_levels - 1);
+    }
+    for (int k = bl_levels + 1; k <= nl; ++k)
+      for (int i = 1; i <= n; ++i) {
+        WTH(visc_m_blend, i, k) = 0.0;
+        WTH(visc_h_blend, i, k) = 0.0;
+      }
+  }
 
   for (int i = 1; i <= n; ++i) surf_interp[MSURF(i) - 1 + 5] = zhnl(i);
   for (int k = 1; k <= bl_levels; ++k)
@@ -372,7 +411,7 @@ void bl_exp_code(int32_t nlayers,
       ent_zrzi_dsc[MENT(i) - 1 + k - 1] = zrzi_dsc(i, k);
     }
 
-  // formdrag == dist_drag
+  if (jules_surface_mod::formdrag == jules_surface_mod::explicit_stress) {  // formdrag == dist_drag
   for (int k = 1; k <= bl_levels; ++k)
     for (int i = 1; i <= n; ++i) {
       W3(fd_taux, i, k - 1) = tau_fd_x(i, k);
@@ -383,6 +422,7 @@ void bl_exp_code(int32_t nlayers,
       W3(fd_taux, i, k - 1) = 0.0;
       W3(fd_tauy, i, k - 1) = 0.0;
     }
+  }
 
   for (int i = 1; i <= n; ++i) gradrinr[MWTH(i) - 1] = rib_gb(i);
   for (int k = 2; k <= bl_levels; ++k)
@@ -438,11 +478,18 @@ void bl_exp_code(int32_t nlayers,
   }
 
   // scheme pc2 with bimodal initiation: bm_ez_opt subcrit
-  const bool bimodal_cloud = cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_pc2 &&
-                             cloud_inputs_mod::i_pc2_init_method == 2;  // pc2_init_method_bimodal
-  if (bimodal_cloud)
-    for (int k = 1; k <= nl; ++k)
-      for (int i = 1; i <= n; ++i) WTH(dsldzm, i, k) = tgrad_bm(i, k);
+  const bool bimodal_cloud = cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_bimodal ||
+                             (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_pc2 &&
+                              cloud_inputs_mod::i_pc2_init_method == 2);  // pc2_init_method_bimodal
+  if (bimodal_cloud) {
+    if (cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar) {
+      for (int k = 1; k <= nl; ++k)
+        for (int i = 1; i <= n; ++i) WTH(mix_len_bm, i, k) = mix_len_tmp(i, k);
+    } else {
+      for (int k = 1; k <= nl; ++k)
+        for (int i = 1; i <= n; ++i) WTH(dsldzm, i, k) = tgrad_bm(i, k);
+    }
+  }
   if (bimodal_cloud || mphys_inputs_mod::l_subgrid_qcl_mp)
     for (int k = 2; k <= nl + 1; ++k)
       for (int i = 1; i <= n; ++i) WTH(wvar, i, k - 1) = bl_w_var(i, k);
@@ -453,9 +500,11 @@ namespace {
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const NamelistFile& nml = ctx.config;
   planet_constants_mod::init(nml);
+  jules_surface_mod::init_fm_drag(nml);
   extrusion_config_mod::init_planet_radius(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_model_levels(nml);
+  mixing_config_mod::init(nml);
   bl_option_mod::init(nml);
   cv_run_mod::init(nml);
   cloud_inputs_mod::init_precip_cloud(nml);

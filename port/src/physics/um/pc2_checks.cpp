@@ -2,6 +2,7 @@
 // the options the BOMEX case uses.
 #include "physics/um/pc2_checks.hpp"
 
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -13,7 +14,7 @@
 
 namespace lfric::physics {
 
-void pc2_checks(const double* p_theta_levels, const double* /*p_rho_levels*/, double* t, double* cf, double* cfl,
+void pc2_checks(const double* p_theta_levels, const double* p_rho_levels, double* t, double* cf, double* cfl,
                 double* cff, double* q, double* qcl, double* qcf, bool l_mixing_ratio, int row_length, int rows,
                 int model_levels, double* qcf2) {
   using namespace pc2_checks_options_mod;
@@ -31,7 +32,6 @@ void pc2_checks(const double* p_theta_levels, const double* /*p_rho_levels*/, do
 
   if (row_length != 1 || rows != 1) throw std::runtime_error("pc2_checks: only single columns ported");
   if (l_wtrac) throw std::runtime_error("pc2_checks: water tracers not ported");
-  if (l_ensure_max_in_cloud_pc2) throw std::runtime_error("pc2_checks: l_ensure_max_in_cloud_pc2 not ported");
 
   double alpha, al, sd, cfl_old;
   double qsl_t[1];
@@ -46,6 +46,27 @@ void pc2_checks(const double* p_theta_levels, const double* /*p_rho_levels*/, do
   double* QCF = qcf - 1;
   double* QCF2 = qcf2 - 1;
 
+  constexpr double qc_max_fac = 10.0;
+  constexpr double min_float = 2.2250738585072014e-308;  // tiny(qc_max)
+  std::vector<double> qc_max_v(model_levels + 1);
+  double* qc_max = qc_max_v.data() - 1;
+  const double* PRHO = p_rho_levels - 1;
+
+  if (l_ensure_max_in_cloud_pc2) {
+    // Compute max allowed in-cloud water-content (scales with the grid-mean total water)
+    for (int k = 1; k <= model_levels; ++k) {
+      qc_max[k] = fmax2(Q[k], 0.0) + fmax2(QCL[k], 0.0) + fmax2(QCF[k], 0.0);
+      if (l_mcr_qcf2) qc_max[k] = qc_max[k] + fmax2(QCF2[k], 0.0);
+      qc_max[k] = fmax2(qc_max[k] * qc_max_fac, min_float);
+    }
+    // Replace qc_max with its vertical mean over the layers below
+    for (int k = 2; k <= model_levels - 1; ++k) {
+      qc_max[k] = (qc_max[k - 1] * (PRHO[1] - PRHO[k]) + qc_max[k] * (PRHO[k] - PRHO[k + 1])) /
+                  (PRHO[1] - PRHO[k + 1]);
+    }
+    qc_max[model_levels] = qc_max[model_levels - 1];
+  }
+
   for (int k = 1; k <= model_levels; ++k) {
     const double p_theta_k = p_theta_levels[k - 1];
     if (l_mixing_ratio) {
@@ -58,6 +79,17 @@ void pc2_checks(const double* p_theta_levels, const double* /*p_rho_levels*/, do
       alpha = repsilon * lc * qsl_t[0] / (r * fipow(T[k], 2));
       al = 1.0 / (1.0 + lcrcp * alpha);
       sd = al * (qsl_t[0] - Q[k]);
+
+      if (l_ensure_max_in_cloud_pc2) {
+        CFL[k] = fmax2(CFL[k], std::sqrt(fmax2(QCL[k], 0.0) / qc_max[k]));
+        if (l_mcr_qcf2) {
+          CFF[k] = fmax2(CFF[k], std::sqrt((fmax2(QCF[k], 0.0) + fmax2(QCF2[k], 0.0)) / qc_max[k]));
+          CF[k] = fmax2(CF[k], std::sqrt((fmax2(QCL[k], 0.0) + fmax2(QCF[k], 0.0) + fmax2(QCF2[k], 0.0)) / qc_max[k]));
+        } else {
+          CFF[k] = fmax2(CFF[k], std::sqrt(fmax2(QCF[k], 0.0) / qc_max[k]));
+          CF[k] = fmax2(CF[k], std::sqrt((fmax2(QCL[k], 0.0) + fmax2(QCF[k], 0.0)) / qc_max[k]));
+        }
+      }
 
       if (CFL[k] > (1.0 - cloud_rounding_tol)) {
         CFL[k] = 1.0;

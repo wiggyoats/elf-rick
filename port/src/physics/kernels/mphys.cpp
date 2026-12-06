@@ -4,8 +4,8 @@
 // um_sizes_init(ncells) by slow_physics_alg, so the UM routines see tdims%i_len = seg_len.
 // Local arrays (seg_len,1,nlayers) are flat vectors with element (i,k) at i-1 + seg_len*(k-1).
 //
-// Ported: UM microphysics with graupel_scheme 'none', prognostic rain, no prognostic precipitation
-// fraction, no prognostic tnuc, no prognostic murk, no diagnostic output fields.
+// Ported: UM microphysics with graupel_scheme 'none' or 'modified', prognostic rain, the prognostic
+// precipitation fraction, no prognostic tnuc, no prognostic murk, no diagnostic output fields.
 #include "physics/kernels/mphys.hpp"
 
 #include <limits>
@@ -54,17 +54,18 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   const double planet_radius = extrusion_config_mod::planet_radius;
   const double snan = std::numeric_limits<double>::signaling_NaN();
 
-  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km || conv_ppn_frac)
-    throw std::runtime_error("mphys: diagnostic output fields not ported");
+  if (superc_liq_wth || superc_rain_wth || sfwater || sfrain || sfsnow || refl_tot || refl_1km)
+    throw std::runtime_error(std::string("mphys: diagnostic output fields not ported:") +
+                             (superc_liq_wth ? " superc_liq" : "") + (superc_rain_wth ? " superc_rain" : "") +
+                             (sfwater ? " sfwater" : "") + (sfrain ? " sfrain" : "") + (sfsnow ? " sfsnow" : "") +
+                             (refl_tot ? " refl_tot" : "") + (refl_1km ? " refl_1km" : ""));
   if (l_progn_tnuc) throw std::runtime_error("mphys: prog_tnuc not ported");
   if (murk != nullptr) throw std::runtime_error("mphys: murk_prognostic not ported");
-  if (l_mcr_qgraup) throw std::runtime_error("mphys: graupel not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("mphys: l_mcr_precfrac not ported");
   if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
   if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
   if (!(l_orograin && l_orograin_block)) throw std::runtime_error("mphys: orog_rain/orog_block off not ported");
   if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) throw std::runtime_error("mphys: i_cld_off not ported");
-  (void)mg_wth; (void)dmg_wth; (void)precfrac; (void)autoconv; (void)accretion; (void)rim_cry; (void)rim_agg;
+  (void)autoconv; (void)accretion; (void)rim_cry; (void)rim_agg;
   (void)tnuc;
 
   const int n1 = seg_len * nlayers, n0 = seg_len * (nlayers + 1);
@@ -83,7 +84,7 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
       ls_snow3d(n1, snan), ls_graup3d(n1, snan), rainfrac3d(n1, snan), n_drop_pot(n1, snan), n_drop_3d(n1, snan),
       rho_r2(n1, snan), dry_rho(n1, snan), ukca_cdnc_array(n1, snan), tnuc_new(n1, snan), theta(n1, snan),
       z_rho(n1, snan), z_theta(n1, snan), r_rho_levels(n1, snan), qrain_work(n1, snan), qcf2_work(n1, snan),
-      qgraup_work(n1, snan), r_theta_levels(n0, snan), f_arr(std::size_t(3) * n1, snan);
+      qgraup_work(n1, snan), precfrac_work(n1, snan), r_theta_levels(n0, snan), f_arr(std::size_t(3) * n1, snan);
   std::vector<double> ls_rain(seg_len, snan), ls_snow(seg_len, snan), ls_graup(seg_len, snan), hmteff(seg_len, snan),
       zb(seg_len, snan), cos_theta_latitude(seg_len, snan), ls_rainfrac(seg_len, snan), rhcpt(nlayers, snan);
   std::vector<int> land_index(seg_len);
@@ -117,6 +118,16 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   // l_mcr_qrain
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k) qrain_work[K1(i, k)] = mr_wth[Mw(i) + k - 1];
+
+  if (l_mcr_qgraup) {
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) qgraup_work[K1(i, k)] = mg_wth[Mw(i) + k - 1];
+  }
+
+  if (l_mcr_precfrac) {
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) precfrac_work[K1(i, k)] = precfrac[Mw(i) + k - 1];
+  }
 
   // cld_fsd_hill
   for (int i = 1; i <= seg_len; ++i)
@@ -163,6 +174,7 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   a.cf = cf_work.data();
   a.cfl = cfl_work.data();
   a.cff = cff_work.data();
+  a.precfrac = l_mcr_precfrac ? precfrac_work.data() : nullptr;
   a.rhcrit = rhcpt.data();
   a.f_arr = f_arr.data();
   a.cos_theta_latitude = cos_theta_latitude.data();
@@ -221,6 +233,13 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
     for (int k = 1; k <= nlayers; ++k) dmr_wth[Mw(i) + k - 1] = qrain_work[K1(i, k)] - mr_wth[Mw(i) + k - 1];
   }
 
+  if (l_mcr_qgraup) {
+    for (int i = 1; i <= seg_len; ++i) {
+      dmg_wth[Mw(i) + 0 - 1] = qgraup_work[K1(i, 1)] - mg_wth[Mw(i) + 0 - 1];
+      for (int k = 1; k <= nlayers; ++k) dmg_wth[Mw(i) + k - 1] = qgraup_work[K1(i, k)] - mg_wth[Mw(i) + k - 1];
+    }
+  }
+
   for (int i = 1; i <= seg_len; ++i) {
     for (int k = 1; k <= nlayers; ++k) {
       dbcf_wth[Mw(i) + k - 1] = cf_work[K1(i, k)] - cf_wth[Mw(i) + k - 1];
@@ -239,6 +258,24 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
       ls_rain_3d[Mw(i) + k - 1] = ls_rain3d[K1(i, k)];
       ls_snow_3d[Mw(i) + k - 1] = ls_snow3d[K1(i, k)];
     }
+  }
+
+  // Vertical integral of the qw sink, for comorph_kernel
+  if (conv_ppn_frac) {
+    for (int i = 1; i <= seg_len; ++i) conv_ppn_frac[M2(i) - 1] = 0.0;
+    for (int k = 1; k <= nlayers; ++k) {
+      for (int i = 1; i <= seg_len; ++i) {
+        const double dqw = (dmv_wth[Mw(i) + k - 1] + dml_wth[Mw(i) + k - 1]) * rhodz_dry[K1(i, k)];
+        conv_ppn_frac[M2(i) - 1] = conv_ppn_frac[M2(i) - 1] + fmax2(-dqw, 0.0);
+      }
+    }
+    for (int i = 1; i <= seg_len; ++i) conv_ppn_frac[M2(i) - 1] = conv_ppn_frac[M2(i) - 1] * timestep_mod::recip_timestep;
+  }
+
+  if (l_mcr_precfrac) {
+    for (int k = 1; k <= nlayers; ++k)
+      for (int i = 1; i <= seg_len; ++i) precfrac[Mw(i) + k - 1] = precfrac_work[K1(i, k)];
+    for (int i = 1; i <= seg_len; ++i) precfrac[Mw(i) + 0 - 1] = precfrac[Mw(i) + 1 - 1];
   }
 }
 

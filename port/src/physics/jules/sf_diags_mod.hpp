@@ -12,6 +12,7 @@ struct strnewsfdiag {
   bool l_z0h_eff_gb = false, l_z0m_gb = false, su10 = false, sv10 = false, sfme = false, st1p5 = false, sq1p5 = false,
        l_t10m = false, l_q10m = false, suv10m_n = false, l_radnet_sea = false, l_cd_ssi = false, l_ch_ssi = false,
        l_tau_1 = false, l_tau_surft = false, l_ra = false, l_et_stom = false, l_et_stom_surft = false;
+  bool simlt = false, smlt = false;
   A2<double> z0m_gb, z0h_eff_gb, cdr10m_n, cd10m_n, chr10m;
 };
 

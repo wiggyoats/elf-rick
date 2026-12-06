@@ -22,11 +22,12 @@ void pc2_checks_columns(int row_length, int nlevels, const double* p_theta_level
                         double* cf, double* cfl, double* cff, double* q, double* qcl, double* qcf,
                         bool l_mixing_ratio, double* qcf2) {
   std::vector<double> pt(nlevels), c_t(nlevels), c_cf(nlevels), c_cfl(nlevels), c_cff(nlevels), c_q(nlevels),
-      c_qcl(nlevels), c_qcf(nlevels), c_qcf2(nlevels);
+      c_qcl(nlevels), c_qcf(nlevels), c_qcf2(nlevels), prho(nlevels);
   for (int i = 1; i <= row_length; ++i) {
     for (int k = 1; k <= nlevels; ++k) {
       const std::size_t ik = std::size_t(i - 1) + std::size_t(row_length) * (k - 1);
       pt[k - 1] = p_theta_levels[ik];
+      prho[k - 1] = p[ik];  // p_rho_levels(i,1,k)
       c_t[k - 1] = t[ik];
       c_cf[k - 1] = cf[ik];
       c_cfl[k - 1] = cfl[ik];
@@ -36,7 +37,7 @@ void pc2_checks_columns(int row_length, int nlevels, const double* p_theta_level
       c_qcf[k - 1] = qcf[ik];
       c_qcf2[k - 1] = qcf2[ik];
     }
-    pc2_checks(pt.data(), p, c_t.data(), c_cf.data(), c_cfl.data(), c_cff.data(), c_q.data(), c_qcl.data(),
+    pc2_checks(pt.data(), prho.data(), c_t.data(), c_cf.data(), c_cfl.data(), c_cff.data(), c_q.data(), c_qcl.data(),
                c_qcf.data(), l_mixing_ratio, 1, 1, nlevels, c_qcf2.data());
     for (int k = 1; k <= nlevels; ++k) {
       const std::size_t ik = std::size_t(i - 1) + std::size_t(row_length) * (k - 1);

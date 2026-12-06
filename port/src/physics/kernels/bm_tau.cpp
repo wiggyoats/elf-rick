@@ -24,7 +24,6 @@ void bm_tau_code(int32_t nlayers, int32_t seg_len, const double* m_v, const doub
                  const int32_t* map_wth) {
   const int bl_levels = nlsizes_namelist_mod::bl_levels;
   const bool entpar = cloud_inputs_mod::i_bm_ez_opt == cloud_inputs_mod::i_bm_ez_entpar;
-  if (mphys_inputs_mod::l_casim) throw std::runtime_error("bm_tau: microphysics_casim not ported");
 
   // Fortran field(map_wth(1,i) + k) is f[off(i) + k] with f = field - 1 shifted: f[map - 1 + k].
   auto off = [&](int i) { return map_wth[(i - 1) * ndf_wth] - 1; };
@@ -44,7 +43,14 @@ void bm_tau_code(int32_t nlayers, int32_t seg_len, const double* m_v, const doub
 
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k) qcf[ix(i, k)] = m_s[off(i) + k];
-  // microphysics_casim: not ported (see above).
+  if (mphys_inputs_mod::l_casim) {  // microphysics_casim
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) {
+        snownumber[std::size_t(i - 1) + std::size_t(seg_len) * k] = ns_mphys[off(i) + k];
+        icenumber[std::size_t(i - 1) + std::size_t(seg_len) * k] = ni_mphys[off(i) + k];
+        qcf2[ix(i, k)] = m_ci[off(i) + k];
+      }
+  }
 
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k) {

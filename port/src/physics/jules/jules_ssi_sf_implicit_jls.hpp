@@ -1,6 +1,6 @@
 // jules_ssi_sf_implicit (JULES jules/science/surface/jules_ssi_sf_implicit.jls.f90): implicit sea and
 // sea-ice surface update (single ice category, new sea-ice temperature code, no water tracers).
-// Ported for ice-free columns: sea-ice points throw.
+
 #pragma once
 
 #include "physics/jules/sf_diags_mod.hpp"
@@ -16,6 +16,12 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V3<double> surf_ht_flux_sice, V2<double> tstar_sice, V2<double> e_sea, V2<double> h_sea,
                            V3<double> ei_sice, V2<double> surf_ht_flux_sice_sm, V2<double> ei_sice_sm,
                            V2<double> tstar_ssi_old, V3<double> sice_melt, V2<int> ocn_cpl_point,
-                           V1<int> sice_pts_ncat, int sice_pts, V2<double> sw_sicat);
+                           V1<int> sice_pts_ncat, int sice_pts, V2<double> sw_sicat,
+                           // arguments used by the sea-ice part
+                           double r_gamma, V3<double> alpha1_sice, V3<double> ashtf_prime,
+                           V2<double> dtrdz_charney_grid_1, V3<double> rhokh_sice, V2<double> fqw_1,
+                           V2<double> ftl_1, V3<double> dtstar_sice, V1<int> ssi_index, V1<int> sice_index,
+                           V2<int> sice_index_ncat, V2<double> fssi_ij, V1<double> sice_frac,
+                           V2<double> sice_frac_ncat);
 
 }  // namespace lfric::physics

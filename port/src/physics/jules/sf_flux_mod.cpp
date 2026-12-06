@@ -20,7 +20,7 @@ void sf_flux(int points, int surft_pts, V1<int> pts_index, V1<int> surft_index, 
              V1<double> z0h, V1<double> z0m_eff, V2<double> z1_tq, double lh0, V1<double> emis_surft,
              V1<double> emis_soil, double salinityfactor, V1<double> anthrop_heat, bool l_vegdrag,
              V1<double> alpha1, V1<double> ashtf_prime, V1<double> fqw_1, V1<double> epot, V1<double> ftl_1,
-             V1<double> dtstar, double sea_point) {
+             V1<double> dtstar, double sea_point, V1<double> fracs) {
   using csigma::sbcon;
   using planet_constants_mod::cp;
   using planet_constants_mod::grcp;
@@ -28,9 +28,10 @@ void sf_flux(int points, int surft_pts, V1<int> pts_index, V1<int> surft_index, 
   const int t_i_length = theta_field_sizes::t_i_length;
   // l_vegcan_soilfx is .true. (jules_physics_init_mod); l_aggregate is .false.
   if (l_vegdrag) throw std::runtime_error("sf_flux: l_vegdrag not ported");
-  if (jules_science_fixes_mod::i_fix_neg_snow != jules_science_fixes_mod::ip_fix_neg_snow_none &&
-      jules_science_fixes_mod::i_fix_neg_snow != jules_science_fixes_mod::ip_fix_neg_snow_none_corr)
-    throw std::runtime_error("sf_flux: i_fix_neg_snow v1-v3 not ported");
+  using namespace jules_science_fixes_mod;
+  using water_constants_mod::lc;
+  using water_constants_mod::lf;
+  constexpr bool l_vegcan_soilfx = true;  // jules_physics_init_mod
 
   for (int l = 1; l <= points; ++l) {
     ftl_1(l) = 0.0;
@@ -42,10 +43,15 @@ void sf_flux(int points, int surft_pts, V1<int> pts_index, V1<int> surft_index, 
     const int j = (pts_index(l) - 1) / t_i_length + 1;
     const int i = pts_index(l) - (j - 1) * t_i_length;
     // l_vegcan_soilfx
+    if (l_vegcan_soilfx)
     lambda = 2.0 * hcons(l) / dzsurf(l) /
              (2.0 * hcons(l) / dzsurf(l) + rhokh_can(l) + 4.0 * emis_soil(l) * emis_surft(l) * sbcon * fipow(tstar(l), 3));
     double lh = lh0;
-    if (snowdepth(l) > 0.0) lh = ls;
+    if (i_fix_neg_snow == ip_fix_neg_snow_none || i_fix_neg_snow == ip_fix_neg_snow_none_corr) {
+      if (snowdepth(l) > 0.0) lh = ls;
+    } else {  // ip_fix_neg_snow_v1, v2, v3: effective latent heat; resft should not be 0 if there is any snow
+      if (resft(l) > 0.0) lh = lc + lf * fracs(l) / resft(l);
+    }
     ftl_1(l) = rhokh_1(l) * (tstar(l) - t_elev(l) - grcp * (z1_tq(i, j) + z0m_eff(l) - z0h(l)));
     epot(l) = rhokh_1(l) * (salinityfactor * qstar(l) - q_elev(l));
     fqw_1(l) = resft(l) * epot(l);
