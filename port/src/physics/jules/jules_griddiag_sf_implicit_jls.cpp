@@ -25,7 +25,7 @@ void jules_griddiag_sf_implicit(int land_pts, int nsurft, int nice_use, V2<doubl
                                 V2<double> ftl_1, V2<double> olr, V2<double> tscrndcl_ssi, V2<double> tstbtrans,
                                 strnewsfdiag& sf_diag, V2<double> surf_ht_flux, V2<double> tstar, V2<double> ei,
                                 V2<double> rhokh_mix, V2<double> pstar, V2<double> rho1, V2<double> f3_at_p, V2<double> ustargbm,
-                                V2<double> tstar_ssi_old) {
+                                V2<double> tstar_ssi_old, ScreenTqLand* L, V2<double> emis_surft) {
   using csigma::sbcon;
   using planet_constants_mod::cp;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
@@ -69,8 +69,17 @@ void jules_griddiag_sf_implicit(int land_pts, int nsurft, int nice_use, V2<doubl
                                                             jules_sea_seaice_mod::emis_sice *
                                                             fipow(tstar_sice_cat(i, j, n), 4);
       }
-    // land tiles: none (surft_pts = 0)
-    if (land_pts > 0) throw std::runtime_error("jules_griddiag_sf_implicit: land points not ported");
+    // land tiles (l_dolr_land_black is .false.)
+    if (land_pts > 0) {
+      for (int n = 1; n <= nsurft; ++n)
+        for (int k = 1; k <= L->surft_pts(n); ++k) {
+          const int l = L->surft_index(k, n);
+          const int j = (L->land_index(l) - 1) / ni + 1;
+          const int i = L->land_index(l) - (j - 1) * ni;
+          tstar_rad4[ix(i, j)] = tstar_rad4[ix(i, j)] + flandg(i, j) * L->tile_frac(l, n) * emis_surft(l, n) *
+                                                            fipow(L->tstar_surft(l, n), 4);
+        }
+    }
 
     for (int j = 1; j <= nj; ++j)
       for (int i = 1; i <= ni; ++i) olr(i, j) = olr(i, j) + sbcon * tstar_rad4[ix(i, j)];
@@ -78,7 +87,7 @@ void jules_griddiag_sf_implicit(int land_pts, int nsurft, int nice_use, V2<doubl
     // Specific humidity and temperature at 1.5 metres.
     screen_tq(land_pts, nsurft, flandg, sf_diag, chr1p5m_sice, pstar, V2<double>(qim_1v), tim_1, tstar_ssi, z0hssi,
               z0mssi, z1, tstar_ssi_old, rad_input_mod::co2_mmr, f3_at_p, ustargbm, rho1, tscrndcl_ssi, tstbtrans,
-              gen_phys_inputs_mod::l_mr_physics);
+              gen_phys_inputs_mod::l_mr_physics, L);
 
     // 9. Surface latent heat flux: sf_diag%slh is .false. (not requested)
 

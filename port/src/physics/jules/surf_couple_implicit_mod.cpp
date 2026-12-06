@@ -30,10 +30,14 @@ void surf_couple_implicit(bool l_correct, double r_gamma, int nsurft, int land_p
                              ainfo.ice_fract_ncat_sicat, r_gamma, f.alpha1_sea, f.alpha1_sice, f.ashtf_prime,
                              f.ashtf_prime_sea, f.rhokh_sice, f.rhokh_sea, f.ctctq1, f.dqw1_1, f.dtl1_1, l_correct,
                              fluxes.fqw_sicat, fluxes.ftl_sicat, f.dtstar_sice, f.dtstar_sea, f.fqw_1, f.ftl_1,
-                             fluxes.e_sea_ij, fluxes.h_sea_ij, ice_fract_cat_use);
+                             fluxes.e_sea_ij, fluxes.h_sea_ij, ice_fract_cat_use, f.land);
 
   if (!l_correct) {
-    jules_land_sf_implicit(land_pts, ei_land, coast.surf_ht_flux_land_ij);
+    if (land_pts > 0 && f.land)
+      jules_land_sf_implicit_land(*f.land, f.flandg, r_gamma, jules_vars.dtrdz_charney_grid_1_ij, forcing.lw_down_ij,
+                                  f.fqw_1, f.ftl_1, sf_diag, ei_land, coast.surf_ht_flux_land_ij, f.tstar_land);
+    else
+      jules_land_sf_implicit(land_pts, ei_land, coast.surf_ht_flux_land_ij);
   }
 
   jules_ssi_sf_implicit(nice, nice_use, f.flandg, ainfo.ice_fract_ij, ainfo.ice_fract_ncat_sicat, ice_fract_cat_use,
@@ -47,13 +51,20 @@ void surf_couple_implicit(bool l_correct, double r_gamma, int nsurft, int land_p
                         ainfo.ssi_index, ainfo.sice_index, ainfo.sice_index_ncat, ainfo.fssi_ij, ainfo.sice_frac,
                         ainfo.sice_frac_ncat);
 
+  ScreenTqLand scr;
+  if (land_pts > 0 && f.land) {
+    LandState& L = *f.land;
+    scr = ScreenTqLand{L.land_index, L.surft_index, L.surft_pts, L.frac_surft, L.resft, L.chr1p5m,
+                       L.tstar_surft, L.z0h_surft, L.z0m_surft, L.tstar_surft_old, L.tscrndcl_surft};
+  }
   jules_griddiag_sf_implicit(land_pts, nsurft, nice_use, f.flandg, ainfo.ice_fract_ij, ice_fract_cat_use,
                              forcing.qw_1_ij, forcing.tl_1_ij, f.rhokh, ainfo.z1_tq_ij, f.z0hssi, f.z0mssi,
                              f.chr1p5m_sice, f.ctctq1, f.dqw1_1, f.dtl1_1, l_correct, coast.tstar_sice_sicat,
                              coast.tstar_ssi_ij, coast.tstar_sea_ij, f.fqw_1, coast.surf_ht_flux_land_ij,
                              surf_ht_flux_sice_sm, ei_land, ei_sice_sm, f.tstar_land, f.ftl_1, f.olr,
                              f.tscrndcl_ssi, f.tstbtrans, sf_diag, fluxes.surf_ht_flux_ij, fluxes.tstar_ij,
-                             fluxes.ei_ij, f.rhokh_mix, forcing.pstar_ij, f.rho1, f.f3_at_p, f.u_s, tstar_ssi_old);
+                             fluxes.ei_ij, f.rhokh_mix, forcing.pstar_ij, f.rho1, f.f3_at_p, f.u_s, tstar_ssi_old, land_pts > 0 && f.land ? &scr : nullptr,
+                             land_pts > 0 && f.land ? V2<double>(f.land->emis_surft) : V2<double>{});
 }
 
 }  // namespace lfric::physics

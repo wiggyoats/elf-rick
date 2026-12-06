@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/gen/conv_genesis_ctl.hpp"
 #include "physics/comorph/gen/conv_sweep_ctl.hpp"
@@ -17,6 +18,7 @@
 #include "physics/comorph/gen/conv_incr_ctl.hpp"
 #include "physics/comorph/gen/draft_diags_type_mod.hpp"
 #include "physics/comorph/gen/diags_2d_type_mod.hpp"
+#include "physics/comorph/gen/calc_diag_conv_cloud.hpp"
 
 namespace lfric::physics::cm {
 
@@ -157,7 +159,13 @@ void comorph_main(int max_points, int ij_first, int ij_last, int n_fields_tot, l
     updraft_fallback_res_source = decltype(updraft_fallback_res_source)();
     updraft_res_source = decltype(updraft_res_source)();
   } else {
-    throw std::runtime_error("comorph_main: lines 558-564 not ported (not run in the BOMEX reference)");
+    cmpr_any = A1<cmpr_type>(k_bot_conv, k_top_conv);
+    { const int _e3 = k_top_conv;
+    for (k = k_bot_conv; k <= _e3; ++k) {
+      cmpr_any(k).n_points = 0;
+      zero_diag_conv_cloud(ij_first, ij_last, k, ptr(cmpr_any), cloudfracs);
+    } }
+    cmpr_any = decltype(cmpr_any)();
   }
   dndraft_par_gen = decltype(dndraft_par_gen)();
   updraft_par_gen = decltype(updraft_par_gen)();

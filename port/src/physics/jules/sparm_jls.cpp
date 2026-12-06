@@ -7,6 +7,7 @@
 #include "physics/jules/modules/jules_snow_mod.hpp"
 #include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "physics/jules/modules/jules_urban_mod.hpp"
 #include "physics/jules/modules/jules_vegetation_mod.hpp"
 #include "physics/jules/modules/nvegparm_mod.hpp"
 #include "physics/jules/modules/pftparm_mod.hpp"
@@ -46,12 +47,11 @@ void pft_sparm(int /*land_pts*/, int ipft, int surft_pts, V1<int> surft_index, V
 
 // nvg_sparm (nvg_sparm_jls_mod)
 void nvg_sparm(int /*land_pts*/, V1<int> surft_pts, V2<int> surft_index, V1<double> z0m_soil_gb,
-               V1<double> /*ztm_gb*/, V2<double> catch_t, V2<double> z0_t) {
+               V1<double> ztm_gb, V2<double> catch_t, V2<double> z0_t) {
   using jules_surface_types_mod::npft;
   using jules_surface_types_mod::ntype;
   using jules_surface_types_mod::soil;
-  constexpr bool l_moruses = false;  // jules_urban_mod default; urban tiles not ported
-  static_assert(!l_moruses);
+  const bool l_moruses = jules_urban_mod::l_moruses;
 
   for (int n = npft + 1; n <= ntype; ++n)
     for (int j = 1; j <= surft_pts(n); ++j) {
@@ -69,6 +69,14 @@ void nvg_sparm(int /*land_pts*/, V1<int> surft_pts, V2<int> surft_index, V1<doub
     for (int j = 1; j <= surft_pts(n); ++j) {
       const int l = surft_index(j, n);
       z0_t(l, n) = z0m_soil_gb(l);
+    }
+  }
+  if (l_moruses) {  // MORUSES: canyon and roof roughness length
+    const int n = jules_surface_types_mod::urban_canyon;
+    for (int j = 1; j <= surft_pts(n); ++j) {
+      const int l = surft_index(j, n);
+      z0_t(l, n) = ztm_gb(l);
+      z0_t(l, jules_surface_types_mod::urban_roof) = ztm_gb(l);
     }
   }
   dust_parameters_mod::z0_soil = nvegparm::z0_nvg[soil - npft - 1];

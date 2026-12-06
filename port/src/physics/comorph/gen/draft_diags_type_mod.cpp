@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/gen/parcel_diags_type_mod.hpp"
 #include "physics/comorph/gen/plume_model_diags_type_mod.hpp"
 #include "physics/comorph/gen/diags_super_type_mod.hpp"

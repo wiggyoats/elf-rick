@@ -98,13 +98,14 @@ inline constexpr int i_check_bad_values_cmpr = i_check_bad_none;
 inline constexpr int i_check_turb_consistent = i_check_bad_none;
 inline float indi_thresh = 0.5f;
 inline float cmpr_thresh = 0.5f;
-inline cond_params_type params_cl;
-inline cond_params_type params_rain;
-inline cond_params_type params_cf;
-inline cond_params_type params_snow;
-inline cond_params_type params_graup;
+inline cond_params_type params_cl{.cond_name = "cl", .l_ice = 0, .cp = 0.0f, .rho = 0.0f, .n = 1.0E8f, .fac_tdep_n = zero, .area_coef = 1.0f, .r_min = 1.0e-6f, .i_sg = i_sg_frac_liq, .i_frzmlt = i_cf, .i_cond_frzmlt = 0};  // hand: structure constructor
+inline cond_params_type params_rain{.cond_name = "rain", .l_ice = 0, .cp = 0.0f, .rho = 0.0f, .n = 1000.0f, .fac_tdep_n = zero, .area_coef = 1.0f, .r_min = 0.0f, .i_sg = i_sg_frac_prec, .i_frzmlt = i_graup, .i_cond_frzmlt = 0};  // hand: structure constructor
+inline cond_params_type params_cf{.cond_name = "cf", .l_ice = 1, .cp = 0.0f, .rho = 0.0f, .n = 300.0f, .fac_tdep_n = (-one / 8.18f), .area_coef = 10.0f, .r_min = 5.0e-6f, .i_sg = i_sg_frac_ice, .i_frzmlt = i_rain, .i_cond_frzmlt = 0};  // hand: structure constructor
+inline cond_params_type params_snow{.cond_name = "snow", .l_ice = 1, .cp = 0.0f, .rho = 0.0f, .n = 300.0f, .fac_tdep_n = zero, .area_coef = 10.0f, .r_min = 0.0f, .i_sg = i_sg_frac_ice, .i_frzmlt = i_rain, .i_cond_frzmlt = 0};  // hand: structure constructor
+inline cond_params_type params_graup{.cond_name = "graup", .l_ice = 1, .cp = 0.0f, .rho = 0.0f, .n = 100.0f, .fac_tdep_n = zero, .area_coef = 1.0f, .r_min = 0.0f, .i_sg = i_sg_frac_prec, .i_frzmlt = i_rain, .i_cond_frzmlt = 0};  // hand: structure constructor
 inline float rho_rim = 600.0f;
 inline constexpr float homnuc_temp = 233.0f;
+inline float hetnuc_temp = 263.0f;
 inline float par_vert_len_fac = two;
 inline float drag_coef_cond = 0.5f;
 inline constexpr float kin_visc = 2.0e-5f;
@@ -118,8 +119,11 @@ inline constexpr int autoc_quadratic = 2;
 inline int autoc_opt = autoc_quadratic;
 inline float q_cl_auto = 1.0e-3f;
 inline float coef_auto = 1.0e-2f;
+inline constexpr float melt_check_temp = 233.0f;
 inline constexpr float q_activate = min_float;
+inline constexpr int solve_wf_n_iter = 5;
 inline constexpr float solve_wf_tolerance = 0.05f;
+inline constexpr int i_solve_wf_check_converge = i_check_bad_none;
 inline constexpr int i_check_conservation = i_check_bad_none;
 inline constexpr int i_check_imp_consistent = i_check_bad_none;
 inline constexpr bool l_par_core = true;
@@ -154,6 +158,9 @@ inline constexpr int i_par_cloudfrac_hom = 1;
 inline constexpr int i_par_cloudfrac_mph = 2;
 inline constexpr int i_par_cloudfrac = i_par_cloudfrac_mph;
 inline float overlap_power = 0.5f;
+inline constexpr int solve_det_n_iter = 10;
+inline constexpr float solve_det_tolerance = 0.001f;
+inline constexpr int i_solve_det_check_converge = i_check_bad_none;
 inline float drag_coef_par = 0.5f;
 inline float wavedrag_fac = 6.0f;
 inline float ent_coef = 0.2f;

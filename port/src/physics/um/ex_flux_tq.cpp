@@ -17,9 +17,8 @@ void ex_flux_tq(int n, int bl_levels, BLDiag& BL_diag, V2<double> tl, V2<double>
   using namespace bl_option_mod;
   (void)BL_diag; (void)rhof2; (void)rhofsc; (void)ft_nt; (void)fq_nt; (void)ft_nt_dscb; (void)fq_nt_dscb; (void)tothf_zh;
   (void)tothf_zhsc; (void)totqf_zh; (void)totqf_zhsc; (void)ntdsc; (void)nbdsc;
-  if (l_converge_ga) throw std::runtime_error("ex_flux_tq: l_converge_ga not ported");
   if (flux_grad == LockWhelan2006) throw std::runtime_error("ex_flux_tq: flux_grad LockWhelan2006 not ported");
-  const int p1 = 0;
+  const int p1 = l_converge_ga ? 1 : 0;
   const double grcp = planet_constants_mod::grcp;
 
   for (int k = 2; k <= bl_levels; ++k) {

@@ -121,9 +121,9 @@ target_link_libraries(gungho_model PRIVATE lfric)
 # object library, so every kernel's test runner registration is linked in.
 file(GLOB_RECURSE LFRIC_PHYSICS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/*.cpp)
 # Kernels still being ported (tested on their own with tools/kcap_check.sh) can
-# be left out of the build with this regex. Currently CoMorph: its generated
-# code (src/physics/comorph) does not compile yet.
-set(LFRIC_PHYSICS_EXCLUDE "/src/physics/comorph/" CACHE STRING "Regular expression of physics sources not yet in the build" FORCE)
+# be left out of the build with this regex. Currently empty (CoMorph's generated
+# code compiles and passes its captures since 2026-12-06).
+set(LFRIC_PHYSICS_EXCLUDE "" CACHE STRING "Regular expression of physics sources not yet in the build" FORCE)
 if(LFRIC_PHYSICS_EXCLUDE)
   list(FILTER LFRIC_PHYSICS_SOURCES EXCLUDE REGEX "${LFRIC_PHYSICS_EXCLUDE}")
   list(APPEND LFRIC_PHYSICS_SOURCES ${CMAKE_SOURCE_DIR}/src/physics/socrates/spectral_bands.cpp)

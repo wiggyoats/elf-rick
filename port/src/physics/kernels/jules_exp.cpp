@@ -29,6 +29,7 @@
 #include "physics/kcap.hpp"
 #include "physics/um/buoy_tq.hpp"
 #include "physics/um/farray.hpp"
+#include "physics/um/modules/atm_fields_bounds_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/gas_calc_all_mod.hpp"
@@ -218,7 +219,6 @@ void jules_exp_code(
   using planet_constants_mod::vkman;
   using water_constants_mod::lc;
   (void)nlayers;
-  (void)day_of_year;
   (void)second_of_day;
   constexpr int ndiv = 6;  // dust_parameters_mod (l_twobin_dust = .false.)
   const int nice_use = jules_sea_seaice_mod::nice_use;
@@ -265,6 +265,7 @@ void jules_exp_code(
 
   theta_field_sizes::t_i_length = n;  // um_sizes_init(ncells)
   theta_field_sizes::t_j_length = 1;
+  atm_fields_bounds_mod::set_bounds(n, 1, nlayers);
 
   const int k_blend_uv = 1, k_blend_tq = 1;
 
@@ -498,7 +499,42 @@ void jules_exp_code(
       }
       LS.z0m_soil_gb(l) = at(soil_roughness, m2d(1, i));
     }
-    if (jules_urban_mod::l_urban2t) throw std::runtime_error("jules_exp: l_urban2t not ported");
+    if (jules_urban_mod::l_urban2t) {
+      for (l = 1; l <= lf; ++l) {
+        const int i = LS.land_index(l);
+        LS.urban_wrr_gb(l) = at(urbwrr, m2d(1, i));
+        LS.urban_hwr_gb(l) = at(urbhwr, m2d(1, i));
+        LS.urban_hgt_gb(l) = at(urbhgt, m2d(1, i));
+        LS.urban_ztm_gb(l) = at(urbztm, m2d(1, i));
+        LS.urban_disp_gb(l) = at(urbdisp, m2d(1, i));
+      }
+      // generate_anthropogenic_heat (anthrop_heat_option dukes, l_360 false, l_anthrop_heat_use_wrr false)
+      if (jules_urban_mod::l_anthrop_heat_src) {
+        using jules_surface_types_mod::urban_canyon;
+        using jules_surface_types_mod::urban_roof;
+        if (jules_urban_mod::anthrop_heat_flanner || jules_urban_mod::l_anthrop_heat_use_wrr)
+          throw std::runtime_error("jules_exp: anthrop_heat flanner / use_wrr not ported");
+        static const double urban_month[12] = {25.1447, 23.4529, 24.6175, 20.7802, 18.8677, 18.1567,
+                                               17.1881, 16.6732, 18.5490, 20.7435, 22.9870, 26.1500};
+        const double dpm = double(365) / 12.0;
+        double mm = day_of_year / dpm - 0.5;
+        int im = int(mm);
+        mm = mm - im;
+        im = im + 1;
+        int im1 = im + 1;
+        if (im == 0) im = 12;
+        else if (im1 == 13) im1 = 1;
+        const double ah = mm * urban_month[im1 - 1] + (1.0 - mm) * urban_month[im - 1];
+        const double scale = jules_urban_mod::anthrop_heat_scale;
+        for (int k = 1; k <= LS.surft_pts(urban_canyon); ++k) {
+          const int ll = LS.surft_index(k, urban_canyon);
+          const double furb = LS.frac_surft(ll, urban_canyon) + LS.frac_surft(ll, urban_roof);
+          LS.anthrop_heat_surft(ll, urban_canyon) =
+              ah * furb / (LS.frac_surft(ll, urban_canyon) + scale * LS.frac_surft(ll, urban_roof));
+          LS.anthrop_heat_surft(ll, urban_roof) = scale * LS.anthrop_heat_surft(ll, urban_canyon);
+        }
+      }
+    }
     sparm(lf, n_land_tile, LS.surft_pts, LS.surft_index, LS.frac_surft, LS.canht_pft, LS.lai_pft, LS.z0m_soil_gb,
           LS.catch_snow_surft, LS.catch_surft, LS.z0_surft, LS.z0h_bare_surft, LS.urban_ztm_gb);
     for (l = 1; l <= lf; ++l) {
@@ -1020,6 +1056,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   physiol_init(nml);
   gas_calc_all_mod::init(nml);
   jules_surface_mod::init_tiles(nml);
+  jules_surface_types_mod::init_albedo(nml);
   jules_urban_mod::init(nml);
   {
     // c_z0h_z0m

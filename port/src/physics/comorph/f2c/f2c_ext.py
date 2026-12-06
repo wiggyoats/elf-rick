@@ -602,6 +602,8 @@ def install(M):
                 return ('(%s_p == nullptr)' if len(pos) == 2 else '(%s_p != nullptr)') % mangle(a0[1]), 'l'
             code, s = self.resolve(a0)
             if s.dims is not None:
+                if len(pos) == 2 and pos[1][0] == 'name' and pos[1][1] == 'empty_real_data':
+                    return '(%s.p == nullptr)' % code, 'l'   # absent optional field: points at empty_real_data
                 return '(%s.p != nullptr)' % code, 'l'
             return '(%s != nullptr)' % code, 'l'
         if n == 'allocated':
@@ -663,9 +665,9 @@ def install(M):
                 return '[&]() { %s %s = 0; %s %s += (%s); return %s; }()' % (ct, acc, loops, acc, elem, acc), et
             if n == 'maxval':
                 init = ('-std::numeric_limits<%s>::infinity()' % ct) if et != 'i' else '-std::numeric_limits<int>::max()'
-                return '[&]() { %s %s = %s; %s %s = fmax2(%s, (%s)); return %s; }()' % (ct, acc, init, loops, acc, acc, elem, acc), et
+                return '[&]() { %s %s = %s; %s %s = %s(%s, (%s)); return %s; }()' % (ct, acc, init, loops, acc, ('std::max<int>' if et == 'i' else 'fmax2'), acc, elem, acc), et
             init = ('std::numeric_limits<%s>::infinity()' % ct) if et != 'i' else 'std::numeric_limits<int>::max()'
-            return '[&]() { %s %s = %s; %s %s = fmin2(%s, (%s)); return %s; }()' % (ct, acc, init, loops, acc, acc, elem, acc), et
+            return '[&]() { %s %s = %s; %s %s = %s(%s, (%s)); return %s; }()' % (ct, acc, init, loops, acc, ('std::min<int>' if et == 'i' else 'fmin2'), acc, elem, acc), et
         if n in ('shape', 'transfer', 'dot_product', 'matmul', 'product', 'maxloc', 'minloc', 'reshape', 'spread', 'pack', 'index', 'scan', 'verify'):
             raise Unsupported('intrinsic ' + n)
         return None
@@ -681,10 +683,12 @@ def install(M):
             if args is not None:
                 if ds.alloc or ds.pointer:
                     raise Unsupported('section actual for allocatable/pointer dummy')
-                return self.section_view(r)
-            if ds.alloc or ds.pointer:
+                v = self.section_view(r)
+            elif ds.alloc or ds.pointer:
                 return code
-            return code + '.view()'
+            else:
+                v = code + '.view()'
+            return 'cm_tmp(%s)' % v if ds.optional else v
         if ds.ftype == 'type':
             if ds.dims is not None:
                 return self.array_actual(a)
@@ -700,8 +704,19 @@ def install(M):
             return self.array_actual(a)
         c, t = self.ex(a)
         if ds.optional:
-            return '&' + c if not c.startswith('(*') else c[2:-1]
+            if c.startswith('(*'):
+                return c[2:-1]
+            if a[0] in ('name', 'comp', 'call') and self.is_lvalue(a):
+                return '&' + c
+            return 'cm_tmp(%s)' % c
         return c
+
+    @deco
+    def is_lvalue(self, a):
+        try:
+            return not self.resolve(a)[1].param
+        except Unsupported:
+            return False
 
     @deco
     def array_actual(self, a):
@@ -792,9 +807,12 @@ def write_types(M, path):
                 else:
                     init = None
                     if c.init:
-                        e = subst_params(M, M.parse_expr(c.init), mod)
-                        g0 = M.Gen(M.Routine(), None, None)
-                        init = g0.ex(e)[0] if False else const_code(M, e)
+                        try:
+                            e = subst_params(M, M.parse_expr(c.init), mod)
+                            init = const_code(M, e)
+                        except M.Unsupported:
+                            init = None
+                            print('NOTE: initialiser of %s%%%s not translated: %s' % (t, c.name, c.init))
                     if init is None:
                         if c.ftype == 'logical':
                             init = '1'
@@ -814,6 +832,9 @@ def write_types(M, path):
                             parts.append('%s, %s' % (lo, M.ex_const(d[1])))
                         out.append('  A%d<%s> %s = A%d<%s>(%s);' % (rk, ct, nm, rk, ct, ', '.join(parts)))
                     except M.Unsupported:
+                        if nm == 'subregion_diags':
+                            out.append('  A1<%s> subregion_diags = A1<%s>(1, 4);  // hand: n_regions' % (ct, ct))
+                            continue
                         out.append('  A%d<%s> %s;  // explicit-shape component: size not translated (unsupported)' % (rk, ct, nm))
                 elif rk > 4:
                     out.append('  std::nullptr_t %s{};  // rank-%d component not supported' % (nm, rk))
@@ -861,6 +882,12 @@ def module_decl(M, g, s):
             return 'inline std::string %s;' % nm
         if s.alloc:
             return 'inline A%d<std::string> %s;' % (len(s.dims), nm)
+        if s.init and len(s.dims) == 1:
+            e = M.parse_expr(s.init)
+            if e[0] == 'ctor':
+                lo = g.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
+                items = ', '.join('std::string(%s)' % g.ex(x)[0] for x in e[1])
+                return 'inline A1<std::string> %s = mk1<std::string>(%s, {%s});' % (nm, lo, items)
         raise M.Unsupported('character array ' + s.name)
     if s.dims is None:
         if s.param:
@@ -882,7 +909,7 @@ def module_decl(M, g, s):
         if rk == 1 and e[0] == 'ctor':
             lo = g.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
             items = ', '.join(g.ex(x)[0] for x in e[1])
-            return 'inline %sA1<%s> %s = mk1<%s>(%s, {%s});' % ('const ' if s.param else '', ct, nm, ct, lo, items)
+            return 'inline A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
         raise M.Unsupported('array init ' + s.name)
     parts = []
     for d in s.dims:

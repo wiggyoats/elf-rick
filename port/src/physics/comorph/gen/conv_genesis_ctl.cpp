@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/turb_type_mod.hpp"
@@ -157,12 +158,12 @@ void conv_genesis_ctl(int max_points, int ij_first, int ij_last, int n_fields_to
       { const int _e10 = kp1;
       for (k2 = km1; k2 <= _e10; ++k2) {
         k2_c = (k2 - k);
-        grid_compress(grid, cmpr_init, &k2, V2<float>{&grid_full(1, 1, k2_c), 1, (max_points) - (1) + 1, 1, (n_grid) - (1) + 1}, nullptr, nullptr);
+        grid_compress(grid, cmpr_init, &k2, cm_tmp(V2<float>{&grid_full(1, 1, k2_c), 1, (max_points) - (1) + 1, 1, (n_grid) - (1) + 1}), nullptr, nullptr);
       } }
       { const int _e11 = kph;
       for (k2 = kmh; k2 <= _e11; ++k2) {
         k2_c = (k2 - k);
-        grid_compress(grid, cmpr_init, nullptr, nullptr, &k2, V2<float>{&grid_half(1, 1, k2_c), 1, (max_points) - (1) + 1, 1, (n_grid) - (1) + 1});
+        grid_compress(grid, cmpr_init, nullptr, nullptr, &k2, cm_tmp(V2<float>{&grid_half(1, 1, k2_c), 1, (max_points) - (1) + 1, 1, (n_grid) - (1) + 1}));
       } }
       { const int _e12 = n_fields_tot;
       for (i_field = 1; i_field <= _e12; ++i_field) {

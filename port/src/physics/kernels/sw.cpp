@@ -471,6 +471,7 @@ int& model_call_number() {
 // model date, which a capture does not hold. The test takes it from the capture schedule: the sw kernel is
 // called every n_radstep steps, calls 1, 2, 3, 36, 72 (LFRIC_KCAP_CALLS) at step (call-1)*n_radstep+1.
 double model_seconds_of_call(const lfric::NamelistFile& nml) {
+  if (socrates_setup::model_seconds_override() >= 0.0) return socrates_setup::model_seconds_override();  // (an integrated run)
   static int ordinal = 0;
   static const int calls[] = {1, 2, 3, 36, 72};
   const int n = calls[ordinal % 5];

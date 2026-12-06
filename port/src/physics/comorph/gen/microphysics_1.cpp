@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/gen/activate_cond.hpp"
 #include "physics/comorph/gen/ice_nucleation.hpp"
@@ -55,7 +56,7 @@ void microphysics_1(int n_points, int n_points_super, int* nc_p, int* index_ic_p
       activate_cond(n_points, nc(i_liq), &index_ic(1, i_liq), ptr(qsat_liq_ref), ptr(dqsatdt_liq), ptr(ref_temp), ptr(temperature), ptr(q_vap), &q_cond(1, i_liq));
     }
   } }
-  if (([&]() { int _sum3 = -std::numeric_limits<int>::max(); for (int _i2 = 1; _i2 <= n_cond_species; ++_i2)  _sum3 = fmax2(_sum3, (nc(_i2))); return _sum3; }() > 0)) {
+  if (([&]() { int _sum3 = -std::numeric_limits<int>::max(); for (int _i2 = 1; _i2 <= n_cond_species; ++_i2)  _sum3 = std::max<int>(_sum3, (nc(_i2))); return _sum3; }() > 0)) {
     { const int _e4 = n_cond_species;
     for (i_ice = (n_cond_species_liq + 1); i_ice <= _e4; ++i_ice) {
       { const int _e5 = n_points;

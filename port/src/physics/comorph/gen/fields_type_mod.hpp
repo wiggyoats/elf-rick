@@ -8,6 +8,7 @@
 
 namespace lfric::physics::cm {
 
+void fields_nullify(fields_type& fields);
 void fields_set_addresses();
 void fields_list_make(lg l_tracer, fields_type& fields);
 void fields_list_clear(fields_type& fields);

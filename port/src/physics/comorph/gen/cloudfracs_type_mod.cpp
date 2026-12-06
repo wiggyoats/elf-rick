@@ -8,10 +8,26 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/cloudfracs_type_mod.hpp"
 
 namespace lfric::physics::cm {
+
+// cloudfracs_nullify (cloudfracs_type_mod.f90 lines 171-187)
+void cloudfracs_nullify(cloudfracs_type& cloudfracs) {
+  cloudfracs.frac_liq = decltype(cloudfracs.frac_liq){};
+  cloudfracs.frac_ice = decltype(cloudfracs.frac_ice){};
+  cloudfracs.frac_bulk = decltype(cloudfracs.frac_bulk){};
+  cloudfracs.frac_precip = decltype(cloudfracs.frac_precip){};
+  cloudfracs.frac_liq_conv = decltype(cloudfracs.frac_liq_conv){};
+  cloudfracs.frac_ice_conv = decltype(cloudfracs.frac_ice_conv){};
+  cloudfracs.frac_bulk_conv = decltype(cloudfracs.frac_bulk_conv){};
+  cloudfracs.q_cl_conv = decltype(cloudfracs.q_cl_conv){};
+  cloudfracs.q_cf_conv = decltype(cloudfracs.q_cf_conv){};
+  cloudfracs.q_c_conv = decltype(cloudfracs.q_c_conv){};
+  return;
+}
 
 // cloudfracs_set_addresses (cloudfracs_type_mod.f90 lines 109-167)
 void cloudfracs_set_addresses() {

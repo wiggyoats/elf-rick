@@ -2,6 +2,7 @@
 // surface scheme (lsm_id = jules), for a domain with no land points and no sea ice.
 #pragma once
 
+#include "physics/jules/land_state.hpp"
 #include "physics/jules/modules/jules_exp_types_mod.hpp"
 #include "physics/jules/sf_diags_mod.hpp"
 #include "physics/um/farray.hpp"
@@ -12,6 +13,7 @@ namespace lfric::physics {
 struct SurfCoupleImplicitFields {
   V2<double> rhokh, alpha1_sea, ashtf_prime_sea, rhokh_sea, z0hssi, z0mssi, chr1p5m_sice, dtstar_sea, olr, ctctq1,
       dqw1_1, dtl1_1, fqw_1, ftl_1, flandg, tstar_land, tstar_sice, rhokh_mix, ti_gb, tscrndcl_ssi, tstbtrans, rho1, f3_at_p, u_s;
+  LandState* land = nullptr;
   V3<double> alpha1_sice, ashtf_prime, rhokh_sice, dtstar_sice, radnet_sice;
 };
 

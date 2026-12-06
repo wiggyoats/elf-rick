@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
 #include "physics/comorph/modules/sublevs_mod.hpp"
@@ -106,7 +107,7 @@ void set_det(int n_points, int max_points, int n_points_res, int n_fields_tot, l
       } }
       where_string = (std::string("On input to set_det call for ") + std::string(ftrim(std::string(fadjustl(std::string(draft_string))))));
       field_name = "core_mean_ratio";
-      check_bad_values_cmpr(cmpr, k, ptr(core_mean_ratio), std::string(where_string), std::string(field_name), &zero, nullptr, nullptr);
+      check_bad_values_cmpr(cmpr, k, ptr(core_mean_ratio), std::string(where_string), std::string(field_name), cm_tmp(zero), nullptr, nullptr);
     }
     { const int _e3 = n_points;
     for (ic = 1; ic <= _e3; ++ic) {
@@ -185,9 +186,9 @@ void set_det(int n_points, int max_points, int n_points_res, int n_fields_tot, l
     if ((i_check_bad_values_cmpr > i_check_bad_none)) {
       where_string = (std::string("set_det call for ") + std::string(ftrim(std::string(fadjustl(std::string(draft_string))))));
       field_name = "x_edge";
-      check_bad_values_cmpr(cmpr, k, ptr(x_edge), std::string(where_string), std::string(field_name), &zero, &one, nullptr);
+      check_bad_values_cmpr(cmpr, k, ptr(x_edge), std::string(where_string), std::string(field_name), cm_tmp(zero), cm_tmp(one), nullptr);
       field_name = "frac (non-detrained fraction)";
-      check_bad_values_cmpr(cmpr, k, ptr(frac), std::string(where_string), std::string(field_name), &zero, &one, nullptr);
+      check_bad_values_cmpr(cmpr, k, ptr(frac), std::string(where_string), std::string(field_name), cm_tmp(zero), cm_tmp(one), nullptr);
     }
     { const int _e12 = i_next_max;
     for (i_lev = (i_prev + 1); i_lev <= _e12; ++i_lev) {

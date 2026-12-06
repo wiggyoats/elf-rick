@@ -14,4 +14,11 @@ void init(const lfric::NamelistFile& nml, int ncells);
 // gas_calc_all() at the given model time (seconds since the calendar origin of the configuration).
 void gas_now(const lfric::NamelistFile& nml, double model_seconds);
 
+// The model time the time-varying gases hold in an integrated run (the app sets it at the end of every step, as the
+// driver does with gas_calc_all); the kernels of a captured-call test, which have no model, leave it negative.
+inline double& model_seconds_override() {
+  static double v = -1.0;
+  return v;
+}
+
 }  // namespace lfric::physics::socrates_setup

@@ -1,6 +1,7 @@
 // physiol (JULES jules/science/surface/physiol_jls_mod.f90).
 #include "physics/jules/physiol_jls.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -88,8 +89,7 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("physiol: l_rp2 not ported");
   if (l_co2_interactive) throw std::runtime_error("physiol: l_co2_interactive not ported");
   if (can_rad_mod != 5 && can_rad_mod != 6) throw std::runtime_error("physiol: can_rad_mod 1 and 4 not ported");
-  if (jules_urban_mod::l_moruses_storage) throw std::runtime_error("physiol: l_moruses_storage not ported");
-  if (jules_urban_mod::l_moruses_emissivity) throw std::runtime_error("physiol: l_moruses_emissivity not ported");
+  // l_moruses_emissivity only acts where l_emis_surft_set(urban_canyon) is false (checked at the emissivity block)
   if (jules_surface_mod::l_aggregate) throw std::runtime_error("physiol: l_aggregate not ported");
 
   const bool l_flake_model = jules_surface_mod::l_flake_model;
@@ -405,7 +405,28 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
     }
   }
 
-  // Surface emissivity (l_aggregate is .FALSE.; l_moruses_* throw above)
+  // MORUSES: canyon and roof heat capacity (roof is done with the canyon)
+  if (jules_urban_mod::l_moruses_storage) {
+    using jules_surface_types_mod::urban_canyon;
+    using jules_surface_types_mod::urban_roof;
+    constexpr double omega_day = 7.272e-5, diffus_road = 0.38e-6, cap_road = 1.94e6, diffus_wall = 0.61e-6,
+                     cap_wall = 1.37e6, diffus_roof = 0.47e-6, cap_roof = 1.77e6, dz_roof_p = 0.02;
+    const double dz_wall = std::pow(2.0 * diffus_wall / omega_day, 1.0 / 2.0);
+    const double dz_road = std::pow(2.0 * diffus_road / omega_day, 1.0 / 2.0);
+    const double dz_roof_c = std::pow(2.0 * diffus_roof / omega_day, 1.0 / 2.0);
+    const double dz_roof = jules_urban_mod::l_moruses_storage_thin ? std::min(dz_roof_c, dz_roof_p) : dz_roof_c;
+    const int n = urban_canyon;
+    for (int j = 1; j <= surft_pts(n); ++j) {
+      const int l = surft_index(j, n);
+      ch_type(l, n) = cap_road * dz_road + (2.0 * hwr_gb(l) * cap_wall * dz_wall);
+      ch_type(l, urban_roof) = cap_roof * dz_roof;
+    }
+  }
+  if (jules_urban_mod::l_moruses_emissivity && surft_pts(jules_surface_types_mod::urban_canyon) > 0 &&
+      !l_emis_surft_set(jules_surface_types_mod::urban_canyon))
+    throw std::runtime_error("physiol: MORUSES canyon emissivity (urbanemis) not ported");
+
+  // Surface emissivity (l_aggregate is .FALSE.)
   for (int n = 1; n <= npft; ++n) {
     if (surft_pts(n) > 0) {
       if (!l_emis_surft_set(n)) {

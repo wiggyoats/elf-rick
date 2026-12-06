@@ -81,6 +81,9 @@ inline double turb_var_fac_bm = -32768.0 * 32768.0;  // rmdi
 inline double min_sigx_fac = 2.5;
 inline bool l_bm_sigma_s_grad = false;
 inline bool l_bm_tweaks = false;
+// (added for bm_ctl) ice cloud fraction method; um_physics_init_mod always sets min_liq_overlap
+constexpr int smith_orig = 1, cloud_top_temp = 2, min_liq_overlap = 3, min_liq_overlap_local = 4;
+inline int ice_fraction_method = min_liq_overlap;
 inline double ent_coef_bm = -32768.0 * 32768.0;  // rmdi (bm_ez_opt entpar only)
 
 // The cloud_pc2_tol assignments, the bimodal options and the scheme_pc2 case of
@@ -180,5 +183,10 @@ inline double forced_cu_fac = 0.5;
 inline int i_pc2_conv_coupling = 3;
 inline double starticetkelvin = 263.15;
 inline double allicetdegc = -20.0;
+
+
+// (added for CoMorph) set by cm_config init from &cloud
+inline bool l_cloud_call_b4_conv = false;
+inline bool l_ensure_max_in_cloud_pc2 = false;
 
 }  // namespace lfric::physics::cloud_inputs_mod

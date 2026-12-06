@@ -8,6 +8,7 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/comorph_constants_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/modules/fields_type_mod.hpp"
@@ -73,7 +74,7 @@ void calc_delta_tv(lg l_kpdk, cmpr_type& cmpr, int k, int k_next, int dk, int ij
     }
   } }
   if (l_kpdk) {
-    grid_compress(grid, cmpr, &k, grid_1.view(), &k_next, grid_2.view());
+    grid_compress(grid, cmpr, &k, cm_tmp(grid_1.view()), &k_next, cm_tmp(grid_2.view()));
     for (int _i7 = 1; _i7 <= 3; ++_i7)
       lb(_i7) = grid.height_half.lb(_i7 - (1) + 1);
     for (int _i8 = 1; _i8 <= 3; ++_i8)
@@ -102,7 +103,7 @@ void calc_delta_tv(lg l_kpdk, cmpr_type& cmpr, int k, int k_next, int dk, int ij
       virt_temp_2(ic) = ((((one - interp)) * virt_temp_1(ic)) + (interp * virt_temp_2(ic)));
     } }
   } else {
-    grid_compress(grid, cmpr, &k, grid_2.view(), &(k_next - dk), grid_1.view());
+    grid_compress(grid, cmpr, &k, cm_tmp(grid_2.view()), cm_tmp((k_next - dk)), cm_tmp(grid_1.view()));
     for (int _i15 = 1; _i15 <= 3; ++_i15)
       lb(_i15) = grid.height_half.lb(_i15 - (1) + 1);
     for (int _i16 = 1; _i16 <= 3; ++_i16)

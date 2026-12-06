@@ -8,10 +8,22 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/comorph/types.hpp"
+#include "physics/um/qsat_mod.hpp"
 #include "physics/comorph/modules/grid_type_mod.hpp"
 #include "physics/comorph/gen/compress.hpp"
 
 namespace lfric::physics::cm {
+
+// grid_nullify (grid_type_mod.f90 lines 88-100)
+void grid_nullify(grid_type& grid) {
+  grid.height_full = decltype(grid.height_full){};
+  grid.height_half = decltype(grid.height_half){};
+  grid.r_surf = decltype(grid.r_surf){};
+  grid.pressure_full = decltype(grid.pressure_full){};
+  grid.pressure_half = decltype(grid.pressure_half){};
+  grid.rho_dry = decltype(grid.rho_dry){};
+  return;
+}
 
 // grid_check_bad_values (grid_type_mod.f90 lines 169-221)
 void grid_check_bad_values(grid_type& grid, std::string where_string) {
@@ -22,11 +34,11 @@ void grid_check_bad_values(grid_type& grid, std::string where_string) {
 }
 
 // grid_compress (grid_type_mod.f90 lines 107-163)
-void grid_compress(grid_type& grid, cmpr_type& cmpr, int* k_p, V2<float> grid_k_super_v, int* k_half_p, V2<float> grid_half_super_v) {
+void grid_compress(grid_type& grid, cmpr_type& cmpr, int* k_p, V2<float>* grid_k_super_p, int* k_half_p, V2<float>* grid_half_super_p) {
   using grid_type_mod::i_height;
   using grid_type_mod::i_pressure;
-  V2<float> grid_k_super = rebase(grid_k_super_v, 1, 1);
-  V2<float> grid_half_super = rebase(grid_half_super_v, 1, 1);
+  V2<float> grid_k_super = grid_k_super_p ? rebase(*grid_k_super_p, 1, 1) : V2<float>{};
+  V2<float> grid_half_super = grid_half_super_p ? rebase(*grid_half_super_p, 1, 1) : V2<float>{};
   [[maybe_unused]] A1<int> lb(1, 3);
   [[maybe_unused]] A1<int> ub(1, 3);
   if (((k_p != nullptr) && (grid_k_super_p != nullptr))) {
