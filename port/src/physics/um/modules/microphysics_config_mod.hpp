@@ -12,4 +12,24 @@ namespace lfric::physics::microphysics_config_mod {
 inline bool prog_tnuc = false;
 inline void init(const lfric::NamelistFile& nml) { prog_tnuc = nml.get_logical("microphysics", "prog_tnuc"); }
 
+// (added for CASIM) enumeration values of microphysics_config_mod; casim_activation / casim_cdnc_opt hold the
+// configured enumeration value (the emdi default is not used: init_casim always sets them)
+constexpr int casim_activation_arg = 103143533;
+constexpr int casim_activation_fixed = 1771407798;
+constexpr int casim_cdnc_opt_external = 623060024;
+constexpr int casim_cdnc_opt_fixed = 654281896;
+inline int casim_activation = -2147483647;
+inline int casim_cdnc_opt = -2147483647;
+// Reads casim_activation / casim_cdnc_opt from &microphysics (idempotent)
+inline void init_casim(const lfric::NamelistFile& nml) {
+  const std::string a = nml.get_string("microphysics", "casim_activation");
+  if (a == "arg") casim_activation = casim_activation_arg;
+  else if (a == "fixed") casim_activation = casim_activation_fixed;
+  else throw std::runtime_error("microphysics_config_mod: unknown casim_activation " + a);
+  const std::string c = nml.get_string("microphysics", "casim_cdnc_opt");
+  if (c == "external") casim_cdnc_opt = casim_cdnc_opt_external;
+  else if (c == "fixed") casim_cdnc_opt = casim_cdnc_opt_fixed;
+  else throw std::runtime_error("microphysics_config_mod: unknown casim_cdnc_opt " + c);
+}
+
 }  // namespace lfric::physics::microphysics_config_mod

@@ -28,7 +28,6 @@ void lsp_deposition(int points, float timestep, float* q, float* qcl, float* qcf
                     float* cfltransfer, float* cfftransfer, const bool* l_use_agg_vt) {
   using mphys_inputs_mod::l_diff_icevt;
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_deposition: l_wtrac not ported");
-  if (mphys_inputs_mod::l_proc_fluxes) throw std::runtime_error("lsp_deposition: l_proc_fluxes not ported");
   std::vector<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
   std::vector<float> tempw_dep(points), tempw_sub(points), dqi_dep(points), dqi_sub(points);
   std::vector<int> ix(points + 1);
@@ -101,6 +100,7 @@ void lsp_deposition(int points, float timestep, float* q, float* qcl, float* qcf
     if (dqi_sub[j] < zero) {
       dqi_sub[j] = fmax2(fmax2(dqi_sub[j] * timestep, tempw_sub[j] * lheat_correc_ice[j]),
                          -((qcf[j] * area_ice_2[j]) * cficei[j]));
+      if (mphys_inputs_mod::l_proc_fluxes) dqi_sub[j] = fmax2(dqi_sub[j], -qcf[j]);
       deltacf = area_ice_2[j] *
                 (std::sqrt(fmax2(one + (dqi_sub[j] * cfice[j]) / (qcft[j] * area_ice_2[j]), zero)) - one);
       if (std::fabs(dqi_sub[j] + qcft[j]) < 1.0e-16f && std::fabs(cfice[j] - area_ice_2[j]) < 1.0e-12f) {

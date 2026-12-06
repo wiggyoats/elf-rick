@@ -52,7 +52,8 @@ void two_coeff_fast_lw(int n_profile, int i_layer_first, int i_layer_last, lg l_
     } }
   } }
   if (l_ir_source_quad) {
-    { const int _e6 = i_layer_last;    for (i = i_layer_first; i <= _e6; ++i) {
+    { const int _e6 = i_layer_last;
+    for (i = i_layer_first; i <= _e6; ++i) {
       { const int _e7 = n_profile;
       for (l = 1; l <= _e7; ++l) {
         if ((tau(l, i) > tol)) {

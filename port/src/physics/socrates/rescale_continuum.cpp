@@ -60,27 +60,57 @@ void rescale_continuum(strctrl& control, int n_profile, int n_layer, int i_conti
   } }
   rtor_v(n_input, pwk_in.p, sp1.p, pwk.p);
   if ((i_fnc == ip_scale_power_law)) {
-    throw std::runtime_error("rescale_continuum: lines 135-147 not ported (not run in the reference cases)");
-  } else if ((i_fnc == ip_scale_power_quad)) {
     { const int _e5 = n_layer;
     for (i = 1; i <= _e5; ++i) {
       { const int _e6 = n_profile;
       for (l = 1; l <= _e6; ++l) {
+        twk_in(l, i) = (t(l, i) / t_reference);
+      } }
+    } }
+    rtor_v(n_input, twk_in.p, sp2.p, twk.p);
+    { const int _e7 = n_layer;
+    for (i = 1; i <= _e7; ++i) {
+      { const int _e8 = n_profile;
+      for (l = 1; l <= _e8; ++l) {
+        amount_continuum(l, i) = (pwk(l, i) * twk(l, i));
+      } }
+    } }
+  } else if ((i_fnc == ip_scale_power_quad)) {
+    { const int _e9 = n_layer;
+    for (i = 1; i <= _e9; ++i) {
+      { const int _e10 = n_profile;
+      for (l = 1; l <= _e10; ++l) {
         amount_continuum(l, i) = (pwk(l, i) * (((1.0e+00 + (scale_parameter(2) * (((t(l, i) / t_reference) - 1.0e+00)))) + (scale_parameter(3) * fipow((((t(l, i) / t_reference) - 1.0e+00)), 2)))));
       } }
     } }
   }
   if ((i_continuum == ip_self_continuum)) {
-    { const int _e7 = n_layer;
-    for (i = 1; i <= _e7; ++i) {
-      { const int _e8 = n_profile;
-      for (l = 1; l <= _e8; ++l) {
+    { const int _e11 = n_layer;
+    for (i = 1; i <= _e11; ++i) {
+      { const int _e12 = n_profile;
+      for (l = 1; l <= _e12; ++l) {
         molar_density_water(l, i) = ((density(l, i) * water_frac(l, i)) / ((repsilon * mol_weight_air)));
         amount_continuum(l, i) = ((amount_continuum(l, i) * molar_density_water(l, i)) * water_frac(l, i));
       } }
     } }
   } else if ((i_continuum == ip_frn_continuum)) {
-    throw std::runtime_error("rescale_continuum: lines 173-189 not ported (not run in the reference cases)");
+    if (control.l_mixing_ratio) {
+      { const int _e13 = n_layer;
+      for (i = 1; i <= _e13; ++i) {
+        { const int _e14 = n_profile;
+        for (l = 1; l <= _e14; ++l) {
+          amount_continuum(l, i) = (((amount_continuum(l, i) * density(l, i)) * water_frac(l, i)) / mol_weight_air);
+        } }
+      } }
+    } else {
+      { const int _e15 = n_layer;
+      for (i = 1; i <= _e15; ++i) {
+        { const int _e16 = n_profile;
+        for (l = 1; l <= _e16; ++l) {
+          amount_continuum(l, i) = ((((amount_continuum(l, i) * density(l, i)) * water_frac(l, i)) * ((1.0 - water_frac(l, i)))) / mol_weight_air);
+        } }
+      } }
+    }
   }
 }
 

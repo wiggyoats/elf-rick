@@ -13,10 +13,13 @@
 #include "physics/um/lsp_accretion.hpp"
 #include "physics/um/lsp_autoc.hpp"
 #include "physics/um/lsp_capture.hpp"
+#include "physics/um/lsp_combine_precfrac.hpp"
 #include "physics/um/lsp_deposition.hpp"
 #include "physics/um/lsp_evap.hpp"
 #include "physics/um/lsp_evap_snow.hpp"
 #include "physics/um/lsp_fall.hpp"
+#include "physics/um/lsp_fall_precfrac.hpp"
+#include "physics/um/lsp_graup_autoc.hpp"
 #include "physics/um/lsp_init.hpp"
 #include "physics/um/lsp_melting.hpp"
 #include "physics/um/lsp_nucleation.hpp"
@@ -25,6 +28,7 @@
 #include "physics/um/lsp_settle.hpp"
 #include "physics/um/lsp_subgrid.hpp"
 #include "physics/um/lsp_tidy.hpp"
+#include "physics/um/lsp_update_precfrac.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
 #include "physics/um/modules/lsprec_mod.hpp"
 #include "physics/um/modules/mphys_bypass_mod.hpp"
@@ -38,6 +42,13 @@ using namespace lsprec_mod;
 // lsp_ice
 void lsp_ice(LspIceArgs& a) {
   using mphys_inputs_mod::all_sed_start;
+  using mphys_inputs_mod::gr_field_psd;
+  using mphys_inputs_mod::gr_srcols;
+  using mphys_inputs_mod::graupel_option;
+  using mphys_inputs_mod::i_homog_areas;
+  using mphys_inputs_mod::i_sg_correl;
+  using mphys_inputs_mod::i_update_precfrac;
+  using mphys_inputs_mod::l_subgrid_graupel_frac;
   using mphys_inputs_mod::i_mcr_iter;
   using mphys_inputs_mod::i_mcr_iter_none;
   using mphys_inputs_mod::l_mcr_precfrac;
@@ -48,6 +59,7 @@ void lsp_ice(LspIceArgs& a) {
   using mphys_inputs_mod::l_orogrime;
   using mphys_inputs_mod::l_proc_fluxes;
   using mphys_inputs_mod::l_psd;
+  using mphys_inputs_mod::not_generic_size_dist;
   using mphys_inputs_mod::l_shape_rime;
   using mphys_inputs_mod::sediment_loc;
   const int points = a.points;
@@ -55,10 +67,9 @@ void lsp_ice(LspIceArgs& a) {
 
   if (l_crystals) throw std::runtime_error("lsp_ice: l_crystals not ported");
   if (l_mcr_qcf2) throw std::runtime_error("lsp_ice: l_mcr_qcf2 not ported");
-  if (l_mcr_qgraup) throw std::runtime_error("lsp_ice: l_mcr_qgraup not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("lsp_ice: l_mcr_precfrac not ported");
+  if (l_mcr_qgraup && graupel_option != gr_srcols)
+    throw std::runtime_error("lsp_ice: graupel_option /= gr_srcols not ported");
   if (!l_mcr_qrain) throw std::runtime_error("lsp_ice: .not. l_mcr_qrain not ported");
-  if (l_proc_fluxes) throw std::runtime_error("lsp_ice: l_proc_fluxes not ported");
   if (sediment_loc != all_sed_start) throw std::runtime_error("lsp_ice: sediment_loc /= all_sed_start not ported");
   if (!l_orograin || !l_orogrime) throw std::runtime_error("lsp_ice: seeder-feeder off not ported");
   if (!l_shape_rime) throw std::runtime_error("lsp_ice: .not. l_shape_rime not ported");
@@ -78,7 +89,7 @@ void lsp_ice(LspIceArgs& a) {
       v_area_ice_1, v_area_ice_2, v_qcft, v_cf_transfer_diag, v_cfl_transfer_diag, v_cff_transfer_diag,
       v_rf_transfer_diag, v_graut_psdep, v_graut_psacw, v_psacw_prev, v_dummy, v_dqprec_liq, v_dqprec_mix,
       v_dqprec_ice, v_dqprec_clear, v_rain_new, v_dqprec_new, v_cry_nofall, v_agg_nofall, v_rain_nofall,
-      v_graup_nofall;
+      v_graup_nofall, v_qprec;
   float *qs = V(v_qs), *qsl = V(v_qsl), *snowt_agg = V(v_snowt_agg), *snowt_cry = V(v_snowt_cry),
         *rainratet = V(v_rainratet), *graupratet = V(v_graupratet), *ql_orog = V(v_ql_orog),
         *cf_orog = V(v_cf_orog), *ql_orog1 = V(v_ql_orog1), *t1a = V(v_t1a), *t1b = V(v_t1b),
@@ -104,10 +115,10 @@ void lsp_ice(LspIceArgs& a) {
         *dummy = V(v_dummy), *dqprec_liq = V(v_dqprec_liq), *dqprec_mix = V(v_dqprec_mix),
         *dqprec_ice = V(v_dqprec_ice), *dqprec_clear = V(v_dqprec_clear), *rain_new = V(v_rain_new),
         *dqprec_new = V(v_dqprec_new), *cry_nofall = V(v_cry_nofall), *agg_nofall = V(v_agg_nofall),
-        *rain_nofall = V(v_rain_nofall), *graup_nofall = V(v_graup_nofall);
+        *rain_nofall = V(v_rain_nofall), *graup_nofall = V(v_graup_nofall), *qprec = V(v_qprec);
   std::unique_ptr<bool[]> l_use_agg_vt(new bool[points]()), l_enh_rime(new bool[points]());
   (void)dummy; (void)rainfraci; (void)dqprec_liq; (void)dqprec_mix; (void)dqprec_ice; (void)dqprec_clear;
-  (void)rain_new; (void)dqprec_new; (void)tcgc; (void)tcgci; (void)tcgg; (void)tcggi; (void)graup_nofall;
+  (void)tcgc; (void)tcgci;
   (void)qcf_tot; (void)a.tnuc_new;
 
   const float lsrcp = lcrcp + lfrcp;
@@ -153,12 +164,55 @@ void lsp_ice(LspIceArgs& a) {
   lsp_settle(points, one_over_tsi, a.q, a.qcl, a.t, a.droplet_flux, a.bland, cfliq, rho, rhor, corr2, lcrcp, dhi, dhir,
              a.n_drop_tpr, a.plset, a.plevpset);
 
+  if (l_mcr_precfrac) {
+    lsp_fall_precfrac(points, a.qrain, a.qgraup, a.rainrate, a.grauprate, dhi, rhor, a.precfrac_k,
+                      a.precfrac_fall);
+  }
+
   lsp_fall(points, qcf_cry, qcf_agg, a.frac_agg, a.qrain, a.qgraup, a.t, a.snow_agg, a.snow_cry, a.rainrate,
            a.grauprate, snowt_agg, snowt_cry, rainratet, graupratet, a.vf_agg, a.vf_cry, a.vf_rain, a.vf_graup,
            area_clear, area_ice, cfice, cficei, a.frac_ice_above, frac_ice_fall, a.cfkeep, a.cfliqkeep, a.cficekeep, rho,
            rhor, tcgi, tcgci, corr, dhi, dhir, a.rainfrac, a.pifall, a.psfall, a.prfall, a.pgfall, one_over_tsi,
            cf_transfer_diag, cff_transfer_diag, a.uk, a.vk, a.ukp1, a.vkp1, a.r_theta_levels_c,
            a.fv_cos_theta_latitude_c, l_use_agg_vt.get(), a.vm_used);
+
+  if (l_proc_fluxes) {
+    float tmp;
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      tmp = snowt_cry[j] * dhi[j] * rhor[j];
+      if (tmp > zero) {
+        cry_nofall[j] = qcf_cry[j] / (qcf_cry[j] + tmp);
+        qcf_cry[j] = qcf_cry[j] + tmp;
+      }
+    }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      tmp = snowt_agg[j] * dhi[j] * rhor[j];
+      if (tmp > zero) {
+        agg_nofall[j] = qcf_agg[j] / (qcf_agg[j] + tmp);
+        qcf_agg[j] = qcf_agg[j] + tmp;
+      }
+    }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      tmp = rainratet[j] * dhi[j] * rhor[j];
+      if (tmp > zero) {
+        rain_nofall[j] = a.qrain[j] / (a.qrain[j] + tmp);
+        a.qrain[j] = a.qrain[j] + tmp;
+      }
+    }
+    if (l_mcr_qgraup) {
+      for (int i = 1; i <= points; ++i) {
+        const int j = i - 1;
+        tmp = graupratet[j] * dhi[j] * rhor[j];
+        if (tmp > zero) {
+          graup_nofall[j] = a.qgraup[j] / (a.qgraup[j] + tmp);
+          a.qgraup[j] = a.qgraup[j] + tmp;
+        }
+      }
+    }
+  }
 
   lsp_subgrid(points, a.q, qcf_cry, qcf_agg, qcf_tot, a.t, qsl, qs, a.snow_cry, a.snow_agg, cry_nofall, agg_nofall,
               q_ice, q_clear, q_ice_1, q_ice_2, area_liq, area_mix, area_ice, area_clear, area_ice_1, area_ice_2,
@@ -231,19 +285,45 @@ void lsp_ice(LspIceArgs& a) {
     const int j = i - 1;
     dqsnow[j] = fmax2(zero, qsnow1b[j] - qsnow1a[j]);
     if (dqsnow[j] > zero && ql_orog1[j] > zero) {
-      throw std::runtime_error("lsp_ice: enhanced riming by orographic cloud not ported");
+      l_enh_rime[j] = true;
+      qcf_agg[j] = qcf_agg[j] + dqsnow[j];
+      a.q[j] = a.q[j] - dqsnow[j];
+      a.t[j] = a.t[j] + (dqsnow[j] * lsrcp);
+      a.psacw[j] = a.psacw[j] + (psacw1b[j] - psacw1a[j]);
+      a.sfsnow[j] = a.sfsnow[j] + dqsnow[j] * one_over_tsi;
     }
   }
 
-  // i_mcr_iter /= i_mcr_iter_none
-  for (int i = 1; i <= points; ++i) graut_psacw[i - 1] = fmax2(zero, (a.psacw[i - 1] - psacw_prev[i - 1]));
+  if (i_mcr_iter == i_mcr_iter_none) {
+    for (int i = 1; i <= points; ++i) graut_psacw[i - 1] = a.psacw[i - 1];
+  } else {
+    for (int i = 1; i <= points; ++i) graut_psacw[i - 1] = fmax2(zero, (a.psacw[i - 1] - psacw_prev[i - 1]));
+  }
 
-  // l_mcr_qgraup = .false.
+  if (l_mcr_qgraup) {
+    lsp_graup_autoc(points, timestep_mp, a.qrain, qcf_agg, a.qgraup, a.t, rho, graut_psacw, graut_psdep, a.pgaut,
+                    agg_nofall, one_over_tsi, area_mix, area_mix_orog, l_enh_rime.get(), dqprec_mix, dqprec_ice,
+                    dqprec_new, rain_mix, rain_ice, rain_new, a.precfrac_k);
+
+    if (l_subgrid_graupel_frac) {
+      lsp_riming_graupel(points, timestep_mp, one_over_tsi, a.qrain, a.qcl, a.qgraup, a.t, cfliq, rho, tcgg, tcggi,
+                         corr, a.pgacw, rainfraci, rain_liq, rain_mix, graup_nofall, dqprec_liq, dqprec_mix,
+                         a.precfrac_k);
+    } else {
+      lsp_riming_sphere(points, timestep_mp, a.qcl, a.qgraup, a.t, area_liq, area_mix, cfliq, cficei, rho, m0, tcgg,
+                        tcggi, corr, graup_nofall, lfrcp, 3, not_generic_size_dist, a.pgacw, one_over_tsi,
+                        l_use_agg_vt.get());
+    }
+
+    if (graupel_option == gr_field_psd || graupel_option == gr_srcols) {
+      for (int i = 1; i <= points; ++i) a.pgacs[i - 1] = zero;
+    }
+  }
 
   // lsp_capture (aggregates)
   lsp_capture(points, timestep_mp, qcf_agg, a.qrain, a.qgraup, a.t, cficei, a.rainfrac, rain_liq, rain_mix, rain_ice,
               rain_clear, rho, rhor, m0, tcg, tcgi, corr, dhir, agg_nofall, rain_nofall, lfrcp, 1, l_psd, a.psacr,
-              one_over_tsi, l_use_agg_vt.get());
+              one_over_tsi, l_use_agg_vt.get(), dqprec_mix, dqprec_ice, a.precfrac_k);
 
   for (int i = 1; i <= points; ++i) qcft[i - 1] = qcf_cry[i - 1] + qcf_agg[i - 1];
 
@@ -258,6 +338,24 @@ void lsp_ice(LspIceArgs& a) {
               rain_new, a.cfkeep, a.cficekeep, rho, rhor, m0, tcgc, tcgci, corr2, rocor, agg_nofall, lfrcp, 1, l_psd,
               a.psmlt, one_over_tsi, cf_transfer_diag, cff_transfer_diag, rf_transfer_diag, l_use_agg_vt.get(),
               dqprec_ice, dqprec_mix, dqprec_new, a.precfrac_k);
+
+  if (l_mcr_qgraup) {
+    if (l_subgrid_graupel_frac) {
+      lsp_melting(points, timestep_mp, a.q, q_ice, a.qgraup, a.qgraup, qcft, a.qrain, qsl, a.t, a.p, area_liq,
+                  area_mix, area_ice, area_clear, rainfraci, a.frac_ice_above, a.rainfrac, rain_liq, rain_mix,
+                  rain_ice, rain_clear, rain_new, a.cfkeep, a.cficekeep, rho, rhor, m0, tcgg, tcggi, corr2, rocor,
+                  graup_nofall, lfrcp, 3, not_generic_size_dist, a.pgmlt, one_over_tsi, cf_transfer_diag,
+                  cff_transfer_diag, rf_transfer_diag, l_use_agg_vt.get(), dqprec_ice, dqprec_mix, dqprec_new,
+                  a.precfrac_k);
+    } else {
+      lsp_melting(points, timestep_mp, a.q, q_ice, a.qgraup, a.qgraup, qcft, a.qrain, qsl, a.t, a.p, area_liq,
+                  area_mix, area_ice, area_clear, cficei, a.frac_ice_above, a.rainfrac, rain_liq, rain_mix, rain_ice,
+                  rain_clear, rain_new, a.cfkeep, a.cficekeep, rho, rhor, m0, tcgg, tcggi, corr2, rocor,
+                  graup_nofall, lfrcp, 3, not_generic_size_dist, a.pgmlt, one_over_tsi, cf_transfer_diag,
+                  cff_transfer_diag, rf_transfer_diag, l_use_agg_vt.get(), dqprec_ice, dqprec_mix, dqprec_new,
+                  a.precfrac_k);
+    }
+  }
 
   lsp_evap(points, timestep_mp, a.p, a.q, a.qrain, a.t, a.qgraup, q_ice, q_clear, a.rainfrac, rain_liq, rain_mix,
            rain_ice, rain_clear, rho, corr, corr2, rocor, dhir, lcrcp, lheat_correc_liq, qsl, esw, rain_nofall,
@@ -302,12 +400,85 @@ void lsp_ice(LspIceArgs& a) {
     }
   }
 
+  if (l_mcr_precfrac) {
+    if (i_update_precfrac == i_homog_areas) {
+      for (int i = 1; i <= points; ++i) {
+        const int j = i - 1;
+        const float tmp = one / fmax2(rain_liq_orog[j], small_number);
+        float frac = rain_liq_orog[j];
+        if (frac > zero) {
+          dqprec_liq[j] = dqprec_liq[j] + dqrain[j] * fmin2(rain_liq[j], frac) * tmp;
+          frac = frac - rain_liq[j];
+        }
+        if (frac > zero) {
+          dqprec_mix[j] = dqprec_mix[j] + dqrain[j] * fmin2(rain_mix[j], frac) * tmp;
+          frac = frac - rain_mix[j];
+        }
+        if (frac > zero) {
+          dqprec_ice[j] = dqprec_ice[j] + dqrain[j] * fmin2(rain_ice[j], frac) * tmp;
+          frac = frac - rain_ice[j];
+        }
+        if (frac > zero) {
+          dqprec_clear[j] = dqprec_clear[j] + dqrain[j] * fmin2(rain_clear[j], frac) * tmp;
+          frac = frac - rain_clear[j];
+        }
+      }
+    } else if (i_update_precfrac == i_sg_correl) {
+      for (int i = 1; i <= points; ++i) {
+        const int j = i - 1;
+        qprec[j] = fmax2(a.qrain[j] - dqrain[j], zero);
+        dqrain[j] = fmax2(a.qrain[j], zero) - qprec[j];
+      }
+      if (l_subgrid_graupel_frac) {
+        for (int i = 1; i <= points; ++i) qprec[i - 1] = qprec[i - 1] + fmax2(a.qgraup[i - 1], zero);
+      }
+      lsp_combine_precfrac(points, qprec, dqrain, a.precfrac_k, rain_liq_orog);
+    }
+  }
+
   lsp_autoc(points, timestep_mp, a.qgraup, a.qcl, a.qrain, a.t, a.p, cfliq, a.rhcpt, area_liq, area_mix, area_ice,
             a.rainfrac, rain_liq, rain_mix, rain_ice, rain_clear, rain_new, rho, rhor, corr2, lcrcp, one_over_tsi,
             a.praut, rf_transfer_diag, a.n_drop_tpr, a.n_drop_out, a.r_theta_levels_c, a.fv_cos_theta_latitude_c,
             a.f_arr1, a.f_arr2, a.f_arr3, dqprec_liq, dqprec_mix, dqprec_new, a.precfrac_k);
 
+  if (l_mcr_precfrac) {
+    if (i_update_precfrac == i_homog_areas) {
+      lsp_update_precfrac(points, rain_liq, rain_mix, rain_ice, rain_clear, rain_new, dqprec_liq, dqprec_mix,
+                          dqprec_ice, dqprec_clear, dqprec_new, a.qrain, a.qgraup, a.precfrac_k);
+    }
+    for (int i = 1; i <= points; ++i) a.rainfrac[i - 1] = a.precfrac_k[i - 1];
+  }
+
   // sediment_loc is all_sed_start: no settling or sedimentation here
+
+  if (l_proc_fluxes) {
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      snowt_cry[j] = (one - cry_nofall[j]) * qcf_cry[j] / (dhi[j] * rhor[j]);
+      qcf_cry[j] = cry_nofall[j] * qcf_cry[j];
+    }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      snowt_agg[j] = (one - agg_nofall[j]) * qcf_agg[j] / (dhi[j] * rhor[j]);
+      qcf_agg[j] = agg_nofall[j] * qcf_agg[j];
+    }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      rainratet[j] = (one - rain_nofall[j]) * a.qrain[j] / (dhi[j] * rhor[j]);
+      a.qrain[j] = rain_nofall[j] * a.qrain[j];
+    }
+    if (l_mcr_qgraup) {
+      for (int i = 1; i <= points; ++i) {
+        const int j = i - 1;
+        graupratet[j] = (one - graup_nofall[j]) * a.qgraup[j] / (dhi[j] * rhor[j]);
+        a.qgraup[j] = graup_nofall[j] * a.qgraup[j];
+      }
+    }
+    for (int i = 1; i <= points; ++i) frac_ice_fall[i - 1] = a.cficekeep[i - 1];
+    if (l_mcr_precfrac) {
+      for (int i = 1; i <= points; ++i) a.precfrac_fall[i - 1] = a.precfrac_k[i - 1];
+    }
+  }
 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;
@@ -315,6 +486,7 @@ void lsp_ice(LspIceArgs& a) {
     a.snow_cry[j] = zero;
     a.snow_agg[j] = snowt_cry[j] + snowt_agg[j];
     a.rainrate[j] = rainratet[j];
+    if (l_mcr_qgraup) a.grauprate[j] = graupratet[j];
   }
 
   lsp_tidy(points, one_over_tsi, a.q, a.qcl, a.qcf, a.qcf2, a.qrain, a.qgraup, a.t, area_liq, area_mix, area_ice, cfice,

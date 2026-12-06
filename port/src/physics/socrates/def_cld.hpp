@@ -51,5 +51,6 @@ void deallocate_cld_prsc(strcld& cld);
 void deallocate_cld(strcld& cld);
 void allocate_cld(strcld& cld, strdim& dimen, strspecdata& sp);
 void allocate_cld_prsc(strcld& cld, strdim& dimen, strspecdata& sp);
+void allocate_cld_mcica(strcld& cld, strdim& dimen, strspecdata& sp);
 
 }  // namespace lfric::physics

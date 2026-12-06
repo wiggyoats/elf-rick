@@ -24,7 +24,12 @@ void allocate_spectrum(strspecdata& sp) {
   sp.dim.nd_alloc_real = n_real;
   sp.dim.nd_alloc_log = n_log;
   if ((!sp.basic.l_present.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 504-505 not ported (not run in the reference cases)");
+    sp.basic.l_present.allocate(0, sp.dim.nd_type);
+    {
+      const auto _l8 = fview(sp.basic.l_present);
+      for (int _i1 = 1; _i1 <= _l8.ext[0]; ++_i1)
+        _l8.at(_i1) = false;
+    }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.basic.l_present));
   if ((!sp.basic.wavelength_long.allocated())) sp.basic.wavelength_long.allocate(1, sp.dim.nd_band);
@@ -42,9 +47,9 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.solar.weight_blue.allocated())) {
     sp.solar.weight_blue.allocate(1, sp.dim.nd_band);
     {
-      const auto _l8 = fview(sp.solar.weight_blue);
-      for (int _i1 = 1; _i1 <= _l8.ext[0]; ++_i1)
-        _l8.at(_i1) = rmdi;
+      const auto _l16 = fview(sp.solar.weight_blue);
+      for (int _i9 = 1; _i9 <= _l16.ext[0]; ++_i9)
+        _l16.at(_i9) = rmdi;
     }
   }
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.solar.weight_blue));
@@ -59,7 +64,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.gas.index_absorb.allocated())) sp.gas.index_absorb.allocate(1, sp.dim.nd_species, 1, sp.dim.nd_band);
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.index_absorb));
   if ((!sp.gas.index_sb.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 579-580 not ported (not run in the reference cases)");
+    sp.gas.index_sb.allocate(1, sp.dim.nd_species);
+    {
+      const auto _l24 = fview(sp.gas.index_sb);
+      for (int _i17 = 1; _i17 <= _l24.ext[0]; ++_i17)
+        _l24.at(_i17) = 0;
+    }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.index_sb));
   if ((!sp.gas.type_absorb.allocated())) sp.gas.type_absorb.allocate(1, sp.dim.nd_species);
@@ -77,15 +87,21 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.gas.num_ref_t.allocated())) sp.gas.num_ref_t.allocate(1, sp.dim.nd_species, 1, sp.dim.nd_band);
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.num_ref_t));
   if ((!sp.gas.i_band_k.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 621-622 not ported (not run in the reference cases)");
+    sp.gas.i_band_k.allocate(1, sp.dim.nd_band, 1, sp.dim.nd_species);
+    {
+      const auto _l32 = fview(sp.gas.i_band_k);
+      for (int _i26 = 1; _i26 <= _l32.ext[1]; ++_i26)
+        for (int _i25 = 1; _i25 <= _l32.ext[0]; ++_i25)
+          _l32.at(_i25, _i26) = 0;
+    }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.i_band_k));
   if ((!sp.gas.i_band_k_ses.allocated())) {
     sp.gas.i_band_k_ses.allocate(1, sp.dim.nd_band);
     {
-      const auto _l16 = fview(sp.gas.i_band_k_ses);
-      for (int _i9 = 1; _i9 <= _l16.ext[0]; ++_i9)
-        _l16.at(_i9) = 0;
+      const auto _l40 = fview(sp.gas.i_band_k_ses);
+      for (int _i33 = 1; _i33 <= _l40.ext[0]; ++_i33)
+        _l40.at(_i33) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.i_band_k_ses));
@@ -98,7 +114,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.gas.i_overlap.allocated())) sp.gas.i_overlap.allocate(1, sp.dim.nd_band);
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.i_overlap));
   if ((!sp.gas.l_self_broadening.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 655-656 not ported (not run in the reference cases)");
+    sp.gas.l_self_broadening.allocate(1, sp.dim.nd_species);
+    {
+      const auto _l48 = fview(sp.gas.l_self_broadening);
+      for (int _i41 = 1; _i41 <= _l48.ext[0]; ++_i41)
+        _l48.at(_i41) = false;
+    }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.gas.l_self_broadening));
   if ((!sp.gas.k.allocated())) sp.gas.k.allocate(1, sp.dim.nd_k_term, 1, sp.dim.nd_band, 1, sp.dim.nd_species);
@@ -128,7 +149,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.gas.f_mix.allocated())) sp.gas.f_mix.allocate(1, sp.dim.nd_band);
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.gas.f_mix));
   if ((!sp.gas.n_t_lookup_gas.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 732-733 not ported (not run in the reference cases)");
+    sp.gas.n_t_lookup_gas.allocate(1, sp.dim.nd_species);
+    {
+      const auto _l56 = fview(sp.gas.n_t_lookup_gas);
+      for (int _i49 = 1; _i49 <= _l56.ext[0]; ++_i49)
+        _l56.at(_i49) = 0;
+    }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.n_t_lookup_gas));
   if ((!sp.gas.t_lookup_gas.allocated())) sp.gas.t_lookup_gas.allocate(1, sp.dim.nd_t_lookup_gas, 1, sp.dim.nd_species);
@@ -138,26 +164,32 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.gas.l_doppler.allocated())) {
     sp.gas.l_doppler.allocate(1, sp.dim.nd_species);
     {
-      const auto _l24 = fview(sp.gas.l_doppler);
-      for (int _i17 = 1; _i17 <= _l24.ext[0]; ++_i17)
-        _l24.at(_i17) = false;
+      const auto _l64 = fview(sp.gas.l_doppler);
+      for (int _i57 = 1; _i57 <= _l64.ext[0]; ++_i57)
+        _l64.at(_i57) = false;
     }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.gas.l_doppler));
   if ((!sp.gas.doppler_cor.allocated())) sp.gas.doppler_cor.allocate(1, sp.dim.nd_species);
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.gas.doppler_cor));
   if ((!sp.gas.n_sub_band_gas.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 762-763 not ported (not run in the reference cases)");
+    sp.gas.n_sub_band_gas.allocate(1, sp.dim.nd_band, 1, sp.dim.nd_species);
+    {
+      const auto _l72 = fview(sp.gas.n_sub_band_gas);
+      for (int _i66 = 1; _i66 <= _l72.ext[1]; ++_i66)
+        for (int _i65 = 1; _i65 <= _l72.ext[0]; ++_i65)
+          _l72.at(_i65, _i66) = 1;
+    }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.n_sub_band_gas));
   if ((!sp.gas.sub_band_k.allocated())) {
     sp.gas.sub_band_k.allocate(1, sp.dim.nd_sub_band_gas, 1, sp.dim.nd_band, 1, sp.dim.nd_species);
     {
-      const auto _l32 = fview(sp.gas.sub_band_k);
-      for (int _i27 = 1; _i27 <= _l32.ext[2]; ++_i27)
-        for (int _i26 = 1; _i26 <= _l32.ext[1]; ++_i26)
-          for (int _i25 = 1; _i25 <= _l32.ext[0]; ++_i25)
-            _l32.at(_i25, _i26, _i27) = 0;
+      const auto _l80 = fview(sp.gas.sub_band_k);
+      for (int _i75 = 1; _i75 <= _l80.ext[2]; ++_i75)
+        for (int _i74 = 1; _i74 <= _l80.ext[1]; ++_i74)
+          for (int _i73 = 1; _i73 <= _l80.ext[0]; ++_i73)
+            _l80.at(_i73, _i74, _i75) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.gas.sub_band_k));
@@ -190,9 +222,9 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.contgen.n_band_cont.allocated())) {
     sp.contgen.n_band_cont.allocate(1, sp.dim.nd_band);
     {
-      const auto _l40 = fview(sp.contgen.n_band_cont);
-      for (int _i33 = 1; _i33 <= _l40.ext[0]; ++_i33)
-        _l40.at(_i33) = 0;
+      const auto _l88 = fview(sp.contgen.n_band_cont);
+      for (int _i81 = 1; _i81 <= _l88.ext[0]; ++_i81)
+        _l88.at(_i81) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.contgen.n_band_cont));
@@ -205,20 +237,20 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.contgen.i_band_k_cont.allocated())) {
     sp.contgen.i_band_k_cont.allocate(1, sp.dim.nd_band, 1, sp.dim.nd_cont);
     {
-      const auto _l48 = fview(sp.contgen.i_band_k_cont);
-      for (int _i42 = 1; _i42 <= _l48.ext[1]; ++_i42)
-        for (int _i41 = 1; _i41 <= _l48.ext[0]; ++_i41)
-          _l48.at(_i41, _i42) = 0;
+      const auto _l96 = fview(sp.contgen.i_band_k_cont);
+      for (int _i90 = 1; _i90 <= _l96.ext[1]; ++_i90)
+        for (int _i89 = 1; _i89 <= _l96.ext[0]; ++_i89)
+          _l96.at(_i89, _i90) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.contgen.i_band_k_cont));
   if ((!sp.contgen.i_cont_overlap_band.allocated())) {
     sp.contgen.i_cont_overlap_band.allocate(1, sp.dim.nd_band, 1, sp.dim.nd_cont);
     {
-      const auto _l56 = fview(sp.contgen.i_cont_overlap_band);
-      for (int _i50 = 1; _i50 <= _l56.ext[1]; ++_i50)
-        for (int _i49 = 1; _i49 <= _l56.ext[0]; ++_i49)
-          _l56.at(_i49, _i50) = 0;
+      const auto _l104 = fview(sp.contgen.i_cont_overlap_band);
+      for (int _i98 = 1; _i98 <= _l104.ext[1]; ++_i98)
+        for (int _i97 = 1; _i97 <= _l104.ext[0]; ++_i97)
+          _l104.at(_i97, _i98) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.contgen.i_cont_overlap_band));
@@ -227,9 +259,9 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.contgen.l_cont_major.allocated())) {
     sp.contgen.l_cont_major.allocate(1, sp.dim.nd_band);
     {
-      const auto _l64 = fview(sp.contgen.l_cont_major);
-      for (int _i57 = 1; _i57 <= _l64.ext[0]; ++_i57)
-        _l64.at(_i57) = false;
+      const auto _l112 = fview(sp.contgen.l_cont_major);
+      for (int _i105 = 1; _i105 <= _l112.ext[0]; ++_i105)
+        _l112.at(_i105) = false;
     }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.contgen.l_cont_major));
@@ -242,7 +274,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.contgen.k_lookup_cont.allocated())) sp.contgen.k_lookup_cont.allocate(1, sp.dim.nd_t_lookup_cont, 1, sp.dim.nd_k_term_cont, 1, sp.dim.nd_cont, 1, sp.dim.nd_band);
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.contgen.k_lookup_cont));
   if ((!sp.drop.l_drop_type.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 929-930 not ported (not run in the reference cases)");
+    sp.drop.l_drop_type.allocate(1, sp.dim.nd_drop_type);
+    {
+      const auto _l120 = fview(sp.drop.l_drop_type);
+      for (int _i113 = 1; _i113 <= _l120.ext[0]; ++_i113)
+        _l120.at(_i113) = false;
+    }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.drop.l_drop_type));
   if ((!sp.drop.i_drop_parm.allocated())) sp.drop.i_drop_parm.allocate(1, sp.dim.nd_drop_type);
@@ -256,7 +293,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.drop.parm_max_dim.allocated())) sp.drop.parm_max_dim.allocate(1, sp.dim.nd_drop_type);
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.drop.parm_max_dim));
   if ((!sp.aerosol.l_aero_spec.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 964-965 not ported (not run in the reference cases)");
+    sp.aerosol.l_aero_spec.allocate(1, sp.dim.nd_aerosol_species);
+    {
+      const auto _l128 = fview(sp.aerosol.l_aero_spec);
+      for (int _i121 = 1; _i121 <= _l128.ext[0]; ++_i121)
+        _l128.at(_i121) = false;
+    }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.aerosol.l_aero_spec));
   if ((!sp.aerosol.type_aerosol.allocated())) sp.aerosol.type_aerosol.allocate(1, sp.dim.nd_aerosol_species);
@@ -284,7 +326,12 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.aerosol.aod_scat.allocated())) sp.aerosol.aod_scat.allocate(1, sp.dim.nd_humidity, 1, sp.dim.nd_aerosol_species, 1, sp.dim.nd_aod_wavel);
   sp.dim.nd_alloc_real = (sp.dim.nd_alloc_real + fsize(sp.aerosol.aod_scat));
   if ((!sp.ice.l_ice_type.allocated())) {
-    throw std::runtime_error("allocate_spectrum: lines 1039-1040 not ported (not run in the reference cases)");
+    sp.ice.l_ice_type.allocate(1, sp.dim.nd_ice_type);
+    {
+      const auto _l136 = fview(sp.ice.l_ice_type);
+      for (int _i129 = 1; _i129 <= _l136.ext[0]; ++_i129)
+        _l136.at(_i129) = false;
+    }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.ice.l_ice_type));
   if ((!sp.ice.i_ice_parm.allocated())) sp.ice.i_ice_parm.allocate(1, sp.dim.nd_ice_type);
@@ -312,9 +359,9 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.photol.l_thermalise.allocated())) {
     sp.photol.l_thermalise.allocate(1, sp.dim.nd_pathway);
     {
-      const auto _l72 = fview(sp.photol.l_thermalise);
-      for (int _i65 = 1; _i65 <= _l72.ext[0]; ++_i65)
-        _l72.at(_i65) = false;
+      const auto _l144 = fview(sp.photol.l_thermalise);
+      for (int _i137 = 1; _i137 <= _l144.ext[0]; ++_i137)
+        _l144.at(_i137) = false;
     }
   }
   sp.dim.nd_alloc_log = (sp.dim.nd_alloc_log + fsize(sp.photol.l_thermalise));
@@ -339,10 +386,10 @@ void allocate_spectrum(strspecdata& sp) {
   if ((!sp.map.n_sub_band_k.allocated())) {
     sp.map.n_sub_band_k.allocate(1, sp.dim.nd_k_term, 1, sp.dim.nd_band);
     {
-      const auto _l80 = fview(sp.map.n_sub_band_k);
-      for (int _i74 = 1; _i74 <= _l80.ext[1]; ++_i74)
-        for (int _i73 = 1; _i73 <= _l80.ext[0]; ++_i73)
-          _l80.at(_i73, _i74) = 0;
+      const auto _l152 = fview(sp.map.n_sub_band_k);
+      for (int _i146 = 1; _i146 <= _l152.ext[1]; ++_i146)
+        for (int _i145 = 1; _i145 <= _l152.ext[0]; ++_i145)
+          _l152.at(_i145, _i146) = 0;
     }
   }
   sp.dim.nd_alloc_int = (sp.dim.nd_alloc_int + fsize(sp.map.n_sub_band_k));

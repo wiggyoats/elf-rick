@@ -2,6 +2,7 @@
 // means of the explicit surface fields (no land points, one sea-ice category).
 #pragma once
 
+#include "physics/jules/land_state.hpp"
 #include "physics/jules/sf_diags_mod.hpp"
 #include "physics/um/farray.hpp"
 
@@ -15,6 +16,7 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
                                 V2<double> z0h_sea, V2<double> ice_fract, V2<double> rhokh_1_sice,
                                 strnewsfdiag& sf_diag, V2<double> rhostar, V2<double> rhokm_1, V2<double> rib,
                                 V2<double> fb_surf, V2<double> u_s, V2<double> blendht, V2<double> rhokh,
-                                V2<double> h_blend_orog, V2<double> z0hssi, V2<double> z0mssi, V2<double> z0m_eff);
+                                V2<double> h_blend_orog, V2<double> z0hssi, V2<double> z0mssi, V2<double> z0m_eff,
+                                LandState* L = nullptr, V2<double> cdr10m = {});
 
 }  // namespace lfric::physics

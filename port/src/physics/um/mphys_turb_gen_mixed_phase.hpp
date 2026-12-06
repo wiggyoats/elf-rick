@@ -14,6 +14,6 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
                                 const double* p_layer_centres, const double* rhodz_dry, const double* rhodz_moist,
                                 const double* deltaz, double* qcl_mpt, double* tau_d, double* inv_prt,
                                 double* disprate, double* inv_mt, double* si_avg, double* dcfl_mp,
-                                double* sigma2_s, int model_levels);
+                                double* sigma2_s, int model_levels, int row_length = 1);
 
 }  // namespace lfric::physics

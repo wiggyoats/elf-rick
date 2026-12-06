@@ -1,6 +1,6 @@
 // ls_ppnc (UM large_scale_precipitation/ls_ppnc.f90): ls_ppnc, ls_ppnc_gather, ls_ppnc_scatter.
-// Ported: the LFRic settings (no diagnostics, no aerosol advection, no water tracers, no prognostic
-// precipitation fraction, no second ice prognostic, no graupel, no prognostic tnuc).
+// Ported: the LFRic settings (no diagnostics, no aerosol advection, no water tracers, no second ice
+// prognostic, no prognostic tnuc; with graupel and the prognostic precipitation fraction).
 #include "physics/um/ls_ppnc.hpp"
 
 #include <algorithm>
@@ -28,9 +28,7 @@ void ls_ppnc(LsPpncArgs& a) {
   using mphys_inputs_mod::l_mcr_qrain;
   using mphys_inputs_mod::l_progn_tnuc;
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("ls_ppnc: l_wtrac not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("ls_ppnc: l_mcr_precfrac not ported");
   if (l_mcr_qcf2) throw std::runtime_error("ls_ppnc: l_mcr_qcf2 not ported");
-  if (l_mcr_qgraup) throw std::runtime_error("ls_ppnc: l_mcr_qgraup not ported");
   if (l_progn_tnuc) throw std::runtime_error("ls_ppnc: l_progn_tnuc not ported");
   if (!l_fsd_generator) throw std::runtime_error("ls_ppnc: .not. l_fsd_generator not ported");
   if (!l_mcr_qrain) throw std::runtime_error("ls_ppnc: .not. l_mcr_qrain not ported");
@@ -71,8 +69,13 @@ void ls_ppnc(LsPpncArgs& a) {
       cttemp[j] = float(a.cttemp[c]);
       rainfrac[j] = float(a.rainfrac[c]);
       rainfrac_impr[j] = float(a.rainfrac_impr[c]);
-      precfrac_k[j] = zero;
-      precfrac_fall[j] = zero;
+      if (l_mcr_precfrac) {
+        precfrac_k[j] = float(a.precfrac_k[c]);
+        precfrac_fall[j] = float(a.precfrac_fall[c]);
+      } else {
+        precfrac_k[j] = zero;
+        precfrac_fall[j] = zero;
+      }
       frac_ice_above[j] = float(a.frac_ice_above[c]);
       p[j] = float(a.p_theta_levels[c]);
       deltaz[j] = float(a.deltaz[c]);
@@ -95,6 +98,7 @@ void ls_ppnc(LsPpncArgs& a) {
       t[j] = float(a.t[c]);
       n_drop_tpr[j] = float(a.n_drop_tpr[c]);
       qrain[j] = float(a.qrain[c]);
+      if (l_mcr_qgraup) qgraup[j] = float(a.qgraup[c]);
       n_drop_out[j] = float(a.n_drop_out[c]);
       vfall[j] = float(a.vfall[c]);
       vfall2[j] = float(a.vfall2[c]);
@@ -179,6 +183,7 @@ void ls_ppnc(LsPpncArgs& a) {
       a.qcf[c] = double(qcf[j]);
       a.qcl[c] = double(qcl[j]);
       a.qrain[c] = double(qrain[j]);
+      if (l_mcr_qgraup) a.qgraup[c] = double(qgraup[j]);
       a.n_drop_out[c] = double(n_drop_out[j]);
       a.lsrain[c] = double(lsrain[j]);
       a.lssnow[c] = double(lssnow[j]);
@@ -187,6 +192,10 @@ void ls_ppnc(LsPpncArgs& a) {
       a.droplet_flux[c] = double(droplet_flux[j]);
       a.cttemp[c] = double(cttemp[j]);
       a.rainfrac[c] = double(rainfrac[j]);
+      if (l_mcr_precfrac) {
+        a.precfrac_k[c] = double(precfrac_k[j]);
+        a.precfrac_fall[c] = double(precfrac_fall[j]);
+      }
       a.frac_ice_above[c] = double(frac_ice_above[j]);
       if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_pc2) {
         a.cff[c] = double(cff[j]);

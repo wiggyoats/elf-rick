@@ -185,6 +185,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   pc2_checks_options_mod::init(ctx.config);
   cloud_inputs_mod::init_pc2_initiation(ctx.config);
+  cloud_inputs_mod::init_precip_cloud(ctx.config);  // i_cld_vn (bm_cld needs it)
   extrusion_config_mod::init_planet_radius(ctx.config);
   gen_phys_inputs_mod::l_mr_physics = true;
 

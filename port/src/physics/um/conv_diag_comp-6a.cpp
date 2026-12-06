@@ -50,7 +50,8 @@ void conv_diag_comp_6a(int row_length, int rows, int bl_levels, int nunstable, V
   if (limit_pert_opt != 2) throw std::runtime_error("conv_diag_comp_6a: limit_pert_opt not ported");
   if (iwtcs_diag2 != 0) throw std::runtime_error("conv_diag_comp_6a: iwtcs_diag2 not ported");
   if (cldbase_opt_sh == 1) throw std::runtime_error("conv_diag_comp_6a: cldbase_opt_sh grey closure not ported");
-  if (forced_cu != cloud_inputs_mod::cbl_and_cu && forced_cu != cloud_inputs_mod::forced_cu_off) throw std::runtime_error("conv_diag_comp_6a: forced_cu option not ported");
+  if (forced_cu != cloud_inputs_mod::cbl_and_cu && forced_cu != cloud_inputs_mod::forced_cu_cca && forced_cu != cloud_inputs_mod::forced_cu_off)  // (the code only tests forced_cu >= on)
+    throw std::runtime_error("conv_diag_comp_6a: forced_cu option not ported");
 
   const int n = nunstable;
   A1<int> cumulus_c(1, n), shallow_c(1, n), freeze_lev(1, n), ntml_c(1, n), nlcl_c(1, n), nlfc_c(1, n), k_plume(1, n),

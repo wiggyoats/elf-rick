@@ -38,15 +38,13 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
   using namespace bl_option_mod;
   using planet_constants_mod::g;
   using planet_constants_mod::vkman;
-  (void)zhpar; (void)z_lcl; (void)dzh; (void)ft_nt; (void)fq_nt; (void)sl; (void)qw; (void)fq_nt_zh; (void)fq_nt_zhsc;
+  (void)zhpar; (void)z_lcl; (void)dzh; (void)ft_nt; (void)fq_nt; (void)fq_nt_zh; (void)fq_nt_zhsc;
   (void)ft_nt_zh; (void)ft_nt_zhsc; (void)dsl_sml; (void)dqw_sml; (void)dsl_dsc; (void)dqw_dsc; (void)rhof2; (void)rhofsc;
   constexpr double c_t = one, dec_thres_clear = one;
   constexpr int n_steps = 3;
   constexpr double s_m = one, a_ngs = 2.7;
   (void)n_steps; (void)s_m; (void)a_ngs; (void)dec_thres_clear;
   if (flux_grad != Locketal2000) throw std::runtime_error("excf_nl_9c: flux_grad option not ported");
-  if (l_use_sml_dsc_fixes) throw std::runtime_error("excf_nl_9c: l_use_sml_dsc_fixes not ported");
-  if (l_converge_ga) throw std::runtime_error("excf_nl_9c: l_converge_ga not ported");
   const int bl_seg = tuning_segments_mod::bl_segment_size;
   auto seg_end = [&](int ii) { return (ii + bl_seg - 1) < n ? (ii + bl_seg - 1) : n; };
 
@@ -142,9 +140,13 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
           rho_we_sml(i) = (sf_term + sf_shear_term + ir_term + evap_term + dr_term) / (db_top(i) + zil_corr);
           const double rhokh_ent = rho_we_sml(i) / rdz(i, k);
           const double frac_top = v_top(i) / (v_top(i) + w_h_top(i) + rbl_eps);
-          // l_use_sml_dsc_fixes false: l_apply_surf_ent
-          rhokh_surf_ent(i) = fmax2(rhokh_ent * (one - frac_top), zero);
-          rhokm_surf_ent(i) = prandtl_top(i) * rhokh_surf_ent(i) * rdz(i, k) * (z_uv(i, k) - z_uv(i, k - 1)) * rho_wet_tq(i, k - 1) / rho_mix(i, k);
+          bool l_apply_surf_ent;
+          if (l_use_sml_dsc_fixes) l_apply_surf_ent = !((kprof_cu == buoy_integ || kprof_cu == buoy_integ_low) && cumulus(i));
+          else l_apply_surf_ent = true;
+          if (l_apply_surf_ent) {
+            rhokh_surf_ent(i) = fmax2(rhokh_ent * (one - frac_top), zero);
+            rhokm_surf_ent(i) = prandtl_top(i) * rhokh_surf_ent(i) * rdz(i, k) * (z_uv(i, k) - z_uv(i, k - 1)) * rho_wet_tq(i, k - 1) / rho_mix(i, k);
+          }
           rhokh_top_ent(i) = rhokh_ent * frac_top;
           rhokm_top_ent(i) = 0.75 * rhokh_top_ent(i) * rdz(i, k) * (z_uv(i, k) - z_uv(i, k - 1)) * rho_wet_tq(i, k - 1) / rho_mix(i, k);
         }
@@ -282,13 +284,26 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
       }
     }
 
-  // l_converge_ga false
   A2<double> db_ga_dry_n(1, n, 2, bl_levels), db_ga_cld_n(1, n, 2, bl_levels);
-  for (int k = 2; k <= bl_levels; ++k)
+  A1<double> ga_fac(1, n);
+  if (l_converge_ga) {
+    // gradient adjustment terms consistent with zh = z_inv
     for (int i = 1; i <= n; ++i) {
-      db_ga_dry_n(i, k) = db_ga_dry(i, k);
-      db_ga_cld_n(i, k) = db_ga_cld(i, k);
+      if (test_well_mixed(i)) ga_fac(i) = zh_prev(i) / z_inv(i);
+      else ga_fac(i) = one;
     }
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        db_ga_dry_n(i, k) = db_noga_dry(i, k) + (db_ga_dry(i, k) - db_noga_dry(i, k)) * ga_fac(i);
+        db_ga_cld_n(i, k) = db_noga_cld(i, k) + (db_ga_cld(i, k) - db_noga_cld(i, k)) * ga_fac(i);
+      }
+  } else {
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        db_ga_dry_n(i, k) = db_ga_dry(i, k);
+        db_ga_cld_n(i, k) = db_ga_cld(i, k);
+      }
+  }
 
   for (int ii = 1; ii <= n; ii += bl_seg)
     for (int k = 2; k <= bl_levels; ++k)
@@ -300,19 +315,42 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
           }
         }
 
-  if (dzrad_disc_opt != dzrad_ntm1) throw std::runtime_error("excf_nl_9c: dzrad_disc_opt not ported");
+  // radiatively-cooled cloud-top layer: set ntop, dzrad (and dsl, dqw under dzrad_1p5dz) for point i
+  auto dzrad_layer = [&](int i, int kfloor) {
+    if (dzrad_disc_opt == dzrad_ntm1) {
+      ntop(i) = ntop(i) - 1;
+      if (ntop(i) > kfloor) {
+        while (z_tq(i, ntop(i)) > z_inv(i) - dzrad(i) && z_tq(i, ntop(i) - 1) > z_inv(i) - z_cbase(i)) {
+          ntop(i) = ntop(i) - 1;
+          if (ntop(i) == kfloor) break;
+        }
+      }
+      dzrad(i) = z_inv(i) - z_tq(i, ntop(i));
+    } else if (dzrad_disc_opt == dzrad_1p5dz) {
+      const int k_inv = ntop(i);
+      double interp, z_pr;
+      if (z_inv(i) < z_tq(i, k_inv + 1)) {
+        interp = (z_inv(i) - z_uv(i, k_inv + 1)) / (z_tq(i, k_inv + 1) - z_uv(i, k_inv + 1));
+        z_pr = (one - interp) * z_tq(i, k_inv - 1) + interp * z_uv(i, k_inv);
+      } else {
+        interp = (z_inv(i) - z_tq(i, k_inv + 1)) / (z_uv(i, k_inv + 2) - z_tq(i, k_inv + 1));
+        z_pr = (one - interp) * z_uv(i, k_inv) + interp * z_tq(i, k_inv);
+      }
+      z_pr = fmin2(z_pr, fmax2(z_inv(i) - dzrad(i), z_cbase(i)));
+      z_pr = fmax2(z_pr, z_tq(i, 1));
+      while (z_tq(i, ntop(i) - 1) > z_pr) ntop(i) = ntop(i) - 1;
+      dzrad(i) = z_inv(i) - z_pr;
+      interp = (z_pr - z_tq(i, ntop(i) - 1)) / (z_tq(i, ntop(i)) - z_tq(i, ntop(i) - 1));
+      dsl(i) = dsl(i) + sl(i, k_inv) - (one - interp) * sl(i, ntop(i) - 1) - interp * sl(i, ntop(i));
+      dqw(i) = dqw(i) + qw(i, k_inv) - (one - interp) * qw(i, ntop(i) - 1) - interp * qw(i, ntop(i));
+    }
+  };
+
   for (int ii = 1; ii <= n; ii += bl_seg)
     for (int i = ii; i <= seg_end(ii); ++i) {
       if (test_well_mixed(i)) {
         dzrad(i) = 100.0;
-        ntop(i) = ntop(i) - 1;
-        if (ntop(i) > 2) {
-          while (z_tq(i, ntop(i)) > z_inv(i) - dzrad(i) && z_tq(i, ntop(i) - 1) > z_inv(i) - z_cbase(i)) {
-            ntop(i) = ntop(i) - 1;
-            if (ntop(i) == 2) break;
-          }
-        }
-        dzrad(i) = z_inv(i) - z_tq(i, ntop(i));
+        dzrad_layer(i, 2);
         const double wsl_dzrad_int = dzrad(i) * (0.66 * df_ctop(i) - rho_we(i) * dsl(i));
         const double wqw_dzrad_int = -dzrad(i) * rho_we(i) * dqw(i);
         wb_dzrad_int(i) = wsl_dzrad_int * ((one - cf_ml(i)) * btm(i, ntop(i) + 1) + cf_ml(i) * btm_cld(i, ntop(i) + 1)) +
@@ -380,7 +418,11 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
               wb_cld = cld_frac * wb_cld;
               wb_scld = (one - cld_frac) * wb_scld;
             }
-            // dzrad_disc_opt == dzrad_ntm1: no interpolation at k == ntop
+            if (dzrad_disc_opt == dzrad_1p5dz && k == ntop(i)) {
+              const double interp = (z_inv(i) - dzrad(i) - z_tq(i, k - 1)) / (z_tq(i, k) - z_tq(i, k - 1));
+              wb_cld = wb_cld * interp;
+              wb_scld = wb_scld * interp;
+            }
             if (wb_cld >= zero) wbp_int(i) = wbp_int(i) + wb_cld;
             else wbn_int(i) = wbn_int(i) - wb_cld;
             if (wb_scld >= zero) wbp_int(i) = wbp_int(i) + wb_scld;
@@ -389,7 +431,7 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
         }
       }
 
-  A1<double> wb_ratio(1, n), z_bot_lim(1, n), z_inc(1, n), ga_fac(1, n);
+  A1<double> wb_ratio(1, n), z_bot_lim(1, n), z_inc(1, n);
   for (int ii = 1; ii <= n; ii += bl_seg)
     for (int i = ii; i <= seg_end(ii); ++i) {
       if (test_well_mixed(i)) {
@@ -427,10 +469,26 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
             coupled(i) = 0;
           }
         } else {
-          // l_use_sml_dsc_fixes false
-          if (!cumulus(i) || kprof_cu == buoy_integ || kprof_cu == buoy_integ_low) ksurf_iterate(i) = 1;
-          if (cumulus(i) && (kprof_cu == buoy_integ || kprof_cu == buoy_integ_low)) dec_thres(i) = dec_thres_cu;
-          ktop_iterate(i) = 1;
+          if (l_use_sml_dsc_fixes) {
+            if (dsc(i)) {
+              // existing DSC layer confirmed not to be merged with the SML
+              if (cumulus(i) && (kprof_cu == buoy_integ || kprof_cu == buoy_integ_low)) {
+                ksurf_iterate(i) = 1;
+                dec_thres(i) = dec_thres_cu;
+              }
+            } else {
+              // splitting a new DSC off the SML
+              ktop_iterate(i) = 1;
+              if (!cumulus(i) || kprof_cu == buoy_integ || kprof_cu == buoy_integ_low) {
+                ksurf_iterate(i) = 1;
+                if (cumulus(i)) dec_thres(i) = dec_thres_cu;
+              }
+            }
+          } else {
+            if (!cumulus(i) || kprof_cu == buoy_integ || kprof_cu == buoy_integ_low) ksurf_iterate(i) = 1;
+            if (cumulus(i) && (kprof_cu == buoy_integ || kprof_cu == buoy_integ_low)) dec_thres(i) = dec_thres_cu;
+            ktop_iterate(i) = 1;
+          }
           if (!dsc(i)) {
             if (v_top(i) <= zero) {
               ktop_iterate(i) = 0;
@@ -442,6 +500,11 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
               zhsc(i) = zh(i);
               zc_dsc(i) = zc(i);
               v_top_dsc(i) = v_top(i);
+              if (l_use_sml_dsc_fixes) {
+                // SML-top entrainment flux off while using buoyancy-flux integration to find a new zh
+                v_top(i) = zero;
+                svl_diff_frac(i) = one;
+              }
               v_sum_dsc(i) = v_sum(i);
               ft_nt_zhsc(i) = ft_nt_zh(i);
               fq_nt_zhsc(i) = fq_nt_zh(i);
@@ -462,9 +525,14 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
     for (int i = ii; i <= seg_end(ii); ++i) {
       if (ksurf_iterate(i)) {
         z_bot_lim(i) = z_uv(i, ksurf(i) + 1) + 0.1 * (z_uv(i, ksurf(i) + 2) - z_uv(i, ksurf(i) + 1));
-        // l_converge_ga false
-        z_top_lim(i) = fmax2(z_top_lim(i), fmax2(z_bot_lim(i), zhsc(i) - dzrad(i)));
-        z_cbase(i) = zhsc(i) - zc_dsc(i);
+        if (l_converge_ga) {
+          z_top_lim(i) = fmax2(z_top_lim(i), fmax2(z_bot_lim(i), zhsc(i)));
+          if (cumulus(i)) z_cbase(i) = z_top_lim(i);
+          else z_cbase(i) = zhsc(i) - zc_dsc(i);
+        } else {
+          z_top_lim(i) = fmax2(z_top_lim(i), fmax2(z_bot_lim(i), zhsc(i) - dzrad(i)));
+          z_cbase(i) = zhsc(i) - zc_dsc(i);
+        }
         z_inc(i) = (z_top_lim(i) - z_bot_lim(i)) / double(n_steps);
         zsml_top(i) = z_bot_lim(i);
         wb_ratio(i) = dec_thres(i) - one;
@@ -526,9 +594,17 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
           for (int ic = jj; ic <= jend; ++ic) {
             const int i1 = ind_todo_i(ic);
             if (k >= ksurf(i1) + 1 && k <= ntop(i1)) {
+              if (l_converge_ga) {
+                // updated gradient-adjusted db is non-adjusted value + ga_fac times the original adjustment
+                db_ga_dry_n(i1, k) = db_noga_dry(i1, k) + (db_ga_dry(i1, k) - db_noga_dry(i1, k)) * ga_fac(i1);
+                db_ga_cld_n(i1, k) = db_noga_cld(i1, k) + (db_ga_cld(i1, k) - db_noga_cld(i1, k)) * ga_fac(i1);
+              }
               const double z_pr = z_uv(i1, k);
               if (z_pr < z_inv(i1)) {
-                kh_surf(i1, k) = w_h_top(i1) * z_pr * (one - z_pr / z_inv(i1)) * (one - z_pr / z_inv(i1));
+                if (l_use_sml_dsc_fixes)
+                  kh_surf(i1, k) = vkman * rho_mix(i1, k) * w_h_top(i1) * z_pr * (one - z_pr / z_inv(i1)) * (one - z_pr / z_inv(i1));
+                else
+                  kh_surf(i1, k) = w_h_top(i1) * z_pr * (one - z_pr / z_inv(i1)) * (one - z_pr / z_inv(i1));
               } else {
                 kh_surf(i1, k) = zero;
               }
@@ -628,15 +704,7 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
         totqf_zi(i) = -rho_we(i) * dqw(i) + fq_nt_zhsc(i);
         ntop(i) = ntdsc(i);
         dzrad(i) = 100.0;
-        // dzrad_disc_opt == dzrad_ntm1
-        ntop(i) = ntop(i) - 1;
-        if (ntop(i) > 1) {
-          while (z_tq(i, ntop(i)) > z_inv(i) - dzrad(i) && z_tq(i, ntop(i) - 1) > z_inv(i) - z_cbase(i)) {
-            ntop(i) = ntop(i) - 1;
-            if (ntop(i) == 1) break;
-          }
-        }
-        dzrad(i) = z_inv(i) - z_tq(i, ntop(i));
+        dzrad_layer(i, 1);
         const double wsl_dzrad_int = dzrad(i) * (0.66 * df_ctop(i) - rho_we(i) * dsl(i));
         const double wqw_dzrad_int = -dzrad(i) * rho_we(i) * dqw(i);
         wb_dzrad_int(i) = wsl_dzrad_int * ((one - cf_ml(i)) * btm(i, ntop(i) + 1) + cf_ml(i) * btm_cld(i, ntop(i) + 1)) +
@@ -706,6 +774,11 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
                 wb_cld = cld_frac * wb_cld;
                 wb_scld = (one - cld_frac) * wb_scld;
               }
+              if (dzrad_disc_opt == dzrad_1p5dz && k == ntop(i1)) {
+                const double interp = (zhsc(i1) - dzrad(i1) - z_tq(i1, k - 1)) / (z_tq(i1, k) - z_tq(i1, k - 1));
+                wb_cld = wb_cld * interp;
+                wb_scld = wb_scld * interp;
+              }
               if (wb_cld >= zero) wbp_int(i1) = wbp_int(i1) + wb_cld;
               else wbn_int(i1) = wbn_int(i1) - wb_cld;
               if (wb_scld >= zero) wbp_int(i1) = wbp_int(i1) + wb_scld;
@@ -727,7 +800,17 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
         up(l) = 1 - up(l);
         z_inc(i1) = -z_inc(i1);
       } else {
-        if (zdsc_base(i1) >= z_top_lim(i1) - one || zdsc_base(i1) <= z_bot_lim(i1) + one) to_do(ic) = 0;
+        if (l_use_sml_dsc_fixes) {
+          if (zdsc_base(i1) >= z_top_lim(i1) - one) {
+            to_do(ic) = 0;
+            zdsc_base(i1) = z_top_lim(i1);
+          } else if (zdsc_base(i1) <= z_bot_lim(i1) + one) {
+            to_do(ic) = 0;
+            zdsc_base(i1) = z_bot_lim(i1);
+          }
+        } else {
+          if (zdsc_base(i1) >= z_top_lim(i1) - one || zdsc_base(i1) <= z_bot_lim(i1) + one) to_do(ic) = 0;
+        }
       }
     }
   }

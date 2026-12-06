@@ -1,6 +1,6 @@
 // lsp_init (UM large_scale_precipitation/lsp_init.f90).
 // Ported: the UM microphysics without crystals (l_crystals), with prognostic rain, no second ice
-// prognostic (l_mcr_qcf2), no graupel, l_mr_physics, the generic ice PSD (l_psd, l_diff_icevt).
+// prognostic (l_mcr_qcf2), graupel and precfrac, l_mr_physics, the generic ice PSD (l_psd, l_diff_icevt).
 #include "physics/um/lsp_init.hpp"
 
 #include <stdexcept>
@@ -38,8 +38,6 @@ void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t,
   (void)rainrate;
   (void)tcgc;
   (void)tcgci;
-  (void)rainfrac;
-  (void)precfrac_k;
   using mphys_inputs_mod::l_mcr_qcf2;
   using mphys_inputs_mod::l_mcr_qrain;
   using mphys_inputs_mod::l_mcr_qgraup;
@@ -50,7 +48,6 @@ void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t,
   if (l_mcr_qcf2) throw std::runtime_error("lsp_init: l_mcr_qcf2 not ported");
   if (!l_mcr_qrain) throw std::runtime_error("lsp_init: .not. l_mcr_qrain not ported");
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("lsp_init: .not. l_mr_physics not ported");
-  if (l_mcr_precfrac) throw std::runtime_error("lsp_init: l_mcr_precfrac not ported");
   if (!(l_diff_icevt && l_psd)) throw std::runtime_error("lsp_init: .not. (l_diff_icevt .and. l_psd) not ported");
 
   const float rho1 = one;
@@ -163,12 +160,19 @@ void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t,
     tcggi[i - 1] = one;
   }
 
+  // l_mcr_precfrac: rainfrac at level k equals the prognostic precipitation fraction
+  if (l_mcr_precfrac) {
+    for (int i = 1; i <= points; ++i) rainfrac[i - 1] = precfrac_k[i - 1];
+  }
+
   for (int i = 1; i <= points; ++i) {
     agg_nofall[i - 1] = one;
     cry_nofall[i - 1] = one;
   }
   for (int i = 1; i <= points; ++i) rain_nofall[i - 1] = one;
-  (void)graup_nofall;
+  if (l_mcr_qgraup) {
+    for (int i = 1; i <= points; ++i) graup_nofall[i - 1] = one;
+  }
 }
 
 }  // namespace lfric::physics

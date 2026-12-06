@@ -1,14 +1,9 @@
 // mphys_turb_gen_kernel_mod (lfric_atm), ported bit for bit.
 //
-// Fortran oddity reproduced here: the kernel's local arrays are dimensioned
-// (seg_len,1,nlayers) / (seg_len,1,0:nlayers) but mphys_turb_gen_mixed_phase
-// takes them as explicit-shape (1,1,k) arrays (tdims has row_length = 1 at
-// this point, there is no um_sizes_init(ncells) around the kernel). By
-// sequence association the UM routine therefore treats the first model_levels
-// elements of the flat arrays as one column, mixing the seg_len columns, and
-// the flat element 0..seg_len-1 of the 0:nlayers arrays (level 0, never set by
-// the kernel) are uninitialised (signalling NaN) but are read at k = 1..seg_len-1.
-// The local arrays are therefore modelled here as flat vectors.
+// The UM routine sees the seg_len columns as tdims%row_length (set by an earlier um_sizes_init(ncells)
+// that is not reset before this kernel runs: the captured Fortran output has every column treated alike,
+// which is only possible with row_length = seg_len). The earlier port assumed row_length = 1 and
+// sequence-associated the columns, which only agreed when the scheme did not trigger.
 #include "physics/kernels/mphys_turb_gen.hpp"
 
 #include <limits>
@@ -93,7 +88,7 @@ void mphys_turb_gen_code(int32_t nlayers, int32_t seg_len, const double* theta, 
                              cf_work.data(), q_n.data(), cfl_n.data(), cf_n.data(), press_wth.data(),
                              rhodz_dry.data(), rhodz_moist.data(), deltaz.data(), qcl_mpt.data(), tau_d.data(),
                              inv_prt.data(), disprate.data(), inv_mt.data(), si_avg.data(), dcfl_mp.data(),
-                             sigma2_s.data(), nlayers);
+                             sigma2_s.data(), nlayers, seg_len);
 
   for (int i = 1; i <= seg_len; ++i) {
     for (int k = 1; k <= nlayers; ++k) {

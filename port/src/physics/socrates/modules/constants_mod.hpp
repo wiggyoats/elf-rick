@@ -12,4 +12,7 @@ namespace lfric::physics::constants_mod {
 // F2C-TODO: r_um: unknown name real64
 constexpr int emdi = (-1);
 
+
+// added from the full (all-lines) translation
+constexpr double pi = (4.0 * std::atan(1.0));
 }  // namespace lfric::physics::constants_mod

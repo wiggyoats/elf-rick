@@ -13,6 +13,8 @@
 #include "physics/um/modules/lsp_dif_mod.hpp"
 #include "physics/um/modules/mphys_constants_mod.hpp"
 #include "physics/um/modules/mphys_ice_mod.hpp"
+#include "physics/um/modules/mphys_parameters.hpp"
+#include "physics/um/modules/thresholds.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
@@ -24,8 +26,8 @@ namespace lfric::physics {
 void bm_calc_tau(int row_length, int nlayers, const double* q, const double* theta, const double* exner_theta,
                  const double* qcf, int bl_levels, const double* cff, const double* p_theta_levels,
                  const double* bl_w_var, const double* elm, const double* mix_len_bm, const double* rho_dry,
-                 const double* rho_moist, const double* /*icenumber*/, const double* /*snownumber*/,
-                 double* tau_dec, double* tau_hom, double* tau_mph, const double* /*qcf2*/) {
+                 const double* rho_moist, const double* icenumber, const double* snownumber,
+                 double* tau_dec, double* tau_hom, double* tau_mph, const double* qcf2) {
   using namespace mphys_constants_mod;
   using namespace lsp_dif_mod;
   using namespace water_constants_mod;
@@ -40,7 +42,6 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
   const double rv = planet_constants_mod::gas_constant_h2o;
 
   // l_rp2 with i_rp2b (stochastic physics) is not ported: the case runs with stochastic_physics='none'.
-  if (l_casim) throw std::runtime_error("bm_calc_tau: l_casim (CASIM) not ported");
 
   constexpr double b1 = 24.0;
   const int nI = row_length;
@@ -59,7 +60,36 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
       tau_hom[ix(i, k)] = 1.0e-6;
     }
 
-  // .not. l_casim: the casim parameters are 0.0 and not used again below.
+  double ipcx, ipdx, spcx, spdx, imu, smu, lami = 0.0, lams = 0.0;  // casim parameters
+  double Gam_1_imu_id = 0.0, Gam_1_imu = 0.0, Gam_1_smu_sd = 0.0, Gam_1_smu = 0.0;
+  // icenumber_cas, snownumber_cas (i,1,1:k_end): copies of icenumber/snownumber (0.0 when .not. l_casim)
+  std::vector<double> icenumber_cas(std::size_t(nI) * nlayers, 0.0), snownumber_cas(std::size_t(nI) * nlayers, 0.0);
+  if (l_casim) {
+    using namespace mphys_parameters;
+    ipcx = ice_params.c_x;
+    ipdx = ice_params.d_x;
+    imu = ice_params.fix_mu;
+    spcx = snow_params.c_x;
+    spdx = snow_params.d_x;
+    smu = snow_params.fix_mu;
+    Gam_1_imu_id = std::tgamma(1 + imu + ipdx);
+    Gam_1_imu = std::tgamma(1 + imu);
+    Gam_1_smu_sd = std::tgamma(1 + smu + spdx);
+    Gam_1_smu = std::tgamma(1 + smu);
+    for (int k = 1; k <= nlayers; ++k)
+      for (int i = I0; i < nI; ++i) {
+        icenumber_cas[ix(i, k)] = icenumber[i + nI * k];  // (i,1,k) of a 0:k_end array
+        snownumber_cas[ix(i, k)] = snownumber[i + nI * k];
+      }
+  } else {
+    ipcx = 0.0;
+    ipdx = 0.0;
+    imu = 0.0;
+    spcx = 0.0;
+    spdx = 0.0;
+    smu = 0.0;
+  }
+  (void)lami; (void)lams; (void)spcx; (void)ipcx;
 
   for (int k = 1; k <= bl_levels; ++k) {
     for (int i = I0; i < nI; ++i) {
@@ -90,6 +120,7 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
       q_local2d[i] = q[ix(i, k)];
       t_local2d[i] = theta[ix(i, k)] * exner_theta[ix(i, k)];
       qcf_local2d[i] = qcf[ix(i, k)];
+      if (l_casim) qcf_local2d[i] = qcf_local2d[i] + qcf2[ix(i, k)];
 
       // dry air density
       if (gen_phys_inputs_mod::l_mr_physics) {
@@ -102,9 +133,23 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
       cff_inv[std::size_t(i) + std::size_t(nI) * (k - 1)] = 1.0 / fmax2(cff[ix(i, k)], 0.001);
     }
 
-    // Call lsp_moments row by row (.not. l_casim)
-    lsp_moments(nI, rho_air.data(), t_local2d.data(), qcf_local2d.data(),
-                &cff_inv[std::size_t(nI) * (k - 1)], cx[84], mom1.data());
+    if (l_casim) {
+      for (int i = I0; i < nI; ++i) {
+        mom1[i] = 0.0;
+        if (icenumber_cas[ix(i, k)] > thresholds::ni_small && qcf2[ix(i, k)] > thresholds::qi_small) {
+          lami = frpow(ipcx * icenumber_cas[ix(i, k)] / qcf2[ix(i, k)] * Gam_1_imu_id / Gam_1_imu, 1 / ipdx);
+          mom1[i] = rho_air[i] * (icenumber_cas[ix(i, k)] / lami) * (1.0 + imu);
+        }
+        if (snownumber_cas[ix(i, k)] > thresholds::ns_small && qcf[ix(i, k)] > thresholds::qs_small) {
+          lams = frpow(spcx * snownumber_cas[ix(i, k)] / qcf[ix(i, k)] * Gam_1_smu_sd / Gam_1_smu, 1 / spdx);
+          mom1[i] = mom1[i] + rho_air[i] * (snownumber_cas[ix(i, k)] / lams) * (1.0 + smu);
+        }
+      }
+    } else {
+      // Call lsp_moments row by row
+      lsp_moments(nI, rho_air.data(), t_local2d.data(), qcf_local2d.data(),
+                  &cff_inv[std::size_t(nI) * (k - 1)], cx[84], mom1.data());
+    }
 
     for (int i = I0; i < nI; ++i) {
       // First statement in if test catches any -ve qv from pc2
@@ -125,7 +170,11 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
         ai = 1.0 / (rhoi * fipow(lc + lf, 2) / (ka * rv * fipow(t_local2d[i], 2)) +
                     rhoi * rv * t_local2d[i] / (ei * dv));
 
-        b0 = 4.0 * pi * constp[35] * rhoi * ai / rho_air[i];
+        if (!l_casim) {
+          b0 = 4.0 * pi * constp[35] * rhoi * ai / rho_air[i];
+        } else {
+          b0 = 4.0 * pi * 1.0 * rhoi * ai / rho_air[i];
+        }
 
         tau_mph[ix(i, k)] = fmin2(1.0 / fmax2(bi * b0 * mom1[i], 1.0e-6), mp_tau_lim);
       }

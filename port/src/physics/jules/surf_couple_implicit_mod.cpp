@@ -42,7 +42,10 @@ void surf_couple_implicit(bool l_correct, double r_gamma, int nsurft, int land_p
                         f.radnet_sice, progs.ti_sicat, sf_diag, f.ti_gb, fluxes.sea_ice_htf_sicat,
                         fluxes.surf_ht_flux_sice, f.tstar_sice, fluxes.e_sea_ij, fluxes.h_sea_ij, fluxes.ei_sice,
                         surf_ht_flux_sice_sm, ei_sice_sm, tstar_ssi_old, fluxes.sice_melt, ainfo.ocn_cpl_point,
-                        ainfo.sice_pts_ncat, sice_pts, fluxes.sw_sicat);
+                        ainfo.sice_pts_ncat, sice_pts, fluxes.sw_sicat, r_gamma, f.alpha1_sice, f.ashtf_prime,
+                        jules_vars.dtrdz_charney_grid_1_ij, f.rhokh_sice, f.fqw_1, f.ftl_1, f.dtstar_sice,
+                        ainfo.ssi_index, ainfo.sice_index, ainfo.sice_index_ncat, ainfo.fssi_ij, ainfo.sice_frac,
+                        ainfo.sice_frac_ncat);
 
   jules_griddiag_sf_implicit(land_pts, nsurft, nice_use, f.flandg, ainfo.ice_fract_ij, ice_fract_cat_use,
                              forcing.qw_1_ij, forcing.tl_1_ij, f.rhokh, ainfo.z1_tq_ij, f.z0hssi, f.z0mssi,

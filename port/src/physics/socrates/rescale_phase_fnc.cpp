@@ -42,7 +42,33 @@ void rescale_phase_fnc(int n_profile, int i_layer_first, int i_layer_last, int n
     } }
   } }
   if (l_rescale_solar_phf) {
-    throw std::runtime_error("rescale_phase_fnc: lines 144-177 not ported (not run in the reference cases)");
+    { const int _e4 = n_direction;
+    for (id = 1; id <= _e4; ++id) {
+      { const int _e5 = n_profile;
+      for (l = 1; l <= _e5; ++l) {
+        p_legendre_ls_m1(l) = 1.0e+00;
+        p_legendre_ls(l) = cos_sol_view(l, id);
+        peak(l) = (1.0e+00 + (p_legendre_ls(l) * static_cast<double>(((2 * 1) + 1))));
+      } }
+      { const int _e6 = n_order_phase_solar;
+      for (ls = 2; ls <= _e6; ++ls) {
+        cnst1 = (1.0e+00 - (1.0e+00 / static_cast<double>(ls)));
+        { const int _e7 = n_profile;
+        for (l = 1; l <= _e7; ++l) {
+          p_legendre_tmp(l) = p_legendre_ls(l);
+          p_legendre_ls(l) = (((((1.0e+00 + cnst1)) * p_legendre_ls(l)) * cos_sol_view(l, id)) - (cnst1 * p_legendre_ls_m1(l)));
+          p_legendre_ls_m1(l) = p_legendre_tmp(l);
+          peak(l) = (peak(l) + (static_cast<double>(((2 * ls) + 1)) * p_legendre_ls(l)));
+        } }
+      } }
+      { const int _e8 = i_layer_last;
+      for (i = i_layer_first; i <= _e8; ++i) {
+        { const int _e9 = n_profile;
+        for (l = 1; l <= _e9; ++l) {
+          phase_fnc_solar(l, i, id) = (((phase_fnc_solar(l, i, id) - (forward_solar(l, i) * peak(l)))) / ((1.0e+00 - forward_scatter(l, i))));
+        } }
+      } }
+    } }
   }
 }
 

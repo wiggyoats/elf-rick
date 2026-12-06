@@ -262,8 +262,12 @@ void jules_imp_code(
     }
     // Because Jules tests on flandg < 1, flandg is made exactly 1 when no sea or sea-ice is present
     if (at(tile_fraction, mtile(1, i) + first_sea_tile - 1) == 0.0 && ainfo.ice_fract_ij(i, 1) == 0.0)
-      throw std::runtime_error("jules_imp: columns with neither sea nor ice (set to land) not ported");
-    if (ainfo.ice_fract_ij(i, 1) > 0.0) throw std::runtime_error("jules_imp: sea ice not ported");
+      flandg(i, 1) = 1.0;
+    if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+      ainfo.ice_fract_ij(i, 1) = ainfo.ice_fract_ij(i, 1) / (1.0 - flandg(i, 1));
+      for (int k = 1; k <= n_sea_ice_tile; ++k)
+        ainfo.ice_fract_ncat_sicat(i, 1, k) = ainfo.ice_fract_ncat_sicat(i, 1, k) / (1.0 - flandg(i, 1));
+    }
   }
 
   for (int i = 1; i <= n; ++i) {
@@ -298,7 +302,15 @@ void jules_imp_code(
         }
       }
     }
-    // multi-category sea-ice index: no ice
+    for (int i = 1; i <= n; ++i) {
+      for (int nn = 1; nn <= nice_use; ++nn) {
+        if (ainfo.ssi_index(i) > 0 && ainfo.ice_fract_ncat_sicat(i, 1, nn) > 0.0) {
+          ainfo.sice_pts_ncat(nn) = ainfo.sice_pts_ncat(nn) + 1;
+          ainfo.sice_index_ncat(ainfo.sice_pts_ncat(nn), nn) = i;
+          ainfo.sice_frac_ncat(i, nn) = ainfo.ice_fract_ncat_sicat(i, 1, nn);
+        }
+      }
+    }
 
     // Land tile temperatures
     for (int i = 1; i <= n; ++i) tstar_land(i, 1) = 0.0;
@@ -319,8 +331,20 @@ void jules_imp_code(
       tscrndcl_ssi(i, 1) = at(screen_temperature, mtile(1, i) + first_sea_tile - 1);
     }
 
-    // Sea-ice temperatures (no ice points)
-    for (int i = 1; i <= n; ++i) tstar_sice(i, 1) = 0.0;
+    // Sea-ice temperatures
+    for (int i = 1; i <= n; ++i) {
+      tstar_sice(i, 1) = 0.0;
+      if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+        for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
+          const int i_sice = nn - first_sea_ice_tile + 1;
+          coast.tstar_sice_sicat(i, 1, i_sice) = at(tile_temperature, mtile(1, i) + nn - 1);
+          tstar_sice(i, 1) = tstar_sice(i, 1) + ainfo.ice_fract_ncat_sicat(i, 1, i_sice) *
+                                                    coast.tstar_sice_sicat(i, 1, i_sice) / ainfo.ice_fract_ij(i, 1);
+          fluxes.ftl_sicat(i, 1, i_sice) = at(tile_heat_flux, mtile(1, i) + nn - 1);
+          fluxes.fqw_sicat(i, 1, i_sice) = at(tile_moisture_flux, mtile(1, i) + nn - 1);
+        }
+      }
+    }
 
     for (int i = 1; i <= n; ++i) {
       // Sea & Sea-ice temperature
@@ -396,7 +420,14 @@ void jules_imp_code(
       z0mssi(i, 1) = at(z0m_tile, mtile(1, i) + first_sea_ice_tile - 1);
       chr1p5m_sice(i, 1) = at(chr1p5m_tile, mtile(1, i) + first_sea_ice_tile - 1);
     }
-    // (ashtf_prime and dtstar_sice are only written on sea-ice points: none)
+    for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
+      const int i_sice = nn - first_sea_ice_tile + 1;
+      for (int l = 1; l <= ainfo.sice_pts_ncat(i_sice); ++l) {
+        const int i = ainfo.sice_index_ncat(l, i_sice);
+        ashtf_prime(i, 1, i_sice) = at(ashtf_prime_tile, mtile(1, i) + nn - 1);
+        dtstar_sice(i, 1, i_sice) = at(dtstar_tile, mtile(1, i) + nn - 1);
+      }
+    }
 
     for (int i = 1; i <= n; ++i) {
       u_s(i, 1) = at(ustar, m2d(1, i));
@@ -415,7 +446,15 @@ void jules_imp_code(
         ainfo.ocn_cpl_point(i, 1) = 0;
       }
     }
-    // Sea-ice bulk temperature and thickness (no ice)
+    // Sea-ice bulk temperature and thickness
+    for (int i = 1; i <= n; ++i) {
+      if (ainfo.ice_fract_ij(i, 1) > 0.0) {
+        for (int nn = 1; nn <= n_sea_ice_tile; ++nn) {
+          progs.ti_sicat(i, 1, nn) = at(sea_ice_temperature, msice(1, i) + nn - 1);
+          progs.di_ncat_sicat(i, 1, nn) = at(sea_ice_thickness, msice(1, i) + nn - 1);
+        }
+      }
+    }
     if (outer == outer_iterations) {
       for (int i = 1; i <= n; ++i)
         for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {

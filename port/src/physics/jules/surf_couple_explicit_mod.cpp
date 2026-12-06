@@ -43,8 +43,16 @@ void surf_couple_explicit(int land_pts, int nice_use, int ssi_pts, int sea_pts, 
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) flandg_tmp(i, j) = f.flandg(i, j);
 
-  const bool l_cdr10m_snow =
-      jules_land_sf_explicit(land_pts, sf_diag, f.rhokm_land, cd_land_ij, ch_land_ij);
+  bool l_cdr10m_snow;
+  if (land_pts > 0) {
+    l_cdr10m_snow = jules_land_sf_explicit_land(
+        *f.land, sf_diag, f.bq_1, f.bt_1, ainfo.z1_uv_ij, f.z1_uv_top, ainfo.z1_tq_ij, f.z1_tq_top, forcing.qw_1_ij,
+        forcing.tl_1_ij, f.flandg, f.charnock_w, forcing.pstar_ij, forcing.lw_down_ij, jules_vars.zh, f.ddmfx,
+        rhostar_land, f.fqw_1, f.ftl_1, f.t1_sd, f.q1_sd, f.vshr, coast.vshr_land_ij, f.rhokm_land, f.cdr10m,
+        cd_land_ij, ch_land_ij, f.photosynth_act_rad, jules_vars.z_land_ij);
+  } else {
+    l_cdr10m_snow = jules_land_sf_explicit(land_pts, sf_diag, f.rhokm_land, cd_land_ij, ch_land_ij);
+  }
 
   jules_ssi_sf_explicit(nice_use, nice_use, f.bq_1, f.bt_1, ainfo.z1_uv_ij, f.z1_uv_top, ainfo.z1_tq_ij, f.z1_tq_top,
                         forcing.qw_1_ij, forcing.tl_1_ij, flandg_tmp, ainfo.ice_fract_ncat_sicat,
@@ -66,7 +74,8 @@ void surf_couple_explicit(int land_pts, int nice_use, int ssi_pts, int sea_pts, 
                              coast.vshr_land_ij, coast.vshr_ssi_ij, cd_ssi_ij, cd_land_ij, rib_sea_ij, rib_ice_ij,
                              z0m_ice_ij, z0h_ice_ij, z0h_sea_ij, ice_fract_ij, rhokh_1_sice_ij, sf_diag, f.rhostar,
                              f.rhokm_1, f.rib, f.fb_surf, f.u_s, jules_vars.blendht, f.rhokh,
-                             jules_vars.h_blend_orog_ij, f.z0hssi, f.z0mssi, jules_vars.z0m_eff_ij);
+                             jules_vars.h_blend_orog_ij, f.z0hssi, f.z0mssi, jules_vars.z0m_eff_ij, land_pts > 0 ? f.land : nullptr,
+                             f.cdr10m);
 }
 
 }  // namespace lfric::physics

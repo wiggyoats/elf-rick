@@ -263,3 +263,18 @@ Re-checked by running every kernel with a runner against every captured case
   `reference/scripts/env.sh` find the repo from their own location instead of a home path.
   `f2c_soc.py` now needs `SOC_ANNOTATE` set: the per-case coverage script it used lived
   in /tmp and is gone, so it must be recreated before radiation code is regenerated.
+
+## Status (2026-12-06, day) — kernel-level port at 534/558
+`tools/kcap_matrix.sh` (every kernel x every captured case): **534/558 bit for bit**. Left:
+- **CoMorph**: the `conv_comorph` kernel isn't ported. Its generated code is in `src/physics/comorph`, excluded from
+  the build. This is the biggest piece left (coma9_*, comorph_dev_*).
+- **JULES land**:
+  - `jules_exp` gives wrong values on gal10_dice2/snow (calls 1-3, columns 3-4; suspect `raero`), and urban
+    (`l_urban2t`, MORUSES) throws.
+  - `jules_imp` land and `jules_extra` are not started.
+- **CASIM**: wrong values on ral4_constrain from call 2.
+- **Bimodal cloud `bm_ctl`** in `bl_imp2`: ral4_*.
+- **comorph_dev BL**: `l_converge_ga` (ex_flux_tq), `pc2_homog_g_method rev`, Smagorinsky in `bl_imp_du`.
+- **Kernels not started**: `bm`, `spectral_gwd`, `lw_inc`/`sw_inc`.
+- **Integration**: only the BOMEX cases and gal10_bomex run through the port's step. Every other case still has to
+  be wired (INTEGRATION_BRIEF.md) once its kernels pass.
