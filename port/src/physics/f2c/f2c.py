@@ -7,7 +7,7 @@
 import re, os, sys, subprocess, collections
 from f2c_parse import *
 
-CAT = '~/lfric-kokkos/reference/kcap/annotate.sh'
+CAT = os.path.join(ROOT, 'reference/kcap/annotate.sh')
 CXX_RESERVED = set('''alignas alignof and and_eq asm auto bitand bitor bool break case catch char class compl const
 constexpr continue decltype default delete do double else enum explicit export extern false float for friend goto if
 inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register
@@ -1167,7 +1167,7 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
 def write_kernel(outdir, byfile, g):
     R = g.R
     kdir = os.path.join(outdir, '..', 'kernels')
-    rec = [l.strip().split('|')[1] for l in open('~/lfric-kokkos/reference/atm/scm-bomex/kcap/conv_gr.args')]
+    rec = [l.strip().split('|')[1] for l in open(os.path.join(ROOT, 'reference/atm/scm-bomex/kcap/conv_gr.args'))]
     src = open(os.path.join(outdir, 'conv_gr_kernel_mod.cpp')).read()
     extra = ''.join('#include "physics/um/modules/%s.hpp"\n' % m for m in ('planet_constants_mod', 'cv_run_mod', 'cv_dependent_switch_mod',
                     'jules_control_init_mod', 'jules_surface_mod', 'mixing_config_mod', 'timestepping_config_mod',

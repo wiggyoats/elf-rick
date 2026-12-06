@@ -221,8 +221,9 @@ re-derived identically). Per-case counts include only lines gcov can see; OpenMP
   Fixed the kcap test-gen glob (`${k}_[_.][0-9]*`) that invented bogus `kcap_lw_bomex`.
 - New `lw_mts` + `sw_mts` (model-timestep flux corrections) ported, bit for bit on
   rad_gas/sahara/comp_tran/seaice/toga; `bones` (grey + solar paths) ported.
-- `profile_interp` comp_tran 34/34 (was 31 failing). `SOC_*` debug hooks stripped;
-  `SOC_FORCE_NOSCAT` removed.
+- `profile_interp` comp_tran 34/34 (was 31 failing). `SOC_FORCE_NOSCAT` removed.
+  (This entry also said the `SOC_*` debug hooks were stripped; they were not:
+  `SOC_T0_STEPS`/`SOC_DUMP` stayed in `lw.cpp`, `sw.cpp` and `f2c_soc.py` until 2026-12-06.)
 - **Next:** finish `socrates_init` (droplet_effective_radius=liu, non-flat orography),
   then wire the radiation algorithm into the step for the tiled-surface cases and
   `rad_gas` end-to-end (`regression_atm_scm_rad_gas`).
@@ -237,9 +238,28 @@ radiation algorithm into the step for `regression_atm_scm_rad_gas`.
 
 ## Status (2026-12-05, overnight) — conv_ll + many kernels bit-for-bit
 Newly bit-for-bit this session (verified on captures): conv_ll (llcs), process_urban,
-casim_ice_act, casim_activate, lsp_precfrac_checks, lw_mts, sw_mts, lw, sw (+ earlier
+casim_ice_act, casim_activate, lsp_precfrac_checks, lw_mts, sw_mts, lw (rad_gas, sahara,
+seaice only), sw (rad_gas, seaice only) (+ earlier
 bl_exp, methox, profile_interp). f2c.py gained whole-array/elemental + sum/maxval/minval.
 Two runner rules learned: set nlsizes model_levels; per-column kernels loop
 undf/(nlayers+1) cells. Remaining kernels (bm, spectral_gwd, casim, conv_comorph,
 lw_inc/sw_inc) need derived-type f2c support + atm_fields_bounds infrastructure — see
 handoff.
+
+## Status (2026-12-06) — check of the 12-04/05 work
+Re-checked by running every kernel with a runner against every captured case
+(555 kernel x case pairs; ctest covers only some of them):
+- `ctest --preset release` 289/289 on a clean build; `kcap_main.cpp` unchanged; captures
+  all dated 12-03 (none regenerated).
+- 450/555 pairs bit for bit. All 105 failing pairs also fail at the 12-03 commit
+  `8d781d1` (no regressions). 100 of them stop with an exception (mostly "not ported",
+  plus 6 `ice_width`/3 `mp_dz_scal` namelist gaps and 5 arguments missing from a capture);
+  5 run and give wrong values: `bl_exp` on gal10_dice2, gal10_gabls4, gal10_snow, llcs and
+  `mphys_turb_gen` on gal10_snow.
+- Radiation per case: `lw_mts`/`sw_mts` pass everywhere they are captured. `lw` passes
+  rad_gas, gal10_sahara, gal10_seaice; `sw` passes rad_gas, gal10_seaice. Every other
+  `lw`/`sw` case throws (`augment_channel`, `set_control`, `l_inc_radstep`, surface tiles).
+- The `SOC_T0_STEPS`/`SOC_DUMP` debug hooks are now removed; the f2c tools and
+  `reference/scripts/env.sh` find the repo from their own location instead of a home path.
+  `f2c_soc.py` now needs `SOC_ANNOTATE` set: the per-case coverage script it used lived
+  in /tmp and is gone, so it must be recreated before radiation code is regenerated.

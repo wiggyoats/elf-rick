@@ -478,8 +478,7 @@ double model_seconds_of_call(const lfric::NamelistFile& nml) {
   model_call_number() = n;
   const int n_radstep = nml.get_int("radiation", "n_radstep");
   const double dt = nml.get_real("timestepping", "dt");
-  const char* t0 = std::getenv("SOC_T0_STEPS");
-  return dt * ((double(n) - 1.0) * n_radstep + (t0 ? std::atof(t0) : 0.0));
+  return dt * ((double(n) - 1.0) * n_radstep);
 }
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
@@ -614,8 +613,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
       r.i4s("ndf_a8_ps_rs_rs"),
       r.i4s("undf_a8_ps_rs_rs"),
       r.i4("map_a8_ps_rs_rs"));
-  // debugging aid: SOC_DUMP=<dir> writes the record after the call (compare with <key>_<n>_out.bin)
-  if (const char* d = std::getenv("SOC_DUMP")) kcap::write(std::string(d) + "/sw_" + std::to_string(model_call_number()) + "_port.bin", r);
 }
 
 }  // namespace
