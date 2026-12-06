@@ -3362,3 +3362,38 @@ different approach. Also `cloud_inputs_mod` needs `ice_fraction_method`/
 draft was removed again to keep the build green. Next: resolve the shared
 `bm_ez_diagnosis`/`bm_ql_mean` variant (full vs reduced) and re-check
 `kcap_bm_tau_bomex`/`pc2_bm_initiate`.
+
+## 2026-12-06 — Checking the 12-04/05 work (OpenCode, DeepSeek and an orphaned Strata session)
+
+The commits `fb32870..b4028ef` came from other models. I checked them before building on them.
+
+- **Suite:** a clean build passes `ctest --preset release` 289/289.
+- **Harness:** `port/tests/kcap_main.cpp` is unchanged since `966b202`. It still memcmps every Fortran
+  out argument, and a missing argument or 0 calls run counts as a failure.
+- **Captures:** all `reference/atm/*/kcap` files are dated 12-03. None were regenerated to fit the port.
+- **`bdy_expl2.cpp`:** dropping `zh(i) = zhnl(i)` is right. `bdy_expl2.F90` guards it with
+  `if (.not. l_fix_zh)`, and `um_physics_init_mod.f90` sets `l_fix_zh = .true.` unconditionally.
+- **Wider matrix:** I ran every kernel that has a runner against every case that captured it: 555
+  pairs, of which ctest covers only some. 450 pass bit for bit.
+  - I re-ran the 105 failures with a build of the 12-03 commit `8d781d1`. They all fail there too,
+    so there are no regressions.
+  - 100 of the 105 throw. Most are "not ported"; the rest are namelist entries the runner config
+    lacks (`ice_width`, `mp_dz_scal`) or arguments missing from a capture.
+  - 5 give wrong values without throwing: `bl_exp` on gal10_dice2, gal10_gabls4, gal10_snow and
+    llcs, and `mphys_turb_gen` on gal10_snow. These were already known (ATM_PLAN, 12-04).
+  - `lw` passes rad_gas, gal10_sahara and gal10_seaice; `sw` passes rad_gas and gal10_seaice. The
+    12-05 status had listed both as simply bit for bit, so I corrected it.
+
+Tidied up after the check:
+
+- **Debug hooks:** the handoff and ATM_PLAN said the `SOC_*` debug hooks were stripped. They were not.
+  `SOC_T0_STEPS` (an offset added to the model time) and `SOC_DUMP` (writes the port's record) were
+  still in `lw.cpp`, `sw.cpp` and the kernel template in `f2c_soc.py`. I removed them.
+  - The time is now `dt * ((n - 1) * n_radstep)`. That is the same value, because the hook added
+    0.0 when unset.
+- **Home paths:** `f2c.py`, `f2c_parse.py`, `f2c_soc.py` and `reference/scripts/env.sh` had the
+  home directory written in. They now find the repo from their own location (`ROOT` in
+  `f2c_parse.py`).
+- **`f2c_soc.py` coverage script:** its default coverage script was a per-case one in /tmp, which
+  has since been cleared. Falling back to `reference/kcap/annotate.sh`, which ignores `COVCASE`,
+  would quietly use BOMEX coverage. So `f2c_soc.py` now stops unless `SOC_ANNOTATE` is set.
