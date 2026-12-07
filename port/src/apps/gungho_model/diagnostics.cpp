@@ -86,10 +86,17 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
   const std::vector<r_def> pid = host_values(c.panel_id);
   std::array<std::vector<r_def>, 3> pchi;
   for (auto& v : pchi) v.assign(w2.undf(), 0.0);
-  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+  // (In parallel over cells. A face shared by two cells was written last by the higher cell, so only that
+  // cell writes it here: the result does not depend on the thread count.)
+  using HostRange = Kokkos::RangePolicy<Kokkos::DefaultHostExecutionSpace>;
+  std::vector<int> last_writer(w2.undf(), -1);
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+    for (int dfx = 0; dfx < ndf_w2; ++dfx) last_writer[w2.dofmap_host(cell, dfx)] = cell;
+  Kokkos::parallel_for("split_wind_xyz", HostRange(0, mesh.last_edge_cell()), [&](const int cell) {
     const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
     for (int k = 0; k < nlayers; ++k)
       for (int dfx = 0; dfx < ndf_w2; ++dfx) {
+        if (last_writer[w2.dofmap_host(cell, dfx)] != cell) continue;
         r_def p[3] = {0.0, 0.0, 0.0};
         for (int dfc = 0; dfc < ndf_chi; ++dfc) {
           const int i = wx.dofmap_host(cell, dfc) + k;
@@ -103,7 +110,7 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
                                  pchi[2][j]);
         }
       }
-  }
+  });
 
   // convert_hdiv_native (cells to the first halo row, after exchanging the wind)
   ops::exchange_if_dirty(wind);
@@ -112,7 +119,11 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
   for (auto& v : pw) v.assign(w2.undf(), 0.0);
   std::vector<int> multiplicity(w2.undf(), 0);
   const r_def radius = c.transform.scaled_radius;
-  for (int cell = 0; cell < mesh.last_halo_cell(1); ++cell) {
+  // (Each cell's contributions are computed in parallel, then summed per dof in ascending cell order, the
+  // order of the serial loop: bit-identical for any thread count.)
+  const int ncell_h1 = mesh.last_halo_cell(1);
+  std::vector<r_def> contrib(std::size_t(ncell_h1) * ndf_w2 * nlayers * 3);
+  Kokkos::parallel_for("split_wind_hdiv", HostRange(0, ncell_h1), [&](const int cell) {
     const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
     for (int dfw = 0; dfw < ndf_w2; ++dfw)
       for (int k = 0; k < nlayers; ++k) {
@@ -165,15 +176,22 @@ void split_wind(Model& model, const Field& u1, const Field& u2, const Field& u3,
         r_def vector_in[3] = {0.0, 0.0, 0.0};
         for (int df = 0; df < ndf_w2; ++df)
           for (int i = 0; i < 3; ++i) vector_in[i] = vector_in[i] + h[w2.dofmap_host(cell, df) + k] * basis_w2(i, df, dfw);
-        const int idx = w2.dofmap_host(cell, dfw) + k;
+        r_def* out = &contrib[((std::size_t(cell) * ndf_w2 + dfw) * nlayers + k) * 3];
         for (int i = 0; i < 3; ++i) {
           r_def s = 0.0;
           for (int j = 0; j < 3; ++j) s = s + jac[i][j] * vector_in[j];
-          pw[i][idx] = pw[i][idx] + s / dj;
+          out[i] = s / dj;
         }
+      }
+  });
+  for (int cell = 0; cell < ncell_h1; ++cell)
+    for (int dfw = 0; dfw < ndf_w2; ++dfw)
+      for (int k = 0; k < nlayers; ++k) {
+        const int idx = w2.dofmap_host(cell, dfw) + k;
+        const r_def* in = &contrib[((std::size_t(cell) * ndf_w2 + dfw) * nlayers + k) * 3];
+        for (int i = 0; i < 3; ++i) pw[i][idx] = pw[i][idx] + in[i];
         multiplicity[idx] += 1;
       }
-  }
   // times the W2 rmultiplicity, then to spherical components (annexed dofs)
   for (int df = 0; df < w2.last_dof_annexed(); ++df) {
     const r_def rmult = 1.0 / static_cast<r_def>(multiplicity[df]);
