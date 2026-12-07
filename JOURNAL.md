@@ -3737,3 +3737,19 @@ single-scheme cases give exactly the same output as before.
   - The 5 `gm_moist_metoffice_*` tests and the 4 toga/gabls4 SCM tests need the reference machine (gfortran 15
     runtime on AMD, its libm) to compare bit for bit. Treat their failures on other machines as expected
     unless they also fail there.
+
+## Cloud: the whole suite
+
+- Every registered test has now run in the cloud container (Intel Xeon, 4 cores, ranks oversubscribed), build
+  port/build/xios.
+- The 27 tests the first full run never reached all pass:
+  - the multi-process planar cases: bryan_fritsch, grabowski_clark, warm3dbubble, robert_moist (lam, smagorinsky,
+    no_smagorinsky, 100 steps, 300 levels), straka_alt2, and the column cases (with and without threads);
+  - regression_atm_glob_gal10;
+  - the unit tests.
+- Only the 12 tests explained above fail here; all 12 depend on the machine:
+  - 3 SCM tests, through erf;
+  - 5 gm_moist_metoffice tests and 4 toga/gabls4 SCM tests, through MATMUL and libm.
+- The 9 kcap tests are not registered here, because the cloud has no kernel captures.
+- The threaded 5-rank cases are slow when oversubscribed (warm3dbubble about 17 min); the 100-step smagorinsky
+  takes about 64 min.
