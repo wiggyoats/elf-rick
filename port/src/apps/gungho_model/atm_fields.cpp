@@ -1,6 +1,7 @@
 #include "apps/gungho_model/atm_fields.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <stdexcept>
 
@@ -179,6 +180,24 @@ void export_field(const Fld& f, const lfric::Field& p, int /*ncells*/) {
   p.set_dirty();
 }
 
+
+void Store::halo_exchange(const std::string& name) {
+  Fld& f = (*this)[name];
+  if (f.empty || !f.fs || f.is_int) throw std::runtime_error("atm physics: halo exchange of " + name + ": not a real field");
+  if (nhalo1 == nowned) return;  // (one process: no halo)
+  const std::size_t undf = std::size_t(f.fs->undf());
+  if (f.ndata > 1 && f.nlay != 1)
+    throw std::runtime_error("atm physics: halo exchange of the multidata field " + name + " with levels is not ported");
+  // one exchange per value of a dof (a 2D multidata field holds value j of dof b at b * ndata + j)
+  lfric::Field tmp(f.fs, name);
+  auto d = tmp.data();
+  for (int j = 0; j < f.ndata; ++j) {
+    for (std::size_t b = 0; b < undf; ++b) d(b) = f.r[b * f.ndata + j];
+    tmp.halo_exchange(1);
+    for (std::size_t b = 0; b < undf; ++b) f.r[b * f.ndata + j] = d(b);
+  }
+}
+
 void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, const Alias& alias, int loop_stop) {
   const SiteInfo* site = nullptr;
   for (const auto& s : site_table)
@@ -222,7 +241,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
                                std::to_string(spaces.size()));
   }
   kcap::Record rec;
-  const int stop = loop_stop < 0 ? ncells : loop_stop;
+  const int stop = loop_stop < 0 ? nowned : loop_stop;
   std::size_t triple = 0;
   rec.put_i4("kcap_loop_start", 1);
   rec.put_i4("kcap_loop_stop", stop);
@@ -237,9 +256,13 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
     } else if (n == "kcap_loop_stop") {
       rec.put_i4(n, stop);
     } else if (n == "ncell_2d_no_halos" || n == "ncells") {
-      rec.put_i4(n, ncells);
+      rec.put_i4(n, nowned);
     } else if (n == "ncells_halo") {
-      rec.put_i4(n, ncells);  // (stencil depth 0)
+      // jules_exp: last_halo_cell(stencil_depth), the depth 1 with buddy_sea on
+      std::string b = config ? config->get_string("jules_sea_seaice", "buddy_sea", "off") : "off";
+      for (char& ch : b) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+      const bool buddy = b == "on";
+      rec.put_i4(n, buddy ? nhalo1 : nowned);
     } else if (n == "nlayers") {
       rec.put_i4(n, nlayers);
     } else if (starts("nlayers_")) {
@@ -365,7 +388,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   Fld& sd = F("sd_orog");
   // the columns with orography
   std::vector<std::int32_t> cells;
-  for (int c = 0; c < ncells; ++c)
+  for (int c = 0; c < nowned; ++c)
     if (sd.r[std::size_t(fortran_map(sd, c, 0)) - 1] > 0.0) cells.push_back(c + 1);
   const int applicable = int(cells.size());
   if (applicable == 0) return;
@@ -377,7 +400,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
   for (int seg = 0; seg < applicable; ++seg) {
     kcap::Record rec;
-    rec.put_i4("loop_upper_bound", ncells);
+    rec.put_i4("loop_upper_bound", nowned);
     rec.put_i4("nlayers", nlayers);
     for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
     for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)

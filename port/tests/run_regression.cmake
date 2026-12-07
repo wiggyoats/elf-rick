@@ -28,6 +28,13 @@ if(EXISTS "${REFERENCE_DIR}/spec")
 endif()
 
 
+# --program-name=NAME (lfric_atm cases) names the checksum file and the
+# per-process logs as the Fortran program does.
+set(checksum_name "${PROGRAM}")
+if(FLAG MATCHES "--program-name=([A-Za-z0-9_]+)")
+  set(checksum_name "${CMAKE_MATCH_1}")
+endif()
+
 set(ENV{OMP_NUM_THREADS} "${THREADS}")
 set(ENV{OMP_PROC_BIND} "false")
 if(RANKS EQUAL 1)
@@ -43,8 +50,8 @@ else()
   if(RANKS GREATER 8)
     list(APPEND launcher "--oversubscribe")
   endif()
-  set(reference_log "${REFERENCE_DIR}/PET0.${PROGRAM}.Log")
-  set(port_log "${WORK_DIR}/PET0.${PROGRAM}.Log")
+  set(reference_log "${REFERENCE_DIR}/PET0.${checksum_name}.Log")
+  set(port_log "${WORK_DIR}/PET0.${checksum_name}.Log")
 endif()
 
 separate_arguments(flag_list UNIX_COMMAND "${FLAG}")
@@ -59,12 +66,6 @@ if(NOT run_result EQUAL 0)
   message(FATAL_ERROR "${PROGRAM} failed (${run_result}): ${err}")
 endif()
 
-# --program-name=NAME (lfric_atm cases) names the checksum file as the
-# Fortran program does.
-set(checksum_name "${PROGRAM}")
-if(FLAG MATCHES "--program-name=([A-Za-z0-9_]+)")
-  set(checksum_name "${CMAKE_MATCH_1}")
-endif()
 execute_process(
   COMMAND "${PYTHON}" -I "${COMPARE}"
           "${reference_log}" "${REFERENCE_DIR}/${checksum_name}-checksums.txt"

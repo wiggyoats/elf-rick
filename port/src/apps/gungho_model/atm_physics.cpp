@@ -1,5 +1,6 @@
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
+#include "infrastructure/parallel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -140,6 +141,8 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
   diag_files = read_iodef(config_path, model.settings.dt);
   const auto w3 = model.fs(lfric::FsKind::W3);
   store.ncells = w3->ncell();
+  store.nowned = w3->mesh().last_edge_cell();
+  store.nhalo1 = w3->mesh().halo_depth() >= 1 ? w3->mesh().last_halo_cell(1) : store.nowned;
   store.nlayers = w3->nlayers();
   store.get_space = [&model](lfric::FsKind k, bool twod) {
     return twod ? model.spaces.get_fs(model.meshes.twod, model.k_h, model.k_v, k) : model.fs(k);
@@ -400,8 +403,14 @@ void AtmPhysics::geometry() {
     // um_domain_init: delta_lambda = sum_X(delta) / (sum_X(ones) planet_radius) (set here when the mesh is not planar,
     // where the physics cannot read the mesh name)
     if (m.meshes.prime->is_spherical()) {
+      // (sum_X: the owned dofs, then the sum over the ranks)
       double sum_delta = 0.0, sum_ones = 0.0;
-      for (double v : delta.r) { sum_delta += v; sum_ones += 1.0; }
+      for (int k = 0; k < delta.fs->last_dof_owned(); ++k) {
+        sum_delta += delta.r[std::size_t(k)];
+        sum_ones += 1.0;
+      }
+      sum_delta = lfric::parallel::global_sum(sum_delta);
+      sum_ones = lfric::parallel::global_sum(sum_ones);
       lfric::physics::cderived_mod::delta_lambda = sum_delta / (sum_ones * nml_.get_real("extrusion", "planet_radius"));
       lfric::physics::cderived_mod::delta_phi = lfric::physics::cderived_mod::delta_lambda;
     }
@@ -1102,6 +1111,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
     const int doy = day_of_year_at(origin, seconds) ;
+    // (the PSy-lite's exchanges of the fields jules_exp reads by stencil; buddy_sea on reads depth 1)
+    for (const char* n : {"u_in_w3", "v_in_w3", "tile_fraction", "sea_u_current_ptr", "sea_v_current_ptr"})
+      if (store.has(n) && !store[n].empty) store.halo_exchange(n);
     store.call("jules_exp", {{"day_of_year", doy}, {"second_of_day", int((seconds + origin_sod(origin)) % 86400)}, {"flux_e", flux_e}, {"flux_h", flux_h}});
   }
 
@@ -1125,7 +1137,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       if (store.has(n)) fresh(n);
     store.call("bl_exp");
     for (const char* n : {"rhokm_w2", "surf_interp_w2", "ngstress_w2", "wetrho_in_w2", "tau_w2"}) Store::setval(store[n], 0.0);
-    store.call("interp_bl");
+    // (interp_bl loops to halo depth 1, after the PSy's exchanges of its inputs)
+    for (const char* n : {"rhokm_bl", "surf_interp", "ngstress_bl", "wetrho_in_w3", "w2_rmultiplicity"}) store.halo_exchange(n);
+    store.call("interp_bl", {}, {}, store.nhalo1);
     const std::string formdrag = nml_.get_string("jules_surface", "formdrag");
     if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
     if (formdrag == "dist_drag") {
