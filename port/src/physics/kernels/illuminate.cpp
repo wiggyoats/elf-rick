@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/socrates/illumination/socrates_illuminate.hpp"
 #include "physics/um/modules/cosp_config_mod.hpp"
@@ -132,7 +133,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   cosp_config_mod::init(ctx.config);
   const int32_t ndf = r.i4s("ndf_a1_cs_zh_ae"), nha = r.i4s("ndf_ads2_horizon_angle"),
                 nhs = r.i4s("ndf_ads3_horizon_aspect");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("illuminate_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     illuminate_code(r.i4s("nlayers_cos_zenith_angle"), r.r8("cos_zenith_angle_data"), r.r8("lit_fraction_data"),
                     r.r8("cos_zenith_angle_rts_data"), r.r8("lit_fraction_rts_data"),
                     r.r8("lit_fraction_cosp_data"), r.r8("stellar_irradiance_rts_data"),
@@ -145,6 +147,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                     r.i4s("undf_ads2_horizon_angle"), r.i4("map_ads2_horizon_angle") + std::size_t(cell - 1) * nha,
                     nhs, r.i4s("undf_ads3_horizon_aspect"),
                     r.i4("map_ads3_horizon_aspect") + std::size_t(cell - 1) * nhs);
+  });
 }
 
 }  // namespace

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/mphys_turb_gen_mixed_phase.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
@@ -114,14 +115,18 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   mphys_inputs_mod::init(ctx.config);
   nlsizes_namelist_mod::init_bl_levels(ctx.config);
 
-  mphys_turb_gen_code(r.i4s("nlayers_theta"), r.i4s("ncell_2d_no_halos"), r.r8("theta_data"), r.r8("mr_n_data"),
-                      r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("mr_n_3_data"), r.r8("ns_mphys_data"),
-                      r.r8("ni_mphys_data"), r.r8("cfl_in_data"), r.r8("cff_in_data"), r.r8("bcf_in_data"),
-                      r.r8("exner_in_wth_data"), r.r8("rho_in_wth_data"), r.r8("wvar_data"),
-                      r.r8("dz_in_wth_data"), r.r8("dtheta_mphys_data"), r.r8("dmr_mphys_data"),
-                      r.r8("dmr_mphys_1_data"), r.r8("dmr_mphys_2_data"), r.r8("dmr_mphys_3_data"),
-                      r.r8("dcfl_mphys_data"), r.r8("dcff_mphys_data"), r.r8("dbcf_mphys_data"),
-                      r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp).
+  for_column_chunks("mphys_turb_gen_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    mphys_turb_gen_code(r.i4s("nlayers_theta"), n, r.r8("theta_data"), r.r8("mr_n_data"),
+                        r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("mr_n_3_data"), r.r8("ns_mphys_data"),
+                        r.r8("ni_mphys_data"), r.r8("cfl_in_data"), r.r8("cff_in_data"), r.r8("bcf_in_data"),
+                        r.r8("exner_in_wth_data"), r.r8("rho_in_wth_data"), r.r8("wvar_data"),
+                        r.r8("dz_in_wth_data"), r.r8("dtheta_mphys_data"), r.r8("dmr_mphys_data"),
+                        r.r8("dmr_mphys_1_data"), r.r8("dmr_mphys_2_data"), r.r8("dmr_mphys_3_data"),
+                        r.r8("dcfl_mphys_data"), r.r8("dcff_mphys_data"), r.r8("dbcf_mphys_data"),
+                        r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"));
+  });
 }
 
 }  // namespace

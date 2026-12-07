@@ -5,6 +5,7 @@
 #include <string>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 
@@ -130,9 +131,11 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // argument names of this call site: nlayers, field, height, profile_extrap, ndf, undf, map
   const auto& a = ctx.args;
   const int32_t ndf = r.i4s(a[4].name);
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("profile_interp_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     profile_interp_code(r.i4s(a[0].name), r.r8(a[1].name), r.r8(a[2].name), r.l4s(a[3].name), ndf,
                         r.i4s(a[5].name), r.i4(a[6].name) + std::size_t(cell - 1) * ndf);
+  });
 }
 
 }  // namespace

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -120,13 +121,17 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   cloud_inputs_mod::init_pc2_conv(ctx.config);
   cloud_inputs_mod::init_pc2_homog_g_method(ctx.config);
 
-  pc2_conv_coupling_code(r.i4s("nlayers_theta_latest"), r.i4s("ncell_2d_no_halos"), r.r8("theta_latest_data"),
-                         r.r8("mr_data"), r.r8("mr_1_data"), r.r8("liquid_fraction_data"),
-                         r.r8("frozen_fraction_data"), r.r8("bulk_fraction_data"), r.r8("exner_wth_data"),
-                         r.r8("pressure_inc_env_data"), r.r8("dt_conv_data"), r.r8("dmv_conv_data"),
-                         r.r8("dmcl_conv_data"), r.r8("dcfl_conv_data"), r.r8("dcff_conv_data"),
-                         r.r8("dbcf_conv_data"), r.r8s("dt"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"),
-                         r.i4("map_wtheta"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp).
+  for_column_chunks("pc2_conv_coupling_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    pc2_conv_coupling_code(r.i4s("nlayers_theta_latest"), n, r.r8("theta_latest_data"),
+                           r.r8("mr_data"), r.r8("mr_1_data"), r.r8("liquid_fraction_data"),
+                           r.r8("frozen_fraction_data"), r.r8("bulk_fraction_data"), r.r8("exner_wth_data"),
+                           r.r8("pressure_inc_env_data"), r.r8("dt_conv_data"), r.r8("dmv_conv_data"),
+                           r.r8("dmcl_conv_data"), r.r8("dcfl_conv_data"), r.r8("dcff_conv_data"),
+                           r.r8("dbcf_conv_data"), r.r8s("dt"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"),
+                           r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"));
+  });
 }
 
 }  // namespace

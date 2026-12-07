@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/bdy_impl3.hpp"
 #include "physics/um/farray.hpp"
@@ -171,17 +172,21 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   bl_option_mod::init(ctx.config);
   planet_constants_mod::init(ctx.config);
   extrusion_config_mod::init_planet_radius(ctx.config);
-  bl_imp_code(r.i4s("nlayers_theta"), r.i4s("ncell_2d_no_halos"), r.i4s("loop"), r.r8("theta_data"),
-              r.r8("exner_in_wth_data"), r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mrn_ice_data"),
-              r.r8("theta_latest_data"), r.r8("height_w3_data"), r.r8("height_wth_data"), r.r8("mr_data"),
-              r.r8("mr_1_data"), r.r8("mr_ice_data"), r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"),
-              r.i4("blend_height_tq_data"), r.i4("bl_type_ind_data"), r.r8("rhokh_data"), r.r8("fqw_data"),
-              r.r8("ftl_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"), r.r8("dtl_nt_data"),
-              r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("dqw1_data"), r.r8("dtl1_data"),
-              r.r8("ct_ctq1_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-              r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_blend_height_tq"),
-              r.i4s("undf_ads1_blend_height_tq"), r.i4("map_ads1_blend_height_tq"),
-              r.i4s("ndf_ads2_bl_type_ind"), r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp).
+  for_column_chunks("bl_imp_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    bl_imp_code(r.i4s("nlayers_theta"), n, r.i4s("loop"), r.r8("theta_data"),
+                r.r8("exner_in_wth_data"), r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mrn_ice_data"),
+                r.r8("theta_latest_data"), r.r8("height_w3_data"), r.r8("height_wth_data"), r.r8("mr_data"),
+                r.r8("mr_1_data"), r.r8("mr_ice_data"), r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"),
+                r.i4("blend_height_tq_data"), r.i4("bl_type_ind_data"), r.r8("rhokh_data"), r.r8("fqw_data"),
+                r.r8("ftl_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"), r.r8("dtl_nt_data"),
+                r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("dqw1_data"), r.r8("dtl1_data"),
+                r.r8("ct_ctq1_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"),
+                r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_blend_height_tq"),
+                r.i4s("undf_ads1_blend_height_tq"), r.i4("map_ads1_blend_height_tq") + first * r.i4s("ndf_ads1_blend_height_tq"),
+                r.i4s("ndf_ads2_bl_type_ind"), r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind") + first * r.i4s("ndf_ads2_bl_type_ind"));
+  });
 }
 
 }  // namespace
