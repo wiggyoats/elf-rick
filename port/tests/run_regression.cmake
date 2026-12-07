@@ -12,6 +12,14 @@ endif()
 if(EXISTS "${REFERENCE_DIR}/metadata")
   file(COPY "${REFERENCE_DIR}/metadata" DESTINATION "${WORK_DIR}")
 endif()
+# lfric_atm cases share reference/atm/metadata; their iodef.xml refers to ../metadata.
+get_filename_component(work_parent "${WORK_DIR}" DIRECTORY)
+if(xml_files AND EXISTS "${REFERENCE_DIR}/../metadata" AND NOT EXISTS "${work_parent}/metadata")
+  # Link to the real directory (reference/atm/metadata is itself a relative symlink).
+  get_filename_component(metadata_real "${REFERENCE_DIR}/../metadata" REALPATH)
+  file(REMOVE "${work_parent}/metadata")  # a dangling link from an earlier run
+  file(CREATE_LINK "${metadata_real}" "${work_parent}/metadata" SYMBOLIC)
+endif()
 
 # SOCRATES spectral files (radiation cases)
 if(EXISTS "${REFERENCE_DIR}/spec")
@@ -39,8 +47,9 @@ else()
   set(port_log "${WORK_DIR}/PET0.${PROGRAM}.Log")
 endif()
 
+separate_arguments(flag_list UNIX_COMMAND "${FLAG}")
 execute_process(
-  COMMAND ${launcher} "${EXE}" configuration.nml ${FLAG}
+  COMMAND ${launcher} "${EXE}" configuration.nml ${flag_list}
   WORKING_DIRECTORY "${WORK_DIR}"
   OUTPUT_FILE "${WORK_DIR}/run.log"
   ERROR_FILE "${WORK_DIR}/run.err"
