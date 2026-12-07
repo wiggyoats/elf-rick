@@ -245,7 +245,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_gal10_snow|atm/scm-gal10_snow|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_urban2t|atm/scm-ral4_urban2t|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_moruses|atm/scm-ral4_moruses|1|1|--program-name=lfric_atm"
-      "gungho_model|atm_scm_ral4_constrain|atm/scm-ral4_constrain|1|1|--program-name=lfric_atm")
+      "gungho_model|atm_scm_ral4_constrain|atm/scm-ral4_constrain|1|1|--program-name=lfric_atm"
+      # global C12 aquaplanet, dynamics only, 24 steps: horizontal transport predictor, SL outer transport
+      "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dyn|atm/glob-gal10-dyn|1|1|--program-name=lfric_atm --reference-order"
+      # global C12 aquaplanet with the full physics (PC2, tracer transport), 24 steps
+      "gungho_model|atm_glob_aqua|atm/glob-aqua|1|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

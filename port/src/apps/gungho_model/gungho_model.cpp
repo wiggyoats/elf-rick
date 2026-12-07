@@ -263,6 +263,7 @@ Settings Settings::from_file(const std::string& path) {
     l.tau_r = nml.get_real("timestepping", "tau_r");
   }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
+  s.horizontal_physics_predictor = nml.get_logical("formulation", "horizontal_physics_predictor", false);
   s.limit_cfl = nml.get_logical("checks", "limit_cfl", false);
   s.solver.method = nml.get_string("solver", "method");
   s.solver.preconditioner = nml.get_string("solver", "preconditioner");

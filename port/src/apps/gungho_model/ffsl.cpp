@@ -2611,9 +2611,6 @@ KOKKOS_INLINE_FUNCTION void hsl_cubic_1d(const kernels::Data& increment, const k
     } else if (monotone == 6) {
       out = out > 0.0 ? out : 0.0;
     }
-    if (std::getenv("DBG_CELL") && base + k == 6290 && field(base + k) > 300.0) {  // TEMP PROBE
-      std::printf("DBG mono=%d base=%d k=%d disp=%.17g xx=%.17g sign=%d int_disp=%d out=%.17g f=%.17g fl=%.17g %.17g %.17g %.17g sphere=%d rl=%d rr=%d ext=%d %d\n", monotone, base, k, disp[k], xx, sign_disp, int_disp, out, field(base + k), fl[0], fl[1], fl[2], fl[3], (int)sphere, rot_l, rot_r, extent_l, extent_r);
-    }
     increment(base + k) = out - field(base + k);
   }
 }
@@ -2699,7 +2696,7 @@ void horizontal_cubic_sl_sphere(Model& model, const Field& increment_x, const Fi
         r_def disp[hsl_maxl];
         // x direction: the y-advanced field along x; swapped with the x-advanced one
         {
-          const bool sph = crosses_rotated_panel_edge(dW, dE, Kokkos::max(xl, xr), ipanel, 1);
+          const bool sph = crosses_rotated_panel_edge(dW, dE, Kokkos::max(xl, xr), ipanel, face_W);
           int rot_l = -FAR_AWAY, rot_r = FAR_AWAY;
           if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_W)) > 0) rot_l = -Kokkos::abs(dW);
           if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_E)) > 0) rot_r = Kokkos::abs(dE);
@@ -2707,15 +2704,11 @@ void horizontal_cubic_sl_sphere(Model& model, const Field& increment_x, const Fi
           hsl_cubic_1d(ix, fy, fx, sph, rot_l, rot_r, base, mx, me, xl, xr, disp, nl, monotone);
         }
         {
-          const bool sph = crosses_rotated_panel_edge(dS, dN, Kokkos::max(yl, yr), ipanel, 2);
+          const bool sph = crosses_rotated_panel_edge(dS, dN, Kokkos::max(yl, yr), ipanel, face_S);
           int rot_l = -FAR_AWAY, rot_r = FAR_AWAY;
           if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_S)) > 0) rot_l = -Kokkos::abs(dS);
           if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_N)) > 0) rot_r = Kokkos::abs(dN);
           hsl_displacement(disp, dep, map_w2h(cell, face_S), map_w2h(cell, face_N), nl, nlayers, wtheta, -1.0);
-          if (std::getenv("DBG_CELL") && base == 6279 && wtheta) {  // TEMP PROBE
-            const int dl = map_w2h(cell, face_S), dr = map_w2h(cell, face_N);
-            std::printf("DBGD %.17g %.17g %.17g %.17g disp=%.17g\n", dep(dl + 10), dep(dl + 11), dep(dr + 10), dep(dr + 11), disp[11]);
-          }
           hsl_cubic_1d(iy, fx, fy, sph, rot_l, rot_r, base, my, me, yl, yr, disp, nl, monotone);
         }
       });

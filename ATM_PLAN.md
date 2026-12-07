@@ -378,7 +378,7 @@ All 21 SCM cases that run here are IDENTICAL to the Fortran end to end, each wit
 test. Kernel matrix 576/576 (orographic drag added). Not ported (they throw): orographic drag's moist,
 scale-aware and nonhydrostatic options, `gw_segment > 1`, spectral + orographic drag together, CASIM activation
 other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remains:
-- The global cases (glob-aqua first, then glob-gal10). In progress: physics kernels pass on all global captures
-  (686/686 matrix); physics runs on the sphere; dynamics IDENTICAL for step 1 with `--reference-order`, step 2
-  has a 1-ulp theta difference in the SL/vertical transport. Tracer collections in progress.
+- The global cases. Done: glob-aqua full physics IDENTICAL (24 steps); glob-aqua-dyn and glob-gal10-dyn
+  IDENTICAL with tests. Left: the port's XIOS axes for lfric_atm (regression_atm_glob_aqua fails at XIOS init
+  until then), full-physics glob-gal10, glob-aqua-mpi6 end to end.
 - ukca_land, which needs Met Office-only data.

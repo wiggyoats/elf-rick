@@ -710,7 +710,8 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
   builtins::setval_c(du, 0.0);
   builtins::aX_plus_Y(rhsu_np1, -1.0, rhs_np1[igh_u], rhs_n[igh_u]);
   builtins::X_plus_Y(rhsu_np1, rhsu_np1, rhs_adv[igh_u]);
-  mass_matrix_solver_alg(c, model.settings.solver, du, rhsu_np1);
+  if (model.settings.horizontal_physics_predictor) hori_mass_matrix_solver_alg(model, du, rhsu_np1, nullptr);
+  else mass_matrix_solver_alg(c, model.settings.solver, du, rhsu_np1);
   builtins::X_plus_Y(f.u_star, du, state[igh_u]);
 }
 
