@@ -457,7 +457,8 @@ bit for bit. 12 tests depend on the machine:
 - 3 single-column tests through glibc's `erf`, which is not correctly rounded;
 - 5 `gm_moist_metoffice` tests and 4 single-column tests through gfortran's CPU-specific `MATMUL` and libm.
 
-They differ in the last bits off the reference machine (`JOURNAL.md`, the cloud entries).
+They differ in the last bits off the reference machine (`JOURNAL.md`, the cloud entries). On the reference machine
+(AMD Ryzen 7 5700X3D) all 12 pass.
 
 ## Why bit-for-bit worked
 

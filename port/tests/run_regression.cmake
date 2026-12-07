@@ -50,6 +50,10 @@ else()
   if(RANKS GREATER 8)
     list(APPEND launcher "--oversubscribe")
   endif()
+  # Open MPI binds rank r to core r. ctest runs several multi-process tests at once, and each then binds its
+  # ranks to the same first cores, so they share those cores while the rest stay idle (a 5-rank, 2-thread test
+  # took 565 s instead of 40 s beside another one). Unbound, the kernel spreads the processes.
+  list(APPEND launcher "--bind-to" "none")
   set(reference_log "${REFERENCE_DIR}/PET0.${checksum_name}.Log")
   set(port_log "${WORK_DIR}/PET0.${checksum_name}.Log")
 endif()

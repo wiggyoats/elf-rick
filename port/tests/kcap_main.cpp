@@ -19,6 +19,8 @@
 #include <tuple>
 #include <sstream>
 
+#include <Kokkos_Core.hpp>
+
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
@@ -145,6 +147,8 @@ int main(int argc, char** argv) {
     std::cerr << "kcap_tests: --dir and --config are required\n";
     return 2;
   }
+  // (the threaded kernels dispatch on the host execution space)
+  Kokkos::ScopeGuard kokkos(argc, argv);
   NamelistFile nml(config);
 
   // cderived_mod::delta_lambda is process state the model sets from the mesh (um_domain_init, called by
