@@ -21,6 +21,11 @@ void llr2xyz(r_def longitude, r_def latitude, r_def radius, r_def& x, r_def& y, 
 
 }  // namespace
 
+std::vector<r_def>& specified_eta_values() {
+  static std::vector<r_def> v;
+  return v;
+}
+
 Mesh::Mesh(std::shared_ptr<const LocalMesh> local_mesh, const UniformExtrusion& extrusion, std::string name,
            const int local_rank, const int total_ranks)
     : id_(++mesh_id_counter),
@@ -93,6 +98,13 @@ Mesh::Mesh(std::shared_ptr<const LocalMesh> local_mesh, const UniformExtrusion& 
     if (extrusion.eta_profile == EtaProfile::UmL70_50t_20s_80km) {
       if (n != 70) throw std::runtime_error("Extrusion L70_50t_20s_80km reqires 70 levels");
       return um_l70_50t_20s_80km[k];
+    }
+    if (extrusion.eta_profile == EtaProfile::Specified) {
+      const auto& v = specified_eta_values();
+      if (static_cast<int>(v.size()) < n - 1) throw std::runtime_error("extrusion: fewer eta_values than number_of_layers - 1");
+      if (k == 0) return static_cast<r_def>(0.0);
+      if (k == n) return static_cast<r_def>(1.0);
+      return v[k - 1];
     }
     const r_def eta_uni = static_cast<r_def>(k) / static_cast<r_def>(n);
     if (extrusion.eta_profile != EtaProfile::Dcmip) return eta_uni;

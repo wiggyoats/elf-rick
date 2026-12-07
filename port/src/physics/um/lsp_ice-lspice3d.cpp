@@ -71,7 +71,6 @@ void lsp_ice(LspIceArgs& a) {
     throw std::runtime_error("lsp_ice: graupel_option /= gr_srcols not ported");
   if (!l_mcr_qrain) throw std::runtime_error("lsp_ice: .not. l_mcr_qrain not ported");
   if (sediment_loc != all_sed_start) throw std::runtime_error("lsp_ice: sediment_loc /= all_sed_start not ported");
-  if (!l_orograin || !l_orogrime) throw std::runtime_error("lsp_ice: seeder-feeder off not ported");
   if (!l_shape_rime) throw std::runtime_error("lsp_ice: .not. l_shape_rime not ported");
   if (mphys_bypass_mod::l_ref_diag) throw std::runtime_error("lsp_ice: l_ref_diag not ported");
   if (!science_fixes_mod::l_fix_mcr_frac_ice) throw std::runtime_error("lsp_ice: .not. l_fix_mcr_frac_ice not ported");
@@ -241,56 +240,58 @@ void lsp_ice(LspIceArgs& a) {
     for (int i = 1; i <= points; ++i) psacw_prev[i - 1] = a.psacw[i - 1];
   }
 
-  // l_orograin .and. l_orogrime
-  for (int i = 1; i <= points; ++i) {
-    const int j = i - 1;
-    ql_orog[j] = zero;
-    cf_orog[j] = zero;
-    qsnow1a[j] = zero;
-    qsnow1b[j] = zero;
-    psacw1a[j] = zero;
-    psacw1b[j] = zero;
-    t1a[j] = zero;
-    t1b[j] = zero;
-    area_mix_orog[j] = zero;
-    area_liq_orog[j] = zero;
-    dqsnow[j] = zero;
-    l_enh_rime[j] = false;
-  }
+  // l_orograin .and. l_orogrime (off: the orographic arrays stay unset, l_enh_rime false)
+  if (l_orograin && l_orogrime) {
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      ql_orog[j] = zero;
+      cf_orog[j] = zero;
+      qsnow1a[j] = zero;
+      qsnow1b[j] = zero;
+      psacw1a[j] = zero;
+      psacw1b[j] = zero;
+      t1a[j] = zero;
+      t1b[j] = zero;
+      area_mix_orog[j] = zero;
+      area_liq_orog[j] = zero;
+      dqsnow[j] = zero;
+      l_enh_rime[j] = false;
+    }
 
-  lsp_orogwater(points, a.hmteff, a.zb, a.r_theta_levels_c, a.r_theta_surf_c, a.fv_cos_theta_latitude_c, a.p, a.t,
-                a.q, qsl, esw, a.qcl, ql_orog, cf_orog);
+    lsp_orogwater(points, a.hmteff, a.zb, a.r_theta_levels_c, a.r_theta_surf_c, a.fv_cos_theta_latitude_c, a.p, a.t,
+                  a.q, qsl, esw, a.qcl, ql_orog, cf_orog);
 
-  for (int i = 1; i <= points; ++i) {
-    const int j = i - 1;
-    qsnow1a[j] = qcf_agg[j];
-    qsnow1b[j] = qcf_agg[j];
-    t1a[j] = a.t[j];
-    t1b[j] = a.t[j];
-    psacw1a[j] = a.psacw[j];
-    psacw1b[j] = a.psacw[j];
-    ql_orog1[j] = ql_orog[j];
-    a.sfwater[j] = a.sfwater[j] + (ql_orog[j] / a.niters_mp);
-    area_mix_orog[j] = fmax2(zero, (cf_orog[j] + cfice[j] - one));
-    area_liq_orog[j] = fmax2(zero, (cf_orog[j] - area_mix_orog[j]));
-  }
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      qsnow1a[j] = qcf_agg[j];
+      qsnow1b[j] = qcf_agg[j];
+      t1a[j] = a.t[j];
+      t1b[j] = a.t[j];
+      psacw1a[j] = a.psacw[j];
+      psacw1b[j] = a.psacw[j];
+      ql_orog1[j] = ql_orog[j];
+      a.sfwater[j] = a.sfwater[j] + (ql_orog[j] / a.niters_mp);
+      area_mix_orog[j] = fmax2(zero, (cf_orog[j] + cfice[j] - one));
+      area_liq_orog[j] = fmax2(zero, (cf_orog[j] - area_mix_orog[j]));
+    }
 
-  lsp_riming(points, timestep_mp, a.qcl, qcf_agg, a.t, area_liq, area_mix, cfliq, cficei, rho, m0, tcg, tcgi, corr,
-             agg_nofall, lfrcp, 1, l_psd, a.psacw, one_over_tsi, l_use_agg_vt.get());
+    lsp_riming(points, timestep_mp, a.qcl, qcf_agg, a.t, area_liq, area_mix, cfliq, cficei, rho, m0, tcg, tcgi, corr,
+               agg_nofall, lfrcp, 1, l_psd, a.psacw, one_over_tsi, l_use_agg_vt.get());
 
-  lsp_riming(points, timestep_mp, ql_orog, qsnow1b, t1b, area_liq_orog, area_mix_orog, cf_orog, cficei, rho, m0, tcg,
-             tcgi, corr, agg_nofall, lfrcp, 1, l_psd, psacw1b, one_over_tsi, l_use_agg_vt.get());
+    lsp_riming(points, timestep_mp, ql_orog, qsnow1b, t1b, area_liq_orog, area_mix_orog, cf_orog, cficei, rho, m0, tcg,
+               tcgi, corr, agg_nofall, lfrcp, 1, l_psd, psacw1b, one_over_tsi, l_use_agg_vt.get());
 
-  for (int i = 1; i <= points; ++i) {
-    const int j = i - 1;
-    dqsnow[j] = fmax2(zero, qsnow1b[j] - qsnow1a[j]);
-    if (dqsnow[j] > zero && ql_orog1[j] > zero) {
-      l_enh_rime[j] = true;
-      qcf_agg[j] = qcf_agg[j] + dqsnow[j];
-      a.q[j] = a.q[j] - dqsnow[j];
-      a.t[j] = a.t[j] + (dqsnow[j] * lsrcp);
-      a.psacw[j] = a.psacw[j] + (psacw1b[j] - psacw1a[j]);
-      a.sfsnow[j] = a.sfsnow[j] + dqsnow[j] * one_over_tsi;
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      dqsnow[j] = fmax2(zero, qsnow1b[j] - qsnow1a[j]);
+      if (dqsnow[j] > zero && ql_orog1[j] > zero) {
+        l_enh_rime[j] = true;
+        qcf_agg[j] = qcf_agg[j] + dqsnow[j];
+        a.q[j] = a.q[j] - dqsnow[j];
+        a.t[j] = a.t[j] + (dqsnow[j] * lsrcp);
+        a.psacw[j] = a.psacw[j] + (psacw1b[j] - psacw1a[j]);
+        a.sfsnow[j] = a.sfsnow[j] + dqsnow[j] * one_over_tsi;
+      }
     }
   }
 
@@ -362,79 +363,87 @@ void lsp_ice(LspIceArgs& a) {
            a.prevp, rf_transfer_diag, one_over_tsi, dqprec_ice, dqprec_clear, a.precfrac_k);
 
   // l_orograin
-  lsp_orogwater(points, a.hmteff, a.zb, a.r_theta_levels_c, a.r_theta_surf_c, a.fv_cos_theta_latitude_c, a.p, a.t,
-                a.q, qsl, esw, a.qcl, ql_orog, cf_orog);
+  if (l_orograin) {
+    lsp_orogwater(points, a.hmteff, a.zb, a.r_theta_levels_c, a.r_theta_surf_c, a.fv_cos_theta_latitude_c, a.p, a.t,
+                  a.q, qsl, esw, a.qcl, ql_orog, cf_orog);
 
-  for (int i = 1; i <= points; ++i) {
-    const int j = i - 1;
-    qrain1a[j] = a.qrain[j];
-    qrain1b[j] = a.qrain[j];
-    pracw1a[j] = a.pracw[j];
-    pracw1b[j] = a.pracw[j];
-    ql_orog1[j] = ql_orog[j];
-    rain_liq_orog[j] = fmax2(zero, fmin2(cf_orog[j], a.rainfrac[j]));
-    rain_mix_orog[j] = zero;
-  }
-
-  bool l_update_dqprec = true;
-  lsp_accretion(points, timestep_mp, a.qgraup, a.qcl, a.qrain, cfliq, a.rainfrac, rain_liq, rain_mix, rho, corr, dhir,
-                rain_nofall, a.pracw, one_over_tsi, a.r_theta_levels_c, a.fv_cos_theta_latitude_c, a.f_arr1, a.f_arr2,
-                a.f_arr3, l_update_dqprec, dqprec_liq, dqprec_mix, a.precfrac_k);
-
-  l_update_dqprec = false;
-  lsp_accretion(points, timestep_mp, a.qgraup, ql_orog, qrain1b, cf_orog, a.rainfrac, rain_liq_orog, rain_mix_orog, rho,
-                corr, dhir, rain_nofall, pracw1b, one_over_tsi, a.r_theta_levels_c, a.fv_cos_theta_latitude_c, a.f_arr1,
-                a.f_arr2, a.f_arr3, l_update_dqprec, dqprec_liq, dqprec_mix, a.precfrac_k);
-
-  for (int i = 1; i <= points; ++i) {
-    const int j = i - 1;
-    dqrain[j] = fmax2(zero, qrain1b[j] - qrain1a[j]);
-    if (dqrain[j] > zero && ql_orog1[j] > zero && !l_enh_rime[j]) {
-      a.qrain[j] = a.qrain[j] + dqrain[j];
-      a.q[j] = a.q[j] - dqrain[j];
-      a.t[j] = a.t[j] + (dqrain[j] * lcrcp);
-      a.pracw[j] = a.pracw[j] + (pracw1b[j] - pracw1a[j]);
-      a.sfrain[j] = a.sfrain[j] + dqrain[j] * one_over_tsi;
-    } else {
-      dqrain[j] = zero;
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      qrain1a[j] = a.qrain[j];
+      qrain1b[j] = a.qrain[j];
+      pracw1a[j] = a.pracw[j];
+      pracw1b[j] = a.pracw[j];
+      ql_orog1[j] = ql_orog[j];
+      rain_liq_orog[j] = fmax2(zero, fmin2(cf_orog[j], a.rainfrac[j]));
+      rain_mix_orog[j] = zero;
     }
+
+    bool l_update_dqprec = true;
+    lsp_accretion(points, timestep_mp, a.qgraup, a.qcl, a.qrain, cfliq, a.rainfrac, rain_liq, rain_mix, rho, corr, dhir,
+                  rain_nofall, a.pracw, one_over_tsi, a.r_theta_levels_c, a.fv_cos_theta_latitude_c, a.f_arr1, a.f_arr2,
+                  a.f_arr3, l_update_dqprec, dqprec_liq, dqprec_mix, a.precfrac_k);
+
+    l_update_dqprec = false;
+    lsp_accretion(points, timestep_mp, a.qgraup, ql_orog, qrain1b, cf_orog, a.rainfrac, rain_liq_orog, rain_mix_orog, rho,
+                  corr, dhir, rain_nofall, pracw1b, one_over_tsi, a.r_theta_levels_c, a.fv_cos_theta_latitude_c, a.f_arr1,
+                  a.f_arr2, a.f_arr3, l_update_dqprec, dqprec_liq, dqprec_mix, a.precfrac_k);
+
+    for (int i = 1; i <= points; ++i) {
+      const int j = i - 1;
+      dqrain[j] = fmax2(zero, qrain1b[j] - qrain1a[j]);
+      if (dqrain[j] > zero && ql_orog1[j] > zero && !l_enh_rime[j]) {
+        a.qrain[j] = a.qrain[j] + dqrain[j];
+        a.q[j] = a.q[j] - dqrain[j];
+        a.t[j] = a.t[j] + (dqrain[j] * lcrcp);
+        a.pracw[j] = a.pracw[j] + (pracw1b[j] - pracw1a[j]);
+        a.sfrain[j] = a.sfrain[j] + dqrain[j] * one_over_tsi;
+      } else {
+        dqrain[j] = zero;
+      }
+    }
+
+    if (l_mcr_precfrac) {
+      if (i_update_precfrac == i_homog_areas) {
+        for (int i = 1; i <= points; ++i) {
+          const int j = i - 1;
+          const float tmp = one / fmax2(rain_liq_orog[j], small_number);
+          float frac = rain_liq_orog[j];
+          if (frac > zero) {
+            dqprec_liq[j] = dqprec_liq[j] + dqrain[j] * fmin2(rain_liq[j], frac) * tmp;
+            frac = frac - rain_liq[j];
+          }
+          if (frac > zero) {
+            dqprec_mix[j] = dqprec_mix[j] + dqrain[j] * fmin2(rain_mix[j], frac) * tmp;
+            frac = frac - rain_mix[j];
+          }
+          if (frac > zero) {
+            dqprec_ice[j] = dqprec_ice[j] + dqrain[j] * fmin2(rain_ice[j], frac) * tmp;
+            frac = frac - rain_ice[j];
+          }
+          if (frac > zero) {
+            dqprec_clear[j] = dqprec_clear[j] + dqrain[j] * fmin2(rain_clear[j], frac) * tmp;
+            frac = frac - rain_clear[j];
+          }
+        }
+      } else if (i_update_precfrac == i_sg_correl) {
+        for (int i = 1; i <= points; ++i) {
+          const int j = i - 1;
+          qprec[j] = fmax2(a.qrain[j] - dqrain[j], zero);
+          dqrain[j] = fmax2(a.qrain[j], zero) - qprec[j];
+        }
+        if (l_subgrid_graupel_frac) {
+          for (int i = 1; i <= points; ++i) qprec[i - 1] = qprec[i - 1] + fmax2(a.qgraup[i - 1], zero);
+        }
+        lsp_combine_precfrac(points, qprec, dqrain, a.precfrac_k, rain_liq_orog);
+      }
+    }
+  } else {  // seeder-feeder off: the accretion of cloud droplets on rain alone
+    bool l_update_dqprec = true;
+    lsp_accretion(points, timestep_mp, a.qgraup, a.qcl, a.qrain, cfliq, a.rainfrac, rain_liq, rain_mix, rho, corr, dhir,
+                  rain_nofall, a.pracw, one_over_tsi, a.r_theta_levels_c, a.fv_cos_theta_latitude_c, a.f_arr1, a.f_arr2,
+                  a.f_arr3, l_update_dqprec, dqprec_liq, dqprec_mix, a.precfrac_k);
   }
 
-  if (l_mcr_precfrac) {
-    if (i_update_precfrac == i_homog_areas) {
-      for (int i = 1; i <= points; ++i) {
-        const int j = i - 1;
-        const float tmp = one / fmax2(rain_liq_orog[j], small_number);
-        float frac = rain_liq_orog[j];
-        if (frac > zero) {
-          dqprec_liq[j] = dqprec_liq[j] + dqrain[j] * fmin2(rain_liq[j], frac) * tmp;
-          frac = frac - rain_liq[j];
-        }
-        if (frac > zero) {
-          dqprec_mix[j] = dqprec_mix[j] + dqrain[j] * fmin2(rain_mix[j], frac) * tmp;
-          frac = frac - rain_mix[j];
-        }
-        if (frac > zero) {
-          dqprec_ice[j] = dqprec_ice[j] + dqrain[j] * fmin2(rain_ice[j], frac) * tmp;
-          frac = frac - rain_ice[j];
-        }
-        if (frac > zero) {
-          dqprec_clear[j] = dqprec_clear[j] + dqrain[j] * fmin2(rain_clear[j], frac) * tmp;
-          frac = frac - rain_clear[j];
-        }
-      }
-    } else if (i_update_precfrac == i_sg_correl) {
-      for (int i = 1; i <= points; ++i) {
-        const int j = i - 1;
-        qprec[j] = fmax2(a.qrain[j] - dqrain[j], zero);
-        dqrain[j] = fmax2(a.qrain[j], zero) - qprec[j];
-      }
-      if (l_subgrid_graupel_frac) {
-        for (int i = 1; i <= points; ++i) qprec[i - 1] = qprec[i - 1] + fmax2(a.qgraup[i - 1], zero);
-      }
-      lsp_combine_precfrac(points, qprec, dqrain, a.precfrac_k, rain_liq_orog);
-    }
-  }
 
   lsp_autoc(points, timestep_mp, a.qgraup, a.qcl, a.qrain, a.t, a.p, cfliq, a.rhcpt, area_liq, area_mix, area_ice,
             a.rainfrac, rain_liq, rain_mix, rain_ice, rain_clear, rain_new, rho, rhor, corr2, lcrcp, one_over_tsi,

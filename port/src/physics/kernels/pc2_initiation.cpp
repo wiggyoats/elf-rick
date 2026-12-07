@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <stdexcept>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #include "physics/fortran.hpp"
@@ -51,8 +52,8 @@ void pc2_initiation_code(
   const std::size_t n3 = std::size_t(n) * nl;
   const double snan = std::numeric_limits<double>::signaling_NaN();
 
-  bool l_cumulus[64];
-  if (n > 64) throw std::runtime_error("pc2_initiation: seg_len > 64 not supported");
+  std::unique_ptr<bool[]> l_cumulus_store(new bool[n]);
+  bool* l_cumulus = l_cumulus_store.get();
   std::vector<double> zlcl_mix(n), r_theta_levels(std::size_t(n) * (nl + 1));
   for (int i = 1; i <= n; ++i) {
     l_cumulus[i - 1] = (cumulus[M2(i)] == 1);

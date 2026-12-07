@@ -14,6 +14,7 @@
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "science/kernels.hpp"
+#include "science/dynamics.hpp"
 #include "infrastructure/psy.hpp"
 #include "science/builtins.hpp"
 #include "science/coordinates.hpp"
@@ -51,10 +52,10 @@ KOKKOS_INLINE_FUNCTION void matvec3(const r_def jac[3][3], const r_def v[3], r_d
   }
 }
 
-void require_lowest_order(const Model& model, const char* what) {
+void require_lowest_order(const Model& model, const char* what, const bool spherical_ok = false) {
   if (model.k_h != 0 || model.k_v != 0)
     throw std::runtime_error(std::string("gungho_model port: ") + what + " is ported at lowest order only");
-  if (!model.u.fs().mesh().is_spherical()) return;
+  if (!model.u.fs().mesh().is_spherical() || spherical_ok) return;
   throw std::runtime_error(std::string("gungho_model port: ") + what + " is ported on planar meshes only");
 }
 
@@ -292,6 +293,7 @@ std::shared_ptr<WindMaps> build_sample_wind_maps(Model& model) {
   constexpr r_def normal[6][3] = {{1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0},
                                   {0.0, -1.0, 0.0}, {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0}};
   constexpr int B = 4, T = 5;
+  const bool spherical = w2->mesh().is_spherical();
   psy::for_each_cell(
       "compute_sample_u_ops", w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
         const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
@@ -310,9 +312,27 @@ std::shared_ptr<WindMaps> build_sample_wind_maps(Model& model) {
             coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
                                                   diff_basis_chi, df, jac, dj[df]);
             kernels::matrix_invert_3x3(jac, inv);
-            matvec3(inv, x_vector, jx);
-            matvec3(inv, y_vector, jy);
-            matvec3(inv, z_vector, jz);
+            if (!spherical) {
+              matvec3(inv, x_vector, jx);
+              matvec3(inv, y_vector, jy);
+              matvec3(inv, z_vector, jz);
+            } else {
+              // the (lon, lat, radial) unit vectors at this W2 point, rotated to Cartesian components
+              r_def a = 0.0, b = 0.0, h = 0.0;
+              for (int dfc = 0; dfc < g.ndf_chi; ++dfc) {
+                a = a + basis_chi(0, dfc, df) * chi1_e[dfc];
+                b = b + basis_chi(0, dfc, df) * chi2_e[dfc];
+                h = h + basis_chi(0, dfc, df) * chi3_e[dfc];
+              }
+              r_def lon, lat, rad, vx[3], vy[3], vz[3];
+              kernels::chi2llr(g.transform, a, b, h, ipanel, lon, lat, rad);
+              kernels::sphere2cart_vector(x_vector, lon, lat, vx);
+              kernels::sphere2cart_vector(y_vector, lon, lat, vy);
+              kernels::sphere2cart_vector(z_vector, lon, lat, vz);
+              matvec3(inv, vx, jx);
+              matvec3(inv, vy, jy);
+              matvec3(inv, vz, jz);
+            }
             face_x[df] = dot3(normal[df], jx);
             face_y[df] = dot3(normal[df], jy);
             face_z[df] = dot3(normal[df], jz);
@@ -351,7 +371,7 @@ std::shared_ptr<WindMaps> build_sample_wind_maps(Model& model) {
 // from the (exchanged) components, which is what the Fortran's halo exchange
 // of the broken field delivers.
 void set_wind(Model& model, const Field& u, const Field& u_lon, const Field& u_lat, const Field& u_up) {
-  require_lowest_order(model, "set_wind");
+  require_lowest_order(model, "set_wind", model.settings.physics.sample_physics_winds);
   const std::shared_ptr<WindMaps> maps = wind_maps(model);
   const WindMaps& m = *maps;
   if (model.settings.physics.sample_physics_winds) {

@@ -59,6 +59,8 @@ class Store {
   int ncells = 0;    // cells of the column mesh
   int nlayers = 0;   // layers of the model
   bool rad = false;  // the run has radiation (its band fields are allocated; layouts are a variant)
+  // which variant of a field that is empty in some configurations the run has: 1 allocated, 0 empty, -1 as the first row
+  std::function<int(const std::string&)> allocated;
   int nst = 11;      // surface tiles of the run (the layouts recorded for another number are not used)
   // The model's function space of a kind on its 3D or 2D (surface) mesh.
   std::function<std::shared_ptr<const lfric::FunctionSpace>(lfric::FsKind, bool twod)> get_space;
@@ -83,6 +85,9 @@ class Store {
   // Fortran actual arguments of the invoke (atm_sites.inc), found in the
   // store by their names (or `alias`), plus the scalars `sc` by the recorded
   // name. Per-cell kernels loop cells loop_start..loop_stop (default all).
+  // The UM orographic drag kernel over the columns where sd_orog is above zero, one segment of one column each (the
+  // PSy-lite loop of psykal_lite_phys_mod); the fields are named as the kernel's arguments.
+  void orographic_drag(const std::map<std::string, std::string>& names, int gw_segment);
   void call(const std::string& key, const std::map<std::string, Sc>& sc = {}, const Alias& alias = {},
             int loop_stop = -1);
 

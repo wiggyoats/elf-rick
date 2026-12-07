@@ -8,6 +8,7 @@
 // solve a linear system for corrections to wind and pressure about a
 // reference state (inner loop). That system is solved by block GCR,
 // preconditioned by reducing it to one equation for pressure.
+#include <map>
 #include <cstring>
 #include <cstdint>
 #include <cmath>
@@ -16,6 +17,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "apps/gungho_model/tracer_transport.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
@@ -975,7 +977,8 @@ void xh(const std::string& name, const Field& f) {
   std::snprintf(buf, sizeof buf, "%016llX", static_cast<unsigned long long>(h));
   log_event("DBG " + name + " " + buf);
   if (std::getenv("LFRIC_DUMP_XH")) {
-    std::FILE* out = std::fopen(("p_" + name + ".bin").c_str(), "wb");
+    static std::map<std::string, int> nth;  // the n-th call of each name (one file per call)
+    std::FILE* out = std::fopen(("p_" + name + "_" + std::to_string(++nth[name]) + ".bin").c_str(), "wb");
     std::fwrite(d.data(), sizeof(r_def), f.fs().last_dof_owned(), out);
     std::fclose(out);
   }
@@ -1392,7 +1395,7 @@ class SemiImplicitTimestep : public TimestepMethod {
   explicit SemiImplicitTimestep(Model& model) {
     const Settings& s = model.settings;
     // (the predictor and guess_np1 are read by the wave-dynamics branches only)
-    if ((s.use_wavedynamics && (s.horizontal_transport_predictor || s.si.guess_np1)) || s.limit_cfl)
+    if ((s.use_wavedynamics && s.si.guess_np1) || s.limit_cfl)
       throw std::runtime_error("gungho_model port: this combination of semi-implicit options is not ported");
     if (!s.use_wavedynamics && !s.use_physics)
       throw std::runtime_error("gungho_model: use_wavedynamics and use_physics are both off");
@@ -1506,10 +1509,15 @@ class SemiImplicitTimestep : public TimestepMethod {
 
     // The explicit part of the step, from the state at its start.
     rhs_alg(model, rhs_n_, varbeta * dt, state_after_slow_, state_n_, false, true);
+    if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("rhsn_" + std::to_string(i + 1), rhs_n_[i]);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(advected_state_[i], state_after_slow_[i]);
     // predictors_alg: the wind that is advected includes the explicit forcing.
-    if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
+    if (!s.si_momentum_equation) {
+      if (s.horizontal_transport_predictor) hori_mass_matrix_solver_alg(model, advected_state_[igh_u], rhs_n_[igh_u], &advected_state_[igh_u]);
+      else mass_matrix_solver_alg(c, s.solver, advected_state_[igh_u], rhs_n_[igh_u]);
+    }
     if (s.transport.use_density_predictor) density_predictor(model, advected_state_[igh_d], state_n_[igh_u], varbeta * dt);
+    if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("pred_" + std::to_string(i + 1), advected_state_[i]);
 
     const Operator* mm_vel_np1 = s.dlayer_on ? &get_mm_w2_dl(model, stage_->levels[0]) : nullptr;  // dlayer_rhs
     const bool moist_correction = moist && s.solver_moisture_conservation;
@@ -1532,7 +1540,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       xh("adv_t", advected_state_[igh_t]);
       xh("adv_d", advected_state_[igh_d]);
       const TransportOuterState outer_state{outer, cheap_update ? &adv_inc_prev_ : nullptr,
-                                            cheap_update ? &wind_prev_ : nullptr, &state_after_slow_[igh_d]};
+                                            cheap_update ? &wind_prev_ : nullptr, &state_after_slow_[igh_d],
+                                            make_tracer_hook(model, outer, Stepper::siqn)};
       gungho_transport_control_alg(model, rhs_adv_, advected_state_, state_[igh_u], state_n_[igh_u], Stepper::siqn,
                                    moist ? &model.mr : nullptr, moist ? &mr_after_slow_ : nullptr, &outer_state);
       if (cheap_update && outer < s.outer_iterations) {
@@ -1547,6 +1556,8 @@ class SemiImplicitTimestep : public TimestepMethod {
       }
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_after_slow_[igh_d], rhs_adv_[igh_d]);
+      if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("adv_o" + std::to_string(outer) + "_" + std::to_string(i + 1), rhs_adv_[i]);
+      if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("advst_o" + std::to_string(outer) + "_" + std::to_string(i + 1), advected_state_[i]);
       xh("tr_u", rhs_adv_[igh_u]);
       xh("tr_t", rhs_adv_[igh_t]);
       xh("tr_d", rhs_adv_[igh_d]);
@@ -1573,6 +1584,9 @@ class SemiImplicitTimestep : public TimestepMethod {
         std::snprintf(line, sizeof line, "loop indices (o, i): %3d%3d", outer, inner);
         log_event(line);
         if (inner > 1) rhs_alg(model, rhs_np1_, -varalpha * dt, state_, state_, true, false, mm_vel_np1);
+        if (trace_enabled())
+          for (int i = 0; i < bundle_size; ++i)
+            xh("rhsnp1_o" + std::to_string(outer) + "i" + std::to_string(inner) + "_" + std::to_string(i + 1), rhs_np1_[i]);
 
         const bool lam = s.lam.on;
         if (lam && inner == 1 && outer == 1) {
@@ -1636,6 +1650,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       }
     }
 
+    if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("fin_" + std::to_string(i + 1), state_[i]);
     // mixing_alg: Smagorinsky mixing, then viscosity.
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
@@ -1731,11 +1746,16 @@ class TrBdf2Timestep : public TimestepMethod {
     // ---- TR stage ----
     rhs_alg(model, rhs_n_, tr_gamma * dt, state_dag_, state_n_, false, true);
     for (int i = 0; i < bundle_size; ++i) builtins::setval_X(state_to_adv_[i], state_dag_[i]);
-    if (!s.si_momentum_equation) mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);  // predictors_alg
+    if (!s.si_momentum_equation) {  // predictors_alg
+      if (s.horizontal_transport_predictor) hori_mass_matrix_solver_alg(model, state_to_adv_[igh_u], rhs_n_[igh_u], &state_to_adv_[igh_u]);
+      else mass_matrix_solver_alg(c, s.solver, state_to_adv_[igh_u], rhs_n_[igh_u]);
+    }
     if (s.transport.use_density_predictor) density_predictor(model, state_to_adv_[igh_d], state_n_[igh_u], tr_gamma * dt);
     const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
-      gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr);
+      const TransportOuterState outer_tr{outer, nullptr, nullptr, nullptr, make_tracer_hook(model, outer, Stepper::tr)};
+      gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr, nullptr,
+                                   nullptr, &outer_tr);
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_dag_[igh_d], rhs_adv_[igh_d]);
       if (outer == s.outer_iterations) {
@@ -1780,7 +1800,9 @@ class TrBdf2Timestep : public TimestepMethod {
     // ---- BDF2 stage ----
     const Operator* mm_vel_bdf2 = s.dlayer_on ? &get_mm_w2_dl(model, bdf2_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
-      gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2);
+      const TransportOuterState outer_bdf{outer, nullptr, nullptr, nullptr, make_tracer_hook(model, outer, Stepper::bdf2)};
+      gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2, nullptr,
+                                   nullptr, &outer_bdf);
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_bdf_[igh_d], rhs_adv_[igh_d]);
       weak_form_theta(c);

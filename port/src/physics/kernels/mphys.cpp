@@ -63,7 +63,6 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   if (murk != nullptr) throw std::runtime_error("mphys: murk_prognostic not ported");
   if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
   if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
-  if (!(l_orograin && l_orograin_block)) throw std::runtime_error("mphys: orog_rain/orog_block off not ported");
   if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) throw std::runtime_error("mphys: i_cld_off not ported");
   (void)autoconv; (void)accretion; (void)rim_cry; (void)rim_agg;
   (void)tnuc;
@@ -148,21 +147,30 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
     rhcpt[k - 1] = cloud_inputs_mod::rhcrit[k];
   }
 
-  // orog_rain
-  for (int i = 1; i <= seg_len; ++i) {
-    zb[i - 1] = 0.0;
-    hmteff[i - 1] = sd_orog[M2(i) - 1] * nsigmasf;
-  }
-  // orog_block
-  for (int i = 1; i <= seg_len; ++i) {
-    for (int k = 1; k <= nlayers; ++k) {
-      theta[K1(i, k)] = theta_in_wth[Mw(i) + k - 1];
-      z_rho[K1(i, k)] = r_rho_levels[K1(i, k)] - r_theta_levels[K0(i, 0)];
-      z_theta[K1(i, k)] = r_theta_levels[K0(i, k)] - r_theta_levels[K0(i, 0)];
+  // Low-level blocking for the Seeder Feeder scheme
+  if (l_orograin) {
+    for (int i = 1; i <= seg_len; ++i) {
+      zb[i - 1] = 0.0;
+      hmteff[i - 1] = sd_orog[M2(i) - 1] * nsigmasf;
+    }
+    if (l_orograin_block) {
+      for (int i = 1; i <= seg_len; ++i) {
+        for (int k = 1; k <= nlayers; ++k) {
+          theta[K1(i, k)] = theta_in_wth[Mw(i) + k - 1];
+          z_rho[K1(i, k)] = r_rho_levels[K1(i, k)] - r_theta_levels[K0(i, 0)];
+          z_theta[K1(i, k)] = r_theta_levels[K0(i, k)] - r_theta_levels[K0(i, 0)];
+        }
+      }
+      lsp_froude_moist(nlayers, seg_len, u_on_p.data(), v_on_p.data(), theta.data(), z_rho.data(), z_theta.data(),
+                       hmteff.data(), zb.data());
+    }
+  } else {
+    // needed so the conversion to single precision works
+    for (int i = 1; i <= seg_len; ++i) {
+      zb[i - 1] = 0.0;
+      hmteff[i - 1] = 0.0;
     }
   }
-  lsp_froude_moist(nlayers, seg_len, u_on_p.data(), v_on_p.data(), theta.data(), z_rho.data(), z_theta.data(),
-                   hmteff.data(), zb.data());
 
   LsPpnArgs a;
   a.ni = seg_len;

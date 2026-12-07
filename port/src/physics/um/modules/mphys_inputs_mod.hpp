@@ -105,12 +105,12 @@ inline void init_precip(const lfric::NamelistFile& nml) {
   sediment_loc = all_sed_start;
   timestep_mp_in = 120;
   aut_qc = nml.get_real("microphysics", "aut_qc");
-  l_orograin = nml.get_logical("microphysics", "orog_rain");
-  l_orogrime = nml.get_logical("microphysics", "orog_rime");
-  l_orograin_block = nml.get_logical("microphysics", "orog_block");
-  nsigmasf = nml.get_real("microphysics", "nsigmasf");
-  nscalesf = nml.get_real("microphysics", "nscalesf");
-  fcrit = nml.get_real("microphysics", "fcrit");
+  l_orograin = nml.get_logical("microphysics", "orog_rain");  // the orographic items below default to rmdi / false when absent
+  l_orogrime = nml.get_logical("microphysics", "orog_rime", false);  // absent: default .false.
+  l_orograin_block = nml.get_logical("microphysics", "orog_block", false);
+  nsigmasf = nml.raw("microphysics", "nsigmasf").has_value() ? nml.get_real("microphysics", "nsigmasf") : rmdi;
+  nscalesf = nml.raw("microphysics", "nscalesf").has_value() ? nml.get_real("microphysics", "nscalesf") : rmdi;
+  fcrit = nml.raw("microphysics", "fcrit").has_value() ? nml.get_real("microphysics", "fcrit") : rmdi;
   // check_run_precip
   if (!l_rain) graupel_option = no_graupel;
   l_mcr_qgraup = graupel_option != no_graupel;

@@ -104,17 +104,17 @@ inline void mass_matrix_solver_alg(FemConstants& c, const MassMatrixSolverSettin
     operator_tri_solve(y, x, c.mass_matrix(FsKind::Wtheta));
     return;
   }
-  if (kind != FsKind::W2 && kind != FsKind::W1 && kind != FsKind::Wtheta)
-    throw std::runtime_error("mass_matrix_solver_alg: only W1, W2 and Wtheta are ported");
-  const bool w1 = kind == FsKind::W1, wt = kind == FsKind::Wtheta;
+  if (kind != FsKind::W2 && kind != FsKind::W1 && kind != FsKind::Wtheta && kind != FsKind::W2H)
+    throw std::runtime_error("mass_matrix_solver_alg: only W1, W2, W2H and Wtheta are ported");
+  const bool w1 = kind == FsKind::W1, wt = kind == FsKind::Wtheta, w2h = kind == FsKind::W2H;
   const r_def solver_a_tol = 1.0e-16;
   const Operator& mass_matrix = c.mass_matrix(kind);
-  const Field& diagonal = w1 ? c.mass_matrix_diagonal_w1() : wt ? c.mass_matrix_diagonal_wtheta() : c.mass_matrix_diagonal_w2();
+  const Field& diagonal = w1 ? c.mass_matrix_diagonal_w1() : wt ? c.mass_matrix_diagonal_wtheta() : w2h ? c.mass_matrix_diagonal_w2h() : c.mass_matrix_diagonal_w2();
   // name_from_functionspace, padded as LFRic's string is.
-  log_event(std::string("Mass matrix solve for ") + (w1 ? "W1    " : wt ? "Wtheta" : "W2    ") + "           space.",
+  log_event(std::string("Mass matrix solve for ") + (w1 ? "W1    " : wt ? "Wtheta" : w2h ? "W2h   " : "W2    ") + "           space.",
             LogLevel::Debug);
   // Wtheta takes no boundary condition (apply_bc is set for W1, W2, W2v).
-  MassMatrixOperator op(mass_matrix, wt ? false : bc_flag);
+  MassMatrixOperator op(mass_matrix, (wt || w2h) ? false : bc_flag);
   log_event("Created mass matrix operator", LogLevel::Debug);
   std::unique_ptr<PreconditionerT<r_def>> prec;
   if (s.preconditioner == "diagonal") {

@@ -13,7 +13,7 @@ enum class Geometry { Spherical, Planar };
 enum class Topology { Periodic, Channel, NonPeriodic };
 enum class CoordSystem { XYZ, Native };
 enum class CoordSpace { W0, Wchi, Wtheta };
-enum class ExtrusionMethod { Uniform, Dcmip, UmL70_50t_20s_80km, UmL70_61t_9s_40km, UmL85_50t_35s_85km };
+enum class ExtrusionMethod { Uniform, Dcmip, UmL70_50t_20s_80km, UmL70_61t_9s_40km, UmL85_50t_35s_85km, SpecifiedValues };
 
 struct Config {
   struct BaseMesh {

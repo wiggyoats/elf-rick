@@ -9,6 +9,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -32,6 +33,7 @@ struct NamelistTransport {
   std::string max_vert_cfl_calc;  // 'dep_point' or 'uniform'
   r_def cfl_mol_3d_stab = 1.0, cfl_mol_2d_stab = 1.0, cfl_mol_1d_stab = 1.0;
   std::string dry_field_name = "density";
+  std::string si_outer_transport = "none";  // none, advective, horizontal_sl or no_mono
   std::string vertical_sl_order = "cubic";
   std::string runge_kutta_method;  // for the method-of-lines stages
   int fv_horizontal_order = 2, fv_vertical_order = 2;
@@ -50,6 +52,9 @@ struct NamelistTransport {
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
   bool theta_dispersion_correction = false;
+  std::string theta_variable = "dry";  // dry, virtual_dry (moist is not ported)
+  bool adjust_theta = false;
+  r_def adjust_theta_above = 0.0;
   std::string departure_horizontal_limit = "cap";  // &departure_points horizontal_limit
   std::string min_val_method = "clipping";
 
@@ -116,6 +121,7 @@ struct Settings {
     r_def mix_factor = 0.0, max_diff_factor = 0.0;
     bool conservative_diffusion = false, density_weighted = false, fullstress = false;
     bool use_geo = false;  // smag_l_calc = 'UseGeo'
+    bool fast_um = false;  // smagorinsky_placement = 'fast' with the UM boundary layer: done by the fast physics (see atm_physics)
   } smagorinsky;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
@@ -255,11 +261,14 @@ enum class Stepper { rk, siqn, tr, bdf2 };  // tr, bdf2: the stages of TR-BDF2
 // With moisture, mr_out receives the transported mixing ratios mr_in.
 // The cheap transport update (cheap_update) and the dry density at the start
 // of the step (rho_d_n), as the semi-implicit stepper passes them.
+struct FfslTransport;  // ffsl.hpp
 struct TransportOuterState {
   int outer = 1;
   const Bundle* prev_inc = nullptr;      // the previous outer iteration's increments
   const lfric::Field* wind_prev = nullptr;
   const lfric::Field* rho_d_n = nullptr;
+  // The physics tracers' transport (tracer_transport.hpp), called after the potential temperature's.
+  std::function<void(FfslTransport&)> tracer_hook;
 };
 void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
                                   const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper,
@@ -313,6 +322,7 @@ lfric::Field compute_detj_at_w2(const lfric::Coordinates& coordinates,
                                 const std::shared_ptr<const lfric::FunctionSpace>& w2);  // on any mesh
 // The height of each node of a space above the surface (gungho_model.cpp).
 lfric::Field compute_height(Model& model, lfric::FsKind kind);
+lfric::Field compute_height_continuous(Model& model, lfric::FsKind kind);  // W1, W2
 lfric::Field compute_height(const lfric::Coordinates& c, const std::shared_ptr<const lfric::FunctionSpace>& fs);
 
 struct Model {

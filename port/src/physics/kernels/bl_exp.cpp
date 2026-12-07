@@ -1,4 +1,5 @@
 // bl_exp_kernel_mod (lfric_atm), ported bit for bit: interface to the explicit UM boundary layer.
+#include <algorithm>
 #include "physics/kernels/bl_exp.hpp"
 
 #include <cmath>
@@ -524,12 +525,15 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     while (k < nlsizes_namelist_mod::bl_levels && domain_height * level_heights_mod::eta_theta_levels[k] < 6000.0) ++k;
     bl_option_mod::nl_bl_levels = k;
   }
-  // um_domain_init: delta_lambda = (sum of delta over the Wtheta dofs) / (their number * planet_radius)
-  {
+  // um_domain_init: delta_lambda = (sum of delta over the owned Wtheta dofs) / (their number * planet_radius),
+  // summed over all ranks. A driver that has the other ranks' delta fields presets cderived_mod::delta_lambda
+  // (kcap_tests does, from the captured bl_exp calls of every rank); then it is left alone.
+  if (cderived_mod::delta_lambda == -1073741824.0) {
     kcap::Array& d = r.get("delta_data");
     const double* dd = d.r8();
+    const std::size_t owned = std::min<std::size_t>(d.count(), std::size_t(seg_len) * std::size_t(nlayers + 1));
     double sum_delta = 0.0, sum_ones = 0.0;
-    for (std::size_t i = 0; i < d.count(); ++i) {
+    for (std::size_t i = 0; i < owned; ++i) {
       sum_delta += dd[i];
       sum_ones += 1.0;
     }

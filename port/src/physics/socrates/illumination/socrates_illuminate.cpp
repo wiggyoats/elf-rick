@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "physics/socrates/illumination/solang_mod.hpp"
+#include "physics/socrates/illumination/solinc_mod.hpp"
 #include "physics/socrates/illumination/solpos_mod.hpp"
 
 namespace lfric::physics::socrates {
@@ -12,7 +13,7 @@ namespace lfric::physics::socrates {
 void illuminate(const IlluminateArgs& a) {
   double eqt = 0.0, sindec = 0.0, scs = 0.0;
   // set_orbit
-  const StrOrbit orbit = set_orbit(a.i_elements, a.i_spin, a.observer_lon, a.observer_lat);
+  const StrOrbit orbit = set_orbit(a.i_elements, a.i_spin, a.observer_lon, a.observer_lat, a.elements);
   const double second = a.second_of_day;
   const double dt = a.length_of_timestep;
 
@@ -30,9 +31,10 @@ void illuminate(const IlluminateArgs& a) {
 
     const int n = a.n_profile;
     std::vector<double> lat(a.latitude, a.latitude + n), lon(a.longitude, a.longitude + n);
-    std::vector<double> cos_zen(n), lit_frac(n);
+    std::vector<double> cos_zen(n), lit_frac(n), sol_az(n), cz_beg(n), cz_end(n);
 
-    solang(orbit, second, dt, sindec, eqt, lat.data(), lon.data(), n, lit_frac.data(), cos_zen.data());
+    solang(orbit, second, dt, sindec, eqt, lat.data(), lon.data(), n, lit_frac.data(), cos_zen.data(),
+          sol_az.data(), cz_beg.data(), cz_end.data());
 
     if (a.lit_fraction)
       for (int i = 0; i < n; ++i) a.lit_fraction[i] = lit_frac[i];
@@ -42,9 +44,14 @@ void illuminate(const IlluminateArgs& a) {
       for (int i = 0; i < n; ++i) a.stellar_irradiance[i] = a.stellar_constant * scs * lit_frac[i];
 
     if (a.has_slope_flags && a.orographic_correction) {
-      if (a.l_slope || a.l_shading)
-        throw std::runtime_error("illuminate: slope/shading orographic correction not ported");
-      for (int i = 0; i < n; ++i) a.orographic_correction[i] = 1.0;
+      if (a.l_shading) throw std::runtime_error("illuminate: horizon shading not ported");
+      if (a.l_slope) {
+        std::vector<double> oc(n);
+        solinc(n, cos_zen.data(), sol_az.data(), a.slope_aspect, a.slope_angle, oc.data());
+        for (int i = 0; i < n; ++i) a.orographic_correction[i] = oc[i];
+      } else {
+        for (int i = 0; i < n; ++i) a.orographic_correction[i] = 1.0;
+      }
     }
   }
 }

@@ -112,7 +112,7 @@ namespace {
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   const int nlayers = r.i4s("nlayers_du_spectral_gwd"), seg_len = r.i4s("ncell_2d_no_halos");
-  if (nlayers != 85) throw std::runtime_error("spectral_gwd: only the 85-level extrusion is ported");
+  level_heights_mod::init(nml);  // eta_theta_levels of the extrusion (um_L85 / um_L70 / specified)
   // planet_constants_mod, timestep_mod, g_wave_input_mod and the &spectral_gwd switch
   planet_constants_mod::init(nml);
   planet_constants_mod::init_radius(nml);

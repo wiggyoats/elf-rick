@@ -18,6 +18,7 @@
 #include "infrastructure/psy.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
+#include "science/mass_matrix_solver.hpp"
 #include "science/idealised.hpp"
 #include "science/operators.hpp"
 
@@ -1623,24 +1624,30 @@ namespace {
 // Port of watkins_code: in each column, the vertical flux of the first
 // V-H-V half step, adjusted from half the total so that no intermediate
 // Lipschitz number exceeds a threshold where it can be avoided.
-void watkins(Model& model, const Field& first_v_wind, const Field& lipschitz_max, const Field& wind, const r_def dt,
-             const Field& detj) {
+int watkins(Model& model, const Field& first_v_wind, const Field& lipschitz_max, const Field& wind, const r_def dt,
+            const Field& detj) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
   const auto fv = first_v_wind.data(), lmax = lipschitz_max.data();
   const kernels::ConstData w = wind.data(), dj = detj.data();
   const kernels::Dofmap map_v = first_v_wind.fs().dofmap(), map_w2 = wind.fs().dofmap(), map_w3 = detj.fs().dofmap(),
                         map_2d = c.w3_2d->dofmap();
   const int nlayers = wind.fs().nlayers();
+  Kokkos::View<int*> failures("watkins_failures", c.w3_2d->undf());
   psy::for_each_cell(
       "watkins", wind.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
         const int v = map_v(cell, 0), w3 = map_w3(cell, 0);
         const auto wf = [&](const int face, const int k) { return w(map_w2(cell, face) + k); };
         const auto djk = [&](const int k) { return dj(w3 + k); };
         const auto fvk = [&](const int k) -> r_def& { return fv(v + k); };
-        lmax(map_2d(cell, 0)) = watkins_column(nlayers, wf, djk, dt, fvk);
+        lmax(map_2d(cell, 0)) = watkins_column(nlayers, wf, djk, dt, fvk, &failures(map_2d(cell, 0)));
       });
   first_v_wind.set_dirty();
   lipschitz_max.set_dirty();
+  int failed = 0;
+  Kokkos::parallel_reduce(
+      "watkins_failures", failures.extent(0), KOKKOS_LAMBDA(const int i, int& m) { m = failures(i) > m ? failures(i) : m; },
+      Kokkos::Max<int>(failed));
+  return failed;
 }
 
 }  // namespace
@@ -1657,12 +1664,13 @@ void FfslTransport::initialise_watkins() {
   builtins::setval_c(vert, 0.0);
   builtins::a_times_X(wind_flux, dt_substep, transporting_wind);
   split_w2_field_ffsl(model, hori, vert, wind_flux);
-  watkins(model, step_1, lipschitz_max, wind_flux, 1.0, get_detj_at_w3(model));
+  const int watkins_fail = watkins(model, step_1, lipschitz_max, wind_flux, 1.0, get_detj_at_w3(model));
+  if (watkins_fail > 0 && t.substep_transport == "adaptive")
+    throw std::runtime_error("gungho_model port: the Watkins algorithm failed; adaptive splitting and substepping are not ported");
   builtins::X_minus_Y(step_3, vert, step_1);
   r_def lmin, lmaxv;
   builtins::field_min_max(lipschitz_max, lmin, lmaxv);
   log_event("Transport: max intermediate Lipschitz " + fortran_e(lmaxv, 16, 8));
-  (void)t;
   unity.initialise_unity_steps(model, reference_splitting, num_substeps, {step_1, hori, step_3});
   unity.log_courant();
 }
@@ -1730,6 +1738,7 @@ struct FieldTransport {
   int splitting, equation_form, horizontal_monotone, vertical_monotone, ffsl_vertical_order, special_edges_monotone;
   bool log_space, reversible, enforce_min_value;
   r_def min_value;
+  int horizontal_method = 2, vertical_method = 2;  // after transport_metadata%update_metadata
   int split_step = 1;        // of the substep (and of the whole step: one substep)
   Field field_n;             // the field at the start of the whole step
   std::vector<Field> fluxes; // per split step, for build_up_flux
@@ -2509,12 +2518,296 @@ void vertical_sl_advective(FieldTransport& ft, const Field& field_np1, const Fie
 }
 
 
+// ---------------------------------------------------------------------------
+// Horizontal semi-Lagrangian transport in advective form
+// (horizontal_sl_advective_alg; horizontal_linear_sl, horizontal_cubic_sl and
+// horizontal_cubic_sl_sphere kernels), on W3 and Wtheta columns.
+// ---------------------------------------------------------------------------
+
+constexpr int hsl_maxl = 96;  // points in a column
+constexpr int hsl_maxs = 33;  // cells in a one-dimensional stencil
+
+// The displacement of each point of a column along one axis, from the W2H
+// departure distances of the cell's two faces along it.
+KOKKOS_INLINE_FUNCTION void hsl_displacement(r_def* disp, const kernels::ConstData& dep, const int dl, const int dr,
+                                             const int nl, const int nlayers, const bool wtheta,
+                                             const r_def direction) {
+  if (!wtheta) {
+    for (int k = 0; k < nl; ++k) disp[k] = 0.5 * direction * (dep(dl + k) + dep(dr + k));
+  } else {
+    disp[0] = 0.5 * direction * (dep(dl) + dep(dr));
+    if (nlayers > 1)
+      for (int k = 1; k <= nl - 2; ++k)
+        disp[k] = 0.25 * direction * (((dep(dl + k - 1) + dep(dl + k)) + dep(dr + k - 1)) + dep(dr + k));
+    disp[nl - 1] = 0.5 * direction * (dep(dl + nl - 2) + dep(dr + nl - 2));
+  }
+}
+
+// Port of horizontal_linear_sl_1d. smap is indexed by the relative cell + me.
+KOKKOS_INLINE_FUNCTION void hsl_linear_1d(const kernels::Data& out, const kernels::ConstData& field, const int base,
+                                          const int* smap, const int me, const int extent_l, const int extent_r,
+                                          const r_def* disp, const int nl) {
+  for (int k = 0; k < nl; ++k) {
+    const int int_disp = static_cast<int>(disp[k]);
+    const r_def xx = Kokkos::fabs(disp[k] - static_cast<r_def>(int_disp));
+    const int sign_disp = static_cast<int>(Kokkos::copysign(1.0, disp[k]));
+    const int rel_idx_hi = -sign_disp - int_disp;
+    r_def fl[2];
+    for (int j = 1; j <= 2; ++j) {
+      const int rel = Kokkos::min(extent_r, Kokkos::max(-extent_l, rel_idx_hi + (2 - j) * sign_disp));
+      fl[j - 1] = field(smap[rel + me] + k);
+    }
+    out(base + k) = -((xx - 1.0) * fl[0]) + xx * fl[1];
+  }
+}
+
+// Port of horizontal_cubic_sl_1d (sphere = false) and
+// horizontal_cubic_sl_sphere_1d (sphere = true, with the rotated-edge
+// distances rot_l, rot_r and the swapped field).
+KOKKOS_INLINE_FUNCTION void hsl_cubic_1d(const kernels::Data& increment, const kernels::ConstData& field,
+                                         const kernels::ConstData& field_swapped, const bool sphere, const int rot_l,
+                                         const int rot_r, const int base, const int* smap, const int me,
+                                         const int extent_l, const int extent_r, const r_def* disp, const int nl,
+                                         const int monotone) {
+  constexpr r_def x0 = 0.0, x1 = 1.0, x2 = 2.0, x3 = 3.0;
+  constexpr r_def den0 = 1.0 / ((x0 - x1) * (x0 - x2) * (x0 - x3));
+  constexpr r_def den1 = 1.0 / ((x1 - x0) * (x1 - x2) * (x1 - x3));
+  constexpr r_def den2 = 1.0 / ((x2 - x0) * (x2 - x1) * (x2 - x3));
+  constexpr r_def den3 = 1.0 / ((x3 - x0) * (x3 - x1) * (x3 - x2));
+  for (int k = 0; k < nl; ++k) {
+    const int int_disp = static_cast<int>(disp[k]);
+    const r_def xx = 1.0 + Kokkos::fabs(disp[k] - static_cast<r_def>(int_disp));
+    const int sign_disp = static_cast<int>(Kokkos::copysign(1.0, disp[k]));
+    const int rel_idx_hi_p = -2 * sign_disp - int_disp;
+    r_def fl[4];
+    for (int j = 1; j <= 4; ++j) {
+      const int rel = Kokkos::min(extent_r, Kokkos::max(-extent_l, rel_idx_hi_p + (4 - j) * sign_disp));
+      const int f_idx = smap[rel + me] + k;
+      if (sphere) {
+        const int sa = rel - rot_l - 1 >= 0 ? 1 : -1, sb = rot_r - rel - 1 >= 0 ? 1 : -1;
+        const r_def swap_switch = static_cast<r_def>(1 - (1 + sa) * (1 + sb) / 4);
+        fl[j - 1] = (1.0 - swap_switch) * field(f_idx) + swap_switch * field_swapped(f_idx);
+      } else {
+        fl[j - 1] = field(f_idx);
+      }
+    }
+    r_def out = (xx - x1) * (xx - x2) * (xx - x3) * den0 * fl[0] + (xx - x0) * (xx - x2) * (xx - x3) * den1 * fl[1] +
+                (xx - x0) * (xx - x1) * (xx - x3) * den2 * fl[2] + (xx - x0) * (xx - x1) * (xx - x2) * den3 * fl[3];
+    if (monotone == 4 || monotone == 5) {
+      r_def q_min, q_max;
+      if (monotone == 4) {
+        q_min = fl[2] < fl[1] ? fl[2] : fl[1];
+        q_max = fl[2] > fl[1] ? fl[2] : fl[1];
+      } else {
+        q_min = fl[0];
+        q_max = fl[0];
+        for (int j = 1; j < 4; ++j) {
+          q_min = fl[j] < q_min ? fl[j] : q_min;
+          q_max = fl[j] > q_max ? fl[j] : q_max;
+        }
+      }
+      const r_def lo = out > q_min ? out : q_min;
+      out = lo < q_max ? lo : q_max;
+    } else if (monotone == 6) {
+      out = out > 0.0 ? out : 0.0;
+    }
+    if (std::getenv("DBG_CELL") && base + k == 6290 && field(base + k) > 300.0) {  // TEMP PROBE
+      std::printf("DBG mono=%d base=%d k=%d disp=%.17g xx=%.17g sign=%d int_disp=%d out=%.17g f=%.17g fl=%.17g %.17g %.17g %.17g sphere=%d rl=%d rr=%d ext=%d %d\n", monotone, base, k, disp[k], xx, sign_disp, int_disp, out, field(base + k), fl[0], fl[1], fl[2], fl[3], (int)sphere, rot_l, rot_r, extent_l, extent_r);
+    }
+    increment(base + k) = out - field(base + k);
+  }
+}
+
+// Gathers the one-dimensional stencil of a cell along an axis.
+struct HslStencil {
+  int map[hsl_maxs];
+  int extent_l, extent_r;
+};
+
+// Port of horizontal_linear_sl_kernel: both directions' interpolations of one field.
+void horizontal_linear_sl(const Field& field_x, const Field& field_y, const Field& field,
+                          const int stencil_extent, const Field& dep_dist) {
+  exchange_to(field, stencil_extent);
+  const FunctionSpace& fs = field.fs();
+  const bool wtheta = fs.kind() == FsKind::Wtheta;
+  const int nlayers = fs.nlayers(), nl = wtheta ? nlayers + 1 : nlayers;
+  if (nl > hsl_maxl || stencil_extent > (hsl_maxs - 1) / 2)
+    throw std::runtime_error("horizontal_linear_sl: column or stencil too large");
+  const Stencil2D& st = fs.stencil_cross2d(stencil_extent);
+  const auto smap = st.dofmap;
+  const auto ssize = st.size;
+  const kernels::Data ox = field_x.data(), oy = field_y.data();
+  const kernels::ConstData f = field.data(), dep = dep_dist.data();
+  const kernels::Dofmap map_wf = fs.dofmap(), map_w2h = dep_dist.fs().dofmap();
+  const int me = stencil_extent;
+  psy::for_each_cell(
+      "horizontal_linear_sl", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        int mx[hsl_maxs], my[hsl_maxs];
+        const int xl = ssize(cell, face_W) - 1, xr = ssize(cell, face_E) - 1;
+        const int yl = ssize(cell, face_S) - 1, yr = ssize(cell, face_N) - 1;
+        for (int i = -xl; i <= 0; ++i) mx[i + me] = smap(cell, face_W, -i, 0);
+        for (int i = 1; i <= xr; ++i) mx[i + me] = smap(cell, face_E, i, 0);
+        for (int i = -yl; i <= 0; ++i) my[i + me] = smap(cell, face_S, -i, 0);
+        for (int i = 1; i <= yr; ++i) my[i + me] = smap(cell, face_N, i, 0);
+        const int base = map_wf(cell, 0);
+        r_def disp[hsl_maxl];
+        hsl_displacement(disp, dep, map_w2h(cell, face_W), map_w2h(cell, face_E), nl, nlayers, wtheta, 1.0);
+        hsl_linear_1d(ox, f, base, mx, me, xl, xr, disp, nl);
+        hsl_displacement(disp, dep, map_w2h(cell, face_S), map_w2h(cell, face_N), nl, nlayers, wtheta, -1.0);
+        hsl_linear_1d(oy, f, base, my, me, yl, yr, disp, nl);
+      });
+  field_x.set_dirty();
+  field_y.set_dirty();
+}
+
+// Port of horizontal_cubic_sl_sphere_kernel.
+void horizontal_cubic_sl_sphere(Model& model, const Field& increment_x, const Field& increment_y,
+                                const Field& field_x, const Field& field_y, const int stencil_extent,
+                                const Field& dep_dist, const int monotone) {
+  exchange_to(field_x, stencil_extent);
+  exchange_to(field_y, stencil_extent);
+  const FunctionSpace& fs = field_x.fs();
+  const bool wtheta = fs.kind() == FsKind::Wtheta;
+  const int nlayers = fs.nlayers(), nl = wtheta ? nlayers + 1 : nlayers;
+  if (nl > hsl_maxl || stencil_extent > (hsl_maxs - 1) / 2)
+    throw std::runtime_error("horizontal_cubic_sl_sphere: column or stencil too large");
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  const Stencil2D& st = fs.stencil_cross2d(stencil_extent);
+  const auto smap = st.dofmap;
+  const auto ssize = st.size;
+  const kernels::Data ix = increment_x.data(), iy = increment_y.data();
+  const kernels::ConstData fx = field_x.data(), fy = field_y.data(), dep = dep_dist.data();
+  const kernels::Dofmap map_wf = fs.dofmap(), map_w2h = dep_dist.fs().dofmap();
+  const auto pW = c.panel_edge_dist[ped_W], pE = c.panel_edge_dist[ped_E], pS = c.panel_edge_dist[ped_S],
+             pN = c.panel_edge_dist[ped_N];
+  const auto pid = model.coordinates.panel_id.data();
+  const kernels::Dofmap map_pid = model.coordinates.panel_id.fs().dofmap();
+  const int me = stencil_extent;
+  psy::for_each_cell(
+      "horizontal_cubic_sl_sphere", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
+        int mx[hsl_maxs], my[hsl_maxs];
+        const int xl = ssize(cell, face_W) - 1, xr = ssize(cell, face_E) - 1;
+        const int yl = ssize(cell, face_S) - 1, yr = ssize(cell, face_N) - 1;
+        for (int i = -xl; i <= 0; ++i) mx[i + me] = smap(cell, face_W, -i, 0);
+        for (int i = 1; i <= xr; ++i) mx[i + me] = smap(cell, face_E, i, 0);
+        for (int i = -yl; i <= 0; ++i) my[i + me] = smap(cell, face_S, -i, 0);
+        for (int i = 1; i <= yr; ++i) my[i + me] = smap(cell, face_N, i, 0);
+        const int base = map_wf(cell, 0);
+        const int pidx = map_pid(cell, 0);
+        const int ipanel = static_cast<int>(pid(pidx));
+        const int dW = pW(pidx), dE = pE(pidx), dS = pS(pidx), dN = pN(pidx);
+        r_def disp[hsl_maxl];
+        // x direction: the y-advanced field along x; swapped with the x-advanced one
+        {
+          const bool sph = crosses_rotated_panel_edge(dW, dE, Kokkos::max(xl, xr), ipanel, 1);
+          int rot_l = -FAR_AWAY, rot_r = FAR_AWAY;
+          if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_W)) > 0) rot_l = -Kokkos::abs(dW);
+          if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_E)) > 0) rot_r = Kokkos::abs(dE);
+          hsl_displacement(disp, dep, map_w2h(cell, face_W), map_w2h(cell, face_E), nl, nlayers, wtheta, 1.0);
+          hsl_cubic_1d(ix, fy, fx, sph, rot_l, rot_r, base, mx, me, xl, xr, disp, nl, monotone);
+        }
+        {
+          const bool sph = crosses_rotated_panel_edge(dS, dN, Kokkos::max(yl, yr), ipanel, 2);
+          int rot_l = -FAR_AWAY, rot_r = FAR_AWAY;
+          if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_S)) > 0) rot_l = -Kokkos::abs(dS);
+          if (Kokkos::abs(rotated_panel_neighbour(ipanel, face_N)) > 0) rot_r = Kokkos::abs(dN);
+          hsl_displacement(disp, dep, map_w2h(cell, face_S), map_w2h(cell, face_N), nl, nlayers, wtheta, -1.0);
+          if (std::getenv("DBG_CELL") && base == 6279 && wtheta) {  // TEMP PROBE
+            const int dl = map_w2h(cell, face_S), dr = map_w2h(cell, face_N);
+            std::printf("DBGD %.17g %.17g %.17g %.17g disp=%.17g\n", dep(dl + 10), dep(dl + 11), dep(dr + 10), dep(dr + 11), disp[11]);
+          }
+          hsl_cubic_1d(iy, fx, fy, sph, rot_l, rot_r, base, my, me, yl, yr, disp, nl, monotone);
+        }
+      });
+  increment_x.set_dirty();
+  increment_y.set_dirty();
+}
+
+// horizontal_sl_advective_alg: a horizontal split step of advective semi-Lagrangian
+// transport by COSMIC splitting: linear half steps, then cubic interpolation.
+// Debugging aid (LFRIC_DUMP_XH): the stages of each call as raw binary files phs<call>_<stage>.bin
+static void hsl_dump(int call, const char* stage, const Field& f) {
+  const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  std::FILE* o = std::fopen(("phs" + std::to_string(call) + "_" + stage + ".bin").c_str(), "wb");
+  std::fwrite(d.data(), sizeof(r_def), f.fs().last_dof_owned(), o);
+  std::fclose(o);
+}
+
+void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const Field& field_n) {
+  Model& model = ft.tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  const FunctionSpace& fs = field_n.fs();
+  if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta)
+    throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport of this space is not ported");
+  if (!model.u.fs().mesh().is_spherical())
+    throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport is ported for the cubed sphere only");
+  if (t.panel_edge_treatment == "extended_mesh")
+    throw std::runtime_error("gungho_model port: extended-mesh semi-Lagrangian transport is not ported");
+  const int step = ft.split_step;
+  const r_def dt = get_splitting_factor(ft.splitting, step) * ft.tc.dt_substep;
+  const Field* dep_dist;
+  int dep_extent;
+  if (ft.splitting == ft.tc.reference_splitting && t.share_stencil_extent && t.ffsl_unity_3d) {
+    dep_dist = &ft.tc.get_ffsl_precomputations().dep_dist(step, false, 0);
+    dep_extent = ft.tc.get_dep_stencil_extent();
+  } else {
+    FluxPrecomputations& fp = ft.tc.get_split_ffsl_precomputations(ft.splitting, step);
+    dep_dist = &fp.dep_dist(1, false, 0);
+    dep_extent = fp.dep_stencil_extent(1, false, 0);
+  }
+  const int halo = model.meshes.prime->halo_depth();
+  const std::shared_ptr<const FunctionSpace>& sp = field_n.fs_ptr();
+  const Field field_x(sp, "field_x"), field_y(sp, "field_y"), field_xp(sp, "field_xp"), field_yp(sp, "field_yp");
+  const Field half_increment_x(sp, "half_increment_x"), half_increment_y(sp, "half_increment_y");
+  const Field increment_x(sp, "increment_x"), increment_y(sp, "increment_y"), increment(sp, "increment");
+  // First advective step with linear interpolation
+  const Field field_big_halo(sp, "field_big_halo");
+  builtins::setval_X(field_big_halo, field_n);
+  horizontal_linear_sl(field_xp, field_yp, field_big_halo, dep_extent, *dep_dist);
+  const r_def one_over_dt = 1.0 / dt, half_dt = 0.5 * dt;
+  builtins::X_minus_Y(half_increment_x, field_n, field_xp);
+  builtins::inc_a_times_X(one_over_dt, half_increment_x);
+  builtins::X_minus_bY(field_x, field_n, half_dt, half_increment_x);
+  builtins::X_minus_Y(half_increment_y, field_n, field_yp);
+  builtins::inc_a_times_X(one_over_dt, half_increment_y);
+  builtins::X_minus_bY(field_y, field_n, half_dt, half_increment_y);
+  static int dump_call = 0;
+  const bool dump = std::getenv("LFRIC_DUMP_XH") != nullptr;
+  if (dump) {
+    ++dump_call;
+    hsl_dump(dump_call, "n", field_n);
+    hsl_dump(dump_call, "dep", *dep_dist);
+    hsl_dump(dump_call, "xp", field_xp);
+    hsl_dump(dump_call, "yp", field_yp);
+    hsl_dump(dump_call, "x", field_x);
+    hsl_dump(dump_call, "y", field_y);
+  }
+  // Final advective step with cubic interpolation
+  const int stencil_extent = std::min(dep_extent + 1, halo);
+  const Field field_x_big_halo(sp, "field_x_big_halo"), field_y_big_halo(sp, "field_y_big_halo");
+  builtins::setval_X(field_x_big_halo, field_x);
+  builtins::setval_X(field_y_big_halo, field_y);
+  horizontal_cubic_sl_sphere(model, increment_x, increment_y, field_x_big_halo, field_y_big_halo, stencil_extent,
+                             *dep_dist, ft.horizontal_monotone);
+  builtins::X_plus_Y(increment, increment_x, increment_y);
+  builtins::X_plus_Y(field_np1, field_n, increment);
+  // end_of_advective_step_alg
+  if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
+    builtins::inc_max_aX(ft.min_value, field_np1);
+  if (dump) {
+    hsl_dump(dump_call, "ix", increment_x);
+    hsl_dump(dump_call, "iy", increment_y);
+    hsl_dump(dump_call, "np1", field_np1);
+  }
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
+}
+
+
 void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field_n) {
   const Direction direction = get_splitting_direction(ft.splitting, ft.split_step);
   {
     // split_transport_field: the method for this direction.
-    const NamelistTransport& t = ft.tc.model.settings.transport;
-    const int method = direction == Direction::v ? t.vertical_method[ft.index] : t.horizontal_method[ft.index];
+    const int method = direction == Direction::v ? ft.vertical_method : ft.horizontal_method;
     if (method == 1) {
       Field flux;
       mol_split_step(ft.tc, ft.index, ft.splitting, ft.split_step, field_np1, field_n,
@@ -2529,9 +2822,14 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
       return;
     }
     if (method == 3) {
-      if (direction != Direction::v || ft.equation_form != 2)
-        throw std::runtime_error("gungho_model port: only vertical advective semi-Lagrangian transport is ported");
-      vertical_sl_advective(ft, field_np1, field_n);
+      if (ft.equation_form != 2)
+        throw std::runtime_error("gungho_model port: only advective semi-Lagrangian transport is ported");
+      if (direction == Direction::v)
+        vertical_sl_advective(ft, field_np1, field_n);
+      else if (direction == Direction::h)
+        horizontal_sl_advective(ft, field_np1, field_n);
+      else
+        throw std::runtime_error("gungho_model port: 3D semi-Lagrangian transport is not ported");
       return;
     }
     if (method != 2) throw std::runtime_error("gungho_model port: this split transport method is not ported");
@@ -2613,9 +2911,31 @@ void ffsl_split_transport_field(FfslTransport& tc, const Field& field_np1, const
   FieldTransport ft{tc, i, t.field_names[i], t.splitting[i], t.equation_form[i], t.horizontal_monotone[i],
                     t.vertical_monotone[i], t.ffsl_vertical_order[i], t.special_edges_monotone[i], t.log_space[i],
                     t.reversible[i], t.enforce_min_value[i], t.min_value[i]};
-  if ((t.horizontal_method[i] != 1 && t.horizontal_method[i] != 2) ||
-      (t.vertical_method[i] != 1 && t.vertical_method[i] != 2 && t.vertical_method[i] != 3))
+  ft.horizontal_method = t.horizontal_method[i];
+  ft.vertical_method = t.vertical_method[i];
+  if ((ft.horizontal_method != 1 && ft.horizontal_method != 2) ||
+      (ft.vertical_method != 1 && ft.vertical_method != 2 && ft.vertical_method != 3))
     throw std::runtime_error("gungho_model port: split transport is ported for method-of-lines and FFSL steps only");
+  // transport_metadata%update_metadata: the earlier outer iterations of the
+  // semi-implicit scheme transport more simply.
+  if (t.si_outer_transport != "none" && tc.outer > 0 && tc.outer < tc.model.settings.outer_iterations &&
+      ft.name != t.dry_field_name) {
+    const int monotone_strict = 4, monotone_qm_pos = 7, monotone_none = 1, split_ffsl = 2, split_sl = 3;
+    if (t.si_outer_transport == "advective" || t.si_outer_transport == "horizontal_sl") {
+      ft.equation_form = 2;
+      if (ft.horizontal_method == split_ffsl) {
+        ft.horizontal_method = split_sl;
+        if (ft.horizontal_monotone == monotone_qm_pos) ft.horizontal_monotone = monotone_strict;
+      }
+      if (t.si_outer_transport == "advective" && ft.vertical_method == split_ffsl) {
+        ft.vertical_method = split_sl;
+        if (ft.vertical_monotone == monotone_qm_pos) ft.vertical_monotone = monotone_strict;
+      }
+    } else if (t.si_outer_transport == "no_mono") {
+      ft.horizontal_monotone = monotone_none;
+      ft.vertical_monotone = monotone_none;
+    }
+  }
   ft.field_n = field_n;
   const int num_split_steps = get_num_split_steps(ft.splitting);
   ft.fluxes.assign(num_split_steps, Field());
@@ -3177,5 +3497,27 @@ Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, 
 
 const Field& rmultiplicity_w2h(Model& model, const int m) { return rmultiplicity_w2h_impl(model, m); }
 void w3_to_w2_average(const Field& w2, const Field& w3, const Field& rmult) { w3_to_w2_average_impl(w2, w3, rmult); }
+
+// Port of hori_mass_matrix_solver_alg (sci_hori_mass_matrix_solver_alg_mod): the
+// horizontal part of field is solved with the W2h mass matrix, the vertical
+// part is that of vert_field_solve (zero without one). field_solve and
+// vert_field_solve may be the same field.
+void hori_mass_matrix_solver_alg(Model& model, const Field& field_solve, const Field& field, const Field* vert_field_solve) {
+  const auto w2h_fs = mesh_fs(model, 0, FsKind::W2H), w2v_fs = mesh_fs(model, 0, FsKind::W2V);
+  const Field hori_field(w2h_fs, "hori_field"), hori_field_solve(w2h_fs, "hori_field_solve"), vert_field(w2v_fs, "vert_field");
+  builtins::setval_c(hori_field, 0.0);
+  builtins::setval_c(hori_field_solve, 0.0);
+  builtins::setval_c(vert_field, 0.0);
+  split_w2_field_ffsl(model, hori_field, vert_field, field);
+  mass_matrix_solver_alg(*model.constants, model.settings.solver, hori_field_solve, hori_field);
+  const Field vert_part(w2v_fs, "vert_part");
+  builtins::setval_c(vert_part, 0.0);
+  if (vert_field_solve) {
+    const Field hori_part(w2h_fs, "hori_part");
+    builtins::setval_c(hori_part, 0.0);
+    split_w2_field_ffsl(model, hori_part, vert_part, *vert_field_solve);
+  }
+  combine_w2_field_ffsl(model, field_solve, hori_field_solve, vert_part);
+}
 
 }  // namespace gungho_model

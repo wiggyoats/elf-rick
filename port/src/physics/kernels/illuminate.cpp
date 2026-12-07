@@ -16,7 +16,7 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
                      double* cos_zenith_angle_rts, double* lit_fraction_rts, double* lit_fraction_cosp,
                      double* stellar_irradiance_rts, double* sin_stellar_declination_rts,
                      double* stellar_eqn_of_time_rts, double* orographic_correction_rts,
-                     const double* /*slope_angle*/, const double* /*slope_aspect*/,
+                     const double* slope_angle, const double* slope_aspect,
                      const double* /*horizon_angle*/, const double* /*horizon_aspect*/, const double* latitude,
                      const double* longitude, int32_t timestep, double dt, int32_t current_year,
                      int32_t day_of_year, double second_of_day, int32_t /*ndf_2d*/, int32_t /*undf_2d*/,
@@ -44,9 +44,12 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
 
   // Orographic correction
   bool l_slope, l_shading;
-  if (topography == "slope" || topography == "horizon")
-    throw std::runtime_error("illuminate: topography slope/horizon not ported");
-  else {
+  if (topography == "horizon")
+    throw std::runtime_error("illuminate: topography horizon not ported");
+  else if (topography == "slope") {
+    l_slope = true;
+    l_shading = false;
+  } else {
     l_slope = false;
     l_shading = false;
   }
@@ -78,6 +81,14 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
     a.lit_fraction = lit_fraction_rts + m;
     a.stellar_irradiance = stellar_irradiance_rts + m;
     a.orographic_correction = orographic_correction_rts + m;
+    a.slope_angle = slope_angle + m;
+    a.slope_aspect = slope_aspect + m;
+    {
+      using namespace orbit_config_mod;
+      a.elements = {epoch, eccentricity, eccentricity_inc, arg_periapsis, arg_periapsis_inc, obliquity,
+                    obliquity_inc, semimajor_axis, semimajor_axis_inc, mean_anomaly, mean_anomaly_inc, hour_angle,
+                    hour_angle_inc};
+    }
     soc::illuminate(a);
   }
 
@@ -90,8 +101,9 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
     a.l_stellar_angle = true;
     a.n_profile = n_profile;
     a.i_spin = i_spin;
-    a.i_elements = i_elements;  // (the Fortran passes no elements here, so set_orbit uses its default; the
-                                // elements do not matter for solang)
+    // (the Fortran passes no elements here, so set_orbit uses its defaults: user elements, all unset; the
+    // elements do not matter for solang)
+    a.elements.hour_angle_inc = orbit_config_mod::hour_angle_inc;
     a.second_of_day = second_of_day;
     a.length_of_timestep = dt;
     a.observer_lat = orbit_config_mod::observer_lat;

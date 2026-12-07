@@ -137,10 +137,12 @@ def score(inv, user):
 
 
 layout = {}
+alt_layout = {}
 sites = []
 for k in used:
+  if k not in m: continue  # (a kernel the manifest lacks, such as orographic_drag, is called by hand)
   for ci, (KC, NL, _, NS) in enumerate(capdir[k]):
-    if ci > 0 and any(NS == e[3] for e in capdir[k][:ci]): continue  # (one capture per number of surface tiles)
+    if ci > 0 and any(NS == e[3] and NL == e[1] for e in capdir[k][:ci]) and False: continue
     v = m[k]; site = v['site'].split(':')[0].replace('_psy.f90', '.x90')
     if not os.path.exists(W + site):
         print(f'// {k}: {site} is hand-written (psykal_lite); bound in code', file=sys.stderr)
@@ -155,6 +157,8 @@ for k in used:
     inv = max(cands, key=lambda c: score(c, user))
     al = aliases(site)
     cap = rd(KC + k + '_1_in.bin')
+    if any(a['name'] and a['name'].endswith('_data') and a['name'] not in cap for a in user) and os.path.exists(KC + k + '_2_in.bin'):
+        cap = rd(KC + k + '_2_in.bin')  # (a site that runs twice per step with different arguments, e.g. taux then tauy)
     # (ndf, undf) triples of the capture, to give each field its dofs per cell
     triples = {}
     for n, (t, cnt, raw) in cap.items():
@@ -212,6 +216,10 @@ for k in used:
             # settles the dofs per cell when the first could not)
             lk = (fld, NS)
             if lk not in layout or (layout[lk][2] < 0 and lay[2] > 0 and layout[lk][:2] == lay[:2]): layout[lk] = lay
+            elif (layout[lk][1] == 1) != (lay[1] == 1) and lk not in alt_layout:
+                # (empty in one case, allocated in another: the other variant is kept as a row with nst + 5000)
+                alt_layout[lk] = lay
+                print(f'// ALT {fld}: {layout[lk]} vs {lay} (site {k}, nst {NS})', file=sys.stderr)
         else:
             args.append((nm, e.strip(), '', 0, 0, 0, ''))
     if ci == 0: sites.append((k, args))
@@ -227,10 +235,16 @@ for k, args in sites:
         print('  {' + ', '.join(f'"{x}"' if isinstance(x, str) else str(x) for x in a) + '},')
     print(' }},')
 print('};')
+# the orography gradients: fields of sd_orog's space that only the orographic drag kernel reads
+for (f, ns) in list(layout):
+    if f == 'sd_orog':
+        for g in ('grad_xx_orog', 'grad_xy_orog', 'grad_yy_orog'): layout[(g, ns)] = layout[(f, ns)]
 print('struct LayoutInfo { const char* field; int type; int count; int ndf; int space_count; int nst; };  // nst: surface tiles of the capture')
 print('static const std::vector<LayoutInfo> layout_table = {')
 for (f, ns), (t, c, nd, sp) in sorted(layout.items(), key=lambda kv: (kv[0][0], -(kv[0][1] or 0))):
     print(f' {{"{f}", {t}, {c}, {nd}, {sp}, {ns or 0}}},')
+for (f, ns), (t, c, nd, sp) in sorted(alt_layout.items(), key=lambda kv: (kv[0][0], -(kv[0][1] or 0))):
+    print(f' {{"{f}", {t}, {c}, {nd}, {sp}, {(ns or 0) + 5000}}},')
 print('};')
 
 # ---- the initial values the field-initialisation algorithms set (setval_c) ----

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 #include "infrastructure/constants.hpp"
 #include "physics/fortran.hpp"
@@ -20,7 +21,7 @@ inline double fmodulo(double a, double p) {
 }  // namespace
 
 void solang(const StrOrbit& orbit, double t, double dt, double sindec, double eqt, const double* lat,
-            const double* lon, int k, double* lit, double* cosz) {
+            const double* lon, int k, double* lit, double* cosz, double* sol_azimuth, double* cosz_beg, double* cosz_end) {
   const double pi = PI;
   const double seconds_per_day = 86400.0;
   const double twopi = 2.0 * pi;
@@ -38,15 +39,20 @@ void solang(const StrOrbit& orbit, double t, double dt, double sindec, double eq
   const double seconds_to_radians = delta_hour_angle / seconds_per_day;
   const double trad = t * seconds_to_radians - pi;
   const double dtrad = dt * seconds_to_radians;
+  std::vector<double> mean_omega(k, 0.0), sinlat_v(k, 0.0);
   for (int j = 0; j < k; ++j) {
     double coshld = 0.0, hld = 0.0;
     double omega1, omega2, omegab, omegae, omegas;
     const double sinlat = std::sin(lat[j]);
+    sinlat_v[j] = sinlat;
     const double sinsin = sindec * sinlat;
     const double coscos = std::sqrt((1.0 - fipow(sindec, 2)) * (1.0 - fipow(sinlat, 2)));
     if (sinsin < -coscos) {
       lit[j] = 0.0;
       cosz[j] = 0.0;
+      if (cosz_beg) cosz_beg[j] = 0.0;
+      if (cosz_end) cosz_end[j] = 0.0;
+      mean_omega[j] = 0.0;
     } else {
       const double hat = lon[j] + trad + eqt;
       if (sinsin > coscos) {
@@ -72,18 +78,33 @@ void solang(const StrOrbit& orbit, double t, double dt, double sindec, double eq
       }
       double difsin = std::sin(omega2) - std::sin(omega1);
       double diftim = omega2 - omega1;
+      mean_omega[j] = (omega1 + omega2) / 2.0;
       if (diftim < 0.0) {
         difsin = difsin + 2.0 * std::sqrt(1.0 - fipow(coshld, 2));
         diftim = diftim + 2.0 * hld;
+        mean_omega[j] = mean_omega[j] + pi;
       }
+      if (mean_omega[j] > pi) mean_omega[j] = mean_omega[j] - twopi;
       if (diftim == 0.0) {
         cosz[j] = 0.0;
+        if (cosz_beg) cosz_beg[j] = 0.0;
+        if (cosz_end) cosz_end[j] = 0.0;
         lit[j] = 0.0;
       } else {
         cosz[j] = fmin2(fmax2(difsin * coscos / diftim + sinsin, 0.0), 1.0);
+        if (cosz_beg) cosz_beg[j] = coscos * std::cos(omega1) + sinsin;
+        if (cosz_end) cosz_end[j] = coscos * std::cos(omega2) + sinsin;
         lit[j] = diftim / dtrad;
       }
     }
+  }
+  if (sol_azimuth) {
+    const double dec = std::asin(sindec);
+    for (int j = 0; j < k; ++j)
+      sol_azimuth[j] = fmodulo(std::atan2(-std::cos(dec) * std::sin(mean_omega[j]),
+                                          std::cos(lat[j]) * sindec -
+                                              sinlat_v[j] * std::cos(dec) * std::cos(mean_omega[j])),
+                               twopi);
   }
 }
 

@@ -105,6 +105,7 @@ add_executable(gungho_model
   src/apps/gungho_model/ffsl.cpp
   src/apps/gungho_model/si_operators.cpp
   src/apps/gungho_model/semi_implicit.cpp
+  src/apps/gungho_model/tracer_transport.cpp
   src/apps/gungho_model/physics.cpp
   src/apps/gungho_model/smagorinsky.cpp
   src/apps/gungho_model/column_physics.cpp

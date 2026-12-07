@@ -224,7 +224,6 @@ void jules_exp_code(
   const int nice_use = jules_sea_seaice_mod::nice_use;
   const int n = seg_len;
   const int nh = seg_len_halo;
-  if (nh != n) throw std::runtime_error("jules_exp: seg_len_halo /= seg_len not ported");
   if (nice_use != n_sea_ice_tile) throw std::runtime_error("jules_exp: nice_use /= n_sea_ice_tile");
   const bool z0h_eff_wanted = z0h_eff != nullptr;
   const bool chr10m_wanted = chr10m != nullptr;
@@ -239,11 +238,11 @@ void jules_exp_code(
     for (int i = 1; i < len; ++i) mx = sizes[i] > mx ? sizes[i] : mx;
     return mx;
   };
-  const int tile_maxsize = max_of(tile_stencil_size, seg_len);
-  const int u_maxsize = max_of(u_w3_stencil_size, seg_len);
-  const int v_maxsize = max_of(v_w3_stencil_size, seg_len);
-  const int sea_u_maxsize = max_of(sea_u_w3_stencil_size, seg_len);
-  const int sea_v_maxsize = max_of(sea_v_w3_stencil_size, seg_len);
+  const int tile_maxsize = max_of(tile_stencil_size, nh);
+  const int u_maxsize = max_of(u_w3_stencil_size, nh);
+  const int v_maxsize = max_of(v_w3_stencil_size, nh);
+  const int sea_u_maxsize = max_of(sea_u_w3_stencil_size, nh);
+  const int sea_v_maxsize = max_of(sea_v_w3_stencil_size, nh);
   auto tile_st = [&](int d, int m, int i) { return tile_stencil[(d - 1) + (m - 1) * ndf_tile + (i - 1) * ndf_tile * tile_maxsize]; };
   auto u_st = [&](int d, int m, int i) { return u_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * u_maxsize]; };
   auto v_st = [&](int d, int m, int i) { return v_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * v_maxsize]; };
@@ -342,10 +341,24 @@ void jules_exp_code(
   }
 
   A2<double> flandfac(1, nh, 1, 1), fseafac(1, nh, 1, 1);
-  if (jules_sea_seaice_mod::buddy_sea_on) throw std::runtime_error("jules_exp: buddy_sea on not ported");
-  for (int i = 1; i <= nh; ++i) {
-    flandfac(i, 1) = 1.0;
-    fseafac(i, 1) = 1.0;
+  if (jules_sea_seaice_mod::buddy_sea_on) {
+    // Set up the stencil maps (coastal_alloc with stencil_i = maxval(tile_stencil_size), stencil_j = 1)
+    coast.stencil_i = tile_maxsize;
+    coast.stencil_j = 1;
+    coast.mapi = A2<int>(1, n, 1, coast.stencil_i);
+    coast.mapj = A2<int>(1, 1, 1, 1);
+    const int n_surf_tile = jules_control_init_mod::n_surf_tile;
+    for (int i = 1; i <= seg_len; ++i) {
+      for (int m = 1; m <= tile_stencil_size[i - 1]; ++m) coast.mapi(i, m) = tile_st(1, m, i) / n_surf_tile + 1;
+      // Corners of the cube sphere: the missing point is set to the central point
+      if (tile_stencil_size[i - 1] == 8) coast.mapi(i, 9) = tile_st(1, 1, i) / n_surf_tile + 1;
+    }
+    coast.mapj(1, 1) = 1;
+  } else {
+    for (int i = 1; i <= nh; ++i) {
+      flandfac(i, 1) = 1.0;
+      fseafac(i, 1) = 1.0;
+    }
   }
   for (int i = 1; i <= nh; ++i) {
     jules_vars.u_1_p_ij(i, 1) = at(u_in_w3, u_st(1, 1, i) + k_blend_uv - 1);

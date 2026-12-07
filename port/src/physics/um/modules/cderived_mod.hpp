@@ -16,8 +16,11 @@ inline double delta_phi = -1073741824.0;
 // over the undf_wtheta Wtheta dofs of the mesh. For a planar mesh of square cells delta_at_wtheta is
 // the cell width dx everywhere (the mesh name carries it: mesh_<name>-<dx>x<dy>).
 inline void init(const lfric::NamelistFile& nml, int undf_wtheta) {
-  if (nml.get_string("base_mesh", "geometry") != "planar")
+  if (nml.get_string("base_mesh", "geometry") != "planar") {
+    // (a non-planar mesh: AtmPhysics::geometry has set both from its delta_at_wtheta field)
+    if (delta_lambda != -1073741824.0) return;
     throw std::runtime_error("cderived_mod: delta_lambda of a non-planar mesh not ported");
+  }
   const std::string prefix = nml.get_string("base_mesh", "file_prefix");
   const auto dash = prefix.rfind('-');
   const auto x = prefix.find('x', dash);

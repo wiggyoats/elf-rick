@@ -602,8 +602,14 @@ void map_physics_fields(Model& model) {
   if (model.atm) model.atm->map_physics_fields();
 }
 
+namespace {
+// The outer iteration fast_physics is on: the stepper calls it once per outer iteration, after one slow_physics a step.
+int fast_physics_outer = 0;
+}  // namespace
+
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {
   const Settings::Physics& p = model.settings.physics;
+  fast_physics_outer = 0;
   if (p.write_conservation_diag) moisture_conservation(model, model.rho, "Before slow");
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
@@ -712,7 +718,7 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);
   if (s.physics.um_physics) {
-    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, 1);
+    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer);
     print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
     return;

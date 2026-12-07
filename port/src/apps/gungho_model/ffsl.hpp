@@ -74,7 +74,7 @@ void w3_to_w2_average(const lfric::Field& w2, const lfric::Field& w3, const lfri
 // dj(k): the cell volume. Returns the column's maximum intermediate Lipschitz.
 template <class Wind, class Detj, class Out>
 KOKKOS_INLINE_FUNCTION lfric::r_def watkins_column(const int nlayers, const Wind& w, const Detj& dj,
-                                                   const lfric::r_def dt, const Out& fv) {
+                                                   const lfric::r_def dt, const Out& fv, int* failed = nullptr) {
   using lfric::r_def;
 
   constexpr r_def threshold = 0.9, tolerance = 1.0e-3;
@@ -137,6 +137,7 @@ KOKKOS_INLINE_FUNCTION lfric::r_def watkins_column(const int nlayers, const Wind
     const r_def lip_lim = Kokkos::max(lip_z_half, lip_z_half + lip_hori);
     max_lip_new = Kokkos::max(max_lip_new, lip_lim);
   }
+  if (failed) *failed = max_lip_new > threshold + tolerance ? 1 : 0;
   if (max_lip_new > max_lip_init + tolerance && max_lip_new > threshold + tolerance) {
     fv(v1) = 0.0;
     for (int k = 1; k <= nlayers - 1; ++k) fv(v1 + k) = 0.5 * w(B, k);
@@ -263,6 +264,7 @@ struct FfslTransport {
   FluxPrecomputations tracer;   // flux_precomputations: the dry density's fluxes
   MolCourant mol;               // for method-of-lines split steps
   bool cheap_update_step = false;  // a later outer iteration of the cheap update
+  int outer = 0;                   // the semi-implicit outer iteration (0: not set)
   lfric::Field wind_n, wind_np1;   // the winds the transporting wind was made from (cheap update)
   // wind_precomputations' split_ffsl_precomputations (without ffsl_unity_3d):
   // per splitting fraction, unity precomputations of an H-V step with the
@@ -300,5 +302,9 @@ void mol_split_step(FfslTransport& tc, int field_index, int splitting, int split
 // field_np1 with the settings of transport field `field_index`.
 void ffsl_split_transport_field(FfslTransport& tc, const lfric::Field& field_np1, const lfric::Field& field_n,
                                 int field_index);
+
+// hori_mass_matrix_solver_alg: solve for the horizontal part of a W2 field (vert_field_solve gives the vertical part).
+void hori_mass_matrix_solver_alg(Model& model, const lfric::Field& field_solve, const lfric::Field& field,
+                                 const lfric::Field* vert_field_solve);
 
 }  // namespace gungho_model

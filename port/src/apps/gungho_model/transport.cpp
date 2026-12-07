@@ -33,6 +33,37 @@ namespace gungho_model {
 using namespace lfric;
 
 namespace {
+// sort_column_above_kernel: insertion sort of theta in each column above height_to_sort_above.
+void sort_column_above(const Field& theta, const Field& height_wth, const r_def height_to_sort_above) {
+  const auto& fs = theta.fs();
+  const int nlayers = fs.nlayers();
+  auto th = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), theta.data());
+  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), height_wth.data());
+  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
+    const int m = fs.dofmap_host(cell, 0);
+    int k_low = nlayers + 1;
+    for (int k = 1; k <= nlayers; ++k)
+      if (h(m + k) >= height_to_sort_above) {
+        k_low = k + 1;
+        break;
+      }
+    for (int k = k_low; k <= nlayers; ++k) {
+      const r_def theta_k = th(m + k);
+      int kcnt = k;
+      while (th(m + kcnt - 1) > theta_k) {
+        th(m + kcnt) = th(m + kcnt - 1);
+        kcnt = kcnt - 1;
+        if (kcnt < k_low) break;
+      }
+      th(m + kcnt) = theta_k;
+    }
+  }
+  Kokkos::deep_copy(theta.data(), th);
+  theta.set_dirty();
+}
+}  // namespace
+
+namespace {
 
 // Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
 enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
@@ -228,6 +259,7 @@ struct TransportController {
   Model& model;
   Field transporting_wind;  // W2: the flux of volume through each face
   r_def dt_substep = 0.0;
+  r_def max_lipschitz_3d = 0.0;
   int num_substeps = 1;
   int num_mol_3d_substeps = 1;
   bool courant_computed = false;
@@ -294,6 +326,7 @@ TransportController initialise_transport_controller(Model& model, const Field& w
   r_def min_lipschitz, max_lipschitz_3d;
   builtins::field_min_max(lipschitz_3d, min_lipschitz, max_lipschitz_3d);
   log_event("Transport: max 3D Lipschitz " + fortran_e(max_lipschitz_3d, 16, 8));
+  tc.max_lipschitz_3d = max_lipschitz_3d;
   if (Logger::instance().at_level(LogLevel::Debug) || max_lipschitz_3d > 0.5)
     print_field_min_max(lipschitz_3d, "lipschitz_3d", LogLevel::Info);
   return tc;
@@ -2359,12 +2392,16 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     const bool planar = !model.u.fs().mesh().is_spherical();
     const bool edges_ok = planar ? (t.panel_edge_treatment == "none" || t.panel_edge_treatment == "special_edges")
                                  : t.panel_edge_treatment == "special_edges";
-    if (t.operators != "fv" || t.substep_transport != "off" || !edges_ok)
+    if (t.operators != "fv" || (t.substep_transport != "off" && t.substep_transport != "adaptive") || !edges_ok)
       throw std::runtime_error("gungho_model port: this combination of FFSL transport options is not ported");
+    // Adaptive substepping substeps (not ported) when the 3D Lipschitz number is large.
+    if (t.substep_transport == "adaptive" && tc.max_lipschitz_3d > 0.95)
+      throw std::runtime_error("gungho_model port: transport substepping is not ported");
     FfslTransport ftc(model);
     ftc.transporting_wind = tc.transporting_wind;
     ftc.dt_substep = tc.dt_substep;
     ftc.cheap_update_step = cheap_update_step;
+    ftc.outer = os ? os->outer : 0;
     if (cheap_update_step) {  // the controller's wind_n_rtran and wind_np1_rtran
       ftc.wind_n = wind_n;
       ftc.wind_np1 = wind_np1;
@@ -2414,11 +2451,31 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       if (t.equation_form[i] != 3 && t.equation_form[i] != 2)
         throw std::runtime_error("gungho_model port: conservative split theta transport is not ported");
       const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
-      ffsl_split_transport_field(ftc, theta_np1, advected_fields[igh_t], i);
+      if (t.theta_variable == "virtual_dry") {
+        // theta_transport_alg, theta_variable_virtual_dry: transport theta * (1 + mr_v / epsilon)
+        const r_def recip_epsilon = gas_constant_h2o / model.settings.rd;
+        const Field mfi(advected_fields[igh_t].fs_ptr(), "moist_factor_in"), mfo(advected_fields[igh_t].fs_ptr(), "moist_factor_out");
+        const Field theta_vd_in(advected_fields[igh_t].fs_ptr(), "theta_vd_in"), theta_vd_out(advected_fields[igh_t].fs_ptr(), "theta_vd_out");
+        builtins::a_times_X(mfi, recip_epsilon, (*mr_in)[imr_v]);
+        builtins::a_times_X(mfo, recip_epsilon, (*mr_out)[imr_v]);
+        // inc_a_plus_X(one, x): x = 1 + x
+        for (const Field* f : {&mfi, &mfo}) {
+          const auto d = f->data();
+          psy::for_each_dof("inc_a_plus_X", f->fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { d(df) = 1.0 + d(df); });
+          f->set_dirty();
+        }
+        builtins::X_times_Y(theta_vd_in, advected_fields[igh_t], mfi);
+        ffsl_split_transport_field(ftc, theta_vd_out, theta_vd_in, i);
+        builtins::X_divideby_Y(theta_np1, theta_vd_out, mfo);
+      } else {
+        ffsl_split_transport_field(ftc, theta_np1, advected_fields[igh_t], i);
+      }
       // The shifted mesh is in use here (theta in consistent form).
       if (moist && model.settings.theta_moist_source) theta_moist_source(ftc, theta_np1, *mr_out);
+      if (t.adjust_theta) sort_column_above(theta_np1, model.height_wth, t.adjust_theta_above);
       builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
     }
+    if (os && os->tracer_hook) os->tracer_hook(ftc);  // the physics tracers (tracer_transport.cpp)
     if (cheap_update_step) {
       // The increments are relative to the advanced state: add the previous ones.
       builtins::inc_X_plus_Y(advection_inc[igh_d], (*os->prev_inc)[igh_d]);

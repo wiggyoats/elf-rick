@@ -26,6 +26,7 @@ if not wanted:
               for f in os.listdir(os.path.join(work, "kernel")) if re.search(r"\.[fF]90$", f)}
 
 CALL = re.compile(r"^(\s*)call\s+([a-z0-9_]+)_code\s*\(", re.I)
+RANGE = re.compile(r"^([a-z_][a-z0-9_]*)\s*\(\s*[^,():]+:[^,():]+\)$", re.I)  # array section a(lo:hi)
 IDENT = re.compile(r"^[a-z_][a-z0-9_]*$", re.I)
 COMP = re.compile(r"^([a-z_][a-z0-9_]*)_proxy%data$", re.I)
 SLICE = re.compile(r"^([a-z_][a-z0-9_]*)\s*\(\s*:\s*,\s*cell\s*\)$", re.I)
@@ -49,7 +50,10 @@ def split_args(s):
 
 
 def kernel_of(name):
-    # kernel names in calls are <kernel>_code; the kernel file is <kernel>_kernel_mod
+    # kernel names in calls are <kernel>_code; the kernel file is <kernel>_kernel_mod. A few kernels call
+    # <kernel>_kernel_code (orographic_drag_kernel_code): they are keyed by the kernel file's name.
+    if name not in wanted and name.endswith("_kernel") and name[: -len("_kernel")] in wanted:
+        return name[: -len("_kernel")]
     return name
 
 
@@ -72,10 +76,10 @@ for path in sorted(sites):
         if m_sub:
             invoke = m_sub.group(1)
         m = CALL.match(line)
-        if not m or m.group(2).lower() not in wanted:
+        if not m or kernel_of(m.group(2).lower()) not in wanted:
             i += 1
             continue
-        kernel = m.group(2).lower()
+        kernel = kernel_of(m.group(2).lower())
         # gather the whole statement
         j, stmt = i, line
         while stmt.rstrip().endswith("&"):
@@ -87,6 +91,8 @@ for path in sorted(sites):
             ms = SLICE.match(a)
             if ms:
                 args.append({"expr": a, "name": ms.group(1), "literal": False, "per_cell": True})
+            elif RANGE.match(a):  # a section such as cell_index(l_bound:u_bound): recorded as the section
+                args.append({"expr": a, "name": RANGE.match(a).group(1), "literal": False, "per_cell": False})
             elif COMP.match(a):
                 args.append({"expr": a, "name": COMP.match(a).group(1), "literal": False, "per_cell": False})
             elif IDENT.match(a):

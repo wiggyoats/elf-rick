@@ -21,15 +21,16 @@ const Operator& FemConstants::mass_matrix(const FsKind space) {
   Operator& mm = space == FsKind::W1    ? mm_w1_
                  : space == FsKind::W2  ? mm_w2_
                  : space == FsKind::W2V ? mm_w2v_
+                 : space == FsKind::W2H ? mm_w2h_
                  : space == FsKind::W3  ? mm_w3_
                                         : mm_wtheta_;
-  if (space != FsKind::W1 && space != FsKind::W2 && space != FsKind::W2V && space != FsKind::W3 && space != FsKind::Wtheta)
+  if (space != FsKind::W1 && space != FsKind::W2 && space != FsKind::W2V && space != FsKind::W2H && space != FsKind::W3 && space != FsKind::Wtheta)
     throw std::runtime_error("FemConstants: no mass matrix for this space");
   if (!mm.is_initialised()) {
     mm = Operator(fs(space), fs(space), "mass_matrix");
     if (space == FsKind::W1)
       ops::compute_mass_matrix_w1(mm, coordinates_, qr_);
-    else if (space == FsKind::W2 || space == FsKind::W2V)
+    else if (space == FsKind::W2 || space == FsKind::W2V || space == FsKind::W2H)
       ops::compute_mass_matrix_w2(mm, coordinates_, qr_);
     else
       ops::compute_mass_matrix_w_scalar(mm, coordinates_, qr_);
@@ -54,6 +55,16 @@ const Field& FemConstants::mass_matrix_diagonal_w2() {
     ops::mm_diagonal(mm_w2_diag_, mm);
   }
   return mm_w2_diag_;
+}
+
+const Field& FemConstants::mass_matrix_diagonal_w2h() {
+  if (!mm_w2h_diag_.is_initialised()) {
+    const Operator& mm = mass_matrix(FsKind::W2H);
+    mm_w2h_diag_ = Field(fs(FsKind::W2H), "mm_w2h_diag");
+    builtins::setval_c(mm_w2h_diag_, 0.0);
+    ops::mm_diagonal(mm_w2h_diag_, mm);
+  }
+  return mm_w2h_diag_;
 }
 
 const Field& FemConstants::mass_matrix_diagonal_w1() {
