@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "infrastructure/mesh.hpp"
 #include "infrastructure/namelist.hpp"
 
 namespace lfric {
@@ -39,7 +40,10 @@ Config Config::from_file(const std::string& path) {
     else if (m == "um_L70_50t_20s_80km") c.extrusion.method = ExtrusionMethod::UmL70_50t_20s_80km;
     else if (m == "um_L70_61t_9s_40km") c.extrusion.method = ExtrusionMethod::UmL70_61t_9s_40km;
     else if (m == "um_L85_50t_35s_85km") c.extrusion.method = ExtrusionMethod::UmL85_50t_35s_85km;
-    else unsupported("extrusion method", m);
+    else if (m == "specified_values") {
+      c.extrusion.method = ExtrusionMethod::SpecifiedValues;
+      specified_eta_values() = nml.get_real_list("extrusion", "eta_values");
+    } else unsupported("extrusion method", m);
   }
   c.extrusion.domain_height = nml.get_real("extrusion", "domain_height");
   c.extrusion.planet_radius = nml.get_real("extrusion", "planet_radius");

@@ -16,9 +16,12 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <tuple>
 #include <sstream>
 
 #include "physics/kcap.hpp"
+#include "physics/um/modules/cderived_mod.hpp"
+#include "physics/um/modules/extrusion_config_mod.hpp"
 
 namespace fs = std::filesystem;
 using namespace lfric;
@@ -144,26 +147,66 @@ int main(int argc, char** argv) {
   }
   NamelistFile nml(config);
 
+  // cderived_mod::delta_lambda is process state the model sets from the mesh (um_domain_init, called by
+  // bl_exp): the sum of delta_at_wtheta over the owned dofs of all ranks, over their number. A kernel run on
+  // its own on a non-planar mesh takes it from the bl_exp delta fields captured (first call of each rank).
+  if (nml.get_string("base_mesh", "geometry") != "planar") {
+    double sum_delta = 0.0, sum_ones = 0.0;
+    std::vector<std::string> files;
+    for (const auto& e : fs::directory_iterator(dir)) {
+      const std::string f = e.path().filename().string();
+      if (f.rfind("bl_exp_1", 0) == 0 && f.size() > 7 && f.compare(f.size() - 7, 7, "_in.bin") == 0) files.push_back(f);
+    }
+    std::sort(files.begin(), files.end());  // _r0, _r1, ... in rank order
+    for (const auto& f : files) {
+      kcap::Record br = kcap::read((fs::path(dir) / f).string());
+      if (!br.has("delta_data")) continue;
+      kcap::Array& d = br.get("delta_data");
+      const double* dd = d.r8();
+      const std::size_t owned = std::min<std::size_t>(
+          d.count(), std::size_t(br.i4s("ncell_2d_no_halos")) * std::size_t(br.i4s("nlayers_theta") + 1));
+      double ls = 0.0, lo = 0.0;
+      for (std::size_t i = 0; i < owned; ++i) { ls += dd[i]; lo += 1.0; }
+      sum_delta += ls;
+      sum_ones += lo;
+    }
+    if (sum_ones > 0.0) {
+      physics::extrusion_config_mod::init_planet_radius(nml);
+      physics::cderived_mod::delta_lambda = sum_delta / (sum_ones * physics::extrusion_config_mod::planet_radius);
+      physics::cderived_mod::delta_phi = physics::cderived_mod::delta_lambda;
+    }
+  }
+
   // Captured calls: (key, n)
-  std::vector<std::pair<std::string, int>> calls;
+  // Under MPI the capture names carry the rank: <key>_<n>_r<rank>_in.bin (rtag = "_r<rank>", else empty).
+  std::vector<std::tuple<std::string, int, std::string>> calls;
   for (const auto& e : fs::directory_iterator(dir)) {
     const std::string f = e.path().filename().string();
     const std::string suf = "_in.bin";
     if (f.size() <= suf.size() || f.compare(f.size() - suf.size(), suf.size(), suf) != 0) continue;
-    const std::string stem = f.substr(0, f.size() - suf.size());
+    std::string stem = f.substr(0, f.size() - suf.size());
+    std::string rtag;
+    {
+      const auto r = stem.rfind("_r");
+      if (r != std::string::npos && r + 2 < stem.size() &&
+          stem.find_first_not_of("0123456789", r + 2) == std::string::npos) {
+        rtag = stem.substr(r);
+        stem = stem.substr(0, r);
+      }
+    }
     const auto us = stem.rfind('_');
-    calls.emplace_back(stem.substr(0, us), std::stoi(stem.substr(us + 1)));
+    calls.emplace_back(stem.substr(0, us), std::stoi(stem.substr(us + 1)), rtag);
   }
   std::sort(calls.begin(), calls.end());
 
   int ran = 0, failed = 0;
   std::map<std::string, int> ran_per_kernel;
-  for (const auto& [key, n] : calls) {
+  for (const auto& [key, n, rtag] : calls) {
     const std::string kernel = key.substr(0, key.find('.'));
     if (!kernels.empty() && !kernels.count(kernel)) continue;
     auto it = kcap::registry().find(kernel);
     if (it == kcap::registry().end()) continue;
-    const std::string base = (fs::path(dir) / (key + "_" + std::to_string(n))).string();
+    const std::string base = (fs::path(dir) / (key + "_" + std::to_string(n) + rtag)).string();
     if (!fs::exists(base + "_out.bin")) continue;
     kcap::Context ctx{nml, key, read_args(fs::path(dir) / (key + ".args"))};
     kcap::Record before = kcap::read(base + "_in.bin");
@@ -177,7 +220,7 @@ int main(int argc, char** argv) {
       std::cout << "    exception: " << e.what() << "\n";
       bad = 1;
     }
-    std::cout << (bad ? "FAIL " : "ok   ") << key << " call " << n << "\n";
+    std::cout << (bad ? "FAIL " : "ok   ") << key << " call " << n << rtag << "\n";
     ++ran;
     ++ran_per_kernel[kernel];
     if (bad) ++failed;

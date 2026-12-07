@@ -1,0 +1,107 @@
+#include "apps/gungho_model/tracer_transport.hpp"
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "apps/gungho_model/atm_fields.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/ffsl.hpp"
+
+namespace gungho_model {
+
+using lfric::Field;
+
+namespace {
+
+struct Tracers {
+  std::vector<std::string> all_pos, all_gen, last_pos, last_gen;
+  bool any() const { return !(all_pos.empty() && all_gen.empty() && last_pos.empty() && last_gen.empty()); }
+};
+
+// The collections of create_physics_prognostics_mod's adv_coll arguments that the configuration has (the fields
+// the store holds).
+Tracers collections(Model& model) {
+  Tracers t;
+  const atm::Store& store = model.atm->store;
+  const lfric::NamelistFile& nml = *store.config;
+  const auto add = [&](std::vector<std::string>& to, const char* name) {
+    if (store.has(name)) to.push_back(name);
+  };
+  if (nml.get_logical("microphysics", "microphysics_casim", false))
+    throw std::runtime_error("gungho_model port: transport of the CASIM tracers is not ported");
+  if (nml.get_logical("microphysics", "l_mcr_precfrac", false)) add(t.all_pos, "precfrac");
+  // (the turbulence, chemistry and aerosol tracers are not ported)
+  if (nml.get_logical("convection", "l_conv_prog_dtheta", false) && nml.get_logical("convection", "adv_conv_prog_dtheta", false))
+    add(t.all_gen, "conv_prog_dtheta");
+  if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))
+    add(t.all_gen, "conv_prog_dmv");
+  add(t.all_pos, "conv_prog_precip");  // l_conv_prog_precip is set by um_physics_init
+  if (nml.get_string("cloud", "scheme", "") == "pc2") {
+    add(t.all_pos, "liquid_fraction");
+    add(t.all_pos, "frozen_fraction");
+    add(t.all_pos, "bulk_fraction");
+    add(t.last_pos, "departure_exner_wth");
+  }
+  return t;
+}
+
+// The values after slow physics, per tracer (the collections' _after_slow fields).
+std::map<std::string, Field>& after_slow() {
+  static std::map<std::string, Field> m;
+  return m;
+}
+
+// tracer_collection_transport_alg: transports each tracer of a collection from its after-slow value, with the
+// settings of the transport entry `entry`, and puts the result back in the store. Like check_transport_name, a
+// collection without an entry is not transported.
+void transport_collection(Model& model, FfslTransport& ftc, const std::vector<std::string>& names, const char* entry) {
+  if (names.empty()) return;
+  const NamelistTransport& t = model.settings.transport;
+  bool listed = false;
+  for (const std::string& n : t.field_names) listed = listed || n == entry;
+  if (!listed) return;
+  const int i = t.index_of(entry);
+  if (t.scheme[i] != 3) throw std::runtime_error("gungho_model port: tracer transport is ported for split FFSL only");
+  if (t.equation_form[i] != 2 && t.equation_form[i] != 3)
+    throw std::runtime_error("gungho_model port: conservative tracer transport is not ported");
+  atm::Store& store = model.atm->store;
+  for (const std::string& name : names) {
+    lfric::log_event("Advecting " + name, lfric::LogLevel::Debug);
+    const Field& before = after_slow().at(name);
+    const Field after(before.fs_ptr(), name);
+    ffsl_split_transport_field(ftc, after, before, i);
+    atm::import_field(store[name], after, store.ncells);
+  }
+}
+
+}  // namespace
+
+std::function<void(FfslTransport&)> make_tracer_hook(Model& model, const int outer, const Stepper stepper) {
+  if (!model.atm || model.settings.moisture_formulation == "dry") return {};
+  if (!collections(model).any()) return {};
+  if (stepper != Stepper::siqn)
+    throw std::runtime_error("gungho_model port: tracer transport is ported for the semi-implicit stepper only");
+  return [&model, outer](FfslTransport& ftc) {
+    const Tracers t = collections(model);
+    atm::Store& store = model.atm->store;
+    if (outer == 1) {
+      // the fields are still as slow physics left them: the _after_slow copies
+      for (const auto* list : {&t.all_pos, &t.all_gen, &t.last_pos, &t.last_gen})
+        for (const std::string& name : *list) {
+          auto it = after_slow().find(name);
+          if (it == after_slow().end())
+            it = after_slow().emplace(name, Field(model.theta.fs_ptr(), name + "_after_slow")).first;
+          atm::export_field(store[name], it->second, store.ncells);
+        }
+    }
+    transport_collection(model, ftc, t.all_gen, "gen_tracer");
+    transport_collection(model, ftc, t.all_pos, "pos_tracer");
+    if (outer == model.settings.outer_iterations) {
+      transport_collection(model, ftc, t.last_gen, "gen_tracer");
+      transport_collection(model, ftc, t.last_pos, "pos_tracer");
+    }
+  };
+}
+
+}  // namespace gungho_model

@@ -74,7 +74,6 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   (void)nice;
   (void)ti_cat;
   (void)ssi_pts;
-  (void)z_land;
   (void)ddmfx;
   (void)charnock_w;
   (void)zh;
@@ -91,11 +90,6 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     throw std::runtime_error("jules_ssi_sf_explicit: optional sea/sea-ice diagnostics not ported");
   if (jules_surface_mod::i_modiscopt != jules_surface_mod::on)
     throw std::runtime_error("jules_ssi_sf_explicit: i_modiscopt off not ported");
-  for (int j = 1; j <= t_j_length; ++j)
-    for (int i = 1; i <= t_i_length; ++i)
-      if (flandg(i, j) > 0.0 && flandg(i, j) < 1.0)
-        throw std::runtime_error("jules_ssi_sf_explicit: coastal points (0 < flandg < 1) not ported");
-
   // Local arrays
   A1<double> array_zero(1, npts), array_one(1, npts), array_emis(1, npts), zdt_dummy(1, npts), dzssi(1, npts),
       hcons_sea(1, npts), canhc_sea(1, npts), dzdummy(1, npts), cd_std_ice(1, npts), v_s_std_ice(1, npts),
@@ -182,18 +176,27 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
       radnet_sice(i, j, n) = sw_sicat(l, n) + emis_sice * (lw_down(i, j) - sbcon * fipow(tstar_sice_cat(i, j, n), 4));
     }
 
-  // heights of the lowest levels (no coastal points, so the land-height corrections do nothing)
+  // heights of the lowest levels relative to the sea (ctile_orog_fix == correct_sea_only: the coastal-tile heights
+  // z1_tq_ctile keep no land-height correction)
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
       z1_tq_sea(i, j) = z1_tq(i, j);
       z1_tq_ctile(i, j) = z1_tq(i, j);
     }
+  if (jules_sea_seaice_mod::l_ctile)
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i)
+        if ((flandg(i, j) > 0.0) && (flandg(i, j) < 1.0)) z1_tq_sea(i, j) = z1_tq(i, j) + z_land(i, j);
   // i_modiscopt == on
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
       z1_tq_top_sea(i, j) = z1_tq_top(i, j);
       z1_tq_top_ctile(i, j) = z1_tq_top(i, j);
     }
+  if (jules_sea_seaice_mod::l_ctile)
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i)
+        if ((flandg(i, j) > 0.0) && (flandg(i, j) < 1.0)) z1_tq_top_sea(i, j) = z1_tq_top(i, j) + z_land(i, j);
 
   // nice_use == 1
   const int sice_pts_use = sice_pts_ncat(1);

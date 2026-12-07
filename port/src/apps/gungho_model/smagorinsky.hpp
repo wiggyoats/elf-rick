@@ -17,4 +17,9 @@ void smagorinsky_shear(Model& model, const lfric::Field& shear, const lfric::Fie
 void smagorinsky_mixing(Model& model, const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho,
                         lfric::r_def dt);
 
+// smagorinsky_alg of the fast physics (placement 'fast', UM boundary layer): the increments only.
+void smagorinsky_fast(Model& model, const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho, const lfric::Field& mr_v,
+                      const lfric::Field& mr_cl, const lfric::Field& visc_h, const lfric::Field& visc_m, const lfric::Field& rho_in_wth,
+                      lfric::r_def dt, const lfric::Field& dtheta, const lfric::Field& dmv, const lfric::Field& dmcl, const lfric::Field& du);
+
 }  // namespace gungho_model

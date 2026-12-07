@@ -18,6 +18,7 @@ EtaProfile eta_profile_of(const Config& config) {
     case ExtrusionMethod::UmL70_50t_20s_80km: return EtaProfile::UmL70_50t_20s_80km;
     case ExtrusionMethod::UmL70_61t_9s_40km: return EtaProfile::UmL70_61t_9s_40km;
     case ExtrusionMethod::UmL85_50t_35s_85km: return EtaProfile::UmL85_50t_35s_85km;
+    case ExtrusionMethod::SpecifiedValues: return EtaProfile::Specified;
     default: return EtaProfile::Uniform;
   }
 }

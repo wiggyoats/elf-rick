@@ -47,13 +47,14 @@ class AtmPhysics {
     bool mphys = false, rad = false, bl = false, jules = false, cloud_um = false, pc2 = false, conv_um = false;
     std::string cv_scheme;
   };
+  void casim_activate_alg(bool initialise, const std::string& theta_name);
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();
-  void rad_cloud_alg(bool rad_this);
+  void rad_cloud_alg(bool rad_this, bool rad_inc);
   void illuminate_alg();
-  void rad_tile_alg(const Sections& sc, bool rad_this);
-  void radiation_alg(bool rad_this);
+  void rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc);
+  void radiation_alg(bool rad_this, bool rad_inc);
   bool illuminate_first_call_ = true;
   int illuminate_year_ = 0, illuminate_doy_ = 0;
   double illuminate_sod_ = 0.0;

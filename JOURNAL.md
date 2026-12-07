@@ -2916,8 +2916,8 @@ and `profile_interp` 31 calls — the MCICA cloud-in-radiation branches those
 options need.
 
 **Generator tooling note.** `src/physics/f2c/f2c_soc.py` wants the coverage
-annotation at `SOC_ANNOTATE=/tmp/claude-1000/rad-cov/annotate.sh` (and
-`/tmp/claude-1000/rad-cov/gcda-<case>`); that path no longer exists. The
+annotation at `SOC_ANNOTATE=<scratch>/rad-cov/annotate.sh` (and
+`<scratch>/rad-cov/gcda-<case>`); that path no longer exists. The
 canonical `annotate.sh` is `reference/kcap/annotate.sh` and the raw `.gcda`
 persist under `reference/src/lfric_apps/applications/lfric_atm/working-coverage/`.
 Regenerating the LW translation with a corrected line map needs the gcda for
@@ -3564,3 +3564,51 @@ gal10_cbl_dry, llcs, rad_gas, gal10_seaice, gal10_comp_tran_ref and gal10_sahara
 
 **Checks:** the full suite passed 293/293 before these last changes. After them, the kcap and atm tests pass
 (106/106) and the kcap matrix is 574/574.
+
+## 2026-12-07 (morning) — All 21 runnable single-column cases end to end
+
+Sonnet agents did the pieces; each result was re-checked here on a fresh release build.
+
+**New end-to-end IDENTICAL cases, each with a regression test:** gal10_dice2, gal10_snow, comorph_dev_toga,
+ral4_constrain, ral4_urban2t, ral4_moruses (on top of the morning's six). Every SCM case that runs here now
+matches; only ukca_land is missing (Met Office data).
+
+**Orographic gravity-wave drag ported** (`kernels/orographic_drag`, `um/gw_setup`, `gw_block`, `gw_wave`).
+- It had no captures. The stock capture build missed it twice: the PSy call is `orographic_drag_kernel_code`,
+  which the name match in `reference/kcap/patch_psy.py` did not map, and its `cell_index(l_bound:u_bound)`
+  argument is an array section, which was not recorded. Both are fixed in `patch_psy.py`; dice2 and snow were
+  recaptured for this kernel only (5 calls each, all pass).
+- Unported options throw: moist (`i_moist=2`), scale-aware, nonhydrostatic, dynamic beta; in the step,
+  `gw_segment > 1` and spectral + orographic drag together.
+
+**comorph_dev_toga, `bl_exp` step 125.** `kmkhz_9c.cpp` only had the `sc_diag_opt = orig` handling of the
+decoupled-Sc depth. This was the first case with a decoupled Sc layer under `all_rh_max`, so it took the
+missing branches (the 2.5 tidy-up depth and the DSC inversion refit). Found by printing the entrainment inputs
+from an instrumented Fortran copy; `dscdepth` was the first value to differ. Step 125 looked like an ulp
+difference, but step 249 was 0.6% off: it was a missing branch, not operation order.
+
+**ral4_constrain, `conv_gr` step 22.** `pevp_bcb`'s rate-adjustment branch (evaporation capped at the
+saturation heating rate) was ported.
+
+**Integration:** bimodal cloud, CASIM (activation, ice activation, convective increments), `lw_inc`/`sw_inc`,
+`process_urban` at start-up and orographic drag are wired into the step. The urban2t heap corruption seen
+earlier no longer reproduces (clean under `MALLOC_CHECK_=3`); the cause was not identified.
+
+**Global cases started (glob-aqua C12 aquaplanet, glob-gal10).**
+- Physics kernels captured on glob-aqua, glob-gal10 and glob-aqua-mpi6 (6 ranks); all pass. Fixes: `specified_values`
+  level heights, user orbital elements in `set_orbit`/`solpos`, slope topography in `illuminate`, buddy_sea and
+  coastal tiles in JULES, mphys namelist defaults and the seeder-feeder-off path in `lsp_ice`, `pc2_initiation`
+  segment limit, MPI `delta_lambda` and halo segments.
+- Capture tooling: kcap file names carry the rank when run under MPI (`<key>_<n>_r<rank>`); `capture_atm.sh` takes
+  `KCAP_NP`, `KCAP_BIN`, `KCAP_MERGE=1`. The rebuilt capture build reproduced every existing bomex capture
+  byte for byte before it replaced `install/lfric_atm.capture`. `kcap_matrix.sh` now includes the glob-* cases.
+- Physics in the step runs on the cubed sphere (latitude/longitude bit-identical to the Fortran), with two
+  outer iterations; aqua runs all 24 steps without a throw.
+- Dynamics: `specified_values` extrusion, `virtual_dry` theta transport, `adjust_theta`, the horizontal transport
+  predictor, horizontal SL outer transport (W3/Wtheta), adaptive substepping. Run with `--reference-order`
+  (cell-order sums, as the gm_* tests): step 1 of the dynamics-only aqua run is IDENTICAL to the Fortran. Step 2
+  differs in one theta dof by one ulp in the outer-1 transport increment (being bisected).
+- Tracer collections (conv_prog_* fields carried by transport) are being ported in `tracer_transport.cpp`.
+
+**Checks:** fresh release build; kernel matrix 686/686 (SCM + global + 6-rank); full suite 306/306 earlier
+today, and on the committed tree `regression_atm_scm|gm_` 150/150.
