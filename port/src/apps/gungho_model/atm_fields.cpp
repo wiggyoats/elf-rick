@@ -36,15 +36,23 @@ double real_unset() {
 }
 
 Fld& Store::create(const std::string& name) {
+  // (the row of the capture with this run's number of surface tiles, else the first)
   const LayoutInfo* li = nullptr;
-  for (const auto& l : layout_table)
-    if (name == l.field) li = &l;
+  // (a row whose dofs per cell the capture could not settle, ndf < 0, is the last resort)
+  auto rank = [&](const LayoutInfo& l) {
+    return (l.ndf > 0 ? 4 : 0) + ((l.nst >= 1000) == rad ? 2 : 0) + (l.nst % 1000 == nst ? 1 : 0);
+  };
+  for (const auto& l : layout_table) {
+    if (name != l.field) continue;
+    if (!li || rank(l) > rank(*li)) li = &l;
+  }
   if (!li) throw std::runtime_error("atm physics: no layout recorded for field " + name);
   Fld f;
   f.name = name;
   f.is_int = li->type == 3;
   std::size_t n = 1;
-  const int c = li->count == 1 ? li->space_count : li->count;
+  // (a negative space count of an empty field is values per level and one more)
+  const int c = li->count < 0 ? -li->count * (nlayers + 1) : li->count == 1 ? (li->space_count < 0 ? -li->space_count * (nlayers + 1) : li->space_count) : li->count;
   if (li->count == 1) f.empty = true;
   if (c > 0) {
     // The space and its multidata size from the number of dofs per cell and of values the Fortran held
@@ -73,6 +81,17 @@ Fld& Store::create(const std::string& name) {
     f.i.assign(n, f.empty ? 0 : imdi);
   else
     f.r.assign(n, f.empty ? 0.0 : real_unset());
+  return f_[name] = std::move(f);
+}
+
+Fld& Store::create_2d(const std::string& name, int ndata) {
+  Fld f;
+  f.name = name;
+  f.ndata = ndata;
+  f.fs = get_space(lfric::FsKind::W3, true);
+  f.ndf = f.fs->ndf();
+  f.nlay = f.fs->nlayers();
+  f.r.assign(std::size_t(f.fs->undf()) * ndata, real_unset());
   return f_[name] = std::move(f);
 }
 
@@ -172,6 +191,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
   struct Space {
     std::string label;
     const Fld* f = nullptr;
+    int empty_ndf = 0;  // dofs of a space whose fields are all empty, when it has several
   };
   std::vector<Space> spaces;
   for (const auto& a : site->args) {
@@ -189,6 +209,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       sp = &spaces.back();
     }
     if (!sp->f && f->fs) sp->f = f;
+    if (a.ndf > 1 && sp->empty_ndf == 0) sp->empty_ndf = a.ndf;
   }
   {
     std::size_t n_ndf = 0;
@@ -227,7 +248,28 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       if (starts("ndf_")) ++triple;
       if (triple == 0 || triple > spaces.size())
         throw std::runtime_error("atm physics: " + key + ": " + n + " has no space in the call's fields");
-      if (!spaces[triple - 1].f) throw std::runtime_error("atm physics: " + key + ": the space " + spaces[triple - 1].label + " is not known");
+      if (!spaces[triple - 1].f) {
+        // every field of the space is empty (a diagnostic that is not sampled): the kernel never reads the space, so
+        // it gets a single dof of a single value
+        const int en = spaces[triple - 1].empty_ndf;
+        if (en > 1) {
+          // (dofs without values: the reference's map runs 1, 2, ... in every cell)
+          if (starts("ndf_")) rec.put_i4(n, en);
+          else if (starts("undf_")) rec.put_i4(n, 0);
+          else {
+            std::vector<std::int32_t> map(std::size_t(en) * ncells);
+            for (int c = 0; c < ncells; ++c)
+              for (int df = 0; df < en; ++df) map[std::size_t(c) * en + df] = 1 + df;
+            rec.put_i4(n, map.data(), map.size(), {en, ncells, 0});
+          }
+        } else if (starts("ndf_") || starts("undf_")) {
+          rec.put_i4(n, 1);
+        } else {
+          const std::vector<std::int32_t> map(std::size_t(ncells), 1);
+          rec.put_i4(n, map.data(), map.size(), {1, ncells, 0});
+        }
+        continue;
+      }
       const Fld& f = *spaces[triple - 1].f;
       if (starts("ndf_")) {
         rec.put_i4(n, f.ndf);

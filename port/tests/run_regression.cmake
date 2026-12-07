@@ -13,6 +13,12 @@ if(EXISTS "${REFERENCE_DIR}/metadata")
   file(COPY "${REFERENCE_DIR}/metadata" DESTINATION "${WORK_DIR}")
 endif()
 
+# SOCRATES spectral files (radiation cases)
+if(EXISTS "${REFERENCE_DIR}/spec")
+  get_filename_component(spec_real "${REFERENCE_DIR}/spec" REALPATH)
+  file(CREATE_LINK "${spec_real}" "${WORK_DIR}/spec" SYMBOLIC)
+endif()
+
 
 set(ENV{OMP_NUM_THREADS} "${THREADS}")
 set(ENV{OMP_PROC_BIND} "false")

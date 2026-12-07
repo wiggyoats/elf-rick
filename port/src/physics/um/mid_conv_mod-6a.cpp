@@ -1151,7 +1151,13 @@ void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, int np
     if (l_anvil) {
       calc_3d_cca(n_mdcld, n_mdcld, nlev, n_cca_lev, nbl, ptr(iccb_md_c), ptr(icct_md_c), ptr(p_lyr_bnds_md_c), ptr(freeze_lev_md_c), ptr(cca_2d_md_c), ptr(cca_md_c), ptr(z_theta_md_c), ptr(z_rho_md_c));
     } else {
-      throw std::runtime_error("mid_conv_6a: lines 2799-2806 not ported (not run in the BOMEX reference)");
+      for (k = 1; k <= n_cca_lev; ++k) {
+        for (i = 1; i <= n_mdcld; ++i) {
+          if (k >= iccb_md_c(i) && k <= icct_md_c(i)) {
+            cca_md_c(i, k) = cca_2d_md_c(i);
+          }
+        }
+      }
     }
     { const int _e97 = n_cca_lev;
     for (k = 1; k <= _e97; ++k) {
@@ -1162,7 +1168,59 @@ void mid_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, int np
     } }
   }
   if ((n_mdcld_mult > 0)) {
-    throw std::runtime_error("mid_conv_6a: lines 2846-2975 not ported (not run in the BOMEX reference)");
+    mdcldi_mult = A1<int>(1, n_mdcld_mult);
+    iccb_md_mult_c = A1<int>(1, n_mdcld_mult);
+    icct_md_mult_c = A1<int>(1, n_mdcld_mult);
+    freeze_lev_md_mult_c = A1<int>(1, n_mdcld_mult);
+    cca_2d_md_mult_c = A1<double>(1, n_mdcld_mult);
+    cca_md_mult_c = A2<double>(1, n_cca_lev, 1, n_mdcld_mult);
+    ccw_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    z_theta_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    z_rho_md_mult_c = A2<double>(1, nlev, 1, n_mdcld_mult);
+    p_lyr_bnds_md_mult_c = A2<double>(0, nlev, 1, n_mdcld_mult);
+    for (i = 1; i <= n_mdcld_mult; ++i) {
+      mdcldi_mult(i) = dum2(i);
+      iccb_md_mult_c(i) = 0;
+      icct_md_mult_c(i) = 0;
+      freeze_lev_md_mult_c(i) = freeze_lev(mdcldi_mult(i));
+      cca_2d_md_mult_c(i) = cca_2d(mdcldi_mult(i));
+      for (k = 1; k <= nlev; ++k) {
+        ccw_md_mult_c(k, i) = ccw(mdcldi_mult(i), k);
+        z_theta_md_mult_c(k, i) = z_theta(mdcldi_mult(i), k);
+        z_rho_md_mult_c(k, i) = z_rho(mdcldi_mult(i), k);
+        p_lyr_bnds_md_mult_c(k, i) = p_layer_boundaries(mdcldi_mult(i), k);
+      }
+      p_lyr_bnds_md_mult_c(0, i) = p_layer_boundaries(mdcldi_mult(i), 0);
+      for (k = 1; k <= n_cca_lev; ++k) {
+        cca_md_mult_c(k, i) = 0.0;
+      }
+    }
+    for (i = 1; i <= n_mdcld_mult; ++i) {
+      for (k = 2; k <= nlev; ++k) {
+        if (((ccw_md_mult_c(k, i) > 0.0) && (iccb_md_mult_c(i) == 0)) && (icct_md_mult_c(i) == 0)) {
+          iccb_md_mult_c(i) = k;
+        }
+        if ((((ccw_md_mult_c(k, i) <= 0.0) && (ccw_md_mult_c((k - 1), i) > 0.0)) && (iccb_md_mult_c(i) != 0)) && (icct_md_mult_c(i) == 0)) {
+          icct_md_mult_c(i) = (k - 1);
+        }
+        if ((iccb_md_mult_c(i) != 0) && (icct_md_mult_c(i) != 0)) {
+          if (l_anvil) {
+            calc_3d_cca(1, 1, nlev, n_cca_lev, nbl, &iccb_md_mult_c(i), &icct_md_mult_c(i), &p_lyr_bnds_md_mult_c(0, i), &freeze_lev_md_mult_c(i), &cca_2d_md_mult_c(i), &cca_md_mult_c(1, i), &z_theta_md_mult_c(1, i), &z_rho_md_mult_c(1, i));
+          } else {
+            for (j = iccb_md_mult_c(i); j <= icct_md_mult_c(i); ++j) {
+              cca_md_mult_c(j, i) = cca_2d_md_mult_c(i);
+            }
+          }
+          iccb_md_mult_c(i) = 0;
+          icct_md_mult_c(i) = 0;
+        }
+      }
+    }
+    for (i = 1; i <= n_mdcld_mult; ++i) {
+      for (k = 1; k <= n_cca_lev; ++k) {
+        cca(mdcldi_mult(i), k) = (cca(mdcldi_mult(i), k) + cca_md_mult_c(k, i));
+      }
+    }
   }
   if (l_scm_convss_dg) {
     throw std::runtime_error("mid_conv_6a: lines 2986-2998 not ported (not run in the BOMEX reference)");

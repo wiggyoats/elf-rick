@@ -3525,3 +3525,42 @@ that is still in progress (not part of this commit).
 
 Next: the integration agent is wiring the cases into the step (cbl_dry and llcs done, rad_gas in progress);
 then the global cases through the port.
+
+## 2026-12-07 (small hours) — Six more single-column cases end to end
+
+The integration agent wired cases through the port's step (`port/src/apps/gungho_model/atm_*`). Each case
+below is IDENTICAL to the Fortran for the whole run and has a `regression_atm_scm_<case>` test:
+gal10_cbl_dry, llcs, rad_gas, gal10_seaice, gal10_comp_tran_ref and gal10_sahara.
+
+**What it took**
+- **Radiation in the step.** The kernels now get the model date through
+  `socrates_setup::model_seconds_override()`; the kcap runners keep their fixed call numbers.
+- **Methane oxidation.**
+- **Time-interpolated surface fluxes.**
+- **The column forcings.** `theta_relax`, `geostrophic_forcing` and `horiz_mean` are reused from the gungho
+  column tests. `vertadvect_forcing` is new.
+- **Two namelist bugs fixed.** `6*3`-style repeats were not expanded, and `spectral_gwd` was wrongly treated as
+  unported.
+- **The SOCRATES `spec` link.** `run_regression.cmake` now links it into the run directory.
+
+**What the end-to-end runs found that the captures missed**
+- **sahara, `bl_exp` from step 20.** `bdy_expl2.f90:1752` passes `nl_bl_levels` (the first level at or above
+  6 km, here 42) to `kmkhz_9c`, but the port passed `bl_levels` (50). None of the captured calls reached that
+  limit. The same bug was behind toga's step-119 difference.
+- **toga, `conv_gr`.** The run reached unported branches: the shallow-convection false-convection reset
+  (Fortran 1878-1890) at step 27, and mid-level convection's multiple cloud banks (2846-2975) at step 526.
+  Both are now ported.
+- **toga, `spectral_gwd` at step 1181.** The USSP code is real32. The object code of the Fortran reference
+  (`objdump -dlr gw_ussp_core_mod.o`) shows gfortran folds `x**twomtt` (twomtt = -1.0, a PARAMETER) to
+  `1.0/x` at both sites. Every other real exponent, including `**ttm1` = 2.0, calls `powf`. The port now
+  follows this rule. A first attempt that also folded 2.0 to `x*x` fixed step 1181 but broke step 5.
+- **Lesson:** reading the Fortran object code settles questions like this faster than trying combinations
+  against captures.
+
+**Still in progress**
+- **gal10_toga** runs all 1368 steps; a re-run with the final `spectral_gwd` is pending.
+- **dice2 and later cases** are being wired. dice2 runs but differs from step 1.
+- **Orographic drag** is accepted only for flat columns; it must throw when any `sd_orog > 0` (being added).
+
+**Checks:** the full suite passed 293/293 before these last changes. After them, the kcap and atm tests pass
+(106/106) and the kcap matrix is 574/574.

@@ -1445,7 +1445,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
       builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
     }
-    if (s.physics.um_physics) {
+    if (s.physics.um_physics && s.physics.cloud == "um") {
       // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
       if (!dtheta_cld_.is_initialised()) {
         dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
