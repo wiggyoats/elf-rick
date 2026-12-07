@@ -3844,3 +3844,54 @@ Back on the reference machine (Ryzen 7 5700X3D, 8 cores / 16 threads) with the c
 - **The 12 tests that differ on the cloud machine all pass here**: `gal10_snow`, `gal10_comp_tran_ref`,
   `ral4_constrain` (erf), `gal10_toga`, `gal10_gabls4`, `coma9_toga`, `comorph_dev_toga`, and every
   `gm_moist_metoffice` test (1 process, 8 threads, 6 ranks x 2 threads, c48).
+
+## 2026-12-07 (evening, local) — Threading bl_exp, bl_imp2, sw_rad_tile and mphys by column chunks
+
+- **How.** These are domain kernels: one call does every column of the process. The Fortran threads the column loops
+  inside them (the transmute `kernel/local.py` on the `i` loops, and the UM/JULES routines' own `!$OMP DO`s). The port
+  threads one level up instead: `physics/column_chunks.hpp` splits the columns into chunks of 32 and calls the
+  kernel's `*_code` once per chunk, in a `Kokkos::parallel_for` (dynamic schedule) on the host space. Each call gets
+  `seg_len` = the chunk's size and the dofmap pointers advanced to its first column. The chunk size is fixed, so the
+  arithmetic does not depend on the thread count. An exception in a chunk is rethrown on the calling thread.
+- **Why that is bit-identical.** Two Sonnet agents read the full call trees of the five candidates. In `bl_exp`,
+  `bl_imp2`, `sw_rad_tile` and `mphys`:
+  - no column reads another column's values;
+  - no floating-point reduction runs over columns;
+  - the compressed lists (land points, unstable points, `bm_cld`'s cloudy points, the sea-ice categories, `ls_ppn`'s
+    points per level) only select columns, and each selected column is computed the same way.
+  - `conv_diag`'s stable branch sets `zh` exactly as `conv_diag_comp` does for a stable column, so a chunk with no
+    unstable column gives the same `zh`.
+  - The module state these trees read is set in each kernel's `run()` before the chunks start. That includes
+    `delta_lambda`, from the whole domain.
+- **Fixes needed for this:**
+  - `ls_ppn` set the microphysics constants on its first call (`lspcon`, `lsprec_set_reals`: `mphys_constants_mod`,
+    `lsp_dif_mod`, `lsprec_mod`, `niters_mp`). `mphys`'s `run()` now does that before the chunks; with random
+    parameters (never in LFRic) `ls_ppn` would set them on every call, and the kernel then runs as one chunk.
+  - `canyonalb`'s saved `firstcall` flag was written on every call and never read. It is removed.
+  - **Nested dispatch deadlocks.** The first run hung for ever in `ls_ppnc`: a `Kokkos::parallel_for` started inside
+    another one on the same OpenMP instance waits on the instance's mutex. `host_parallel_for` (in
+    `column_chunks.hpp`) runs a loop started inside another such loop serially on the calling thread. `ls_ppnc`'s
+    segment loop uses it, so its segments are threaded only when `mphys` runs as one chunk (a single column).
+- **Checks.**
+  - Every atm and kcap test passes on the new build (123 tests).
+  - glob-gal10 is IDENTICAL at 1, 3, 4 and 8 threads, and glob-aqua at 4.
+  - Both 6-rank cases are IDENTICAL at 2 threads per rank.
+- **glob-gal10, 4 threads** (`LFRIC_PHYS_TIMING=1`; seconds over the 24 steps):
+
+  | Call site | Before | After |
+  |---|---|---|
+  | bl_exp | 0.680 | 0.167 |
+  | bl_imp2 | 0.449 | 0.207 |
+  | sw_rad_tile.1 | 0.452 | 0.145 |
+  | mphys | 1.527 | 1.026 |
+  | All call sites | 8.97 | 7.53 |
+  | Wall time | 19.7 | 18.2 |
+
+  `mphys` gains less because `ls_ppnc`, most of its time, was already threaded when glob-gal10 runs it as several
+  segments.
+- **`jules_exp` is not threaded.** The agent's audit found three things that need work first:
+  - The kernel sets `theta_field_sizes::t_i_length` and `atm_fields_bounds_mod::tdims` from its column count, and
+    the whole JULES tree reads them.
+  - `sparm` writes `dust_parameters_mod::z0_soil`, and `microbe` writes a saved `min_factor` and `l_q10`.
+  - With `buddy_sea` on (the global cases) each column reads its neighbours' `flandg` and winds through absolute
+    cell numbers.
