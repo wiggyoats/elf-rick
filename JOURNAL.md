@@ -3816,3 +3816,9 @@ single-scheme cases give exactly the same output as before.
   write disjoint dofs, so the results are unchanged. The 4-thread glob-gal10 test went from 67 to 44 s.
 - All the global tests pass (1 thread, 4 threads, 6 ranks). The SCM suite shows only the 7 known
   machine-dependent failures.
+- **split_wind** (it runs every step from `map_physics_fields`) was serial host code. The cell loops are now
+  Kokkos host loops, and the result is the same for any thread count. In the nodal-coordinate loop, only the
+  last writer of each shared face writes it (the highest cell, as in the serial loop). In the hdiv-conversion
+  loop, each cell's contributions are computed in parallel and then summed per dof in ascending cell order. The
+  global tests pass (1 and 4 threads, 6 ranks, dynamics-only). The full non-atm suite was still running when the
+  session moved.
