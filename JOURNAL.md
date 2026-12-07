@@ -3790,3 +3790,16 @@ single-scheme cases give exactly the same output as before.
 - **glob-gal10-mpi6** (glob-gal10 on 6 ranks): IDENTICAL on the first run (1399/1399 log lines, every checksum);
   `regression_atm_glob_gal10_mpi6`. The reference was made with `lfric_atm.cloud` here, the build that
   reproduces the committed 1- and 6-rank results bit for bit (`case_info.txt`).
+
+## 2026-12-07 (cloud) — threading the physics: radiation segments
+
+- The Fortran threads the SOCRATES segment loops (`lw`, `sw`, `lw_inc`, `sw_inc`) with OpenMP. The port ran them
+  with `max_threads = 1`. Each segment is now a `Kokkos::parallel_for` iteration over the host space. The segment
+  starts are listed first, so every iteration has its own `seg_start`, `seg_end` and `n_profile_list_seg`. Each
+  segment writes only its own columns, so the results don't depend on the thread count.
+  `max_threads` is now the concurrency of the host space.
+- Bit-identical: glob-aqua is IDENTICAL at 1 and 4 threads, and glob-gal10 at 4 threads (twice). The new
+  `regression_atm_glob_gal10_threads_4` test runs glob-gal10 on 4 threads.
+- `LFRIC_PHYS_TIMING=1` prints the time and call count for each `Store::call` key to stderr at exit.
+  glob-gal10 at 4 threads: lw 3.9→1.3 s, sw 1.87→0.67 s. Next by cost: conv_gr (2.5 s), mphys (2.45 s),
+  bl_imp2, bl_exp, sw_rad_tile. About 8 s of physics time is outside the kernel calls (glue, builtins).
