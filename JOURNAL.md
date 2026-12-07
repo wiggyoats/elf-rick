@@ -3787,3 +3787,9 @@ single-scheme cases give exactly the same output as before.
     agree, so the dumps compare value for value.
   - Dumps of the PC2 inputs (`pc2_initiation_alg`, `pc2_pressure_forcing_alg`) then showed `rh_crit` as the one
     input that differed.
+- **glob-gal10-mpi6** (glob-gal10 on 6 ranks): IDENTICAL on the first run (1399/1399 log lines, every checksum);
+  `regression_atm_glob_gal10_mpi6`. The reference was made with `lfric_atm.cloud` here, the build that
+  reproduces the committed 1- and 6-rank results bit for bit (`case_info.txt`).
+- `setup_cloud.sh` now creates `reference/metadata`, the target of `reference/atm/metadata`, as a link to
+  lfric_atm's XIOS metadata. Without it, gal10's iodef cannot find `../metadata` when a case runs outside the
+  test runner.
