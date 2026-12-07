@@ -340,7 +340,8 @@ number instead of being rejected.
 | `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
 | `gungho_model` initial state, Runge-Kutta step, method-of-lines transport (any of its Runge-Kutta schemes) | `apps/gungho_model/gungho_model.cpp`, `transport.cpp` |
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
-| lfric_atm physics kernels (BOMEX set: UM boundary layer, JULES sea surface, UM large-scale precipitation, PC2, Gregory-Rowntree convection) and the UM/JULES routines and module state they use | `physics/kernels`, `physics/um`, `physics/jules`; tested on captured Fortran calls (`physics/kcap`, `reference/kcap`) |
+| lfric_atm physics kernels (UM boundary layer, JULES land, sea and sea ice, UM large-scale precipitation and cloud, PC2, Gregory-Rowntree convection, CoMorph, SOCRATES radiation, CASIM, gravity-wave drag) and the UM/JULES/SOCRATES routines and module state they use | `physics/kernels`, `physics/um`, `physics/jules`, `physics/comorph`; tested on captured Fortran calls (`physics/kcap`, `reference/kcap`) |
+| lfric_atm physics algorithms (slow, fast and end-of-step cloud physics, the dynamics-to-physics mappings, tracer transport of the cloud fields, the XIOS axes) | `apps/gungho_model/atm_physics.cpp`, `atm_fields.cpp`, `tracer_transport.cpp` |
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
 | Split transport with method-of-lines and semi-Lagrangian steps: directional method-of-lines steps, the Koren limiter, non-unity vertical FFSL (`reset_unity` precomputations), vertical cubic-Hermite semi-Lagrangian with the relaxed limiter, the cheap update | `apps/gungho_model/ffsl.cpp`, `transport.cpp` |
@@ -413,14 +414,19 @@ Two environment variables help when hunting a difference from the Fortran:
 `LFRIC_TRACE=1` logs a fingerprint of chosen fields, and `LFRIC_DUMP_GCR=first,last`
 writes the outer solver's vectors for those iterations as raw files.
 
-- **`lfric_atm` (the full model with physics) is partly ported.** All its physics
-  kernels that the BOMEX single-column case calls are ported and bit for bit on
-  calls captured from the Fortran (2026-12-04): UM boundary layer, JULES
-  surface for open sea, UM large-scale precipitation, PC2 cloud,
-  Gregory-Rowntree shallow convection. The whole BOMEX run is bit for bit
-  through the port's own time step with the full physics, 72 steps on one
-  process (`regression_atm_scm_bomex`, `_rand`, `_nophys`). Not ported: land, sea ice, radiation, deep
-  convection, ice microphysics, aerosol and chemistry; they throw (`ATM_PLAN.md`).
+- **`lfric_atm` (the full model with physics) is ported for the cases that run without Met Office data.**
+  Every physics kernel those cases call is ported and bit for bit on calls captured from the Fortran
+  (`kcap_*`). The model runs them through the port's own time step:
+  - **21 single-column cases** (`regression_atm_scm_*`, one process). Among them: BOMEX with the UM physics and
+    with CoMorph, radiation (SOCRATES), JULES land, sea ice and snow, urban tiles, the large-scale-cloud
+    convection (`llcs`) and the Met Office suite's gal10, coma9 and ral4 configurations.
+  - **Global C12 cases, 24 steps** (`regression_atm_glob_*`): the aquaplanet and gal10 physics (land tiles,
+    spectral and orographic drag, sloping-surface radiation), each with full physics and dynamics only, and the
+    aquaplanet on 6 processes. They write diagnostics through XIOS, with lfric_atm's multidata and zoom axes.
+  - Options not ported throw; `ATM_PLAN.md` lists them. Among them: chemistry and aerosol, CASIM activation other
+    than fixed, time-varying radiative gases, and some orographic-drag options.
+  - Not runnable here: anything needing a start dump, ancillaries or climatologies, such as `ukca_land` and real
+    global configurations.
 
 ## Fortran reference build
 
@@ -443,6 +449,15 @@ over https at the commits in `lfric_apps/dependencies.yaml`. Run directories liv
 `reference/atm` (`make_atm_case.sh`, `run_atm.sh`); a gcov build
 (`build_lfric_atm_coverage.sh`, `atm_coverage.py`) shows what a case executes.
 See `ATM_PLAN.md`.
+
+On a fresh Ubuntu 24.04 machine (such as a cloud session) `reference/scripts/setup_cloud.sh` installs and builds
+what the port's tests need. `build_lfric_atm_cloud.sh` and `build_gungho_model_cloud.sh` build the Fortran
+there. Built so on an Intel Xeon, the Fortran gives the committed glob-gal10, glob-aqua and glob-aqua-mpi6 results
+bit for bit. 12 tests depend on the machine:
+- 3 single-column tests through glibc's `erf`, which is not correctly rounded;
+- 5 `gm_moist_metoffice` tests and 4 single-column tests through gfortran's CPU-specific `MATMUL` and libm.
+
+They differ in the last bits off the reference machine (`JOURNAL.md`, the cloud entries).
 
 ## Why bit-for-bit worked
 
