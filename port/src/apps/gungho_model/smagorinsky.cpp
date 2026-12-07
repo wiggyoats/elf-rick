@@ -102,12 +102,13 @@ void smagorinsky_tracer(Model& model, const Field& increment, const Field& trace
   const Field& dx = dx_at_w2(model, 1);
   const Field tracer_shifted(w3_sh, "tracer_shifted"), increment_shifted(w3_sh, "increment_shifted");
   const Field flux(w2h_sh, "flux");
-  // The two spaces number their dofs alike, so the copy is dof for dof.
-  builtins::setval_X(tracer_shifted, tracer);
+  // The two spaces number their dofs alike, so the copy is dof for dof. (The Fortran passes the Wtheta field as it is;
+  // here the built-in's one ANY_SPACE(1) is checked, so the field is seen as W3 on the shifted mesh.)
+  builtins::setval_X(tracer_shifted, tracer.viewed_on(w3_sh));
   builtins::setval_c(flux, 0.0);
   psy::invoke(diffusion_flux_kernel{}, flux, tracer_shifted, visc_h, rho_in_w2h, dx, da, rmult);
   psy::invoke(fv_divergence_2d_kernel{}, increment_shifted, flux, volume);
-  builtins::X_divideby_Y(increment, increment_shifted, rho_in_wth);
+  builtins::X_divideby_Y(increment, increment_shifted.viewed_on(increment.fs_ptr()), rho_in_wth);
   builtins::inc_a_times_X(dt, increment);
 }
 
