@@ -3822,3 +3822,25 @@ single-scheme cases give exactly the same output as before.
   loop, each cell's contributions are computed in parallel and then summed per dof in ascending cell order. The
   global tests pass (1 and 4 threads, 6 ranks, dynamics-only). The full non-atm suite was still running when the
   session moved.
+
+## 2026-12-07 (evening, local) — Checking split_wind; the kcap driver and Kokkos; unbound test ranks
+
+Back on the reference machine (Ryzen 7 5700X3D, 8 cores / 16 threads) with the cloud branch.
+
+- **split_wind (e1468a5) is not the cause of the cloud timeout.** `regression_gm_planar_robert_moist_smagorinsky_100_steps_mpi_5`
+  (5 ranks, 2 threads) is IDENTICAL at 1 and 2 threads. Against a build with the serial split_wind (db21b62's
+  `diagnostics.cpp`), at 2 threads on an otherwise idle machine: 38 s with the threaded split_wind, 66 s without. Under
+  load the two differ the same way (101 s and 190 s).
+- **What made the test slow: Open MPI's core binding.** `mpiexec` binds rank r to core r (two hardware threads). With
+  2 OpenMP threads per rank and another multi-process test running at the same time, both jobs' ranks were bound to
+  cores 0-4: one run of the test took 565 s, against 48 s for the next run. On the cloud's 4 cores the 10 threads of
+  this test are oversubscribed whatever the binding, which fits "slow but not stuck at step 16".
+  `run_regression.cmake` now passes `--bind-to none`; the three threaded 5-rank tests side by side then take 32-38 s.
+- **Full suite (313 tests) after e1468a5: 305 passed, 8 failed, all `kcap_*`** (`conv_gr` and `mphys` on bomex,
+  bomex-rand and gal10_bomex; `lw` and `sw` on rad_gas): "OpenMP execution space is being constructed before
+  initialize()". The cloud threading of SOCRATES, conv_gr and ls_ppnc calls `Kokkos::parallel_for`, and
+  `kcap_tests` never initialised Kokkos. The cloud had no captures, so these tests never ran there. `kcap_main.cpp`
+  now holds a `Kokkos::ScopeGuard`; all 95 kcap tests pass.
+- **The 12 tests that differ on the cloud machine all pass here**: `gal10_snow`, `gal10_comp_tran_ref`,
+  `ral4_constrain` (erf), `gal10_toga`, `gal10_gabls4`, `coma9_toga`, `comorph_dev_toga`, and every
+  `gm_moist_metoffice` test (1 process, 8 threads, 6 ranks x 2 threads, c48).
