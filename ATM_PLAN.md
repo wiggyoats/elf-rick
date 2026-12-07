@@ -384,7 +384,7 @@ other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remain
 - ukca_land, which needs Met Office-only data.
 
 ## Status (2026-12-07, cloud) — every runnable case end to end
-- Global cases: glob-aqua, glob-gal10 (full physics), glob-aqua-dyn, glob-gal10-dyn and glob-aqua-mpi6 (6 processes) are
+- Global cases: glob-aqua, glob-gal10 (full physics), glob-aqua-dyn, glob-gal10-dyn, glob-aqua-mpi6 and glob-gal10-mpi6 (6 processes) are
   IDENTICAL to the Fortran, each with a `regression_atm_glob_*` test.
 - The port's XIOS set-up defines lfric_atm's multidata axes and zoom axes.
 - Left: ukca_land, which needs Met Office-only data. Real global configurations need what the survey above lists:
