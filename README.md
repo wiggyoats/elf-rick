@@ -421,8 +421,8 @@ writes the outer solver's vectors for those iterations as raw files.
     with CoMorph, radiation (SOCRATES), JULES land, sea ice and snow, urban tiles, the large-scale-cloud
     convection (`llcs`) and the Met Office suite's gal10, coma9 and ral4 configurations.
   - **Global C12 cases, 24 steps** (`regression_atm_glob_*`): the aquaplanet and gal10 physics (land tiles,
-    spectral and orographic drag, sloping-surface radiation), each with full physics and dynamics only, and the
-    aquaplanet on 6 processes. They write diagnostics through XIOS, with lfric_atm's multidata and zoom axes.
+    spectral and orographic drag, sloping-surface radiation), each with full physics and dynamics only, and both on
+    6 processes. They write diagnostics through XIOS, with lfric_atm's multidata and zoom axes.
   - Options not ported throw; `ATM_PLAN.md` lists them. Among them: chemistry and aerosol, CASIM activation other
     than fixed, time-varying radiative gases, and some orographic-drag options.
   - Not runnable here: anything needing a start dump, ancillaries or climatologies, such as `ukca_land` and real
