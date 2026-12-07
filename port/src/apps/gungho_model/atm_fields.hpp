@@ -56,7 +56,9 @@ using Alias = std::map<std::string, std::string>;  // the Fortran actual argumen
 
 class Store {
  public:
-  int ncells = 0;    // cells of the column mesh
+  int ncells = 0;    // cells of the column mesh (owned and halo: the kernels' maps cover them all)
+  int nowned = 0;    // the owned cells (last_edge_cell): where the PSy loops of the physics kernels stop
+  int nhalo1 = 0;    // the cells to halo depth 1 (last_halo_cell(1))
   int nlayers = 0;   // layers of the model
   bool rad = false;  // the run has radiation (its band fields are allocated; layouts are a variant)
   // which variant of a field that is empty in some configurations the run has: 1 allocated, 0 empty, -1 as the first row
@@ -76,6 +78,8 @@ class Store {
   bool has(const std::string& name) const { return f_.count(name) > 0; }
   Fld& operator[](const std::string& name);
   void erase(const std::string& name) { f_.erase(name); }
+  // Brings the field's halo cells up to date to depth 1 (halo_exchange; a no-op on one process).
+  void halo_exchange(const std::string& name);
 
   // Sets every value (setval_c).
   static void setval(Fld& f, double v);
@@ -84,7 +88,7 @@ class Store {
   // Calls the kernel at call site `key`. Arguments of the call are the
   // Fortran actual arguments of the invoke (atm_sites.inc), found in the
   // store by their names (or `alias`), plus the scalars `sc` by the recorded
-  // name. Per-cell kernels loop cells loop_start..loop_stop (default all).
+  // name. Per-cell kernels loop cells loop_start..loop_stop (default the owned cells).
   // The UM orographic drag kernel over the columns where sd_orog is above zero, one segment of one column each (the
   // PSy-lite loop of psykal_lite_phys_mod); the fields are named as the kernel's arguments.
   void orographic_drag(const std::map<std::string, std::string>& names, int gw_segment);

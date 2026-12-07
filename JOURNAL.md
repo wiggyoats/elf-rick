@@ -3753,3 +3753,37 @@ single-scheme cases give exactly the same output as before.
 - The 9 kcap tests are not registered here, because the cloud has no kernel captures.
 - The threaded 5-rank cases are slow when oversubscribed (warm3dbubble about 17 min); the 100-step smagorinsky
   takes about 64 min.
+
+## 2026-12-07 (cloud) — glob-aqua on 6 processes IDENTICAL
+
+- **glob-aqua-mpi6** (glob-aqua on 6 ranks, one cubed-sphere panel each): IDENTICAL to the Fortran for 24 steps
+  (1405/1405 log lines, every checksum); `regression_atm_glob_aqua_mpi6`.
+  - The committed reference had only the checksums and stdout. `PET0.lfric_atm.Log` comes from the Fortran built
+    here; its checksums equal the committed ones bit for bit.
+  - `run_regression.cmake` now names multi-process logs `PET0.<--program-name>.Log`, like the checksum file.
+- It was the first multi-process run of the port's lfric_atm physics. Three faults, all invisible on one process:
+  1. **Loop bounds.** The store looped every kernel over every local cell, halos included. That fed halo columns'
+     unset values to `mphys_turb_gen`'s `qsat`, which crashed. The PSy layer loops physics kernels to
+     `last_edge_cell`: 126 loops plus 34 domain kernels, whose `ncell_2d_no_halos` is the same count. Only
+     `interp_bl` and `interp_edge` go to `last_halo_cell(1)`.
+     - `Store::nowned` is now the default `loop_stop` and the value of `ncell_2d_no_halos`.
+     - `interp_bl` runs to `nhalo1`, after the PSy's exchanges of `rhokm_bl`, `surf_interp`, `ngstress_bl`,
+       `wetrho_in_w3` and `w2_rmultiplicity`. `Store::halo_exchange` exchanges a store field, a 2D multidata one
+       slot by slot.
+     - The kernel maps still cover every cell.
+  2. **jules_exp stencils.** With `buddy_sea='On'` (the global cases) `ncells_halo = last_halo_cell(1)`, and the
+     PSy-lite exchanges `u_in_w3`, `v_in_w3`, `tile_fraction` and the sea currents first. The port now does the
+     same; it used to pass `ncells`.
+  3. **`delta_lambda`** (um_domain_init's `sum_X(delta)/sum_X(ones)`).
+     - The port summed every local dof of `delta`, halos included. The halo values come from geometry fields that
+       were never exchanged and were infinite, so `delta_lambda` became infinite.
+     - The TKE-based `rhcpt` was then `-inf` below the top three levels.
+     - Now it sums the owned dofs, then `global_sum`, as the builtin does.
+     - The Fortran's PC2 initiation used `rh_crit` first at step 3, so that was where the step-3 cloud update first
+       differed. The 8-digit logs showed nothing until step 4's solver.
+- How it was found:
+  - The instrumented Fortran (`/home/user/instr`, not in the repo) wrote per-rank dumps
+    (`dbg/<name>_r<rank>.bin`, owned dofs), and the port wrote the same at the same points. Their dof orderings
+    agree, so the dumps compare value for value.
+  - Dumps of the PC2 inputs (`pc2_initiation_alg`, `pc2_pressure_forcing_alg`) then showed `rh_crit` as the one
+    input that differed.
