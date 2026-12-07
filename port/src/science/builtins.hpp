@@ -1,5 +1,8 @@
-// Point-wise field operations: LFRic's PSyclone "built-ins", with the loop
-// bounds and halo bookkeeping PSyclone generates for them.
+// Point-wise field operations: LFRic's PSyclone "built-ins". Each is a DOF
+// kernel with LFRic's built-in metadata, run by psy::invoke, which supplies
+// the loop bounds and halo bookkeeping PSyclone generates for them: owned and
+// annexed dofs, leaving halos stale (setval_c also fills the depth-1 halo, as
+// LFRic's PSyclone script makes it), and owned dofs for reductions.
 //
 // Each works on fields of one precision, taking scalars in that precision.
 // The reductions return 64-bit results whatever the field's precision, with
@@ -14,6 +17,8 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
+#include "infrastructure/invoke.hpp"
+#include "infrastructure/kernel_metadata.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 
@@ -24,188 +29,352 @@ namespace lfric::builtins {
 template <class Real>
 using Scalar = std::type_identity_t<Real>;
 
-// --- operations that also write the depth-1 halo, leaving it up to date ---------
-
+// x**n for an integer n, by the binary powering libgfortran uses
+// (_gfortran_pow_r8_i4); for n = 2 it is x * x.
 template <class Real>
-void setval_c(const FieldT<Real>& x, const Scalar<Real> c) {  // x = c
-  const auto xd = x.data();
-  psy::for_each_dof("setval_c", x.fs().last_dof_halo(1), KOKKOS_LAMBDA(const int df) { xd(df) = c; });
-  x.set_dirty();
-  x.set_clean(1);
-}
-
-// --- operations on owned and annexed dofs, which leave halos stale ----------------
-
-// A copy does not reach into the halo (the source's halo may be stale), unlike
-// setval_c above.
-template <class Real>
-void setval_X(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("setval_X", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = yd(df); });
-  x.set_dirty();
-}
-
-template <class Real>
-void inc_X_plus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = x + y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_plus_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) + yd(df); });
-  x.set_dirty();
+KOKKOS_INLINE_FUNCTION Real fortran_powi(Real x, const int n) {
+  Real pow = 1;
+  if (n == 0) return pow;
+  unsigned u;
+  if (n < 0) {
+    u = static_cast<unsigned>(-n);
+    x = pow / x;
+  } else {
+    u = static_cast<unsigned>(n);
+  }
+  for (;;) {
+    if (u & 1) pow *= x;
+    u >>= 1;
+    if (u)
+      x *= x;
+    else
+      break;
+  }
+  return pow;
 }
 
 template <class Real>
-void inc_X_divideby_Y(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = x / y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_divideby_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) / yd(df); });
-  x.set_dirty();
+struct setval_c_kernel {  // x = c
+  static constexpr const char* name = "setval_c";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ));
+  static constexpr auto operates_on = psy::DOF;
+  static constexpr int redundant_halo_depth = 1;  // LFRic's PSyclone script computes setval_c into the halo
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real c) const { x = c; }
+};
+template <class Real>
+void setval_c(const FieldT<Real>& x, const Scalar<Real> c) {
+  psy::invoke(setval_c_kernel<Real>{}, x, c);
 }
 
 template <class Real>
-void X_divideby_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {  // z = x / y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("X_divideby_Y", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = xd(df) / yd(df); });
-  z.set_dirty();
+struct setval_X_kernel {  // x = y
+  static constexpr const char* name = "setval_X";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = y; }
+};
+template <class Real>
+void setval_X(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(setval_X_kernel<Real>{}, x, y);
 }
 
 template <class Real>
-void inc_a_times_X(const Scalar<Real> a, const FieldT<Real>& x) {  // x = a x
-  const auto xd = x.data();
-  psy::for_each_dof("inc_a_times_X", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a * xd(df); });
-  x.set_dirty();
+struct inc_X_plus_Y_kernel {  // x = x + y
+  static constexpr const char* name = "inc_X_plus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x + y; }
+};
+template <class Real>
+void inc_X_plus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_X_plus_Y_kernel<Real>{}, x, y);
 }
 
 template <class Real>
-void inc_aX_plus_Y(const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {  // x = a x + y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_aX_plus_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a * xd(df) + yd(df); });
-  x.set_dirty();
+struct inc_X_divideby_Y_kernel {  // x = x / y
+  static constexpr const char* name = "inc_X_divideby_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x / y; }
+};
+template <class Real>
+void inc_X_divideby_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_X_divideby_Y_kernel<Real>{}, x, y);
 }
 
 template <class Real>
-void X_plus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {  // z = x + y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("X_plus_Y", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = xd(df) + yd(df); });
-  z.set_dirty();
+struct X_divideby_Y_kernel {  // z = x / y
+  static constexpr const char* name = "X_divideby_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x / y; }
+};
+template <class Real>
+void X_divideby_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(X_divideby_Y_kernel<Real>{}, z, x, y);
 }
 
 template <class Real>
-void X_minus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {  // z = x - y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("X_minus_Y", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = xd(df) - yd(df); });
-  z.set_dirty();
+struct inc_a_times_X_kernel {  // x = a x
+  static constexpr const char* name = "inc_a_times_X";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a * x; }
+};
+template <class Real>
+void inc_a_times_X(const Scalar<Real> a, const FieldT<Real>& x) {
+  psy::invoke(inc_a_times_X_kernel<Real>{}, a, x);
 }
 
 template <class Real>
-void X_minus_bY(const FieldT<Real>& z, const FieldT<Real>& x, const Scalar<Real> b,
-                const FieldT<Real>& y) {  // z = x - b y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("X_minus_bY", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = xd(df) - b * yd(df); });
-  z.set_dirty();
+struct inc_aX_plus_Y_kernel {  // x = a x + y
+  static constexpr const char* name = "inc_aX_plus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x, const Real y) const { x = a * x + y; }
+};
+template <class Real>
+void inc_aX_plus_Y(const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_aX_plus_Y_kernel<Real>{}, a, x, y);
 }
 
 template <class Real>
-void aX_plus_Y(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x,
-               const FieldT<Real>& y) {  // z = a x + y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("aX_plus_Y", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = a * xd(df) + yd(df); });
-  z.set_dirty();
+struct X_plus_Y_kernel {  // z = x + y
+  static constexpr const char* name = "X_plus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x + y; }
+};
+template <class Real>
+void X_plus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(X_plus_Y_kernel<Real>{}, z, x, y);
 }
 
 template <class Real>
-void aX_plus_bY(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x, const Scalar<Real> b,
-                const FieldT<Real>& y) {  // z = a x + b y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof(
-      "aX_plus_bY", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = a * xd(df) + b * yd(df); });
-  z.set_dirty();
+struct X_minus_Y_kernel {  // z = x - y
+  static constexpr const char* name = "X_minus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x - y; }
+};
+template <class Real>
+void X_minus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(X_minus_Y_kernel<Real>{}, z, x, y);
 }
 
 template <class Real>
-void a_times_X(const FieldT<Real>& y, const Scalar<Real> a, const FieldT<Real>& x) {  // y = a x
-  const auto yd = y.data();
-  const auto xd = x.data();
-  psy::for_each_dof("a_times_X", y.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { yd(df) = a * xd(df); });
-  y.set_dirty();
+struct X_minus_bY_kernel {  // z = x - b y
+  static constexpr const char* name = "X_minus_bY";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real b, const Real y) const { z = x - b * y; }
+};
+template <class Real>
+void X_minus_bY(const FieldT<Real>& z, const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
+  psy::invoke(X_minus_bY_kernel<Real>{}, z, x, b, y);
 }
 
 template <class Real>
-void inc_X_minus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = x - y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_minus_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) - yd(df); });
-  x.set_dirty();
+struct aX_plus_Y_kernel {  // z = a x + y
+  static constexpr const char* name = "aX_plus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real a, const Real x, const Real y) const { z = a * x + y; }
+};
+template <class Real>
+void aX_plus_Y(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(aX_plus_Y_kernel<Real>{}, z, a, x, y);
 }
 
 template <class Real>
-void inc_min_aX(const Scalar<Real> a, const FieldT<Real>& x) {  // x = min(a, x)
-  const auto xd = x.data();
-  psy::for_each_dof("inc_min_aX", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a < xd(df) ? a : xd(df); });
-  x.set_dirty();
+struct aX_plus_bY_kernel {  // z = a x + b y
+  static constexpr const char* name = "aX_plus_bY";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real a, const Real x, const Real b, const Real y) const { z = a * x + b * y; }
+};
+template <class Real>
+void aX_plus_bY(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
+  psy::invoke(aX_plus_bY_kernel<Real>{}, z, a, x, b, y);
 }
 
 template <class Real>
-void inc_max_aX(const Scalar<Real> a, const FieldT<Real>& x) {  // x = max(a, x)
-  const auto xd = x.data();
-  psy::for_each_dof("inc_max_aX", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a > xd(df) ? a : xd(df); });
-  x.set_dirty();
+struct a_times_X_kernel {  // y = a x
+  static constexpr const char* name = "a_times_X";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& y, const Real a, const Real x) const { y = a * x; }
+};
+template <class Real>
+void a_times_X(const FieldT<Real>& y, const Scalar<Real> a, const FieldT<Real>& x) {
+  psy::invoke(a_times_X_kernel<Real>{}, y, a, x);
 }
 
 template <class Real>
-void inc_X_minus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {  // x = x - b y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_minus_bY", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) - b * yd(df); });
-  x.set_dirty();
+struct inc_X_minus_Y_kernel {  // x = x - y
+  static constexpr const char* name = "inc_X_minus_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x - y; }
+};
+template <class Real>
+void inc_X_minus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_X_minus_Y_kernel<Real>{}, x, y);
 }
 
 template <class Real>
-void inc_X_plus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {  // x = x + b y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_plus_bY", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) + b * yd(df); });
-  x.set_dirty();
+struct inc_min_aX_kernel {  // x = min(a, x)
+  static constexpr const char* name = "inc_min_aX";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a < x ? a : x; }
+};
+template <class Real>
+void inc_min_aX(const Scalar<Real> a, const FieldT<Real>& x) {
+  psy::invoke(inc_min_aX_kernel<Real>{}, a, x);
 }
 
 template <class Real>
-void X_times_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {  // z = x y
-  const auto zd = z.data();
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("X_times_Y", z.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { zd(df) = xd(df) * yd(df); });
-  z.set_dirty();
+struct inc_max_aX_kernel {  // x = max(a, x)
+  static constexpr const char* name = "inc_max_aX";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a > x ? a : x; }
+};
+template <class Real>
+void inc_max_aX(const Scalar<Real> a, const FieldT<Real>& x) {
+  psy::invoke(inc_max_aX_kernel<Real>{}, a, x);
 }
 
 template <class Real>
-void inc_X_times_Y(const FieldT<Real>& x, const FieldT<Real>& y) {  // x = x y
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof("inc_X_times_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = xd(df) * yd(df); });
-  x.set_dirty();
+struct inc_X_minus_bY_kernel {  // x = x - b y
+  static constexpr const char* name = "inc_X_minus_bY";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real b, const Real y) const { x = x - b * y; }
+};
+template <class Real>
+void inc_X_minus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
+  psy::invoke(inc_X_minus_bY_kernel<Real>{}, x, b, y);
+}
+
+template <class Real>
+struct inc_X_plus_bY_kernel {  // x = x + b y
+  static constexpr const char* name = "inc_X_plus_bY";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real b, const Real y) const { x = x + b * y; }
+};
+template <class Real>
+void inc_X_plus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
+  psy::invoke(inc_X_plus_bY_kernel<Real>{}, x, b, y);
+}
+
+template <class Real>
+struct X_times_Y_kernel {  // z = x y
+  static constexpr const char* name = "X_times_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x * y; }
+};
+template <class Real>
+void X_times_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(X_times_Y_kernel<Real>{}, z, x, y);
+}
+
+template <class Real>
+struct inc_X_times_Y_kernel {  // x = x y
+  static constexpr const char* name = "inc_X_times_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x * y; }
+};
+template <class Real>
+void inc_X_times_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_X_times_Y_kernel<Real>{}, x, y);
+}
+
+template <class Real>
+struct inc_X_powint_n_kernel {  // x = x**n
+  static constexpr const char* name = "inc_X_powint_n";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_READ));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const int n) const { x = fortran_powi(x, n); }
+};
+template <class Real>
+void inc_X_powint_n(const FieldT<Real>& x, const int n) {
+  psy::invoke(inc_X_powint_n_kernel<Real>{}, x, n);
 }
 
 // x = y converted between precisions (LFRic's real_to_real_X).
 template <class To, class From>
+struct real_to_real_X_kernel {
+  static constexpr const char* name = "real_to_real_X";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)), psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(To& x, const From y) const { x = static_cast<To>(y); }
+};
+template <class To, class From>
 void real_to_real_X(const FieldT<To>& x, const FieldT<From>& y) {
-  const auto xd = x.data();
-  const auto yd = y.data();
-  psy::for_each_dof(
-      "real_to_real_X", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = static_cast<To>(yd(df)); });
-  x.set_dirty();
+  psy::invoke(real_to_real_X_kernel<To, From>{}, x, y);
 }
 
 // --- reductions over the dofs each process owns, combined across processes ------
@@ -217,27 +386,22 @@ void real_to_real_X(const FieldT<To>& x, const FieldT<From>& y) {
 //                    the range is split between threads.
 
 template <class Real>
-r_def X_innerproduct_Y(const FieldT<Real>& x, const FieldT<Real>& y, const bool ordered = psy::options().reference_order) {
-  const auto xd = x.data();
-  const auto yd = y.data();
-  const int n = x.fs().last_dof_owned();
-  r_def sum = 0.0;
-  if (ordered) {
-    psy::require_host("Ordered reduction");
-    for (int df = 0; df < n; ++df) {
-      const Real product = xd(df) * yd(df);
-      sum = sum + product;
-    }
-  } else {
-    Kokkos::parallel_reduce(
-        "X_innerproduct_Y", Kokkos::RangePolicy<>(0, n),
-        KOKKOS_LAMBDA(const int df, r_def& local) {
-          const Real product = xd(df) * yd(df);
-          local += product;
-        },
-        sum);
+struct X_innerproduct_Y_kernel {  // sum = sum + x y
+  static constexpr const char* name = "X_innerproduct_Y";
+  static constexpr auto meta_args = psy::args(psy::scalar(psy::GH_SUM), psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
+                                              psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  KOKKOS_INLINE_FUNCTION void operator()(r_def& sum, const Real x, const Real y) const {
+    const Real product = x * y;
+    sum = sum + product;
   }
-  return parallel::global_sum(sum);
+};
+
+template <class Real>
+r_def X_innerproduct_Y(const FieldT<Real>& x, const FieldT<Real>& y, const bool ordered = psy::options().reference_order) {
+  r_def sum = 0.0;
+  psy::invoke(X_innerproduct_Y_kernel<Real>{}, psy::reduce(sum, ordered), x, y);
+  return sum;
 }
 
 template <class Real>
