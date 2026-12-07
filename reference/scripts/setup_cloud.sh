@@ -10,8 +10,16 @@
 #     SOCRATES 2026.07.1 (the ga9 spectral files the radiation cases link as spec/), JULES at lfric_apps's ref,
 #     and XIOS2 built with parallel NetCDF as reference/src/xios-par
 #   - iodef.xml in every reference/atm case (lfric_atm's example, using_server false), as make_atm_case.sh does
-# Not available this way: the UM (a private repository) and so the Fortran lfric_atm, its kernel captures
-# (reference/atm/*/kcap) and instrumented builds. The kcap tests are not registered without the captures.
+# The Fortran lfric_atm (the UM physics is in lfric_apps; the private UM repository is not needed) is built
+# separately by build_lfric_atm_cloud.sh, after installing, as tested on Ubuntu 24.04:
+#   - YAXT 0.11.5.2 into install/yaxt: https://swprojects.dkrz.de/redmine/attachments/download/552/yaxt-0.11.5.2.tar.gz,
+#     configured FC=mpif90 CC=mpicc --with-idxtype=long (8-byte indices: LFRic needs them) and, as root,
+#     --without-regard-for-quality (configure's MPI launch test fails as root)
+#   - shumlib (github.com/MetOffice/shumlib) into install/shumlib, built serially
+#   - venv: psyclone==3.3.1, pyyaml, jinja2, rose_picker (github.com/MetOffice/rose_picker, 2026.07.1)
+#   - apt: rsync, time
+# Built so, with gfortran 13 on an Intel Xeon, it reproduces glob-gal10 and glob-aqua bit for bit.
+# The kernel captures (reference/atm/*/kcap) are not remade here; the kcap tests are not registered without them.
 # Note: a different CPU gives the Fortran different last bits (gfortran's MATMUL picks a kernel per CPU, e.g.
 # AVX-512 on Intel); compare new Fortran runs with that in mind. The committed logs come from an AMD Ryzen.
 set -e
