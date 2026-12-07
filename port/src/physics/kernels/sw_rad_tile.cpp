@@ -24,6 +24,7 @@
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/jules/modules/jules_radiation_mod.hpp"
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 
 namespace lfric::physics {
@@ -308,26 +309,30 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const std::string a_dir = "tile_sw" + sfx + "_direct_albedo", a_dif = "tile_sw" + sfx + "_diffuse_albedo";
   const std::string a1 = inc ? "a1_te_sc_dt_ao" : "a1_te_sw_dt_ao";
 
-  sw_rad_tile_code(r.i4s("nlayers_" + a_dir), r.i4s("ncell_2d_no_halos"), r.r8(a_dir + "_data"),
-                   r.r8(a_dif + "_data"),
-                   r.r8("tile_fraction_data"), r.r8("leaf_area_index_data"), r.r8("canopy_height_data"),
-                   r.r8("sd_orog_data"), r.r8("soil_albedo_data"), r.r8("soil_roughness_data"),
-                   r.r8("albedo_obs_vis_data"), r.r8("albedo_obs_nir_data"), r.r8("albedo_obs_scaling_data"),
-                   r.r8("tile_temperature_data"), r.r8("tile_snow_mass_data"), r.r8("tile_snow_rgrain_data"),
-                   r.r8("snow_depth_data"), r.r8("snowpack_density_data"), r.r8("snow_soot_data"),
-                   r.r8("chloro_sea_data"), r.r8("sea_ice_thickness_data"), r.r8("melt_pond_fraction_data"),
-                   r.r8("melt_pond_depth_data"), r.r8("sea_ice_pensolar_frac_direct_data"),
-                   r.r8("sea_ice_pensolar_frac_diffuse_data"), r.r8("u_in_w3_data"), r.r8("v_in_w3_data"),
-                   r.r8("dz_wth_data"), r.r8("z0msea_data"), r.r8("cos_zenith_angle_rts_data"),
-                   r.r8("urbhwr_data"), r.r8("urbztm_data"), r.r8("urbalbwl_data"), r.r8("urbalbrd_data"), n_band,
-                   r.i4s("ndf_" + a1), r.i4s("undf_" + a1), r.i4("map_" + a1),
-                   r.i4s("ndf_ads2_tile_fraction"), r.i4s("undf_ads2_tile_fraction"), r.i4("map_ads2_tile_fraction"),
-                   r.i4s("ndf_ads3_leaf_area_index"), r.i4s("undf_ads3_leaf_area_index"),
-                   r.i4("map_ads3_leaf_area_index"), r.i4s("ndf_ads4_sd_orog"), r.i4s("undf_ads4_sd_orog"),
-                   r.i4("map_ads4_sd_orog"), r.i4s("ndf_a5_ao_os_sg"), r.i4s("undf_a5_ao_os_sg"),
-                   r.i4("map_a5_ao_os_sg"), r.i4s("ndf_a6_sa_ie_ts"), r.i4s("undf_a6_sa_ie_ts"),
-                   r.i4("map_a6_sa_ie_ts"), r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"),
-                   r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"), wl_short, wl_long, w_blue);
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  for_column_chunks("sw_rad_tile_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    sw_rad_tile_code(r.i4s("nlayers_" + a_dir), n, r.r8(a_dir + "_data"),
+                     r.r8(a_dif + "_data"),
+                     r.r8("tile_fraction_data"), r.r8("leaf_area_index_data"), r.r8("canopy_height_data"),
+                     r.r8("sd_orog_data"), r.r8("soil_albedo_data"), r.r8("soil_roughness_data"),
+                     r.r8("albedo_obs_vis_data"), r.r8("albedo_obs_nir_data"), r.r8("albedo_obs_scaling_data"),
+                     r.r8("tile_temperature_data"), r.r8("tile_snow_mass_data"), r.r8("tile_snow_rgrain_data"),
+                     r.r8("snow_depth_data"), r.r8("snowpack_density_data"), r.r8("snow_soot_data"),
+                     r.r8("chloro_sea_data"), r.r8("sea_ice_thickness_data"), r.r8("melt_pond_fraction_data"),
+                     r.r8("melt_pond_depth_data"), r.r8("sea_ice_pensolar_frac_direct_data"),
+                     r.r8("sea_ice_pensolar_frac_diffuse_data"), r.r8("u_in_w3_data"), r.r8("v_in_w3_data"),
+                     r.r8("dz_wth_data"), r.r8("z0msea_data"), r.r8("cos_zenith_angle_rts_data"),
+                     r.r8("urbhwr_data"), r.r8("urbztm_data"), r.r8("urbalbwl_data"), r.r8("urbalbrd_data"), n_band,
+                     r.i4s("ndf_" + a1), r.i4s("undf_" + a1), r.i4("map_" + a1) + first * r.i4s("ndf_" + a1),
+                     r.i4s("ndf_ads2_tile_fraction"), r.i4s("undf_ads2_tile_fraction"), r.i4("map_ads2_tile_fraction") + first * r.i4s("ndf_ads2_tile_fraction"),
+                     r.i4s("ndf_ads3_leaf_area_index"), r.i4s("undf_ads3_leaf_area_index"),
+                     r.i4("map_ads3_leaf_area_index") + first * r.i4s("ndf_ads3_leaf_area_index"), r.i4s("ndf_ads4_sd_orog"), r.i4s("undf_ads4_sd_orog"),
+                     r.i4("map_ads4_sd_orog") + first * r.i4s("ndf_ads4_sd_orog"), r.i4s("ndf_a5_ao_os_sg"), r.i4s("undf_a5_ao_os_sg"),
+                     r.i4("map_a5_ao_os_sg") + first * r.i4s("ndf_a5_ao_os_sg"), r.i4s("ndf_a6_sa_ie_ts"), r.i4s("undf_a6_sa_ie_ts"),
+                     r.i4("map_a6_sa_ie_ts") + first * r.i4s("ndf_a6_sa_ie_ts"), r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"),
+                     r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"), wl_short, wl_long, w_blue);
+  });
 }
 
 }  // namespace

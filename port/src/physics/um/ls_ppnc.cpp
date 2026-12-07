@@ -8,8 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include <Kokkos_Core.hpp>
-
+#include "physics/column_chunks.hpp"
 #include "physics/um/lsp_ice-lspice3d.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/free_tracers_inputs_mod.hpp"
@@ -38,9 +37,8 @@ void ls_ppnc(LsPpncArgs& a) {
 
   // The segments run in parallel, as the Fortran's OpenMP (schedule dynamic): each gathers and scatters its own points.
   const int nseg = (a.n + precip_segment_size - 1) / precip_segment_size;
-  Kokkos::parallel_for("ls_ppnc_segments",
-                       Kokkos::RangePolicy<Kokkos::DefaultHostExecutionSpace, Kokkos::Schedule<Kokkos::Dynamic>>(0, nseg),
-                       [&](const int iseg) {
+  // (Serially when mphys already runs this call inside a chunk of columns: host_parallel_for.)
+  host_parallel_for("ls_ppnc_segments", 0, nseg, [&](const int iseg) {
     const int jj = 1 + iseg * precip_segment_size;
     const int i1 = jj;
     const int i2 = std::min(jj + precip_segment_size - 1, a.n);

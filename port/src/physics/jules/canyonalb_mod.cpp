@@ -36,7 +36,8 @@ void canyonalb(double coszz, double hwr, double albwl, double albrd, double& alb
   [[maybe_unused]] A1<double> emis(1, arraydim);
   [[maybe_unused]] A1<double> out(1, arraydim);
   [[maybe_unused]] A1<double> inn(1, arraydim);
-  static lg firstcall = true;
+  // (the Fortran's saved firstcall flag is set but never read: left out, so the routine keeps no state between
+  // calls and can run on several threads)
   if ((coszz < 0.0)) {
     return;
   } else if ((coszz == 1.0)) {
@@ -104,9 +105,6 @@ void canyonalb(double coszz, double hwr, double albwl, double albrd, double& alb
     if (((inn(1) >= 0) && (inn(1) <= 1.0))) {
       albcan = (1.0 - inn(1));
     }
-  }
-  if (firstcall) {
-    firstcall = false;
   }
   return;
 }
