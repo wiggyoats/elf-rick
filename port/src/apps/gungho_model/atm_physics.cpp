@@ -1607,7 +1607,12 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
     if (!store.has("dtheta_cld")) Store::setval(store.create_like("dtheta_cld", store["theta"]), 0.0);
     for (const char* n : {"sskew_bm", "svar_bm", "svar_tb"})
       if (store.has(n)) fresh(n);
-    store.call("pc2_initiation", {}, {{"theta", "theta_updated"}, {"exner_w3", "exner"}, {"theta_n", "theta"}, {"dtheta_pc2_inc", dcld}});
+    Alias al = {{"theta", "theta_updated"}, {"exner_w3", "exner"}, {"theta_n", "theta"}, {"dtheta_pc2_inc", dcld}};
+    if (!b4_conv) {  // the exner the solver has just made
+      import_field(store.create_like("exner_final", store["exner"]), exner, nc);
+      al["exner_w3"] = "exner_final";
+    }
+    store.call("pc2_initiation", {}, al);
     inc_X_plus_Y(store[mrn(imr_v)], store["dmv_pc2_inc"]);
     inc_X_plus_Y(store[mrn(imr_cl)], store["dmcl_pc2_inc"]);
     inc_X_plus_Y(store[mrn(imr_ci)], store["dmci_pc2_inc"]);

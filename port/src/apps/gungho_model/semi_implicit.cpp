@@ -1654,6 +1654,15 @@ class SemiImplicitTimestep : public TimestepMethod {
     // mixing_alg: Smagorinsky mixing, then viscosity.
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
+    if (s.use_physics && s.physics.um_physics && s.physics.cloud == "um") {
+      // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
+      if (!dtheta_cld_.is_initialised()) {
+        dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
+        builtins::setval_c(dtheta_cld_, 0.0);
+      }
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
+    }
     // The moisture factors from the mixing ratios at the end of the step.
     if (moist) moist_dyn_factors(model);
     builtins::setval_X(model.u, state_[igh_u]);

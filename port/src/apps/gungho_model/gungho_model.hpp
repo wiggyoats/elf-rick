@@ -101,7 +101,7 @@ struct Settings {
     r_def dl_base = 0.0, dl_str = 0.0;
     std::string dl_type = "standard";
   } damping_layer;
-  bool use_wavedynamics = true, horizontal_transport_predictor = false;
+  bool use_wavedynamics = true, horizontal_transport_predictor = false, horizontal_physics_predictor = false;
   bool limit_cfl = false;
   bool moisture_in_solver = false, solver_moisture_conservation = false, theta_moist_source = false;
   // &multigrid (when l_multigrid)

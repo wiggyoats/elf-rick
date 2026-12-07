@@ -1,5 +1,6 @@
 #include "apps/gungho_model/tracer_transport.hpp"
 
+#include <cctype>
 #include <map>
 #include <string>
 #include <vector>
@@ -31,7 +32,20 @@ Tracers collections(Model& model) {
   if (nml.get_logical("microphysics", "microphysics_casim", false))
     throw std::runtime_error("gungho_model port: transport of the CASIM tracers is not ported");
   if (nml.get_logical("microphysics", "l_mcr_precfrac", false)) add(t.all_pos, "precfrac");
-  // (the turbulence, chemistry and aerosol tracers are not ported)
+  // The tracers that are not ported must not be left untransported silently.
+  const auto lower = [](std::string x) {
+    for (char& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return x;
+  };
+  if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true))
+    throw std::runtime_error("gungho_model port: transport of the turbulence tracers (tke_bl, tsq_bl, qsq_bl, cov_bl) is not ported");
+  if (lower(nml.get_string("chemistry", "chem_scheme", "none")) != "none")
+    throw std::runtime_error("gungho_model port: transport of the chemistry tracers is not ported");
+  for (const char* k : {"ch4_rad_opt", "co_rad_opt", "n2o_rad_opt", "o3_rad_opt"})
+    if (lower(nml.get_string("radiation", k, "off")) == "prognostic")
+      throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas of ") + k + " is not ported");
+  if (lower(nml.get_string("section_choice", "aerosol", "none")) == "um")
+    throw std::runtime_error("gungho_model port: transport of the aerosol tracers is not ported");
   if (nml.get_logical("convection", "l_conv_prog_dtheta", false) && nml.get_logical("convection", "adv_conv_prog_dtheta", false))
     add(t.all_gen, "conv_prog_dtheta");
   if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))
@@ -48,8 +62,9 @@ Tracers collections(Model& model) {
 
 // The values after slow physics, per tracer (the collections' _after_slow fields).
 std::map<std::string, Field>& after_slow() {
-  static std::map<std::string, Field> m;
-  return m;
+  // (never destroyed: the fields would be freed after Kokkos::finalize)
+  static auto* m = new std::map<std::string, Field>;
+  return *m;
 }
 
 // tracer_collection_transport_alg: transports each tracer of a collection from its after-slow value, with the

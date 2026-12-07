@@ -1,0 +1,3 @@
+glob-gal10 with the physics off (use_physics=.false.): the C12 L70 global NWP-gal10 dynamical core
+only, 24 steps of 1800 s, 1 rank.  Same configuration as ../glob-gal10 apart from use_physics=.false.
+and use_xios_io=.false. (no XIOS output).  Run the port with --program-name=lfric_atm --reference-order.

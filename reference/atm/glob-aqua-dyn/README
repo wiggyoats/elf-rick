@@ -1,0 +1,5 @@
+glob-aqua with the physics off (use_physics=.false.): the C12 aquaplanet dynamical core only,
+24 steps of 1800 s, 1 rank, horizontal_transport_predictor and si_outer_transport='horizontal_sl'.
+Same configuration as ../glob-aqua apart from use_physics=.false. and use_xios_io=.false. (no
+XIOS output), so no spectral files are needed.  Run the port with --program-name=lfric_atm
+--reference-order.

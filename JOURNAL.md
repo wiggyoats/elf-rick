@@ -3612,3 +3612,29 @@ earlier no longer reproduces (clean under `MALLOC_CHECK_=3`); the cause was not 
 
 **Checks:** fresh release build; kernel matrix 686/686 (SCM + global + 6-rank); full suite 306/306 earlier
 today, and on the committed tree `regression_atm_scm|gm_` 150/150.
+
+## 2026-12-07 (later) — Global aquaplanet IDENTICAL; dynamics-only aqua and gal10 with tests
+
+- **glob-aqua-dyn, glob-gal10-dyn** (C12, 24 steps, `use_physics=.false.`): IDENTICAL with `--reference-order`
+  (962/962 log lines, all checksums); `regression_atm_glob_aqua_dyn`, `regression_atm_glob_gal10_dyn`.
+  - Step 1 first differed only because the default coloured loops sum the two cells of a face in colour order;
+    with `--reference-order` (as the gm_* tests) it matches.
+  - Step 2 differed at one theta dof by one ulp: the horizontal cubic SL kernel passed 1-based face numbers
+    to `crosses_rotated_panel_edge` (the port's faces are 0-based), so near one panel edge it used the plain
+    cubic instead of the swapped-field one. Found by dumping every stage of the SL kernel against an
+    instrumented Fortran build; operation order and weights were already right.
+- **glob-aqua full physics:** IDENTICAL checksums for 24 steps. Fixes: `horizontal_physics_predictor` (was
+  ignored), the end-of-step `cld_alg` in the full semi-implicit stepper (only the physics-only path had it),
+  `pc2_initiation` given the solver's exner, `lsp_ice` seeder-feeder-off path, `jules_extra` only on the last
+  outer iteration, spherical physics geometry, tracer collections (`tracer_transport.cpp`; unported tracer
+  options throw).
+  - `regression_atm_glob_aqua` is registered but FAILS: the case has `use_xios_io=.true.` and the port's XIOS
+    set-up (`port/src/io/xios_output.cpp`) defines only three axes, so XIOS aborts ("axis undef, attribute
+    n_glo must be specified"). The checksums match with `use_xios_io=.false.`. Next: define the axes/domains
+    lfric_atm's Fortran defines before closing the context.
+  - `run_regression.cmake` now links `reference/atm/metadata` next to the work dir (lfric_atm's iodef.xml
+    refers to `../metadata`) and splits FLAG into separate arguments.
+- `jules_imp`'s `latent_heat` is allocated only when the diagnostic is sampled; the port's `fmod(t, period)`
+  rule differs from XIOS's at some steps (diagnostic-only; checksums unaffected).
+
+**Next:** the XIOS axes (then the aqua test passes); full-physics glob-gal10.
