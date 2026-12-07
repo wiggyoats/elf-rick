@@ -9,6 +9,9 @@ namespace lfric::physics {
 namespace {
 // x**y with a real exponent in single precision: libm powf (the Fortran build does not fold it)
 inline float frpowf(float x, float y) {
+  // x**twomtt (a PARAMETER exponent of -1.0) is compiled as 1/x; the exponents 2.0 (ttm1, ssp1) still reach powf
+  // (checked against the captures: powf(x, 2.0f) and x*x differ in places, and powf matches the reference there)
+  if (y == -1.0f) return 1.0f / x;
   volatile float e = y;
   return powf(x, static_cast<float>(e));
 }

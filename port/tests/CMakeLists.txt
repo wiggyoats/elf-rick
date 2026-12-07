@@ -226,7 +226,17 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_bomex|atm/scm-bomex|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_bomex_rand|atm/scm-bomex-rand|1|1|--program-name=lfric_atm"
       # the Met Office's gal10 configuration of BOMEX (ice microphysics tails, convection options)
-      "gungho_model|atm_scm_gal10_bomex|atm/scm-gal10_bomex|1|1|--program-name=lfric_atm")
+      "gungho_model|atm_scm_gal10_bomex|atm/scm-gal10_bomex|1|1|--program-name=lfric_atm"
+      # dry convective boundary layer: specified surface fluxes, no cloud, convection, microphysics or radiation
+      "gungho_model|atm_scm_gal10_cbl_dry|atm/scm-gal10_cbl_dry|1|1|--program-name=lfric_atm"
+      # Lambert-Lewis convection (conv_ll), temperature forcing and specified sea surface temperatures
+      "gungho_model|atm_scm_llcs|atm/scm-llcs|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_rad_gas|atm/scm-rad_gas|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_seaice|atm/scm-gal10_seaice|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_comp_tran_ref|atm/scm-gal10_comp_tran_ref|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_sahara|atm/scm-gal10_sahara|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_gabls4|atm/scm-gal10_gabls4|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_toga|atm/scm-gal10_toga|1|1|--program-name=lfric_atm")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

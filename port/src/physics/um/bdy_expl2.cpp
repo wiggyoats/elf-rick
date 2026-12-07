@@ -400,7 +400,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   }
 
   if (non_local_bl == on) {
-  kmkhz_9c(n, bl_levels, BL_diag, p_theta_levels, rho_wet_tq, rho_mix, rho_mix_tq, t, q, qcl, qcf, cf_bulk, qw, tl,
+  kmkhz_9c(n, nl_bl_levels, BL_diag, p_theta_levels, rho_wet_tq, rho_mix, rho_mix_tq, t, q, qcl, qcf, cf_bulk, qw, tl,
            dzl_charney, rdz_charney_grid, z_tq, z_uv, rad_hr, micro_tends, bt, bq, btm, bqm, dqsdt, btm_cld, bqm_cld,
            a_qs, a_qsm, a_dqsdtm, u_s, fb_surf, rhostar, ntpar, zh_prev, zhpar, z_lcl, zmaxb_for_dsc, zmaxt_for_dsc,
            l_shallow, ftl, fqw, zhnl, dzh, cumulus, ntml_nl, w, etadot, t1_sd, q1_sd, rhokmz, rhokhz, rhokm_top,
