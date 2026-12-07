@@ -52,6 +52,19 @@ for d in "$R"/atm/*/; do
   fi
 done
 
+# gungho_model's example XML in every gungho_model case directory (its metadata paths pointed at ./metadata, a
+# link to lfric_atm's metadata, which the test runner copies into the work directory)
+E="$R/src/lfric_apps/applications/gungho_model/example"
+M="$R/src/lfric_apps/applications/lfric_atm/metadata"
+for d in "$R"/gm-*/; do
+  if [ -f "$d/configuration.nml" ] && [ ! -f "$d/iodef.xml" ]; then
+    cp "$E/iodef.xml" "$E"/file_def_*.xml "$d/"
+    sed -i 's#\.\./\.\./lfric_atm/metadata/#./metadata/#g; s#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' \
+      "$d/iodef.xml"
+    ln -sfn "$M" "$d/metadata"
+  fi
+done
+
 # XIOS2 against the MPI NetCDF and HDF5 (the port's release preset links reference/src/xios-par)
 X="$R/src/xios-par"
 clone_tag https://gitlab.in2p3.fr/ipsl/projets/xios-projects/xios.git XIOS2 "$X"

@@ -1188,27 +1188,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     inc_X_plus_Y(totalppn, store["conv_snow"]);
     store.call("spectral_gwd", {}, {{"latitude_w3", "latitude"}});
     X_divideby_Y(store["dtheta_spectral_gwd"], store["dtemp_spectral_gwd"], store["exner_in_wth"]);
-    // map_drag_incs_alg: set_wind of the increments, the vertical one zero
-    auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
-      auto it = port_tmp_.find(n);
-      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
-      return it->second;
-    };
-    lfric::Field& pdu = pf("du_spectral_gwd", FsKind::W3);
-    lfric::Field& pdv = pf("dv_spectral_gwd", FsKind::W3);
-    lfric::Field& pdw = pf("dw_drag_inc", FsKind::Wtheta);
-    lfric::Field& pdrag = pf("du_drag_inc", FsKind::W2);
-    export_field(store["du_spectral_gwd"], pdu, nc);
-    export_field(store["dv_spectral_gwd"], pdv, nc);
-    lfric::builtins::setval_c(pdw, 0.0);
-    set_wind(m, pdrag, pdu, pdv, pdw);
   }
 
   // orographic_drag_alg (slow placement): the UM blocking and wave drag over the columns with sub-grid orography
   const bool orog_drag = nml_.get_string("section_choice", "orographic_drag", "none") == "um";
   if (orog_drag) {
     using lfric::FsKind;
-    if (spectral_gwd) throw std::runtime_error("atm physics: spectral and orographic drag together are not ported");
     if (nml_.get_string("physics", "orographic_drag_placement", "slow") != "slow")
       throw std::runtime_error("atm physics: orographic_drag_placement other than slow is not ported");
     if (nml_.get_logical("physics", "limit_drag_incs", false)) throw std::runtime_error("atm physics: limit_drag_incs is not ported");
@@ -1230,18 +1215,29 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     X_plus_Y(store["dv_orographic_drag"], store["dv_orog_blk"], store["dv_orog_gwd"]);
     X_plus_Y(store["dtemp_orographic_drag"], store["dtemp_orog_blk"], store["dtemp_orog_gwd"]);
     X_divideby_Y(store["dtheta_orographic_drag"], store["dtemp_orographic_drag"], store["exner_in_wth"]);
-    // map_drag_incs_alg: set_wind of the increments, the vertical one zero
+  }
+
+  // slow_physics_alg: the spectral and orographic wind increments mapped to W2 together (map_drag_incs_alg:
+  // set_wind, the vertical increment zero); with both schemes their W3 increments are summed first.
+  if (spectral_gwd || orog_drag) {
+    using lfric::FsKind;
     auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
       auto it = port_tmp_.find(n);
       if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
       return it->second;
     };
-    lfric::Field& pdu = pf("du_orographic_drag", FsKind::W3);
-    lfric::Field& pdv = pf("dv_orographic_drag", FsKind::W3);
+    if (spectral_gwd && orog_drag) {
+      inc_X_plus_Y(store["du_spectral_gwd"], store["du_orographic_drag"]);
+      inc_X_plus_Y(store["dv_spectral_gwd"], store["dv_orographic_drag"]);
+    }
+    const char* su = spectral_gwd ? "du_spectral_gwd" : "du_orographic_drag";
+    const char* sv = spectral_gwd ? "dv_spectral_gwd" : "dv_orographic_drag";
+    lfric::Field& pdu = pf(su, FsKind::W3);
+    lfric::Field& pdv = pf(sv, FsKind::W3);
     lfric::Field& pdw = pf("dw_drag_inc", FsKind::Wtheta);
     lfric::Field& pdrag = pf("du_drag_inc", FsKind::W2);
-    export_field(store["du_orographic_drag"], pdu, nc);
-    export_field(store["dv_orographic_drag"], pdv, nc);
+    export_field(store[su], pdu, nc);
+    export_field(store[sv], pdv, nc);
     lfric::builtins::setval_c(pdw, 0.0);
     set_wind(m, pdrag, pdu, pdv, pdw);
   }
@@ -1285,8 +1281,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   }
   if (spectral_gwd) {
     inc_X_plus_Y(dtheta_s, store["dtheta_spectral_gwd"]);
-    // (the wind increment goes straight into du, the W2 increment of the slow physics)
-    lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
+    // (the wind increment goes straight into du, the W2 increment of the slow physics; with orographic drag
+    // too, the summed increment is added below)
+    if (!orog_drag) lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
   }
   if (orog_drag) {
     inc_X_plus_Y(dtheta_s, store["dtheta_orographic_drag"]);
