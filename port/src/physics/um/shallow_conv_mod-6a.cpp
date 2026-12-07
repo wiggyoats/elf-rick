@@ -796,7 +796,19 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
       for (j = 1; j <= _e60; ++j) {
         i = index_nterm(j);
         if (((((flx_init_new(i) <= minflx)) || ((((icct(i) - iccb(i))) <= 3))) || ((!blatent(i))))) {
-          throw std::runtime_error("shallow_conv_6a: lines 1878-1890 not ported (not run in the BOMEX reference)");
+          flx_init(i) = 0.0;
+          flx_init_new(i) = 0.0;
+          mb(i) = 0.0;
+          scale_f(i) = 0.0;
+          cca_2d(i) = 0.0;
+          iccb(i) = 0;
+          icct(i) = 0;
+          tcw(i) = 0.0;
+          cclwp(i) = 0.0;
+          lcca(i) = 0.0;
+          lctop(i) = 0;
+          lcbase(i) = 0;
+          kterm(i) = 0;
         } else {
           kterm(i) = k;
           ind_shallow(i) = 1.0;
@@ -820,7 +832,9 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
               dvbydt(i, kt) = (dvbydt(i, kt) * scale_f(i));
             }
             if (l_tracer) {
-              throw std::runtime_error("shallow_conv_6a: lines 1917-1919 not ported (not run in the BOMEX reference)");
+              for (ktra = 1; ktra <= ntra; ++ktra) {
+                dtrabydt(i, kt, ktra) = (dtrabydt(i, kt, ktra) * scale_f(i));
+              }
             }
             if (l_wtrac_conv) {
               throw std::runtime_error("shallow_conv_6a: lines 1922-1931 not ported (not run in the BOMEX reference)");

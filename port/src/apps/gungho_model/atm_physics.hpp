@@ -31,7 +31,8 @@ class AtmPhysics {
                     int outer);
   // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment
   // dtheta_cld, and the mixing ratios, which the model holds.
-  void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld);
+  void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld,
+                    bool b4_conv = false);
 
   atm::Store store;
 
@@ -41,6 +42,21 @@ class AtmPhysics {
   atm::Fld& fresh(const std::string& name);  // a field local to an algorithm: unset again
   atm::Fld& fresh_like(const std::string& name, const std::string& like);  // copy_field_properties: made anew, unset
   void planet_constants_mod_init();
+  void update_tile_temperature();
+  struct Sections {
+    bool mphys = false, rad = false, bl = false, jules = false, cloud_um = false, pc2 = false, conv_um = false;
+    std::string cv_scheme;
+  };
+  Sections sections() const;  // the section_choice of the configuration
+  // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
+  void rad_pressure_temperature();
+  void rad_cloud_alg(bool rad_this);
+  void illuminate_alg();
+  void rad_tile_alg(const Sections& sc, bool rad_this);
+  void radiation_alg(bool rad_this);
+  bool illuminate_first_call_ = true;
+  int illuminate_year_ = 0, illuminate_doy_ = 0;
+  double illuminate_sod_ = 0.0;
 
   Model& model_;
   lfric::Field rho_in_wth_p_, dtheta_forcing_p_, exner_wth_p_;

@@ -148,13 +148,17 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "surface" && v == "jules") {
         ph.um_physics = true;
+      } else if (k == "radiation" && v == "socrates") {
+        ph.um_physics = true;
+      } else if (k == "spectral_gwd" && v == "um") {
+        ph.um_physics = true;
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
       }
     }
     for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
              {"section_choice", "iau"}, {"section_choice", "iau_sst"},
-             {"section_choice", "iau_surf"}, {"section_choice", "methane_oxidation"}})
+             {"section_choice", "iau_surf"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
     // conservation.cpp and moisture_conservation: dry runs only.
@@ -213,7 +217,12 @@ Settings Settings::from_file(const std::string& path) {
         read_forcing("wind_relax", "u_profile_data", "v_profile_data", ph.wind_relax);
         ph.wind_relax.timescale = nml.get_real("wind_relax", "timescale");
       }
-      for (const char* key : {"vertadvect_forcing", "hs_random"})
+      ph.vertadvect_forcing = nml.get_logical("external_forcing", "vertadvect_forcing", false);
+      if (ph.vertadvect_forcing) {
+        read_forcing("vertadvect", "profile_data_w", nullptr, ph.vertadvect);
+        ph.vertadvect.coordinate = "height";
+      }
+      for (const char* key : {"hs_random"})
         if (nml.get_logical("external_forcing", key, false) && ph.unported.empty())
           ph.unported = std::string(key) + "=.true.";
       // pc2_force_response only acts with the UM cloud scheme (PC2).
@@ -275,12 +284,22 @@ Settings Settings::from_file(const std::string& path) {
     t.field_names = nml.get_string_list("transport", "field_names");
     const auto ints = [&](const char* key) {
       std::vector<int> out;
-      for (const std::string& v : nml.get_string_list("transport", key)) out.push_back(std::stoi(v));
+      for (const std::string& v : nml.get_string_list("transport", key)) {
+        // (a repeat 'n*value')
+        const auto star = v.find('*');
+        const int rep = star == std::string::npos ? 1 : std::stoi(v.substr(0, star));
+        for (int r = 0; r < rep; ++r) out.push_back(std::stoi(star == std::string::npos ? v : v.substr(star + 1)));
+      }
       return out;
     };
     const auto logicals = [&](const char* key) {
       std::vector<bool> out;
-      for (const std::string& v : nml.get_string_list("transport", key)) out.push_back(v == ".true." || v == "T");
+      for (const std::string& v : nml.get_string_list("transport", key)) {
+        const auto star = v.find('*');
+        const int rep = star == std::string::npos ? 1 : std::stoi(v.substr(0, star));
+        const std::string val = star == std::string::npos ? v : v.substr(star + 1);
+        for (int r = 0; r < rep; ++r) out.push_back(val == ".true." || val == "T");
+      }
       return out;
     };
     t.scheme = ints("scheme");
@@ -1717,7 +1736,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     const NamelistTransport& t = s.transport;
     if (t.operators == "fv") stencil_depth = std::max(stencil_depth, t.fv_horizontal_order / 2);
     bool any_horz_dep_pts = false;
-    for (std::size_t i = 0; i < t.field_names.size(); ++i)
+    for (std::size_t i = 0; i < t.field_names.size() && i < t.scheme.size() && i < t.horizontal_method.size(); ++i)
       if (t.scheme[i] == 2 || (t.scheme[i] == 3 && (t.horizontal_method[i] == 2 || t.horizontal_method[i] == 3)))
         any_horz_dep_pts = true;
     if (any_horz_dep_pts) {

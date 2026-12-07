@@ -609,6 +609,78 @@ void wind_relax(Model& model, const Field& du_forcing, const Field& u, const r_d
 
 // sample_init_u_alg (smp_init_wind with the 'pw_linear' profile): u, v and
 // w interpolated from the &initial_wind profiles, projected to W2.
+void vertadvect_forcing(Model& model, const Field& dtheta_forcing, const Field& dmv_forcing, const Field& dmcl_forcing,
+                        const Field& du_forcing, const Field& theta, const Field& mr_v, const Field& mr_cl,
+                        const Field& u_in_w3, const Field& v_in_w3, const r_def time_now) {
+  const ProfileForcing& f = model.settings.physics.vertadvect;
+  require_height(f, "vertadvect_forcing");
+  const r_def dt = model.settings.dt;
+  const std::vector<r_def> w_now = temporal_interp(time_now, f, f.data);
+  const auto wth = model.fs(FsKind::Wtheta), w3 = model.fs(FsKind::W3);
+  const int nl = wth->nlayers();
+  const int ncells = wth->mesh().last_edge_cell();
+  const Field w_rholev(w3, "w_rholev"), w_thlev(wth, "w_thlev");
+  const HostData height_wth = host_copy(model.height_wth), height_w3 = host_copy(model.height_w3);
+  set_profile(w_rholev, model.height_w3, f, w_now);
+  {
+    const HostData w = host_copy(w_rholev);
+    // vertadvect_kernel on theta, the vapour and the liquid: the mean's increment, added to the forcing
+    const auto one = [&](const Field& state, const Field& forcing) {
+      const Field mean(wth, "field_mean"), inc(wth, "dvertadv");
+      horiz_mean(model, mean, state);
+      const HostData fld = host_copy(mean);
+      HostData out = host_copy(inc);
+      for (int cell = 0; cell < ncells; ++cell) {
+        const int mw = wth->dofmap_host(cell, 0), m3 = w3->dofmap_host(cell, 0);
+        for (int k = 0; k <= nl - 1; ++k) {
+          const int kth = mw + k, k3 = m3 + k;
+          out(kth) = 0.0;
+          if (w(k3) < 0.0)
+            out(kth) = -(((dt * (fld(kth + 1) - fld(kth))) * w(k3)) / (height_wth(kth + 1) - height_wth(kth)));
+          else
+            out(kth + 1) = -(((dt * (fld(kth + 1) - fld(kth))) * w(k3)) / (height_wth(kth + 1) - height_wth(kth)));
+        }
+        out(mw + nl) = out(mw + nl - 1);
+      }
+      store(inc, out);
+      builtins::inc_X_plus_Y(forcing, inc);
+    };
+    one(theta, dtheta_forcing);
+    one(mr_v, dmv_forcing);
+    one(mr_cl, dmcl_forcing);
+  }
+  set_profile(w_thlev, model.height_wth, f, w_now);
+  const HostData wt = host_copy(w_thlev);
+  const Field du_in_w3(w3, "du_in_w3"), dv_in_w3(w3, "dv_in_w3"), dw_in_wth(wth, "dw_in_wth");
+  builtins::setval_c(du_in_w3, 0.0);
+  builtins::setval_c(dv_in_w3, 0.0);
+  builtins::setval_c(dw_in_wth, 0.0);
+  const auto wind = [&](const Field& state, const Field& inc) {
+    const Field mean(w3, "field_mean");
+    horiz_mean(model, mean, state);
+    const HostData fld = host_copy(mean);
+    HostData out = host_copy(inc);
+    for (int cell = 0; cell < ncells; ++cell) {
+      const int mw = wth->dofmap_host(cell, 0), m3 = w3->dofmap_host(cell, 0);
+      for (int k = 0; k <= nl - 2; ++k) {
+        const int k3 = m3 + k, kth = mw + k;
+        if (wt(kth + 1) < 0.0)
+          out(k3) = -(((dt * wt(kth + 1)) * (fld(k3 + 1) - fld(k3))) / (height_w3(k3 + 1) - height_w3(k3)));
+        else
+          out(k3 + 1) = -(((dt * wt(kth + 1)) * (fld(k3 + 1) - fld(k3))) / (height_w3(k3 + 1) - height_w3(k3)));
+      }
+      const int k3 = m3 + nl - 1;
+      out(k3) = out(k3 - 1);
+    }
+    store(inc, out);
+  };
+  wind(u_in_w3, du_in_w3);
+  wind(v_in_w3, dv_in_w3);
+  const Field du_vertadv(du_forcing.fs_ptr(), "du_vertadv");
+  set_wind(model, du_vertadv, du_in_w3, dv_in_w3, dw_in_wth);
+  builtins::inc_X_plus_Y(du_forcing, du_vertadv);
+}
+
 void sample_init_u(Model& model) {
   const Settings& s = model.settings;
   const auto w3 = model.fs(FsKind::W3);

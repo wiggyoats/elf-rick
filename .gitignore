@@ -28,3 +28,6 @@ __pycache__/
 *.pyc
 # Per-case gcov trees (reference/kcap/case_coverage.sh)
 reference/coverage/
+# Agents' scratch capture / coverage run directories
+reference/atm/.cap*
+reference/atm/.cov*

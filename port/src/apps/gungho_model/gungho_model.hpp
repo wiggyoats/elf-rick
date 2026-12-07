@@ -185,6 +185,8 @@ PwLinearWind pw_linear;
     std::string theta_forcing = "none", wind_forcing = "none";  // &external_forcing
     std::string vapour_forcing_kind = "none";                   // &external_forcing vapour_forcing
     ProfileForcing temp_tend, vapour_forcing, wind_forcing_profile;  // theta 'temp_tend', vapour and wind 'profile'
+    bool vertadvect_forcing = false;                            // &external_forcing
+    ProfileForcing vertadvect;                                  // &vertadvect (profile_data_w)
     bool geostrophic_forcing = false;                           // &external_forcing
     ProfileForcing geostrophic;                                 // &geostrophic_forcing (u and v)
     bool theta_relaxation = false, vapour_relaxation = false, wind_relaxation = false;

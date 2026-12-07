@@ -58,6 +58,8 @@ class Store {
  public:
   int ncells = 0;    // cells of the column mesh
   int nlayers = 0;   // layers of the model
+  bool rad = false;  // the run has radiation (its band fields are allocated; layouts are a variant)
+  int nst = 11;      // surface tiles of the run (the layouts recorded for another number are not used)
   // The model's function space of a kind on its 3D or 2D (surface) mesh.
   std::function<std::shared_ptr<const lfric::FunctionSpace>(lfric::FsKind, bool twod)> get_space;
   const lfric::NamelistFile* config = nullptr;
@@ -67,6 +69,8 @@ class Store {
   Fld& create(const std::string& name);
   // A new field with another's layout (copy_field_properties), unset.
   Fld& create_like(const std::string& name, const Fld& like);
+  // A new real field on the 2D mesh with ndata values per cell (rad_tile_alg's albedos).
+  Fld& create_2d(const std::string& name, int ndata);
   bool has(const std::string& name) const { return f_.count(name) > 0; }
   Fld& operator[](const std::string& name);
   void erase(const std::string& name) { f_.erase(name); }

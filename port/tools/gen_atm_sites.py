@@ -11,9 +11,59 @@ import json, os, re, struct, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 W = ROOT + '/reference/src/lfric_apps/applications/lfric_atm/working/'
-KC = ROOT + '/reference/atm/scm-bomex/kcap/'
+# The captures the tables come from: BOMEX first (its layouts win), then the cases whose kernels BOMEX lacks. A
+# capture of another number of levels is normalised to BOMEX's 85 (counts per component 4*nl, 4*(nl+1), ...).
+CASES = ['bomex', 'gal10_bomex', 'gal10_cbl_dry', 'llcs', 'rad_gas', 'gal10_sahara', 'gal10_seaice', 'gal10_comp_tran_ref',
+         'gal10_toga']
+CASES += [c for c in os.environ.get('ATM_SITES_CASES', '').split(',') if c]
 m = json.load(open(ROOT + '/reference/kcap/manifest.json'))
-used = sorted(l[:-5] for l in os.listdir(KC) if l.endswith('.args'))
+def rd(p):
+    out = {}
+    with open(p, 'rb') as f:
+        f.read(8); (n,) = struct.unpack('<i', f.read(4))
+        for _ in range(n):
+            name = f.read(48).decode().strip()
+            t, r, a, b, c = struct.unpack('<5i', f.read(20))
+            size = 8 if t in (1, 4) else 4
+            raw = f.read(a * b * c * size)
+            out[name] = (t, a * b * c, raw)
+    return out
+
+
+def nlayers_of(case):
+    t = open(ROOT + f'/reference/atm/scm-{case}/configuration.nml').read()
+    return int(re.search(r'number_of_layers\s*=\s*(\d+)', t).group(1))
+def norm(cnt, ndf, nl):
+    """count of a field's values in a case of nl levels -> the count on the 85-level reference"""
+    if nl == 85 or cnt == 1: return cnt
+    per3 = {1: 4 * nl, 2: 4 * (nl + 1), 6: 12 * nl + 4, 12: 12 * nl + 8}
+    per2 = {1: 4, 2: 4 * (nl + 1), 6: 16, 12: 1028}
+    ref3 = {1: 340, 2: 344, 6: 1024, 12: 1028}
+    ref2 = {1: 4, 2: 344, 6: 16, 12: 1028}
+    if ndf not in per3: return cnt
+    if cnt % per3[ndf] == 0: return cnt // per3[ndf] * ref3[ndf]
+    if cnt % per2[ndf] == 0: return cnt // per2[ndf] * ref2[ndf]
+    raise SystemExit(f'cannot normalise {cnt} values of ndf {ndf} at {nl} levels')
+def nst_of(case):
+    """surface tiles of the case: the values per cell of its tile_fraction in a capture"""
+    d = ROOT + f'/reference/atm/scm-{case}/kcap/'
+    if not os.path.isdir(d): return None
+    for l in sorted(os.listdir(d)):
+        if l.endswith('_1_in.bin'):
+            cap = rd(d + l)
+            if 'tile_fraction_data' in cap: return cap['tile_fraction_data'][1] // 4
+    return None
+NST = {c: nst_of(c) for c in CASES}
+# (a case with radiation has its band fields allocated, so its layouts are a variant: +1000)
+def rad_of(c): return os.path.exists(ROOT + f'/reference/atm/scm-{c}/kcap/sw.args')
+NST = {c: (None if NST[c] is None else NST[c] + (1000 if rad_of(c) else 0)) for c in CASES}
+capdir = {}
+for c in CASES:
+    d = ROOT + f'/reference/atm/scm-{c}/kcap/'
+    if not os.path.isdir(d): continue
+    for l in os.listdir(d):
+        if l.endswith('.args'): capdir.setdefault(l[:-5], []).append((d, nlayers_of(c), CASES.index(c), NST[c]))
+used = sorted(capdir, key=lambda k: (capdir[k][0][2], k))
 STRUCT = re.compile(r'^(nlayers|ndf_|undf_|map_|ncell|kcap_|.*_stencil_)')
 
 
@@ -57,19 +107,6 @@ def aliases(x90):
     return al
 
 
-def rd(p):
-    out = {}
-    with open(p, 'rb') as f:
-        f.read(8); (n,) = struct.unpack('<i', f.read(4))
-        for _ in range(n):
-            name = f.read(48).decode().strip()
-            t, r, a, b, c = struct.unpack('<5i', f.read(20))
-            size = 8 if t in (1, 4) else 4
-            raw = f.read(a * b * c * size)
-            out[name] = (t, a * b * c, raw)
-    return out
-
-
 def meta_spaces(kernel):
     path = None
     for dp, dn, fn in os.walk(W + 'kernel'):
@@ -102,6 +139,8 @@ def score(inv, user):
 layout = {}
 sites = []
 for k in used:
+  for ci, (KC, NL, _, NS) in enumerate(capdir[k]):
+    if ci > 0 and any(NS == e[3] for e in capdir[k][:ci]): continue  # (one capture per number of surface tiles)
     v = m[k]; site = v['site'].split(':')[0].replace('_psy.f90', '.x90')
     if not os.path.exists(W + site):
         print(f'// {k}: {site} is hand-written (psykal_lite); bound in code', file=sys.stderr)
@@ -126,6 +165,12 @@ for k in used:
     for n, u in triples.items(): undf_ndf.setdefault(u, set()).add(ndfs[n])
     meta = meta_spaces(kern)
     if len(meta) != len(user): raise SystemExit(f'{k}: {len(meta)} metadata args but {len(user)} arguments')
+    # the spaces of the call in order of first appearance, and their dofs per cell as the capture lists them
+    labels = []
+    for mk, msp in meta:
+        if mk == 'GH_FIELD' and msp not in labels: labels.append(msp)
+    ndf_list = [struct.unpack('<i', raw)[0] for n, (t, cnt, raw) in cap.items() if n.startswith('ndf_')]
+    undf_list = [struct.unpack('<i', raw)[0] for n, (t, cnt, raw) in cap.items() if n.startswith('undf_')]
     args = []
     for (a, e), (mk, msp) in zip(zip(user, inv), meta):
         if a['literal']:
@@ -136,6 +181,7 @@ for k in used:
             base = e.strip().lower()
             fld = al.get(base, base) if re.fullmatch(r'[a-z0-9_]+', base) else e.strip()
             t, cnt, raw = cap[nm]
+            per_lev = 0
             sp = cnt  # values of the field's space (an empty field holds one value but is in a space)
             nd = sorted(undf_ndf.get(cnt, [0]))
             if cnt == 1:
@@ -143,14 +189,32 @@ for k in used:
                 for tn, u in triples.items():
                     if tn.endswith('_' + psy) and u > 1:
                         nd = [ndfs[tn]]; sp = u
+            if cnt == 1 and sp == 0 and msp in labels and len(labels) == len(ndf_list) and len(undf_list) == len(ndf_list):
+                # (an empty field is in the space its argument label names)
+                u = undf_list[labels.index(msp)]
+                if u > 1:
+                    nd = [ndf_list[labels.index(msp)]]; sp = u
+                    if ndf_list[labels.index(msp)] == 1 and u % (4 * (NL + 1)) == 0: per_lev = u // (NL + 1)  # (per level and one more: scaled with the run's levels)
+                elif u == 0 and ndf_list[labels.index(msp)] > 1: nd = [ndf_list[labels.index(msp)]]  # (an empty space of dofs without values)
+            if len(nd) > 1 and msp in labels and len(labels) == len(ndf_list): nd = [ndf_list[labels.index(msp)]]
+            elif len(nd) > 1 and msp in ('wtheta', 'w3', 'w2', 'w1'): nd = [{'wtheta': 2, 'w3': 1, 'w2': 6, 'w1': 12}[msp]]
+            n0 = nd[0] if len(nd) == 1 else nd[-1]
+            cnt, sp = norm(cnt, n0, NL), norm(sp, n0, NL)
+            if per_lev and cnt == 1: sp = -per_lev
             args.append((psy, e.strip(), fld, t, cnt, nd[0] if len(nd) == 1 else -len(nd), msp))
             lay = (t, cnt, args[-1][5], sp)
-            if fld in layout and layout[fld][:3] != lay[:3] and layout[fld][1] != 1 and lay[1] != 1:
-                print(f'// CONFLICT {fld}: {layout[fld]} vs {lay} (site {k})', file=sys.stderr)
-            if fld not in layout or layout[fld][1] == 1 or (layout[fld][3] == 0 and lay[3] > 0): layout[fld] = lay
+            if args[-1][5] == 1 and cnt > 1 and cnt % (4 * (NL + 1)) == 0:
+                # (a 2D multidata field of one value per level and one more: scaled with the run's levels)
+                lay = (t, -(cnt // (NL + 1)), 1, -(cnt // (NL + 1)))
+            if (fld, NS) in layout and layout[(fld, NS)][:3] != lay[:3] and layout[(fld, NS)][1] != 1 and lay[1] != 1:
+                print(f'// CONFLICT {fld}: {layout[(fld, NS)]} vs {lay} (site {k}, nst {NS})', file=sys.stderr)
+            # (the first capture that has a field gives its layout, BOMEX's before the others'; a later one only
+            # settles the dofs per cell when the first could not)
+            lk = (fld, NS)
+            if lk not in layout or (layout[lk][2] < 0 and lay[2] > 0 and layout[lk][:2] == lay[:2]): layout[lk] = lay
         else:
             args.append((nm, e.strip(), '', 0, 0, 0, ''))
-    sites.append((k, args))
+    if ci == 0: sites.append((k, args))
 
 print('// Generated by tools/gen_atm_sites.py from reference/kcap/manifest.json, the algorithms\' .x90 and')
 print('// the BOMEX capture. {psy var, Fortran actual argument, field name, type (1 real, 3 int), values, ndf}.')
@@ -163,10 +227,10 @@ for k, args in sites:
         print('  {' + ', '.join(f'"{x}"' if isinstance(x, str) else str(x) for x in a) + '},')
     print(' }},')
 print('};')
-print('struct LayoutInfo { const char* field; int type; int count; int ndf; int space_count; };')
+print('struct LayoutInfo { const char* field; int type; int count; int ndf; int space_count; int nst; };  // nst: surface tiles of the capture')
 print('static const std::vector<LayoutInfo> layout_table = {')
-for f, (t, c, nd, sp) in sorted(layout.items()):
-    print(f' {{"{f}", {t}, {c}, {nd}, {sp}}},')
+for (f, ns), (t, c, nd, sp) in sorted(layout.items(), key=lambda kv: (kv[0][0], -(kv[0][1] or 0))):
+    print(f' {{"{f}", {t}, {c}, {nd}, {sp}, {ns or 0}}},')
 print('};')
 
 # ---- the initial values the field-initialisation algorithms set (setval_c) ----
