@@ -17,7 +17,13 @@
 //     than the field is known to be clean, in argument order;
 //   * set_dirty / set_clean on each field it writes, after the loop;
 //   * the column's dofmaps, stencil dofmaps and basis functions, handed to
-//     the kernel as column accessors (psy::in, psy::out, psy::in_stencil, ...).
+//     the kernel as column accessors (psy::in, psy::out, psy::in_stencil, ...;
+//     kernel.hpp, the one header a kernel author includes).
+//
+// A kernel that does not fit its metadata is refused at compile time (the
+// operator() signature, the evaluator and DOF-halo rules), and arguments that
+// do not fit it are refused at run time, once per call, before anything runs
+// (function space, halo depth).
 //
 // PSyclone decides some halo exchanges statically, from what earlier loops in
 // the same invoke did; invoke decides them at run time from the fields' halo
@@ -30,101 +36,23 @@
 #include <Kokkos_Core.hpp>
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <limits>
-#include <tuple>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
-#include "infrastructure/kernel_metadata.hpp"
+#include "infrastructure/kernel.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 
 namespace lfric::psy {
-
-// ============================================================================
-// What a kernel sees: one column
-// ============================================================================
-
-struct Column {
-  int cell;     // zero-based cell index (the Fortran's cell - 1)
-  int nlayers;  // layers of the space the kernel updates
-};
-
-// A field on one column. a(df, k) is the value of dof df at layer k;
-// index(df) the position of its bottom-layer value in the field's data.
-template <class Real>
-struct ColumnField {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int**> map;
-  int cell;
-  KOKKOS_INLINE_FUNCTION Real& operator()(const int df, const int k) const { return data(map(cell, df) + k); }
-  KOKKOS_INLINE_FUNCTION int index(const int df) const { return map(cell, df); }
-  KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(1)); }
-};
-
-// GH_FIELD*N: a(i, df, k) is component i.
-template <class Real, int N>
-struct ColumnFieldVector {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int**> map;
-  int cell;
-  KOKKOS_INLINE_FUNCTION Real& operator()(const int i, const int df, const int k) const {
-    return data[i](map(cell, df) + k);
-  }
-  KOKKOS_INLINE_FUNCTION int index(const int df) const { return map(cell, df); }
-  KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(1)); }
-};
-
-// A field read through a CROSS or REGION stencil. a(s, df, k): stencil cell s
-// (0 is the cell itself; for CROSS then W, S, E, N), dof df, layer k.
-template <class Real>
-struct ColumnStencil {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int***> map;
-  int cell;
-  int size_;
-  KOKKOS_INLINE_FUNCTION Real& operator()(const int s, const int df, const int k) const {
-    return data(map(cell, s, df) + k);
-  }
-  KOKKOS_INLINE_FUNCTION int index(const int s, const int df) const { return map(cell, s, df); }
-  KOKKOS_INLINE_FUNCTION int size() const { return size_; }
-};
-
-// A field read through a CROSS2D stencil. a(branch, i, df, k): branch 0..3
-// is W, S, E, N; i = 0 is the cell itself.
-template <class Real>
-struct ColumnStencil2D {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int****> map;
-  Kokkos::View<const int**> sizes;
-  int cell;
-  KOKKOS_INLINE_FUNCTION Real& operator()(const int branch, const int i, const int df, const int k) const {
-    return data(map(cell, branch, i, df) + k);
-  }
-  KOKKOS_INLINE_FUNCTION int index(const int branch, const int i, const int df) const {
-    return map(cell, branch, i, df);
-  }
-  KOKKOS_INLINE_FUNCTION int size(const int branch) const { return sizes(cell, branch); }
-};
-
-template <class Real = r_def>
-using in = ColumnField<const Real>;
-template <class Real = r_def>
-using out = ColumnField<Real>;  // GH_WRITE, GH_READWRITE, GH_INC, GH_READINC
-template <int N, class Real = r_def>
-using in_vector = ColumnFieldVector<const Real, N>;
-template <class Real = r_def>
-using in_stencil = ColumnStencil<const Real>;
-template <class Real = r_def>
-using in_stencil2d = ColumnStencil2D<const Real>;
-
-using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point)
 
 // ============================================================================
 // What an algorithm passes
@@ -205,6 +133,35 @@ struct is_read_only : std::false_type {};
 template <class R>
 struct is_read_only<ReadOnlyField<R>> : std::true_type {};
 
+// The (non-const) value type of the field an argument refers to.
+template <class A>
+using value_t = typename std::remove_cvref_t<decltype(field_of(std::declval<const A&>()).data())>::non_const_value_type;
+
+// Does a value type fit the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL)?
+template <DataType D, class T>
+constexpr bool data_type_matches() {
+  if constexpr (D == DataType::Real)
+    return std::is_floating_point_v<T>;
+  else if constexpr (D == DataType::Integer)
+    return std::is_integral_v<T>;
+  else
+    return std::is_same_v<T, bool>;
+}
+
+// The extent of an argument's stencil: the algorithm's if it gives one, else the metadata's.
+template <Arg M, class A>
+int stencil_extent_of(const A& a) {
+  if constexpr (M.stencil.shape == StencilShape::None) {
+    (void)a;
+    return 0;
+  } else if constexpr (is_stencil_arg<A>::value) {
+    return a.extent;
+  } else {
+    (void)a;
+    return M.stencil.extent;
+  }
+}
+
 template <class F>
 void exchange_one(const F& f, const int depth, const char* kernel) {
   if constexpr (!is_read_only<F>::value) {
@@ -263,9 +220,13 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
   if constexpr (M.type == ArgType::Scalar) {
     if constexpr (is_reduction(M.access)) {
       static_assert(std::is_same_v<A, Reduction>, "a GH_SUM/GH_MIN/GH_MAX scalar is passed as psy::reduce(result)");
+      static_assert(M.data_type == DataType::Real, "reductions are GH_REAL");
       return ReductionBinder{};
     } else {
       static_assert(!is_field<A>::value && !is_stencil_arg<A>::value, "metadata says scalar, but a field was passed");
+      static_assert(data_type_matches<M.data_type, A>(),
+                    "metadata says GH_REAL, GH_INTEGER or GH_LOGICAL for a scalar, but the argument's type is not "
+                    "floating point, integral or bool respectively");
       return ScalarBinder<A>{a};
     }
   } else if constexpr (M.type == ArgType::Field) {
@@ -273,6 +234,8 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       static_assert(is_field_vector<A>::value && std::tuple_size_v<A> == M.vector_size,
                     "metadata says GH_FIELD*N: pass a std::array of N fields");
       using R = typename A::value_type::value_type;
+      static_assert(data_type_matches<M.data_type, R>(),
+                    "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
       using Real = std::conditional_t<writes(M.access), R, const R>;
       VectorBinder<Real, M.vector_size> b;
       for (int i = 0; i < M.vector_size; ++i) b.data[i] = a[i].data();
@@ -283,9 +246,10 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       static_assert(is_stencil_arg<A>::value || M.stencil.extent > 0,
                     "metadata gives no stencil extent: pass psy::stencil(field, depth)");
       const auto& f = field_of(a);
-      int extent = M.stencil.extent;
-      if constexpr (is_stencil_arg<A>::value) extent = a.extent;
+      const int extent = stencil_extent_of<M>(a);
       using Real = const typename std::remove_cvref_t<decltype(f.data())>::non_const_value_type;
+      static_assert(data_type_matches<M.data_type, std::remove_cv_t<Real>>(),
+                    "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
       if constexpr (M.stencil.shape == StencilShape::Cross2D) {
         const Stencil2D& st = f.fs().stencil_cross2d(extent);
         return Stencil2DBinder<Real>{f.data(), st.dofmap, st.size};
@@ -299,6 +263,8 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
     } else {
       static_assert(is_field<A>::value, "metadata says field: pass a field (or psy::read_only(view, fs))");
       using R = typename std::remove_cvref_t<decltype(a.data())>::non_const_value_type;
+      static_assert(data_type_matches<M.data_type, R>(),
+                    "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
       using Real = std::conditional_t<writes(M.access), R, const R>;
       return FieldBinder<Real>{a.data(), a.fs().dofmap()};
     }
@@ -328,15 +294,24 @@ KOKKOS_INLINE_FUNCTION const T& leaf(const Leaf<I, T>& l) {
 
 // --- the iteration-space argument -----------------------------------------------------------------
 
-// The argument whose space sets the loop (PSyclone's iteration_space_arg):
-// the first updated field on a continuous space, else the first updated field.
+// The argument whose space sets the loop, in the order of PSyclone's
+// iteration_space_arg: the first updated field on a continuous named space,
+// else the first updated on an ANY_SPACE (assumed continuous, but ranked
+// after the named ones), else the first updated on a discontinuous space,
+// else (only scalars are updated) the first field. (PSyclone puts a written
+// operator before all of these; invoke has no operators yet.)
 template <class K>
 constexpr int iteration_arg() {
   constexpr auto& M = K::meta_args;
   for (std::size_t i = 0; i < M.size(); ++i)
-    if (M[i].type == ArgType::Field && writes(M[i].access) && !is_discontinuous(M[i].space)) return static_cast<int>(i);
+    if (M[i].type == ArgType::Field && writes(M[i].access) && !is_discontinuous(M[i].space) &&
+        !is_any_space(M[i].space))
+      return static_cast<int>(i);
   for (std::size_t i = 0; i < M.size(); ++i)
-    if (M[i].type == ArgType::Field && writes(M[i].access)) return static_cast<int>(i);
+    if (M[i].type == ArgType::Field && writes(M[i].access) && is_any_space(M[i].space)) return static_cast<int>(i);
+  for (std::size_t i = 0; i < M.size(); ++i)
+    if (M[i].type == ArgType::Field && writes(M[i].access) && is_discontinuous(M[i].space))
+      return static_cast<int>(i);
   for (std::size_t i = 0; i < M.size(); ++i)
     if (M[i].type == ArgType::Field) return static_cast<int>(i);
   return -1;
@@ -356,11 +331,13 @@ const auto& nth(const A&... a) {
 }
 
 template <class K>
+concept HasName = requires {
+  { K::name } -> std::convertible_to<const char*>;
+};
+
+template <class K>
 const char* kernel_name() {
-  if constexpr (requires { K::name; })
-    return K::name;
-  else
-    return "psy::invoke";
+  return K::name;
 }
 
 // --- basis functions on an evaluator --------------------------------------------------------------
@@ -417,6 +394,94 @@ auto basis_args(const FunctionSpace& target, const A&... a) {
   return out;
 }
 
+// --- does the kernel's operator() fit its metadata? ---------------------------------------------
+
+// What the kernel is called with for metadata entry M when the algorithm passed
+// an argument of type A, as a type to test invocability with (a cell kernel
+// gets column accessors; a DOF kernel the dof's value, by reference where it updates it).
+template <class K, Arg M, class A>
+constexpr auto accessor_type() {
+  if constexpr (M.type == ArgType::Scalar) {
+    if constexpr (is_reduction(M.access))
+      return std::type_identity<r_def&>{};
+    else
+      return std::type_identity<const A&>{};
+  } else if constexpr (M.type == ArgType::Field) {
+    using R = value_t<A>;
+    using Real = std::conditional_t<writes(M.access), R, const R>;
+    if constexpr (K::operates_on == OperatesOn::Dof) {
+      return std::type_identity<Real&>{};
+    } else if constexpr (M.vector_size > 1) {
+      return std::type_identity<const ColumnFieldVector<Real, M.vector_size>&>{};
+    } else if constexpr (M.stencil.shape == StencilShape::Cross2D) {
+      return std::type_identity<const ColumnStencil2D<const R>&>{};
+    } else if constexpr (M.stencil.shape != StencilShape::None) {
+      return std::type_identity<const ColumnStencil<const R>&>{};
+    } else {
+      return std::type_identity<const ColumnField<Real>&>{};
+    }
+  } else {
+    return std::type_identity<int>{};  // operators: refused by make_binder
+  }
+}
+
+template <class K, std::size_t J>
+struct BasisRef {
+  using type = const Basis&;
+};
+
+template <class K, class Seq, class... A>
+struct Signature;
+template <class K, std::size_t... I, class... A>
+struct Signature<K, std::index_sequence<I...>, A...> {
+  template <std::size_t... J>
+  static constexpr bool cell_call(std::index_sequence<J...>) {
+    return std::is_invocable_v<const K&, const Column&,
+                               typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
+                               typename BasisRef<K, J>::type...>;
+  }
+  static constexpr bool dof_call() {
+    return std::is_invocable_v<const K&, typename decltype(accessor_type<K, K::meta_args[I], A>())::type...>;
+  }
+};
+
+template <class K, class... A>
+constexpr bool signature_ok() {
+  if constexpr (K::meta_args.size() != sizeof...(A)) {
+    return true;  // reported by the argument-count assertion
+  } else {
+    using Sig = Signature<K, std::index_sequence_for<A...>, A...>;
+    if constexpr (K::operates_on == OperatesOn::CellColumn)
+      return Sig::cell_call(std::make_index_sequence<n_basis_args<K>()>{});
+    else
+      return Sig::dof_call();
+  }
+}
+
+// A kernel with meta_funcs evaluates its basis functions at the nodal points
+// of the space it updates, and invoke supports one such space.
+template <class K>
+constexpr bool updates_one_space() {
+  bool seen = false;
+  SpaceId first{};
+  for (const Arg& m : K::meta_args) {
+    if (m.type != ArgType::Field || !writes(m.access)) continue;
+    if (seen && !(m.space == first)) return false;
+    seen = true;
+    first = m.space;
+  }
+  return true;
+}
+
+// A DOF kernel computing redundantly into the halo (redundant_halo_depth) does
+// no halo exchange for what it reads, so it may read no field.
+template <class K>
+constexpr bool reads_a_field() {
+  for (const Arg& m : K::meta_args)
+    if (m.type == ArgType::Field && reads(m.access)) return true;
+  return false;
+}
+
 // --- calling the kernel ----------------------------------------------------------------------------
 
 template <class K, class P, class B, std::size_t... I, std::size_t... J>
@@ -448,9 +513,7 @@ template <class K, std::size_t I, class A>
 void exchange_before(const A& a, const int loop_depth) {
   constexpr Arg M = K::meta_args[I];
   if constexpr (M.type == ArgType::Field) {
-    int extent = M.stencil.extent;
-    if constexpr (is_stencil_arg<A>::value) extent = a.extent;
-    const int depth = read_halo_depth(M, loop_depth, M.stencil.shape == StencilShape::None ? 0 : extent);
+    const int depth = read_halo_depth(M, loop_depth, stencil_extent_of<M>(a));
     if (depth == 0) return;
     if constexpr (is_field_vector<A>::value) {
       for (const auto& f : a) exchange_one(f, depth, kernel_name<K>());
@@ -473,6 +536,172 @@ void mark_after(const A& a, const int loop_depth) {
       for (const auto& f : a) mark(f);
     else
       mark(field_of(a));
+  }
+}
+
+// --- run-time checks of what the algorithm passed ----------------------------------------------------
+
+inline const char* fs_kind_name(const FsKind k) {
+  switch (k) {
+    case FsKind::W0: return "W0";
+    case FsKind::W1: return "W1";
+    case FsKind::W2: return "W2";
+    case FsKind::W2V: return "W2V";
+    case FsKind::W2H: return "W2H";
+    case FsKind::W3: return "W3";
+    case FsKind::Wtheta: return "Wtheta";
+    case FsKind::Wchi: return "Wchi";
+  }
+  return "?";
+}
+
+inline std::string space_name(const SpaceId s) {
+  switch (s.name) {
+    case SpaceId::W0: return "W0";
+    case SpaceId::W1: return "W1";
+    case SpaceId::W2: return "W2";
+    case SpaceId::W2H: return "W2H";
+    case SpaceId::W2V: return "W2V";
+    case SpaceId::W2broken: return "W2broken";
+    case SpaceId::W2trace: return "W2trace";
+    case SpaceId::W2Htrace: return "W2Htrace";
+    case SpaceId::W2Vtrace: return "W2Vtrace";
+    case SpaceId::W3: return "W3";
+    case SpaceId::Wtheta: return "Wtheta";
+    case SpaceId::Wchi: return "Wchi";
+    case SpaceId::AnyW2: return "ANY_W2";
+    case SpaceId::AnySpace: return "ANY_SPACE(" + std::to_string(s.n) + ")";
+    case SpaceId::AnyDiscontinuousSpace: return "ANY_DISCONTINUOUS_SPACE(" + std::to_string(s.n) + ")";
+  }
+  return "?";
+}
+
+inline std::string describe(const FunctionSpace& fs) {
+  return std::string(fs_kind_name(fs.kind())) + " (ndf " + std::to_string(fs.ndf()) + ", undf " +
+         std::to_string(fs.undf()) + ")";
+}
+
+// The port's discontinuous spaces (no dof shared between cells).
+inline bool kind_is_discontinuous(const FsKind k) {
+  return k == FsKind::W3 || k == FsKind::Wtheta || k == FsKind::W2V;
+}
+
+inline bool same_space(const FunctionSpace& a, const FunctionSpace& b) {
+  return a.kind() == b.kind() && a.ndf() == b.ndf() && a.undf() == b.undf();
+}
+
+// Does a space of kind k satisfy the metadata's space? `known` is false for
+// metadata spaces the port has no FsKind for.
+inline bool space_accepts(const SpaceId m, const FsKind k, bool& known) {
+  known = true;
+  switch (m.name) {
+    case SpaceId::W0: return k == FsKind::W0;
+    case SpaceId::W1: return k == FsKind::W1;
+    case SpaceId::W2: return k == FsKind::W2;
+    case SpaceId::W2H: return k == FsKind::W2H;
+    case SpaceId::W2V: return k == FsKind::W2V;
+    case SpaceId::W3: return k == FsKind::W3;
+    case SpaceId::Wtheta: return k == FsKind::Wtheta;
+    case SpaceId::Wchi: return k == FsKind::Wchi;
+    case SpaceId::AnyW2: return k == FsKind::W2 || k == FsKind::W2H || k == FsKind::W2V;
+    case SpaceId::AnySpace: return true;
+    case SpaceId::AnyDiscontinuousSpace: return kind_is_discontinuous(k);
+    case SpaceId::W2broken: case SpaceId::W2trace: case SpaceId::W2Htrace: case SpaceId::W2Vtrace:
+      known = false;
+      return false;
+  }
+  known = false;
+  return false;
+}
+
+[[noreturn]] inline void refuse(const char* kernel, const std::size_t arg, const std::string& what) {
+  throw std::runtime_error(std::string(kernel) + ": argument " + std::to_string(arg + 1) + " " + what);
+}
+
+// Every field argument is on the space its metadata names, and arguments
+// sharing an ANY_SPACE(n) or ANY_DISCONTINUOUS_SPACE(n) label share a space.
+// `fs` is null for arguments that are not fields. (Arguments count from 1.)
+inline void check_spaces(const char* kernel, const Arg* meta, const FunctionSpace* const* fs, const std::size_t n) {
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!fs[i]) continue;
+    bool known = true;
+    if (!space_accepts(meta[i].space, fs[i]->kind(), known)) {
+      if (!known)
+        refuse(kernel, i,
+               "has metadata space " + space_name(meta[i].space) + ", which this port has no function space for");
+      refuse(kernel, i,
+             "expects a field on " + space_name(meta[i].space) + " but was passed one on " + describe(*fs[i]));
+    }
+    if (meta[i].space.name != SpaceId::AnySpace && meta[i].space.name != SpaceId::AnyDiscontinuousSpace) continue;
+    for (std::size_t j = 0; j < i; ++j) {
+      if (!fs[j] || !(meta[j].space == meta[i].space)) continue;
+      if (!same_space(*fs[i], *fs[j]))
+        refuse(kernel, i, "expects a field on " + space_name(meta[i].space) + ", the space of argument " +
+                              std::to_string(j + 1) + " (" + describe(*fs[j]) + "), but was passed one on " +
+                              describe(*fs[i]));
+      break;  // the first with the label stands for them all
+    }
+  }
+}
+
+// The space of a field argument, after checking that every component of a
+// vector is on one space; null for anything else.
+template <Arg M, class A>
+const FunctionSpace* arg_space(const char* kernel, const std::size_t pos, const A& a) {
+  if constexpr (M.type != ArgType::Field) {
+    (void)kernel;
+    (void)pos;
+    (void)a;
+    return nullptr;
+  } else {
+    if constexpr (is_field_vector<A>::value)
+      for (std::size_t c = 1; c < a.size(); ++c)
+        if (!same_space(a[c].fs(), a[0].fs()))
+          refuse(kernel, pos, "is a field vector whose component " + std::to_string(c + 1) + " is on " +
+                                  describe(a[c].fs()) + " but component 1 is on " + describe(a[0].fs()));
+    return &field_of(a).fs();
+  }
+}
+
+// The halo depth a field needs (to read it, or to mark it clean after the
+// loop) must exist on its mesh: field halo state has one flag per level.
+inline void check_halo(const char* kernel, const std::size_t pos, const FunctionSpace& fs, const int depth) {
+  if (depth > fs.mesh().halo_depth())
+    refuse(kernel, pos, "needs halo depth " + std::to_string(depth) + " but its mesh has halo depth " +
+                            std::to_string(fs.mesh().halo_depth()));
+}
+
+template <class K, std::size_t I, class A>
+void check_field_halo(const char* kernel, const A& a, const int loop_depth) {
+  constexpr Arg M = K::meta_args[I];
+  if constexpr (M.type == ArgType::Field) {
+    int need = writes(M.access) ? loop_depth : 0;
+    if constexpr (K::operates_on == OperatesOn::CellColumn) {
+      const int read = read_halo_depth(M, loop_depth, stencil_extent_of<M>(a));
+      if (read > need) need = read;
+    }
+    check_halo(kernel, I, field_of(a).fs(), need);
+  }
+}
+
+// What invoke checks once per call, before the loop and any halo exchange:
+// spaces and halo depths. Throws std::runtime_error naming the kernel and the
+// argument.
+template <class K, std::size_t... I, class... A>
+void check_arguments(std::index_sequence<I...>, const A&... a) {
+  const char* kernel = kernel_name<K>();
+  const std::array<const FunctionSpace*, sizeof...(A)> spaces{arg_space<K::meta_args[I]>(kernel, I, a)...};
+  check_spaces(kernel, K::meta_args.data(), spaces.data(), sizeof...(A));
+
+  constexpr int it = iteration_arg<K>();
+  if constexpr (it >= 0) {
+    constexpr int depth =
+        K::operates_on == OperatesOn::CellColumn ? cell_loop_halo_depth<K>() : kernel_dof_halo_depth<K>();
+    const Mesh& mesh = spaces[it]->mesh();
+    if (depth > mesh.halo_depth())
+      throw std::runtime_error(std::string(kernel) + ": the loop runs to halo depth " + std::to_string(depth) +
+                               " but the mesh has halo depth " + std::to_string(mesh.halo_depth()));
+    (check_field_halo<K, I>(kernel, a, depth), ...);
   }
 }
 
@@ -558,7 +787,22 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
 // meta_args.
 template <class K, class... A>
 void invoke(const K& k, const A&... a) {
+  static_assert(detail::HasName<K>,
+                "psy::invoke: a kernel needs 'static constexpr const char* name' (it labels the Kokkos loop)");
   static_assert(K::meta_args.size() == sizeof...(A), "psy::invoke: the arguments do not match the kernel's meta_args");
+  static_assert(detail::signature_ok<K, A...>(),
+                "psy::invoke: the kernel's operator() does not match its meta_args: it must take a const psy::Column& "
+                "(CELL_COLUMN kernels only), then for each meta_args entry the accessor the metadata implies "
+                "(psy::in / psy::out / psy::inout, psy::in_vector<N>, psy::in_stencil, ... of the passed field's value "
+                "type, or the scalar), then one psy::Basis per requested basis / diff-basis function; a DOF kernel "
+                "takes the dof's value (a reference where it updates it) for each entry");
+  static_assert(!HasFuncs<K> || detail::updates_one_space<K>(),
+                "psy::invoke: a kernel with meta_funcs (an evaluator) must update fields on one space only; "
+                "multi-target evaluators are not supported");
+  static_assert(K::operates_on != OperatesOn::Dof || kernel_dof_halo_depth<K>() == 0 || !detail::reads_a_field<K>(),
+                "psy::invoke: a DOF kernel with redundant_halo_depth > 0 does no halo exchange, so it may read no "
+                "field");
+  detail::check_arguments<K>(std::index_sequence_for<A...>{}, a...);
   if constexpr (K::operates_on == OperatesOn::CellColumn)
     detail::invoke_cells(k, std::index_sequence_for<A...>{}, a...);
   else if constexpr (K::operates_on == OperatesOn::Dof)

@@ -18,7 +18,7 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/invoke.hpp"
-#include "infrastructure/kernel_metadata.hpp"
+#include "infrastructure/kernel.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 
@@ -57,11 +57,11 @@ template <class Real>
 struct setval_c_kernel {  // x = c
   static constexpr const char* name = "setval_c";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ));
   static constexpr auto operates_on = psy::DOF;
   static constexpr int redundant_halo_depth = 1;  // LFRic's PSyclone script computes setval_c into the halo
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real c) const { x = c; }
+  LFRIC_KERNEL void operator()(Real& x, const Real c) const { x = c; }
 };
 template <class Real>
 void setval_c(const FieldT<Real>& x, const Scalar<Real> c) {
@@ -72,10 +72,10 @@ template <class Real>
 struct setval_X_kernel {  // x = y
   static constexpr const char* name = "setval_X";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real y) const { x = y; }
 };
 template <class Real>
 void setval_X(const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -86,10 +86,10 @@ template <class Real>
 struct inc_X_plus_Y_kernel {  // x = x + y
   static constexpr const char* name = "inc_X_plus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x + y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real y) const { x = x + y; }
 };
 template <class Real>
 void inc_X_plus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -100,10 +100,10 @@ template <class Real>
 struct inc_X_divideby_Y_kernel {  // x = x / y
   static constexpr const char* name = "inc_X_divideby_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x / y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real y) const { x = x / y; }
 };
 template <class Real>
 void inc_X_divideby_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -114,11 +114,11 @@ template <class Real>
 struct X_divideby_Y_kernel {  // z = x / y
   static constexpr const char* name = "X_divideby_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x / y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real x, const Real y) const { z = x / y; }
 };
 template <class Real>
 void X_divideby_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -129,10 +129,10 @@ template <class Real>
 struct inc_a_times_X_kernel {  // x = a x
   static constexpr const char* name = "inc_a_times_X";
   static constexpr auto meta_args = psy::args(
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a * x; }
+  LFRIC_KERNEL void operator()(const Real a, Real& x) const { x = a * x; }
 };
 template <class Real>
 void inc_a_times_X(const Scalar<Real> a, const FieldT<Real>& x) {
@@ -143,11 +143,11 @@ template <class Real>
 struct inc_aX_plus_Y_kernel {  // x = a x + y
   static constexpr const char* name = "inc_aX_plus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x, const Real y) const { x = a * x + y; }
+  LFRIC_KERNEL void operator()(const Real a, Real& x, const Real y) const { x = a * x + y; }
 };
 template <class Real>
 void inc_aX_plus_Y(const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -158,11 +158,11 @@ template <class Real>
 struct X_plus_Y_kernel {  // z = x + y
   static constexpr const char* name = "X_plus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x + y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real x, const Real y) const { z = x + y; }
 };
 template <class Real>
 void X_plus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -173,11 +173,11 @@ template <class Real>
 struct X_minus_Y_kernel {  // z = x - y
   static constexpr const char* name = "X_minus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x - y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real x, const Real y) const { z = x - y; }
 };
 template <class Real>
 void X_minus_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -188,12 +188,12 @@ template <class Real>
 struct X_minus_bY_kernel {  // z = x - b y
   static constexpr const char* name = "X_minus_bY";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real b, const Real y) const { z = x - b * y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real x, const Real b, const Real y) const { z = x - b * y; }
 };
 template <class Real>
 void X_minus_bY(const FieldT<Real>& z, const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
@@ -204,12 +204,12 @@ template <class Real>
 struct aX_plus_Y_kernel {  // z = a x + y
   static constexpr const char* name = "aX_plus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real a, const Real x, const Real y) const { z = a * x + y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real a, const Real x, const Real y) const { z = a * x + y; }
 };
 template <class Real>
 void aX_plus_Y(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -220,13 +220,13 @@ template <class Real>
 struct aX_plus_bY_kernel {  // z = a x + b y
   static constexpr const char* name = "aX_plus_bY";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real a, const Real x, const Real b, const Real y) const { z = a * x + b * y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real a, const Real x, const Real b, const Real y) const { z = a * x + b * y; }
 };
 template <class Real>
 void aX_plus_bY(const FieldT<Real>& z, const Scalar<Real> a, const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
@@ -237,11 +237,11 @@ template <class Real>
 struct a_times_X_kernel {  // y = a x
   static constexpr const char* name = "a_times_X";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& y, const Real a, const Real x) const { y = a * x; }
+  LFRIC_KERNEL void operator()(Real& y, const Real a, const Real x) const { y = a * x; }
 };
 template <class Real>
 void a_times_X(const FieldT<Real>& y, const Scalar<Real> a, const FieldT<Real>& x) {
@@ -252,10 +252,10 @@ template <class Real>
 struct inc_X_minus_Y_kernel {  // x = x - y
   static constexpr const char* name = "inc_X_minus_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x - y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real y) const { x = x - y; }
 };
 template <class Real>
 void inc_X_minus_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -266,10 +266,10 @@ template <class Real>
 struct inc_min_aX_kernel {  // x = min(a, x)
   static constexpr const char* name = "inc_min_aX";
   static constexpr auto meta_args = psy::args(
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a < x ? a : x; }
+  LFRIC_KERNEL void operator()(const Real a, Real& x) const { x = a < x ? a : x; }
 };
 template <class Real>
 void inc_min_aX(const Scalar<Real> a, const FieldT<Real>& x) {
@@ -280,10 +280,10 @@ template <class Real>
 struct inc_max_aX_kernel {  // x = max(a, x)
   static constexpr const char* name = "inc_max_aX";
   static constexpr auto meta_args = psy::args(
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)));
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(const Real a, Real& x) const { x = a > x ? a : x; }
+  LFRIC_KERNEL void operator()(const Real a, Real& x) const { x = a > x ? a : x; }
 };
 template <class Real>
 void inc_max_aX(const Scalar<Real> a, const FieldT<Real>& x) {
@@ -294,11 +294,11 @@ template <class Real>
 struct inc_X_minus_bY_kernel {  // x = x - b y
   static constexpr const char* name = "inc_X_minus_bY";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real b, const Real y) const { x = x - b * y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real b, const Real y) const { x = x - b * y; }
 };
 template <class Real>
 void inc_X_minus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
@@ -309,11 +309,11 @@ template <class Real>
 struct inc_X_plus_bY_kernel {  // x = x + b y
   static constexpr const char* name = "inc_X_plus_bY";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real b, const Real y) const { x = x + b * y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real b, const Real y) const { x = x + b * y; }
 };
 template <class Real>
 void inc_X_plus_bY(const FieldT<Real>& x, const Scalar<Real> b, const FieldT<Real>& y) {
@@ -324,11 +324,11 @@ template <class Real>
 struct X_times_Y_kernel {  // z = x y
   static constexpr const char* name = "X_times_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& z, const Real x, const Real y) const { z = x * y; }
+  LFRIC_KERNEL void operator()(Real& z, const Real x, const Real y) const { z = x * y; }
 };
 template <class Real>
 void X_times_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -339,10 +339,10 @@ template <class Real>
 struct inc_X_times_Y_kernel {  // x = x y
   static constexpr const char* name = "inc_X_times_Y";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const Real y) const { x = x * y; }
+  LFRIC_KERNEL void operator()(Real& x, const Real y) const { x = x * y; }
 };
 template <class Real>
 void inc_X_times_Y(const FieldT<Real>& x, const FieldT<Real>& y) {
@@ -353,10 +353,10 @@ template <class Real>
 struct inc_X_powint_n_kernel {  // x = x**n
   static constexpr const char* name = "inc_X_powint_n";
   static constexpr auto meta_args = psy::args(
-      psy::field(psy::GH_READWRITE, psy::ANY_SPACE(1)),
-      psy::scalar(psy::GH_READ));
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_INTEGER, psy::GH_READ));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(Real& x, const int n) const { x = fortran_powi(x, n); }
+  LFRIC_KERNEL void operator()(Real& x, const int n) const { x = fortran_powi(x, n); }
 };
 template <class Real>
 void inc_X_powint_n(const FieldT<Real>& x, const int n) {
@@ -367,10 +367,10 @@ void inc_X_powint_n(const FieldT<Real>& x, const int n) {
 template <class To, class From>
 struct real_to_real_X_kernel {
   static constexpr const char* name = "real_to_real_X";
-  static constexpr auto meta_args =
-      psy::args(psy::field(psy::GH_WRITE, psy::ANY_SPACE(1)), psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(To& x, const From y) const { x = static_cast<To>(y); }
+  LFRIC_KERNEL void operator()(To& x, const From y) const { x = static_cast<To>(y); }
 };
 template <class To, class From>
 void real_to_real_X(const FieldT<To>& x, const FieldT<From>& y) {
@@ -388,10 +388,11 @@ void real_to_real_X(const FieldT<To>& x, const FieldT<From>& y) {
 template <class Real>
 struct X_innerproduct_Y_kernel {  // sum = sum + x y
   static constexpr const char* name = "X_innerproduct_Y";
-  static constexpr auto meta_args = psy::args(psy::scalar(psy::GH_SUM), psy::field(psy::GH_READ, psy::ANY_SPACE(1)),
-                                              psy::field(psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto meta_args = psy::args(psy::scalar(psy::GH_REAL, psy::GH_SUM),
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
-  KOKKOS_INLINE_FUNCTION void operator()(r_def& sum, const Real x, const Real y) const {
+  LFRIC_KERNEL void operator()(r_def& sum, const Real x, const Real y) const {
     const Real product = x * y;
     sum = sum + product;
   }
