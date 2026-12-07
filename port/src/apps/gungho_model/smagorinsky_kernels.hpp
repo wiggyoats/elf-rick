@@ -10,8 +10,7 @@
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/constants.hpp"
-#include "infrastructure/invoke.hpp"
-#include "infrastructure/kernel_metadata.hpp"
+#include "infrastructure/kernel.hpp"
 
 namespace gungho_model::smag {
 
@@ -22,7 +21,10 @@ using psy::ANY_SPACE;
 using psy::CELL_COLUMN;
 using psy::CROSS;
 using psy::GH_INC;
+using psy::GH_INTEGER;
+using psy::GH_LOGICAL;
 using psy::GH_READ;
+using psy::GH_REAL;
 using psy::GH_READWRITE;
 using psy::GH_WRITE;
 using psy::STENCIL;
@@ -47,16 +49,16 @@ inline constexpr r_def LARGE_REAL_POSITIVE = 1.7976931348623157e308;
 // touches; the surface LARGE).
 struct calc_delta_at_wtheta_kernel {
   static constexpr const char* name = "calc_delta_at_wtheta";
-  static constexpr auto meta_args = psy::args(field(GH_WRITE, Wtheta), field(GH_READ, W2));
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta), field(GH_REAL, GH_READ, W2));
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& delta,
-                                         const psy::in<>& dx_at_w2) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& delta,
+                               const psy::in<>& dx_at_w2) const {
     delta(0, 0) = LARGE_REAL_POSITIVE;
     for (int k = 0; k < col.nlayers; ++k) {
       r_def mindx = LARGE_REAL_POSITIVE;
-      for (int df = 0; df < 4; ++df) mindx = Kokkos::min(mindx, dx_at_w2(df, k));
+      for (int df = 0; df < 4; ++df) mindx = psy::min(mindx, dx_at_w2(df, k));
       delta(1, k) = mindx;
-      delta(0, k) = Kokkos::min(mindx, delta(0, k));
+      delta(0, k) = psy::min(mindx, delta(0, k));
     }
   }
 };
@@ -64,10 +66,10 @@ struct calc_delta_at_wtheta_kernel {
 // cap_diffusion_coeff_kernel: visc = min(visc, cap).
 struct cap_diffusion_coeff_kernel {
   static constexpr const char* name = "cap_diffusion_coeff";
-  static constexpr auto meta_args = psy::args(field(GH_READWRITE, Wtheta), field(GH_READ, Wtheta));
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta), field(GH_REAL, GH_READ, Wtheta));
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& visc, const psy::in<>& cap) const {
-    for (int k = 0; k <= col.nlayers; ++k) visc(0, k) = Kokkos::min(visc(0, k), cap(0, k));
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& visc, const psy::in<>& cap) const {
+    for (int k = 0; k <= col.nlayers; ++k) visc(0, k) = psy::min(visc(0, k), cap(0, k));
   }
 };
 
@@ -75,17 +77,17 @@ struct cap_diffusion_coeff_kernel {
 // faces of the (shifted) mesh.
 struct diffusion_flux_kernel {
   static constexpr const char* name = "diffusion_flux";
-  static constexpr auto meta_args = psy::args(field(GH_INC, W2H),   // flux
-                                              field(GH_READ, W3),   // tracer
-                                              field(GH_READ, W2H),  // visc_h
-                                              field(GH_READ, W2H),  // rho_in_w2h
-                                              field(GH_READ, W2),   // dx_at_w2
-                                              field(GH_READ, W2),   // dA
-                                              field(GH_READ, W2H)); // rmultiplicity
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2H),   // flux
+                                              field(GH_REAL, GH_READ, W3),   // tracer
+                                              field(GH_REAL, GH_READ, W2H),  // visc_h
+                                              field(GH_REAL, GH_READ, W2H),  // rho_in_w2h
+                                              field(GH_REAL, GH_READ, W2),   // dx_at_w2
+                                              field(GH_REAL, GH_READ, W2),   // dA
+                                              field(GH_REAL, GH_READ, W2H)); // rmultiplicity
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& tracer,
-                                         const psy::in<>& visc_h, const psy::in<>& rho_in_w2h,
-                                         const psy::in<>& dx_at_w2, const psy::in<>& da, const psy::in<>& rmult) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& flux, const psy::in<>& tracer,
+                     const psy::in<>& visc_h, const psy::in<>& rho_in_w2h, const psy::in<>& dx_at_w2,
+                     const psy::in<>& da, const psy::in<>& rmult) const {
     constexpr int grad_sign[4] = {1, -1, -1, 1};
     for (int df = 0; df < 4; ++df) {
       if (rmult(df, 1) < 1.0 - EPS) {
@@ -100,12 +102,12 @@ struct diffusion_flux_kernel {
 // fv_divergence_2d_kernel: the horizontal divergence of a W2H flux.
 struct fv_divergence_2d_kernel {
   static constexpr const char* name = "fv_divergence_2d";
-  static constexpr auto meta_args = psy::args(field(GH_WRITE, W3),   // difference
-                                              field(GH_READ, W2H),   // flux
-                                              field(GH_READ, W3));   // detj_w3
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),   // difference
+                                              field(GH_REAL, GH_READ, W2H),   // flux
+                                              field(GH_REAL, GH_READ, W3));   // detj_w3
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux,
-                                         const psy::in<>& detj_w3) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux,
+                               const psy::in<>& detj_w3) const {
     for (int k = 0; k < col.nlayers; ++k)
       difference(0, k) = (flux(E, k) - flux(W, k) + flux(S, k) - flux(N, k)) / detj_w3(0, k);
   }
@@ -114,9 +116,9 @@ struct fv_divergence_2d_kernel {
 // sample_wtheta_to_w3_kernel: the mean of the Wtheta values above and below.
 struct sample_wtheta_to_w3_kernel {
   static constexpr const char* name = "sample_wtheta_to_w3";
-  static constexpr auto meta_args = psy::args(field(GH_WRITE, W3), field(GH_READ, Wtheta));
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_READ, Wtheta));
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& w3, const psy::in<>& wt) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& w3, const psy::in<>& wt) const {
     for (int k = 0; k < col.nlayers; ++k) w3(0, k) = 0.5 * (wt(0, k) + wt(1, k));
   }
 };
@@ -127,28 +129,28 @@ struct sample_wtheta_to_w3_kernel {
 struct diffusion_momentum_flux_kernel {
   static constexpr const char* name = "diffusion_momentum_flux";
   static constexpr auto meta_args = psy::args(
-      field(GH_WRITE, W3),                                         // uflux_w3
-      field(GH_WRITE, W3),                                         // vflux_w3
-      field(GH_WRITE, W1),                                         // uflux_w1
-      field(GH_WRITE, W1),                                         // vflux_w1
-      field(GH_WRITE, ANY_SPACE(1)),                               // wflux_sh_w2h
-      field(GH_READ, W2, STENCIL(CROSS)),                          // u_physics
-      field(GH_READ, W2, STENCIL(CROSS)),                          // dx_at_w2
-      field(GH_READ, W2, STENCIL(CROSS)),                          // dA_at_w2
-      field(GH_READ, ANY_SPACE(2)),                                // dx_at_sh_w2
-      field(GH_READ, ANY_SPACE(2)),                                // dA_at_sh_w2
-      field(GH_READ, W2H, STENCIL(CROSS)),                         // visc_m_w2h
-      field(GH_READ, ANY_SPACE(1)),                                // visc_m_sh_w2h
-      field(GH_READ, W3),                                          // visc_m_w3
-      field(GH_READ, W3),                                          // rho_in_w3
-      field(GH_READ, ANY_SPACE(1)),                                // rho_in_sh_w2h
-      field(GH_READ, W2H, STENCIL(CROSS)),                         // rho_in_w2h
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)),  // panel_id
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ew
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ns
-      scalar(GH_READ));                                            // fullstress
+      field(GH_REAL, GH_WRITE, W3),                                         // uflux_w3
+      field(GH_REAL, GH_WRITE, W3),                                         // vflux_w3
+      field(GH_REAL, GH_WRITE, W1),                                         // uflux_w1
+      field(GH_REAL, GH_WRITE, W1),                                         // vflux_w1
+      field(GH_REAL, GH_WRITE, ANY_SPACE(1)),                               // wflux_sh_w2h
+      field(GH_REAL, GH_READ, W2, STENCIL(CROSS)),                          // u_physics
+      field(GH_REAL, GH_READ, W2, STENCIL(CROSS)),                          // dx_at_w2
+      field(GH_REAL, GH_READ, W2, STENCIL(CROSS)),                          // dA_at_w2
+      field(GH_REAL, GH_READ, ANY_SPACE(2)),                                // dx_at_sh_w2
+      field(GH_REAL, GH_READ, ANY_SPACE(2)),                                // dA_at_sh_w2
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS)),                         // visc_m_w2h
+      field(GH_REAL, GH_READ, ANY_SPACE(1)),                                // visc_m_sh_w2h
+      field(GH_REAL, GH_READ, W3),                                          // visc_m_w3
+      field(GH_REAL, GH_READ, W3),                                          // rho_in_w3
+      field(GH_REAL, GH_READ, ANY_SPACE(1)),                                // rho_in_sh_w2h
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS)),                         // rho_in_w2h
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)),  // panel_id
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ew
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ns
+      scalar(GH_LOGICAL, GH_READ));                                       // fullstress
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(
+  LFRIC_KERNEL void operator()(
       const psy::Column& col, const psy::out<>& uflux_w3, const psy::out<>& vflux_w3, const psy::out<>& uflux_w1,
       const psy::out<>& vflux_w1, const psy::out<>& wflux_sh_w2h, const psy::in_stencil<>& u_physics,
       const psy::in_stencil<>& dx_at_w2, const psy::in_stencil<>& da_at_w2, const psy::in<>& dx_at_sh_w2,
@@ -256,7 +258,7 @@ struct diffusion_momentum_flux_kernel {
       }
     }
     const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
       const int df = face_from_face_selector(j, ew, ns);
       int sc = 0, grad_sign = 0, wind_sign = 0;
       switch (df) {
@@ -312,21 +314,21 @@ struct diffusion_momentum_flux_kernel {
 struct divergence_momentum_flux_kernel {
   static constexpr const char* name = "divergence_momentum_flux";
   static constexpr auto meta_args = psy::args(
-      field(GH_WRITE, W2),                                         // u_inc
-      field(GH_READ, W3, STENCIL(CROSS)),                          // uflux_w3
-      field(GH_READ, W3, STENCIL(CROSS)),                          // vflux_w3
-      field(GH_READ, W1),                                          // uflux_w1
-      field(GH_READ, W1),                                          // vflux_w1
-      field(GH_READ, ANY_SPACE(1)),                                // wflux_sh_w2h
-      field(GH_READ, W2),                                          // detj_at_w2
-      field(GH_READ, Wtheta),                                      // rho_in_wth
-      field(GH_READ, W2H),                                         // rho_in_w2h
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)),  // panel_id
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ew
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ns
-      scalar(GH_READ));                                            // fullstress
+      field(GH_REAL, GH_WRITE, W2),                                         // u_inc
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS)),                          // uflux_w3
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS)),                          // vflux_w3
+      field(GH_REAL, GH_READ, W1),                                          // uflux_w1
+      field(GH_REAL, GH_READ, W1),                                          // vflux_w1
+      field(GH_REAL, GH_READ, ANY_SPACE(1)),                                // wflux_sh_w2h
+      field(GH_REAL, GH_READ, W2),                                          // detj_at_w2
+      field(GH_REAL, GH_READ, Wtheta),                                      // rho_in_wth
+      field(GH_REAL, GH_READ, W2H),                                         // rho_in_w2h
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)),  // panel_id
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ew
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ns
+      scalar(GH_LOGICAL, GH_READ));                                       // fullstress
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(
+  LFRIC_KERNEL void operator()(
       const psy::Column& col, const psy::out<>& u_inc, const psy::in_stencil<>& uflux_w3,
       const psy::in_stencil<>& vflux_w3, const psy::in<>& uflux_w1, const psy::in<>& vflux_w1,
       const psy::in<>& wflux_sh_w2h, const psy::in<>& detj_at_w2, const psy::in<>& rho_in_wth,
@@ -340,7 +342,7 @@ struct divergence_momentum_flux_kernel {
     if (uflux_w3.size() < 5) return;
     const int cell_panel = static_cast<int>(pid(panel_id.index(0, 0)));
     const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
       const int df = face_from_face_selector(j, ew, ns);
       int p = 0, m = 0, b = 0, sc = 0, grad_sign = 0;
       switch (df) {
@@ -416,17 +418,17 @@ struct divergence_momentum_flux_kernel {
 struct smagorinsky_shear_kernel {
   static constexpr const char* name = "smagorinsky_shear";
   static constexpr auto meta_args = psy::args(
-      field(GH_WRITE, Wtheta),                                      // shear
-      field(GH_READ, W2, STENCIL(CROSS)),                           // u_physics
-      field(GH_READ, W2),                                           // dx_at_w2
-      field(GH_READ, Wtheta),                                       // height_wth
-      field(GH_READ, W3),                                           // height_w3
-      field(GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)));  // panel_id
+      field(GH_REAL, GH_WRITE, Wtheta),                                      // shear
+      field(GH_REAL, GH_READ, W2, STENCIL(CROSS)),                           // u_physics
+      field(GH_REAL, GH_READ, W2),                                           // dx_at_w2
+      field(GH_REAL, GH_READ, Wtheta),                                       // height_wth
+      field(GH_REAL, GH_READ, W3),                                           // height_w3
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS)));  // panel_id
   static constexpr auto operates_on = CELL_COLUMN;
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& shear,
-                                         const psy::in_stencil<>& u_physics, const psy::in<>& dx_at_w2,
-                                         const psy::in<>& height_wth, const psy::in<>& height_w3,
-                                         const psy::in_stencil<>& panel_id) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& shear,
+                               const psy::in_stencil<>& u_physics, const psy::in<>& dx_at_w2,
+                               const psy::in<>& height_wth, const psy::in<>& height_w3,
+                               const psy::in_stencil<>& panel_id) const {
     const int nlayers = col.nlayers;
     const auto& sh = shear.data;
     const auto &un = u_physics.data, &dxd = dx_at_w2.data, &hwt = height_wth.data, &hw3 = height_w3.data,
@@ -519,7 +521,7 @@ struct smagorinsky_shear_kernel {
       const r_def ssq12 = wp_w3 * ssq12up + wm_w3 * ssq12k;
       ssq12k = ssq12up;
       const r_def sum_sij = ssq11 + ssq22 + ssq33 + ssq13 + ssq23 + ssq12 + EPS;
-      sh(b + k) = Kokkos::sqrt(sum_sij);
+      sh(b + k) = psy::sqrt(sum_sij);
     }
     sh(b + nlayers) = 0.0;
   }

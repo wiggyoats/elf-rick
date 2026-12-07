@@ -1,6 +1,7 @@
 // Science kernels: ports of the LFRic "components/science" kernels that
 // simple_diffusion uses. Each is a functor with LFRic kernel metadata and a
-// column-level operator(), run by psy::invoke (infrastructure/invoke.hpp).
+// column-level operator(), run by psy::invoke (infrastructure/invoke.hpp; a
+// kernel needs only infrastructure/kernel.hpp).
 //
 // Dofmaps are indexed (cell, df) and hold the zero-based index of the
 // bottom-layer value; layer k of that dof is at map(cell, df) + k.
@@ -9,8 +10,7 @@
 #include <Kokkos_Core.hpp>
 
 #include "infrastructure/constants.hpp"
-#include "infrastructure/invoke.hpp"
-#include "infrastructure/kernel_metadata.hpp"
+#include "infrastructure/kernel.hpp"
 #include "infrastructure/reference_element.hpp"
 #include "science/coordinates.hpp"
 
@@ -45,17 +45,19 @@ KOKKOS_INLINE_FUNCTION void matrix_invert_3x3(const r_def A[3][3], r_def A_inv[3
 // kernel's geometry, topology, coord_system and scaled_radius scalars.
 struct calc_dA_at_w2_kernel {
   static constexpr const char* name = "calc_dA_at_w2";
-  static constexpr auto meta_args = psy::args(psy::field(psy::GH_INC, psy::W2),                         // dA
-                                              psy::field_vector<3>(psy::GH_READ, psy::ANY_SPACE(1)),    // chi
-                                              psy::field(psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));  // panel_id
+  // The Fortran also takes the scalars geometry, topology, coord_system and scaled_radius; here `transform` stands in.
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                   // dA
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),              // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));         // panel_id
   static constexpr auto meta_funcs = psy::funcs(psy::func(psy::ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
   static constexpr auto gh_shape = psy::GH_EVALUATOR;
   static constexpr auto operates_on = psy::CELL_COLUMN;
   coords::ChiTransform transform;
 
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& dA, const psy::in_vector<3>& chi,
-                                         const psy::in<>& panel_id, const psy::Basis& basis_chi,
-                                         const psy::Basis& diff_basis_chi) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& dA, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi) const {
     using namespace lfric::ref;
     const int ndf_chi = chi.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));
@@ -79,12 +81,12 @@ struct calc_dA_at_w2_kernel {
           jtj[df][a] = s;
         }
       }
-      dA(W, k) = dj[W] * Kokkos::sqrt(jtj[W][0]);
-      dA(E, k) = dj[E] * Kokkos::sqrt(jtj[E][0]);
-      dA(N, k) = dj[N] * Kokkos::sqrt(jtj[N][1]);
-      dA(S, k) = dj[S] * Kokkos::sqrt(jtj[S][1]);
-      dA(T, k) = dj[T] * Kokkos::sqrt(jtj[T][2]);
-      dA(B, k) = dj[B] * Kokkos::sqrt(jtj[B][2]);
+      dA(W, k) = dj[W] * psy::sqrt(jtj[W][0]);
+      dA(E, k) = dj[E] * psy::sqrt(jtj[E][0]);
+      dA(N, k) = dj[N] * psy::sqrt(jtj[N][1]);
+      dA(S, k) = dj[S] * psy::sqrt(jtj[S][1]);
+      dA(T, k) = dj[T] * psy::sqrt(jtj[T][2]);
+      dA(B, k) = dj[B] * psy::sqrt(jtj[B][2]);
     }
   }
 };
@@ -93,17 +95,19 @@ struct calc_dA_at_w2_kernel {
 // node to the field.
 struct calc_detj_at_w2_kernel {
   static constexpr const char* name = "calc_detj_at_w2";
-  static constexpr auto meta_args = psy::args(psy::field(psy::GH_INC, psy::W2),                         // detj_w2
-                                              psy::field_vector<3>(psy::GH_READ, psy::ANY_SPACE(1)),    // chi
-                                              psy::field(psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));  // panel_id
+  // The Fortran also takes the scalars geometry, topology, coord_system and scaled_radius; here `transform` stands in.
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                   // detj_w2
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),              // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));         // panel_id
   static constexpr auto meta_funcs = psy::funcs(psy::func(psy::ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
   static constexpr auto gh_shape = psy::GH_EVALUATOR;
   static constexpr auto operates_on = psy::CELL_COLUMN;
   coords::ChiTransform transform;
 
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& detj_w2,
-                                         const psy::in_vector<3>& chi, const psy::in<>& panel_id,
-                                         const psy::Basis& basis_chi, const psy::Basis& diff_basis_chi) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& detj_w2, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi) const {
     const int ndf_chi = chi.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));
     r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
@@ -126,10 +130,10 @@ struct calc_detj_at_w2_kernel {
 // Port of multiplicity_kernel: counts how many cells share each dof.
 struct multiplicity_kernel {
   static constexpr const char* name = "multiplicity";
-  static constexpr auto meta_args = psy::args(psy::field(psy::GH_INC, psy::ANY_SPACE(1)));
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::CELL_COLUMN;
 
-  KOKKOS_INLINE_FUNCTION void operator()(const psy::Column& col, const psy::out<>& field) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field) const {
     for (int k = 0; k < col.nlayers; ++k)
       for (int df = 0; df < field.ndf(); ++df) field(df, k) = field(df, k) + 1.0;
   }

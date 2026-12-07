@@ -11,8 +11,7 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/gfortran_random.hpp"
-#include "infrastructure/kernel_metadata.hpp"
-#include "infrastructure/invoke.hpp"
+#include "infrastructure/kernel.hpp"
 #include "science/kernels.hpp"
 
 namespace simple_diffusion {
@@ -24,17 +23,17 @@ using lfric::r_def;
 struct tracer_tutorial_diff_kernel {
   static constexpr const char* name = "tracer_tutorial_diff";
   static constexpr auto meta_args =
-      lfric::psy::args(lfric::psy::field(lfric::psy::GH_WRITE, lfric::psy::Wtheta),  // theta_inc
-                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::Wtheta,
-                                         lfric::psy::STENCIL(lfric::psy::CROSS)),  // theta_n
-                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::Wtheta),  // visc_h
-                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::W2));     // dx_at_w2
+      lfric::psy::args(lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_WRITE, lfric::psy::Wtheta),  // theta_inc
+                       lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_READ, lfric::psy::Wtheta,
+                                         lfric::psy::STENCIL(lfric::psy::CROSS)),                           // theta_n
+                       lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_READ, lfric::psy::Wtheta),    // visc_h
+                       lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_READ, lfric::psy::W2));       // dx_at_w2
   static constexpr auto operates_on = lfric::psy::CELL_COLUMN;
 
   // theta_n's stencil cells are the cell itself, then its W, S, E, N neighbours.
-  KOKKOS_INLINE_FUNCTION void operator()(const lfric::psy::Column& col, const lfric::psy::out<>& theta_inc,
-                                         const lfric::psy::in_stencil<>& theta_n, const lfric::psy::in<>& visc_h,
-                                         const lfric::psy::in<>& dx_at_w2) const {
+  LFRIC_KERNEL void operator()(const lfric::psy::Column& col, const lfric::psy::out<>& theta_inc,
+                               const lfric::psy::in_stencil<>& theta_n, const lfric::psy::in<>& visc_h,
+                               const lfric::psy::in<>& dx_at_w2) const {
     using lfric::ref::E;
     using lfric::ref::W;
     const int nlayers = col.nlayers;

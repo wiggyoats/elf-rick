@@ -10,25 +10,32 @@
 // marks, dofmaps, stencil dofmaps and basis functions.
 //
 //   struct tracer_tutorial_diff_kernel {
+//     static constexpr const char* name = "tracer_tutorial_diff";
 //     static constexpr auto meta_args = psy::args(
-//         psy::field(GH_WRITE, Wtheta),
-//         psy::field(GH_READ, Wtheta, STENCIL(CROSS)),
-//         psy::field(GH_READ, Wtheta),
-//         psy::field(GH_READ, W2));
+//         psy::field(GH_REAL, GH_WRITE, Wtheta),
+//         psy::field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)),
+//         psy::field(GH_REAL, GH_READ, Wtheta),
+//         psy::field(GH_REAL, GH_READ, W2));
 //     static constexpr auto operates_on = CELL_COLUMN;
-//     KOKKOS_FUNCTION void operator()(const psy::Column& col, const psy::out<>& theta_inc,
-//                                     const psy::in_stencil<>& theta_n, const psy::in<>& visc_h,
-//                                     const psy::in<>& dx_at_w2) const;
+//     LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& theta_inc,
+//                                  const psy::in_stencil<>& theta_n, const psy::in<>& visc_h,
+//                                  const psy::in<>& dx_at_w2) const;
 //   };
 //
-// The names follow the Fortran (GH_READ, ANY_SPACE(1), STENCIL(CROSS), ...)
-// so a kernel's metadata can be checked line by line against its Fortran.
+// The names follow the Fortran (GH_REAL, GH_READ, ANY_SPACE(1), STENCIL(CROSS),
+// ...) so a kernel's metadata can be checked line by line against its Fortran.
+// What a kernel sees (the accessors, LFRIC_KERNEL) is in kernel.hpp.
 #pragma once
 
 #include <array>
 #include <cstddef>
 
 namespace lfric::psy {
+
+// --- the data type of an argument (LFRic's GH_REAL, GH_INTEGER, GH_LOGICAL) -------------------
+
+enum class DataType { Real, Integer, Logical };
+inline constexpr DataType GH_REAL = DataType::Real, GH_INTEGER = DataType::Integer, GH_LOGICAL = DataType::Logical;
 
 // --- argument access (LFRic's GH_READ ... GH_MAX) ------------------------------------------
 
@@ -68,7 +75,8 @@ constexpr SpaceId ANY_DISCONTINUOUS_SPACE(int n) { return {SpaceId::AnyDiscontin
 
 // PSyclone's classes of space (LFRicConstants): a discontinuous space has no
 // dof shared between cells. ANY_SPACE_n might be continuous, so it is treated
-// as such; Wchi is read-only and treated as continuous.
+// as such (is_any_space tells it from a named continuous space where PSyclone
+// does: iteration_space_arg); Wchi is read-only and treated as continuous.
 constexpr bool is_discontinuous(SpaceId s) {
   switch (s.name) {
     case SpaceId::W3: case SpaceId::Wtheta: case SpaceId::W2V: case SpaceId::W2Vtrace: case SpaceId::W2broken:
@@ -78,6 +86,8 @@ constexpr bool is_discontinuous(SpaceId s) {
       return false;
   }
 }
+
+constexpr bool is_any_space(SpaceId s) { return s.name == SpaceId::AnySpace; }
 
 // --- stencils -----------------------------------------------------------------------------
 
@@ -98,6 +108,7 @@ enum class ArgType { Field, Operator, ColumnwiseOperator, Scalar };
 
 struct Arg {
   ArgType type;
+  DataType data_type;
   Access access;
   SpaceId space{SpaceId::AnySpace, 0};     // fields; operators: the "to" space
   SpaceId from_space{SpaceId::AnySpace, 0};  // operators: the "from" space
@@ -105,21 +116,23 @@ struct Arg {
   int vector_size = 1;  // GH_FIELD*3
 };
 
-// arg_type(GH_FIELD, ..., access, space [, STENCIL(...)])
-constexpr Arg field(Access a, SpaceId s, Stencil st = {}) { return {ArgType::Field, a, s, s, st, 1}; }
-// arg_type(GH_FIELD*n, ..., access, space)
+// arg_type(GH_FIELD, data_type, access, space [, STENCIL(...)])
+constexpr Arg field(DataType d, Access a, SpaceId s, Stencil st = {}) { return {ArgType::Field, d, a, s, s, st, 1}; }
+// arg_type(GH_FIELD*n, data_type, access, space)
 template <int N>
-constexpr Arg field_vector(Access a, SpaceId s) {
-  return {ArgType::Field, a, s, s, {}, N};
+constexpr Arg field_vector(DataType d, Access a, SpaceId s) {
+  return {ArgType::Field, d, a, s, s, {}, N};
 }
-// arg_type(GH_OPERATOR, ..., access, to_space, from_space)
-constexpr Arg operator_(Access a, SpaceId to, SpaceId from) { return {ArgType::Operator, a, to, from, {}, 1}; }
-// arg_type(GH_COLUMNWISE_OPERATOR, ..., access, to_space, from_space)
-constexpr Arg columnwise_operator(Access a, SpaceId to, SpaceId from) {
-  return {ArgType::ColumnwiseOperator, a, to, from, {}, 1};
+// arg_type(GH_OPERATOR, data_type, access, to_space, from_space)
+constexpr Arg operator_(DataType d, Access a, SpaceId to, SpaceId from) {
+  return {ArgType::Operator, d, a, to, from, {}, 1};
 }
-// arg_type(GH_SCALAR, ..., access)
-constexpr Arg scalar(Access a) { return {ArgType::Scalar, a, {}, {}, {}, 1}; }
+// arg_type(GH_COLUMNWISE_OPERATOR, data_type, access, to_space, from_space)
+constexpr Arg columnwise_operator(DataType d, Access a, SpaceId to, SpaceId from) {
+  return {ArgType::ColumnwiseOperator, d, a, to, from, {}, 1};
+}
+// arg_type(GH_SCALAR, data_type, access)
+constexpr Arg scalar(DataType d, Access a) { return {ArgType::Scalar, d, a, {}, {}, {}, 1}; }
 
 template <class... A>
 constexpr auto args(A... a) {
