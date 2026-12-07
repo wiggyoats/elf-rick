@@ -3695,3 +3695,22 @@ single-scheme cases give exactly the same output as before.
     checksums agree to about 1e-12, the first difference is a step-1 solver residual) and `gal10_toga`,
     `gal10_gabls4`, `coma9_toga` and `comorph_dev_toga`. Not identified; GCC 13 against the reference
     machine's compiler is the next suspect.
+
+## 2026-12-07 (cloud, later) — glob-gal10 IDENTICAL with full physics
+
+- **The Fortran lfric_atm builds in the cloud** (`reference/scripts/build_lfric_atm_cloud.sh`; prerequisites in
+  `setup_cloud.sh`). With gfortran 13 on an Intel Xeon it reproduces the committed glob-gal10 and glob-aqua
+  logs bit for bit, so instrumented Fortran runs work here.
+- **glob-gal10, step 3: `sw_mts`'s kcap runner cleared a SOCRATES global.**
+  - `run()` in `kernels/sw_mts.cpp` set `socrates_init_mod::l_orog = false`, a leftover from the
+    single-column captures. In the model, `store.call("sw_mts")` runs that same `run()`, so from step 2
+    (the first non-radiation step) `l_orog` stayed false.
+  - `socrates_init` sets it true for `topography='slope'`. With it false the step-3 SW call did not set
+    `l_flux_div`, and took the heating rate from the flux differences instead of `radout%flux_div`
+    (`socrates_set_diag.f90`).
+  - The result was about 1e-13 relative in `sw_heating_rate_rts`, hence `dtheta_rad`, then the solver.
+  - Found by dumping step-3 fields from an instrumented copy of the Fortran and from the port.
+  - The line is deleted. glob-gal10 is IDENTICAL for all 24 steps; new test `regression_atm_glob_gal10`.
+  - Lesson: a kcap runner must not set globals that the model's set-up owns.
+- **The compiler is ruled out** as the cause of the remaining last-bit differences on this machine: g++ 14
+  gives the same results as g++ 13 on all 11 tests tried.
