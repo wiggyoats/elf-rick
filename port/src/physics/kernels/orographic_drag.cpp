@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/gw_block.hpp"
@@ -177,15 +178,37 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   g_wave_input_mod::init_orographic(nml);
   orographic_drag_config_mod::init(nml);
   auto tau = [&](const char* name) -> double* { return r.get(name).count() == 1 ? nullptr : r.r8(name); };
-  orographic_drag_code(
-      r.i4s("loop_upper_bound"), r.i4s("nlayers"), r.r8("du_blk"), r.r8("dv_blk"), r.r8("du_orog_gwd"),
-      r.r8("dv_orog_gwd"), r.r8("dtemp_blk"), r.r8("dtemp_orog_gwd"), r.r8("u_in_w3"), r.r8("v_in_w3"),
-      r.r8("wetrho_in_w3"), r.r8("theta_in_wth"), r.r8("exner_in_w3"), r.r8("sd_orog"), r.r8("grad_xx_orog"),
-      r.r8("grad_xy_orog"), r.r8("grad_yy_orog"), r.r8("mr_v"), r.r8("mr_cl"), r.r8("mr_ci"), r.r8("height_w3"),
-      r.r8("height_wth"), tau("taux_blk"), tau("tauy_blk"), tau("taux_gwd"), tau("tauy_gwd"), r.i4s("ndf_w3"),
-      r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-      r.i4s("ndf_adspc1_sd_orog"), r.i4s("undf_adspc1_sd_orog"), r.i4("map_adspc1_sd_orog"), r.i4s("seg_len"),
-      r.i4("cell_index"));
+  // A call is seg_len columns, cell_index(1:seg_len). The model's orographic_drag_alg calls the kernel once per
+  // column with orography; Store::orographic_drag passes all those columns in one record, with cell_index listing
+  // them, and they run here as separate calls of seg_len columns, in parallel: each writes only its own column's
+  // dofs, and the gravity-wave routines keep no state between calls.
+  const int32_t seg_len = r.i4s("seg_len");
+  const int ncall = int(r.get("cell_index").count()) / seg_len;
+  const int32_t* cells = r.i4("cell_index");
+  const int32_t loop_upper_bound = r.i4s("loop_upper_bound"), nlayers = r.i4s("nlayers");
+  double *du_blk = r.r8("du_blk"), *dv_blk = r.r8("dv_blk"), *du_gwd = r.r8("du_orog_gwd"), *dv_gwd = r.r8("dv_orog_gwd"),
+         *dt_blk = r.r8("dtemp_blk"), *dt_gwd = r.r8("dtemp_orog_gwd");
+  const double *u = r.r8("u_in_w3"), *v = r.r8("v_in_w3"), *wetrho = r.r8("wetrho_in_w3"), *theta = r.r8("theta_in_wth"),
+               *exner = r.r8("exner_in_w3"), *sd = r.r8("sd_orog"), *gxx = r.r8("grad_xx_orog"),
+               *gxy = r.r8("grad_xy_orog"), *gyy = r.r8("grad_yy_orog"), *mv = r.r8("mr_v"), *mcl = r.r8("mr_cl"),
+               *mci = r.r8("mr_ci"), *hw3 = r.r8("height_w3"), *hwth = r.r8("height_wth");
+  double *txb = tau("taux_blk"), *tyb = tau("tauy_blk"), *txg = tau("taux_gwd"), *tyg = tau("tauy_gwd");
+  if (ncall > 1 && (txb || tyb || txg || tyg))
+    throw std::runtime_error("orographic_drag: several calls in one record with the stress diagnostics on");
+  const int32_t ndf_w3 = r.i4s("ndf_w3"), undf_w3 = r.i4s("undf_w3"), ndf_wth = r.i4s("ndf_wtheta"),
+                undf_wth = r.i4s("undf_wtheta"), ndf_2d = r.i4s("ndf_adspc1_sd_orog"),
+                undf_2d = r.i4s("undf_adspc1_sd_orog");
+  const int32_t *map_w3 = r.i4("map_w3"), *map_wth = r.i4("map_wtheta"), *map_2d = r.i4("map_adspc1_sd_orog");
+  auto one_call = [&](const int c) {
+    orographic_drag_code(loop_upper_bound, nlayers, du_blk, dv_blk, du_gwd, dv_gwd, dt_blk, dt_gwd, u, v, wetrho,
+                         theta, exner, sd, gxx, gxy, gyy, mv, mcl, mci, hw3, hwth, txb, tyb, txg, tyg, ndf_w3,
+                         undf_w3, map_w3, ndf_wth, undf_wth, map_wth, ndf_2d, undf_2d, map_2d, seg_len,
+                         cells + std::size_t(c) * seg_len);
+  };
+  if (ncall <= 1)
+    one_call(0);
+  else
+    host_parallel_for("orographic_drag_columns", 0, ncall, one_call);
 }
 
 }  // namespace

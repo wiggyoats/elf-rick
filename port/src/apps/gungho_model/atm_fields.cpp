@@ -206,18 +206,25 @@ void Store::halo_exchange(const std::string& name) {
 namespace {
 // LFRIC_PHYS_TIMING=1: the wall time of each call site (argument set-up and kernel), printed at exit.
 struct PhysTiming {
-  std::map<std::string, std::pair<double, long>> t;
+  struct Site {
+    double total = 0.0;   // the whole call site
+    double kernel = 0.0;  // of which the kernel (kcap::call); the rest builds the argument record and copies back
+    long calls = 0;
+  };
+  std::map<std::string, Site> t;
   ~PhysTiming() {
     if (t.empty()) return;
     std::vector<std::pair<double, std::string>> v;
-    double total = 0.0;
+    double total = 0.0, kernel = 0.0;
     for (const auto& [k, x] : t) {
-      v.emplace_back(x.first, k);
-      total += x.first;
+      v.emplace_back(x.total, k);
+      total += x.total;
+      kernel += x.kernel;
     }
     std::sort(v.rbegin(), v.rend());
-    std::fprintf(stderr, "physics call sites: %.3f s in all\n", total);
-    for (const auto& [sec, k] : v) std::fprintf(stderr, "  %-32s %9.3f s %6ld calls\n", k.c_str(), sec, t[k].second);
+    std::fprintf(stderr, "physics call sites: %.3f s in all, %.3f s in the kernels\n", total, kernel);
+    for (const auto& [sec, k] : v)
+      std::fprintf(stderr, "  %-32s %9.3f s %6ld calls  (kernel %.3f s)\n", k.c_str(), sec, t[k].calls, t[k].kernel);
   }
 };
 PhysTiming& phys_timing() {
@@ -232,11 +239,13 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
   struct Stop {
     const std::string& key;
     std::chrono::steady_clock::time_point t0;
+    double kernel = 0.0;
     ~Stop() {
       if (!phys_timing_on) return;
       auto& x = phys_timing().t[key];
-      x.first += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-      ++x.second;
+      x.total += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      x.kernel += kernel;
+      ++x.calls;
     }
   } timer{key, t0};
   const SiteInfo* site = nullptr;
@@ -411,7 +420,11 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       }
     }
   }
-  kcap::call(key, rec, *config);
+  {
+    const auto k0 = std::chrono::steady_clock::now();
+    kcap::call(key, rec, *config);
+    timer.kernel = std::chrono::duration<double>(std::chrono::steady_clock::now() - k0).count();
+  }
   for (auto& [psy, f] : by_psy) {
     const std::string n = psy + "_data";
     const std::string rn = rec.has(n) ? n : psy;
@@ -424,6 +437,18 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
 }
 
 void Store::orographic_drag(const std::map<std::string, std::string>& names, int gw_segment) {
+  const auto t0 = std::chrono::steady_clock::now();
+  struct Stop {
+    std::chrono::steady_clock::time_point t0;
+    ~Stop() {
+      if (!phys_timing_on) return;
+      auto& x = phys_timing().t["orographic_drag"];
+      const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      x.total += dt;
+      x.kernel += dt;
+      ++x.calls;
+    }
+  } timer{t0};
   auto F = [&](const char* arg) -> Fld& { return (*this)[names.at(arg)]; };
   Fld& sd = F("sd_orog");
   // the columns with orography
@@ -438,8 +463,8 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
                              "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
-  // One record for all the columns: each column writes only its own dofs, so the outputs carry over unchanged
-  // from one call to the next (copying every field per column made this cost columns x field size).
+  // One record for all the columns: each column writes only its own dofs (copying every field per column made this
+  // cost columns x field size).
   kcap::Record rec;
   {
     rec.put_i4("loop_upper_bound", nowned);
@@ -459,12 +484,10 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     triple("adspc1_sd_orog", sd);
     rec.put_i4("seg_len", 1);
   }
+  // (one call of the kernel per column, as the Fortran: the runner makes them, in parallel)
+  rec.put_i4("cell_index", cells.data(), cells.size());
   kcap::Context ctx{*config, "orographic_drag", {}};
-  const auto& kernel = kcap::registry().at("orographic_drag");
-  for (int seg = 0; seg < applicable; ++seg) {
-    rec.put_i4("cell_index", &cells[std::size_t(seg)], 1);
-    kernel(rec, ctx);
-  }
+  kcap::registry().at("orographic_drag")(rec, ctx);
   for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
     rec.take_r8(a, F(a).r.data());
 }
