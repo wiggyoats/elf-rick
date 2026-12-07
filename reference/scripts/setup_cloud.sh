@@ -51,9 +51,6 @@ clone_sha https://github.com/MetOffice/lfric_apps 614dccfdccbef465f009b59bc2f7a6
 clone_tag https://github.com/MetOffice/socrates.git 2026.07.1 "$R/src/socrates"
 clone_sha https://github.com/MetOffice/jules 056beaf218777c4480450dfc2177d62b627e7c23 "$R/src/jules"
 
-# reference/atm/metadata is a link to ../metadata (the original machine's link to lfric_atm's XIOS metadata)
-[ -e "$R/metadata" ] || ln -sfn src/lfric_apps/applications/lfric_atm/metadata "$R/metadata"
-
 # lfric_atm's example iodef in every atm case directory
 E="$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml"
 for d in "$R"/atm/*/; do
