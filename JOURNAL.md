@@ -3638,3 +3638,54 @@ today, and on the committed tree `regression_atm_scm|gm_` 150/150.
   rule differs from XIOS's at some steps (diagnostic-only; checksums unaffected).
 
 **Next:** the XIOS axes (then the aqua test passes); full-physics glob-gal10.
+
+## 2026-12-07 (evening) — psy::invoke: kernel metadata and a template PSy layer (branch `psy-invoke`)
+
+Brings back LFRic's PSyKAl split in the C++: scientists write single-column kernels and algorithms, and the
+parallel-systems layer is derived from the kernels' metadata by C++ templates, as PSyclone derives it from the
+Fortran metadata. (Generating code with PSyclone, or dropping the C++ port, were considered and rejected.)
+
+- `infrastructure/kernel_metadata.hpp`: the metadata vocabulary under the Fortran names (`GH_READ`..`GH_MAX`,
+  `W2`, `ANY_SPACE(n)`, `ANY_DISCONTINUOUS_SPACE(n)`, `STENCIL(CROSS)`, `func(.., GH_BASIS, GH_DIFF_BASIS)`,
+  `GH_EVALUATOR`, `CELL_COLUMN`/`DOF`), and the rules read from PSyclone 3.3.1's source (`LFRicLoop.load`,
+  `HaloReadAccess`, `HaloWriteAccess`, `LFRicHaloExchange.required`) for LFRic's configuration
+  (distributed memory, `COMPUTE_ANNEXED_DOFS = true`, no transformations except `setval_c` computed into the
+  depth-1 halo by `psyclone_tools.redundant_computation_setval`):
+  - cell loops run to `last_halo_cell(1)` when they update a continuous (or ANY_SPACE) field with anything but
+    GH_WRITE, or an operator; otherwise to `last_edge_cell()`;
+  - DOF loops to `last_dof_annexed()` (`last_dof_halo(1)` for setval_c), reductions to `last_dof_owned()`;
+  - a read needs halo depth (loop halo depth + stencil extent), one less for a GH_INC field; annexed-only reads
+    never need an exchange;
+  - after a loop each written field is set dirty, then clean to the loop's halo depth (one less for a
+    continuous field written in a cell loop into the halo);
+  - loops updating a continuous space are coloured (LFRic's `colour_loops` rule), and in reference order run
+    in cell order on one thread as before.
+- `infrastructure/invoke.hpp`: `psy::invoke(kernel, args...)`. A kernel is a functor with `meta_args` (and
+  optionally `meta_funcs`, `gh_shape`) as constexpr data and `operator()(psy::Column, accessors...)`; the
+  accessors (`psy::in`, `psy::out`, `psy::in_vector<3>`, `psy::in_stencil`, `psy::in_stencil2d`) index a column
+  as `a(df, k)` / `a(cell_in_stencil, df, k)`, so no dofmap reaches kernel code. The algorithm passes fields,
+  `psy::stencil(field, depth)`, `psy::read_only(view, fs)` (integer data with no halo state), scalars and
+  `psy::reduce(result)`. Evaluator basis functions are computed as the generated code does.
+- Halo exchanges are decided at run time from the fields' dirty flags, where PSyclone decides some statically
+  within one invoke. They agree: with annexed dofs always computed, every case PSyclone skips statically is
+  either an annexed-only read (also skipped here) or a field the flags already show clean. So a multi-kernel
+  Fortran invoke is several `psy::invoke` calls.
+- Built-ins are DOF kernels behind their old function names (no call site changed); `inc_X_powint_n` added
+  (libgfortran's binary powering; `x**2` is `x*x`).
+- Converted: `simple_diffusion` (its three geometry kernels and `tracer_tutorial_diff`) and Smagorinsky mixing
+  (eight kernels, now in `apps/gungho_model/smagorinsky_kernels.hpp`; `smagorinsky.cpp` 732 -> 270 lines).
+  `calc_detj_at_w2_code` and `multiplicity_code` remain as thin wrappers for transport and si_operators.
+- One behavioural difference: `divergence_momentum_flux` is now coloured (it writes W2), where the hand code
+  ran it uncoloured. Each face is written by one cell only, so results are unchanged.
+
+**Checks:** full suite 308/309 after the built-ins and simple_diffusion (the failure is
+`regression_atm_glob_aqua`, the XIOS axis abort known on `main`, fixed on the physics branch); simple_diffusion
+C24 1 process checksum 41EA61FC1683B987, all 10 simple_diffusion regressions identical. After Smagorinsky: the
+five planar robert-moist cases and the 21 lfric_atm SCM cases identical, and the full suite again 308/309
+(same single XIOS failure). Old and new `gungho_model` take the same time on the 5-process Smagorinsky case
+(8.7 / 8.6 s, run alternately). An 18x slower 100-step run turned out to be Open MPI busy-waiting while another
+session's 5-process job shared the 8 physical cores, not the change. Not covered by any test:
+`fullstress = .true.` (translated token for token).
+
+**Not yet supported by invoke:** operators (LMA and columnwise), quadrature shapes, DOMAIN kernels, reductions in
+cell-column kernels, X1D/Y1D stencils (each a compile-time error that says so).
