@@ -372,3 +372,13 @@ call. What remains:
 - The global cases (see the global survey above): mostly dynamics/transport/solver paths of lfric_atm that the
   gungho_model port may already cover, plus ~215 physics lines.
 - ukca_land, which needs Met Office-only data.
+
+## Status (2026-12-07) — every runnable SCM case end to end
+All 21 SCM cases that run here are IDENTICAL to the Fortran end to end, each with a `regression_atm_scm_<case>`
+test. Kernel matrix 576/576 (orographic drag added). Not ported (they throw): orographic drag's moist,
+scale-aware and nonhydrostatic options, `gw_segment > 1`, spectral + orographic drag together, CASIM activation
+other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remains:
+- The global cases (glob-aqua first, then glob-gal10). In progress: physics kernels pass on all global captures
+  (686/686 matrix); physics runs on the sphere; dynamics IDENTICAL for step 1 with `--reference-order`, step 2
+  has a 1-ulp theta difference in the SL/vertical transport. Tracer collections in progress.
+- ukca_land, which needs Met Office-only data.

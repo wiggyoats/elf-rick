@@ -25,6 +25,8 @@ struct coastal_type {  // coastal
   A2<double> tstar_sea_ij, tstar_ssi_ij, vshr_land_ij, vshr_ssi_ij;
   A3<double> tstar_sice_sicat;
   A2<double> surf_ht_flux_land_ij;  // implicit scheme
+  A2<int> mapi, mapj;               // stencil maps (buddy_sea)
+  int stencil_i = 3, stencil_j = 3;
 };
 
 struct forcing_type {  // jules_forcing_mod

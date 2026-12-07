@@ -84,7 +84,13 @@ void pevp_bcb(int npnts, int k, int* iccb_p, double* th_p, double* pk_p, double*
       dthbydt_sat = (((ths(i) - th(i))) * rtimestep);
       l_rates_adjusted = false;
       if ((dthbydt_evp < dthbydt_sat)) {
-        throw std::runtime_error("pevp_bcb: lines 195-200 not ported (not run in the BOMEX reference)");
+        // Adjust evaporation and sublimation rates to give saturation
+        l_rates_adjusted = true;
+        factor = (dthbydt_sat / dthbydt_evp);
+        dthbydt_evp = dthbydt_sat;
+        dqbydt_evp = (dqbydt_evp * factor);
+        evap_rain(i) = (evap_rain(i) * factor);
+        sub_snow(i) = (sub_snow(i) * factor);
       }
       precip_area = (cca(i) * precip_area_fac);
       dthbydt(i) = (dthbydt(i) + (dthbydt_evp * precip_area));

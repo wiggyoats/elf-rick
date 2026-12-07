@@ -7,7 +7,7 @@ P=$(cd "$(dirname "$0")/.." && pwd); R=$P/../reference/atm
 T=$P/build/release/tests/kcap_tests
 [ "$1" = "-b" ] && { T=$(realpath "$2"); shift 2; }
 ks=("$@"); [ ${#ks[@]} -eq 0 ] && ks=($(ls $P/src/physics/kernels/*.cpp | xargs -n1 basename | sed 's/\.cpp$//'))
-for c in $(ls $R | grep '^scm-'); do
+for c in $(ls $R | grep -E '^(scm|glob)-'); do
   d=$R/$c/kcap; [ -d $d ] || continue
   for k in "${ks[@]}"; do
     ls $d/${k}[_.][0-9]*_in.bin >/dev/null 2>&1 || continue

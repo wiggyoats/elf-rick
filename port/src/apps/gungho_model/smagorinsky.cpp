@@ -698,4 +698,35 @@ void smagorinsky_mixing(Model& model, const Field& theta, const Field& u, const 
   builtins::inc_X_plus_Y(u, du_io);
 }
 
+// smagorinsky_alg at the end of the fast physics, with the UM boundary layer: visc_h and visc_m are the BL's coefficients
+// (capped here, as the algorithm does); the increments of theta, the vapour, the cloud liquid and the wind are returned.
+void smagorinsky_fast(Model& model, const Field& theta, const Field& u, const Field& rho, const Field& mr_v, const Field& mr_cl,
+                      const Field& visc_h, const Field& visc_m, const Field& rho_in_wth, const r_def dt, const Field& dtheta,
+                      const Field& dmv, const Field& dmcl, const Field& du) {
+  const Settings::Smagorinsky& sm = model.settings.smagorinsky;
+  if (!model.shifted) throw std::runtime_error("gungho_model port: Smagorinsky mixing needs the shifted mesh");
+  if (!sm.conservative_diffusion || !sm.density_weighted) throw std::runtime_error("gungho_model port: Smagorinsky fast mixing needs conservative, density weighted diffusion");
+  log_event("Applying Smagorinsky mixing", LogLevel::Debug);
+  log_event("Using stability-dependent Smagorinsky coefficient", LogLevel::Debug);
+  const Field& cap = max_diff(model, dt);
+  cap_diffusion_coeff(visc_h, cap);
+  cap_diffusion_coeff(visc_m, cap);
+  const auto w2h_sh = mesh_fs(model, 1, FsKind::W2H);
+  const Field& rmult_sh = rmultiplicity_w2h(model, 1);
+  const Field visc_h_sh_w2h(w2h_sh, "visc_h_sh_w2h"), visc_m_sh_w2h(w2h_sh, "visc_m_sh_w2h"), rho_in_sh_w2h(w2h_sh, "rho_in_sh_w2h");
+  builtins::setval_c(rho_in_sh_w2h, 0.0);
+  w3_to_w2_average(rho_in_sh_w2h, rho_in_wth.viewed_on(mesh_fs(model, 1, FsKind::W3)), rmult_sh);
+  builtins::setval_c(visc_h_sh_w2h, 0.0);
+  builtins::setval_c(visc_m_sh_w2h, 0.0);
+  {
+    const auto w3_sh = mesh_fs(model, 1, FsKind::W3);
+    w3_to_w2_average(visc_h_sh_w2h, visc_h.viewed_on(w3_sh), rmult_sh);
+    w3_to_w2_average(visc_m_sh_w2h, visc_m.viewed_on(w3_sh), rmult_sh);
+  }
+  smagorinsky_tracer(model, dtheta, theta, visc_h_sh_w2h, rho_in_sh_w2h, rho_in_wth, dt);
+  smagorinsky_tracer(model, dmv, mr_v, visc_h_sh_w2h, rho_in_sh_w2h, rho_in_wth, dt);
+  smagorinsky_tracer(model, dmcl, mr_cl, visc_h_sh_w2h, rho_in_sh_w2h, rho_in_wth, dt);
+  smagorinsky_momentum(model, du, u, visc_m, visc_m_sh_w2h, rho_in_wth, rho, rho_in_sh_w2h);
+}
+
 }  // namespace gungho_model

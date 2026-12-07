@@ -150,6 +150,8 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "radiation" && v == "socrates") {
         ph.um_physics = true;
+      } else if (k == "orographic_drag" && v == "um") {
+        ph.um_physics = true;  // (the UM blocking and wave drag kernel, run in the columns with sub-grid orography)
       } else if (k == "spectral_gwd" && v == "um") {
         ph.um_physics = true;
       } else if (v != "none" && ph.unported.empty()) {
@@ -274,6 +276,7 @@ Settings Settings::from_file(const std::string& path) {
   if (nml.raw("transport", "cfl_mol_2d_stab")) s.transport.cfl_mol_2d_stab = nml.get_real("transport", "cfl_mol_2d_stab");
   if (nml.raw("transport", "cfl_mol_1d_stab")) s.transport.cfl_mol_1d_stab = nml.get_real("transport", "cfl_mol_1d_stab");
   s.transport.dry_field_name = nml.get_string("transport", "dry_field_name", "density");
+  s.transport.si_outer_transport = nml.get_string("transport", "si_outer_transport", "none");
   s.transport.vertical_sl_order = nml.get_string("transport", "vertical_sl_order", "cubic");
   s.transport.runge_kutta_method = nml.get_string("transport", "runge_kutta_method", "");
   s.transport.fv_horizontal_order = nml.get_int("transport", "fv_horizontal_order");
@@ -337,8 +340,11 @@ Settings Settings::from_file(const std::string& path) {
     t.theta_dispersion_correction = nml.get_logical("transport", "theta_dispersion_correction", false);
     // Transport only runs with wave dynamics (lfric_atm's single-column
     // configurations set theta_variable = 'moist' with use_wavedynamics off).
-    if (s.use_wavedynamics && nml.get_string("transport", "theta_variable", "dry") != "dry")
-      throw std::runtime_error("gungho_model port: only theta_variable = 'dry' is ported");
+    t.theta_variable = nml.get_string("transport", "theta_variable", "dry");
+    if (s.use_wavedynamics && t.theta_variable != "dry" && t.theta_variable != "virtual_dry")
+      throw std::runtime_error("gungho_model port: only theta_variable = 'dry' and 'virtual_dry' are ported");
+    t.adjust_theta = nml.get_logical("transport", "adjust_theta", false);
+    if (t.adjust_theta) t.adjust_theta_above = nml.get_real("transport", "adjust_theta_above");
     t.share_stencil_extent = nml.get_logical("departure_points", "share_stencil_extent", true);
     t.departure_horizontal_limit = nml.get_string("departure_points", "horizontal_limit", "cap");
   }
@@ -349,6 +355,19 @@ Settings Settings::from_file(const std::string& path) {
   if (nml.get_logical("mixing", "leonard_term", false))
     throw std::runtime_error("gungho_model port: the Leonard term is not ported");
   s.smagorinsky.on = nml.get_logical("mixing", "smagorinsky", false);
+  if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) && nml.get_string("physics", "smagorinsky_placement") == "fast" &&
+      nml.get_string("section_choice", "boundary_layer", "none") == "um") {
+    // smagorinsky_alg at the end of fast_physics_alg, with the UM boundary layer's diffusion coefficients
+    s.smagorinsky.fast_um = true;
+    s.smagorinsky.on = false;
+    Settings::Smagorinsky& sm = s.smagorinsky;
+    sm.mix_factor = nml.get_real("mixing", "mix_factor");
+    sm.max_diff_factor = nml.get_real("mixing", "max_diff_factor");
+    sm.conservative_diffusion = nml.get_logical("mixing", "conservative_diffusion");
+    sm.density_weighted = nml.get_logical("mixing", "density_weighted");
+    sm.fullstress = nml.get_logical("mixing", "fullstress", false);
+    sm.use_geo = nml.get_string("mixing", "smag_l_calc") == "UseGeo";
+  }
   if (s.smagorinsky.on) {
     Settings::Smagorinsky& sm = s.smagorinsky;
     sm.mix_factor = nml.get_real("mixing", "mix_factor");
@@ -546,6 +565,8 @@ class NodalCoordinates {
     }
   }
 
+  r_def basis(const int dfc, const int df) const { return basis_(0, dfc, df); }
+
   // The same point in Cartesian coordinates (port of chi2xyz).
   void xyz(const int cell, const int k, const int df, r_def out[3]) const {
     r_def coords[3];
@@ -603,6 +624,38 @@ Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionS
               c.transform.scaled_radius;
         } else {
           h(fs->dofmap_host(cell, df) + k) = coords[2];
+        }
+      }
+  store(height, h);
+  return height;
+}
+
+// Port of get_height_fv for the continuous spaces W1 and W2 (height_continuous_kernel): each cell adds, dof by dof of
+// the chi space, rmultiplicity * chi_3 * basis; planar (the height is chi_3).
+Field compute_height_continuous(Model& model, const FsKind kind) {
+  const Coordinates& c = model.coordinates;
+  const auto fs = model.fs(kind);
+  bring_coordinates_up_to_date(c);
+  const Field height(fs, "height");
+  const NodalCoordinates nodes(c, *fs);
+  if (c.transform.xyz && fs->mesh().is_spherical()) throw std::runtime_error("gungho_model port: spherical continuous heights are not ported");
+  const FunctionSpace& wx = c.chi[0].fs();
+  const HostData chi3 = host_copy(c.chi[2]);
+  const int nlayers = fs->nlayers(), ncells = fs->ncell();
+  HostData h = host_copy(height);
+  std::vector<r_def> mult(h.extent(0), 0.0), rm(h.extent(0));
+  for (int cell = 0; cell < ncells; ++cell)
+    for (int df = 0; df < fs->ndf(); ++df)
+      for (int k = 0; k < nlayers; ++k) mult[fs->dofmap_host(cell, df) + k] += 1.0;
+  for (std::size_t i = 0; i < mult.size(); ++i) rm[i] = 1.0 / mult[i];
+  for (std::size_t i = 0; i < h.extent(0); ++i) h(i) = 0.0;
+  for (int cell = 0; cell < ncells; ++cell)
+    for (int df = 0; df < fs->ndf(); ++df)
+      for (int dfc = 0; dfc < wx.ndf(); ++dfc) {
+        const r_def b = nodes.basis(dfc, df);
+        for (int k = 0; k < nlayers; ++k) {
+          const int hi = fs->dofmap_host(cell, df) + k;
+          h(hi) = h(hi) + rm[hi] * chi3(wx.dofmap_host(cell, dfc) + k) * b;
         }
       }
   store(height, h);

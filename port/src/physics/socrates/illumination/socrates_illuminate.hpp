@@ -6,7 +6,7 @@ namespace lfric::physics::socrates {
 
 // socrates_illuminate: illuminate, with the optional arguments the LFRic illuminate kernel uses as pointers
 // (null = absent). Only the stellar-position and stellar-angle parts; l_observer and the slope/shading
-// orographic correction throw.
+// orographic correction: slope only (shading throws).
 struct IlluminateArgs {
   bool l_stellar_position = false, l_stellar_angle = false;
   bool l_slope = false, l_shading = false, has_slope_flags = false;
@@ -15,6 +15,7 @@ struct IlluminateArgs {
   int year = 0, day_of_year = 0;
   double second_of_day = 0.0, length_of_timestep = 0.0;
   double observer_lon = 0.0, observer_lat = 0.0;
+  OrbitElements elements;  // the optional orbital elements passed to set_orbit
   const double* latitude = nullptr;
   const double* longitude = nullptr;
   double stellar_constant = 0.0;
@@ -25,6 +26,8 @@ struct IlluminateArgs {
   double* lit_fraction = nullptr;
   double* stellar_irradiance = nullptr;
   double* orographic_correction = nullptr;
+  const double* slope_angle = nullptr;   // n_profile values (needed when l_slope or l_shading)
+  const double* slope_aspect = nullptr;
 };
 
 void illuminate(const IlluminateArgs& a);

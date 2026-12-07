@@ -1,5 +1,5 @@
 // kmkhz_9c (UM boundary_layer/kmkhz_9c.f90), ported for the lfric_atm BOMEX configuration
-// (Kprof, flux_grad = Locketal2000, sc_diag_opt = orig, l_new_kcloudtop, no water tracers,
+// (Kprof, flux_grad = Locketal2000, sc_diag_opt = any, l_new_kcloudtop, no water tracers,
 // model_type /= single column). Other options throw.
 #include "physics/um/kmkhz_9c.hpp"
 
@@ -410,10 +410,15 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
     if (cumulus(i) && dsc(i)) nbdsc(i) = nbdsc(i) > ntml(i) + 2 ? nbdsc(i) : ntml(i) + 2;
     if (ntdsc(i) >= 1) {
       if (nbdsc(i) < ntdsc(i) + 1) {
-        // sc_diag_opt == orig
-        dscdepth(i) = z_uv(i, ntdsc(i) + 1) - z_uv(i, nbdsc(i));
+        if (sc_diag_opt == sc_diag_orig || sc_diag_opt == sc_diag_cu_relax) {
+          // initial zhsc is normally on rho-level ntdsc+1
+          dscdepth(i) = z_uv(i, ntdsc(i) + 1) - z_uv(i, nbdsc(i));
+        } else {
+          // initial zhsc was interpolated between levels; use accurate zhsc
+          dscdepth(i) = zhsc(i) - z_uv(i, nbdsc(i));
+        }
       } else {
-        if (ntdsc(i) == ntpar(i)) {
+        if ((sc_diag_opt == sc_diag_orig || sc_diag_opt == sc_diag_cu_relax) && ntdsc(i) == ntpar(i)) {
           dscdepth(i) = dzl(i, ntdsc(i));
         } else {
           dsc(i) = 0;
@@ -546,7 +551,11 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
               (sl(i, k + 2) > sl(i, k + 1) && sl(i, k + 1) > sl(i, k)) &&
               ((qw(i, k + 2) > qw(i, k + 1) && qw(i, k + 1) > qw(i, k)) || (qw(i, k + 2) < qw(i, k + 1) && qw(i, k + 1) < qw(i, k)));
           if (monotonic_inv) {
-            double svl_lapse, svl_lapse_base, dz_disc;
+            double svl_lapse, svl_lapse_base, dz_disc, z_cbase_inv = zero;
+            if (sc_diag_opt == sc_diag_cu_rh_max || sc_diag_opt == sc_diag_all_rh_max) {
+              // the initial zhsc can be between model-levels; store height of base of DSC layer
+              z_cbase_inv = zhsc(i) - dscdepth(i);
+            }
             if (k <= bl_levels - 3) {
               svl_lapse = fmax2(zero, (svl(i, k + 3) - svl(i, k + 2)) * rdz(i, k + 3));
               if (svl_lapse > (svl(i, k + 2) - svl(i, k + 1)) * rdz(i, k + 2)) svl_lapse = zero;
@@ -592,8 +601,10 @@ void kmkhz_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> p, V2<double> rh
               dz_disc = dzl(i, k + 1) * (svl(i, k + 1) - svl(i, k)) / dsvl_top;
             }
             zhsc(i) = z_uv(i, k + 2) - dz_disc;
-            // sc_diag_opt == orig
-            dscdepth(i) = dscdepth(i) + zhsc(i) - z_uv(i, k + 1);
+            if (sc_diag_opt == sc_diag_cu_rh_max || sc_diag_opt == sc_diag_all_rh_max)
+              dscdepth(i) = zhsc(i) - z_cbase_inv;
+            else
+              dscdepth(i) = dscdepth(i) + zhsc(i) - z_uv(i, k + 1);
             dsc_disc_inv(i) = 1;
             dz_disc = z_tq(i, k + 2) - zhsc(i);
             double sl_lapse = zero, qw_lapse = zero;

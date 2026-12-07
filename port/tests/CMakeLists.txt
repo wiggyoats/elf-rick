@@ -236,7 +236,16 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_gal10_comp_tran_ref|atm/scm-gal10_comp_tran_ref|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_gal10_sahara|atm/scm-gal10_sahara|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_gal10_gabls4|atm/scm-gal10_gabls4|1|1|--program-name=lfric_atm"
-      "gungho_model|atm_scm_gal10_toga|atm/scm-gal10_toga|1|1|--program-name=lfric_atm")
+      "gungho_model|atm_scm_gal10_toga|atm/scm-gal10_toga|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_coma9_bomex|atm/scm-coma9_bomex|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_coma9_toga|atm/scm-coma9_toga|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_comorph_dev_bomex|atm/scm-comorph_dev_bomex|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_comorph_dev_toga|atm/scm-comorph_dev_toga|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_dice2|atm/scm-gal10_dice2|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_snow|atm/scm-gal10_snow|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_urban2t|atm/scm-ral4_urban2t|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_moruses|atm/scm-ral4_moruses|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_constrain|atm/scm-ral4_constrain|1|1|--program-name=lfric_atm")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

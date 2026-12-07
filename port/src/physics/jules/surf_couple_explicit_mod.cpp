@@ -32,7 +32,7 @@ void surf_couple_explicit(int land_pts, int nice_use, int ssi_pts, int sea_pts, 
   jules_gridinit_sf_explicit(f.flandg, forcing.pstar_ij, fluxes.tstar_ij, jules_vars.u_1_p_ij, jules_vars.v_1_p_ij,
                              jules_vars.u_0_p_ij, jules_vars.v_0_p_ij, sf_diag, f.fqw_1, f.ftl_1, f.flandfac,
                              f.fseafac, f.cdr10m, f.t1_sd, f.q1_sd, f.rhostar, f.vshr, coast.vshr_land_ij,
-                             coast.vshr_ssi_ij);
+                             coast.vshr_ssi_ij, coast.mapi, coast.mapj, coast.stencil_i, coast.stencil_j);
 
   for (int i = 1; i <= t_i_length; ++i)
     for (int j = 1; j <= t_j_length; ++j) {

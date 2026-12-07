@@ -1972,6 +1972,118 @@
   },
   "site": "algorithm/lake_water_correction_alg_mod_psy.f90:invoke_3_apply_lake_correction_kernel_type"
  },
+ "aviation_thickness_snow": {
+  "args": [
+   {
+    "expr": "nlayers_thick_850",
+    "literal": false,
+    "name": "nlayers_thick_850",
+    "per_cell": false
+   },
+   {
+    "expr": "thick_850_data",
+    "literal": false,
+    "name": "thick_850_data",
+    "per_cell": false
+   },
+   {
+    "expr": "thick_500_data",
+    "literal": false,
+    "name": "thick_500_data",
+    "per_cell": false
+   },
+   {
+    "expr": "snow_probability_data",
+    "literal": false,
+    "name": "snow_probability_data",
+    "per_cell": false
+   },
+   {
+    "expr": "plev_geopot_data",
+    "literal": false,
+    "name": "plev_geopot_data",
+    "per_cell": false
+   },
+   {
+    "expr": "thick_850_flag",
+    "literal": false,
+    "name": "thick_850_flag",
+    "per_cell": false
+   },
+   {
+    "expr": "thick_500_flag",
+    "literal": false,
+    "name": "thick_500_flag",
+    "per_cell": false
+   },
+   {
+    "expr": "snow_probability_flag",
+    "literal": false,
+    "name": "snow_probability_flag",
+    "per_cell": false
+   },
+   {
+    "expr": "i1000",
+    "literal": false,
+    "name": "i1000",
+    "per_cell": false
+   },
+   {
+    "expr": "i850",
+    "literal": false,
+    "name": "i850",
+    "per_cell": false
+   },
+   {
+    "expr": "i500",
+    "literal": false,
+    "name": "i500",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_ads1_thick_850",
+    "literal": false,
+    "name": "ndf_ads1_thick_850",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_ads1_thick_850",
+    "literal": false,
+    "name": "undf_ads1_thick_850",
+    "per_cell": false
+   },
+   {
+    "expr": "map_ads1_thick_850(:,cell)",
+    "literal": false,
+    "name": "map_ads1_thick_850",
+    "per_cell": true
+   },
+   {
+    "expr": "ndf_ads2_plev_geopot",
+    "literal": false,
+    "name": "ndf_ads2_plev_geopot",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_ads2_plev_geopot",
+    "literal": false,
+    "name": "undf_ads2_plev_geopot",
+    "per_cell": false
+   },
+   {
+    "expr": "map_ads2_plev_geopot(:,cell)",
+    "literal": false,
+    "name": "map_ads2_plev_geopot",
+    "per_cell": true
+   }
+  ],
+  "kernel": "aviation_thickness_snow",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "algorithm/aviation_diags_alg_mod_psy.f90:invoke_0_aviation_thickness_snow_kernel_type"
+ },
  "bl_exp": {
   "args": [
    {
@@ -13197,6 +13309,422 @@
   },
   "site": "algorithm/height_lev_diags_alg_mod_psy.f90:invoke_0_height_above_surface_kernel_type"
  },
+ "icao_heights.1": {
+  "args": [
+   {
+    "expr": "nlayers_cloud_base_icao_height",
+    "literal": false,
+    "name": "nlayers_cloud_base_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "cloud_base_icao_height_data",
+    "literal": false,
+    "name": "cloud_base_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_cv_base_data",
+    "literal": false,
+    "name": "pres_cv_base_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_cd_be_io_ht",
+    "literal": false,
+    "name": "ndf_a1_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_cd_be_io_ht",
+    "literal": false,
+    "name": "undf_a1_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_cd_be_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_cd_be_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/comorph_diags_mod_psy.f90:invoke_9_icao_heights_kernel_type"
+ },
+ "icao_heights.2": {
+  "args": [
+   {
+    "expr": "nlayers_cloud_top_icao_height",
+    "literal": false,
+    "name": "nlayers_cloud_top_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "cloud_top_icao_height_data",
+    "literal": false,
+    "name": "cloud_top_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_cv_top_data",
+    "literal": false,
+    "name": "pres_cv_top_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_cd_tp_io_ht",
+    "literal": false,
+    "name": "ndf_a1_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_cd_tp_io_ht",
+    "literal": false,
+    "name": "undf_a1_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_cd_tp_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_cd_tp_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/comorph_diags_mod_psy.f90:invoke_10_icao_heights_kernel_type"
+ },
+ "icao_heights.3": {
+  "args": [
+   {
+    "expr": "nlayers_lowest_cloud_base_icao_height",
+    "literal": false,
+    "name": "nlayers_lowest_cloud_base_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "lowest_cloud_base_icao_height_data",
+    "literal": false,
+    "name": "lowest_cloud_base_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_lowest_cv_base_data",
+    "literal": false,
+    "name": "pres_lowest_cv_base_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_lt_cd_be_io_ht",
+    "literal": false,
+    "name": "ndf_a1_lt_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_lt_cd_be_io_ht",
+    "literal": false,
+    "name": "undf_a1_lt_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_lt_cd_be_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_lt_cd_be_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/comorph_diags_mod_psy.f90:invoke_11_icao_heights_kernel_type"
+ },
+ "icao_heights.4": {
+  "args": [
+   {
+    "expr": "nlayers_lowest_cloud_top_icao_height",
+    "literal": false,
+    "name": "nlayers_lowest_cloud_top_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "lowest_cloud_top_icao_height_data",
+    "literal": false,
+    "name": "lowest_cloud_top_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_lowest_cv_top_data",
+    "literal": false,
+    "name": "pres_lowest_cv_top_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_lt_cd_tp_io_ht",
+    "literal": false,
+    "name": "ndf_a1_lt_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_lt_cd_tp_io_ht",
+    "literal": false,
+    "name": "undf_a1_lt_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_lt_cd_tp_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_lt_cd_tp_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/comorph_diags_mod_psy.f90:invoke_12_icao_heights_kernel_type"
+ },
+ "icao_heights.5": {
+  "args": [
+   {
+    "expr": "nlayers_cloud_base_icao_height",
+    "literal": false,
+    "name": "nlayers_cloud_base_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "cloud_base_icao_height_data",
+    "literal": false,
+    "name": "cloud_base_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_cv_base_data",
+    "literal": false,
+    "name": "pres_cv_base_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_cd_be_io_ht",
+    "literal": false,
+    "name": "ndf_a1_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_cd_be_io_ht",
+    "literal": false,
+    "name": "undf_a1_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_cd_be_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_cd_be_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/conv_diags_mod_psy.f90:invoke_35_icao_heights_kernel_type"
+ },
+ "icao_heights.6": {
+  "args": [
+   {
+    "expr": "nlayers_cloud_top_icao_height",
+    "literal": false,
+    "name": "nlayers_cloud_top_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "cloud_top_icao_height_data",
+    "literal": false,
+    "name": "cloud_top_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_cv_top_data",
+    "literal": false,
+    "name": "pres_cv_top_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_cd_tp_io_ht",
+    "literal": false,
+    "name": "ndf_a1_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_cd_tp_io_ht",
+    "literal": false,
+    "name": "undf_a1_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_cd_tp_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_cd_tp_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/conv_diags_mod_psy.f90:invoke_36_icao_heights_kernel_type"
+ },
+ "icao_heights.7": {
+  "args": [
+   {
+    "expr": "nlayers_lowest_cloud_base_icao_height",
+    "literal": false,
+    "name": "nlayers_lowest_cloud_base_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "lowest_cloud_base_icao_height_data",
+    "literal": false,
+    "name": "lowest_cloud_base_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_lowest_cv_base_data",
+    "literal": false,
+    "name": "pres_lowest_cv_base_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_lt_cd_be_io_ht",
+    "literal": false,
+    "name": "ndf_a1_lt_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_lt_cd_be_io_ht",
+    "literal": false,
+    "name": "undf_a1_lt_cd_be_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_lt_cd_be_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_lt_cd_be_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/conv_diags_mod_psy.f90:invoke_37_icao_heights_kernel_type"
+ },
+ "icao_heights.8": {
+  "args": [
+   {
+    "expr": "nlayers_lowest_cloud_top_icao_height",
+    "literal": false,
+    "name": "nlayers_lowest_cloud_top_icao_height",
+    "per_cell": false
+   },
+   {
+    "expr": "lowest_cloud_top_icao_height_data",
+    "literal": false,
+    "name": "lowest_cloud_top_icao_height_data",
+    "per_cell": false
+   },
+   {
+    "expr": "pres_lowest_cv_top_data",
+    "literal": false,
+    "name": "pres_lowest_cv_top_data",
+    "per_cell": false
+   },
+   {
+    "expr": "g_over_r_def",
+    "literal": false,
+    "name": "g_over_r_def",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_a1_lt_cd_tp_io_ht",
+    "literal": false,
+    "name": "ndf_a1_lt_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_a1_lt_cd_tp_io_ht",
+    "literal": false,
+    "name": "undf_a1_lt_cd_tp_io_ht",
+    "per_cell": false
+   },
+   {
+    "expr": "map_a1_lt_cd_tp_io_ht(:,cell)",
+    "literal": false,
+    "name": "map_a1_lt_cd_tp_io_ht",
+    "per_cell": true
+   }
+  ],
+  "kernel": "icao_heights",
+  "loop": {
+   "start": "loop0_start",
+   "stop": "loop0_stop"
+  },
+  "site": "diagnostics/conv_diags_mod_psy.f90:invoke_38_icao_heights_kernel_type"
+ },
  "icing_diags.1": {
   "args": [
    {
@@ -19605,6 +20133,235 @@
    "stop": "loop0_stop"
   },
   "site": "algorithm/rh_diag_alg_mod_psy.f90:invoke_1"
+ },
+ "orographic_drag": {
+  "args": [
+   {
+    "expr": "loop_upper_bound",
+    "literal": false,
+    "name": "loop_upper_bound",
+    "per_cell": false
+   },
+   {
+    "expr": "nlayers",
+    "literal": false,
+    "name": "nlayers",
+    "per_cell": false
+   },
+   {
+    "expr": "du_blk_proxy%data",
+    "literal": false,
+    "name": "du_blk",
+    "per_cell": false
+   },
+   {
+    "expr": "dv_blk_proxy%data",
+    "literal": false,
+    "name": "dv_blk",
+    "per_cell": false
+   },
+   {
+    "expr": "du_orog_gwd_proxy%data",
+    "literal": false,
+    "name": "du_orog_gwd",
+    "per_cell": false
+   },
+   {
+    "expr": "dv_orog_gwd_proxy%data",
+    "literal": false,
+    "name": "dv_orog_gwd",
+    "per_cell": false
+   },
+   {
+    "expr": "dtemp_blk_proxy%data",
+    "literal": false,
+    "name": "dtemp_blk",
+    "per_cell": false
+   },
+   {
+    "expr": "dtemp_orog_gwd_proxy%data",
+    "literal": false,
+    "name": "dtemp_orog_gwd",
+    "per_cell": false
+   },
+   {
+    "expr": "u_in_w3_proxy%data",
+    "literal": false,
+    "name": "u_in_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "v_in_w3_proxy%data",
+    "literal": false,
+    "name": "v_in_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "wetrho_in_w3_proxy%data",
+    "literal": false,
+    "name": "wetrho_in_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "theta_in_wth_proxy%data",
+    "literal": false,
+    "name": "theta_in_wth",
+    "per_cell": false
+   },
+   {
+    "expr": "exner_in_w3_proxy%data",
+    "literal": false,
+    "name": "exner_in_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "sd_orog_proxy%data",
+    "literal": false,
+    "name": "sd_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "grad_xx_orog_proxy%data",
+    "literal": false,
+    "name": "grad_xx_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "grad_xy_orog_proxy%data",
+    "literal": false,
+    "name": "grad_xy_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "grad_yy_orog_proxy%data",
+    "literal": false,
+    "name": "grad_yy_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "mr_v_proxy%data",
+    "literal": false,
+    "name": "mr_v",
+    "per_cell": false
+   },
+   {
+    "expr": "mr_cl_proxy%data",
+    "literal": false,
+    "name": "mr_cl",
+    "per_cell": false
+   },
+   {
+    "expr": "mr_ci_proxy%data",
+    "literal": false,
+    "name": "mr_ci",
+    "per_cell": false
+   },
+   {
+    "expr": "height_w3_proxy%data",
+    "literal": false,
+    "name": "height_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "height_wth_proxy%data",
+    "literal": false,
+    "name": "height_wth",
+    "per_cell": false
+   },
+   {
+    "expr": "taux_blk_proxy%data",
+    "literal": false,
+    "name": "taux_blk",
+    "per_cell": false
+   },
+   {
+    "expr": "tauy_blk_proxy%data",
+    "literal": false,
+    "name": "tauy_blk",
+    "per_cell": false
+   },
+   {
+    "expr": "taux_gwd_proxy%data",
+    "literal": false,
+    "name": "taux_gwd",
+    "per_cell": false
+   },
+   {
+    "expr": "tauy_gwd_proxy%data",
+    "literal": false,
+    "name": "tauy_gwd",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_w3",
+    "literal": false,
+    "name": "ndf_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_w3",
+    "literal": false,
+    "name": "undf_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "map_w3",
+    "literal": false,
+    "name": "map_w3",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_wtheta",
+    "literal": false,
+    "name": "ndf_wtheta",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_wtheta",
+    "literal": false,
+    "name": "undf_wtheta",
+    "per_cell": false
+   },
+   {
+    "expr": "map_wtheta",
+    "literal": false,
+    "name": "map_wtheta",
+    "per_cell": false
+   },
+   {
+    "expr": "ndf_adspc1_sd_orog",
+    "literal": false,
+    "name": "ndf_adspc1_sd_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "undf_adspc1_sd_orog",
+    "literal": false,
+    "name": "undf_adspc1_sd_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "map_adspc1_sd_orog",
+    "literal": false,
+    "name": "map_adspc1_sd_orog",
+    "per_cell": false
+   },
+   {
+    "expr": "seg_len",
+    "literal": false,
+    "name": "seg_len",
+    "per_cell": false
+   },
+   {
+    "expr": "cell_index(l_bound:u_bound)",
+    "literal": false,
+    "name": "cell_index",
+    "per_cell": false
+   }
+  ],
+  "kernel": "orographic_drag",
+  "loop": null,
+  "site": "psy/psykal_lite_phys_mod.f90:invoke_orographic_drag_kernel"
  },
  "pc2_checks.1": {
   "args": [

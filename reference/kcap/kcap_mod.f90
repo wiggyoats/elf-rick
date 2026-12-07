@@ -24,6 +24,7 @@ module kcap_mod
   logical :: inited = .false.
   character(len=4096) :: klist, clist
   character(len=1024) :: kdir
+  character(len=16) :: rtag = ''   ! '_r<rank>' under MPI with more than one rank, else ''
   integer :: unit = -1, nargs = 0
   logical :: kcap_active = .false.
 
@@ -38,13 +39,29 @@ module kcap_mod
 contains
 
   subroutine init()
-    integer :: l
+    integer :: l, ios, nranks, myrank
+    character(len=32) :: cs0
     call get_environment_variable('KCAP_KERNELS', klist, l)
     if (l == 0) klist = ''
     call get_environment_variable('KCAP_CALLS', clist, l)
     if (l == 0) clist = '1,2,3'
     call get_environment_variable('KCAP_DIR', kdir, l)
     if (l == 0) kdir = 'kcap'
+    ! Rank-aware names: <key>_<n>_r<rank>_{in,out}.bin when the job has more than one rank (Open MPI or PMI
+    ! environment), so ranks do not overwrite each other; single-rank names are unchanged.
+    call get_environment_variable('OMPI_COMM_WORLD_SIZE', cs0, l)
+    if (l == 0) call get_environment_variable('PMI_SIZE', cs0, l)
+    if (l > 0) then
+      read(cs0(1:l), *, iostat=ios) nranks
+      if (ios == 0 .and. nranks > 1) then
+        call get_environment_variable('OMPI_COMM_WORLD_RANK', cs0, l)
+        if (l == 0) call get_environment_variable('PMI_RANK', cs0, l)
+        if (l > 0) then
+          read(cs0(1:l), *, iostat=ios) myrank
+          if (ios == 0) write(rtag, '(a,i0)') '_r', myrank
+        end if
+      end if
+    end if
     inited = .true.
   end subroutine init
 
@@ -73,7 +90,7 @@ contains
     if (which == 'in') kcount(k) = kcount(k) + 1
     write(cs, '(i0)') kcount(k)
     if (.not. in_list(clist, cs)) return
-    open(newunit=unit, file=trim(kdir)//'/'//trim(kernel)//'_'//trim(cs)//'_'//trim(which)//'.bin', &
+    open(newunit=unit, file=trim(kdir)//'/'//trim(kernel)//'_'//trim(cs)//trim(rtag)//'_'//trim(which)//'.bin', &
          access='stream', form='unformatted', status='replace')
     write(unit) 'KCAP0001', -1_int32
     nargs = 0

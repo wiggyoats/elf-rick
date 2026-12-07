@@ -4,6 +4,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "infrastructure/namelist.hpp"
 
@@ -46,6 +47,15 @@ inline void init(const lfric::NamelistFile& nml) {
   if (m == "um_L85_50t_35s_85km") return;  // the initial values
   if (m == "um_L70_61t_9s_40km") {
     for (int k = 0; k <= 70; ++k) eta_theta_levels[k] = eta_theta_levels_l70[k];
+    return;
+  }
+  if (m == "specified_values") {  // specified_values_extrude: 0, the namelist eta_values, 1
+    const int n = nml.get_int("extrusion", "number_of_layers");
+    const std::vector<double> ev = nml.get_real_list("extrusion", "eta_values");
+    if (n > 85 || int(ev.size()) < n - 1) throw std::runtime_error("level_heights_mod: eta_values do not fit");
+    eta_theta_levels[0] = 0.0;
+    for (int k = 1; k <= n - 1; ++k) eta_theta_levels[k] = ev[k - 1];
+    eta_theta_levels[n] = 1.0;
     return;
   }
   throw std::runtime_error("level_heights_mod: extrusion " + m + " not ported");

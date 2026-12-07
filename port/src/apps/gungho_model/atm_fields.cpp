@@ -40,7 +40,9 @@ Fld& Store::create(const std::string& name) {
   const LayoutInfo* li = nullptr;
   // (a row whose dofs per cell the capture could not settle, ndf < 0, is the last resort)
   auto rank = [&](const LayoutInfo& l) {
-    return (l.ndf > 0 ? 4 : 0) + ((l.nst >= 1000) == rad ? 2 : 0) + (l.nst % 1000 == nst ? 1 : 0);
+    const int n5 = l.nst % 5000;
+    const int a = allocated ? allocated(name) : -1;
+    return (a >= 0 && (l.count != 1) == (a == 1) ? 8 : 0) + (l.ndf > 0 ? 4 : 0) + ((n5 >= 1000) == rad ? 2 : 0) + (n5 % 1000 == nst ? 1 : 0);
   };
   for (const auto& l : layout_table) {
     if (name != l.field) continue;
@@ -282,17 +284,49 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
         rec.put_i4(n, map.data(), map.size(), {f.ndf, ncells, 0});
       }
     } else if (n.size() > 13 && n.compare(n.size() - 13, 13, "_stencil_size") == 0) {
-      // depth-0 stencils: each cell is its own stencil
-      const std::vector<std::int32_t> ones(ncells, 1);
-      rec.put_i4(n, ones.data(), ones.size());
+      // a mesh of one cell: depth-0 stencils (each cell is its own); else the depth-1 region stencil of the field's
+      // space (the 3x3 block of cells, less at the corners of the cubed sphere)
+      auto it = by_psy.find(n.substr(0, n.size() - 13));
+      std::vector<std::int32_t> sizes(ncells, 1);
+      if (ncells > 1 && it != by_psy.end() && it->second->fs) {
+        const auto& st = it->second->fs->stencil_region(1);
+        const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+        for (int c = 0; c < ncells; ++c) sizes[c] = ls(c);
+      }
+      rec.put_i4(n, sizes.data(), sizes.size());
     } else if (n.size() > 15 && n.compare(n.size() - 15, 15, "_stencil_dofmap") == 0) {
       auto it = by_psy.find(n.substr(0, n.size() - 15));
       if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
       const Fld& f = *it->second;
-      std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
-      for (int c = 0; c < ncells; ++c)
-        for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
-      rec.put_i4(n, map.data(), map.size(), {f.ndf, 1, ncells});
+      if (ncells > 1) {
+        const auto& st = f.fs->stencil_region(1);
+        const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+        const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+        int maxsize = 1;
+        for (int c = 0; c < ncells; ++c) maxsize = std::max(maxsize, ls(c));
+        std::vector<std::int32_t> map(std::size_t(f.ndf) * maxsize * ncells, 0);
+        for (int c = 0; c < ncells; ++c)
+          for (int m = 0; m < ls(c); ++m)
+            for (int df = 0; df < f.ndf; ++df) {
+              const int b = dm(c, m, df);
+              int v = b + 1;
+              if (f.ndata != 1) {
+                int ref = df;
+                if (f.ndf == 2 && df == 1) ref = 0;
+                if (f.ndf == 6 && df == 5) ref = 4;
+                if (f.ndf == 12 && df >= 8) ref = df - 8;
+                const int bb = dm(c, m, ref);
+                v = bb * f.ndata + 1 + (b - bb);
+              }
+              map[std::size_t(df) + std::size_t(f.ndf) * (m + std::size_t(maxsize) * c)] = v;
+            }
+        rec.put_i4(n, map.data(), map.size(), {f.ndf, maxsize, ncells});
+      } else {
+        std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
+        for (int c = 0; c < ncells; ++c)
+          for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+        rec.put_i4(n, map.data(), map.size(), {f.ndf, 1, ncells});
+      }
     } else {
       std::string psy = n;
       if (psy.size() > 5 && psy.compare(psy.size() - 5, 5, "_data") == 0) psy.resize(psy.size() - 5);
@@ -323,6 +357,47 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       rec.take_i4(rn, f->i.data());
     else
       rec.take_r8(rn, f->r.data());
+  }
+}
+
+void Store::orographic_drag(const std::map<std::string, std::string>& names, int gw_segment) {
+  auto F = [&](const char* arg) -> Fld& { return (*this)[names.at(arg)]; };
+  Fld& sd = F("sd_orog");
+  // the columns with orography
+  std::vector<std::int32_t> cells;
+  for (int c = 0; c < ncells; ++c)
+    if (sd.r[std::size_t(fortran_map(sd, c, 0)) - 1] > 0.0) cells.push_back(c + 1);
+  const int applicable = int(cells.size());
+  if (applicable == 0) return;
+  // (the kernel handles one column at a time)
+  const int seg_target = (gw_segment <= 0 || gw_segment > applicable) ? 1 : gw_segment;
+  if (seg_target != 1) throw std::runtime_error("atm physics: orographic drag with gw_segment above 1 is not ported");
+  const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
+                             "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
+                             "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
+  for (int seg = 0; seg < applicable; ++seg) {
+    kcap::Record rec;
+    rec.put_i4("loop_upper_bound", ncells);
+    rec.put_i4("nlayers", nlayers);
+    for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
+    for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
+    auto triple = [&](const char* suffix, Fld& f) {
+      std::vector<std::int32_t> map(std::size_t(f.ndf) * ncells);
+      for (int c = 0; c < ncells; ++c)
+        for (int df = 0; df < f.ndf; ++df) map[std::size_t(c) * f.ndf + df] = fortran_map(f, c, df);
+      rec.put_i4(std::string("ndf_") + suffix, f.ndf);
+      rec.put_i4(std::string("undf_") + suffix, f.fs->undf() * f.ndata);
+      rec.put_i4(std::string("map_") + suffix, map.data(), map.size(), {f.ndf, ncells, 0});
+    };
+    triple("w3", F("du_blk"));
+    triple("wtheta", F("dtemp_blk"));
+    triple("adspc1_sd_orog", sd);
+    rec.put_i4("seg_len", 1);
+    rec.put_i4("cell_index", &cells[std::size_t(seg)], 1);
+    kcap::Context ctx{*config, "orographic_drag", {}};
+    kcap::registry().at("orographic_drag")(rec, ctx);
+    for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
+      rec.take_r8(a, F(a).r.data());
   }
 }
 
