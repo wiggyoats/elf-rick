@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
@@ -106,12 +107,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // take them by position (see the .args files).
   auto name = [&](int i) { return ctx.args.at(i).name; };
   const int32_t ndf_wth = r.i4s(name(18));
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("pc2_homogeneous_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     pc2_homogeneous_code(r.i4s(name(0)), r.r8(name(1)), r.r8(name(2)), r.r8(name(3)), r.r8(name(4)), r.r8(name(5)),
                          r.r8(name(6)), r.r8(name(7)), r.r8(name(8)), r.r8(name(9)), r.r8(name(10)),
                          r.r8(name(11)), r.r8(name(12)), r.r8(name(13)), r.r8(name(14)), r.r8(name(15)),
                          r.r8(name(16)), r.r8s(name(17)), ndf_wth, r.i4s(name(19)),
                          r.i4(name(20)) + (cell - 1) * ndf_wth);
+  });
 }
 
 }  // namespace

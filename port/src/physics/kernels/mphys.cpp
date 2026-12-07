@@ -294,6 +294,10 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
 
 namespace {
 
+// Larger chunks than the default: the precipitation routines allocate their work arrays per level on every call,
+// which costs more with small chunks (glob-gal10, 1 thread: 3.7 s with 32 columns, 2.0 s with 144, 1.5 s unchunked).
+constexpr int mphys_chunk_size = 128;
+
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const lfric::NamelistFile& nml = ctx.config;
   static bool initialised = false;
@@ -348,7 +352,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_sd_orog"),
                r.i4s("undf_ads1_sd_orog"), r.i4("map_ads1_sd_orog") + first * r.i4s("ndf_ads1_sd_orog"), r.i4s("ndf_ads2_f_arr"), r.i4s("undf_ads2_f_arr"),
                r.i4("map_ads2_f_arr") + first * r.i4s("ndf_ads2_f_arr"));
-  }, mp_const_due() ? seg_len : column_chunk_size);
+  }, mp_const_due() ? seg_len : mphys_chunk_size);
 }
 
 }  // namespace

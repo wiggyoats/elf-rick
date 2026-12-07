@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
@@ -193,20 +194,24 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // A pointer field that was not requested points at empty_real_data (one element).
   auto opt = [&r](const char* name) { return r.get(name).count() > 1 ? r.r8(name) : nullptr; };
 
-  pc2_initiation_code(
-      r.i4s("nlayers_mr"), r.i4s("ncell_2d_no_halos"), r.r8("mr_data"), r.r8("mr_1_data"), r.r8("mr_2_data"),
-      r.r8("mr_3_data"), r.r8("liquid_fraction_data"), r.r8("frozen_fraction_data"), r.r8("bulk_fraction_data"),
-      r.r8("theta_data"), r.r8("exner_wth_data"), r.r8("exner_w3_data"), r.r8("dsldzm_data"),
-      r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"), r.r8("zh_data"), r.r8("zhsc_data"),
-      r.r8("inv_depth_data"), r.i4("bl_type_ind_data"), r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"),
-      r.r8("tau_mph_bm_data"), r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("theta_n_data"),
-      r.r8("exner_wth_n_data"), r.r8("zlcl_mixed_data"), r.i4("cumulus_data"), r.r8("height_wth_data"),
-      r.r8("dtheta_pc2_inc_data"), r.r8("dmv_pc2_inc_data"), r.r8("dmcl_pc2_inc_data"), r.r8("dmci_pc2_inc_data"),
-      r.r8("dms_pc2_inc_data"), r.r8("dcfl_pc2_inc_data"), r.r8("dcff_pc2_inc_data"), r.r8("dbcf_pc2_inc_data"),
-      opt("sskew_bm_data"), opt("svar_bm_data"), opt("svar_tb_data"), r.r8("rh_crit_data"),
-      r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"), r.i4s("ndf_w3"), r.i4s("undf_w3"),
-      r.i4("map_w3"), r.i4s("ndf_ads1_zh"), r.i4s("undf_ads1_zh"), r.i4("map_ads1_zh"),
-      r.i4s("ndf_ads9_bl_type_ind"), r.i4s("undf_ads9_bl_type_ind"), r.i4("map_ads9_bl_type_ind"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp).
+  for_column_chunks("pc2_initiation_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    pc2_initiation_code(
+        r.i4s("nlayers_mr"), n, r.r8("mr_data"), r.r8("mr_1_data"), r.r8("mr_2_data"),
+        r.r8("mr_3_data"), r.r8("liquid_fraction_data"), r.r8("frozen_fraction_data"), r.r8("bulk_fraction_data"),
+        r.r8("theta_data"), r.r8("exner_wth_data"), r.r8("exner_w3_data"), r.r8("dsldzm_data"),
+        r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"), r.r8("zh_data"), r.r8("zhsc_data"),
+        r.r8("inv_depth_data"), r.i4("bl_type_ind_data"), r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"),
+        r.r8("tau_mph_bm_data"), r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("theta_n_data"),
+        r.r8("exner_wth_n_data"), r.r8("zlcl_mixed_data"), r.i4("cumulus_data"), r.r8("height_wth_data"),
+        r.r8("dtheta_pc2_inc_data"), r.r8("dmv_pc2_inc_data"), r.r8("dmcl_pc2_inc_data"), r.r8("dmci_pc2_inc_data"),
+        r.r8("dms_pc2_inc_data"), r.r8("dcfl_pc2_inc_data"), r.r8("dcff_pc2_inc_data"), r.r8("dbcf_pc2_inc_data"),
+        opt("sskew_bm_data"), opt("svar_bm_data"), opt("svar_tb_data"), r.r8("rh_crit_data"),
+        r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"), r.i4s("ndf_w3"), r.i4s("undf_w3"),
+        r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_zh"), r.i4s("undf_ads1_zh"), r.i4("map_ads1_zh") + first * r.i4s("ndf_ads1_zh"),
+        r.i4s("ndf_ads9_bl_type_ind"), r.i4s("undf_ads9_bl_type_ind"), r.i4("map_ads9_bl_type_ind") + first * r.i4s("ndf_ads9_bl_type_ind"));
+  });
 }
 
 }  // namespace
