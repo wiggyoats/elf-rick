@@ -3895,3 +3895,50 @@ Back on the reference machine (Ryzen 7 5700X3D, 8 cores / 16 threads) with the c
   - `sparm` writes `dust_parameters_mod::z0_soil`, and `microbe` writes a saved `min_factor` and `l_q10`.
   - With `buddy_sea` on (the global cases) each column reads its neighbours' `flandg` and winds through absolute
     cell numbers.
+
+## 2026-12-07 (evening, local) — More of the physics threaded; orographic drag; timings split
+
+- **Correction to the previous entry.** glob-gal10 has `ls_ppn_segment=0`, so `ls_ppnc` runs one segment, and before
+  this work `mphys` was not threaded at all.
+  - With chunks of 32, `mphys` on 1 thread went from 1.53 to 3.73 s. A gdb sample shows about a third of that time
+    in malloc/free: the precipitation routines allocate their work arrays per level on every call.
+  - By chunk size, at 1 / 4 threads: 32 gave 3.73 / 1.00 s, 96 gave 2.35 / 0.79 s, 144 gave 2.04 / 0.71 s, and 288
+    gave 1.77 / 0.81 s.
+  - `mphys` now uses chunks of 128.
+  - Pooling those work arrays would remove the cost. Not done.
+- **Orographic drag.** `Store::orographic_drag` passes all the orographic columns in one record. The runner makes one
+  kernel call per column, in parallel. Each call writes only its own column, and the gravity-wave routines keep no
+  state. Time per run: 0.26 s at 1 thread, 0.08 s at 4.
+- **`LFRIC_PHYS_TIMING` now prints each call site's kernel time**, so the rest is the argument record's set-up and
+  copy-back. glob-gal10 at 4 threads: 0.93 s of 6.50 s is set-up. The largest set-up costs are `conv_gr` (0.21 s) and
+  `bl_imp2` (0.13 s over 96 calls).
+- **Two more Sonnet audits, then threading:**
+  - **Cell loops** (in the runner, one call per cell) are now `host_parallel_for`: `fsd_condensate`,
+    `pc2_homogeneous`, `pc2_checks`, `illuminate`, `methox`, `set_rad_cloud`, `set_thermodynamic`,
+    `set_n_cloud_layer`, `rand_seed` and `profile_interp`. All of them write only their own column's Wtheta or
+    discontinuous dofs. `rand_seed` computes each seed from position and time only.
+  - **Column chunks:** `pc2_initiation`, `bl_imp`, `pc2_conv_coupling`, `mphys_turb_gen` and `bm_tau`.
+  - **Not threaded:**
+    - `interp_bl` increments shared W2 face dofs (GH_INC). The sum order would change.
+    - `bl_exp_du`'s W2 site and `bl_imp_du` write shared W2 dofs, using face selectors (one owning cell per face, not
+      checked).
+    - `spectral_gwd`: `gw_ussp` sizes its arrays from the module bounds that `run()` sets for the whole domain.
+    - `jules_imp` sets `t_i_length` inside its code, and writes `co2_mmr`.
+    - `jules_extra`: a chunk without land returns early and skips the zeroing of `grid_snow_mass`. With land ice, a
+      chunk's `soil_pts` changes a branch.
+    - `jules_exp`: see the previous entry.
+- **Checks.**
+  - All 123 atm and kcap tests pass.
+  - glob-gal10 is IDENTICAL at 1, 3, 4 and 8 threads, and glob-aqua at 4.
+  - Both 6-rank cases are IDENTICAL at 2 threads per rank.
+- **glob-gal10:**
+
+  | | 1 thread | 4 threads | 8 threads |
+  |---|---|---|---|
+  | Wall time, e1468a5 | 39.8 s | 19.7 s | |
+  | Wall time, now | 39.7 s | 16.9 s | 13.6 s |
+  | Physics call sites, e1468a5 | 13.4 s | 8.97 s | |
+  | Physics call sites, now | 14.0 s | 6.50 s | |
+
+  At 4 threads the largest call sites are now `conv_gr` (1.71 s), `lw` (1.05), `mphys` (0.70), `sw` (0.56) and
+  `jules_exp` (0.51). About 10 s of the 16.9 s is outside the physics call sites: dynamics, transport and solvers.
