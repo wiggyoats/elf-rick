@@ -3638,3 +3638,60 @@ today, and on the committed tree `regression_atm_scm|gm_` 150/150.
   rule differs from XIOS's at some steps (diagnostic-only; checksums unaffected).
 
 **Next:** the XIOS axes (then the aqua test passes); full-physics glob-gal10.
+
+## 2026-12-07 (cloud session) — XIOS axes; spectral + orographic drag together; a new machine
+
+Continued in a Claude Code cloud container (Ubuntu 24.04, glibc 2.39, GCC/gfortran 13, Intel Xeon with
+AVX-512, 4 cores) from the committed tree alone. The gitignored trees (`reference/src`, kernel captures,
+the reference XML) were not there.
+
+**Setting up from git alone** (`reference/scripts/setup_cloud.sh`)
+- System gfortran, OpenMPI, serial and MPI NetCDF, MPI HDF5; Kokkos 5.3.0 and Catch2 3.8.1 cloned with git,
+  as GitHub tarballs were blocked, and passed to CMake with `FETCHCONTENT_SOURCE_DIR_*`.
+- `reference/src`: lfric_core and lfric_apps at the port's commits, SOCRATES 2026.07.1 (the `ga9` spectra),
+  JULES at lfric_apps's ref, XIOS2 from `gitlab.in2p3.fr/ipsl/projets/xios-projects/xios` (branch `XIOS2`)
+  built with parallel NetCDF as `xios-par` (needs Perl `URI`).
+- Each `reference/atm/*` case: lfric_atm's example `iodef.xml` (`using_server` false). Each `reference/gm-*`
+  case: gungho_model's example `iodef.xml` and `file_def_*.xml` with the metadata paths pointed at
+  `./metadata`, a link to lfric_atm's metadata. This is a reconstruction of the uncommitted originals; with
+  it the gm tests start and pass.
+- OpenMPI needs `OMPI_MCA_rmaps_base_oversubscribe=1` for the 6- to 24-rank tests on 4 cores.
+- **The UM physics source is inside lfric_apps** (`science/physics_schemes`), and every repository in
+  `dependencies.yaml` was reachable (the private `MetOffice/um` is not needed). So the Fortran lfric_atm, its
+  captures and instrumented builds look possible here too. Not tried: about an hour's build, and with
+  gfortran 13 on another CPU its last bits may not match the committed logs.
+
+**XIOS axes: `regression_atm_glob_aqua` passes**
+- A port of `sync_multidata_field_dimensions` (`AtmPhysics::multidata_axis_dimensions`, `multidata_zoom_axes`),
+  applied before `close_context_definition` and tolerant of ids missing from the XML.
+- The COSP, stochastic-physics and nudging axes are left at the XML's size: those schemes are not ported.
+  `sync_time_dimensions` sets nothing, as its axes come only from files the port does not read.
+- Checked both ways: without the sizes XIOS aborts within 2.5 s; with them all 24 steps are IDENTICAL.
+
+**Spectral and orographic drag together.** As in `slow_physics_alg`: with both schemes the W3 increments
+are summed, `map_drag_incs_alg` (`set_wind`) is called once, and `du_drag_inc` is added once. The
+single-scheme cases give exactly the same output as before.
+
+**glob-gal10, full physics:** now runs all 24 steps. Steps 1 and 2 are IDENTICAL (255 log lines). From step
+3 the solver residuals differ by about 1e-4 relative; the final checksums by 1e-6 to 1e-3.
+- Ruled out: the drag summation (orographic drag is exactly zero on this flat surface), and the spectral
+  GWD's precipitation source (`totalppn` first becomes non-zero at step 3, but at about 1e-13, far below
+  `max(ppn*rppnmin, 1)`).
+- The port does not log the "Radiation timestep" line (radiation runs on odd steps). It is not a numeric
+  line, so the comparison ignores it.
+- Next: find the first field that differs in step 3, with an instrumented Fortran if lfric_atm can be built
+  here.
+
+**Results on this machine.** Full suite on the XIOS build: 178 of 223 tests ran before the run was stopped;
+157 passed.
+- 9 `kcap_*` fail: no captures here.
+- 12 regressions differ in the last bits. All match on the author's machine, so the cause is this machine.
+  - **libm's `erf`.** An `LD_PRELOAD` shim that makes chosen libm functions correctly rounded (computed in
+    quad precision) makes `gal10_snow`, `gal10_comp_tran_ref` and `ral4_constrain` IDENTICAL with `erf`
+    alone. Every other function alone makes them worse. So the reference machine's libm has a correctly
+    rounded `erf` (newer glibc) and glibc 2.39's does not. The results depend on the libm, as the Fortran's
+    do.
+  - **Still different with any set of correctly rounded functions:** `gm_moist_metoffice_*` (5; the
+    checksums agree to about 1e-12, the first difference is a step-1 solver residual) and `gal10_toga`,
+    `gal10_gabls4`, `coma9_toga` and `comorph_dev_toga`. Not identified; GCC 13 against the reference
+    machine's compiler is the next suspect.
