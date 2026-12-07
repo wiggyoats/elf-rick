@@ -12,6 +12,8 @@ run-port/
 xios_client_*
 timer.txt
 reference/**/metadata/
+# links made by reference/scripts/setup_cloud.sh (absolute paths into the local reference/src)
+reference/gm-*/metadata
 reference/**/file_def_*.xml
 reference/**/iodef*.xml
 reference/**/f.txt
