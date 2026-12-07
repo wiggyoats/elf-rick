@@ -6,6 +6,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/bdy_impl4.hpp"
@@ -542,24 +543,28 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // CASIM: l_casim only skips pc2_bl_inhom_ice and the m_s update (done in bl_imp2_code)
   if (mphys_inputs_mod::l_casim) mphys_inputs_mod::l_mcr_qcf2 = true;  // um_physics_init_mod, microphysics_casim
 
-  bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),
-               r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),
-               r.r8("height_w3_data"), r.r8("height_wth_data"), r.i4("ntml_data"), r.i4("cumulus_data"),
-               r.r8("dtheta_bl_data"), r.r8("diss_u_data"), r.r8("diss_v_data"), r.r8("mr_data"),
-               r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"), r.r8("cf_area_data"), r.r8("cf_fro_data"),
-               r.r8("cf_liq_data"), r.r8("cf_bulk_data"), r.r8("cca_data"), r.r8("ccw_data"), r.r8("rh_crit_data"),
-               r.r8("dsldzm_data"), r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"),
-               r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"), r.r8("rhokh_data"),
-               r.r8("bq_bl_data"), r.r8("bt_bl_data"), r.r8("fqw_data"), r.r8("ftl_data"),
-               r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"), r.r8("thetal_inc_leonard_data"),
-               r.r8("mt_inc_leonard_data"), r.r8("z_lcl_data"), r.r8("inv_depth_data"),
-               r.r8("qcl_at_inv_top_data"), r.r8("zh_nonloc_data"), r.r8("zh_data"), r.r8("zhsc_data"),
-               r.i4("bl_type_ind_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"),
-               r.r8("dtl_nt_data"), r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("fqw_star_data"),
-               r.r8("ftl_star_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-               r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_ntml"),
-               r.i4s("undf_ads1_ntml"), r.i4("map_ads1_ntml"), r.i4s("ndf_ads2_bl_type_ind"),
-               r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  for_column_chunks("bl_imp2_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), n, r.i4s("outer"), r.i4s("loop"),
+                 r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),
+                 r.r8("height_w3_data"), r.r8("height_wth_data"), r.i4("ntml_data"), r.i4("cumulus_data"),
+                 r.r8("dtheta_bl_data"), r.r8("diss_u_data"), r.r8("diss_v_data"), r.r8("mr_data"),
+                 r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"), r.r8("cf_area_data"), r.r8("cf_fro_data"),
+                 r.r8("cf_liq_data"), r.r8("cf_bulk_data"), r.r8("cca_data"), r.r8("ccw_data"), r.r8("rh_crit_data"),
+                 r.r8("dsldzm_data"), r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"),
+                 r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"), r.r8("rhokh_data"),
+                 r.r8("bq_bl_data"), r.r8("bt_bl_data"), r.r8("fqw_data"), r.r8("ftl_data"),
+                 r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"), r.r8("thetal_inc_leonard_data"),
+                 r.r8("mt_inc_leonard_data"), r.r8("z_lcl_data"), r.r8("inv_depth_data"),
+                 r.r8("qcl_at_inv_top_data"), r.r8("zh_nonloc_data"), r.r8("zh_data"), r.r8("zhsc_data"),
+                 r.i4("bl_type_ind_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"),
+                 r.r8("dtl_nt_data"), r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("fqw_star_data"),
+                 r.r8("ftl_star_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"),
+                 r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_ntml"),
+                 r.i4s("undf_ads1_ntml"), r.i4("map_ads1_ntml") + first * r.i4s("ndf_ads1_ntml"), r.i4s("ndf_ads2_bl_type_ind"),
+                 r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind") + first * r.i4s("ndf_ads2_bl_type_ind"));
+  });
 }
 
 }  // namespace

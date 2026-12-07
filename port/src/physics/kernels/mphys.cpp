@@ -12,18 +12,23 @@
 #include <stdexcept>
 #include <vector>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/ls_ppn.hpp"
 #include "physics/um/lsp_froude_moist.hpp"
+#include "physics/um/lspcon-lspcon3c.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
 #include "physics/um/modules/fsd_parameters_mod.hpp"
+#include "physics/um/modules/lsprec_mod.hpp"
 #include "physics/um/modules/mphys_bypass_mod.hpp"
+#include "physics/um/modules/mphys_constants_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/rad_input_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/timestep_mod.hpp"
 #include "physics/um/modules/tuning_segments_mod.hpp"
 
@@ -313,22 +318,37 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     kcap::Array& a = r.get(name);
     return a.count() > 1 ? r.r8(name) : nullptr;
   };
-  mphys_code(r.i4s("nlayers_mr_n"), seg_len, r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"),
-             r.r8("mr_n_3_data"), r.r8("mr_n_4_data"), r.r8("bcf_in_data"), r.r8("cfl_in_data"), r.r8("cff_in_data"),
-             r.r8("u_in_w3_data"), r.r8("v_in_w3_data"), r.r8("theta_data"), r.r8("exner_in_wth_data"),
-             r.r8("wetrho_in_w3_data"), r.r8("dry_rho_in_w3_data"), r.r8("height_w3_data"), r.r8("height_wth_data"),
-             r.r8("cloud_drop_no_conc_data"), opt("murk_data"), r.r8("sd_orog_data"), r.r8("dmr_mphys_data"),
-             r.r8("dmr_mphys_1_data"), r.r8("dmr_mphys_2_data"), r.r8("dmr_mphys_3_data"), r.r8("dmr_mphys_4_data"),
-             r.r8("ls_rain_data"), r.r8("ls_snow_data"), r.r8("ls_graup_data"), r.r8("lsca_2d_data"),
-             r.r8("precfrac_data"), r.r8("ls_rain_3d_data"), r.r8("ls_snow_3d_data"), r.r8("autoconv_data"),
-             r.r8("accretion_data"), r.r8("rim_cry_data"), r.r8("rim_agg_data"), r.r8("dtheta_mphys_data"),
-             r.r8("dcfl_mphys_data"), r.r8("dcff_mphys_data"), r.r8("dbcf_mphys_data"), r.r8("f_arr_data"),
-             r.r8("tnuc_data"), opt("superc_liq_data"), opt("superc_rain_data"), opt("sfwater_data"),
-             opt("sfrain_data"), opt("sfsnow_data"), opt("refl_tot_data"), opt("refl_1km_data"),
-             opt("conv_ppn_frac_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-             r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_sd_orog"),
-             r.i4s("undf_ads1_sd_orog"), r.i4("map_ads1_sd_orog"), r.i4s("ndf_ads2_f_arr"), r.i4s("undf_ads2_f_arr"),
-             r.i4("map_ads2_f_arr"));
+  // ls_ppn sets the microphysics constants on its first call (lspcon and lsprec_set_reals write module state).
+  // They are set here instead, before the chunks of columns run in parallel; ls_ppn then finds them set.
+  const auto mp_const_due = [] {
+    using namespace stochastic_physics_run_mod;
+    return mphys_constants_mod::l_calc_mp_const || m_ci_rp[rp_idx - 1] != mphys_constants_mod::m_ci_sav || l_rp2;
+  };
+  if (mp_const_due()) {
+    lspcon();
+    lsprec_mod::lsprec_set_reals();
+  }
+  // The columns are independent, so the chunks of columns run in parallel (physics/column_chunks.hpp); the
+  // Fortran threads the column loops and the ls_ppnc segments inside instead. (With random parameters ls_ppn
+  // would set the constants on every call: then there is one chunk.)
+  for_column_chunks("mphys_chunks", seg_len, [&](const int first, const int n) {
+    mphys_code(r.i4s("nlayers_mr_n"), n, r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"),
+               r.r8("mr_n_3_data"), r.r8("mr_n_4_data"), r.r8("bcf_in_data"), r.r8("cfl_in_data"), r.r8("cff_in_data"),
+               r.r8("u_in_w3_data"), r.r8("v_in_w3_data"), r.r8("theta_data"), r.r8("exner_in_wth_data"),
+               r.r8("wetrho_in_w3_data"), r.r8("dry_rho_in_w3_data"), r.r8("height_w3_data"), r.r8("height_wth_data"),
+               r.r8("cloud_drop_no_conc_data"), opt("murk_data"), r.r8("sd_orog_data"), r.r8("dmr_mphys_data"),
+               r.r8("dmr_mphys_1_data"), r.r8("dmr_mphys_2_data"), r.r8("dmr_mphys_3_data"), r.r8("dmr_mphys_4_data"),
+               r.r8("ls_rain_data"), r.r8("ls_snow_data"), r.r8("ls_graup_data"), r.r8("lsca_2d_data"),
+               r.r8("precfrac_data"), r.r8("ls_rain_3d_data"), r.r8("ls_snow_3d_data"), r.r8("autoconv_data"),
+               r.r8("accretion_data"), r.r8("rim_cry_data"), r.r8("rim_agg_data"), r.r8("dtheta_mphys_data"),
+               r.r8("dcfl_mphys_data"), r.r8("dcff_mphys_data"), r.r8("dbcf_mphys_data"), r.r8("f_arr_data"),
+               r.r8("tnuc_data"), opt("superc_liq_data"), opt("superc_rain_data"), opt("sfwater_data"),
+               opt("sfrain_data"), opt("sfsnow_data"), opt("refl_tot_data"), opt("refl_1km_data"),
+               opt("conv_ppn_frac_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"),
+               r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_sd_orog"),
+               r.i4s("undf_ads1_sd_orog"), r.i4("map_ads1_sd_orog") + first * r.i4s("ndf_ads1_sd_orog"), r.i4s("ndf_ads2_f_arr"), r.i4s("undf_ads2_f_arr"),
+               r.i4("map_ads2_f_arr") + first * r.i4s("ndf_ads2_f_arr"));
+  }, mp_const_due() ? seg_len : column_chunk_size);
 }
 
 }  // namespace
