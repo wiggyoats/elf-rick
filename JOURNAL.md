@@ -3803,3 +3803,16 @@ single-scheme cases give exactly the same output as before.
 - `LFRIC_PHYS_TIMING=1` prints the time and call count for each `Store::call` key to stderr at exit.
   glob-gal10 at 4 threads: lw 3.9→1.3 s, sw 1.87→0.67 s. Next by cost: conv_gr (2.5 s), mphys (2.45 s),
   bl_imp2, bl_exp, sw_rad_tile. About 8 s of physics time is outside the kernel calls (glue, builtins).
+- **conv_gr**: the `num_seg` loop around `glue_conv_6a` is now a dynamic-schedule `Kokkos::parallel_for`, as in
+  the Fortran (transmute `conv_gr_kernel_mod.py`). The per-segment variables (`ii`, `seg_size`, `seg_num`,
+  `n_*`, `j`) are now local to the loop body. I audited the include closure of glue_conv for writes to module
+  globals and for mutable statics, and found none. glob-gal10: conv_gr went from 6.1 to 3.4 s at 4 threads.
+- **ls_ppnc**: the `jj` segment loop is threaded the same way, as in the Fortran's `!$OMP do SCHEDULE(DYNAMIC)`.
+  glob-gal10 has `ls_ppn_segment=0`, so it runs one segment and gains nothing. With `ls_ppn_segment=32` the run is
+  IDENTICAL to the reference, so the microphysics doesn't depend on the segment size here.
+- **orographic drag**: a gdb stack sample (no perf in this container) showed `Store::orographic_drag` at about
+  20% of a 1-thread glob-gal10 run. It built a new record for every orographic column and copied 20 whole fields
+  and the maps into it each time. It now builds one record and changes only `cell_index` per column. The columns
+  write disjoint dofs, so the results are unchanged. The 4-thread glob-gal10 test went from 67 to 44 s.
+- All the global tests pass (1 thread, 4 threads, 6 ranks). The SCM suite shows only the 7 known
+  machine-dependent failures.

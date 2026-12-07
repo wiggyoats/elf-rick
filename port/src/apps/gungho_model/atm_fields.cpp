@@ -438,8 +438,10 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
   const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
                              "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
-  for (int seg = 0; seg < applicable; ++seg) {
-    kcap::Record rec;
+  // One record for all the columns: each column writes only its own dofs, so the outputs carry over unchanged
+  // from one call to the next (copying every field per column made this cost columns x field size).
+  kcap::Record rec;
+  {
     rec.put_i4("loop_upper_bound", nowned);
     rec.put_i4("nlayers", nlayers);
     for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
@@ -456,12 +458,15 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     triple("wtheta", F("dtemp_blk"));
     triple("adspc1_sd_orog", sd);
     rec.put_i4("seg_len", 1);
-    rec.put_i4("cell_index", &cells[std::size_t(seg)], 1);
-    kcap::Context ctx{*config, "orographic_drag", {}};
-    kcap::registry().at("orographic_drag")(rec, ctx);
-    for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
-      rec.take_r8(a, F(a).r.data());
   }
+  kcap::Context ctx{*config, "orographic_drag", {}};
+  const auto& kernel = kcap::registry().at("orographic_drag");
+  for (int seg = 0; seg < applicable; ++seg) {
+    rec.put_i4("cell_index", &cells[std::size_t(seg)], 1);
+    kernel(rec, ctx);
+  }
+  for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
+    rec.take_r8(a, F(a).r.data());
 }
 
 }  // namespace gungho_model::atm
