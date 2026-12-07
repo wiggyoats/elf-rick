@@ -1,0 +1,250 @@
+// Kernel metadata: the C++ form of LFRic's kernel argument metadata
+// (meta_args, meta_funcs, gh_shape, operates_on), as described in the
+// PSyclone "LFRic API" documentation.
+//
+// A kernel is a functor. It declares, as constexpr data, what each argument
+// is, how it is accessed and on which function space it lives, and it has an
+// operator() for one column (or one dof). psy::invoke (invoke.hpp) reads the
+// metadata at compile time and supplies everything PSyclone's generated PSy
+// layer would: loop bounds, colouring, halo exchanges, halo dirty/clean
+// marks, dofmaps, stencil dofmaps and basis functions.
+//
+//   struct tracer_tutorial_diff_kernel {
+//     static constexpr auto meta_args = psy::args(
+//         psy::field(GH_WRITE, Wtheta),
+//         psy::field(GH_READ, Wtheta, STENCIL(CROSS)),
+//         psy::field(GH_READ, Wtheta),
+//         psy::field(GH_READ, W2));
+//     static constexpr auto operates_on = CELL_COLUMN;
+//     KOKKOS_FUNCTION void operator()(const psy::Column& col, const psy::out<>& theta_inc,
+//                                     const psy::in_stencil<>& theta_n, const psy::in<>& visc_h,
+//                                     const psy::in<>& dx_at_w2) const;
+//   };
+//
+// The names follow the Fortran (GH_READ, ANY_SPACE(1), STENCIL(CROSS), ...)
+// so a kernel's metadata can be checked line by line against its Fortran.
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+namespace lfric::psy {
+
+// --- argument access (LFRic's GH_READ ... GH_MAX) ------------------------------------------
+
+enum class Access { Read, Write, ReadWrite, Inc, ReadInc, Sum, Min, Max };
+
+inline constexpr Access GH_READ = Access::Read;
+inline constexpr Access GH_WRITE = Access::Write;
+inline constexpr Access GH_READWRITE = Access::ReadWrite;
+inline constexpr Access GH_INC = Access::Inc;
+inline constexpr Access GH_READINC = Access::ReadInc;
+inline constexpr Access GH_SUM = Access::Sum;
+inline constexpr Access GH_MIN = Access::Min;
+inline constexpr Access GH_MAX = Access::Max;
+
+constexpr bool is_reduction(Access a) { return a == Access::Sum || a == Access::Min || a == Access::Max; }
+constexpr bool writes(Access a) { return a != Access::Read && !is_reduction(a); }
+constexpr bool reads(Access a) {
+  return a == Access::Read || a == Access::ReadWrite || a == Access::Inc || a == Access::ReadInc;
+}
+
+// --- function spaces as kernel metadata names them --------------------------------------------
+
+struct SpaceId {
+  enum Name { W0, W1, W2, W2H, W2V, W2broken, W2trace, W2Htrace, W2Vtrace, W3, Wtheta, Wchi, AnyW2,
+              AnySpace, AnyDiscontinuousSpace };
+  Name name;
+  int n = 0;  // the number of ANY_SPACE_n / ANY_DISCONTINUOUS_SPACE_n
+  constexpr bool operator==(const SpaceId&) const = default;
+};
+
+inline constexpr SpaceId W0{SpaceId::W0}, W1{SpaceId::W1}, W2{SpaceId::W2}, W2H{SpaceId::W2H}, W2V{SpaceId::W2V},
+    W2broken{SpaceId::W2broken}, W2trace{SpaceId::W2trace}, W2Htrace{SpaceId::W2Htrace},
+    W2Vtrace{SpaceId::W2Vtrace}, W3{SpaceId::W3}, Wtheta{SpaceId::Wtheta}, Wchi{SpaceId::Wchi},
+    ANY_W2{SpaceId::AnyW2};
+constexpr SpaceId ANY_SPACE(int n) { return {SpaceId::AnySpace, n}; }
+constexpr SpaceId ANY_DISCONTINUOUS_SPACE(int n) { return {SpaceId::AnyDiscontinuousSpace, n}; }
+
+// PSyclone's classes of space (LFRicConstants): a discontinuous space has no
+// dof shared between cells. ANY_SPACE_n might be continuous, so it is treated
+// as such; Wchi is read-only and treated as continuous.
+constexpr bool is_discontinuous(SpaceId s) {
+  switch (s.name) {
+    case SpaceId::W3: case SpaceId::Wtheta: case SpaceId::W2V: case SpaceId::W2Vtrace: case SpaceId::W2broken:
+    case SpaceId::AnyDiscontinuousSpace:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// --- stencils -----------------------------------------------------------------------------
+
+enum class StencilShape { None, Cross, Cross2D, Region, X1D, Y1D };
+inline constexpr StencilShape CROSS = StencilShape::Cross, CROSS2D = StencilShape::Cross2D,
+                              REGION = StencilShape::Region, X1D = StencilShape::X1D, Y1D = StencilShape::Y1D;
+
+struct Stencil {
+  StencilShape shape = StencilShape::None;
+  int extent = 0;  // 0: the algorithm gives the depth (psy::stencil(field, depth))
+  constexpr bool operator==(const Stencil&) const = default;
+};
+constexpr Stencil STENCIL(StencilShape shape, int extent = 0) { return {shape, extent}; }
+
+// --- one argument's metadata (LFRic's arg_type) ------------------------------------------------
+
+enum class ArgType { Field, Operator, ColumnwiseOperator, Scalar };
+
+struct Arg {
+  ArgType type;
+  Access access;
+  SpaceId space{SpaceId::AnySpace, 0};     // fields; operators: the "to" space
+  SpaceId from_space{SpaceId::AnySpace, 0};  // operators: the "from" space
+  Stencil stencil{};
+  int vector_size = 1;  // GH_FIELD*3
+};
+
+// arg_type(GH_FIELD, ..., access, space [, STENCIL(...)])
+constexpr Arg field(Access a, SpaceId s, Stencil st = {}) { return {ArgType::Field, a, s, s, st, 1}; }
+// arg_type(GH_FIELD*n, ..., access, space)
+template <int N>
+constexpr Arg field_vector(Access a, SpaceId s) {
+  return {ArgType::Field, a, s, s, {}, N};
+}
+// arg_type(GH_OPERATOR, ..., access, to_space, from_space)
+constexpr Arg operator_(Access a, SpaceId to, SpaceId from) { return {ArgType::Operator, a, to, from, {}, 1}; }
+// arg_type(GH_COLUMNWISE_OPERATOR, ..., access, to_space, from_space)
+constexpr Arg columnwise_operator(Access a, SpaceId to, SpaceId from) {
+  return {ArgType::ColumnwiseOperator, a, to, from, {}, 1};
+}
+// arg_type(GH_SCALAR, ..., access)
+constexpr Arg scalar(Access a) { return {ArgType::Scalar, a, {}, {}, {}, 1}; }
+
+template <class... A>
+constexpr auto args(A... a) {
+  return std::array<Arg, sizeof...(A)>{a...};
+}
+
+// --- basis functions (LFRic's func_type, gh_shape) -------------------------------------------
+
+struct Func {
+  SpaceId space;
+  bool basis = false;
+  bool diff_basis = false;
+};
+enum class FuncKind { Basis, DiffBasis };
+inline constexpr FuncKind GH_BASIS = FuncKind::Basis, GH_DIFF_BASIS = FuncKind::DiffBasis;
+
+constexpr Func func(SpaceId s, FuncKind a) { return {s, a == FuncKind::Basis, a == FuncKind::DiffBasis}; }
+constexpr Func func(SpaceId s, FuncKind a, FuncKind b) {
+  return {s, a == FuncKind::Basis || b == FuncKind::Basis, a == FuncKind::DiffBasis || b == FuncKind::DiffBasis};
+}
+template <class... F>
+constexpr auto funcs(F... f) {
+  return std::array<Func, sizeof...(F)>{f...};
+}
+
+// Where basis functions are evaluated. GH_EVALUATOR: at the nodal points of
+// the space of the argument the kernel writes.
+enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEdge };
+inline constexpr Shape GH_EVALUATOR = Shape::Evaluator, GH_QUADRATURE_XYoZ = Shape::QuadratureXYoZ,
+                       GH_QUADRATURE_FACE = Shape::QuadratureFace, GH_QUADRATURE_EDGE = Shape::QuadratureEdge;
+
+// --- what the kernel operates on ---------------------------------------------------------------
+
+enum class OperatesOn { CellColumn, Dof, Domain };
+inline constexpr OperatesOn CELL_COLUMN = OperatesOn::CellColumn, DOF = OperatesOn::Dof, DOMAIN = OperatesOn::Domain;
+
+// --- reading a kernel's metadata ------------------------------------------------------------------
+
+template <class K>
+concept HasFuncs = requires { K::meta_funcs; };
+
+template <class K>
+constexpr auto kernel_funcs() {
+  if constexpr (HasFuncs<K>)
+    return K::meta_funcs;
+  else
+    return std::array<Func, 0>{};
+}
+
+template <class K>
+constexpr Shape kernel_shape() {
+  if constexpr (requires { K::gh_shape; })
+    return K::gh_shape;
+  else
+    return Shape::None;
+}
+
+// LFRic's own PSyclone script (psyclone_tools.redundant_computation_setval)
+// makes the setval_c built-in compute redundantly into the depth-1 halo; a
+// DOF kernel opts into the same with this member.
+template <class K>
+constexpr int kernel_dof_halo_depth() {
+  if constexpr (requires { K::redundant_halo_depth; })
+    return K::redundant_halo_depth;
+  else
+    return 0;
+}
+
+// True if every argument the kernel updates has GH_WRITE access
+// (PSyclone's all_updates_are_writes).
+template <class K>
+constexpr bool all_updates_are_writes() {
+  for (const Arg& a : K::meta_args)
+    if (writes(a.access) && a.access != Access::Write) return false;
+  return true;
+}
+
+// True if some argument updated in a cell loop lives on a space whose dofs
+// neighbouring cells share. Such a loop is coloured when threaded.
+template <class K>
+constexpr bool writes_shared_dofs() {
+  for (const Arg& a : K::meta_args)
+    if (a.type == ArgType::Field && writes(a.access) && !is_discontinuous(a.space)) return true;
+  return false;
+}
+
+template <class K>
+constexpr bool writes_operator() {
+  for (const Arg& a : K::meta_args)
+    if (a.type != ArgType::Field && a.type != ArgType::Scalar && writes(a.access)) return true;
+  return false;
+}
+
+// The depth of halo a cell loop computes redundantly (PSyclone's
+// LFRicLoop.load, distributed memory, no transformations): 0 for owned cells
+// (get_last_edge_cell), 1 for get_last_halo_cell(1).
+template <class K>
+constexpr int cell_loop_halo_depth() {
+  if (writes_operator<K>()) return 1;  // operators are always computed out to the L1 halo
+  if (!writes_shared_dofs<K>()) return 0;
+  return all_updates_are_writes<K>() ? 0 : 1;
+}
+
+// The halo depth a cell loop needs clean for argument `a` before it runs
+// (PSyclone's HaloReadAccess with COMPUTE_ANNEXED_DOFS = true, so annexed
+// dofs are always up to date and never need an exchange). A stencil extent
+// given by the algorithm is passed in.
+constexpr int read_halo_depth(const Arg& a, int loop_depth, int stencil_extent) {
+  if (a.type != ArgType::Field || !reads(a.access)) return 0;
+  if (loop_depth > 0) {
+    // An incremented field's outermost halo level need not be clean: only
+    // its annexed dofs are read, and those are always clean.
+    const int depth = loop_depth + stencil_extent;
+    if (a.access == Access::Inc && stencil_extent == 0) return depth - 1;
+    return depth;
+  }
+  return stencil_extent;
+}
+
+// How many halo levels a loop leaves clean for a field it writes
+// (PSyclone's HaloWriteAccess): a continuous field written in a cell loop
+// into the halo has its outermost level dirty.
+constexpr int written_clean_depth(const Arg& a, OperatesOn on, int loop_depth) {
+  const bool dirty_outer = !is_discontinuous(a.space) && on == OperatesOn::CellColumn && loop_depth > 0;
+  return dirty_outer ? loop_depth - 1 : loop_depth;
+}
+
+}  // namespace lfric::psy

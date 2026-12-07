@@ -11,43 +11,48 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/gfortran_random.hpp"
+#include "infrastructure/kernel_metadata.hpp"
+#include "infrastructure/invoke.hpp"
 #include "science/kernels.hpp"
 
 namespace simple_diffusion {
 
 using lfric::r_def;
 
-// Port of tracer_tutorial_diff_code: second difference of theta in the
+// Port of tracer_tutorial_diff_kernel: second difference of theta in the
 // cell's local x direction, times a viscosity, for one column.
-//   theta_inc      - Wtheta field written (only this column's dofs)
-//   theta_n        - Wtheta field read through a depth-1 cross stencil
-//   stencil        - (cell, stencil cell, df); entry 0 is the cell itself,
-//                    then its W, S, E and N neighbours
-KOKKOS_INLINE_FUNCTION void tracer_tutorial_diff_code(
-    const int cell, const int nlayers, const lfric::kernels::Data& theta_inc, const lfric::kernels::ConstData& theta_n,
-    const int stencil_size, const Kokkos::View<const int***>& stencil, const lfric::kernels::ConstData& visc_h,
-    const lfric::kernels::ConstData& dx_at_w2, const lfric::kernels::Dofmap& map_wt,
-    const lfric::kernels::Dofmap& map_w2) {
-  const int wt = map_wt(cell, 0);
-  if (stencil_size < 5) {
-    for (int k = 0; k <= nlayers; ++k) theta_inc(wt + k) = 0.0;
-    return;
-  }
-  const int w2_west = map_w2(cell, lfric::ref::W);
-  const int w2_east = map_w2(cell, lfric::ref::E);
-  const int centre = stencil(cell, 0, 0);
-  const int west = stencil(cell, 1, 0);
-  const int east = stencil(cell, 3, 0);
+struct tracer_tutorial_diff_kernel {
+  static constexpr const char* name = "tracer_tutorial_diff";
+  static constexpr auto meta_args =
+      lfric::psy::args(lfric::psy::field(lfric::psy::GH_WRITE, lfric::psy::Wtheta),  // theta_inc
+                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::Wtheta,
+                                         lfric::psy::STENCIL(lfric::psy::CROSS)),  // theta_n
+                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::Wtheta),  // visc_h
+                       lfric::psy::field(lfric::psy::GH_READ, lfric::psy::W2));     // dx_at_w2
+  static constexpr auto operates_on = lfric::psy::CELL_COLUMN;
 
-  theta_inc(wt) = 0.0;
-  for (int k = 1; k < nlayers; ++k) {
-    const r_def inv_dx = 2.0 / (dx_at_w2(w2_west + k) + dx_at_w2(w2_east + k));
-    const r_def idx2 = inv_dx * inv_dx;
-    const r_def d2dx = (theta_n(west + k) - 2.0 * theta_n(centre + k) + theta_n(east + k)) * idx2;
-    theta_inc(wt + k) = visc_h(wt + k) * d2dx;
+  // theta_n's stencil cells are the cell itself, then its W, S, E, N neighbours.
+  KOKKOS_INLINE_FUNCTION void operator()(const lfric::psy::Column& col, const lfric::psy::out<>& theta_inc,
+                                         const lfric::psy::in_stencil<>& theta_n, const lfric::psy::in<>& visc_h,
+                                         const lfric::psy::in<>& dx_at_w2) const {
+    using lfric::ref::E;
+    using lfric::ref::W;
+    const int nlayers = col.nlayers;
+    if (theta_n.size() < 5) {
+      for (int k = 0; k <= nlayers; ++k) theta_inc(0, k) = 0.0;
+      return;
+    }
+    constexpr int centre = 0, west = 1, east = 3;
+    theta_inc(0, 0) = 0.0;
+    for (int k = 1; k < nlayers; ++k) {
+      const r_def inv_dx = 2.0 / (dx_at_w2(W, k) + dx_at_w2(E, k));
+      const r_def idx2 = inv_dx * inv_dx;
+      const r_def d2dx = (theta_n(west, 0, k) - 2.0 * theta_n(centre, 0, k) + theta_n(east, 0, k)) * idx2;
+      theta_inc(0, k) = visc_h(0, k) * d2dx;
+    }
+    theta_inc(0, nlayers) = 0.0;
   }
-  theta_inc(wt + nlayers) = 0.0;
-}
+};
 
 // Everything the model holds between time steps (LFRic's modeldb).
 struct Model {
