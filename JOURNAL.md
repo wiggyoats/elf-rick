@@ -3714,3 +3714,26 @@ single-scheme cases give exactly the same output as before.
   - Lesson: a kcap runner must not set globals that the model's set-up owns.
 - **The compiler is ruled out** as the cause of the remaining last-bit differences on this machine: g++ 14
   gives the same results as g++ 13 on all 11 tests tried.
+- **The moist gm differences on the cloud machine are the reference's machine dependence, as far as can be
+  told here.**
+  - The Fortran gungho_model built here (`build_gungho_model_cloud.sh`) does not reproduce the committed
+    gm-mb2-si log (25 of 100 lines). It does not reproduce the dry gm-d2-si either (111 of 134 lines), which
+    the port passes. gm-mb1-si is IDENTICAL.
+  - Cause: libgfortran 13 picks its `MATMUL` routine per CPU (here AVX-512; on the reference machine, AMD
+    FMA3), and the routines give different bits. This was shown by forcing each one through an `LD_PRELOAD`
+    that patches libgfortran's `__cpu_model` copy.
+  - The step-1 BLOCK_GCR residual on gm-mb2-si:
+
+    | Run | Residual |
+    |---|---|
+    | committed reference | 0.77009195E-01 |
+    | Fortran here, native (AVX-512) MATMUL | 0.77008825E-01 |
+    | Fortran here, AMD MATMUL | 0.77008633E-01 |
+    | Fortran here, AMD MATMUL and correctly rounded libm | 0.77009182E-01 |
+    | port | 0.77008610E-01 |
+
+  - The port hard-codes the reference machine's MATMUL order. Its remaining difference (no better with a
+    correctly rounded libm) is not explained.
+  - The 5 `gm_moist_metoffice_*` tests and the 4 toga/gabls4 SCM tests need the reference machine (gfortran 15
+    runtime on AMD, its libm) to compare bit for bit. Treat their failures on other machines as expected
+    unless they also fail there.
