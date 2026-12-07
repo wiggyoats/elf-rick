@@ -2842,7 +2842,7 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
     // With a minimum value (moisture) the Fortran copies dof for dof rather
     // than injecting; the two spaces number their dofs alike.
     if (ft.enforce_min_value)
-      builtins::setval_X(fn, field_n);
+      builtins::setval_X(fn, field_n.viewed_on(sh_w3));
     else
       inject_wt_to_sh_w3(fn, field_n);
   }
@@ -2859,7 +2859,7 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
 
   if (wtheta && compute_adv_field) {
     if (ft.enforce_min_value)
-      builtins::setval_X(field_np1, fnp1);
+      builtins::setval_X(field_np1.viewed_on(fnp1.fs_ptr()), fnp1);
     else
       inject_sh_w3_to_wt(field_np1, fnp1);
   }
@@ -3205,7 +3205,8 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
   constexpr int nummr_to_transport = 4;
   for (int i = 0; i < nummr_to_transport; ++i) {
     const Field rho_x_star(sh_w3, "rho_X_star");
-    builtins::X_times_Y(rho_x_star, rho_star_sh, mr[i]);
+    // mr is on Wtheta; the Fortran passes it beside shifted-mesh W3 fields (same dof numbering)
+    builtins::X_times_Y(rho_x_star, rho_star_sh, mr[i].viewed_on(sh_w3));
     exchange_to(rho_x_star, 1);
     exchange_to(mr[i], 1);
     const auto rx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rho_x_star.data());
@@ -3248,7 +3249,7 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
     const Field inc(sh_w3, "rho_X_inc"), rho_x_np1(sh_w3, "rho_X_np1");
     fv_divergence_3d_ffsl(inc, tracer_flux, volume);
     builtins::X_minus_Y(rho_x_np1, rho_x_star, inc);
-    builtins::X_divideby_Y(mr[i], rho_x_np1, rho_np1_sh);
+    builtins::X_divideby_Y(mr[i].viewed_on(sh_w3), rho_x_np1, rho_np1_sh);
     builtins::inc_max_aX(0.0, mr[i]);
   }
 }
