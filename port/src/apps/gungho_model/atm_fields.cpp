@@ -1,6 +1,11 @@
 #include "apps/gungho_model/atm_fields.hpp"
 
 #include <algorithm>
+#include <vector>
+#include <map>
+#include <cstdlib>
+#include <cstdio>
+#include <chrono>
 #include <cctype>
 #include <cstring>
 #include <stdexcept>
@@ -198,7 +203,42 @@ void Store::halo_exchange(const std::string& name) {
   }
 }
 
+namespace {
+// LFRIC_PHYS_TIMING=1: the wall time of each call site (argument set-up and kernel), printed at exit.
+struct PhysTiming {
+  std::map<std::string, std::pair<double, long>> t;
+  ~PhysTiming() {
+    if (t.empty()) return;
+    std::vector<std::pair<double, std::string>> v;
+    double total = 0.0;
+    for (const auto& [k, x] : t) {
+      v.emplace_back(x.first, k);
+      total += x.first;
+    }
+    std::sort(v.rbegin(), v.rend());
+    std::fprintf(stderr, "physics call sites: %.3f s in all\n", total);
+    for (const auto& [sec, k] : v) std::fprintf(stderr, "  %-32s %9.3f s %6ld calls\n", k.c_str(), sec, t[k].second);
+  }
+};
+PhysTiming& phys_timing() {
+  static PhysTiming pt;
+  return pt;
+}
+const bool phys_timing_on = std::getenv("LFRIC_PHYS_TIMING") != nullptr;
+}  // namespace
+
 void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, const Alias& alias, int loop_stop) {
+  const auto t0 = std::chrono::steady_clock::now();
+  struct Stop {
+    const std::string& key;
+    std::chrono::steady_clock::time_point t0;
+    ~Stop() {
+      if (!phys_timing_on) return;
+      auto& x = phys_timing().t[key];
+      x.first += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      ++x.second;
+    }
+  } timer{key, t0};
   const SiteInfo* site = nullptr;
   for (const auto& s : site_table)
     if (key == s.key) site = &s;
