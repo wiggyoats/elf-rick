@@ -168,6 +168,34 @@ struct Quadrature {
   Kokkos::View<const r_def*> wqp_h, wqp_v;
 };
 
+// Basis functions at the points of a face or edge quadrature rule: (component, df, point, face or edge).
+using FaceBasis = Kokkos::View<const r_def****>;
+
+// What a GH_QUADRATURE_FACE kernel receives after its basis functions (the Fortran's nfaces_qr, nqp_f, wqp_f): the
+// number of faces of the rule, the points on each, and the weights (point, face).
+struct FaceQuadrature {
+  int nfaces = 0, nqp_f = 0;
+  Kokkos::View<const r_def**> wqp_f;
+};
+
+// The same for GH_QUADRATURE_EDGE (nedges_qr, nqp_e, wqp_e).
+struct EdgeQuadrature {
+  int nedges = 0, nqp_e = 0;
+  Kokkos::View<const r_def**> wqp_e;
+};
+
+// A reference-element property that is a set of vectors: (component, face), the Fortran's
+// outward_normals_to_horizontal_faces(:, face) and its siblings.
+using ReferenceNormals = Kokkos::View<const r_def**>;
+
+// meta_mesh adjacent_face, for one cell: a(face) is the face of the neighbouring cell that the cell's horizontal face
+// `face` is, zero-based.
+struct AdjacentFaces {
+  Kokkos::View<const int**> map;
+  int cell;
+  KOKKOS_INLINE_FUNCTION int operator()(const int face) const { return map(cell, face); }
+};
+
 // What the boundary-condition kernel (enforce_bc) receives, as PSyclone passes
 // boundary_dofs: (df, side) is 0 where dof df lies on the bottom (side 0) or
 // top (side 1) boundary of the domain and 1 elsewhere.

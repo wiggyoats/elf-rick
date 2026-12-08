@@ -171,6 +171,38 @@ enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEd
 inline constexpr Shape GH_EVALUATOR = Shape::Evaluator, GH_QUADRATURE_XYoZ = Shape::QuadratureXYoZ,
                        GH_QUADRATURE_FACE = Shape::QuadratureFace, GH_QUADRATURE_EDGE = Shape::QuadratureEdge;
 
+// --- mesh and reference-element properties (LFRic's meta_mesh, meta_reference_element) -------------
+
+// meta_mesh = mesh_data_type(adjacent_face): for each horizontal face of the cell, the face of the
+// neighbouring cell that it is (zero-based here).
+enum class MeshProperty { AdjacentFace };
+inline constexpr MeshProperty ADJACENT_FACE = MeshProperty::AdjacentFace;
+
+template <class... P>
+constexpr auto mesh_properties(P... p) {
+  return std::array<MeshProperty, sizeof...(P)>{p...};
+}
+
+// meta_reference_element = reference_element_data_type(outward_normals_to_horizontal_faces, ...): the unit normals
+// of the faces of the reference cell.
+enum class RefElementProperty {
+  NormalsToHorizontalFaces, NormalsToVerticalFaces, NormalsToFaces,
+  OutwardNormalsToHorizontalFaces, OutwardNormalsToVerticalFaces, OutwardNormalsToFaces
+};
+inline constexpr RefElementProperty NORMALS_TO_HORIZONTAL_FACES = RefElementProperty::NormalsToHorizontalFaces,
+                                    NORMALS_TO_VERTICAL_FACES = RefElementProperty::NormalsToVerticalFaces,
+                                    NORMALS_TO_FACES = RefElementProperty::NormalsToFaces,
+                                    OUTWARD_NORMALS_TO_HORIZONTAL_FACES =
+                                        RefElementProperty::OutwardNormalsToHorizontalFaces,
+                                    OUTWARD_NORMALS_TO_VERTICAL_FACES =
+                                        RefElementProperty::OutwardNormalsToVerticalFaces,
+                                    OUTWARD_NORMALS_TO_FACES = RefElementProperty::OutwardNormalsToFaces;
+
+template <class... P>
+constexpr auto reference_element_properties(P... p) {
+  return std::array<RefElementProperty, sizeof...(P)>{p...};
+}
+
 // --- what the kernel operates on ---------------------------------------------------------------
 
 enum class OperatesOn { CellColumn, Dof, Domain };
