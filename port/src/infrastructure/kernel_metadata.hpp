@@ -106,6 +106,10 @@ constexpr Stencil STENCIL(StencilShape shape, int extent = 0) { return {shape, e
 
 enum class ArgType { Field, Operator, ColumnwiseOperator, Scalar };
 
+// mesh_arg = GH_COARSE / GH_FINE: which of the two meshes of an inter-grid kernel a field is on.
+enum class MeshArg { None, Coarse, Fine };
+inline constexpr MeshArg GH_COARSE = MeshArg::Coarse, GH_FINE = MeshArg::Fine;
+
 struct Arg {
   ArgType type;
   DataType data_type;
@@ -114,10 +118,17 @@ struct Arg {
   SpaceId from_space{SpaceId::AnySpace, 0};  // operators: the "from" space
   Stencil stencil{};
   int vector_size = 1;  // GH_FIELD*3
+  MeshArg mesh = MeshArg::None;  // inter-grid kernels: the mesh the field is on
 };
 
 // arg_type(GH_FIELD, data_type, access, space [, STENCIL(...)])
 constexpr Arg field(DataType d, Access a, SpaceId s, Stencil st = {}) { return {ArgType::Field, d, a, s, s, st, 1}; }
+// arg_type(GH_FIELD, data_type, access, space, mesh_arg = GH_COARSE or GH_FINE)
+constexpr Arg field(DataType d, Access a, SpaceId s, MeshArg m) {
+  Arg r{ArgType::Field, d, a, s, s, {}, 1};
+  r.mesh = m;
+  return r;
+}
 // arg_type(GH_FIELD*n, data_type, access, space)
 template <int N>
 constexpr Arg field_vector(DataType d, Access a, SpaceId s) {
@@ -171,6 +182,38 @@ enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEd
 inline constexpr Shape GH_EVALUATOR = Shape::Evaluator, GH_QUADRATURE_XYoZ = Shape::QuadratureXYoZ,
                        GH_QUADRATURE_FACE = Shape::QuadratureFace, GH_QUADRATURE_EDGE = Shape::QuadratureEdge;
 
+// --- mesh and reference-element properties (LFRic's meta_mesh, meta_reference_element) -------------
+
+// meta_mesh = mesh_data_type(adjacent_face): for each horizontal face of the cell, the face of the
+// neighbouring cell that it is (zero-based here).
+enum class MeshProperty { AdjacentFace };
+inline constexpr MeshProperty ADJACENT_FACE = MeshProperty::AdjacentFace;
+
+template <class... P>
+constexpr auto mesh_properties(P... p) {
+  return std::array<MeshProperty, sizeof...(P)>{p...};
+}
+
+// meta_reference_element = reference_element_data_type(outward_normals_to_horizontal_faces, ...): the unit normals
+// of the faces of the reference cell.
+enum class RefElementProperty {
+  NormalsToHorizontalFaces, NormalsToVerticalFaces, NormalsToFaces,
+  OutwardNormalsToHorizontalFaces, OutwardNormalsToVerticalFaces, OutwardNormalsToFaces
+};
+inline constexpr RefElementProperty NORMALS_TO_HORIZONTAL_FACES = RefElementProperty::NormalsToHorizontalFaces,
+                                    NORMALS_TO_VERTICAL_FACES = RefElementProperty::NormalsToVerticalFaces,
+                                    NORMALS_TO_FACES = RefElementProperty::NormalsToFaces,
+                                    OUTWARD_NORMALS_TO_HORIZONTAL_FACES =
+                                        RefElementProperty::OutwardNormalsToHorizontalFaces,
+                                    OUTWARD_NORMALS_TO_VERTICAL_FACES =
+                                        RefElementProperty::OutwardNormalsToVerticalFaces,
+                                    OUTWARD_NORMALS_TO_FACES = RefElementProperty::OutwardNormalsToFaces;
+
+template <class... P>
+constexpr auto reference_element_properties(P... p) {
+  return std::array<RefElementProperty, sizeof...(P)>{p...};
+}
+
 // --- what the kernel operates on ---------------------------------------------------------------
 
 enum class OperatesOn { CellColumn, Dof, Domain };
@@ -213,6 +256,23 @@ constexpr EvalTargets kernel_evaluator_targets() {
       if ((a.type == ArgType::Field || a.type == ArgType::Operator) && writes(a.access)) add(a.space);
   }
   return t;
+}
+
+// An inter-grid kernel has fields with mesh_arg: it loops over the cells of the coarse mesh and is given the fine
+// cells under each (PSyclone's is_intergrid).
+template <class K>
+constexpr bool is_intergrid() {
+  for (const Arg& a : K::meta_args)
+    if (a.mesh != MeshArg::None) return true;
+  return false;
+}
+
+// The first argument on the coarse mesh (the loop's mesh) and the first on the fine mesh.
+template <class K>
+constexpr int intergrid_arg(const MeshArg which) {
+  for (std::size_t i = 0; i < K::meta_args.size(); ++i)
+    if (K::meta_args[i].mesh == which) return static_cast<int>(i);
+  return -1;
 }
 
 template <class K>

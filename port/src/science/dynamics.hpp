@@ -12,6 +12,7 @@
 
 #include "driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
@@ -24,54 +25,6 @@
 namespace lfric::kernels {
 
 using FaceBasis = Kokkos::View<const r_def****>;  // (component, df, point, face)
-
-// Port of pressure_gradient_bd_code: the boundary term left by integrating
-// the pressure gradient by parts, on the cell's four side faces. Exner
-// pressure on a face is the mean of the two cells that share it.
-KOKKOS_INLINE_FUNCTION void pressure_gradient_bd_code(
-    const int cell, const int nlayers, const Data& r_u_bd, const ConstData& exner, const int stencil_w3_size,
-    const Kokkos::View<const int***>& stencil_w3_map, const ConstData& theta, const ConstData& moist_dyn_gas,
-    const ConstData& moist_dyn_tot, const r_def cp, const int ndf_w2, const Dofmap& map_w2,
-    const FaceBasis& w2_basis_face, const int ndf_w3, const FaceBasis& w3_basis_face, const int ndf_wtheta,
-    const Dofmap& map_wtheta, const FaceBasis& wtheta_basis_face, const Kokkos::View<const int**>& adjacent_face,
-    const int nqp_f, const Kokkos::View<const r_def**>& wqp_f) {
-  if (stencil_w3_size < 5) return;
-  // Outward normals of the faces W, S, E, N.
-  const r_def normal[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
-  r_def exner_e[max_ndf_local], exner_next_e[max_ndf_local], theta_v_e[max_ndf_local];
-  r_def pressure_gradient_bd_e[max_ndf_vector];
-  for (int k = 0; k < nlayers; ++k) {
-    for (int df = 0; df < ndf_w2; ++df) pressure_gradient_bd_e[df] = 0.0;
-    for (int face = 0; face < 4; ++face) {
-      const int face_next = adjacent_face(cell, face);
-      for (int df = 0; df < ndf_w3; ++df) {
-        exner_e[df] = exner(stencil_w3_map(cell, 0, df) + k);
-        exner_next_e[df] = exner(stencil_w3_map(cell, face + 1, df) + k);
-      }
-      for (int df = 0; df < ndf_wtheta; ++df) {
-        const int i = map_wtheta(cell, df) + k;
-        theta_v_e[df] = theta(i) * moist_dyn_gas(i) / moist_dyn_tot(i);
-      }
-      for (int qp = 0; qp < nqp_f; ++qp) {
-        r_def exner_av = 0.0;
-        for (int df = 0; df < ndf_w3; ++df)
-          exner_av = exner_av + 0.5 * (exner_e[df] * w3_basis_face(0, df, qp, face) +
-                                       exner_next_e[df] * w3_basis_face(0, df, qp, face_next));
-        r_def theta_v_at_fquad = 0.0;
-        for (int df = 0; df < ndf_wtheta; ++df)
-          theta_v_at_fquad = theta_v_at_fquad + theta_v_e[df] * wtheta_basis_face(0, df, qp, face);
-        for (int df = 0; df < ndf_w2; ++df) {
-          r_def v_dot_n = 0.0;
-          for (int d = 0; d < 3; ++d) v_dot_n = v_dot_n + w2_basis_face(d, df, qp, face) * normal[face][d];
-          const r_def bdary_term = -(cp * v_dot_n * theta_v_at_fquad * exner_av);
-          pressure_gradient_bd_e[df] = pressure_gradient_bd_e[df] + wqp_f(qp, face) * bdary_term;
-        }
-      }
-    }
-    for (int df = 0; df < ndf_w2; ++df)
-      r_u_bd(map_w2(cell, df) + k) = r_u_bd(map_w2(cell, df) + k) + pressure_gradient_bd_e[df];
-  }
-}
 
 }  // namespace lfric::kernels
 
@@ -92,23 +45,9 @@ inline kernels::FaceBasis face_basis(const FunctionSpace& fs, const QuadratureFa
   return out;
 }
 
-// For each cell and side face, which face of the neighbouring cell it is.
-// Port of calc_face_id_in_adjacent_cell (zero-based).
-inline Kokkos::View<const int**> adjacent_face(const Mesh& mesh) {
-  const int ncells = mesh.ncells_2d_with_ghost();
-  Kokkos::View<int**> out("adjacent_face", ncells, 4);
-  const auto host = Kokkos::create_mirror_view(out);
-  for (int cell = 0; cell < ncells; ++cell)
-    for (int face = 0; face < 4; ++face) {
-      const int next_cell = mesh.cell_next(face, cell);
-      host(cell, face) = (face + 2) % 4;  // no neighbour held here: the opposite face
-      if (next_cell >= 0)
-        for (int next_face = 0; next_face < 4; ++next_face)
-          if (mesh.cell_next(next_face, next_cell) == cell) host(cell, face) = next_face;
-    }
-  Kokkos::deep_copy(out, host);
-  return out;
-}
+// For each cell and side face, which face of the neighbouring cell it is (calc_face_id_in_adjacent_cell, zero-based).
+// A kernel with meta_mesh adjacent_face gets this from psy::invoke; this is the same array for hand-written loops.
+inline Kokkos::View<const int**> adjacent_face(const Mesh& mesh) { return psy::detail::adjacent_face_of(mesh); }
 
 // phi = the geopotential at the W3 nodes. (An owned-cell loop over discontinuous fields: PSyclone makes no halo
 // exchange, and neither does invoke.)
@@ -141,37 +80,13 @@ inline void hydrostatic(const Field& r_u, const ThermodynamicState& s, const Fie
   psy::invoke(kernels::hydrostatic_kernel{}, r_u, s.exner, s.theta, moist_dyn, phi, cp, q);
 }
 
-// r_u += the boundary part of the pressure gradient.
+// r_u += the boundary part of the pressure gradient. exner is read through a depth-1 stencil by a loop to the depth-1
+// halo, so it must have a halo of depth 2 (the Fortran's exner_big_halo).
 inline void pressure_gradient_bd(const Field& r_u, const ThermodynamicState& s, const r_def cp,
                                  const QuadratureFace& qf) {
-  for (const Field* f : {&s.exner, &s.theta, &s.moist_dyn_gas, &s.moist_dyn_tot}) exchange_if_dirty(*f);
-  const FunctionSpace &w2 = r_u.fs(), &w3 = s.exner.fs(), &wt = s.theta.fs();
-  const kernels::FaceBasis w2_basis = face_basis(w2, qf), w3_basis = face_basis(w3, qf), wt_basis = face_basis(wt, qf);
-  Kokkos::View<r_def**> weights("wqp_f", qf.np, 4);
-  {
-    const auto host = Kokkos::create_mirror_view(weights);
-    for (int face = 0; face < 4; ++face)
-      for (int p = 0; p < qf.np; ++p) host(p, face) = qf.weights[face][p];
-    Kokkos::deep_copy(weights, host);
-  }
-  const Kokkos::View<const r_def**> wqp_f = weights;
-  const StencilDofmap& st = w3.stencil_cross(1);
-  const Kokkos::View<const int***> stencil = st.dofmap;
-  const Kokkos::View<const int*> stencil_size = st.local_size;
-  const Mesh& mesh = w2.mesh();
-  const auto adjacent = adjacent_face(mesh);
-  const auto ru = r_u.data();
-  const kernels::ConstData exner = s.exner.data(), theta = s.theta.data(), gas = s.moist_dyn_gas.data(),
-                           tot = s.moist_dyn_tot.data();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w2.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_f = qf.np;
-  psy::for_each_cell_coloured(
-      "pressure_gradient_bd", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::pressure_gradient_bd_code(cell, nlayers, ru, exner, stencil_size(cell), stencil, theta, gas, tot, cp,
-                                           ndf_w2, map_w2, w2_basis, ndf_w3, w3_basis, ndf_wt, map_wt, wt_basis,
-                                           adjacent, nqp_f, wqp_f);
-      });
-  r_u.set_dirty();
+  const std::array<Field, 3> moist_dyn{s.moist_dyn_gas, s.moist_dyn_tot,
+                                       s.moist_dyn_fac ? *s.moist_dyn_fac : s.moist_dyn_tot};
+  psy::invoke(kernels::pressure_gradient_bd_kernel{}, r_u, psy::stencil(s.exner, 1), s.theta, moist_dyn, cp, qf);
 }
 
 // exner = the equation of state applied to rho and theta, projected into W3.
