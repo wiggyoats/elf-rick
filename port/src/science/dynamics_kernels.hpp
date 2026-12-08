@@ -148,6 +148,71 @@ struct compute_coriolis_matrix_kernel {
   }
 };
 
+// Port of pressure_gradient_bd_kernel_mod: the boundary term left by integrating the pressure gradient by parts, on
+// the cell's four side faces. Exner pressure on a face is the mean of the two cells that share it (a CROSS stencil of
+// depth 1), so the loop to the depth-1 halo reads exner to depth 2.
+struct pressure_gradient_bd_kernel {
+  static constexpr const char* name = "pressure_gradient_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                      // r_u_bd
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::W3, psy::STENCIL(psy::CROSS)),           // exner
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::Wtheta),                                 // theta
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::Wtheta),                       // moist_dyn
+                psy::scalar(psy::GH_REAL, psy::GH_READ));                                            // cp
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::W2, psy::GH_BASIS), psy::func(psy::W3, psy::GH_BASIS),
+                                                psy::func(psy::Wtheta, psy::GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  // Positions in the moisture factors vector (moist_dyn_gas, moist_dyn_tot, moist_dyn_fac).
+  static constexpr int gas_law = 0, total_mass = 1;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& r_u_bd, const psy::in_stencil<>& exner,
+                               const psy::in<>& theta, const psy::in_vector<3>& moist_dyn, const r_def cp,
+                               const psy::FaceBasis& w2_basis_face, const psy::FaceBasis& w3_basis_face,
+                               const psy::FaceBasis& wtheta_basis_face, const int nfaces_re_h,
+                               const psy::ReferenceNormals& outward_normals_to_horizontal_faces,
+                               const psy::AdjacentFaces& opposite_face, const psy::FaceQuadrature& qr) const {
+    // Near the edge of a regional domain the stencil has fewer than 5 cells: nothing to do (LFRic ticket #2958).
+    if (exner.size() < 5) return;
+    const int ndf_w2 = r_u_bd.ndf(), ndf_w3 = exner.ndf(), ndf_wtheta = theta.ndf(), nqp_f = qr.nqp_f;
+    r_def exner_e[max_ndf_local], exner_next_e[max_ndf_local], theta_v_e[max_ndf_local];
+    r_def pressure_gradient_bd_e[max_ndf_vector];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_w2; ++df) pressure_gradient_bd_e[df] = 0.0;
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        // The face of the neighbouring cell that this face is.
+        const int face_next = opposite_face(face);
+        for (int df = 0; df < ndf_w3; ++df) {
+          exner_e[df] = exner(0, df, k);
+          exner_next_e[df] = exner(face + 1, df, k);
+        }
+        for (int df = 0; df < ndf_wtheta; ++df)
+          theta_v_e[df] = theta(df, k) * moist_dyn(gas_law, df, k) / moist_dyn(total_mass, df, k);
+        for (int qp = 0; qp < nqp_f; ++qp) {
+          r_def exner_av = 0.0;
+          for (int df = 0; df < ndf_w3; ++df)
+            exner_av = exner_av + 0.5 * (exner_e[df] * w3_basis_face(0, df, qp, face) +
+                                         exner_next_e[df] * w3_basis_face(0, df, qp, face_next));
+          r_def theta_v_at_fquad = 0.0;
+          for (int df = 0; df < ndf_wtheta; ++df)
+            theta_v_at_fquad = theta_v_at_fquad + theta_v_e[df] * wtheta_basis_face(0, df, qp, face);
+          for (int df = 0; df < ndf_w2; ++df) {
+            r_def v_dot_n = 0.0;
+            for (int d = 0; d < 3; ++d)
+              v_dot_n = v_dot_n + w2_basis_face(d, df, qp, face) * outward_normals_to_horizontal_faces(d, face);
+            const r_def bdary_term = -(cp * v_dot_n * theta_v_at_fquad * exner_av);
+            pressure_gradient_bd_e[df] = pressure_gradient_bd_e[df] + qr.wqp_f(qp, face) * bdary_term;
+          }
+        }
+      }
+      for (int df = 0; df < ndf_w2; ++df) r_u_bd(df, k) = r_u_bd(df, k) + pressure_gradient_bd_e[df];
+    }
+  }
+};
+
 // Port of hydrostatic_code: adds to r_u the weak form of
 // -cp theta_v grad(exner) - grad(geopotential), integrated by parts. The Fortran's
 // third moisture factor (moist_dyn_fac) is not used in the arithmetic.
