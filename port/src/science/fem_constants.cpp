@@ -96,10 +96,7 @@ const Field& FemConstants::inverse_lumped_mass_matrix_w1() {
     builtins::setval_c(ones, 1.0);
     builtins::setval_c(mm_w1_lumped_inv_, 0.0);
     ops::matrix_vector(mm_w1_lumped_inv_, ones, mm);
-    const auto d = mm_w1_lumped_inv_.data();
-    psy::for_each_dof("inc_X_powint_n", mm_w1_lumped_inv_.fs().last_dof_annexed(),
-                      KOKKOS_LAMBDA(const int df) { d(df) = 1.0 / d(df); });
-    mm_w1_lumped_inv_.set_dirty();
+    builtins::inc_X_powint_n(mm_w1_lumped_inv_, -1);
   }
   return mm_w1_lumped_inv_;
 }
