@@ -125,116 +125,15 @@ FieldT<Real> lumped_inverse(const OperatorT<Real>& mm) {
 // Initial conditions
 // ---------------------------------------------------------------------------
 
-// Port of xyz2llr.
-void xyz2llr(const r_def x, const r_def y, const r_def z, r_def& longitude, r_def& latitude, r_def& radius) {
-  const r_def tol = 10.0e-8;
-  if (x == 0.0) {
-    longitude = y >= 0.0 ? 0.5 * PI : -0.5 * PI;
-  } else {
-    longitude = std::atan(y / x);
-    if (x < 0.0) longitude = y >= 0.0 ? longitude + PI : longitude - PI;
-  }
-  radius = std::sqrt(x * x + y * y);
-  if (std::fabs(radius) < tol) {
-    latitude = z > 0.0 ? 0.5 * PI : -0.5 * PI;
-    longitude = 0.0;
-  } else {
-    latitude = std::atan(z / radius);
-  }
-  radius = std::sqrt(x * x + y * y + z * z);
-}
-
-// Port of generate_global_gw_fields: background potential temperature of the
-// DCMIP gravity-wave test at latitude lat and height z.
-r_def background_theta(const Settings& s, const r_def lat, const r_def z) {
-  const r_def T_EQUATOR = 300.0;
-  const r_def p_equator = s.surface_pressure;
-  const r_def bigG = s.gravity * s.gravity / (s.bvf_square * s.cp);
-  r_def u00 = s.u0;
-  if (s.rotating) throw std::runtime_error("gravity_wave port: rotating reference state is not ported");
-  const r_def exp_fac = u00 * (std::cos(2.0 * lat) - 1.0);
-  const r_def tsurf =
-      bigG + (T_EQUATOR - bigG) * std::exp(-(s.u0 * s.bvf_square / (4.0 * (s.gravity * s.gravity))) * exp_fac);
-  const r_def psurf =
-      p_equator * std::exp((s.u0 / (4.0 * bigG * s.rd)) * exp_fac) * std::pow(tsurf / T_EQUATOR, s.cp / s.rd);
-  const r_def pressure =
-      psurf * std::pow((bigG / tsurf) * std::exp(-s.bvf_square * z / s.gravity) + 1.0 - (bigG / tsurf), s.cp / s.rd);
-  const r_def temperature =
-      bigG * (1.0 - std::exp(s.bvf_square * z / s.gravity)) + tsurf * std::exp(s.bvf_square * z / s.gravity);
-  const r_def exner = std::pow(pressure / s.p_zero, s.kappa);
-  return temperature / exner;
-}
-
-// Port of generate_global_gw_pert: the potential-temperature perturbation.
-r_def perturbation_theta(const Settings& s, const r_def scaled_radius, const r_def lon, const r_def lat, const r_def z) {
-  const r_def D = 625000.0, PHIC = 0.0, DELTA_THETA = 1.0, LZ = 10000.0;
-  const r_def sin_tmp = std::sin(lat) * std::sin(PHIC);
-  const r_def cos_tmp = std::cos(lat) * std::cos(PHIC);
-  const r_def lambda_c = s.pert_centre / 180.0 * PI;
-  const r_def r = scaled_radius * std::acos(sin_tmp + cos_tmp * std::cos(lon - lambda_c));
-  const r_def D_scaled = s.pert_width_scaling * D / s.scaling_factor;
-  const r_def shape_function = (D_scaled * D_scaled) / (D_scaled * D_scaled + r * r);
-  return DELTA_THETA * shape_function * std::sin(PI * z / LZ);
-}
-
-// Port of analytic_buoyancy on the sphere.
-r_def analytic_buoyancy(const Settings& s, const r_def scaled_radius, const r_def xyz[3]) {
-  r_def lon, lat, radius;
-  xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
-  r_def lon2, lat2, r2;  // reference_profile converts again
-  xyz2llr(xyz[0], xyz[1], xyz[2], lon2, lat2, r2);
-  const r_def theta_0 = background_theta(s, lat2, r2 - scaled_radius);
-  const r_def theta_p = perturbation_theta(s, scaled_radius, lon, lat, radius - scaled_radius);
-  return theta_p / theta_0 * s.gravity;
-}
-
-// Port of initial_buoyancy_code over the whole mesh, on the host.
+// Port of initial_buoyancy_alg: the analytic buoyancy at the Wtheta nodes.
 void initial_buoyancy(const Model& model, const Field& buoyancy) {
   const Coordinates& c = model.coordinates;
-  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
-  ops::exchange_if_dirty(c.panel_id);
-  const FunctionSpace& wt = buoyancy.fs();
-  const FunctionSpace& wx = c.chi[0].fs();
-  const coords::ChiTransform& t = c.transform;
-  if (!t.xyz && t.to_stretch) throw std::runtime_error("gravity_wave port: stretched meshes are not ported");
-
-  // The coordinate basis at the buoyancy space's nodal points.
-  std::vector<std::array<r_def, 3>> nodes;
-  for (int df = 0; df < wt.ndf(); ++df) nodes.push_back(wt.nodal_coords(df));
-  const auto wx_basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(nodes, false));
-
-  const auto chi1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data());
-  const auto chi2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data());
-  const auto chi3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data());
-  const auto panel = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data());
-  auto b = Kokkos::create_mirror_view(buoyancy.data());
-  Kokkos::deep_copy(b, buoyancy.data());
-
-  const int nlayers = wt.nlayers(), ndf_wt = wt.ndf(), ndf_wx = wx.ndf();
-  std::vector<r_def> chi_1_e(ndf_wx), chi_2_e(ndf_wx), chi_3_e(ndf_wx);
-  for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell) {
-    const int ipanel = static_cast<int>(panel(c.panel_id.fs().dofmap_host(cell, 0)));
-    for (int k = 0; k < nlayers; ++k) {
-      for (int df0 = 0; df0 < ndf_wx; ++df0) {
-        chi_1_e[df0] = chi1(wx.dofmap_host(cell, df0) + k);
-        chi_2_e[df0] = chi2(wx.dofmap_host(cell, df0) + k);
-        chi_3_e[df0] = chi3(wx.dofmap_host(cell, df0) + k);
-      }
-      for (int df = 0; df < ndf_wt; ++df) {
-        r_def chi_wt[3] = {0.0, 0.0, 0.0};
-        for (int df0 = 0; df0 < ndf_wx; ++df0) {
-          chi_wt[0] = chi_wt[0] + chi_1_e[df0] * wx_basis(0, df0, df);
-          chi_wt[1] = chi_wt[1] + chi_2_e[df0] * wx_basis(0, df0, df);
-          chi_wt[2] = chi_wt[2] + chi_3_e[df0] * wx_basis(0, df0, df);
-        }
-        r_def xyz[3] = {chi_wt[0], chi_wt[1], chi_wt[2]};  // chi2xyz
-        if (!t.xyz) coords::alphabetar2xyz(chi_wt[0], chi_wt[1], chi_wt[2] + t.scaled_radius, ipanel, xyz[0], xyz[1], xyz[2]);
-        b(wt.dofmap_host(cell, df) + k) = analytic_buoyancy(model.settings, t.scaled_radius, xyz);
-      }
-    }
-  }
-  Kokkos::deep_copy(buoyancy.data(), b);
-  buoyancy.set_dirty();
+  const Settings& s = model.settings;
+  if (s.rotating) throw std::runtime_error("gravity_wave port: rotating reference state is not ported");
+  if (!c.transform.xyz && c.transform.to_stretch) throw std::runtime_error("gravity_wave port: stretched meshes are not ported");
+  const GravityWaveBuoyancy test{s.surface_pressure, s.gravity, s.bvf_square, s.cp, s.rd, s.p_zero,
+                                 s.kappa, s.scaling_factor, s.u0, s.pert_centre, s.pert_width_scaling};
+  psy::invoke(initial_buoyancy_kernel{c.transform, test}, buoyancy, c.chi, c.panel_id);
 }
 
 // ---------------------------------------------------------------------------

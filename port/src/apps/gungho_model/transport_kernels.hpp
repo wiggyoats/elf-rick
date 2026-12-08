@@ -349,4 +349,34 @@ struct rtheta_kernel {
   }
 };
 
+// sci_sort_column_above_kernel: insertion sort of theta in each column, in the
+// levels above the first at or above height_to_sort_above.
+struct sort_column_above_kernel {
+  static constexpr const char* name = "sort_column_above";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),  // theta
+                                              field(GH_REAL, GH_READ, Wtheta),       // height_wth
+                                              scalar(GH_REAL, GH_READ));             // height_to_sort_above
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& theta, const psy::in<>& height_wth,
+                               const r_def height_to_sort_above) const {
+    const int nlayers = col.nlayers;
+    int k_low = nlayers + 1;
+    for (int k = 1; k <= nlayers; ++k)
+      if (height_wth(0, k) >= height_to_sort_above) {
+        k_low = k + 1;
+        break;
+      }
+    for (int k = k_low; k <= nlayers; ++k) {
+      const r_def theta_k = theta(0, k);
+      int kcnt = k;
+      while (theta(0, kcnt - 1) > theta_k) {
+        theta(0, kcnt) = theta(0, kcnt - 1);
+        kcnt = kcnt - 1;
+        if (kcnt < k_low) break;
+      }
+      theta(0, kcnt) = theta_k;
+    }
+  }
+};
+
 }  // namespace gungho_model::transport_kernels

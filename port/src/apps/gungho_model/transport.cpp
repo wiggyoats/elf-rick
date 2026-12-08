@@ -37,37 +37,6 @@ using namespace lfric;
 namespace tk = transport_kernels;
 
 namespace {
-// sort_column_above_kernel: insertion sort of theta in each column above height_to_sort_above.
-void sort_column_above(const Field& theta, const Field& height_wth, const r_def height_to_sort_above) {
-  const auto& fs = theta.fs();
-  const int nlayers = fs.nlayers();
-  auto th = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), theta.data());
-  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), height_wth.data());
-  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
-    const int m = fs.dofmap_host(cell, 0);
-    int k_low = nlayers + 1;
-    for (int k = 1; k <= nlayers; ++k)
-      if (h(m + k) >= height_to_sort_above) {
-        k_low = k + 1;
-        break;
-      }
-    for (int k = k_low; k <= nlayers; ++k) {
-      const r_def theta_k = th(m + k);
-      int kcnt = k;
-      while (th(m + kcnt - 1) > theta_k) {
-        th(m + kcnt) = th(m + kcnt - 1);
-        kcnt = kcnt - 1;
-        if (kcnt < k_low) break;
-      }
-      th(m + kcnt) = theta_k;
-    }
-  }
-  Kokkos::deep_copy(theta.data(), th);
-  theta.set_dirty();
-}
-}  // namespace
-
-namespace {
 
 // Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
 enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
@@ -2171,7 +2140,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       }
       // The shifted mesh is in use here (theta in consistent form).
       if (moist && model.settings.theta_moist_source) theta_moist_source(ftc, theta_np1, *mr_out);
-      if (t.adjust_theta) sort_column_above(theta_np1, model.height_wth, t.adjust_theta_above);
+      if (t.adjust_theta) psy::invoke(tk::sort_column_above_kernel{}, theta_np1, model.height_wth, t.adjust_theta_above);
       builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
     }
     if (os && os->tracer_hook) os->tracer_hook(ftc);  // the physics tracers (tracer_transport.cpp)
