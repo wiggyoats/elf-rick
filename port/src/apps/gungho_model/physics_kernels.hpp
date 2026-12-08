@@ -184,6 +184,27 @@ struct nodal_xyz_coordinates_kernel {
   }
 };
 
+// convert_cart2sphere_vector_kernel: a Cartesian vector at each dof (field_vec_1..3, updated in place) to
+// zonal, meridional and radial components at the position coord_vec_1..3 (cart2sphere_scalar in coord_transform_mod).
+struct convert_cart2sphere_vector_kernel {
+  static constexpr const char* name = "convert_cart2sphere_vector";
+  static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_READWRITE, ANY_SPACE(1)),
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)));
+  static constexpr auto operates_on = DOF;
+
+  LFRIC_KERNEL void operator()(r_def& su, r_def& sv, r_def& sw, const r_def vx, const r_def vy,
+                               const r_def vz) const {
+    const r_def t = vx * vx + vy * vy;
+    const r_def r = psy::sqrt(t + vz * vz);
+    const r_def s1 = (-vy * su + vx * sv) / t;
+    const r_def s2 = (-vx * vz * su - vy * vz * sv + t * sw) / (r * r * psy::sqrt(t));
+    sw = (vx * su + vy * sv + vz * sw) / r;
+    const r_def phi = 0.5 * PI - psy::acos(vz / r);
+    su = s1 * r * psy::cos(phi);
+    sv = s2 * r;
+  }
+};
+
 // set_any_dof_kernel: one dof of every cell (one-based, as in the Fortran) is set to a value.
 struct set_any_dof_kernel {
   static constexpr const char* name = "set_any_dof";
