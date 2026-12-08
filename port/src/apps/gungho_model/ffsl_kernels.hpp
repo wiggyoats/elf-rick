@@ -23,9 +23,11 @@ using psy::CELL_COLUMN;
 using psy::DOF;
 using psy::GH_EVALUATOR;
 using psy::GH_BASIS;
+using psy::GH_INC;
 using psy::GH_INTEGER;
 using psy::GH_LOGICAL;
 using psy::GH_READ;
+using psy::GH_READINC;
 using psy::GH_READWRITE;
 using psy::GH_REAL;
 using psy::GH_WRITE;
@@ -42,10 +44,6 @@ using psy::scalar;
 inline constexpr int B = 4, T = 5;
 
 inline constexpr r_def EPS_R_TRAN = 2.220446049250313e-16;  // epsilon(1.0_r_tran)
-
-// A GH_FIELD*N the kernel writes (kernel.hpp has the read-only form, psy::in_vector).
-template <int N>
-using out_vector = psy::ColumnFieldVector<r_def, N>;
 
 // ============================================================================
 // Support routines the kernels share (subgrid_*_support_mod)
@@ -118,7 +116,7 @@ KOKKOS_INLINE_FUNCTION void monotonic_edge_1(const r_def f[3], const int monoton
       er = psy::max(er, 0.0);
       break;
     case 7: {  // qm_pos
-      const r_def t1 = 0.5 - Kokkos::copysign(0.5, (f[1] - f[0]) * (f[1] - f[2]));
+      const r_def t1 = 0.5 - psy::copysign(0.5, (f[1] - f[0]) * (f[1] - f[2]));
       el = t1 * el + (1.0 - t1) * psy::max(psy::min(f[0], f[1]), psy::min(el, psy::max(f[0], f[1])));
       er = t1 * er + (1.0 - t1) * psy::max(psy::min(f[1], f[2]), psy::min(er, psy::max(f[1], f[2])));
       el = psy::max(el, min_val);
@@ -144,8 +142,8 @@ KOKKOS_INLINE_FUNCTION r_def subgrid_quadratic_recon(const r_def dep, const r_de
     case 6: {  // positive
       const r_def a1 = -4.0 * el - 2.0 * er + 6.0 * fc;
       const r_def a2 = 3.0 * el + 3.0 * er - 6.0 * fc;
-      r_def tau = 0.5 + Kokkos::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
-      const r_def sigma = 0.5 + Kokkos::copysign(0.5, a2 * (4.0 * el * a2 - a1 * a1));
+      r_def tau = 0.5 + psy::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
+      const r_def sigma = 0.5 + psy::copysign(0.5, a2 * (4.0 * el * a2 - a1 * a1));
       tau = tau * (1 - sigma);
       cp = (1.0 - tau) * (1.0 - 2.0 * dep + dep2);
       cc = (1.0 - tau) * (3.0 * dep - 2.0 * dep2) + tau;
@@ -153,7 +151,7 @@ KOKKOS_INLINE_FUNCTION r_def subgrid_quadratic_recon(const r_def dep, const r_de
       break;
     }
     case 4: {  // strict
-      const r_def tau = 0.5 + Kokkos::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
+      const r_def tau = 0.5 + psy::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
       cm = (1.0 - tau) * (-dep + dep2);
       cc = tau + (1.0 - tau) * (3.0 * dep - 2.0 * dep2);
       cp = (1.0 - tau) * (1.0 - 2.0 * dep + dep2);
@@ -161,9 +159,9 @@ KOKKOS_INLINE_FUNCTION r_def subgrid_quadratic_recon(const r_def dep, const r_de
     }
     case 5:  // relaxed
     case 7: {
-      const r_def tau = 0.5 + Kokkos::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
-      const r_def sigma = 0.5 + Kokkos::copysign(0.5, (fc - er) * (fc - el));
-      const r_def upsilon = 0.5 + Kokkos::copysign(0.5, psy::abs(fc - el) - psy::abs(fc - er));
+      const r_def tau = 0.5 + psy::copysign(0.5, (2.0 * el + er - 3.0 * fc) * (el + 2.0 * er - 3.0 * fc));
+      const r_def sigma = 0.5 + psy::copysign(0.5, (fc - er) * (fc - el));
+      const r_def upsilon = 0.5 + psy::copysign(0.5, psy::abs(fc - el) - psy::abs(fc - er));
       const r_def ts = tau * sigma;
       const r_def tr = tau * (1.0 - sigma) * upsilon;
       const r_def tl = tau * (1.0 - sigma) * (1.0 - upsilon);
@@ -198,7 +196,7 @@ struct ffsl_fourth_dldz_kernel {
   static constexpr auto meta_args = psy::args(field_vector<4>(GH_REAL, GH_WRITE, W2V),  // dl_dz
                                               field(GH_REAL, GH_READ, W3));              // dz
   static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const out_vector<4>& dl_dz, const psy::in<>& dz) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<4>& dl_dz, const psy::in<>& dz) const {
     const int nlayers = col.nlayers;
     const auto at = [&](const int k, const int first, const int edge) {
       const r_def d[4] = {dz(0, first), dz(0, first + 1), dz(0, first + 2), dz(0, first + 3)};
@@ -219,8 +217,8 @@ struct ffsl_third_dldz_kernel {
                                               field_vector<3>(GH_REAL, GH_WRITE, W3),  // dlb_dz
                                               field(GH_REAL, GH_READ, W3));             // dz
   static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const out_vector<3>& dla_dz, const out_vector<3>& dlb_dz,
-                               const psy::in<>& dz) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<3>& dla_dz,
+                               const psy::out_vector<3>& dlb_dz, const psy::in<>& dz) const {
     const int nlayers = col.nlayers;
     const auto at = [&](const int k, const int first, const int which) {
       const r_def d[3] = {dz(0, first), dz(0, first + 1), dz(0, first + 2)};
@@ -336,7 +334,7 @@ struct ffsl_flux_z_ppm_kernel {
     // fourth_order_vertical_edge
     r_def mass[max_layers], edge[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? Kokkos::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     // cmass(k, j): cumulative sums of four masses starting at first(k)
@@ -354,13 +352,13 @@ struct ffsl_flux_z_ppm_kernel {
       const r_def c3 = c2 + mass[first + 2];
       const r_def c4 = c3 + mass[first + 3];
       edge[k] = c1 * dl_dz(0, 0, k) + c2 * dl_dz(1, 0, k) + c3 * dl_dz(2, 0, k) + c4 * dl_dz(3, 0, k);
-      if (log_space) edge[k] = Kokkos::exp(edge[k]);
+      if (log_space) edge[k] = psy::exp(edge[k]);
     }
     for (int k = 0; k <= nlayers; ++k) flux(0, k) = 0.0;
     for (int k = 1; k <= nlayers - 1; ++k) {
       const r_def displacement = dep_dist(0, k);
       const r_def frac_dist = psy::abs(displacement - static_cast<r_def>(static_cast<int>(displacement)));
-      const int sgn = static_cast<int>(Kokkos::copysign(1.0, displacement));
+      const int sgn = static_cast<int>(psy::copysign(1.0, displacement));
       const int dep_cell = k - static_cast<int>(displacement) + (1 - sgn) / 2 - 1;
       r_def fl3[3];
       fl3[1] = field(0, dep_cell);
@@ -413,7 +411,7 @@ struct ffsl_flux_z_nirvana_kernel {
     const r_def inv_dt = 1.0 / dt;
     r_def mass[max_layers], above[max_layers], below[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? Kokkos::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     for (int k = 0; k < nlayers; ++k) {
@@ -422,15 +420,15 @@ struct ffsl_flux_z_nirvana_kernel {
       above[k] = c1 * dla_dz(0, 0, k) + c2 * dla_dz(1, 0, k) + c3 * dla_dz(2, 0, k);
       below[k] = c1 * dlb_dz(0, 0, k) + c2 * dlb_dz(1, 0, k) + c3 * dlb_dz(2, 0, k);
       if (log_space) {
-        above[k] = Kokkos::exp(above[k]);
-        below[k] = Kokkos::exp(below[k]);
+        above[k] = psy::exp(above[k]);
+        below[k] = psy::exp(below[k]);
       }
     }
     for (int k = 0; k <= nlayers; ++k) flux(0, k) = 0.0;
     for (int k = 1; k <= nlayers - 1; ++k) {
       const r_def displacement = dep_dist(0, k);
       const r_def frac_dist = psy::abs(displacement - static_cast<r_def>(static_cast<int>(displacement)));
-      const int sgn = static_cast<int>(Kokkos::copysign(1.0, displacement));
+      const int sgn = static_cast<int>(psy::copysign(1.0, displacement));
       const int sign_offset = (1 - sgn) / 2;
       const int dep_cell = k - static_cast<int>(displacement) + sign_offset - 1;
       r_def f3[3];
@@ -472,14 +470,14 @@ struct ffsl_flux_z_constant_kernel {
     for (int k = 1; k <= nlayers - 1; ++k) {
       const r_def displacement = dep_dist(0, k);
       const int int_displacement = static_cast<int>(displacement);
-      const int sign_displacement = static_cast<int>(Kokkos::copysign(1.0, displacement));
+      const int sign_displacement = static_cast<int>(psy::copysign(1.0, displacement));
       const int sign_offset = (1 - sign_displacement) / 2;
       const int dep_cell_idx = k - int_displacement + sign_offset - 1;
       r_def mass_whole_cells = 0.0;
       const int lowest = dep_cell_idx + 1 < k ? dep_cell_idx + 1 : k;
       const int highest = (dep_cell_idx > k ? dep_cell_idx : k) - 1;
       for (int i = lowest; i <= highest; ++i) mass_whole_cells = mass_whole_cells + field(0, i) * detj(0, i);
-      flux(0, k) = (frac_wind(0, k) * field(0, dep_cell_idx) + Kokkos::copysign(1.0, displacement) * mass_whole_cells) / dt;
+      flux(0, k) = (frac_wind(0, k) * field(0, dep_cell_idx) + psy::copysign(1.0, displacement) * mass_whole_cells) / dt;
     }
     flux(0, nlayers) = 0.0;
   }
@@ -687,6 +685,179 @@ struct consist_w2v_to_sh_w2v_kernel {
   }
 };
 
+// sci_consist_w2h_to_sh_w2h_kernel: a prime-mesh horizontal flux on the shifted
+// mesh's vertical faces, on the faces the face selectors give this cell.
+struct consist_w2h_to_sh_w2h_kernel {
+  static constexpr const char* name = "consist_w2h_to_sh_w2h";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // sh
+                                              field(GH_REAL, GH_READ, W2H),                           // prime
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& sh, const psy::in<>& prime,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nl_sh = col.nlayers;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
+      const int df = face_from_face_selector(j, ew, ns);
+      sh(df, 0) = 0.5 * prime(df, 0);
+      for (int k = 1; k <= nl_sh - 2; ++k) sh(df, k) = 0.5 * prime(df, k - 1) + 0.5 * prime(df, k);
+      sh(df, nl_sh - 1) = 0.5 * prime(df, nl_sh - 2);
+    }
+  }
+};
+
+// sci_consist_w2_to_sh_w2_kernel: the same for a full W2 field, whose vertical
+// part follows.
+struct consist_w2_to_sh_w2_kernel {
+  static constexpr const char* name = "consist_w2_to_sh_w2";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // sh
+                                              field(GH_REAL, GH_READ, W2),                            // prime
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& sh, const psy::in<>& prime,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nl_sh = col.nlayers;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
+      const int df = face_from_face_selector(j, ew, ns);
+      sh(df, 0) = 0.5 * prime(df, 0);
+      for (int k = 1; k <= nl_sh - 2; ++k) sh(df, k) = 0.5 * prime(df, k - 1) + 0.5 * prime(df, k);
+      sh(df, nl_sh - 1) = 0.5 * prime(df, nl_sh - 2);
+    }
+    for (int k = 1; k <= nl_sh - 1; ++k) sh(B, k) = 0.5 * (prime(B, k - 1) + prime(B, k));
+    sh(B, 0) = prime(B, 0);
+    sh(T, nl_sh - 1) = prime(T, nl_sh - 2);
+  }
+};
+
+// split_w2_field_kernel: the horizontal and vertical parts of a W2 field. At
+// lowest order only the faces the selectors give this cell are copied (each
+// shared face is written by one cell); above it every dof is.
+struct split_w2_field_kernel {
+  static constexpr const char* name = "split_w2_field";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uv
+                                              field(GH_REAL, GH_WRITE, W2V),                          // w
+                                              field(GH_REAL, GH_READ, W2),                            // uvw
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& uv, const psy::out<>& w, const psy::in<>& uvw,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nlayers = col.nlayers;
+    const int ndf_w2h = uv.ndf(), ndf_w2v = w.ndf();
+    const bool lowest_order = uvw.ndf() == 6;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    const int hori_dofs_to_do = lowest_order ? psy::abs(ew) + psy::abs(ns) : ndf_w2h;
+    for (int j = 1; j <= hori_dofs_to_do; ++j) {
+      int df = face_from_face_selector(j, ew, ns);
+      if (!lowest_order) df = j - 1;
+      for (int k = 0; k < nlayers; ++k) uv(df, k) = uvw(df, k);
+    }
+    if (ndf_w2v == 2) {
+      for (int k = 0; k <= nlayers; ++k) w(0, k) = uvw(4, k);
+    } else {
+      for (int df = 0; df < ndf_w2v; ++df)
+        for (int k = 0; k < nlayers; ++k) w(df, k) = uvw(ndf_w2h + df, k);
+    }
+  }
+};
+
+// combine_w2_field_kernel: the inverse of split_w2_field_kernel.
+struct combine_w2_field_kernel {
+  static constexpr const char* name = "combine_w2_field";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uvw
+                                              field(GH_REAL, GH_READ, W2H),                           // uv
+                                              field(GH_REAL, GH_READ, W2V),                           // w
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& uvw, const psy::in<>& uv, const psy::in<>& w,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nlayers = col.nlayers;
+    const int ndf_w2h = uv.ndf(), ndf_w2v = w.ndf();
+    const bool lowest_order = uvw.ndf() == 6;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    const int hori_dofs_to_do = lowest_order ? psy::abs(ew) + psy::abs(ns) : ndf_w2h;
+    for (int j = 1; j <= hori_dofs_to_do; ++j) {
+      int df = face_from_face_selector(j, ew, ns);
+      if (!lowest_order) df = j - 1;
+      for (int k = 0; k < nlayers; ++k) uvw(df, k) = uv(df, k);
+    }
+    if (ndf_w2v == 2) {
+      for (int k = 0; k <= nlayers; ++k) uvw(ndf_w2h, k) = w(0, k);
+    } else {
+      for (int df = 0; df < ndf_w2v; ++df)
+        for (int k = 0; k < nlayers; ++k) uvw(ndf_w2h + df, k) = w(df, k);
+    }
+  }
+};
+
+// sci_apply_w3_to_sh_w3_kernel: the prime-mesh cell field, volume weighted, on the shifted mesh's cells.
+struct apply_w3_to_sh_w3_kernel {
+  static constexpr const char* name = "apply_w3_to_sh_w3";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(3)),  // rhs_w3_sh
+                                              field(GH_REAL, GH_READ, W3),                            // field_w3
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),    // detj_shifted
+                                              field(GH_REAL, GH_READ, W3));                           // detj_prime
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& rhs_w3_sh, const psy::in<>& field_w3,
+                               const psy::in<>& detj_shifted, const psy::in<>& detj_prime) const {
+    const int nl_sh = col.nlayers;
+    rhs_w3_sh(0, 0) = 0.5 * field_w3(0, 0) * detj_prime(0, 0) / detj_shifted(0, 0);
+    for (int k = 1; k <= nl_sh - 2; ++k)
+      rhs_w3_sh(0, k) = (0.5 * detj_prime(0, k) * field_w3(0, k) + 0.5 * detj_prime(0, k - 1) * field_w3(0, k - 1)) /
+                        detj_shifted(0, k);
+    const int k = nl_sh - 1;
+    rhs_w3_sh(0, k) = 0.5 * field_w3(0, k - 1) * detj_prime(0, k - 1) / detj_shifted(0, k);
+  }
+};
+
+// upwind_tracer_flux_kernel: adds the dry flux times the tracer of the cell it leaves to the tracer flux.
+// (lfric_apps gungho transport/common/upwind_tracer_flux_kernel_mod.F90)
+struct upwind_tracer_flux_kernel {
+  static constexpr const char* name = "upwind_tracer_flux";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),   // tracer_flux
+                                              field(GH_REAL, GH_READ, W2),  // dry_flux
+                                              field(GH_REAL, GH_READ, W3));  // tracer_field
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& tracer_flux, const psy::in<>& dry_flux,
+                               const psy::in<>& tracer_field) const {
+    constexpr r_def sign_wind[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
+    for (int df = 0; df < tracer_flux.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) {
+        const r_def upwind_switch = 0.5 * (1.0 + psy::copysign(1.0, sign_wind[df] * dry_flux(df, k)));
+        tracer_flux(df, k) = tracer_flux(df, k) + upwind_switch * tracer_field(0, k) * dry_flux(df, k);
+      }
+  }
+};
+
+// flux_limiter_kernel: scales the outgoing fluxes of a cell so that it loses no more than it holds.
+// (lfric_apps gungho transport/common/flux_limiter_kernel_mod.F90)
+struct flux_limiter_kernel {
+  static constexpr const char* name = "flux_limiter";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READINC, W2),  // flux
+                                              field(GH_REAL, GH_READ, W3),          // field
+                                              field(GH_REAL, GH_READ, W3));         // volume
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& flux, const psy::in<>& field,
+                               const psy::in<>& volume) const {
+    constexpr r_def sign_div[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
+    const int ndf_w2 = flux.ndf();
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def total_outgoing = 0.0;
+      for (int df = 0; df < ndf_w2; ++df) total_outgoing = total_outgoing + psy::max(0.0, sign_div[df] * flux(df, k));
+      const r_def a_scaling = psy::min(1.0, field(0, k) * volume(0, k) / psy::max(total_outgoing, EPS_R_TRAN));
+      for (int df = 0; df < ndf_w2; ++df) {
+        const r_def outgoing_switch = 0.5 * (1.0 - psy::copysign(1.0, sign_div[df] * flux(df, k)));
+        const r_def outgoing_scaling = 1.0 - outgoing_switch + a_scaling * outgoing_switch;
+        flux(df, k) = flux(df, k) * outgoing_scaling;
+      }
+    }
+  }
+};
+
 // sci_inject_wt_to_sh_w3_kernel: theta points are the shifted mesh's cell
 // centres, except at the bottom and top.
 struct inject_wt_to_sh_w3_kernel {
@@ -742,7 +913,7 @@ struct theta_dispersion_factor_kernel {
                         theta_k * (2.0 * z_w2 - z_km1 - z_kp1) / ((z_k - z_km1) * (z_k - z_kp1)) +
                         theta_kp1 * (2.0 * z_w2 - z_k - z_km1) / ((z_kp1 - z_k) * (z_kp1 - z_km1)));
       } else {
-        const r_def lp = Kokkos::log(theta_kp1), lk = Kokkos::log(theta_k), lm = Kokkos::log(theta_km1);
+        const r_def lp = psy::log(theta_kp1), lk = psy::log(theta_k), lm = psy::log(theta_km1);
         const r_def a1 =
             ((lp - lk) * (lfric::idealised::fortran_real_pow(z_k, 2.0) - lfric::idealised::fortran_real_pow(z_km1, 2.0)) -
              (lk - lm) * (lfric::idealised::fortran_real_pow(z_kp1, 2.0) - lfric::idealised::fortran_real_pow(z_k, 2.0))) /
@@ -760,7 +931,7 @@ struct theta_dispersion_factor_kernel {
     if (!logspace || psy::min(theta_k, theta_km1) < EPS_R_TRAN) {
       dtheta(0, k) = 0.25 * (theta_k - theta_km1);
     } else {
-      const r_def a1 = (Kokkos::log(theta_k) - Kokkos::log(theta_km1)) / (z_k - z_km1);
+      const r_def a1 = (psy::log(theta_k) - psy::log(theta_km1)) / (z_k - z_km1);
       dtheta(0, k) = 0.25 * dz * a1 * theta_k;
     }
   }
