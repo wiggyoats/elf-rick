@@ -30,9 +30,23 @@ namespace lfric::psy {
 
 // The maths kernels use, under plain names, so kernel text does not mention Kokkos.
 using Kokkos::abs;
+using Kokkos::acos;
+using Kokkos::asin;
+using Kokkos::atan;
+using Kokkos::atan2;
+using Kokkos::copysign;
+using Kokkos::cos;
+using Kokkos::exp;
+using Kokkos::fmax;
+using Kokkos::fmin;
+using Kokkos::log;
+using Kokkos::log10;
 using Kokkos::max;
 using Kokkos::min;
+using Kokkos::pow;
+using Kokkos::sin;
 using Kokkos::sqrt;
+using Kokkos::tan;
 
 // ============================================================================
 // What a kernel sees: one column
@@ -112,6 +126,10 @@ template <class Real = r_def>
 using inout = ColumnField<Real>;  // GH_INC, GH_READWRITE, GH_READINC: the kernel reads the value it updates
 template <int N, class Real = r_def>
 using in_vector = ColumnFieldVector<const Real, N>;
+template <int N, class Real = r_def>
+using out_vector = ColumnFieldVector<Real, N>;  // GH_WRITE
+template <int N, class Real = r_def>
+using inout_vector = ColumnFieldVector<Real, N>;  // GH_INC, GH_READWRITE, GH_READINC
 template <class Real = r_def>
 using in_stencil = ColumnStencil<const Real>;
 template <class Real = r_def>
