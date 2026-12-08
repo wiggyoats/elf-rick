@@ -52,19 +52,6 @@ void sample_w3_to_wtheta(Model& model, const Field& field_wt, const Field& field
 
 namespace {
 
-// cart2sphere_scalar (coord_transform_mod), as in diagnostics.cpp.
-KOKKOS_INLINE_FUNCTION void cart2sphere(const r_def vx, const r_def vy, const r_def vz, r_def& su, r_def& sv,
-                                        r_def& sw) {
-  const r_def t = vx * vx + vy * vy;
-  const r_def r = Kokkos::sqrt(t + vz * vz);
-  const r_def s1 = (-vy * su + vx * sv) / t;
-  const r_def s2 = (-vx * vz * su - vy * vz * sv + t * sw) / (r * r * Kokkos::sqrt(t));
-  sw = (vx * su + vy * sv + vz * sw) / r;
-  const r_def phi = 0.5 * PI - Kokkos::acos(vz / r);
-  su = s1 * r * Kokkos::cos(phi);
-  sv = s2 * r;
-}
-
 // map_physics_winds with sample_physics_winds (native coordinates, lowest
 // order, on the sphere): the zonal, meridional and radial wind at cell centres.
 void map_physics_winds(Model& model, const Field& u1, const Field& u2, const Field& u3, const Field& wind) {
@@ -84,19 +71,10 @@ void map_physics_winds(Model& model, const Field& u1, const Field& u2, const Fie
   }
 
   // nodal_xyz_coordinates at the W3 node (cells to the last edge cell).
-  const FunctionSpace& w3 = u1.fs();
   const std::array<Field, 3> xyz = {Field(u1.fs_ptr(), "physical_chi"), Field(u1.fs_ptr(), "physical_chi"),
                                     Field(u1.fs_ptr(), "physical_chi")};
   psy::invoke(phys::nodal_xyz_coordinates_kernel{c.transform}, xyz, c.chi, c.panel_id);
-  // convert_cart2sphere_vector (dofs to the last annexed one).
-  {
-    const auto a = wind_map[0].data(), b = wind_map[1].data(), d = wind_map[2].data();
-    const kernels::ConstData x = xyz[0].data(), y = xyz[1].data(), z = xyz[2].data();
-    psy::for_each_dof(
-        "convert_cart2sphere_vector", w3.last_dof_annexed(),
-        KOKKOS_LAMBDA(const int df) { cart2sphere(x(df), y(df), z(df), a(df), b(df), d(df)); });
-  }
-  for (const Field& f : wind_map) f.set_dirty();
+  psy::invoke(phys::convert_cart2sphere_vector_kernel{}, wind_map, xyz);
   builtins::setval_X(u1, wind_map[0]);
   builtins::setval_X(u2, wind_map[1]);
   builtins::setval_X(u3, wind_map[2]);
