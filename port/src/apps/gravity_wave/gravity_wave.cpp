@@ -5,6 +5,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "apps/gravity_wave/gravity_wave_kernels.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
 #include "science/algorithms.hpp"
@@ -91,55 +92,18 @@ namespace {
 // The Q operator: couples buoyancy to the vertical wind.
 // ---------------------------------------------------------------------------
 
-// Port of compute_q_operator_code: q(df2, dft) = integral of (b2_df2 . z) bt_dft,
-// with z the vertical unit vector scaled by the layer depth. Each integrand
-// is formed in 64 bits, converted to the operator's precision and summed there.
-template <class Mat>
-KOKKOS_INLINE_FUNCTION void compute_q_operator_code(const int cell, const int nlayers, const Mat& q, const int ndf_w2,
-                                                    const kernels::Basis& basis_w2, const int ndf_wt,
-                                                    const kernels::Basis& basis_wt, const int nqp_h, const int nqp_v,
-                                                    const kernels::Weights& wqp_h, const kernels::Weights& wqp_v,
-                                                    const Kokkos::View<const r_def*>& delta_z) {
-  using Real = typename Mat::non_const_value_type;
-  for (int k = 0; k < nlayers; ++k) {
-    const r_def z_hat[3] = {0.0, 0.0, delta_z(k)};
-    const int ik = k + cell * nlayers;
-    for (int dft = 0; dft < ndf_wt; ++dft)
-      for (int df2 = 0; df2 < ndf_w2; ++df2) {
-        Real sum = 0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            r_def dot = 0.0;
-            for (int i = 0; i < 3; ++i) dot = dot + basis_w2(i, df2, p) * z_hat[i];
-            const Real integrand = static_cast<Real>(wqp_h(qp1) * wqp_v(qp2) * dot * basis_wt(0, dft, p));
-            sum = sum + integrand;
-          }
-        q(ik, df2, dft) = sum;
-      }
-  }
-}
-
 template <class Real>
 OperatorT<Real> compute_q_operator(FemConstants& c, const FsKind b_space) {
   const auto w2 = c.fs(FsKind::W2);
   const auto wb = c.fs(b_space);
   OperatorT<Real> Q(w2, wb, "Q");
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
-  const kernels::Basis basis_w2 = w2->basis_at(qr.points, false);
-  const kernels::Basis basis_wt = wb->basis_at(qr.points, false);
-  const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf(), ndf_wt = wb->ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+  const int nlayers = w2->nlayers();
   Kokkos::View<r_def*> dz("delta_z", nlayers);
   auto dz_host = Kokkos::create_mirror_view(dz);
   for (int k = 0; k < nlayers; ++k) dz_host(k) = w2->mesh().dz()[k];
   Kokkos::deep_copy(dz, dz_host);
-  const Kokkos::View<const r_def*> delta_z = dz;
-  const auto q = Q.matrix();
-  const auto wh = qr.wqp_h, wv = qr.wqp_v;
-  psy::for_each_cell(
-      "compute_q_operator", w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        compute_q_operator_code(cell, nlayers, q, ndf_w2, basis_w2, ndf_wt, basis_wt, nqp_h, nqp_v, wh, wv, delta_z);
-      });
+  psy::invoke(compute_q_operator_kernel<Real>{dz}, Q, qr);
   return Q;
 }
 
