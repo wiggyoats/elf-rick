@@ -211,29 +211,8 @@ void exchange_to(const Field& f, const int depth) {
 // vertical parts of a W2 field.
 void split_w2_field_ffsl(Model& model, const Field& uv, const Field& w, const Field& uvw) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  const auto h = uv.data(), v = w.data();
-  const kernels::ConstData full = uvw.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap(),
-                        map_2d = c.w3_2d->dofmap();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "split_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
-        const int first[2] = {face_W, face_S}, second[2] = {face_E, face_N};
-        const int sel[2] = {ew, ns};
-        for (int d = 0; d < 2; ++d) {
-          // abs(selector) faces, starting from the second if it is negative.
-          for (int i = 1; i <= Kokkos::abs(sel[d]); ++i) {
-            const int df = (i - Kokkos::min(0, sel[d])) == 1 ? first[d] : second[d];
-            for (int k = 0; k < nlayers; ++k) h(map_w2h(cell, df) + k) = full(map_w2(cell, df) + k);
-          }
-        }
-        for (int k = 0; k <= nlayers; ++k) v(map_w2v(cell, 0) + k) = full(map_w2(cell, 4) + k);
-      });
-  uv.set_dirty();
-  w.set_dirty();
+  psy::invoke(ffsl_k::split_w2_field_kernel{}, uv, w, uvw, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
 // Ports of fv_difference_{z,2d,x,y}_code: the net flux out of each cell.
@@ -484,37 +463,14 @@ void consist_w2_to_sh(Model& model, const Field& sh, const Field& prime) {
   if (prime.fs().kind() == FsKind::W2V) {
     psy::invoke(ffsl_k::consist_w2v_to_sh_w2v_kernel{}, sh, prime);
   } else {
-    // consist_w2h_to_sh_w2h and consist_w2_to_sh_w2 write a continuous W2H / W2 field through
-    // ANY_DISCONTINUOUS_SPACE_2 metadata, which psy::invoke refuses: still a hand loop.
-    const auto out = sh.data();
-    const kernels::ConstData in = prime.data();
-    const kernels::Dofmap map_sh = sh.fs().dofmap(), map_p = prime.fs().dofmap();
-    const int nl_sh = sh.fs().nlayers();
-    const Mesh& mesh = sh.fs().mesh();
     builtins::setval_c(sh, 0.0);
     const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-    const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-    const kernels::Dofmap map_2d = c.w3_2d->dofmap();
-    const bool full_w2 = prime.fs().kind() == FsKind::W2;
-    psy::for_each_cell(
-        "consist_w2h_to_sh_w2h", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
-          for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
-            const int df = face_from_face_selector(j, ew, ns);
-            const int a = map_sh(cell, df), b = map_p(cell, df);
-            out(a) = 0.5 * in(b);
-            for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = 0.5 * in(b + k - 1) + 0.5 * in(b + k);
-            out(a + nl_sh - 1) = 0.5 * in(b + nl_sh - 2);
-          }
-          // consist_w2_to_sh_w2_code: a full W2 field also has its vertical part.
-          if (full_w2) {
-            const int a = map_sh(cell, 4), b = map_p(cell, 4);
-            for (int k = 1; k <= nl_sh - 1; ++k) out(a + k) = 0.5 * (in(b + k - 1) + in(b + k));
-            out(a) = in(b);
-            out(map_sh(cell, 5) + nl_sh - 1) = in(map_p(cell, 5) + nl_sh - 2);
-          }
-        });
-    sh.set_dirty();
+    const auto face_selector_ew = psy::read_only(c.face_selector_ew, *c.w3_2d);
+    const auto face_selector_ns = psy::read_only(c.face_selector_ns, *c.w3_2d);
+    if (prime.fs().kind() == FsKind::W2)
+      psy::invoke(ffsl_k::consist_w2_to_sh_w2_kernel{}, sh, prime, face_selector_ew, face_selector_ns);
+    else
+      psy::invoke(ffsl_k::consist_w2h_to_sh_w2h_kernel{}, sh, prime, face_selector_ew, face_selector_ns);
   }
 }
 
@@ -1360,7 +1316,6 @@ struct FieldTransport {
 // update's later outer iterations).
 void ffsl_flux_z_constant(const Field& flux, const Field& frac_wind, const Field& dep_dist, const Field& field,
                           const Field& detj, const r_def dt) {
-  ops::exchange_if_dirty(field);
   psy::invoke(ffsl_k::ffsl_flux_z_constant_kernel{}, flux, frac_wind, dep_dist, field, detj, dt);
 }
 
@@ -1529,25 +1484,8 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
 // Port of combine_w2_field_kernel with face selectors.
 void combine_w2_field_ffsl(Model& model, const Field& uvw, const Field& uv, const Field& w) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  const auto full = uvw.data();
-  const kernels::ConstData h = uv.data(), v = w.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap(),
-                        map_2d = c.w3_2d->dofmap();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "combine_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int sel[2] = {sel_ew(map_2d(cell, 0)), sel_ns(map_2d(cell, 0))};
-        const int first[2] = {face_W, face_S}, second[2] = {face_E, face_N};
-        for (int d = 0; d < 2; ++d)
-          for (int i = 1; i <= Kokkos::abs(sel[d]); ++i) {
-            const int df = (i - Kokkos::min(0, sel[d])) == 1 ? first[d] : second[d];
-            for (int k = 0; k < nlayers; ++k) full(map_w2(cell, df) + k) = h(map_w2h(cell, df) + k);
-          }
-        for (int k = 0; k <= nlayers; ++k) full(map_w2(cell, 4) + k) = v(map_w2v(cell, 0) + k);
-      });
-  uvw.set_dirty();
+  psy::invoke(ffsl_k::combine_w2_field_kernel{}, uvw, uv, w, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
 // Port of end_of_conservative_step_alg (no minimum value, no limited area).
@@ -2487,76 +2425,22 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
   // obtain_shifted_rho (apply_w3_to_sh_w3_code)
   const auto shifted_rho = [&](const Field& prime) {
     const Field out(sh_w3, "rho_shifted");
-    const auto o = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), out.data());
-    const auto f = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), prime.data());
-    const auto dp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), detj_prime.data());
-    const auto ds = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), volume.data());
-    const int nl = sh_w3->nlayers();
-    for (int cell = 0; cell < sh_w3->mesh().last_edge_cell(); ++cell) {
-      const int a = sh_w3->dofmap_host(cell, 0), b = prime.fs().dofmap_host(cell, 0);
-      o(a) = 0.5 * f(b) * dp(b) / ds(a);
-      for (int k = 1; k <= nl - 2; ++k) o(a + k) = (0.5 * dp(b + k) * f(b + k) + 0.5 * dp(b + k - 1) * f(b + k - 1)) / ds(a + k);
-      o(a + nl - 1) = 0.5 * f(b + nl - 2) * dp(b + nl - 2) / ds(a + nl - 1);
-    }
-    Kokkos::deep_copy(out.data(), o);
-    out.set_dirty();
+    psy::invoke(ffsl_k::apply_w3_to_sh_w3_kernel{}, out, prime, volume, detj_prime);
     return out;
   };
   const Field rho_star_sh = shifted_rho(rho_star), rho_np1_sh = shifted_rho(rho_np1);
   const Field dry_sh(sh_w2, "dry_flux_shifted");
   builtins::setval_c(dry_sh, 0.0);
   consist_w2_to_sh(model, dry_sh, dry_flux);
-  for (const Field* f : {&dry_sh, &volume}) exchange_to(*f, 1);
-  const FunctionSpace &w2 = *sh_w2, &w3 = *sh_w3;
-  const int nl = w3.nlayers(), ncells = w3.mesh().last_halo_cell(1);
-  constexpr r_def sign_face[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
-  constexpr r_def EPS = 2.220446049250313e-16;
-  const auto dfl = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dry_sh.data());
-  const auto vol = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), volume.data());
   constexpr int nummr_to_transport = 4;
   for (int i = 0; i < nummr_to_transport; ++i) {
     const Field rho_x_star(sh_w3, "rho_X_star");
     // mr is on Wtheta; the Fortran passes it beside shifted-mesh W3 fields (same dof numbering)
     builtins::X_times_Y(rho_x_star, rho_star_sh, mr[i].viewed_on(sh_w3));
-    exchange_to(rho_x_star, 1);
-    exchange_to(mr[i], 1);
-    const auto rx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rho_x_star.data());
-    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mr[i].data());
-    std::vector<r_def> tflux(w2.undf(), 0.0);
-    // upwind_tracer_flux_code
-    for (int cell = 0; cell < ncells; ++cell) {
-      const int b3 = w3.dofmap_host(cell, 0);
-      for (int df = 0; df < 6; ++df) {
-        const int b2 = w2.dofmap_host(cell, df);
-        for (int k = 0; k < nl; ++k) {
-          const r_def sw = 0.5 * (1.0 + std::copysign(1.0, sign_face[df] * dfl(b2 + k)));
-          tflux[b2 + k] = tflux[b2 + k] + sw * m(b3 + k) * dfl(b2 + k);
-        }
-      }
-    }
-    // flux_limiter_code
-    for (int cell = 0; cell < ncells; ++cell) {
-      const int b3 = w3.dofmap_host(cell, 0);
-      std::vector<r_def> out(nl, 0.0);
-      for (int df = 0; df < 6; ++df) {
-        const int b2 = w2.dofmap_host(cell, df);
-        for (int k = 0; k < nl; ++k) out[k] = out[k] + std::max(0.0, sign_face[df] * tflux[b2 + k]);
-      }
-      for (int df = 0; df < 6; ++df) {
-        const int b2 = w2.dofmap_host(cell, df);
-        for (int k = 0; k < nl; ++k) {
-          const r_def a_scaling = std::min(1.0, rx(b3 + k) * vol(b3 + k) / std::max(out[k], EPS));
-          const r_def sw = 0.5 * (1.0 - std::copysign(1.0, sign_face[df] * tflux[b2 + k]));
-          tflux[b2 + k] = tflux[b2 + k] * (1.0 - sw + a_scaling * sw);
-        }
-      }
-    }
     const Field tracer_flux(sh_w2, "tracer_flux");
-    {
-      auto h = Kokkos::create_mirror_view(tracer_flux.data());
-      for (int j = 0; j < w2.undf(); ++j) h(j) = tflux[j];
-      Kokkos::deep_copy(tracer_flux.data(), h);
-    }
+    builtins::setval_c(tracer_flux, 0.0);
+    psy::invoke(ffsl_k::upwind_tracer_flux_kernel{}, tracer_flux, dry_sh, mr[i].viewed_on(sh_w3));
+    psy::invoke(ffsl_k::flux_limiter_kernel{}, tracer_flux, rho_x_star, volume);
     const Field inc(sh_w3, "rho_X_inc"), rho_x_np1(sh_w3, "rho_X_np1");
     fv_divergence_3d_ffsl(inc, tracer_flux, volume);
     builtins::X_minus_Y(rho_x_np1, rho_x_star, inc);
@@ -2577,73 +2461,12 @@ void apply_viscosity(Model& model, const Field& theta, const Field& u, const r_d
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
   const Field du(u.fs_ptr(), "du"), dtheta(theta.fs_ptr(), "dtheta");
   builtins::setval_c(du, 0.0);
-  ops::exchange_if_dirty(theta);
-  ops::exchange_if_dirty(u);
-  ops::exchange_if_dirty(dx_at_w2);
-  const FunctionSpace &wt = theta.fs(), &w2 = u.fs();
-  const StencilDofmap& st_u = w2.stencil_cross(1);
-  const int nlayers = wt.nlayers();
-  const kernels::ConstData un = u.data(), dx = dx_at_w2.data();
-  const auto ui = du.data();
-  const auto map_u = st_u.dofmap;
-  const auto size_u = st_u.local_size;
-  const kernels::Dofmap cmap_u = w2.dofmap(), map_2d = c.w3_2d->dofmap();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  constexpr int max_l = 512;
-  if (nlayers > max_l) throw std::runtime_error("apply_viscosity: too many layers");
   // tracer_viscosity_code (ffsl_k::tracer_viscosity_kernel)
   psy::invoke(ffsl_k::tracer_viscosity_kernel{}, dtheta, psy::stencil(theta, 1), dx_at_w2, mu);
   // momentum_viscosity_code (owned cells; each shared face from the cell its
   // face selectors give it to)
-  psy::for_each_cell(
-      "momentum_viscosity", w2.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        if (size_u(cell) < 5) return;
-        const auto un_ = [&](const int f, const int s, const int k) { return un(map_u(cell, s, f) + k); };
-        const auto dxs = [&](const int f, const int s, const int k) { return dx(map_u(cell, s, f) + k); };
-        const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
-        for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
-          const int df = face_from_face_selector(j, ew, ns);  // 0..3
-          const int nb = df + 1;                              // the stencil cell across face df
-          const auto inv = [&](const int k, r_def& ix2, r_def& iy2, r_def& iz2) {
-            const r_def az = 2.0 / (dxs(4, 0, k) + dxs(4, nb, k));
-            iz2 = az * az;
-            if (df == 0 || df == 2) {
-              const r_def a = dxs(df, 0, k);
-              ix2 = 1.0 / (a * a);
-              const r_def ay = 4.0 / (dxs(1, 0, k) + dxs(3, 0, k) + dxs(1, nb, k) + dxs(3, nb, k));
-              iy2 = ay * ay;
-            } else {
-              const r_def ax = 4.0 / (dxs(0, 0, k) + dxs(2, 0, k) + dxs(0, nb, k) + dxs(2, nb, k));
-              ix2 = ax * ax;
-              const r_def a = dxs(df, 0, k);
-              iy2 = 1.0 / (a * a);
-            }
-          };
-          const auto value = [&](const int k, const int km, const int kp) {
-            r_def ix2, iy2, iz2;
-            inv(k, ix2, iy2, iz2);
-            const r_def d2dx = (un_(df, 1, k) - 2.0 * un_(df, 0, k) + un_(df, 3, k)) * ix2;
-            const r_def d2dy = (un_(df, 2, k) - 2.0 * un_(df, 0, k) + un_(df, 4, k)) * iy2;
-            const r_def d2dz = (un_(df, 0, kp) - 2.0 * un_(df, 0, k) + un_(df, 0, km)) * iz2;
-            return mu * (d2dx + d2dy + d2dz);
-          };
-          const int o = cmap_u(cell, df);
-          ui(o) = value(0, 0, 1);
-          for (int k = 1; k <= nlayers - 2; ++k) ui(o + k) = value(k, k - 1, k + 1);
-          ui(o + nlayers - 1) = value(nlayers - 1, nlayers - 2, nlayers - 1);
-        }
-        // the vertical wind at interior levels (bottom faces of layers 1..)
-        for (int k = 1; k <= nlayers - 1; ++k) {
-          const r_def ax = 2.0 / (dxs(0, 0, k) + dxs(2, 0, k)), ay = 2.0 / (dxs(1, 0, k) + dxs(3, 0, k));
-          const r_def az = dxs(4, 0, k);
-          const r_def idx2 = ax * ax, idy2 = ay * ay, idz2 = 1.0 / (az * az);
-          const r_def d2dx = (un_(4, 1, k) - 2.0 * un_(4, 0, k) + un_(4, 3, k)) * idx2;
-          const r_def d2dy = (un_(4, 2, k) - 2.0 * un_(4, 0, k) + un_(4, 4, k)) * idy2;
-          const r_def d2dz = (un_(5, 0, k) - 2.0 * un_(4, 0, k) + un_(4, 0, k - 1)) * idz2;
-          ui(cmap_u(cell, 4) + k) = mu * (d2dx + d2dy + d2dz);
-        }
-      });
-  du.set_dirty();
+  psy::invoke(ffsl_k::momentum_viscosity_kernel{}, du, psy::stencil(u, 1), psy::stencil(dx_at_w2, 1),
+              psy::read_only(c.face_selector_ew, *c.w3_2d), psy::read_only(c.face_selector_ns, *c.w3_2d), mu);
   builtins::inc_X_plus_bY(theta, dt, dtheta);  // theta = theta + dt dtheta
   builtins::inc_X_plus_bY(u, dt, du);
 }
@@ -2666,13 +2489,13 @@ Field consistent_wind(Model& model, const Field& wind_n, const Field& wind_np1, 
   // (theta_metrics) by upwind cubic reconstruction, on a depth-2 2D cross.
   constexpr int stencil_depth = 2;
   const Field& z = model.height_wth;
-  ops::exchange_if_dirty(z);
   const Field inc(z.fs_ptr(), "chi3_inc");
   builtins::setval_c(inc, 0.0);
   if (mol_theta) {
     // hori_wt_update_alg: the method-of-lines horizontal advection of height,
     // on r_tran copies of the wind and height (real_to_real_x over the
     // annexed dofs); the copies, not wind_h, are exchanged.
+    ops::exchange_if_dirty(z);
     const Field wind_h_r_tran(wind_h.fs_ptr(), "wind_h_r_tran");
     builtins::setval_X(wind_h_r_tran, wind_h);
     hori_wt_update(model, inc, wind_h_r_tran, z);
