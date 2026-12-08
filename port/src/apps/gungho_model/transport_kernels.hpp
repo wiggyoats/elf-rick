@@ -49,23 +49,21 @@ enum { W = 0, S = 1, E = 2, N = 3, B = 4, T = 5 };
 // top (direction 0) node of each cell, written at the interior vertical
 // faces, so that the face holds the value of the cell above (direction 1) or
 // below (direction 0) it. `transform` stands in for the kernel's geometry,
-// topology, coord_system and scaled_radius scalars, and `direction` the scalar
-// of that name (a scalar argument beside meta_funcs does not compile in invoke:
-// space_named calls .fs() on every argument).
+// topology, coord_system and scaled_radius scalars.
 struct calc_directional_detj_at_w2_kernel {
   static constexpr const char* name = "calc_directional_detj_at_w2";
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_INC, W2),                                   // detj_w2
                 field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)),              // chi
-                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));         // panel_id
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),          // panel_id
+                psy::scalar(psy::GH_INTEGER, GH_READ));                       // direction
   static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
   static constexpr auto gh_shape = GH_EVALUATOR;
   static constexpr auto operates_on = CELL_COLUMN;
   lfric::coords::ChiTransform transform;
-  int direction = 1;
 
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& detj_w2, const psy::in_vector<3>& chi,
-                               const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::in<>& panel_id, const int& direction, const psy::Basis& basis_chi,
                                const psy::Basis& diff_basis_chi) const {
     const int ndf_chi = chi.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));

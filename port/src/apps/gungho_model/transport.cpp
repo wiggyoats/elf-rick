@@ -163,7 +163,7 @@ const Field& get_directional_detj_at_w2(Model& model, const int direction) {
     detj = Field(w2, direction == 1 ? "detj_at_w2_above" : "detj_at_w2_below");
     builtins::setval_X(detj, averaged);
     const Coordinates& c = model.coordinates;
-    psy::invoke(tk::calc_directional_detj_at_w2_kernel{c.transform, direction}, detj, c.chi, c.panel_id);
+    psy::invoke(tk::calc_directional_detj_at_w2_kernel{c.transform}, detj, c.chi, c.panel_id, direction);
   }
   return detj;
 }
