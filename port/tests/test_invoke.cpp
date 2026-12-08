@@ -29,6 +29,7 @@
 #include "infrastructure/quadrature.hpp"
 #include "science/builtins.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/intergrid.hpp"
 #include "science/kernels.hpp"
 #include "science/operators.hpp"
 
@@ -2030,5 +2031,112 @@ TEST_CASE("invoke: reference-element properties and adjacent_face arrive in PSyc
                            6000 * 1.0 + 7000 * a1;
     CHECK(got[w3->dofmap_host(cell, 0)] == expected);
     CHECK(got2[w3->dofmap_host(cell, 0)] == 40 + a2);
+  }
+}
+
+// ============================================================================
+// Inter-grid kernels
+// ============================================================================
+
+TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the fine field through the cell map") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int ncoarse = mesh.last_edge_cell();
+  // A map of 2 x 2 fine cells under each coarse cell. Both "meshes" are the test mesh here: the map only has to be a
+  // map. Fine cells under different coarse cells overlap, which only reading allows.
+  MeshMap map;
+  map.ncpc_x = 2;
+  map.ncpc_y = 2;
+  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
+  auto cmh = Kokkos::create_mirror_view(cm);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c)
+    for (int x = 0; x < 2; ++x)
+      for (int y = 0; y < 2; ++y) cmh(c, x, y) = (c * 4 + x + 2 * y) % ncoarse;
+  Kokkos::deep_copy(cm, cmh);
+  map.cell_map = cm;
+  // One fine cell under each coarse cell, all different: prolongation writes in parallel.
+  MeshMap map1;
+  map1.ncpc_x = 1;
+  map1.ncpc_y = 1;
+  Kokkos::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
+  auto cm1h = Kokkos::create_mirror_view(cm1);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cm1h(c, 0, 0) = c;
+  Kokkos::deep_copy(cm1, cm1h);
+  map1.cell_map = cm1;
+
+  const Field coarse(w3, "coarse"), fine(w3, "fine"), mask(w3, "mask");
+  const auto fill_with = [&](const Field& f, const r_def base) {
+    auto h = Kokkos::create_mirror_view(f.data());
+    for (int df = 0; df < f.fs().undf(); ++df) h(df) = base + 0.37 * (df % 101) + 1.0e-3 * (df % 7);
+    Kokkos::deep_copy(f.data(), h);
+  };
+  fill_with(fine, 1.5);
+  fill_with(coarse, -3.0);
+  {
+    auto h = Kokkos::create_mirror_view(mask.data());
+    for (int df = 0; df < w3->undf(); ++df) h(df) = (df / 4) % 3 == 0 ? 0.0 : 1.0;
+    Kokkos::deep_copy(mask.data(), h);
+  }
+  const int nl = w3->nlayers();
+  const auto at = [&](const std::vector<r_def>& v, const int cell, const int k) { return v[w3->dofmap_host(cell, 0) + k]; };
+
+  SECTION("restriction") {
+    coarse.set_clean(halo_depth);
+    const auto f = host(fine);
+    ops::restrict_scalar_unweighted(coarse, fine, map);
+    CHECK(coarse.is_dirty(1));  // owned cells only: set_dirty, nothing exchanged
+    const auto got = host(coarse);
+    const r_def denom = 1.0 / static_cast<r_def>(4);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int k = 0; k < nl; ++k) {
+        r_def v = 0.0;
+        for (int y = 0; y < 2; ++y)
+          for (int x = 0; x < 2; ++x) {
+            const r_def share = at(f, cmh(c, x, y), k) * denom;
+            v = v + share;
+          }
+        CHECK(at(got, c, k) == v);
+      }
+  }
+  SECTION("masked restriction") {
+    const auto f = host(fine), m = host(mask);
+    ops::restrict_scalar_masked(coarse, fine, mask, map);
+    const auto got = host(coarse);
+    for (int c = 0; c < ncoarse; ++c) {
+      r_def nz = 0.0;
+      for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) nz = nz + at(m, cmh(c, x, y), 0);
+      const r_def denom = nz > 0.5 ? 1.0 / nz : 1.0;
+      for (int k = 0; k < nl; ++k) {
+        r_def v = 0.0;
+        for (int y = 0; y < 2; ++y)
+          for (int x = 0; x < 2; ++x) v = v + at(m, cmh(c, x, y), 0) * at(f, cmh(c, x, y), k) * denom;
+        CHECK(at(got, c, k) == v);
+      }
+    }
+  }
+  SECTION("prolongation") {
+    auto want = host(fine);
+    const auto cv = host(coarse);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int y = 0; y < 1; ++y)
+        for (int x = 0; x < 1; ++x)
+          for (int k = 0; k < nl; ++k)
+            want[w3->dofmap_host(c, 0) + k] = want[w3->dofmap_host(c, 0) + k] + at(cv, c, k);
+    ops::prolong_scalar_unweighted(fine, coarse, map1);
+    CHECK(fine.is_dirty(1));
+    CHECK(host(fine) == want);
+  }
+  SECTION("masked prolongation") {
+    auto want = host(fine);
+    const auto cv = host(coarse), m = host(mask);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int y = 0; y < 1; ++y)
+        for (int x = 0; x < 1; ++x)
+          for (int k = 0; k < nl; ++k)
+            want[w3->dofmap_host(c, 0) + k] =
+                want[w3->dofmap_host(c, 0) + k] + at(m, c, 0) * at(cv, c, k);
+    ops::prolong_scalar_masked(fine, coarse, mask, map1);
+    CHECK(host(fine) == want);
   }
 }
