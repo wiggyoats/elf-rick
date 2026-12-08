@@ -25,6 +25,7 @@
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
@@ -64,40 +65,20 @@ void require_layers(const int nlayers) {
 // Splitting the wind into its horizontal (W2H) and vertical (W2V) parts
 // ---------------------------------------------------------------------------
 
-// Port of split_w2_field_kernel. (LFRic picks one cell to write each shared
-// face from; writing it from both gives the same values.)
+// Ports of split_w2_field_alg and combine_w2_field_alg (sci_split_combine_w2_alg_mod): the kernels run with the
+// mesh's face selectors, so each shared face is written from one cell.
 template <class Real>
-void split_w2_field(const FieldT<Real>& uv, const FieldT<Real>& w, const FieldT<Real>& uvw) {
-  const auto h = uv.data(), v = w.data();
-  const Kokkos::View<const Real*> full = uvw.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "split_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) h(map_w2h(cell, df) + k) = full(map_w2(cell, df) + k);
-        for (int k = 0; k <= nlayers; ++k) v(map_w2v(cell, 0) + k) = full(map_w2(cell, W2_B) + k);
-      });
-  uv.set_dirty();
-  w.set_dirty();
+void split_w2_field(Model& model, const FieldT<Real>& uv, const FieldT<Real>& w, const FieldT<Real>& uvw) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  psy::invoke(sci_k::split_w2_field_kernel<Real>{}, uv, w, uvw, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
-// Port of combine_w2_field_kernel.
 template <class Real>
-void combine_w2_field(const FieldT<Real>& uvw, const FieldT<Real>& uv, const FieldT<Real>& w) {
-  const auto full = uvw.data();
-  const Kokkos::View<const Real*> h = uv.data(), v = w.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "combine_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) full(map_w2(cell, df) + k) = h(map_w2h(cell, df) + k);
-        for (int k = 0; k <= nlayers; ++k) full(map_w2(cell, W2_B) + k) = v(map_w2v(cell, 0) + k);
-      });
-  uvw.set_dirty();
+void combine_w2_field(Model& model, const FieldT<Real>& uvw, const FieldT<Real>& uv, const FieldT<Real>& w) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  psy::invoke(sci_k::combine_w2_field_kernel<Real>{}, uvw, uv, w, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
 // ---------------------------------------------------------------------------
@@ -378,7 +359,7 @@ class MixedOperator : public LinearOperatorT<S> {
       // The LAM masks (split into horizontal and vertical parts).
       const SolverField& w2_mask = model_.lam->mask_w2_rs.at(o_.level);
       const SolverField w2h_mask(y_uv.fs_ptr(), "w2h_mask"), w2v_mask(y_w.fs_ptr(), "w2v_mask");
-      split_w2_field(w2h_mask, w2v_mask, w2_mask);
+      split_w2_field(model_, w2h_mask, w2v_mask, w2_mask);
       builtins::inc_X_times_Y(y_uv, w2h_mask);
       builtins::inc_X_times_Y(y_w, w2v_mask);
       builtins::inc_X_times_Y(y_p, model_.lam->mask_w3_rs.at(o_.level));
@@ -406,7 +387,7 @@ class MixedOperator : public LinearOperatorT<S> {
     const bool analytic = model_.settings.si.eliminate_variables == "analytic";
     const SolverField x_uvw(norm.fs_ptr()), y_uvw(norm.fs_ptr()), x_t(mt_lumped_inv.fs_ptr());
     if (split)
-      combine_w2_field(x_uvw, x_uv, x[isol_w]);
+      combine_w2_field(model_, x_uvw, x_uv, x[isol_w]);
     else
       builtins::setval_X(x_uvw, x_uv);
     builtins::setval_c(x_t, 0.0);
@@ -415,14 +396,7 @@ class MixedOperator : public LinearOperatorT<S> {
     // q32_theta and q22, applied below.
     if (!analytic) {
     dg_inc_matrix_vector(x_t, x_uvw, o_.ptheta2);
-    {
-      const auto xd = x_t.data();
-      const SConst yd = mt_lumped_inv.data();
-      psy::for_each_dof(
-          "inc_aX_times_Y", wt.last_dof_annexed(),
-          KOKKOS_LAMBDA(const int df) { xd(df) = minus_const_t * xd(df) * yd(df); });
-      x_t.set_dirty();
-    }
+    builtins::inc_aX_times_Y(minus_const_t, x_t, mt_lumped_inv);
     }
     builtins::setval_c(y_uvw, 0.0);
     psy::invoke(sik::apply_mixed_lu_operator_kernel<S>{}, y_uvw, x_uvw, x_t, x_p, mm_vel_op, o_.p2theta, o_.div_star,
@@ -442,7 +416,7 @@ class MixedOperator : public LinearOperatorT<S> {
     }
     ops::enforce_bc(y_uvw);
     if (split)
-      split_w2_field(y_uv, y[isol_w], y_uvw);
+      split_w2_field(model_, y_uv, y[isol_w], y_uvw);
     else
       builtins::setval_X(y_uv, y_uvw);
   }
@@ -509,7 +483,7 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SolverField& rhs_p = rhs0[isol_p];
     const SolverField rhs_uvw(rhs_u_.fs_ptr());
     if (model_.settings.si.split_w)
-      combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
+      combine_w2_field(model_, rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
     else
       builtins::setval_X(rhs_uvw, rhs0[isol_u]);
     builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
@@ -884,13 +858,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
     const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
     builtins::setval_c(rhs_tmp, 0.0);
     ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], st.ops().p2theta);
-    {
-      const auto xd = rhs_tmp.data();
-      const SConst yd = st.ops().u_normalisation.data();
-      psy::for_each_dof(
-          "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
-      rhs_tmp.set_dirty();
-    }
+    builtins::inc_aX_times_Y(const_u, rhs_tmp, st.ops().u_normalisation);
     builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
     ops::enforce_bc(rhs_rsol[igh_u]);
     }
@@ -909,7 +877,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   if (split) {
     builtins::setval_c(vector_rhs[isol_uv], 0.0);
     builtins::setval_c(vector_rhs[isol_w], 0.0);
-    split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+    split_w2_field(model, vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
   } else {
     builtins::setval_X(vector_rhs[isol_u], rhs_rsol[igh_u]);
   }
@@ -921,7 +889,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
   const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
   if (split) {
-    combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
+    combine_w2_field(model, inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
     log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
     log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
   } else {

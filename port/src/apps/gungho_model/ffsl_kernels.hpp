@@ -9,6 +9,7 @@
 #include <Kokkos_Core.hpp>
 
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/idealised.hpp"
@@ -729,68 +730,6 @@ struct consist_w2_to_sh_w2_kernel {
     for (int k = 1; k <= nl_sh - 1; ++k) sh(B, k) = 0.5 * (prime(B, k - 1) + prime(B, k));
     sh(B, 0) = prime(B, 0);
     sh(T, nl_sh - 1) = prime(T, nl_sh - 2);
-  }
-};
-
-// split_w2_field_kernel: the horizontal and vertical parts of a W2 field. At
-// lowest order only the faces the selectors give this cell are copied (each
-// shared face is written by one cell); above it every dof is.
-struct split_w2_field_kernel {
-  static constexpr const char* name = "split_w2_field";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uv
-                                              field(GH_REAL, GH_WRITE, W2V),                          // w
-                                              field(GH_REAL, GH_READ, W2),                            // uvw
-                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
-                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& uv, const psy::out<>& w, const psy::in<>& uvw,
-                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
-    const int nlayers = col.nlayers;
-    const int ndf_w2h = uv.ndf(), ndf_w2v = w.ndf();
-    const bool lowest_order = uvw.ndf() == 6;
-    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    const int hori_dofs_to_do = lowest_order ? psy::abs(ew) + psy::abs(ns) : ndf_w2h;
-    for (int j = 1; j <= hori_dofs_to_do; ++j) {
-      int df = face_from_face_selector(j, ew, ns);
-      if (!lowest_order) df = j - 1;
-      for (int k = 0; k < nlayers; ++k) uv(df, k) = uvw(df, k);
-    }
-    if (ndf_w2v == 2) {
-      for (int k = 0; k <= nlayers; ++k) w(0, k) = uvw(4, k);
-    } else {
-      for (int df = 0; df < ndf_w2v; ++df)
-        for (int k = 0; k < nlayers; ++k) w(df, k) = uvw(ndf_w2h + df, k);
-    }
-  }
-};
-
-// combine_w2_field_kernel: the inverse of split_w2_field_kernel.
-struct combine_w2_field_kernel {
-  static constexpr const char* name = "combine_w2_field";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uvw
-                                              field(GH_REAL, GH_READ, W2H),                           // uv
-                                              field(GH_REAL, GH_READ, W2V),                           // w
-                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
-                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& uvw, const psy::in<>& uv, const psy::in<>& w,
-                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
-    const int nlayers = col.nlayers;
-    const int ndf_w2h = uv.ndf(), ndf_w2v = w.ndf();
-    const bool lowest_order = uvw.ndf() == 6;
-    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    const int hori_dofs_to_do = lowest_order ? psy::abs(ew) + psy::abs(ns) : ndf_w2h;
-    for (int j = 1; j <= hori_dofs_to_do; ++j) {
-      int df = face_from_face_selector(j, ew, ns);
-      if (!lowest_order) df = j - 1;
-      for (int k = 0; k < nlayers; ++k) uvw(df, k) = uv(df, k);
-    }
-    if (ndf_w2v == 2) {
-      for (int k = 0; k <= nlayers; ++k) uvw(ndf_w2h, k) = w(0, k);
-    } else {
-      for (int df = 0; df < ndf_w2v; ++df)
-        for (int k = 0; k < nlayers; ++k) uvw(ndf_w2h + df, k) = w(df, k);
-    }
   }
 };
 
