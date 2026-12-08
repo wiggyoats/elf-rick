@@ -84,40 +84,8 @@ void galerkin_project_scalar(Model& model, const Field& out, const Field& in) {
   const kernels::QuadratureViews& q = model.constants->quadrature();
   const Field rhs(out.fs_ptr(), "rhs");
   builtins::setval_c(rhs, 0.0);
-  ops::exchange_if_dirty(in);
-  const auto g = ops::make_geometry(c);
-  const FunctionSpace &fo = out.fs(), &fi = in.fs(), &wx = c.chi[0].fs();
-  const kernels::Basis basis = fo.basis_at(q.points, false), f_basis = fi.basis_at(q.points, false),
-                       basis_chi = wx.basis_at(q.points, false), diff_basis_chi = wx.basis_at(q.points, true);
-  const auto r = rhs.data();
-  const kernels::ConstData f = in.data();
-  const kernels::Dofmap map = fo.dofmap(), map_f = fi.dofmap();
-  const int nlayers = fo.nlayers(), ndf = fo.ndf(), ndf_f = fi.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "gp_rhs", fo.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        r_def dj[kernels::max_nqp];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int p = 0; p < nqp_h * nqp_v; ++p) {
-            r_def jac[3][3];
-            coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                   diff_basis_chi, p, jac, dj[p]);
-          }
-          for (int df = 0; df < ndf; ++df)
-            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-                const int p = qp1 + qp2 * nqp_h;
-                r_def rhs_cell = 0.0;
-                for (int df2 = 0; df2 < ndf_f; ++df2) rhs_cell = rhs_cell + f_basis(0, df2, p) * f(map_f(cell, df2) + k);
-                const int i = map(cell, df) + k;
-                r(i) = r(i) + wh(qp1) * wv(qp2) * basis(0, df, p) * rhs_cell * dj[p];
-              }
-        }
-      });
-  rhs.set_dirty();
+  ops::check_coordinates(c);
+  psy::invoke(forcing::gp_rhs_kernel{c.transform}, rhs, in, c.chi, c.panel_id, q);
   solve_mass_matrix(model, out, rhs);
 }
 
@@ -130,50 +98,8 @@ void galerkin_project_wind(Model& model, const Field& u1, const Field& u2, const
   const kernels::QuadratureViews& q = model.constants->quadrature();
   const std::array<Field, 3> rhs = {Field(u1.fs_ptr(), "rhs"), Field(u1.fs_ptr(), "rhs"), Field(u1.fs_ptr(), "rhs")};
   for (const Field& f : rhs) builtins::setval_c(f, 0.0);
-  ops::exchange_if_dirty(wind);
-  const auto g = ops::make_geometry(c);
-  const FunctionSpace &fo = u1.fs(), &fi = wind.fs(), &wx = c.chi[0].fs();
-  const kernels::Basis basis = fo.basis_at(q.points, false), f_basis = fi.basis_at(q.points, false),
-                       basis_chi = wx.basis_at(q.points, false), diff_basis_chi = wx.basis_at(q.points, true);
-  const auto r1 = rhs[0].data(), r2 = rhs[1].data(), r3 = rhs[2].data();
-  const kernels::ConstData f = wind.data();
-  const kernels::Dofmap map = fo.dofmap(), map_f = fi.dofmap();
-  const int nlayers = fo.nlayers(), ndf = fo.ndf(), ndf_f = fi.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "gp_vector_rhs", fo.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        r_def dj[kernels::max_nqp], jac[kernels::max_nqp][3][3];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int p = 0; p < nqp_h * nqp_v; ++p)
-            coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                   diff_basis_chi, p, jac[p], dj[p]);
-          for (int df = 0; df < ndf; ++df)
-            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-                const int p = qp1 + qp2 * nqp_h;
-                r_def u_at_quad[3] = {0.0, 0.0, 0.0};
-                for (int df2 = 0; df2 < ndf_f; ++df2) {
-                  const r_def x = f(map_f(cell, df2) + k);
-                  for (int i = 0; i < 3; ++i) u_at_quad[i] = u_at_quad[i] + f_basis(i, df2, p) * x;
-                }
-                // Hdiv: MATMUL(jacobian, u) / dj; planar, so these are the
-                // physical components.
-                r_def ju[3];
-                matvec3(jac[p], u_at_quad, ju);
-                r_def u_physical[3];
-                for (int i = 0; i < 3; ++i) u_physical[i] = ju[i] / dj[p];
-                const r_def integrand = wh(qp1) * wv(qp2) * basis(0, df, p) * dj[p];
-                const int i = map(cell, df) + k;
-                r1(i) = r1(i) + integrand * u_physical[0];
-                r2(i) = r2(i) + integrand * u_physical[1];
-                r3(i) = r3(i) + integrand * u_physical[2];
-              }
-        }
-      });
-  for (const Field& f2 : rhs) f2.set_dirty();
+  ops::check_coordinates(c);
+  psy::invoke(forcing::gp_vector_rhs_kernel{c.transform}, rhs, wind, c.chi, c.panel_id, wind, q);
   solve_mass_matrix(model, u1, rhs[0]);
   solve_mass_matrix(model, u2, rhs[1]);
   solve_mass_matrix(model, u3, rhs[2]);
@@ -218,53 +144,9 @@ std::shared_ptr<WindMaps> build_wind_maps(Model& model) {
   maps->u_lon = Operator(w2, w3, "u_lon_map");
   maps->u_lat = Operator(w2, w3, "u_lat_map");
   maps->u_up = Operator(w2, wt, "u_up_map");
-  const auto g = ops::make_geometry(c);
-  const FunctionSpace& wx = c.chi[0].fs();
-  const kernels::Basis basis_w2 = w2->basis_at(q.points, false), basis_w3 = w3->basis_at(q.points, false),
-                       basis_wt = wt->basis_at(q.points, false), basis_chi = wx.basis_at(q.points, false),
-                       diff_basis_chi = wx.basis_at(q.points, true);
-  const auto lon = maps->u_lon.matrix(), lat = maps->u_lat.matrix(), up = maps->u_up.matrix();
-  const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf(), ndf_w3 = w3->ndf(), ndf_wt = wt->ndf(), nqp_h = q.nqp_h,
-            nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_map_u_operators", w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          for (int i = 0; i < ndf_w2; ++i) {
-            for (int j = 0; j < ndf_w3; ++j) lon(ik, i, j) = lat(ik, i, j) = 0.0;
-            for (int j = 0; j < ndf_wt; ++j) up(ik, i, j) = 0.0;
-          }
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
-              r_def jac[3][3], dj;
-              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel,
-                                                     basis_chi, diff_basis_chi, p, jac, dj);
-              for (int df3 = 0; df3 < ndf_w3; ++df3)
-                for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                  const r_def b[3] = {basis_w2(0, df2, p), basis_w2(1, df2, p), basis_w2(2, df2, p)};
-                  r_def jb[3];
-                  matvec3(jac, b, jb);
-                  const r_def lon_phys[3] = {basis_w3(0, df3, p), 0.0, 0.0};
-                  const r_def lat_phys[3] = {0.0, basis_w3(0, df3, p), 0.0};
-                  lon(ik, df2, df3) = lon(ik, df2, df3) + wh(qp1) * wv(qp2) * dot3(jb, lon_phys);
-                  lat(ik, df2, df3) = lat(ik, df2, df3) + wh(qp1) * wv(qp2) * dot3(jb, lat_phys);
-                }
-              for (int dft = 0; dft < ndf_wt; ++dft)
-                for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                  const r_def b[3] = {basis_w2(0, df2, p), basis_w2(1, df2, p), basis_w2(2, df2, p)};
-                  r_def jb[3];
-                  matvec3(jac, b, jb);
-                  const r_def up_phys[3] = {0.0, 0.0, basis_wt(0, dft, p)};
-                  up(ik, df2, dft) = up(ik, df2, dft) + wh(qp1) * wv(qp2) * dot3(jb, up_phys);
-                }
-            }
-        }
-      });
+  ops::check_coordinates(c);
+  psy::invoke(forcing::compute_map_u_operators_kernel{c.transform}, maps->u_lon, maps->u_lat, maps->u_up, c.chi,
+              c.panel_id, q);
   return maps;
 }
 
