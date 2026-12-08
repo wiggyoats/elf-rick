@@ -48,6 +48,7 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <algorithm>
 #include <array>
 #include <concepts>
 #include <functional>
@@ -246,6 +247,12 @@ struct VectorBinder {
   }
 };
 template <class Real>
+struct WholeFieldBinder {
+  Kokkos::View<Real*> data;
+  Kokkos::View<const int**> map;
+  KOKKOS_INLINE_FUNCTION WholeField<Real> at(const int) const { return {data, map}; }
+};
+template <class Real>
 struct StencilBinder {
   Kokkos::View<Real*> data;
   Kokkos::View<const int***> map;
@@ -297,7 +304,14 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       return ScalarBinder<A>{a};
     }
   } else if constexpr (M.type == ArgType::Field) {
-    if constexpr (M.vector_size > 1) {
+    if constexpr (M.mesh == MeshArg::Fine) {
+      static_assert(is_field<A>::value, "metadata says field: pass a field");
+      using R = typename std::remove_cvref_t<decltype(a.data())>::non_const_value_type;
+      static_assert(data_type_matches<M.data_type, R>(),
+                    "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
+      using Real = std::conditional_t<writes(M.access), R, const R>;
+      return WholeFieldBinder<Real>{a.data(), a.fs().dofmap()};
+    } else if constexpr (M.vector_size > 1) {
       static_assert(is_field_vector<A>::value && std::tuple_size_v<A> == M.vector_size,
                     "metadata says GH_FIELD*N: pass a std::array of N fields");
       using R = typename A::value_type::value_type;
@@ -378,6 +392,7 @@ KOKKOS_INLINE_FUNCTION const T& leaf(const Leaf<I, T>& l) {
 template <class K>
 constexpr int iteration_arg() {
   constexpr auto& M = K::meta_args;
+  if constexpr (is_intergrid<K>()) return intergrid_arg<K>(MeshArg::Coarse);  // the loop is over the coarse mesh
   for (std::size_t i = 0; i < M.size(); ++i)
     if (M[i].type != ArgType::Field && M[i].type != ArgType::Scalar && writes(M[i].access))
       return static_cast<int>(i);
@@ -757,6 +772,8 @@ struct ExtraData {
   int nfaces_h = 4, nfaces_v = 2, nfaces = 6;  // the reference cube
   Kokkos::Array<ReferenceNormals, 6> normals;  // in ExtraKind order from NormalsH
   Kokkos::View<const int**> adjacent_face;
+  Kokkos::View<const int***> cell_map;  // inter-grid kernels
+  int ncpc_x = 0, ncpc_y = 0, ncell_fine = 0;
 };
 
 // The E-th extra argument of kernel K for the column of `cell`.
@@ -842,8 +859,17 @@ concept FaceRule = requires(const Q& q) {
 template <class K>
 constexpr bool has_rule() {
   return kernel_shape<K>() == Shape::QuadratureXYoZ || kernel_shape<K>() == Shape::QuadratureFace ||
-         kernel_shape<K>() == Shape::QuadratureEdge;
+         kernel_shape<K>() == Shape::QuadratureEdge || is_intergrid<K>();
 }
+
+// What the algorithm passes after the arguments of an inter-grid kernel: the map from each coarse cell to the fine
+// cells under it (driver/coordinates.hpp's MeshMap).
+template <class M>
+concept InterGridMap = requires(const M& m) {
+  { m.ncpc_x } -> std::convertible_to<int>;
+  { m.ncpc_y } -> std::convertible_to<int>;
+  m.cell_map;
+};
 
 template <class K, class Q, class... A>
 ExtraData make_extras(const Mesh& mesh, const Q& q, const A&... a) {
@@ -871,6 +897,17 @@ ExtraData make_extras(const Mesh& mesh, const Q& q, const A&... a) {
       e.face_quadrature = FaceQuadrature{n, q.np, w};
     else
       e.edge_quadrature = EdgeQuadrature{n, q.np, w};
+  }
+  if constexpr (is_intergrid<K>()) {
+    static_assert(InterGridMap<Q>, "an inter-grid kernel is called with the cell map (ncpc_x, ncpc_y, cell_map) last");
+    constexpr int fine = intergrid_arg<K>(MeshArg::Fine);
+    static_assert(fine >= 0, "an inter-grid kernel needs a field with mesh_arg = GH_FINE");
+    e.cell_map = q.cell_map;
+    e.ncpc_x = q.ncpc_x;
+    e.ncpc_y = q.ncpc_y;
+    // PSyclone: ncell_fine = get_last_halo_cell(depth=2) of the fine mesh (it only dimensions the fine dofmap).
+    const Mesh& fine_mesh = field_of(nth<fine>(a...)).fs().mesh();
+    e.ncell_fine = fine_mesh.last_halo_cell(std::min(2, fine_mesh.halo_depth()));
   }
   for (int i = 0; i < list.n; ++i) {
     switch (list.kind[i]) {
@@ -906,6 +943,8 @@ constexpr auto accessor_type() {
     using Real = std::conditional_t<writes(M.access), R, const R>;
     if constexpr (K::operates_on == OperatesOn::Dof) {
       return std::type_identity<Real&>{};
+    } else if constexpr (M.mesh == MeshArg::Fine) {
+      return std::type_identity<const WholeField<Real>&>{};
     } else if constexpr (M.vector_size > 1) {
       return std::type_identity<const ColumnFieldVector<Real, M.vector_size>&>{};
     } else if constexpr (M.stencil.shape == StencilShape::Cross2D) {
@@ -968,9 +1007,9 @@ template <class K, std::size_t... I, class... A>
 struct Signature<K, std::index_sequence<I...>, A...> {
   // After the accessors and basis functions come the extras (boundary_dofs, reference-element and mesh properties,
   // the quadrature rule), in PSyclone's order.
-  template <std::size_t... J, std::size_t... E>
+  template <class... Pre, std::size_t... J, std::size_t... E>
   static constexpr bool cell_call(std::index_sequence<J...>, std::index_sequence<E...>) {
-    return std::is_invocable_v<const K&, const Column&,
+    return std::is_invocable_v<const K&, const Column&, Pre...,
                                typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
                                typename BasisRef<K, J>::type..., typename ExtraRef<K, E>::type...>;
   }
@@ -986,7 +1025,12 @@ constexpr bool signature_ok() {
   } else {
     using Sig = Signature<K, std::index_sequence_for<A...>, A...>;
     if constexpr (K::operates_on == OperatesOn::CellColumn)
-      return Sig::cell_call(std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
+      if constexpr (is_intergrid<K>())
+        return Sig::template cell_call<const CellMap&>(std::make_index_sequence<n_basis_args<K>()>{},
+                                                       std::make_index_sequence<n_extras<K>()>{});
+      else
+        return Sig::template cell_call<>(std::make_index_sequence<n_basis_args<K>()>{},
+                                         std::make_index_sequence<n_extras<K>()>{});
     else
       return Sig::dof_call();
   }
@@ -1022,7 +1066,11 @@ template <class K, class P, class B, std::size_t... I, std::size_t... J, std::si
 KOKKOS_INLINE_FUNCTION void call_column(const K& k, const Column& col, const P& pack, const B& basis,
                                         const ExtraData& extras, std::index_sequence<I...>, std::index_sequence<J...>,
                                         std::index_sequence<E...>) {
-  k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extra_value<K, E>(extras, col.cell)...);
+  if constexpr (is_intergrid<K>())
+    k(col, CellMap{extras.cell_map, col.cell, extras.ncpc_x, extras.ncpc_y, extras.ncell_fine},
+      leaf<I>(pack).at(col.cell)..., basis[J]..., extra_value<K, E>(extras, col.cell)...);
+  else
+    k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extra_value<K, E>(extras, col.cell)...);
 }
 
 // Calls a DOF kernel with the value of every argument at dof df, in metadata
