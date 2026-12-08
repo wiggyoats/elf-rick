@@ -63,7 +63,7 @@ KOKKOS_INLINE_FUNCTION void hsl_linear_1d(const Data& out, const ConstData& fiel
   for (int k = 0; k < nl; ++k) {
     const int int_disp = static_cast<int>(disp[k]);
     const r_def xx = psy::abs(disp[k] - static_cast<r_def>(int_disp));
-    const int sign_disp = static_cast<int>(Kokkos::copysign(1.0, disp[k]));
+    const int sign_disp = static_cast<int>(psy::copysign(1.0, disp[k]));
     const int rel_idx_hi = -sign_disp - int_disp;
     r_def fl[2];
     for (int j = 1; j <= 2; ++j) {
@@ -89,7 +89,7 @@ KOKKOS_INLINE_FUNCTION void hsl_cubic_1d(const Data& increment, const ConstData&
   for (int k = 0; k < nl; ++k) {
     const int int_disp = static_cast<int>(disp[k]);
     const r_def xx = 1.0 + psy::abs(disp[k] - static_cast<r_def>(int_disp));
-    const int sign_disp = static_cast<int>(Kokkos::copysign(1.0, disp[k]));
+    const int sign_disp = static_cast<int>(psy::copysign(1.0, disp[k]));
     const int rel_idx_hi_p = -2 * sign_disp - int_disp;
     r_def fl[4];
     for (int j = 1; j <= 4; ++j) {
@@ -310,6 +310,69 @@ struct tracer_viscosity_kernel {
     dtheta(0, 0) = value(0, 0, 0, 1);
     for (int k = 1; k <= nlayers - 1; ++k) dtheta(0, k) = value(k, k, k - 1, k + 1);
     dtheta(0, nlayers) = value(nlayers, nlayers - 1, nlayers - 1, nlayers);
+  }
+};
+
+// momentum_viscosity_kernel: mu times the second differences of a W2 wind, on
+// the faces the face selectors give this cell, and at interior vertical faces.
+struct momentum_viscosity_kernel {
+  static constexpr const char* name = "momentum_viscosity";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),                // u_inc
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(CROSS)),  // u_n
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(CROSS)),  // dx_at_w2
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ew
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),               // face_selector_ns
+                scalar(GH_REAL, GH_READ));                                            // viscosity_mu
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& u_inc, const psy::in_stencil<>& u_n,
+                               const psy::in_stencil<>& dx_at_w2, const psy::in<int>& face_selector_ew,
+                               const psy::in<int>& face_selector_ns, const r_def viscosity_mu) const {
+    const int nlayers = col.nlayers;
+    if (u_n.size() < 5) return;
+    const auto un_ = [&](const int f, const int s, const int k) { return u_n(s, f, k); };
+    const auto dxs = [&](const int f, const int s, const int k) { return dx_at_w2(s, f, k); };
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
+      const int df = face_from_face_selector(j, ew, ns);  // 0..3
+      const int nb = df + 1;                              // the stencil cell across face df
+      const auto inv = [&](const int k, r_def& ix2, r_def& iy2, r_def& iz2) {
+        const r_def az = 2.0 / (dxs(4, 0, k) + dxs(4, nb, k));
+        iz2 = az * az;
+        if (df == 0 || df == 2) {
+          const r_def a = dxs(df, 0, k);
+          ix2 = 1.0 / (a * a);
+          const r_def ay = 4.0 / (dxs(1, 0, k) + dxs(3, 0, k) + dxs(1, nb, k) + dxs(3, nb, k));
+          iy2 = ay * ay;
+        } else {
+          const r_def ax = 4.0 / (dxs(0, 0, k) + dxs(2, 0, k) + dxs(0, nb, k) + dxs(2, nb, k));
+          ix2 = ax * ax;
+          const r_def a = dxs(df, 0, k);
+          iy2 = 1.0 / (a * a);
+        }
+      };
+      const auto value = [&](const int k, const int km, const int kp) {
+        r_def ix2, iy2, iz2;
+        inv(k, ix2, iy2, iz2);
+        const r_def d2dx = (un_(df, 1, k) - 2.0 * un_(df, 0, k) + un_(df, 3, k)) * ix2;
+        const r_def d2dy = (un_(df, 2, k) - 2.0 * un_(df, 0, k) + un_(df, 4, k)) * iy2;
+        const r_def d2dz = (un_(df, 0, kp) - 2.0 * un_(df, 0, k) + un_(df, 0, km)) * iz2;
+        return viscosity_mu * (d2dx + d2dy + d2dz);
+      };
+      u_inc(df, 0) = value(0, 0, 1);
+      for (int k = 1; k <= nlayers - 2; ++k) u_inc(df, k) = value(k, k - 1, k + 1);
+      u_inc(df, nlayers - 1) = value(nlayers - 1, nlayers - 2, nlayers - 1);
+    }
+    // the vertical wind at interior levels (bottom faces of layers 1..)
+    for (int k = 1; k <= nlayers - 1; ++k) {
+      const r_def ax = 2.0 / (dxs(0, 0, k) + dxs(2, 0, k)), ay = 2.0 / (dxs(1, 0, k) + dxs(3, 0, k));
+      const r_def az = dxs(4, 0, k);
+      const r_def idx2 = ax * ax, idy2 = ay * ay, idz2 = 1.0 / (az * az);
+      const r_def d2dx = (un_(4, 1, k) - 2.0 * un_(4, 0, k) + un_(4, 3, k)) * idx2;
+      const r_def d2dy = (un_(4, 2, k) - 2.0 * un_(4, 0, k) + un_(4, 4, k)) * idy2;
+      const r_def d2dz = (un_(5, 0, k) - 2.0 * un_(4, 0, k) + un_(4, 0, k - 1)) * idz2;
+      u_inc(4, k) = viscosity_mu * (d2dx + d2dy + d2dz);
+    }
   }
 };
 
