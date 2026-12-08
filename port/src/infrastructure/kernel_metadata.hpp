@@ -158,6 +158,13 @@ constexpr auto funcs(F... f) {
   return std::array<Func, sizeof...(F)>{f...};
 }
 
+// gh_evaluator_targets = (/ Wtheta, ... /): the spaces whose nodal points an evaluator kernel is given basis
+// functions at, as a kernel member `static constexpr auto gh_evaluator_targets = psy::spaces(Wtheta);`.
+template <class... S>
+constexpr auto spaces(S... s) {
+  return std::array<SpaceId, sizeof...(S)>{s...};
+}
+
 // Where basis functions are evaluated. GH_EVALUATOR: at the nodal points of
 // the space of the argument the kernel writes.
 enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEdge };
@@ -180,6 +187,32 @@ constexpr auto kernel_funcs() {
     return K::meta_funcs;
   else
     return std::array<Func, 0>{};
+}
+
+// The spaces at whose nodal points an evaluator kernel is given its basis
+// functions, in order (PSyclone's eval_targets): gh_evaluator_targets if the
+// kernel has it, else the space of each argument it updates (an operator's
+// "to" space), without repeats.
+struct EvalTargets {
+  std::array<SpaceId, 8> space{};
+  int n = 0;
+};
+
+template <class K>
+constexpr EvalTargets kernel_evaluator_targets() {
+  EvalTargets t;
+  const auto add = [&t](const SpaceId s) {
+    for (int i = 0; i < t.n; ++i)
+      if (t.space[i] == s) return;
+    t.space[t.n++] = s;
+  };
+  if constexpr (requires { K::gh_evaluator_targets; }) {
+    for (const SpaceId s : K::gh_evaluator_targets) add(s);
+  } else {
+    for (const Arg& a : K::meta_args)
+      if ((a.type == ArgType::Field || a.type == ArgType::Operator) && writes(a.access)) add(a.space);
+  }
+  return t;
 }
 
 template <class K>
