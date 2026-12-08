@@ -741,7 +741,7 @@ TEST_CASE("invoke: arguments on the wrong space throw before anything runs") {
     CHECK(out.is_dirty(1));  // owned cells only: dirty at every depth
     CHECK(out.is_dirty(halo_depth));
     CHECK(loop_depth<write_any_disc_cell_kernel>() == 0);
-    CHECK_FALSE(psy::detail::writes_shared_dofs<write_any_disc_cell_kernel>());
+    CHECK_FALSE(psy::writes_shared_dofs<write_any_disc_cell_kernel>());
     const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, out.data());
     CHECK(h(0) == 5.0);
   }
