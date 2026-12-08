@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
@@ -86,16 +87,7 @@ const lfric::Field& get_mm_wtheta_lumped_inv(Model& model);
 template <class Real>
 void dg_inc_matrix_vector(const lfric::FieldT<Real>& lhs, const lfric::FieldT<Real>& x,
                           const lfric::OperatorT<Real>& op) {
-  const auto l = lhs.data();
-  const Kokkos::View<const Real*> xd = x.data();
-  const Kokkos::View<const Real***> m = op.matrix();
-  const lfric::kernels::Dofmap map1 = lhs.fs().dofmap(), map2 = x.fs().dofmap();
-  const int nlayers = lhs.fs().nlayers(), ndf1 = lhs.fs().ndf(), ndf2 = x.fs().ndf();
-  lfric::psy::for_each_cell(
-      "dg_inc_matrix_vector", lhs.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        lfric::kernels::matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2);
-      });
-  lhs.set_dirty();
+  lfric::psy::invoke(sik::dg_inc_matrix_vector_kernel<Real>{}, lhs, x, op);
 }
 
 // Debugging aid (LFRIC_TRACE): the fingerprint of a solver-precision field,
