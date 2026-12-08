@@ -1,13 +1,18 @@
 // Finite-element kernels: building cell-local operators (mass matrices,
 // divergence) and applying them to fields. Ports of the corresponding
-// kernels in LFRic's components/science.
+// kernels in LFRic's components/science, each a functor with the Fortran's
+// metadata (meta_args, meta_funcs, gh_shape), run by psy::invoke through the
+// ops:: functions of science/operators.hpp.
 //
-// Operators are indexed (cell * nlayers + layer, df_to, df_from).
-// Basis arrays at quadrature points are indexed (component, df, point) with
-// point = qp_h + qp_v * nqp_h, i.e. horizontal points fastest.
+// A kernel sees an operator as psy::in_operator / psy::out_operator, indexed
+// (layer, df_to, df_from). Basis arrays at quadrature points are indexed
+// (component, df, point) with point = qp_h + qp_v * nqp_h, i.e. horizontal
+// points fastest.
 //
 // Loop nesting and the order of every floating-point operation follow the
-// Fortran, because sums into shared dofs are not associative.
+// Fortran, because sums into shared dofs are not associative. The Fortran
+// mass-matrix, curl and divergence kernels also take the scalars geometry,
+// topology, coord_system and scaled_radius; here `transform` stands in.
 #pragma once
 
 #include <Kokkos_Core.hpp>
@@ -72,204 +77,302 @@ KOKKOS_INLINE_FUNCTION void gather_chi(const Geometry& g, const int cell, const 
 
 // Port of compute_mass_matrix_w2_code: mm(df, df2) = integral of
 // (J b_df).(J b_df2) / det J over the cell.
-KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w2_code(const int cell, const int nlayers, const Matrix& mm,
-                                                        const Geometry& g, const int ndf_w2, const Basis& basis_w2,
-                                                        const Basis& basis_chi, const Basis& diff_basis_chi,
-                                                        const int nqp_h, const int nqp_v, const Weights& wqp_h,
-                                                        const Weights& wqp_v) {
-  const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-  r_def dj[max_nqp];
-  r_def jb[max_nqp][max_ndf_vector][3];  // J b at each point
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-    for (int p = 0; p < nqp_h * nqp_v; ++p) {
-      r_def jac[3][3];
-      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                            diff_basis_chi, p, jac, dj[p]);
-      for (int df = 0; df < ndf_w2; ++df)
-        for (int i = 0; i < 3; ++i) {
-          r_def s = 0.0;
-          for (int j = 0; j < 3; ++j) s = coords::matmul_step(s, jac[i][j], basis_w2(j, df, p));
-          jb[p][df][i] = s;
-        }
-    }
-    for (int df2 = 0; df2 < ndf_w2; ++df2) {
-      for (int df = df2; df < ndf_w2; ++df) {  // the mass matrix is symmetric
-        r_def sum = 0.0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            r_def dot = 0.0;
-            for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
-            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * dot / dj[p];
-            sum = sum + integrand;
-          }
-        mm(ik, df, df2) = sum;
+// (sci_compute_mass_matrix_kernel_w2_mod.F90, compute_mass_matrix_kernel_w2_type)
+struct compute_mass_matrix_w2_kernel {
+  static constexpr const char* name = "compute_mass_matrix_w2";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_W2, psy::ANY_W2),               // mm
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));            // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::ANY_W2, psy::GH_BASIS),
+                                                psy::func(psy::ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& mm, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_w2, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi, const psy::Quadrature& qr) const {
+    const int ndf_w2 = mm.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    r_def dj[max_nqp];
+    r_def jb[max_nqp][max_ndf_vector][3];  // J b at each point
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
       }
-      for (int df = df2; df >= 0; --df) mm(ik, df, df2) = mm(ik, df2, df);
+      for (int p = 0; p < nqp_h * nqp_v; ++p) {
+        r_def jac[3][3];
+        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                               diff_basis_chi, p, jac, dj[p]);
+        for (int df = 0; df < ndf_w2; ++df)
+          for (int i = 0; i < 3; ++i) {
+            r_def s = 0.0;
+            for (int j = 0; j < 3; ++j) s = coords::matmul_step(s, jac[i][j], basis_w2(j, df, p));
+            jb[p][df][i] = s;
+          }
+      }
+      for (int df2 = 0; df2 < ndf_w2; ++df2) {
+        for (int df = df2; df < ndf_w2; ++df) {  // the mass matrix is symmetric
+          r_def sum = 0.0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot / dj[p];
+              sum = sum + integrand;
+            }
+          mm(k, df, df2) = sum;
+        }
+        for (int df = df2; df >= 0; --df) mm(k, df, df2) = mm(k, df2, df);
+      }
     }
   }
-}
+};
 
 // Port of compute_mass_matrix_w_scalar_code: mm(df, df2) = integral of
 // b_df b_df2 det J.
+// (sci_compute_mass_matrix_kernel_w_scalar_mod.F90, compute_mass_matrix_kernel_w_scalar_type)
 // The matrix may be 32-bit: each integrand is formed in 64 bits, converted to
 // the matrix's precision and summed there (LFRic's "r32r64" variant).
 // With extended_mesh the panel is read from the first entry of the panel
-// field, not from this cell's entry, as the Fortran kernel does.
-template <class Mat>
-KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w_scalar_code(const int cell, const int nlayers, const Mat& mm,
-                                                              const Geometry& g, const bool extended_mesh,
-                                                              const int ndf, const Basis& basis,
-                                                              const Basis& basis_chi, const Basis& diff_basis_chi,
-                                                              const int nqp_h, const int nqp_v, const Weights& wqp_h,
-                                                              const Weights& wqp_v) {
-  const int ipanel = static_cast<int>(extended_mesh ? g.panel_id(0) : g.panel_id(g.map_pid(cell, 0)));
-  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-  r_def dj[max_nqp];
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-    for (int p = 0; p < nqp_h * nqp_v; ++p) {
-      r_def jac[3][3];
-      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                            diff_basis_chi, p, jac, dj[p]);
-    }
-    for (int df2 = 0; df2 < ndf; ++df2) {
-      for (int df = df2; df < ndf; ++df) {
-        typename Mat::non_const_value_type sum = 0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * basis(0, df, p) * basis(0, df2, p) * dj[p];
-            sum = sum + static_cast<typename Mat::non_const_value_type>(integrand);
-          }
-        mm(ik, df, df2) = sum;
+// field, not from this cell's entry, as the Fortran kernel does
+// (panel_id(1) against panel_id(map_pid(1))).
+template <class Real>
+struct compute_mass_matrix_w_scalar_kernel {
+  static constexpr const char* name = "compute_mass_matrix_w_scalar";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(2), psy::ANY_SPACE(2)),   // mm
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)),             // panel_id
+                psy::scalar(psy::GH_LOGICAL, psy::GH_READ));                                         // extended_mesh
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::ANY_SPACE(2), psy::GH_BASIS),
+                                                psy::func(psy::ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<Real>& mm,
+                               const psy::in_vector<3>& chi, const psy::in<>& panel_id, const bool extended_mesh,
+                               const psy::Basis& basis, const psy::Basis& basis_chi, const psy::Basis& diff_basis_chi,
+                               const psy::Quadrature& qr) const {
+    const int ndf = mm.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(extended_mesh ? panel_id.dof(0) : panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    r_def dj[max_nqp];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
       }
-      for (int df = df2; df >= 0; --df) mm(ik, df, df2) = mm(ik, df2, df);
+      for (int p = 0; p < nqp_h * nqp_v; ++p) {
+        r_def jac[3][3];
+        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                               diff_basis_chi, p, jac, dj[p]);
+      }
+      for (int df2 = 0; df2 < ndf; ++df2) {
+        for (int df = df2; df < ndf; ++df) {
+          Real sum = 0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * basis(0, df, p) * basis(0, df2, p) * dj[p];
+              sum = sum + static_cast<Real>(integrand);
+            }
+          mm(k, df, df2) = sum;
+        }
+        for (int df = df2; df >= 0; --df) mm(k, df, df2) = mm(k, df2, df);
+      }
     }
   }
-}
+};
 
 // Port of compute_mass_matrix_w1_code: mm(df, df2) = integral of
 // (J^-T b_df).(J^-T b_df2) det J over the cell.
-KOKKOS_INLINE_FUNCTION void compute_mass_matrix_w1_code(const int cell, const int nlayers, const Matrix& mm,
-                                                        const Geometry& g, const int ndf_w1, const Basis& basis_w1,
-                                                        const Basis& basis_chi, const Basis& diff_basis_chi,
-                                                        const int nqp_h, const int nqp_v, const Weights& wqp_h,
-                                                        const Weights& wqp_v) {
-  const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-  r_def dj[max_nqp];
-  r_def jb[max_nqp][max_ndf_w1][3];  // J^-T b at each point
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-    for (int p = 0; p < nqp_h * nqp_v; ++p) {
-      r_def jac[3][3], jac_inv[3][3];
-      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                            diff_basis_chi, p, jac, dj[p]);
-      matrix_invert_3x3(jac, jac_inv);
-      // MATMUL(TRANSPOSE(jac_inv), b): the library's transposed loop
-      for (int df = 0; df < ndf_w1; ++df)
-        for (int i = 0; i < 3; ++i)
-          jb[p][df][i] = coords::matmul_transposed_dot<r_def>(
-              3, [&](const int j) { return jac_inv[j][i]; }, [&](const int j) { return basis_w1(j, df, p); });
-    }
-    for (int df2 = 0; df2 < ndf_w1; ++df2) {
-      for (int df = df2; df < ndf_w1; ++df) {  // the mass matrix is symmetric
-        r_def sum = 0.0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            r_def dot = 0.0;
-            for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
-            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * dot * dj[p];
-            sum = sum + integrand;
-          }
-        mm(ik, df, df2) = sum;
+// (sci_compute_mass_matrix_kernel_w1_mod.F90, compute_mass_matrix_kernel_w1_type)
+struct compute_mass_matrix_w1_kernel {
+  static constexpr const char* name = "compute_mass_matrix_w1";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::W1),                       // mm
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));            // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS),
+                                                psy::func(psy::W1, psy::GH_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& mm, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi, const psy::Basis& basis_w1,
+                               const psy::Quadrature& qr) const {
+    const int ndf_w1 = mm.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    r_def dj[max_nqp];
+    r_def jb[max_nqp][max_ndf_w1][3];  // J^-T b at each point
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
       }
-      for (int df = df2; df >= 0; --df) mm(ik, df, df2) = mm(ik, df2, df);
+      for (int p = 0; p < nqp_h * nqp_v; ++p) {
+        r_def jac[3][3], jac_inv[3][3];
+        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                               diff_basis_chi, p, jac, dj[p]);
+        matrix_invert_3x3(jac, jac_inv);
+        // MATMUL(TRANSPOSE(jac_inv), b): the library's transposed loop
+        for (int df = 0; df < ndf_w1; ++df)
+          for (int i = 0; i < 3; ++i)
+            jb[p][df][i] = coords::matmul_transposed_dot<r_def>(
+                3, [&](const int j) { return jac_inv[j][i]; }, [&](const int j) { return basis_w1(j, df, p); });
+      }
+      for (int df2 = 0; df2 < ndf_w1; ++df2) {
+        for (int df = df2; df < ndf_w1; ++df) {  // the mass matrix is symmetric
+          r_def sum = 0.0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot * dj[p];
+              sum = sum + integrand;
+            }
+          mm(k, df, df2) = sum;
+        }
+        for (int df = df2; df >= 0; --df) mm(k, df, df2) = mm(k, df2, df);
+      }
     }
   }
-}
+};
 
 // Port of compute_curl_operator_code: curl(df2, df1) = integral of
 // (J b2_df2).(J curl(b1_df1)) / det J, from W1 to W2.
-KOKKOS_INLINE_FUNCTION void compute_curl_operator_code(const int cell, const int nlayers, const Matrix& curl,
-                                                       const Geometry& g, const int ndf_w2, const Basis& basis_w2,
-                                                       const int ndf_w1, const Basis& diff_basis_w1,
-                                                       const Basis& basis_chi, const Basis& diff_basis_chi,
-                                                       const int nqp_h, const int nqp_v, const Weights& wqp_h,
-                                                       const Weights& wqp_v) {
-  const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-  r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-  r_def dj[max_nqp], jac[max_nqp][3][3];
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-    for (int p = 0; p < nqp_h * nqp_v; ++p)
-      coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                            diff_basis_chi, p, jac[p], dj[p]);
-    for (int df1 = 0; df1 < ndf_w1; ++df1)
-      for (int df2 = 0; df2 < ndf_w2; ++df2) {
-        r_def sum = 0.0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            r_def v[3], dc[3];
-            for (int i = 0; i < 3; ++i) {
-              r_def a = 0.0, b = 0.0;
-              for (int j = 0; j < 3; ++j) {
-                a = coords::matmul_step(a, jac[p][i][j], basis_w2(j, df2, p));
-                b = coords::matmul_step(b, jac[p][i][j], diff_basis_w1(j, df1, p));
-              }
-              v[i] = a;
-              dc[i] = b;
-            }
-            r_def dot = 0.0;
-            for (int i = 0; i < 3; ++i) dot = dot + v[i] * dc[i];
-            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * dot / dj[p];
-            sum = sum + integrand;
-          }
-        curl(ik, df2, df1) = sum;
+// (sci_compute_curl_operator_kernel_mod.F90, compute_curl_operator_kernel_type)
+struct compute_curl_operator_kernel {
+  static constexpr const char* name = "compute_curl_operator";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W1),                       // curl
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));            // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::W2, psy::GH_BASIS), psy::func(psy::W1, psy::GH_DIFF_BASIS),
+                                                psy::func(psy::ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& curl, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_w2, const psy::Basis& diff_basis_w1,
+                               const psy::Basis& basis_chi, const psy::Basis& diff_basis_chi,
+                               const psy::Quadrature& qr) const {
+    const int ndf_w2 = curl.ndf_to(), ndf_w1 = curl.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h,
+              nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    r_def dj[max_nqp], jac[max_nqp][3][3];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
       }
+      for (int p = 0; p < nqp_h * nqp_v; ++p)
+        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                               diff_basis_chi, p, jac[p], dj[p]);
+      for (int df1 = 0; df1 < ndf_w1; ++df1)
+        for (int df2 = 0; df2 < ndf_w2; ++df2) {
+          r_def sum = 0.0;
+          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * nqp_h;
+              r_def v[3], dc[3];
+              for (int i = 0; i < 3; ++i) {
+                r_def a = 0.0, b = 0.0;
+                for (int j = 0; j < 3; ++j) {
+                  a = coords::matmul_step(a, jac[p][i][j], basis_w2(j, df2, p));
+                  b = coords::matmul_step(b, jac[p][i][j], diff_basis_w1(j, df1, p));
+                }
+                v[i] = a;
+                dc[i] = b;
+              }
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) dot = dot + v[i] * dc[i];
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot / dj[p];
+              sum = sum + integrand;
+            }
+          curl(k, df2, df1) = sum;
+        }
+    }
   }
-}
+};
 
 // Port of compute_div_operator_code with "rehabilitation" (the W3 basis
 // absorbs the 1 / det J factor): div(df3, df2) = integral of b3_df3 div(b2_df2).
-KOKKOS_INLINE_FUNCTION void compute_div_operator_code(const int cell, const int nlayers, const Matrix& div,
-                                                      const int ndf_w3, const Basis& basis_w3, const int ndf_w2,
-                                                      const Basis& diff_basis_w2, const int nqp_h, const int nqp_v,
-                                                      const Weights& wqp_h, const Weights& wqp_v) {
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    for (int df2 = 0; df2 < ndf_w2; ++df2)
-      for (int df3 = 0; df3 < ndf_w3; ++df3) {
-        r_def sum = 0.0;
-        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-            const int p = qp1 + qp2 * nqp_h;
-            const r_def integrand = wqp_h(qp1) * wqp_v(qp2) * basis_w3(0, df3, p) * diff_basis_w2(0, df2, p);
-            sum = sum + integrand;
-          }
-        div(ik, df3, df2) = sum;
-      }
+// (sci_compute_div_operator_kernel_mod.F90, compute_div_operator_kernel_type)
+// Only the rehabilitated form is ported, so the Fortran's logical scalar
+// `rehabilitate` (always .true. here) is not passed. The kernel reads no
+// geometry, but the Fortran takes chi and panel_id (and their halo exchange,
+// and chi's basis functions, come with them), so they stay in the metadata.
+// The metadata names W2 as in the Fortran. gravity_wave's algorithms also pass
+// it operators from W2V and W2H (gw_pressure_precon_alg_mod.x90, lines 228 and
+// 238): PSyclone does not check that, psy::invoke does, so those calls use the
+// same kernel with ANY_W2.
+template <psy::SpaceId From>
+struct compute_div_operator_kernel_on {
+  static constexpr const char* name = "compute_div_operator";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W3, From),                          // div
+                psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(3)));            // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::W3, psy::GH_BASIS), psy::func(From, psy::GH_DIFF_BASIS),
+                                                psy::func(psy::ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& div, const psy::in_vector<3>&,
+                               const psy::in<>&, const psy::Basis& basis_w3, const psy::Basis& diff_basis_w2,
+                               const psy::Basis&, const psy::Basis&, const psy::Quadrature& qr) const {
+    const int ndf_w3 = div.ndf_to(), ndf_w2 = div.ndf_from();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int df2 = 0; df2 < ndf_w2; ++df2)
+        for (int df3 = 0; df3 < ndf_w3; ++df3) {
+          r_def sum = 0.0;
+          for (int qp2 = 0; qp2 < qr.nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < qr.nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * qr.nqp_h;
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * basis_w3(0, df3, p) * diff_basis_w2(0, df2, p);
+              sum = sum + integrand;
+            }
+          div(k, df3, df2) = sum;
+        }
   }
-}
+};
+using compute_div_operator_kernel = compute_div_operator_kernel_on<psy::W2>;
+using compute_div_operator_w2_family_kernel = compute_div_operator_kernel_on<psy::ANY_W2>;
 
 // Port of mm_diagonal_kernel_code: adds each cell's matrix diagonal to a field.
-template <class Lhs, class Mat>
-KOKKOS_INLINE_FUNCTION void mm_diagonal_kernel_code(const int cell, const int nlayers, const Lhs& mm_diag,
-                                                    const Mat& mass_matrix, const int ndf, const Dofmap& map) {
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = cell * nlayers + k;
-    for (int df = 0; df < ndf; ++df) mm_diag(map(cell, df) + k) = mm_diag(map(cell, df) + k) + mass_matrix(ik, df, df);
+// (sci_mm_diagonal_kernel_mod.F90, mm_diagonal_kernel_type)
+template <class Real>
+struct mm_diagonal_kernel {
+  static constexpr const char* name = "mm_diagonal";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)),                            // mm_diag
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1), psy::ANY_SPACE(1)));   // mass_matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& mm_diag,
+                               const psy::in_operator<Real>& mass_matrix) const {
+    const int ndf = mm_diag.ndf();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int df = 0; df < ndf; ++df) mm_diag(df, k) = mm_diag(df, k) + mass_matrix(k, df, df);
   }
-}
+};
 
 // Port of matrix_invert_lu: inverse of an n by n matrix by LU factorisation
 // without pivoting.
@@ -314,105 +417,153 @@ KOKKOS_INLINE_FUNCTION void matrix_invert_lu(const r_def a[max_ndf_local][max_nd
 }
 
 // Port of invert_local_operator_code: inverts each cell's matrix.
-KOKKOS_INLINE_FUNCTION void invert_local_operator_code(const int cell, const int nlayers, const Matrix& matrix_inv,
-                                                       const ConstMatrix& matrix, const int ndf) {
-  r_def a[max_ndf_local][max_ndf_local], b[max_ndf_local][max_ndf_local];
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    for (int i = 0; i < ndf; ++i)
-      for (int j = 0; j < ndf; ++j) a[i][j] = matrix(ik, i, j);
-    matrix_invert_lu(a, b, ndf);
-    for (int i = 0; i < ndf; ++i)
-      for (int j = 0; j < ndf; ++j) matrix_inv(ik, i, j) = b[i][j];
+// (sci_invert_local_operator_kernel_mod.F90, invert_local_operator_kernel_type)
+struct invert_local_operator_kernel {
+  static constexpr const char* name = "invert_local_operator";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1), psy::ANY_SPACE(1)),   // matrix_inv
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1), psy::ANY_SPACE(1)));   // matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& matrix_inv,
+                               const psy::in_operator<>& matrix) const {
+    const int ndf = matrix_inv.ndf_to();
+    r_def a[max_ndf_local][max_ndf_local], b[max_ndf_local][max_ndf_local];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int i = 0; i < ndf; ++i)
+        for (int j = 0; j < ndf; ++j) a[i][j] = matrix(k, i, j);
+      matrix_invert_lu(a, b, ndf);
+      for (int i = 0; i < ndf; ++i)
+        for (int j = 0; j < ndf; ++j) matrix_inv(k, i, j) = b[i][j];
+    }
   }
-}
+};
 
 // The kernels below exist in LFRic once per precision. Here each is a
 // template: every view passed to one call holds the same number type, and the
 // arithmetic is done in that type.
 
 // Port of operator_x_times_y_kernel_code: xy = x y in each cell (a MATMUL).
-template <class Out, class Mat>
-KOKKOS_INLINE_FUNCTION void operator_x_times_y_kernel_code(const int cell, const int nlayers, const Out& x_times_y,
-                                                           const Mat& x, const Mat& y, const int ndf1, const int ndf2,
-                                                           const int ndf3) {
-  using Real = typename Out::non_const_value_type;
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = k + cell * nlayers;
-    for (int i = 0; i < ndf1; ++i)
-      for (int j = 0; j < ndf3; ++j) {
-        Real s = 0;
-        for (int l = 0; l < ndf2; ++l) s = coords::matmul_step<Real>(s, x(ik, i, l), y(ik, l, j));
-        x_times_y(ik, i, j) = s;
-      }
+// (sci_operator_x_times_y_kernel_mod.F90, operator_x_times_y_kernel_type)
+template <class Real>
+struct operator_x_times_y_kernel {
+  static constexpr const char* name = "operator_x_times_y";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1), psy::ANY_SPACE(2)),   // x_times_y
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1), psy::ANY_SPACE(3)),    // x
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(3), psy::ANY_SPACE(2)));   // y
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<Real>& x_times_y,
+                               const psy::in_operator<Real>& x, const psy::in_operator<Real>& y) const {
+    const int ndf1 = x_times_y.ndf_to(), ndf3 = x_times_y.ndf_from(), ndf2 = x.ndf_from();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int i = 0; i < ndf1; ++i)
+        for (int j = 0; j < ndf3; ++j) {
+          Real s = 0;
+          for (int l = 0; l < ndf2; ++l) s = coords::matmul_step<Real>(s, x(k, i, l), y(k, l, j));
+          x_times_y(k, i, j) = s;
+        }
   }
-}
+};
 
 // Port of matrix_vector_code: lhs += matrix x.
-template <class Lhs, class X, class Mat>
-KOKKOS_INLINE_FUNCTION void matrix_vector_code(const int cell, const int nlayers, const Lhs& lhs, const X& x,
-                                               const Mat& matrix, const int ndf1, const Dofmap& map1, const int ndf2,
-                                               const Dofmap& map2) {
-  const int ik = cell * nlayers;
-  for (int df2 = 0; df2 < ndf2; ++df2) {
-    const int i2 = map2(cell, df2);
-    for (int df = 0; df < ndf1; ++df) {
-      const int i1 = map1(cell, df);
-      for (int k = 0; k < nlayers; ++k) lhs(i1 + k) = lhs(i1 + k) + matrix(ik + k, df, df2) * x(i2 + k);
-    }
+// (matrix_vector_kernel_mod.F90, matrix_vector_kernel_type)
+template <class Real>
+struct matrix_vector_kernel {
+  static constexpr const char* name = "matrix_vector";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)),                            // lhs
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2)),                           // x
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1), psy::ANY_SPACE(2)));   // matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& lhs, const psy::in<Real>& x,
+                               const psy::in_operator<Real>& matrix) const {
+    const int ndf1 = lhs.ndf(), ndf2 = x.ndf();
+    for (int df2 = 0; df2 < ndf2; ++df2)
+      for (int df = 0; df < ndf1; ++df)
+        for (int k = 0; k < col.nlayers; ++k) lhs(df, k) = lhs(df, k) + matrix(k, df, df2) * x(df2, k);
   }
-}
+};
 
 // Port of dg_matrix_vector_code: lhs = matrix x, for a discontinuous lhs.
-template <class Lhs, class X, class Mat>
-KOKKOS_INLINE_FUNCTION void dg_matrix_vector_code(const int cell, const int nlayers, const Lhs& lhs, const X& x,
-                                                  const Mat& matrix, const int ndf1, const Dofmap& map1,
-                                                  const int ndf2, const Dofmap& map2) {
-  for (int df1 = 0; df1 < ndf1; ++df1) {
-    const int i1 = map1(cell, df1);
-    for (int k = 0; k < nlayers; ++k) lhs(i1 + k) = 0;
+// (dg_matrix_vector_kernel_mod.F90, dg_matrix_vector_kernel_type)
+template <class Real>
+struct dg_matrix_vector_kernel {
+  static constexpr const char* name = "dg_matrix_vector";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),            // lhs
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                           // x
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1),
+                               psy::ANY_SPACE(1)));                                                  // matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<Real>& lhs, const psy::in<Real>& x,
+                               const psy::in_operator<Real>& matrix) const {
+    const int ndf1 = lhs.ndf(), ndf2 = x.ndf();
+    for (int df1 = 0; df1 < ndf1; ++df1)
+      for (int k = 0; k < col.nlayers; ++k) lhs(df1, k) = 0;
+    for (int df2 = 0; df2 < ndf2; ++df2)
+      for (int df1 = 0; df1 < ndf1; ++df1)
+        for (int k = 0; k < col.nlayers; ++k) lhs(df1, k) = lhs(df1, k) + matrix(k, df1, df2) * x(df2, k);
   }
-  const int ik = cell * nlayers;
-  for (int df2 = 0; df2 < ndf2; ++df2) {
-    const int i2 = map2(cell, df2);
-    for (int df1 = 0; df1 < ndf1; ++df1) {
-      const int i1 = map1(cell, df1);
-      for (int k = 0; k < nlayers; ++k) lhs(i1 + k) = lhs(i1 + k) + matrix(ik + k, df1, df2) * x(i2 + k);
-    }
-  }
-}
+};
 
 // Port of transpose_matrix_vector_code: lhs += matrix^T x. The matrix maps
-// space 1 to space 2, so matrix is indexed (ik, df2, df1). The product is a
+// space 1 to space 2, so matrix is indexed (k, df2, df1). The product is a
 // Fortran MATMUL of a transposed matrix, which has its own summation order.
-template <class Lhs, class X, class Mat>
-KOKKOS_INLINE_FUNCTION void transpose_matrix_vector_code(const int cell, const int nlayers, const Lhs& lhs, const X& x,
-                                                         const Mat& matrix, const int ndf1, const Dofmap& map1,
-                                                         const int ndf2, const Dofmap& map2) {
-  using Real = typename Lhs::non_const_value_type;
-  Real lhs_e[max_ndf_w1];
-  for (int k = 0; k < nlayers; ++k) {
-    const int ik = cell * nlayers + k;
-    for (int df1 = 0; df1 < ndf1; ++df1) {
-      lhs_e[df1] = coords::matmul_transposed_dot<Real>(
-          ndf2, [&](const int df2) { return matrix(ik, df2, df1); },
-          [&](const int df2) { return x(map2(cell, df2) + k); });
+// (transpose_matrix_vector_kernel_mod.F90, transpose_matrix_vector_kernel_type)
+template <class Real>
+struct transpose_matrix_vector_kernel {
+  static constexpr const char* name = "transpose_matrix_vector";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)),                            // lhs
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2)),                           // x
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2), psy::ANY_SPACE(1)));   // matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& lhs, const psy::in<Real>& x,
+                               const psy::in_operator<Real>& matrix) const {
+    const int ndf1 = lhs.ndf(), ndf2 = x.ndf();
+    Real lhs_e[max_ndf_w1];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df1 = 0; df1 < ndf1; ++df1)
+        lhs_e[df1] = coords::matmul_transposed_dot<Real>(
+            ndf2, [&](const int df2) { return matrix(k, df2, df1); }, [&](const int df2) { return x(df2, k); });
+      for (int df1 = 0; df1 < ndf1; ++df1) lhs(df1, k) = lhs(df1, k) + lhs_e[df1];
     }
-    for (int df1 = 0; df1 < ndf1; ++df1) lhs(map1(cell, df1) + k) = lhs(map1(cell, df1) + k) + lhs_e[df1];
   }
-}
+};
 
 // Port of enforce_bc_code: zeroes the dofs on the bottom and top of the domain.
-// boundary_value(df, side) is 0 on the boundary and 1 elsewhere.
-template <class F>
-KOKKOS_INLINE_FUNCTION void enforce_bc_code(const int cell, const int nlayers, const F& field, const int ndf,
-                                            const Dofmap& map, const Kokkos::View<const int**>& boundary_value) {
-  using Real = typename F::non_const_value_type;
-  for (int df = 0; df < ndf; ++df)
-    field(map(cell, df)) = field(map(cell, df)) * static_cast<Real>(boundary_value(df, 0));
-  const int k = nlayers - 1;
-  for (int df = 0; df < ndf; ++df)
-    field(map(cell, df) + k) = field(map(cell, df) + k) * static_cast<Real>(boundary_value(df, 1));
+// boundary_dofs(df, side) is 0 on the boundary and 1 elsewhere. PSyclone passes
+// boundary_dofs to a kernel of this name (psy::invoke follows it).
+// (sci_enforce_bc_kernel_mod.F90, enforce_bc_kernel_type)
+template <class Real>
+struct enforce_bc_kernel {
+  static constexpr const char* name = "enforce_bc";
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)));  // field
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& field,
+                               const psy::BoundaryDofs& boundary_dofs) const {
+    const int ndf = field.ndf();
+    for (int df = 0; df < ndf; ++df) field(df, 0) = field(df, 0) * static_cast<Real>(boundary_dofs(df, 0));
+    const int k = col.nlayers - 1;
+    for (int df = 0; df < ndf; ++df) field(df, k) = field(df, k) * static_cast<Real>(boundary_dofs(df, 1));
+  }
+};
+
+// matrix_vector_code on one column given raw views, for algorithms that loop
+// by hand (semi_implicit.hpp's dg_inc_matrix_vector).
+template <class Lhs, class X, class Mat>
+KOKKOS_INLINE_FUNCTION void matrix_vector_code(const int cell, const int nlayers, const Lhs& lhs, const X& x,
+                                               const Mat& matrix, const int /*ndf1*/, const Dofmap& map1,
+                                               const int /*ndf2*/, const Dofmap& map2) {
+  using Real = typename Lhs::non_const_value_type;
+  matrix_vector_kernel<Real>{}(psy::Column{cell, nlayers}, psy::inout<Real>{lhs, map1, cell},
+                               psy::in<Real>{x, map2, cell}, psy::in_operator<Real>{matrix, cell, nlayers});
 }
 
 }  // namespace lfric::kernels

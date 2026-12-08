@@ -17,8 +17,21 @@
 //     than the field is known to be clean, in argument order;
 //   * set_dirty / set_clean on each field it writes, after the loop;
 //   * the column's dofmaps, stencil dofmaps and basis functions, handed to
-//     the kernel as column accessors (psy::in, psy::out, psy::in_stencil, ...;
-//     kernel.hpp, the one header a kernel author includes).
+//     the kernel as column accessors (psy::in, psy::out, psy::in_stencil,
+//     psy::in_operator, ...; kernel.hpp, the one header a kernel author
+//     includes);
+//   * for a GH_QUADRATURE_XYoZ kernel, the basis functions of the spaces named
+//     in meta_funcs at the points of the quadrature rule the algorithm passes
+//     as its last argument, and the rule itself (psy::Quadrature);
+//   * for the boundary-condition kernel (named enforce_bc, as PSyclone
+//     recognises it by name), the boundary_dofs of its field's space.
+//
+// A kernel that writes an operator (GH_OPERATOR) is looped over the owned
+// cells and the depth-1 halo, never coloured (each cell writes its own matrix);
+// operators have no halo exchange and no dirty flags. The loop's mesh and the
+// number of layers come from where PSyclone takes them: the mesh from the
+// iteration-space argument (an operator's "from" space), nlayers from the
+// first field or operator argument.
 //
 // A kernel that does not fit its metadata is refused at compile time (the
 // operator() signature, the evaluator and DOF-halo rules), and arguments that
@@ -49,6 +62,7 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/kernel.hpp"
+#include "infrastructure/operator.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"
 
@@ -107,6 +121,11 @@ template <class R>
 struct is_field<ReadOnlyField<R>> : std::true_type {};
 
 template <class T>
+struct is_operator : std::false_type {};
+template <class R>
+struct is_operator<OperatorT<R>> : std::true_type {};
+
+template <class T>
 struct is_stencil_arg : std::false_type {};
 template <class F>
 struct is_stencil_arg<StencilArg<F>> : std::true_type {};
@@ -133,9 +152,28 @@ struct is_read_only : std::false_type {};
 template <class R>
 struct is_read_only<ReadOnlyField<R>> : std::true_type {};
 
-// The (non-const) value type of the field an argument refers to.
+// The (non-const) value type of the field or operator an argument refers to.
 template <class A>
-using value_t = typename std::remove_cvref_t<decltype(field_of(std::declval<const A&>()).data())>::non_const_value_type;
+constexpr auto value_type_of() {
+  if constexpr (is_operator<A>::value)
+    return std::type_identity<typename A::value_type>{};
+  else
+    return std::type_identity<
+        typename std::remove_cvref_t<decltype(field_of(std::declval<const A&>()).data())>::non_const_value_type>{};
+}
+template <class A>
+using value_t = typename decltype(value_type_of<A>())::type;
+
+// The function space whose mesh and number of layers an argument supplies: a
+// field's space, an operator's "from" space (as PSyclone's generated code takes
+// them: mm_op_proxy%fs_from%get_mesh(), %get_nlayers()).
+template <class A>
+const FunctionSpace& arg_fs(const A& a) {
+  if constexpr (is_operator<A>::value)
+    return a.fs_from();
+  else
+    return field_of(a).fs();
+}
 
 // Does a value type fit the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL)?
 template <DataType D, class T>
@@ -189,7 +227,6 @@ struct VectorBinder {
   Kokkos::View<const int**> map;
   KOKKOS_INLINE_FUNCTION ColumnFieldVector<Real, N> at(const int cell) const { return {data, map, cell}; }
 };
-
 template <class Real>
 struct StencilBinder {
   Kokkos::View<Real*> data;
@@ -204,6 +241,14 @@ struct Stencil2DBinder {
   Kokkos::View<const int****> map;
   Kokkos::View<const int**> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencil2D<Real> at(const int cell) const { return {data, map, sizes, cell}; }
+};
+
+// An LMA operator: the matrices of all cells; at(cell) is that cell's column.
+template <class Real>
+struct OperatorBinder {
+  Kokkos::View<Real***> data;
+  int nlayers;
+  KOKKOS_INLINE_FUNCTION ColumnOperator<Real> at(const int cell) const { return {data, cell, nlayers}; }
 };
 
 template <class T>
@@ -268,8 +313,16 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       using Real = std::conditional_t<writes(M.access), R, const R>;
       return FieldBinder<Real>{a.data(), a.fs().dofmap()};
     }
+  } else if constexpr (M.type == ArgType::Operator) {
+    static_assert(is_operator<A>::value, "metadata says GH_OPERATOR: pass an operator");
+    using R = typename A::value_type;
+    static_assert(data_type_matches<M.data_type, R>(),
+                  "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the operator's value type");
+    using Real = std::conditional_t<writes(M.access), R, const R>;
+    return OperatorBinder<Real>{a.matrix(), a.fs_from().nlayers()};
   } else {
-    static_assert(M.type == ArgType::Field, "operator arguments are not supported by psy::invoke yet");
+    static_assert(M.type != ArgType::ColumnwiseOperator,
+                  "GH_COLUMNWISE_OPERATOR arguments are not supported by psy::invoke yet");
   }
 }
 
@@ -298,11 +351,14 @@ KOKKOS_INLINE_FUNCTION const T& leaf(const Leaf<I, T>& l) {
 // iteration_space_arg: the first updated field on a continuous named space,
 // else the first updated on an ANY_SPACE (assumed continuous, but ranked
 // after the named ones), else the first updated on a discontinuous space,
-// else (only scalars are updated) the first field. (PSyclone puts a written
-// operator before all of these; invoke has no operators yet.)
+// else (only scalars are updated) the first field. A written operator comes
+// before all of these (PSyclone computes operators out to the depth-1 halo).
 template <class K>
 constexpr int iteration_arg() {
   constexpr auto& M = K::meta_args;
+  for (std::size_t i = 0; i < M.size(); ++i)
+    if (M[i].type != ArgType::Field && M[i].type != ArgType::Scalar && writes(M[i].access))
+      return static_cast<int>(i);
   for (std::size_t i = 0; i < M.size(); ++i)
     if (M[i].type == ArgType::Field && writes(M[i].access) && !is_discontinuous(M[i].space) &&
         !is_any_space(M[i].space))
@@ -314,6 +370,16 @@ constexpr int iteration_arg() {
       return static_cast<int>(i);
   for (std::size_t i = 0; i < M.size(); ++i)
     if (M[i].type == ArgType::Field) return static_cast<int>(i);
+  return -1;
+}
+
+// The argument nlayers comes from: the first field or operator (PSyclone's
+// first_field_or_operator).
+template <class K>
+constexpr int first_field_or_operator() {
+  constexpr auto& M = K::meta_args;
+  for (std::size_t i = 0; i < M.size(); ++i)
+    if (M[i].type != ArgType::Scalar) return static_cast<int>(i);
   return -1;
 }
 
@@ -350,16 +416,50 @@ constexpr int n_basis_args() {
   return n;
 }
 
+// The space of the first argument, in metadata order, that is on a meta_funcs
+// space (PSyclone's get_arg_on_space_name). An operator is on its "from" space
+// first, as in the generated code (mm_op_proxy%fs_from for ANY_W2), then its
+// "to" space.
 template <class K, std::size_t... I, class... A>
 const FunctionSpace& space_named(const SpaceId s, std::index_sequence<I...>, const A&... a) {
   const FunctionSpace* fs = nullptr;
   (
       [&] {
-        if (!fs && K::meta_args[I].type == ArgType::Field && K::meta_args[I].space == s) fs = &field_of(a).fs();
+        constexpr Arg M = K::meta_args[I];
+        if (fs) return;
+        if constexpr (M.type == ArgType::Field) {
+          if (M.space == s) fs = &field_of(a).fs();
+        } else if constexpr (M.type == ArgType::Operator) {
+          if (M.from_space == s)
+            fs = &a.fs_from();
+          else if (M.space == s)
+            fs = &a.fs_to();
+        }
       }(),
       ...);
   if (!fs) throw std::runtime_error(std::string(kernel_name<K>()) + ": no argument on a meta_funcs space");
   return *fs;
+}
+
+// What the algorithm passes after the arguments for a GH_QUADRATURE_XYoZ
+// kernel (as the Fortran passes qr): the number of points and weights in the
+// horizontal and the vertical, and the points in kernel order (horizontal
+// fastest) for evaluating basis functions. kernels::QuadratureViews is one.
+template <class Q>
+concept QuadratureRule = requires(const Q& q) {
+  { q.nqp_h } -> std::convertible_to<int>;
+  { q.nqp_v } -> std::convertible_to<int>;
+  { q.wqp_h } -> std::convertible_to<Kokkos::View<const r_def*>>;
+  { q.wqp_v } -> std::convertible_to<Kokkos::View<const r_def*>>;
+  q.points;
+};
+
+// Stands in for the rule in a call of a kernel that takes none.
+struct NoQuadrature {};
+
+template <class K>
+constexpr bool has_quadrature() {
+  return kernel_shape<K>() == Shape::QuadratureXYoZ;
 }
 
 // The basis (or its derivative) of `src` at the nodal points of `target`,
@@ -378,20 +478,105 @@ inline Kokkos::View<r_def***> evaluator_basis(const FunctionSpace& src, const Fu
   return b;
 }
 
-template <class K, class... A>
-auto basis_args(const FunctionSpace& target, const A&... a) {
+// The basis (or its derivative) of `src` at the points of a quadrature rule,
+// (component, df, point), as FunctionSpace::basis_at lays it out.
+template <class Q>
+Kokkos::View<r_def***> quadrature_basis(const FunctionSpace& src, const Q& q, const bool diff) {
+  return src.basis_at(q.points, diff);
+}
+
+// The basis arrays of kernel K in meta_funcs order, basis before diff-basis:
+// at the nodal points of `target` for GH_EVALUATOR, at the rule's points for
+// GH_QUADRATURE_XYoZ.
+template <class K, class Q, class... A>
+auto basis_args(const FunctionSpace& target, const Q& q, const A&... a) {
   constexpr int n = n_basis_args<K>();
   Kokkos::Array<Basis, (n > 0 ? n : 1)> out;
   if constexpr (n > 0) {
-    static_assert(kernel_shape<K>() == Shape::Evaluator, "only GH_EVALUATOR basis functions are supported yet");
+    constexpr Shape shape = kernel_shape<K>();
+    static_assert(shape == Shape::Evaluator || shape == Shape::QuadratureXYoZ,
+                  "only GH_EVALUATOR and GH_QUADRATURE_XYoZ basis functions are supported yet");
     int i = 0;
     for (const Func& f : kernel_funcs<K>()) {
       const FunctionSpace& src = space_named<K>(f.space, std::index_sequence_for<A...>{}, a...);
-      if (f.basis) out[i++] = evaluator_basis(src, target, false);
-      if (f.diff_basis) out[i++] = evaluator_basis(src, target, true);
+      const auto make = [&](const bool diff) {
+        if constexpr (shape == Shape::Evaluator)
+          return evaluator_basis(src, target, diff);
+        else
+          return quadrature_basis(src, q, diff);
+      };
+      if (f.basis) out[i++] = make(false);
+      if (f.diff_basis) out[i++] = make(true);
     }
   }
   return out;
+}
+
+// --- the arguments PSyclone adds after the basis functions ---------------------------------------
+
+// PSyclone recognises the boundary-condition kernel by its name, enforce_bc_code
+// or enforce_bc_<n>_code (MetadataToArgumentsRules.bc_kern_regex), and passes
+// it the boundary_dofs of the space ANY_SPACE_1. The port's kernels are named
+// without the _code suffix.
+constexpr bool names_enforce_bc(const char* n) {
+  const char* const want = "enforce_bc";
+  std::size_t i = 0;
+  for (; want[i]; ++i)
+    if (n[i] != want[i]) return false;
+  if (n[i] == 0) return true;
+  if (n[i++] != '_' || n[i] == 0) return false;
+  for (; n[i]; ++i)
+    if (n[i] < '0' || n[i] > '9') return false;
+  return true;
+}
+
+template <class K>
+constexpr bool applies_bcs() {
+  if constexpr (HasName<K>)
+    return names_enforce_bc(K::name);
+  else
+    return false;
+}
+
+// The first argument on ANY_SPACE(1), whose boundary_dofs the kernel is given.
+template <class K>
+constexpr int bc_arg() {
+  constexpr auto& M = K::meta_args;
+  for (std::size_t i = 0; i < M.size(); ++i)
+    if (M[i].type == ArgType::Field && M[i].space == ANY_SPACE(1)) return static_cast<int>(i);
+  return -1;
+}
+
+inline BoundaryDofs boundary_dofs_of(const FunctionSpace& fs) {
+  Kokkos::View<int**> bv("boundary_dofs", fs.ndf(), 2);
+  auto host = Kokkos::create_mirror_view(bv);
+  for (int df = 0; df < fs.ndf(); ++df)
+    for (int side = 0; side < 2; ++side) host(df, side) = fs.dof_on_vert_boundary(df, side);
+  Kokkos::deep_copy(bv, host);
+  return bv;
+}
+
+// What a cell kernel gets after its basis functions, in the Fortran's order:
+// boundary_dofs, then the quadrature rule.
+struct Extras {
+  BoundaryDofs boundary_dofs;
+  Quadrature quadrature;
+};
+
+template <class K, class Q, class... A>
+Extras make_extras(const Q& q, const A&... a) {
+  Extras e;
+  if constexpr (applies_bcs<K>()) {
+    constexpr int b = bc_arg<K>();
+    static_assert(b >= 0, "a boundary-condition kernel needs a field on ANY_SPACE(1)");
+    e.boundary_dofs = boundary_dofs_of(field_of(nth<b>(a...)).fs());
+  }
+  if constexpr (has_quadrature<K>()) {
+    static_assert(QuadratureRule<Q>, "a GH_QUADRATURE_XYoZ kernel is called with the quadrature rule as its last argument");
+    e.quadrature = Quadrature{q.nqp_h, q.nqp_v, q.wqp_h, q.wqp_v};
+  }
+  (void)q;
+  return e;
 }
 
 // --- does the kernel's operator() fit its metadata? ---------------------------------------------
@@ -420,8 +605,12 @@ constexpr auto accessor_type() {
     } else {
       return std::type_identity<const ColumnField<Real>&>{};
     }
+  } else if constexpr (M.type == ArgType::Operator) {
+    using R = value_t<A>;
+    using Real = std::conditional_t<writes(M.access), R, const R>;
+    return std::type_identity<const ColumnOperator<Real>&>{};
   } else {
-    return std::type_identity<int>{};  // operators: refused by make_binder
+    return std::type_identity<int>{};  // columnwise operators: refused by make_binder
   }
 }
 
@@ -434,11 +623,27 @@ template <class K, class Seq, class... A>
 struct Signature;
 template <class K, std::size_t... I, class... A>
 struct Signature<K, std::index_sequence<I...>, A...> {
+  // After the accessors and basis functions come boundary_dofs (a
+  // boundary-condition kernel) and the quadrature rule (GH_QUADRATURE_XYoZ).
   template <std::size_t... J>
   static constexpr bool cell_call(std::index_sequence<J...>) {
-    return std::is_invocable_v<const K&, const Column&,
-                               typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
-                               typename BasisRef<K, J>::type...>;
+    constexpr bool bcs = applies_bcs<K>(), qr = has_quadrature<K>();
+    if constexpr (bcs && qr)
+      return std::is_invocable_v<const K&, const Column&,
+                                 typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
+                                 typename BasisRef<K, J>::type..., const BoundaryDofs&, const Quadrature&>;
+    else if constexpr (bcs)
+      return std::is_invocable_v<const K&, const Column&,
+                                 typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
+                                 typename BasisRef<K, J>::type..., const BoundaryDofs&>;
+    else if constexpr (qr)
+      return std::is_invocable_v<const K&, const Column&,
+                                 typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
+                                 typename BasisRef<K, J>::type..., const Quadrature&>;
+    else
+      return std::is_invocable_v<const K&, const Column&,
+                                 typename decltype(accessor_type<K, K::meta_args[I], A>())::type...,
+                                 typename BasisRef<K, J>::type...>;
   }
   static constexpr bool dof_call() {
     return std::is_invocable_v<const K&, typename decltype(accessor_type<K, K::meta_args[I], A>())::type...>;
@@ -486,8 +691,15 @@ constexpr bool reads_a_field() {
 
 template <class K, class P, class B, std::size_t... I, std::size_t... J>
 KOKKOS_INLINE_FUNCTION void call_column(const K& k, const Column& col, const P& pack, const B& basis,
-                                        std::index_sequence<I...>, std::index_sequence<J...>) {
-  k(col, leaf<I>(pack).at(col.cell)..., basis[J]...);
+                                        const Extras& extras, std::index_sequence<I...>, std::index_sequence<J...>) {
+  if constexpr (applies_bcs<K>() && has_quadrature<K>())
+    k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extras.boundary_dofs, extras.quadrature);
+  else if constexpr (applies_bcs<K>())
+    k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extras.boundary_dofs);
+  else if constexpr (has_quadrature<K>())
+    k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extras.quadrature);
+  else
+    k(col, leaf<I>(pack).at(col.cell)..., basis[J]...);
 }
 
 template <class K, class P, std::size_t... I>
@@ -605,7 +817,16 @@ inline bool space_accepts(const SpaceId m, const FsKind k, bool& known) {
     case SpaceId::Wchi: return k == FsKind::Wchi;
     case SpaceId::AnyW2: return k == FsKind::W2 || k == FsKind::W2H || k == FsKind::W2V;
     case SpaceId::AnySpace: return true;
-    case SpaceId::AnyDiscontinuousSpace: return kind_is_discontinuous(k);
+    // LFRic's convention, not only for discontinuous spaces: a kernel that
+    // writes each dof from one cell only (selecting faces by cell) may be given
+    // a continuous field under this label, e.g. split_w2_field_kernel's W2H
+    // output, GH_WRITE ANY_DISCONTINUOUS_SPACE_2 (lfric_core components/science/
+    // source/kernel/inter_function_space/split_w2_field_kernel_mod.F90; generated
+    // loop in gravity_wave sci_split_combine_w2_alg_mod_psy.f90: owned cells,
+    // uncoloured, set_dirty only). PSyclone does not check the space, and the loop,
+    // halo and colouring rules follow the metadata label (discontinuous), so any
+    // space is accepted; the label-consistency rule below still applies.
+    case SpaceId::AnyDiscontinuousSpace: (void)kind_is_discontinuous; return true;
     case SpaceId::W2broken: case SpaceId::W2trace: case SpaceId::W2Htrace: case SpaceId::W2Vtrace:
       known = false;
       return false;
@@ -618,48 +839,78 @@ inline bool space_accepts(const SpaceId m, const FsKind k, bool& known) {
   throw std::runtime_error(std::string(kernel) + ": argument " + std::to_string(arg + 1) + " " + what);
 }
 
-// Every field argument is on the space its metadata names, and arguments
-// sharing an ANY_SPACE(n) or ANY_DISCONTINUOUS_SPACE(n) label share a space.
-// `fs` is null for arguments that are not fields. (Arguments count from 1.)
-inline void check_spaces(const char* kernel, const Arg* meta, const FunctionSpace* const* fs, const std::size_t n) {
+// One function space an argument lives on: a field's, or an operator's "to" or
+// "from" space.
+struct SpaceUse {
+  enum Role { Field, To, From };
+  const FunctionSpace* fs = nullptr;  // null for an argument with no space (a scalar)
+  SpaceId meta{};                     // the space the metadata names
+  std::size_t arg = 0;                // the argument, counting from 0
+  Role role = Field;
+};
+
+// Every field is on the space its metadata names, every operator maps the
+// space it names to the space it names, and uses sharing an ANY_SPACE(n),
+// ANY_DISCONTINUOUS_SPACE(n) or ANY_W2 label share a space. (Arguments count
+// from 1.)
+inline void check_spaces(const char* kernel, const SpaceUse* use, const std::size_t n) {
   for (std::size_t i = 0; i < n; ++i) {
-    if (!fs[i]) continue;
+    const SpaceUse& u = use[i];
+    if (!u.fs) continue;
     bool known = true;
-    if (!space_accepts(meta[i].space, fs[i]->kind(), known)) {
+    if (!space_accepts(u.meta, u.fs->kind(), known)) {
       if (!known)
-        refuse(kernel, i,
-               "has metadata space " + space_name(meta[i].space) + ", which this port has no function space for");
-      refuse(kernel, i,
-             "expects a field on " + space_name(meta[i].space) + " but was passed one on " + describe(*fs[i]));
+        refuse(kernel, u.arg,
+               "has metadata space " + space_name(u.meta) + ", which this port has no function space for");
+      if (u.role == SpaceUse::Field)
+        refuse(kernel, u.arg, "expects a field on " + space_name(u.meta) + " but was passed one on " + describe(*u.fs));
+      refuse(kernel, u.arg,
+             "expects an operator with " + std::string(u.role == SpaceUse::To ? "to" : "from") + " space " +
+                 space_name(u.meta) + " but was passed one with " + (u.role == SpaceUse::To ? "to" : "from") +
+                 " space " + describe(*u.fs));
     }
-    if (meta[i].space.name != SpaceId::AnySpace && meta[i].space.name != SpaceId::AnyDiscontinuousSpace) continue;
+    if (u.meta.name != SpaceId::AnySpace && u.meta.name != SpaceId::AnyDiscontinuousSpace &&
+        u.meta.name != SpaceId::AnyW2)
+      continue;
     for (std::size_t j = 0; j < i; ++j) {
-      if (!fs[j] || !(meta[j].space == meta[i].space)) continue;
-      if (!same_space(*fs[i], *fs[j]))
-        refuse(kernel, i, "expects a field on " + space_name(meta[i].space) + ", the space of argument " +
-                              std::to_string(j + 1) + " (" + describe(*fs[j]) + "), but was passed one on " +
-                              describe(*fs[i]));
+      const SpaceUse& v = use[j];
+      if (!v.fs || !(v.meta == u.meta)) continue;
+      if (!same_space(*u.fs, *v.fs)) {
+        const std::string other = "argument " + std::to_string(v.arg + 1) +
+                                  (v.role == SpaceUse::Field ? "" : (v.role == SpaceUse::To ? " (to space)" : " (from space)"));
+        if (u.role == SpaceUse::Field)
+          refuse(kernel, u.arg, "expects a field on " + space_name(u.meta) + ", the space of " + other + " (" +
+                                    describe(*v.fs) + "), but was passed one on " + describe(*u.fs));
+        refuse(kernel, u.arg, "expects an operator with " + std::string(u.role == SpaceUse::To ? "to" : "from") +
+                                  " space " + space_name(u.meta) + ", the space of " + other + " (" +
+                                  describe(*v.fs) + "), but was passed one with " +
+                                  (u.role == SpaceUse::To ? "to" : "from") + " space " + describe(*u.fs));
+      }
       break;  // the first with the label stands for them all
     }
   }
 }
 
-// The space of a field argument, after checking that every component of a
-// vector is on one space; null for anything else.
+// The spaces of an argument (two slots: a field uses the first; an operator its
+// "to" then its "from" space), after checking that every component of a field
+// vector is on one space.
 template <Arg M, class A>
-const FunctionSpace* arg_space(const char* kernel, const std::size_t pos, const A& a) {
-  if constexpr (M.type != ArgType::Field) {
-    (void)kernel;
-    (void)pos;
-    (void)a;
-    return nullptr;
-  } else {
+void collect_spaces(const char* kernel, const std::size_t pos, const A& a, SpaceUse* out) {
+  if constexpr (M.type == ArgType::Field) {
     if constexpr (is_field_vector<A>::value)
       for (std::size_t c = 1; c < a.size(); ++c)
         if (!same_space(a[c].fs(), a[0].fs()))
           refuse(kernel, pos, "is a field vector whose component " + std::to_string(c + 1) + " is on " +
                                   describe(a[c].fs()) + " but component 1 is on " + describe(a[0].fs()));
-    return &field_of(a).fs();
+    out[0] = {&field_of(a).fs(), M.space, pos, SpaceUse::Field};
+  } else if constexpr (M.type == ArgType::Operator) {
+    out[0] = {&a.fs_to(), M.space, pos, SpaceUse::To};
+    out[1] = {&a.fs_from(), M.from_space, pos, SpaceUse::From};
+  } else {
+    (void)kernel;
+    (void)pos;
+    (void)a;
+    (void)out;
   }
 }
 
@@ -690,14 +941,15 @@ void check_field_halo(const char* kernel, const A& a, const int loop_depth) {
 template <class K, std::size_t... I, class... A>
 void check_arguments(std::index_sequence<I...>, const A&... a) {
   const char* kernel = kernel_name<K>();
-  const std::array<const FunctionSpace*, sizeof...(A)> spaces{arg_space<K::meta_args[I]>(kernel, I, a)...};
-  check_spaces(kernel, K::meta_args.data(), spaces.data(), sizeof...(A));
+  std::array<SpaceUse, 2 * sizeof...(A)> spaces{};  // two slots each: an operator has a "to" and a "from" space
+  (collect_spaces<K::meta_args[I]>(kernel, I, a, spaces.data() + 2 * I), ...);
+  check_spaces(kernel, spaces.data(), spaces.size());
 
   constexpr int it = iteration_arg<K>();
   if constexpr (it >= 0) {
     constexpr int depth =
         K::operates_on == OperatesOn::CellColumn ? cell_loop_halo_depth<K>() : kernel_dof_halo_depth<K>();
-    const Mesh& mesh = spaces[it]->mesh();
+    const Mesh& mesh = arg_fs(nth<it>(a...)).mesh();
     if (depth > mesh.halo_depth())
       throw std::runtime_error(std::string(kernel) + ": the loop runs to halo depth " + std::to_string(depth) +
                                " but the mesh has halo depth " + std::to_string(mesh.halo_depth()));
@@ -705,24 +957,27 @@ void check_arguments(std::index_sequence<I...>, const A&... a) {
   }
 }
 
-template <class K, std::size_t... I, class... A>
-void invoke_cells(const K& k, std::index_sequence<I...> seq, const A&... a) {
+template <class K, class Q, std::size_t... I, class... A>
+void invoke_cells(const K& k, const Q& q, std::index_sequence<I...> seq, const A&... a) {
   constexpr int it = iteration_arg<K>();
-  static_assert(it >= 0, "a CELL_COLUMN kernel needs a field argument");
+  static_assert(it >= 0, "a CELL_COLUMN kernel needs a field or operator argument");
   static_assert(reduction_arg<K>() < 0, "reductions in CELL_COLUMN kernels are not supported yet");
-  const FunctionSpace& fs = field_of(nth<it>(a...)).fs();
+  constexpr int first = first_field_or_operator<K>();
+  const FunctionSpace& fs = arg_fs(nth<it>(a...));
   const Mesh& mesh = fs.mesh();
   constexpr int depth = cell_loop_halo_depth<K>();
   const int ncells = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
 
   (exchange_before<K, I>(a, depth), ...);
 
-  const auto basis = basis_args<K>(fs, a...);
+  const auto basis = basis_args<K>(fs, q, a...);
+  const Extras extras = make_extras<K>(q, a...);
   const detail::Pack<decltype(make_binder<K::meta_args[I]>(a, kernel_name<K>()))...> pack(
       make_binder<K::meta_args[I]>(a, kernel_name<K>())...);
-  const int nlayers = fs.nlayers();
+  // PSyclone: nlayers_<first field or operator> = <it>_proxy%vspace (fs_from) %get_nlayers().
+  const int nlayers = arg_fs(nth<first>(a...)).nlayers();
   const auto body = KOKKOS_LAMBDA(const int cell) {
-    call_column(k, Column{cell, nlayers}, pack, basis, std::index_sequence<I...>{},
+    call_column(k, Column{cell, nlayers}, pack, basis, extras, std::index_sequence<I...>{},
                 std::make_index_sequence<n_basis_args<K>()>{});
   };
   if constexpr (writes_shared_dofs<K>())
@@ -740,7 +995,9 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
   static_assert(it >= 0, "a DOF kernel needs a field argument");
   static_assert([] {
     for (const Arg& m : K::meta_args)
-      if (m.stencil.shape != StencilShape::None || m.vector_size > 1) return false;
+      if (m.stencil.shape != StencilShape::None || m.vector_size > 1 ||
+          (m.type != ArgType::Field && m.type != ArgType::Scalar))
+        return false;
     return true;
   }(), "a DOF kernel takes plain fields and scalars");
   const FunctionSpace& fs = field_of(nth<it>(a...)).fs();
@@ -783,32 +1040,61 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
 
 }  // namespace detail
 
-// Runs kernel `k` over the mesh with the given arguments, in the order of its
-// meta_args.
-template <class K, class... A>
-void invoke(const K& k, const A&... a) {
+namespace detail {
+
+// The checks and the loop, for the kernel's own arguments `a` and the
+// quadrature rule `q` (NoQuadrature when the kernel has none).
+template <class K, class Q, class... A>
+void invoke_checked(const K& k, const Q& q, const A&... a) {
   static_assert(detail::HasName<K>,
                 "psy::invoke: a kernel needs 'static constexpr const char* name' (it labels the Kokkos loop)");
   static_assert(K::meta_args.size() == sizeof...(A), "psy::invoke: the arguments do not match the kernel's meta_args");
   static_assert(detail::signature_ok<K, A...>(),
                 "psy::invoke: the kernel's operator() does not match its meta_args: it must take a const psy::Column& "
                 "(CELL_COLUMN kernels only), then for each meta_args entry the accessor the metadata implies "
-                "(psy::in / psy::out / psy::inout, psy::in_vector<N>, psy::in_stencil, ... of the passed field's value "
-                "type, or the scalar), then one psy::Basis per requested basis / diff-basis function; a DOF kernel "
-                "takes the dof's value (a reference where it updates it) for each entry");
-  static_assert(!HasFuncs<K> || detail::updates_one_space<K>(),
+                "(psy::in / psy::out / psy::inout, psy::in_vector<N>, psy::in_stencil, psy::in_operator / "
+                "psy::out_operator, ... of the passed field's or operator's value type, or the scalar), then one "
+                "psy::Basis per requested basis / diff-basis function, then (where the kernel is a boundary-condition "
+                "kernel) a psy::BoundaryDofs and (GH_QUADRATURE_XYoZ) a psy::Quadrature; a DOF kernel takes the dof's "
+                "value (a reference where it updates it) for each entry");
+  static_assert(!HasFuncs<K> || kernel_shape<K>() != Shape::Evaluator || detail::updates_one_space<K>(),
                 "psy::invoke: a kernel with meta_funcs (an evaluator) must update fields on one space only; "
                 "multi-target evaluators are not supported");
   static_assert(K::operates_on != OperatesOn::Dof || kernel_dof_halo_depth<K>() == 0 || !detail::reads_a_field<K>(),
                 "psy::invoke: a DOF kernel with redundant_halo_depth > 0 does no halo exchange, so it may read no "
                 "field");
+  static_assert(kernel_shape<K>() != Shape::QuadratureFace && kernel_shape<K>() != Shape::QuadratureEdge,
+                "psy::invoke: GH_QUADRATURE_FACE and GH_QUADRATURE_EDGE are not supported yet");
+  static_assert(!detail::applies_bcs<K>() || detail::bc_arg<K>() >= 0,
+                "psy::invoke: a boundary-condition kernel (enforce_bc) needs a field on ANY_SPACE(1)");
   detail::check_arguments<K>(std::index_sequence_for<A...>{}, a...);
   if constexpr (K::operates_on == OperatesOn::CellColumn)
-    detail::invoke_cells(k, std::index_sequence_for<A...>{}, a...);
+    detail::invoke_cells(k, q, std::index_sequence_for<A...>{}, a...);
   else if constexpr (K::operates_on == OperatesOn::Dof)
     detail::invoke_dofs(k, std::index_sequence_for<A...>{}, a...);
   else
     static_assert(K::operates_on != OperatesOn::Domain, "DOMAIN kernels are not supported by psy::invoke yet");
+}
+
+// A GH_QUADRATURE_XYoZ kernel: the rule is the last of the call's arguments.
+template <class K, class Tuple, std::size_t... I>
+void invoke_with_rule(const K& k, const Tuple& t, std::index_sequence<I...>) {
+  invoke_checked<K>(k, std::get<sizeof...(I)>(t), std::get<I>(t)...);
+}
+
+}  // namespace detail
+
+// Runs kernel `k` over the mesh with the given arguments, in the order of its
+// meta_args. A kernel with gh_shape = GH_QUADRATURE_XYoZ is called with the
+// quadrature rule after them, as the Fortran invoke passes qr.
+template <class K, class... A>
+void invoke(const K& k, const A&... a) {
+  if constexpr (detail::has_quadrature<K>()) {
+    static_assert(sizeof...(A) >= 1, "psy::invoke: a GH_QUADRATURE_XYoZ kernel is called with the quadrature rule last");
+    detail::invoke_with_rule<K>(k, std::forward_as_tuple(a...), std::make_index_sequence<(sizeof...(A) > 0 ? sizeof...(A) - 1 : 0)>{});
+  } else {
+    detail::invoke_checked<K>(k, detail::NoQuadrature{}, a...);
+  }
 }
 
 }  // namespace lfric::psy

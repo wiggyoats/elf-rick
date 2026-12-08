@@ -53,6 +53,10 @@ struct ColumnField {
   KOKKOS_INLINE_FUNCTION Real& operator()(const int df, const int k) const { return data(map(cell, df) + k); }
   KOKKOS_INLINE_FUNCTION int index(const int df) const { return map(cell, df); }
   KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(1)); }
+  // Dof i of the whole field, counted from the first dof and not through this
+  // column's dofmap: for a kernel the Fortran gives the whole array and that
+  // reads it at a fixed position (panel_id(1) in the scalar mass matrix).
+  KOKKOS_INLINE_FUNCTION Real& dof(const int i) const { return data(i); }
 };
 
 // GH_FIELD*N: a(i, df, k) is component i.
@@ -113,6 +117,42 @@ using in_stencil = ColumnStencil<const Real>;
 template <class Real = r_def>
 using in_stencil2d = ColumnStencil2D<const Real>;
 
+// An LMA operator (GH_OPERATOR) on one column: a(k, df_to, df_from) is the entry
+// of layer k's local matrix, mapping the dofs of the "from" space to those of
+// the "to" space; ndf_to() / ndf_from() are the Fortran's ndf for each.
+template <class Real>
+struct ColumnOperator {
+  Kokkos::View<Real***> data;
+  int cell;
+  int nlayers;
+  KOKKOS_INLINE_FUNCTION Real& operator()(const int k, const int df_to, const int df_from) const {
+    return data(cell * nlayers + k, df_to, df_from);
+  }
+  KOKKOS_INLINE_FUNCTION int ndf_to() const { return static_cast<int>(data.extent(1)); }
+  KOKKOS_INLINE_FUNCTION int ndf_from() const { return static_cast<int>(data.extent(2)); }
+};
+
+template <class Real = r_def>
+using in_operator = ColumnOperator<const Real>;  // GH_READ
+template <class Real = r_def>
+using out_operator = ColumnOperator<Real>;  // GH_WRITE
+template <class Real = r_def>
+using inout_operator = ColumnOperator<Real>;  // GH_READWRITE
+
 using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point)
+
+// What a GH_QUADRATURE_XYoZ kernel receives after its basis functions (the
+// Fortran's nqp_h, nqp_v, wqp_h, wqp_v): the number of horizontal and vertical
+// points and their weights. Basis arrays are indexed (component, df, point)
+// with point = qp_h + qp_v * nqp_h, horizontal points fastest.
+struct Quadrature {
+  int nqp_h = 0, nqp_v = 0;
+  Kokkos::View<const r_def*> wqp_h, wqp_v;
+};
+
+// What the boundary-condition kernel (enforce_bc) receives, as PSyclone passes
+// boundary_dofs: (df, side) is 0 where dof df lies on the bottom (side 0) or
+// top (side 1) boundary of the domain and 1 elsewhere.
+using BoundaryDofs = Kokkos::View<const int**>;
 
 }  // namespace lfric::psy
