@@ -22,9 +22,13 @@
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
+#include "infrastructure/operator.hpp"
 #include "infrastructure/parallel.hpp"
+#include "infrastructure/quadrature.hpp"
 #include "science/builtins.hpp"
+#include "science/fem_kernels.hpp"
 #include "science/kernels.hpp"
+#include "science/operators.hpp"
 
 using namespace lfric;
 using Catch::Matchers::ContainsSubstring;
@@ -394,40 +398,53 @@ constexpr int halo_depth = 2;
 
 // A mesh set with the given halo depth (kept until Kokkos finalizes, with the spaces built on it).
 struct MeshSet {
+  Config config{};
   Meshes m;
   FunctionSpaceCollection spaces;
 };
 
-MeshSet& mesh_set(const int depth) {
+MeshSet& mesh_set(const int depth, const int layers = nlayers) {
   static std::map<int, MeshSet> sets;
   static bool hooked = false;
   if (!hooked) {
     hooked = true;
     Kokkos::push_finalize_hook([] { sets.clear(); });
   }
-  MeshSet& set = sets[depth];
+  MeshSet& set = sets[depth * 1000 + layers];
   Meshes& m = set.m;
   if (!m.prime) {
-    Config config{};
+    Config& config = set.config;
     const std::string mesh_file = LFRIC_TEST_MESH;
     config.base_mesh.file_prefix = mesh_file.substr(0, mesh_file.size() - 3);  // drop ".nc"
     config.base_mesh.prime_mesh_name = "C24";
     config.base_mesh.geometry = Geometry::Spherical;
     config.base_mesh.topology = Topology::Periodic;
     config.extrusion.domain_height = 1000.0;
-    config.extrusion.number_of_layers = nlayers;
+    config.extrusion.number_of_layers = layers;
     config.planet.scaled_radius = 50000.0;
     config.partitioning.generate_inner_halos = true;
+    config.finite_element.element_order_h = 0;
+    config.finite_element.element_order_v = 0;
+    config.finite_element.coord_order = 1;
+    config.finite_element.coord_order_nonprime = 1;
+    config.finite_element.coord_space = CoordSpace::Wchi;
+    config.finite_element.coord_system = CoordSystem::XYZ;
     Logger::instance().set_level(LogLevel::Warning);
     m = init_mesh(config, depth);
   }
   return set;
 }
 
-std::shared_ptr<const FunctionSpace> space(const FsKind kind, const int depth = halo_depth) {
-  MeshSet& set = mesh_set(depth);
+std::shared_ptr<const FunctionSpace> space(const FsKind kind, const int depth = halo_depth, const int layers = nlayers) {
+  MeshSet& set = mesh_set(depth, layers);
   const bool chi = kind == FsKind::Wchi;
   return set.spaces.get_fs(set.m.prime, chi ? 1 : 0, chi ? 1 : 0, kind);
+}
+
+// A fresh set of coordinate fields (chi clean, panel_id dirty, as init_fem leaves them) on the test mesh.
+Coordinates make_coordinates(const int depth = halo_depth) {
+  MeshSet& set = mesh_set(depth);
+  return init_fem(set.config, set.m, set.spaces);
 }
 
 // A value that identifies a dof on every process.
@@ -499,6 +516,17 @@ struct copy_discontinuous_kernel {
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)));
   static constexpr auto operates_on = psy::DOF;
   LFRIC_KERNEL void operator()(r_def& x, const r_def y) const { x = y; }
+};
+
+// A cell kernel writing a field under ANY_DISCONTINUOUS_SPACE, as LFRic's split_w2_field_kernel does with a W2H field.
+struct write_any_disc_cell_kernel {
+  static constexpr const char* name = "write_any_disc_cell";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& f) const {
+    for (int df = 0; df < f.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) f(df, k) = 5.0;
+  }
 };
 
 // A metadata space the port has no function space for.
@@ -695,15 +723,27 @@ TEST_CASE("invoke: arguments on the wrong space throw before anything runs") {
     CHECK_THROWS_WITH(psy::invoke(any_w2_kernel{}, d), ContainsSubstring("expects a field on ANY_W2") &&
                                                            ContainsSubstring("W3"));
   }
-  SECTION("ANY_DISCONTINUOUS_SPACE must be discontinuous, and one label one space") {
-    const Field w3_a(w3, "w3_a"), w3_b(w3, "w3_b"), theta(wtheta, "theta"), cont(w2, "cont");
+  SECTION("ANY_DISCONTINUOUS_SPACE accepts any space, and one label is one space") {
+    const Field w3_a(w3, "w3_a"), w3_b(w3, "w3_b"), theta(wtheta, "theta"), cont(w2, "cont"), cont2(w2, "cont2");
     CHECK_NOTHROW(psy::invoke(copy_discontinuous_kernel{}, w3_a, w3_b));
-    CHECK_THROWS_WITH(psy::invoke(copy_discontinuous_kernel{}, cont, w3_b),
-                      ContainsSubstring("argument 1") && ContainsSubstring("ANY_DISCONTINUOUS_SPACE(1)") &&
-                          ContainsSubstring("W2"));
+    CHECK_NOTHROW(psy::invoke(copy_discontinuous_kernel{}, cont, cont2));  // LFRic's convention (split_w2_field_kernel)
     CHECK_THROWS_WITH(psy::invoke(copy_discontinuous_kernel{}, w3_a, theta),
                       ContainsSubstring("argument 2") && ContainsSubstring("argument 1") &&
                           ContainsSubstring("Wtheta") && ContainsSubstring("W3"));
+    CHECK_THROWS_WITH(psy::invoke(copy_discontinuous_kernel{}, cont, w3_b),
+                      ContainsSubstring("argument 2") && ContainsSubstring("argument 1") &&
+                          ContainsSubstring("W3") && ContainsSubstring("W2"));
+  }
+  SECTION("a continuous field under ANY_DISCONTINUOUS_SPACE is written over owned cells, uncoloured, and set dirty") {
+    const Field out(w2h, "out");
+    out.set_clean(halo_depth);
+    psy::invoke(write_any_disc_cell_kernel{}, out);
+    CHECK(out.is_dirty(1));  // owned cells only: dirty at every depth
+    CHECK(out.is_dirty(halo_depth));
+    CHECK(loop_depth<write_any_disc_cell_kernel>() == 0);
+    CHECK_FALSE(psy::detail::writes_shared_dofs<write_any_disc_cell_kernel>());
+    const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, out.data());
+    CHECK(h(0) == 5.0);
   }
   SECTION("fields sharing an ANY_SPACE label must share a space (built-ins)") {
     const Field a(w3, "a"), b(wtheta, "b"), c(w3, "c");
@@ -799,4 +839,728 @@ TEST_CASE("Kernels called directly on one column with hand-built accessors") {
   const auto w = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3);
   for (int k = 0; k < nl; ++k) CHECK(w(k) == 0.5 * ((1.0 + k) + (2.0 + k)));
   for (int k = 0; k < nl; ++k) CHECK(w(nl + k) == 0.0);  // cell 1 untouched
+}
+
+// ============================================================================
+// Operators and quadrature (science/fem_kernels.hpp)
+// ============================================================================
+
+namespace {
+
+using Op = Operator;
+using FieldVec = std::array<Field, 3>;
+using kernels::QuadratureViews;
+using psy::ANY_W2;
+using psy::operator_;
+namespace fk = lfric::kernels;
+
+using mm_w2_kernel = fk::compute_mass_matrix_w2_kernel;
+using mm_w1_kernel = fk::compute_mass_matrix_w1_kernel;
+using mm_scalar_kernel = fk::compute_mass_matrix_w_scalar_kernel<r_def>;
+using curl_kernel = fk::compute_curl_operator_kernel;
+using div_kernel = fk::compute_div_operator_kernel;
+using invert_kernel = fk::invert_local_operator_kernel;
+using x_times_y_kernel = fk::operator_x_times_y_kernel<r_def>;
+using matvec_kernel = fk::matrix_vector_kernel<r_def>;
+using tmatvec_kernel = fk::transpose_matrix_vector_kernel<r_def>;
+using dgmatvec_kernel = fk::dg_matrix_vector_kernel<r_def>;
+using enforce_kernel = fk::enforce_bc_kernel<r_def>;
+using diag_kernel = fk::mm_diagonal_kernel<r_def>;
+
+// An operator on one cell's dofs and a quadrature rule, for the rule tables.
+using WriteOperator =
+    Synthetic<psy::args(operator_(GH_REAL, GH_WRITE, W3, W2), field(GH_REAL, GH_READ, ANY_SPACE(1)))>;
+// A written operator decides the loop, whatever else is updated and wherever it stands in the argument list.
+using IncThenWriteOperator =
+    Synthetic<psy::args(field(GH_REAL, GH_INC, W2), operator_(GH_REAL, GH_WRITE, W3, W2))>;
+// Operators only read: the field rules apply (an INC field: depth 1, coloured; a discontinuous GH_WRITE: depth 0).
+using ReadOperatorInc = Synthetic<psy::args(field(GH_REAL, GH_INC, W2), field(GH_REAL, GH_READ, W3),
+                                            operator_(GH_REAL, GH_READ, W2, W3))>;
+using ReadOperatorWriteDisc = Synthetic<psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_READ, W2),
+                                                  operator_(GH_REAL, GH_READ, W3, W2))>;
+// nlayers comes from the first field or operator, scalars do not count.
+using ScalarThenOperator = Synthetic<psy::args(psy::scalar(psy::GH_INTEGER, GH_READ),
+                                               operator_(GH_REAL, GH_READ, W3, W2), field(GH_REAL, GH_WRITE, W3))>;
+using FieldThenOperator = Synthetic<psy::args(field(GH_REAL, GH_READ, W3), field(GH_REAL, GH_INC, W2),
+                                              operator_(GH_REAL, GH_READ, W2, W3))>;
+
+}  // namespace
+
+// The expectations are read from the PSy layer PSyclone generated for each kernel's Fortran: the loop's upper bound,
+// the halo exchanges before it and the set_dirty / set_clean after (none for an operator). Operators have no halo
+// state, so their entries read 0 and clean -1.
+TEST_CASE("Rule tables: operator kernels agree with the PSy layer PSyclone generated") {
+  // compute_mass_matrix_w2, compute_mass_matrix_w1 and the scalar one: invoke_compute_w2_mass_matrix_fe,
+  // invoke_compute_w1_mass_matrix_fe, invoke_compute_scalar_mass_matrix_fe in
+  //   lfric_apps/applications/lfric_atm/working/algorithm/sci_fem_constants_mod_psy.f90
+  // loop0_stop = mesh%get_last_halo_cell(1) (the mesh is mm_op_proxy%fs_from's); a depth-1 halo_exchange, if dirty, of
+  // chi(1), chi(2), chi(3) and panel_id, in that order; nothing after (operators have no dirty flags); no colouring.
+  STATIC_REQUIRE((loop_depth<mm_w2_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<mm_w2_kernel>(0) == Depths<3>{0, 1, 1}));
+  STATIC_REQUIRE((clean_depths<mm_w2_kernel>() == Depths<3>{-1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<mm_w2_kernel>() == 0));
+  STATIC_REQUIRE_FALSE(psy::writes_shared_dofs<mm_w2_kernel>());
+  STATIC_REQUIRE((loop_depth<mm_w1_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<mm_w1_kernel>(0) == Depths<3>{0, 1, 1}));
+  STATIC_REQUIRE((clean_depths<mm_w1_kernel>() == Depths<3>{-1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<mm_w1_kernel>() == 0));
+  STATIC_REQUIRE_FALSE(psy::writes_shared_dofs<mm_w1_kernel>());
+  STATIC_REQUIRE((loop_depth<mm_scalar_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<mm_scalar_kernel>(0) == Depths<4>{0, 1, 1, 0}));  // extended_mesh: a scalar
+  STATIC_REQUIRE((clean_depths<mm_scalar_kernel>() == Depths<4>{-1, -1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<mm_scalar_kernel>() == 0));
+  STATIC_REQUIRE_FALSE(psy::writes_shared_dofs<mm_scalar_kernel>());
+
+  // compute_curl_operator: invoke_calculate_curl_fe in
+  //   lfric_apps/applications/gravity_wave/working/algorithm/sci_fem_constants_mod_psy.f90
+  // get_last_halo_cell(1) (curl_proxy%fs_from's mesh), exchanges of chi(1..3) and panel_id to depth 1, nothing after.
+  STATIC_REQUIRE((loop_depth<curl_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<curl_kernel>(0) == Depths<3>{0, 1, 1}));
+  STATIC_REQUIRE((clean_depths<curl_kernel>() == Depths<3>{-1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<curl_kernel>() == 0));
+
+  // compute_div_operator: invoke_20 in
+  //   lfric_apps/applications/lfric_atm/working/algorithm/sci_fem_constants_mod_psy.f90
+  // (fused there with operator_x_times_y into one loop): get_last_halo_cell(1) of div_proxy%fs_from's mesh, the same
+  // four exchanges to depth 1, nothing after.
+  STATIC_REQUIRE((loop_depth<div_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<div_kernel>(0) == Depths<3>{0, 1, 1}));
+  STATIC_REQUIRE((clean_depths<div_kernel>() == Depths<3>{-1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<div_kernel>() == 0));
+  STATIC_REQUIRE((loop_depth<fk::compute_div_operator_w2_family_kernel>() == 1));
+
+  // invert_local_operator: invoke_create_inv_mass_matrix_fe in
+  //   lfric_apps/applications/gravity_wave/working/algorithm/sci_fem_constants_mod_psy.f90
+  // get_last_halo_cell(1) of mm_inv_proxy%fs_from's mesh; no exchange (operators only); nothing after.
+  STATIC_REQUIRE((loop_depth<invert_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<invert_kernel>(0) == Depths<2>{0, 0}));
+  STATIC_REQUIRE((clean_depths<invert_kernel>() == Depths<2>{-1, -1}));
+  STATIC_REQUIRE((iteration_arg<invert_kernel>() == 0));
+
+  // operator_x_times_y: invoke_20 in the same file: the same loop (get_last_halo_cell(1)), no exchange, nothing after.
+  STATIC_REQUIRE((loop_depth<x_times_y_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<x_times_y_kernel>(0) == Depths<3>{0, 0, 0}));
+  STATIC_REQUIRE((clean_depths<x_times_y_kernel>() == Depths<3>{-1, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<x_times_y_kernel>() == 0));
+
+  // matrix_vector and transpose_matrix_vector (GH_INC): invoke_1 (loops 2 and 3), in
+  //   lfric_apps/applications/gravity_wave/working/algorithm/gravity_wave_alg_mod_psy.f90
+  // and invoke_6 of gw_mixed_schur_precon_alg_mod_psy.f90 (matrix_vector): get_last_halo_cell(1); halo_exchange(depth=1)
+  // of x if dirty, none for the INC lhs; after: set_dirty() of lhs only. Coloured when threaded.
+  STATIC_REQUIRE((loop_depth<matvec_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<matvec_kernel>(0) == Depths<3>{0, 1, 0}));
+  STATIC_REQUIRE((clean_depths<matvec_kernel>() == Depths<3>{0, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<matvec_kernel>() == 0));
+  STATIC_REQUIRE(psy::writes_shared_dofs<matvec_kernel>());
+  STATIC_REQUIRE((loop_depth<tmatvec_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<tmatvec_kernel>(0) == Depths<3>{0, 1, 0}));
+  STATIC_REQUIRE((clean_depths<tmatvec_kernel>() == Depths<3>{0, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<tmatvec_kernel>() == 0));
+  STATIC_REQUIRE(psy::writes_shared_dofs<tmatvec_kernel>());
+
+  // dg_matrix_vector (GH_WRITE on a discontinuous space): loops 4 and 5 of the same invoke_1:
+  // get_last_edge_cell(); no exchange of x (read at its annexed dofs only); set_dirty() of lhs, no set_clean.
+  STATIC_REQUIRE((loop_depth<dgmatvec_kernel>() == 0));
+  STATIC_REQUIRE((read_depths<dgmatvec_kernel>(0) == Depths<3>{0, 0, 0}));
+  STATIC_REQUIRE((clean_depths<dgmatvec_kernel>() == Depths<3>{0, -1, -1}));
+  STATIC_REQUIRE((iteration_arg<dgmatvec_kernel>() == 0));
+  STATIC_REQUIRE_FALSE(psy::writes_shared_dofs<dgmatvec_kernel>());
+
+  // enforce_bc: invoke_6 (loop 4) of
+  //   lfric_apps/applications/gravity_wave/working/algorithm/gw_mixed_schur_precon_alg_mod_psy.f90
+  // get_last_halo_cell(1) (GH_INC); no exchange; set_dirty() only; boundary_dofs passed after map.
+  STATIC_REQUIRE((loop_depth<enforce_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<enforce_kernel>(0) == Depths<1>{0}));
+  STATIC_REQUIRE((clean_depths<enforce_kernel>() == Depths<1>{0}));
+  STATIC_REQUIRE((iteration_arg<enforce_kernel>() == 0));
+  STATIC_REQUIRE(psy::detail::applies_bcs<enforce_kernel>());
+  STATIC_REQUIRE((psy::detail::bc_arg<enforce_kernel>() == 0));
+
+  // mm_diagonal: invoke_8 (loop 1) of
+  //   lfric_apps/applications/lfric_atm/working/algorithm/sci_fem_constants_mod_psy.f90
+  // get_last_halo_cell(1); no exchange; set_dirty() of the INC field only.
+  STATIC_REQUIRE((loop_depth<diag_kernel>() == 1));
+  STATIC_REQUIRE((read_depths<diag_kernel>(0) == Depths<2>{0, 0}));
+  STATIC_REQUIRE((clean_depths<diag_kernel>() == Depths<2>{0, -1}));
+  STATIC_REQUIRE((iteration_arg<diag_kernel>() == 0));
+  STATIC_REQUIRE(psy::writes_shared_dofs<diag_kernel>());
+
+  // The other kernels are not boundary-condition kernels, and names are matched as PSyclone's bc_kern_regex does.
+  STATIC_REQUIRE_FALSE(psy::detail::applies_bcs<matvec_kernel>());
+  STATIC_REQUIRE_FALSE(psy::detail::applies_bcs<multiplicity_kernel>());
+  STATIC_REQUIRE(psy::detail::names_enforce_bc("enforce_bc"));
+  STATIC_REQUIRE(psy::detail::names_enforce_bc("enforce_bc_2"));
+  STATIC_REQUIRE_FALSE(psy::detail::names_enforce_bc("enforce_bc_"));
+  STATIC_REQUIRE_FALSE(psy::detail::names_enforce_bc("enforce_bc_x"));
+  STATIC_REQUIRE_FALSE(psy::detail::names_enforce_bc("enforce_bcs"));
+  STATIC_REQUIRE_FALSE(psy::detail::names_enforce_bc("my_enforce_bc"));
+  STATIC_REQUIRE_FALSE(psy::detail::names_enforce_bc("enforce"));
+}
+
+TEST_CASE("Rule tables: operators in metadata the converted kernels do not exercise") {
+  // A written operator: depth-1 loop, not coloured, the fields it reads need halo depth 1, no marks.
+  STATIC_REQUIRE((loop_depth<WriteOperator>() == 1));
+  STATIC_REQUIRE((read_depths<WriteOperator>(0) == Depths<2>{0, 1}));
+  STATIC_REQUIRE((clean_depths<WriteOperator>() == Depths<2>{-1, -1}));
+  STATIC_REQUIRE_FALSE(psy::writes_shared_dofs<WriteOperator>());
+  STATIC_REQUIRE(psy::writes_operator<WriteOperator>());
+  // ... and it is the iteration-space argument even when a continuous field is also updated, before it.
+  STATIC_REQUIRE((iteration_arg<IncThenWriteOperator>() == 1));
+  STATIC_REQUIRE((loop_depth<IncThenWriteOperator>() == 1));
+  STATIC_REQUIRE(psy::writes_shared_dofs<IncThenWriteOperator>());  // the field is still coloured
+  // A read operator changes nothing: the field rules decide.
+  STATIC_REQUIRE((loop_depth<ReadOperatorInc>() == 1));
+  STATIC_REQUIRE((read_depths<ReadOperatorInc>(0) == Depths<3>{0, 1, 0}));
+  STATIC_REQUIRE((iteration_arg<ReadOperatorInc>() == 0));
+  STATIC_REQUIRE_FALSE(psy::writes_operator<ReadOperatorInc>());
+  STATIC_REQUIRE((loop_depth<ReadOperatorWriteDisc>() == 0));
+  STATIC_REQUIRE((read_depths<ReadOperatorWriteDisc>(0) == Depths<3>{0, 0, 0}));
+  STATIC_REQUIRE((clean_depths<ReadOperatorWriteDisc>() == Depths<3>{0, -1, -1}));
+  // nlayers: the first field or operator, scalars do not count (PSyclone's first_field_or_operator).
+  namespace d = psy::detail;
+  STATIC_REQUIRE((d::first_field_or_operator<ScalarThenOperator>() == 1));
+  STATIC_REQUIRE((d::first_field_or_operator<FieldThenOperator>() == 0));
+  STATIC_REQUIRE((d::first_field_or_operator<matvec_kernel>() == 0));
+  STATIC_REQUIRE((d::first_field_or_operator<mm_w2_kernel>() == 0));  // the operator
+  // ... which is not always the iteration-space argument (the generated code takes nlayers from the first field).
+  STATIC_REQUIRE((iteration_arg<ScalarThenOperator>() == 2));
+  STATIC_REQUIRE((iteration_arg<FieldThenOperator>() == 1));
+}
+
+namespace {
+
+// --- kernels written for these tests ---------------------------------------------------------------------------
+
+// Writes an operator with the in accessor.
+struct wrong_operator_accessor_kernel {
+  static constexpr const char* name = "wrong_operator_accessor";
+  static constexpr auto meta_args = psy::args(operator_(GH_REAL, GH_WRITE, W3, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::in_operator<>&) const {}
+};
+// Wants a quadrature rule and does not take it.
+struct missing_quadrature_kernel {
+  static constexpr const char* name = "missing_quadrature";
+  static constexpr auto meta_args = psy::args(operator_(GH_REAL, GH_WRITE, W3, W3));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, psy::GH_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out_operator<>&, const psy::Basis&) const {}
+};
+// A boundary-condition kernel that does not take boundary_dofs.
+struct enforce_bc_without_dofs_kernel {
+  static constexpr const char* name = "enforce_bc";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::inout<>&) const {}
+};
+// A GH_QUADRATURE_FACE kernel (not supported yet): only its shape is looked at.
+struct face_quadrature_kernel {
+  static constexpr const char* name = "face_quadrature";
+  static constexpr auto meta_args = psy::args(operator_(GH_REAL, GH_WRITE, W3, W3));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+};
+
+// Writes the number of layers it is given into the first dof of each column of the field it updates.
+struct nlayers_probe_kernel {
+  static constexpr const char* name = "nlayers_probe";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_READ, W3), field(GH_REAL, GH_WRITE, Wtheta));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in<>&, const psy::out<>& o) const {
+    o(0, 0) = static_cast<r_def>(col.nlayers);
+  }
+};
+// The same with an operator first.
+struct nlayers_probe_operator_kernel {
+  static constexpr const char* name = "nlayers_probe_operator";
+  static constexpr auto meta_args =
+      psy::args(operator_(GH_REAL, GH_READ, W3, W3), field(GH_REAL, GH_WRITE, Wtheta));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_operator<>&, const psy::out<>& o) const {
+    o(0, 0) = static_cast<r_def>(col.nlayers);
+  }
+};
+// Reads every argument kind an operator kernel is given, to see invoke hand them over: the rule's weights and the
+// operator's shape, written into the operator.
+struct shape_probe_kernel {
+  static constexpr const char* name = "shape_probe";
+  static constexpr auto meta_args = psy::args(operator_(GH_REAL, GH_WRITE, W3, W2));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, psy::GH_BASIS), psy::func(W2, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& m, const psy::Basis& basis_w3,
+                               const psy::Basis& diff_basis_w2, const psy::Quadrature& qr) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int i = 0; i < m.ndf_to(); ++i)
+        for (int j = 0; j < m.ndf_from(); ++j) {
+          r_def sum = 0.0;
+          for (int qp2 = 0; qp2 < qr.nqp_v; ++qp2)
+            for (int qp1 = 0; qp1 < qr.nqp_h; ++qp1) {
+              const int p = qp1 + qp2 * qr.nqp_h;
+              sum = sum + qr.wqp_h(qp1) * qr.wqp_v(qp2) * basis_w3(0, i, p) * diff_basis_w2(0, j, p);
+            }
+          m(k, i, j) = sum + 1000.0 * k + 1.0e6 * qr.nqp_h + 1.0e8 * qr.nqp_v;
+        }
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Compile-time diagnostics: operators, quadrature and boundary dofs") {
+  namespace d = psy::detail;
+  using F = Field;
+  using V = FieldVec;
+  using OpF = OperatorT<float>;
+  using FF = FieldT<float>;
+  // The converted kernels fit their metadata for the argument types the algorithms pass.
+  STATIC_REQUIRE((d::signature_ok<mm_w2_kernel, Op, V, F>()));
+  STATIC_REQUIRE((d::signature_ok<mm_w1_kernel, Op, V, F>()));
+  STATIC_REQUIRE((d::signature_ok<mm_scalar_kernel, Op, V, F, bool>()));
+  STATIC_REQUIRE((d::signature_ok<fk::compute_mass_matrix_w_scalar_kernel<float>, OpF, V, F, bool>()));
+  STATIC_REQUIRE((d::signature_ok<curl_kernel, Op, V, F>()));
+  STATIC_REQUIRE((d::signature_ok<div_kernel, Op, V, F>()));
+  STATIC_REQUIRE((d::signature_ok<invert_kernel, Op, Op>()));
+  STATIC_REQUIRE((d::signature_ok<x_times_y_kernel, Op, Op, Op>()));
+  STATIC_REQUIRE((d::signature_ok<matvec_kernel, F, F, Op>()));
+  STATIC_REQUIRE((d::signature_ok<fk::matrix_vector_kernel<float>, FF, FF, OpF>()));
+  STATIC_REQUIRE((d::signature_ok<tmatvec_kernel, F, F, Op>()));
+  STATIC_REQUIRE((d::signature_ok<dgmatvec_kernel, F, F, Op>()));
+  STATIC_REQUIRE((d::signature_ok<enforce_kernel, F>()));
+  STATIC_REQUIRE((d::signature_ok<diag_kernel, F, Op>()));
+  // ... and the wrong signatures are not: an operator of another precision, the read accessor on a written operator,
+  // a missing quadrature rule, missing boundary_dofs.
+  STATIC_REQUIRE_FALSE((d::signature_ok<matvec_kernel, F, F, OpF>()));
+  STATIC_REQUIRE_FALSE((d::signature_ok<mm_w2_kernel, OpF, V, F>()));
+  STATIC_REQUIRE_FALSE((d::signature_ok<wrong_operator_accessor_kernel, Op>()));
+  STATIC_REQUIRE_FALSE((d::signature_ok<missing_quadrature_kernel, Op>()));
+  STATIC_REQUIRE_FALSE((d::signature_ok<enforce_bc_without_dofs_kernel, F>()));
+  // The other checks.
+  STATIC_REQUIRE(d::has_quadrature<mm_w2_kernel>());
+  STATIC_REQUIRE_FALSE(d::has_quadrature<matvec_kernel>());
+  STATIC_REQUIRE((d::n_basis_args<mm_w2_kernel>() == 3));    // basis_w2, basis_chi, diff_basis_chi
+  STATIC_REQUIRE((d::n_basis_args<curl_kernel>() == 4));
+  STATIC_REQUIRE((d::n_basis_args<mm_w1_kernel>() == 3));
+  STATIC_REQUIRE((d::n_basis_args<div_kernel>() == 4));
+  STATIC_REQUIRE((d::n_basis_args<matvec_kernel>() == 0));
+  // A multi-space check does not apply to quadrature kernels, whose basis functions are not tied to a target.
+  STATIC_REQUIRE(d::updates_one_space<mm_w2_kernel>());
+  STATIC_REQUIRE(d::QuadratureRule<QuadratureViews>);
+  STATIC_REQUIRE_FALSE(d::QuadratureRule<d::NoQuadrature>);
+  STATIC_REQUIRE(d::is_operator<Op>::value);
+  STATIC_REQUIRE(d::is_operator<OperatorT<float>>::value);
+  STATIC_REQUIRE_FALSE(d::is_operator<Field>::value);
+}
+
+// ============================================================================
+// invoke on a real mesh: operators
+// ============================================================================
+
+namespace {
+
+std::shared_ptr<const FunctionSpace> sp(const FsKind k, const int layers = nlayers) { return space(k, halo_depth, layers); }
+
+// Fills each operator entry with a value that tells the cell, layer and entry apart.
+template <class Real>
+void fill_operator(const OperatorT<Real>& op, const Real scale = 1) {
+  const auto m = op.matrix();
+  auto h = Kokkos::create_mirror_view(m);
+  for (std::size_t ik = 0; ik < h.extent(0); ++ik)
+    for (std::size_t i = 0; i < h.extent(1); ++i)
+      for (std::size_t j = 0; j < h.extent(2); ++j)
+        h(ik, i, j) = scale * static_cast<Real>(0.25 + 0.01 * i - 0.003 * j + 1.0e-4 * (ik % 97) + (i == j ? 2.0 : 0.0));
+  Kokkos::deep_copy(m, h);
+}
+
+// The number of entries of two operators that differ (bit for bit).
+template <class Real>
+std::size_t differences(const OperatorT<Real>& a, const OperatorT<Real>& b) {
+  const auto ha = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), a.matrix());
+  const auto hb = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), b.matrix());
+  REQUIRE(ha.extent(0) == hb.extent(0));
+  std::size_t n = 0;
+  for (std::size_t ik = 0; ik < ha.extent(0); ++ik)
+    for (std::size_t i = 0; i < ha.extent(1); ++i)
+      for (std::size_t j = 0; j < ha.extent(2); ++j) n += ha(ik, i, j) != hb(ik, i, j);
+  return n;
+}
+
+// How many entries of an operator are not zero.
+template <class Real>
+std::size_t nonzeros(const OperatorT<Real>& a) {
+  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), a.matrix());
+  std::size_t n = 0;
+  for (std::size_t ik = 0; ik < h.extent(0); ++ik)
+    for (std::size_t i = 0; i < h.extent(1); ++i)
+      for (std::size_t j = 0; j < h.extent(2); ++j) n += h(ik, i, j) != 0;
+  return n;
+}
+
+// The accessors and basis arrays by which a kernel is called column by column, built by hand.
+struct ByHand {
+  const Coordinates& c;
+  const QuadratureViews& q;
+  Kokkos::View<const r_def***> basis_chi, diff_basis_chi;
+  ByHand(const Coordinates& coords, const QuadratureViews& qr)
+      : c(coords),
+        q(qr),
+        basis_chi(coords.chi[0].fs().basis_at(qr.points, false)),
+        diff_basis_chi(coords.chi[0].fs().basis_at(qr.points, true)) {}
+  psy::in_vector<3> chi(const int cell) const {
+    psy::in_vector<3> v{{}, c.chi[0].fs().dofmap(), cell};
+    for (int i = 0; i < 3; ++i) v.data[i] = c.chi[i].data();
+    return v;
+  }
+  psy::in<> panel_id(const int cell) const { return psy::in<>{c.panel_id.data(), c.panel_id.fs().dofmap(), cell}; }
+  static psy::Quadrature rule_of(const QuadratureViews& q) {
+    return psy::Quadrature{q.nqp_h, q.nqp_v, q.wqp_h, q.wqp_v};
+  }
+  psy::Quadrature rule() const { return rule_of(q); }
+};
+
+template <class Real>
+psy::out_operator<Real> out_op(const OperatorT<Real>& op, const int cell) {
+  return psy::out_operator<Real>{op.matrix(), cell, op.fs_from().nlayers()};
+}
+template <class Real>
+psy::in_operator<Real> in_op(const OperatorT<Real>& op, const int cell) {
+  return psy::in_operator<Real>{op.matrix(), cell, op.fs_from().nlayers()};
+}
+
+}  // namespace
+
+TEST_CASE("invoke: an operator built through invoke equals the kernel called column by column") {
+  const auto w3 = sp(FsKind::W3), w2 = sp(FsKind::W2), w1 = sp(FsKind::W1), wt = sp(FsKind::Wtheta);
+  const QuadratureViews q(QuadratureXYoZ(2, 2, 2));
+  const int nl = w2->nlayers();
+  const int ncells = w2->mesh().last_halo_cell(1);  // owned cells and the depth-1 halo
+
+  SECTION("W2 mass matrix: ANY_W2 and chi on a quadrature rule") {
+    const Coordinates c = make_coordinates();
+    const ByHand h(c, q);
+    const Op mm(w2, w2, "mm"), ref(w2, w2, "ref");
+    REQUIRE(c.panel_id.is_dirty(1));
+    ops::compute_mass_matrix_w2(mm, c, q);
+    CHECK_FALSE(c.panel_id.is_dirty(1));  // invoke exchanged what the kernel reads: panel_id to depth 1
+    const psy::Basis basis = w2->basis_at(q.points, false);
+    for (int cell = 0; cell < ncells; ++cell)
+      mm_w2_kernel{c.transform}(psy::Column{cell, nl}, out_op(ref, cell), h.chi(cell), h.panel_id(cell), basis,
+                                h.basis_chi, h.diff_basis_chi, h.rule());
+    CHECK(differences(mm, ref) == 0);
+    CHECK(nonzeros(mm) > 0);
+    // Cells beyond the depth-1 halo were not computed.
+    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm.matrix());
+    for (int cell = ncells; cell < w2->mesh().ncells_2d(); ++cell)
+      for (int i = 0; i < w2->ndf(); ++i) REQUIRE(m(cell * nl, i, i) == 0.0);
+  }
+
+  SECTION("W1 mass matrix: chi's basis before the operator's") {
+    const Coordinates c = make_coordinates();
+    const ByHand h(c, q);
+    const Op mm(w1, w1, "mm"), ref(w1, w1, "ref");
+    ops::compute_mass_matrix_w1(mm, c, q);
+    const psy::Basis basis = w1->basis_at(q.points, false);
+    for (int cell = 0; cell < ncells; ++cell)
+      mm_w1_kernel{c.transform}(psy::Column{cell, nl}, out_op(ref, cell), h.chi(cell), h.panel_id(cell), h.basis_chi,
+                                h.diff_basis_chi, basis, h.rule());
+    CHECK(differences(mm, ref) == 0);
+    CHECK(nonzeros(mm) > 0);
+  }
+
+  SECTION("scalar mass matrix: a logical scalar, with and without extended_mesh, in both precisions") {
+    const Coordinates c = make_coordinates();
+    const ByHand h(c, q);
+    const psy::Basis basis = wt->basis_at(q.points, false);
+    for (const bool extended : {false, true}) {
+      const Op mm(wt, wt, "mm"), ref(wt, wt, "ref");
+      ops::compute_mass_matrix_w_scalar(mm, c, q, extended);
+      for (int cell = 0; cell < ncells; ++cell)
+        mm_scalar_kernel{c.transform}(psy::Column{cell, nl}, out_op(ref, cell), h.chi(cell), h.panel_id(cell), extended,
+                                      basis, h.basis_chi, h.diff_basis_chi, h.rule());
+      CHECK(differences(mm, ref) == 0);
+      CHECK(nonzeros(mm) > 0);
+
+      const OperatorT<float> mm32(wt, wt, "mm32"), ref32(wt, wt, "ref32");
+      ops::compute_mass_matrix_w_scalar(mm32, c, q, extended);
+      for (int cell = 0; cell < ncells; ++cell)
+        fk::compute_mass_matrix_w_scalar_kernel<float>{c.transform}(psy::Column{cell, nl}, out_op(ref32, cell),
+                                                                    h.chi(cell), h.panel_id(cell), extended, basis,
+                                                                    h.basis_chi, h.diff_basis_chi, h.rule());
+      CHECK(differences(mm32, ref32) == 0);
+    }
+  }
+
+  SECTION("curl: two spaces of the operator, W2 and W1, each with its own basis") {
+    const Coordinates c = make_coordinates();
+    const ByHand h(c, q);
+    const Op curl(w2, w1, "curl"), ref(w2, w1, "ref");
+    ops::compute_curl_operator(curl, c, q);
+    const psy::Basis basis_w2 = w2->basis_at(q.points, false), diff_basis_w1 = w1->basis_at(q.points, true);
+    for (int cell = 0; cell < ncells; ++cell)
+      curl_kernel{c.transform}(psy::Column{cell, nl}, out_op(ref, cell), h.chi(cell), h.panel_id(cell), basis_w2,
+                               diff_basis_w1, h.basis_chi, h.diff_basis_chi, h.rule());
+    CHECK(differences(curl, ref) == 0);
+    CHECK(nonzeros(curl) > 0);
+  }
+
+  SECTION("divergence: W3 to W2, and to the W2 family") {
+    const Coordinates c = make_coordinates();
+    const ByHand h(c, q);
+    const psy::Basis basis_w3 = w3->basis_at(q.points, false);
+    for (const FsKind from : {FsKind::W2, FsKind::W2H, FsKind::W2V}) {
+      const auto fs_from = sp(from);
+      const Op div(w3, fs_from, "div"), ref(w3, fs_from, "ref");
+      ops::compute_div_operator(div, c, q);
+      const psy::Basis diff_basis = fs_from->basis_at(q.points, true);
+      for (int cell = 0; cell < ncells; ++cell)
+        div_kernel{}(psy::Column{cell, nl}, out_op(ref, cell), h.chi(cell), h.panel_id(cell), basis_w3, diff_basis,
+                     h.basis_chi, h.diff_basis_chi, h.rule());
+      CHECK(differences(div, ref) == 0);
+      CHECK(nonzeros(div) > 0);
+    }
+  }
+
+  SECTION("a quadrature rule and the basis functions arrive in the Fortran's order") {
+    const Op m(w3, w2, "m"), ref(w3, w2, "ref");
+    psy::invoke(shape_probe_kernel{}, m, q);
+    const psy::Basis basis_w3 = w3->basis_at(q.points, false), diff_basis_w2 = w2->basis_at(q.points, true);
+    for (int cell = 0; cell < ncells; ++cell)
+      shape_probe_kernel{}(psy::Column{cell, nl}, out_op(ref, cell), basis_w3, diff_basis_w2, ByHand::rule_of(q));
+    CHECK(differences(m, ref) == 0);
+    const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), m.matrix());
+    CHECK(h(2, 0, 0) == Catch::Approx(1.0e6 * q.nqp_h + 1.0e8 * q.nqp_v + 1000.0 * 2).margin(100.0));  // layer 2, cell 0
+  }
+}
+
+TEST_CASE("invoke: kernels that read an operator follow the field rules") {
+  const auto w3 = sp(FsKind::W3), w2 = sp(FsKind::W2), wt = sp(FsKind::Wtheta);
+  const ReferenceOrder order(true);  // cell order, as the unthreaded Fortran: the same bits as a hand loop
+  const int nl = w2->nlayers();
+  const auto wrap = [](const Field& f, const int cell) { return psy::in<>{f.data(), f.fs().dofmap(), cell}; };
+  const auto wrap_out = [](const Field& f, const int cell) { return psy::inout<>{f.data(), f.fs().dofmap(), cell}; };
+
+  SECTION("matrix_vector: lhs += op x, x exchanged to depth 1, lhs left dirty") {
+    const Op op(w2, w3, "op");
+    fill_operator(op);
+    const Field lhs(w2, "lhs"), ref(w2, "ref"), x(w3, "x");
+    fill(x, -1.0);
+    fill(lhs, 0.0);
+    fill(ref, 0.0);
+    lhs.set_clean(halo_depth);
+    ops::matrix_vector(lhs, x, op);
+    CHECK_FALSE(x.is_dirty(1));  // read to the loop's depth, 1
+    CHECK(x.is_dirty(2));
+    CHECK(lhs.is_dirty(1));  // an INC loop into the halo: nothing clean
+    for (int cell = 0; cell < w2->mesh().last_halo_cell(1); ++cell)
+      matvec_kernel{}(psy::Column{cell, nl}, wrap_out(ref, cell), wrap(x, cell), in_op(op, cell));
+    CHECK(host(lhs) == host(ref));
+  }
+
+  SECTION("transpose_matrix_vector: lhs += op^T x") {
+    const Op op(w3, w2, "op");  // maps lhs's space (W2) to x's (W3)
+    fill_operator(op);
+    const Field lhs(w2, "lhs"), ref(w2, "ref"), x(w3, "x");
+    fill(x, -1.0);
+    fill(lhs, 1.0);
+    fill(ref, 1.0);
+    ops::transpose_matrix_vector(lhs, x, op);
+    for (int cell = 0; cell < w2->mesh().last_halo_cell(1); ++cell)
+      tmatvec_kernel{}(psy::Column{cell, nl}, wrap_out(ref, cell), wrap(x, cell), in_op(op, cell));
+    CHECK(host(lhs) == host(ref));
+    CHECK_FALSE(x.is_dirty(1));
+  }
+
+  SECTION("dg_matrix_vector: lhs = op x over the owned cells only, x not exchanged") {
+    const Op op(wt, w2, "op");
+    fill_operator(op);
+    const Field lhs(wt, "lhs"), ref(wt, "ref"), x(w2, "x");
+    fill(x, -1.0);
+    fill(lhs, 5.0);
+    fill(ref, 5.0);
+    ops::dg_matrix_vector(lhs, x, op);
+    CHECK(x.is_dirty(1));  // read at depth 0: annexed dofs only
+    CHECK(lhs.is_dirty(1));
+    for (int cell = 0; cell < w2->mesh().last_edge_cell(); ++cell)
+      dgmatvec_kernel{}(psy::Column{cell, nl}, psy::out<>{ref.data(), ref.fs().dofmap(), cell}, wrap(x, cell),
+                        in_op(op, cell));
+    CHECK(host(lhs) == host(ref));
+    // dofs of halo cells only were not touched
+    const auto l = host(lhs);
+    CHECK(l[wt->undf() - 1] == 5.0);
+  }
+
+  SECTION("mm_diagonal: field += the diagonal of each cell's matrix") {
+    const Op op(w3, w3, "op");
+    fill_operator(op);
+    const Field f(w3, "f"), ref(w3, "ref");
+    fill(f, 0.0);
+    fill(ref, 0.0);
+    ops::mm_diagonal(f, op);
+    for (int cell = 0; cell < w3->mesh().last_halo_cell(1); ++cell)
+      diag_kernel{}(psy::Column{cell, nl}, wrap_out(ref, cell), in_op(op, cell));
+    CHECK(host(f) == host(ref));
+    CHECK(f.is_dirty(1));
+  }
+
+  SECTION("single precision") {
+    const OperatorT<float> op(w2, w3, "op32");
+    fill_operator<float>(op);
+    const FieldT<float> lhs(w2, "lhs32"), x(w3, "x32");
+    ops::matrix_vector(lhs, x, op);
+    CHECK(lhs.is_dirty(1));
+    CHECK_FALSE(x.is_dirty(1));
+  }
+}
+
+TEST_CASE("invoke: operators are combined without halo exchanges") {
+  const auto wt = sp(FsKind::Wtheta), w2 = sp(FsKind::W2), w3 = sp(FsKind::W3);
+  const int nl = wt->nlayers();
+  SECTION("operator_x_times_y: x y per cell") {
+    const Op x(wt, w2, "x"), y(w2, w3, "y"), xy(wt, w3, "xy"), ref(wt, w3, "ref");
+    fill_operator(x);
+    fill_operator(y, 0.5);
+    ops::operator_x_times_y(xy, x, y);
+    for (int cell = 0; cell < wt->mesh().last_halo_cell(1); ++cell)
+      x_times_y_kernel{}(psy::Column{cell, nl}, out_op(ref, cell), in_op(x, cell), in_op(y, cell));
+    CHECK(differences(xy, ref) == 0);
+    CHECK(nonzeros(xy) > 0);
+  }
+  SECTION("invert_local_operator: the inverse times the matrix is the identity") {
+    const Op m(wt, wt, "m"), inv(wt, wt, "inv"), ref(wt, wt, "ref");
+    fill_operator(m);
+    ops::invert_local_operator(inv, m);
+    for (int cell = 0; cell < wt->mesh().last_halo_cell(1); ++cell)
+      invert_kernel{}(psy::Column{cell, nl}, out_op(ref, cell), in_op(m, cell));
+    CHECK(differences(inv, ref) == 0);
+    const auto a = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), m.matrix());
+    const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), inv.matrix());
+    for (int ik : {0, 5, 17})
+      for (int i = 0; i < wt->ndf(); ++i)
+        for (int j = 0; j < wt->ndf(); ++j) {
+          r_def s = 0.0;
+          for (int l = 0; l < wt->ndf(); ++l) s += a(ik, i, l) * b(ik, l, j);
+          REQUIRE(s == Catch::Approx(i == j ? 1.0 : 0.0).margin(1e-12));
+        }
+  }
+}
+
+TEST_CASE("invoke: the boundary-condition kernel is given boundary_dofs") {
+  const auto w2 = sp(FsKind::W2), w3 = sp(FsKind::W3);
+  const int nl = w2->nlayers();
+  const ReferenceOrder order(true);
+  const Field f(w2, "f"), ref(w2, "ref");
+  Kokkos::deep_copy(f.data(), 1.0);
+  Kokkos::deep_copy(ref.data(), 1.0);
+  ops::enforce_bc(f);
+  CHECK(f.is_dirty(1));
+
+  // By hand: the space's own boundary dofs, (df, bottom/top), 0 on the boundary.
+  Kokkos::View<int**> bd("bd", w2->ndf(), 2);
+  auto bdh = Kokkos::create_mirror_view(bd);
+  int on_boundary = 0;
+  for (int df = 0; df < w2->ndf(); ++df)
+    for (int side = 0; side < 2; ++side) {
+      bdh(df, side) = w2->dof_on_vert_boundary(df, side);
+      on_boundary += bdh(df, side) == 0;
+    }
+  Kokkos::deep_copy(bd, bdh);
+  REQUIRE(on_boundary > 0);
+  const psy::BoundaryDofs cbd = bd;
+  for (int cell = 0; cell < w2->mesh().last_halo_cell(1); ++cell)
+    enforce_kernel{}(psy::Column{cell, nl}, psy::inout<>{ref.data(), ref.fs().dofmap(), cell}, cbd);
+  const auto a = host(f), b = host(ref);
+  CHECK(a == b);
+  CHECK(std::count(a.begin(), a.end(), 0.0) > 0);
+  CHECK(std::count(a.begin(), a.end(), 1.0) > 0);
+  // W3 has no dof on a vertical boundary that way: only the bottom and top values of a layer-0 dof are zeroed when the
+  // space says so. Whatever it says, the kernel multiplies by it.
+  const Field g(w3, "g");
+  Kokkos::deep_copy(g.data(), 3.0);
+  ops::enforce_bc(g);
+  for (int df = 0; df < w3->ndf(); ++df) {
+    const auto v = host(g);
+    CHECK(v[w3->dofmap_host(0, df)] == (w3->dof_on_vert_boundary(df, 0) == 0 ? 0.0 : 3.0));
+  }
+}
+
+TEST_CASE("invoke: operator arguments on the wrong spaces throw before anything runs") {
+  const auto w3 = sp(FsKind::W3), w2 = sp(FsKind::W2), w2h = sp(FsKind::W2H), wt = sp(FsKind::Wtheta);
+  const QuadratureViews q(QuadratureXYoZ(2, 2, 2));
+  const Coordinates c = make_coordinates();
+  SECTION("a fixed space: the operator's from space must be W2") {
+    const Op wrong(w3, w3, "wrong");
+    CHECK_THROWS_WITH(psy::invoke(div_kernel{}, wrong, c.chi, c.panel_id, q),
+                      ContainsSubstring("compute_div_operator") && ContainsSubstring("argument 1") &&
+                          ContainsSubstring("operator with from space W2") && ContainsSubstring("W3"));
+    CHECK(nonzeros(wrong) == 0);  // nothing ran
+    CHECK(c.panel_id.is_dirty(1));  // nothing was exchanged
+    const Op wrong_to(w2, w2, "wrong_to");
+    CHECK_THROWS_WITH(psy::invoke(div_kernel{}, wrong_to, c.chi, c.panel_id, q),
+                      ContainsSubstring("argument 1") && ContainsSubstring("operator with to space W3"));
+    // The W2 family is accepted by the ANY_W2 variant, W3 is not.
+    const Op family(w3, w2h, "family");
+    CHECK_NOTHROW(psy::invoke(fk::compute_div_operator_w2_family_kernel{}, family, c.chi, c.panel_id, q));
+    CHECK_THROWS_WITH(psy::invoke(fk::compute_div_operator_w2_family_kernel{}, wrong, c.chi, c.panel_id, q),
+                      ContainsSubstring("expects an operator with from space ANY_W2"));
+  }
+  SECTION("ANY_W2 on both spaces of an operator means one space") {
+    const Op mixed(w2, w2h, "mixed");
+    CHECK_THROWS_WITH(psy::invoke(mm_w2_kernel{c.transform}, mixed, c.chi, c.panel_id, q),
+                      ContainsSubstring("argument 1") && ContainsSubstring("from space ANY_W2") &&
+                          ContainsSubstring("the space of argument 1 (to space)"));
+    const Op fine(w2h, w2h, "fine");
+    CHECK_NOTHROW(psy::invoke(mm_w2_kernel{c.transform}, fine, c.chi, c.panel_id, q));
+  }
+  SECTION("a label shared by fields and operators: the spaces must agree") {
+    const Field lhs(w3, "lhs"), x(w3, "x");
+    const Op op(w2, w3, "op");  // maps to W2, but lhs is on W3
+    CHECK_THROWS_WITH(psy::invoke(matvec_kernel{}, lhs, x, op),
+                      ContainsSubstring("matrix_vector") && ContainsSubstring("argument 3") &&
+                          ContainsSubstring("to space ANY_SPACE(1)") && ContainsSubstring("argument 1"));
+    const Op ok(w3, w3, "ok");
+    CHECK_NOTHROW(psy::invoke(matvec_kernel{}, lhs, x, ok));
+  }
+  SECTION("one operator's two spaces sharing a label") {
+    const Op a(w3, w2, "a"), b(w3, w2, "b");
+    CHECK_THROWS_WITH(psy::invoke(invert_kernel{}, a, b),
+                      ContainsSubstring("invert_local_operator") && ContainsSubstring("argument 1") &&
+                          ContainsSubstring("from space ANY_SPACE(1)") &&
+                          ContainsSubstring("the space of argument 1 (to space)"));
+  }
+  SECTION("x_times_y: the inner space of x and y") {
+    const Op xy(wt, w3, "xy"), x(wt, w2, "x"), y(w3, w3, "y");  // y's to space is not x's from space
+    CHECK_THROWS_WITH(psy::invoke(x_times_y_kernel{}, xy, x, y),
+                      ContainsSubstring("argument 3") && ContainsSubstring("to space ANY_SPACE(3)") &&
+                          ContainsSubstring("argument 2 (from space)"));
+  }
+}
+
+TEST_CASE("invoke: nlayers comes from the first field or operator, as PSyclone generates it") {
+  // The first argument is on a mesh of three layers, the one the kernel updates on a mesh of four: PSyclone's
+  // generated code passes nlayers_<first field or operator>, here 3.
+  const auto w3_3 = sp(FsKind::W3, 3), wt_4 = sp(FsKind::Wtheta, nlayers);
+  REQUIRE(w3_3->nlayers() == 3);
+  REQUIRE(wt_4->nlayers() == nlayers);
+  REQUIRE(w3_3->mesh().ncells_2d() == wt_4->mesh().ncells_2d());
+  const auto stored = [&](const Field& o, const int cell) {
+    const auto h = host(o);
+    return h[wt_4->dofmap_host(cell, 0)];
+  };
+  SECTION("a field first") {
+    const Field in(w3_3, "in"), out(wt_4, "out");
+    psy::invoke(nlayers_probe_kernel{}, in, out);
+    for (int cell = 0; cell < wt_4->mesh().last_edge_cell(); ++cell) REQUIRE(stored(out, cell) == 3.0);
+  }
+  SECTION("an operator first, and its from space's layers") {
+    const Op op(w3_3, w3_3, "op");
+    const Field out(wt_4, "out");
+    psy::invoke(nlayers_probe_operator_kernel{}, op, out);
+    for (int cell = 0; cell < wt_4->mesh().last_edge_cell(); ++cell) REQUIRE(stored(out, cell) == 3.0);
+  }
+  SECTION("the same kernel on one mesh") {
+    const Field in(sp(FsKind::W3), "in"), out(wt_4, "out");
+    psy::invoke(nlayers_probe_kernel{}, in, out);
+    for (int cell = 0; cell < wt_4->mesh().last_edge_cell(); ++cell) REQUIRE(stored(out, cell) == nlayers);
+  }
 }
