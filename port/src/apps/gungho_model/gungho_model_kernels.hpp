@@ -38,15 +38,22 @@ using psy::DOF;
 using psy::GH_BASIS;
 using psy::GH_EVALUATOR;
 using psy::GH_INC;
+using psy::GH_INTEGER;
 using psy::GH_LOGICAL;
 using psy::GH_READ;
 using psy::GH_REAL;
 using psy::GH_WRITE;
 using psy::W2;
+using psy::W3;
 using psy::Wtheta;
 using psy::field;
 using psy::field_vector;
 using psy::scalar;
+
+// mesh_mod's geometry_spherical / finite_element_config's coord_system_xyz: any two values
+// the algorithm and the kernel agree on.
+inline constexpr int geometry_planar = 0, geometry_spherical = 1;
+inline constexpr int coord_system_native = 0, coord_system_xyz = 1;
 
 // chi2xyz: the coordinates of a point as Cartesian x, y, z.
 KOKKOS_INLINE_FUNCTION void chi2xyz(const lfric::coords::ChiTransform& t, const r_def coords[3], const int ipanel,
@@ -59,6 +66,85 @@ KOKKOS_INLINE_FUNCTION void chi2xyz(const lfric::coords::ChiTransform& t, const 
     lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + t.scaled_radius, ipanel, xyz[0], xyz[1], xyz[2]);
   }
 }
+
+// height_discontinuous_kernel (core geometry): the height of each node above the planet's surface.
+struct height_discontinuous_kernel {
+  static constexpr const char* name = "height_discontinuous";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // height
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),       // chi
+                                              scalar(GH_INTEGER, GH_READ),                           // geometry
+                                              scalar(GH_INTEGER, GH_READ),                           // coord_system
+                                              scalar(GH_REAL, GH_READ));                             // planet_radius
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& height, const psy::in_vector<3>& chi,
+                               const int geometry, const int coord_system, const r_def planet_radius,
+                               const psy::Basis& basis_chi) const {
+    const bool is_spherical_xyz = geometry == geometry_spherical && coord_system == coord_system_xyz;
+    for (int df_h = 0; df_h < height.ndf(); ++df_h)
+      for (int k = 0; k < col.nlayers; ++k) {
+        if (is_spherical_xyz) {
+          r_def coord_1 = 0.0, coord_2 = 0.0, coord_3 = 0.0;
+          for (int df_chi = 0; df_chi < chi.ndf(); ++df_chi) {
+            const r_def basis_val = basis_chi(0, df_chi, df_h);
+            coord_1 = coord_1 + chi(0, df_chi, k) * basis_val;
+            coord_2 = coord_2 + chi(1, df_chi, k) * basis_val;
+            coord_3 = coord_3 + chi(2, df_chi, k) * basis_val;
+          }
+          const r_def coord_radius = psy::sqrt(coord_1 * coord_1 + coord_2 * coord_2 + coord_3 * coord_3);
+          height(df_h, k) = coord_radius - planet_radius;
+        } else {
+          height(df_h, k) = 0.0;
+          for (int df_chi = 0; df_chi < chi.ndf(); ++df_chi) {
+            const r_def basis_val = basis_chi(0, df_chi, df_h);
+            height(df_h, k) = height(df_h, k) + chi(2, df_chi, k) * basis_val;
+          }
+        }
+      }
+  }
+};
+
+// height_continuous_kernel (core geometry): adds rmultiplicity * height at each node of a
+// continuous space, so that the cells sharing a dof together give its height.
+struct height_continuous_kernel {
+  static constexpr const char* name = "height_continuous";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)),           // height
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),  // chi
+                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),           // rmultiplicity
+                                              scalar(GH_INTEGER, GH_READ),                     // geometry
+                                              scalar(GH_INTEGER, GH_READ),                     // coord_system
+                                              scalar(GH_REAL, GH_READ));                       // planet_radius
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& height, const psy::in_vector<3>& chi,
+                               const psy::in<>& rmultiplicity, const int geometry, const int coord_system,
+                               const r_def planet_radius, const psy::Basis& basis_chi) const {
+    const bool is_spherical_xyz = geometry == geometry_spherical && coord_system == coord_system_xyz;
+    for (int df_h = 0; df_h < height.ndf(); ++df_h)
+      for (int k = 0; k < col.nlayers; ++k) {
+        if (is_spherical_xyz) {
+          r_def coord_1 = 0.0, coord_2 = 0.0, coord_3 = 0.0;
+          for (int df_chi = 0; df_chi < chi.ndf(); ++df_chi) {
+            const r_def basis_val = basis_chi(0, df_chi, df_h);
+            coord_1 = coord_1 + chi(0, df_chi, k) * basis_val;
+            coord_2 = coord_2 + chi(1, df_chi, k) * basis_val;
+            coord_3 = coord_3 + chi(2, df_chi, k) * basis_val;
+          }
+          const r_def coord_radius = psy::sqrt(coord_1 * coord_1 + coord_2 * coord_2 + coord_3 * coord_3);
+          height(df_h, k) = height(df_h, k) + rmultiplicity(df_h, k) * (coord_radius - planet_radius);
+        } else {
+          for (int df_chi = 0; df_chi < chi.ndf(); ++df_chi) {
+            const r_def basis_val = basis_chi(0, df_chi, df_h);
+            height(df_h, k) = height(df_h, k) + rmultiplicity(df_h, k) * chi(2, df_chi, k) * basis_val;
+          }
+        }
+      }
+  }
+};
 
 // initial_theta_kernel (gungho initialisation): the analytic potential temperature
 // sampled at the Wtheta nodes.
@@ -86,6 +172,145 @@ struct initial_theta_kernel {
         }
         chi2xyz(transform, coords, ipanel, xyz);
         theta(df, k) = lfric::idealised::analytic_temperature(test, xyz);
+      }
+    }
+  }
+};
+
+// hydrostatic_exner_kernel (gungho initialisation): integrates hydrostatic balance up (or down) each column
+// from the analytic Exner pressure at its bottom Wtheta node (or its top one). The basis functions are those of
+// chi at the nodes of Wtheta only (gh_evaluator_targets), though the kernel updates a W3 field.
+// The module settings init_exner_bt, shallow, geometry, topology, coord_system, scaled_radius and the idealised
+// test are held as members.
+struct hydrostatic_exner_kernel {
+  static constexpr const char* name = "hydrostatic_exner";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                         // exner
+                                              field(GH_REAL, GH_READ, Wtheta),                      // theta
+                                              field_vector<3>(GH_REAL, GH_READ, Wtheta),            // moist_dyn_gas, tot, fac
+                                              field(GH_REAL, GH_READ, Wtheta),                      // height_wt
+                                              field(GH_REAL, GH_READ, W3),                          // height_w3
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),      // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // panel_id
+                                              scalar(GH_REAL, GH_READ),                             // gravity
+                                              scalar(GH_REAL, GH_READ),                             // p_zero
+                                              scalar(GH_REAL, GH_READ),                             // rd
+                                              scalar(GH_REAL, GH_READ),                             // cp
+                                              scalar(GH_REAL, GH_READ));                            // radius
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto gh_evaluator_targets = psy::spaces(Wtheta);
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  lfric::idealised::GravityWaveTest test;
+  bool init_exner_bt, shallow;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& exner, const psy::in<>& theta,
+                               const psy::in_vector<3>& moist_dyn, const psy::in<>& height_wt,
+                               const psy::in<>& height_w3, const psy::in_vector<3>& chi, const psy::in<>& panel_id,
+                               const r_def gravity, const r_def /*p_zero*/, const r_def /*rd*/, const r_def cp,
+                               const r_def radius, const psy::Basis& basis_chi_on_wt) const {
+    const int nlayers = col.nlayers;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const int layers_offset = init_exner_bt ? 0 : nlayers - 1;
+    const int wt_dof = init_exner_bt ? 0 : 1;
+    r_def coords[3] = {0.0, 0.0, 0.0}, xyz[3];
+    for (int dfc = 0; dfc < chi.ndf(); ++dfc) {
+      coords[0] = coords[0] + chi(0, dfc, layers_offset) * basis_chi_on_wt(0, dfc, wt_dof);
+      coords[1] = coords[1] + chi(1, dfc, layers_offset) * basis_chi_on_wt(0, dfc, wt_dof);
+      coords[2] = coords[2] + chi(2, dfc, layers_offset) * basis_chi_on_wt(0, dfc, wt_dof);
+    }
+    chi2xyz(transform, coords, ipanel, xyz);
+    const r_def exner_start = lfric::idealised::analytic_pressure(test, xyz);
+
+    // The Fortran's g_local(k), evaluated where it is used (it depends on layer k only).
+    const auto g_local = [&](const int k) {
+      if (shallow) return gravity;
+      const r_def ratio = radius / (radius + height_wt(0, k));
+      return gravity * (ratio * ratio);
+    };
+    const auto theta_moist = [&](const int k) { return moist_dyn(0, 0, k) * theta(0, k) / moist_dyn(1, 0, k); };
+    if (init_exner_bt) {
+      r_def dz = height_w3(0, 0) - height_wt(0, 0);
+      exner(0, 0) = exner_start - g_local(0) * dz / (cp * theta_moist(0));
+      for (int k = 1; k < nlayers; ++k) {
+        dz = height_w3(0, k) - height_w3(0, k - 1);
+        exner(0, k) = exner(0, k - 1) - g_local(k) * dz / (cp * theta_moist(k));
+      }
+    } else {
+      r_def dz = height_wt(0, nlayers) - height_w3(0, nlayers - 1);
+      exner(0, nlayers - 1) = exner_start + g_local(nlayers - 1) * dz / (cp * theta_moist(nlayers));
+      for (int k = nlayers - 1; k >= 1; --k) {
+        dz = height_w3(0, k) - height_w3(0, k - 1);
+        exner(0, k - 1) = exner(0, k) + g_local(k - 1) * dz / (cp * theta_moist(k));
+      }
+    }
+  }
+};
+
+// initial_exner_sample_kernel (gungho initialisation): the analytic Exner pressure
+// sampled at the W3 nodes.
+struct initial_exner_sample_kernel {
+  static constexpr const char* name = "initial_exner_sample";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                           // exner
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),          // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),      // panel_id
+                                              scalar(GH_REAL, GH_READ));                                // current_time
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  lfric::idealised::GravityWaveTest test;
+
+  // (current_time is read by no analytic pressure the port has.)
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& exner, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const r_def /*current_time*/,
+                               const psy::Basis& basis_chi_on_w3) const {
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < exner.ndf(); ++df) {
+        r_def coords[3] = {0.0, 0.0, 0.0}, xyz[3];
+        for (int df1 = 0; df1 < chi.ndf(); ++df1) {
+          coords[0] = coords[0] + chi(0, df1, k) * basis_chi_on_w3(0, df1, df);
+          coords[1] = coords[1] + chi(1, df1, k) * basis_chi_on_w3(0, df1, df);
+          coords[2] = coords[2] + chi(2, df1, k) * basis_chi_on_w3(0, df1, df);
+        }
+        chi2xyz(transform, coords, ipanel, xyz);
+        exner(df, k) = lfric::idealised::analytic_pressure(test, xyz);
+      }
+    }
+  }
+};
+
+// sample_eos_rho_kernel (core dynamics): density from the equation of state, with the
+// Exner pressure and the (virtual dry) potential temperature sampled at the W3 nodes.
+struct sample_eos_rho_kernel {
+  static constexpr const char* name = "sample_eos_rho";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),          // rho
+                                              field(GH_REAL, GH_READ, W3),           // exner
+                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),  // theta
+                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),  // moist_dyn_gas
+                                              field(GH_REAL, GH_READ, W3),           // w3_mask
+                                              scalar(GH_REAL, GH_READ),              // kappa
+                                              scalar(GH_REAL, GH_READ),              // rd
+                                              scalar(GH_REAL, GH_READ));             // p_zero
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, GH_BASIS), psy::func(ANY_SPACE(1), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& rho, const psy::in<>& exner,
+                               const psy::in<>& theta, const psy::in<>& moist_dyn_gas, const psy::in<>& w3_mask,
+                               const r_def kappa, const r_def rd, const r_def p_zero, const psy::Basis& basis_3,
+                               const psy::Basis& basis_t) const {
+    if (w3_mask(0, 0) < 0.5) return;
+    const int ndf_w3 = rho.ndf(), ndf_wt = theta.ndf();
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_w3; ++df) {
+        r_def exner_cell = 0.0;
+        for (int df3 = 0; df3 < ndf_w3; ++df3) exner_cell = exner_cell + exner(df3, k) * basis_3(0, df3, df);
+        r_def theta_vd_cell = 0.0;
+        for (int dft = 0; dft < ndf_wt; ++dft)
+          theta_vd_cell = theta_vd_cell + (theta(dft, k) * moist_dyn_gas(dft, k)) * basis_t(0, dft, df);
+        rho(df, k) = (p_zero * Kokkos::pow(exner_cell, (1.0 - kappa) / kappa)) / (rd * theta_vd_cell);
       }
     }
   }
@@ -125,6 +350,75 @@ struct moist_dyn_mass_kernel {
         moist_dyn_tot(df, k) =
             1.0 + mr_v_at_dof + mr_cl_at_dof + mr_r_at_dof + mr_s_at_dof + mr_g_at_dof + mr_ci_at_dof;
       }
+  }
+};
+
+// initial_mr_kernel (gungho initialisation), initial_pressure method 'balanced': the vapour
+// mixing ratio at the top Wtheta node of each layer (the analytic profile of the deep
+// baroclinic wave, or a fraction of saturation for the bubbles), no condensate, and the
+// bottom value copied from the one above.
+struct initial_mr_kernel {
+  static constexpr const char* name = "initial_mr";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READ, Wtheta),                      // theta
+                                              field(GH_REAL, GH_READ, W3),                          // exner
+                                              field(GH_REAL, GH_READ, W3),                          // rho
+                                              field_vector<6>(GH_REAL, GH_WRITE, Wtheta),           // mr
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),      // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // panel_id
+                                              scalar(GH_REAL, GH_READ),                             // p_zero
+                                              scalar(GH_REAL, GH_READ),                             // rd
+                                              scalar(GH_REAL, GH_READ));                            // kappa
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  lfric::idealised::GravityWaveTest test;
+  bool cloud_um;  // section_choice_config: cloud == cloud_um
+
+  // mr: the vapour first, then the five condensate mixing ratios, to which the kernel writes zero (the
+  // Fortran lists them cloud liquid, rain, ice, snow, graupel; the port's field vector has its own order).
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in<>& theta, const psy::in<>& exner,
+                               const psy::in<>& /*rho*/, const psy::ColumnFieldVector<r_def, 6>& mr,
+                               const psy::in_vector<3>& chi, const psy::in<>& panel_id, const r_def p_zero,
+                               const r_def rd, const r_def kappa, const psy::Basis& chi_basis) const {
+    const r_def recip_epsilon = gas_constant_h2o / rd;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const int nlayers = col.nlayers;
+    const int ndf_chi = chi.ndf();
+    for (int k = 0; k < nlayers; ++k) {
+      const int df = 1;
+      r_def coords[3] = {0.0, 0.0, 0.0}, xyz[3];
+      for (int dfc = 0; dfc < ndf_chi; ++dfc) {
+        coords[0] = coords[0] + chi(0, dfc, k) * chi_basis(0, dfc, df);
+        coords[1] = coords[1] + chi(1, dfc, k) * chi_basis(0, dfc, df);
+        coords[2] = coords[2] + chi(2, dfc, k) * chi_basis(0, dfc, df);
+      }
+      chi2xyz(transform, coords, ipanel, xyz);
+      for (int i = 1; i < 6; ++i) mr(i, df, k) = 0.0;
+      if (test.deep_baroclinic) {
+        mr(0, df, k) = lfric::idealised::analytic_moisture(test, xyz);
+      } else {
+        r_def exner_at_dof;
+        if (k == nlayers - 1)
+          exner_at_dof = exner(0, k) * psy::sqrt(exner(0, k) / exner(0, k - 1));
+        else
+          exner_at_dof = 0.5 * (exner(0, k) + exner(0, k + 1));
+        const r_def theta_at_dof = theta(df, k);
+        const r_def temperature_at_dof = theta_at_dof * exner_at_dof;
+        const r_def pressure_at_dof = p_zero * lfric::idealised::fortran_real_pow(exner_at_dof, 1.0 / kappa);
+        const r_def mr_sat = qsaturation(temperature_at_dof, 0.01 * pressure_at_dof);
+        if (test.grabowski_clark)
+          mr(0, df, k) = lfric::idealised::grabowski_clark_moisture(xyz, mr_sat, recip_epsilon);
+        else
+          mr(0, df, k) = 0.99 * mr_sat;  // just under saturation
+      }
+    }
+    if (cloud_um && test.deep_baroclinic) {
+      mr(0, 0, nlayers) = 1.0e-8;
+      mr(0, 0, nlayers - 1) = 1.0e-8;
+    }
+    mr(0, 0, 0) = mr(0, 0, 1);
+    for (int i = 1; i < 6; ++i) mr(i, 0, 0) = 0.0;
   }
 };
 
