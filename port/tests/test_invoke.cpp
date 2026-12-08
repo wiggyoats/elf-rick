@@ -580,6 +580,8 @@ struct write_vector_kernel {
 
 // An evaluator updating two spaces: basis functions of W2 at the nodes of each, W3's first (the order of the
 // updated arguments), basis before diff-basis.
+// (W2's diff basis is its divergence: one component. Reading component 1 read past the array, which made this
+// kernel's output depend on whatever the heap held.)
 struct multi_target_probe_kernel {
   static constexpr const char* name = "multi_target_probe";
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_WRITE, Wtheta),
@@ -591,8 +593,8 @@ struct multi_target_probe_kernel {
                                const psy::Basis& basis_on_w3, const psy::Basis& basis_on_wt,
                                const psy::Basis& diff_on_w3, const psy::Basis& diff_on_wt) const {
     for (int k = 0; k < col.nlayers; ++k) {
-      for (int df = 0; df < a.ndf(); ++df) a(df, k) = basis_on_w3(0, 2, df) + 1000.0 * diff_on_w3(1, 3, df);
-      for (int df = 0; df < b.ndf(); ++df) b(df, k) = basis_on_wt(0, 2, df) + 1000.0 * diff_on_wt(1, 3, df);
+      for (int df = 0; df < a.ndf(); ++df) a(df, k) = basis_on_w3(0, 2, df) + 1000.0 * diff_on_w3(0, 3, df);
+      for (int df = 0; df < b.ndf(); ++df) b(df, k) = basis_on_wt(0, 2, df) + 1000.0 * diff_on_wt(0, 3, df);
     }
   }
 };
@@ -889,9 +891,15 @@ TEST_CASE("invoke: evaluator kernels get basis functions at the nodes of every t
     for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
       for (int k = 0; k < nlayers; ++k) {
         for (int df = 0; df < w3->ndf(); ++df)
-          wrong += ah[w3->dofmap_host(cell, df) + k] != b3(0, 2, df) + 1000.0 * d3(1, 3, df);
-        for (int df = 0; df < wt->ndf(); ++df)
-          wrong += bh[wt->dofmap_host(cell, df) + k] != bt(0, 2, df) + 1000.0 * dt(1, 3, df);
+          wrong += ah[w3->dofmap_host(cell, df) + k] != b3(0, 2, df) + 1000.0 * d3(0, 3, df);
+        for (int df = 0; df < wt->ndf(); ++df) {
+          const bool bad = bh[wt->dofmap_host(cell, df) + k] != bt(0, 2, df) + 1000.0 * dt(0, 3, df);
+          if (bad && wrong == 0)
+            UNSCOPED_INFO("first wrong: Wtheta cell " << cell << " k " << k << " df " << df << " got "
+                          << bh[wt->dofmap_host(cell, df) + k] << " want " << bt(0, 2, df) + 1000.0 * dt(0, 3, df)
+                          << " map " << wt->dofmap_host(cell, 0) << "," << wt->dofmap_host(cell, 1));
+          wrong += bad;
+        }
       }
     CHECK(wrong == 0);
   }
