@@ -52,7 +52,7 @@ inline constexpr r_def EPS_R_TRAN = 2.220446049250313e-16;  // epsilon(1.0_r_tra
 
 // Port of fourth_precompute_height: weights giving the value at a cell edge
 // from the cumulative mass of four neighbouring cells.
-KOKKOS_INLINE_FUNCTION void fourth_precompute_height(r_def& dl_dz_1, r_def& dl_dz_2, r_def& dl_dz_3, r_def& dl_dz_4,
+LFRIC_KERNEL void fourth_precompute_height(r_def& dl_dz_1, r_def& dl_dz_2, r_def& dl_dz_3, r_def& dl_dz_4,
                                                      const r_def dz[4], const int edge_to_do) {
   r_def sum = 0.0;
   for (int i = 0; i < 4; ++i) sum = sum + dz[i];
@@ -81,7 +81,7 @@ KOKKOS_INLINE_FUNCTION void fourth_precompute_height(r_def& dl_dz_1, r_def& dl_d
 }
 
 // Port of third_precompute_height.
-KOKKOS_INLINE_FUNCTION void third_precompute_height(r_def& a1, r_def& a2, r_def& a3, r_def& b1, r_def& b2, r_def& b3,
+LFRIC_KERNEL void third_precompute_height(r_def& a1, r_def& a2, r_def& a3, r_def& b1, r_def& b2, r_def& b3,
                                                     const r_def dz[3], const int cell_to_do) {
   r_def sum = 0.0;
   for (int i = 0; i < 3; ++i) sum = sum + dz[i];
@@ -104,7 +104,7 @@ KOKKOS_INLINE_FUNCTION void third_precompute_height(r_def& a1, r_def& a2, r_def&
 }
 
 // Port of monotonic_edge for order 1 (three cells: field[k][0..2]).
-KOKKOS_INLINE_FUNCTION void monotonic_edge_1(const r_def f[3], const int monotone, const r_def min_val, r_def& el,
+LFRIC_KERNEL void monotonic_edge_1(const r_def f[3], const int monotone, const r_def min_val, r_def& el,
                                              r_def& er) {
   switch (monotone) {
     case 5:  // relaxed
@@ -130,7 +130,7 @@ KOKKOS_INLINE_FUNCTION void monotonic_edge_1(const r_def f[3], const int monoton
 
 // Port of subgrid_quadratic_recon for one point: the mean of the parabola
 // through (el, fc, er) over the fraction dep of the cell.
-KOKKOS_INLINE_FUNCTION r_def subgrid_quadratic_recon(const r_def dep, const r_def fc, const r_def el, const r_def er,
+LFRIC_KERNEL r_def subgrid_quadratic_recon(const r_def dep, const r_def fc, const r_def el, const r_def er,
                                                      const int monotone) {
   r_def cm = 0, cc = 0, cp = 0;
   const r_def dep2 = dep * dep;
@@ -229,31 +229,6 @@ struct ffsl_third_dldz_kernel {
     at(0, 0, 1);
     for (int k = 1; k <= nlayers - 2; ++k) at(k, k - 1, 2);
     at(nlayers - 1, nlayers - 3, 3);
-  }
-};
-
-// sci_height_continuous_kernel for native coordinates (height = chi_3): each
-// face's height is the multiplicity-weighted sum of the heights its cells
-// give it. The Fortran's scalars (geometry, topology, scaled radius) select
-// the branch for spherical xyz coordinates, which the port does not have;
-// the algorithm refuses those.
-struct height_continuous_kernel {
-  static constexpr const char* name = "height_continuous";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, psy::GH_INC, ANY_SPACE(1)),              // height
-                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),        // chi
-                                              field(GH_REAL, GH_READ, ANY_SPACE(1)));                 // rmultiplicity
-  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
-  static constexpr auto gh_shape = GH_EVALUATOR;
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& height, const psy::in_vector<3>& chi,
-                               const psy::in<>& rmult, const psy::Basis& basis_chi) const {
-    const int ndf_h = height.ndf(), ndf_chi = chi.ndf();
-    for (int df_h = 0; df_h < ndf_h; ++df_h)
-      for (int df_chi = 0; df_chi < ndf_chi; ++df_chi) {
-        const r_def basis_val = basis_chi(0, df_chi, df_h);
-        for (int k = 0; k < col.nlayers; ++k)
-          height(df_h, k) = height(df_h, k) + rmult(df_h, k) * chi(2, df_chi, k) * basis_val;
-      }
   }
 };
 

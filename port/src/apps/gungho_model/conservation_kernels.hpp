@@ -20,25 +20,25 @@ using lfric::r_def;
 using lfric::kernels::max_ndf_chi;
 
 // cart2sphere_vector (coord_transform_mod), as written there.
-KOKKOS_INLINE_FUNCTION void cart2sphere_vector(const r_def x[3], const r_def c[3], r_def s[3]) {
+LFRIC_KERNEL void cart2sphere_vector(const r_def x[3], const r_def c[3], r_def s[3]) {
   const r_def t = x[0] * x[0] + x[1] * x[1];
-  const r_def r = Kokkos::sqrt(t + x[2] * x[2]);
+  const r_def r = psy::sqrt(t + x[2] * x[2]);
   s[0] = (-x[0 + 1] * c[0] + x[0] * c[1]) / t;
-  s[1] = (-x[0] * x[2] * c[0] - x[1] * x[2] * c[1] + t * c[2]) / (r * r * Kokkos::sqrt(t));
+  s[1] = (-x[0] * x[2] * c[0] - x[1] * x[2] * c[1] + t * c[2]) / (r * r * psy::sqrt(t));
   s[2] = (x[0] * c[0] + x[1] * c[1] + x[2] * c[2]) / r;
-  const r_def phi = 0.5 * PI - Kokkos::acos(x[2] / r);
-  s[0] = s[0] * r * Kokkos::cos(phi);
+  const r_def phi = 0.5 * PI - psy::acos(x[2] / r);
+  s[0] = s[0] * r * psy::cos(phi);
   s[1] = s[1] * r;
 }
 
-KOKKOS_INLINE_FUNCTION void cross_product(const r_def x[3], const r_def y[3], r_def z[3]) {
+LFRIC_KERNEL void cross_product(const r_def x[3], const r_def y[3], r_def z[3]) {
   z[0] = x[1] * y[2] - x[2] * y[1];
   z[1] = x[2] * y[0] - x[0] * y[2];
   z[2] = x[0] * y[1] - x[1] * y[0];
 }
 
 // MATMUL(jac, v) (gfortran's library: in-order fused multiply-adds on this machine).
-KOKKOS_INLINE_FUNCTION void matvec3(const r_def jac[3][3], const r_def v[3], r_def out[3]) {
+LFRIC_KERNEL void matvec3(const r_def jac[3][3], const r_def v[3], r_def out[3]) {
   for (int i = 0; i < 3; ++i) {
     r_def s = 0.0;
     for (int j = 0; j < 3; ++j) s = lfric::coords::matmul_step(s, jac[i][j], v[j]);
@@ -229,7 +229,7 @@ struct compute_entropy_kernel {
           for (int df = 0; df < ndf_w3; ++df) rho_at_quad = rho_at_quad + rho_e[df] * w3_basis(0, df, p);
           r_def theta_at_quad = 0.0;
           for (int df = 0; df < ndf_wtheta; ++df) theta_at_quad = theta_at_quad + theta_e[df] * wtheta_basis(0, df, p);
-          const r_def e_phys_dry_term = rho_at_quad * Kokkos::log(theta_at_quad);
+          const r_def e_phys_dry_term = rho_at_quad * psy::log(theta_at_quad);
           const r_def e_dyn_dry_term = 0.5 * rho_at_quad * theta_at_quad * theta_at_quad;
           for (int df = 0; df < ndf_w3; ++df) {
             const r_def weight = qr.wqp_h(qp1) * qr.wqp_v(qp2) * rho_at_quad * dj;
@@ -309,7 +309,7 @@ struct compute_total_aam_kernel {
           r_def r_vec[3], z_hat_s[3];
           cart2sphere_vector(x_vec, x_vec, r_vec);
           cart2sphere_vector(x_vec, z_hat, z_hat_s);
-          const r_def omega_vec[3] = {0.0, omega * Kokkos::cos(lat), omega * Kokkos::sin(lat)};
+          const r_def omega_vec[3] = {0.0, omega * psy::cos(lat), omega * psy::sin(lat)};
           r_def rho_at_quad = 0.0;
           for (int df = 0; df < ndf_w3; ++df) rho_at_quad = rho_at_quad + rho_e[df] * w3_basis(0, df, p);
           r_def u_at_quad[3] = {0.0, 0.0, 0.0};

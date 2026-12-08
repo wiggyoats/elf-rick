@@ -528,7 +528,7 @@ struct rhs_project_eos_kernel {
             exner_quad = exner_quad + exner_e[df] * w3_basis(0, df, p);
             rho_quad = rho_quad + rho_e[df] * w3_basis(0, df, p);
           }
-          r_def eos = 1.0 - (p0_over_rd * Kokkos::pow(exner_quad, onemk_over_k)) / (rho_quad * theta_vd_quad);
+          r_def eos = 1.0 - (p0_over_rd * psy::pow(exner_quad, onemk_over_k)) / (rho_quad * theta_vd_quad);
           eos = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dj * eos;
           for (int df = 0; df < ndf_w3; ++df) rhs_eos(df, k) = rhs_eos(df, k) - w3_basis(0, df, p) * eos;
         }
@@ -586,7 +586,7 @@ struct rhs_sample_eos_kernel {
           exner_cell = exner_cell + exner(df3, k) * w3_basis(0, df3, df);
           rho_cell = rho_cell + rho(df3, k) * w3_basis(0, df3, df);
         }
-        rhs_eos(df, k) = rhs_eos(df, k) - (1.0 - (p0_over_rd * Kokkos::pow(exner_cell, onemk_over_k)) /
+        rhs_eos(df, k) = rhs_eos(df, k) - (1.0 - (p0_over_rd * psy::pow(exner_cell, onemk_over_k)) /
                                                      (rho_cell * theta_vd_cell));
       }
     }
@@ -621,7 +621,7 @@ struct sample_eos_pressure_kernel {
         for (int dft = 0; dft < ndf_wt; ++dft)
           theta_vd_cell = theta_vd_cell + (theta(dft, k) * moist_dyn_gas(dft, k)) * wt_basis(0, dft, df);
         // calc_exner_pointwise
-        exner(df, k) = Kokkos::pow(rd * rho_cell * theta_vd_cell / p_zero, kappa / (1.0 - kappa));
+        exner(df, k) = psy::pow(rd * rho_cell * theta_vd_cell / p_zero, kappa / (1.0 - kappa));
       }
     }
   }
