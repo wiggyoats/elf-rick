@@ -15,6 +15,7 @@
 
 #include "apps/gungho_model/ffsl_horizontal_kernels.hpp"
 #include "apps/gungho_model/ffsl_kernels.hpp"
+#include "apps/gungho_model/height_continuous_kernel.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
@@ -822,7 +823,9 @@ Field height_continuous_w2(const Coordinates& c, const std::shared_ptr<const Fun
   builtins::setval_c(ones, 1.0);
   psy::invoke(kernels::multiplicity_kernel{}, mult);
   builtins::X_divideby_Y(rmult, ones, mult);
-  psy::invoke(ffsl_k::height_continuous_kernel{}, height, c.chi, rmult);
+  psy::invoke(init::height_continuous_kernel{}, height, c.chi, rmult,
+              w2->mesh().is_spherical() ? init::geometry_spherical : init::geometry_planar,
+              c.transform.xyz ? init::coord_system_xyz : init::coord_system_native, c.transform.scaled_radius);
   return height;
 }
 

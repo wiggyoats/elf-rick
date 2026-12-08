@@ -14,6 +14,8 @@
 
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "apps/gungho_model/si_operators_kernels.hpp"
+#include "apps/gungho_model/sample_field_kernel.hpp"
+#include "apps/gungho_model/sample_w3_to_wtheta_kernel.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
@@ -344,7 +346,7 @@ void compound_operator(const SolverOperator& compound_div, const SolverOperator&
 // positive). The weights are differences of 64-bit heights rounded to 32 bits.
 void sample_w3_to_wtheta_r_solver(const SolverField& field_wt, const SolverField& field_w3, const Field& height_wt,
                                   const Field& height_w3) {
-  psy::invoke(siop::sample_w3_to_wtheta_kernel<S>{}, field_wt, field_w3, height_wt, height_w3);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<S>{}, field_wt, field_w3, height_wt, height_w3);
 }
 
 // Port of eliminated_theta_q22_code: the buoyancy term that eliminating
@@ -822,9 +824,9 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
         // times two; ported as it is (JOURNAL.md, Finding 17).
         const SolverField multiplicity(theta.fs_ptr());
         builtins::setval_c(multiplicity, 0.0);
-        psy::invoke(siop::multiplicity_kernel<S>{}, multiplicity);
+        psy::invoke(kernels::multiplicity_kernel_t<S>{}, multiplicity);
         builtins::setval_c(exner_in_wth, 0.0);
-        psy::invoke(siop::sample_field_kernel<S>{}, exner_in_wth, multiplicity, exner);
+        psy::invoke(sci_k::sample_field_kernel<S>{}, exner_in_wth, multiplicity, exner);
       }
     }
 

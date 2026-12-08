@@ -45,7 +45,7 @@ inline constexpr r_def hs_t_min = 200.0, hs_t_surf = 315.0, hs_dt_eq_pole = 60.0
 
 // x**n for an integer n as gfortran -Og evaluates it: libgcc's __powidf2
 // (repeated squaring; checked against gfortran for n = 2 to 10).
-KOKKOS_INLINE_FUNCTION r_def fortran_powi(r_def x, int n) {
+LFRIC_KERNEL r_def fortran_powi(r_def x, int n) {
   unsigned m = static_cast<unsigned>(n < 0 ? -n : n);
   r_def y = (m % 2) ? x : 1.0;
   while (m >>= 1) {
@@ -57,7 +57,7 @@ KOKKOS_INLINE_FUNCTION r_def fortran_powi(r_def x, int n) {
 
 // deep_hot_jupiter_forcings_mod: day- and night-side temperatures, a
 // polynomial in log10(height / h_high) adjusted at high and low pressure.
-KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, const r_def height, const r_def p_zero,
+LFRIC_KERNEL r_def dhj_side_temp(const bool day, const r_def exner, const r_def height, const r_def p_zero,
                                            const r_def kappa) {
   const r_def p_low = 100.0, p_high = 1.0e6;
   const r_def t_low = day ? 1000.0 : 250.0, alpha = day ? 0.015 : 0.10, beta = day ? -120.0 : 100.0;
@@ -92,7 +92,7 @@ KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, co
   return t_active;
 }
 
-KOKKOS_INLINE_FUNCTION r_def dhj_newton_frequency(const r_def height) {
+LFRIC_KERNEL r_def dhj_newton_frequency(const r_def height) {
   const r_def h_low = 2833333.3333333246, h_high = 10166666.666666657;
   if (height <= h_low) return 0.0;
   const r_def lh = height >= h_high ? psy::log10(h_high / h_high) : psy::log10(height / h_high);
@@ -112,43 +112,6 @@ struct enforce_lower_bound_kernel {
     for (int k = 0; k < col.nlayers; ++k)
       for (int df = 0; df < f.ndf(); ++df)
         if (f(df, k) < lower_bound) f(df, k) = lower_bound;
-  }
-};
-
-// sample_w3_to_wtheta_kernel (64-bit): linear interpolation in height, and
-// in log space at the top when both values are positive.
-struct sample_w3_to_wtheta_kernel {
-  static constexpr const char* name = "sample_w3_to_wtheta";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),   // field_wt
-                                              field(GH_REAL, GH_READ, W3),        // field_w3
-                                              field(GH_REAL, GH_READ, Wtheta),    // height_wt
-                                              field(GH_REAL, GH_READ, W3));       // height_w3
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& field_wt, const psy::in<>& field_w3,
-                               const psy::in<>& height_wt, const psy::in<>& height_w3) const {
-    r_def denom = height_w3(0, 1) - height_w3(0, 0);
-    r_def upper = height_wt(0, 0) - height_w3(0, 0);
-    r_def lower = height_w3(0, 1) - height_wt(0, 0);
-    field_wt(0, 0) = upper / denom * field_w3(0, 1) + lower / denom * field_w3(0, 0);
-    for (int k = 1; k < col.nlayers; ++k) {
-      denom = height_w3(0, k) - height_w3(0, k - 1);
-      upper = height_wt(0, k) - height_w3(0, k - 1);
-      lower = height_w3(0, k) - height_wt(0, k);
-      field_wt(0, k) = upper / denom * field_w3(0, k) + lower / denom * field_w3(0, k - 1);
-    }
-    const int k = col.nlayers;
-    denom = height_w3(0, k - 1) - height_w3(0, k - 2);
-    upper = height_wt(0, k) - height_w3(0, k - 2);
-    lower = height_w3(0, k - 1) - height_wt(0, k);
-    r_def top;
-    if (field_w3(0, k - 1) > 0.0 && field_w3(0, k - 2) > 0.0) {
-      const r_def log_top = upper / denom * psy::log(field_w3(0, k - 1)) +
-                            lower / denom * psy::log(field_w3(0, k - 2));
-      top = psy::exp(log_top);
-    } else {
-      top = upper / denom * field_w3(0, k - 1) + lower / denom * field_w3(0, k - 2);
-    }
-    field_wt(0, k) = top;
   }
 };
 
@@ -256,7 +219,7 @@ struct ColumnCentre {
   r_def lon, lat;
 };
 
-KOKKOS_INLINE_FUNCTION ColumnCentre column_centre(const psy::in_vector<3>& chi, const psy::in<>& panel_id,
+LFRIC_KERNEL ColumnCentre column_centre(const psy::in_vector<3>& chi, const psy::in<>& panel_id,
                                                   const lfric::coords::ChiTransform& transform) {
   const int ipanel = static_cast<int>(panel_id(0, 0));
   const int ndf_chi = chi.ndf();
@@ -273,7 +236,7 @@ KOKKOS_INLINE_FUNCTION ColumnCentre column_centre(const psy::in_vector<3>& chi, 
 }
 
 // held_suarez_newton_frequency (held_suarez_forcings_mod), the rate at height sigma and latitude cosine cl.
-KOKKOS_INLINE_FUNCTION r_def held_suarez_frequency(const r_def sigma, const r_def cl, const r_def scaling) {
+LFRIC_KERNEL r_def held_suarez_frequency(const r_def sigma, const r_def cl, const r_def scaling) {
   const r_def sf0 = (sigma - hs_sigma_b) / (1.0 - hs_sigma_b);
   const r_def sigma_func = sf0 > 0.0 ? sf0 : 0.0;
   const r_def cl2 = cl * cl;
@@ -350,7 +313,7 @@ struct tidally_locked_earth_kernel {
 // shallow_hot_jupiter). minloc gives a one-based index into the column, which
 // the kernels add to the column's first dof, so exner_strat is taken one
 // level above the level nearest z_strat (kept as in the Fortran).
-KOKKOS_INLINE_FUNCTION r_def stratosphere_sigma(const psy::Column& col, const psy::in<>& exner_in_wth,
+LFRIC_KERNEL r_def stratosphere_sigma(const psy::Column& col, const psy::in<>& exner_in_wth,
                                                 const psy::in<>& height_wth, const r_def z_strat, const r_def kappa) {
   int strat_loc = 1;
   r_def best = psy::abs(height_wth(0, 0) - z_strat);
