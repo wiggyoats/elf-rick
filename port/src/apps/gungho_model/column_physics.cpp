@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/column_physics_kernels.hpp"
+#include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "science/kernels.hpp"
 #include "science/dynamics.hpp"
@@ -36,10 +38,6 @@ HostData host_copy(const Field& f) {
   HostData h("host", f.data().extent(0));
   Kokkos::deep_copy(h, f.data());
   return h;
-}
-void store(const Field& f, const HostData& h) {
-  Kokkos::deep_copy(f.data(), h);
-  f.set_dirty();
 }
 
 // One element of MATMUL(jac, v): gfortran's library, in-order fused
@@ -437,35 +435,10 @@ std::vector<r_def> temporal_interp(const r_def time_now, const ProfileForcing& f
   return now;
 }
 
-// profile_interp_code with extrapolation, over the owned cells.
+// profile_interp_kernel with extrapolation, over the owned cells.
 void profile_interp(const Field& field, const Field& height, const std::vector<r_def>& pd,
                     const std::vector<r_def>& ph, const bool extrap = true) {
-  const FunctionSpace& fs = field.fs();
-  HostData out = host_copy(field);
-  const HostData h = host_copy(height);
-  const int n = static_cast<int>(pd.size());
-  const bool reversed = ph[n - 1] < ph[0];
-  const r_def coord_lowest = reversed ? ph[n - 1] : ph[0], data_at_lowest = reversed ? pd[n - 1] : pd[0];
-  const r_def coord_highest = reversed ? ph[0] : ph[n - 1], data_at_highest = reversed ? pd[0] : pd[n - 1];
-  const int top_df = fs.nlayers() + fs.ndf() - 2;
-  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell)
-    for (int k = 0; k <= top_df; ++k) {
-      const int kp = fs.dofmap_host(cell, 0) + k;
-      if (top_df + 1 == n) {
-        out(kp) = pd[k];
-      } else if (h(kp) <= coord_lowest) {
-        if (extrap) out(kp) = data_at_lowest;
-      } else if (h(kp) >= coord_highest) {
-        if (extrap) out(kp) = data_at_highest;
-      } else {
-        int i = 0;
-        for (; i < n - 1; ++i)
-          if ((ph[i + 1] - h(kp)) * (h(kp) - ph[i]) >= 0.0) break;
-        const r_def w = (h(kp) - ph[i]) / (ph[i + 1] - ph[i]);
-        out(kp) = (1.0 - w) * pd[i] + w * pd[i + 1];
-      }
-    }
-  store(field, out);
+  psy::invoke(init::profile_interp_kernel{pd, ph}, field, height, extrap);
 }
 
 void require_height(const ProfileForcing& f, const char* name) {
@@ -493,20 +466,18 @@ void horiz_mean(Model& model, const Field& mean, const Field& field) {
   const FunctionSpace& fs = field.fs();
   const int n_vert_dofs = fs.kind() == FsKind::W3 ? fs.nlayers() : fs.nlayers() + 1;
   const auto fs2d = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
-  const HostData f = host_copy(field);
-  HostData m = host_copy(mean);
-  std::vector<r_def> twod(fs2d->undf(), 0.0);
-  const int ncells = fs.mesh().last_edge_cell();
+  const Field twod_field(fs2d, "twod_field");
   const r_def mesh_size = static_cast<r_def>(model.meshes.twod->local_mesh().ncells_global);
   for (int k = 0; k < n_vert_dofs; ++k) {
-    for (int cell = 0; cell < ncells; ++cell) twod[fs2d->dofmap_host(cell, 0)] = f(fs.dofmap_host(cell, 0) + k);
+    psy::invoke(forcing::extract_2d_field_kernel{}, twod_field, field, k);
+    // sum_X: the owned dofs in order, then over the processes (there is no sum_X built-in yet)
+    const HostData twod = host_copy(twod_field);
     r_def layer_mean = 0.0;
-    for (int df = 0; df < fs2d->last_dof_owned(); ++df) layer_mean = layer_mean + twod[df];
+    for (int df = 0; df < fs2d->last_dof_owned(); ++df) layer_mean = layer_mean + twod(df);
     layer_mean = parallel::global_sum(layer_mean);
     layer_mean = layer_mean / mesh_size;
-    for (int cell = 0; cell < ncells; ++cell) m(fs.dofmap_host(cell, 0) + k) = layer_mean;
+    psy::invoke(forcing::set_field_to_profile_kernel{}, mean, k, layer_mean);
   }
-  store(mean, m);
 }
 
 // The relaxation schemes skip times outside the listed ones.
@@ -637,40 +608,21 @@ void vertadvect_forcing(Model& model, const Field& dtheta_forcing, const Field& 
   const r_def dt = model.settings.dt;
   const std::vector<r_def> w_now = temporal_interp(time_now, f, f.data);
   const auto wth = model.fs(FsKind::Wtheta), w3 = model.fs(FsKind::W3);
-  const int nl = wth->nlayers();
-  const int ncells = wth->mesh().last_edge_cell();
   const Field w_rholev(w3, "w_rholev"), w_thlev(wth, "w_thlev");
-  const HostData height_wth = host_copy(model.height_wth), height_w3 = host_copy(model.height_w3);
   set_profile(w_rholev, model.height_w3, f, w_now);
   {
-    const HostData w = host_copy(w_rholev);
     // vertadvect_kernel on theta, the vapour and the liquid: the mean's increment, added to the forcing
-    const auto one = [&](const Field& state, const Field& forcing) {
+    const auto one = [&](const Field& state, const Field& forcing_field) {
       const Field mean(wth, "field_mean"), inc(wth, "dvertadv");
       horiz_mean(model, mean, state);
-      const HostData fld = host_copy(mean);
-      HostData out = host_copy(inc);
-      for (int cell = 0; cell < ncells; ++cell) {
-        const int mw = wth->dofmap_host(cell, 0), m3 = w3->dofmap_host(cell, 0);
-        for (int k = 0; k <= nl - 1; ++k) {
-          const int kth = mw + k, k3 = m3 + k;
-          out(kth) = 0.0;
-          if (w(k3) < 0.0)
-            out(kth) = -(((dt * (fld(kth + 1) - fld(kth))) * w(k3)) / (height_wth(kth + 1) - height_wth(kth)));
-          else
-            out(kth + 1) = -(((dt * (fld(kth + 1) - fld(kth))) * w(k3)) / (height_wth(kth + 1) - height_wth(kth)));
-        }
-        out(mw + nl) = out(mw + nl - 1);
-      }
-      store(inc, out);
-      builtins::inc_X_plus_Y(forcing, inc);
+      psy::invoke(forcing::vertadvect_kernel{}, inc, mean, w_rholev, model.height_wth, dt);
+      builtins::inc_X_plus_Y(forcing_field, inc);
     };
     one(theta, dtheta_forcing);
     one(mr_v, dmv_forcing);
     one(mr_cl, dmcl_forcing);
   }
   set_profile(w_thlev, model.height_wth, f, w_now);
-  const HostData wt = host_copy(w_thlev);
   const Field du_in_w3(w3, "du_in_w3"), dv_in_w3(w3, "dv_in_w3"), dw_in_wth(wth, "dw_in_wth");
   builtins::setval_c(du_in_w3, 0.0);
   builtins::setval_c(dv_in_w3, 0.0);
@@ -678,21 +630,7 @@ void vertadvect_forcing(Model& model, const Field& dtheta_forcing, const Field& 
   const auto wind = [&](const Field& state, const Field& inc) {
     const Field mean(w3, "field_mean");
     horiz_mean(model, mean, state);
-    const HostData fld = host_copy(mean);
-    HostData out = host_copy(inc);
-    for (int cell = 0; cell < ncells; ++cell) {
-      const int mw = wth->dofmap_host(cell, 0), m3 = w3->dofmap_host(cell, 0);
-      for (int k = 0; k <= nl - 2; ++k) {
-        const int k3 = m3 + k, kth = mw + k;
-        if (wt(kth + 1) < 0.0)
-          out(k3) = -(((dt * wt(kth + 1)) * (fld(k3 + 1) - fld(k3))) / (height_w3(k3 + 1) - height_w3(k3)));
-        else
-          out(k3 + 1) = -(((dt * wt(kth + 1)) * (fld(k3 + 1) - fld(k3))) / (height_w3(k3 + 1) - height_w3(k3)));
-      }
-      const int k3 = m3 + nl - 1;
-      out(k3) = out(k3 - 1);
-    }
-    store(inc, out);
+    psy::invoke(forcing::vertadv_wind_kernel{}, inc, mean, w_thlev, model.height_w3, dt);
   };
   wind(u_in_w3, du_in_w3);
   wind(v_in_w3, dv_in_w3);
