@@ -11,6 +11,7 @@
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/idealised.hpp"
 #include "science/kernels.hpp"
 
 namespace gungho_model::siop {
@@ -845,6 +846,147 @@ struct project_eliminated_theta_q32_kernel {
           q32(k, df, df2) = sum;
         }
     }
+  }
+};
+
+// damping_layer_func (compute_dl_matrix_kernel_mod): the damping-layer profile
+// at a height, tapering with latitude.
+KOKKOS_INLINE_FUNCTION r_def damping_layer_func(const r_def height, const r_def dl_strength, const r_def dl_base_height,
+                                                const r_def domain_height, const r_def latitude) {
+  const r_def taper_lat = 50.0 * lfric::degrees_to_radians;
+  r_def height_star;
+  if (Kokkos::fabs(latitude) < taper_lat)
+    height_star = domain_height + (height - domain_height) * Kokkos::cos(latitude);
+  else
+    height_star = domain_height + (height - domain_height) * Kokkos::cos(taper_lat);
+  if (height_star >= dl_base_height) {
+    const r_def sn = Kokkos::sin(0.5 * lfric::PI * (height_star - dl_base_height) / (domain_height - dl_base_height));
+    return dl_strength * (sn * sn);
+  }
+  return 0.0;
+}
+
+// compute_dl_matrix_kernel (lowest order): the W2 mass matrix with the rows of
+// the vertical wind scaled by (1 + dt mu), mu the damping-layer profile at
+// each quadrature point. `transform`, `planar` and `by_latitude` stand in for
+// the coordinate-system and damping-layer configuration the Fortran reads from
+// modules.
+struct compute_dl_matrix_kernel {
+  static constexpr const char* name = "compute_dl_matrix";
+  static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                 // mm
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),           // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),       // panel_id
+                                              scalar(GH_REAL, GH_READ),                                  // dl_base
+                                              scalar(GH_REAL, GH_READ),                                  // dl_str
+                                              scalar(GH_REAL, GH_READ),                                  // domain_height
+                                              scalar(GH_REAL, GH_READ),                                  // planet_radius
+                                              scalar(GH_INTEGER, GH_READ),                               // element_order_h
+                                              scalar(GH_INTEGER, GH_READ),                               // element_order_v
+                                              scalar(GH_REAL, GH_READ));                                 // dt
+  static constexpr auto meta_funcs =
+      psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS, GH_DIFF_BASIS), psy::func(W2, GH_BASIS));
+  static constexpr auto gh_shape = GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  bool planar, by_latitude;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& mm, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const r_def& dl_base, const r_def& dl_str,
+                               const r_def& domain_height, const r_def& planet_radius, const int&, const int&,
+                               const r_def& dt, const psy::Basis& chi_basis, const psy::Basis& chi_diff_basis,
+                               const psy::Basis& basis_w2, const psy::Quadrature& qr) const {
+    namespace coords = lfric::coords;
+    const int ndf_chi = chi.ndf();
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const r_def scaled_radius = transform.scaled_radius;
+    // factor: dt for the vertical faces (the last 2 dofs at lowest order)
+    r_def factor[6];
+    for (int df = 0; df < 6; ++df) factor[df] = df >= 4 ? dt : 0.0;
+    r_def chi1_e[lfric::kernels::max_ndf_chi], chi2_e[lfric::kernels::max_ndf_chi], chi3_e[lfric::kernels::max_ndf_chi];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
+      }
+      for (int i = 0; i < 6; ++i)
+        for (int j = 0; j < 6; ++j) mm(k, i, j) = 0.0;
+      for (int qp2 = 0; qp2 < qr.nqp_v; ++qp2)
+        for (int qp1 = 0; qp1 < qr.nqp_h; ++qp1) {
+          const int p = qp1 + qp2 * qr.nqp_h;
+          r_def jac[3][3], dj;
+          coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
+                                                 chi_diff_basis, p, jac, dj);
+          r_def x1 = 0.0, x2 = 0.0, x3 = 0.0;
+          for (int dfc = 0; dfc < ndf_chi; ++dfc) {
+            x1 = x1 + chi1_e[dfc] * chi_basis(0, dfc, p);
+            x2 = x2 + chi2_e[dfc] * chi_basis(0, dfc, p);
+            x3 = x3 + chi3_e[dfc] * chi_basis(0, dfc, p);
+          }
+          r_def mu;
+          if (planar) {  // the height is chi_3, with no latitude taper
+            mu = damping_layer_func(x3, dl_str, dl_base, domain_height, 0.0);
+          } else {
+            // chi2llr (native, unrotated): alphabetar2llr
+            r_def xx, yy, zz, lon, lat, r;
+            coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
+            lfric::idealised::xyz2llr(xx, yy, zz, lon, lat, r);
+            const r_def z = r - planet_radius;
+            mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
+          }
+          const r_def wt = qr.wqp_h(qp1) * qr.wqp_v(qp2) / dj;
+          r_def jb[6][3];
+          for (int df = 0; df < 6; ++df)
+            for (int i = 0; i < 3; ++i) {
+              r_def sum = 0.0;
+              for (int j = 0; j < 3; ++j) sum = coords::matmul_step(sum, jac[i][j], basis_w2(j, df, p));
+              jb[df][i] = sum;
+            }
+          for (int df2 = 0; df2 < 6; ++df2)
+            for (int df = 0; df < 6; ++df) {
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) dot = dot + jb[df][i] * jb[df2][i];
+              const r_def integrand = wt * dot;
+              mm(k, df, df2) = mm(k, df, df2) + (1.0 + factor[df] * mu) * integrand;
+            }
+        }
+    }
+  }
+};
+
+// lagged_orog_operator_kernel: a copy of the W2 mass matrix without the
+// coupling between the horizontal and vertical wind.
+struct lagged_orog_operator_kernel {
+  static constexpr const char* name = "lagged_orog_operator";
+  static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),   // lagged_orog_operator
+                                              psy::operator_(GH_REAL, GH_READ, W2, W2));   // mass_matrix1
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& lagged,
+                               const psy::in_operator<>& mass_matrix1) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int i = 0; i < lagged.ndf_to(); ++i)
+        for (int j = 0; j < lagged.ndf_from(); ++j) lagged(k, i, j) = 0.0;
+      for (int df1 = 0; df1 < 4; ++df1)
+        for (int df2 = 0; df2 < 4; ++df2) lagged(k, df1, df2) = mass_matrix1(k, df1, df2);
+      for (int df1 = 4; df1 < 6; ++df1)
+        for (int df2 = 4; df2 < 6; ++df2) lagged(k, df1, df2) = mass_matrix1(k, df1, df2);
+    }
+  }
+};
+
+// operator_x_plus_ay_kernel: x_plus_ay = x + a y, cell by cell.
+struct operator_x_plus_ay_kernel {
+  static constexpr const char* name = "operator_x_plus_ay";
+  static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, ANY_SPACE(1), ANY_SPACE(2)),  // x_plus_ay
+                                              psy::operator_(GH_REAL, GH_READ, ANY_SPACE(1), ANY_SPACE(2)),   // x
+                                              scalar(GH_REAL, GH_READ),                                       // a
+                                              psy::operator_(GH_REAL, GH_READ, ANY_SPACE(1), ANY_SPACE(2)));  // y
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& x_plus_ay,
+                               const psy::in_operator<>& x, const r_def& a, const psy::in_operator<>& y) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int i = 0; i < x.ndf_to(); ++i)
+        for (int j = 0; j < x.ndf_from(); ++j) x_plus_ay(k, i, j) = x(k, i, j) + a * y(k, i, j);
   }
 };
 
