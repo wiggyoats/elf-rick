@@ -50,13 +50,17 @@
 
 #include <array>
 #include <concepts>
+#include <functional>
 #include <cstddef>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
@@ -219,6 +223,10 @@ struct FieldBinder {
   Kokkos::View<const int**> map;
   KOKKOS_INLINE_FUNCTION ColumnField<Real> at(const int cell) const { return {data, map, cell}; }
   KOKKOS_INLINE_FUNCTION Real& dof(const int df) const { return data(df); }
+  template <class F>
+  KOKKOS_INLINE_FUNCTION void dofs(const int df, F&& f) const {
+    f(data(df));
+  }
 };
 
 template <class Real, int N>
@@ -226,6 +234,16 @@ struct VectorBinder {
   Kokkos::Array<Kokkos::View<Real*>, N> data;
   Kokkos::View<const int**> map;
   KOKKOS_INLINE_FUNCTION ColumnFieldVector<Real, N> at(const int cell) const { return {data, map, cell}; }
+  // A DOF kernel is given the dof of each component in turn, as PSyclone's
+  // generated loop passes proxy_1_data(df), proxy_2_data(df), proxy_3_data(df).
+  template <class F, std::size_t... C>
+  KOKKOS_INLINE_FUNCTION void dofs_impl(const int df, F&& f, std::index_sequence<C...>) const {
+    f(data[C](df)...);
+  }
+  template <class F>
+  KOKKOS_INLINE_FUNCTION void dofs(const int df, F&& f) const {
+    dofs_impl(df, f, std::make_index_sequence<N>{});
+  }
 };
 template <class Real>
 struct StencilBinder {
@@ -256,6 +274,10 @@ struct ScalarBinder {
   T value;
   KOKKOS_INLINE_FUNCTION T at(int) const { return value; }
   KOKKOS_INLINE_FUNCTION T dof(int) const { return value; }
+  template <class F>
+  KOKKOS_INLINE_FUNCTION void dofs(int, F&& f) const {
+    f(value);
+  }
 };
 
 struct ReductionBinder {};  // the reduction variable is supplied by the loop
@@ -408,11 +430,15 @@ const char* kernel_name() {
 
 // --- basis functions on an evaluator --------------------------------------------------------------
 
-// The (func, which) pairs the kernel receives, basis before diff-basis.
+// The basis arrays the kernel receives: for each entry of meta_funcs a basis
+// and/or a diff-basis, and for a GH_EVALUATOR one of each for every
+// evaluator target (PSyclone: "as many basis functions as there are target
+// function spaces").
 template <class K>
 constexpr int n_basis_args() {
   int n = 0;
   for (const Func& f : kernel_funcs<K>()) n += (f.basis ? 1 : 0) + (f.diff_basis ? 1 : 0);
+  if constexpr (kernel_shape<K>() == Shape::Evaluator) n *= kernel_evaluator_targets<K>().n;
   return n;
 }
 
@@ -462,51 +488,92 @@ constexpr bool has_quadrature() {
   return kernel_shape<K>() == Shape::QuadratureXYoZ;
 }
 
+// Basis arrays depend on the elements alone (kind and orders of the spaces,
+// and for a quadrature rule its points), not on the mesh, so each is
+// computed once and kept: rebuilding them on every invoke call cost more
+// than the kernels in a multigrid run. The cache is cleared before Kokkos is
+// finalised.
+struct BasisKey {
+  int src_kind, src_h, src_v;
+  int target_kind, target_h, target_v;  // -1 for a quadrature rule
+  bool diff;
+  std::vector<std::array<r_def, 3>> points;  // the rule's points (empty for an evaluator)
+  auto operator<=>(const BasisKey&) const = default;
+};
+
+inline Kokkos::View<r_def***> cached_basis(const BasisKey& key, const std::function<Kokkos::View<r_def***>()>& make) {
+  static std::map<BasisKey, Kokkos::View<r_def***>> cache;
+  static std::mutex mutex;
+  static bool hooked = false;
+  const std::lock_guard<std::mutex> lock(mutex);
+  if (!hooked) {
+    hooked = true;
+    Kokkos::push_finalize_hook([] {
+      const std::lock_guard<std::mutex> l(mutex);
+      cache.clear();
+    });
+  }
+  const auto it = cache.find(key);
+  if (it != cache.end()) return it->second;
+  return cache.emplace(key, make()).first->second;
+}
+
 // The basis (or its derivative) of `src` at the nodal points of `target`,
 // as PSyclone's generated code evaluates it for GH_EVALUATOR.
 inline Kokkos::View<r_def***> evaluator_basis(const FunctionSpace& src, const FunctionSpace& target, const bool diff) {
-  const int dim = diff ? src.dim_space_diff() : src.dim_space();
-  Kokkos::View<r_def***> b(diff ? "diff_basis" : "basis", dim, src.ndf(), target.ndf());
-  auto h = Kokkos::create_mirror_view(b);
-  for (int df_nodal = 0; df_nodal < target.ndf(); ++df_nodal)
-    for (int df = 0; df < src.ndf(); ++df) {
-      const auto v = diff ? src.evaluate_diff_basis(df, target.nodal_coords(df_nodal))
-                          : src.evaluate_basis(df, target.nodal_coords(df_nodal));
-      for (int d = 0; d < dim; ++d) h(d, df, df_nodal) = v[d];
-    }
-  Kokkos::deep_copy(b, h);
-  return b;
+  const BasisKey key{static_cast<int>(src.kind()), src.element_order_h(), src.element_order_v(),
+                     static_cast<int>(target.kind()), target.element_order_h(), target.element_order_v(), diff, {}};
+  return cached_basis(key, [&] {
+    const int dim = diff ? src.dim_space_diff() : src.dim_space();
+    Kokkos::View<r_def***> b(diff ? "diff_basis" : "basis", dim, src.ndf(), target.ndf());
+    auto h = Kokkos::create_mirror_view(b);
+    for (int df_nodal = 0; df_nodal < target.ndf(); ++df_nodal)
+      for (int df = 0; df < src.ndf(); ++df) {
+        const auto v = diff ? src.evaluate_diff_basis(df, target.nodal_coords(df_nodal))
+                            : src.evaluate_basis(df, target.nodal_coords(df_nodal));
+        for (int d = 0; d < dim; ++d) h(d, df, df_nodal) = v[d];
+      }
+    Kokkos::deep_copy(b, h);
+    return b;
+  });
 }
 
 // The basis (or its derivative) of `src` at the points of a quadrature rule,
 // (component, df, point), as FunctionSpace::basis_at lays it out.
 template <class Q>
 Kokkos::View<r_def***> quadrature_basis(const FunctionSpace& src, const Q& q, const bool diff) {
-  return src.basis_at(q.points, diff);
+  const BasisKey key{static_cast<int>(src.kind()), src.element_order_h(), src.element_order_v(), -1, 0, 0, diff,
+                     std::vector<std::array<r_def, 3>>(q.points.begin(), q.points.end())};
+  return cached_basis(key, [&] { return src.basis_at(q.points, diff); });
 }
 
-// The basis arrays of kernel K in meta_funcs order, basis before diff-basis:
-// at the nodal points of `target` for GH_EVALUATOR, at the rule's points for
+// The basis arrays of kernel K: for each entry of meta_funcs, in the order
+// the kernel lists them, the basis then the diff-basis, each at the nodal points of every evaluator
+// target in turn for GH_EVALUATOR, or at the rule's points for
 // GH_QUADRATURE_XYoZ.
 template <class K, class Q, class... A>
-auto basis_args(const FunctionSpace& target, const Q& q, const A&... a) {
+auto basis_args(const Q& q, const A&... a) {
   constexpr int n = n_basis_args<K>();
   Kokkos::Array<Basis, (n > 0 ? n : 1)> out;
   if constexpr (n > 0) {
     constexpr Shape shape = kernel_shape<K>();
     static_assert(shape == Shape::Evaluator || shape == Shape::QuadratureXYoZ,
                   "only GH_EVALUATOR and GH_QUADRATURE_XYoZ basis functions are supported yet");
+    constexpr auto funcs = kernel_funcs<K>();
+    constexpr EvalTargets targets = kernel_evaluator_targets<K>();
     int i = 0;
-    for (const Func& f : kernel_funcs<K>()) {
+    for (const Func& f : funcs) {
       const FunctionSpace& src = space_named<K>(f.space, std::index_sequence_for<A...>{}, a...);
       const auto make = [&](const bool diff) {
-        if constexpr (shape == Shape::Evaluator)
-          return evaluator_basis(src, target, diff);
-        else
-          return quadrature_basis(src, q, diff);
+        if constexpr (shape == Shape::Evaluator) {
+          for (int t = 0; t < targets.n; ++t)
+            out[i++] = evaluator_basis(src, space_named<K>(targets.space[t], std::index_sequence_for<A...>{}, a...), diff);
+        } else {
+          out[i++] = quadrature_basis(src, q, diff);
+        }
       };
-      if (f.basis) out[i++] = make(false);
-      if (f.diff_basis) out[i++] = make(true);
+      if (f.basis) make(false);
+      if (f.diff_basis) make(true);
     }
   }
   return out;
@@ -619,6 +686,39 @@ struct BasisRef {
   using type = const Basis&;
 };
 
+// What a DOF kernel is called with for metadata entry M: the dof's value (a
+// reference where it updates it), and for GH_FIELD*N one such value for each
+// component, as PSyclone passes them.
+template <class... T>
+struct TypeList {};
+template <class... L>
+struct ConcatLists;
+template <>
+struct ConcatLists<> {
+  using type = TypeList<>;
+};
+template <class... T>
+struct ConcatLists<TypeList<T...>> {
+  using type = TypeList<T...>;
+};
+template <class... T, class... U, class... Rest>
+struct ConcatLists<TypeList<T...>, TypeList<U...>, Rest...> : ConcatLists<TypeList<T..., U...>, Rest...> {};
+
+template <class T, std::size_t... C>
+constexpr auto repeat_type(std::index_sequence<C...>) {
+  return TypeList<std::conditional_t<(C < 1000), T, T>...>{};
+}
+template <class K, Arg M, class A>
+struct DofAccessors {
+  using one = typename decltype(accessor_type<K, M, A>())::type;
+  static constexpr std::size_t n = (M.type == ArgType::Field && M.vector_size >= 2) ? M.vector_size : 1;
+  using type = decltype(repeat_type<one>(std::make_index_sequence<n>{}));
+};
+template <class K, class List>
+struct DofInvocable;
+template <class K, class... T>
+struct DofInvocable<K, TypeList<T...>> : std::bool_constant<std::is_invocable_v<const K&, T...>> {};
+
 template <class K, class Seq, class... A>
 struct Signature;
 template <class K, std::size_t... I, class... A>
@@ -646,7 +746,7 @@ struct Signature<K, std::index_sequence<I...>, A...> {
                                  typename BasisRef<K, J>::type...>;
   }
   static constexpr bool dof_call() {
-    return std::is_invocable_v<const K&, typename decltype(accessor_type<K, K::meta_args[I], A>())::type...>;
+    return DofInvocable<K, typename ConcatLists<typename DofAccessors<K, K::meta_args[I], A>::type...>::type>::value;
   }
 };
 
@@ -702,21 +802,31 @@ KOKKOS_INLINE_FUNCTION void call_column(const K& k, const Column& col, const P& 
     k(col, leaf<I>(pack).at(col.cell)..., basis[J]...);
 }
 
+// Calls a DOF kernel with the value of every argument at dof df, in metadata
+// order, a field vector contributing one value per component. `acc` is the
+// reduction variable (null when the kernel has none).
+template <class K, class P, std::size_t J, class... Args>
+KOKKOS_INLINE_FUNCTION void call_dof_from(const K& k, const int df, r_def* acc, const P& pack, Args&&... args) {
+  if constexpr (J == K::meta_args.size()) {
+    k(std::forward<Args>(args)...);
+  } else if constexpr (static_cast<int>(J) == reduction_arg<K>()) {
+    call_dof_from<K, P, J + 1>(k, df, acc, pack, std::forward<Args>(args)..., *acc);
+  } else {
+    leaf<J>(pack).dofs(df, [&](auto&&... values) {
+      call_dof_from<K, P, J + 1>(k, df, acc, pack, std::forward<Args>(args)..., std::forward<decltype(values)>(values)...);
+    });
+  }
+}
+
 template <class K, class P, std::size_t... I>
 KOKKOS_INLINE_FUNCTION void call_dof(const K& k, const int df, const P& pack, std::index_sequence<I...>) {
-  k(leaf<I>(pack).dof(df)...);
+  call_dof_from<K, P, 0>(k, df, nullptr, pack);
 }
 
 template <class K, class P, std::size_t... I>
 KOKKOS_INLINE_FUNCTION void call_dof_reduce(const K& k, const int df, r_def& acc, const P& pack,
                                             std::index_sequence<I...>) {
-  constexpr int r = reduction_arg<K>();
-  k([&]() -> decltype(auto) {
-    if constexpr (static_cast<int>(I) == r)
-      return (acc);
-    else
-      return leaf<I>(pack).dof(df);
-  }()...);
+  call_dof_from<K, P, 0>(k, df, &acc, pack);
 }
 
 // --- halo bookkeeping --------------------------------------------------------------------------------
@@ -970,7 +1080,7 @@ void invoke_cells(const K& k, const Q& q, std::index_sequence<I...> seq, const A
 
   (exchange_before<K, I>(a, depth), ...);
 
-  const auto basis = basis_args<K>(fs, q, a...);
+  const auto basis = basis_args<K>(q, a...);
   const Extras extras = make_extras<K>(q, a...);
   const detail::Pack<decltype(make_binder<K::meta_args[I]>(a, kernel_name<K>()))...> pack(
       make_binder<K::meta_args[I]>(a, kernel_name<K>())...);
@@ -995,11 +1105,11 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
   static_assert(it >= 0, "a DOF kernel needs a field argument");
   static_assert([] {
     for (const Arg& m : K::meta_args)
-      if (m.stencil.shape != StencilShape::None || m.vector_size > 1 ||
+      if (m.stencil.shape != StencilShape::None ||
           (m.type != ArgType::Field && m.type != ArgType::Scalar))
         return false;
     return true;
-  }(), "a DOF kernel takes plain fields and scalars");
+  }(), "a DOF kernel takes fields, field vectors and scalars");
   const FunctionSpace& fs = field_of(nth<it>(a...)).fs();
   const detail::Pack<decltype(make_binder<K::meta_args[I]>(a, kernel_name<K>()))...> pack(
       make_binder<K::meta_args[I]>(a, kernel_name<K>())...);
@@ -1057,9 +1167,6 @@ void invoke_checked(const K& k, const Q& q, const A&... a) {
                 "psy::Basis per requested basis / diff-basis function, then (where the kernel is a boundary-condition "
                 "kernel) a psy::BoundaryDofs and (GH_QUADRATURE_XYoZ) a psy::Quadrature; a DOF kernel takes the dof's "
                 "value (a reference where it updates it) for each entry");
-  static_assert(!HasFuncs<K> || kernel_shape<K>() != Shape::Evaluator || detail::updates_one_space<K>(),
-                "psy::invoke: a kernel with meta_funcs (an evaluator) must update fields on one space only; "
-                "multi-target evaluators are not supported");
   static_assert(K::operates_on != OperatesOn::Dof || kernel_dof_halo_depth<K>() == 0 || !detail::reads_a_field<K>(),
                 "psy::invoke: a DOF kernel with redundant_halo_depth > 0 does no halo exchange, so it may read no "
                 "field");

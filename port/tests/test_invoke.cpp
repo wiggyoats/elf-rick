@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -15,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/smagorinsky_kernels.hpp"
 #include "apps/simple_diffusion/simple_diffusion.hpp"
 #include "driver/coordinates.hpp"
@@ -213,6 +215,7 @@ using psy::ANY_SPACE;
 using psy::GH_INC;
 using psy::GH_READ;
 using psy::GH_READINC;
+using psy::GH_READWRITE;
 using psy::GH_REAL;
 using psy::GH_WRITE;
 using psy::STENCIL;
@@ -548,6 +551,67 @@ struct vector_reader_kernel {
   }
 };
 
+// A DOF kernel on field vectors: as PSyclone's loop passes them, one value per component (convert_cart2sphere_vector).
+struct vector_dof_kernel {
+  static constexpr const char* name = "vector_dof";
+  static constexpr auto meta_args = psy::args(psy::field_vector<3>(GH_REAL, GH_READWRITE, ANY_SPACE(1)),
+                                              psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)),
+                                              psy::scalar(GH_REAL, GH_READ));
+  static constexpr auto operates_on = psy::DOF;
+  LFRIC_KERNEL void operator()(r_def& a, r_def& b, r_def& c, const r_def x, const r_def y, const r_def z,
+                               const r_def s) const {
+    a = a + s * x;
+    b = b - y;
+    c = c * z;
+  }
+};
+
+// A cell kernel writing a field vector through psy::out_vector.
+struct write_vector_kernel {
+  static constexpr const char* name = "write_vector";
+  static constexpr auto meta_args = psy::args(psy::field_vector<3>(GH_REAL, GH_WRITE, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<3>& v) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int i = 0; i < 3; ++i) v(i, 0, k) = 10.0 * (i + 1) + k;
+  }
+};
+
+// An evaluator updating two spaces: basis functions of W2 at the nodes of each, W3's first (the order of the
+// updated arguments), basis before diff-basis.
+struct multi_target_probe_kernel {
+  static constexpr const char* name = "multi_target_probe";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_WRITE, Wtheta),
+                                              field(GH_REAL, GH_READ, W2));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_EVALUATOR;
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::out<>& b, const psy::in<>&,
+                               const psy::Basis& basis_on_w3, const psy::Basis& basis_on_wt,
+                               const psy::Basis& diff_on_w3, const psy::Basis& diff_on_wt) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < a.ndf(); ++df) a(df, k) = basis_on_w3(0, 2, df) + 1000.0 * diff_on_w3(1, 3, df);
+      for (int df = 0; df < b.ndf(); ++df) b(df, k) = basis_on_wt(0, 2, df) + 1000.0 * diff_on_wt(1, 3, df);
+    }
+  }
+};
+
+// gh_evaluator_targets names the target (Wtheta) although the kernel updates a W3 field; two targets come in the order given.
+struct explicit_targets_kernel {
+  static constexpr const char* name = "explicit_targets";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_READ, W2),
+                                              field(GH_REAL, GH_READ, Wtheta));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, psy::GH_BASIS));
+  static constexpr auto gh_shape = psy::GH_EVALUATOR;
+  static constexpr auto gh_evaluator_targets = psy::spaces(Wtheta, W3);
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::in<>&, const psy::in<>&,
+                               const psy::Basis& on_wt, const psy::Basis& on_w3) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      a(0, k) = 1000.0 * on_wt.extent(2) + 100.0 * on_w3.extent(2) + on_w3(0, 1, 0);
+  }
+};
+
 // Reductions.
 struct field_min_kernel {
   static constexpr const char* name = "field_min";
@@ -666,6 +730,190 @@ TEST_CASE("invoke: a dirty stencil field is exchanged when the rules say, a clea
   psy::invoke(stencil_reader_kernel{}, out, psy::stencil(stencil, 1), plain);
   CHECK_FALSE(stencil.is_dirty(1));
   CHECK(stencil.is_dirty(2));
+}
+
+TEST_CASE("Built-ins inc_a_plus_X and inc_aX_times_Y compute LFRic's expressions in LFRic's order") {
+  const auto fs = space(FsKind::Wtheta);
+  const Field x(fs, "x"), y(fs, "y");
+  fill(x, 3.0);
+  fill(y, 5.0);
+  const auto x0 = host(x), y0 = host(y);
+  const r_def a = 0.1;
+  builtins::inc_a_plus_X(a, x);
+  const auto plus = host(x);
+  builtins::inc_aX_times_Y(a, x, y);
+  const auto times = host(x);
+  const int n = fs->last_dof_annexed();
+  int wrong = 0;
+  for (int df = 0; df < n; ++df) {
+    const r_def p = a + x0[df];
+    wrong += plus[df] != p;
+    wrong += times[df] != a * p * y0[df];  // (a x) y, as PSyclone writes it; not a (x y)
+  }
+  CHECK(wrong == 0);
+  CHECK(x.is_dirty(1));
+  CHECK(builtins::inc_aX_times_Y_kernel<r_def>::meta_args.size() == 3);
+}
+
+TEST_CASE("invoke: a DOF kernel takes each component of a field vector as its own value") {
+  using F = FieldT<r_def>;
+  using V = std::array<F, 3>;
+  STATIC_REQUIRE((psy::detail::signature_ok<vector_dof_kernel, V, V, r_def>()));
+  const auto fs = space(FsKind::W3);
+  const V a{Field(fs, "a1"), Field(fs, "a2"), Field(fs, "a3")}, p{Field(fs, "p1"), Field(fs, "p2"), Field(fs, "p3")};
+  for (int i = 0; i < 3; ++i) {
+    fill(a[i], 100.0 * (i + 1));
+    fill(p[i], 2.0 + i);
+  }
+  const auto a0 = host(a[0]), a1 = host(a[1]), a2 = host(a[2]);
+  const auto p0 = host(p[0]), p1 = host(p[1]), p2 = host(p[2]);
+  for (const Field& f : a) f.set_clean(halo_depth);
+  psy::invoke(vector_dof_kernel{}, a, p, 0.25);
+  const auto h0 = host(a[0]), h1 = host(a[1]), h2 = host(a[2]);
+  int wrong = 0, untouched = 0;
+  for (int df = 0; df < fs->undf(); ++df) {
+    if (df < fs->last_dof_annexed()) {  // owned and annexed dofs are computed, as PSyclone's DOF loop does
+      wrong += h0[df] != a0[df] + 0.25 * p0[df];
+      wrong += h1[df] != a1[df] - p1[df];
+      wrong += h2[df] != a2[df] * p2[df];
+    } else {
+      untouched += h0[df] == a0[df] && h1[df] == a1[df] && h2[df] == a2[df];
+    }
+  }
+  CHECK(wrong == 0);
+  CHECK(untouched == fs->undf() - fs->last_dof_annexed());
+  for (const Field& f : a) CHECK(f.is_dirty(1));  // every component updated is marked
+  for (const Field& f : p) CHECK(f.is_dirty(1));  // the read vector is not exchanged for a depth-0 loop
+}
+
+TEST_CASE("invoke: a cell kernel writes a field vector through psy::out_vector") {
+  const auto fs = space(FsKind::W3);
+  const std::array<Field, 3> v{Field(fs, "v1"), Field(fs, "v2"), Field(fs, "v3")};
+  psy::invoke(write_vector_kernel{}, v);
+  int wrong = 0;
+  for (int i = 0; i < 3; ++i) {
+    const auto h = host(v[i]);
+    for (int cell = 0; cell < fs->mesh().last_edge_cell(); ++cell)
+      for (int k = 0; k < fs->nlayers(); ++k) wrong += h[fs->dofmap_host(cell, 0) + k] != 10.0 * (i + 1) + k;
+  }
+  CHECK(wrong == 0);
+}
+
+TEST_CASE("invoke: evaluator kernels with scalar arguments (the equation-of-state samplers)") {
+  namespace sik = gungho_model::sik;
+  const auto w3 = space(FsKind::W3), wt = space(FsKind::Wtheta);
+  const Field rhs(w3, "rhs"), exner(w3, "exner"), rho(w3, "rho"), theta(wt, "theta"), gas(wt, "gas");
+  const auto set = [](const Field& f, const r_def base, const r_def step) {
+    auto h = Kokkos::create_mirror_view(f.data());
+    for (int df = 0; df < f.fs().undf(); ++df) h(df) = base + step * (df % 97);
+    Kokkos::deep_copy(f.data(), h);
+  };
+  set(exner, 0.9, 0.001);
+  set(rho, 1.1, 0.002);
+  set(theta, 300.0, 0.5);
+  set(gas, 1.0, 0.0001);
+  set(rhs, 7.0, 0.0);
+  for (const Field* f : {&exner, &rho, &theta, &gas}) f->set_clean(halo_depth);
+  const r_def kappa = 0.2857142857, rd = 287.05, p_zero = 100000.0;
+
+  const auto b3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), psy::detail::evaluator_basis(*w3, *w3, false));
+  const auto bt = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), psy::detail::evaluator_basis(*wt, *w3, false));
+  const auto ex = host(exner), rh = host(rho), th = host(theta), mg = host(gas);
+
+  psy::invoke(sik::rhs_sample_eos_kernel{}, rhs, exner, rho, theta, gas, kappa, rd, p_zero);
+  const auto got = host(rhs);
+  int wrong = 0, checked = 0;
+  for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < w3->nlayers(); ++k)
+      for (int df = 0; df < w3->ndf(); ++df) {
+        r_def tvd = 0.0, e = 0.0, r = 0.0;
+        for (int dft = 0; dft < wt->ndf(); ++dft) {
+          const int i = wt->dofmap_host(cell, dft) + k;
+          tvd = tvd + (th[i] * mg[i]) * bt(0, dft, df);
+        }
+        for (int d3 = 0; d3 < w3->ndf(); ++d3) {
+          const int i = w3->dofmap_host(cell, d3) + k;
+          e = e + ex[i] * b3(0, d3, df);
+          r = r + rh[i] * b3(0, d3, df);
+        }
+        const r_def want = 0.0 - (1.0 - (p_zero / rd * std::pow(e, (1.0 - kappa) / kappa)) / (r * tvd));
+        wrong += got[w3->dofmap_host(cell, df) + k] != want;
+        ++checked;
+      }
+  CHECK(checked > 0);
+  CHECK(wrong == 0);
+
+  // The pressure sampler touches layers level_bot..level_top only.
+  set(exner, 5.0, 0.0);
+  psy::invoke(sik::sample_eos_pressure_kernel{rd, p_zero, kappa}, exner, rho, theta, gas, 1, 2);
+  const auto pr = host(exner);
+  wrong = 0;
+  int outside = 0;
+  for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < w3->nlayers(); ++k) {
+      const int i = w3->dofmap_host(cell, 0) + k;
+      if (k < 1 || k > 2) {
+        outside += pr[i] == 5.0;
+        continue;
+      }
+      r_def tvd = 0.0;
+      for (int dft = 0; dft < wt->ndf(); ++dft) {
+        const int j = wt->dofmap_host(cell, dft) + k;
+        tvd = tvd + (th[j] * mg[j]) * bt(0, dft, 0);
+      }
+      const r_def rc = rh[i] * b3(0, 0, 0);
+      wrong += pr[i] != std::pow(rd * rc * tvd / p_zero, kappa / (1.0 - kappa));
+    }
+  CHECK(wrong == 0);
+  CHECK(outside == 2 * w3->mesh().last_edge_cell());
+}
+
+TEST_CASE("invoke: evaluator kernels get basis functions at the nodes of every target space") {
+  namespace d = psy::detail;
+  STATIC_REQUIRE((d::n_basis_args<multi_target_probe_kernel>() == 4));
+  STATIC_REQUIRE((d::n_basis_args<explicit_targets_kernel>() == 2));
+  STATIC_REQUIRE(psy::kernel_evaluator_targets<multi_target_probe_kernel>().n == 2);
+  STATIC_REQUIRE(psy::kernel_evaluator_targets<explicit_targets_kernel>().space[0] == psy::Wtheta);
+  const auto w2 = space(FsKind::W2), w3 = space(FsKind::W3), wt = space(FsKind::Wtheta);
+  const auto at = [](const FunctionSpace& src, const FunctionSpace& target, const bool diff) {
+    return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), d::evaluator_basis(src, target, diff));
+  };
+  SECTION("two updated spaces") {
+    const Field a(w3, "a"), b(wt, "b"), in(w2, "in");
+    fill(in, 1.0);
+    psy::invoke(multi_target_probe_kernel{}, a, b, in);
+    const auto b3 = at(*w2, *w3, false), d3 = at(*w2, *w3, true), bt = at(*w2, *wt, false), dt = at(*w2, *wt, true);
+    const auto ah = host(a), bh = host(b);
+    int wrong = 0;
+    for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+      for (int k = 0; k < nlayers; ++k) {
+        for (int df = 0; df < w3->ndf(); ++df)
+          wrong += ah[w3->dofmap_host(cell, df) + k] != b3(0, 2, df) + 1000.0 * d3(1, 3, df);
+        for (int df = 0; df < wt->ndf(); ++df)
+          wrong += bh[wt->dofmap_host(cell, df) + k] != bt(0, 2, df) + 1000.0 * dt(1, 3, df);
+      }
+    CHECK(wrong == 0);
+  }
+  SECTION("gh_evaluator_targets") {
+    const Field a(w3, "a"), in(w2, "in"), th(wt, "th");
+    fill(in, 1.0);
+    fill(th, 1.0);
+    psy::invoke(explicit_targets_kernel{}, a, in, th);
+    const auto on_w3 = at(*w2, *w3, false);
+    const auto ah = host(a);
+    int wrong = 0;
+    for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+      for (int k = 0; k < nlayers; ++k)
+        wrong += ah[w3->dofmap_host(cell, 0) + k] != 1000.0 * wt->ndf() + 100.0 * w3->ndf() + on_w3(0, 1, 0);
+    CHECK(wrong == 0);
+  }
+  SECTION("basis arrays are computed once per pair of spaces") {
+    const auto first = d::evaluator_basis(*w2, *w3, false);
+    const auto again = d::evaluator_basis(*w2, *w3, false);
+    CHECK(first.data() == again.data());
+    CHECK(d::evaluator_basis(*w2, *wt, false).data() != first.data());
+    CHECK(d::evaluator_basis(*w2, *w3, true).data() != first.data());
+  }
 }
 
 TEST_CASE("invoke: a DOF reduction equals a plain loop over the owned dofs") {
@@ -1385,9 +1633,12 @@ TEST_CASE("invoke: kernels that read an operator follow the field rules") {
       dgmatvec_kernel{}(psy::Column{cell, nl}, psy::out<>{ref.data(), ref.fs().dofmap(), cell}, wrap(x, cell),
                         in_op(op, cell));
     CHECK(host(lhs) == host(ref));
-    // dofs of halo cells only were not touched
+    // dofs of halo cells only (past the annexed dofs) were not touched; one rank has no halo cells
     const auto l = host(lhs);
-    CHECK(l[wt->undf() - 1] == 5.0);
+    if (wt->undf() > wt->last_dof_annexed()) {
+      CHECK(w2->mesh().last_halo_cell(1) > w2->mesh().last_edge_cell());
+      for (int df = wt->last_dof_annexed(); df < wt->undf(); ++df) CHECK(l[df] == 5.0);
+    }
   }
 
   SECTION("mm_diagonal: field += the diagonal of each cell's matrix") {
