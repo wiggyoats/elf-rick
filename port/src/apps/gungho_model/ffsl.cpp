@@ -211,7 +211,7 @@ void exchange_to(const Field& f, const int depth) {
 // vertical parts of a W2 field.
 void split_w2_field_ffsl(Model& model, const Field& uv, const Field& w, const Field& uvw) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  psy::invoke(ffsl_k::split_w2_field_kernel{}, uv, w, uvw, psy::read_only(c.face_selector_ew, *c.w3_2d),
+  psy::invoke(sci_k::split_w2_field_kernel<>{}, uv, w, uvw, psy::read_only(c.face_selector_ew, *c.w3_2d),
               psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
@@ -1484,7 +1484,7 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
 // Port of combine_w2_field_kernel with face selectors.
 void combine_w2_field_ffsl(Model& model, const Field& uvw, const Field& uv, const Field& w) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  psy::invoke(ffsl_k::combine_w2_field_kernel{}, uvw, uv, w, psy::read_only(c.face_selector_ew, *c.w3_2d),
+  psy::invoke(sci_k::combine_w2_field_kernel<>{}, uvw, uv, w, psy::read_only(c.face_selector_ew, *c.w3_2d),
               psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 

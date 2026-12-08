@@ -361,7 +361,7 @@ MolCourant mol_courant(Model& model, const Field& wind_3d, const r_def dt_subste
     const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
     const Field hori(w2h, "courant_hori"), vert(w2v, "courant_vert");
     const FfslMeshConstants& fc = get_ffsl_mesh_constants(model);
-    psy::invoke(ffsl_k::split_w2_field_kernel{}, hori, vert, courant_3d, psy::read_only(fc.face_selector_ew, *fc.w3_2d),
+    psy::invoke(sci_k::split_w2_field_kernel<>{}, hori, vert, courant_3d, psy::read_only(fc.face_selector_ew, *fc.w3_2d),
                 psy::read_only(fc.face_selector_ns, *fc.w3_2d));
     const r_def max_courant_vert = max_abs(vert), max_courant_hori = max_abs(hori);
     const r_def max_courant_3d = std::max(max_courant_hori, max_courant_vert);

@@ -37,16 +37,6 @@ void inc_X_powint_minus_one(const FieldT<Real>& x) {
   builtins::inc_X_powint_n(x, -1);
 }
 
-// x = a x y
-template <class Real>
-void inc_aX_times_Y(const Real a, const FieldT<Real>& x, const FieldT<Real>& y) {
-  const auto xd = x.data();
-  const Kokkos::View<const Real*> yd = y.data();
-  psy::for_each_dof(
-      "inc_aX_times_Y", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = a * xd(df) * yd(df); });
-  x.set_dirty();
-}
-
 // Port of multiplicity_kernel: how many cells share each dof.
 Field nodal_multiplicity(const std::shared_ptr<const FunctionSpace>& fs) {
   const Field multiplicity(fs, "nodal_multiplicity");
@@ -921,7 +911,7 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
   builtins::setval_c(o.hb_lumped_inv, 0.0);
   builtins::setval_c(theta_adv_term, 0.0);
   dg_inc_matrix_vector(theta_adv_term, ones, o.ptheta2v);
-  inc_aX_times_Y(o.tau_t_dt, theta_adv_term, t_normalisation);
+  builtins::inc_aX_times_Y(o.tau_t_dt, theta_adv_term, t_normalisation);
   builtins::inc_a_times_X(o.tau_u_dt_cp, theta_adv_term);
   ops::matrix_vector(o.hb_lumped_inv, theta_adv_term, o.p2theta);
   ops::matrix_vector(o.hb_lumped_inv, ones, m2_r_solver);
