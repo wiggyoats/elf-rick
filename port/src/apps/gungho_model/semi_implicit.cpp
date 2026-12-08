@@ -19,6 +19,7 @@
 
 #include "apps/gungho_model/tracer_transport.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
@@ -196,34 +197,9 @@ class PressureOperator : public LinearOperatorT<S> {
       return;
     }
     const SolverField &xf = x[0], &yf = y[0];
-    ops::exchange_if_dirty(xf);
-    const FunctionSpace& w3 = xf.fs();
-    const auto yd = yf.data();
-    const SConst xd = xf.data();
-    const SConst c = o_.helmholtz[helm_c_i].data(), n = o_.helmholtz[helm_n_i].data(),
-                 e = o_.helmholtz[helm_e_i].data(), s = o_.helmholtz[helm_s_i].data(),
-                 w = o_.helmholtz[helm_w_i].data(), u = o_.helmholtz[helm_u_i].data(),
-                 uu = o_.helmholtz[helm_uu_i].data(), d = o_.helmholtz[helm_d_i].data(),
-                 dd = o_.helmholtz[helm_dd_i].data();
-    const StencilDofmap& st = w3.stencil_cross(1);
-    const Kokkos::View<const int***> smap = st.dofmap;  // (cell, self W S E N, df)
-    const kernels::Dofmap map = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    psy::for_each_cell(
-        "apply_helmholtz_operator", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int m = map(cell, 0);
-          for (int k = 0; k < nlayers; ++k)
-            yd(m + k) = c(m + k) * xd(smap(cell, 0, 0) + k) + w(m + k) * xd(smap(cell, 1, 0) + k) +
-                        s(m + k) * xd(smap(cell, 2, 0) + k) + e(m + k) * xd(smap(cell, 3, 0) + k) +
-                        n(m + k) * xd(smap(cell, 4, 0) + k);
-          for (int k = 0; k <= nlayers - 3; ++k) yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1) + uu(m + k) * xd(m + k + 2);
-          int k = nlayers - 2;
-          yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1);
-          k = 1;
-          yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1);
-          for (k = 2; k <= nlayers - 1; ++k) yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1) + dd(m + k) * xd(m + k - 2);
-        });
-    yf.set_dirty();
+    // The kernel's limited-area branch is for non-periodic limited-area meshes.
+    const bool lam_mesh = model_.settings.lam.on && model_.config.base_mesh.topology == Topology::NonPeriodic;
+    psy::invoke(sik::apply_helmholtz_operator_kernel<S>{}, yf, psy::stencil(xf, 1), o_.helmholtz, lam_mesh);
     if (model_.lam) builtins::inc_X_times_Y(yf, model_.lam->mask_w3_rs.at(o_.level));
   }
 
@@ -270,30 +246,9 @@ class PressurePreconditioner : public PreconditionerT<S> {
   }
 
   void apply(const SVector& x, const SVector& y) override {
-    const SolverField &xf = x[0], &yf = y[0];
-    const FunctionSpace& w3 = xf.fs();
-    const auto yd = yf.data();
-    const SConst xd = xf.data(), tri_0 = o_.tri_precon[tri_k].data(), tri_plus = o_.tri_precon[tri_kp1].data(),
-                 tri_minus = o_.tri_precon[tri_km1].data();
-    const kernels::Dofmap map = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    require_layers(nlayers);
-    psy::for_each_cell(
-        "tri_solve", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int ij = map(cell, 0);
-          S x_new[max_layers], tri_plus_new[max_layers];
-          S denom = S(1) / tri_0(ij);
-          tri_plus_new[0] = tri_plus(ij) * denom;
-          x_new[0] = xd(ij) * denom;
-          for (int k = 1; k <= nlayers - 1; ++k) {
-            denom = S(1) / (tri_0(ij + k) - tri_minus(ij + k) * tri_plus_new[k - 1]);
-            tri_plus_new[k] = tri_plus(ij + k) * denom;
-            x_new[k] = (xd(ij + k) - tri_minus(ij + k) * x_new[k - 1]) * denom;
-          }
-          yd(ij + nlayers - 1) = x_new[nlayers - 1];
-          for (int k = nlayers - 2; k >= 0; --k) yd(ij + k) = x_new[k] - tri_plus_new[k] * yd(ij + k + 1);
-        });
-    yf.set_dirty();
+    const FunctionSpace& w3 = x[0].fs();
+    require_layers(w3.nlayers());
+    psy::invoke(sik::tri_solve_kernel<S>{}, y[0], x[0], o_.tri_precon);
   }
 
  private:
@@ -891,38 +846,7 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
 // face is the mean of the two cells there.
 void pressure_gradient_p0(const Field& rhs, const Field& exner, const Field& geopotential, const Field& theta_v,
                           const r_def cp) {
-  for (const Field* f : {&exner, &geopotential, &theta_v}) ops::exchange_if_dirty(*f);
-  const FunctionSpace &w2 = rhs.fs(), &w3 = exner.fs(), &wt = theta_v.fs();
-  const Mesh& mesh = w2.mesh();
-  const StencilDofmap& st = wt.stencil_cross(1);
-  const Kokkos::View<const int***> smap = st.dofmap;
-  const Kokkos::View<const int*> stencil_size = st.local_size;
-  const auto r = rhs.data();
-  const kernels::ConstData ex = exner.data(), geo = geopotential.data(), tv = theta_v.data();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w2.nlayers();
-  psy::for_each_cell_coloured(
-      "pressure_gradient_p0", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const r_def div_v[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
-        const int i3 = map_w3(cell, 0);
-        if (stencil_size(cell) == 5)
-          for (int df = 0; df < 4; ++df)
-            for (int k = 0; k < nlayers; ++k) {
-              const r_def theta_v_here = 0.5 * (tv(map_wt(cell, 0) + k) + tv(map_wt(cell, 1) + k));
-              const r_def theta_v_next = 0.5 * (tv(smap(cell, df + 1, 0) + k) + tv(smap(cell, df + 1, 1) + k));
-              const r_def theta_av = 0.5 * (theta_v_here + theta_v_next);
-              const int i = map_w2(cell, df) + k;
-              r(i) = r(i) + cp * theta_av * ex(i3 + k) * div_v[df] + geo(i3 + k) * div_v[df];
-            }
-        for (int df = 0; df < 2; ++df) {
-          const int dfv = df + 4;
-          for (int k = 0; k < nlayers; ++k) {
-            const int i = map_w2(cell, dfv) + k;
-            r(i) = r(i) + cp * tv(map_wt(cell, df) + k) * ex(i3 + k) * div_v[dfv] + geo(i3 + k) * div_v[dfv];
-          }
-        }
-      });
-  rhs.set_dirty();
+  psy::invoke(sik::pressure_gradient_p0_kernel{}, rhs, exner, geopotential, psy::stencil(theta_v, 1), cp);
 }
 
 // Port of rhs_sample_eos_code: how far the state is from satisfying the
