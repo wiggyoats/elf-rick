@@ -27,6 +27,7 @@
 #include "science/dynamics.hpp"
 #include "science/gfortran_matmul.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/ffsl_kernels.hpp"
 #include "science/kernels.hpp"
 #include "science/operators.hpp"
 
@@ -210,7 +211,7 @@ r_def max_abs(const Field& f) {
 void fv_divergence_3d(const Field& divergence, const Field& mass_flux, const Field& detj_w3) {
   // No exchange: the generated Fortran makes none here, and one would
   // replace this process's annexed values (Finding 12).
-  psy::invoke(tk::fv_divergence_3d_kernel{}, divergence, mass_flux, detj_w3);
+  psy::invoke(ffsl_k::fv_divergence_3d_kernel{}, divergence, mass_flux, detj_w3);
 }
 
 TransportController initialise_transport_controller(Model& model, const Field& wind_n, const Field& wind_np1,
@@ -354,26 +355,14 @@ MolCourant mol_courant(Model& model, const Field& wind_3d, const r_def dt_subste
   if (model.k_h > 0 || model.k_v > 0) {
     // Above lowest order: split_w2_field_kernel copies W2 dof j to W2H dof j
     // (j < ndf_w2h) and the following dofs to W2V, and the maxima are taken
-    // from those fields (no calc_max_cfl).
+    // from those fields (no calc_max_cfl). The face selectors are passed but unused there.
     if (t.max_vert_cfl_calc != "uniform")
       throw std::runtime_error("gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported");
     const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
     const Field hori(w2h, "courant_hori"), vert(w2v, "courant_vert");
-    {
-      const auto hd = hori.data(), vd = vert.data();
-      const kernels::ConstData c3 = courant_3d.data();
-      const kernels::Dofmap map_w2 = w2->dofmap(), map_h = w2h->dofmap(), map_v = w2v->dofmap();
-      const int nlayers = w2->nlayers(), ndf_h = w2h->ndf(), ndf_v = w2v->ndf();
-      psy::for_each_cell(
-          "split_w2_field", w2->mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-            for (int df = 0; df < ndf_h; ++df)
-              for (int k = 0; k < nlayers; ++k) hd(map_h(cell, df) + k) = c3(map_w2(cell, df) + k);
-            for (int df = 0; df < ndf_v; ++df)
-              for (int k = 0; k < nlayers; ++k) vd(map_v(cell, df) + k) = c3(map_w2(cell, ndf_h + df) + k);
-          });
-      hori.set_dirty();
-      vert.set_dirty();
-    }
+    const FfslMeshConstants& fc = get_ffsl_mesh_constants(model);
+    psy::invoke(ffsl_k::split_w2_field_kernel{}, hori, vert, courant_3d, psy::read_only(fc.face_selector_ew, *fc.w3_2d),
+                psy::read_only(fc.face_selector_ns, *fc.w3_2d));
     const r_def max_courant_vert = max_abs(vert), max_courant_hori = max_abs(hori);
     const r_def max_courant_3d = std::max(max_courant_hori, max_courant_vert);
     log_event("Transport: max horizontal MoL Courant " + fortran_e(max_courant_hori, 16, 8));
@@ -433,7 +422,7 @@ MolCourant mol_courant(Model& model, const Field& wind_3d, const r_def dt_subste
   // calc_max_cfl_code: per cell, the sum of the largest Courant number in
   // each direction.
   const Field sum_courant_3d(w3, "sum_courant_3d"), sum_courant_hori(w3, "sum_courant_hori");
-  ops::exchange_if_dirty(courant_3d);
+  // No exchange first: calc_max_cfl runs over owned cells with no stencil (wind_precomputations_mod_psy.f90:576-580).
   {
     const auto s3 = sum_courant_3d.data(), sh = sum_courant_hori.data();
     const kernels::ConstData h = courant_3d.data(), v = courant_vert.data();
@@ -1496,43 +1485,12 @@ void fem_wtheta_advective(Model& model, const Field& r_theta, const Field& theta
   // rtheta reads only its own cells, with no exchange first (an exchange of
   // the wind would replace the annexed values it reads); rtheta_bd's stencil
   // reads need them.
-  const auto rt = r_theta.data();
-  const kernels::ConstData th = theta.data(), ud = u.data();
-  const kernels::Dofmap map_wt = wt.dofmap(), map_w2 = w2.dofmap();
-  const int nlayers = wt.nlayers(), ndf_wt = wt.ndf(), ndf_w2 = w2.ndf();
-  {
-    const kernels::Basis wt_basis = wt.basis_at(q.points, false), wt_diff = wt.basis_at(q.points, true);
-    const kernels::Basis w2_basis = w2.basis_at(q.points, false), w2_diff = w2.basis_at(q.points, true);
-    const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-    const auto wh = q.wqp_h, wv = q.wqp_v;
-    psy::for_each_cell(
-        "rtheta", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlayers; ++k) {
-            r_def rtheta_e[kernels::max_ndf_local];
-            for (int df = 0; df < ndf_wt; ++df) rtheta_e[df] = 0.0;
-            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-                const int p = qp1 + qp2 * nqp_h;
-                r_def uq[3] = {0.0, 0.0, 0.0};
-                for (int df = 0; df < ndf_w2; ++df)
-                  for (int d = 0; d < 3; ++d) uq[d] = uq[d] + ud(map_w2(cell, df) + k) * w2_basis(d, df, p);
-                r_def div_u = 0.0;
-                for (int df = 0; df < ndf_w2; ++df) div_u = div_u + ud(map_w2(cell, df) + k) * w2_diff(0, df, p);
-                r_def theta_q = 0.0;
-                for (int df = 0; df < ndf_wt; ++df) theta_q = theta_q + th(map_wt(cell, df) + k) * wt_basis(0, df, p);
-                for (int df = 0; df < ndf_wt; ++df) {
-                  r_def dot = 0.0;
-                  for (int d = 0; d < 3; ++d) dot = dot + uq[d] * wt_diff(d, df, p);
-                  rtheta_e[df] = rtheta_e[df] + wh(qp1) * wv(qp2) * theta_q * (wt_basis(0, df, p) * div_u + dot);
-                }
-              }
-            for (int df = 0; df < ndf_wt; ++df) rt(map_wt(cell, df) + k) = rt(map_wt(cell, df) + k) - rtheta_e[df];
-          }
-        });
-  }
-  r_theta.set_dirty();
+  psy::invoke(transport_kernels::rtheta_kernel{}, r_theta, theta, u, q);
   ops::exchange_if_dirty(theta);
   ops::exchange_if_dirty(u);
+  const auto rt = r_theta.data();
+  const kernels::ConstData th = theta.data(), ud = u.data();
+  const int nlayers = wt.nlayers(), ndf_wt = wt.ndf(), ndf_w2 = w2.ndf();
   {
     const QuadratureFace qf(k_h + 3, k_v + 3);
     const kernels::FaceBasis wt_face = ops::face_basis(wt, qf), w2_face = ops::face_basis(w2, qf);
@@ -2013,45 +1971,9 @@ const Operator& get_project_to_w2(Model& model, const int direction) {
     const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3);
     op = Operator(w2, w3, "project_to_w2");
     const Coordinates& c = model.coordinates;
-    const auto g = ops::make_geometry(c);
-    const kernels::QuadratureViews& q = model.constants->quadrature();
-    const kernels::Basis basis_w2 = w2->basis_at(q.points, false), basis_ws = w3->basis_at(q.points, false);
-    const kernels::Basis basis_wx = c.chi[0].fs().basis_at(q.points, false);
-    const kernels::Basis diff_basis_wx = c.chi[0].fs().basis_at(q.points, true);
-    const auto m = op.matrix();
-    const int nlayers = w2->nlayers(), ndf_w2 = w2->ndf(), ndf_ws = w3->ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-    const auto wh = q.wqp_h, wv = q.wqp_v;
-    psy::for_each_cell(
-        "project_ws_to_w2_operator", w2->mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-          r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-          for (int k = 0; k < nlayers; ++k) {
-            kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-            const int ik = cell * nlayers + k;
-            for (int df2 = 0; df2 < ndf_w2; ++df2)
-              for (int dfs = 0; dfs < ndf_ws; ++dfs) m(ik, df2, dfs) = 0.0;
-            for (int qp_v = 0; qp_v < nqp_v; ++qp_v)
-              for (int qp_h = 0; qp_h < nqp_h; ++qp_h) {
-                const int p = qp_h + qp_v * nqp_h;
-                r_def jac[3][3], detj;
-                coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_wx,
-                                                      diff_basis_wx, p, jac, detj);
-                for (int dfs = 0; dfs < ndf_ws; ++dfs) {
-                  r_def a3d[3] = {0.0, 0.0, 0.0};
-                  a3d[direction] = basis_ws(0, dfs, p);
-                  for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                    r_def dot = 0.0;
-                    for (int i = 0; i < 3; ++i) {
-                      r_def v = 0.0;
-                      for (int j = 0; j < 3; ++j) v = coords::matmul_step(v, jac[i][j], basis_w2(j, df2, p));
-                      dot = dot + v * a3d[i];
-                    }
-                    m(ik, df2, dfs) = m(ik, df2, dfs) + wh(qp_h) * wv(qp_v) * dot;
-                  }
-                }
-              }
-          }
-        });
+    ops::check_coordinates(c);
+    psy::invoke(transport_kernels::project_ws_to_w2_operator_kernel{c.transform}, op, c.chi, c.panel_id, direction,
+                model.constants->quadrature());
   }
   return op;
 }
@@ -2239,11 +2161,8 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
         builtins::a_times_X(mfi, recip_epsilon, (*mr_in)[imr_v]);
         builtins::a_times_X(mfo, recip_epsilon, (*mr_out)[imr_v]);
         // inc_a_plus_X(one, x): x = 1 + x
-        for (const Field* f : {&mfi, &mfo}) {
-          const auto d = f->data();
-          psy::for_each_dof("inc_a_plus_X", f->fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { d(df) = 1.0 + d(df); });
-          f->set_dirty();
-        }
+        builtins::inc_a_plus_X(1.0, mfi);
+        builtins::inc_a_plus_X(1.0, mfo);
         builtins::X_times_Y(theta_vd_in, advected_fields[igh_t], mfi);
         ffsl_split_transport_field(ftc, theta_vd_out, theta_vd_in, i);
         builtins::X_divideby_Y(theta_np1, theta_vd_out, mfo);
