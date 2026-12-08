@@ -39,18 +39,6 @@ using psy::field;
 using psy::field_vector;
 using psy::scalar;
 
-// multiplicity_kernel: counts how many cells share each dof.
-template <class Real>
-struct multiplicity_kernel {
-  static constexpr const char* name = "multiplicity";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)));
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& f) const {
-    for (int k = 0; k < col.nlayers; ++k)
-      for (int df = 0; df < f.ndf(); ++df) f(df, k) = f(df, k) + Real(1);
-  }
-};
-
 // w2_normalisation_kernel: adds to each W2 dof one over the physical length
 // of its basis function at its own node, shared between the cells that
 // contain the dof. `transform` stands in for the kernel's geometry, topology,
@@ -175,76 +163,12 @@ struct sample_flux_kernel {
   }
 };
 
-// sample_w3_to_wtheta_kernel (solver precision): a W3 field at the Wtheta
-// nodes by linear interpolation in height, in log space at the top when both
-// values are positive. The weights are differences of the (r_def) heights
-// rounded to the field's precision.
-template <class Real>
-struct sample_w3_to_wtheta_kernel {
-  static constexpr const char* name = "sample_w3_to_wtheta";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),   // field_wt
-                                              field(GH_REAL, GH_READ, W3),        // field_w3
-                                              field(GH_REAL, GH_READ, Wtheta),    // height_wt
-                                              field(GH_REAL, GH_READ, W3));       // height_w3
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<Real>& field_wt,
-                               const psy::in<Real>& field_w3, const psy::in<>& height_wt,
-                               const psy::in<>& height_w3) const {
-    Real denom = static_cast<Real>(height_w3(0, 1) - height_w3(0, 0));
-    Real upper = static_cast<Real>(height_wt(0, 0) - height_w3(0, 0));
-    Real lower = static_cast<Real>(height_w3(0, 1) - height_wt(0, 0));
-    field_wt(0, 0) = upper / denom * field_w3(0, 1) + lower / denom * field_w3(0, 0);
-    for (int k = 1; k < col.nlayers; ++k) {
-      denom = static_cast<Real>(height_w3(0, k) - height_w3(0, k - 1));
-      upper = static_cast<Real>(height_wt(0, k) - height_w3(0, k - 1));
-      lower = static_cast<Real>(height_w3(0, k) - height_wt(0, k));
-      field_wt(0, k) = upper / denom * field_w3(0, k) + lower / denom * field_w3(0, k - 1);
-    }
-    const int k = col.nlayers;
-    denom = static_cast<Real>(height_w3(0, k - 1) - height_w3(0, k - 2));
-    upper = static_cast<Real>(height_wt(0, k) - height_w3(0, k - 2));
-    lower = static_cast<Real>(height_w3(0, k - 1) - height_wt(0, k));
-    Real top;
-    if (field_w3(0, k - 1) > Real(0) && field_w3(0, k - 2) > Real(0)) {
-      const Real log_top = upper / denom * Kokkos::log(field_w3(0, k - 1)) +
-                           lower / denom * Kokkos::log(field_w3(0, k - 2));
-      top = Kokkos::exp(log_top);
-    } else {
-      top = upper / denom * field_w3(0, k - 1) + lower / denom * field_w3(0, k - 2);
-    }
-    field_wt(0, k) = top;
-  }
-};
-
-// sample_field_kernel: adds a W3 field, evaluated at each Wtheta node and
-// weighted by the node's reciprocal multiplicity, to the Wtheta field.
-template <class Real>
-struct sample_field_kernel {
-  static constexpr const char* name = "sample_field";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)),    // field_1
-                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),   // rmultiplicity
-                                              field(GH_REAL, GH_READ, ANY_SPACE(2)));  // field_2
-  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(2), GH_BASIS));
-  static constexpr auto gh_shape = GH_EVALUATOR;
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& f1,
-                               const psy::in<Real>& rmultiplicity, const psy::in<Real>& f2,
-                               const psy::Basis& basis_2) const {
-    for (int k = 0; k < col.nlayers; ++k)
-      for (int df = 0; df < f1.ndf(); ++df) {
-        Real f_at_node = 0;
-        for (int d2 = 0; d2 < f2.ndf(); ++d2) f_at_node = f_at_node + f2(d2, k) * static_cast<Real>(basis_2(0, d2, df));
-        f1(df, k) = f1(df, k) + f_at_node * rmultiplicity(df, k);
-      }
-  }
-};
-
 // A basis array read in the kernel's own precision: the Fortran kernels convert
 // their r_def basis arrays with real(basis, r_solver) before using them.
 template <class Real>
 struct BasisAs {
   psy::Basis basis;
-  KOKKOS_INLINE_FUNCTION Real operator()(const int d, const int df, const int p) const {
+  LFRIC_KERNEL Real operator()(const int d, const int df, const int p) const {
     return static_cast<Real>(basis(d, df, p));
   }
 };
@@ -293,7 +217,7 @@ struct sample_eos_operators_kernel {
         for (int df3 = 0; df3 < ndf_w3; ++df3) {
           m3exner(k, df, df3) =
               m3exner(k, df, df3) + onemk_over_k *
-                                        (p0_over_rd * Kokkos::pow(exner_cell, onemk_over_k) / (rho_cell * theta_cell)) *
+                                        (p0_over_rd * psy::pow(exner_cell, onemk_over_k) / (rho_cell * theta_cell)) *
                                         basis_w3(0, df3, df) / exner_cell;
           m3rho(k, df, df3) = m3rho(k, df, df3) + basis_w3(0, df3, df) / rho_cell;
         }
@@ -371,7 +295,7 @@ struct project_eos_operators_kernel {
           for (int dft = 0; dft < ndf_wt; ++dft) theta_quad = theta_quad + theta(dft, k) * basis_wt(0, dft, p);
           const Real wt_q = static_cast<Real>(qr.wqp_h(qp1) * qr.wqp_v(qp2)) * dj;
           const Real integrand1 =
-              wt_q * onemk_over_k * (p0_over_rd * Kokkos::pow(exner_quad, onemk_over_k) / (rho_quad * theta_quad)) /
+              wt_q * onemk_over_k * (p0_over_rd * psy::pow(exner_quad, onemk_over_k) / (rho_quad * theta_quad)) /
               exner_quad;
           const Real integrand2 = wt_q / rho_quad;
           const Real integrand3 = wt_q / theta_quad;
@@ -407,7 +331,7 @@ struct project_eos_operators_kernel {
 // the w volume dofs and the bottom and top face dofs.
 struct VerticalW2 {
   int h_vol = 0, vol = 0, w2h_plus_v_vol = 0;
-  KOKKOS_INLINE_FUNCTION VerticalW2(const int k_h, const int k_v) {
+  LFRIC_KERNEL VerticalW2(const int k_h, const int k_v) {
     const int w2h = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1);
     h_vol = 2 * k_h * (k_h + 1) * (k_v + 1);
     const int v_vol = (k_h + 1) * (k_h + 1) * k_v;
@@ -415,7 +339,7 @@ struct VerticalW2 {
     w2h_plus_v_vol = w2h + v_vol;
   }
   // df is zero-based.
-  KOKKOS_INLINE_FUNCTION bool operator()(const int df) const {
+  LFRIC_KERNEL bool operator()(const int df) const {
     return df >= h_vol && (df < vol || df >= w2h_plus_v_vol);
   }
 };
@@ -851,16 +775,16 @@ struct project_eliminated_theta_q32_kernel {
 
 // damping_layer_func (compute_dl_matrix_kernel_mod): the damping-layer profile
 // at a height, tapering with latitude.
-KOKKOS_INLINE_FUNCTION r_def damping_layer_func(const r_def height, const r_def dl_strength, const r_def dl_base_height,
+LFRIC_KERNEL r_def damping_layer_func(const r_def height, const r_def dl_strength, const r_def dl_base_height,
                                                 const r_def domain_height, const r_def latitude) {
   const r_def taper_lat = 50.0 * lfric::degrees_to_radians;
   r_def height_star;
-  if (Kokkos::fabs(latitude) < taper_lat)
-    height_star = domain_height + (height - domain_height) * Kokkos::cos(latitude);
+  if (psy::abs(latitude) < taper_lat)
+    height_star = domain_height + (height - domain_height) * psy::cos(latitude);
   else
-    height_star = domain_height + (height - domain_height) * Kokkos::cos(taper_lat);
+    height_star = domain_height + (height - domain_height) * psy::cos(taper_lat);
   if (height_star >= dl_base_height) {
-    const r_def sn = Kokkos::sin(0.5 * lfric::PI * (height_star - dl_base_height) / (domain_height - dl_base_height));
+    const r_def sn = psy::sin(0.5 * lfric::PI * (height_star - dl_base_height) / (domain_height - dl_base_height));
     return dl_strength * (sn * sn);
   }
   return 0.0;

@@ -17,6 +17,7 @@
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "apps/gungho_model/transport_kernels.hpp"
+#include "apps/gungho_model/sample_field_kernel.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
@@ -1421,7 +1422,7 @@ void fem_reconstruct_w3(const Field& recon, const Field& density) {
   builtins::setval_c(ones, 1.0);
   builtins::X_divideby_Y(rmultiplicity, ones, multiplicity);
   builtins::setval_c(recon, 0.0);
-  psy::invoke(tk::sample_field_kernel{}, recon, rmultiplicity, density);
+  psy::invoke(sci_k::sample_field_kernel<>{}, recon, rmultiplicity, density);
 }
 
 // Port of fem_advective_update_alg: the advective increment as the

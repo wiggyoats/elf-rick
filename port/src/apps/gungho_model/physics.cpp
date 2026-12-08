@@ -13,6 +13,7 @@
 
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/physics_kernels.hpp"
+#include "apps/gungho_model/sample_w3_to_wtheta_kernel.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/fortran_format.hpp"
@@ -47,7 +48,7 @@ void enforce_lower_bound(const Field& f, const r_def lower_bound) {
 // sample_w3_to_wtheta_code (64-bit): linear interpolation in height, and
 // in log space at the top when both values are positive.
 void sample_w3_to_wtheta(Model& model, const Field& field_wt, const Field& field_w3) {
-  psy::invoke(phys::sample_w3_to_wtheta_kernel{}, field_wt, field_w3, model.height_wth, model.height_w3);
+  psy::invoke(sci_k::sample_w3_to_wtheta_kernel<>{}, field_wt, field_w3, model.height_wth, model.height_w3);
 }
 
 namespace {

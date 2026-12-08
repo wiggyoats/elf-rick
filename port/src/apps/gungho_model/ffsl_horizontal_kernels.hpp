@@ -20,7 +20,7 @@ using psy::GH_DIFF_BASIS;
 using psy::STENCIL;
 
 // Port of crosses_rotated_panel_edge. `direction` is W (x) or S (y).
-KOKKOS_INLINE_FUNCTION bool crosses_rotated_panel_edge(const int edge_dist_left, const int edge_dist_right,
+LFRIC_KERNEL bool crosses_rotated_panel_edge(const int edge_dist_left, const int edge_dist_right,
                                                        const int extent_size, const int panel_id,
                                                        const int direction) {
   bool consider_left = edge_dist_left > 0 && edge_dist_left < extent_size + 1;
@@ -42,7 +42,7 @@ using ConstData = Kokkos::View<const r_def*>;
 
 // The displacement of each point of a column along one axis, from the W2H
 // departure distances of the cell's two faces along it.
-KOKKOS_INLINE_FUNCTION void hsl_displacement(r_def* disp, const psy::in<>& dep, const int dl, const int dr,
+LFRIC_KERNEL void hsl_displacement(r_def* disp, const psy::in<>& dep, const int dl, const int dr,
                                              const int nl, const int nlayers, const bool wtheta,
                                              const r_def direction) {
   if (!wtheta) {
@@ -57,7 +57,7 @@ KOKKOS_INLINE_FUNCTION void hsl_displacement(r_def* disp, const psy::in<>& dep, 
 }
 
 // Port of horizontal_linear_sl_1d. smap is indexed by the relative cell + me.
-KOKKOS_INLINE_FUNCTION void hsl_linear_1d(const Data& out, const ConstData& field, const int base, const int* smap,
+LFRIC_KERNEL void hsl_linear_1d(const Data& out, const ConstData& field, const int base, const int* smap,
                                           const int me, const int extent_l, const int extent_r, const r_def* disp,
                                           const int nl) {
   for (int k = 0; k < nl; ++k) {
@@ -77,7 +77,7 @@ KOKKOS_INLINE_FUNCTION void hsl_linear_1d(const Data& out, const ConstData& fiel
 // Port of horizontal_cubic_sl_1d (sphere = false) and
 // horizontal_cubic_sl_sphere_1d (sphere = true, with the rotated-edge
 // distances rot_l, rot_r and the swapped field).
-KOKKOS_INLINE_FUNCTION void hsl_cubic_1d(const Data& increment, const ConstData& field, const ConstData& field_swapped,
+LFRIC_KERNEL void hsl_cubic_1d(const Data& increment, const ConstData& field, const ConstData& field_swapped,
                                          const bool sphere, const int rot_l, const int rot_r, const int base,
                                          const int* smap, const int me, const int extent_l, const int extent_r,
                                          const r_def* disp, const int nl, const int monotone) {
@@ -130,7 +130,7 @@ KOKKOS_INLINE_FUNCTION void hsl_cubic_1d(const Data& increment, const ConstData&
 // The one-dimensional stencil of a cell along x (W, cell, E) or y (S, cell,
 // N): map[rel + me] is the index of the bottom value of the column rel cells
 // along, for rel = -extent_l .. extent_r.
-KOKKOS_INLINE_FUNCTION void hsl_stencil_1d(int* map, const psy::in_stencil2d<>& f, const int me, const int left,
+LFRIC_KERNEL void hsl_stencil_1d(int* map, const psy::in_stencil2d<>& f, const int me, const int left,
                                            const int right, int& extent_l, int& extent_r) {
   extent_l = f.size(left) - 1;
   extent_r = f.size(right) - 1;

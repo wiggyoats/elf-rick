@@ -104,27 +104,6 @@ struct calc_upwind_detj_at_w2_kernel {
   }
 };
 
-// sample_field_kernel: adds a W3 field, evaluated at each W2 node and
-// weighted by the node's reciprocal multiplicity, to the W2 field.
-struct sample_field_kernel {
-  static constexpr const char* name = "sample_field";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)),    // reconstruction
-                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),   // rmultiplicity
-                                              field(GH_REAL, GH_READ, ANY_SPACE(2)));  // field
-  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(2), psy::GH_BASIS));
-  static constexpr auto gh_shape = GH_EVALUATOR;
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f1, const psy::in<>& rmultiplicity,
-                               const psy::in<>& f2, const psy::Basis& basis_2) const {
-    for (int k = 0; k < col.nlayers; ++k)
-      for (int df = 0; df < f1.ndf(); ++df) {
-        r_def f_at_node = 0.0;
-        for (int d2 = 0; d2 < f2.ndf(); ++d2) f_at_node = f_at_node + f2(d2, k) * basis_2(0, d2, df);
-        f1(df, k) = f1(df, k) + f_at_node * rmultiplicity(df, k);
-      }
-  }
-};
-
 // monotonic_update_kernel ('clipping'): limits the advective increment so
 // that the update stays within the range of the field's values in the cross
 // stencil (do_horizontal) and the levels next to it (do_vertical).

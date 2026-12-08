@@ -24,7 +24,7 @@ using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point
 inline constexpr int max_ndf_chi = 36;  // coordinate spaces up to order 2 (Wtheta with xyz: 3 x 3 x 4)
 
 // Port of matrix_invert_3x3.
-KOKKOS_INLINE_FUNCTION void matrix_invert_3x3(const r_def A[3][3], r_def A_inv[3][3]) {
+LFRIC_KERNEL void matrix_invert_3x3(const r_def A[3][3], r_def A_inv[3][3]) {
   r_def det_inv = (A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) -
                    A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) +
                    A[0][2] * (A[1][0] * A[2][1] - A[2][0] * A[1][1]));
@@ -127,21 +127,24 @@ struct calc_detj_at_w2_kernel {
   }
 };
 
-// Port of multiplicity_kernel: counts how many cells share each dof.
-struct multiplicity_kernel {
+// Port of multiplicity_kernel: counts how many cells share each dof. Real is the field's precision (r_def, or
+// r_solver in the solver).
+template <class Real>
+struct multiplicity_kernel_t {
   static constexpr const char* name = "multiplicity";
   static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)));
   static constexpr auto operates_on = psy::CELL_COLUMN;
 
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field) const {
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& field) const {
     for (int k = 0; k < col.nlayers; ++k)
-      for (int df = 0; df < field.ndf(); ++df) field(df, k) = field(df, k) + 1.0;
+      for (int df = 0; df < field.ndf(); ++df) field(df, k) = field(df, k) + Real(1);
   }
 };
+using multiplicity_kernel = multiplicity_kernel_t<r_def>;
 
 // The same kernels called directly on one column, for algorithms not yet
 // written with psy::invoke.
-KOKKOS_INLINE_FUNCTION void calc_detj_at_w2_code(const int cell, const int nlayers, const Data& detj_w2,
+LFRIC_KERNEL void calc_detj_at_w2_code(const int cell, const int nlayers, const Data& detj_w2,
                                                  const ConstData& chi1, const ConstData& chi2, const ConstData& chi3,
                                                  const ConstData& panel_id, const coords::ChiTransform& transform,
                                                  const int /*ndf_w2*/, const Dofmap& map_w2, const int /*ndf_chi*/,
@@ -155,7 +158,7 @@ KOKKOS_INLINE_FUNCTION void calc_detj_at_w2_code(const int cell, const int nlaye
                                     psy::in<>{panel_id, map_pid, cell}, basis_chi, diff_basis_chi);
 }
 
-KOKKOS_INLINE_FUNCTION void multiplicity_code(const int cell, const int nlayers, const Data& field, const int /*ndf*/,
+LFRIC_KERNEL void multiplicity_code(const int cell, const int nlayers, const Data& field, const int /*ndf*/,
                                               const Dofmap& map) {
   multiplicity_kernel{}(psy::Column{cell, nlayers}, psy::out<>{field, map, cell});
 }
