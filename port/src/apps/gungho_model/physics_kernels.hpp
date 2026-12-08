@@ -65,11 +65,11 @@ KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, co
   const r_def pressure = p_zero * lfric::idealised::fortran_real_pow(exner, 1.0 / kappa);
   r_def lh;
   if (height <= h_low)
-    lh = Kokkos::log10(h_low / h_high);
+    lh = psy::log10(h_low / h_high);
   else if (height >= h_high)
-    lh = Kokkos::log10(h_high / h_high);
+    lh = psy::log10(h_high / h_high);
   else
-    lh = Kokkos::log10(height / h_high);
+    lh = psy::log10(height / h_high);
   r_def t_active;
   if (day) {
     t_active = 1.47255194e+03 - 2.10792942e+03 * lh - 2.14940583e+04 * fortran_powi(lh, 2) -
@@ -84,9 +84,9 @@ KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, co
                2.85808438e+08 * fortran_powi(lh, 7) + 4.67082601e+08 * fortran_powi(lh, 8) +
                4.06668435e+08 * fortran_powi(lh, 9) + 1.47801814e+08 * fortran_powi(lh, 10);
   }
-  if (pressure >= p_high) return t_active + beta * (1.0 - Kokkos::exp(Kokkos::log10(p_high / pressure)));
+  if (pressure >= p_high) return t_active + beta * (1.0 - psy::exp(psy::log10(p_high / pressure)));
   if (pressure < p_low) {
-    const r_def t = t_active * Kokkos::exp(alpha * Kokkos::log10(pressure / p_low));
+    const r_def t = t_active * psy::exp(alpha * psy::log10(pressure / p_low));
     return t > t_low ? t : t_low;
   }
   return t_active;
@@ -95,7 +95,7 @@ KOKKOS_INLINE_FUNCTION r_def dhj_side_temp(const bool day, const r_def exner, co
 KOKKOS_INLINE_FUNCTION r_def dhj_newton_frequency(const r_def height) {
   const r_def h_low = 2833333.3333333246, h_high = 10166666.666666657;
   if (height <= h_low) return 0.0;
-  const r_def lh = height >= h_high ? Kokkos::log10(h_high / h_high) : Kokkos::log10(height / h_high);
+  const r_def lh = height >= h_high ? psy::log10(h_high / h_high) : psy::log10(height / h_high);
   return 1.0 / lfric::idealised::fortran_real_pow(10.0, 3.64396238 - 6.62330063 * lh - 15.19454913 * fortran_powi(lh, 2) -
                                                             58.13043383 * fortran_powi(lh, 3) -
                                                             50.34836486 * fortran_powi(lh, 4));
@@ -142,9 +142,9 @@ struct sample_w3_to_wtheta_kernel {
     lower = height_w3(0, k - 1) - height_wt(0, k);
     r_def top;
     if (field_w3(0, k - 1) > 0.0 && field_w3(0, k - 2) > 0.0) {
-      const r_def log_top = upper / denom * Kokkos::log(field_w3(0, k - 1)) +
-                            lower / denom * Kokkos::log(field_w3(0, k - 2));
-      top = Kokkos::exp(log_top);
+      const r_def log_top = upper / denom * psy::log(field_w3(0, k - 1)) +
+                            lower / denom * psy::log(field_w3(0, k - 2));
+      top = psy::exp(log_top);
     } else {
       top = upper / denom * field_w3(0, k - 1) + lower / denom * field_w3(0, k - 2);
     }
@@ -301,12 +301,12 @@ struct held_suarez_fv_kernel {
                                const psy::in<>& panel_id, const r_def& kappa, const r_def& dt) const {
     const ColumnCentre c = column_centre(chi, panel_id, transform);
     const r_def exner0 = exner_in_wth(0, 0);
-    const r_def cl = Kokkos::cos(c.lat), sl = Kokkos::sin(c.lat);
+    const r_def cl = psy::cos(c.lat), sl = psy::sin(c.lat);
     for (int k = 0; k <= col.nlayers; ++k) {
       const r_def exner = exner_in_wth(0, k);
       const r_def sigma = lfric::idealised::fortran_real_pow(exner / exner0, 1.0 / kappa);
       const r_def a = hs_t_min / exner;
-      const r_def e = hs_t_surf - hs_dt_eq_pole * sl * sl - hs_static_stability * Kokkos::log(exner) * cl * cl / kappa;
+      const r_def e = hs_t_surf - hs_dt_eq_pole * sl * sl - hs_static_stability * psy::log(exner) * cl * cl / kappa;
       const r_def theta_eq = a > e ? a : e;
       const r_def freq = held_suarez_frequency(sigma, cl, scaling);
       dtheta(0, k) = -freq * (theta(0, k) - theta_eq) * dt;
@@ -333,12 +333,12 @@ struct tidally_locked_earth_kernel {
                                const psy::in<>& panel_id, const r_def& kappa, const r_def& dt) const {
     const ColumnCentre c = column_centre(chi, panel_id, transform);
     const r_def exner0 = exner_in_wth(0, 0);
-    const r_def cl = Kokkos::cos(c.lat);
+    const r_def cl = psy::cos(c.lat);
     for (int k = 0; k <= col.nlayers; ++k) {
       const r_def exner = exner_in_wth(0, k);
       const r_def sigma = lfric::idealised::fortran_real_pow(exner / exner0, 1.0 / kappa);
       const r_def theta1 = 200.0 / exner;
-      const r_def theta2 = 315.0 + 60.0 * Kokkos::cos(c.lon) * cl - 10.0 * (Kokkos::log(exner) / kappa) * cl * cl;
+      const r_def theta2 = 315.0 + 60.0 * psy::cos(c.lon) * cl - 10.0 * (psy::log(exner) / kappa) * cl * cl;
       const r_def theta_eq = theta1 > theta2 ? theta1 : theta2;
       const r_def freq = held_suarez_frequency(sigma, cl, scaling);
       dtheta(0, k) = -freq * (theta(0, k) - theta_eq) * dt;
@@ -386,7 +386,7 @@ struct earth_like_kernel {
                                const r_def& dt) const {
     const ColumnCentre c = column_centre(chi, panel_id, transform);
     const r_def exner0 = exner_in_wth(0, 0);
-    const r_def sl = Kokkos::sin(c.lat);
+    const r_def sl = psy::sin(c.lat);
     const r_def z_strat = 1.2e4;
     const r_def sigma_strat = stratosphere_sigma(col, exner_in_wth, height_wth, z_strat, kappa);
     for (int k = 0; k <= col.nlayers; ++k) {
@@ -396,7 +396,7 @@ struct earth_like_kernel {
       const r_def layer_height = height_wth(0, k);
       r_def beta_trop, t_vert;
       if (layer_height <= z_strat) {
-        beta_trop = Kokkos::sin((PI * (sigma - sigma_strat)) / (2.0 * (1.0 - sigma_strat)));
+        beta_trop = psy::sin((PI * (sigma - sigma_strat)) / (2.0 * (1.0 - sigma_strat)));
         t_vert = t_surf - gamma_trop * (z_strat + (layer_height - z_strat) * 0.5) +
                  lfric::idealised::fortran_real_pow(
                      lfric::idealised::fortran_real_pow(gamma_trop * (layer_height - z_strat) * 0.5, 2.0) + stab * stab,
@@ -434,7 +434,7 @@ struct shallow_hot_jupiter_kernel {
                                const r_def& dt) const {
     const ColumnCentre c = column_centre(chi, panel_id, transform);
     const r_def exner0 = exner_in_wth(0, 0);
-    const r_def cl = Kokkos::cos(c.lat);
+    const r_def cl = psy::cos(c.lat);
     const r_def z_strat = 2.0e6;
     const r_def sigma_strat = stratosphere_sigma(col, exner_in_wth, height_wth, z_strat, kappa);
     for (int k = 0; k <= col.nlayers; ++k) {
@@ -444,7 +444,7 @@ struct shallow_hot_jupiter_kernel {
       const r_def layer_height = height_wth(0, k);
       r_def beta_trop, t_vert;
       if (layer_height <= z_strat) {
-        beta_trop = Kokkos::sin((PI * (sigma - sigma_strat)) / (2.0 * (1.0 - sigma_strat)));
+        beta_trop = psy::sin((PI * (sigma - sigma_strat)) / (2.0 * (1.0 - sigma_strat)));
         t_vert = t_surf - gamma_trop * (z_strat + (layer_height - z_strat) * 0.5) +
                  lfric::idealised::fortran_real_pow(
                      lfric::idealised::fortran_real_pow(gamma_trop * (layer_height - z_strat) * 0.5, 2.0) + stab * stab,
@@ -453,7 +453,7 @@ struct shallow_hot_jupiter_kernel {
         beta_trop = 0.0;
         t_vert = t_surf - gamma_trop * z_strat + stab;
       }
-      const r_def theta_eq = (t_vert + beta_trop * dt_eq_pole * Kokkos::cos(c.lon) * cl) / exner;
+      const r_def theta_eq = (t_vert + beta_trop * dt_eq_pole * psy::cos(c.lon) * cl) / exner;
       const r_def freq = omega / PI;
       dtheta(0, k) = -freq * (theta(0, k) - theta_eq) * dt;
     }
@@ -480,7 +480,7 @@ struct deep_hot_jupiter_kernel {
                                const psy::in<>& exner_in_wth, const psy::in<>& height_wth,
                                const psy::in_vector<3>& chi, const psy::in<>& panel_id, const r_def& dt) const {
     const ColumnCentre c = column_centre(chi, panel_id, transform);
-    const r_def cl = Kokkos::cos(c.lat);
+    const r_def cl = psy::cos(c.lat);
     for (int k = 0; k <= col.nlayers; ++k) {
       const r_def exner = exner_in_wth(0, k);
       const r_def height = height_wth(0, k);
@@ -490,7 +490,7 @@ struct deep_hot_jupiter_kernel {
       if (c.lon >= -1.0 * PI / 2.0 && c.lon <= PI / 2.0)
         t_eq = lfric::idealised::fortran_real_pow(
             fortran_powi(t_night, 4) + (fortran_powi(t_day, 2) + fortran_powi(t_night, 2)) * (t_day + t_night) *
-                                           (t_day - t_night) * Kokkos::cos(c.lon) * cl,
+                                           (t_day - t_night) * psy::cos(c.lon) * cl,
             0.25);
       else
         t_eq = t_night;
@@ -537,7 +537,7 @@ struct evap_condense_kernel {
     const r_def mr_sat = qsaturation(temperature, 0.01 * pressure);
     r_def dm_v = (mr_v_n - mr_sat) / (1.0 + (mr_sat * lfric::idealised::fortran_real_pow(Lv, 2.0)) /
                                                 (cpd * Rv * lfric::idealised::fortran_real_pow(temperature, 2.0)));
-    if (dm_v < 0.0) dm_v = Kokkos::fmax(dm_v, -mr_cl_n);
+    if (dm_v < 0.0) dm_v = psy::fmax(dm_v, -mr_cl_n);
     const r_def mr_cl_np1 = mr_cl_n + dm_v;
     const r_def theta_np1 =
         theta_n * (1.0 + dm_v * ((cvd * Lv / (cvm * cpd * temperature)) -
