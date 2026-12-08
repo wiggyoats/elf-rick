@@ -99,6 +99,7 @@ struct ColumnStencil {
   }
   KOKKOS_INLINE_FUNCTION int index(const int s, const int df) const { return map(cell, s, df); }
   KOKKOS_INLINE_FUNCTION int size() const { return size_; }
+  KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(2)); }
 };
 
 // A field read through a CROSS2D stencil. a(branch, i, df, k): branch 0..3
@@ -117,6 +118,35 @@ struct ColumnStencil2D {
   }
   KOKKOS_INLINE_FUNCTION int size(const int branch) const { return sizes(cell, branch); }
 };
+
+// A field on the other mesh of an inter-grid kernel (mesh_arg = GH_FINE): the whole field, addressed by the fine
+// cells of the cell map. a(fine_cell, df, k) is dof df of layer k of that cell.
+template <class Real>
+struct WholeField {
+  Kokkos::View<Real*> data;
+  Kokkos::View<const int**> map;
+  KOKKOS_INLINE_FUNCTION Real& operator()(const int fine_cell, const int df, const int k) const {
+    return data(map(fine_cell, df) + k);
+  }
+  KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(1)); }
+};
+
+// What an inter-grid kernel is given first (the Fortran's cell_map(:,:,cell), ncell_fine_per_coarse_x / _y and
+// ncell_fine): cell_map(x, y) is the fine cell at (x, y) under the coarse cell.
+struct CellMap {
+  Kokkos::View<const int***> map;
+  int cell;
+  int ncpc_x_, ncpc_y_, ncell_fine_;
+  KOKKOS_INLINE_FUNCTION int operator()(const int x, const int y) const { return map(cell, x, y); }
+  KOKKOS_INLINE_FUNCTION int ncpc_x() const { return ncpc_x_; }
+  KOKKOS_INLINE_FUNCTION int ncpc_y() const { return ncpc_y_; }
+  KOKKOS_INLINE_FUNCTION int ncell_fine() const { return ncell_fine_; }
+};
+
+template <class Real = r_def>
+using in_fine = WholeField<const Real>;  // GH_READ, mesh_arg = GH_FINE
+template <class Real = r_def>
+using inout_fine = WholeField<Real>;  // GH_READWRITE, mesh_arg = GH_FINE
 
 template <class Real = r_def>
 using in = ColumnField<const Real>;  // GH_READ
