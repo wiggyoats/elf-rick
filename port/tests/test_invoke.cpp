@@ -29,6 +29,7 @@
 #include "infrastructure/quadrature.hpp"
 #include "science/builtins.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/intergrid.hpp"
 #include "science/kernels.hpp"
 #include "science/operators.hpp"
 
@@ -579,6 +580,8 @@ struct write_vector_kernel {
 
 // An evaluator updating two spaces: basis functions of W2 at the nodes of each, W3's first (the order of the
 // updated arguments), basis before diff-basis.
+// (W2's diff basis is its divergence: one component. Reading component 1 read past the array, which made this
+// kernel's output depend on whatever the heap held.)
 struct multi_target_probe_kernel {
   static constexpr const char* name = "multi_target_probe";
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_WRITE, Wtheta),
@@ -590,8 +593,8 @@ struct multi_target_probe_kernel {
                                const psy::Basis& basis_on_w3, const psy::Basis& basis_on_wt,
                                const psy::Basis& diff_on_w3, const psy::Basis& diff_on_wt) const {
     for (int k = 0; k < col.nlayers; ++k) {
-      for (int df = 0; df < a.ndf(); ++df) a(df, k) = basis_on_w3(0, 2, df) + 1000.0 * diff_on_w3(1, 3, df);
-      for (int df = 0; df < b.ndf(); ++df) b(df, k) = basis_on_wt(0, 2, df) + 1000.0 * diff_on_wt(1, 3, df);
+      for (int df = 0; df < a.ndf(); ++df) a(df, k) = basis_on_w3(0, 2, df) + 1000.0 * diff_on_w3(0, 3, df);
+      for (int df = 0; df < b.ndf(); ++df) b(df, k) = basis_on_wt(0, 2, df) + 1000.0 * diff_on_wt(0, 3, df);
     }
   }
 };
@@ -888,9 +891,15 @@ TEST_CASE("invoke: evaluator kernels get basis functions at the nodes of every t
     for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
       for (int k = 0; k < nlayers; ++k) {
         for (int df = 0; df < w3->ndf(); ++df)
-          wrong += ah[w3->dofmap_host(cell, df) + k] != b3(0, 2, df) + 1000.0 * d3(1, 3, df);
-        for (int df = 0; df < wt->ndf(); ++df)
-          wrong += bh[wt->dofmap_host(cell, df) + k] != bt(0, 2, df) + 1000.0 * dt(1, 3, df);
+          wrong += ah[w3->dofmap_host(cell, df) + k] != b3(0, 2, df) + 1000.0 * d3(0, 3, df);
+        for (int df = 0; df < wt->ndf(); ++df) {
+          const bool bad = bh[wt->dofmap_host(cell, df) + k] != bt(0, 2, df) + 1000.0 * dt(0, 3, df);
+          if (bad && wrong == 0)
+            UNSCOPED_INFO("first wrong: Wtheta cell " << cell << " k " << k << " df " << df << " got "
+                          << bh[wt->dofmap_host(cell, df) + k] << " want " << bt(0, 2, df) + 1000.0 * dt(0, 3, df)
+                          << " map " << wt->dofmap_host(cell, 0) << "," << wt->dofmap_host(cell, 1));
+          wrong += bad;
+        }
       }
     CHECK(wrong == 0);
   }
@@ -1813,5 +1822,329 @@ TEST_CASE("invoke: nlayers comes from the first field or operator, as PSyclone g
     const Field in(sp(FsKind::W3), "in"), out(wt_4, "out");
     psy::invoke(nlayers_probe_kernel{}, in, out);
     for (int cell = 0; cell < wt_4->mesh().last_edge_cell(); ++cell) REQUIRE(stored(out, cell) == nlayers);
+  }
+}
+
+// ============================================================================
+// Face and edge quadrature, mesh properties, reference-element properties
+// ============================================================================
+
+namespace {
+
+using psy::ADJACENT_FACE;
+using psy::CELL_COLUMN;
+using psy::GH_BASIS;
+using psy::GH_QUADRATURE_EDGE;
+using psy::GH_QUADRATURE_FACE;
+using psy::NORMALS_TO_FACES;
+using psy::NORMALS_TO_HORIZONTAL_FACES;
+using psy::NORMALS_TO_VERTICAL_FACES;
+using psy::OUTWARD_NORMALS_TO_FACES;
+using psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES;
+using psy::OUTWARD_NORMALS_TO_VERTICAL_FACES;
+
+// GH_WRITE on W3, with the basis of W3 on the faces of the cell, the outward horizontal normals, the vertical normals,
+// adjacent_face and a face rule: every kind of extra argument. It writes a checksum of what it was given.
+struct face_probe_kernel {
+  static constexpr const char* name = "face_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(OUTWARD_NORMALS_TO_HORIZONTAL_FACES, NORMALS_TO_VERTICAL_FACES);
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = GH_QUADRATURE_FACE;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::FaceBasis& basis,
+                               const int nfaces_re_h, const int nfaces_re_v, const psy::ReferenceNormals& out_h,
+                               const psy::ReferenceNormals& norm_v, const psy::AdjacentFaces& adj,
+                               const psy::FaceQuadrature& qr) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int face = 0; face < nfaces_re_h; ++face)
+        for (int qp = 0; qp < qr.nqp_f; ++qp) sum = sum + qr.wqp_f(qp, face) * basis(0, 0, qp, face);
+      a(0, k) = sum + 1.0e3 * (adj(0) + 4 * adj(1) + 16 * adj(2) + 64 * adj(3)) + out_h(0, 0) + 2.0 * out_h(1, 3) +
+                4.0 * norm_v(2, 1) + 0.01 * nfaces_re_v + 0.001 * qr.nfaces + k;
+    }
+  }
+};
+
+// The same with only adjacent_face (which brings nfaces_re_h with it) and an edge rule.
+struct edge_probe_kernel {
+  static constexpr const char* name = "edge_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(ADJACENT_FACE);
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = GH_QUADRATURE_EDGE;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::FaceBasis& basis,
+                               const int nfaces_re_h, const psy::AdjacentFaces& adj,
+                               const psy::EdgeQuadrature& qr) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int edge = 0; edge < qr.nedges; ++edge)
+        for (int qp = 0; qp < qr.nqp_e; ++qp) sum = sum + qr.wqp_e(qp, edge) * basis(0, 0, qp, edge);
+      a(0, k) = sum + nfaces_re_h * (adj(0) + 4 * adj(2));
+    }
+  }
+};
+
+// All six properties, vertical first, to pin the order of the arguments.
+struct all_properties_kernel {
+  static constexpr const char* name = "all_properties";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3));
+  static constexpr auto meta_mesh = psy::mesh_properties(ADJACENT_FACE);
+  static constexpr auto meta_reference_element = psy::reference_element_properties(
+      OUTWARD_NORMALS_TO_VERTICAL_FACES, NORMALS_TO_FACES, NORMALS_TO_HORIZONTAL_FACES, OUTWARD_NORMALS_TO_FACES,
+      OUTWARD_NORMALS_TO_HORIZONTAL_FACES, NORMALS_TO_VERTICAL_FACES);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const int nfaces_re_v,
+                               const int nfaces_re, const int nfaces_re_h, const psy::ReferenceNormals& out_v,
+                               const psy::ReferenceNormals& n_all, const psy::ReferenceNormals& n_h,
+                               const psy::ReferenceNormals& out_all, const psy::ReferenceNormals& out_h,
+                               const psy::ReferenceNormals& n_v, const psy::AdjacentFaces& adj) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      a(0, k) = nfaces_re_v + 10 * nfaces_re + 100 * nfaces_re_h + 1000 * out_v(2, 0) + 2000 * n_all(0, 2) +
+                3000 * n_h(1, 3) + 4000 * out_all(2, 4) + 5000 * out_h(0, 0) + 6000 * n_v(2, 1) + 7000 * adj(1);
+  }
+};
+
+// Only adjacent_face and nothing else: nfaces_re_h must come before it.
+struct adjacent_only_kernel {
+  static constexpr const char* name = "adjacent_only";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3));
+  static constexpr auto meta_mesh = psy::mesh_properties(ADJACENT_FACE);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const int nfaces_re_h,
+                               const psy::AdjacentFaces& adj) const {
+    for (int k = 0; k < col.nlayers; ++k) a(0, k) = 10 * nfaces_re_h + adj(2);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("Rule tables: the order of the extra kernel arguments follows PSyclone") {
+  namespace d = psy::detail;
+  using K = d::ExtraKind;
+  constexpr auto face = d::extra_kinds<face_probe_kernel>();
+  STATIC_REQUIRE(face.n == 6);
+  STATIC_REQUIRE(face.kind[0] == K::NFacesH);
+  STATIC_REQUIRE(face.kind[1] == K::NFacesV);
+  STATIC_REQUIRE(face.kind[2] == K::OutNormalsH);
+  STATIC_REQUIRE(face.kind[3] == K::NormalsV);
+  STATIC_REQUIRE(face.kind[4] == K::AdjacentFace);  // no second nfaces_re_h: the horizontal normals gave it
+  STATIC_REQUIRE(face.kind[5] == K::QuadFace);
+  constexpr auto adj = d::extra_kinds<adjacent_only_kernel>();
+  STATIC_REQUIRE(adj.n == 2);
+  STATIC_REQUIRE(adj.kind[0] == K::NFacesH);
+  STATIC_REQUIRE(adj.kind[1] == K::AdjacentFace);
+  constexpr auto all = d::extra_kinds<all_properties_kernel>();
+  STATIC_REQUIRE(all.n == 10);
+  STATIC_REQUIRE(all.kind[0] == K::NFacesV);
+  STATIC_REQUIRE(all.kind[1] == K::NFaces);
+  STATIC_REQUIRE(all.kind[2] == K::NFacesH);
+  STATIC_REQUIRE(all.kind[3] == K::OutNormalsV);
+  STATIC_REQUIRE(all.kind[9] == K::AdjacentFace);
+  STATIC_REQUIRE(d::n_extras<edge_probe_kernel>() == 3);  // nfaces_re_h, adjacent_face, the edge rule
+}
+
+TEST_CASE("invoke: a face quadrature kernel gets its basis, weights, normals and adjacent faces") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const QuadratureFace qf(2, 2);
+  const Field out(w3, "out");
+  Kokkos::deep_copy(out.data(), -1.0);
+  psy::invoke(face_probe_kernel{}, out, qf);
+  // Discontinuous, owned cells only, no colouring, marked dirty.
+  CHECK(out.is_dirty(1));
+
+  // The same, computed on the host.
+  std::vector<r_def> basis_w3(4 * qf.np);  // (face, point)
+  for (int face = 0; face < 4; ++face) {
+    const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3->basis_at(qf.points[face], false));
+    for (int p = 0; p < qf.np; ++p) basis_w3[face * qf.np + p] = b(0, 0, p);
+  }
+  const auto got = host(out);
+  int checked = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    int adj[4];
+    for (int face = 0; face < 4; ++face) {
+      const int next = mesh.cell_next(face, cell);
+      adj[face] = (face + 2) % 4;
+      for (int nf = 0; nf < 4; ++nf)
+        if (next >= 0 && mesh.cell_next(nf, next) == cell) adj[face] = nf;
+    }
+    r_def sum = 0.0;
+    for (int face = 0; face < 4; ++face)
+      for (int qp = 0; qp < qf.np; ++qp) sum = sum + qf.weights[face][qp] * basis_w3[face * qf.np + qp];
+    for (int k = 0; k < w3->nlayers(); ++k) {
+      const r_def expected = sum + 1.0e3 * (adj[0] + 4 * adj[1] + 16 * adj[2] + 64 * adj[3]) + (-1.0) + 2.0 * 1.0 +
+                             4.0 * 1.0 + 0.01 * 2 + 0.001 * 4 + k;
+      CHECK(got[w3->dofmap_host(cell, 0) + k] == Catch::Approx(expected).epsilon(1e-13));
+      ++checked;
+    }
+  }
+  CHECK(checked > 0);
+  // The horizontal faces are not all opposite pairs somewhere on a cubed sphere's panel edges... but every face
+  // number is a face number.
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    const auto v = got[w3->dofmap_host(cell, 0)];
+    CHECK(std::isfinite(v));
+  }
+}
+
+TEST_CASE("invoke: an edge quadrature kernel gets its basis and weights per edge") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const QuadratureFace qe = QuadratureFace::top_edges(3);  // four top edges, three points each
+  const Field out(w3, "out");
+  psy::invoke(edge_probe_kernel{}, out, qe);
+  std::vector<r_def> basis_w3(4 * qe.np);
+  for (int e = 0; e < 4; ++e) {
+    const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3->basis_at(qe.points[e], false));
+    for (int p = 0; p < qe.np; ++p) basis_w3[e * qe.np + p] = b(0, 0, p);
+  }
+  r_def sum = 0.0;
+  for (int e = 0; e < 4; ++e)
+    for (int p = 0; p < qe.np; ++p) sum = sum + qe.weights[e][p] * basis_w3[e * qe.np + p];
+  const auto got = host(out);
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    const int n0 = mesh.cell_next(0, cell), n2 = mesh.cell_next(2, cell);
+    int a0 = 2, a2 = 0;
+    for (int nf = 0; nf < 4; ++nf) {
+      if (n0 >= 0 && mesh.cell_next(nf, n0) == cell) a0 = nf;
+      if (n2 >= 0 && mesh.cell_next(nf, n2) == cell) a2 = nf;
+    }
+    CHECK(got[w3->dofmap_host(cell, 0)] == Catch::Approx(sum + 4 * (a0 + 4 * a2)).epsilon(1e-13));
+  }
+}
+
+TEST_CASE("invoke: reference-element properties and adjacent_face arrive in PSyclone's order") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const Field out(w3, "out"), only(w3, "only");
+  psy::invoke(all_properties_kernel{}, out);
+  psy::invoke(adjacent_only_kernel{}, only);
+  const auto got = host(out), got2 = host(only);
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    const int next1 = mesh.cell_next(1, cell), next2 = mesh.cell_next(2, cell);
+    int a1 = 3, a2 = 0;
+    for (int nf = 0; nf < 4; ++nf) {
+      if (next1 >= 0 && mesh.cell_next(nf, next1) == cell) a1 = nf;
+      if (next2 >= 0 && mesh.cell_next(nf, next2) == cell) a2 = nf;
+    }
+    // nfaces_re_v 2, nfaces_re 6, nfaces_re_h 4; outward vertical normal of the bottom face (0, 0, -1) -> z = -1;
+    // normals_to_faces(0, E) = 1; normals_to_horizontal_faces(1, N) = -1; outward_normals_to_faces(2, B) = -1;
+    // outward_normals_to_horizontal_faces(0, W) = -1; normals_to_vertical_faces(2, T) = 1.
+    const r_def expected = 2 + 60 + 400 + 1000 * -1.0 + 2000 * 1.0 + 3000 * -1.0 + 4000 * -1.0 + 5000 * -1.0 +
+                           6000 * 1.0 + 7000 * a1;
+    CHECK(got[w3->dofmap_host(cell, 0)] == expected);
+    CHECK(got2[w3->dofmap_host(cell, 0)] == 40 + a2);
+  }
+}
+
+// ============================================================================
+// Inter-grid kernels
+// ============================================================================
+
+TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the fine field through the cell map") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int ncoarse = mesh.last_edge_cell();
+  // A map of 2 x 2 fine cells under each coarse cell. Both "meshes" are the test mesh here: the map only has to be a
+  // map. Fine cells under different coarse cells overlap, which only reading allows.
+  MeshMap map;
+  map.ncpc_x = 2;
+  map.ncpc_y = 2;
+  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
+  auto cmh = Kokkos::create_mirror_view(cm);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c)
+    for (int x = 0; x < 2; ++x)
+      for (int y = 0; y < 2; ++y) cmh(c, x, y) = (c * 4 + x + 2 * y) % ncoarse;
+  Kokkos::deep_copy(cm, cmh);
+  map.cell_map = cm;
+  // One fine cell under each coarse cell, all different: prolongation writes in parallel.
+  MeshMap map1;
+  map1.ncpc_x = 1;
+  map1.ncpc_y = 1;
+  Kokkos::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
+  auto cm1h = Kokkos::create_mirror_view(cm1);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cm1h(c, 0, 0) = c;
+  Kokkos::deep_copy(cm1, cm1h);
+  map1.cell_map = cm1;
+
+  const Field coarse(w3, "coarse"), fine(w3, "fine"), mask(w3, "mask");
+  const auto fill_with = [&](const Field& f, const r_def base) {
+    auto h = Kokkos::create_mirror_view(f.data());
+    for (int df = 0; df < f.fs().undf(); ++df) h(df) = base + 0.37 * (df % 101) + 1.0e-3 * (df % 7);
+    Kokkos::deep_copy(f.data(), h);
+  };
+  fill_with(fine, 1.5);
+  fill_with(coarse, -3.0);
+  {
+    auto h = Kokkos::create_mirror_view(mask.data());
+    for (int df = 0; df < w3->undf(); ++df) h(df) = (df / 4) % 3 == 0 ? 0.0 : 1.0;
+    Kokkos::deep_copy(mask.data(), h);
+  }
+  const int nl = w3->nlayers();
+  const auto at = [&](const std::vector<r_def>& v, const int cell, const int k) { return v[w3->dofmap_host(cell, 0) + k]; };
+
+  SECTION("restriction") {
+    coarse.set_clean(halo_depth);
+    const auto f = host(fine);
+    ops::restrict_scalar_unweighted(coarse, fine, map);
+    CHECK(coarse.is_dirty(1));  // owned cells only: set_dirty, nothing exchanged
+    const auto got = host(coarse);
+    const r_def denom = 1.0 / static_cast<r_def>(4);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int k = 0; k < nl; ++k) {
+        r_def v = 0.0;
+        for (int y = 0; y < 2; ++y)
+          for (int x = 0; x < 2; ++x) {
+            const r_def share = at(f, cmh(c, x, y), k) * denom;
+            v = v + share;
+          }
+        CHECK(at(got, c, k) == v);
+      }
+  }
+  SECTION("masked restriction") {
+    const auto f = host(fine), m = host(mask);
+    ops::restrict_scalar_masked(coarse, fine, mask, map);
+    const auto got = host(coarse);
+    for (int c = 0; c < ncoarse; ++c) {
+      r_def nz = 0.0;
+      for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) nz = nz + at(m, cmh(c, x, y), 0);
+      const r_def denom = nz > 0.5 ? 1.0 / nz : 1.0;
+      for (int k = 0; k < nl; ++k) {
+        r_def v = 0.0;
+        for (int y = 0; y < 2; ++y)
+          for (int x = 0; x < 2; ++x) v = v + at(m, cmh(c, x, y), 0) * at(f, cmh(c, x, y), k) * denom;
+        CHECK(at(got, c, k) == v);
+      }
+    }
+  }
+  SECTION("prolongation") {
+    auto want = host(fine);
+    const auto cv = host(coarse);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int y = 0; y < 1; ++y)
+        for (int x = 0; x < 1; ++x)
+          for (int k = 0; k < nl; ++k)
+            want[w3->dofmap_host(c, 0) + k] = want[w3->dofmap_host(c, 0) + k] + at(cv, c, k);
+    ops::prolong_scalar_unweighted(fine, coarse, map1);
+    CHECK(fine.is_dirty(1));
+    CHECK(host(fine) == want);
+  }
+  SECTION("masked prolongation") {
+    auto want = host(fine);
+    const auto cv = host(coarse), m = host(mask);
+    for (int c = 0; c < ncoarse; ++c)
+      for (int y = 0; y < 1; ++y)
+        for (int x = 0; x < 1; ++x)
+          for (int k = 0; k < nl; ++k)
+            want[w3->dofmap_host(c, 0) + k] =
+                want[w3->dofmap_host(c, 0) + k] + at(m, c, 0) * at(cv, c, k);
+    ops::prolong_scalar_masked(fine, coarse, mask, map1);
+    CHECK(host(fine) == want);
   }
 }
