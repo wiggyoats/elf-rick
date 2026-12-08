@@ -126,6 +126,35 @@ void X_divideby_Y(const FieldT<Real>& z, const FieldT<Real>& x, const FieldT<Rea
 }
 
 template <class Real>
+struct inc_a_plus_X_kernel {  // x = a + x
+  static constexpr const char* name = "inc_a_plus_X";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  LFRIC_KERNEL void operator()(const Real a, Real& x) const { x = a + x; }
+};
+template <class Real>
+void inc_a_plus_X(const Scalar<Real> a, const FieldT<Real>& x) {
+  psy::invoke(inc_a_plus_X_kernel<Real>{}, a, x);
+}
+
+template <class Real>
+struct inc_aX_times_Y_kernel {  // x = a x y, formed as (a x) y
+  static constexpr const char* name = "inc_aX_times_Y";
+  static constexpr auto meta_args = psy::args(
+      psy::scalar(psy::GH_REAL, psy::GH_READ),
+      psy::field(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_SPACE(1)),
+      psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)));
+  static constexpr auto operates_on = psy::DOF;
+  LFRIC_KERNEL void operator()(const Real a, Real& x, const Real y) const { x = a * x * y; }
+};
+template <class Real>
+void inc_aX_times_Y(const Scalar<Real> a, const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::invoke(inc_aX_times_Y_kernel<Real>{}, a, x, y);
+}
+
+template <class Real>
 struct inc_a_times_X_kernel {  // x = a x
   static constexpr const char* name = "inc_a_times_X";
   static constexpr auto meta_args = psy::args(
