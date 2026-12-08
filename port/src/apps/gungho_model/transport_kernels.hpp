@@ -16,6 +16,7 @@
 #include "infrastructure/kernel.hpp"
 #include "infrastructure/reference_element.hpp"
 #include "science/coordinates.hpp"
+#include "science/fem_kernels.hpp"
 #include "science/kernels.hpp"
 
 namespace gungho_model::transport_kernels {
@@ -97,24 +98,9 @@ struct calc_upwind_detj_at_w2_kernel {
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& detj_w2, const psy::in<>& above,
                                const psy::in<>& below, const psy::in<>& wind) const {
     for (int k = 1; k <= col.nlayers - 2; ++k) {
-      const r_def sign = Kokkos::copysign(1.0, wind(T, k));
+      const r_def sign = psy::copysign(1.0, wind(T, k));
       detj_w2(T, k) = 0.5 * (1.0 - sign) * above(T, k) + 0.5 * (1.0 + sign) * below(T, k);
     }
-  }
-};
-
-// fv_divergence_3d_kernel: the net flux out of each cell over its volume.
-struct fv_divergence_3d_kernel {
-  static constexpr const char* name = "fv_divergence_3d";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),   // difference
-                                              field(GH_REAL, GH_READ, W2),    // flux
-                                              field(GH_REAL, GH_READ, W3));   // detj_w3
-  static constexpr auto operates_on = CELL_COLUMN;
-  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux,
-                               const psy::in<>& detj_w3) const {
-    for (int k = 0; k < col.nlayers; ++k)
-      difference(0, k) = (flux(E, k) - flux(W, k) + flux(S, k) - flux(N, k) + flux(B, k + 1) - flux(B, k)) /
-                         detj_w3(0, k);
   }
 };
 
@@ -220,7 +206,7 @@ struct dg_convert_hdiv_native_kernel {
       }
       // jacobian_abr2XYZ as written in sci_native_jacobian_mod.
       const r_def r = height + transform.scaled_radius;
-      const r_def ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+      const r_def ta = psy::tan(alpha), tb = psy::tan(beta);
       const r_def panel_rho = psy::sqrt(1.0 + ta * ta + tb * tb);
       const r_def inv_prho3 = 1.0 / (panel_rho * panel_rho * panel_rho);
       r_def abr[3][3];
@@ -258,6 +244,107 @@ struct dg_convert_hdiv_native_kernel {
         for (int j = 0; j < 3; ++j) s = s + jac[i][j] * vector_in[j];
         physical(i, 0, k) = s / dj;
       }
+    }
+  }
+};
+
+// project_ws_to_w2_operator_kernel: the operator taking Cartesian component
+// `direction` of a velocity in W3 to its weak projection on W2.
+// (lfric_core components/science/source/kernel/inter_function_space/sci_project_ws_to_w2_operator_kernel_mod.F90)
+struct project_ws_to_w2_operator_kernel {
+  static constexpr const char* name = "project_ws_to_w2_operator";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, ANY_DISCONTINUOUS_SPACE(1)),  // projection_operator
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),                      // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // panel_id
+                psy::scalar(GH_INTEGER, GH_READ));                                    // direction
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, psy::GH_BASIS),
+                                                psy::func(ANY_DISCONTINUOUS_SPACE(1), psy::GH_BASIS),
+                                                psy::func(ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& projection_operator,
+                               const psy::in_vector<3>& chi, const psy::in<>& panel_id, const int direction,
+                               const psy::Basis& basis_w2, const psy::Basis& basis_ws, const psy::Basis& basis_wx,
+                               const psy::Basis& diff_basis_wx, const psy::Quadrature& qr) const {
+    const int ndf_w2 = projection_operator.ndf_to(), ndf_ws = projection_operator.ndf_from(), ndf_wx = chi.ndf(),
+              nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[lfric::kernels::max_ndf_chi], chi2_e[lfric::kernels::max_ndf_chi], chi3_e[lfric::kernels::max_ndf_chi];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df_x = 0; df_x < ndf_wx; ++df_x) {
+        chi1_e[df_x] = chi(0, df_x, k);
+        chi2_e[df_x] = chi(1, df_x, k);
+        chi3_e[df_x] = chi(2, df_x, k);
+      }
+      for (int df2 = 0; df2 < ndf_w2; ++df2)
+        for (int dfs = 0; dfs < ndf_ws; ++dfs) projection_operator(k, df2, dfs) = 0.0;
+      for (int qp_v = 0; qp_v < nqp_v; ++qp_v)
+        for (int qp_h = 0; qp_h < nqp_h; ++qp_h) {
+          const int p = qp_h + qp_v * nqp_h;
+          r_def jac[3][3], detj;
+          lfric::coords::pointwise_coordinate_jacobian(transform, ndf_wx, chi1_e, chi2_e, chi3_e, ipanel, basis_wx,
+                                                       diff_basis_wx, p, jac, detj);
+          for (int dfs = 0; dfs < ndf_ws; ++dfs) {
+            r_def a3d[3] = {0.0, 0.0, 0.0};
+            a3d[direction] = basis_ws(0, dfs, p);
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) {
+                r_def v = 0.0;
+                for (int j = 0; j < 3; ++j) v = lfric::coords::matmul_step(v, jac[i][j], basis_w2(j, df2, p));
+                dot = dot + v * a3d[i];
+              }
+              projection_operator(k, df2, dfs) =
+                  projection_operator(k, df2, dfs) + qr.wqp_h(qp_h) * qr.wqp_v(qp_v) * dot;
+            }
+          }
+        }
+    }
+  }
+};
+
+// rtheta_kernel: r_theta -= the FEM advective term -(theta, div(gamma u)) of a
+// Wtheta field theta in a W2 wind u, over the cell.
+// (lfric_apps gungho transport/fem/rtheta_kernel_mod.F90)
+struct rtheta_kernel {
+  static constexpr const char* name = "rtheta";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),  // r_theta
+                                              field(GH_REAL, GH_READ, Wtheta),       // theta
+                                              field(GH_REAL, GH_READ, W2));          // u
+  static constexpr auto meta_funcs = psy::funcs(psy::func(Wtheta, psy::GH_BASIS, psy::GH_DIFF_BASIS),
+                                                psy::func(W2, psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& r_theta, const psy::in<>& theta,
+                               const psy::in<>& u, const psy::Basis& wtheta_basis, const psy::Basis& wtheta_diff_basis,
+                               const psy::Basis& w2_basis, const psy::Basis& w2_diff_basis,
+                               const psy::Quadrature& qr) const {
+    const int ndf_wt = theta.ndf(), ndf_w2 = u.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def rtheta_e[lfric::kernels::max_ndf_local];
+      for (int df = 0; df < ndf_wt; ++df) rtheta_e[df] = 0.0;
+      for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+        for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+          const int p = qp1 + qp2 * nqp_h;
+          r_def uq[3] = {0.0, 0.0, 0.0};
+          for (int df = 0; df < ndf_w2; ++df)
+            for (int d = 0; d < 3; ++d) uq[d] = uq[d] + u(df, k) * w2_basis(d, df, p);
+          r_def div_u = 0.0;
+          for (int df = 0; df < ndf_w2; ++df) div_u = div_u + u(df, k) * w2_diff_basis(0, df, p);
+          r_def theta_q = 0.0;
+          for (int df = 0; df < ndf_wt; ++df) theta_q = theta_q + theta(df, k) * wtheta_basis(0, df, p);
+          for (int df = 0; df < ndf_wt; ++df) {
+            r_def dot = 0.0;
+            for (int d = 0; d < 3; ++d) dot = dot + uq[d] * wtheta_diff_basis(d, df, p);
+            rtheta_e[df] = rtheta_e[df] +
+                           qr.wqp_h(qp1) * qr.wqp_v(qp2) * theta_q * (wtheta_basis(0, df, p) * div_u + dot);
+          }
+        }
+      for (int df = 0; df < ndf_wt; ++df) r_theta(df, k) = r_theta(df, k) - rtheta_e[df];
     }
   }
 };
