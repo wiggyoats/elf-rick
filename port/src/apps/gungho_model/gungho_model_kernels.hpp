@@ -24,6 +24,8 @@
 #include "science/builtins.hpp"
 #include "science/coordinates.hpp"
 #include "science/idealised.hpp"
+#include "science/dynamics_kernels.hpp"
+#include "science/fem_kernels.hpp"
 #include "science/kernels.hpp"
 
 namespace gungho_model::init {
@@ -310,8 +312,150 @@ struct sample_eos_rho_kernel {
         r_def theta_vd_cell = 0.0;
         for (int dft = 0; dft < ndf_wt; ++dft)
           theta_vd_cell = theta_vd_cell + (theta(dft, k) * moist_dyn_gas(dft, k)) * basis_t(0, dft, df);
-        rho(df, k) = (p_zero * Kokkos::pow(exner_cell, (1.0 - kappa) / kappa)) / (rd * theta_vd_cell);
+        rho(df, k) = (p_zero * psy::pow(exner_cell, (1.0 - kappa) / kappa)) / (rd * theta_vd_cell);
       }
+    }
+  }
+};
+
+// project_eos_rho_kernel (core dynamics): the right-hand side of the projection of the equation of state's
+// density onto W3, by quadrature.
+struct project_eos_rho_kernel {
+  static constexpr const char* name = "project_eos_rho";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                       // rhs_rho
+                                              field(GH_REAL, GH_READ, W3),                        // exner
+                                              field(GH_REAL, GH_READ, Wtheta),                    // theta
+                                              field(GH_REAL, GH_READ, Wtheta),                    // moist_dyn_gas
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(2)),    // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // panel_id
+                                              scalar(GH_REAL, GH_READ),                           // kappa
+                                              scalar(GH_REAL, GH_READ),                           // rd
+                                              scalar(GH_REAL, GH_READ));                          // p_zero
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, GH_BASIS), psy::func(Wtheta, GH_BASIS),
+                                                psy::func(ANY_SPACE(2), GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& rhs_rho, const psy::in<>& exner,
+                               const psy::in<>& theta, const psy::in<>& moist_dyn_gas, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const r_def kappa, const r_def rd, const r_def p_zero,
+                               const psy::Basis& w3_basis, const psy::Basis& wt_basis, const psy::Basis& chi_basis,
+                               const psy::Basis& chi_diff_basis, const psy::Quadrature& qr) const {
+    const int ndf_w3 = rhs_rho.ndf(), ndf_wt = theta.ndf(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    r_def dj[lfric::kernels::max_nqp];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
+      }
+      for (int p = 0; p < nqp_h * nqp_v; ++p) {
+        r_def jac[3][3];
+        lfric::coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
+                                                      chi_diff_basis, p, jac, dj[p]);
+      }
+      r_def exner_e[lfric::kernels::max_ndf_local], theta_vd_e[lfric::kernels::max_ndf_local];
+      for (int df3 = 0; df3 < ndf_w3; ++df3) exner_e[df3] = exner(df3, k);
+      for (int dft = 0; dft < ndf_wt; ++dft) theta_vd_e[dft] = theta(dft, k) * moist_dyn_gas(dft, k);
+      for (int df = 0; df < ndf_w3; ++df) {
+        r_def rhs_e = 0.0;
+        for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+          for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+            const int p = qp1 + qp2 * nqp_h;
+            r_def exner_at_quad = 0.0;
+            for (int df3 = 0; df3 < ndf_w3; ++df3) exner_at_quad = exner_at_quad + exner_e[df3] * w3_basis(0, df3, p);
+            r_def theta_vd_at_quad = 0.0;
+            for (int dft = 0; dft < ndf_wt; ++dft)
+              theta_vd_at_quad = theta_vd_at_quad + theta_vd_e[dft] * wt_basis(0, dft, p);
+            const r_def integrand = w3_basis(0, df, p) * (p_zero * psy::pow(exner_at_quad, (1.0 - kappa) / kappa)) /
+                                    (rd * theta_vd_at_quad) * dj[p];
+            rhs_e = rhs_e + qr.wqp_h(qp1) * qr.wqp_v(qp2) * integrand;
+          }
+        rhs_rho(df, k) = rhs_e;
+      }
+    }
+  }
+};
+
+// initial_u_kernel (gungho initialisation): the projection of an analytic wind, right-hand side
+// r_u = integral of (J b).u over each cell. The time and domain sizes the Fortran takes are only
+// used by profiles the port does not have; the wind profile and the test are members here.
+struct initial_u_kernel {
+  static constexpr const char* name = "initial_u";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),                          // rhs
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),     // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // panel_id
+                                              scalar(GH_REAL, GH_READ),                            // time
+                                              scalar(GH_REAL, GH_READ),                            // domain_max_x
+                                              scalar(GH_REAL, GH_READ));                           // domain_max_y
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, GH_BASIS),
+                                                psy::func(ANY_SPACE(9), GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  r_def u_east = 0.0, u_north = 0.0;
+  bool baroclinic = false, sbr_alt = false, dcmip301 = false, planar = false;
+  lfric::idealised::GravityWaveTest gw;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& rhs, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const r_def, const r_def, const r_def,
+                               const psy::Basis& basis, const psy::Basis& chi_basis, const psy::Basis& chi_diff_basis,
+                               const psy::Quadrature& qr) const {
+    const int ndf = rhs.ndf(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
+      }
+      for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+        for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+          const int p = qp1 + qp2 * nqp_h;
+          r_def jac[3][3], dj;
+          lfric::coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
+                                                        chi_diff_basis, p, jac, dj);
+          r_def c[3] = {0.0, 0.0, 0.0};
+          for (int df = 0; df < ndf_chi; ++df) {
+            c[0] = c[0] + chi1_e[df] * chi_basis(0, df, p);
+            c[1] = c[1] + chi2_e[df] * chi_basis(0, df, p);
+            c[2] = c[2] + chi3_e[df] * chi_basis(0, df, p);
+          }
+          r_def lon, lat, r;
+          lfric::kernels::chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
+          // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
+          r_def u_spherical[3] = {u_east, u_north, 0.0};
+          if (sbr_alt) lfric::idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1]);
+          if (dcmip301) lfric::idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1], true);
+          if (baroclinic) {
+            const lfric::idealised::BaroclinicState b =
+                lfric::idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
+            u_spherical[0] = b.u;
+            u_spherical[1] = b.v;
+            u_spherical[2] = b.w;
+          }
+          r_def u_physical[3];
+          if (planar) {  // the wind is Cartesian already
+            u_physical[0] = u_east;
+            u_physical[1] = u_north;
+            u_physical[2] = 0.0;
+          } else {
+            lfric::kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
+          }
+          for (int df = 0; df < ndf; ++df) {
+            r_def integrand = 0.0;
+            for (int i = 0; i < 3; ++i) {
+              r_def ju = 0.0;
+              for (int j = 0; j < 3; ++j) ju = lfric::coords::matmul_step(ju, jac[i][j], basis(j, df, p));
+              integrand = integrand + ju * u_physical[i];
+            }
+            rhs(df, k) = rhs(df, k) + qr.wqp_h(qp1) * qr.wqp_v(qp2) * integrand;
+          }
+        }
     }
   }
 };
@@ -448,7 +592,7 @@ struct theta_e_kernel {
     const r_def lv = latent_heat_h2o_condensation - (cl - cpv) * (temperature - ref_temperature);
     const r_def kappa = rd / (cpd + cl * (mr_v + mr_cl));
     theta_e = temperature * lfric::idealised::fortran_real_pow(dry_pressure / p_zero, -kappa) *
-              Kokkos::exp((lv * mr_v) / (temperature * (cpd + cl * (mr_v + mr_cl))));
+              psy::exp((lv * mr_v) / (temperature * (cpd + cl * (mr_v + mr_cl))));
   }
 };
 

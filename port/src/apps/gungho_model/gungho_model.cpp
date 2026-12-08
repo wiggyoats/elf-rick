@@ -864,56 +864,13 @@ void init_exner_field(Model& model, const Field& exner_out) {
 // density from the equation of state projected onto W3 with quadrature.
 void init_rho_projected(Model& model) {
   const Settings& s = model.settings;
-  for (const Field* f : {&model.exner, &model.theta, &model.moist_dyn[gas_law]}) ops::exchange_if_dirty(*f);
   const Coordinates& c = model.coordinates;
-  const auto g = ops::make_geometry(c);
   const kernels::QuadratureViews& q = model.constants->quadrature();
-  const FunctionSpace &w3 = model.rho.fs(), &wt = model.theta.fs();
-  const kernels::Basis basis_w3 = w3.basis_at(q.points, false), basis_wt = wt.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
   const Field r_rho(model.rho.fs_ptr(), "r_rho");
   builtins::setval_c(r_rho, 0.0);
-  const auto rhs = r_rho.data();
-  const kernels::ConstData ex = model.exner.data(), th = model.theta.data(), gas = model.moist_dyn[gas_law].data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  const r_def kappa = s.kappa, rd = s.rd, p_zero = s.p_zero;
-  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
-    throw std::runtime_error("gungho_model port: project_eos_rho: space too large");
-  psy::for_each_cell(
-      "project_eos_rho", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          r_def exner_e[kernels::max_ndf_local], theta_vd_e[kernels::max_ndf_local];
-          for (int df3 = 0; df3 < ndf_w3; ++df3) exner_e[df3] = ex(map_w3(cell, df3) + k);
-          for (int dft = 0; dft < ndf_wt; ++dft)
-            theta_vd_e[dft] = th(map_wt(cell, dft) + k) * gas(map_wt(cell, dft) + k);
-          for (int df = 0; df < ndf_w3; ++df) {
-            r_def rhs_e = 0.0;
-            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-                const int p = qp1 + qp2 * nqp_h;
-                r_def jac[3][3], dj;
-                coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel,
-                                                      basis_chi, diff_basis_chi, p, jac, dj);
-                r_def exner_at_quad = 0.0;
-                for (int df3 = 0; df3 < ndf_w3; ++df3) exner_at_quad = exner_at_quad + exner_e[df3] * basis_w3(0, df3, p);
-                r_def theta_vd_at_quad = 0.0;
-                for (int dft = 0; dft < ndf_wt; ++dft)
-                  theta_vd_at_quad = theta_vd_at_quad + theta_vd_e[dft] * basis_wt(0, dft, p);
-                const r_def integrand = basis_w3(0, df, p) * (p_zero * Kokkos::pow(exner_at_quad, (1.0 - kappa) / kappa)) /
-                                        (rd * theta_vd_at_quad) * dj;
-                rhs_e = rhs_e + wh(qp1) * wv(qp2) * integrand;
-              }
-            rhs(map_w3(cell, df) + k) = rhs_e;
-          }
-        }
-      });
-  r_rho.set_dirty();
+  ops::check_coordinates(c);
+  psy::invoke(init::project_eos_rho_kernel{c.transform}, r_rho, model.exner, model.theta, model.moist_dyn[gas_law], c.chi,
+              c.panel_id, s.kappa, s.rd, s.p_zero, q);
   ops::dg_matrix_vector(model.rho, r_rho, model.constants->inverse_mass_matrix_w3());
 }
 
@@ -1222,76 +1179,22 @@ void init_u_by_projection(Model& model) {
   const Settings& s = model.settings;
   const Field r_u(model.fs(FsKind::W2), "r_u");
   builtins::setval_c(r_u, 0.0);
-  const auto g = ops::make_geometry(model.coordinates);
   const kernels::QuadratureViews& q = model.constants->quadrature();
   const FunctionSpace& fs = r_u.fs();
-  const kernels::Basis basis = fs.basis_at(q.points, false);
-  const kernels::Basis basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, true);
-  const auto rhs = r_u.data();
-  const kernels::Dofmap map = fs.dofmap();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  const r_def u_east = s.wind_u, u_north = s.wind_v;
-  const bool baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
-  const bool sbr_alt = s.wind_profile == "solid_body_rotation_alt";
-  const bool dcmip301 = s.wind_profile == "dcmip301";
   const bool planar = !fs.mesh().is_spherical();
   if (planar && s.wind_profile != "constant_uv" && s.wind_profile != "none")
     throw std::runtime_error("gungho_model port: on a plane only the constant_uv wind is ported");
-  const idealised::GravityWaveTest gw = s.gw;
-  psy::for_each_cell_coloured(
-      "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
-              r_def jac[3][3], dj;
-              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                    diff_basis_chi, p, jac, dj);
-              r_def c[3] = {0.0, 0.0, 0.0};
-              for (int df = 0; df < g.ndf_chi; ++df) {
-                c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
-                c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
-                c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
-              }
-              r_def lon, lat, r;
-              kernels::chi2llr(g.transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-              // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
-              r_def u_spherical[3] = {u_east, u_north, 0.0};
-              if (sbr_alt) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1]);
-              if (dcmip301) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1], true);
-              if (baroclinic) {
-                const idealised::BaroclinicState b = idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
-                u_spherical[0] = b.u;
-                u_spherical[1] = b.v;
-                u_spherical[2] = b.w;
-              }
-              r_def u_physical[3];
-              if (planar) {  // the wind is Cartesian already
-                u_physical[0] = u_east;
-                u_physical[1] = u_north;
-                u_physical[2] = 0.0;
-              } else {
-                kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
-              }
-              for (int df = 0; df < ndf; ++df) {
-                r_def integrand = 0.0;
-                for (int i = 0; i < 3; ++i) {
-                  r_def ju = 0.0;
-                  for (int j = 0; j < 3; ++j) ju = coords::matmul_step(ju, jac[i][j], basis(j, df, p));
-                  integrand = integrand + ju * u_physical[i];
-                }
-                const int i = map(cell, df) + k;
-                rhs(i) = rhs(i) + wh(qp1) * wv(qp2) * integrand;
-              }
-            }
-        }
-      });
-  r_u.set_dirty();
+  init::initial_u_kernel kernel;
+  kernel.transform = model.coordinates.transform;
+  kernel.u_east = s.wind_u;
+  kernel.u_north = s.wind_v;
+  kernel.baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
+  kernel.sbr_alt = s.wind_profile == "solid_body_rotation_alt";
+  kernel.dcmip301 = s.wind_profile == "dcmip301";
+  kernel.planar = planar;
+  kernel.gw = s.gw;
+  ops::check_coordinates(model.coordinates);
+  psy::invoke(kernel, r_u, model.coordinates.chi, model.coordinates.panel_id, 0.0, 0.0, 0.0, q);
   ops::enforce_bc(r_u);
   mass_matrix_solver_alg(*model.constants, s.solver, model.u, r_u);
 }
