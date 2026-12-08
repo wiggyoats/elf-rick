@@ -13,6 +13,7 @@
 #include <stdexcept>
 
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/si_operators_kernels.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
@@ -65,9 +66,7 @@ Kokkos::View<const S*> solver_weights(const kernels::QuadratureViews& q) {
 // x = x ** (-1), as the Fortran's integer power does it.
 template <class Real>
 void inc_X_powint_minus_one(const FieldT<Real>& x) {
-  const auto xd = x.data();
-  psy::for_each_dof("inc_X_powint_n", x.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = Real(1) / xd(df); });
-  x.set_dirty();
+  builtins::inc_X_powint_n(x, -1);
 }
 
 // x = a x y
@@ -84,14 +83,7 @@ void inc_aX_times_Y(const Real a, const FieldT<Real>& x, const FieldT<Real>& y) 
 Field nodal_multiplicity(const std::shared_ptr<const FunctionSpace>& fs) {
   const Field multiplicity(fs, "nodal_multiplicity");
   builtins::setval_c(multiplicity, 0.0);
-  const auto m = multiplicity.data();
-  const kernels::Dofmap map = fs->dofmap();
-  const int nlayers = fs->nlayers(), ndf = fs->ndf();
-  const Mesh& mesh = fs->mesh();
-  psy::for_each_cell_coloured(
-      "multiplicity", mesh, mesh.last_halo_cell(1),
-      KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nlayers, m, ndf, map); });
-  multiplicity.set_dirty();
+  psy::invoke(kernels::multiplicity_kernel{}, multiplicity);
   return multiplicity;
 }
 
@@ -100,79 +92,17 @@ Field nodal_multiplicity(const std::shared_ptr<const FunctionSpace>& fs) {
 Field compute_w2_normalisation(const LevelRef& L) {
   const auto w2 = L.fs(FsKind::W2);
   const Coordinates& c = *L.coordinates;
-  const auto g = ops::make_geometry(c);
   const Field multiplicity = nodal_multiplicity(w2);
-  ops::exchange_if_dirty(multiplicity);
   const Field normalisation(w2, "w2_normalisation");
   builtins::setval_c(normalisation, 0.0);
-
-  const auto nodes = nodal_points(*w2);
-  const kernels::Basis basis = w2->basis_at(nodes, false);
-  const kernels::Basis chi_basis = c.chi[0].fs().basis_at(nodes, false);
-  const kernels::Basis chi_diff_basis = c.chi[0].fs().basis_at(nodes, true);
-  const auto norm = normalisation.data();
-  const kernels::ConstData mult = multiplicity.data();
-  const kernels::Dofmap map = w2->dofmap();
-  const int nlayers = w2->nlayers(), ndf = w2->ndf();
-  const Mesh& mesh = w2->mesh();
-  psy::for_each_cell_coloured(
-      "w2_normalisation", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int df = 0; df < ndf; ++df) {
-            r_def jac[3][3], dj;
-            coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, chi_basis,
-                                                  chi_diff_basis, df, jac, dj);
-            // JTJ = MATMUL(TRANSPOSE(J), J) and Jv = MATMUL(JTJ, v): both are
-            // summed in order with fused multiply-adds (measured).
-            r_def jtj[3][3], jv[3];
-            for (int a = 0; a < 3; ++a)
-              for (int b = 0; b < 3; ++b) {
-                r_def s = 0.0;
-                for (int l = 0; l < 3; ++l) s = coords::matmul_step(s, jac[l][a], jac[l][b]);
-                jtj[a][b] = s;
-              }
-            for (int a = 0; a < 3; ++a) {
-              r_def s = 0.0;
-              for (int b = 0; b < 3; ++b) s = coords::matmul_step(s, jtj[a][b], basis(b, df, df));
-              jv[a] = s;
-            }
-            r_def dot = 0.0;
-            for (int a = 0; a < 3; ++a) dot = dot + jv[a] * basis(a, df, df);
-            const int i = map(cell, df) + k;
-            norm(i) = norm(i) + Kokkos::sqrt(dot) / mult(i);
-          }
-        }
-      });
-  normalisation.set_dirty();
+  psy::invoke(siop::w2_normalisation_kernel{c.transform}, normalisation, c.chi, c.panel_id, multiplicity);
   inc_X_powint_minus_one(normalisation);
   return normalisation;
 }
 
 // Port of sort_ref_kernel: makes the reference potential temperature of each
 // column increase with height (an insertion sort).
-void sort_ref(const SolverField& theta) {
-  const auto t = theta.data();
-  const kernels::Dofmap map = theta.fs().dofmap();
-  const int nlayers = theta.fs().nlayers();
-  psy::for_each_cell(
-      "sort_ref", theta.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int base = map(cell, 0);
-        for (int k = 1; k <= nlayers; ++k) {
-          const S theta_k = t(base + k);
-          int kcnt = k;
-          while (t(base + kcnt - 1) > theta_k) {
-            t(base + kcnt) = t(base + kcnt - 1);
-            kcnt = kcnt - 1;
-            if (kcnt == 0) break;
-          }
-          t(base + kcnt) = theta_k;
-        }
-      });
-  theta.set_dirty();
-}
+void sort_ref(const SolverField& theta) { psy::invoke(siop::sort_ref_kernel<S>{}, theta); }
 
 // Port of sample_eos_operators_code: the equation of state linearised about
 // the reference state, sampled at the W3 nodes.
@@ -320,25 +250,7 @@ void project_eos_operators(const LevelRef& L, const SolverOperator& m3_exner_sta
 // density at each W2 node as half of each neighbouring cell's value, added.
 void mg_flux(const SolverField& rho_at_u, const SolverField& rho) {
   builtins::setval_c(rho_at_u, 0.0);
-  ops::exchange_if_dirty(rho);
-  const FunctionSpace &w2 = rho_at_u.fs(), &w3 = rho.fs();
-  const SBasis basis_q = solver_basis(w3, nodal_points(w2), false);
-  const auto flux = rho_at_u.data();
-  const Kokkos::View<const S*> q = rho.data();
-  const kernels::Dofmap map_f = w2.dofmap(), map_q = w3.dofmap();
-  const int nlayers = w2.nlayers(), ndf_f = w2.ndf(), ndf_q = w3.ndf();
-  const Mesh& mesh = w2.mesh();
-  psy::for_each_cell_coloured(
-      "mg_flux", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        for (int k = 0; k < nlayers; ++k)
-          for (int df = 0; df < ndf_f; ++df) {
-            S q_at_node = 0;
-            for (int df_q = 0; df_q < ndf_q; ++df_q) q_at_node = q_at_node + q(map_q(cell, df_q) + k) * basis_q(0, df_q, df);
-            const int loc = map_f(cell, df) + k;
-            flux(loc) = flux(loc) + S(0.5) * q_at_node;
-          }
-      });
-  rho_at_u.set_dirty();
+  psy::invoke(siop::mg_flux_kernel<S>{}, rho_at_u, rho);
 }
 
 void sample_density_at_w2(const LevelRef& L, const SolverField& rho_at_u, const SolverField& rho) {
@@ -351,27 +263,7 @@ void sample_density_at_w2(const LevelRef& L, const SolverField& rho_at_u, const 
   builtins::real_to_real_X(rmultiplicity, rmultiplicity_rdef);
   builtins::setval_c(ones, 1.0);
   builtins::setval_c(rho_at_u, 0.0);
-  ops::exchange_if_dirty(rmultiplicity);
-  ops::exchange_if_dirty(rho);
-
-  const FunctionSpace& w3 = rho.fs();
-  const SBasis basis_q = solver_basis(w3, nodal_points(*w2), false);
-  const auto flux = rho_at_u.data();
-  const Kokkos::View<const S*> u = ones.data(), rm = rmultiplicity.data(), q = rho.data();
-  const kernels::Dofmap map_f = w2->dofmap(), map_q = w3.dofmap();
-  const int nlayers = w2->nlayers(), ndf_f = w2->ndf(), ndf_q = w3.ndf();
-  const Mesh& mesh = w2->mesh();
-  psy::for_each_cell_coloured(
-      "sample_flux", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        for (int k = 0; k < nlayers; ++k)
-          for (int df = 0; df < ndf_f; ++df) {
-            S q_at_node = 0;
-            for (int df_q = 0; df_q < ndf_q; ++df_q) q_at_node = q_at_node + q(map_q(cell, df_q) + k) * basis_q(0, df_q, df);
-            const int loc = map_f(cell, df) + k;
-            flux(loc) = flux(loc) + u(loc) * q_at_node * rm(loc);
-          }
-      });
-  rho_at_u.set_dirty();
+  psy::invoke(siop::sample_flux_kernel<S>{}, rho_at_u, ones, rmultiplicity, rho);
 }
 
 // Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
@@ -775,38 +667,7 @@ void compound_operator(const SolverOperator& compound_div, const SolverOperator&
 // positive). The weights are differences of 64-bit heights rounded to 32 bits.
 void sample_w3_to_wtheta_r_solver(const SolverField& field_wt, const SolverField& field_w3, const Field& height_wt,
                                   const Field& height_w3) {
-  const auto wt = field_wt.data();
-  const Kokkos::View<const S*> w3 = field_w3.data();
-  const kernels::ConstData hwt = height_wt.data(), hw3 = height_w3.data();
-  const kernels::Dofmap map_wt = field_wt.fs().dofmap(), map_w3 = field_w3.fs().dofmap();
-  const int nlayers = field_wt.fs().nlayers();
-  psy::for_each_cell(
-      "sample_w3_to_wtheta", field_wt.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int t = map_wt(cell, 0), m = map_w3(cell, 0);
-        S denom = static_cast<S>(hw3(m + 1) - hw3(m));
-        S upper = static_cast<S>(hwt(t) - hw3(m));
-        S lower = static_cast<S>(hw3(m + 1) - hwt(t));
-        wt(t) = upper / denom * w3(m + 1) + lower / denom * w3(m);
-        for (int k = 1; k < nlayers; ++k) {
-          denom = static_cast<S>(hw3(m + k) - hw3(m + k - 1));
-          upper = static_cast<S>(hwt(t + k) - hw3(m + k - 1));
-          lower = static_cast<S>(hw3(m + k) - hwt(t + k));
-          wt(t + k) = upper / denom * w3(m + k) + lower / denom * w3(m + k - 1);
-        }
-        const int k = nlayers;
-        denom = static_cast<S>(hw3(m + k - 1) - hw3(m + k - 2));
-        upper = static_cast<S>(hwt(t + k) - hw3(m + k - 2));
-        lower = static_cast<S>(hw3(m + k - 1) - hwt(t + k));
-        S top;
-        if (w3(m + k - 1) > S(0) && w3(m + k - 2) > S(0)) {
-          const S log_top = upper / denom * Kokkos::log(w3(m + k - 1)) + lower / denom * Kokkos::log(w3(m + k - 2));
-          top = Kokkos::exp(log_top);
-        } else {
-          top = upper / denom * w3(m + k - 1) + lower / denom * w3(m + k - 2);
-        }
-        wt(t + k) = top;
-      });
-  field_wt.set_dirty();
+  psy::invoke(siop::sample_w3_to_wtheta_kernel<S>{}, field_wt, field_w3, height_wt, height_w3);
 }
 
 // Port of eliminated_theta_q22_code: the buoyancy term that eliminating
@@ -1244,9 +1105,7 @@ const Field& mm_wtheta_lumped_inv(const LevelRef& L) {
     builtins::setval_c(ones, 1.0);
     builtins::setval_c(inv, 0.0);
     ops::matrix_vector(inv, ones, L.constants->mass_matrix(FsKind::Wtheta));
-    const auto d = inv.data();
-    psy::for_each_dof("inc_X_powint_n", wt->last_dof_annexed(), KOKKOS_LAMBDA(const int df) { d(df) = 1.0 / d(df); });
-    inv.set_dirty();
+    builtins::inc_X_powint_n(inv, -1);
   }
   return inv;
 }
@@ -1478,37 +1337,9 @@ void compute_si_operators_common(Model& model, std::vector<SiOperators>& levels,
         // times two; ported as it is (JOURNAL.md, Finding 17).
         const SolverField multiplicity(theta.fs_ptr());
         builtins::setval_c(multiplicity, 0.0);
-        {
-          const auto m = multiplicity.data();
-          const kernels::Dofmap map = theta.fs().dofmap();
-          const int nl = theta.fs().nlayers(), ndf = theta.fs().ndf();
-          psy::for_each_cell_coloured(
-              "multiplicity", theta.fs().mesh(), theta.fs().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-                for (int k = 0; k < nl; ++k)
-                  for (int df = 0; df < ndf; ++df) m(map(cell, df) + k) = m(map(cell, df) + k) + S(1);
-              });
-          multiplicity.set_dirty();
-        }
+        psy::invoke(siop::multiplicity_kernel<S>{}, multiplicity);
         builtins::setval_c(exner_in_wth, 0.0);
-        ops::exchange_if_dirty(exner);
-        ops::exchange_if_dirty(multiplicity);
-        const FunctionSpace &wt = theta.fs(), &w3 = exner.fs();
-        const SBasis basis_2 = solver_basis(w3, nodal_points(wt), false);
-        const auto f1 = exner_in_wth.data();
-        const Kokkos::View<const S*> rm = multiplicity.data(), f2 = exner.data();
-        const kernels::Dofmap map1 = wt.dofmap(), map2 = w3.dofmap();
-        const int nl = wt.nlayers(), ndf1 = wt.ndf(), ndf2 = w3.ndf();
-        psy::for_each_cell_coloured(
-            "sample_field", wt.mesh(), wt.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-              for (int k = 0; k < nl; ++k)
-                for (int df = 0; df < ndf1; ++df) {
-                  S f_at_node = 0;
-                  for (int d2 = 0; d2 < ndf2; ++d2) f_at_node = f_at_node + f2(map2(cell, d2) + k) * basis_2(0, d2, df);
-                  const int ijk = map1(cell, df) + k;
-                  f1(ijk) = f1(ijk) + f_at_node * rm(ijk);
-                }
-            });
-        exner_in_wth.set_dirty();
+        psy::invoke(siop::sample_field_kernel<S>{}, exner_in_wth, multiplicity, exner);
       }
     }
 
