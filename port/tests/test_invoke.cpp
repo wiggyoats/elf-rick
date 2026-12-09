@@ -2447,3 +2447,151 @@ TEST_CASE("invoke: poly1d_reconstruction and poly1d_vert_w3_reconstruction write
     CHECK(differ == 0);
   }
 }
+
+// ---------------------------------------------------------------------------
+// HALO_CELL_COLUMN and OWNED_AND_HALO_CELL_COLUMN kernels (the algorithm gives the halo depth of the loop)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// out = in + per-cell data, on the halo cells only.
+struct halo_copy_kernel {
+  static constexpr const char* name = "halo_copy";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(psy::GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)));
+  static constexpr auto operates_on = psy::HALO_CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in<>& i,
+                               const psy::in<int>& tag) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = i(0, k) + tag(0, 0);
+  }
+};
+
+// The same on the owned cells as well.
+struct owned_and_halo_copy_kernel {
+  static constexpr const char* name = "owned_and_halo_copy";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)));
+  static constexpr auto operates_on = psy::OWNED_AND_HALO_CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in<>& i) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = 2.0 * i(0, k);
+  }
+};
+
+// Counts the cells of the four branches of a stencil deeper than the halo.
+template <bool Clipped>
+struct deep_stencil_kernel {
+  static constexpr const char* name = "deep_stencil";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),
+                                              field(GH_REAL, GH_READ, W3, STENCIL(psy::CROSS2D)));
+  static constexpr auto operates_on = psy::HALO_CELL_COLUMN;
+  static constexpr bool stencil_clipped_at_halo = Clipped;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in_stencil2d<>& s) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = s.size(0) + s.size(1) + s.size(2) + s.size(3);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a HALO_CELL_COLUMN kernel loops over the halo cells to the depth the algorithm gives") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  // one integer per cell, valid in the halo by construction (never exchanged)
+  Kokkos::View<int*> tag("tag", w3->undf());
+  {
+    auto h = Kokkos::create_mirror_view(tag);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell) h(w3->dofmap_host(cell, 0)) = 1000;
+    Kokkos::deep_copy(tag, h);
+  }
+  for (int depth = 0; depth <= halo_depth; ++depth) {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, -1.0);
+    in.set_dirty();
+    fill(out, -7.0);
+    {
+      auto h = Kokkos::create_mirror_view(out.data());
+      Kokkos::deep_copy(h, -7.0);
+      Kokkos::deep_copy(out.data(), h);
+    }
+    out.set_clean(halo_depth);
+    psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3, halo_depth), psy::halo_depth(depth));
+    // what it reads is exchanged to the loop's depth, and no further
+    if (depth > 0) CHECK_FALSE(in.is_dirty(depth));
+    if (depth < halo_depth && mesh.last_halo_cell(halo_depth) > mesh.last_edge_cell()) CHECK(in.is_dirty(depth + 1));
+    // what it writes is clean to that depth and dirty beyond
+    if (depth > 0) CHECK_FALSE(out.is_dirty(depth));
+    if (depth < halo_depth) CHECK(out.is_dirty(depth + 1));
+    const auto got = host(out);
+    int differ = 0;
+    const int last = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell)
+      for (int k = 0; k < nl; ++k) {
+        const int i = w3->dofmap_host(cell, 0) + k;
+        const bool written = cell >= mesh.last_edge_cell() && cell < last;
+        const r_def want = written ? value_of(w3->global_dof_id()[i]) + 1000.0 : -7.0;
+        differ += got[i] != want;
+      }
+    CHECK(differ == 0);
+  }
+
+  SECTION("read-only data is refused where it is not valid as far as the loop goes") {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, 0.0);
+    CHECK_THROWS_WITH(psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3), psy::halo_depth(1)),
+                      ContainsSubstring("read-only argument would need a halo exchange"));
+    CHECK_THROWS_WITH(psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3, halo_depth),
+                                  psy::halo_depth(halo_depth + 1)),
+                      ContainsSubstring("halo depth"));
+  }
+}
+
+TEST_CASE("invoke: an OWNED_AND_HALO_CELL_COLUMN kernel loops over the owned and the halo cells") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  for (int depth = 0; depth <= halo_depth; ++depth) {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, -1.0);
+    in.set_dirty();
+    {
+      auto h = Kokkos::create_mirror_view(out.data());
+      Kokkos::deep_copy(h, -7.0);
+      Kokkos::deep_copy(out.data(), h);
+    }
+    psy::invoke(owned_and_halo_copy_kernel{}, out, in, psy::halo_depth(depth));
+    if (depth > 0) CHECK_FALSE(out.is_dirty(depth));
+    if (depth < halo_depth) CHECK(out.is_dirty(depth + 1));
+    const auto got = host(out);
+    int differ = 0;
+    const int last = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell)
+      for (int k = 0; k < nlayers; ++k) {
+        const int i = w3->dofmap_host(cell, 0) + k;
+        const r_def want = cell < last ? 2.0 * value_of(w3->global_dof_id()[i]) : -7.0;
+        differ += got[i] != want;
+      }
+    CHECK(differ == 0);
+  }
+}
+
+TEST_CASE("invoke: a stencil deeper than the halo is taken only by a kernel that declares it clipped") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const Field in(w3, "in"), out(w3, "out");
+  fill(in, -1.0);
+  in.set_dirty();
+  const int extent = halo_depth + 2;
+  CHECK_THROWS_WITH(psy::invoke(deep_stencil_kernel<false>{}, out, psy::stencil(in, extent), psy::halo_depth(1)),
+                    ContainsSubstring("needs halo depth"));
+  CHECK(in.is_dirty(1));  // refused before any exchange
+  psy::invoke(deep_stencil_kernel<true>{}, out, psy::stencil(in, extent), psy::halo_depth(1));
+  CHECK_FALSE(in.is_dirty(halo_depth));  // exchanged to the whole halo
+  // every branch holds the cell itself and stops at the edge of the halo
+  const auto got = host(out);
+  int bad = 0;
+  for (int cell = mesh.last_edge_cell(); cell < mesh.last_halo_cell(1); ++cell) {
+    const r_def n = got[w3->dofmap_host(cell, 0)];
+    bad += n < 4.0 || n > 4.0 * (extent + 1);
+  }
+  CHECK(bad == 0);
+}

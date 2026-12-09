@@ -75,29 +75,12 @@ const Field& get_detj_at_w3(Model& model) {
     Coordinates c = model.coordinates;
     const std::array<Field, 3>& ext = get_extended_coordinates(model);
     for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
-    const auto g = ops::make_geometry(c);
+    if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
+      throw std::runtime_error("Coordinate space order is too high for the kernels");
     detj = Field(model.fs(FsKind::W3), "detj_at_w3");
-    const FunctionSpace& w3 = detj.fs();
-    const std::vector<std::array<r_def, 3>> nodes = {w3.nodal_coords(0)};
-    const kernels::Basis basis_chi = c.chi[0].fs().basis_at(nodes, false);
-    const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(nodes, true);
-    const auto d = detj.data();
-    const kernels::Dofmap map_w3 = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    const Mesh& mesh = w3.mesh();
-    Kokkos::parallel_for(
-        "calc_detj_at_w3", Kokkos::RangePolicy<>(0, mesh.last_halo_cell(mesh.halo_depth())), KOKKOS_LAMBDA(const int cell) {
-          const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-          r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-          for (int k = 0; k < nlayers; ++k) {
-            kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-            r_def jac[3][3], dj;
-            coords::pointwise_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                  diff_basis_chi, 0, jac, dj);
-            d(map_w3(cell, 0) + k) = dj;
-          }
-        });
-    detj.set_clean(mesh.halo_depth());
+    // transport_constants_mod: calc_detj_at_w3_kernel_type on the owned cells and the whole halo.
+    psy::invoke(tk::calc_detj_at_w3_kernel{c.transform}, detj, c.chi, c.panel_id,
+                psy::halo_depth(detj.fs().mesh().halo_depth()));
   }
   return detj;
 }
@@ -534,17 +517,21 @@ const std::array<Field, 3>& get_extended_coordinates(Model& model) {
 
 namespace {
 
+constexpr int ext_mesh_stencil_depth = 6;
+
 // Port of initialise_remap_on_extended_mesh (init_remap_on_extended_mesh_code,
 // linear remap): for each halo cell in another panel, the two cells of the
 // halo panel, along the line through it in the direction that crosses the
 // edge, nearest its extended position, and the linear interpolation
-// weights.
+// weights. As in the Fortran the two cells are held as their positions in
+// that line (the two branches of the cross stencil, joined), in multidata
+// W3 data on the 2D mesh.
 void init_remap_on_extended_mesh(Model& model) {
   TransportConstants& tc = model.transport;
-  if (tc.ext_remap_weights.extent(0) != 0) return;
+  if (tc.ext_remap_fs) return;
   if (model.settings.transport.panel_edge_high_order)
     throw std::runtime_error("gungho_model port: only the linear extended-mesh remap is ported");
-  constexpr int ext_mesh_stencil_depth = 6;
+  constexpr int ndata = 2;
   const Coordinates& c = model.coordinates;
   const std::array<Field, 3>& ext = get_extended_coordinates(model);
   const FunctionSpace& wx = c.chi[0].fs();
@@ -565,19 +552,22 @@ void init_remap_on_extended_mesh(Model& model) {
   const auto pid_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.dofmap);
   const auto pid_size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.size);
   const int ndf = wx.ndf(), ncells = mesh.last_halo_cell(mesh.halo_depth());
-  const auto w3_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_cross2d(ext_mesh_stencil_depth).dofmap);
-  std::map<int, int> w3_cell;  // W3 column start -> local cell
-  for (int cl = 0; cl < mesh.ncells_2d_with_ghost(); ++cl) w3_cell[w3.dofmap_host(cl, 0)] = cl;
-  Kokkos::View<r_def**> weights("ext_remap_weights", ncells, 2);
-  Kokkos::View<int**> srcs("ext_remap_src", ncells, 2);
-  const auto wh = Kokkos::create_mirror_view(weights);
-  const auto sh = Kokkos::create_mirror_view(srcs);
+  const auto remap_fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3, ndata, true);
+  if (static_cast<std::int64_t>(ncells) * ndata > remap_fs->undf())
+    throw std::runtime_error("gungho_model port: the extended-mesh remap weights do not fit their space");
+  Kokkos::View<r_def*> weights("ext_remap_weights", remap_fs->undf());
+  Kokkos::View<int*> indices("ext_remap_indices", remap_fs->undf());
+  const auto weights_host = Kokkos::create_mirror_view(weights);
+  const auto indices_host = Kokkos::create_mirror_view(indices);
+  // Value n of a cell (the Fortran's map_wr(1) + n).
+  const auto wh = [&](const int cell, const int n) -> r_def& { return weights_host(remap_fs->dofmap_host(cell, 0) + n); };
+  const auto sh = [&](const int cell, const int n) -> int& { return indices_host(remap_fs->dofmap_host(cell, 0) + n); };
   const int owned_panel = static_cast<int>(panel(0));
   const r_def large = std::numeric_limits<r_def>::max();
   for (int cell = 0; cell < ncells; ++cell) {
     wh(cell, 0) = 1.0;
     wh(cell, 1) = 0.0;
-    sh(cell, 0) = sh(cell, 1) = -1;  // no remap: the cell's own values
+    sh(cell, 0) = sh(cell, 1) = 0;  // no remap (the kernel copies the cell's own values)
     if (cell < mesh.last_edge_cell()) continue;
     const int halo_panel = static_cast<int>(panel(pid.dofmap_host(cell, 0)));
     if (halo_panel == owned_panel) continue;
@@ -649,46 +639,42 @@ void init_remap_on_extended_mesh(Model& model) {
     const int id2 = minloc();
     wh(cell, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
     wh(cell, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
-    // The source cells (as local cell ids, so the remap serves any space).
-    const auto cell_of = [&](const int id) {
-      const int w3dof = id < wx_size(cell, dir) ? w3_map(cell, dir, id, 0) : w3_map(cell, dir + 2, id - wx_size(cell, dir) + 1, 0);
-      return w3_cell.at(w3dof);
-    };
-    sh(cell, 0) = cell_of(id1);
-    sh(cell, 1) = cell_of(id2);
+    // The source cells, as their positions in the line (zero-based).
+    sh(cell, 0) = id1;
+    sh(cell, 1) = id2;
   }
-  Kokkos::deep_copy(weights, wh);
-  Kokkos::deep_copy(srcs, sh);
+  Kokkos::deep_copy(weights, weights_host);
+  Kokkos::deep_copy(indices, indices_host);
   tc.ext_remap_weights = weights;
-  tc.ext_remap_src = srcs;
+  tc.ext_remap_indices = indices;
+  tc.ext_remap_fs = remap_fs;
 }
 
-// Port of remap_on_extended_mesh (remap_on_extended_mesh_code, linear, no
-// limiter): a copy of the field whose halo cells, to the given depth, in
-// another panel take the values interpolated onto their extended positions.
+// Port of remap_on_extended_mesh (remap_on_extended_mesh_alg_mod and the hand-written PSy layer
+// invoke_remap_on_extended_mesh_kernel_type): a copy of the field whose halo cells, to the given depth, in another
+// panel take the values interpolated onto their extended positions. The port has no monotone or minimum-value
+// remap (the linear remap has no monotone form, and enforce_min_value is refused before any transport).
 Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_in) {
   init_remap_on_extended_mesh(model);
+  const TransportConstants& tc = model.transport;
   const FunctionSpace& fs = field.fs();
-  fs.stencil_cross2d(6);  // the field's own 2D stencil, which LFRic builds here (and warns about)
+  fs.stencil_cross2d(ext_mesh_stencil_depth);  // the field's own 2D stencil, which LFRic builds here (and warns about)
   const Mesh& mesh = fs.mesh();
+  // Ensure remapping depth is not larger than the halo depth
   const int depth = std::min(depth_in, mesh.halo_depth());
+  // The field is exchanged to the whole halo: the interpolation along a panel edge may need many points.
   if (field.is_dirty(mesh.halo_depth())) field.halo_exchange(mesh.halo_depth());
   const Field remap(field.fs_ptr(), "remap_field");
   builtins::setval_X(remap, field);
   remap.halo_exchange(mesh.halo_depth());
-  const auto out = remap.data();
-  const kernels::ConstData in = field.data();
-  const Kokkos::View<const r_def**> w = model.transport.ext_remap_weights;
-  const Kokkos::View<const int**> src = model.transport.ext_remap_src;
-  const kernels::Dofmap map = fs.dofmap();
-  const int nl = (fs.nlayers() - 1) + (fs.ndf() - 1);
-  Kokkos::parallel_for(
-      "remap_on_extended_mesh", Kokkos::RangePolicy<>(mesh.last_edge_cell(), mesh.last_halo_cell(depth)),
-      KOKKOS_LAMBDA(const int cell) {
-        if (src(cell, 0) < 0) return;
-        const int i0 = map(src(cell, 0), 0), i1 = map(src(cell, 1), 0), o = map(cell, 0);
-        for (int k = 0; k <= nl; ++k) out(o + k) = w(cell, 0) * in(i0 + k) + w(cell, 1) * in(i1 + k);
-      });
+  constexpr int ndata = 2;
+  psy::invoke(tk::remap_on_extended_mesh_kernel{}, remap, psy::stencil(field, ext_mesh_stencil_depth),
+              psy::read_only(tc.ext_remap_weights, *tc.ext_remap_fs, mesh.halo_depth()),
+              psy::read_only(tc.ext_remap_indices, *tc.ext_remap_fs, mesh.halo_depth()), model.coordinates.panel_id,
+              ndata, false, false, r_def(0.0), psy::halo_depth(depth));
+  // The Fortran's PSy layer marks the remapped levels clean without a set_dirty first, so the levels beyond them
+  // keep their exchanged values and stay clean.
+  remap.set_clean(mesh.halo_depth());
   return remap;
 }
 
