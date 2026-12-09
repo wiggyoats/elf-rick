@@ -248,8 +248,12 @@ struct TransportConstants {
   // panel_edge_treatment = 'extended_mesh': halo cells across a panel edge
   // seen in the owned panel's coordinates, and the remap weights onto them.
   std::array<lfric::Field, 3> extended_chi;
-  Kokkos::View<r_def**> ext_remap_weights;  // (cell, n); empty or no remap where src < 0
-  Kokkos::View<int**> ext_remap_src;        // (cell, n): first dof of the source cell's column
+  // The remap weights and indices (get_extended_mesh_weights / _indices): W3 multidata data on the 2D mesh, two
+  // values per cell (the linear remap), computed for every cell out to the edge of the halo and never exchanged.
+  // An index is the position of a source cell in the line of cells through the halo cell (zero-based).
+  Kokkos::View<r_def*> ext_remap_weights;
+  Kokkos::View<int*> ext_remap_indices;
+  std::shared_ptr<const lfric::FunctionSpace> ext_remap_fs;
 };
 
 // Which time-stepping scheme is calling transport: it decides the wind the

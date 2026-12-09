@@ -10,6 +10,10 @@
 //   * the loop: over owned cells (get_last_edge_cell) or out to the depth-1
 //     halo (get_last_halo_cell(1)) by PSyclone's rules, or over dofs
 //     (get_last_dof_annexed; get_last_dof_owned for reductions);
+//     a HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel loops over the halo cells (from the first cell after
+//     get_last_edge_cell), or over the owned and the halo cells, out to the depth the algorithm passes last as
+//     psy::halo_depth(n); what it reads is exchanged to that depth (plus any stencil extent) and what it writes is
+//     left clean to it;
 //   * colouring, when the kernel updates dofs that neighbouring cells share
 //     (only when threaded; in reference order such loops run in cell order on
 //     one thread, as the unthreaded Fortran does);
@@ -99,6 +103,7 @@ template <class Real>
 struct ReadOnlyField {
   Kokkos::View<const Real*> view;
   const FunctionSpace* space;
+  int clean_depth = 0;  // the halo depth to which the view holds valid values
   Kokkos::View<const Real*> data() const { return view; }
   const FunctionSpace& fs() const { return *space; }
 };
@@ -106,6 +111,19 @@ template <class Real>
 ReadOnlyField<Real> read_only(const Kokkos::View<Real*>& view, const FunctionSpace& fs) {
   return {view, &fs};
 }
+// The same for data whose halo cells were filled by whoever made it, out to `clean_depth` (set-up data computed for
+// the halo cells themselves, never exchanged): a loop may read it that far into the halo.
+template <class Real>
+ReadOnlyField<Real> read_only(const Kokkos::View<Real*>& view, const FunctionSpace& fs, const int clean_depth) {
+  return {view, &fs, clean_depth};
+}
+
+// The last argument of the invoke of a HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel: how deep into the halo
+// its loop runs (the Fortran algorithm passes the depth after the kernel's own arguments).
+struct HaloDepth {
+  int depth;
+};
+inline HaloDepth halo_depth(const int depth) { return {depth}; }
 
 // The result of a GH_SUM / GH_MIN / GH_MAX argument, reduced over all
 // processes. ordered = true reduces dof by dof on one thread, as the
@@ -214,9 +232,8 @@ void exchange_one(const F& f, const int depth, const char* kernel) {
   if constexpr (!is_read_only<F>::value) {
     if (f.is_dirty(depth)) f.halo_exchange(depth);
   } else {
-    (void)f;
-    (void)depth;
-    throw std::runtime_error(std::string(kernel) + ": a read-only argument would need a halo exchange");
+    if (depth > f.clean_depth)
+      throw std::runtime_error(std::string(kernel) + ": a read-only argument would need a halo exchange");
   }
 }
 
@@ -1028,7 +1045,7 @@ constexpr bool signature_ok() {
     return true;  // reported by the argument-count assertion
   } else {
     using Sig = Signature<K, std::index_sequence_for<A...>, A...>;
-    if constexpr (K::operates_on == OperatesOn::CellColumn)
+    if constexpr (is_cell_kernel(K::operates_on))
       if constexpr (is_intergrid<K>())
         return Sig::template cell_call<const CellMap&>(std::make_index_sequence<n_basis_args<K>()>{},
                                                        std::make_index_sequence<n_extras<K>()>{});
@@ -1106,11 +1123,33 @@ KOKKOS_INLINE_FUNCTION void call_dof_reduce(const K& k, const int df, r_def& acc
 
 // --- halo bookkeeping --------------------------------------------------------------------------------
 
+// A kernel may declare `static constexpr bool stencil_clipped_at_halo = true;`: its stencils may reach past the
+// edge of the halo. LFRic builds such a stencil with a warning, leaving out the cells off the halo, and the
+// hand-written PSy layers of the kernels that use one (remap_on_extended_mesh) exchange the field to the whole
+// halo; so the depth such a kernel needs clean stops at the mesh's halo depth.
+template <class K>
+constexpr bool has_clipped_stencils() {
+  if constexpr (requires { K::stencil_clipped_at_halo; })
+    return K::stencil_clipped_at_halo;
+  else
+    return false;
+}
+
+// The halo depth argument I must be clean to before a cell loop that runs to `loop_depth`.
+template <class K, std::size_t I, class A>
+int read_depth(const A& a, const int loop_depth) {
+  constexpr Arg M = K::meta_args[I];
+  int depth = read_halo_depth(M, loop_depth, stencil_extent_of<M>(a));
+  if constexpr (has_clipped_stencils<K>() && M.type == ArgType::Field && M.stencil.shape != StencilShape::None)
+    depth = std::min(depth, field_of(a).fs().mesh().halo_depth());
+  return depth;
+}
+
 template <class K, std::size_t I, class A>
 void exchange_before(const A& a, const int loop_depth) {
   constexpr Arg M = K::meta_args[I];
   if constexpr (M.type == ArgType::Field) {
-    const int depth = read_halo_depth(M, loop_depth, stencil_extent_of<M>(a));
+    const int depth = read_depth<K, I>(a, loop_depth);
     if (depth == 0) return;
     if constexpr (is_field_vector<A>::value) {
       for (const auto& f : a) exchange_one(f, depth, kernel_name<K>());
@@ -1321,8 +1360,8 @@ void check_field_halo(const char* kernel, const A& a, const int loop_depth) {
   constexpr Arg M = K::meta_args[I];
   if constexpr (M.type == ArgType::Field) {
     int need = writes(M.access) ? loop_depth : 0;
-    if constexpr (K::operates_on == OperatesOn::CellColumn) {
-      const int read = read_halo_depth(M, loop_depth, stencil_extent_of<M>(a));
+    if constexpr (is_cell_kernel(K::operates_on)) {
+      const int read = read_depth<K, I>(a, loop_depth);
       if (read > need) need = read;
     }
     check_halo(kernel, I, field_of(a).fs(), need);
@@ -1340,8 +1379,19 @@ constexpr bool has_w2_parts() {
 // What invoke checks once per call, before the loop and any halo exchange:
 // spaces and halo depths. Throws std::runtime_error naming the kernel and the
 // argument.
+// The halo depth the kernel's loop runs to: the algorithm's for a halo kernel (`given`), else PSyclone's rule.
+template <class K>
+int loop_halo_depth(const int given) {
+  if constexpr (is_halo_kernel(K::operates_on))
+    return given;
+  else if constexpr (K::operates_on == OperatesOn::CellColumn)
+    return cell_loop_halo_depth<K>();
+  else
+    return kernel_dof_halo_depth<K>();
+}
+
 template <class K, std::size_t... I, class... A>
-void check_arguments(std::index_sequence<I...>, const A&... a) {
+void check_arguments(const int given_depth, std::index_sequence<I...>, const A&... a) {
   const char* kernel = kernel_name<K>();
   std::array<SpaceUse, 2 * sizeof...(A)> spaces{};  // two slots each: an operator has a "to" and a "from" space
   (collect_spaces<K::meta_args[I]>(kernel, I, a, spaces.data() + 2 * I), ...);
@@ -1351,8 +1401,9 @@ void check_arguments(std::index_sequence<I...>, const A&... a) {
 
   constexpr int it = iteration_arg<K>();
   if constexpr (it >= 0) {
-    constexpr int depth =
-        K::operates_on == OperatesOn::CellColumn ? cell_loop_halo_depth<K>() : kernel_dof_halo_depth<K>();
+    const int depth = loop_halo_depth<K>(given_depth);
+    if (depth < 0)
+      throw std::runtime_error(std::string(kernel) + ": the halo depth of the loop is negative");
     const Mesh& mesh = arg_fs(nth<it>(a...)).mesh();
     if (depth > mesh.halo_depth())
       throw std::runtime_error(std::string(kernel) + ": the loop runs to halo depth " + std::to_string(depth) +
@@ -1362,15 +1413,20 @@ void check_arguments(std::index_sequence<I...>, const A&... a) {
 }
 
 template <class K, class Q, std::size_t... I, class... A>
-void invoke_cells(const K& k, const Q& q, std::index_sequence<I...> seq, const A&... a) {
+void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequence<I...> seq, const A&... a) {
   constexpr int it = iteration_arg<K>();
   static_assert(it >= 0, "a CELL_COLUMN kernel needs a field or operator argument");
   static_assert(reduction_arg<K>() < 0, "reductions in CELL_COLUMN kernels are not supported yet");
+  static_assert(K::operates_on != OperatesOn::HaloCellColumn || !writes_shared_dofs<K>(),
+                "a HALO_CELL_COLUMN kernel that writes dofs shared between cells is not supported yet");
   constexpr int first = first_field_or_operator<K>();
   const FunctionSpace& fs = arg_fs(nth<it>(a...));
   const Mesh& mesh = fs.mesh();
-  constexpr int depth = cell_loop_halo_depth<K>();
+  // PSyclone's loop bounds: owned cells, or out to last_halo_cell(depth); a HALO_CELL_COLUMN kernel starts after
+  // the last owned cell (last_edge_cell + 1 in the Fortran's numbering).
+  const int depth = loop_halo_depth<K>(given_depth);
   const int ncells = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
+  const int first_cell = K::operates_on == OperatesOn::HaloCellColumn ? mesh.last_edge_cell() : 0;
 
   (exchange_before<K, I>(a, depth), ...);
 
@@ -1386,8 +1442,10 @@ void invoke_cells(const K& k, const Q& q, std::index_sequence<I...> seq, const A
   };
   if constexpr (writes_shared_dofs<K>())
     for_each_cell_coloured(kernel_name<K>(), mesh, ncells, body);
-  else
+  else if (first_cell == 0)
     for_each_cell(kernel_name<K>(), ncells, body);
+  else
+    Kokkos::parallel_for(kernel_name<K>(), Kokkos::RangePolicy<>(first_cell, std::max(first_cell, ncells)), body);
 
   (mark_after<K, I>(a, depth), ...);
   (void)seq;
@@ -1449,7 +1507,7 @@ namespace detail {
 // The checks and the loop, for the kernel's own arguments `a` and the
 // quadrature rule `q` (NoQuadrature when the kernel has none).
 template <class K, class Q, class... A>
-void invoke_checked(const K& k, const Q& q, const A&... a) {
+void invoke_checked(const K& k, const Q& q, const int given_depth, const A&... a) {
   static_assert(detail::HasName<K>,
                 "psy::invoke: a kernel needs 'static constexpr const char* name' (it labels the Kokkos loop)");
   static_assert(K::meta_args.size() == sizeof...(A), "psy::invoke: the arguments do not match the kernel's meta_args");
@@ -1468,9 +1526,9 @@ void invoke_checked(const K& k, const Q& q, const A&... a) {
                 "field");
   static_assert(!detail::applies_bcs<K>() || detail::bc_arg<K>() >= 0,
                 "psy::invoke: a boundary-condition kernel (enforce_bc) needs a field on ANY_SPACE(1)");
-  detail::check_arguments<K>(std::index_sequence_for<A...>{}, a...);
-  if constexpr (K::operates_on == OperatesOn::CellColumn)
-    detail::invoke_cells(k, q, std::index_sequence_for<A...>{}, a...);
+  detail::check_arguments<K>(given_depth, std::index_sequence_for<A...>{}, a...);
+  if constexpr (is_cell_kernel(K::operates_on))
+    detail::invoke_cells(k, q, given_depth, std::index_sequence_for<A...>{}, a...);
   else if constexpr (K::operates_on == OperatesOn::Dof)
     detail::invoke_dofs(k, std::index_sequence_for<A...>{}, a...);
   else
@@ -1480,7 +1538,16 @@ void invoke_checked(const K& k, const Q& q, const A&... a) {
 // A kernel with a quadrature rule (GH_QUADRATURE_XYoZ, _FACE, _EDGE): the rule is the last of the call's arguments.
 template <class K, class Tuple, std::size_t... I>
 void invoke_with_rule(const K& k, const Tuple& t, std::index_sequence<I...>) {
-  invoke_checked<K>(k, std::get<sizeof...(I)>(t), std::get<I>(t)...);
+  invoke_checked<K>(k, std::get<sizeof...(I)>(t), 0, std::get<I>(t)...);
+}
+
+// A HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel: psy::halo_depth(n) is the last of the call's arguments.
+template <class K, class Tuple, std::size_t... I>
+void invoke_with_halo_depth(const K& k, const Tuple& t, std::index_sequence<I...>) {
+  static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(I), Tuple>>, HaloDepth>,
+                "psy::invoke: a HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel is called with "
+                "psy::halo_depth(n) last");
+  invoke_checked<K>(k, NoQuadrature{}, std::get<sizeof...(I)>(t).depth, std::get<I>(t)...);
 }
 
 }  // namespace detail
@@ -1490,11 +1557,15 @@ void invoke_with_rule(const K& k, const Tuple& t, std::index_sequence<I...>) {
 // called with the quadrature rule after them, as the Fortran invoke passes qr.
 template <class K, class... A>
 void invoke(const K& k, const A&... a) {
-  if constexpr (detail::has_rule<K>()) {
+  if constexpr (is_halo_kernel(K::operates_on)) {
+    static_assert(!detail::has_rule<K>(), "psy::invoke: halo kernels with a quadrature rule are not supported yet");
+    static_assert(sizeof...(A) >= 1, "psy::invoke: a halo kernel is called with psy::halo_depth(n) last");
+    detail::invoke_with_halo_depth<K>(k, std::forward_as_tuple(a...), std::make_index_sequence<(sizeof...(A) > 0 ? sizeof...(A) - 1 : 0)>{});
+  } else if constexpr (detail::has_rule<K>()) {
     static_assert(sizeof...(A) >= 1, "psy::invoke: a kernel with a quadrature shape is called with the quadrature rule last");
     detail::invoke_with_rule<K>(k, std::forward_as_tuple(a...), std::make_index_sequence<(sizeof...(A) > 0 ? sizeof...(A) - 1 : 0)>{});
   } else {
-    detail::invoke_checked<K>(k, detail::NoQuadrature{}, a...);
+    detail::invoke_checked<K>(k, detail::NoQuadrature{}, 0, a...);
   }
 }
 

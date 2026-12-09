@@ -27,6 +27,7 @@ using psy::ANY_DISCONTINUOUS_SPACE;
 using psy::ANY_W2;
 using psy::ANY_SPACE;
 using psy::CELL_COLUMN;
+using psy::HALO_CELL_COLUMN;
 using psy::CROSS;
 using psy::CROSS2D;
 using psy::REGION;
@@ -87,6 +88,41 @@ struct calc_directional_detj_at_w2_kernel {
       lfric::coords::pointwise_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
                                                    diff_basis_chi, df, jac, detj);
       detj_w2(df, k) = detj;
+    }
+  }
+};
+
+// sci_calc_detj_at_w3_kernel: det J at the W3 node of each cell, on the owned cells and the halo cells out to the
+// depth the algorithm gives (for the extended-mesh coordinates, whose halo values are not the neighbours' ones).
+// `transform` stands in for the kernel's geometry, topology, coord_system and scaled_radius scalars.
+struct calc_detj_at_w3_kernel {
+  static constexpr const char* name = "calc_detj_at_w3";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, W3),                                 // detj_w3
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)),              // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));         // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = psy::OWNED_AND_HALO_CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& detj_w3, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi) const {
+    const int ndf_chi = chi.ndf();
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    r_def chi1_e[lfric::kernels::max_ndf_chi], chi2_e[lfric::kernels::max_ndf_chi],
+        chi3_e[lfric::kernels::max_ndf_chi];
+    for (int k = 0; k < col.nlayers; ++k) {
+      for (int cdf = 0; cdf < ndf_chi; ++cdf) {
+        chi1_e[cdf] = chi(0, cdf, k);
+        chi2_e[cdf] = chi(1, cdf, k);
+        chi3_e[cdf] = chi(2, cdf, k);
+      }
+      r_def jac[3][3], detj;
+      lfric::coords::pointwise_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                   diff_basis_chi, 0, jac, detj);
+      detj_w3(0, k) = detj;
     }
   }
 };
@@ -878,6 +914,101 @@ struct w3v_advective_update_kernel {
         t_U = tracer(0, offset + nlayers + k);
       const r_def dtdz = t_U - t_D;
       advective_increment(0, k) = advective_increment(0, k) + m3_inv(k, 0, 0) * w * dtdz;
+    }
+  }
+};
+
+// remap_on_extended_mesh_kernel: for a halo cell in another panel of the cubed sphere, the field interpolated to the
+// cell's position on the extended mesh of the owned panel, from the cells of the line through it that runs along
+// the panel edge (the two branches of the cross stencil in that direction, joined). The weights and the positions
+// in that line are precomputed (init_remap_on_extended_mesh): 2 per cell for the linear remap, 4 for the cubic.
+// The stencil is deeper than the halo may be: the branches stop at the edge of the halo.
+struct remap_on_extended_mesh_kernel {
+  static constexpr const char* name = "remap_on_extended_mesh";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                      // remap_field
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1), STENCIL(CROSS2D)),     // field
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                       // remap_weights
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                    // remap_indices
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                       // panel_id
+                scalar(GH_INTEGER, GH_READ),                                               // ndata
+                scalar(GH_LOGICAL, GH_READ),                                               // monotone
+                scalar(GH_LOGICAL, GH_READ),                                               // enforce_minvalue
+                scalar(GH_REAL, GH_READ));                                                 // minvalue
+  static constexpr auto operates_on = HALO_CELL_COLUMN;
+  static constexpr bool stencil_clipped_at_halo = true;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& remap_field, const psy::in_stencil2d<>& field,
+                               const psy::in<>& remap_weights, const psy::in<int>& remap_indices,
+                               const psy::in<>& panel_id, const int& ndata, const bool& monotone,
+                               const bool& enforce_minvalue, const r_def& minvalue) const {
+    // Assume the first entry in panel id corresponds to an owned (not halo) cell
+    const int owned_panel = static_cast<int>(panel_id.dof(0));
+    // Panel id for this column
+    const int halo_panel = static_cast<int>(panel_id(0, 0));
+    // nl = nlayers for Wtheta fields (ndf 2), nlayers - 1 for W3 fields (ndf 1)
+    const int nl = (col.nlayers - 1) + (remap_field.ndf() - 1);
+    // Only need to remap if the halo is on a different panel to the owned cell (otherwise the remapped field is
+    // identical to the original field)
+    if (halo_panel != owned_panel) {
+      // Interpolation direction (alpha or beta): the first digit of panel_edge is the panel we are interpolating to
+      // and the second is the one we are interpolating from.
+      const int panel_edge = 10 * owned_panel + halo_panel;
+      bool interp_alpha = false;
+      switch (panel_edge) {
+        case 15: case 16: case 25: case 26: case 32: case 34: case 41: case 43: case 51: case 53: case 62: case 64:
+          interp_alpha = true;
+          break;
+        default:  // 12, 14, 21, 23, 35, 36, 45, 46, 52, 54, 61, 63
+          break;
+      }
+      // The stencil branches are ordered (W, S, E, N) on the halo cell's own panel, with (W, E) its alpha direction
+      // and (S, N) its beta direction; these need not be the owned panel's directions.
+      int alpha_dir_id = 0, beta_dir_id = 1;
+      switch (panel_edge) {
+        case 14: case 16: case 23: case 25: case 32: case 35: case 41: case 46: case 52: case 53: case 61: case 64:
+          // Change in orientation of alpha and beta directions
+          alpha_dir_id = 1;
+          beta_dir_id = 0;
+          break;
+        default:
+          break;
+      }
+      const int dir_id = interp_alpha ? alpha_dir_id : beta_dir_id;
+      // The combined 1D stencil: the cells of branch dir_id (the cell itself first), then those of the opposite
+      // branch without the cell. value(n, k) is the field in cell n of it at level k.
+      const int first_branch = field.size(dir_id);
+      const auto value = [&](const int n, const int k) {
+        return n < first_branch ? field(dir_id, n, 0, k) : field(dir_id + 2, n - first_branch + 1, 0, k);
+      };
+      if (ndata == 2) {
+        for (int k = 0; k <= nl; ++k)
+          remap_field(0, k) = remap_weights(0, 0) * value(remap_indices(0, 0), k) +
+                              remap_weights(0, 1) * value(remap_indices(0, 1), k);
+      } else if (monotone) {
+        for (int k = 0; k <= nl; ++k) {
+          r_def field_in_stencil[4];
+          for (int n = 0; n < 4; ++n) field_in_stencil[n] = value(remap_indices(0, n), k);
+          r_def min_value_in_stencil = field_in_stencil[0], max_value_in_stencil = field_in_stencil[0];
+          for (int n = 1; n < 4; ++n) {
+            min_value_in_stencil = psy::min(min_value_in_stencil, field_in_stencil[n]);
+            max_value_in_stencil = psy::max(max_value_in_stencil, field_in_stencil[n]);
+          }
+          remap_field(0, k) = remap_weights(0, 0) * field_in_stencil[0] + remap_weights(0, 1) * field_in_stencil[1] +
+                              remap_weights(0, 2) * field_in_stencil[2] + remap_weights(0, 3) * field_in_stencil[3];
+          remap_field(0, k) = psy::max(min_value_in_stencil, psy::min(max_value_in_stencil, remap_field(0, k)));
+        }
+      } else {
+        for (int k = 0; k <= nl; ++k)
+          remap_field(0, k) = remap_weights(0, 0) * value(remap_indices(0, 0), k) +
+                              remap_weights(0, 1) * value(remap_indices(0, 1), k) +
+                              remap_weights(0, 2) * value(remap_indices(0, 2), k) +
+                              remap_weights(0, 3) * value(remap_indices(0, 3), k);
+      }
+      if (enforce_minvalue)
+        for (int k = 0; k <= nl; ++k) remap_field(0, k) = psy::max(remap_field(0, k), minvalue);
+    } else {
+      // Halo value is on same panel as the owned cell
+      for (int k = 0; k <= nl; ++k) remap_field(0, k) = field(0, 0, 0, k);
     }
   }
 };

@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-09 (night, local): `psy::invoke` takes `HALO_CELL_COLUMN` and `OWNED_AND_HALO_CELL_COLUMN` kernels (the algorithm passes `psy::halo_depth(n)` last). `remap_on_extended_mesh` is a kernel (the weights and line positions are multidata W3 data on the 2D mesh, as in the Fortran), and so is `calc_detj_at_w3` on the extended coordinates. The reason HALO-DEPTH below no longer blocks anything by itself.
+
 2026-12-09 (evening, local): `poly_adv_update`, `w3h_advective_update` and `w3v_advective_update` are `psy::invoke` kernels (`STENCIL(CROSS2D)` on the reconstruction and the wind, the W3 inverse mass matrix as an operator); `reconstruction_view` and the hand exchange of the reconstruction are gone. No hand loop reads a multidata field as a view any more.
 
 2026-12-09 (cloud, multidata): `psy::invoke` takes multidata fields (FunctionSpace ndata); `poly1d/poly2d_reconstruction`, `polyh_wtheta_koren`, `poly1d_vert_w3_reconstruction`, `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` and the pack/unpack exchange of the reconstruction are converted.
@@ -20,7 +22,7 @@ Reasons used below:
 - INTERGRID: restriction/prolongation kernels
 - STENCIL: stencil deeper than 1 or X1D/Y1D, or stencil data held as hand-built views
 - LITE: PSyKAl-lite (hand-written Fortran loop, no generated code)
-- HALO-DEPTH: HALO_CELL_COLUMN / OWNED_AND_HALO_CELL_COLUMN kernels
+- HALO-DEPTH: HALO_CELL_COLUMN / OWNED_AND_HALO_CELL_COLUMN kernels (supported by invoke since 2026-12-09; the entries left with this reason have another one too)
 - NOT-KERNEL: no Fortran kernel (port-only helper, host set-up, solver reduction)
 
 ## apps/gungho_model
@@ -47,8 +49,6 @@ Reasons used below:
 | semi_implicit.cpp:437-443 (+441,442) | pack_broken/unpack_broken: hand halo exchange of the broken W2h field through a W3 scratch field | (Fortran: halo_exchange of y_uv_broken, depth 1) | W2BROKEN |
 | si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
 | si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
-| transport.cpp:88 (+100) | calc_detj_at_w3 on the extended coordinates, owned + all halo cells, `set_clean(halo_depth)` | sci_calc_detj_at_w3_kernel | HALO-DEPTH |
-| transport.cpp:759 (+749, 752) | remap_on_extended_mesh over cells last_edge_cell..last_halo_cell(depth) | remap_on_extended_mesh_kernel via psykal_lite_transport_mod | LITE + HALO-DEPTH + MULTIDATA (weights/indices as Views, linear branch only) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | transport.cpp:811,812,819,962,963,970,1078,1606 | `exchange_if_dirty` of chi/panel_id/mass-matrix diagonals/heights before the host coefficient builders | compute_hori_mol_coeffs_1d / compute_hori_mol_coeffs / vert coefficient set-up (the poly*_coeffs kernels, run on the host into Views) | the coefficients are now multidata fields, built on the host from Views (builders not converted) |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
