@@ -59,6 +59,8 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
             V1<double> tot_tfall_gb, V2<double> tot_tfall_surft, V3<double> w_flux_soilt, V2<double> qbase_soilt,
             V3<double> qbase_l_soilt, V2<double> qbase_zw_soilt, V2<double> fch4_wetl_soilt,
             V2<double> fch4_wetl_cs_soilt, V2<double> fch4_wetl_npp_soilt, V2<double> fch4_wetl_resps_soilt,
-            V2<double> n_leach_soilt);
+            V2<double> n_leach_soilt, int soil_pts_domain = -1);
+// soil_pts_domain: the number of soil points of the whole domain when this call handles only a chunk of its columns
+// (the Fortran branches on `soil_pts /= 0` for the whole domain; the branches differ at land-ice points), else -1.
 
 }  // namespace lfric::physics

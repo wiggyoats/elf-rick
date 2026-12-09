@@ -63,7 +63,8 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
             V1<double> tot_tfall_gb, V2<double> tot_tfall_surft, V3<double> w_flux_soilt, V2<double> qbase_soilt,
             V3<double> qbase_l_soilt, V2<double> qbase_zw_soilt, V2<double> fch4_wetl_soilt,
             V2<double> fch4_wetl_cs_soilt, V2<double> fch4_wetl_npp_soilt, V2<double> fch4_wetl_resps_soilt,
-            V2<double> n_leach_soilt) {
+            V2<double> n_leach_soilt, int soil_pts_domain) {
+  const bool any_soil = (soil_pts_domain >= 0 ? soil_pts_domain : soil_pts) != 0;
   using jules_hydrology_mod::l_wetland_unfrozen;
   using jules_hydrology_mod::ti_max;
   using jules_hydrology_mod::zw_max;
@@ -186,7 +187,7 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
 
   // TOPMODEL base flow
   if (l_top) {
-    if (soil_pts != 0) {
+    if (any_soil) {
       for (m = 1; m <= nsoilt; ++m) {
         calc_baseflow_jules(land_pts, sm_levels, soil_pts, soil_index, sl3<double>(bexp_soilt, m, 1),
                             sl2<double>(fexp_soilt, m), sl3<double>(sthf_soilt, m, 1), sl2<double>(ti_mean_soilt, m),
@@ -213,7 +214,7 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
     }
   }
 
-  if (soil_pts != 0) {
+  if (any_soil) {
     // (l_irrig_dmd = .false.: the irrigation branch with soil_hyd_update is not ported)
     for (m = 1; m <= nsoilt; ++m) {
       soil_hyd(land_pts, sm_levels, soil_pts, timestep, l_top, l_soil_sat_down, soil_index,
@@ -276,7 +277,7 @@ void hydrol(int land_pts, int soil_pts, int lice_pts, int sm_levels, int npft, i
   }  // soil_pts
 
   // Update the soil temperatures
-  if (soil_pts != 0) {
+  if (any_soil) {
     if (nsoilt == 1) {
       m = 1;
       soil_htc(land_pts, sm_levels, nsurft, soil_pts, timestep, soil_index, surft_pts, surft_index, nsnow_surft,
