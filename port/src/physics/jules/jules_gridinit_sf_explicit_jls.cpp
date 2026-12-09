@@ -16,7 +16,8 @@ void jules_gridinit_sf_explicit(V2<double> flandg, V2<double> pstar, V2<double> 
                                 V2<double> fqw_1, V2<double> ftl_1, V2<double> flandfac, V2<double> fseafac,
                                 V2<double> cdr10m, V2<double> t1_sd, V2<double> q1_sd, V2<double> rhostar,
                                 V2<double> vshr, V2<double> vshr_land, V2<double> vshr_ssi, V2<int> mapi, V2<int> mapj,
-                                int stencil_i, int stencil_j) {
+                                int stencil_i, int stencil_j, V2<double> flandg_all, V2<double> u_1_all,
+                                V2<double> v_1_all, V2<double> u_0_all, V2<double> v_0_all) {
   using planet_constants_mod::r;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
@@ -55,6 +56,12 @@ void jules_gridinit_sf_explicit(V2<double> flandg, V2<double> pstar, V2<double> 
 
   if (jules_sea_seaice_mod::l_ctile && jules_sea_seaice_mod::buddy_sea_on) {
     constexpr double flandmin = 0.2;
+    // The stencil map holds cell numbers of the whole domain: the whole-domain fields when the caller works on a
+    // chunk of columns (then flandg and the winds are chunk-local), else the caller's own arrays.
+    const bool whole = flandg_all.p != nullptr;
+    const V2<double> flandg_m = whole ? flandg_all : flandg;
+    const V2<double> u_1_m = whole ? u_1_all : u_1_px, v_1_m = whole ? v_1_all : v_1_px;
+    const V2<double> u_0_m = whole ? u_0_all : u_0_px, v_0_m = whole ? v_0_all : v_0_px;
     for (int j = 1; j <= t_j_length; ++j) {
       for (int i = 1; i <= t_i_length; ++i) {
         fseafac(i, j) = 1.0;
@@ -65,9 +72,9 @@ void jules_gridinit_sf_explicit(V2<double> flandg, V2<double> pstar, V2<double> 
           int n_av_ws = 0;
           for (int i_s = 1; i_s <= stencil_i; ++i_s) {
             for (int j_s = 1; j_s <= stencil_j; ++j_s) {
-              if (flandg(mapi(i, i_s), mapj(j, j_s)) < 0.001) {  // basically a sea point
-                const double ushear = u_1_px(mapi(i, i_s), mapj(j, j_s)) - u_0_px(mapi(i, i_s), mapj(j, j_s));
-                const double vshear = v_1_px(mapi(i, i_s), mapj(j, j_s)) - v_0_px(mapi(i, i_s), mapj(j, j_s));
+              if (flandg_m(mapi(i, i_s), mapj(j, j_s)) < 0.001) {  // basically a sea point
+                const double ushear = u_1_m(mapi(i, i_s), mapj(j, j_s)) - u_0_m(mapi(i, i_s), mapj(j, j_s));
+                const double vshear = v_1_m(mapi(i, i_s), mapj(j, j_s)) - v_0_m(mapi(i, i_s), mapj(j, j_s));
                 const double vshr2 = fmax2(1.0e-10, ushear * ushear + vshear * vshear);
                 seawind = seawind + std::sqrt(vshr2);
                 n_av_ws = n_av_ws + 1;
