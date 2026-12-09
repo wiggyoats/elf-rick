@@ -4086,3 +4086,21 @@ mphys fell 22%; the others are within load noise, i.e. the A1..A4 change gave no
   with `buddy_sea` on, each column reads neighbours' `flandg` and winds through absolute cell numbers. Threading it by
   chunks would need those globals made thread-local/per-chunk and the neighbour reads kept on whole-field indices.
 - conv_gr/bl_imp2 set-up costs: no allocation hot spot found by sampling; not investigated further.
+
+**Quieter-machine measurement (1 thread, glob-gal10, load average ~12, base binary = `main` at 1021201 vs this branch,
+run alternately; checksums identical to the reference in both):**
+
+| call site | before | after |
+|---|---|---|
+| mphys | 4.366 | 2.801 |
+| conv_gr | 6.608 | 6.102 |
+| lw | 6.434 | 6.057 |
+| sw | 2.997 | 2.687 |
+| jules_exp | 0.916 | 0.933 |
+| whole run (wall) | 76.9 s | 72.8 s |
+
+So mphys -36% at one thread; the A1..A4 change gives roughly 5-8% on conv_gr/lw/sw. The 4-thread table above was
+taken under a load of 20+ and a 4-thread before/after on the quiet machine was not obtained (the load came back).
+Also: glob-gal10 at 1, 3 and 4 threads gives checksums identical to the reference. `ctest -R "atm|kcap"`: 21 pass, the 7
+known machine failures fail, and the 9 `kcap_*` tests abort because `reference/atm/<case>/kcap` does not exist in this
+checkout (nor in the main one; `std::filesystem` error before any physics runs), so they were not exercised.
