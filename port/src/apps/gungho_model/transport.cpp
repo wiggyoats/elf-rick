@@ -26,7 +26,6 @@
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
 #include "science/dynamics.hpp"
-#include "science/gfortran_matmul.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/ffsl_kernels.hpp"
 #include "science/kernels.hpp"
@@ -335,120 +334,6 @@ int get_number_mol_substeps(TransportController& tc) {
   return tc.num_mol_3d_substeps;
 }
 
-// ---------------------------------------------------------------------------
-// Reconstruction weights (ports of poly2d_flux_coeffs_kernel_mod,
-// poly_helper_functions_mod and poly1d_vert_flux_coeffs_kernel_mod)
-// ---------------------------------------------------------------------------
-
-using Vec3 = std::array<r_def, 3>;
-
-Vec3 cross_product(const Vec3& x, const Vec3& y) {
-  return {x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]};
-}
-r_def dot_product(const Vec3& x, const Vec3& y) {
-  r_def s = 0.0;
-  for (int i = 0; i < 3; ++i) s = s + x[i] * y[i];
-  return s;
-}
-r_def magnitude(const Vec3& x) { return std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); }
-
-// Port of local_distance_2d on the sphere: the position of x1 relative to x0
-// in a local plane, with xn fixing the first axis.
-std::array<r_def, 2> local_distance_2d(const Vec3& x0, const Vec3& x1, const Vec3& xn, const bool spherical = true,
-                                       const r_def domain_x = 0.0, const r_def domain_y = 0.0) {
-  if (!spherical) {
-    // Planar: the displacement, across the periodic boundary where that is
-    // shorter, in the frame of xn.
-    Vec3 dx = {x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]};
-    if (std::fabs(dx[0]) > 0.5 * domain_x) dx[0] = dx[0] - std::copysign(1.0, dx[0]) * domain_x;
-    if (std::fabs(dx[1]) > 0.5 * domain_y) dx[1] = dx[1] - std::copysign(1.0, dx[1]) * domain_y;
-    return {-dx[0] * xn[1] + dx[1] * xn[0], -dx[1] * xn[1] + dx[0] * xn[0]};
-  }
-  const r_def eps = 2.220446049250313e-16;
-  const r_def m0 = magnitude(x0), m1 = magnitude(x1);
-  const Vec3 y0 = {x0[0] / m0, x0[1] / m0, x0[2] / m0}, y1 = {x1[0] / m1, x1[1] / m1, x1[2] / m1};
-  Vec3 xn1 = cross_product(y0, y1);
-  const r_def mag = magnitude(xn1);
-  if (mag > eps) xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
-  const r_def sinth = dot_product(y0, cross_product(xn, xn1));
-  const r_def costh = dot_product(xn, xn1);
-  return {std::asin(mag) * costh, std::asin(mag) * sinth};
-}
-
-using tk::int_power;  // x**n for the small whole powers the monomials use
-
-// The monomials x^px y^py of degree up to `order`, in LFRic's order.
-std::vector<r_def> monomials(const std::array<r_def, 2>& xx, const int nmonomial) {
-  std::vector<r_def> fn(nmonomial);
-  int px = 0, py = 0;
-  for (int m = 0; m < nmonomial; ++m) {
-    if (px == 0 && py == 0)
-      fn[m] = 1.0;
-    else if (px == 0)
-      fn[m] = int_power(xx[1], py);
-    else if (py == 0)
-      fn[m] = int_power(xx[0], px);
-    else
-      fn[m] = int_power(xx[0], px) * int_power(xx[1], py);
-    px = px - 1;
-    py = py + 1;
-    if (px < 0) {
-      px = py;
-      py = 0;
-    }
-  }
-  return fn;
-}
-
-// Port of buildadvcoeff: turn the integrals of each monomial over each stencil
-// cell into the weights of the constrained least-squares polynomial fit.
-void buildadvcoeff(gfortran::Matrix& int_monomial, const int ns, const int nmonomial) {
-  const int nm = nmonomial + 1;
-  gfortran::Matrix l = int_monomial, lt(nmonomial, std::vector<r_def>(ns));
-  for (int i = 0; i < ns; ++i)
-    for (int j = 0; j < nmonomial; ++j) lt[j][i] = l[i][j];
-  const gfortran::Matrix ltl = gfortran::matmul(lt, l);
-  r_def m[kernels::max_ndf_local][kernels::max_ndf_local], minv[kernels::max_ndf_local][kernels::max_ndf_local];
-  if (nm > kernels::max_ndf_local) throw std::runtime_error("buildadvcoeff: polynomial order too high");
-  for (int i = 0; i < nmonomial; ++i) {
-    for (int j = 0; j < nmonomial; ++j) m[i][j] = ltl[i][j];
-    m[i][nmonomial] = lt[i][0];
-    m[nmonomial][i] = l[0][i];
-  }
-  m[nmonomial][nmonomial] = 0.0;
-  kernels::matrix_invert_lu(m, minv, nm);
-  gfortran::Matrix r(nm, std::vector<r_def>(ns, 0.0)), minv_m(nm, std::vector<r_def>(nm));
-  for (int i = 0; i < nmonomial; ++i) r[i] = lt[i];
-  r[nmonomial][0] = 1.0;
-  for (int i = 0; i < nm; ++i)
-    for (int j = 0; j < nm; ++j) minv_m[i][j] = minv[i][j];
-  const gfortran::Matrix q = gfortran::matmul(minv_m, r);
-  for (int i = 0; i < ns; ++i)
-    for (int j = 0; j < nmonomial; ++j) int_monomial[i][j] = q[j][i];
-}
-
-// Host copies of the coordinate fields, with the conversion of a point to
-// Cartesian coordinates the coefficient kernels use (chir2xyz).
-struct HostGeometry {
-  Kokkos::View<r_def*, Kokkos::HostSpace> chi1, chi2, chi3, panel;
-  bool xyz;
-  explicit HostGeometry(const Coordinates& c)
-      : chi1(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data())),
-        chi2(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data())),
-        chi3(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data())),
-        panel(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data())),
-        xyz(c.transform.xyz) {
-    if (!c.transform.xyz && c.transform.to_stretch)
-      throw std::runtime_error("gungho_model port: stretched meshes are not ported");
-  }
-  Vec3 chir2xyz(const Vec3& chi, const int ipanel) const {
-    if (xyz) return chi;
-    Vec3 out;
-    coords::alphabetar2xyz(chi[0], chi[1], chi[2], ipanel, out[0], out[1], out[2]);
-    return out;
-  }
-};
-
 }  // namespace
 
 // Port of extend_chi_field_code (get_extended_coordinates): the coordinates
@@ -670,300 +555,6 @@ Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_i
   return remap;
 }
 
-// Port of local_distance_1d: the signed distance of x1 from x0 along the
-// line through the two cell centres (xn is its normal).
-r_def local_distance_1d(const Vec3& x0, const Vec3& x1, const Vec3& xn, const r_def domain_x, const r_def domain_y,
-                        const bool spherical) {
-  if (spherical) {
-    const r_def eps = 2.220446049250313e-16;
-    const r_def m0 = std::sqrt(x0[0] * x0[0] + x0[1] * x0[1] + x0[2] * x0[2]);
-    const r_def m1 = std::sqrt(x1[0] * x1[0] + x1[1] * x1[1] + x1[2] * x1[2]);
-    const Vec3 y0 = {x0[0] / m0, x0[1] / m0, x0[2] / m0}, y1 = {x1[0] / m1, x1[1] / m1, x1[2] / m1};
-    Vec3 xn1 = cross_product(y0, y1);
-    const r_def mag = magnitude(xn1);
-    if (mag > eps) xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
-    return std::asin(mag) * dot_product(xn, xn1);
-  }
-  Vec3 dx = {x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]};
-  if (std::fabs(dx[0]) > 0.5 * domain_x) dx[0] = dx[0] - std::copysign(1.0, dx[0]) * domain_x;
-  if (std::fabs(dx[1]) > 0.5 * domain_y) dx[1] = dx[1] - std::copysign(1.0, dx[1]) * domain_y;
-  return -dx[0] * xn[1] + dx[1] * xn[0];
-}
-
-// Ports of poly1d_flux_coeffs_code (W3) and poly1d_advective_coeffs_code
-// (Wtheta, with for_wtheta), for oned_reconstruction: for each column and
-// each side face, the weights of the order + 1 cells in a line through the
-// cell across that face, in the value reconstructed on it. Stored as
-// (cell, face * (order + 1) + point); points are the cell, then pairs of
-// neighbours going out (the cross stencil's W, E or S, N branches).
-Kokkos::View<r_def**> compute_hori_mol_coeffs_1d(Model& model, const bool for_wtheta) {
-  const NamelistTransport& t = model.settings.transport;
-  const int order = t.fv_horizontal_order;
-  const int stencil_depth = order / 2, np = order + 1;
-  if (order != 2) throw std::runtime_error("gungho_model port: 1D reconstruction is ported for order 2 only");
-  if (np > kernels::max_ndf_local) throw std::runtime_error("compute_hori_mol_coeffs_1d: order too high");
-  // With the extended mesh the coordinates are the extended ones and every
-  // point is in the owned panel. (The extended mass-matrix diagonal LFRic
-  // builds equals the plain one: owned cells keep their coordinates and the
-  // halo values are exchanged.)
-  const bool extended_mesh = t.panel_edge_treatment == "extended_mesh";
-  Coordinates c = model.coordinates;
-  if (extended_mesh) {
-    const std::array<Field, 3>& ext = get_extended_coordinates(model);
-    for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
-  }
-  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
-  ops::exchange_if_dirty(c.panel_id);
-  if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
-    model.transport.mm_wtheta_diag = Field(model.fs(FsKind::Wtheta), "mm_wtheta_diag");
-    builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
-    ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
-  }
-  const Field& mm_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_mm_w3_diag(model);
-  ops::exchange_if_dirty(mm_diag);
-  const FunctionSpace& fs = mm_diag.fs();
-  const FunctionSpace& wx = c.chi[0].fs();
-  const FunctionSpace& pid = c.panel_id.fs();
-  const Mesh& mesh = fs.mesh();
-  const bool spherical = mesh.is_spherical();
-  const LocalMesh& lm = mesh.local_mesh();
-  const r_def domain_x = lm.domain_max_x - lm.domain_min_x, domain_y = lm.domain_max_y - lm.domain_min_y;
-  const auto smap = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.stencil_cross(1).dofmap);
-  const auto ssize = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.stencil_cross(1).local_size);
-  const auto smap_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.stencil_cross(1).dofmap);
-  const auto smap_pid = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), pid.stencil_cross(1).dofmap);
-
-  // Wtheta: Gauss-Lobatto points over the cell at the top of the model, and
-  // the middle of each top edge. W3: Gaussian points at mid-height of the
-  // top layer, and the middle of each side face.
-  const QuadratureXYoZ qr = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
-                                       : QuadratureXYoZ(order + 1, order + 1, order + 1);
-  const kernels::QuadratureViews q(qr);
-  const QuadratureFace qrf = for_wtheta ? QuadratureFace::top_edges(1) : QuadratureFace(1, 1);
-  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(q.points, false));
-  const auto face_basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ops::face_basis(wx, qrf));
-  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  // The point the cell centre is taken at: Wtheta (nqp_h + 1) / 2 at the top;
-  // W3 nqp_v + (nqp_v + 1) / 2 (the Fortran's qh0) at the middle level.
-  const int qv = for_wtheta ? nqp_v - 1 : (nqp_v + 1) / 2 - 1;
-  const int qc = for_wtheta ? (nqp_h + 1) / 2 - 1 : nqp_v + (nqp_v + 1) / 2 - 1;
-
-  r_def transform_radius = 0.0;
-  if (spherical && !c.transform.xyz) {
-    r_def chi3_min, chi3_max;
-    builtins::field_min_max(c.chi[2], chi3_min, chi3_max);
-    transform_radius = 1.0 + std::fabs(chi3_min);
-  }
-  const HostGeometry g(c);
-  const int owned_panel = static_cast<int>(g.panel(0));
-  const auto mdiag = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm_diag.data());
-  const int nlayers = fs.nlayers(), kx = nlayers - 1, ndf_wx = wx.ndf();
-  const int ncells = mesh.last_edge_cell();
-  // map1d(point, face): the stencil entry (cross order: centre, W, S, E, N).
-  int map1d[kernels::max_ndf_local][4];
-  for (int face = 0; face < 4; ++face) {
-    map1d[0][face] = 0;
-    int depth = 1;
-    const int face_mod = ((face + 2) % 2) * stencil_depth;
-    for (int st = 2; st <= stencil_depth + 1; ++st) {
-      map1d[st + depth - 2][face] = st + face_mod - 1;
-      map1d[st + depth - 1][face] = st + order + face_mod - 1;
-      ++depth;
-    }
-  }
-
-  Kokkos::View<r_def**> coeffs("hori_mol_coeffs_1d", ncells, 4 * np);
-  const auto coeff = Kokkos::create_mirror_view(coeffs);
-  const auto point = [&](const int cell, const int stencil, const auto& basis_value) {
-    Vec3 x = {0.0, 0.0, 0.0};
-    for (int df = 0; df < ndf_wx; ++df) {
-      const int ijk = smap_wx(cell, stencil, df) + kx;
-      const r_def b = basis_value(df);
-      x[0] = x[0] + g.chi1(ijk) * b;
-      x[1] = x[1] + g.chi2(ijk) * b;
-      x[2] = x[2] + g.chi3(ijk) * b;
-    }
-    const int ipanel = extended_mesh ? owned_panel : static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
-    return g.chir2xyz({x[0], x[1], x[2] + transform_radius}, ipanel);
-  };
-  const int ispherical = spherical ? 1 : 0;
-  for (int cell = 0; cell < ncells; ++cell) {
-    for (int df = 0; df < 4 * np; ++df) coeff(cell, df) = 0.0;
-    if (stencil_depth * 4 + 1 > ssize(cell)) {
-      coeff(cell, 0) = 1.0;
-      continue;
-    }
-    const Vec3 x0 = point(cell, 0, [&](int df) { return basis_wx(0, df, qc + qv * nqp_h); });
-    for (int face = 0; face < 4; ++face) {
-      r_def int_monomial[kernels::max_ndf_local][kernels::max_ndf_local], inv[kernels::max_ndf_local][kernels::max_ndf_local];
-      for (int i = 0; i < np; ++i)
-        for (int j = 0; j < np; ++j) int_monomial[i][j] = 0.0;
-      Vec3 x1 = point(cell, face + 1, [&](int df) { return basis_wx(0, df, qc + qv * nqp_h); });
-      Vec3 xn1;
-      if (for_wtheta) {
-        xn1 = spherical ? cross_product(x0, x1)
-                        : Vec3{x0[1] - x1[1], x0[0] - x1[0], x0[0] * x1[1] - x0[1] * x1[0]};
-      } else {
-        x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
-        xn1 = cross_product(x0, x1);
-      }
-      const r_def mag = std::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
-      xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
-      r_def area[kernels::max_ndf_local];
-      for (int st = 0; st < np; ++st) {
-        const int e = map1d[st][face];
-        if (for_wtheta) {
-          const int k = nlayers;  // the top level: the cell's bottom dof plus nlayers
-          area[st] = mdiag(smap(cell, e, 0) + k);
-        } else {
-          area[st] = mdiag(smap(cell, e, 0) + kx);
-        }
-        for (int qp = 0; qp < nqp_h; ++qp) {
-          Vec3 xq = point(cell, e, [&](int df) { return basis_wx(0, df, qp + qv * nqp_h); });
-          if (for_wtheta) xq[2] = ispherical * xq[2] + (1 - ispherical) * x0[2];
-          const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
-          for (int m = 0; m < np; ++m) {
-            const r_def fn = m == 0 ? 1.0 : int_power(xx, m);
-            int_monomial[st][m] = int_monomial[st][m] + q.wqp_h_host[qp] * fn * area[st];
-          }
-        }
-      }
-      kernels::matrix_invert_lu(int_monomial, inv, np);
-      for (int qp = 0; qp < qrf.np; ++qp) {
-        const Vec3 xq = point(cell, 0, [&](int df) { return face_basis_wx(0, df, qp, face); });
-        const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
-        r_def monomial[kernels::max_ndf_local];
-        for (int st = 0; st < np; ++st) monomial[st] = st == 0 ? 1.0 : int_power(xx, st);
-        for (int st = 0; st < np; ++st) {
-          // beta = MATMUL(inv, delta_st) is column st of inv.
-          r_def dot = 0.0;
-          for (int i = 0; i < np; ++i) dot = dot + monomial[i] * inv[i][st];
-          coeff(cell, st + face * np) = dot * area[st];
-        }
-      }
-    }
-  }
-  Kokkos::deep_copy(coeffs, coeff);
-  return coeffs;
-}
-
-// Port of get_hori_w3_mol_coeffs (poly2d_flux_coeffs_code) and, with
-// for_wtheta, of get_hori_wt_mol_coeffs (poly2d_advective_coeffs_code): for
-// each column and each of its four side faces, the weight of every cell of
-// the 3 x 3 stencil in the value reconstructed on that face. The W3 version
-// works at mid-height of the top layer with Gaussian quadrature over cells
-// and faces; the Wtheta version at the top of the model with Gauss-Lobatto
-// quadrature over cells and Gaussian points along the cells' top edges.
-Kokkos::View<r_def**> compute_hori_mol_coeffs(Model& model, const bool for_wtheta) {
-  const NamelistTransport& t = model.settings.transport;
-  const int order = t.fv_horizontal_order;
-  if (t.oned_reconstruction) return compute_hori_mol_coeffs_1d(model, for_wtheta);
-  if (order % 2 != 0)
-    throw std::runtime_error("gungho_model port: only even-order 2D horizontal reconstruction is ported");
-  const int stencil_size = 1 + 2 * order + order * order, stencil_extent = order / 2;
-  const int nmonomial = (order + 1) * (order + 2) / 2;
-  const Coordinates& c = model.coordinates;
-  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
-  ops::exchange_if_dirty(c.panel_id);
-  if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
-    model.transport.mm_wtheta_diag = Field(model.fs(FsKind::Wtheta), "mm_wtheta_diag");
-    builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
-    ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
-  }
-  const Field& mm_w3_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_mm_w3_diag(model);
-  ops::exchange_if_dirty(mm_w3_diag);
-
-  const FunctionSpace& w3 = mm_w3_diag.fs();
-  const FunctionSpace& wx = c.chi[0].fs();
-  const FunctionSpace& pid = c.panel_id.fs();
-  const auto smap_w3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_region(stencil_extent).dofmap);
-  const auto cells_in_stencil =
-      Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.stencil_region(stencil_extent).local_size);
-  const auto smap_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.stencil_region(stencil_extent).dofmap);
-  const auto smap_pid = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), pid.stencil_region(stencil_extent).dofmap);
-
-  const QuadratureXYoZ qr = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
-                                       : QuadratureXYoZ(order + 1, order + 1, order + 1);
-  const kernels::QuadratureViews q(qr);
-  const QuadratureFace qrf = for_wtheta ? QuadratureFace::top_edges(order + 1) : QuadratureFace(order + 1, 1);
-  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(q.points, false));
-  const auto face_basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ops::face_basis(wx, qrf));
-  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const int qv0 = for_wtheta ? nqp_v - 1 : (nqp_v + 1) / 2 - 1, qh0 = (nqp_h + 1) / 2 - 1;
-
-  r_def transform_radius = 0.0;
-  if (!c.transform.xyz) {
-    r_def chi3_min, chi3_max;
-    builtins::field_min_max(c.chi[2], chi3_min, chi3_max);
-    transform_radius = 1.0 + std::fabs(chi3_min);
-  }
-  const HostGeometry g(c);
-  const bool spherical = w3.mesh().is_spherical();
-  const LocalMesh& lm = w3.mesh().local_mesh();
-  const r_def domain_x = lm.domain_max_x - lm.domain_min_x, domain_y = lm.domain_max_y - lm.domain_min_y;
-  const auto mdw3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), mm_w3_diag.data());
-  // The layer the coordinates are taken from, and the level of the area field.
-  const int k = w3.nlayers() - 1, ndf_wx = wx.ndf();
-  const int k_area = for_wtheta ? w3.nlayers() : w3.nlayers() - 1;
-  const int ncells = w3.mesh().last_edge_cell();
-
-  Kokkos::View<r_def**> coeffs("hori_mol_coeffs", ncells, 4 * stencil_size);
-  const auto coeff = Kokkos::create_mirror_view(coeffs);
-
-  // The coordinates at a quadrature point of stencil cell `stencil`.
-  const auto point = [&](const int cell, const int stencil, const auto& basis_value) {
-    Vec3 x = {0.0, 0.0, 0.0};
-    for (int df = 0; df < ndf_wx; ++df) {
-      const int ijk = smap_wx(cell, stencil, df) + k;
-      const r_def b = basis_value(df);
-      x[0] = x[0] + g.chi1(ijk) * b;
-      x[1] = x[1] + g.chi2(ijk) * b;
-      x[2] = x[2] + g.chi3(ijk) * b;
-    }
-    const int ipanel = static_cast<int>(g.panel(smap_pid(cell, stencil, 0)));
-    return g.chir2xyz({x[0], x[1], x[2] + transform_radius}, ipanel);
-  };
-
-  for (int cell = 0; cell < ncells; ++cell) {
-    const int nstencil = cells_in_stencil(cell);
-    const Vec3 x0 = point(cell, 0, [&](int df) { return basis_wx(0, df, qh0 + qv0 * nqp_h); });
-    Vec3 x1 = point(cell, 1, [&](int df) { return basis_wx(0, df, qh0 + qv0 * nqp_h); });
-    const int ispherical = spherical ? 1 : 0;
-    x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
-    Vec3 xn1 = cross_product(x0, x1);
-    const r_def mag = magnitude(xn1);
-    xn1 = {xn1[0] / mag, xn1[1] / mag, xn1[2] / mag};
-
-    for (int df = 0; df < 4 * stencil_size; ++df) coeff(cell, df) = 0.0;
-    std::vector<r_def> area(stencil_size, 1.0);
-    gfortran::Matrix int_monomial(stencil_size, std::vector<r_def>(nmonomial, 0.0));
-    for (int stencil = 0; stencil < nstencil; ++stencil) {
-      area[stencil] = mdw3(smap_w3(cell, stencil, 0) + k_area);
-      for (int qp = 0; qp < nqp_h; ++qp) {
-        const Vec3 xq = point(cell, stencil, [&](int df) { return basis_wx(0, df, qp + qv0 * nqp_h); });
-        const std::vector<r_def> fn = monomials(local_distance_2d(x0, xq, xn1, spherical, domain_x, domain_y), nmonomial);
-        for (int m = 0; m < nmonomial; ++m)
-          int_monomial[stencil][m] = int_monomial[stencil][m] + q.wqp_h_host[qp] * fn[m] * area[stencil];
-      }
-    }
-    buildadvcoeff(int_monomial, stencil_size, nmonomial);
-
-    for (int face = 0; face < 4; ++face)
-      for (int qp = 0; qp < qrf.np; ++qp) {
-        const Vec3 xq = point(cell, 0, [&](int df) { return face_basis_wx(0, df, qp, face); });
-        const std::vector<r_def> fn = monomials(local_distance_2d(x0, xq, xn1, spherical, domain_x, domain_y), nmonomial);
-        for (int stencil = 0; stencil < nstencil; ++stencil) {
-          r_def poly = 0.0;
-          for (int m = 0; m < nmonomial; ++m) poly = poly + int_monomial[stencil][m] * fn[m];
-          const int ijp = stencil + face * stencil_size;
-          coeff(cell, ijp) = coeff(cell, ijp) + qrf.weights[face][qp] * poly * area[stencil];
-        }
-      }
-  }
-  Kokkos::deep_copy(coeffs, coeff);
-  return coeffs;
-}
-
 // ---------------------------------------------------------------------------
 // Method-of-lines transport of a W3 field in conservative form (ports of
 // mol_conservative_alg, advective_and_flux_alg, reconstruct_w3_field_alg and
@@ -982,40 +573,78 @@ Field make_reconstruction(Model& model, const FunctionSpace& fs, const int ndata
                name);
 }
 
-// The coefficient fields: the Fortran holds the reconstruction weights as multidata fields, ndata first (W3 on the
-// 2D mesh for the horizontal weights, Wtheta for the vertical ones). The weights are built on the host in views;
-// this moves one into a field whose cell c has its values from c * (values per cell).
-template <class View>
-Field coefficient_field(Model& model, const std::shared_ptr<const Mesh>& mesh, const FsKind kind, const int k_h,
-                        const int k_v, const int ndata, const View& weights, const char* name) {
-  const auto fs = model.spaces.get_fs(mesh, k_h, k_v, kind, ndata, true);
-  const Field field(fs, name);
-  const auto data = field.data();
-  const View w = weights;
-  constexpr int rank = View::rank;
-  const int ncells = static_cast<int>(w.extent(0)), per_cell = static_cast<int>(w.size() / w.extent(0));
-  const int inner = rank == 3 ? static_cast<int>(w.extent(2)) : 1;
-  if (static_cast<std::int64_t>(ncells) * per_cell > fs->undf())
-    throw std::runtime_error(std::string("gungho_model port: the weights ") + name + " do not fit their field");
-  Kokkos::parallel_for(
-      name, Kokkos::RangePolicy<>(0, ncells), KOKKOS_LAMBDA(const int cell) {
-        for (int j = 0; j < per_cell; ++j) {
-          if constexpr (rank == 2)
-            data(cell * per_cell + j) = w(cell, j);
-          else
-            data(cell * per_cell + j) = w(cell, j / inner, j % inner);
-        }
-      });
-  return field;
-}
-
-// Port of get_hori_w3_mol_coeffs / get_hori_wt_mol_coeffs: the weights as a W3 multidata field on the 2D mesh.
+// Port of get_hori_w3_mol_coeffs / get_hori_wt_mol_coeffs: the horizontal reconstruction weights, a W3 multidata
+// field on the 2D mesh (for each column, ndata = 4 faces (or top edges) x the stencil's cells), from
+// poly1d_flux_coeffs / poly2d_flux_coeffs (W3) or poly1d_advective_coeffs / poly2d_advective_coeffs (Wtheta, with
+// for_wtheta) through invoke. The W3 kernels work at mid-height of the top layer with Gaussian quadrature over the
+// cells and their side faces; the Wtheta ones at the top of the model with Gauss-Lobatto points over the cells and
+// Gaussian points along the top edges.
 const Field& get_hori_mol_coeffs(Model& model, const bool for_wtheta) {
   Field& coeffs = for_wtheta ? model.transport.hori_wt_mol_coeffs : model.transport.hori_w3_mol_coeffs;
-  if (!coeffs.is_initialised()) {
-    const Kokkos::View<r_def**> weights = compute_hori_mol_coeffs(model, for_wtheta);
-    coeffs = coefficient_field(model, model.meshes.twod, FsKind::W3, 0, 0, static_cast<int>(weights.extent(1)), weights,
-                               for_wtheta ? "hori_wt_mol_coeffs" : "hori_w3_mol_coeffs");
+  if (coeffs.is_initialised()) return coeffs;
+  const NamelistTransport& t = model.settings.transport;
+  const int order = t.fv_horizontal_order;
+  const bool oned = t.oned_reconstruction;
+  if (order != 2)
+    throw std::runtime_error(std::string("gungho_model port: ") + (oned ? "1D" : "2D") +
+                             " horizontal reconstruction is ported for order 2 only");
+  // With the 1D reconstruction on the extended mesh the coordinates are the extended ones and every point is in the
+  // owned panel. (The extended mass-matrix diagonal LFRic builds equals the plain one: owned cells keep their
+  // coordinates and the halo values are exchanged.)
+  const bool extended_mesh = oned && t.panel_edge_treatment == "extended_mesh";
+  Coordinates c = model.coordinates;
+  if (extended_mesh) {
+    const std::array<Field, 3>& ext = get_extended_coordinates(model);
+    for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
+  }
+  if (!c.transform.xyz && c.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: stretched meshes are not ported");
+  if (for_wtheta && !model.transport.mm_wtheta_diag.is_initialised()) {
+    model.transport.mm_wtheta_diag = Field(model.fs(FsKind::Wtheta), "mm_wtheta_diag");
+    builtins::setval_c(model.transport.mm_wtheta_diag, 0.0);
+    ops::mm_diagonal(model.transport.mm_wtheta_diag, model.constants->mass_matrix(FsKind::Wtheta));
+  }
+  const Field& mm_diag = for_wtheta ? model.transport.mm_wtheta_diag : get_mm_w3_diag(model);
+  const Mesh& mesh = mm_diag.fs().mesh();
+  const bool spherical = mesh.is_spherical();
+  const LocalMesh& lm = mesh.local_mesh();
+  const r_def domain_x = lm.domain_max_x - lm.domain_min_x, domain_y = lm.domain_max_y - lm.domain_min_y;
+  r_def transform_radius = 0.0;
+  if ((oned ? spherical : true) && !c.transform.xyz) {
+    r_def chi3_min, chi3_max;
+    builtins::field_min_max(c.chi[2], chi3_min, chi3_max);
+    transform_radius = 1.0 + std::fabs(chi3_min);
+  }
+  const int stencil_extent = order / 2, nlayers = mesh.nlayers(), nfaces_re_h = 4;
+  const int stencil_size = oned ? order + 1 : 1 + 2 * order + order * order;
+  const int ndata = 4 * stencil_size;
+  coeffs = Field(model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3, ndata, true),
+                 for_wtheta ? "hori_wt_mol_coeffs" : "hori_w3_mol_coeffs");
+  const auto chi = psy::stencil(c.chi, stencil_extent);
+  const auto mdiag = psy::stencil(mm_diag, stencil_extent);
+  const auto pid = psy::stencil(c.panel_id, stencil_extent);
+  const bool xyz = c.transform.xyz;
+  // Wtheta: Gauss-Lobatto points over the cell, two levels; W3: Gaussian points, order + 1 each way.
+  const QuadratureXYoZ qr_rule = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
+                                            : QuadratureXYoZ(order + 1, order + 1, order + 1);
+  const kernels::QuadratureViews qr(qr_rule);
+  const int face_points = oned ? 1 : order + 1;
+  if (for_wtheta) {
+    const QuadratureFace qre = QuadratureFace::horizontal_edges(face_points);
+    if (oned)
+      psy::invoke(tk::poly1d_advective_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+                  nfaces_re_h, transform_radius, domain_x, domain_y, extended_mesh, nlayers, qr, qre);
+    else
+      psy::invoke(tk::poly2d_advective_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+                  nfaces_re_h, stencil_size, transform_radius, domain_x, domain_y, nlayers, qr, qre);
+  } else {
+    const QuadratureFace qrf(face_points, 1);
+    if (oned)
+      psy::invoke(tk::poly1d_flux_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+                  transform_radius, domain_x, domain_y, extended_mesh, nlayers, qr, qrf);
+    else
+      psy::invoke(tk::poly2d_flux_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order, stencil_size,
+                  transform_radius, domain_x, domain_y, nlayers, qr, qrf);
   }
   return coeffs;
 }

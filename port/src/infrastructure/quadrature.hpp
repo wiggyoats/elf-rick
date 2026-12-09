@@ -113,15 +113,22 @@ struct QuadratureFace {
   std::vector<std::vector<r_def>> weights;           // [face][point]
 
   QuadratureFace() = default;
-  // Points along the four top edges of the cell instead (port of
-  // quadrature_edge_type for horizontal edges, top set).
-  static QuadratureFace top_edges(const int np_1) {
+  // Port of quadrature_edge_type(np_1, horizontal_edges = .true., vertical_edges = .false., ...): the eight
+  // horizontal edges, the four bottom ones (W, S, E, N, z = 0) then the four top ones (z = 1), with the
+  // Gaussian points and weights of np_1 points along each.
+  static QuadratureFace horizontal_edges(const int np_1) {
     QuadratureFace q(np_1, 1);
-    for (auto& face : q.points)
-      for (auto& point : face) point[2] = 1.0;
     std::vector<r_def> p1, w1;
     gaussian_rule(np_1, p1, w1);
-    for (auto& face : q.weights) face = w1;
+    for (int edge = 0; edge < 4; ++edge) {
+      for (auto& point : q.points[edge]) point[2] = 0.0;
+      q.weights[edge] = w1;
+    }
+    for (int edge = 0; edge < 4; ++edge) {
+      q.points.push_back(q.points[edge]);
+      for (auto& point : q.points.back()) point[2] = 1.0;
+      q.weights.push_back(w1);
+    }
     return q;
   }
 

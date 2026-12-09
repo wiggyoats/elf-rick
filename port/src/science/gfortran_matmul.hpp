@@ -23,6 +23,7 @@
 //     lanes added and remaining terms fused; for k < 8, in order, fused.
 #pragma once
 
+#include <Kokkos_Core.hpp>
 #include <cmath>
 #include <stdexcept>
 #include <vector>
@@ -31,30 +32,30 @@ namespace lfric::gfortran {
 
 using Matrix = std::vector<std::vector<double>>;  // [row][column]
 
-inline double matmul_element(const int k, const int region, const Matrix& a, const Matrix& b, const int i,
-                             const int j) {
-  const auto x = [&](const int l) { return a[i][l]; };
-  const auto y = [&](const int l) { return b[l][j]; };
+// Element (i, j) of the product, x(l) = a(i, l) and y(l) = b(l, j); `region` is matmul_region's. Device-callable,
+// for the transport coefficient kernels (apps/gungho_model/transport_kernels.hpp, buildadvcoeff).
+template <class X, class Y>
+KOKKOS_INLINE_FUNCTION double matmul_element(const int k, const int region, const X& x, const Y& y) {
   if (region == 0) {  // block interior
     double lane[2] = {0.0, 0.0};
     const int paired = k - k % 2;
-    for (int l = 0; l < paired; ++l) lane[l % 2] = std::fma(x(l), y(l), lane[l % 2]);
+    for (int l = 0; l < paired; ++l) lane[l % 2] = Kokkos::fma(x(l), y(l), lane[l % 2]);
     double s = lane[0] + lane[1];
-    for (int l = paired; l < k; ++l) s = std::fma(x(l), y(l), s);
+    for (int l = paired; l < k; ++l) s = Kokkos::fma(x(l), y(l), s);
     return s;
   }
   if (region == 1 || region == 2) {  // leftover row (1) or leftover column (2)
     double lane[4] = {0.0, 0.0, 0.0, 0.0};
     const int in_lanes = k - k % 4;
-    for (int l = 0; l < in_lanes; ++l) lane[l % 4] = std::fma(x(l), y(l), lane[l % 4]);
+    for (int l = 0; l < in_lanes; ++l) lane[l % 4] = Kokkos::fma(x(l), y(l), lane[l % 4]);
     double s = (lane[0] + lane[2]) + (lane[1] + lane[3]);
-    for (int l = in_lanes; l < k; ++l) s = region == 1 ? std::fma(x(l), y(l), s) : s + x(l) * y(l);
+    for (int l = in_lanes; l < k; ++l) s = region == 1 ? Kokkos::fma(x(l), y(l), s) : s + x(l) * y(l);
     return s;
   }
   // leftover row and column
   if (k < 8) {
     double s = 0.0;
-    for (int l = 0; l < k; ++l) s = std::fma(x(l), y(l), s);
+    for (int l = 0; l < k; ++l) s = Kokkos::fma(x(l), y(l), s);
     return s;
   }
   double lane[2] = {0.0, 0.0};
@@ -65,8 +66,14 @@ inline double matmul_element(const int k, const int region, const Matrix& a, con
       lane[q] = lane[q] + pair;
     }
   double s = lane[0] + lane[1];
-  for (int l = grouped; l < k; ++l) s = std::fma(x(l), y(l), s);
+  for (int l = grouped; l < k; ++l) s = Kokkos::fma(x(l), y(l), s);
   return s;
+}
+
+// Which part of an (m x n) result element (i, j) is in: 0 inside the largest multiples of 4, 1 a leftover row,
+// 2 a leftover column, 3 both.
+KOKKOS_INLINE_FUNCTION int matmul_region(const int i, const int j, const int m, const int n) {
+  return (i < m - m % 4 ? 0 : 1) + (j < n - n % 4 ? 0 : 2);
 }
 
 // c = MATMUL(a, b) for a (m x k) and b (k x n).
@@ -74,13 +81,11 @@ inline Matrix matmul(const Matrix& a, const Matrix& b) {
   const int m = static_cast<int>(a.size()), k = static_cast<int>(b.size()), n = static_cast<int>(b[0].size());
   if (!((m == 6 && k == 9 && n == 6) || (m == 7 && k == 7 && n == 9)))
     throw std::runtime_error("gfortran::matmul: summation order has not been measured for this shape");
-  const int block_rows = m - m % 4, block_cols = n - n % 4;
   Matrix c(m, std::vector<double>(n, 0.0));
   for (int i = 0; i < m; ++i)
-    for (int j = 0; j < n; ++j) {
-      const int region = (i < block_rows ? 0 : 1) + (j < block_cols ? 0 : 2);
-      c[i][j] = matmul_element(k, region, a, b, i, j);
-    }
+    for (int j = 0; j < n; ++j)
+      c[i][j] = matmul_element(k, matmul_region(i, j, m, n), [&](const int l) { return a[i][l]; },
+                               [&](const int l) { return b[l][j]; });
   return c;
 }
 
