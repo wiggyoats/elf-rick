@@ -8,6 +8,8 @@
 #include <limits>
 #include <vector>
 
+#include "physics/scratch_alloc.hpp"
+
 namespace lfric::physics {
 
 template <class T>
@@ -75,7 +77,7 @@ struct V4 {
 
 template <class T>
 struct A1 {
-  std::vector<T> v;
+  svec<T> v;
   int lo = 1;
   A1() = default;
   A1(int lo_, int hi, T init = uninit_value<T>()) : v(hi - lo_ + 1, init), lo(lo_) { alloc_flag = true; }
@@ -92,7 +94,7 @@ struct A1 {
 
 template <class T>
 struct A2 {
-  std::vector<T> v;
+  svec<T> v;
   int lo1 = 1, n1 = 1, lo2 = 1;
   A2() = default;
   A2(int lo1_, int hi1, int lo2_, int hi2, T init = uninit_value<T>())
@@ -110,7 +112,7 @@ struct A2 {
 
 template <class T>
 struct A3 {
-  std::vector<T> v;
+  svec<T> v;
   int lo1 = 1, n1 = 1, lo2 = 1, n2 = 1, lo3 = 1;
   A3() = default;
   A3(int lo1_, int hi1, int lo2_, int hi2, int lo3_, int hi3, T init = uninit_value<T>())
@@ -129,7 +131,7 @@ struct A3 {
 
 template <class T>
 struct A4 {
-  std::vector<T> v;
+  svec<T> v;
   int lo1 = 1, n1 = 1, lo2 = 1, n2 = 1, lo3 = 1, n3 = 1, lo4 = 1;
   A4() = default;
   A4(int lo1_, int hi1, int lo2_, int hi2, int lo3_, int hi3, int lo4_, int hi4, T init = uninit_value<T>())
