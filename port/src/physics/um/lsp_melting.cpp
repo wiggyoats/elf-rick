@@ -1,5 +1,6 @@
 // lsp_melting (UM large_scale_precipitation/lsp_melting.f90).
 // Water tracers (l_wtrac) are not ported.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_melting.hpp"
 
 #include <stdexcept>
@@ -35,9 +36,9 @@ void lsp_melting(int points, float timestep, const float* q, const float* q_ice,
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_melting: l_wtrac not ported");
-  std::vector<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points), temp7(points),
+  svec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points), temp7(points),
       dpr(points), area_inc(points), qprec(points);
-  std::vector<int> ix(points + 1);
+  svec<int> ix(points + 1);
   float tempw, pr02, delta_cf, delta_cff, rf_final, area_new, tmp;
   const int cry_offset = ice_type * ice_type_offset;
 

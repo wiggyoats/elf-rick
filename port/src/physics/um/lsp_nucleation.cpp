@@ -1,5 +1,6 @@
 // lsp_nucleation (UM large_scale_precipitation/lsp_nucleation.f90), with prognostic precipitation
 // fraction (l_mcr_precfrac), without heterogeneous freezing of rain (l_het_freezing_rain) and water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_nucleation.hpp"
 
 #include <cmath>
@@ -33,7 +34,7 @@ void lsp_nucleation(int points, float /*timestep*/, float* q, float* qcl, const 
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   if (l_het_freezing_rain) throw std::runtime_error("lsp_nucleation: l_het_freezing_rain not ported");
   float dqi, dqil, rhnuc, tnuc_kelvin;
-  std::vector<float> dqprec(points);
+  svec<float> dqprec(points);
 
   if (l_mcr_precfrac && i_update_precfrac == i_homog_areas) {
     if (l_subgrid_graupel_frac) {

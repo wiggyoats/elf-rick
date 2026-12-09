@@ -1,4 +1,5 @@
 // lsp_fall_precfrac (UM large_scale_precipitation/lsp_fall_precfrac.f90).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_fall_precfrac.hpp"
 
 #include <vector>
@@ -13,7 +14,7 @@ namespace lfric::physics {
 void lsp_fall_precfrac(int points, const float* qrain, const float* qgraup, const float* rainrate,
                        const float* grauprate, const float* dhi, const float* rhor, float* precfrac_k,
                        float* precfrac_fall) {
-  std::vector<float> qprec_k(points), qprec_fall(points);
+  svec<float> qprec_k(points), qprec_fall(points);
 
   if (mphys_inputs_mod::l_subgrid_graupel_frac) {
     for (int i = 1; i <= points; ++i) {

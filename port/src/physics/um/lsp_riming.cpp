@@ -1,5 +1,6 @@
 // lsp_riming (UM large_scale_precipitation/lsp_riming.f90).
 // Water tracers (l_wtrac) are not ported.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_riming.hpp"
 
 #include <memory>
@@ -26,7 +27,7 @@ void lsp_riming(int points, float timestep, float* qcl, float* qcf, float* t, co
                 const bool* l_use_agg_vt) {
   using mphys_inputs_mod::l_diff_icevt;
   constexpr float cloud_tol_riming = 0.001f;
-  std::vector<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
+  svec<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_riming: l_wtrac not ported");
   const int cry_offset = ice_type * ice_type_offset;
@@ -101,7 +102,7 @@ void lsp_riming_sphere(int points, float timestep, float* qcl, float* qcf, float
                        const bool* l_use_agg_vt) {
   using mphys_inputs_mod::l_diff_icevt;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
-  std::vector<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
+  svec<float> qcf_nofall(points), m_2_di(points), m_2_dic(points);
   float qclnew, dqi;
   const int cry_offset = ice_type * ice_type_offset;
 
@@ -157,7 +158,7 @@ void lsp_riming_graupel(int points, float timestep_mp, float one_over_tsi, const
   using mphys_inputs_mod::i_sg_correl;
   using mphys_inputs_mod::i_update_precfrac;
   using mphys_inputs_mod::not_generic_size_dist;
-  std::vector<float> cfliq_rim(points), cfliq_norim(points), dqgraup(points), qprec(points);
+  svec<float> cfliq_rim(points), cfliq_norim(points), dqgraup(points), qprec(points);
   std::unique_ptr<bool[]> l_use_agg_vt(new bool[points]());
   float frac;
 

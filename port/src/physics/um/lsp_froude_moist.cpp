@@ -1,4 +1,5 @@
 // lsp_froude_moist (UM large_scale_precipitation/lsp_froude_moist.f90).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_froude_moist.hpp"
 
 #include <cmath>
@@ -19,11 +20,11 @@ void lsp_froude_moist(int levels, int points, const double* u, const double* v, 
   const double fcrit = mphys_inputs_mod::fcrit;
 
   const std::size_t n = std::size_t(points) * levels;
-  std::vector<double> nsq(n);
-  std::vector<double> ulow(points), vlow(points), modu(points), nlow(points), zneu(points), zav(points),
+  svec<double> nsq(n);
+  svec<double> ulow(points), vlow(points), modu(points), nlow(points), zneu(points), zav(points),
       zav1(points), u_n(points), nav(points), uav(points), vav(points), fav(points), mt_high(points);
-  std::vector<int> ktop(points), kbot(points);
-  std::vector<char> l_sfblock(points), l_cont(points), l_cont2(points), l_cont3(points);
+  svec<int> ktop(points), kbot(points);
+  svec<char> l_sfblock(points), l_cont(points), l_cont2(points), l_cont3(points);
   double zav_new, dzt = 0.0, dzb = 0.0, dzu = 0.0, wind;
   auto X = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(points) * (k - 1); };
 
