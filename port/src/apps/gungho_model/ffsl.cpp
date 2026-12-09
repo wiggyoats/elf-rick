@@ -39,7 +39,8 @@ struct FfslState {
   Field dx_at_w2;  // get_dx_at_w2 (prime mesh), for viscosity
   std::map<const void*, std::array<Field, 4>> fourth_dl_dz;
   std::map<const void*, std::array<Field, 6>> third_dl_dz;  // dla 1..3, dlb 1..3
-  std::array<lfric::FieldT<int>, 4> panel_edge_fields;  // panel_edge_dist as fields on 2D W3 (W, E, S, N)
+  // get_panel_edge_dist: cells to the nearest panel edge in each direction, or -FAR_AWAY; on 2D W3 (W, E, S, N).
+  std::array<lfric::FieldT<int>, 4> panel_edge_fields;
 };
 
 namespace {
@@ -119,14 +120,10 @@ const FfslMeshConstants& get_ffsl_mesh_constants(Model& model) {
     c.face_selector_ns = to_view(ns, "face_selector_ns");
   }
 
-  // Panel edge distances (panel_edge_dist_code), owned cells.
+  // Panel edge distances (compute_panel_edge_dists: panel_edge_dist_kernel on the owned cells).
   {
     const Field& panel_id = model.coordinates.panel_id;
     if (&panel_id.fs().mesh() != &mesh) throw std::runtime_error("get_ffsl_mesh_constants: panel_id is not on the 2D mesh");
-    ops::exchange_if_dirty(panel_id);
-    const auto pid = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), panel_id.data());
-    std::array<std::vector<int>, 4> dist;
-    for (auto& d : dist) d.assign(w3.undf(), 0);
     const int ncells_global = mesh.local_mesh().ncells_global;
     int stencil_extent = max_halo_depth;
     const int ncolumns_1d = static_cast<int>(std::sqrt(static_cast<r_def>(ncells_global) / 6.0));
@@ -134,37 +131,11 @@ const FfslMeshConstants& get_ffsl_mesh_constants(Model& model) {
       log_event("Halo depth " + std::to_string(stencil_extent) + " is too long for this mesh", LogLevel::Warning);
       stencil_extent = ncolumns_1d;
     }
-    const Stencil2D& s2 = panel_id.fs().stencil_cross2d(stencil_extent);
-    const auto map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), s2.dofmap);
-    const auto sizes = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), s2.size);
-    const FunctionSpace& pfs = panel_id.fs();
-    // Branches W, S, E, N; stored W, E, S, N.
-    const int branch_of[4] = {face_W, face_E, face_S, face_N};
-    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
-      const int ipanel = static_cast<int>(pid(pfs.dofmap_host(cell, 0)));
-      const int out = w3.dofmap_host(cell, 0);
-      for (int d = 0; d < 4; ++d) {
-        const int branch = branch_of[d];
-        const int n = sizes(cell, branch);
-        const int ipanel_end = static_cast<int>(pid(map(cell, branch, n - 1, 0)));
-        dist[d][out] = -FAR_AWAY;
-        if (ipanel != ipanel_end) {
-          for (int j = 2; j <= n; ++j)
-            if (static_cast<int>(pid(map(cell, branch, j - 1, 0))) == ipanel_end) {
-              dist[d][out] = j - 1;
-              break;
-            }
-        }
-      }
-    }
-    for (int d = 0; d < 4; ++d) {
-      st.panel_edge_fields[d] = lfric::FieldT<int>(c.w3_2d, "panel_edge_dist");
-      c.panel_edge_dist[d] = st.panel_edge_fields[d].data();
-      Kokkos::deep_copy(c.panel_edge_dist[d], to_view(dist[d], "panel_edge_dist"));
-      // Kernels read them through stencils from halo cells: the owners' values.
-      w3.halo_routing(max_halo_depth).exchange(c.panel_edge_dist[d]);
-      st.panel_edge_fields[d].set_clean(max_halo_depth);
-    }
+    for (auto& f : st.panel_edge_fields) f = lfric::FieldT<int>(c.w3_2d, "panel_edge_dist");
+    psy::invoke(ffsl_k::panel_edge_dist_kernel{}, st.panel_edge_fields, psy::stencil(panel_id, stencil_extent));
+    // Kernels read them through stencils from halo cells: the owners' values, exchanged here once to the whole
+    // halo (the Fortran leaves it to the first invoke that reads each one).
+    for (const auto& f : st.panel_edge_fields) f.halo_exchange(max_halo_depth);
   }
   st.mesh_constants_built = true;
   return c;
@@ -204,10 +175,6 @@ namespace {
 
 constexpr r_def EPS_R_TRAN = 2.220446049250313e-16;  // epsilon(1.0_r_tran)
 
-void exchange_to(const Field& f, const int depth) {
-  if (f.is_dirty(depth)) f.halo_exchange(depth);
-}
-
 // Port of split_w2_field_kernel with face selectors: the horizontal and
 // vertical parts of a W2 field.
 void split_w2_field_ffsl(Model& model, const Field& uv, const Field& w, const Field& uvw) {
@@ -239,144 +206,12 @@ void vert_dep_dist_ffsl(const Field& dep_dist, const Field& frac_flux, const Fie
   psy::invoke(ffsl_k::vert_dep_dist_ffsl_kernel{}, dep_dist, frac_flux, flux, mass);
 }
 
-
-// Port of crosses_rotated_panel_edge. `direction` is W (x) or S (y).
-KOKKOS_INLINE_FUNCTION bool crosses_rotated_panel_edge(const int edge_dist_left, const int edge_dist_right,
-                                                       const int extent_size, const int panel_id,
-                                                       const int direction) {
-  bool consider_left = edge_dist_left > 0 && edge_dist_left < extent_size + 1;
-  bool consider_right = edge_dist_right > 0 && edge_dist_right < extent_size + 1;
-  consider_left = consider_left && Kokkos::abs(rotated_panel_neighbour(panel_id, direction)) > 0;
-  consider_right = consider_right && Kokkos::abs(rotated_panel_neighbour(panel_id, direction + 2)) > 0;
-  return consider_left || consider_right;
-}
-
 }  // namespace
 
 // ---------------------------------------------------------------------------
 // Horizontal FFSL departure distances (calc_ffsl_hori_dep_pts on the cubed
-// sphere: hori_dep_dist_ffsl_sphere_code and its 1D parts)
+// sphere: ffsl_k::hori_dep_dist_ffsl_sphere_kernel)
 // ---------------------------------------------------------------------------
-
-namespace {
-
-// One direction of hori_dep_dist_ffsl_sphere_code (or, with `spherical`
-// false, hori_dep_dist_ffsl_1d). rel indices run -extent_l..extent_r;
-// stencil_map[rel + max_extent] is the W3 dof of that column.
-KOKKOS_INLINE_FUNCTION void hori_dep_dist_1d(
-    const int cell, const int nlayers, const bool x_direction, const bool spherical, const kernels::Data& dep_dist,
-    const kernels::Data& frac_ref_flux, const kernels::ConstData& ref_flux, const kernels::ConstData& ref_mass,
-    const kernels::ConstData& ref_mass_swapped, const int extent_l, const int extent_r, const int* stencil_map,
-    const int max_extent, const Kokkos::View<int*>& dep_lowest_k, const Kokkos::View<int*>& dep_highest_k,
-    const int ipanel, const int panel_edge_dist_l, const int panel_edge_dist_r, const int face_selector,
-    const int ndep, const kernels::Dofmap& map_w2h, const kernels::Dofmap& map_depk) {
-  constexpr int maxl = 512;
-  const int local_dofs[2] = {x_direction ? face_W : face_S, x_direction ? face_E : face_N};
-  const r_def direction = x_direction ? 1.0 : -1.0;
-  const int ndep_half = (ndep - 1) / 2;
-  int rot_edge_dist_l = -FAR_AWAY, rot_edge_dist_r = FAR_AWAY;
-  if (spherical) {
-    if (Kokkos::abs(rotated_panel_neighbour(ipanel, local_dofs[0])) > 0) rot_edge_dist_l = -Kokkos::abs(panel_edge_dist_l);
-    if (Kokkos::abs(rotated_panel_neighbour(ipanel, local_dofs[1])) > 0) rot_edge_dist_r = Kokkos::abs(panel_edge_dist_r);
-  }
-  const auto smap = [&](const int rel) { return stencil_map[rel + max_extent]; };
-  int sign_flux[maxl], sign_switch[maxl], running_num_cells[maxl], int_cell_switch[maxl];
-  r_def running_int_flux[maxl], swept_mass[maxl];
-  for (int df_idx = 1; df_idx <= Kokkos::abs(face_selector); ++df_idx) {
-    const int df = local_dofs[df_idx - Kokkos::min(0, face_selector) - 1];
-    const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
-    const int w2h_idx = map_w2h(cell, df);
-    const int depk_idx = map_depk(cell, df) * ndep + ndep_half;
-    for (int k = 0; k < nlayers; ++k) {
-      sign_flux[k] = static_cast<int>(Kokkos::copysign(1.0, direction * ref_flux(w2h_idx + k)));
-      running_num_cells[k] = 0;
-      running_int_flux[k] = 0.0;
-    }
-    for (int stencil_sign = -1; stencil_sign <= 1; stencil_sign += 2) {
-      const int sign_offset_k = (1 - stencil_sign) / 2;
-      const int stencil_max_k =
-          sign_offset_k * (extent_r + 1 - dof_offset) + (1 - sign_offset_k) * (extent_l + dof_offset);
-      for (int k = 0; k < nlayers; ++k) swept_mass[k] = 0.0;
-      int k_low = 0, k_high = nlayers - 1;
-      for (int j = 1; j <= stencil_max_k; ++j) {
-        const int rel_idx_k =
-            Kokkos::min(extent_r, Kokkos::max(-extent_l, dof_offset - (j - 1) * stencil_sign + sign_offset_k - 1));
-        const kernels::ConstData& mass =
-            (rel_idx_k < rot_edge_dist_l + 1 || rel_idx_k > rot_edge_dist_r - 1) ? ref_mass_swapped : ref_mass;
-        const int col_idx = smap(rel_idx_k);
-        int any_int = 0;
-        for (int k = k_low; k <= k_high; ++k) {
-          sign_switch[k] = Kokkos::abs((sign_flux[k] + stencil_sign) / 2);
-          const int sgn = running_num_cells[k] + 2 - j >= 0 ? 1 : -1;
-          const int fits = static_cast<int>(
-              Kokkos::copysign(1.0, Kokkos::fabs(ref_flux(w2h_idx + k)) - swept_mass[k] - mass(col_idx + k)));
-          int_cell_switch[k] = sign_switch[k] * Kokkos::abs((sgn + 1) / 2) * Kokkos::abs((fits + 1) / 2);
-        }
-        for (int k = k_low; k <= k_high; ++k) {
-          swept_mass[k] = swept_mass[k] + sign_switch[k] * mass(col_idx + k);
-          running_int_flux[k] = running_int_flux[k] + int_cell_switch[k] * mass(col_idx + k);
-          running_num_cells[k] = running_num_cells[k] + int_cell_switch[k];
-          any_int = Kokkos::max(any_int, int_cell_switch[k]);
-        }
-        const int depk_idx_l = depk_idx + rel_idx_k;
-        if (any_int > 0) {
-          const int k_low_prev = k_low, k_high_prev = k_high;
-          for (int k = k_low_prev; k <= k_high_prev; ++k)
-            if (int_cell_switch[k] == 1) {
-              k_low = k;
-              break;
-            }
-          for (int k = k_high_prev; k >= k_low_prev; --k)
-            if (int_cell_switch[k] == 1) {
-              k_high = k;
-              break;
-            }
-          dep_lowest_k(depk_idx_l) = k_low;
-          dep_highest_k(depk_idx_l) = k_high;
-        } else {
-          dep_lowest_k(depk_idx_l) = 0;
-          dep_highest_k(depk_idx_l) = -1;
-          break;
-        }
-      }
-    }
-    int min_rounding = 1;
-    for (int k = 0; k < nlayers; ++k) {
-      const r_def frac_flux_tmp = sign_flux[k] * (Kokkos::fabs(ref_flux(w2h_idx + k)) - running_int_flux[k]);
-      const int sign_offset = (1 - sign_flux[k]) / 2;
-      const int rel_idx = Kokkos::min(
-          extent_r, Kokkos::max(-extent_l, dof_offset - running_num_cells[k] * sign_flux[k] + sign_offset - 1));
-      const int stencil_max = sign_offset * (extent_r + 1 - dof_offset) + (1 - sign_offset) * (extent_l + dof_offset);
-      const int sa = rel_idx - rot_edge_dist_l - 1 >= 0 ? 1 : -1, sb = rot_edge_dist_r - rel_idx - 1 >= 0 ? 1 : -1;
-      const int swap_switch = 1 - (1 + sa) * (1 + sb) / 4;
-      const int col_idx = smap(rel_idx);
-      r_def frac_dep_dist = 0.0;
-      if (running_num_cells[k] < stencil_max && swap_switch == 0)
-        frac_dep_dist = frac_flux_tmp / ref_mass(col_idx + k);
-      else if (running_num_cells[k] < stencil_max)
-        frac_dep_dist = frac_flux_tmp / ref_mass_swapped(col_idx + k);
-      dep_dist(w2h_idx + k) = direction * (static_cast<r_def>(sign_flux[k] * running_num_cells[k]) + frac_dep_dist);
-      const int rounding_factor =
-          1 + Kokkos::abs(running_num_cells[k]) - Kokkos::abs(static_cast<int>(dep_dist(w2h_idx + k)));
-      min_rounding = Kokkos::min(min_rounding, rounding_factor);
-      frac_ref_flux(w2h_idx + k) = direction * rounding_factor * frac_flux_tmp;
-      swept_mass[k] = static_cast<r_def>(rounding_factor);  // kept for the pass below
-    }
-    if (min_rounding == 0) {
-      for (int k = 0; k < nlayers; ++k) {
-        if (static_cast<int>(swept_mass[k]) != 0) continue;
-        const int sign_offset = (1 - sign_flux[k]) / 2;
-        const int rel_idx_k = Kokkos::min(
-            ndep_half, Kokkos::max(-ndep_half, dof_offset - sign_flux[k] * (running_num_cells[k] + 1 - sign_offset)));
-        const int depk_idx_l = depk_idx + rel_idx_k;
-        if (k < dep_lowest_k(depk_idx_l)) dep_lowest_k(depk_idx_l) = k;
-        if (k > dep_highest_k(depk_idx_l)) dep_highest_k(depk_idx_l) = k;
-      }
-    }
-  }
-}
-
-}  // namespace
 
 // Port of calc_ffsl_hori_dep_pts on the cubed sphere, with capped departure
 // points.
@@ -386,49 +221,21 @@ void calc_ffsl_hori_dep_pts(Model& model, const Field& dep_dist, const Field& fr
   if (model.settings.transport.departure_horizontal_limit != "cap")
     throw std::runtime_error("gungho_model port: only capped horizontal departure points are ported");
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  if (stencil_extent > ffsl_k::ffsl_xy_me) throw std::runtime_error("calc_ffsl_hori_dep_pts: stencil too wide");
+  if (ref_flux.fs().nlayers() > ffsl_k::ffsl_xy_maxl) throw std::runtime_error("calc_ffsl_hori_dep_pts: too many layers");
+  const lfric::FieldT<int> error_flag(c.w3_2d, "error_flag");
+  const int ndep = dep_lowest_k.fs().ndata();
+  const bool cap_dep_points = true;
   builtins::setval_c(frac_flux, 0.0);
   builtins::setval_c(dep_dist, 0.0);
-  Kokkos::deep_copy(dep_lowest_k.data, 0);
-  Kokkos::deep_copy(dep_highest_k.data, -1);
-  exchange_to(mass_x, stencil_extent);
-  exchange_to(mass_y, stencil_extent);
-  const Stencil2D& stx = mass_x.fs().stencil_cross2d(stencil_extent);
-  const auto smap = stx.dofmap;
-  const auto ssize = stx.size;
-  const auto dep = dep_dist.data(), frac = frac_flux.data();
-  const kernels::ConstData flux = ref_flux.data(), mx = mass_x.data(), my = mass_y.data();
-  const kernels::Dofmap map_w2h = ref_flux.fs().dofmap(), map_depk = c.w2h_2d->dofmap(), map_2d = c.w3_2d->dofmap();
-  const auto low = dep_lowest_k.data, high = dep_highest_k.data;
-  const int ndep = dep_lowest_k.ndata, nlayers = ref_flux.fs().nlayers();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  const auto ped = c.panel_edge_dist;
-  const auto pid = model.coordinates.panel_id.data();
-  const kernels::Dofmap map_pid = model.coordinates.panel_id.fs().dofmap();
-  if (stencil_extent > 16) throw std::runtime_error("calc_ffsl_hori_dep_pts: stencil too wide");
-  psy::for_each_cell(
-      "hori_dep_dist_ffsl_sphere", ref_flux.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int p2 = map_2d(cell, 0);
-        const int ipanel = static_cast<int>(pid(map_pid(cell, 0)));
-        const int dist_W = ped[ped_W](map_pid(cell, 0)), dist_E = ped[ped_E](map_pid(cell, 0)),
-                  dist_S = ped[ped_S](map_pid(cell, 0)), dist_N = ped[ped_N](map_pid(cell, 0));
-        constexpr int maxs = 33;
-        int map_x[maxs], map_y[maxs];
-        const int me = stencil_extent;
-        const int xl = ssize(cell, face_W) - 1, xr = ssize(cell, face_E) - 1;
-        const int yl = ssize(cell, face_S) - 1, yr = ssize(cell, face_N) - 1;
-        for (int i = -xl; i <= 0; ++i) map_x[i + me] = smap(cell, face_W, -i, 0);
-        for (int i = 1; i <= xr; ++i) map_x[i + me] = smap(cell, face_E, i, 0);
-        for (int i = -yl; i <= 0; ++i) map_y[i + me] = smap(cell, face_S, -i, 0);
-        for (int i = 1; i <= yr; ++i) map_y[i + me] = smap(cell, face_N, i, 0);
-        const bool sph_x = crosses_rotated_panel_edge(dist_W, dist_E, Kokkos::max(xl, xr), ipanel, face_W);
-        hori_dep_dist_1d(cell, nlayers, true, sph_x, dep, frac, flux, mx, my, xl, xr, map_x, me, low, high, ipanel,
-                         dist_W, dist_E, sel_ew(p2), ndep, map_w2h, map_depk);
-        const bool sph_y = crosses_rotated_panel_edge(dist_S, dist_N, Kokkos::max(yl, yr), ipanel, face_S);
-        hori_dep_dist_1d(cell, nlayers, false, sph_y, dep, frac, flux, my, mx, yl, yr, map_y, me, low, high, ipanel,
-                         dist_S, dist_N, sel_ns(p2), ndep, map_w2h, map_depk);
-      });
-  dep_dist.set_dirty();
-  frac_flux.set_dirty();
+  builtins::int_setval_c(error_flag, 0);
+  builtins::int_setval_c(dep_lowest_k, 0);
+  builtins::int_setval_c(dep_highest_k, -1);
+  psy::invoke(ffsl_k::hori_dep_dist_ffsl_sphere_kernel{}, dep_dist, frac_flux, ref_flux,
+              psy::stencil(mass_x, stencil_extent), psy::stencil(mass_y, stencil_extent), dep_lowest_k, dep_highest_k,
+              model.coordinates.panel_id, state(model).panel_edge_fields,
+              psy::read_only(c.face_selector_ew, *c.w3_2d), psy::read_only(c.face_selector_ns, *c.w3_2d), error_flag,
+              ndep, cap_dep_points);
 }
 
 // ---------------------------------------------------------------------------
@@ -711,9 +518,9 @@ void FluxPrecomputations::compute_dep_dist_inner(const int step, const int m) {
   } else {
     const int extent = max_stencil_extent();
     const int ndata = 2 * extent + 1;
-    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-    st.dep_lowest_k = {Kokkos::View<int*>("dep_lowest_k", c.w2h_2d->undf() * ndata), ndata};
-    st.dep_highest_k = {Kokkos::View<int*>("dep_highest_k", c.w2h_2d->undf() * ndata), ndata};
+    const auto depk_fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W2H, ndata, true);
+    st.dep_lowest_k = DepK(depk_fs, "dep_lowest_k");
+    st.dep_highest_k = DepK(depk_fs, "dep_highest_k");
     calc_ffsl_hori_dep_pts(model, st.dep_dist, st.frac_flux, st.dep_lowest_k, st.dep_highest_k, flux, mass, mass,
                            extent);
   }
@@ -732,9 +539,9 @@ void FluxPrecomputations::compute_dep_dist_outer(const int step, const int m) {
   st.frac_flux_outer = Field(flux.fs_ptr(), "frac_flux_outer");
   const int extent = max_stencil_extent();
   const int ndata = 2 * extent + 1;
-  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  st.dep_lowest_k_outer = {Kokkos::View<int*>("dep_lowest_k", c.w2h_2d->undf() * ndata), ndata};
-  st.dep_highest_k_outer = {Kokkos::View<int*>("dep_highest_k", c.w2h_2d->undf() * ndata), ndata};
+  const auto depk_fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W2H, ndata, true);
+  st.dep_lowest_k_outer = DepK(depk_fs, "dep_lowest_k");
+  st.dep_highest_k_outer = DepK(depk_fs, "dep_highest_k");
   calc_ffsl_hori_dep_pts(model, st.dep_dist_outer, st.frac_flux_outer, st.dep_lowest_k_outer,
                          st.dep_highest_k_outer, flux, mass_y, mass_x, extent);
   log_field_minmax(LogLevel::Debug, step_label(name_, "dep_dist_xy_outer", step), st.dep_dist_outer);
@@ -922,209 +729,13 @@ void swift_inner_update(const Field& field_np1, const Field& field_n, const Fiel
 
 // ---------------------------------------------------------------------------
 // Horizontal FFSL flux with special panel-edge treatment
-// (ffsl_flux_xy_special_edge_code, ffsl_flux_xy_1d) for order 1 (Nirvana)
+// (ffsl_k::ffsl_flux_xy_special_edge_kernel) for order 1 (Nirvana)
 // ---------------------------------------------------------------------------
 
 namespace {
 
-// Port of crosses_panel_edge with only_rotated = false. `direction` is the
-// axis (1 x, 2 y); dof_L, dof_R are the cell's two faces along it.
-KOKKOS_INLINE_FUNCTION bool crosses_panel_edge(const int edge_dist_left, const int edge_dist_right,
-                                               const int extent_size, const int order, const int num_faces_to_check,
-                                               const int dof_L, const int dof_R, const Kokkos::View<int*>& dep_highest_k,
-                                               const int ndep, const int depk_base_L, const int depk_base_R) {
-  bool cross = false;
-  const bool consider_left = edge_dist_left > 0 && edge_dist_left < extent_size + 1;
-  const bool consider_right = edge_dist_right > 0 && edge_dist_right < extent_size + 1;
-  (void)dof_L;
-  (void)dof_R;
-  if (consider_left || consider_right) {
-    int closest_edge;
-    if (consider_left && consider_right)
-      closest_edge = Kokkos::min(Kokkos::abs(edge_dist_left), Kokkos::abs(edge_dist_right));
-    else if (consider_left)
-      closest_edge = edge_dist_left;
-    else
-      closest_edge = edge_dist_right;
-    if (closest_edge < order + 2) {
-      cross = true;
-    } else {
-      if (consider_left) {
-        const int max_int_dep_dist = -edge_dist_left + order + 1;
-        if (dep_highest_k(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
-        if (!cross && num_faces_to_check == 2)
-          if (dep_highest_k(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
-      }
-      if (!cross && consider_right) {
-        const int max_int_dep_dist = edge_dist_right - order - 1;
-        if (dep_highest_k(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
-        if (!cross && num_faces_to_check == 2)
-          if (dep_highest_k(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
-      }
-    }
-  }
-  return cross;
-}
-
-// Arguments of one direction of the horizontal flux kernel.
-struct Flux1dArgs {
-  int cell, nlayers;
-  bool x_direction;
-  kernels::Data flux;
-  kernels::ConstData field, field_swapped, mass, mass_swapped, dep_dist, frac_dry_flux;
-  Kokkos::View<int*> dep_lowest_k, dep_highest_k;
-  int extent_l, extent_r, max_extent;
-  const int* stencil_map;      // [rel + max_extent]: W3 dof
-  const int* stencil_map_pid;  // [rel + max_extent]: 2D W3 dof (panel_edge_dist)
-  int ipanel, face_selector, ndep, monotone, edge_monotone;
-  r_def min_val, dt;
-  kernels::Dofmap map_w2h, map_depk;
-  int pid_idx;
-};
-
-// Ports of ffsl_flux_xy_special_edge_1d (special = true) and ffsl_flux_xy_1d
-// (special = false) for order 1. With special edges the reconstruction uses
-// five cells (high_order_edges) and nirvana_special_edge near panel edges.
-template <class EdgeDist>
-KOKKOS_INLINE_FUNCTION void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
-                                            const EdgeDist& ped_r, const EdgeDist& ped_sw_l,
-                                            const EdgeDist& ped_sw_r) {
-  constexpr int maxl = 512, maxs = 33;
-  const int order = 1;
-  const int order_offset = special ? 1 : 0;
-  const int recon_size = special ? 3 + 2 * order : 1 + 2 * order;
-  const int nlayers = a.nlayers;
-  const r_def inv_dt = 1.0 / a.dt;
-  const int local_dofs[2] = {a.x_direction ? face_W : face_S, a.x_direction ? face_E : face_N};
-  const r_def direction = a.x_direction ? 1.0 : -1.0;
-  const int ndep_half = (a.ndep - 1) / 2;
-  const int rel_idx_min = Kokkos::max(-a.extent_l, -ndep_half), rel_idx_max = Kokkos::min(a.extent_r, ndep_half);
-  const auto smap = [&](const int rel) { return a.stencil_map[rel + a.max_extent]; };
-  int rot_edge_dist_l = -FAR_AWAY, rot_edge_dist_r = FAR_AWAY;
-  int edge_dist_local[maxs];
-  if (special) {
-    const int rotated_l = rotated_panel_neighbour(a.ipanel, local_dofs[0]);
-    const int rotated_r = rotated_panel_neighbour(a.ipanel, local_dofs[1]);
-    if (Kokkos::abs(rotated_l) > 0) rot_edge_dist_l = -Kokkos::abs(ped_l(a.pid_idx));
-    if (Kokkos::abs(rotated_r) > 0) rot_edge_dist_r = Kokkos::abs(ped_r(a.pid_idx));
-    const auto nearest = [&](const int pid, const int rotated, const bool beyond) {
-      int l, r;
-      if (rotated == 1 && beyond) {
-        l = -Kokkos::abs(ped_sw_l(pid));
-        r = Kokkos::abs(ped_sw_r(pid));
-      } else if (rotated == -1 && beyond) {
-        l = -Kokkos::abs(ped_sw_r(pid));
-        r = Kokkos::abs(ped_sw_l(pid));
-      } else {
-        l = -Kokkos::abs(ped_l(pid));
-        r = Kokkos::abs(ped_r(pid));
-      }
-      return Kokkos::abs(l) < Kokkos::abs(r) ? l : r;
-    };
-    for (int rel = -a.extent_l; rel <= -1; ++rel)
-      edge_dist_local[rel + a.max_extent] =
-          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_l, rel < rot_edge_dist_l + 1);
-    edge_dist_local[a.max_extent] = nearest(a.pid_idx, 0, false);
-    for (int rel = 1; rel <= a.extent_r; ++rel)
-      edge_dist_local[rel + a.max_extent] =
-          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_r, rel > rot_edge_dist_r - 1);
-    for (int rel = -a.extent_l; rel <= a.extent_r; ++rel)
-      if (Kokkos::abs(edge_dist_local[rel + a.max_extent]) > order) edge_dist_local[rel + a.max_extent] = 0;
-  }
-  r_def displacement[maxl], frac_dist[maxl], flux_k[maxl];
-  int sign_disp[maxl], rel_dep_cell_idx[maxl], mono_option[maxl], spt_case[maxl];
-  r_def field_local[maxl][5];
-  for (int df_idx = 1; df_idx <= Kokkos::abs(a.face_selector); ++df_idx) {
-    const int df = local_dofs[df_idx - Kokkos::min(0, a.face_selector) - 1];
-    const int w2h_idx = a.map_w2h(a.cell, df);
-    const int idx_dep = a.map_depk(a.cell, df) * a.ndep + ndep_half;
-    const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
-    for (int k = 0; k < nlayers; ++k) {
-      displacement[k] = direction * a.dep_dist(w2h_idx + k);
-      frac_dist[k] = Kokkos::fabs(displacement[k] - static_cast<r_def>(static_cast<int>(displacement[k])));
-      sign_disp[k] = static_cast<int>(Kokkos::copysign(1.0, displacement[k]));
-      rel_dep_cell_idx[k] = dof_offset - static_cast<int>(displacement[k]) + (1 - sign_disp[k]) / 2 - 1;
-      flux_k[k] = 0.0;
-    }
-    for (int rel = rel_idx_min; rel <= rel_idx_max; ++rel) {
-      const int k_low = a.dep_lowest_k(idx_dep + rel), k_high = a.dep_highest_k(idx_dep + rel);
-      const bool swapped = special && (rel < rot_edge_dist_l + 1 || rel > rot_edge_dist_r - 1);
-      const kernels::ConstData& f = swapped ? a.field_swapped : a.field;
-      const kernels::ConstData& m = swapped ? a.mass_swapped : a.mass;
-      if (k_high > -1) {
-        const int col_idx = smap(rel);
-        for (int k = k_low; k <= k_high; ++k) {
-          const int int_cell_idx = 1 + sign_disp[k] * (dof_offset - rel - 1 + (1 - sign_disp[k]) / 2);
-          const int s1 = Kokkos::abs(static_cast<int>(displacement[k])) - int_cell_idx >= 0 ? 1 : -1;
-          const int s2 = int_cell_idx - 1 >= 0 ? 1 : -1;
-          const int int_cell_switch = (1 + s1 * s2) / 2;
-          flux_k[k] = flux_k[k] + int_cell_switch * f(col_idx + k) * m(col_idx + k);
-        }
-      }
-    }
-    bool monotone_same = true;
-    for (int k = 0; k < nlayers; ++k) {
-      if (special) {
-        const int bounded = Kokkos::min(a.extent_r, Kokkos::max(-a.extent_l, rel_dep_cell_idx[k]));
-        const int edge_dist = edge_dist_local[bounded + a.max_extent];
-        spt_case[k] = (1 + sign_disp[k]) / 2 * (edge_dist + order + 1) + (1 - sign_disp[k]) / 2 * (order + 1 - edge_dist);
-        mono_option[k] = spt_case[k] != order + 1 ? a.edge_monotone : a.monotone;
-      } else {
-        mono_option[k] = a.monotone;
-      }
-      if (k > 0 && mono_option[k] != mono_option[k - 1]) monotone_same = false;
-    }
-    (void)monotone_same;  // the per-layer and the column-wide forms give the same values
-    for (int j = 1; j <= recon_size; ++j)
-      for (int k = 0; k < nlayers; ++k) {
-        const int rel = Kokkos::min(a.extent_r, Kokkos::max(-a.extent_l, rel_dep_cell_idx[k] + j - order - order_offset - 1));
-        const int loc = (1 + sign_disp[k]) / 2 * j + (1 - sign_disp[k]) / 2 * (recon_size - j + 1);
-        const int col_idx = smap(rel);
-        if (special) {
-          const int sa = rel - rot_edge_dist_l - 1 >= 0 ? 1 : -1, sb = rot_edge_dist_r - rel - 1 >= 0 ? 1 : -1;
-          const r_def swap_switch = static_cast<r_def>(1 - (1 + sa) * (1 + sb) / 4);
-          field_local[k][loc - 1] = (1.0 - swap_switch) * a.field(col_idx + k) + swap_switch * a.field_swapped(col_idx + k);
-        } else {
-          field_local[k][loc - 1] = a.field(col_idx + k);
-        }
-      }
-    const r_def sixth = 1.0 / 6.0;
-    for (int k = 0; k < nlayers; ++k) {
-      const r_def* fl = field_local[k];
-      r_def el, er, fc;
-      r_def f3[3];
-      if (special) {
-        // nirvana_special_edge
-        const r_def s1 = spt_case[k] == 1 ? 1.0 : 0.0, s2 = spt_case[k] == 2 ? 1.0 : 0.0,
-                    s3 = spt_case[k] == 3 ? 1.0 : 0.0;
-        el = sixth * (-s3 * fl[0] + (2.0 * s2 + 5.0 * s3) * fl[1] + (11.0 * s1 + 5.0 * s2 + 2.0 * s3) * fl[2] +
-                      (-7.0 * s1 - s2) * fl[3] + 2.0 * s1 * fl[4]);
-        er = sixth * (2.0 * s3 * fl[0] + (-s2 - 7.0 * s3) * fl[1] + (2.0 * s1 + 5.0 * s2 + 11.0 * s3) * fl[2] +
-                      (5.0 * s1 + 2.0 * s2) * fl[3] - s1 * fl[4]);
-        // monotonic_edge and the reconstruction with order 2: centred on fl[2]
-        f3[0] = fl[1];
-        f3[1] = fl[2];
-        f3[2] = fl[3];
-        fc = fl[2];
-      } else {
-        // nirvana_horizontal_edge
-        el = (-fl[2] + 5.0 * fl[1] + 2.0 * fl[0]) * sixth;
-        er = (-fl[0] + 5.0 * fl[1] + 2.0 * fl[2]) * sixth;
-        f3[0] = fl[0];
-        f3[1] = fl[1];
-        f3[2] = fl[2];
-        fc = fl[1];
-      }
-      monotonic_edge_1(f3, mono_option[k], a.min_val, el, er);
-      const r_def recon = subgrid_quadratic_recon(frac_dist[k], fc, el, er, mono_option[k]);
-      a.flux(w2h_idx + k) = inv_dt * (recon * a.frac_dry_flux(w2h_idx + k) + direction * sign_disp[k] * flux_k[k]);
-    }
-  }
-}
-
-// Port of ffsl_flux_xy_special_edge_code (or, where no panel edge is near,
-// ffsl_flux_xy_1d), for order 1 with high-order edges. The x direction uses
-// field_x and mass_x; the y direction field_y and mass_y.
+// Port of the invoke of ffsl_flux_xy_special_edge_kernel_type in ffsl_hori_alg_mod, for order 1 with high-order
+// edges. The x direction uses field_x and mass_x; the y direction field_y and mass_y.
 void ffsl_flux_xy_special_edge(Model& model, const Field& flux, const Field& field_x, const Field& mass_x,
                                const Field& field_y, const Field& mass_y, const Field& dep_dist,
                                const Field& frac_dry_flux, const DepK& dep_lowest_k, const DepK& dep_highest_k,
@@ -1133,65 +744,21 @@ void ffsl_flux_xy_special_edge(Model& model, const Field& flux, const Field& fie
   const NamelistTransport& t = model.settings.transport;
   if (!t.panel_edge_high_order) throw std::runtime_error("gungho_model port: panel_edge_high_order = false is not ported");
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  if (stencil_extent > ffsl_k::ffsl_xy_me) throw std::runtime_error("ffsl_flux_xy_special_edge: stencil too wide");
+  if (flux.fs().nlayers() > ffsl_k::ffsl_xy_maxl) throw std::runtime_error("ffsl_flux_xy_special_edge: too many layers");
+  const auto& ped = state(model).panel_edge_fields;
+  const std::array<lfric::FieldT<int>, 2> panel_edge_dist_x = {ped[ped_W], ped[ped_E]};  // panel_edge_dist(1:2)
+  const std::array<lfric::FieldT<int>, 2> panel_edge_dist_y = {ped[ped_S], ped[ped_N]};  // panel_edge_dist(3:4)
+  const int ndep = dep_lowest_k.fs().ndata();
+  const int order = 1;
   builtins::setval_c(flux, 0.0);
-  for (const Field* f : {&field_x, &field_y}) exchange_to(*f, stencil_extent);
-  for (const Field* f : {&mass_x, &mass_y}) exchange_to(*f, dep_stencil_extent);
-  const Stencil2D& st = field_x.fs().stencil_cross2d(stencil_extent);
-  const Stencil2D& stp = c.w3_2d->stencil_cross2d(stencil_extent);
-  const auto smap = st.dofmap, pmap = stp.dofmap;
-  const auto ssize = st.size;
-  const auto fl = flux.data();
-  const kernels::ConstData fx = field_x.data(), fy = field_y.data(), mx = mass_x.data(), my = mass_y.data(),
-                           dep = dep_dist.data(), frac = frac_dry_flux.data();
-  const kernels::Dofmap map_w2h = flux.fs().dofmap(), map_depk = c.w2h_2d->dofmap(), map_2d = c.w3_2d->dofmap();
-  const auto low = dep_lowest_k.data, high = dep_highest_k.data;
-  const int ndep = dep_lowest_k.ndata, nlayers = flux.fs().nlayers();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  const auto pW = c.panel_edge_dist[ped_W], pE = c.panel_edge_dist[ped_E], pS = c.panel_edge_dist[ped_S],
-             pN = c.panel_edge_dist[ped_N];
-  const auto pid = model.coordinates.panel_id.data();
-  const kernels::Dofmap map_pid = model.coordinates.panel_id.fs().dofmap();
-  if (stencil_extent > 16) throw std::runtime_error("ffsl_flux_xy_special_edge: stencil too wide");
-  psy::for_each_cell(
-      "ffsl_flux_xy_special_edge", flux.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        constexpr int maxs = 33;
-        const int me = stencil_extent;
-        int map_x[maxs], map_y[maxs], pid_x[maxs], pid_y[maxs];
-        const int xl = ssize(cell, face_W) - 1, xr = ssize(cell, face_E) - 1;
-        const int yl = ssize(cell, face_S) - 1, yr = ssize(cell, face_N) - 1;
-        const int c2 = map_2d(cell, 0);
-        for (int i = -xl; i <= 0; ++i) {
-          map_x[i + me] = smap(cell, face_W, -i, 0);
-          pid_x[i + me] = pmap(c2, face_W, -i, 0);
-        }
-        for (int i = 1; i <= xr; ++i) {
-          map_x[i + me] = smap(cell, face_E, i, 0);
-          pid_x[i + me] = pmap(c2, face_E, i, 0);
-        }
-        for (int i = -yl; i <= 0; ++i) {
-          map_y[i + me] = smap(cell, face_S, -i, 0);
-          pid_y[i + me] = pmap(c2, face_S, -i, 0);
-        }
-        for (int i = 1; i <= yr; ++i) {
-          map_y[i + me] = smap(cell, face_N, i, 0);
-          pid_y[i + me] = pmap(c2, face_N, i, 0);
-        }
-        const int pidx = map_pid(cell, 0);
-        const int ipanel = static_cast<int>(pid(pidx));
-        const int dW = pW(pidx), dE = pE(pidx), dS = pS(pidx), dN = pN(pidx);
-        Flux1dArgs a{cell, nlayers, true, fl, fx, fy, mx, my, dep, frac, low, high, xl, xr, me, map_x, pid_x,
-                     ipanel, sel_ew(c2), ndep, monotone, edge_monotone, min_val, dt, map_w2h, map_depk, pidx};
-        const int order = 1;
-        bool special = crosses_panel_edge(dW, dE, Kokkos::max(xl, xr), order, sel_ew(c2), face_W, face_E, high, ndep,
-                                          map_depk(cell, face_W) * ndep, map_depk(cell, face_E) * ndep);
-        ffsl_flux_xy_1d(a, special, pW, pE, pS, pN);
-        Flux1dArgs b{cell, nlayers, false, fl, fy, fx, my, mx, dep, frac, low, high, yl, yr, me, map_y, pid_y,
-                     ipanel, sel_ns(c2), ndep, monotone, edge_monotone, min_val, dt, map_w2h, map_depk, pidx};
-        special = crosses_panel_edge(dS, dN, Kokkos::max(yl, yr), order, sel_ns(c2), face_S, face_N, high, ndep,
-                                     map_depk(cell, face_S) * ndep, map_depk(cell, face_N) * ndep);
-        ffsl_flux_xy_1d(b, special, pS, pN, pE, pW);
-      });
-  flux.set_dirty();
+  psy::invoke(ffsl_k::ffsl_flux_xy_special_edge_kernel{}, flux, psy::stencil(field_x, stencil_extent),
+              psy::stencil(mass_x, dep_stencil_extent), psy::stencil(field_y, stencil_extent),
+              psy::stencil(mass_y, dep_stencil_extent), dep_dist, frac_dry_flux, dep_lowest_k, dep_highest_k,
+              model.coordinates.panel_id, psy::stencil(panel_edge_dist_x, stencil_extent),
+              psy::stencil(panel_edge_dist_y, stencil_extent), psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d), t.panel_edge_high_order, order, monotone, edge_monotone,
+              min_val, ndep, dt);
 }
 
 // Port of swift_outer_update_kernel.

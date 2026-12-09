@@ -30,6 +30,35 @@ LFRIC_KERNEL bool crosses_rotated_panel_edge(const int edge_dist_left, const int
   return consider_left || consider_right;
 }
 
+// panel_edge_dist_kernel: the number of cells from a cell to the nearest panel edge along each branch of the stencil
+// (the first cell of the branch on the panel the branch ends on), or -FAR_AWAY if the branch stays on the panel.
+struct panel_edge_dist_kernel {
+  static constexpr const char* name = "panel_edge_dist";
+  static constexpr auto meta_args =
+      psy::args(field_vector<4>(GH_INTEGER, GH_WRITE, W3),                                 // panel_edge_dist W, E, S, N
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(CROSS2D)));    // panel_id
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out_vector<4, int>& panel_edge_dist,
+                               const psy::in_stencil2d<>& panel_id) const {
+    const int ipanel = static_cast<int>(panel_id(0, 0, 0, 0));
+    // The fields are held W, E, S, N; the stencil's branches are W, S, E, N.
+    const int branch_of[4] = {face_W, face_E, face_S, face_N};
+    for (int d = 0; d < 4; ++d) {
+      const int branch = branch_of[d];
+      const int n = panel_id.size(branch);
+      const int ipanel_end = static_cast<int>(panel_id(branch, n - 1, 0, 0));
+      panel_edge_dist(d, 0, 0) = -FAR_AWAY;
+      if (ipanel != ipanel_end) {
+        for (int j = 2; j <= n; ++j)
+          if (static_cast<int>(panel_id(branch, j - 1, 0, 0)) == ipanel_end) {
+            panel_edge_dist(d, 0, 0) = j - 1;
+            break;
+          }
+      }
+    }
+  }
+};
+
 // ============================================================================
 // Horizontal semi-Lagrangian transport (the 1D parts of the kernels)
 // ============================================================================
@@ -415,6 +444,464 @@ struct consistent_wind_kernel {
       }
       wind_v(0, k) = wind_v(0, k) + (u_av[0][k] * dzdx + u_av[1][k] * dzdy - theta_metrics(0, k)) / dz;
     }
+  }
+};
+
+// ============================================================================
+// Horizontal FFSL departure distances (hori_dep_dist_ffsl_sphere_kernel_mod)
+// ============================================================================
+
+inline constexpr int ffsl_xy_maxl = 512;                 // layers of a column
+inline constexpr int ffsl_xy_me = (hsl_maxs - 1) / 2;    // the centre of a one-dimensional stencil map
+
+// One direction of hori_dep_dist_ffsl_sphere_code (or, with `spherical`
+// false, hori_dep_dist_ffsl_1d). rel indices run -extent_l..extent_r;
+// stencil_map[rel + max_extent] is the W3 dof of that column, at which the
+// whole mass arrays are read (as the Fortran does with its stencil_map_1d).
+LFRIC_KERNEL void hori_dep_dist_1d(
+    const int nlayers, const bool x_direction, const bool spherical, const psy::out<>& dep_dist,
+    const psy::out<>& frac_ref_flux, const psy::in<>& ref_flux, const psy::in_stencil2d<>& ref_mass,
+    const psy::in_stencil2d<>& ref_mass_swapped, const int extent_l, const int extent_r, const int* stencil_map,
+    const int max_extent, const psy::out<int>& dep_lowest_k, const psy::out<int>& dep_highest_k, const int ipanel,
+    const int panel_edge_dist_l, const int panel_edge_dist_r, const int face_selector, const int ndep,
+    const psy::inout<int>& error_flag, const bool cap_dep_points) {
+  constexpr int maxl = ffsl_xy_maxl;
+  const int local_dofs[2] = {x_direction ? face_W : face_S, x_direction ? face_E : face_N};
+  const r_def direction = x_direction ? 1.0 : -1.0;
+  const int ndep_half = (ndep - 1) / 2;
+  int rot_edge_dist_l = -FAR_AWAY, rot_edge_dist_r = FAR_AWAY;
+  if (spherical) {
+    if (psy::abs(rotated_panel_neighbour(ipanel, local_dofs[0])) > 0) rot_edge_dist_l = -psy::abs(panel_edge_dist_l);
+    if (psy::abs(rotated_panel_neighbour(ipanel, local_dofs[1])) > 0) rot_edge_dist_r = psy::abs(panel_edge_dist_r);
+  }
+  const auto smap = [&](const int rel) { return stencil_map[rel + max_extent]; };
+  int sign_flux[maxl], sign_switch[maxl], running_num_cells[maxl], int_cell_switch[maxl];
+  r_def running_int_flux[maxl], swept_mass[maxl];
+  for (int df_idx = 1; df_idx <= psy::abs(face_selector); ++df_idx) {
+    const int df = local_dofs[df_idx - psy::min(0, face_selector) - 1];
+    const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
+    const int w2h_idx = ref_flux.index(df);
+    const int depk_idx = dep_lowest_k.index(df) + ndep_half;
+    for (int k = 0; k < nlayers; ++k) {
+      sign_flux[k] = static_cast<int>(psy::copysign(1.0, direction * ref_flux.data(w2h_idx + k)));
+      running_num_cells[k] = 0;
+      running_int_flux[k] = 0.0;
+    }
+    for (int stencil_sign = -1; stencil_sign <= 1; stencil_sign += 2) {
+      const int sign_offset_k = (1 - stencil_sign) / 2;
+      const int stencil_max_k =
+          sign_offset_k * (extent_r + 1 - dof_offset) + (1 - sign_offset_k) * (extent_l + dof_offset);
+      for (int k = 0; k < nlayers; ++k) swept_mass[k] = 0.0;
+      int k_low = 0, k_high = nlayers - 1;
+      for (int j = 1; j <= stencil_max_k; ++j) {
+        const int rel_idx_k =
+            psy::min(extent_r, psy::max(-extent_l, dof_offset - (j - 1) * stencil_sign + sign_offset_k - 1));
+        const psy::in_stencil2d<>& mass =
+            (rel_idx_k < rot_edge_dist_l + 1 || rel_idx_k > rot_edge_dist_r - 1) ? ref_mass_swapped : ref_mass;
+        const int col_idx = smap(rel_idx_k);
+        int any_int = 0;
+        for (int k = k_low; k <= k_high; ++k) {
+          sign_switch[k] = psy::abs((sign_flux[k] + stencil_sign) / 2);
+          const int sgn = running_num_cells[k] + 2 - j >= 0 ? 1 : -1;
+          const int fits = static_cast<int>(
+              psy::copysign(1.0, psy::abs(ref_flux.data(w2h_idx + k)) - swept_mass[k] - mass.data(col_idx + k)));
+          int_cell_switch[k] = sign_switch[k] * psy::abs((sgn + 1) / 2) * psy::abs((fits + 1) / 2);
+        }
+        for (int k = k_low; k <= k_high; ++k) {
+          swept_mass[k] = swept_mass[k] + sign_switch[k] * mass.data(col_idx + k);
+          running_int_flux[k] = running_int_flux[k] + int_cell_switch[k] * mass.data(col_idx + k);
+          running_num_cells[k] = running_num_cells[k] + int_cell_switch[k];
+          any_int = psy::max(any_int, int_cell_switch[k]);
+        }
+        const int depk_idx_l = depk_idx + rel_idx_k;
+        if (any_int > 0) {
+          const int k_low_prev = k_low, k_high_prev = k_high;
+          for (int k = k_low_prev; k <= k_high_prev; ++k)
+            if (int_cell_switch[k] == 1) {
+              k_low = k;
+              break;
+            }
+          for (int k = k_high_prev; k >= k_low_prev; --k)
+            if (int_cell_switch[k] == 1) {
+              k_high = k;
+              break;
+            }
+          dep_lowest_k.data(depk_idx_l) = k_low;
+          dep_highest_k.data(depk_idx_l) = k_high;
+        } else {
+          dep_lowest_k.data(depk_idx_l) = 0;
+          dep_highest_k.data(depk_idx_l) = -1;
+          break;
+        }
+      }
+    }
+    int min_rounding = 1;
+    for (int k = 0; k < nlayers; ++k) {
+      const r_def frac_flux_tmp = sign_flux[k] * (psy::abs(ref_flux.data(w2h_idx + k)) - running_int_flux[k]);
+      const int sign_offset = (1 - sign_flux[k]) / 2;
+      const int rel_idx = psy::min(
+          extent_r, psy::max(-extent_l, dof_offset - running_num_cells[k] * sign_flux[k] + sign_offset - 1));
+      const int stencil_max = sign_offset * (extent_r + 1 - dof_offset) + (1 - sign_offset) * (extent_l + dof_offset);
+      const int sa = rel_idx - rot_edge_dist_l - 1 >= 0 ? 1 : -1, sb = rot_edge_dist_r - rel_idx - 1 >= 0 ? 1 : -1;
+      const int swap_switch = 1 - (1 + sa) * (1 + sb) / 4;
+      const int col_idx = smap(rel_idx);
+      r_def frac_dep_dist = 0.0;
+      if (running_num_cells[k] < stencil_max && swap_switch == 0)
+        frac_dep_dist = frac_flux_tmp / ref_mass.data(col_idx + k);
+      else if (running_num_cells[k] < stencil_max)
+        frac_dep_dist = frac_flux_tmp / ref_mass_swapped.data(col_idx + k);
+      else if (!cap_dep_points)
+        // The departure point is beyond the stencil and is not to be capped: flag it for the algorithm.
+        error_flag(0, 0) = error_flag(0, 0) + 1;
+      dep_dist.data(w2h_idx + k) = direction * (static_cast<r_def>(sign_flux[k] * running_num_cells[k]) + frac_dep_dist);
+      const int rounding_factor =
+          1 + psy::abs(running_num_cells[k]) - psy::abs(static_cast<int>(dep_dist.data(w2h_idx + k)));
+      min_rounding = psy::min(min_rounding, rounding_factor);
+      frac_ref_flux.data(w2h_idx + k) = direction * rounding_factor * frac_flux_tmp;
+      swept_mass[k] = static_cast<r_def>(rounding_factor);  // kept for the pass below
+    }
+    if (min_rounding == 0) {
+      for (int k = 0; k < nlayers; ++k) {
+        if (static_cast<int>(swept_mass[k]) != 0) continue;
+        const int sign_offset = (1 - sign_flux[k]) / 2;
+        const int rel_idx_k = psy::min(
+            ndep_half, psy::max(-ndep_half, dof_offset - sign_flux[k] * (running_num_cells[k] + 1 - sign_offset)));
+        const int depk_idx_l = depk_idx + rel_idx_k;
+        if (k < dep_lowest_k.data(depk_idx_l)) dep_lowest_k.data(depk_idx_l) = k;
+        if (k > dep_highest_k.data(depk_idx_l)) dep_highest_k.data(depk_idx_l) = k;
+      }
+    }
+  }
+}
+
+// hori_dep_dist_ffsl_sphere_kernel: the horizontal departure distances of a cell's faces (those its face selectors
+// give it), the fractional part of the reference flux, and for each face the range of layers in which each cell of
+// the line is swept whole (dep_lowest_k, dep_highest_k: ndep values per face, the cell rel along at
+// (ndep - 1) / 2 + rel). Near a rotated panel edge the mass beyond the edge is the other direction's.
+struct hori_dep_dist_ffsl_sphere_kernel {
+  static constexpr const char* name = "hori_dep_dist_ffsl_sphere";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),                    // dep_dist
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),                    // frac_ref_flux
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                     // ref_flux
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                           // ref_mass_for_x
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                           // ref_mass_for_y
+      field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(4)),                 // dep_lowest_k
+      field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(4)),                 // dep_highest_k
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),                     // panel_id
+      field_vector<4>(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),        // panel_edge_dist W, E, S, N
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ew
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // face_selector_ns
+      field(GH_INTEGER, GH_READWRITE, ANY_DISCONTINUOUS_SPACE(3)),             // error_flag
+      scalar(GH_INTEGER, GH_READ),                                             // ndep
+      scalar(GH_LOGICAL, GH_READ));                                            // cap_dep_points
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& dep_dist, const psy::out<>& frac_ref_flux,
+                               const psy::in<>& ref_flux, const psy::in_stencil2d<>& ref_mass_for_x,
+                               const psy::in_stencil2d<>& ref_mass_for_y, const psy::out<int>& dep_lowest_k,
+                               const psy::out<int>& dep_highest_k, const psy::in<>& panel_id,
+                               const psy::in_vector<4, int>& panel_edge_dist, const psy::in<int>& face_selector_ew,
+                               const psy::in<int>& face_selector_ns, const psy::inout<int>& error_flag,
+                               const int ndep, const bool cap_dep_points) const {
+    const int nlayers = col.nlayers;
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const int dist_W = panel_edge_dist(ped_W, 0, 0), dist_E = panel_edge_dist(ped_E, 0, 0),
+              dist_S = panel_edge_dist(ped_S, 0, 0), dist_N = panel_edge_dist(ped_N, 0, 0);
+    constexpr int me = ffsl_xy_me;
+    int map_x[hsl_maxs], map_y[hsl_maxs];
+    int xl, xr, yl, yr;
+    hsl_stencil_1d(map_x, ref_mass_for_x, me, face_W, face_E, xl, xr);
+    hsl_stencil_1d(map_y, ref_mass_for_y, me, face_S, face_N, yl, yr);
+    const bool sph_x = crosses_rotated_panel_edge(dist_W, dist_E, psy::max(xl, xr), ipanel, face_W);
+    hori_dep_dist_1d(nlayers, true, sph_x, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_x, ref_mass_for_y, xl, xr,
+                     map_x, me, dep_lowest_k, dep_highest_k, ipanel, dist_W, dist_E, face_selector_ew(0, 0), ndep,
+                     error_flag, cap_dep_points);
+    const bool sph_y = crosses_rotated_panel_edge(dist_S, dist_N, psy::max(yl, yr), ipanel, face_S);
+    hori_dep_dist_1d(nlayers, false, sph_y, dep_dist, frac_ref_flux, ref_flux, ref_mass_for_y, ref_mass_for_x, yl, yr,
+                     map_y, me, dep_lowest_k, dep_highest_k, ipanel, dist_S, dist_N, face_selector_ns(0, 0), ndep,
+                     error_flag, cap_dep_points);
+  }
+};
+
+// ============================================================================
+// Horizontal FFSL flux with special panel-edge treatment (ffsl_flux_xy_special_edge_kernel_mod, ffsl_flux_xy_1d),
+// for order 1 (Nirvana)
+// ============================================================================
+
+// Port of crosses_panel_edge with only_rotated = false. `direction` is the
+// axis (1 x, 2 y); dof_L, dof_R are the cell's two faces along it.
+LFRIC_KERNEL bool crosses_panel_edge(const int edge_dist_left, const int edge_dist_right,
+                                               const int extent_size, const int order, const int num_faces_to_check,
+                                               const int dof_L, const int dof_R, const psy::in<int>& dep_highest_k,
+                                               const int ndep, const int depk_base_L, const int depk_base_R) {
+  bool cross = false;
+  const bool consider_left = edge_dist_left > 0 && edge_dist_left < extent_size + 1;
+  const bool consider_right = edge_dist_right > 0 && edge_dist_right < extent_size + 1;
+  (void)dof_L;
+  (void)dof_R;
+  if (consider_left || consider_right) {
+    int closest_edge;
+    if (consider_left && consider_right)
+      closest_edge = psy::min(psy::abs(edge_dist_left), psy::abs(edge_dist_right));
+    else if (consider_left)
+      closest_edge = edge_dist_left;
+    else
+      closest_edge = edge_dist_right;
+    if (closest_edge < order + 2) {
+      cross = true;
+    } else {
+      if (consider_left) {
+        const int max_int_dep_dist = -edge_dist_left + order + 1;
+        if (dep_highest_k.data(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+        if (!cross && num_faces_to_check == 2)
+          if (dep_highest_k.data(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+      }
+      if (!cross && consider_right) {
+        const int max_int_dep_dist = edge_dist_right - order - 1;
+        if (dep_highest_k.data(depk_base_L + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+        if (!cross && num_faces_to_check == 2)
+          if (dep_highest_k.data(depk_base_R + (ndep - 1) / 2 + max_int_dep_dist) > -1) cross = true;
+      }
+    }
+  }
+  return cross;
+}
+
+// Arguments of one direction of the horizontal flux kernel. The fields read through stencils are read as whole
+// arrays at the columns of stencil_map (the Fortran's stencil_map_1d and stencil_map_pid).
+struct Flux1dArgs {
+  int nlayers;
+  bool x_direction;
+  const psy::out<>& flux;
+  const psy::in_stencil2d<>& field;
+  const psy::in_stencil2d<>& field_swapped;
+  const psy::in_stencil2d<>& mass;
+  const psy::in_stencil2d<>& mass_swapped;
+  const psy::in<>& dep_dist;
+  const psy::in<>& frac_dry_flux;
+  const psy::in<int>& dep_lowest_k;
+  const psy::in<int>& dep_highest_k;
+  int extent_l, extent_r, max_extent;
+  const int* stencil_map;      // [rel + max_extent]: W3 dof
+  const int* stencil_map_pid;  // [rel + max_extent]: 2D W3 dof (panel_edge_dist)
+  int ipanel, face_selector, ndep, monotone, edge_monotone;
+  r_def min_val, dt;
+  int pid_idx;
+};
+
+// Ports of ffsl_flux_xy_special_edge_1d (special = true) and ffsl_flux_xy_1d
+// (special = false) for order 1. With special edges the reconstruction uses
+// five cells (high_order_edges) and nirvana_special_edge near panel edges.
+template <class EdgeDist>
+LFRIC_KERNEL void ffsl_flux_xy_1d(const Flux1dArgs& a, const bool special, const EdgeDist& ped_l,
+                                            const EdgeDist& ped_r, const EdgeDist& ped_sw_l,
+                                            const EdgeDist& ped_sw_r) {
+  constexpr int maxl = ffsl_xy_maxl, maxs = hsl_maxs;
+  const int order = 1;
+  const int order_offset = special ? 1 : 0;
+  const int recon_size = special ? 3 + 2 * order : 1 + 2 * order;
+  const int nlayers = a.nlayers;
+  const r_def inv_dt = 1.0 / a.dt;
+  const int local_dofs[2] = {a.x_direction ? face_W : face_S, a.x_direction ? face_E : face_N};
+  const r_def direction = a.x_direction ? 1.0 : -1.0;
+  const int ndep_half = (a.ndep - 1) / 2;
+  const int rel_idx_min = psy::max(-a.extent_l, -ndep_half), rel_idx_max = psy::min(a.extent_r, ndep_half);
+  const auto smap = [&](const int rel) { return a.stencil_map[rel + a.max_extent]; };
+  int rot_edge_dist_l = -FAR_AWAY, rot_edge_dist_r = FAR_AWAY;
+  int edge_dist_local[maxs];
+  if (special) {
+    const int rotated_l = rotated_panel_neighbour(a.ipanel, local_dofs[0]);
+    const int rotated_r = rotated_panel_neighbour(a.ipanel, local_dofs[1]);
+    if (psy::abs(rotated_l) > 0) rot_edge_dist_l = -psy::abs(ped_l(a.pid_idx));
+    if (psy::abs(rotated_r) > 0) rot_edge_dist_r = psy::abs(ped_r(a.pid_idx));
+    const auto nearest = [&](const int pid, const int rotated, const bool beyond) {
+      int l, r;
+      if (rotated == 1 && beyond) {
+        l = -psy::abs(ped_sw_l(pid));
+        r = psy::abs(ped_sw_r(pid));
+      } else if (rotated == -1 && beyond) {
+        l = -psy::abs(ped_sw_r(pid));
+        r = psy::abs(ped_sw_l(pid));
+      } else {
+        l = -psy::abs(ped_l(pid));
+        r = psy::abs(ped_r(pid));
+      }
+      return psy::abs(l) < psy::abs(r) ? l : r;
+    };
+    for (int rel = -a.extent_l; rel <= -1; ++rel)
+      edge_dist_local[rel + a.max_extent] =
+          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_l, rel < rot_edge_dist_l + 1);
+    edge_dist_local[a.max_extent] = nearest(a.pid_idx, 0, false);
+    for (int rel = 1; rel <= a.extent_r; ++rel)
+      edge_dist_local[rel + a.max_extent] =
+          nearest(a.stencil_map_pid[rel + a.max_extent], rotated_r, rel > rot_edge_dist_r - 1);
+    for (int rel = -a.extent_l; rel <= a.extent_r; ++rel)
+      if (psy::abs(edge_dist_local[rel + a.max_extent]) > order) edge_dist_local[rel + a.max_extent] = 0;
+  }
+  r_def displacement[maxl], frac_dist[maxl], flux_k[maxl];
+  int sign_disp[maxl], rel_dep_cell_idx[maxl], mono_option[maxl], spt_case[maxl];
+  r_def field_local[maxl][5];
+  for (int df_idx = 1; df_idx <= psy::abs(a.face_selector); ++df_idx) {
+    const int df = local_dofs[df_idx - psy::min(0, a.face_selector) - 1];
+    const int w2h_idx = a.flux.index(df);
+    const int idx_dep = a.dep_lowest_k.index(df) + ndep_half;
+    const int dof_offset = (df == face_W || df == face_S) ? 0 : 1;
+    for (int k = 0; k < nlayers; ++k) {
+      displacement[k] = direction * a.dep_dist.data(w2h_idx + k);
+      frac_dist[k] = psy::abs(displacement[k] - static_cast<r_def>(static_cast<int>(displacement[k])));
+      sign_disp[k] = static_cast<int>(psy::copysign(1.0, displacement[k]));
+      rel_dep_cell_idx[k] = dof_offset - static_cast<int>(displacement[k]) + (1 - sign_disp[k]) / 2 - 1;
+      flux_k[k] = 0.0;
+    }
+    for (int rel = rel_idx_min; rel <= rel_idx_max; ++rel) {
+      const int k_low = a.dep_lowest_k.data(idx_dep + rel), k_high = a.dep_highest_k.data(idx_dep + rel);
+      const bool swapped = special && (rel < rot_edge_dist_l + 1 || rel > rot_edge_dist_r - 1);
+      const psy::in_stencil2d<>& f = swapped ? a.field_swapped : a.field;
+      const psy::in_stencil2d<>& m = swapped ? a.mass_swapped : a.mass;
+      if (k_high > -1) {
+        const int col_idx = smap(rel);
+        for (int k = k_low; k <= k_high; ++k) {
+          const int int_cell_idx = 1 + sign_disp[k] * (dof_offset - rel - 1 + (1 - sign_disp[k]) / 2);
+          const int s1 = psy::abs(static_cast<int>(displacement[k])) - int_cell_idx >= 0 ? 1 : -1;
+          const int s2 = int_cell_idx - 1 >= 0 ? 1 : -1;
+          const int int_cell_switch = (1 + s1 * s2) / 2;
+          flux_k[k] = flux_k[k] + int_cell_switch * f.data(col_idx + k) * m.data(col_idx + k);
+        }
+      }
+    }
+    bool monotone_same = true;
+    for (int k = 0; k < nlayers; ++k) {
+      if (special) {
+        const int bounded = psy::min(a.extent_r, psy::max(-a.extent_l, rel_dep_cell_idx[k]));
+        const int edge_dist = edge_dist_local[bounded + a.max_extent];
+        spt_case[k] = (1 + sign_disp[k]) / 2 * (edge_dist + order + 1) + (1 - sign_disp[k]) / 2 * (order + 1 - edge_dist);
+        mono_option[k] = spt_case[k] != order + 1 ? a.edge_monotone : a.monotone;
+      } else {
+        mono_option[k] = a.monotone;
+      }
+      if (k > 0 && mono_option[k] != mono_option[k - 1]) monotone_same = false;
+    }
+    (void)monotone_same;  // the per-layer and the column-wide forms give the same values
+    for (int j = 1; j <= recon_size; ++j)
+      for (int k = 0; k < nlayers; ++k) {
+        const int rel = psy::min(a.extent_r, psy::max(-a.extent_l, rel_dep_cell_idx[k] + j - order - order_offset - 1));
+        const int loc = (1 + sign_disp[k]) / 2 * j + (1 - sign_disp[k]) / 2 * (recon_size - j + 1);
+        const int col_idx = smap(rel);
+        if (special) {
+          const int sa = rel - rot_edge_dist_l - 1 >= 0 ? 1 : -1, sb = rot_edge_dist_r - rel - 1 >= 0 ? 1 : -1;
+          const r_def swap_switch = static_cast<r_def>(1 - (1 + sa) * (1 + sb) / 4);
+          field_local[k][loc - 1] = (1.0 - swap_switch) * a.field.data(col_idx + k) + swap_switch * a.field_swapped.data(col_idx + k);
+        } else {
+          field_local[k][loc - 1] = a.field.data(col_idx + k);
+        }
+      }
+    const r_def sixth = 1.0 / 6.0;
+    for (int k = 0; k < nlayers; ++k) {
+      const r_def* fl = field_local[k];
+      r_def el, er, fc;
+      r_def f3[3];
+      if (special) {
+        // nirvana_special_edge
+        const r_def s1 = spt_case[k] == 1 ? 1.0 : 0.0, s2 = spt_case[k] == 2 ? 1.0 : 0.0,
+                    s3 = spt_case[k] == 3 ? 1.0 : 0.0;
+        el = sixth * (-s3 * fl[0] + (2.0 * s2 + 5.0 * s3) * fl[1] + (11.0 * s1 + 5.0 * s2 + 2.0 * s3) * fl[2] +
+                      (-7.0 * s1 - s2) * fl[3] + 2.0 * s1 * fl[4]);
+        er = sixth * (2.0 * s3 * fl[0] + (-s2 - 7.0 * s3) * fl[1] + (2.0 * s1 + 5.0 * s2 + 11.0 * s3) * fl[2] +
+                      (5.0 * s1 + 2.0 * s2) * fl[3] - s1 * fl[4]);
+        // monotonic_edge and the reconstruction with order 2: centred on fl[2]
+        f3[0] = fl[1];
+        f3[1] = fl[2];
+        f3[2] = fl[3];
+        fc = fl[2];
+      } else {
+        // nirvana_horizontal_edge
+        el = (-fl[2] + 5.0 * fl[1] + 2.0 * fl[0]) * sixth;
+        er = (-fl[0] + 5.0 * fl[1] + 2.0 * fl[2]) * sixth;
+        f3[0] = fl[0];
+        f3[1] = fl[1];
+        f3[2] = fl[2];
+        fc = fl[1];
+      }
+      monotonic_edge_1(f3, mono_option[k], a.min_val, el, er);
+      const r_def recon = subgrid_quadratic_recon(frac_dist[k], fc, el, er, mono_option[k]);
+      a.flux.data(w2h_idx + k) = inv_dt * (recon * a.frac_dry_flux.data(w2h_idx + k) + direction * sign_disp[k] * flux_k[k]);
+    }
+  }
+}
+
+// ffsl_flux_xy_special_edge_kernel: the horizontal mass flux through a cell's faces (those its face selectors give
+// it): the whole cells swept through the face, from the precomputed layer ranges, plus the part of the departure
+// cell from a subgrid reconstruction, which near a panel edge uses the shifted five-cell edge values and, beyond a
+// rotated edge, the other direction's field and mass. The code is the order 1 form with high-order edges, the
+// only one ported: the algorithm refuses any other, so `order` and `high_order_edges` arrive as 1 and true.
+struct ffsl_flux_xy_special_edge_kernel {
+  static constexpr const char* name = "ffsl_flux_xy_special_edge";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),                                    // flux
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                                           // field_for_x
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                                           // dry_mass_for_x
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                                           // field_for_y
+      field(GH_REAL, GH_READ, W3, STENCIL(CROSS2D)),                                           // dry_mass_for_y
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                                     // dep_dist
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                                     // frac_dry_flux
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(4)),                                  // dep_lowest_k
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(4)),                                  // dep_highest_k
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),                                     // panel_id
+      field_vector<2>(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(1), STENCIL(CROSS2D)),      // panel_edge_dist W, E
+      field_vector<2>(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(1), STENCIL(CROSS2D)),      // panel_edge_dist S, N
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                                  // face_selector_ew
+      field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                                  // face_selector_ns
+      scalar(GH_LOGICAL, GH_READ),                                                             // high_order_edges
+      scalar(GH_INTEGER, GH_READ),                                                             // order
+      scalar(GH_INTEGER, GH_READ),                                                             // monotone
+      scalar(GH_INTEGER, GH_READ),                                                             // edge_monotone
+      scalar(GH_REAL, GH_READ),                                                                // min_val
+      scalar(GH_INTEGER, GH_READ),                                                             // ndep
+      scalar(GH_REAL, GH_READ));                                                               // dt
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in_stencil2d<>& field_for_x,
+                               const psy::in_stencil2d<>& dry_mass_for_x, const psy::in_stencil2d<>& field_for_y,
+                               const psy::in_stencil2d<>& dry_mass_for_y, const psy::in<>& dep_dist,
+                               const psy::in<>& frac_dry_flux, const psy::in<int>& dep_lowest_k,
+                               const psy::in<int>& dep_highest_k, const psy::in<>& panel_id,
+                               const psy::in_stencil2d_vector<2, int>& panel_edge_dist_x,
+                               const psy::in_stencil2d_vector<2, int>& panel_edge_dist_y,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns,
+                               const bool high_order_edges, const int order, const int monotone,
+                               const int edge_monotone, const r_def min_val, const int ndep, const r_def dt) const {
+    (void)high_order_edges;
+    constexpr int me = ffsl_xy_me;
+    int map_x[hsl_maxs], map_y[hsl_maxs], pid_x[hsl_maxs], pid_y[hsl_maxs];
+    int xl, xr, yl, yr;
+    hsl_stencil_1d(map_x, field_for_x, me, face_W, face_E, xl, xr);
+    hsl_stencil_1d(map_y, field_for_y, me, face_S, face_N, yl, yr);
+    for (int i = -xl; i <= 0; ++i) pid_x[i + me] = panel_edge_dist_x.index(face_W, -i, 0);
+    for (int i = 1; i <= xr; ++i) pid_x[i + me] = panel_edge_dist_x.index(face_E, i, 0);
+    for (int i = -yl; i <= 0; ++i) pid_y[i + me] = panel_edge_dist_y.index(face_S, -i, 0);
+    for (int i = 1; i <= yr; ++i) pid_y[i + me] = panel_edge_dist_y.index(face_N, i, 0);
+    const int pidx = panel_id.index(0);
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    // The whole panel-edge distance arrays, read at the cells of the stencil.
+    const auto& pW = panel_edge_dist_x.data[0];
+    const auto& pE = panel_edge_dist_x.data[1];
+    const auto& pS = panel_edge_dist_y.data[0];
+    const auto& pN = panel_edge_dist_y.data[1];
+    const int dW = pW(pidx), dE = pE(pidx), dS = pS(pidx), dN = pN(pidx);
+    const int sel_ew = face_selector_ew(0, 0), sel_ns = face_selector_ns(0, 0);
+    const Flux1dArgs a{col.nlayers, true,         flux,          field_for_x, field_for_y, dry_mass_for_x,
+                       dry_mass_for_y, dep_dist,  frac_dry_flux, dep_lowest_k, dep_highest_k, xl,
+                       xr,             me,        map_x,         pid_x,       ipanel,      sel_ew,
+                       ndep,           monotone,  edge_monotone, min_val,     dt,          pidx};
+    bool special = crosses_panel_edge(dW, dE, psy::max(xl, xr), order, sel_ew, face_W, face_E, dep_highest_k, ndep,
+                                      dep_highest_k.index(face_W), dep_highest_k.index(face_E));
+    ffsl_flux_xy_1d(a, special, pW, pE, pS, pN);
+    const Flux1dArgs b{col.nlayers, false,        flux,          field_for_y, field_for_x, dry_mass_for_y,
+                       dry_mass_for_x, dep_dist,  frac_dry_flux, dep_lowest_k, dep_highest_k, yl,
+                       yr,             me,        map_y,         pid_y,       ipanel,      sel_ns,
+                       ndep,           monotone,  edge_monotone, min_val,     dt,          pidx};
+    special = crosses_panel_edge(dS, dN, psy::max(yl, yr), order, sel_ns, face_S, face_N, dep_highest_k, ndep,
+                                 dep_highest_k.index(face_S), dep_highest_k.index(face_N));
+    ffsl_flux_xy_1d(b, special, pS, pN, pE, pW);
   }
 };
 

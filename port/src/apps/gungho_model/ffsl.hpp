@@ -30,9 +30,6 @@ struct FfslMeshConstants {
   // Which of a cell's faces it computes shared values on: 2 both, 1 the
   // first (W or S), -1 the second (E or N), 0 none (get_face_selector_ew/ns).
   Kokkos::View<int*> face_selector_ew, face_selector_ns;
-  // Cells to the nearest panel edge in each direction, or -FAR_AWAY
-  // (get_panel_edge_dist): W, E, S, N.
-  std::array<Kokkos::View<int*>, 4> panel_edge_dist;
 };
 
 const FfslMeshConstants& get_ffsl_mesh_constants(Model& model);
@@ -180,13 +177,9 @@ void solver_moist_correction(Model& model, const std::array<lfric::Field, 6>& mr
 void theta_moist_source(FfslTransport& tc, const lfric::Field& theta, const std::array<lfric::Field, 6>& mr);
 void lipschitz_diag(Model& model, int splitting, const lfric::Field& wind, lfric::r_def dt, lfric::LogLevel level);
 
-// Integer data on the faces of the 2D mesh, `ndata` values per face (LFRic's
-// multidata W2H integer fields): index = 2D W2H dof * ndata + j.
-struct DepK {
-  Kokkos::View<int*> data;
-  int ndata = 0;
-  bool is_initialised() const { return ndata > 0; }
-};
+// Integer data on the faces of the 2D mesh, ndata values per face (LFRic's
+// multidata W2H integer fields).
+using DepK = lfric::FieldT<int>;
 
 // Port of flux_precomputations_type: the reference mass and flux of every
 // split step, and the departure distances computed from them, built on

@@ -129,10 +129,10 @@ constexpr Arg field(DataType d, Access a, SpaceId s, MeshArg m) {
   r.mesh = m;
   return r;
 }
-// arg_type(GH_FIELD*n, data_type, access, space)
+// arg_type(GH_FIELD*n, data_type, access, space [, STENCIL(...)])
 template <int N>
-constexpr Arg field_vector(DataType d, Access a, SpaceId s) {
-  return {ArgType::Field, d, a, s, s, {}, N};
+constexpr Arg field_vector(DataType d, Access a, SpaceId s, Stencil st = {}) {
+  return {ArgType::Field, d, a, s, s, st, N};
 }
 // arg_type(GH_OPERATOR, data_type, access, to_space, from_space)
 constexpr Arg operator_(DataType d, Access a, SpaceId to, SpaceId from) {

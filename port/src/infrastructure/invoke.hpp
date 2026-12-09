@@ -162,12 +162,25 @@ struct is_field_vector : std::false_type {};
 template <class R, std::size_t N>
 struct is_field_vector<std::array<FieldT<R>, N>> : std::true_type {};
 
+// A field vector, alone or in a stencil wrapper.
+template <class T>
+struct is_vector_arg : is_field_vector<T> {};
+template <class F>
+struct is_vector_arg<StencilArg<F>> : is_field_vector<F> {};
+template <class A>
+const auto& vector_of(const A& a) {
+  if constexpr (is_stencil_arg<A>::value)
+    return a.field;
+  else
+    return a;
+}
+
 // The field an argument refers to (through a stencil wrapper, or the first
 // component of a vector).
 template <class A>
 const auto& field_of(const A& a) {
   if constexpr (is_stencil_arg<A>::value)
-    return a.field;
+    return field_of(a.field);
   else if constexpr (is_field_vector<A>::value)
     return a[0];
   else
@@ -289,6 +302,14 @@ struct Stencil2DBinder {
   KOKKOS_INLINE_FUNCTION ColumnStencil2D<Real> at(const int cell) const { return {data, map, sizes, cell}; }
 };
 
+template <class Real, int N>
+struct Stencil2DVectorBinder {
+  Kokkos::Array<Kokkos::View<Real*>, N> data;
+  Kokkos::View<const int****> map;
+  Kokkos::View<const int**> sizes;
+  KOKKOS_INLINE_FUNCTION ColumnStencil2DVector<Real, N> at(const int cell) const { return {data, map, sizes, cell}; }
+};
+
 // An LMA operator: the matrices of all cells; at(cell) is that cell's column.
 template <class Real>
 struct OperatorBinder {
@@ -332,6 +353,23 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
                     "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
       using Real = std::conditional_t<writes(M.access), R, const R>;
       return WholeFieldBinder<Real>{a.data(), a.fs().dofmap()};
+    } else if constexpr (M.vector_size > 1 && M.stencil.shape != StencilShape::None) {
+      static_assert(M.access == Access::Read, "only GH_READ fields may have a stencil");
+      static_assert(M.stencil.shape == StencilShape::Cross2D, "a field vector may have a CROSS2D stencil only (so far)");
+      static_assert(is_stencil_arg<A>::value && is_vector_arg<A>::value,
+                    "metadata says GH_FIELD*N with a stencil: pass psy::stencil(std::array of N fields, depth)");
+      const auto& v = vector_of(a);
+      static_assert(std::tuple_size_v<std::remove_cvref_t<decltype(v)>> == M.vector_size,
+                    "metadata says GH_FIELD*N: pass a std::array of N fields");
+      using Real = const value_t<A>;
+      static_assert(data_type_matches<M.data_type, std::remove_cv_t<Real>>(),
+                    "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
+      const Stencil2D& st = v[0].fs().stencil_cross2d(a.extent);
+      Stencil2DVectorBinder<Real, M.vector_size> b;
+      for (int i = 0; i < M.vector_size; ++i) b.data[i] = v[i].data();
+      b.map = st.dofmap;
+      b.sizes = st.size;
+      return b;
     } else if constexpr (M.vector_size > 1) {
       static_assert(is_field_vector<A>::value && std::tuple_size_v<A> == M.vector_size,
                     "metadata says GH_FIELD*N: pass a std::array of N fields");
@@ -966,6 +1004,8 @@ constexpr auto accessor_type() {
       return std::type_identity<Real&>{};
     } else if constexpr (M.mesh == MeshArg::Fine) {
       return std::type_identity<const WholeField<Real>&>{};
+    } else if constexpr (M.vector_size > 1 && M.stencil.shape == StencilShape::Cross2D) {
+      return std::type_identity<const ColumnStencil2DVector<const R, M.vector_size>&>{};
     } else if constexpr (M.vector_size > 1) {
       return std::type_identity<const ColumnFieldVector<Real, M.vector_size>&>{};
     } else if constexpr (M.stencil.shape == StencilShape::Cross2D) {
@@ -1151,8 +1191,8 @@ void exchange_before(const A& a, const int loop_depth) {
   if constexpr (M.type == ArgType::Field) {
     const int depth = read_depth<K, I>(a, loop_depth);
     if (depth == 0) return;
-    if constexpr (is_field_vector<A>::value) {
-      for (const auto& f : a) exchange_one(f, depth, kernel_name<K>());
+    if constexpr (is_vector_arg<A>::value) {
+      for (const auto& f : vector_of(a)) exchange_one(f, depth, kernel_name<K>());
     } else {
       exchange_one(field_of(a), depth, kernel_name<K>());
     }
@@ -1330,11 +1370,13 @@ inline void check_spaces(const char* kernel, const SpaceUse* use, const std::siz
 template <Arg M, class A>
 void collect_spaces(const char* kernel, const std::size_t pos, const A& a, SpaceUse* out) {
   if constexpr (M.type == ArgType::Field) {
-    if constexpr (is_field_vector<A>::value)
-      for (std::size_t c = 1; c < a.size(); ++c)
-        if (!same_space(a[c].fs(), a[0].fs()))
+    if constexpr (is_vector_arg<A>::value) {
+      const auto& v = vector_of(a);
+      for (std::size_t c = 1; c < v.size(); ++c)
+        if (!same_space(v[c].fs(), v[0].fs()))
           refuse(kernel, pos, "is a field vector whose component " + std::to_string(c + 1) + " is on " +
-                                  describe(a[c].fs()) + " but component 1 is on " + describe(a[0].fs()));
+                                  describe(v[c].fs()) + " but component 1 is on " + describe(v[0].fs()));
+    }
     out[0] = {&field_of(a).fs(), M.space, pos, SpaceUse::Field};
   } else if constexpr (M.type == ArgType::Operator) {
     out[0] = {&a.fs_to(), M.space, pos, SpaceUse::To};
