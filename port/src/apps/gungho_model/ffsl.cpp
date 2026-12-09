@@ -1543,26 +1543,11 @@ const Field& rmultiplicity_w2h_impl(Model& model, const int m) {
 }
 
 // Port of w3_to_w2_average_kernel for a W2H field: each face the
-// multiplicity-weighted sum of its cells' values.
+// multiplicity-weighted sum of its cells' values. The loop includes the first
+// halo cells; invoke exchanges w3 and rmult to depth 1 where they are dirty.
 void w3_to_w2_average_impl(const Field& w2, const Field& w3, const Field& rmult) {
-  // The loop includes the first halo cells, so they need up-to-date values.
-  ops::exchange_if_dirty(w3);
-  ops::exchange_if_dirty(rmult);
-  const auto out = w2.data();
-  const kernels::ConstData in = w3.data(), rm = rmult.data();
-  const kernels::Dofmap map_w2 = w2.fs().dofmap(), map_w3 = w3.fs().dofmap();
-  const int nlayers = w3.fs().nlayers();
   if (w2.fs().ndf() != 4) throw std::runtime_error("w3_to_w2_average: only W2H is ported");
-  const Mesh& mesh = w2.fs().mesh();
-  psy::for_each_cell_coloured(
-      "w3_to_w2_average", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) {
-            const int i = map_w2(cell, df) + k;
-            out(i) = out(i) + in(map_w3(cell, 0) + k) * rm(map_w2(cell, df));
-          }
-      });
-  w2.set_dirty();
+  psy::invoke(ffsl_k::w3_to_w2_average_kernel{}, w2, w3, rmult);
 }
 
 // Port of theta_dispersion_factor_code.
@@ -1575,24 +1560,8 @@ void theta_dispersion_factor(const Field& dtheta, const Field& theta, const Fiel
 void consistent_dispersion(Model& model, const Field& correction, const Field& dry_flux_prime,
                            const Field& theta_factor) {
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
-  const auto out = correction.data();
-  const kernels::ConstData dry = dry_flux_prime.data(), tf = theta_factor.data();
-  const kernels::Dofmap map_sh = correction.fs().dofmap(), map_p = dry_flux_prime.fs().dofmap(),
-                        map_2d = c.w3_2d->dofmap();
-  const auto sel_ew = c.face_selector_ew, sel_ns = c.face_selector_ns;
-  const int nl_sh = correction.fs().nlayers();
-  psy::for_each_cell(
-      "consistent_dispersion", correction.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ew = sel_ew(map_2d(cell, 0)), ns = sel_ns(map_2d(cell, 0));
-        for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
-          const int face = face_from_face_selector(j, ew, ns);
-          const int a = map_sh(cell, face), b = map_p(cell, face);
-          out(a) = 0.0;
-          for (int k = 1; k <= nl_sh - 2; ++k) out(a + k) = tf(a + k) * (dry(b + k) - dry(b + k - 1));
-          out(a + nl_sh - 1) = 0.0;
-        }
-      });
-  correction.set_dirty();
+  psy::invoke(ffsl_k::consistent_dispersion_kernel{}, correction, dry_flux_prime, theta_factor,
+              psy::read_only(c.face_selector_ew, *c.w3_2d), psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
 // Port of end_of_consistent_step_alg for a Wtheta field transported on the

@@ -234,43 +234,6 @@ void finish_transport_controller(Model& model, const TransportController& tc) {
   log_event("Transport: Number of transport substeps:    1");
 }
 
-// Port of vert_dep_dist_ffsl_code: how many cells (and what fraction of one)
-// the flux through each vertical face empties in one step.
-void vert_dep_dist_ffsl(const Field& dep_dist_z, const Field& wind, const Field& detj_w3) {
-  const auto dep = dep_dist_z.data();
-  const kernels::ConstData w = wind.data(), detj = detj_w3.data();
-  const kernels::Dofmap map_w2 = wind.fs().dofmap(), map_w3 = detj_w3.fs().dofmap();
-  const int nlayers = wind.fs().nlayers();
-  const Mesh& mesh = wind.fs().mesh();
-  // dep_dist_z is held on the W2 field's vertical dofs: face k of a column
-  // is at map_w2(cell, bottom) + k.
-  psy::for_each_cell(
-      "vert_dep_dist_ffsl", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int base = map_w2(cell, W2_B), w3 = map_w3(cell, 0);
-        dep(base) = 0.0;
-        for (int k = 1; k <= nlayers - 1; ++k) {
-          const r_def flux_face_k = w(base + k);
-          const int max_num_cells = flux_face_k >= 0.0 ? k : nlayers - k;
-          const int offset = flux_face_k >= 0.0 ? 0 : -1;
-          const int sign_flux = flux_face_k >= 0.0 ? 1 : -1;
-          int num_int_cells = 0;
-          r_def running_flux_k = 0.0;
-          for (int j = 1; j <= max_num_cells; ++j) {
-            const int cell_idx = w3 + k - sign_flux * j + offset;
-            if (running_flux_k + detj(cell_idx) > Kokkos::fabs(flux_face_k)) break;
-            running_flux_k = running_flux_k + detj(cell_idx);
-            num_int_cells = num_int_cells + 1;
-          }
-          const r_def frac_flux_face_k = sign_flux * (Kokkos::fabs(flux_face_k) - running_flux_k);
-          int cell_idx = w3 + k - sign_flux * (num_int_cells + 1) + offset;
-          cell_idx = cell_idx < w3 ? w3 : (cell_idx > w3 + nlayers - 1 ? w3 + nlayers - 1 : cell_idx);
-          const r_def frac_dep_dist = frac_flux_face_k / detj(cell_idx);
-          dep(base + k) = static_cast<r_def>(sign_flux * num_int_cells) + frac_dep_dist;
-        }
-        dep(base + nlayers) = 0.0;
-      });
-}
-
 // Port of compute_courant: Courant numbers of the transporting wind, logged,
 // and the number of method-of-lines substeps they call for.
 MolCourant mol_courant(Model& model, const Field& wind_3d, const r_def dt_substep, const Field* wind_n = nullptr,
@@ -322,99 +285,62 @@ MolCourant mol_courant(Model& model, const Field& wind_3d, const r_def dt_subste
   builtins::X_divideby_Y(courant_3d, wind_3d, detj_at_w2_transport);
   builtins::inc_a_times_X(tc.dt_substep, courant_3d);
 
-  if (model.k_h > 0 || model.k_v > 0) {
-    // Above lowest order: split_w2_field_kernel copies W2 dof j to W2H dof j
-    // (j < ndf_w2h) and the following dofs to W2V, and the maxima are taken
-    // from those fields (no calc_max_cfl). The face selectors are passed but unused there.
-    if (t.max_vert_cfl_calc != "uniform")
-      throw std::runtime_error("gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported");
-    const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
-    const Field hori(w2h, "courant_hori"), vert(w2v, "courant_vert");
+  // As wind_precomputations%compute_courant: split_w2_field_kernel gives the
+  // horizontal (W2H) and vertical (W2V) Courant numbers at every order. The
+  // face selectors are passed but unused above lowest order.
+  const bool lowest_order = model.k_h == 0 && model.k_v == 0;
+  const auto w2h = model.fs(FsKind::W2H), w2v = model.fs(FsKind::W2V);
+  const Field courant_hori(w2h, "courant_hori"), courant_vert(w2v, "courant_vert");
+  {
     const FfslMeshConstants& fc = get_ffsl_mesh_constants(model);
-    psy::invoke(sci_k::split_w2_field_kernel<>{}, hori, vert, courant_3d, psy::read_only(fc.face_selector_ew, *fc.w3_2d),
-                psy::read_only(fc.face_selector_ns, *fc.w3_2d));
-    const r_def max_courant_vert = max_abs(vert), max_courant_hori = max_abs(hori);
-    const r_def max_courant_3d = std::max(max_courant_hori, max_courant_vert);
-    log_event("Transport: max horizontal MoL Courant " + fortran_e(max_courant_hori, 16, 8));
-    log_event("Transport: max vertical MoL Courant " + fortran_e(max_courant_vert, 16, 8));
-    log_event("Transport: max total MoL Courant " + fortran_e(max_courant_3d, 16, 8));
-    return MolCourant{true, max_courant_hori, max_courant_vert, max_courant_3d};
+    psy::invoke(sci_k::split_w2_field_kernel<>{}, courant_hori, courant_vert, courant_3d,
+                psy::read_only(fc.face_selector_ew, *fc.w3_2d), psy::read_only(fc.face_selector_ns, *fc.w3_2d));
   }
 
-  // The vertical Courant number, on the vertical faces of courant_vert.
-  const Field courant_vert(w2, "courant_vert");
-  builtins::setval_c(courant_vert, 0.0);
-  r_def max_courant_vert = 0.0;
+  // The maximum vertical Courant number: choice of method.
   if (t.max_vert_cfl_calc == "dep_point") {
     // From the vertical departure distance (calc_vert_dep_pts, time-averaged
-    // wind: at this point both winds are the transporting wind).
+    // wind: at this point both winds are the transporting wind), before it is
+    // capped; it replaces the vertical Courant number.
+    if (!lowest_order)
+      throw std::runtime_error("gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported");
     if (model.settings.departure_vertical_method != "timeaverage")
       throw std::runtime_error("gungho_model port: only the 'timeaverage' vertical departure method is ported");
     // calc_vert_dep_pts averages the winds at the start and end of the step
     // the precomputations were given (both the transporting wind when only it
     // is known; not so for the cheap update, which transports with half their
     // difference).
-    const Field vert_wind(w2, "vert_wind");
-    builtins::setval_X(vert_wind, wind_n ? *wind_n : wind_3d);
-    builtins::inc_X_plus_Y(vert_wind, wind_np1 ? *wind_np1 : wind_3d);
+    const auto wth = model.fs(FsKind::Wtheta);
+    const Field vert_wind(w2v, "vert_wind"), vert_wind_np1(w2v, "vert_wind_np1");
+    const Field frac_vert_wind(w2v, "frac_vert_wind");
+    psy::invoke(tk::extract_w_kernel{}, vert_wind.viewed_on(wth), wind_n ? *wind_n : wind_3d);
+    psy::invoke(tk::extract_w_kernel{}, vert_wind_np1.viewed_on(wth), wind_np1 ? *wind_np1 : wind_3d);
+    builtins::inc_X_plus_Y(vert_wind, vert_wind_np1);
     builtins::inc_a_times_X(0.5, vert_wind);
     builtins::inc_a_times_X(tc.dt_substep, vert_wind);
-    vert_dep_dist_ffsl(courant_vert, vert_wind, get_detj_at_w3(model));
-  } else if (t.max_vert_cfl_calc == "uniform") {
-    builtins::setval_X(courant_vert, courant_3d);
-  } else {
+    psy::invoke(ffsl_k::vert_dep_dist_ffsl_kernel{}, courant_vert, frac_vert_wind, vert_wind,
+                get_detj_at_w3(model));
+  } else if (t.max_vert_cfl_calc != "uniform") {
     throw std::runtime_error("gungho_model port: unknown max_vert_cfl_calc");
   }
-  {
-    // The largest magnitude over the vertical faces only.
-    const kernels::ConstData cv = courant_vert.data();
-    const kernels::Dofmap map_w2 = w2->dofmap();
-    const int nlayers = w2->nlayers();
-    r_def vmin = 0.0, vmax = 0.0;
-    const auto host = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), cv);
-    bool first = true;
-    for (int cell = 0; cell < w2->mesh().last_edge_cell(); ++cell)
-      for (int k = 0; k <= nlayers; ++k) {
-        const r_def v = host(w2->dofmap_host(cell, W2_B) + k);
-        if (first) {
-          vmin = vmax = v;
-          first = false;
-        }
-        vmin = v < vmin ? v : vmin;
-        vmax = v > vmax ? v : vmax;
-      }
-    vmin = parallel::global_min(vmin);
-    vmax = parallel::global_max(vmax);
-    max_courant_vert = std::max(std::fabs(vmax), std::fabs(vmin));
-    (void)map_w2;
-  }
+  const r_def max_courant_vert = max_abs(courant_vert);
 
-  // calc_max_cfl_code: per cell, the sum of the largest Courant number in
-  // each direction.
-  const Field sum_courant_3d(w3, "sum_courant_3d"), sum_courant_hori(w3, "sum_courant_hori");
-  // No exchange first: calc_max_cfl runs over owned cells with no stencil (wind_precomputations_mod_psy.f90:576-580).
-  {
-    const auto s3 = sum_courant_3d.data(), sh = sum_courant_hori.data();
-    const kernels::ConstData h = courant_3d.data(), v = courant_vert.data();
-    const kernels::Dofmap map_w2 = w2->dofmap(), map_w3 = w3->dofmap();
-    const int nlayers = w2->nlayers();
-    psy::for_each_cell(
-        "calc_max_cfl", w3->mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlayers; ++k) {
-            const r_def hw = Kokkos::fabs(h(map_w2(cell, W2_W) + k)), he = Kokkos::fabs(h(map_w2(cell, W2_E) + k));
-            const r_def hs = Kokkos::fabs(h(map_w2(cell, W2_S) + k)), hn = Kokkos::fabs(h(map_w2(cell, W2_N) + k));
-            const r_def vb = Kokkos::fabs(v(map_w2(cell, W2_B) + k)), vt = Kokkos::fabs(v(map_w2(cell, W2_B) + k + 1));
-            const r_def max_cfl_h = (hw > he ? hw : he) + (hs > hn ? hs : hn);
-            const r_def max_cfl_v = vb > vt ? vb : vt;
-            s3(map_w3(cell, 0) + k) = max_cfl_h + max_cfl_v;
-            sh(map_w3(cell, 0) + k) = max_cfl_h;
-          }
-        });
-    sum_courant_3d.set_dirty();
-    sum_courant_hori.set_dirty();
+  r_def max_courant_hori, max_courant_3d;
+  if (lowest_order) {
+    // The total CFL of each cell (calc_max_cfl_kernel): sum of the largest
+    // per direction. No exchange first: it runs over owned cells with no
+    // stencil (wind_precomputations_mod_psy.f90:576-580).
+    const Field sum_courant_3d(w3, "sum_courant_3d"), sum_courant_hori(w3, "sum_courant_hori");
+    psy::invoke(tk::calc_max_cfl_kernel{}, sum_courant_3d, sum_courant_hori, courant_hori, courant_vert);
+    max_courant_hori = max_abs(sum_courant_hori);
+    max_courant_3d = max_abs(sum_courant_3d);
+  } else {
+    // For higher order elements, just the maximum of the components.
+    if (t.max_vert_cfl_calc != "uniform")
+      throw std::runtime_error("gungho_model port: above lowest order only max_vert_cfl_calc = 'uniform' is ported");
+    max_courant_hori = max_abs(courant_hori);
+    max_courant_3d = std::max(max_courant_hori, max_courant_vert);
   }
-  const r_def max_courant_hori = max_abs(sum_courant_hori);
-  const r_def max_courant_3d = max_abs(sum_courant_3d);
   log_event("Transport: max horizontal MoL Courant " + fortran_e(max_courant_hori, 16, 8));
   log_event("Transport: max vertical MoL Courant " + fortran_e(max_courant_vert, 16, 8));
   log_event("Transport: max total MoL Courant " + fortran_e(max_courant_3d, 16, 8));
