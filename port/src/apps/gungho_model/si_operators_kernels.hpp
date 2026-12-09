@@ -595,6 +595,156 @@ struct weighted_div_kernel {
   }
 };
 
+// weighted_proj_theta2_bd_kernel: the side-face part of ptheta2 (theta on a face is the mean of the two cells that
+// share it, a depth-1 CROSS stencil). Cells without all four neighbours are skipped (LFRic ticket #2958). The
+// Fortran converts its basis functions, weights and normals to r_solver before use; so do the casts here.
+template <class Real>
+struct weighted_proj_theta2_bd_kernel {
+  static constexpr const char* name = "weighted_proj_theta2_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, Wtheta, W2),                         // projection
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS)));                // theta
+  static constexpr auto meta_funcs = psy::funcs(psy::func(Wtheta, GH_BASIS), psy::func(W2, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& projection,
+                               const psy::in_stencil<Real>& theta, const psy::FaceBasis& wt_basis_face,
+                               const psy::FaceBasis& w2_basis_face, const int nfaces_re_h,
+                               const psy::ReferenceNormals& outward_normals, const psy::AdjacentFaces& adjacent_face,
+                               const psy::FaceQuadrature& qr) const {
+    if (theta.size() < 5) return;
+    const int ndf_wt = theta.ndf(), ndf_w2 = projection.ndf_from();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real theta_at_fquad = 0, theta_next_at_fquad = 0;
+          for (int df = 0; df < ndf_wt; ++df) {
+            theta_at_fquad = theta_at_fquad + theta(0, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face));
+            theta_next_at_fquad =
+                theta_next_at_fquad + theta(face + 1, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face_next));
+          }
+          const Real theta_av = Real(0.5) * (theta_at_fquad + theta_next_at_fquad);
+          for (int df2 = 0; df2 < ndf_w2; ++df2) {
+            Real v_dot_n = 0;
+            for (int d = 0; d < 3; ++d)
+              v_dot_n = v_dot_n + static_cast<Real>(w2_basis_face(d, df2, qp, face)) *
+                                      static_cast<Real>(outward_normals(d, face));
+            const Real flux_term = static_cast<Real>(qr.wqp_f(qp, face)) * theta_av * v_dot_n;
+            for (int dft = 0; dft < ndf_wt; ++dft)
+              projection(k, dft, df2) =
+                  projection(k, dft, df2) + static_cast<Real>(wt_basis_face(0, dft, qp, face)) * flux_term;
+          }
+        }
+      }
+  }
+};
+
+// weighted_proj_2theta_bd_kernel: the side-face part of p2theta (exner on a face is the mean of the two cells that
+// share it).
+template <class Real>
+struct weighted_proj_2theta_bd_kernel {
+  static constexpr const char* name = "weighted_proj_2theta_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, W2, Wtheta),                // projection
+                field(GH_REAL, GH_READ, W3, psy::STENCIL(psy::CROSS)),            // exner
+                field(GH_REAL, GH_READ, Wtheta));                                 // moist_dyn_factor
+  static constexpr auto meta_funcs =
+      psy::funcs(psy::func(W2, GH_BASIS), psy::func(Wtheta, GH_BASIS), psy::func(W3, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& projection,
+                               const psy::in_stencil<Real>& exner, const psy::in<Real>& moist_dyn_factor,
+                               const psy::FaceBasis& w2_basis_face, const psy::FaceBasis& wt_basis_face,
+                               const psy::FaceBasis& w3_basis_face, const int nfaces_re_h,
+                               const psy::ReferenceNormals& outward_normals, const psy::AdjacentFaces& adjacent_face,
+                               const psy::FaceQuadrature& qr) const {
+    if (exner.size() < 5) return;
+    const int ndf_w3 = exner.ndf(), ndf_wt = moist_dyn_factor.ndf(), ndf_w2 = projection.ndf_to();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real exner_at_fquad = 0, exner_next_at_fquad = 0;
+          for (int df = 0; df < ndf_w3; ++df) {
+            exner_at_fquad = exner_at_fquad + exner(0, df, k) * static_cast<Real>(w3_basis_face(0, df, qp, face));
+            exner_next_at_fquad =
+                exner_next_at_fquad + exner(face + 1, df, k) * static_cast<Real>(w3_basis_face(0, df, qp, face_next));
+          }
+          const Real exner_av = Real(0.5) * (exner_at_fquad + exner_next_at_fquad);
+          for (int df0 = 0; df0 < ndf_wt; ++df0) {
+            Real normal[3];
+            for (int d = 0; d < 3; ++d)
+              normal[d] = static_cast<Real>(outward_normals(d, face)) * moist_dyn_factor(df0, k) *
+                          static_cast<Real>(wt_basis_face(0, df0, qp, face));
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              Real dot = 0;
+              for (int d = 0; d < 3; ++d) dot = dot + static_cast<Real>(w2_basis_face(d, df2, qp, face)) * normal[d];
+              const Real integrand = static_cast<Real>(qr.wqp_f(qp, face)) * exner_av * dot;
+              projection(k, df2, df0) = projection(k, df2, df0) - integrand;
+            }
+          }
+        }
+      }
+  }
+};
+
+// weighted_div_bd_kernel: the side-face part of the weighted divergence. v_dot_n is formed in r_def and then
+// converted to r_solver, as the Fortran does.
+template <class Real>
+struct weighted_div_bd_kernel {
+  static constexpr const char* name = "weighted_div_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, W2, W3),                       // div
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS)));          // theta
+  static constexpr auto meta_funcs =
+      psy::funcs(psy::func(W2, GH_BASIS), psy::func(W3, GH_BASIS), psy::func(Wtheta, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& div,
+                               const psy::in_stencil<Real>& theta, const psy::FaceBasis& w2_basis_face,
+                               const psy::FaceBasis& w3_basis_face, const psy::FaceBasis& wt_basis_face,
+                               const int nfaces_re_h, const psy::ReferenceNormals& outward_normals,
+                               const psy::AdjacentFaces& adjacent_face, const psy::FaceQuadrature& qr) const {
+    if (theta.size() < 5) return;
+    const int ndf_w2 = div.ndf_to(), ndf_w3 = div.ndf_from(), ndf_wt = theta.ndf();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real theta_at_fquad = 0, theta_next_at_fquad = 0;
+          for (int df = 0; df < ndf_wt; ++df) {
+            theta_at_fquad = theta_at_fquad + theta(0, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face));
+            theta_next_at_fquad =
+                theta_next_at_fquad + theta(face + 1, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face_next));
+          }
+          for (int df3 = 0; df3 < ndf_w3; ++df3)
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              r_def v_dot_n_rdef = 0.0;
+              for (int d = 0; d < 3; ++d)
+                v_dot_n_rdef = v_dot_n_rdef + w2_basis_face(d, df2, qp, face) * outward_normals(d, face);
+              const Real v_dot_n = static_cast<Real>(v_dot_n_rdef);
+              const Real this_bd_term = v_dot_n * theta_at_fquad;
+              const Real next_bd_term = -v_dot_n * theta_next_at_fquad;
+              const Real integrand = static_cast<Real>(qr.wqp_f(qp, face)) *
+                                     static_cast<Real>(w3_basis_face(0, df3, qp, face)) * Real(0.5) *
+                                     (this_bd_term + next_bd_term);
+              div(k, df2, df3) = div(k, df2, df3) - integrand;
+            }
+        }
+      }
+  }
+};
+
 // compound_operator_kernel: compound = tau (mass matrix)(differential
 // matrix)(field), the field scaling each column of the product.
 template <class Real>

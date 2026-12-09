@@ -34,6 +34,27 @@ Expected: everything passes, including all `kcap_*` tests. There are no kcap cap
 - `regression_atm_glob_aqua_mpi6` and `regression_atm_glob_gal10_mpi6`: not rerun after the scratch-allocator
   merge.
 
+## After the agent-invoke merge (the four FACE `_bd` kernels through psy::invoke)
+
+Unit tests and the single-rank cases passed in the cloud. These were not run to completion:
+
+- `regression_gm_planar_force_profile_column_mpi_2`
+- `regression_gm_planar_geostrophic_column_mpi_2_threads_2`
+- `regression_gm_planar_relax_profile_column_mpi_2`
+- `regression_gm_planar_robert_moist_lam_mpi_5` (and `_threads_2`, above)
+- `regression_gm_planar_robert_moist_smagorinsky_300_levels_mpi_10`
+- `regression_gm_planar_straka_alt2_mpi_8` (and `_threads_2`, above)
+
+Four `alt2` 6-rank tests failed in the cloud:
+
+- `regression_gm_solid_body_rotation_alt2_mpi_6_ranks`
+- `regression_gm_baroclinic_alt2_c24_mg_op_prepartitioned_mpi_6_ranks`
+- `regression_gm_baroclinic_alt2_mpi_6_ranks_4_threads`
+- `regression_gm_solid_body_rotation_alt2_c24_mg_op_prepartitioned_6_ranks_4_threads`
+
+The first two fail identically without the change. Whether the other two do was not checked. Confirm all four
+pass locally. If they fail locally too, compare against `1021201`.
+
 ## Known cloud-only failures
 
 These pass locally:
