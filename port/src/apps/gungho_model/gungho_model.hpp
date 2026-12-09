@@ -231,16 +231,18 @@ struct TransportConstants {
   lfric::Field detj_at_w2;        // det J at W2 nodes, averaged between the cells sharing a face
   lfric::Field detj_at_w2_above;  // as detj_at_w2, but vertical faces take the cell above
   lfric::Field detj_at_w2_below;  // ... or the cell below
-  // Reconstruction weights of the method-of-lines scheme.
-  Kokkos::View<r_def**> hori_w3_mol_coeffs;       // (cell, 4 faces x stencil cells)
-  // Vertical weights, (cell, level x values per level): the "reversible" set
+  // Reconstruction weights of the method-of-lines scheme, as the Fortran holds them: multidata fields, ndata first
+  // (transport_constants_mod).
+  // Horizontal: W3 on the 2D mesh, ndata = 4 faces x stencil cells.
+  lfric::Field hori_w3_mol_coeffs;
+  // Vertical weights, Wtheta, ndata values per level: the "reversible" set
   // (two cells centred on a face) and the upwind-biased set (three cells).
-  Kokkos::View<r_def**> rev_vert_w3_mol_coeffs, vert_w3_mol_coeffs;
+  lfric::Field rev_vert_w3_mol_coeffs, vert_w3_mol_coeffs;
   // W3 -> W2 operators projecting a Cartesian velocity component onto the wind.
   std::array<lfric::Operator, 3> project_to_w2;
-  Kokkos::View<r_def**> hori_wt_mol_coeffs;       // as hori_w3, for fields on Wtheta
-  // (cell, level, point): vertical derivative weights, centred and upwind-biased
-  Kokkos::View<r_def***> rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
+  lfric::Field hori_wt_mol_coeffs;                // as hori_w3, for fields on Wtheta
+  // Vertical derivative weights (Wtheta, ndata = 2 (order + 1) per level), centred and upwind-biased
+  lfric::Field rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
   lfric::Field mm_wtheta_lumped_inv;              // 1 / (row sums of the Wtheta mass matrix)
   lfric::Field mm_wtheta_diag;                    // diagonal of the Wtheta mass matrix
   // panel_edge_treatment = 'extended_mesh': halo cells across a panel edge
