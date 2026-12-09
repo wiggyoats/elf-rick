@@ -79,6 +79,24 @@ cloud the invoke unit tests and single-rank runge_kutta, semi_implicit, ffsl and
 threads were identical, and the SCM tests passed apart from the 7 known cloud failures. Not run: the `*_mpi6` glob
 tests. These matter because `buddy_sea` reads the whole-domain land fraction and winds, including halo cells.
 
+**psy::invoke multidata.** Multidata fields are now real fields. Seven transport loops run through invoke:
+
+- poly1d, poly2d and polyh_wtheta_koren reconstruction
+- poly1d vertical W3 reconstruction
+- horizontal and vertical mass flux
+- poly1d_vert_adv
+
+The multidata halo exchange across ranks is untested. Run:
+
+- `mpi_tests_2_ranks` and `mpi_tests_6_ranks`, which hold the multidata halo exchange unit test
+- `regression_gm_runge_kutta_1_step_mpi_6_ranks`
+- `regression_gm_runge_kutta_30_steps_mpi_2_ranks`
+- `regression_gm_ffsl_split_transport_mpi_6_ranks_2_threads`
+- `regression_atm_glob_gal10_mpi6`
+
+`polyh_wtheta_koren` is not exercised by any regression test, so find or make a case that uses the Koren limiter
+on Wtheta. `poly1d_reconstruction` is covered only by its unit test.
+
 ## Known cloud-only failures
 
 These pass locally:
