@@ -4403,3 +4403,50 @@ dof still gets `(0 + horizontal) + vertical`.
 
 **Still hand loops** (`PSY_REMAINING.md`): `remap_on_extended_mesh`, the coefficient builders, FFSL `hori_dep_dist` and
 `special_edge`, the broken-W2 sites, the CMA operators.
+
+## 2026-12-09 (night, local) — Halo-cell kernels in psy::invoke; remap_on_extended_mesh and calc_detj_at_w3 converted
+
+**New in invoke** (`kernel_metadata.hpp`, `invoke.hpp`):
+- `operates_on = HALO_CELL_COLUMN` and `OWNED_AND_HALO_CELL_COLUMN`. The algorithm passes the depth last, as the
+  Fortran does: `psy::invoke(kernel, args..., psy::halo_depth(n))`. The loop runs from the first cell after
+  `last_edge_cell` (or from the first cell) to `last_halo_cell(n)`; fields read are exchanged, if dirty, to `n` plus
+  any stencil extent; fields written get `set_dirty` then `set_clean(n)` (one level less for a continuous space).
+  These are PSyclone 3.3's rules as I read them from its loop-bound and halo-access code, not from generated
+  output: no generated PSy layer of a halo kernel was at hand to compare with, since the only caller converted so
+  far that the Fortran generates (`calc_detj_at_w3`) passes the whole halo depth and reads fields that are never
+  exchanged. A `HALO_CELL_COLUMN` kernel that writes shared dofs and a halo kernel with a quadrature rule are
+  refused at compile time.
+- `psy::read_only(view, fs, clean_depth)`: read-only data whose halo values were computed for the halo cells
+  themselves may be read that far into the halo (before, any read-only argument was refused in a loop over halo
+  cells).
+- A kernel may declare `stencil_clipped_at_halo = true`: its stencil may be deeper than the halo, and the depth it
+  needs clean stops at the mesh's halo depth. LFRic builds such a stencil with a warning and leaves out the cells
+  off the halo; without the flag invoke still refuses it.
+- Unit tests (`test_invoke.cpp`, also in `mpi_tests` on 2 and 6 ranks, where there are halo cells): the cells
+  written and the dirty/clean state for every depth from 0 to the halo depth, for both kinds; read-only data refused
+  beyond its depth; a too-deep stencil refused without the flag and clipped with it.
+
+**remap_on_extended_mesh** (`transport.cpp`, kernel in `transport_kernels.hpp`). The Fortran kernel is
+`HALO_CELL_COLUMN` with a hand-written PSy layer (`psykal_lite_transport_mod`). The port's loop kept the two source
+cells of each halo cell as local cell numbers in a view; it now keeps what the Fortran keeps, the positions in the
+line of cells through the halo cell (the two branches of the depth-6 cross stencil along the panel edge, joined) and
+the weights, as multidata W3 data on the 2D mesh (`ndata = 2`), and the kernel is the Fortran's line for line, with
+the cubic, monotone and minimum-value branches that the port's set-up does not reach (`panel_edge_high_order` and
+`enforce_min_value` are still refused before any transport, so those branches are untested).
+- Kept from the hand-written PSy layer, around the invoke: the field is exchanged to the whole halo first, and
+  after the loop the remapped field is marked clean to the whole halo, because that layer calls `set_clean(depth)`
+  with no `set_dirty` (the levels beyond `depth` keep the plain exchanged values).
+- The weights and indices are passed with `psy::read_only(..., halo depth)`: they are computed per halo cell and
+  must never be exchanged.
+
+**calc_detj_at_w3 on the extended coordinates** (`get_detj_at_w3`): an `OWNED_AND_HALO_CELL_COLUMN` evaluator kernel
+in the Fortran, called with the mesh's halo depth; now the same in the port. The extended coordinates are clean to
+the whole halo by construction, so nothing is exchanged but `panel_id` (if dirty).
+
+**Tests.** After the remap conversion: full suite 350 of 350 (three new unit tests), `ctest --preset
+release-rsolver64` 175 of 175. After `calc_detj_at_w3`: `ctest -R "alt2|invoke|mpi_tests|baroclinic|solid_body|ffsl"`
+56 of 56. The four cases with `panel_edge_treatment = 'extended_mesh'` (`baroclinic_alt2` and `sbr_alt2`, on `C24_MG`
+and the pre-partitioned `C24_MG_op`, 6 ranks, two of them with 4 threads) are the ones that run both kernels.
+
+**Still hand loops** (`PSY_REMAINING.md`): the coefficient builders (host set-up into views), FFSL `hori_dep_dist`
+and `special_edge` (stencils up to 16 deep with per-cell tables), the broken-W2 sites, the CMA operators.

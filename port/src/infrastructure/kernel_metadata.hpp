@@ -216,8 +216,21 @@ constexpr auto reference_element_properties(P... p) {
 
 // --- what the kernel operates on ---------------------------------------------------------------
 
-enum class OperatesOn { CellColumn, Dof, Domain };
-inline constexpr OperatesOn CELL_COLUMN = OperatesOn::CellColumn, DOF = OperatesOn::Dof, DOMAIN = OperatesOn::Domain;
+// HALO_CELL_COLUMN and OWNED_AND_HALO_CELL_COLUMN kernels loop over the halo cells (or the owned and the halo
+// cells) out to a depth the algorithm gives as the last argument of the invoke, psy::halo_depth(n).
+enum class OperatesOn { CellColumn, Dof, Domain, HaloCellColumn, OwnedAndHaloCellColumn };
+inline constexpr OperatesOn CELL_COLUMN = OperatesOn::CellColumn, DOF = OperatesOn::Dof, DOMAIN = OperatesOn::Domain,
+                            HALO_CELL_COLUMN = OperatesOn::HaloCellColumn,
+                            OWNED_AND_HALO_CELL_COLUMN = OperatesOn::OwnedAndHaloCellColumn;
+
+// Kernels called a column at a time.
+constexpr bool is_cell_kernel(const OperatesOn on) {
+  return on == OperatesOn::CellColumn || on == OperatesOn::HaloCellColumn || on == OperatesOn::OwnedAndHaloCellColumn;
+}
+// Kernels whose loop reaches a halo depth given by the algorithm.
+constexpr bool is_halo_kernel(const OperatesOn on) {
+  return on == OperatesOn::HaloCellColumn || on == OperatesOn::OwnedAndHaloCellColumn;
+}
 
 // --- reading a kernel's metadata ------------------------------------------------------------------
 
@@ -349,7 +362,7 @@ constexpr int read_halo_depth(const Arg& a, int loop_depth, int stencil_extent) 
 // (PSyclone's HaloWriteAccess): a continuous field written in a cell loop
 // into the halo has its outermost level dirty.
 constexpr int written_clean_depth(const Arg& a, OperatesOn on, int loop_depth) {
-  const bool dirty_outer = !is_discontinuous(a.space) && on == OperatesOn::CellColumn && loop_depth > 0;
+  const bool dirty_outer = !is_discontinuous(a.space) && is_cell_kernel(on) && loop_depth > 0;
   return dirty_outer ? loop_depth - 1 : loop_depth;
 }
 
