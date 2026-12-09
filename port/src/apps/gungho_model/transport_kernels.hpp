@@ -328,6 +328,69 @@ struct rtheta_kernel {
   }
 };
 
+// rtheta_bd_kernel: the side-face part of the FEM advective term of a Wtheta field: the centred flux of theta u
+// through the cell's four side faces, theta and u on a face being taken from the two cells that share it (depth-1
+// CROSS stencils). Unlike the solver's boundary kernels it has no test for cells with fewer than four neighbours.
+// (lfric_apps gungho transport/fem/rtheta_bd_kernel_mod.F90)
+struct rtheta_bd_kernel {
+  static constexpr const char* name = "rtheta_bd";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                  // r_theta_bd
+                                              field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)),       // theta
+                                              field(GH_REAL, GH_READ, W2, STENCIL(CROSS)));          // u
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, psy::GH_BASIS), psy::func(Wtheta, psy::GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element = psy::reference_element_properties(
+      psy::NORMALS_TO_HORIZONTAL_FACES, psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& r_theta_bd,
+                               const psy::in_stencil<>& theta, const psy::in_stencil<>& u,
+                               const psy::FaceBasis& w2_basis_face, const psy::FaceBasis& wtheta_basis_face,
+                               const int nfaces_re_h, const psy::ReferenceNormals& normals_to_horizontal_faces,
+                               const psy::ReferenceNormals& outward_normals_to_horizontal_faces,
+                               const psy::AdjacentFaces& adjacent_face, const psy::FaceQuadrature& qr) const {
+    const int ndf_wt = theta.ndf(), ndf_w2 = u.ndf(), nqp_f = qr.nqp_f;
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def rtheta_bd_e[lfric::kernels::max_ndf_local];
+      for (int df = 0; df < ndf_wt; ++df) rtheta_bd_e[df] = 0.0;
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        // i_face = int(floor(real(mod(face_next, nfaces_re_h)) / 2) + 1) with the Fortran's one-based face_next.
+        const int i_face = static_cast<int>(Kokkos::floor(static_cast<r_def>((face_next + 1) % nfaces_re_h) / 2.0) + 1.0);
+        const r_def sign_face_next_outward = (i_face % 2 == 1) ? -1.0 : 1.0;  // (-1.0)**i_face
+        r_def face_next_inward_normal[3];
+        for (int d = 0; d < 3; ++d)
+          face_next_inward_normal[d] = -sign_face_next_outward * normals_to_horizontal_faces(d, face_next);
+        for (int qp = 0; qp < nqp_f; ++qp) {
+          r_def theta_at_uquad = 0.0, theta_next_at_uquad = 0.0;
+          for (int df = 0; df < ndf_wt; ++df) {
+            theta_at_uquad = theta_at_uquad + theta(0, df, k) * wtheta_basis_face(0, df, qp, face);
+            theta_next_at_uquad = theta_next_at_uquad + theta(face + 1, df, k) * wtheta_basis_face(0, df, qp, face_next);
+          }
+          r_def u_at_uquad[3] = {0.0, 0.0, 0.0}, u_next_at_uquad[3] = {0.0, 0.0, 0.0};
+          for (int df = 0; df < ndf_w2; ++df)
+            for (int d = 0; d < 3; ++d) {
+              u_at_uquad[d] = u_at_uquad[d] + u(0, df, k) * w2_basis_face(d, df, qp, face);
+              u_next_at_uquad[d] = u_next_at_uquad[d] + u(face + 1, df, k) * w2_basis_face(d, df, qp, face_next);
+            }
+          r_def dot_next = 0.0, dot_this = 0.0;
+          for (int d = 0; d < 3; ++d) dot_next = dot_next + u_next_at_uquad[d] * face_next_inward_normal[d];
+          for (int d = 0; d < 3; ++d)
+            dot_this = dot_this + u_at_uquad[d] * outward_normals_to_horizontal_faces(d, face);
+          const r_def flux_term = 0.5 * (theta_next_at_uquad * dot_next + theta_at_uquad * dot_this);
+          for (int df = 0; df < ndf_wt; ++df) {
+            const r_def gamma_wtheta = wtheta_basis_face(0, df, qp, face);
+            const r_def bdary_term = gamma_wtheta * flux_term;
+            rtheta_bd_e[df] = rtheta_bd_e[df] + qr.wqp_f(qp, face) * bdary_term;
+          }
+        }
+      }
+      for (int df = 0; df < ndf_wt; ++df) r_theta_bd(df, k) = r_theta_bd(df, k) + rtheta_bd_e[df];
+    }
+  }
+};
+
 // sci_sort_column_above_kernel: insertion sort of theta in each column, in the
 // levels above the first at or above height_to_sort_above.
 struct sort_column_above_kernel {
