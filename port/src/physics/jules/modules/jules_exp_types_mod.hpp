@@ -26,6 +26,9 @@ struct coastal_type {  // coastal
   A3<double> tstar_sice_sicat;
   A2<double> surf_ht_flux_land_ij;  // implicit scheme
   A2<int> mapi, mapj;               // stencil maps (buddy_sea)
+  // buddy_sea with column chunks: mapi holds absolute cell numbers, which index these whole-domain (halo included)
+  // fields; they are empty (null) when the stencil indexes the caller's own arrays
+  V2<double> flandg_all, u_1_all, v_1_all, u_0_all, v_0_all;
   int stencil_i = 3, stencil_j = 3;
 };
 
