@@ -36,7 +36,7 @@ TEST_CASE("multiplicity_code counts the cells that touch each dof") {
   CHECK(f(2) == 1.0);
 }
 
-TEST_CASE("tracer_tutorial_diff_code takes a second difference in x") {
+TEST_CASE("tracer_tutorial_diff_kernel takes a second difference in x") {
   // Three columns in a row (west, centre, east) with 4 layers. Wtheta has
   // one column of nlayers+1 values per cell; W2 holds dx on the centre
   // cell's west and east faces.
@@ -72,7 +72,14 @@ TEST_CASE("tracer_tutorial_diff_code takes a second difference in x") {
 
   const Kokkos::View<const int***> cstencil = stencil;
   const lfric::kernels::Dofmap cwt = map_wt, cw2 = map_w2;
-  simple_diffusion::tracer_tutorial_diff_code(centre, nlayers, inc, theta, 5, cstencil, visc_h, dx_w2, cwt, cw2);
+  namespace psy = lfric::psy;
+  const simple_diffusion::tracer_tutorial_diff_kernel kernel;
+  const auto run = [&](const int stencil_size) {
+    kernel(psy::Column{centre, nlayers}, psy::out<>{inc, cwt, centre},
+           psy::in_stencil<>{theta, cstencil, centre, stencil_size}, psy::in<>{visc_h, cwt, centre},
+           psy::in<>{dx_w2, cw2, centre});
+  };
+  run(5);
 
   const auto inc_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), inc);
   CHECK(inc_h(centre * nlev) == 0.0);            // bottom boundary
@@ -81,7 +88,7 @@ TEST_CASE("tracer_tutorial_diff_code takes a second difference in x") {
   CHECK(inc_h(west * nlev + 1) == -99.0);        // other columns untouched
 
   // With an incomplete stencil the kernel zeroes the column.
-  simple_diffusion::tracer_tutorial_diff_code(centre, nlayers, inc, theta, 3, cstencil, visc_h, dx_w2, cwt, cw2);
+  run(3);
   const auto inc2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), inc);
   for (int k = 0; k <= nlayers; ++k) CHECK(inc2(centre * nlev + k) == 0.0);
 }

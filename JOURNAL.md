@@ -3942,3 +3942,106 @@ Back on the reference machine (Ryzen 7 5700X3D, 8 cores / 16 threads) with the c
 
   At 4 threads the largest call sites are now `conv_gr` (1.71 s), `lw` (1.05), `mphys` (0.70), `sw` (0.56) and
   `jules_exp` (0.51). About 10 s of the 16.9 s is outside the physics call sites: dynamics, transport and solvers.
+
+## 2026-12-07 (evening) — psy::invoke: kernel metadata and a template PSy layer (branch `psy-invoke`)
+
+Brings back LFRic's PSyKAl split in the C++: scientists write single-column kernels and algorithms, and the
+parallel-systems layer is derived from the kernels' metadata by C++ templates, as PSyclone derives it from the
+Fortran metadata. (Generating code with PSyclone, or dropping the C++ port, were considered and rejected.)
+
+- `infrastructure/kernel_metadata.hpp`: the metadata vocabulary under the Fortran names (`GH_READ`..`GH_MAX`,
+  `W2`, `ANY_SPACE(n)`, `ANY_DISCONTINUOUS_SPACE(n)`, `STENCIL(CROSS)`, `func(.., GH_BASIS, GH_DIFF_BASIS)`,
+  `GH_EVALUATOR`, `CELL_COLUMN`/`DOF`), and the rules read from PSyclone 3.3.1's source (`LFRicLoop.load`,
+  `HaloReadAccess`, `HaloWriteAccess`, `LFRicHaloExchange.required`) for LFRic's configuration
+  (distributed memory, `COMPUTE_ANNEXED_DOFS = true`, no transformations except `setval_c` computed into the
+  depth-1 halo by `psyclone_tools.redundant_computation_setval`):
+  - cell loops run to `last_halo_cell(1)` when they update a continuous (or ANY_SPACE) field with anything but
+    GH_WRITE, or an operator; otherwise to `last_edge_cell()`;
+  - DOF loops to `last_dof_annexed()` (`last_dof_halo(1)` for setval_c), reductions to `last_dof_owned()`;
+  - a read needs halo depth (loop halo depth + stencil extent), one less for a GH_INC field; annexed-only reads
+    never need an exchange;
+  - after a loop each written field is set dirty, then clean to the loop's halo depth (one less for a
+    continuous field written in a cell loop into the halo);
+  - loops updating a continuous space are coloured (LFRic's `colour_loops` rule), and in reference order run
+    in cell order on one thread as before.
+- `infrastructure/invoke.hpp`: `psy::invoke(kernel, args...)`. A kernel is a functor with `meta_args` (and
+  optionally `meta_funcs`, `gh_shape`) as constexpr data and `operator()(psy::Column, accessors...)`; the
+  accessors (`psy::in`, `psy::out`, `psy::in_vector<3>`, `psy::in_stencil`, `psy::in_stencil2d`) index a column
+  as `a(df, k)` / `a(cell_in_stencil, df, k)`, so no dofmap reaches kernel code. The algorithm passes fields,
+  `psy::stencil(field, depth)`, `psy::read_only(view, fs)` (integer data with no halo state), scalars and
+  `psy::reduce(result)`. Evaluator basis functions are computed as the generated code does.
+- Halo exchanges are decided at run time from the fields' dirty flags, where PSyclone decides some statically
+  within one invoke. They agree: with annexed dofs always computed, every case PSyclone skips statically is
+  either an annexed-only read (also skipped here) or a field the flags already show clean. So a multi-kernel
+  Fortran invoke is several `psy::invoke` calls.
+- Built-ins are DOF kernels behind their old function names (no call site changed); `inc_X_powint_n` added
+  (libgfortran's binary powering; `x**2` is `x*x`).
+- Converted: `simple_diffusion` (its three geometry kernels and `tracer_tutorial_diff`) and Smagorinsky mixing
+  (eight kernels, now in `apps/gungho_model/smagorinsky_kernels.hpp`; `smagorinsky.cpp` 732 -> 270 lines).
+  `calc_detj_at_w2_code` and `multiplicity_code` remain as thin wrappers for transport and si_operators.
+- One behavioural difference: `divergence_momentum_flux` is now coloured (it writes W2), where the hand code
+  ran it uncoloured. Each face is written by one cell only, so results are unchanged.
+
+**Checks:** full suite 308/309 after the built-ins and simple_diffusion (the failure is
+`regression_atm_glob_aqua`, the XIOS axis abort known on `main`, fixed on the physics branch); simple_diffusion
+C24 1 process checksum 41EA61FC1683B987, all 10 simple_diffusion regressions identical. After Smagorinsky: the
+five planar robert-moist cases and the 21 lfric_atm SCM cases identical, and the full suite again 308/309
+(same single XIOS failure). Old and new `gungho_model` take the same time on the 5-process Smagorinsky case
+(8.7 / 8.6 s, run alternately). An 18x slower 100-step run turned out to be Open MPI busy-waiting while another
+session's 5-process job shared the 8 physical cores, not the change. Not covered by any test:
+`fullstress = .true.` (translated token for token).
+
+**Not yet supported by invoke:** operators (LMA and columnwise), quadrature shapes, DOMAIN kernels, reductions in
+cell-column kernels, X1D/Y1D stencils (each a compile-time error that says so).
+
+## 2026-12-08 — psy::invoke across the dynamics: review, hardening, and most hand-written loops converted
+
+Reviewed the `psy::invoke` example of 2026-12-07 against PSyclone's source and the generated `*_psy.f90`, then widened it
+to the whole dynamics port (`simple_diffusion`, `gravity_wave`, `gungho_model`). The physics capture-replay layer
+(`atm_*`) is deliberately untouched.
+
+**Review of the example.** The rules matched PSyclone. Weak points, all fixed: no check that a field is on the space the
+metadata names (now a run-time check, with `field.viewed_on(fs)` for the deliberate exceptions); no tests of its own
+(`tests/test_invoke.cpp`: rule tables against generated PSy layers, synthetic metadata, run-time comparisons with
+column-by-column kernel calls); Kokkos names in kernel text (`infrastructure/kernel.hpp` is now all a kernel author
+includes: `psy::Column`, accessors, `LFRIC_KERNEL`, `psy::` maths names); compile-time check of the kernel signature.
+
+**The invoke layer now covers:** fields and field vectors, scalars, stencils (cross, cross2d, depth 1), operators
+(`psy::operator_`), XYoZ / face / edge quadrature, evaluators with `gh_evaluator_targets`, boundary dofs, mesh
+properties (`adjacent_face`), reference-element properties (normals), inter-grid kernels (`GH_COARSE`/`GH_FINE`),
+DOF kernels including field vectors, more built-ins (`inc_a_plus_X`, `inc_aX_times_Y`, `inc_X_powint_n`), and a cache
+of basis arrays keyed by element and rule. LFRic's convention that a continuous field may be passed under
+`ANY_DISCONTINUOUS_SPACE(n)` is accepted.
+
+**Converted** (about 200 `psy::invoke` calls; 43 files, +10.8k/-5.3k lines against the example): `science/operators.hpp`,
+`science/dynamics.hpp` (including `pressure_gradient_bd`), `science/intergrid.hpp`, and in `apps/`: `physics`,
+`smagorinsky`, `column_physics`, `momentum`, `conservation`, `fem_constants`, most of `transport`, `ffsl`,
+`gungho_model`, `semi_implicit`, `si_operators`, and `gravity_wave`. Kernels live in `*_kernels.hpp` beside the
+algorithm, each defined once. Solver timing is flat (+0.5% and +1% on two semi-implicit cases, noise about 1%).
+
+**What the conversion found.** Wherever invoke and the hand-written loop layer disagreed, the generated Fortran was
+checked; invoke was right each time and no result changed in any test. Examples: halo exchanges the generated code does
+not have (`compute_geopotential`, `project_eos_pressure`, the conservation diagnostics, `nodal_xyz`,
+`dg_convert_hdiv_native`); theta_v exchanged to depth 1 where the generated code uses 2 (`pressure_gradient`,
+`weighted_div`); `schur_backsub` missing an exchange and the clean mark; `compute_da_at_w2` run sequentially where the
+Fortran has an ordinary INC loop; kernels the port had fused (`weighted_div` + `_bd`, `weighted_proj_*`, the three
+conservation kernels) are separate again; `split_w2_field`/`combine_w2_field` take the face-selector fields; an
+`apply_helmholtz_operator` without its `limited_area` branch. `PSY_RISK_VERDICTS.md` has the per-site verdicts.
+
+**Not converted** (`PSY_REMAINING.md`, about 50 entries, each with its reason): columnwise (CMA) operators
+(`science/columnwise.hpp`); multidata fields and stencils up to depth 16 in the FFSL horizontal departure-point code;
+W2H/W2V arguments passed as a whole W2 field; the broken-W2 scratch fields with their hand pack/unpack exchange;
+`helmholtz_operator` (neighbour cells' operator entries); the remaining boundary (`_bd`) kernels in the solver and
+`rtheta_bd` (face quadrature now exists; not yet applied there); `vert_balance`; LAM masks in `lam.cpp`; halo-depth
+kernels; kernels with two `gh_shape`s. Serial in the Fortran too, so left serial: the two random-perturbation loops and
+`assign_analytic_orography`.
+
+**Open points.**
+- Basis arrays reach a kernel in `meta_funcs` order; PSyclone orders them by first appearance of each space in
+  `meta_args`. Results are unaffected; signatures differ from the Fortran kernels' where the two orders differ.
+- Not covered by any regression (as before the conversion): several FFSL kernels (horizontal_linear_sl,
+  cubic_sl_sphere, advective_increment, flux_z_constant, fv_divergence_z), `sort_column_above`, the analytic-elimination
+  sampling kernels, and every LAM branch that needs a non-periodic mesh. Most Smagorinsky/physics/FFSL regressions run
+  with `--reference-order`, so their threaded coloured path is compared only by the unit tests.
+- Known small differences left: `remap_on_extended_mesh` marks clean to full depth (Fortran: `halo_compute_depth`);
+  `vert_balance` loops into the halo with an extra `height_w3` exchange; `elim_helmholtz_operator` has no `w2_mask`.
