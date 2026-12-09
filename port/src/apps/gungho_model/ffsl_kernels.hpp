@@ -788,6 +788,64 @@ struct inject_wt_to_sh_w3_kernel {
   }
 };
 
+// sci_w3_to_w2_average_kernel: a W3 field averaged to the faces of a W2 field,
+// or (as the algorithms pass it) of a W2H field. The metadata names W2 for the
+// output and the reciprocal multiplicity; w2_parts lets invoke accept W2H.
+struct w3_to_w2_average_kernel {
+  static constexpr const char* name = "w3_to_w2_average";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),   // field_w2
+                                              field(GH_REAL, GH_READ, W3),  // field_w3
+                                              field(GH_REAL, GH_READ, W2));  // rmultiplicity
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field_w2, const psy::in<>& field_w3,
+                               const psy::in<>& rmultiplicity) const {
+    const int nlayers = col.nlayers;
+    // Loop over horizontal faces
+    for (int df = 0; df < 4; ++df)
+      for (int k = 0; k < nlayers; ++k)
+        field_w2(df, k) = field_w2(df, k) + field_w3(0, k) * rmultiplicity.dof(field_w2.index(df));
+    // Vertical dofs, if the output field is in W2 rather than W2H
+    if (field_w2.ndf() == 6) {
+      constexpr int B = 4;
+      field_w2(B, 0) = field_w3(0, 0);
+      for (int k = 1; k <= nlayers - 1; ++k) field_w2(B, k) = 0.5 * (field_w3(0, k) + field_w3(0, k - 1));
+      field_w2(B, nlayers) = field_w3(0, nlayers - 1);
+    }
+  }
+};
+
+// consistent_dispersion_kernel: the dispersion correction to a shifted-mesh
+// horizontal flux from the prime mesh's dry flux (named W2 in the metadata, held
+// on W2H) and the theta factor, on the faces the face selectors give this cell.
+// The output is written with a discontinuous data pattern (NB in the Fortran).
+struct consistent_dispersion_kernel {
+  static constexpr const char* name = "consistent_dispersion";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // flux_X_correction
+                                              field(GH_REAL, GH_READ, W2),                            // dry_flux_prime
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),   // theta_factor
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux_X_correction,
+                               const psy::in<>& dry_flux_prime, const psy::in<>& theta_factor,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nlayers_shifted = col.nlayers;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
+      const int face = face_from_face_selector(j, ew, ns);
+      // Faces in bottom layer: zero contribution
+      flux_X_correction(face, 0) = 0.0;
+      // No contributions to bottom or top layers, so loop over internal layers
+      for (int k = 1; k <= nlayers_shifted - 2; ++k)
+        flux_X_correction(face, k) = theta_factor(face, k) * (dry_flux_prime(face, k) - dry_flux_prime(face, k - 1));
+      // Faces in top layer: zero contribution
+      flux_X_correction(face, nlayers_shifted - 1) = 0.0;
+    }
+  }
+};
+
 // sci_inject_sh_w3_to_wt_kernel.
 struct inject_sh_w3_to_wt_kernel {
   static constexpr const char* name = "inject_sh_w3_to_wt";

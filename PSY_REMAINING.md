@@ -1,7 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
 State on 2026-12-08, written before the last merge of that day: since then `pressure_gradient_bd` (face quadrature,
-`adjacent_face`, outward normals), `weighted_proj_theta2_bd`, `weighted_proj_2theta_bd`, `weighted_div_bd`, `rtheta_bd` (2026-12-09) and the scalar restriction/prolongation kernels of `science/intergrid.hpp` have been
+`adjacent_face`, outward normals), `weighted_proj_theta2_bd`, `weighted_proj_2theta_bd`, `weighted_div_bd`, `rtheta_bd` (2026-12-09), `calc_max_cfl`, `vert_dep_dist_ffsl` (transport.cpp), `w3_to_w2_average` and `consistent_dispersion` (ffsl.cpp) and the scalar restriction/prolongation kernels of `science/intergrid.hpp` have been
 converted, so entries naming only those are done. Line numbers are approximate (`apps/` = `port/src/apps/`,
 `science/` = `port/src/science/`). `atm_*` files (the physics capture-replay layer) are not listed. Entries marked
 (unverified) were classified from the code and its comments, not re-checked against the Fortran metadata.
@@ -10,7 +10,7 @@ converted, so entries naming only those are done. Line numbers are approximate (
 Reasons used below:
 - FACE: face quadrature, `adjacent_face`, outward normals (reference element + mesh properties)
 - MULTIDATA: multidata fields / GH_SCALAR_ARRAY (data held as a `Kokkos::View` or per-cell table, not a field)
-- W2H/W2V: a W2H or W2V argument passed as the whole W2 field (or copies not held as separate fields)
+- W2H/W2V: a W2H or W2V argument passed as the whole W2 field (or copies not held as separate fields). invoke now takes W2H/W2V fields under a W2 label for kernels that set `w2_parts` (2026-12-09); the remaining entries with this reason are held up by MULTIDATA as well
 - W2BROKEN: broken W2 space (hand pack/unpack exchange)
 - CMA: columnwise (CMA) operators
 - INTERGRID: restriction/prolongation kernels
@@ -29,8 +29,6 @@ Reasons used below:
 | ffsl.cpp:401 | hori_dep_dist_ffsl_sphere: horizontal departure distances on the cubed sphere | calc_ffsl_hori_dep_pts (hori_dep_dist) | MULTIDATA (dep_lowest_k/highest_k tables), panel_edge_dist views, STENCIL up to 16 deep |
 | ffsl.cpp:1148 | ffsl_flux_xy_special_edge: flux at panel edges with the extended stencil | ffsl_flux_xy_special_edge_kernel | MULTIDATA + STENCIL (depth up to 16) + panel_edge_dist as views |
 | ffsl.cpp:1218 | parallel_reduce max of the Watkins failure flags | (get_field_minmax of the integer field) | NOT-KERNEL (reduction built-in for integer fields) |
-| ffsl.cpp:1557 (+1549/1550/1565) | w3_to_w2_average on a W2H field, coloured, with hand exchanges | w3_to_w2_average_kernel | W2H/W2V (W2H result passed as W2) |
-| ffsl.cpp:1584 (+1595) | consistent_dispersion: correction on the shifted mesh from the dry flux and the theta factor | consistent_dispersion_kernel (shifted-mesh W2) | W2H/W2V (W2 data seen as W2H/W2V) + face selectors on a shifted mesh |
 | ffsl.cpp:208 | exchange_to(f, depth): `halo_exchange` if dirty | (helper) | NOT-KERNEL |
 | ffsl.cpp:126,166 | set-up of face selectors / panel-edge fields (`exchange_if_dirty`, `set_clean(max_halo_depth)`) | sci_face_selector_kernel_mod, panel edge fields | HALO-DEPTH + sequential/order-dependent set-up (inventory ffsl.cpp:106) |
 | ffsl.cpp:423,424,1187,1939,2262,2501 | `set_dirty` / `exchange_if_dirty` after or beside hand loops above, or around the method-of-lines path of consistent_wind (hori_wt_update copies) | - | belong to the entries above; 2501 is the MoL height exchange in consistent_wind (depth 1 where hori_wt_update_alg's PSy was not compared) |
@@ -46,8 +44,6 @@ Reasons used below:
 | si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
 | si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
 | transport.cpp:88 (+100) | calc_detj_at_w3 on the extended coordinates, owned + all halo cells, `set_clean(halo_depth)` | sci_calc_detj_at_w3_kernel | HALO-DEPTH |
-| transport.cpp:247 | vert_dep_dist_ffsl: departure distance held on the W2 vertical dofs | vert_dep_dist_ffsl_kernel | W2H/W2V (W2V result held in a W2 field) |
-| transport.cpp:401 (+413, 414) | calc_max_cfl | calc_max_cfl_kernel | W2H/W2V (W2 field passed for the W2H and a W2 copy for the W2V argument; the port skips split_w2_field at lowest order); no exchange (matches the PSy) |
 | transport.cpp:759 (+749, 752) | remap_on_extended_mesh over cells last_edge_cell..last_halo_cell(depth) | remap_on_extended_mesh_kernel via psykal_lite_transport_mod | LITE + HALO-DEPTH + MULTIDATA (weights/indices as Views, linear branch only) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | transport.cpp:811,812,819,962,963,970,1078,1606 | `exchange_if_dirty` of chi/panel_id/mass-matrix diagonals/heights before the host coefficient builders | compute_hori_mol_coeffs_1d / compute_hori_mol_coeffs / vert coefficient set-up (the poly*_coeffs kernels, run on the host into Views) | MULTIDATA (coefficients held as Views) |
