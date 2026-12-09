@@ -1559,7 +1559,8 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
   std::vector<Field> rk_field;
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
 
-  const Reconstruction recon = make_reconstruction(model, wt, 4, "h_reconstruction");
+  // The finite-element operators use no reconstruction (and above lowest order there is no multidata space for one).
+  const Reconstruction recon = t.operators == "fem" ? Field() : make_reconstruction(model, wt, 4, "h_reconstruction");
   for (int substep = 1; substep <= number_substeps; ++substep) {
   builtins::setval_X(field_n, field_np1);
   for (int stage = 0; stage < rk.nstage; ++stage) {
