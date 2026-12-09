@@ -30,7 +30,6 @@
 #include "physics/jules/sf_stom.hpp"
 #include "physics/jules/smc_ext.hpp"
 #include "physics/jules/soil_evap.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
 #include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
 
@@ -74,7 +73,7 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   const int npft = jules_surface_types_mod::npft;
   const int ntype = jules_surface_types_mod::ntype;
   const int t_i_length = theta_field_sizes::t_i_length;
-  const auto& tdims = atm_fields_bounds_mod::tdims;
+  const int t_j_length = theta_field_sizes::t_j_length;  // tdims%i_start:i_end = 1:t_i_length, j likewise
   constexpr double eps = std::numeric_limits<double>::epsilon();  // EPSILON(0.0)
   constexpr double rho_water = water_constants_mod::rho_water;
   const int irrig_tile = jules_irrig_mod::irrig_tile_value;  // irrig_tile(n): imdi in LFRic, never 1
@@ -115,7 +114,7 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   A2<double> ch_type(1, land_pts, 1, ntype), vf_type(1, land_pts, 1, ntype), gs_type(1, land_pts, 1, ntype),
       root_param(1, land_pts, 1, npft), f_root(1, land_pts, 1, sm_levels), gsoil_soilt(1, land_pts, 1, nsoilt),
       fsoil(1, land_pts, 1, npft), lai_pft_soil_evap(1, land_pts, 1, npft),
-      rib(tdims.i_start, tdims.i_end, tdims.j_start, tdims.j_end);
+      rib(1, t_i_length, 1, t_j_length);
   A1<double> f_root_tmp(1, sm_levels);
   A3<double> albudir(1, land_pts, 1, 2, 1, npft), albudif(1, land_pts, 1, 2, 1, npft);
   A1<double> emisc(1, land_pts);
@@ -174,8 +173,8 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   for (int k = 1; k <= sm_levels; ++k)
     for (int l = 1; l <= land_pts; ++l) f_root(l, k) = 0.0;
 
-  for (int j = tdims.j_start; j <= tdims.j_end; ++j)
-    for (int i = tdims.i_start; i <= tdims.i_end; ++i) rib(i, j) = 0.0;
+  for (int j = 1; j <= t_j_length; ++j)
+    for (int i = 1; i <= t_i_length; ++i) rib(i, j) = 0.0;
 
   for (int il = 1; il <= ilayers; ++il)
     for (int l = 1; l <= land_pts; ++l) faparv(l, il) = 0.0;

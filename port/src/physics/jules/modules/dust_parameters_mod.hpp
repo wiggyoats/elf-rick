@@ -6,6 +6,7 @@
 
 namespace lfric::physics::dust_parameters_mod {
 
-inline double z0_soil = std::numeric_limits<double>::signaling_NaN();
+// thread_local: nvg_sparm sets it in every call, from any column chunk (it is never read)
+inline thread_local double z0_soil = std::numeric_limits<double>::signaling_NaN();
 
 }  // namespace lfric::physics::dust_parameters_mod
