@@ -4306,3 +4306,70 @@ SCM suite after the jules_exp commit: only the 7 known failures (gal10_comp_tran
 **Tests.** New unit tests in test_invoke.cpp (multidata spaces, multidata halo exchange, mass-flux kernels, poly1d horizontal and vertical reconstruction). Run single rank: the new tests, `ctest -R invoke`, regression_gm_runge_kutta_1_step / _not_rotating / _30_steps / _five_stage_transport, lapse_rate_wind_runge_kutta, orography_runge_kutta_30_steps, dcmip301_runge_kutta, semi_implicit_1_step_debug, ffsl_split_transport, baroclinic, regression_atm_glob_gal10_dyn: all passed. A temporary trace showed the RK tests run poly2d, vert_w3, both mass fluxes and vert_adv (not poly1d_reconstruction or koren: unit test only for poly1d; koren untested).
 
 **Not run / deferred.** All mpi_* tests, in particular the multi-rank md exchange (unit test "multidata fields: the halo exchange..." in mpi_tests_2_ranks/_6_ranks) and the 6-rank runge_kutta/split cases. Not converted: poly_adv_update, w3_advective_update (FACE + reconstruction stencil), remap_on_extended_mesh, hori_dep_dist/special_edge FFSL, the coefficient builders.
+
+## 2026-12-09 (evening, local) — The cloud merges checked on the reference machine; one regression fixed
+
+Machine: the reference machine (AMD Ryzen 7 5700X3D, 8 cores / 16 threads), build `port/build/thr` (the `release`
+configuration with XIOS; the cloud calls its build `xios`), `cmake .` re-run and everything rebuilt at `96be50f`.
+
+**Full suite** (`ctest -j4 --timeout 1500`, 347 tests, 785 s): 339 passed, 8 failed. All 95 `kcap_*` tests passed, and so
+did every test listed in `TESTS_PENDING.md`:
+- the multidata halo exchange unit test in `mpi_tests_2_ranks` and `mpi_tests_6_ranks` (also run by name, `mpi_tests
+  "multidata*"`: all assertions pass on every rank of 2 and of 6);
+- `regression_atm_glob_gal10_mpi6` and `regression_atm_glob_aqua_mpi6` (16.5 s and 8.6 s);
+- the four smagorinsky cases (`_mpi_5`, `_mpi_5_threads_2`, `_100_steps_mpi_5` in 34.5 s, `_300_levels_mpi_10` in 24 s);
+- the four `alt2` 6-rank tests that failed in the cloud (12 to 63 s each). They are machine-dependent there, like the
+  `gm_moist_metoffice` cases, not broken;
+- the 6-rank and 2-rank runge_kutta and FFSL cases, the three column cases on 2 ranks, `robert_moist_lam_mpi_5` (and
+  `_threads_2`), `straka_alt2_mpi_8` (and `_threads_2`).
+The 12 tests that fail in the cloud for machine reasons all pass here.
+
+**The 8 failures: a regression from the multidata merge (`6fa7f99`), fixed in `693c2d1`.** All eight higher-order
+element cases (`skamarock_klemp_p1_*`, `_ph1pv0*`, `_ph0pv1*`) stopped at start-up with "FunctionSpace: a layer-first
+multidata space is ported for lowest-order W3 and Wtheta". `mol_advective_wtheta` now builds its reconstruction as a
+multidata field at the top of the routine, whether or not it is used; these cases run `operators = 'fem'`, which never
+reads it, on an order-1 Wtheta space, for which no layer-first multidata space exists. Before the merge the
+reconstruction was a plain view, which any space could have. The field is now made only on the finite-volume path, as
+`mol_conservative` already did. All eight pass again. The cloud session had not run these cases after the merge.
+
+**Checks beyond the registered tests.**
+- Threaded physics on several ranks. The registered `*_mpi6` tests run one thread per rank, so the column chunks run
+  one after another there. Run by hand through `run_regression.cmake`: glob-gal10-mpi6 on 6 x 2 and 6 x 4 threads,
+  glob-aqua-mpi6 on 6 x 2, glob-aqua on 1 x 4 and 1 x 16, glob-gal10 on 1 x 16: all identical to the Fortran (log,
+  checksums, diagnostics file). This is the case that matters for `buddy_sea` with the threaded `jules_exp`.
+- Every captured kernel call of the global cases, which have many columns per call where the single-column captures
+  have a handful: `kcap_tests` on `glob-gal10/kcap` (117 calls), `glob-aqua/kcap` (109) and `glob-aqua-mpi6/kcap`
+  (654), each at 1, 4 and 16 threads: 0 failed. These include `spectral_gwd`, `jules_imp`, `jules_exp`, `jules_extra`
+  and `mphys`.
+- The 64-bit-solver build (`ctest --preset release-rsolver64`, `port/build/rsolver64`): 172 of 172 pass. Its
+  `straka_200m-alt1` cases (1, 8 and 8 x 2) are the ones that run `polyh_wtheta_koren` (`horizontal_monotone = 3` on
+  the Wtheta fields) and the split method-of-lines path, so the Koren kernel is covered by a regression after all.
+  `poly1d_reconstruction` is covered too: the nine `alt2` cases set `oned_reconstruction = .true.`.
+
+**The lspcon race noted in the cloud does not exist.** `lspcon` is called from two places: `mphys.cpp` before the
+chunk loop (since `0025ecb`, 2026-12-07) and `ls_ppn`, under `l_calc_mp_const || m_ci_rp /= m_ci_sav || l_rp2`. The
+first call clears `l_calc_mp_const` and sets `m_ci_sav`, and `l_rp2` throws, so inside the chunks the condition is
+false and `timestep_mp` is only read. Nothing to hoist.
+
+**Timing, quiet machine** (glob-gal10, 1 rank x 4 threads, `LFRIC_PHYS_TIMING=1`, kernel seconds per 24-step run;
+median of three runs taken in turn, spread under 3%; checksums identical to the Fortran in all nine runs). "Before" is
+`1021201`, "scratch" is `aa1e0b1` (the per-thread scratch allocator), "now" is `693c2d1`:
+
+| call site | before | scratch | now |
+|---|---|---|---|
+| mphys | 0.658 | 0.481 | 0.479 |
+| conv_gr | 1.531 | 1.580 | 1.560 |
+| lw | 1.028 | 1.030 | 1.031 |
+| sw | 0.539 | 0.545 | 0.541 |
+| jules_exp | 0.480 | 0.492 | 0.141 |
+| spectral_gwd | 0.214 | 0.218 | 0.057 |
+| jules_imp | 0.069 | 0.070 | 0.031 |
+| jules_extra | 0.050 | 0.051 | 0.020 |
+| interp_bl | 0.016 | 0.016 | 0.016 |
+| all physics kernels | 5.58 | 5.51 | 4.87 |
+| time steps (wall) | 15.04 | 14.89 | 14.24 |
+
+So at 4 threads the scratch allocator takes 27% off mphys and nothing measurable off conv_gr, lw or sw (the 5-8% seen
+at one thread in the cloud is not there at four). The four kernels threaded since then run 2.2 to 3.8 times faster.
+`interp_bl` is 0.016 s of 14.2 s; threading it (it needs face ownership for its `GH_INC` sums) would save about a
+hundredth of a second per run, so it stays serial.
