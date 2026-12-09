@@ -918,6 +918,142 @@ struct w3v_advective_update_kernel {
   }
 };
 
+// x**n for the small whole powers the monomials use, as the Fortran does it.
+LFRIC_KERNEL r_def int_power(const r_def x, const int n) {
+  r_def y = (n % 2) ? x : 1.0, base = x;
+  for (int m = n >> 1; m > 0; m >>= 1) {
+    base = base * base;
+    if (m % 2) y = y * base;
+  }
+  return y;
+}
+
+// poly1d_vert_flux_coeffs_kernel: for each level of a column, the weights of the cells nearest it in the value
+// reconstructed at that level, from a polynomial fitted to the cells' means. With an odd number of cells there are
+// two sets per level, one biased each way. coeff is a Wtheta multidata field, ndata values per level (ndata first):
+// level k, set `direction`, cell p at k * ndata + direction * (global_order + 1) + p.
+struct poly1d_vert_flux_coeffs_kernel {
+  static constexpr const char* name = "poly1d_vert_flux_coeffs";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),   // coeff
+                                              field(GH_REAL, GH_READ, psy::Wtheta),                   // height
+                                              psy::scalar(GH_INTEGER, GH_READ),                       // ndata
+                                              psy::scalar(GH_INTEGER, GH_READ));                      // global_order
+  static constexpr auto meta_funcs = psy::funcs(psy::func(psy::Wtheta, psy::GH_BASIS));
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& coeff, const psy::in<>& height,
+                               const int ndata, const int global_order, const psy::Basis& basis_wx,
+                               const psy::Quadrature& qr) const {
+    constexpr int max_np = lfric::kernels::max_ndf_local;
+    const int nlayers = col.nlayers, ndf_wx = height.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    // Ensure that we reduce the order if there are only a few layers
+    const int vertical_order = psy::min(global_order, nlayers - 1);
+    const int np = vertical_order + 1;
+    // If the order is even then we are using an upwind stencil -> use_upwind = 1; if it is odd then a centred one
+    const int use_upwind = (vertical_order + 1) % 2;
+    // The middle horizontal point of the rule (the Fortran's qh0, zero-based)
+    const int qh0 = (nqp_h + 1) / 2 - 1;
+    int stencil[max_np];
+    for (int k = 0; k <= nlayers; ++k) {
+      for (int df = 0; df < ndata; ++df) coeff(0, k * ndata + df) = 0.0;
+      const r_def z0 = height(0, k);
+      for (int direction = 0; direction <= use_upwind; ++direction) {
+        // Compute the stencil of points required (floor((vertical_order + 1) / 2) of a non-negative whole number)
+        for (int p = 0; p <= vertical_order; ++p) stencil[p] = k - (vertical_order + 1) / 2 + p;
+        // Adjust the stencil in the upwind direction unless at the top boundary
+        if (k < nlayers)
+          for (int p = 0; p < np; ++p) stencil[p] = stencil[p] - direction;
+        // Adjust stencil near boundaries to avoid going out of bounds
+        int kmin = stencil[0];
+        for (int p = 1; p < np; ++p) kmin = psy::min(kmin, stencil[p]);
+        if (kmin < 0)
+          for (int p = 0; p < np; ++p) stencil[p] = stencil[p] - kmin;
+        int kmax = stencil[0];
+        for (int p = 1; p < np; ++p) kmax = psy::max(kmax, stencil[p]);
+        kmax = kmax - (nlayers - 1);
+        if (kmax > 0)
+          for (int p = 0; p < np; ++p) stencil[p] = stencil[p] - kmax;
+        // Compute the coefficients of each cell in the stencil: the monomials integrated over each cell
+        r_def monomial[max_np][max_np], inv_monomial[max_np][max_np];
+        for (int p = 0; p < np; ++p)
+          for (int j = 0; j < np; ++j) monomial[p][j] = 0.0;
+        for (int qp = 0; qp < nqp_v; ++qp)
+          for (int p = 0; p < np; ++p) {
+            r_def z = 0.0;
+            for (int df = 0; df < ndf_wx; ++df) z = z + height(df, stencil[p]) * basis_wx(0, df, qh0 + qp * nqp_h);
+            z = z - z0;
+            for (int j = 0; j < np; ++j) monomial[p][j] = monomial[p][j] + qr.wqp_v(qp) * int_power(z, j);
+          }
+        lfric::kernels::matrix_invert_lu(monomial, inv_monomial, np);
+        // alpha = MATMUL(inv_monomial, unit vector p): its first element is inv_monomial(1, p)
+        const int first = k * ndata + direction * (global_order + 1);
+        for (int p = 0; p < np; ++p) coeff(0, first + p) = inv_monomial[0][p];
+        // Normalise so that the coefficients sum to one
+        r_def sum = 0.0;
+        for (int p = 0; p < np; ++p) sum = sum + coeff(0, first + p);
+        const r_def total_coeff = 1.0 / sum;
+        for (int p = 0; p < np; ++p) coeff(0, first + p) = coeff(0, first + p) * total_coeff;
+      }
+    }
+  }
+};
+
+// poly1d_vert_adv_coeffs_kernel: at each interior level, the weights of the nearest levels in the vertical
+// derivative there, from a polynomial through the point values. An odd order has an even number of points, so two
+// sets: one for each direction of the wind. coeff as above: level k, set `direction`, point p at
+// k * ndata + direction * (order + 1) + p; the bottom and top levels hold zeros.
+struct poly1d_vert_adv_coeffs_kernel {
+  static constexpr const char* name = "poly1d_vert_adv_coeffs";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),   // coeff
+                                              field(GH_REAL, GH_READ, ANY_SPACE(1)),                  // height
+                                              psy::scalar(GH_INTEGER, GH_READ),                       // ndata
+                                              psy::scalar(GH_INTEGER, GH_READ));                      // order
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& coeff, const psy::in<>& height,
+                               const int ndata, const int order) const {
+    constexpr int max_np = lfric::kernels::max_ndf_local;
+    const int nlayers = col.nlayers;
+    // Ensure that we reduce the order if there are only a few layers
+    const int vertical_order = psy::min(order, nlayers - 1);
+    const int np = vertical_order + 1;
+    // If the order is odd then we are using an upwind stencil -> use_upwind = 1; if it is even then a centred one
+    const int use_upwind = vertical_order % 2;
+    int stencil[max_np];
+    r_def z[max_np];
+    // Step 1: Compute the coefficients of each point in the stencil for each cell when this is the upwind cell
+    for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+    for (int k = 1; k <= nlayers - 1; ++k) {
+      for (int df = 0; df < ndata; ++df) coeff(0, k * ndata + df) = 0.0;
+      for (int direction = 0; direction <= use_upwind; ++direction) {
+        // Compute the stencil of points required (floor(vertical_order / 2) of a non-negative whole number),
+        // adjusted in the upwind direction
+        for (int p = 0; p <= vertical_order; ++p) stencil[p] = k - vertical_order / 2 + p - direction;
+        // Adjust stencil near boundaries to avoid going out of bounds
+        int kmin = stencil[0];
+        for (int p = 1; p < np; ++p) kmin = psy::min(kmin, stencil[p]);
+        if (kmin < 0)
+          for (int p = 0; p < np; ++p) stencil[p] = stencil[p] - kmin;
+        int kmax = stencil[0];
+        for (int p = 1; p < np; ++p) kmax = psy::max(kmax, stencil[p]);
+        kmax = kmax - nlayers;
+        if (kmax > 0)
+          for (int p = 0; p < np; ++p) stencil[p] = stencil[p] - kmax;
+        // Local coordinate, scaled by the spacing of the levels either side
+        for (int p = 0; p < np; ++p) z[p] = height(0, stencil[p]) - height(0, k);
+        const r_def idz = 2.0 / (height(0, k + 1) - height(0, k - 1));
+        for (int p = 0; p < np; ++p) z[p] = z[p] * idz;
+        r_def monomial[max_np][max_np], inv_monomial[max_np][max_np];
+        for (int i = 0; i < np; ++i)
+          for (int j = 0; j < np; ++j) monomial[i][j] = j == 0 ? 1.0 : int_power(z[i], j);
+        lfric::kernels::matrix_invert_lu(monomial, inv_monomial, np);
+        // alpha = MATMUL(inv_monomial, unit vector p): its second element is inv_monomial(2, p)
+        for (int p = 0; p < np; ++p) coeff(0, k * ndata + direction * (order + 1) + p) = inv_monomial[1][p];
+      }
+    }
+    for (int df = 0; df < ndata; ++df) coeff(0, nlayers * ndata + df) = 0.0;
+  }
+};
+
 // remap_on_extended_mesh_kernel: for a halo cell in another panel of the cubed sphere, the field interpolated to the
 // cell's position on the extended mesh of the owned panel, from the cells of the line through it that runs along
 // the panel edge (the two branches of the cross stencil in that direction, joined). The weights and the positions
