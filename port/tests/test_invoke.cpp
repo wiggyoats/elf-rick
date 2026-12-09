@@ -2595,3 +2595,63 @@ TEST_CASE("invoke: a stencil deeper than the halo is taken only by a kernel that
   }
   CHECK(bad == 0);
 }
+
+// ---------------------------------------------------------------------------
+// A field vector read through a CROSS2D stencil (psy::in_stencil2d_vector)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// out = the sum over the two components of the cell and its first neighbour on every branch that has one.
+struct vector_stencil2d_kernel {
+  static constexpr const char* name = "vector_stencil2d";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, W3), psy::field_vector<2>(GH_REAL, GH_READ, W3, STENCIL(psy::CROSS2D)));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o,
+                               const psy::in_stencil2d_vector<2>& v) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int c = 0; c < 2; ++c) {
+        sum = sum + v(c, 0, 0, 0, k);
+        for (int branch = 0; branch < 4; ++branch)
+          if (v.size(branch) > 1) sum = sum + v(c, branch, 1, 0, k) + v.data[c](v.index(branch, 1, 0) + k);
+      }
+      o(0, k) = sum;
+    }
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a field vector read through a CROSS2D stencil has every component exchanged and shares one map") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const std::array<Field, 2> v = {Field(w3, "v1"), Field(w3, "v2")};
+  const Field out(w3, "out");
+  fill(v[0], -1.0);
+  fill(v[1], -1.0);
+  builtins::inc_a_times_X(3.0, v[1]);  // the components differ
+  v[0].set_dirty();
+  v[1].set_dirty();
+  psy::invoke(vector_stencil2d_kernel{}, out, psy::stencil(v, 1));
+  CHECK_FALSE(v[0].is_dirty(1));
+  CHECK_FALSE(v[1].is_dirty(1));
+  if (halo_depth > 1) CHECK(v[1].is_dirty(2));
+  const Stencil2D& st = w3->stencil_cross2d(1);
+  const auto map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+  const auto size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.size);
+  const auto a = host(v[0]), b = host(v[1]), got = host(out);
+  int differ = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+    for (int k = 0; k < nlayers; ++k) {
+      r_def want = 0.0;
+      for (const auto* f : {&a, &b}) {
+        want = want + (*f)[w3->dofmap_host(cell, 0) + k];
+        for (int branch = 0; branch < 4; ++branch)
+          if (size(cell, branch) > 1) want = want + (*f)[map(cell, branch, 1, 0) + k] + (*f)[map(cell, branch, 1, 0) + k];
+      }
+      differ += got[w3->dofmap_host(cell, 0) + k] != want;
+    }
+  CHECK(differ == 0);
+}
