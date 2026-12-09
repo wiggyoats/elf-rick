@@ -1,7 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
 State on 2026-12-08, written before the last merge of that day: since then `pressure_gradient_bd` (face quadrature,
-`adjacent_face`, outward normals) and the scalar restriction/prolongation kernels of `science/intergrid.hpp` have been
+`adjacent_face`, outward normals), `weighted_proj_theta2_bd`, `weighted_proj_2theta_bd`, `weighted_div_bd`, `rtheta_bd` (2026-12-09) and the scalar restriction/prolongation kernels of `science/intergrid.hpp` have been
 converted, so entries naming only those are done. Line numbers are approximate (`apps/` = `port/src/apps/`,
 `science/` = `port/src/science/`). `atm_*` files (the physics capture-replay layer) are not listed. Entries marked
 (unverified) were classified from the code and its comments, not re-checked against the Fortran metadata.
@@ -43,9 +43,6 @@ Reasons used below:
 | semi_implicit.cpp:319 | apply_mixed_u_operator (into a broken-W2 field) | apply_mixed_u_operator_kernel-style (opt_apply_variable_hx) | W2BROKEN (broken field has no shared dofs) |
 | semi_implicit.cpp:346 (+352) | assemble_w2h_from_w2hb: sum of the two cells' broken values on shared faces, coloured | assemble kernel of the mixed operator | W2BROKEN |
 | semi_implicit.cpp:437-443 (+441,442) | pack_broken/unpack_broken: hand halo exchange of the broken W2h field through a W3 scratch field | (Fortran: halo_exchange of y_uv_broken, depth 1) | W2BROKEN |
-| si_operators.cpp:192 | weighted_proj_theta2_bd (face part of weighted_proj_theta2) | weighted_proj_theta2_bd_kernel | FACE, STENCIL(CROSS) read from halo cells |
-| si_operators.cpp:218 | weighted_proj_2theta_bd | weighted_proj_2theta_bd_kernel | FACE |
-| si_operators.cpp:308 (+269, 140-142) | weighted_div_bd + the hand depth-2 exchanges of theta_v, exner, theta | weighted_div_bd_kernel | FACE |
 | si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
 | si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
 | transport.cpp:88 (+100) | calc_detj_at_w3 on the extended coordinates, owned + all halo cells, `set_clean(halo_depth)` | sci_calc_detj_at_w3_kernel | HALO-DEPTH |
@@ -61,7 +58,6 @@ Reasons used below:
 | transport.cpp:1286 | poly1d_vert_w3_reconstruction | poly1d_vert_w3_reconstruction_kernel | MULTIDATA |
 | transport.cpp:1325 | horizontal_mass_flux (coloured, to halo 1) | (mass flux from the reconstruction and the wind) | MULTIDATA (reconstruction), W2H/W2V |
 | transport.cpp:1335 (+1345) | vertical_mass_flux | same family | MULTIDATA, W2H/W2V |
-| transport.cpp:1459,1460,1478 (+1520) | rtheta_bd (face part of the Wtheta advective term) | rtheta_bd_kernel | FACE |
 | transport.cpp:1667,1684 (+1714) | poly_adv_update (horizontal advective update from the reconstruction) | poly_adv_update_kernel-style (advective update) | MULTIDATA, adjacent_face / cell_next table |
 | transport.cpp:1736 | poly1d_vert_adv | poly1d_vert_adv_kernel | MULTIDATA (coefficients as Views), W2H/W2V |
 | transport.cpp:1858,1876 (+1907) | w3_advective_update | w3_advective_update_kernel | FACE (adjacent_face), MULTIDATA |
