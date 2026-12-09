@@ -75,6 +75,10 @@ cloud the invoke unit tests and single-rank runge_kutta, semi_implicit, ffsl and
 - every smagorinsky case: `regression_gm_planar_robert_moist_smagorinsky_mpi_5`, `_mpi_5_threads_2`,
   `_100_steps_mpi_5`, `_300_levels_mpi_10`. These are the other users of `w3_to_w2_average`.
 
+**jules_exp and jules_extra threaded by column chunks.** In the cloud, glob-gal10 and glob-aqua at 1 and 4
+threads were identical, and the SCM tests passed apart from the 7 known cloud failures. Not run: the `*_mpi6` glob
+tests. These matter because `buddy_sea` reads the whole-domain land fraction and winds, including halo cells.
+
 ## Known cloud-only failures
 
 These pass locally:
