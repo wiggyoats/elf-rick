@@ -17,6 +17,7 @@
 #include "infrastructure/reference_element.hpp"
 #include "science/coordinates.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/gfortran_matmul.hpp"
 #include "science/kernels.hpp"
 
 namespace gungho_model::transport_kernels {
@@ -1146,6 +1147,575 @@ struct remap_on_extended_mesh_kernel {
       // Halo value is on same panel as the owned cell
       for (int k = 0; k <= nl; ++k) remap_field(0, k) = field(0, 0, 0, k);
     }
+  }
+};
+
+
+// ---------------------------------------------------------------------------
+// Horizontal reconstruction coefficients (poly1d_flux_coeffs, poly1d_advective_coeffs, poly2d_flux_coeffs,
+// poly2d_advective_coeffs): for every column, from the coordinates of the top layer, the weights that turn the
+// cell means of a stencil into the value reconstructed on each side face (W3) or top edge (Wtheta). Each kernel
+// runs on the 2D mesh (the coefficient field, one layer, ndata values per cell) and reads the 3D-mesh coordinates,
+// mass-matrix diagonal and panel ids through stencils; `nlayers` is the 3D mesh's.
+// ---------------------------------------------------------------------------
+
+namespace coeffs_detail {
+
+struct V3 {
+  r_def v[3];
+  LFRIC_KERNEL r_def& operator[](const int i) { return v[i]; }
+  LFRIC_KERNEL const r_def& operator[](const int i) const { return v[i]; }
+};
+
+// cross_product_mod
+LFRIC_KERNEL V3 cross_product(const V3& x, const V3& y) {
+  return {{x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]}};
+}
+LFRIC_KERNEL r_def dot_product(const V3& x, const V3& y) {
+  r_def s = 0.0;
+  for (int i = 0; i < 3; ++i) s = s + x[i] * y[i];
+  return s;
+}
+LFRIC_KERNEL r_def magnitude(const V3& x) { return psy::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); }
+
+// chir2xyz for the transforms the port has: Cartesian coordinates as they are, or the cubed sphere's
+// (alpha, beta, radius) on panel ipanel. (Stretched meshes are refused on the host.)
+LFRIC_KERNEL V3 chir2xyz(const V3& chi, const int ipanel, const bool xyz) {
+  if (xyz) return chi;
+  V3 out;
+  lfric::coords::alphabetar2xyz(chi[0], chi[1], chi[2], ipanel, out[0], out[1], out[2]);
+  return out;
+}
+
+// The coordinates at basis point `point` of stencil cell `stencil`, layer k, of a component-major chi stencil:
+// x(:) = x(:) + (/ chi1(ijk), chi2(ijk), chi3(ijk) /)*basis(1, df, point).
+template <class Chi, class BasisValue>
+LFRIC_KERNEL V3 coordinates_at(const Chi& chi, const int stencil, const int k, const BasisValue& basis) {
+  V3 x{{0.0, 0.0, 0.0}};
+  for (int df = 0; df < chi.ndf(); ++df) {
+    const r_def b = basis(df);
+    for (int c = 0; c < 3; ++c) x[c] = x[c] + chi(c, stencil, df, k) * b;
+  }
+  return x;
+}
+
+// poly_helper_functions_mod local_distance_1d: the signed distance of x1 from x0 along the line through them (xn its
+// normal), across the periodic boundary of a plane where that is shorter.
+LFRIC_KERNEL r_def local_distance_1d(const V3& x0, const V3& x1, const V3& xn, const r_def domain_x,
+                                     const r_def domain_y, const bool spherical) {
+  if (spherical) {
+    const r_def eps = 2.220446049250313e-16;
+    const r_def m0 = magnitude(x0), m1 = magnitude(x1);
+    const V3 y0{{x0[0] / m0, x0[1] / m0, x0[2] / m0}}, y1{{x1[0] / m1, x1[1] / m1, x1[2] / m1}};
+    V3 xn1 = cross_product(y0, y1);
+    const r_def mag = magnitude(xn1);
+    if (mag > eps) xn1 = V3{{xn1[0] / mag, xn1[1] / mag, xn1[2] / mag}};
+    return psy::asin(mag) * dot_product(xn, xn1);
+  }
+  V3 dx{{x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]}};
+  if (psy::abs(dx[0]) > 0.5 * domain_x) dx[0] = dx[0] - psy::copysign(1.0, dx[0]) * domain_x;
+  if (psy::abs(dx[1]) > 0.5 * domain_y) dx[1] = dx[1] - psy::copysign(1.0, dx[1]) * domain_y;
+  return -dx[0] * xn[1] + dx[1] * xn[0];
+}
+
+// local_distance_2d: the position of x1 relative to x0 in a local plane whose first axis xn fixes.
+struct XY {
+  r_def x[2];
+};
+LFRIC_KERNEL XY local_distance_2d(const V3& x0, const V3& x1, const V3& xn, const r_def domain_x, const r_def domain_y,
+                                  const bool spherical) {
+  if (!spherical) {
+    V3 dx{{x1[0] - x0[0], x1[1] - x0[1], x1[2] - x0[2]}};
+    if (psy::abs(dx[0]) > 0.5 * domain_x) dx[0] = dx[0] - psy::copysign(1.0, dx[0]) * domain_x;
+    if (psy::abs(dx[1]) > 0.5 * domain_y) dx[1] = dx[1] - psy::copysign(1.0, dx[1]) * domain_y;
+    return {{-dx[0] * xn[1] + dx[1] * xn[0], -dx[1] * xn[1] + dx[0] * xn[0]}};
+  }
+  const r_def eps = 2.220446049250313e-16;
+  const r_def m0 = magnitude(x0), m1 = magnitude(x1);
+  const V3 y0{{x0[0] / m0, x0[1] / m0, x0[2] / m0}}, y1{{x1[0] / m1, x1[1] / m1, x1[2] / m1}};
+  V3 xn1 = cross_product(y0, y1);
+  const r_def mag = magnitude(xn1);
+  if (mag > eps) xn1 = V3{{xn1[0] / mag, xn1[1] / mag, xn1[2] / mag}};
+  const r_def sinth = dot_product(y0, cross_product(xn, xn1));
+  const r_def costh = dot_product(xn, xn1);
+  return {{psy::asin(mag) * costh, psy::asin(mag) * sinth}};
+}
+
+// The monomial m of the 2D fit, in LFRic's order (1, x, y, x^2, xy, y^2, ...): its powers of x and y.
+struct Powers {
+  int px, py;
+};
+LFRIC_KERNEL r_def monomial_value(const XY& xx, const Powers p) {
+  if (p.px == 0 && p.py == 0) return 1.0;
+  if (p.px == 0) return int_power(xx.x[1], p.py);
+  if (p.py == 0) return int_power(xx.x[0], p.px);
+  return int_power(xx.x[0], p.px) * int_power(xx.x[1], p.py);
+}
+LFRIC_KERNEL void next_powers(Powers& p) {
+  p.px = p.px - 1;
+  p.py = p.py + 1;
+  if (p.px < 0) {
+    p.px = p.py;
+    p.py = 0;
+  }
+}
+
+// The 2D kernels are ported for order 2: a 3 x 3 stencil and 6 monomials (MATMUL's summation order was measured
+// for those shapes only: science/gfortran_matmul.hpp).
+inline constexpr int poly2d_stencil_size = 9, poly2d_nmonomial = 6;
+
+using lfric::gfortran::matmul_element;  // MATMUL as gfortran's library sums it
+using lfric::gfortran::matmul_region;
+
+// poly_helper_functions_mod buildadvcoeff, for ns = 9 and nmonomial = 6: the integrals of each monomial over each
+// stencil cell become the weights of the constrained least-squares fit.
+LFRIC_KERNEL void buildadvcoeff(r_def int_monomial[poly2d_stencil_size][poly2d_nmonomial]) {
+  constexpr int ns = poly2d_stencil_size, nmonomial = poly2d_nmonomial, ne = 1, nm = nmonomial + ne;
+  using lfric::kernels::max_ndf_local;
+  static_assert(nm <= max_ndf_local, "buildadvcoeff: the constrained system is larger than matrix_invert_lu takes");
+  // l = int_monomial, lt = transpose(l), ltl = matmul(lt, l)
+  r_def ltl[nmonomial][nmonomial];
+  for (int i = 0; i < nmonomial; ++i)
+    for (int j = 0; j < nmonomial; ++j)
+      ltl[i][j] = matmul_element(
+          ns, matmul_region(i, j, nmonomial, nmonomial), [&](const int l) { return int_monomial[l][i]; },
+          [&](const int l) { return int_monomial[l][j]; });
+  r_def m[max_ndf_local][max_ndf_local], minv[max_ndf_local][max_ndf_local];
+  for (int i = 0; i < nmonomial; ++i) {
+    for (int j = 0; j < nmonomial; ++j) m[i][j] = ltl[i][j];
+    m[i][nmonomial] = int_monomial[0][i];  // lt(1:nmonomial, 1:ne)
+    m[nmonomial][i] = int_monomial[0][i];  // l(1:ne, 1:nmonomial)
+  }
+  m[nmonomial][nmonomial] = 0.0;
+  lfric::kernels::matrix_invert_lu(m, minv, nm);
+  // r = (lt; e_1), q = matmul(minv, r), int_monomial = transpose(q(1:nmonomial, :))
+  const auto r = [&](const int row, const int col) -> r_def {
+    if (row < nmonomial) return int_monomial[col][row];
+    return col == row - nmonomial ? 1.0 : 0.0;
+  };
+  r_def q[nmonomial][ns];
+  for (int i = 0; i < nmonomial; ++i)
+    for (int j = 0; j < ns; ++j)
+      q[i][j] = matmul_element(nm, matmul_region(i, j, nm, ns), [&](const int l) { return minv[i][l]; },
+                                        [&](const int l) { return r(l, j); });
+  for (int i = 0; i < ns; ++i)
+    for (int j = 0; j < nmonomial; ++j) int_monomial[i][j] = q[j][i];
+}
+
+// The 1D kernels' map from (point, face) to stencil cell: the cell, then pairs of neighbours going out along the
+// CROSS stencil's W, E (or S, N) branches.
+inline constexpr int poly1d_max_np = lfric::kernels::max_ndf_local;
+LFRIC_KERNEL void poly1d_map(int map1d[poly1d_max_np][4], const int order, const int nfaces) {
+  const int stencil_depth = order / 2;
+  for (int face = 0; face < nfaces; ++face) {
+    map1d[0][face] = 0;
+    int depth = 1;
+    const int face_mod = ((face + 2) % 2) * stencil_depth;  // mod(face + 1, 2) of the one-based face
+    for (int stencil = 2; stencil <= stencil_depth + 1; ++stencil) {
+      map1d[stencil + depth - 2][face] = stencil + face_mod - 1;
+      map1d[stencil + depth - 1][face] = stencil + order + face_mod - 1;
+      ++depth;
+    }
+  }
+}
+
+// The weights from a 1D fit: coeff(stencil + face * (order + 1)) = dot_product(monomial, beta) * area(stencil),
+// beta = matmul(inv, delta_stencil) (column `stencil` of inv).
+LFRIC_KERNEL void poly1d_face_weights(const psy::out<>& coeff, const int face, const int np, const r_def xx,
+                                      const r_def inv[poly1d_max_np][poly1d_max_np] , const r_def area[]) {
+  r_def monomial[poly1d_max_np];
+  for (int stencil = 0; stencil < np; ++stencil) monomial[stencil] = stencil == 0 ? 1.0 : int_power(xx, stencil);
+  for (int stencil = 0; stencil < np; ++stencil) {
+    r_def dot = 0.0;
+    for (int i = 0; i < np; ++i) dot = dot + monomial[i] * inv[i][stencil];
+    coeff(0, stencil + face * np) = dot * area[stencil];
+  }
+}
+
+}  // namespace coeffs_detail
+
+// poly1d_flux_coeffs_kernel (oned_reconstruction, W3): for each side face of the column, the weights of the
+// order + 1 cells in a line through the cell across that face, in the value reconstructed on it (at mid-height of
+// the top layer), from a polynomial of degree `order` in the distance along the line fitted to the cell means.
+struct poly1d_flux_coeffs_kernel {
+  static constexpr const char* name = "poly1d_flux_coeffs";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
+                field(GH_REAL, GH_READ, W3, STENCIL(CROSS)),                           // mdw3
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1), STENCIL(CROSS)),       // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(CROSS)),   // panel_id
+                scalar(GH_INTEGER, GH_READ),                                           // ndata
+                scalar(GH_INTEGER, GH_READ),                                           // order
+                scalar(GH_REAL, GH_READ),                                              // transform_radius
+                scalar(GH_REAL, GH_READ),                                              // domain_x
+                scalar(GH_REAL, GH_READ),                                              // domain_y
+                scalar(GH_LOGICAL, GH_READ),                                           // extended_mesh
+                scalar(GH_INTEGER, GH_READ));                                          // nlayers
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
+  bool xyz;        // the coordinates are Cartesian (chir2xyz's coord_system)
+  bool spherical;  // geometry == geometry_spherical
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdw3,
+                               const psy::in_stencil_vector<3>& chi, const psy::in_stencil<>& panel_id,
+                               const int ndata, const int order, const r_def transform_radius, const r_def domain_x,
+                               const r_def domain_y, const bool extended_mesh, const int nlayers,
+                               const psy::Basis& basis_wx, const psy::FaceBasis& face_basis_wx,
+                               const psy::Quadrature& qr, const psy::FaceQuadrature& qrf) const {
+    using namespace coeffs_detail;
+    const int ispherical = spherical ? 1 : 0;
+    const int stencil_depth = order / 2;
+    if (stencil_depth * 4 + 1 > mdw3.size()) {
+      // The Fortran sets the whole field (coeff(:) = 0, coeff(1) = 1); the port this column only.
+      for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+      coeff(0, 0) = 1.0;
+      return;
+    }
+    const int nfaces_qr = qrf.nfaces;
+    int map1d[poly1d_max_np][4];
+    poly1d_map(map1d, order, nfaces_qr);
+    const int nmonomial = order + 1, nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    // qv0 = (nqp_v + 1) / 2, qh0 = nqp_v + qv0 (one-based): the cell centre at mid-height
+    const int qv0 = (nqp_v + 1) / 2 - 1, qh0 = nqp_v + (nqp_v + 1) / 2 - 1;
+    const int k = nlayers - 1;
+    const auto at = [&](const int stencil, const int qh, const int qv) {
+      return coordinates_at(chi, stencil, k, [&](const int df) { return basis_wx(0, df, qh + qv * nqp_h); });
+    };
+    const auto to_xyz = [&](V3 x, const int ipanel) {
+      x[2] = x[2] + transform_radius;
+      return chir2xyz(x, ipanel, xyz);
+    };
+    const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
+
+    int ipanel = extended_mesh ? static_cast<int>(panel_id.data(0)) : panel(0);
+    const V3 x0 = to_xyz(at(0, qh0, qv0), ipanel);
+    for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+
+    for (int face = 0; face < nfaces_qr; ++face) {
+      r_def int_monomial[poly1d_max_np][poly1d_max_np], inv_int_monomial[poly1d_max_np][poly1d_max_np];
+      for (int i = 0; i < nmonomial; ++i)
+        for (int j = 0; j < nmonomial; ++j) int_monomial[i][j] = 0.0;
+      if (!extended_mesh) ipanel = panel(face + 1);
+      V3 x1 = to_xyz(at(face + 1, qh0, qv0), ipanel);
+      x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
+      V3 xn1 = cross_product(x0, x1);
+      const r_def mag = psy::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
+      for (int c = 0; c < 3; ++c) xn1[c] = xn1[c] / mag;
+
+      r_def area[poly1d_max_np];
+      for (int stencil = 0; stencil < order + 1; ++stencil) {
+        const int e = map1d[stencil][face];
+        area[stencil] = mdw3(e, 0, k);
+        for (int qp = 0; qp < nqp_h; ++qp) {
+          if (!extended_mesh) ipanel = panel(e);
+          const V3 xq = to_xyz(at(e, qp, qv0), ipanel);
+          const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+          for (int m = 0; m < nmonomial; ++m) {
+            const r_def fn = m == 0 ? 1.0 : int_power(xx, m);
+            int_monomial[stencil][m] = int_monomial[stencil][m] + qr.wqp_h(qp) * fn * area[stencil];
+          }
+        }
+      }
+      lfric::kernels::matrix_invert_lu(int_monomial, inv_int_monomial, nmonomial);
+      for (int qp = 0; qp < qrf.nqp_f; ++qp) {
+        V3 xq = coordinates_at(chi, 0, k, [&](const int df) { return face_basis_wx(0, df, qp, face); });
+        if (!extended_mesh) ipanel = panel(0);
+        xq = to_xyz(xq, ipanel);
+        const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+        poly1d_face_weights(coeff, face, order + 1, xx, inv_int_monomial, area);
+      }
+    }
+  }
+};
+
+// poly1d_advective_coeffs_kernel (oned_reconstruction, Wtheta): as poly1d_flux_coeffs at the top of the model, for
+// the value at the middle of each top edge, with Gauss-Lobatto points over the cells and the Wtheta mass-matrix
+// diagonal as the cell areas.
+struct poly1d_advective_coeffs_kernel {
+  static constexpr const char* name = "poly1d_advective_coeffs";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
+                field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)),                       // mdwt
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1), STENCIL(CROSS)),       // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(CROSS)),   // panel_id
+                scalar(GH_INTEGER, GH_READ),                                           // ndata
+                scalar(GH_INTEGER, GH_READ),                                           // order
+                scalar(GH_INTEGER, GH_READ),                                           // nfaces_h
+                scalar(GH_REAL, GH_READ),                                              // transform_radius
+                scalar(GH_REAL, GH_READ),                                              // domain_x
+                scalar(GH_REAL, GH_READ),                                              // domain_y
+                scalar(GH_LOGICAL, GH_READ),                                           // extended_mesh
+                scalar(GH_INTEGER, GH_READ));                                          // nlayers
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_EDGE);
+  bool xyz;
+  bool spherical;
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdwt,
+                               const psy::in_stencil_vector<3>& chi, const psy::in_stencil<>& panel_id,
+                               const int ndata, const int order, const int nfaces_h, const r_def transform_radius,
+                               const r_def domain_x, const r_def domain_y, const bool extended_mesh,
+                               const int nlayers, const psy::Basis& basis_wx, const psy::FaceBasis& edge_basis_wx,
+                               const psy::Quadrature& qr, const psy::EdgeQuadrature& qre) const {
+    using namespace coeffs_detail;
+    const int ispherical = spherical ? 1 : 0;
+    const int stencil_depth = order / 2;
+    if (stencil_depth * 4 + 1 > mdwt.size()) {
+      // The Fortran sets the whole field (coeff(:) = 0, coeff(1) = 1); the port this column only.
+      for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+      coeff(0, 0) = 1.0;
+      return;
+    }
+    int map1d[poly1d_max_np][4];
+    poly1d_map(map1d, order, nfaces_h);
+    const int nmonomial = order + 1, nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int qf0 = (nqp_h + 1) / 2 - 1;  // the middle horizontal point
+    constexpr int vert_face = 4;           // the top edges follow the four bottom ones in the edge rule
+    const int kx = nlayers - 1, qv = nqp_v - 1, k = nlayers;
+    const auto at = [&](const int stencil, const int qh) {
+      return coordinates_at(chi, stencil, kx, [&](const int df) { return basis_wx(0, df, qh + qv * nqp_h); });
+    };
+    const auto to_xyz = [&](V3 x, const int ipanel) {
+      x[2] = x[2] + transform_radius;
+      return chir2xyz(x, ipanel, xyz);
+    };
+    const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
+
+    int ipanel = panel(0);
+    const V3 x0 = to_xyz(at(0, qf0), ipanel);
+    for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+
+    for (int edge = 0; edge < nfaces_h; ++edge) {
+      r_def int_monomial[poly1d_max_np][poly1d_max_np], inv_int_monomial[poly1d_max_np][poly1d_max_np];
+      for (int i = 0; i < nmonomial; ++i)
+        for (int j = 0; j < nmonomial; ++j) int_monomial[i][j] = 0.0;
+      ipanel = extended_mesh ? static_cast<int>(panel_id.data(0)) : panel(edge + 1);
+      const V3 x1 = to_xyz(at(edge + 1, qf0), ipanel);
+      const V3 xs = cross_product(x0, x1);
+      const V3 xp{{x0[1] - x1[1], x0[0] - x1[0], x0[0] * x1[1] - x0[1] * x1[0]}};
+      V3 xn1;
+      for (int c = 0; c < 3; ++c) xn1[c] = ispherical * xs[c] + (1 - ispherical) * xp[c];
+      const r_def mag = psy::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
+      for (int c = 0; c < 3; ++c) xn1[c] = xn1[c] / mag;
+
+      r_def area[poly1d_max_np];
+      for (int stencil = 0; stencil < order + 1; ++stencil) {
+        const int e = map1d[stencil][edge];
+        area[stencil] = mdwt(e, 0, k);
+        if (k > 0 && k < nlayers) area[stencil] = area[stencil] + mdwt(e, 1, k - 1);
+        for (int qp = 0; qp < nqp_h; ++qp) {
+          if (!extended_mesh) ipanel = panel(e);
+          V3 xq = to_xyz(at(e, qp), ipanel);
+          xq[2] = ispherical * xq[2] + (1 - ispherical) * x0[2];
+          const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+          for (int m = 0; m < nmonomial; ++m) {
+            const r_def fn = m == 0 ? 1.0 : int_power(xx, m);
+            int_monomial[stencil][m] = int_monomial[stencil][m] + qr.wqp_h(qp) * fn * area[stencil];
+          }
+        }
+      }
+      lfric::kernels::matrix_invert_lu(int_monomial, inv_int_monomial, nmonomial);
+      for (int qp = 0; qp < qre.nqp_e; ++qp) {
+        V3 xq = coordinates_at(chi, 0, kx, [&](const int df) { return edge_basis_wx(0, df, qp, edge + vert_face); });
+        ipanel = panel(0);
+        xq = to_xyz(xq, ipanel);
+        const r_def xx = local_distance_1d(x0, xq, xn1, domain_x, domain_y, spherical);
+        poly1d_face_weights(coeff, edge, order + 1, xx, inv_int_monomial, area);
+      }
+    }
+  }
+};
+
+// poly2d_flux_coeffs_kernel (W3): for each side face, the weight of every cell of the REGION stencil in the value
+// reconstructed on that face, from a 2D polynomial of degree `order` fitted (least squares, exact for the cell
+// itself) to the cell means, integrated over the face with its Gaussian points.
+struct poly2d_flux_coeffs_kernel {
+  static constexpr const char* name = "poly2d_flux_coeffs";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
+                field(GH_REAL, GH_READ, W3, STENCIL(REGION)),                          // mdw3
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1), STENCIL(REGION)),      // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(REGION)),  // panel_id
+                scalar(GH_INTEGER, GH_READ),                                           // ndata
+                scalar(GH_INTEGER, GH_READ),                                           // order
+                scalar(GH_INTEGER, GH_READ),                                           // stencil_size
+                scalar(GH_REAL, GH_READ),                                              // transform_radius
+                scalar(GH_REAL, GH_READ),                                              // domain_x
+                scalar(GH_REAL, GH_READ),                                              // domain_y
+                scalar(GH_INTEGER, GH_READ));                                          // nlayers
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
+  bool xyz;
+  bool spherical;
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdw3,
+                               const psy::in_stencil_vector<3>& chi, const psy::in_stencil<>& panel_id,
+                               const int ndata, const int order, const int stencil_size,
+                               const r_def transform_radius, const r_def domain_x, const r_def domain_y,
+                               const int nlayers, const psy::Basis& basis_wx, const psy::FaceBasis& face_basis_wx,
+                               const psy::Quadrature& qr, const psy::FaceQuadrature& qrf) const {
+    using namespace coeffs_detail;
+    const int ispherical = spherical ? 1 : 0;
+    const int nmonomial = (order + 1) * (order + 2) / 2;
+    if (nmonomial != poly2d_nmonomial || stencil_size != poly2d_stencil_size) return;  // refused on the host
+    const int nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int qv0 = (nqp_v + 1) / 2 - 1, qh0 = (nqp_h + 1) / 2 - 1;
+    const int k = nlayers - 1;
+    const auto at = [&](const int stencil, const int qh, const int qv) {
+      return coordinates_at(chi, stencil, k, [&](const int df) { return basis_wx(0, df, qh + qv * nqp_h); });
+    };
+    const auto to_xyz = [&](V3 x, const int ipanel) {
+      x[2] = x[2] + transform_radius;
+      return chir2xyz(x, ipanel, xyz);
+    };
+    const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
+
+    r_def area[poly2d_stencil_size], int_monomial[poly2d_stencil_size][poly2d_nmonomial];
+    for (int s = 0; s < poly2d_stencil_size; ++s) {
+      area[s] = 1.0;
+      for (int m = 0; m < poly2d_nmonomial; ++m) int_monomial[s][m] = 0.0;
+    }
+    const V3 x0 = to_xyz(at(0, qh0, qv0), panel(0));
+    V3 x1 = to_xyz(at(1, qh0, qv0), panel(1));
+    x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
+    V3 xn1 = cross_product(x0, x1);
+    const r_def mag = psy::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
+    for (int c = 0; c < 3; ++c) xn1[c] = xn1[c] / mag;
+    for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+
+    const int cells_in_stencil = mdw3.size();
+    for (int stencil = 0; stencil < cells_in_stencil; ++stencil) {
+      area[stencil] = mdw3(stencil, 0, k);
+      for (int qp = 0; qp < nqp_h; ++qp) {
+        const V3 xq = to_xyz(at(stencil, qp, qv0), panel(stencil));
+        const XY xx = local_distance_2d(x0, xq, xn1, domain_x, domain_y, spherical);
+        Powers p{0, 0};
+        for (int m = 0; m < nmonomial; ++m) {
+          const r_def fn = monomial_value(xx, p);
+          int_monomial[stencil][m] = int_monomial[stencil][m] + qr.wqp_h(qp) * fn * area[stencil];
+          next_powers(p);
+        }
+      }
+    }
+    buildadvcoeff(int_monomial);
+
+    for (int face = 0; face < qrf.nfaces; ++face)
+      for (int qp = 0; qp < qrf.nqp_f; ++qp) {
+        V3 xq = coordinates_at(chi, 0, k, [&](const int df) { return face_basis_wx(0, df, qp, face); });
+        xq = to_xyz(xq, panel(0));
+        const XY xx = local_distance_2d(x0, xq, xn1, domain_x, domain_y, spherical);
+        for (int stencil = 0; stencil < cells_in_stencil; ++stencil) {
+          r_def poly = 0.0;
+          Powers p{0, 0};
+          for (int m = 0; m < nmonomial; ++m) {
+            poly = poly + int_monomial[stencil][m] * monomial_value(xx, p);
+            next_powers(p);
+          }
+          const int ijp = stencil + face * stencil_size;
+          coeff(0, ijp) = coeff(0, ijp) + qrf.wqp_f(qp, face) * poly * area[stencil];
+        }
+      }
+  }
+};
+
+// poly2d_advective_coeffs_kernel (Wtheta): as poly2d_flux_coeffs at the top of the model, with Gauss-Lobatto points
+// over the cells, the Wtheta mass-matrix diagonal as the cell areas, and the top edges' Gaussian points.
+struct poly2d_advective_coeffs_kernel {
+  static constexpr const char* name = "poly2d_advective_coeffs";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
+                field(GH_REAL, GH_READ, Wtheta, STENCIL(REGION)),                      // mdwt
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1), STENCIL(REGION)),      // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(REGION)),  // panel_id
+                scalar(GH_INTEGER, GH_READ),                                           // ndata
+                scalar(GH_INTEGER, GH_READ),                                           // order
+                scalar(GH_INTEGER, GH_READ),                                           // nfaces_h
+                scalar(GH_INTEGER, GH_READ),                                           // stencil_size
+                scalar(GH_REAL, GH_READ),                                              // transform_radius
+                scalar(GH_REAL, GH_READ),                                              // domain_x
+                scalar(GH_REAL, GH_READ),                                              // domain_y
+                scalar(GH_INTEGER, GH_READ));                                          // nlayers
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_EDGE);
+  bool xyz;
+  bool spherical;
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdwt,
+                               const psy::in_stencil_vector<3>& chi, const psy::in_stencil<>& panel_id,
+                               const int ndata, const int order, const int nfaces_h, const int stencil_size,
+                               const r_def transform_radius, const r_def domain_x, const r_def domain_y,
+                               const int nlayers, const psy::Basis& basis_wx, const psy::FaceBasis& edge_basis_wx,
+                               const psy::Quadrature& qr, const psy::EdgeQuadrature& qre) const {
+    using namespace coeffs_detail;
+    const int ispherical = spherical ? 1 : 0;
+    const r_def z0 = spherical ? 0.0 : 1.0;
+    const int nmonomial = (order + 1) * (order + 2) / 2;
+    if (nmonomial != poly2d_nmonomial || stencil_size != poly2d_stencil_size) return;  // refused on the host
+    const int nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
+    const int qf0 = (nqp_h + 1) / 2 - 1;
+    constexpr int vert_face = 4;  // the top edges follow the four bottom ones in the edge rule
+    const int kx = nlayers - 1, qv = nqp_v - 1, k = nlayers;
+    const auto at = [&](const int stencil, const int qh) {
+      return coordinates_at(chi, stencil, kx, [&](const int df) { return basis_wx(0, df, qh + qv * nqp_h); });
+    };
+    const auto to_xyz = [&](V3 x, const int ipanel) {
+      x[2] = x[2] + transform_radius;
+      return chir2xyz(x, ipanel, xyz);
+    };
+    const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
+
+    r_def area[poly2d_stencil_size], int_monomial[poly2d_stencil_size][poly2d_nmonomial];
+    for (int s = 0; s < poly2d_stencil_size; ++s) {
+      area[s] = 1.0;
+      for (int m = 0; m < poly2d_nmonomial; ++m) int_monomial[s][m] = 0.0;
+    }
+    V3 x0 = to_xyz(at(0, qf0), panel(0));
+    if (k == 0) x0[2] = x0[2] + z0;
+    V3 x1 = to_xyz(at(1, qf0), panel(1));
+    x1[2] = ispherical * x1[2] + (1 - ispherical) * x0[2];
+    V3 xn1 = cross_product(x0, x1);
+    const r_def mag = psy::sqrt(xn1[0] * xn1[0] + xn1[1] * xn1[1] + xn1[2] * xn1[2]);
+    for (int c = 0; c < 3; ++c) xn1[c] = xn1[c] / mag;
+
+    const int cells_in_stencil = mdwt.size();
+    for (int stencil = 0; stencil < cells_in_stencil; ++stencil) {
+      area[stencil] = mdwt(stencil, 0, k);
+      if (k > 0 && k < nlayers) area[stencil] = area[stencil] + mdwt(stencil, 1, k - 1);
+      for (int qp = 0; qp < nqp_h; ++qp) {
+        V3 xq = to_xyz(at(stencil, qp), panel(stencil));
+        if (k == 0) xq[2] = xq[2] + z0;
+        const XY xx = local_distance_2d(x0, xq, xn1, domain_x, domain_y, spherical);
+        Powers p{0, 0};
+        for (int m = 0; m < nmonomial; ++m) {
+          const r_def fn = monomial_value(xx, p);
+          int_monomial[stencil][m] = int_monomial[stencil][m] + qr.wqp_h(qp) * fn * area[stencil];
+          next_powers(p);
+        }
+      }
+    }
+    buildadvcoeff(int_monomial);
+    for (int df = 0; df < ndata; ++df) coeff(0, df) = 0.0;
+
+    for (int edge = 0; edge < nfaces_h; ++edge)
+      for (int qp = 0; qp < qre.nqp_e; ++qp) {
+        V3 xq = coordinates_at(chi, 0, kx, [&](const int df) { return edge_basis_wx(0, df, qp, edge + vert_face); });
+        xq = to_xyz(xq, panel(0));
+        const XY xx = local_distance_2d(x0, xq, xn1, domain_x, domain_y, spherical);
+        for (int stencil = 0; stencil < cells_in_stencil; ++stencil) {
+          r_def poly = 0.0;
+          Powers p{0, 0};
+          for (int m = 0; m < nmonomial; ++m) {
+            poly = poly + int_monomial[stencil][m] * monomial_value(xx, p);
+            next_powers(p);
+          }
+          const int ijp = stencil + edge * stencil_size;
+          coeff(0, ijp) = coeff(0, ijp) + qre.wqp_e(qp, edge) * poly * area[stencil];
+        }
+      }
   }
 };
 

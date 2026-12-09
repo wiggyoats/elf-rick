@@ -303,6 +303,14 @@ struct Stencil2DBinder {
 };
 
 template <class Real, int N>
+struct StencilVectorBinder {
+  Kokkos::Array<Kokkos::View<Real*>, N> data;
+  Kokkos::View<const int***> map;
+  Kokkos::View<const int*> sizes;
+  KOKKOS_INLINE_FUNCTION ColumnStencilVector<Real, N> at(const int cell) const { return {data, map, cell, sizes(cell)}; }
+};
+
+template <class Real, int N>
 struct Stencil2DVectorBinder {
   Kokkos::Array<Kokkos::View<Real*>, N> data;
   Kokkos::View<const int****> map;
@@ -355,7 +363,9 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       return WholeFieldBinder<Real>{a.data(), a.fs().dofmap()};
     } else if constexpr (M.vector_size > 1 && M.stencil.shape != StencilShape::None) {
       static_assert(M.access == Access::Read, "only GH_READ fields may have a stencil");
-      static_assert(M.stencil.shape == StencilShape::Cross2D, "a field vector may have a CROSS2D stencil only (so far)");
+      static_assert(M.stencil.shape == StencilShape::Cross2D || M.stencil.shape == StencilShape::Cross ||
+                        M.stencil.shape == StencilShape::Region,
+                    "a field vector may have a CROSS2D, CROSS or REGION stencil only (so far)");
       static_assert(is_stencil_arg<A>::value && is_vector_arg<A>::value,
                     "metadata says GH_FIELD*N with a stencil: pass psy::stencil(std::array of N fields, depth)");
       const auto& v = vector_of(a);
@@ -364,12 +374,22 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       using Real = const value_t<A>;
       static_assert(data_type_matches<M.data_type, std::remove_cv_t<Real>>(),
                     "the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL) does not fit the field's value type");
-      const Stencil2D& st = v[0].fs().stencil_cross2d(a.extent);
-      Stencil2DVectorBinder<Real, M.vector_size> b;
-      for (int i = 0; i < M.vector_size; ++i) b.data[i] = v[i].data();
-      b.map = st.dofmap;
-      b.sizes = st.size;
-      return b;
+      if constexpr (M.stencil.shape == StencilShape::Cross2D) {
+        const Stencil2D& st = v[0].fs().stencil_cross2d(a.extent);
+        Stencil2DVectorBinder<Real, M.vector_size> b;
+        for (int i = 0; i < M.vector_size; ++i) b.data[i] = v[i].data();
+        b.map = st.dofmap;
+        b.sizes = st.size;
+        return b;
+      } else {
+        const StencilDofmap& st = M.stencil.shape == StencilShape::Cross ? v[0].fs().stencil_cross(a.extent)
+                                                                         : v[0].fs().stencil_region(a.extent);
+        StencilVectorBinder<Real, M.vector_size> b;
+        for (int i = 0; i < M.vector_size; ++i) b.data[i] = v[i].data();
+        b.map = st.dofmap;
+        b.sizes = st.local_size;
+        return b;
+      }
     } else if constexpr (M.vector_size > 1) {
       static_assert(is_field_vector<A>::value && std::tuple_size_v<A> == M.vector_size,
                     "metadata says GH_FIELD*N: pass a std::array of N fields");
@@ -513,6 +533,7 @@ constexpr int n_basis_args() {
   int n = 0;
   for (const Func& f : kernel_funcs<K>()) n += (f.basis ? 1 : 0) + (f.diff_basis ? 1 : 0);
   if constexpr (kernel_shape<K>() == Shape::Evaluator) n *= kernel_evaluator_targets<K>().n;
+  if constexpr (kernel_shapes<K>().n == 2) n *= 2;  // one on each rule
   return n;
 }
 
@@ -559,7 +580,28 @@ struct NoQuadrature {};
 
 template <class K>
 constexpr bool has_quadrature() {
-  return kernel_shape<K>() == Shape::QuadratureXYoZ;
+  return kernel_shapes<K>().has(Shape::QuadratureXYoZ);
+}
+
+// The rules of a kernel with two quadrature shapes, as the algorithm passes them last (qr, qrf), in the order of
+// gh_shape.
+template <class Q1, class Q2>
+struct RulePair {
+  const Q1& first;
+  const Q2& second;
+};
+
+// Rule r of the call: the one rule, or one of a pair.
+template <int R, class Q>
+const auto& rule_of(const Q& q) {
+  if constexpr (requires { q.first; q.second; }) {
+    if constexpr (R == 0)
+      return q.first;
+    else
+      return q.second;
+  } else {
+    return q;
+  }
 }
 
 // Basis arrays depend on the elements alone (kind and orders of the spaces,
@@ -658,28 +700,63 @@ FaceBasis face_quadrature_basis(const FunctionSpace& src, const Q& q, const bool
 
 template <class K>
 constexpr bool has_face_quadrature() {
-  return kernel_shape<K>() == Shape::QuadratureFace;
+  return kernel_shapes<K>().has(Shape::QuadratureFace);
 }
 template <class K>
 constexpr bool has_edge_quadrature() {
-  return kernel_shape<K>() == Shape::QuadratureEdge;
+  return kernel_shapes<K>().has(Shape::QuadratureEdge);
 }
-// The type of the basis arrays a kernel receives: (component, df, point) for an evaluator or XYoZ rule, with a
-// trailing face or edge index for a face or edge rule.
+
+// The shape basis array J is on. PSyclone (KernCallArgList.basis / diff_basis): for each meta_funcs entry, its basis
+// on every rule in turn, then its diff-basis on every rule, so with two rules J alternates between them.
 template <class K>
-using BasisOf = std::conditional_t<has_face_quadrature<K>() || has_edge_quadrature<K>(), FaceBasis, Basis>;
+constexpr Shape basis_shape(const std::size_t j) {
+  constexpr Shapes s = kernel_shapes<K>();
+  return s.n == 2 ? s.s[j % 2] : s.s[0];
+}
+// The type of basis array J: (component, df, point) for an evaluator or XYoZ rule, with a trailing face or edge
+// index for a face or edge rule.
+template <class K, std::size_t J>
+using BasisOf = std::conditional_t<basis_shape<K>(J) == Shape::QuadratureFace || basis_shape<K>(J) == Shape::QuadratureEdge,
+                                   FaceBasis, Basis>;
+
+// The basis arrays of a call: slot J holds array J, in `cell` or `face` by its type.
+template <int N>
+struct BasisPack {
+  Kokkos::Array<Basis, N> cell;
+  Kokkos::Array<FaceBasis, N> face;
+};
+template <class K, std::size_t J, int N>
+KOKKOS_INLINE_FUNCTION const BasisOf<K, J>& basis_at(const BasisPack<N>& b) {
+  if constexpr (std::is_same_v<BasisOf<K, J>, FaceBasis>)
+    return b.face[J];
+  else
+    return b.cell[J];
+}
 
 // The basis arrays of kernel K: for each entry of meta_funcs, in the order
 // the kernel lists them, the basis then the diff-basis, each at the nodal points of every evaluator
 // target in turn for GH_EVALUATOR, or at the rule's points for
 // GH_QUADRATURE_XYoZ, GH_QUADRATURE_FACE or GH_QUADRATURE_EDGE.
+template <class K, int R, class Q>
+void put_rule_basis(BasisPack<(n_basis_args<K>() > 0 ? n_basis_args<K>() : 1)>& out, int& i, const FunctionSpace& src,
+                    const Q& q, const bool diff) {
+  constexpr Shape shape = kernel_shapes<K>().s[R];
+  const auto& rule = rule_of<R>(q);
+  if constexpr (shape == Shape::QuadratureXYoZ)
+    out.cell[i++] = quadrature_basis(src, rule, diff);
+  else
+    out.face[i++] = face_quadrature_basis(src, rule, diff, shape == Shape::QuadratureFace ? 1 : 2);
+}
+
 template <class K, class Q, class... A>
 auto basis_args(const Q& q, const A&... a) {
   constexpr int n = n_basis_args<K>();
-  Kokkos::Array<BasisOf<K>, (n > 0 ? n : 1)> out;
+  BasisPack<(n > 0 ? n : 1)> out;
   if constexpr (n > 0) {
     constexpr Shape shape = kernel_shape<K>();
     static_assert(shape != Shape::None, "a kernel with meta_funcs needs a gh_shape");
+    static_assert(kernel_shapes<K>().n == 1 || shape != Shape::Evaluator, "an evaluator kernel has one shape");
     constexpr auto funcs = kernel_funcs<K>();
     constexpr EvalTargets targets = kernel_evaluator_targets<K>();
     int i = 0;
@@ -688,11 +765,11 @@ auto basis_args(const Q& q, const A&... a) {
       const auto make = [&](const bool diff) {
         if constexpr (shape == Shape::Evaluator) {
           for (int t = 0; t < targets.n; ++t)
-            out[i++] = evaluator_basis(src, space_named<K>(targets.space[t], std::index_sequence_for<A...>{}, a...), diff);
-        } else if constexpr (shape == Shape::QuadratureXYoZ) {
-          out[i++] = quadrature_basis(src, q, diff);
+            out.cell[i++] =
+                evaluator_basis(src, space_named<K>(targets.space[t], std::index_sequence_for<A...>{}, a...), diff);
         } else {
-          out[i++] = face_quadrature_basis(src, q, diff, shape == Shape::QuadratureFace ? 1 : 2);
+          put_rule_basis<K, 0>(out, i, src, q, diff);
+          if constexpr (kernel_shapes<K>().n == 2) put_rule_basis<K, 1>(out, i, src, q, diff);
         }
       };
       if (f.basis) make(false);
@@ -811,9 +888,13 @@ constexpr ExtraList extra_kinds() {
       }
     }
   }
-  if constexpr (kernel_shape<K>() == Shape::QuadratureXYoZ) add(ExtraKind::QuadXYoZ);
-  if constexpr (kernel_shape<K>() == Shape::QuadratureFace) add(ExtraKind::QuadFace);
-  if constexpr (kernel_shape<K>() == Shape::QuadratureEdge) add(ExtraKind::QuadEdge);
+  // The rules last, in gh_shape order (KernCallArgList.quad_rule).
+  constexpr Shapes shapes = kernel_shapes<K>();
+  for (int r = 0; r < shapes.n; ++r) {
+    if (shapes.s[r] == Shape::QuadratureXYoZ) add(ExtraKind::QuadXYoZ);
+    if (shapes.s[r] == Shape::QuadratureFace) add(ExtraKind::QuadFace);
+    if (shapes.s[r] == Shape::QuadratureEdge) add(ExtraKind::QuadEdge);
+  }
   return l;
 }
 
@@ -917,8 +998,48 @@ concept FaceRule = requires(const Q& q) {
 
 template <class K>
 constexpr bool has_rule() {
-  return kernel_shape<K>() == Shape::QuadratureXYoZ || kernel_shape<K>() == Shape::QuadratureFace ||
-         kernel_shape<K>() == Shape::QuadratureEdge || is_intergrid<K>();
+  return has_quadrature<K>() || has_face_quadrature<K>() || has_edge_quadrature<K>() || is_intergrid<K>();
+}
+
+// How many arguments after the kernel's own the call ends with: two rules for a kernel with two quadrature
+// shapes, else one rule (or one cell map).
+template <class K>
+constexpr int n_rule_args() {
+  return kernel_shapes<K>().n == 2 ? 2 : 1;
+}
+
+// A face or edge rule's weights as the kernel receives them, (point, face or edge).
+template <class Q>
+Kokkos::View<r_def**> face_rule_weights(const Q& q) {
+  const int n = static_cast<int>(q.weights.size());
+  Kokkos::View<r_def**> w("wqp", q.np, n);
+  const auto host = Kokkos::create_mirror_view(w);
+  for (int f = 0; f < n; ++f)
+    for (int p = 0; p < q.np; ++p) host(p, f) = q.weights[f][p];
+  Kokkos::deep_copy(w, host);
+  return w;
+}
+
+template <class K, int R, class Q>
+void put_rule_extras(ExtraData& e, const Q& q) {
+  constexpr Shape shape = kernel_shapes<K>().s[R];
+  const auto& rule = rule_of<R>(q);
+  using Rule = std::remove_cvref_t<decltype(rule)>;
+  if constexpr (shape == Shape::QuadratureXYoZ) {
+    static_assert(QuadratureRule<Rule>,
+                  "a GH_QUADRATURE_XYoZ kernel is called with the quadrature rule last (with two shapes, the rules "
+                  "in gh_shape order)");
+    e.quadrature = Quadrature{rule.nqp_h, rule.nqp_v, rule.wqp_h, rule.wqp_v};
+  } else if constexpr (shape == Shape::QuadratureFace || shape == Shape::QuadratureEdge) {
+    static_assert(FaceRule<Rule>, "a GH_QUADRATURE_FACE or GH_QUADRATURE_EDGE kernel is called with the quadrature "
+                                  "rule (np, points[face][point], weights[face][point]) last (with two shapes, the "
+                                  "rules in gh_shape order)");
+    const int n = static_cast<int>(rule.weights.size());
+    if constexpr (shape == Shape::QuadratureFace)
+      e.face_quadrature = FaceQuadrature{n, rule.np, face_rule_weights(rule)};
+    else
+      e.edge_quadrature = EdgeQuadrature{n, rule.np, face_rule_weights(rule)};
+  }
 }
 
 // What the algorithm passes after the arguments of an inter-grid kernel: the map from each coarse cell to the fine
@@ -939,24 +1060,8 @@ ExtraData make_extras(const Mesh& mesh, const Q& q, const A&... a) {
     static_assert(b >= 0, "a boundary-condition kernel needs a field on ANY_SPACE(1)");
     e.boundary_dofs = boundary_dofs_of(field_of(nth<b>(a...)).fs());
   }
-  if constexpr (has_quadrature<K>()) {
-    static_assert(QuadratureRule<Q>, "a GH_QUADRATURE_XYoZ kernel is called with the quadrature rule as its last argument");
-    e.quadrature = Quadrature{q.nqp_h, q.nqp_v, q.wqp_h, q.wqp_v};
-  }
-  if constexpr (has_face_quadrature<K>() || has_edge_quadrature<K>()) {
-    static_assert(FaceRule<Q>, "a GH_QUADRATURE_FACE or GH_QUADRATURE_EDGE kernel is called with the quadrature rule "
-                               "(np, points[face][point], weights[face][point]) as its last argument");
-    const int n = static_cast<int>(q.weights.size());
-    Kokkos::View<r_def**> w("wqp", q.np, n);
-    const auto host = Kokkos::create_mirror_view(w);
-    for (int f = 0; f < n; ++f)
-      for (int p = 0; p < q.np; ++p) host(p, f) = q.weights[f][p];
-    Kokkos::deep_copy(w, host);
-    if constexpr (has_face_quadrature<K>())
-      e.face_quadrature = FaceQuadrature{n, q.np, w};
-    else
-      e.edge_quadrature = EdgeQuadrature{n, q.np, w};
-  }
+  if constexpr (kernel_shapes<K>().n >= 1 && kernel_shape<K>() != Shape::Evaluator) put_rule_extras<K, 0>(e, q);
+  if constexpr (kernel_shapes<K>().n == 2) put_rule_extras<K, 1>(e, q);
   if constexpr (is_intergrid<K>()) {
     static_assert(InterGridMap<Q>, "an inter-grid kernel is called with the cell map (ncpc_x, ncpc_y, cell_map) last");
     constexpr int fine = intergrid_arg<K>(MeshArg::Fine);
@@ -1006,6 +1111,8 @@ constexpr auto accessor_type() {
       return std::type_identity<const WholeField<Real>&>{};
     } else if constexpr (M.vector_size > 1 && M.stencil.shape == StencilShape::Cross2D) {
       return std::type_identity<const ColumnStencil2DVector<const R, M.vector_size>&>{};
+    } else if constexpr (M.vector_size > 1 && M.stencil.shape != StencilShape::None) {
+      return std::type_identity<const ColumnStencilVector<const R, M.vector_size>&>{};
     } else if constexpr (M.vector_size > 1) {
       return std::type_identity<const ColumnFieldVector<Real, M.vector_size>&>{};
     } else if constexpr (M.stencil.shape == StencilShape::Cross2D) {
@@ -1026,7 +1133,7 @@ constexpr auto accessor_type() {
 
 template <class K, std::size_t J>
 struct BasisRef {
-  using type = const BasisOf<K>&;
+  using type = const BasisOf<K, J>&;
 };
 
 // What a DOF kernel is called with for metadata entry M: the dof's value (a
@@ -1129,9 +1236,9 @@ KOKKOS_INLINE_FUNCTION void call_column(const K& k, const Column& col, const P& 
                                         std::index_sequence<E...>) {
   if constexpr (is_intergrid<K>())
     k(col, CellMap{extras.cell_map, col.cell, extras.ncpc_x, extras.ncpc_y, extras.ncell_fine},
-      leaf<I>(pack).at(col.cell)..., basis[J]..., extra_value<K, E>(extras, col.cell)...);
+      leaf<I>(pack).at(col.cell)..., basis_at<K, J>(basis)..., extra_value<K, E>(extras, col.cell)...);
   else
-    k(col, leaf<I>(pack).at(col.cell)..., basis[J]..., extra_value<K, E>(extras, col.cell)...);
+    k(col, leaf<I>(pack).at(col.cell)..., basis_at<K, J>(basis)..., extra_value<K, E>(extras, col.cell)...);
 }
 
 // Calls a DOF kernel with the value of every argument at dof df, in metadata
@@ -1600,10 +1707,18 @@ void invoke_checked(const K& k, const Q& q, const int given_depth, const A&... a
     static_assert(K::operates_on != OperatesOn::Domain, "DOMAIN kernels are not supported by psy::invoke yet");
 }
 
-// A kernel with a quadrature rule (GH_QUADRATURE_XYoZ, _FACE, _EDGE): the rule is the last of the call's arguments.
+// A kernel with a quadrature rule (GH_QUADRATURE_XYoZ, _FACE, _EDGE): the rule is the last of the call's arguments;
+// with two shapes, the two rules are, in gh_shape order.
 template <class K, class Tuple, std::size_t... I>
 void invoke_with_rule(const K& k, const Tuple& t, std::index_sequence<I...>) {
-  invoke_checked<K>(k, std::get<sizeof...(I)>(t), 0, std::get<I>(t)...);
+  constexpr std::size_t n = sizeof...(I);
+  if constexpr (n_rule_args<K>() == 2) {
+    using Q1 = std::remove_cvref_t<std::tuple_element_t<n, Tuple>>;
+    using Q2 = std::remove_cvref_t<std::tuple_element_t<n + 1, Tuple>>;
+    invoke_checked<K>(k, RulePair<Q1, Q2>{std::get<n>(t), std::get<n + 1>(t)}, 0, std::get<I>(t)...);
+  } else {
+    invoke_checked<K>(k, std::get<n>(t), 0, std::get<I>(t)...);
+  }
 }
 
 // A HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel: psy::halo_depth(n) is the last of the call's arguments.
@@ -1627,8 +1742,10 @@ void invoke(const K& k, const A&... a) {
     static_assert(sizeof...(A) >= 1, "psy::invoke: a halo kernel is called with psy::halo_depth(n) last");
     detail::invoke_with_halo_depth<K>(k, std::forward_as_tuple(a...), std::make_index_sequence<(sizeof...(A) > 0 ? sizeof...(A) - 1 : 0)>{});
   } else if constexpr (detail::has_rule<K>()) {
-    static_assert(sizeof...(A) >= 1, "psy::invoke: a kernel with a quadrature shape is called with the quadrature rule last");
-    detail::invoke_with_rule<K>(k, std::forward_as_tuple(a...), std::make_index_sequence<(sizeof...(A) > 0 ? sizeof...(A) - 1 : 0)>{});
+    constexpr std::size_t nr = detail::n_rule_args<K>();
+    static_assert(sizeof...(A) >= nr, "psy::invoke: a kernel with a quadrature shape is called with the quadrature rule last");
+    detail::invoke_with_rule<K>(k, std::forward_as_tuple(a...),
+                                std::make_index_sequence<(sizeof...(A) >= nr ? sizeof...(A) - nr : 0)>{});
   } else {
     detail::invoke_checked<K>(k, detail::NoQuadrature{}, 0, a...);
   }

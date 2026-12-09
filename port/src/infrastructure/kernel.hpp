@@ -103,6 +103,22 @@ struct ColumnStencil {
   KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(2)); }
 };
 
+// GH_FIELD*N read through a CROSS or REGION stencil: a(c, s, df, k) is component c. The components share the
+// stencil's dofmap.
+template <class Real, int N>
+struct ColumnStencilVector {
+  Kokkos::Array<Kokkos::View<Real*>, N> data;
+  Kokkos::View<const int***> map;
+  int cell;
+  int size_;
+  KOKKOS_INLINE_FUNCTION Real& operator()(const int c, const int s, const int df, const int k) const {
+    return data[c](map(cell, s, df) + k);
+  }
+  KOKKOS_INLINE_FUNCTION int index(const int s, const int df) const { return map(cell, s, df); }
+  KOKKOS_INLINE_FUNCTION int size() const { return size_; }
+  KOKKOS_INLINE_FUNCTION int ndf() const { return static_cast<int>(map.extent(2)); }
+};
+
 // A field read through a CROSS2D stencil. a(branch, i, df, k): branch 0..3
 // is W, S, E, N; i = 0 is the cell itself.
 template <class Real>
@@ -185,6 +201,8 @@ template <class Real = r_def>
 using in_stencil2d = ColumnStencil2D<const Real>;
 template <int N, class Real = r_def>
 using in_stencil2d_vector = ColumnStencil2DVector<const Real, N>;
+template <int N, class Real = r_def>
+using in_stencil_vector = ColumnStencilVector<const Real, N>;
 
 // An LMA operator (GH_OPERATOR) on one column: a(k, df_to, df_from) is the entry
 // of layer k's local matrix, mapping the dofs of the "from" space to those of

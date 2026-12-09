@@ -182,6 +182,19 @@ enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEd
 inline constexpr Shape GH_EVALUATOR = Shape::Evaluator, GH_QUADRATURE_XYoZ = Shape::QuadratureXYoZ,
                        GH_QUADRATURE_FACE = Shape::QuadratureFace, GH_QUADRATURE_EDGE = Shape::QuadratureEdge;
 
+// gh_shape(2) = (/ GH_QUADRATURE_XYoZ, GH_QUADRATURE_face /): a kernel given basis functions on two quadrature
+// rules, as `static constexpr auto gh_shape = psy::shapes(GH_QUADRATURE_XYoZ, GH_QUADRATURE_FACE);`.
+struct Shapes {
+  int n = 0;
+  Shape s[2]{Shape::None, Shape::None};
+  constexpr bool has(const Shape x) const {
+    for (int i = 0; i < n; ++i)
+      if (s[i] == x) return true;
+    return false;
+  }
+};
+constexpr Shapes shapes(const Shape a, const Shape b) { return Shapes{2, {a, b}}; }
+
 // --- mesh and reference-element properties (LFRic's meta_mesh, meta_reference_element) -------------
 
 // meta_mesh = mesh_data_type(adjacent_face): for each horizontal face of the cell, the face of the
@@ -288,12 +301,23 @@ constexpr int intergrid_arg(const MeshArg which) {
   return -1;
 }
 
+// The kernel's shapes, in metadata order: none, one (gh_shape = GH_...) or two (gh_shape = psy::shapes(...)).
+template <class K>
+constexpr Shapes kernel_shapes() {
+  if constexpr (requires { K::gh_shape; }) {
+    if constexpr (std::is_same_v<std::remove_cv_t<decltype(K::gh_shape)>, Shapes>)
+      return K::gh_shape;
+    else
+      return Shapes{1, {K::gh_shape, Shape::None}};
+  } else {
+    return Shapes{};
+  }
+}
+
+// A kernel's only (or first) shape.
 template <class K>
 constexpr Shape kernel_shape() {
-  if constexpr (requires { K::gh_shape; })
-    return K::gh_shape;
-  else
-    return Shape::None;
+  return kernel_shapes<K>().s[0];
 }
 
 // LFRic's own PSyclone script (psyclone_tools.redundant_computation_setval)

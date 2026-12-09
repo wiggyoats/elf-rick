@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-09 (late night, local): the horizontal reconstruction coefficients are built by `poly1d_flux_coeffs`, `poly1d_advective_coeffs`, `poly2d_flux_coeffs` and `poly2d_advective_coeffs` kernels (`transport_kernels.hpp`) through invoke, which now takes kernels with two quadrature shapes (`gh_shape = psy::shapes(...)`), LFRic's eight-edge horizontal edge rule (`QuadratureFace::horizontal_edges`) and CROSS / REGION stencils on field vectors.
+
 2026-12-09 (late night, local): the vertical reconstruction coefficients are built by `poly1d_vert_flux_coeffs_kernel` (XYoZ quadrature) and `poly1d_vert_adv_coeffs_kernel` straight into their multidata fields.
 
 2026-12-09 (late night, local): the two FFSL panel-edge loops are kernels: `hori_dep_dist_ffsl_sphere_kernel` and `ffsl_flux_xy_special_edge_kernel` (`ffsl_horizontal_kernels.hpp`), with `dep_lowest_k` / `dep_highest_k` as integer multidata W2H fields on the 2D mesh; `panel_edge_dist_kernel` computes the panel-edge distances. invoke takes a field vector read through a `CROSS2D` stencil (`psy::in_stencil2d_vector<N>`), and there is an `int_setval_c` built-in.
@@ -47,7 +49,6 @@ Reasons used below:
 | si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
 | si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
-| transport.cpp (compute_hori_mol_coeffs_1d, compute_hori_mol_coeffs, coefficient_field) | the horizontal reconstruction coefficients, built on the host into a view and copied into the multidata field; `exchange_if_dirty` of chi/panel_id/mass-matrix diagonals before them | poly1d_flux_coeffs, poly1d_advective_coeffs, poly2d_flux_coeffs, poly2d_advective_coeffs | invoke has no kernels with two quadrature rules (`gh_shape = (XYoZ, face)` / `(XYoZ, edge)`) and no CROSS/REGION stencil on a field vector (chi); the geometry they use (`chir2xyz`, great-circle distances) is host code. The vertical ones are kernels since 2026-12-09 |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
 
 (Everything else in `apps/gungho_model/*.cpp` that used a loop is now `psy::invoke` of a kernel in a `*_kernels.hpp`: physics.cpp,
@@ -86,7 +87,6 @@ None (only `psy::invoke` of kernels).
 
 ## Not loops but worth knowing
 
-- `Kokkos::parallel_*` with `RangePolicy` over cells is used for set-up in transport.cpp `coefficient_field` (the copy of the host-built horizontal coefficients into their field, listed
-  above) and the Watkins failure reduction in ffsl.cpp only.
+- `Kokkos::parallel_*` with `RangePolicy` over cells is used only by the Watkins failure reduction in ffsl.cpp.
 - Kernel names still containing no `Kokkos::` maths: all `*_kernels.hpp` now use `psy::` names. Names `kernel.hpp` lacks that were
   needed: none. `Kokkos::fabs` was replaced by `psy::abs` (identical for r_def).

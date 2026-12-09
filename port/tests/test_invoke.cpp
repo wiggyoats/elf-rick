@@ -1953,6 +1953,43 @@ struct edge_probe_kernel {
   }
 };
 
+// Two quadrature shapes: for each meta_funcs entry its basis on each rule, then its diff-basis on each rule, then
+// the rules in gh_shape order (PSyclone's KernCallArgList.basis, diff_basis, quad_rule).
+struct two_rules_probe_kernel {
+  static constexpr const char* name = "two_rules_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3), psy::field(GH_REAL, GH_READ, psy::W0));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, psy::GH_BASIS), psy::func(psy::W0, psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::in<>&,
+                               const psy::Basis& b3, const psy::FaceBasis& b3_face, const psy::Basis& b0,
+                               const psy::FaceBasis& b0_face, const psy::Basis& d0, const psy::FaceBasis& d0_face,
+                               const psy::Quadrature& qr, const psy::FaceQuadrature& qrf) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      a(0, k) = b3(0, 0, 1) + 10.0 * b3_face(0, 0, 0, 2) + 100.0 * b0(0, 3, 2) + 1000.0 * b0_face(0, 5, 1, 3) +
+                1.0e4 * d0(2, 6, 0) + 1.0e5 * d0_face(1, 7, 1, 1) + 1.0e6 * qr.nqp_h + 1.0e7 * qrf.nfaces +
+                1.0e8 * qrf.wqp_f(1, 2) + 1.0e9 * qr.wqp_v(0);
+  }
+};
+
+// A field vector read through a CROSS or REGION stencil.
+template <psy::StencilShape Shape>
+struct vector_stencil_probe_kernel {
+  static constexpr const char* name = "vector_stencil_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3),
+                                              psy::field_vector<3>(GH_REAL, GH_READ, W3, psy::STENCIL(Shape)));
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a,
+                               const psy::in_stencil_vector<3>& v) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int s = 0; s < v.size(); ++s)
+        for (int c = 0; c < 3; ++c) sum = sum + (c + 1) * (s + 1) * v(c, s, 0, k);
+      a(0, k) = sum + 1.0e6 * v.size();
+    }
+  }
+};
+
 // All six properties, vertical first, to pin the order of the arguments.
 struct all_properties_kernel {
   static constexpr const char* name = "all_properties";
@@ -2060,16 +2097,30 @@ TEST_CASE("invoke: a face quadrature kernel gets its basis, weights, normals and
 TEST_CASE("invoke: an edge quadrature kernel gets its basis and weights per edge") {
   const auto w3 = space(FsKind::W3);
   const Mesh& mesh = w3->mesh();
-  const QuadratureFace qe = QuadratureFace::top_edges(3);  // four top edges, three points each
+  // quadrature_edge_type(3, horizontal_edges = .true., vertical_edges = .false.): eight edges, the four bottom ones
+  // then the four top ones, three points each
+  const QuadratureFace qe = QuadratureFace::horizontal_edges(3);
+  const int nedges = static_cast<int>(qe.points.size());
+  REQUIRE(nedges == 8);
+  for (int e = 0; e < 4; ++e)
+    for (int p = 0; p < qe.np; ++p) {
+      CHECK(qe.points[e][p][2] == 0.0);
+      CHECK(qe.points[e + 4][p][2] == 1.0);
+      CHECK(qe.points[e + 4][p][0] == qe.points[e][p][0]);
+      CHECK(qe.points[e + 4][p][1] == qe.points[e][p][1]);
+    }
+  // the W edge runs along y at x = 0, the S edge along x at y = 0
+  CHECK(qe.points[0][0][0] == 0.0);
+  CHECK(qe.points[1][0][1] == 0.0);
   const Field out(w3, "out");
   psy::invoke(edge_probe_kernel{}, out, qe);
-  std::vector<r_def> basis_w3(4 * qe.np);
-  for (int e = 0; e < 4; ++e) {
+  std::vector<r_def> basis_w3(nedges * qe.np);
+  for (int e = 0; e < nedges; ++e) {
     const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3->basis_at(qe.points[e], false));
     for (int p = 0; p < qe.np; ++p) basis_w3[e * qe.np + p] = b(0, 0, p);
   }
   r_def sum = 0.0;
-  for (int e = 0; e < 4; ++e)
+  for (int e = 0; e < nedges; ++e)
     for (int p = 0; p < qe.np; ++p) sum = sum + qe.weights[e][p] * basis_w3[e * qe.np + p];
   const auto got = host(out);
   for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
@@ -2775,4 +2826,59 @@ TEST_CASE("invoke: restrict_masked_w2 writes a W2 field under its W2broken label
     for (int k = 0; k <= nlayers; ++k) wrong += got[w2->dofmap_host(cell, 4) + k] != 0.5 * f[w2->dofmap_host(cell, 4) + k] * 2.0;
   }
   CHECK(wrong == 0);
+}
+
+TEST_CASE("invoke: a kernel with two quadrature shapes gets basis arrays on both rules, in PSyclone's order") {
+  const auto w3 = space(FsKind::W3), w0 = space(FsKind::W0);
+  const Field out(w3, "out"), in(w0, "in");
+  builtins::setval_c(in, 1.0);
+  const QuadratureXYoZ rule(3, 3, 2);
+  const kernels::QuadratureViews qr(rule);
+  const QuadratureFace qrf(2, 1);
+  psy::invoke(two_rules_probe_kernel{}, out, in, qr, qrf);
+  const auto h = [](const auto& v) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v); };
+  const auto b3 = h(w3->basis_at(qr.points, false)), b0 = h(w0->basis_at(qr.points, false)),
+             d0 = h(w0->basis_at(qr.points, true));
+  const auto b3f = h(w3->basis_at(qrf.points[2], false)), b0f = h(w0->basis_at(qrf.points[3], false)),
+             d0f = h(w0->basis_at(qrf.points[1], true));
+  const auto wv = h(qr.wqp_v);
+  const r_def expected = b3(0, 0, 1) + 10.0 * b3f(0, 0, 0) + 100.0 * b0(0, 3, 2) + 1000.0 * b0f(0, 5, 1) +
+                         1.0e4 * d0(2, 6, 0) + 1.0e5 * d0f(1, 7, 1) + 1.0e6 * qr.nqp_h + 1.0e7 * 4 +
+                         1.0e8 * qrf.weights[2][1] + 1.0e9 * wv(0);
+  const auto got = host(out);
+  int wrong = 0;
+  for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < nlayers; ++k) wrong += got[w3->dofmap_host(cell, 0) + k] != expected;
+  CHECK(wrong == 0);
+}
+
+TEST_CASE("invoke: a field vector read through a CROSS or REGION stencil") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  std::array<Field, 3> v{Field(w3, "v1"), Field(w3, "v2"), Field(w3, "v3")};
+  for (int c = 0; c < 3; ++c) {
+    fill(v[c], -1.0e9);  // owned values from the global ids; the halo spoiled until the exchange
+    builtins::inc_a_times_X(r_def(c + 1), v[c]);
+    v[c].set_dirty();
+  }
+  const auto check = [&](const auto kernel, const StencilDofmap& st) {
+    const Field out(w3, "out");
+    psy::invoke(kernel, out, psy::stencil(v, 1));
+    for (const Field& f : v) CHECK_FALSE(f.is_dirty(1));
+    const auto map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+    const auto size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+    std::array<std::vector<r_def>, 3> hv{host(v[0]), host(v[1]), host(v[2])};
+    const auto got = host(out);
+    int wrong = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int k = 0; k < nlayers; ++k) {
+        r_def sum = 0.0;
+        for (int s = 0; s < size(cell); ++s)
+          for (int c = 0; c < 3; ++c) sum = sum + (c + 1) * (s + 1) * hv[c][map(cell, s, 0) + k];
+        wrong += got[w3->dofmap_host(cell, 0) + k] != sum + 1.0e6 * size(cell);
+      }
+    CHECK(wrong == 0);
+  };
+  SECTION("CROSS") { check(vector_stencil_probe_kernel<psy::CROSS>{}, w3->stencil_cross(1)); }
+  SECTION("REGION") { check(vector_stencil_probe_kernel<psy::REGION>{}, w3->stencil_region(1)); }
 }
