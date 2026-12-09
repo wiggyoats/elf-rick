@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-09 (cloud, multidata): `psy::invoke` takes multidata fields (FunctionSpace ndata); `poly1d/poly2d_reconstruction`, `polyh_wtheta_koren`, `poly1d_vert_w3_reconstruction`, `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` and the pack/unpack exchange of the reconstruction are converted. Still hand loops with MULTIDATA/FACE: `poly_adv_update`, `w3_advective_update` (they read the reconstruction through `reconstruction_view`).
+
 State on 2026-12-08, written before the last merge of that day: since then `pressure_gradient_bd` (face quadrature,
 `adjacent_face`, outward normals), `weighted_proj_theta2_bd`, `weighted_proj_2theta_bd`, `weighted_div_bd`, `rtheta_bd` (2026-12-09), `calc_max_cfl`, `vert_dep_dist_ffsl` (transport.cpp), `w3_to_w2_average` and `consistent_dispersion` (ffsl.cpp) and the scalar restriction/prolongation kernels of `science/intergrid.hpp` have been
 converted, so entries naming only those are done. Line numbers are approximate (`apps/` = `port/src/apps/`,
@@ -46,18 +48,9 @@ Reasons used below:
 | transport.cpp:88 (+100) | calc_detj_at_w3 on the extended coordinates, owned + all halo cells, `set_clean(halo_depth)` | sci_calc_detj_at_w3_kernel | HALO-DEPTH |
 | transport.cpp:759 (+749, 752) | remap_on_extended_mesh over cells last_edge_cell..last_halo_cell(depth) | remap_on_extended_mesh_kernel via psykal_lite_transport_mod | LITE + HALO-DEPTH + MULTIDATA (weights/indices as Views, linear branch only) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
-| transport.cpp:811,812,819,962,963,970,1078,1606 | `exchange_if_dirty` of chi/panel_id/mass-matrix diagonals/heights before the host coefficient builders | compute_hori_mol_coeffs_1d / compute_hori_mol_coeffs / vert coefficient set-up (the poly*_coeffs kernels, run on the host into Views) | MULTIDATA (coefficients held as Views) |
-| transport.cpp:1152 + 1158 (+1156, 1157) | pack/unpack of the reconstruction through a scratch W3 field for the halo exchange | multidata exchange in the Fortran | MULTIDATA |
-| transport.cpp:1183 | polyh_wtheta_koren (Koren limiter reconstruction) | polyh_wtheta_koren_kernel | MULTIDATA (reconstruction view), STENCIL(CROSS) |
-| transport.cpp:1229 | poly1d_reconstruction | poly1d_reconstruction_kernel | MULTIDATA (coefficients and reconstruction as Views), STENCIL |
-| transport.cpp:1253 | poly2d_reconstruction | poly2d_reconstruction_kernel | MULTIDATA, STENCIL (3x3 block) |
-| transport.cpp:1286 | poly1d_vert_w3_reconstruction | poly1d_vert_w3_reconstruction_kernel | MULTIDATA |
-| transport.cpp:1325 | horizontal_mass_flux (coloured, to halo 1) | (mass flux from the reconstruction and the wind) | MULTIDATA (reconstruction), W2H/W2V |
-| transport.cpp:1335 (+1345) | vertical_mass_flux | same family | MULTIDATA, W2H/W2V |
+| transport.cpp:811,812,819,962,963,970,1078,1606 | `exchange_if_dirty` of chi/panel_id/mass-matrix diagonals/heights before the host coefficient builders | compute_hori_mol_coeffs_1d / compute_hori_mol_coeffs / vert coefficient set-up (the poly*_coeffs kernels, run on the host into Views) | the coefficients are now multidata fields, built on the host from Views (builders not converted) |
 | transport.cpp:1667,1684 (+1714) | poly_adv_update (horizontal advective update from the reconstruction) | poly_adv_update_kernel-style (advective update) | MULTIDATA, adjacent_face / cell_next table |
-| transport.cpp:1736 | poly1d_vert_adv | poly1d_vert_adv_kernel | MULTIDATA (coefficients as Views), W2H/W2V |
 | transport.cpp:1858,1876 (+1907) | w3_advective_update | w3_advective_update_kernel | FACE (adjacent_face), MULTIDATA |
-| transport.cpp:1316 | exchange of the wind before the mass-flux loops | - | belongs to 1325/1335 |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
 
 (Everything else in `apps/gungho_model/*.cpp` that used a loop is now `psy::invoke` of a kernel in a `*_kernels.hpp`: physics.cpp,

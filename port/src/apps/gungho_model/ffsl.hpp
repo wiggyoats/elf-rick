@@ -154,6 +154,9 @@ Direction get_splitting_direction(int splitting, int step);  // step 1-based
 int get_splitting_fraction(int splitting, int step);
 lfric::r_def get_splitting_factor(int splitting, int step);
 
+// The horizontal and vertical (W2H, W2V) parts of a W2 field, split with the face selectors (split_w2_field_kernel).
+void split_w2_field(Model& model, const lfric::Field& uv, const lfric::Field& w, const lfric::Field& uvw);
+
 // Port of print_field_stats_alg's first line: "Field Min/max <name> = min max".
 void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
 // mixing_alg with viscosity: theta and u += dt * mu * (second differences),

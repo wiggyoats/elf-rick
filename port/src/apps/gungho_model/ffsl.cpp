@@ -216,6 +216,13 @@ void split_w2_field_ffsl(Model& model, const Field& uv, const Field& w, const Fi
               psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
+}  // namespace
+
+// The horizontal and vertical parts of a W2 field (the transport algorithms' split_w2_field_kernel invoke).
+void split_w2_field(Model& model, const Field& uv, const Field& w, const Field& uvw) { split_w2_field_ffsl(model, uv, w, uvw); }
+
+namespace {
+
 // Ports of fv_difference_{z,2d,x,y}_code: the net flux out of each cell.
 enum class Difference { z, d2, x, y };
 void fv_difference(const Field& difference, const Field& flux, const Difference which) {
