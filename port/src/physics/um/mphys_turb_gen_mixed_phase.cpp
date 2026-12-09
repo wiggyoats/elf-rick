@@ -1,4 +1,5 @@
 // mphys_turb_gen_mixed_phase (UM large_scale_precipitation/mphys_turb_gen_mixed_phase.f90).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/mphys_turb_gen_mixed_phase.hpp"
 
 #include <cmath>
@@ -54,8 +55,8 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
   // l_rp2 .and. i_rp_scheme == i_rp2b (stochastic physics random parameters) is off in this configuration.
   (void)rhodz_moist;
 
-  std::vector<double> t_local2d(rl), q_local2d(rl), qsi_2d(rl), qsw_2d(rl), mom1(rl), rho_air(rl), rho_dry(rl);
-  std::vector<double> cff_inv(std::size_t(rl) * k_end);
+  svec<double> t_local2d(rl), q_local2d(rl), qsi_2d(rl), qsw_2d(rl), mom1(rl), rho_air(rl), rho_dry(rl);
+  svec<double> cff_inv(std::size_t(rl) * k_end);
 
   double t_limit = zerodegc - 0.01;
   double siw_lim = mp_smallnum;

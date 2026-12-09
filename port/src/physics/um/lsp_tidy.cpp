@@ -1,6 +1,7 @@
 // lsp_tidy (UM large_scale_precipitation/lsp_tidy.f90).
 // Ported: one ice prognostic (.not. l_mcr_qcf2), no melting of falling ice crystals, with the
 // prognostic precipitation fraction (l_mcr_precfrac) and l_proc_fluxes, no water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_tidy.hpp"
 
 #include <stdexcept>
@@ -36,7 +37,7 @@ void lsp_tidy(int points, float one_over_tsi, float* q, const float* qcl, float*
   if (l_mcr_qcf2) throw std::runtime_error("lsp_tidy: l_mcr_qcf2 not ported");
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_tidy: l_wtrac not ported");
   float dpr, cfnew, cflnew, cffnew;
-  std::vector<float> drainrate_melt(points), precrate(points);
+  svec<float> drainrate_melt(points), precrate(points);
 
   for (int i = 1; i <= points; ++i) {
     const int j = i - 1;

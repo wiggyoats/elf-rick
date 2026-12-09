@@ -1,6 +1,7 @@
 // ls_ppn (UM large_scale_precipitation/ls_ppn.f90).
 // Ported: the LFRic settings (see ls_ppnc): prognostic rain, graupel, the prognostic precipitation
 // fraction, no second ice prognostic, no diagnostics, no water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/ls_ppn.hpp"
 
 #include <cfloat>
@@ -46,11 +47,11 @@ void ls_ppn(LsPpnArgs& a) {
 
   lsp_taper_ndrop(ni, nz, a.ukca_cdnc, a.n_drop_tpr);
 
-  std::vector<double> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
+  svec<double> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
       lsgraup(ni), droplet_flux(ni), cttemp(ni), rainfrac(ni), rainfrac_impr(ni), frac_ice_above(ni),
       precfrac_fall(ni), vfall(ni), vfall2(ni), vfall_rain(ni), vfall_graup(ni);
-  std::vector<int> ix(ni);
-  std::vector<char> l_use_gridbox(ni);
+  svec<int> ix(ni);
+  svec<char> l_use_gridbox(ni);
   const bool l_3ddiag = true;  // lspice_dim1 = tdims%i_len, lspice_dim3 = tdims%k_end
 
   for (int i = 1; i <= ni; ++i) {

@@ -1,5 +1,6 @@
 // lsp_evap (UM large_scale_precipitation/lsp_evap.f90).
 // Ported: prognostic rain (l_mcr_qrain) with the prognostic precipitation fraction.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_evap.hpp"
 
 #include <stdexcept>
@@ -27,8 +28,8 @@ void lsp_evap(int points, float timestep, const float* p, float* q, float* qrain
   using mphys_inputs_mod::heavy_rain_evap_fac;
   if (!l_mcr_qrain) throw std::runtime_error("lsp_evap: .not. l_mcr_qrain not ported");
   using mphys_inputs_mod::l_subgrid_graupel_frac;
-  std::vector<float> dpr(points), pr04(points);
-  std::vector<int> ix(points + 1);
+  svec<float> dpr(points), pr04(points);
+  svec<int> ix(points + 1);
   float lamr1, lamr2, lamr3, temp7;
   int npts;
 

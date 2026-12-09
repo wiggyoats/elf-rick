@@ -1,4 +1,5 @@
 // lsp_update_precfrac (UM large_scale_precipitation/lsp_update_precfrac.f90).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_update_precfrac.hpp"
 
 #include <vector>
@@ -16,7 +17,7 @@ void lsp_update_precfrac(int points, const float* rain_liq, const float* rain_mi
                          const float* rain_clear, const float* rain_new, const float* dqprec_liq,
                          const float* dqprec_mix, const float* dqprec_ice, const float* dqprec_clear,
                          const float* dqprec_new, const float* qrain, const float* qgraup, float* precfrac_k) {
-  std::vector<float> qprec(points);
+  svec<float> qprec(points);
   float qprec_0, qprec_liq, qprec_mix, qprec_ice, qprec_clear, qprec_new, qprec_bar, qprec_sq_bar;
 
   if (mphys_inputs_mod::l_subgrid_graupel_frac) {

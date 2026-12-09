@@ -1,6 +1,7 @@
 // lsp_fall (UM large_scale_precipitation/lsp_fall.f90).
 // Ported: lsp_fall, lsp_fall_ice (without crystals, l_mcr_qcf2 and the falling-ice cloud-fraction
 // shear terms), lsp_fall_rain. lsp_fall_graupel.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_fall.hpp"
 
 #include <cmath>
@@ -42,7 +43,7 @@ void lsp_fall_ice(int points, const float* rho, const float* rhor, const float* 
   if (l_mcr_qcf2) throw std::runtime_error("lsp_fall_ice: l_mcr_qcf2 not ported");
   if (!l_psd || !l_diff_icevt) throw std::runtime_error("lsp_fall_ice: not generic PSD not ported");
 
-  std::vector<float> m_bi_di(points), m_bic_dic(points), qcf_cry(points), qcf_agg(points), fqi_agg(points),
+  svec<float> m_bi_di(points), m_bic_dic(points), qcf_cry(points), qcf_agg(points), fqi_agg(points),
       fqi_cry(points), deltacf(points), deltacff(points), save_vf_agg(points);
   float mixratio_fromabove, fqirqi2_agg, fqirqi_agg, fqirqi_cry;
 
@@ -207,8 +208,8 @@ void lsp_fall(int points, float* qcf_cry_0, float* qcf_agg_0, const float* frac_
 void lsp_fall_graupel(int points, float* qgraup_0, const float* rho, const float* rhor, const float* corr,
                       const float* dhi, const float* dhir, const float* grauprate, float* graupratet, float* vf_graup,
                       float one_over_tsi, const float* rainfrac, float* d_qgraup_dt) {
-  std::vector<float> qgraup(points), fqi_graup(points);
-  std::vector<int> ix(points + 1);
+  svec<float> qgraup(points), fqi_graup(points);
+  svec<int> ix(points + 1);
   int npts = 0;
 
   for (int i = 1; i <= points; ++i) {
@@ -255,8 +256,8 @@ void lsp_fall_rain(int points, float* qrain_0, const float* rho, const float* rh
   using mphys_inputs_mod::l_diff_icevt;
   using mphys_inputs_mod::l_warm_new;
   if (!l_warm_new) throw std::runtime_error("lsp_fall_rain: .not. l_warm_new not ported");
-  std::vector<float> qrain(points), fqi_rain(points);
-  std::vector<int> ix(points + 1);
+  svec<float> qrain(points), fqi_rain(points);
+  svec<int> ix(points + 1);
   int npts = 0;
   float lamr;
   double lamrh1, lamrh2;
