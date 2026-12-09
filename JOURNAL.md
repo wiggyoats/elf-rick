@@ -4104,3 +4104,48 @@ taken under a load of 20+ and a 4-thread before/after on the quiet machine was n
 Also: glob-gal10 at 1, 3 and 4 threads gives checksums identical to the reference. `ctest -R "atm|kcap"`: 21 pass, the 7
 known machine failures fail, and the 9 `kcap_*` tests abort because `reference/atm/<case>/kcap` does not exist in this
 checkout (nor in the main one; `std::filesystem` error before any physics runs), so they were not exercised.
+
+## 2026-12-09 (cloud) — the four face-quadrature boundary kernels through psy::invoke
+
+Converted the last hand loops of reason FACE (face quadrature now exists in invoke): `weighted_proj_theta2_bd`,
+`weighted_proj_2theta_bd`, `weighted_div_bd` (`apps/gungho_model/si_operators.cpp`, kernels in
+`si_operators_kernels.hpp`, templated on r_solver as the Fortran kernels are) and `rtheta_bd` (`transport.cpp`,
+kernel in `transport_kernels.hpp`, r_def). Each functor carries the Fortran kernel's metadata (GH_READWRITE operator
+or field, `STENCIL(CROSS)` fields, `meta_funcs`, `adjacent_face`, `outward_normals_to_horizontal_faces`, for
+`rtheta_bd` also `normals_to_horizontal_faces`, `gh_shape = GH_QUADRATURE_FACE`) and the Fortran arithmetic in the
+same order (conversions to r_solver of the basis functions, weights and normals as `static_cast`s at the same
+places; `weighted_div_bd`'s `v_dot_n` formed in r_def and then converted; `rtheta_bd`'s `i_face` and
+`(-1)**i_face` normal). No new invoke feature was needed, so no new unit test; the existing face-quadrature
+path (`pressure_gradient_bd`) is what these use. About 350 lines of hand loop, hand-built face basis/weight/normal
+views and hand exchanges are gone from the two .cpp files.
+
+**Against the generated PSy** (`si_operators_alg_mod_psy.f90` invoke_14 at :1560 and
+`invoke_cell_and_boundary_kernels_vert` at :1850; `wt_advective_update_alg_mod_psy.f90` invoke_9):
+- Bounds: the three solver `_bd` kernels loop to `last_halo_cell(1)` (operators written), `rtheta_bd` to
+  `last_edge_cell()` (a discontinuous-in-the-loop field with READWRITE); invoke derives the same and so did the
+  hand loops. No difference.
+- Exchanges: the generated code does one exchange of exner and theta to depth `max(1, req_stencil_depth+1)` = 2
+  and of moist_dyn_factor to depth 1 at the head of the merged invoke, and theta_v to depth 2 before
+  `weighted_div`; the hand code did the same up front by hand. With one `psy::invoke` per kernel, exner/theta are
+  exchanged to depth 1 for the volume kernel and to depth 2 again for the `_bd` kernel (only if dirty at that
+  depth). Halo values are the same, so the results are; the number of exchange calls can differ from the
+  Fortran's merged invoke. The hand exchanges of the removed code ("if is_dirty(2) halo_exchange(2)") are now
+  invoke's.
+- `rtheta_bd`: the hand code exchanged theta and the wind to depth 1 (`exchange_if_dirty`) after `rtheta`, as the
+  generated invoke_9 does (`wt_stencil_size`/`w2_stencil_size`); `r_theta` is set dirty after the loop in both.
+  Unlike the three solver kernels the Fortran `rtheta_bd` has no `stencil_size < 5` test, and neither has the
+  C++ kernel (as before).
+- Order of kernels inside `weighted_projections_full` now follows invoke_14 (2theta, theta2, theta2_bd, 2theta_bd);
+  the two bd kernels write different operators, so order does not matter for results.
+
+**Checks:** after the change, `ctest -R "gm_|gravity|simple_diff|invoke|mpi_tests|unit|atm_glob_.*_dyn|atm_glob_aqua$"`
+(155 tests) was run until the long MPI/threaded regressions were deferred: 134 passed (all unit/invoke tests, all 1-rank
+cases, most MPI cases), 12 failed: the 8 `regression_gm_moist_metoffice_*` (known machine failures) and four `alt2`
+cases on 6 ranks (`solid_body_rotation_alt2_mpi_6_ranks`, `baroclinic_alt2_c24_mg_op_prepartitioned_mpi_6_ranks`,
+`baroclinic_alt2_mpi_6_ranks_4_threads`, `solid_body_rotation_alt2_c24_mg_op_prepartitioned_6_ranks_4_threads`).
+For the first two, the same tests were run on an unmodified build (stash, rebuild): they fail there too with
+identical log lines and checksums (e.g. sbr_alt2 rho 41030C29CEF64CCC, u 4560C2C9349723AE), so the change moves no
+bit; the other two alt2 failures were not compared on an unmodified build. 9 `regression_gm_planar_*` MPI cases
+and the remaining long ones were not run (listed in the session report). The worktree's `reference/*/` lacked the git-ignored
+XIOS inputs (`iodef.xml`, `file_def_*.xml`, `metadata`), so every XIOS regression aborted at start-up until they
+were copied in from `/home/user/lfric-kokkos/reference` (they are ignored by git and are not compared against).

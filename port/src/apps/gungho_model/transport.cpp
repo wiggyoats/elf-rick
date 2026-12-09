@@ -1450,74 +1450,12 @@ void fem_advective_update(Model& model, const Field& increment, const Field& fie
 void fem_wtheta_advective(Model& model, const Field& r_theta, const Field& theta, const Field& u) {
   const int k_h = model.k_h, k_v = model.k_v;
   const kernels::QuadratureViews q(QuadratureXYoZ(k_h + 3, k_h + 3, k_v + 3));
-  const FunctionSpace &wt = theta.fs(), &w2 = u.fs();
-  const Mesh& mesh = wt.mesh();
-  // rtheta reads only its own cells, with no exchange first (an exchange of
-  // the wind would replace the annexed values it reads); rtheta_bd's stencil
-  // reads need them.
+  // rtheta reads only its own cells, with no exchange first (an exchange of the wind would replace the annexed
+  // values it reads); rtheta_bd reads depth-1 stencils, so invoke exchanges theta and the wind to depth 1 after it
+  // (wt_advective_update_alg_mod_psy.f90, invoke_9).
   psy::invoke(transport_kernels::rtheta_kernel{}, r_theta, theta, u, q);
-  ops::exchange_if_dirty(theta);
-  ops::exchange_if_dirty(u);
-  const auto rt = r_theta.data();
-  const kernels::ConstData th = theta.data(), ud = u.data();
-  const int nlayers = wt.nlayers(), ndf_wt = wt.ndf(), ndf_w2 = w2.ndf();
-  {
-    const QuadratureFace qf(k_h + 3, k_v + 3);
-    const kernels::FaceBasis wt_face = ops::face_basis(wt, qf), w2_face = ops::face_basis(w2, qf);
-    Kokkos::View<r_def**> weights("wqp_f", qf.np, 4);
-    {
-      const auto host = Kokkos::create_mirror_view(weights);
-      for (int face = 0; face < 4; ++face)
-        for (int p = 0; p < qf.np; ++p) host(p, face) = qf.weights[face][p];
-      Kokkos::deep_copy(weights, host);
-    }
-    const Kokkos::View<const r_def**> wqp_f = weights;
-    const Kokkos::View<const int***> st_wt = wt.stencil_cross(1).dofmap, st_w2 = w2.stencil_cross(1).dofmap;
-    const auto adjacent = ops::adjacent_face(mesh);
-    const int nqp_f = qf.np;
-    psy::for_each_cell(
-        "rtheta_bd", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          // normals_to_horizontal_faces and their outward versions (W, S, E, N)
-          const r_def normal[4][3] = {{1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}};
-          const r_def outward[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
-          for (int k = 0; k < nlayers; ++k) {
-            r_def bd_e[kernels::max_ndf_local];
-            for (int df = 0; df < ndf_wt; ++df) bd_e[df] = 0.0;
-            for (int face = 0; face < 4; ++face) {
-              const int face_next = adjacent(cell, face);  // zero-based
-              const int fn1 = face_next + 1;
-              const int i_face = static_cast<int>(Kokkos::floor(static_cast<r_def>(fn1 % 4) / 2.0) + 1.0);
-              const r_def sign_outward = (i_face % 2 == 1) ? -1.0 : 1.0;  // (-1)**i_face
-              r_def inward[3];
-              for (int d = 0; d < 3; ++d) inward[d] = -sign_outward * normal[face_next][d];
-              for (int qp = 0; qp < nqp_f; ++qp) {
-                r_def t0 = 0.0, t1 = 0.0;
-                for (int df = 0; df < ndf_wt; ++df) {
-                  t0 = t0 + th(st_wt(cell, 0, df) + k) * wt_face(0, df, qp, face);
-                  t1 = t1 + th(st_wt(cell, face + 1, df) + k) * wt_face(0, df, qp, face_next);
-                }
-                r_def u0[3] = {0.0, 0.0, 0.0}, u1[3] = {0.0, 0.0, 0.0};
-                for (int df = 0; df < ndf_w2; ++df)
-                  for (int d = 0; d < 3; ++d) {
-                    u0[d] = u0[d] + ud(st_w2(cell, 0, df) + k) * w2_face(d, df, qp, face);
-                    u1[d] = u1[d] + ud(st_w2(cell, face + 1, df) + k) * w2_face(d, df, qp, face_next);
-                  }
-                r_def dot1 = 0.0, dot0 = 0.0;
-                for (int d = 0; d < 3; ++d) dot1 = dot1 + u1[d] * inward[d];
-                for (int d = 0; d < 3; ++d) dot0 = dot0 + u0[d] * outward[face][d];
-                const r_def flux_term = 0.5 * (t1 * dot1 + t0 * dot0);
-                for (int df = 0; df < ndf_wt; ++df) {
-                  const r_def bdary_term = wt_face(0, df, qp, face) * flux_term;
-                  bd_e[df] = bd_e[df] + wqp_f(qp, face) * bdary_term;
-                }
-              }
-            }
-            for (int df = 0; df < ndf_wt; ++df)
-              rt(st_wt(cell, 0, df) + k) = rt(st_wt(cell, 0, df) + k) + bd_e[df];
-          }
-        });
-  }
-  r_theta.set_dirty();
+  const QuadratureFace qf(k_h + 3, k_v + 3);
+  psy::invoke(transport_kernels::rtheta_bd_kernel{}, r_theta, psy::stencil(theta, 1), psy::stencil(u, 1), qf);
 }
 
 void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
