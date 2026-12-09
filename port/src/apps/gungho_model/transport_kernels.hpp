@@ -28,6 +28,7 @@ using psy::ANY_W2;
 using psy::ANY_SPACE;
 using psy::CELL_COLUMN;
 using psy::CROSS;
+using psy::CROSS2D;
 using psy::REGION;
 using psy::GH_EVALUATOR;
 using psy::GH_INC;
@@ -718,6 +719,165 @@ struct poly1d_vert_adv_kernel {
       }
       if (logspace) dpdz = tracer(0, k) * dpdz;
       advective(0, k) = advective(0, k) + wind(0, k) * dpdz;
+    }
+  }
+};
+
+// poly_adv_update_kernel: u.grad(field) in the horizontal at each level of a Wtheta column, from the field
+// reconstructed on the four side faces. Each face takes the value of whichever of its two cells is upwind (by
+// wind_dir); the neighbour's value, on the face of the neighbour that this face is, is read through the stencil.
+// The winds are the horizontal part of a W2 wind (w2_parts: the consistent-wind step passes W2H fields).
+struct poly_adv_update_kernel {
+  static constexpr const char* name = "poly_adv_update";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, Wtheta),                                          // advective
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1), STENCIL(CROSS2D)),     // reconstruction
+                field(GH_REAL, GH_READ, W2),                                               // wind
+                field(GH_REAL, GH_READ, W2, STENCIL(CROSS2D)));                            // wind_dir
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr bool w2_parts = true;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& advective,
+                               const psy::in_stencil2d<>& reconstruction, const psy::in<>& wind,
+                               const psy::in_stencil2d<>& wind_dir) const {
+    constexpr int nfaces = 4;
+    const int nlayers = col.nlayers;
+    const r_def v_dot_n[nfaces] = {-1.0, 1.0, 1.0, -1.0};
+    // For each face of this cell, the face of the neighbouring cell that it is. If there is no neighbour (the face
+    // is on the edge of the domain) the cell's own value is used.
+    int opposite[nfaces];
+    bool missing_neighbour[nfaces];
+    for (int df = 0; df < nfaces; ++df) {
+      opposite[df] = -1;
+      missing_neighbour[df] = false;
+      const int df1 = wind.index(df);
+      if (wind_dir.size(df) > 1) {
+        for (int df2 = 0; df2 < nfaces; ++df2)
+          if (wind_dir.index(df, 1, df2) == df1) opposite[df] = df2;
+      } else {
+        opposite[df] = df;
+        missing_neighbour[df] = true;
+      }
+    }
+    const int direction_dofs[nfaces] = {0, 1, 0, 1};
+    for (int k = 0; k <= nlayers; ++k) {
+      // The wind at this level: the mean of the faces' values in the layers below and above.
+      r_def uv[2], uv_dir[2];
+      for (int d = 0; d < 2; ++d) {
+        if (k == 0) {
+          uv[d] = 0.25 * (wind(d, 0) + wind(d + 2, 0));
+          uv_dir[d] = 0.25 * (wind_dir(0, 0, d, 0) + wind_dir(0, 0, d + 2, 0));
+        } else if (k == nlayers) {
+          uv[d] = 0.25 * (wind(d, k - 1) + wind(d + 2, k - 1));
+          uv_dir[d] = 0.25 * (wind_dir(0, 0, d, k - 1) + wind_dir(0, 0, d + 2, k - 1));
+        } else {
+          uv[d] = 0.25 * (wind(d, k - 1) + wind(d, k) + wind(d + 2, k - 1) + wind(d + 2, k));
+          uv_dir[d] = 0.25 * (wind_dir(0, 0, d, k - 1) + wind_dir(0, 0, d, k) + wind_dir(0, 0, d + 2, k - 1) +
+                              wind_dir(0, 0, d + 2, k));
+        }
+      }
+      r_def tracer[nfaces];
+      for (int df = 0; df < nfaces; ++df) {
+        const r_def direction = uv_dir[direction_dofs[df]] * v_dot_n[df];
+        if (direction > 0.0 || missing_neighbour[df])
+          tracer[df] = reconstruction(0, 0, 0, df * (nlayers + 1) + k);
+        else
+          tracer[df] = reconstruction(df, 1, 0, opposite[df] * (nlayers + 1) + k);
+      }
+      const r_def dtdx = tracer[E] - tracer[W];
+      const r_def dtdy = tracer[N] - tracer[S];
+      advective(0, k) = uv[0] * dtdx - uv[1] * dtdy;
+    }
+  }
+};
+
+// w3h_advective_update_kernel: adds m3_inv u.grad(tracer) in the horizontal to a W3 field, from the tracer
+// reconstructed on the four side faces, each face taking the value from the upwind side.
+struct w3h_advective_update_kernel {
+  static constexpr const char* name = "w3h_advective_update";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_READWRITE, W3),                                          // advective_increment
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1), STENCIL(CROSS2D)),     // tracer
+                field(GH_REAL, GH_READ, ANY_W2, STENCIL(CROSS2D)),                         // wind
+                psy::operator_(GH_REAL, GH_READ, W3, W3));                                 // m3_inv
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& advective_increment,
+                               const psy::in_stencil2d<>& tracer, const psy::in_stencil2d<>& wind,
+                               const psy::in_operator<>& m3_inv) const {
+    constexpr int nfaces = 4;
+    const int nlayers = col.nlayers;
+    // For each face of this cell, the face of the neighbouring cell that it is. If there is no neighbour (the face
+    // is on the edge of the domain) the cell's own value is used.
+    int opposite[nfaces];
+    bool missing_neighbour[nfaces];
+    for (int df = 0; df < nfaces; ++df) {
+      opposite[df] = -1;
+      missing_neighbour[df] = false;
+      const int df1 = wind.index(0, 0, df);
+      if (wind.size(df) > 1) {
+        for (int df2 = 0; df2 < nfaces; ++df2)
+          if (wind.index(df, 1, df2) == df1) opposite[df] = df2;
+      } else {
+        opposite[df] = df;
+        missing_neighbour[df] = true;
+      }
+    }
+    for (int k = 0; k < nlayers; ++k) {
+      // u * dt/dx
+      const r_def u = 0.5 * (wind(0, 0, W, k) + wind(0, 0, E, k));
+      r_def t_W, t_E, t_S, t_N;
+      if (u > 0.0 && !missing_neighbour[W])
+        t_W = tracer(W, 1, 0, opposite[W] * nlayers + k);
+      else
+        t_W = tracer(0, 0, 0, k);
+      if (u <= 0.0 && !missing_neighbour[E])
+        t_E = tracer(E, 1, 0, opposite[E] * nlayers + k);
+      else
+        t_E = tracer(0, 0, 0, 2 * nlayers + k);
+      const r_def dtdx = t_E - t_W;
+      // v * dt/dy
+      const r_def v = -0.5 * (wind(0, 0, S, k) + wind(0, 0, N, k));
+      if (v > 0.0 && !missing_neighbour[S])
+        t_S = tracer(S, 1, 0, opposite[S] * nlayers + k);
+      else
+        t_S = tracer(0, 0, 0, nlayers + k);
+      if (v <= 0.0 && !missing_neighbour[N])
+        t_N = tracer(N, 1, 0, opposite[N] * nlayers + k);
+      else
+        t_N = tracer(0, 0, 0, 3 * nlayers + k);
+      const r_def dtdy = t_N - t_S;
+      advective_increment(0, k) = advective_increment(0, k) + m3_inv(k, 0, 0) * (u * dtdx + v * dtdy);
+    }
+  }
+};
+
+// w3v_advective_update_kernel: adds m3_inv w d(tracer)/dz to a W3 field, from the tracer reconstructed on the bottom
+// and top face of each cell. With a W2V wind (ndf 2) the tracer holds the two vertical faces only; with a W2 wind
+// (ndf 6) the four horizontal faces come first.
+struct w3v_advective_update_kernel {
+  static constexpr const char* name = "w3v_advective_update";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, W3),                        // advective_increment
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),     // tracer
+                                              field(GH_REAL, GH_READ, ANY_W2),                         // wind
+                                              psy::operator_(GH_REAL, GH_READ, W3, W3));               // m3_inv
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& advective_increment,
+                               const psy::in<>& tracer, const psy::in<>& wind, const psy::in_operator<>& m3_inv) const {
+    const int nlayers = col.nlayers;
+    const int df = wind.ndf() == 2 ? 0 : 4;
+    const int offset = wind.ndf() == 2 ? 0 : 4 * nlayers;
+    for (int k = 0; k < nlayers; ++k) {
+      const r_def w = 0.5 * (wind(df, k) + wind(df, k + 1));
+      r_def t_D, t_U;
+      if (w > 0.0 && k > 0)
+        t_D = tracer(0, offset + nlayers + k - 1);
+      else
+        t_D = tracer(0, offset + k);
+      if (w <= 0.0 && k < nlayers - 1)
+        t_U = tracer(0, offset + k + 1);
+      else
+        t_U = tracer(0, offset + nlayers + k);
+      const r_def dtdz = t_U - t_D;
+      advective_increment(0, k) = advective_increment(0, k) + m3_inv(k, 0, 0) * w * dtdz;
     }
   }
 };

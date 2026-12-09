@@ -1071,14 +1071,6 @@ Field make_reconstruction(Model& model, const FunctionSpace& fs, const int ndata
                name);
 }
 
-// The reconstruction as (cell, face, level), for the hand loops that still read the neighbours' values.
-// `nlevels` is the number of values of a face in a column (nlayers on W3, nlayers + 1 on Wtheta).
-using ReconstructionView = Kokkos::View<const r_def***, Kokkos::LayoutRight, Kokkos::MemoryUnmanaged>;
-ReconstructionView reconstruction_view(const Reconstruction& recon, const int nlevels) {
-  const int ndata = recon.ndata();
-  return ReconstructionView(recon.data().data(), recon.fs().undf() / (ndata * nlevels), ndata, nlevels);
-}
-
 // The coefficient fields: the Fortran holds the reconstruction weights as multidata fields, ndata first (W3 on the
 // 2D mesh for the horizontal weights, Wtheta for the vertical ones). The weights are built on the host in views;
 // this moves one into a field whose cell c has its values from c * (values per cell).
@@ -1128,12 +1120,6 @@ const Field& get_vert_w3_mol_coeffs(Model& model, const bool reversible, const i
                                weights, reversible ? "rev_vert_w3_mol_coeffs" : "vert_w3_mol_coeffs");
   }
   return coeffs;
-}
-
-// The halo exchange of a reconstruction before a hand loop reads the neighbours' values in the halo (the PSy layer
-// of the Fortran kernels does this: if the field is dirty to that depth).
-void exchange_reconstruction(const Reconstruction& recon, const int depth) {
-  if (recon.is_dirty(depth)) recon.halo_exchange(depth);
 }
 
 // The reconstruction of a field on the four side faces of each cell, in `recon`: ports of the invokes of
@@ -1444,60 +1430,11 @@ const Field& get_mm_wtheta_lumped_inv(Model& model) {
 
 namespace {
 
-// Port of poly_adv_update_code: u.grad(field) in the horizontal, from the
-// field reconstructed on the four side faces, each face taking the value
-// from whichever of its two cells is upwind.
-void poly_adv_update(const Field& advective, const Reconstruction& recon_field, const Field& wind) {
-  ops::exchange_if_dirty(wind);
-  exchange_reconstruction(recon_field, 1);
-  const FunctionSpace& wt = advective.fs();
-  const FunctionSpace& w2 = wind.fs();
-  const Mesh& mesh = wt.mesh();
-  const auto adjacent = ops::adjacent_face(mesh);
-  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
-  {
-    const auto host = Kokkos::create_mirror_view(next);
-    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
-      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
-    Kokkos::deep_copy(next, host);
-  }
-  const Kokkos::View<const int**> cell_next = next;
-  const auto adv = advective.data();
-  const kernels::ConstData w = wind.data();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = wt.nlayers();
-  const ReconstructionView recon = reconstruction_view(recon_field, nlayers + 1);
-  psy::for_each_cell(
-      "poly_adv_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
-        const int direction_dofs[4] = {0, 1, 0, 1};
-        for (int k = 0; k <= nlayers; ++k) {
-          // The wind at this level: the mean of the faces' values above and below.
-          r_def uv[2];
-          for (int d = 0; d < 2; ++d) {
-            const int a = map_w2(cell, d), b = map_w2(cell, d + 2);
-            if (k == 0)
-              uv[d] = 0.25 * (w(a) + w(b));
-            else if (k == nlayers)
-              uv[d] = 0.25 * (w(a + k - 1) + w(b + k - 1));
-            else
-              uv[d] = 0.25 * (w(a + k - 1) + w(a + k) + w(b + k - 1) + w(b + k));
-          }
-          r_def tracer[4];
-          for (int df = 0; df < 4; ++df) {
-            const int neighbour = cell_next(cell, df);
-            const r_def direction = uv[direction_dofs[df]] * v_dot_n[df];
-            if (direction > 0.0 || neighbour < 0)
-              tracer[df] = recon(cell, df, k);
-            else
-              tracer[df] = recon(neighbour, adjacent(cell, df), k);
-          }
-          const r_def dtdx = tracer[W2_E] - tracer[W2_W];
-          const r_def dtdy = tracer[W2_N] - tracer[W2_S];
-          adv(map_wt(cell, 0) + k) = uv[0] * dtdx - uv[1] * dtdy;
-        }
-      });
-  advective.set_dirty();
+// The invoke of poly_adv_update_kernel_type in hori_wt_update_alg: u.grad(field) in the horizontal, from the field
+// reconstructed on the four side faces.
+void poly_adv_update(const Field& advective, const Reconstruction& recon, const Field& wind) {
+  // The same wind gives the speed and the upwind direction (hori_wt_update_alg's wind and wind_dir).
+  psy::invoke(tk::poly_adv_update_kernel{}, advective, psy::stencil(recon, 1), wind, psy::stencil(wind, 1));
 }
 
 // Port of the invoke of poly1d_vert_adv_kernel_type in vert_wt_update_alg: adds w d(field)/dz at the interior
@@ -1610,63 +1547,15 @@ void dg_convert_hdiv_native(Model& model, const std::array<Field, 3>& physical, 
 }
 namespace {
 
-// Ports of w3h_advective_update_code and w3v_advective_update_code:
-// u.grad(field) from the field reconstructed on each cell's six faces, each
-// face taking the value from the upwind side.
-void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon_field, const Field& wind,
+// The invokes of w3h_advective_update_kernel_type and w3v_advective_update_kernel_type in advective_and_flux_alg:
+// m3_inv u.grad(field) from the field reconstructed on each cell's six faces.
+void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon, const Field& wind,
                          const bool do_h, const bool do_v) {
-  ops::exchange_if_dirty(wind);
-  if (do_h) exchange_reconstruction(recon_field, 1);  // w3h_advective_update reads the neighbours' values
-  const FunctionSpace& w3 = adv_inc.fs();
-  const Mesh& mesh = w3.mesh();
-  const auto adjacent = ops::adjacent_face(mesh);
-  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
-  {
-    const auto host = Kokkos::create_mirror_view(next);
-    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
-      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
-    Kokkos::deep_copy(next, host);
-  }
-  const Kokkos::View<const int**> cell_next = next;
-  const kernels::ConstMatrix m3_inv = model.constants->inverse_mass_matrix_w3().matrix();
-  const auto adv = adv_inc.data();
-  const kernels::ConstData w = wind.data();
-  const kernels::Dofmap map_w2 = wind.fs().dofmap(), map_w3 = w3.dofmap();
-  const int nlayers = w3.nlayers();
-  const ReconstructionView recon = reconstruction_view(recon_field, nlayers);
+  const Operator& m3_inv = model.constants->inverse_mass_matrix_w3();
   builtins::setval_c(adv_inc, 0.0);
-  psy::for_each_cell(
-      "w3_advective_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const auto neighbour_value = [&](const int face, const int k) {
-          return recon(cell_next(cell, face), adjacent(cell, face), k);
-        };
-        if (do_h)
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k, i = map_w3(cell, 0) + k;
-          // horizontal
-          const r_def u = 0.5 * (w(map_w2(cell, W2_W) + k) + w(map_w2(cell, W2_E) + k));
-          const r_def t_W = (u > 0.0 && cell_next(cell, W2_W) >= 0) ? neighbour_value(W2_W, k) : recon(cell, W2_W, k);
-          const r_def t_E = (u <= 0.0 && cell_next(cell, W2_E) >= 0) ? neighbour_value(W2_E, k) : recon(cell, W2_E, k);
-          const r_def dtdx = t_E - t_W;
-          const r_def v = -0.5 * (w(map_w2(cell, W2_S) + k) + w(map_w2(cell, W2_N) + k));
-          const r_def t_S = (v > 0.0 && cell_next(cell, W2_S) >= 0) ? neighbour_value(W2_S, k) : recon(cell, W2_S, k);
-          const r_def t_N = (v <= 0.0 && cell_next(cell, W2_N) >= 0) ? neighbour_value(W2_N, k) : recon(cell, W2_N, k);
-          const r_def dtdy = t_N - t_S;
-          adv(i) = adv(i) + m3_inv(ik, 0, 0) * (u * dtdx + v * dtdy);
-        }
-        if (do_v)
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k, i = map_w3(cell, 0) + k;
-          // vertical
-          const int b = map_w2(cell, W2_B) + k;
-          const r_def ww = 0.5 * (w(b) + w(b + 1));
-          const r_def t_D = (ww > 0.0 && k > 0) ? recon(cell, 5, k - 1) : recon(cell, 4, k);
-          const r_def t_U = (ww <= 0.0 && k < nlayers - 1) ? recon(cell, 4, k + 1) : recon(cell, 5, k);
-          const r_def dtdz = t_U - t_D;
-          adv(i) = adv(i) + m3_inv(ik, 0, 0) * ww * dtdz;
-        }
-      });
-  adv_inc.set_dirty();
+  if (do_h)
+    psy::invoke(tk::w3h_advective_update_kernel{}, adv_inc, psy::stencil(recon, 1), psy::stencil(wind, 1), m3_inv);
+  if (do_v) psy::invoke(tk::w3v_advective_update_kernel{}, adv_inc, recon, wind, m3_inv);
 }
 
 // field_np1 = a W3 field advected by the controller's wind (mol_advective_alg).
