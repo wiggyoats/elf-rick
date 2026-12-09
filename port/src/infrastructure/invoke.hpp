@@ -16,6 +16,10 @@
 //   * a halo exchange, before the loop, of each field it reads further out
 //     than the field is known to be clean, in argument order;
 //   * set_dirty / set_clean on each field it writes, after the loop;
+//   * multidata fields (ndata values per dof, FunctionSpace::ndata): they are fields like any other. Their dofmap
+//     entry is the Fortran's map_md(1), so a kernel addresses value i of the column as a(0, i) (layer-first fields:
+//     d * nlayers + k; ndata-first: k * ndata + d), the halo exchange moves all ndata values, and the dirty/clean
+//     rules are those of the space the metadata names (ANY_DISCONTINUOUS_SPACE_n for the reconstruction fields);
 //   * the column's dofmaps, stencil dofmaps and basis functions, handed to
 //     the kernel as column accessors (psy::in, psy::out, psy::in_stencil,
 //     psy::in_operator, ...; kernel.hpp, the one header a kernel author
@@ -1171,7 +1175,7 @@ inline std::string space_name(const SpaceId s) {
 
 inline std::string describe(const FunctionSpace& fs) {
   return std::string(fs_kind_name(fs.kind())) + " (ndf " + std::to_string(fs.ndf()) + ", undf " +
-         std::to_string(fs.undf()) + ")";
+         std::to_string(fs.undf()) + (fs.ndata() > 1 ? ", ndata " + std::to_string(fs.ndata()) : std::string()) + ")";
 }
 
 // The port's discontinuous spaces (no dof shared between cells).
@@ -1180,7 +1184,7 @@ inline bool kind_is_discontinuous(const FsKind k) {
 }
 
 inline bool same_space(const FunctionSpace& a, const FunctionSpace& b) {
-  return a.kind() == b.kind() && a.ndf() == b.ndf() && a.undf() == b.undf();
+  return a.kind() == b.kind() && a.ndf() == b.ndf() && a.undf() == b.undf() && a.ndata() == b.ndata();
 }
 
 // Does a space of kind k satisfy the metadata's space? `known` is false for

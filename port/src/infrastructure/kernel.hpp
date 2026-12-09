@@ -44,6 +44,7 @@ using Kokkos::log10;
 using Kokkos::max;
 using Kokkos::min;
 using Kokkos::pow;
+using Kokkos::signbit;
 using Kokkos::sin;
 using Kokkos::sqrt;
 using Kokkos::tan;

@@ -24,9 +24,11 @@ namespace gungho_model::transport_kernels {
 using lfric::r_def;
 namespace psy = lfric::psy;
 using psy::ANY_DISCONTINUOUS_SPACE;
+using psy::ANY_W2;
 using psy::ANY_SPACE;
 using psy::CELL_COLUMN;
 using psy::CROSS;
+using psy::REGION;
 using psy::GH_EVALUATOR;
 using psy::GH_INC;
 using psy::GH_INTEGER;
@@ -458,6 +460,264 @@ struct sort_column_above_kernel {
         if (kcnt < k_low) break;
       }
       theta(0, kcnt) = theta_k;
+    }
+  }
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The method-of-lines reconstruction family. The reconstruction is a multidata field (ndata values per W3 or Wtheta
+// dof, layer first: the Fortran's map_md(1) + d * nl + k, here recon(0, d * nl + k)); the coefficients are multidata
+// fields too (ndata first: map_c(1) + k * ndata + j, here coeff(0, k * ndata + j)). The kernels are ports of the
+// Fortran ones of gungho/source/kernel/transport/mol, line for line.
+// ---------------------------------------------------------------------------------------------------------------
+
+// poly1d_reconstruction_kernel: the field on each of the four side faces from the cells of a line through the cell
+// across that face (a cross stencil of depth order / 2). W3 fields hold nlayers values per column, Wtheta nlayers + 1.
+struct poly1d_reconstruction_kernel {
+  static constexpr const char* name = "poly1d_reconstruction";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                 // reconstruction
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(CROSS)),  // tracer
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                  // coeff
+                                              scalar(GH_INTEGER, GH_READ));                                          // order
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& reconstruction,
+                               const psy::in_stencil<>& tracer, const psy::in<>& coeff, const int& order) const {
+    constexpr int nfaces = 4, max_np = 8;
+    const int nl = (col.nlayers - 1) + (tracer.ndf() - 1);
+    // Compute 1d map from the cross stencil: the first cell is always the centre; for order 2 the faces W, S, E, N
+    // take stencil cells (1, 2, 4), (1, 3, 5), (1, 2, 4), (1, 3, 5) (one-based).
+    const int stencil_depth = order / 2;
+    int map1d[max_np][nfaces];
+    for (int face = 1; face <= nfaces; ++face) {
+      map1d[0][face - 1] = 1;
+      int depth = 1;
+      const int face_mod = ((face + 1) % 2) * stencil_depth;
+      for (int stencil = 2; stencil <= stencil_depth + 1; ++stencil) {
+        map1d[stencil + depth - 2][face - 1] = stencil + face_mod;
+        map1d[stencil + depth - 1][face - 1] = stencil + order + face_mod;
+        depth = depth + 1;
+      }
+    }
+    for (int f = 1; f <= nfaces; ++f) {
+      const int df = (f - 1) * (nl + 1);
+      for (int k = 0; k <= nl; ++k) reconstruction(0, df + k) = 0.0;
+      for (int p = 1; p <= order + 1; ++p) {
+        const int ijp = (p - 1 + (f - 1) * (order + 1));
+        const int stencil = map1d[p - 1][f - 1];
+        for (int k = 0; k <= nl; ++k)
+          reconstruction(0, df + k) = reconstruction(0, df + k) + tracer(stencil - 1, 0, k) * coeff(0, ijp);
+      }
+    }
+  }
+};
+
+// poly2d_reconstruction_kernel: the field on each side face from the (2 depth + 1)^2 block of cells around the
+// cell (a region stencil; `cells_in_stencil` of the `stencil_size` places are filled).
+struct poly2d_reconstruction_kernel {
+  static constexpr const char* name = "poly2d_reconstruction";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                   // reconstruction
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(REGION)),  // tracer
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),                    // coeff
+                                              scalar(GH_INTEGER, GH_READ));                                            // stencil_size
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& reconstruction,
+                               const psy::in_stencil<>& tracer, const psy::in<>& coeff, const int& stencil_size) const {
+    constexpr int nfaces = 4;
+    const int nl = (col.nlayers - 1) + (tracer.ndf() - 1);
+    for (int f = 1; f <= nfaces; ++f) {
+      const int id_r = (f - 1) * (nl + 1);
+      for (int k = 0; k <= nl; ++k) reconstruction(0, id_r + k) = 0.0;
+      for (int p = 1; p <= tracer.size(); ++p) {
+        const int id_c = (p - 1 + (f - 1) * stencil_size);
+        for (int k = 0; k <= nl; ++k)
+          reconstruction(0, id_r + k) = reconstruction(0, id_r + k) + tracer(p - 1, 0, k) * coeff(0, id_c);
+      }
+    }
+  }
+};
+
+// polyh_wtheta_koren_kernel: the upwind-biased edge value of a Wtheta field with the Koren limiter, from the cross
+// of five columns (centre, W, S, E, N); a constant reconstruction where the stencil is shorter.
+struct polyh_wtheta_koren_kernel {
+  static constexpr const char* name = "polyh_wtheta_koren";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
+                                              field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)));          // tracer
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& reconstruction,
+                               const psy::in_stencil<>& tracer) const {
+    constexpr int nfaces = 4, default_stencil_size = 5;
+    const int nlayers = col.nlayers;
+    const r_def small_r_tran = 1.0e-30;
+    // point(:, df), one-based: the three stencil cells used for face df
+    const int point[nfaces][3] = {{4, 1, 2}, {5, 1, 3}, {2, 1, 4}, {3, 1, 5}};
+    if (tracer.size() < default_stencil_size) {
+      for (int df = 1; df <= nfaces; ++df)
+        for (int k = 0; k <= nlayers; ++k) reconstruction(0, (df - 1) * (nlayers + 1) + k) = tracer(0, 0, k);
+    } else {
+      for (int df = 1; df <= nfaces; ++df)
+        for (int k = 0; k <= nlayers; ++k) {
+          const r_def x = tracer(point[df - 1][1] - 1, 0, k) - tracer(point[df - 1][0] - 1, 0, k);
+          const r_def y = tracer(point[df - 1][2] - 1, 0, k) - tracer(point[df - 1][1] - 1, 0, k);
+          // r = y / x, but modified to avoid division by zero
+          const r_def r = y / (psy::fmax(psy::abs(x), small_r_tran) * psy::copysign(1.0, x));
+          const r_def r1 = 2.0 * r;
+          const r_def r2 = (1.0 + r1) / 3.0;
+          // max(0, min(r1, r2, 2)), as gfortran evaluates MIN and MAX
+          r_def m = r1;
+          if (r2 < m) m = r2;
+          if (2.0 < m) m = 2.0;
+          const r_def phi = m > 0.0 ? m : 0.0;
+          const r_def edge_tracer = tracer(point[df - 1][1] - 1, 0, k) + 0.5 * phi * x;
+          reconstruction(0, (df - 1) * (nlayers + 1) + k) = edge_tracer;
+        }
+    }
+  }
+};
+
+// poly1d_vert_w3_reconstruction_kernel: the field on the bottom and top face of each cell from the cells of its
+// column (precomputed weights; `logspace`: the product of powers, for positive quantities). `first_face` places the
+// two faces in a field that holds more: the port reconstructs horizontally and vertically into one six-value field,
+// the vertical faces after the four horizontal ones (the Fortran reconstructs them into a two-value field that
+// combine_multidata_field_kernel then copies behind the horizontal ones), so the port passes 4.
+struct poly1d_vert_w3_reconstruction_kernel {
+  static constexpr const char* name = "poly1d_vert_w3_reconstruction";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
+                                              field(GH_REAL, GH_READ, W3),                           // tracer
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),  // coeff
+                                              scalar(GH_INTEGER, GH_READ),                           // ndata
+                                              scalar(GH_INTEGER, GH_READ),                           // global_order
+                                              scalar(GH_LOGICAL, GH_READ));                          // logspace
+  static constexpr auto operates_on = CELL_COLUMN;
+  int first_face = 0;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& reconstruction, const psy::in<>& tracer,
+                               const psy::in<>& coeff, const int& ndata, const int& global_order,
+                               const bool& logspace) const {
+    const int nlayers = col.nlayers;
+    // Ensure that we reduce the order if there are only a few layers
+    const int order = global_order < nlayers - 1 ? global_order : nlayers - 1;
+    const int use_upwind = (order + 1) % 2;
+    const int half = (order + 1) / 2;  // floor((order + 1) / 2)
+    const r_def eps_r_tran = 2.220446049250313e-16;
+    // Loop over bottom (f=0) and top (f=1) faces
+    for (int f = 0; f < 2; ++f)
+      for (int k = 0; k < nlayers; ++k) {
+        // The cells used (the Fortran's stencil(:, k, f)), shifted to stay inside the column.
+        int first = k - half + f * (1 - use_upwind);
+        if (first < 0) first = 0;
+        if (first + order > nlayers - 1) first = nlayers - 1 - order;
+        r_def new_tracer = logspace ? 1.0 : 0.0;
+        for (int p = 0; p <= order; ++p) {
+          const r_def value = tracer(0, first + p);
+          const r_def c = coeff(0, p + f * (global_order + 1) + k * ndata);
+          if (logspace) {
+            const r_def magnitude = psy::abs(value);
+            new_tracer = new_tracer * psy::pow(magnitude > eps_r_tran ? magnitude : eps_r_tran, c);
+          } else {
+            new_tracer = new_tracer + c * value;
+          }
+        }
+        reconstruction(0, (first_face + f) * nlayers + k) = new_tracer;
+      }
+  }
+};
+
+// horizontal_mass_flux_kernel: the flux through each side face, from the value reconstructed in the cell the wind
+// blows out of (the reconstruction holds, for each cell, its values on the four faces).
+struct horizontal_mass_flux_kernel {
+  static constexpr const char* name = "horizontal_mass_flux";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_W2),                          // mass_flux
+                                              field(GH_REAL, GH_READ, ANY_W2),                         // wind
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)));    // reconstruction
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& mass_flux, const psy::in<>& wind,
+                               const psy::in<>& reconstruction) const {
+    constexpr int nfaces = 4;
+    // Implied direction of outward normals dotted with basis functions: if u * u_dot_n > 0 this is the upwind cell
+    const r_def v_dot_n[nfaces] = {-1.0, 1.0, 1.0, -1.0};
+    for (int df = 0; df < nfaces; ++df)
+      for (int k = 0; k < col.nlayers; ++k) {
+        const r_def direction = wind(df, k) * v_dot_n[df];
+        if (direction > 0.0)
+          mass_flux(df, k) = mass_flux(df, k) + reconstruction(0, df * col.nlayers + k) * wind(df, k);
+      }
+  }
+};
+
+// vertical_mass_flux_kernel: the flux through each interior horizontal face, from the value reconstructed on the top
+// of the cell below or the bottom of the cell above, whichever the wind blows out of. A W2V field (ndf 2) has the
+// reconstruction's two vertical faces only; a W2 field (ndf 6) has the four horizontal faces first.
+struct vertical_mass_flux_kernel {
+  static constexpr const char* name = "vertical_mass_flux";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_W2),                         // mass_flux
+                                              field(GH_REAL, GH_READ, ANY_W2),                          // wind
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)));     // reconstruction
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& mass_flux, const psy::in<>& wind,
+                               const psy::in<>& reconstruction) const {
+    const int nlayers = col.nlayers;
+    // df of dof on face
+    const int df = mass_flux.ndf() == 2 ? 0 : 4;
+    const int offset = mass_flux.ndf() == 2 ? 0 : 4 * nlayers;
+    mass_flux(df, 0) = 0.0;
+    // Vertical flux, loop over edges ignoring the top and bottom face (where flux = 0)
+    for (int k = 1; k <= nlayers - 1; ++k) {
+      // Value from bottom face of cell above edge, and from the top face of cell below edge
+      const int ijp2 = offset + nlayers + k - 1;
+      const int ijp1 = offset + k;
+      const r_def wgt = 0.5 - psy::copysign(0.5, wind(df, k));
+      mass_flux(df, k) = wind(df, k) * (wgt * reconstruction(0, ijp1) + (1.0 - wgt) * reconstruction(0, ijp2));
+    }
+    mass_flux(df, nlayers) = 0.0;
+  }
+};
+
+// poly1d_vert_adv_kernel: adds w d(tracer)/dz at the interior levels of a Wtheta column, from precomputed weights
+// (an upwind-biased set when the order is odd). `global_order` is the order of the weights' table, `ndata` the
+// number of weights per level.
+struct poly1d_vert_adv_kernel {
+  static constexpr const char* name = "poly1d_vert_adv";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                       // advective
+                                              field(GH_REAL, GH_READ, W2V),                               // wind
+                                              field(GH_REAL, GH_READ, Wtheta),                            // tracer
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),        // coeff
+                                              scalar(GH_INTEGER, GH_READ),                                // ndata
+                                              scalar(GH_INTEGER, GH_READ),                                // global_order
+                                              scalar(GH_LOGICAL, GH_READ));                               // logspace
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& advective, const psy::in<>& wind,
+                               const psy::in<>& tracer, const psy::in<>& coeff, const int& ndata,
+                               const int& global_order, const bool& logspace) const {
+    const int nlayers = col.nlayers;
+    const r_def eps_r_tran = 2.220446049250313e-16;
+    // Ensure that we reduce the order if there are only a few layers
+    const int vertical_order = global_order < nlayers - 1 ? global_order : nlayers - 1;
+    // If order is odd then we are using an upwind stencil -> use_upwind = 1
+    const int use_upwind = vertical_order % 2;
+    const int half = vertical_order / 2;  // floor(vertical_order / 2)
+    for (int k = 1; k <= nlayers - 1; ++k) {
+      // Adjust the stencil based upon the wind sign for upwind (odd order) reconstructions only:
+      // upwind = nint(0.5 (1 + sign(1, w))), one for an upward (or zero) wind.
+      const int upwind = psy::signbit(wind(0, k)) ? 0 : 1;
+      const int upwind_offset = use_upwind * upwind;
+      // The stencil k - half - upwind_offset + p, adjusted near the boundaries to avoid going out of bounds
+      int first = k - half - upwind_offset;
+      if (first < 0) first = 0;
+      if (first + vertical_order > nlayers) first = nlayers - vertical_order;
+      // Compute the derivative and the advective update
+      r_def dpdz = 0.0;
+      for (int p = 0; p <= vertical_order; ++p) {
+        const r_def value = tracer(0, first + p);
+        const r_def c = coeff(0, p + upwind_offset * (global_order + 1) + k * ndata);
+        if (logspace) {
+          // dp/dz = p * d(log(p))/dz
+          const r_def magnitude = psy::abs(value);
+          dpdz = dpdz + c * psy::log(magnitude > eps_r_tran ? magnitude : eps_r_tran);
+        } else {
+          dpdz = dpdz + c * value;
+        }
+      }
+      if (logspace) dpdz = tracer(0, k) * dpdz;
+      advective(0, k) = advective(0, k) + wind(0, k) * dpdz;
     }
   }
 };

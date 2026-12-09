@@ -37,6 +37,7 @@ class FieldT {
   const FunctionSpace& fs() const { return *fs_; }
   std::shared_ptr<const FunctionSpace> fs_ptr() const { return fs_; }
   const Data& data() const { return data_; }
+  int ndata() const { return fs_->ndata(); }  // values per dof (multidata fields)
 
   // The same data and halo state seen through another space that numbers its
   // dofs alike (a Wtheta field as W3 on the shifted mesh, as LFRic passes it).
