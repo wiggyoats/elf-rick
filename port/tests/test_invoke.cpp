@@ -13,11 +13,13 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/smagorinsky_kernels.hpp"
+#include "apps/gungho_model/transport_kernels.hpp"
 #include "apps/simple_diffusion/simple_diffusion.hpp"
 #include "driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
@@ -36,6 +38,7 @@
 using namespace lfric;
 using Catch::Matchers::ContainsSubstring;
 namespace smag = gungho_model::smag;
+namespace tk = gungho_model::transport_kernels;
 
 namespace {
 
@@ -2208,5 +2211,239 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
                 want[w3->dofmap_host(c, 0) + k] + at(m, c, 0) * at(cv, c, k);
     ops::prolong_scalar_masked(fine, coarse, mask, map1);
     CHECK(host(fine) == want);
+  }
+}
+
+// ============================================================================
+// Multidata fields: ndata values per dof (the Fortran's reconstruction and coefficient fields)
+// ============================================================================
+
+namespace {
+
+std::shared_ptr<const FunctionSpace> md_space(const FsKind kind, const int ndata, const bool ndata_first,
+                                              const bool twod = false) {
+  MeshSet& set = mesh_set(halo_depth);
+  return set.spaces.get_fs(twod ? set.m.twod : set.m.prime, 0, 0, kind, ndata, ndata_first);
+}
+
+}  // namespace
+
+TEST_CASE("multidata function spaces: counts, dofmaps and global ids of the two layouts") {
+  const auto w3 = space(FsKind::W3), wtheta = space(FsKind::Wtheta);
+  const int nl = nlayers;
+  SECTION("layer first: a column of nl layers holds ndata runs of nl values") {
+    for (const auto& [base, nd, layers] : {std::tuple{w3, 6, nl}, std::tuple{wtheta, 4, nl + 1}}) {
+      const auto md = md_space(base->kind(), nd, false);
+      CHECK(md->ndata() == nd);
+      CHECK_FALSE(md->ndata_first());
+      CHECK(md->undf() == nd * base->undf());
+      CHECK(md->last_dof_owned() == nd * base->last_dof_owned());
+      CHECK(md->last_dof_annexed() == nd * base->last_dof_annexed());
+      for (int d = 1; d <= halo_depth; ++d) CHECK(md->last_dof_halo(d) == nd * base->last_dof_halo(d));
+      const Mesh& mesh = base->mesh();
+      for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
+        for (int df = 0; df < base->ndf(); ++df) CHECK(md->dofmap_host(cell, df) == nd * base->dofmap_host(cell, df));
+      // value d of layer k of base dof i is at (i - k) * nd + d * layers + k, with the global id gid(i) * nd + d
+      const auto& gb = base->global_dof_id();
+      const auto& gm = md->global_dof_id();
+      std::set<std::int64_t> seen;
+      for (int i = 0; i < base->last_dof_owned(); ++i) {
+        const int k = i % layers;
+        for (int d = 0; d < nd; ++d) {
+          const int m = (i - k) * nd + d * layers + k;
+          REQUIRE(gm[m] == gb[i] * nd + d);
+          CHECK(seen.insert(gm[m]).second);
+        }
+      }
+      CHECK(static_cast<int>(seen.size()) == nd * base->last_dof_owned());
+    }
+  }
+  SECTION("ndata first: the values of a dof are adjacent") {
+    const auto md = md_space(FsKind::W3, 3, true);
+    CHECK(md->ndata_first());
+    CHECK(md->undf() == 3 * w3->undf());
+    for (int cell = 0; cell < w3->mesh().ncells_2d_with_ghost(); ++cell)
+      CHECK(md->dofmap_host(cell, 0) == 3 * w3->dofmap_host(cell, 0));
+    for (int i = 0; i < w3->last_dof_owned(); ++i)
+      for (int d = 0; d < 3; ++d) CHECK(md->global_dof_id()[3 * i + d] == w3->global_dof_id()[i] * 3 + d);
+    // on the 2D mesh, where the Fortran keeps its horizontal coefficients
+    const auto twod = md_space(FsKind::W3, 12, true, true);
+    CHECK(twod->nlayers() == 1);
+    CHECK(twod->undf() == 12 * twod->mesh().ncells_2d());
+  }
+  SECTION("the collection caches by ndata and layout; one value per dof is the base space") {
+    MeshSet& set = mesh_set(halo_depth);
+    CHECK(md_space(FsKind::W3, 6, false) == md_space(FsKind::W3, 6, false));
+    CHECK(md_space(FsKind::W3, 6, false) != md_space(FsKind::W3, 6, true));
+    CHECK(md_space(FsKind::W3, 6, false) != md_space(FsKind::W3, 4, false));
+    CHECK(set.spaces.get_fs(set.m.prime, 0, 0, FsKind::W3, 1, false) == w3);
+    CHECK(w3->ndata() == 1);
+    CHECK_THROWS_AS(md_space(FsKind::W2, 4, false), std::runtime_error);
+  }
+}
+
+TEST_CASE("multidata fields: the halo exchange moves every value of a dof") {
+  for (const auto& md : {md_space(FsKind::W3, 6, false), md_space(FsKind::Wtheta, 4, false), md_space(FsKind::W3, 3, true)}) {
+    const Field f(md, "md");
+    fill(f, -1.0);
+    f.set_dirty();
+    f.halo_exchange(halo_depth);
+    CHECK_FALSE(f.is_dirty(halo_depth));
+    const auto h = host(f);
+    REQUIRE(static_cast<int>(h.size()) == md->undf());
+    for (int df = 0; df < md->last_dof_halo(halo_depth); ++df) {
+      REQUIRE(md->global_dof_id()[df] >= 0);
+      REQUIRE(h[df] == value_of(md->global_dof_id()[df]));
+    }
+  }
+}
+
+TEST_CASE("invoke: horizontal and vertical mass flux read the multidata reconstruction, exchanged like a field") {
+  const auto w2 = space(FsKind::W2), w3 = space(FsKind::W3);
+  const auto md6 = md_space(FsKind::W3, 6, false);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  const Field wind(w2, "wind"), recon(md6, "recon"), flux(w2, "flux");
+  fill(recon, 0.0);
+  fill(wind, 0.0);
+  {
+    // signs of both kinds, from the dof's global id so that every process agrees
+    auto h = Kokkos::create_mirror_view(wind.data());
+    for (int df = 0; df < w2->undf(); ++df) {
+      const std::int64_t g = w2->global_dof_id()[df];
+      h(df) = g < 0 ? 0.0 : ((g % 3) - 1) * 0.37 + 0.01 * (g % 7);
+    }
+    Kokkos::deep_copy(wind.data(), h);
+    auto r = Kokkos::create_mirror_view(recon.data());
+    for (int df = 0; df < md6->undf(); ++df) r(df) = 1.0 + 0.001 * (df % 997);
+    Kokkos::deep_copy(recon.data(), r);
+  }
+  recon.set_dirty();
+  wind.set_clean(halo_depth);
+  fill(flux, 5.0);
+
+  SECTION("horizontal: INC to halo 1, the reconstruction exchanged to depth 1 first") {
+    psy::invoke(tk::horizontal_mass_flux_kernel{}, flux, wind, recon);
+    CHECK_FALSE(recon.is_dirty(1));
+    CHECK(flux.is_dirty(1));
+    const auto w = host(wind), r = host(recon), got = host(flux);
+    std::vector<r_def> want = host(flux);  // the INC adds to what is there: recompute from the start value
+    for (int df = 0; df < w2->undf(); ++df) want[df] = df < w2->last_dof_owned() ? value_of(w2->global_dof_id()[df]) : 5.0;
+    const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
+    for (int cell = 0; cell < mesh.last_halo_cell(1); ++cell)
+      for (int df = 0; df < 4; ++df)
+        for (int k = 0; k < nl; ++k) {
+          const int i = w2->dofmap_host(cell, df) + k;
+          if (w[i] * v_dot_n[df] > 0.0) want[i] = want[i] + r[md6->dofmap_host(cell, 0) + df * nl + k] * w[i];
+        }
+    int differ = 0;
+    for (int df = 0; df < w2->last_dof_owned(); ++df) differ += got[df] != want[df];
+    CHECK(differ == 0);
+  }
+  SECTION("vertical: owned cells, no exchange, the two vertical faces behind the four horizontal ones") {
+    psy::invoke(tk::vertical_mass_flux_kernel{}, flux, wind, recon);
+    CHECK(recon.is_dirty(1));  // vertical_mass_flux reads the cell's own column only
+    CHECK(flux.is_dirty(1));
+    const auto w = host(wind), r = host(recon), got = host(flux);
+    std::vector<r_def> want = host(flux);
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      const int base = w2->dofmap_host(cell, 4), md = md6->dofmap_host(cell, 0);
+      want[base] = 0.0;
+      for (int k = 1; k <= nl - 1; ++k) {
+        const r_def wgt = 0.5 - std::copysign(0.5, w[base + k]);
+        want[base + k] = w[base + k] * (wgt * r[md + 4 * nl + k] + (1.0 - wgt) * r[md + 5 * nl + k - 1]);
+      }
+      want[base + nl] = 0.0;
+    }
+    int differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int k = 0; k <= nl; ++k) {
+        const int i = w2->dofmap_host(cell, 4) + k;
+        differ += got[i] != want[i];
+      }
+    CHECK(differ == 0);
+    // the horizontal faces are not touched
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int df = 0; df < 4; ++df) {
+        const int i = w2->dofmap_host(cell, df);
+        if (i < w2->last_dof_owned()) CHECK(got[i] == value_of(w2->global_dof_id()[i]));
+      }
+  }
+}
+
+TEST_CASE("invoke: poly1d_reconstruction and poly1d_vert_w3_reconstruction write a multidata reconstruction") {
+  const auto w3 = space(FsKind::W3), wtheta = space(FsKind::Wtheta);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  SECTION("horizontal: four faces from the line of cells through the cell, coefficients on the 2D mesh") {
+    const auto md4 = md_space(FsKind::W3, 4, false);
+    const auto cfs = md_space(FsKind::W3, 12, true, true);
+    const Field tracer(w3, "tracer"), recon(md4, "recon"), coeff(cfs, "coeff");
+    fill(tracer, 0.0);
+    tracer.set_dirty();
+    {
+      auto h = Kokkos::create_mirror_view(coeff.data());
+      for (int i = 0; i < cfs->undf(); ++i) h(i) = 0.25 * (1 + i % 12) + 1.0e-3 * (i / 12);
+      Kokkos::deep_copy(coeff.data(), h);
+    }
+    fill(recon, 9.0);
+    psy::invoke(tk::poly1d_reconstruction_kernel{}, recon, psy::stencil(tracer, 1), coeff, 2);
+    CHECK(recon.is_dirty(1));
+    CHECK_FALSE(tracer.is_dirty(1));
+    const StencilDofmap& st = w3->stencil_cross(1);
+    const auto smap = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+    const auto ssize = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+    const auto t = host(tracer), c = host(coeff), got = host(recon);
+    const int line[4][3] = {{0, 1, 3}, {0, 2, 4}, {0, 1, 3}, {0, 2, 4}};  // centre and the two cells on the line
+    int checked = 0, differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      if (ssize(cell) < 5) continue;
+      for (int f = 0; f < 4; ++f)
+        for (int k = 0; k < nl; ++k) {
+          r_def v = 0.0;
+          for (int p = 0; p < 3; ++p) v = v + t[smap(cell, line[f][p], 0) + k] * c[cfs->dofmap_host(cell, 0) + p + f * 3];
+          differ += got[md4->dofmap_host(cell, 0) + f * nl + k] != v;
+          ++checked;
+        }
+    }
+    CHECK(checked > 0);
+    CHECK(differ == 0);
+  }
+  SECTION("vertical: bottom and top faces, placed behind the four horizontal ones") {
+    const int global_order = 1, ndata = 2 * (global_order + 1);
+    const auto md6 = md_space(FsKind::W3, 6, false);
+    const auto cfs = md_space(FsKind::Wtheta, ndata, true);
+    const Field tracer(w3, "tracer"), recon(md6, "recon"), coeff(cfs, "coeff");
+    fill(tracer, 0.0);
+    tracer.set_clean(halo_depth);
+    {
+      auto h = Kokkos::create_mirror_view(coeff.data());
+      for (int i = 0; i < cfs->undf(); ++i) h(i) = 0.5 + 0.0625 * (i % ndata) + 1.0e-4 * (i / ndata);
+      Kokkos::deep_copy(coeff.data(), h);
+    }
+    fill(recon, 7.0);
+    psy::invoke(tk::poly1d_vert_w3_reconstruction_kernel{4}, recon, tracer, coeff, ndata, global_order, false);
+    CHECK(recon.is_dirty(1));
+    const auto t = host(tracer), c = host(coeff), got = host(recon), before = [&] {
+      std::vector<r_def> v(md6->undf());
+      for (int df = 0; df < md6->undf(); ++df) v[df] = df < md6->last_dof_owned() ? value_of(md6->global_dof_id()[df]) : 7.0;
+      return v;
+    }();
+    const int order = std::min(global_order, nl - 1), use_upwind = (order + 1) % 2, half = (order + 1) / 2;
+    int differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      const int md = md6->dofmap_host(cell, 0), ij = w3->dofmap_host(cell, 0), ic = cfs->dofmap_host(cell, 0);
+      for (int f = 0; f < 2; ++f)
+        for (int k = 0; k < nl; ++k) {
+          int first = std::max(0, k - half + f * (1 - use_upwind));
+          if (first + order > nl - 1) first = nl - 1 - order;
+          r_def v = 0.0;
+          for (int p = 0; p <= order; ++p) v = v + c[ic + p + f * (global_order + 1) + k * ndata] * t[ij + first + p];
+          differ += got[md + (4 + f) * nl + k] != v;
+        }
+      // the four horizontal faces keep what they held
+      for (int i = 0; i < 4 * nl; ++i) differ += got[md + i] != before[md + i];
+    }
+    CHECK(differ == 0);
   }
 }
