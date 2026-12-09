@@ -37,6 +37,8 @@ using psy::GH_REAL;
 using psy::GH_WRITE;
 using psy::STENCIL;
 using psy::W2;
+using psy::W2H;
+using psy::W2V;
 using psy::W3;
 using psy::Wtheta;
 using psy::field;
@@ -282,6 +284,45 @@ struct project_ws_to_w2_operator_kernel {
           }
         }
     }
+  }
+};
+
+// calc_max_cfl_kernel: per cell, the sum of the largest Courant number in each
+// direction (lowest order only): the horizontal one from the W2H field's four
+// faces, the vertical one from the W2V field's two.
+// (lfric_apps gungho transport/common/calc_max_cfl_kernel_mod.F90)
+struct calc_max_cfl_kernel {
+  static constexpr const char* name = "calc_max_cfl";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),   // sum_cfl
+                                              field(GH_REAL, GH_WRITE, W3),   // sum_horizontal_cfl
+                                              field(GH_REAL, GH_READ, W2H),   // horizontal_cfl
+                                              field(GH_REAL, GH_READ, W2V));  // vertical_cfl
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& sum_cfl, const psy::out<>& sum_horizontal_cfl,
+                               const psy::in<>& horizontal_cfl, const psy::in<>& vertical_cfl) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      const r_def a1 = psy::abs(horizontal_cfl(0, k)), a3 = psy::abs(horizontal_cfl(2, k));
+      const r_def a2 = psy::abs(horizontal_cfl(1, k)), a4 = psy::abs(horizontal_cfl(3, k));
+      const r_def max_cfl_h = (a1 > a3 ? a1 : a3) + (a2 > a4 ? a2 : a4);
+      const r_def vb = psy::abs(vertical_cfl(0, k)), vt = psy::abs(vertical_cfl(1, k));
+      const r_def max_cfl_v = vb > vt ? vb : vt;
+      sum_cfl(0, k) = max_cfl_h + max_cfl_v;
+      sum_horizontal_cfl(0, k) = max_cfl_h;
+    }
+  }
+};
+
+// sci_extract_w_kernel: the vertical (fifth, lowest-order) W2 dof at every level.
+// The metadata names Wtheta for the output: the algorithm passes a W2V field,
+// which has the same dofmap, so it is handed over as a field on Wtheta.
+// (lfric_core sci_extract_w_kernel_mod.F90)
+struct extract_w_kernel {
+  static constexpr const char* name = "extract_w";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // velocity_w2v
+                                              field(GH_REAL, GH_READ, W2));      // u_physics
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& velocity_w2v, const psy::in<>& u_physics) const {
+    for (int k = 0; k <= col.nlayers; ++k) velocity_w2v(0, k) = u_physics(4, k);
   }
 };
 
