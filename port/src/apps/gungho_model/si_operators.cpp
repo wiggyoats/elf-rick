@@ -136,115 +136,13 @@ void weighted_projections(const SolverOperator& p2theta, const SolverOperator& p
 void weighted_projections_full(const SolverOperator& p2theta, const SolverOperator& ptheta2, const SolverField& exner,
                                const SolverField& theta, const SolverField& moist_dyn_factor,
                                const kernels::QuadratureViews& q, const QuadratureFace& qf) {
-  // invoke_14: exner and theta are read with a depth-1 stencil from halo cells.
-  if (exner.is_dirty(2)) exner.halo_exchange(2);
-  ops::exchange_if_dirty(moist_dyn_factor);
-  if (theta.is_dirty(2)) theta.halo_exchange(2);
-  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs(), &w2 = p2theta.fs_to();
-  const Mesh& mesh = w3.mesh();
-  const auto p2t = p2theta.matrix(), pt2 = ptheta2.matrix();
-  const Kokkos::View<const S*> ex = exner.data(), th = theta.data(), moist = moist_dyn_factor.data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
-  const int ncells = mesh.last_halo_cell(1);
+  // invoke_14 (si_operators_alg_mod_psy.f90:1560): four kernels; the face kernels read exner and theta through a
+  // depth-1 CROSS stencil from the cells of the depth-1 halo, so invoke exchanges both to depth 2 (and
+  // moist_dyn_factor to depth 1).
   psy::invoke(siop::weighted_proj_2theta_kernel<S>{}, p2theta, exner, moist_dyn_factor, q);
   psy::invoke(siop::weighted_proj_theta2_kernel<S>{}, ptheta2, theta, q);
-
-  // Face quadrature, converted to solver precision as the kernels do.
-  const int nqp_f = qf.np;
-  const auto to_solver = [&](const FunctionSpace& fs) {
-    const kernels::FaceBasis f = ops::face_basis(fs, qf);
-    const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f);
-    Kokkos::View<S****> out("face_basis_r_solver", h.extent(0), h.extent(1), h.extent(2), h.extent(3));
-    const auto oh = Kokkos::create_mirror_view(out);
-    for (std::size_t a = 0; a < h.extent(0); ++a)
-      for (std::size_t c = 0; c < h.extent(1); ++c)
-        for (std::size_t d = 0; d < h.extent(2); ++d)
-          for (std::size_t e = 0; e < h.extent(3); ++e) oh(a, c, d, e) = static_cast<S>(h(a, c, d, e));
-    Kokkos::deep_copy(out, oh);
-    return Kokkos::View<const S****>(out);
-  };
-  const auto w2_face = to_solver(w2), w3_face = to_solver(w3), wt_face = to_solver(wt);
-  Kokkos::View<S**> weights_view("wqp_f", nqp_f, 4);
-  {
-    const auto wh = Kokkos::create_mirror_view(weights_view);
-    for (int face = 0; face < 4; ++face)
-      for (int qp = 0; qp < nqp_f; ++qp) wh(qp, face) = static_cast<S>(qf.weights[face][qp]);
-    Kokkos::deep_copy(weights_view, wh);
-  }
-  const Kokkos::View<const S**> wqp_f = weights_view;
-  // Outward normals of the side faces W, S, E, N.
-  Kokkos::View<S**> normal_view("outward_normals", 3, 4);
-  {
-    const r_def normal[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
-    const auto nh = Kokkos::create_mirror_view(normal_view);
-    for (int face = 0; face < 4; ++face)
-      for (int d = 0; d < 3; ++d) nh(d, face) = static_cast<S>(normal[face][d]);
-    Kokkos::deep_copy(normal_view, nh);
-  }
-  const Kokkos::View<const S**> normals = normal_view;
-  const StencilDofmap& st_w3 = w3.stencil_cross(1);
-  const StencilDofmap& st_wt = wt.stencil_cross(1);
-  const Kokkos::View<const int***> stencil_w3 = st_w3.dofmap, stencil_wt = st_wt.dofmap;
-  const Kokkos::View<const int*> size_w3 = st_w3.local_size, size_wt = st_wt.local_size;
-  const auto adjacent = ops::adjacent_face(mesh);
-
-  psy::for_each_cell(
-      "weighted_proj_theta2_bd", ncells, KOKKOS_LAMBDA(const int cell) {
-        if (size_wt(cell) < 5) return;
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          for (int face = 0; face < 4; ++face) {
-            const int face_next = adjacent(cell, face);
-            for (int qp = 0; qp < nqp_f; ++qp) {
-              S theta_at_fquad = 0, theta_next_at_fquad = 0;
-              for (int df = 0; df < ndf_wt; ++df) {
-                theta_at_fquad = theta_at_fquad + th(stencil_wt(cell, 0, df) + k) * wt_face(0, df, qp, face);
-                theta_next_at_fquad =
-                    theta_next_at_fquad + th(stencil_wt(cell, face + 1, df) + k) * wt_face(0, df, qp, face_next);
-              }
-              const S theta_av = S(0.5) * (theta_at_fquad + theta_next_at_fquad);
-              for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                S v_dot_n = 0;
-                for (int d = 0; d < 3; ++d) v_dot_n = v_dot_n + w2_face(d, df2, qp, face) * normals(d, face);
-                const S flux_term = wqp_f(qp, face) * theta_av * v_dot_n;
-                for (int dft = 0; dft < ndf_wt; ++dft)
-                  pt2(ik, dft, df2) = pt2(ik, dft, df2) + wt_face(0, dft, qp, face) * flux_term;
-              }
-            }
-          }
-        }
-      });
-  psy::for_each_cell(
-      "weighted_proj_2theta_bd", ncells, KOKKOS_LAMBDA(const int cell) {
-        if (size_w3(cell) < 5) return;
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          for (int face = 0; face < 4; ++face) {
-            const int face_next = adjacent(cell, face);
-            for (int qp = 0; qp < nqp_f; ++qp) {
-              S exner_at_fquad = 0, exner_next_at_fquad = 0;
-              for (int df = 0; df < ndf_w3; ++df) {
-                exner_at_fquad = exner_at_fquad + ex(stencil_w3(cell, 0, df) + k) * w3_face(0, df, qp, face);
-                exner_next_at_fquad =
-                    exner_next_at_fquad + ex(stencil_w3(cell, face + 1, df) + k) * w3_face(0, df, qp, face_next);
-              }
-              const S exner_av = S(0.5) * (exner_at_fquad + exner_next_at_fquad);
-              for (int df0 = 0; df0 < ndf_wt; ++df0) {
-                S normal[3];
-                for (int d = 0; d < 3; ++d)
-                  normal[d] = normals(d, face) * moist(map_wt(cell, df0) + k) * wt_face(0, df0, qp, face);
-                for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                  S dot = 0;
-                  for (int d = 0; d < 3; ++d) dot = dot + w2_face(d, df2, qp, face) * normal[d];
-                  const S integrand = wqp_f(qp, face) * exner_av * dot;
-                  p2t(ik, df2, df0) = p2t(ik, df2, df0) - integrand;
-                }
-              }
-            }
-          }
-        }
-      });
+  psy::invoke(siop::weighted_proj_theta2_bd_kernel<S>{}, ptheta2, psy::stencil(theta, 1), qf);
+  psy::invoke(siop::weighted_proj_2theta_bd_kernel<S>{}, p2theta, psy::stencil(exner, 1), moist_dyn_factor, qf);
 }
 
 // Port of weighted_proj_theta2_vert_code: as ptheta2, in the form the
@@ -264,74 +162,9 @@ void weighted_div(const SolverOperator& div_star, const SolverField& theta_v, co
                   const QuadratureFace& qf) {
   // weighted_div (invoke "cell_and_boundary_kernels_vert"), then weighted_div_bd.
   psy::invoke(siop::weighted_div_kernel<S>{}, div_star, theta_v, q);
-  // The boundary kernel reads theta_v with a stencil from the cells of the depth-1 halo it loops over:
-  // the generated code exchanges to depth 2 (si_operators_alg_mod_psy.f90:1901).
-  if (theta_v.is_dirty(2)) theta_v.halo_exchange(2);
-  const FunctionSpace &wt = theta_v.fs(), &w2 = div_star.fs_to(), &w3 = div_star.fs_from();
-  const Mesh& mesh = wt.mesh();
-  const auto div = div_star.matrix();
-  const Kokkos::View<const S*> th = theta_v.data();
-  const kernels::Dofmap map_wt = wt.dofmap();
-  const int nlayers = wt.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
-
-  // Face quadrature: the basis functions on each side face.
-  const kernels::FaceBasis w2_face = ops::face_basis(w2, qf), w3_face = ops::face_basis(w3, qf),
-                           wt_face = ops::face_basis(wt, qf);
-  const int nqp_f = qf.np;
-  Kokkos::View<S***> v_dot_n_view("v_dot_n", ndf_w2, nqp_f, 4);
-  Kokkos::View<S**> weights_view("wqp_f", nqp_f, 4);
-  {
-    const r_def normal[4][3] = {{-1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
-    const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w2_face);
-    const auto vh = Kokkos::create_mirror_view(v_dot_n_view);
-    const auto wh = Kokkos::create_mirror_view(weights_view);
-    for (int face = 0; face < 4; ++face)
-      for (int qp = 0; qp < nqp_f; ++qp) {
-        wh(qp, face) = static_cast<S>(qf.weights[face][qp]);
-        for (int df = 0; df < ndf_w2; ++df) {
-          r_def dot = 0.0;
-          for (int d = 0; d < 3; ++d) dot = dot + basis(d, df, qp, face) * normal[face][d];
-          vh(df, qp, face) = static_cast<S>(dot);
-        }
-      }
-    Kokkos::deep_copy(v_dot_n_view, vh);
-    Kokkos::deep_copy(weights_view, wh);
-  }
-  const Kokkos::View<const S***> v_dot_n = v_dot_n_view;
-  const Kokkos::View<const S**> wqp_f = weights_view;
-  const StencilDofmap& st = wt.stencil_cross(1);
-  const Kokkos::View<const int***> stencil = st.dofmap;
-  const Kokkos::View<const int*> stencil_size = st.local_size;
-  const auto adjacent = ops::adjacent_face(mesh);
-
-
-  psy::for_each_cell(
-      "weighted_div_bd", mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        // The boundary part; cells without all four neighbours are skipped.
-        if (stencil_size(cell) < 5) return;
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          for (int face = 0; face < 4; ++face) {
-            const int face_next = adjacent(cell, face);
-            for (int qp = 0; qp < nqp_f; ++qp) {
-              S theta_at_fquad = 0, theta_next_at_fquad = 0;
-              for (int df = 0; df < ndf_wt; ++df) {
-                theta_at_fquad = theta_at_fquad + th(stencil(cell, 0, df) + k) * static_cast<S>(wt_face(0, df, qp, face));
-                theta_next_at_fquad =
-                    theta_next_at_fquad + th(stencil(cell, face + 1, df) + k) * static_cast<S>(wt_face(0, df, qp, face_next));
-              }
-              for (int df3 = 0; df3 < ndf_w3; ++df3)
-                for (int df2 = 0; df2 < ndf_w2; ++df2) {
-                  const S this_bd_term = v_dot_n(df2, qp, face) * theta_at_fquad;
-                  const S next_bd_term = -v_dot_n(df2, qp, face) * theta_next_at_fquad;
-                  const S integrand = wqp_f(qp, face) * static_cast<S>(w3_face(0, df3, qp, face)) * S(0.5) *
-                                      (this_bd_term + next_bd_term);
-                  div(ik, df2, df3) = div(ik, df2, df3) - integrand;
-                }
-            }
-          }
-        }
-      });
+  // The boundary kernel reads theta_v through a depth-1 stencil from the cells of the depth-1 halo it loops over;
+  // invoke exchanges to depth 2 (si_operators_alg_mod_psy.f90:1901).
+  psy::invoke(siop::weighted_div_bd_kernel<S>{}, div_star, psy::stencil(theta_v, 1), qf);
 }
 
 // Port of compound_operator_kernel_code with tau = 1:
