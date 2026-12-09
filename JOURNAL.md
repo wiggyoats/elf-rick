@@ -4149,3 +4149,58 @@ bit; the other two alt2 failures were not compared on an unmodified build. 9 `re
 and the remaining long ones were not run (listed in the session report). The worktree's `reference/*/` lacked the git-ignored
 XIOS inputs (`iodef.xml`, `file_def_*.xml`, `metadata`), so every XIOS regression aborted at start-up until they
 were copied in from `/home/user/lfric-kokkos/reference` (they are ignored by git and are not compared against).
+
+## 2026-12-09 (cloud) — W2H/W2V arguments in psy::invoke; calc_max_cfl, vert_dep_dist_ffsl, w3_to_w2_average, consistent_dispersion converted
+
+**What the port does with W2H/W2V.** The port has real `FsKind::W2H` and `W2V` spaces with their own dofmaps, so a kernel
+whose metadata says `W2H`/`W2V` already worked with invoke (`split_w2_field`, `combine_w2_field`, the FFSL kernels). What
+did not work were two patterns: (a) a kernel whose Fortran metadata says `W2` but that the algorithm calls with W2H fields
+(`w3_to_w2_average_kernel`: "output in W2 or W2H space"; `consistent_dispersion_kernel`: dry flux "W2" is the prime-mesh
+W2H flux) - PSyclone does not check the space, invoke did; (b) hand loops that kept a W2H/W2V quantity in a whole W2 field
+(the lowest-order Courant numbers, the vertical departure distance).
+
+**New invoke feature.** A kernel may declare `static constexpr bool w2_parts = true;`; invoke's space check then lets a `W2`
+label take a W2, W2H or W2V field (`space_accepts`, `SpaceUse::w2_parts`, `has_w2_parts<K>()`). Loop bound, colouring
+(continuous INC) and halo rules follow the label as PSyclone's do; the kernel sees the field's own ndf and dofmap. It is
+opt-in per kernel so that a W2H field passed to an ordinary W2 kernel is still refused. Unit test
+`invoke: a kernel that declares w2_parts takes W2H and W2V fields under its W2 label` (refused without the flag, equal to
+`ANY_W2` with it, W3 and other arguments still checked).
+
+**Converted** (all bit-identical to the Fortran reference in the regressions below):
+- `ffsl.cpp` `w3_to_w2_average_impl` -> `ffsl_k::w3_to_w2_average_kernel` (incl. the W2 vertical branch, ndf == 6, which no
+  caller uses), `consistent_dispersion` -> `ffsl_k::consistent_dispersion_kernel` (metadata as the Fortran: ANY_DISC_2 WRITE,
+  W2 READ, ANY_DISC_2 READ, two ANY_DISC_3 integer selectors; the "face selectors on a shifted mesh" worry was unfounded:
+  the selectors are on the prime 2D mesh and shared cell numbering, as in `split_w2_field`). The hand exchanges are gone.
+- `transport.cpp` `mol_courant`: the port used to skip `split_w2_field_kernel` at lowest order and keep the Courant
+  numbers in whole W2 fields. It now splits at every order like `wind_precomputations%compute_courant`, runs
+  `calc_max_cfl_kernel` (new, `transport_kernels.hpp`, W3/W3/W2H/W2V) through invoke, and for `max_vert_cfl_calc =
+  'dep_point'` takes the vertical wind with `extract_w_kernel` (new; metadata names Wtheta for the output, the W2V field is
+  passed as `viewed_on(Wtheta)`) and runs the existing `ffsl_k::vert_dep_dist_ffsl_kernel` (4 arguments, with the
+  `frac_wind` output the hand loop dropped) on W2V fields. The hand `vert_dep_dist_ffsl` loop in transport.cpp and the
+  hand `calc_max_cfl` loop are gone. The maximum vertical Courant number is now `max_abs` of the W2V field (owned dofs),
+  equal to the old loop over owned cells' vertical dofs.
+
+**Against the generated PSy:** `calc_max_cfl` loops to last_edge_cell, no exchange (wind_precomputations_mod_psy.f90:576);
+`w3_to_w2_average` loops to last_halo_cell(1) with W3 exchanged to depth 1 and rmultiplicity if dirty
+(end_of_transport_step_alg_mod_psy.f90 invoke_7; the PSy exchanges W3 unconditionally because the inject kernel just
+set it dirty, invoke exchanges if dirty - same values); `consistent_dispersion` loops to last_edge_cell, correction
+set_dirty (invoke_8). No value difference found. The one structural difference removed: lowest order now also does the
+split_w2_field invoke the Fortran does.
+
+**Tests run (single rank, short, under flock, -j1):** `ctest -R invoke` (21 passed incl. the new one);
+regression_gm_runge_kutta_1_step, _30_steps (dep_point, nonzero Courant; the logged "max ... MoL Courant" lines equal the
+Fortran reference's), regression_gm_lapse_rate_wind_runge_kutta (same check), regression_gm_runge_kutta_five_stage_transport,
+regression_gm_semi_implicit_1_step_debug, _3_steps, regression_gm_lapse_rate_wind_semi_implicit (max_vert_cfl_calc
+'uniform'), regression_gm_ffsl_split_transport (+_8_threads) and regression_gm_ffsl_met_office_transport_settings (both
+new FFSL kernels: temporary counters showed 6 calls of each), regression_gm_baroclinic: all passed.
+
+**Deferred (not run here; to run on the user's machine):** the multi-rank cases that cover the same code:
+regression_gm_runge_kutta_1_step_mpi_6_ranks, _30_steps_mpi_2_ranks, regression_gm_ffsl_split_transport_mpi_6_ranks_2_threads,
+regression_gm_ffsl_met_office_transport_settings_mpi_6_ranks_2_threads, and all smagorinsky cases (the only users of
+`w3_to_w2_average` outside FFSL; all multi-rank): regression_gm_planar_robert_moist_smagorinsky_mpi_5, ..._mpi_5_threads_2,
+..._100_steps_mpi_5, ..._300_levels_mpi_10. The mpi cases matter because the face selectors decide which cell writes a
+shared face (`split_w2_field` at lowest order now runs on every MoL path).
+
+**Not converted:** `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` (transport.cpp): W2H/W2V is no longer
+the blocker (the new flag or proper W2H/W2V fields would do) but they also take the reconstruction as a View
+(MULTIDATA), unchanged in PSY_REMAINING.md.
