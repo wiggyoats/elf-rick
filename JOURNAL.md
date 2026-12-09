@@ -4373,3 +4373,33 @@ So at 4 threads the scratch allocator takes 27% off mphys and nothing measurable
 at one thread in the cloud is not there at four). The four kernels threaded since then run 2.2 to 3.8 times faster.
 `interp_bl` is 0.016 s of 14.2 s; threading it (it needs face ownership for its `GH_INC` sums) would save about a
 hundredth of a second per run, so it stays serial.
+
+## 2026-12-09 (evening, local) — poly_adv_update and the W3 advective updates through psy::invoke
+
+The last hand loops that read the reconstruction as a view are kernels now (`transport_kernels.hpp`, called from
+`transport.cpp`):
+- `poly_adv_update_kernel` (Wtheta `GH_WRITE`; the reconstruction and `wind_dir` through `STENCIL(CROSS2D)`, `wind`
+  plain; `w2_parts`, because the consistent-wind step passes W2H winds under the W2 label);
+- `w3h_advective_update_kernel` (W3 `GH_READWRITE`; reconstruction and wind through `STENCIL(CROSS2D)`; the W3 inverse
+  mass matrix as a `GH_OPERATOR`);
+- `w3v_advective_update_kernel` (no stencil; with a W2 wind the two vertical faces sit behind the four horizontal
+  ones, the Fortran's `offset = 4*nlayers` branch).
+Each is the Fortran kernel line for line, except that the per-column `uv`, `uv_dir` and `tracer` arrays of
+`poly_adv_update_code` are computed level by level (the same arithmetic on the same values). Like the Fortran they find
+the neighbour's face by matching the shared W2 dof in the stencil (`smap_w2(df2, 2, df) == map_w2(df)`) and treat a
+branch of size 1 as a missing neighbour; the hand loops used the port's `adjacent_face` and `cell_next` tables for
+that. `reconstruction_view`, `exchange_reconstruction` and the per-call `cell_next` copies are gone (about 110 lines).
+
+**Against the generated PSy** (`wt_advective_update_alg`'s `poly_update` invoke and `advective_and_flux_alg`): stencil
+depth 1 in both, loops to `last_edge_cell` (Wtheta `GH_WRITE`, W3 `GH_READWRITE`), reconstruction and wind exchanged
+to depth 1 if dirty; invoke derives the same and the hand loops did the same. The port passes one wind as both `wind`
+and `wind_dir`, as before. Horizontal and vertical W3 updates are now two loops over the cells instead of one; each
+dof still gets `(0 + horizontal) + vertical`.
+
+**Tests.** `ctest -R "regression_gm|invoke|unit|mpi_tests|atm_glob"`: 162 of 162. `ctest --preset release-rsolver64`
+(the split path, where the horizontal and vertical W3 updates run separately, and the Koren reconstruction feeding
+`poly_adv_update`): 172 of 172. A temporary counter showed the kernels running in the regressions (runge_kutta_1_step:
+4 / 12 / 12 calls of poly_adv / w3h / w3v; schar_alt2: 80 / 40 / 40; semi_implicit_3_steps: 30 / 114 / 114).
+
+**Still hand loops** (`PSY_REMAINING.md`): `remap_on_extended_mesh`, the coefficient builders, FFSL `hori_dep_dist` and
+`special_edge`, the broken-W2 sites, the CMA operators.
