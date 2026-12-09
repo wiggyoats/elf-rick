@@ -1185,12 +1185,20 @@ inline bool same_space(const FunctionSpace& a, const FunctionSpace& b) {
 
 // Does a space of kind k satisfy the metadata's space? `known` is false for
 // metadata spaces the port has no FsKind for.
-inline bool space_accepts(const SpaceId m, const FsKind k, bool& known) {
+//
+// w2_parts: the kernel declares `static constexpr bool w2_parts = true;`. LFRic
+// kernels documented for "W2 or W2H" (w3_to_w2_average_kernel), or that name W2
+// for a flux the algorithm holds on W2H (consistent_dispersion_kernel), are
+// given W2H or W2V fields under their W2 label. PSyclone does not check the
+// space: the loop, colouring and halo rules follow the label, and the kernel
+// sees the field's own ndf and dofmap (the Fortran's ndf_w2 is the field's).
+// Without the flag a W2 label accepts W2 only.
+inline bool space_accepts(const SpaceId m, const FsKind k, bool& known, const bool w2_parts = false) {
   known = true;
   switch (m.name) {
     case SpaceId::W0: return k == FsKind::W0;
     case SpaceId::W1: return k == FsKind::W1;
-    case SpaceId::W2: return k == FsKind::W2;
+    case SpaceId::W2: return k == FsKind::W2 || (w2_parts && (k == FsKind::W2H || k == FsKind::W2V));
     case SpaceId::W2H: return k == FsKind::W2H;
     case SpaceId::W2V: return k == FsKind::W2V;
     case SpaceId::W3: return k == FsKind::W3;
@@ -1228,6 +1236,7 @@ struct SpaceUse {
   SpaceId meta{};                     // the space the metadata names
   std::size_t arg = 0;                // the argument, counting from 0
   Role role = Field;
+  bool w2_parts = false;              // the kernel accepts W2H / W2V fields under a W2 label
 };
 
 // Every field is on the space its metadata names, every operator maps the
@@ -1239,7 +1248,7 @@ inline void check_spaces(const char* kernel, const SpaceUse* use, const std::siz
     const SpaceUse& u = use[i];
     if (!u.fs) continue;
     bool known = true;
-    if (!space_accepts(u.meta, u.fs->kind(), known)) {
+    if (!space_accepts(u.meta, u.fs->kind(), known, u.w2_parts)) {
       if (!known)
         refuse(kernel, u.arg,
                "has metadata space " + space_name(u.meta) + ", which this port has no function space for");
@@ -1316,6 +1325,14 @@ void check_field_halo(const char* kernel, const A& a, const int loop_depth) {
   }
 }
 
+template <class K>
+constexpr bool has_w2_parts() {
+  if constexpr (requires { K::w2_parts; })
+    return K::w2_parts;
+  else
+    return false;
+}
+
 // What invoke checks once per call, before the loop and any halo exchange:
 // spaces and halo depths. Throws std::runtime_error naming the kernel and the
 // argument.
@@ -1324,6 +1341,8 @@ void check_arguments(std::index_sequence<I...>, const A&... a) {
   const char* kernel = kernel_name<K>();
   std::array<SpaceUse, 2 * sizeof...(A)> spaces{};  // two slots each: an operator has a "to" and a "from" space
   (collect_spaces<K::meta_args[I]>(kernel, I, a, spaces.data() + 2 * I), ...);
+  if constexpr (has_w2_parts<K>())
+    for (SpaceUse& u : spaces) u.w2_parts = true;
   check_spaces(kernel, spaces.data(), spaces.size());
 
   constexpr int it = iteration_arg<K>();
