@@ -55,6 +55,26 @@ Four `alt2` 6-rank tests failed in the cloud:
 The first two fail identically without the change. Whether the other two do was not checked. Confirm all four
 pass locally. If they fail locally too, compare against `1021201`.
 
+## After the second round of 2026-12-09
+
+**Physics threading** (`spectral_gwd` and `jules_imp` threaded by column chunks). In the cloud, glob-gal10 at 1
+and 4 threads, glob-aqua at 1 and 4 threads, and the SCM tests passed. Not run:
+
+- `regression_atm_glob_gal10_mpi6`
+- `regression_atm_glob_aqua_mpi6`
+- the `kcap_*` tests for `spectral_gwd` and `jules_imp`
+
+**psy::invoke W2H/W2V** (`w2_parts`; `calc_max_cfl`, `vert_dep_dist_ffsl`, `w3_to_w2_average`,
+`consistent_dispersion`). `split_w2_field` now also runs at lowest order, as in `wind_precomputations`. In the
+cloud the invoke unit tests and single-rank runge_kutta, semi_implicit, ffsl and baroclinic runs passed. Not run:
+
+- `regression_gm_runge_kutta_1_step_mpi_6_ranks`
+- `regression_gm_runge_kutta_30_steps_mpi_2_ranks`
+- `regression_gm_ffsl_split_transport_mpi_6_ranks_2_threads`
+- `regression_gm_ffsl_met_office_transport_settings_mpi_6_ranks_2_threads`
+- every smagorinsky case: `regression_gm_planar_robert_moist_smagorinsky_mpi_5`, `_mpi_5_threads_2`,
+  `_100_steps_mpi_5`, `_300_levels_mpi_10`. These are the other users of `w3_to_w2_average`.
+
 ## Known cloud-only failures
 
 These pass locally:
