@@ -4533,3 +4533,39 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Timing** (the mixed operator is in the solver's inner loop): old and new binaries alternately, same options.
   regression_gm_baroclinic_tr_bdf2 (1 rank) 7.31 s and 7.34 s (mean of 4 each); baroclinic_alt2 on 6 ranks × 4
   threads 41.1 s and 41.7 s (3 each, ranges 40.7–41.5 and 41.2–42.6, overlapping). No cost I can separate from noise.
+
+## 2026-12-09 (late night, local) — The horizontal reconstruction coefficients through psy::invoke
+
+- `poly1d_flux_coeffs_kernel`, `poly1d_advective_coeffs_kernel`, `poly2d_flux_coeffs_kernel` and
+  `poly2d_advective_coeffs_kernel` (`transport_kernels.hpp`) replace the host builders `compute_hori_mol_coeffs_1d`
+  and `compute_hori_mol_coeffs`, the host copy of the geometry (`HostGeometry`) and the copy of the weights into
+  the multidata field (`coefficient_field`). `get_hori_mol_coeffs` is now the algorithm of
+  `get_hori_w3_mol_coeffs` / `get_hori_wt_mol_coeffs`: one invoke into the W3 multidata field on the 2D mesh, the
+  3D-mesh coordinates, mass-matrix diagonal and panel ids read through CROSS (1D) or REGION (2D) stencils of extent
+  order / 2, which invoke exchanges.
+- The kernels follow the Fortran statement by statement, which the host code had merged: with the extended mesh
+  the 1D flux kernel takes `panel_id(1)` for every point, while the 1D advective kernel takes it for the
+  neighbours and stencil points only (its cell centre and edge points use the stencil's panel); the advective
+  kernels' normal is `ispherical*cross_product + (1 - ispherical)*(planar vector)` as written.
+- **Kept deviation:** where a 1D stencil is cut short (`stencil_depth*4 + 1 > cells in the stencil`, only at a
+  limited-area edge) the Fortran sets the *whole* coefficient field to zero and its first entry to one (`coeff(:)`,
+  `coeff(1)`), so the result depends on the order of the cells. The port, as before, does this for the column only.
+- **invoke:**
+  - kernels with two quadrature shapes: `static constexpr auto gh_shape = psy::shapes(GH_QUADRATURE_XYoZ,
+    GH_QUADRATURE_FACE)`, called with the two rules last in that order. Basis arrays follow PSyclone's
+    `KernCallArgList`: for each meta_funcs entry its basis on each rule, then its diff-basis on each rule; the rules'
+    arguments come last in gh_shape order. Basis arrays are now held per slot (`BasisPack`), so a kernel can take a
+    `psy::Basis` and a `psy::FaceBasis`.
+  - `QuadratureFace::horizontal_edges(n)`, the port of `quadrature_edge_type(n, horizontal_edges = .true.,
+    vertical_edges = .false.)`: eight edges, the four bottom ones then the four top ones. The advective kernels read
+    edges `edge + 4` (the top ones), as the Fortran does. It replaces `top_edges`, which held only the top four.
+  - CROSS and REGION stencils on field vectors (`psy::in_stencil_vector<N>`, `a(c, s, df, k)`).
+- `gfortran_matmul.hpp`'s summation rule is now one device-callable function (`matmul_element`, `matmul_region`)
+  used by both the host `matmul` (its unit test unchanged) and the kernels' `buildadvcoeff`.
+- Order 2 only, as before (the MATMUL summation order was measured for the order-2 shapes), now refused with one
+  message for 1D and 2D alike.
+- **Tests:** unit tests for a two-shape kernel (basis on both rules, PSyclone's argument order, both rules'
+  weights), the eight-edge rule, and vector CROSS / REGION stencils (1, 2 and 6 ranks). One MoL regression test per
+  kernel and geometry (2D planar and spherical, 1D planar and spherical with the extended mesh) passed before the
+  full runs.
+- **Full runs:** suite 356 of 356, `release-rsolver64` 181 of 181.
