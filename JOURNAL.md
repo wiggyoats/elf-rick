@@ -4045,3 +4045,44 @@ kernels; kernels with two `gh_shape`s. Serial in the Fortran too, so left serial
   with `--reference-order`, so their threaded coloured path is compared only by the unit tests.
 - Known small differences left: `remap_on_extended_mesh` marks clean to full depth (Fortran: `halo_compute_depth`);
   `vert_balance` loops into the halo with an extra `height_w3` exchange; `elim_helmholtz_operator` has no `w2_mask`.
+
+## 2026-12-09 (cloud) — Per-thread scratch for the large-scale precipitation and the Fortran-style arrays
+
+**Changed.**
+- `physics/scratch_alloc.hpp`: `ScratchAlloc<T>` / `svec<T>`, a std allocator with a per-thread free list (power-of-two
+  size bins, 32 B to 64 KiB; larger blocks go to malloc). `std::vector` still value-initialises, so contents are what the
+  default allocator gave; only the malloc/free calls (and the arena lock traffic between threads) go.
+- `ls_ppnc.cpp`: the ~50 float arrays, 33 diagnostic arrays and `bland` per segment per level are now a `thread_local`
+  workspace, each `assign(ip, 0.0f)` on entry (the old `std::vector<float>(ip)` was zero-filled and some arrays, e.g.
+  `frac_agg`, `vm_*`, the diagnostics, are never written before `lsp_ice`). The workspace is not re-entered on a thread
+  (`ls_ppnc` does not recurse and nested `host_parallel_for` runs serially).
+- `ls_ppn.cpp`, `lsp_*.cpp`, `mphys_turb_gen_mixed_phase.cpp`: `std::vector<T>` -> `svec<T>` (same fill semantics).
+- `farray.hpp`: the owning arrays `A1..A4` (used throughout the ported UM code, filled with the signalling-NaN/31173
+  "uninitialised" value by the constructor) use `svec`, so the whole physics tree allocates from the free list.
+
+**Why bit-identical.** Only the allocator changed or, in `ls_ppnc`, a fresh zero fill replaces a fresh zero-initialised
+vector; no arithmetic, order or value is touched. glob-gal10 at 4 threads: `lfric_atm-checksums.txt` identical to the
+reference after both commits.
+
+**Timing** (glob-gal10, 4 threads, `LFRIC_PHYS_TIMING=1`, seconds per run). The machine was at load average 20-25 during
+all runs (other agents' test suites), so a run took ~1750 s wall and the numbers are only indicative (+-10%):
+
+| call site | before | ls_ppnc/lsp_* svec | + A1..A4 svec |
+|---|---|---|---|
+| mphys | 3.885 | 3.201 | 3.033 |
+| conv_gr | 8.557 | 9.056 | 9.297 |
+| lw | 7.787 | 8.413 | 8.138 |
+| sw | 5.294 | 5.472 | 5.268 |
+| jules_exp | 1.567 | 1.863 | 1.706 |
+
+mphys fell 22%; the others are within load noise, i.e. the A1..A4 change gave no measurable gain here. Stack samples
+(gdb, 14 x 4 threads) of the final binary found no malloc/free/operator new frames in the physics.
+
+**Not done.**
+- 1-thread before/after timings and a quiet-machine measurement: the machine was too loaded.
+- `jules_exp` threading: not attempted. The blockers from the earlier audit stand and I did not re-verify them or find a
+  way round them: the kernel sets `theta_field_sizes::t_i_length` and `atm_fields_bounds_mod::tdims` from its column count
+  and the JULES tree reads them; `sparm` writes `dust_parameters_mod::z0_soil`; `microbe` writes saved `min_factor`/`l_q10`;
+  with `buddy_sea` on, each column reads neighbours' `flandg` and winds through absolute cell numbers. Threading it by
+  chunks would need those globals made thread-local/per-chunk and the neighbour reads kept on whole-field indices.
+- conv_gr/bl_imp2 set-up costs: no allocation hot spot found by sampling; not investigated further.
