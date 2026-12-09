@@ -510,6 +510,35 @@ struct dg_matrix_vector_kernel {
   }
 };
 
+// Port of average_w2b_to_w2_code: a W2 field from a broken one (every cell with its own six face values). A side
+// face gets the mean of its cells' values (the sum weighted by one over the number of cells sharing it); a face
+// between two layers the mean of the value from below and the value from above.
+// (sci_average_w2b_to_w2_kernel_mod.F90, average_w2b_to_w2_kernel_type)
+struct average_w2b_to_w2_kernel {
+  static constexpr const char* name = "average_w2b_to_w2";
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),          // field_w2
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::W2broken),   // field_w2_broken
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::W2));        // rmultiplicity_w2
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field_w2,
+                               const psy::in<>& field_w2_broken, const psy::in<>& rmultiplicity_w2) const {
+    constexpr int W = 0, S = 1, E = 2, N = 3, B = 4, T = 5;  // the reference cube's faces
+    const int nlayers = col.nlayers;
+    const int horizontal_dofs[4] = {N, E, S, W};
+    // Loop over horizontal W2 DoFs
+    for (int j = 0; j < 4; ++j) {
+      const int df = horizontal_dofs[j];
+      for (int k = 0; k < nlayers; ++k)
+        field_w2(df, k) = field_w2(df, k) + rmultiplicity_w2(df, k) * field_w2_broken(df, k);
+    }
+    // Vertical DoFs: the bottom value, then the mean across each face between two layers, then the top value
+    field_w2(B, 0) = field_w2_broken(B, 0);
+    for (int k = 1; k < nlayers; ++k) field_w2(B, k) = 0.5 * (field_w2_broken(B, k) + field_w2_broken(T, k - 1));
+    field_w2(T, nlayers - 1) = field_w2_broken(T, nlayers - 1);
+  }
+};
+
 // Port of transpose_matrix_vector_code: lhs += matrix^T x. The matrix maps
 // space 1 to space 2, so matrix is indexed (k, df2, df1). The product is a
 // Fortran MATMUL of a transposed matrix, which has its own summation order.

@@ -559,9 +559,9 @@ struct write_any_disc_cell_kernel {
 };
 
 // A metadata space the port has no function space for.
-struct broken_space_kernel {
-  static constexpr const char* name = "broken_space";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, psy::W2broken));
+struct trace_space_kernel {
+  static constexpr const char* name = "trace_space";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, psy::W2trace));
   static constexpr auto operates_on = psy::DOF;
   LFRIC_KERNEL void operator()(r_def& x) const { x = 0.0; }
 };
@@ -1044,8 +1044,8 @@ TEST_CASE("invoke: arguments on the wrong space throw before anything runs") {
   }
   SECTION("a metadata space the port has no function space for is an error only when used") {
     const Field a(w3, "a");
-    CHECK_THROWS_WITH(psy::invoke(broken_space_kernel{}, a), ContainsSubstring("broken_space") &&
-                                                                 ContainsSubstring("W2broken") &&
+    CHECK_THROWS_WITH(psy::invoke(trace_space_kernel{}, a), ContainsSubstring("trace_space") &&
+                                                                 ContainsSubstring("W2trace") &&
                                                                  ContainsSubstring("no function space"));
     CHECK_NOTHROW(psy::invoke(any_w2_kernel{}, Field(w2, "ok")));
   }
@@ -2654,4 +2654,125 @@ TEST_CASE("invoke: a field vector read through a CROSS2D stencil has every compo
       differ += got[w3->dofmap_host(cell, 0) + k] != want;
     }
   CHECK(differ == 0);
+}
+
+// ---------------------------------------------------------------------------
+// The broken W2 spaces (LFRic's W2broken and W2Hbroken): every cell holds its own face values
+// ---------------------------------------------------------------------------
+
+TEST_CASE("broken W2 spaces: no dof is shared between cells, and a halo exchange brings each cell's own values") {
+  for (const FsKind kind : {FsKind::W2Broken, FsKind::W2HBroken}) {
+    const auto fs = space(kind);
+    const Mesh& mesh = fs->mesh();
+    const int ndf = kind == FsKind::W2Broken ? 6 : 4;
+    REQUIRE(fs->ndf() == ndf);
+    // each dof of a cell has its own column of nlayers values, and no two cells share one
+    std::set<int> seen;
+    int shared = 0, badly_spaced = 0;
+    const int ncells = mesh.last_halo_cell(halo_depth);
+    for (int cell = 0; cell < ncells; ++cell)
+      for (int df = 0; df < ndf; ++df) {
+        shared += !seen.insert(fs->dofmap_host(cell, df)).second;
+        if (df > 0) badly_spaced += fs->dofmap_host(cell, df) - fs->dofmap_host(cell, df - 1) != nlayers;
+      }
+    CHECK(shared == 0);
+    CHECK(badly_spaced == 0);
+    CHECK(fs->last_dof_owned() == mesh.last_edge_cell() * ndf * nlayers);
+
+    const Field f(fs, "broken");
+    fill(f, -1.0);
+    f.set_dirty();
+    f.halo_exchange(halo_depth);
+    const auto h = host(f);
+    int wrong = 0;
+    for (int cell = 0; cell < ncells; ++cell)
+      for (int df = 0; df < ndf; ++df)
+        for (int k = 0; k < nlayers; ++k) {
+          const int i = fs->dofmap_host(cell, df) + k;
+          wrong += fs->global_dof_id()[i] < 0 || h[i] != value_of(fs->global_dof_id()[i]);
+        }
+    CHECK(wrong == 0);
+  }
+}
+
+TEST_CASE("invoke: W2 fields assembled from broken ones (assemble_w2h_from_w2hb, average_w2b_to_w2)") {
+  namespace sik = gungho_model::sik;
+  const auto w2 = space(FsKind::W2), w2h = space(FsKind::W2H);
+  const auto w2b = space(FsKind::W2Broken), w2hb = space(FsKind::W2HBroken);
+
+  SECTION("every side face of the cubed sphere gets its two cells' values, the halo cell's by exchange") {
+    const Field broken(w2hb, "broken"), sum(w2h, "sum");
+    builtins::setval_c(broken, 1.0);
+    {
+      // spoil the halo: only an exchange can make the halo cells' values right
+      auto h = Kokkos::create_mirror_view(broken.data());
+      Kokkos::deep_copy(h, broken.data());
+      for (int df = w2hb->last_dof_owned(); df < w2hb->undf(); ++df) h(df) = -100.0;
+      Kokkos::deep_copy(broken.data(), h);
+    }
+    broken.set_dirty();
+    builtins::setval_c(sum, 0.0);
+    psy::invoke(sik::assemble_w2h_from_w2hb_kernel<r_def>{}, sum, broken);
+    CHECK_FALSE(broken.is_dirty(1));
+    CHECK(sum.is_dirty(1));
+    const auto got = host(sum);
+    int wrong = 0;
+    for (int df = 0; df < w2h->last_dof_owned(); ++df) wrong += got[df] != 2.0;
+    CHECK(wrong == 0);
+  }
+  SECTION("a W2 field is refused where the metadata says W2broken, and W2Hbroken needs the kernel's say-so") {
+    const Field plain(w2, "plain"), u(w2, "u"), rm(w2, "rm"), part(w2hb, "part");
+    builtins::setval_c(plain, 1.0);
+    builtins::setval_c(part, 1.0);
+    builtins::setval_c(rm, 0.5);
+    builtins::setval_c(u, 0.0);
+    CHECK_THROWS_WITH(psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, plain, rm),
+                      ContainsSubstring("expects a field on W2broken"));
+    CHECK_THROWS_WITH(psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, part, rm),
+                      ContainsSubstring("expects a field on W2broken"));
+  }
+  SECTION("the mean of the cells' values on side faces, of the two layers' on the faces between them") {
+    const Field broken(w2b, "broken"), u(w2, "u"), rm(w2, "rm");
+    builtins::setval_c(broken, 3.0);
+    broken.set_dirty();
+    builtins::setval_c(rm, 0.5);
+    builtins::setval_c(u, 0.0);
+    psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, broken, rm);
+    CHECK_FALSE(broken.is_dirty(1));
+    const auto got = host(u);
+    int wrong = 0;
+    for (int df = 0; df < w2->last_dof_owned(); ++df) wrong += got[df] != 3.0;
+    CHECK(wrong == 0);
+  }
+}
+
+TEST_CASE("invoke: restrict_masked_w2 writes a W2 field under its W2broken label") {
+  const auto w2 = space(FsKind::W2);
+  const Mesh& mesh = w2->mesh();
+  // One fine cell under each coarse cell, itself: every coarse face is then the fine face, times mask over mask.
+  MeshMap map;
+  map.ncpc_x = 1;
+  map.ncpc_y = 1;
+  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 1, 1);
+  auto cmh = Kokkos::create_mirror_view(cm);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cmh(c, 0, 0) = c;
+  Kokkos::deep_copy(cm, cmh);
+  map.cell_map = cm;
+
+  const Field fine(w2, "fine"), mask(w2, "mask"), coarse(w2, "coarse");
+  fill(fine, 0.0);
+  fine.set_dirty();
+  builtins::setval_c(mask, 0.5);
+  builtins::setval_c(coarse, -7.0);
+  psy::invoke(kernels::restrict_masked_w2_kernel{}, coarse, fine, mask, map);
+  CHECK(coarse.is_dirty(1));
+  const auto f = host(fine), got = host(coarse);
+  int wrong = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    for (int df = 0; df < 4; ++df)
+      for (int k = 0; k < nlayers; ++k) wrong += got[w2->dofmap_host(cell, df) + k] != 0.5 * f[w2->dofmap_host(cell, df) + k] * 2.0;
+    // the bottom face's column runs to the lid: nlayers + 1 values, the last one the top face's
+    for (int k = 0; k <= nlayers; ++k) wrong += got[w2->dofmap_host(cell, 4) + k] != 0.5 * f[w2->dofmap_host(cell, 4) + k] * 2.0;
+  }
+  CHECK(wrong == 0);
 }

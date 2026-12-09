@@ -231,6 +231,57 @@ struct apply_variable_hx_kernel {
 // apply_mixed_wp_operator_kernel: the vertical wind and pressure rows of the
 // mixed operator, a column at a time. The theta increment the wind implies
 // (Mtheta^-1 Ptheta2 (uv, w)) is formed at each level of the column first.
+// apply_mixed_u_operator_kernel: the horizontal wind row of the mixed operator, into a field in which every cell
+// has its own four face values (so that nothing need be exchanged first):
+// lhs_uv = norm_u * (Mu^{c,d} (uv, w) - const_u * grad * exner).
+// The metadata names W2broken; mixed_operator_alg gives it the W2Hbroken field (w2_parts).
+template <class Real>
+struct apply_mixed_u_operator_kernel {
+  static constexpr const char* name = "apply_mixed_u_operator";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, psy::W2broken),   // lhs_uv
+                                              field(GH_REAL, GH_READ, W2H),                  // uv'
+                                              field(GH_REAL, GH_READ, W2V),                  // w'
+                                              field(GH_REAL, GH_READ, W3),                   // exner'
+                                              psy::operator_(GH_REAL, GH_READ, W2, W2),      // Mu^{c,d}
+                                              psy::operator_(GH_REAL, GH_READ, W2, W3),      // grad
+                                              field(GH_REAL, GH_READ, W2),                   // norm_u
+                                              scalar(GH_REAL, GH_READ));                     // const_u
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr bool w2_parts = true;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& lhs_uv, const psy::in<Real>& wind_uv,
+                               const psy::in<Real>& wind_w, const psy::in<Real>& exner,
+                               const psy::in_operator<Real>& mu_cd, const psy::in_operator<Real>& grad,
+                               const psy::in<Real>& norm_u, const Real& const_u) const {
+    const int nlayers = col.nlayers, ndf_w2h = wind_uv.ndf(), ndf_w2v = wind_w.ndf();
+    for (int df = 0; df < ndf_w2h; ++df)
+      for (int k = 0; k < nlayers; ++k) lhs_uv(df, k) = -const_u * norm_u(df, k) * grad(k, df, 0) * exner(0, k);
+    for (int df2 = 0; df2 < ndf_w2h; ++df2)
+      for (int df = 0; df < ndf_w2h; ++df)
+        for (int k = 0; k < nlayers; ++k)
+          lhs_uv(df, k) = lhs_uv(df, k) + norm_u(df, k) * mu_cd(k, df, df2) * wind_uv(df2, k);
+    for (int df2 = 0; df2 < ndf_w2v; ++df2)
+      for (int df = 0; df < ndf_w2h; ++df)
+        for (int k = 0; k < nlayers; ++k)
+          lhs_uv(df, k) = lhs_uv(df, k) + norm_u(df, k) * mu_cd(k, df, ndf_w2h + df2) * wind_w(df2, k);
+  }
+};
+
+// assemble_w2h_from_w2hb_kernel: adds each cell's own face values to the W2H field, so that a shared face gets the
+// sum of its two cells' values.
+template <class Real>
+struct assemble_w2h_from_w2hb_kernel {
+  static constexpr const char* name = "assemble_w2h_from_w2hb";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2H),                   // field_w2h
+                                              field(GH_REAL, GH_READ, psy::W2broken));       // field_w2h_broken
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr bool w2_parts = true;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<Real>& field_w2h,
+                               const psy::in<Real>& field_w2h_broken) const {
+    for (int df = 0; df < field_w2h.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) field_w2h(df, k) = field_w2h(df, k) + field_w2h_broken(df, k);
+  }
+};
+
 template <class Real>
 struct apply_mixed_wp_operator_kernel {
   static constexpr const char* name = "apply_mixed_wp_operator";

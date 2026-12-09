@@ -45,6 +45,8 @@ const char* kind_name(FsKind kind) {
     case FsKind::W3: return "W3";
     case FsKind::Wtheta: return "Wtheta";
     case FsKind::Wchi: return "Wchi";
+    case FsKind::W2Broken: return "W2broken";
+    case FsKind::W2HBroken: return "W2Hbroken";
   }
   return "?";
 }
@@ -64,7 +66,8 @@ FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order
     case FsKind::W0: case FsKind::Wtheta: case FsKind::Wchi: case FsKind::W3:
       dim_space_ = 1; dim_space_diff_ = 3; break;
     case FsKind::W1: dim_space_ = 3; dim_space_diff_ = 3; break;
-    case FsKind::W2: case FsKind::W2V: case FsKind::W2H: dim_space_ = 3; dim_space_diff_ = 1; break;
+    case FsKind::W2: case FsKind::W2V: case FsKind::W2H: case FsKind::W2Broken: case FsKind::W2HBroken:
+      dim_space_ = 3; dim_space_diff_ = 1; break;
   }
   ndof_setup();
   basis_setup();
@@ -144,6 +147,14 @@ void FunctionSpace::ndof_setup() {
       ndof_face_v_ = (k_h + 1) * (k_h + 1);
       ndof_vol_ = (k_h + 1) * (k_h + 1) * k_v;
       ndof_cell_ = (k_h + 1) * (k_h + 1) * (k_v + 2);
+      break;
+    case FsKind::W2Broken:  // the dofs of W2, all belonging to the cell volume
+      ndof_vol_ = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1) + (k_h + 1) * (k_h + 1) * (k_v + 2);
+      ndof_cell_ = ndof_vol_;
+      break;
+    case FsKind::W2HBroken:  // the dofs of W2H, all belonging to the cell volume
+      ndof_vol_ = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1);
+      ndof_cell_ = ndof_vol_;
       break;
     case FsKind::W3:
     case FsKind::Wchi:
@@ -231,10 +242,13 @@ void FunctionSpace::basis_setup() {
   switch (kind_) {
     case FsKind::W2:
     case FsKind::W2V:
-    case FsKind::W2H: {
+    case FsKind::W2H:
+    case FsKind::W2Broken:
+    case FsKind::W2HBroken: {
       // W2 has horizontal (u, v) and vertical (w) components; W2H keeps the
-      // first two and W2V the last.
-      const bool horizontal = kind_ != FsKind::W2V, vertical = kind_ != FsKind::W2H;
+      // first two and W2V the last. The broken spaces have the basis
+      // functions of W2 and W2H, in the same order.
+      const bool horizontal = kind_ != FsKind::W2V, vertical = kind_ != FsKind::W2H && kind_ != FsKind::W2HBroken;
       if (horizontal) {
         for (int jz = 1; jz <= k_v + 1; ++jz)
           for (int jy = 1; jy <= k_h + 1; ++jy)
@@ -469,7 +483,7 @@ void FunctionSpace::dofmap_setup() {
   bool face_selected[6] = {true, true, true, true, true, true};
   if (kind_ == FsKind::Wtheta || kind_ == FsKind::W2V)
     face_selected[0] = face_selected[1] = face_selected[2] = face_selected[3] = false;
-  if (kind_ == FsKind::W2H) face_selected[4] = face_selected[5] = false;
+  if (kind_ == FsKind::W2H || kind_ == FsKind::W2HBroken) face_selected[4] = face_selected[5] = false;
 
   int tot_num_inner = 0;
   for (int depth = 1; depth <= mesh.inner_depth(); ++depth) tot_num_inner += mesh.num_cells_inner(depth);
