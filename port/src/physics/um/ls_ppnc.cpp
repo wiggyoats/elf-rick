@@ -16,6 +16,12 @@
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/tuning_segments_mod.hpp"
 
+struct PpncWork {
+  std::vector<float> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;
+  std::vector<std::vector<float>> diag;
+  std::vector<char> bland_store;
+};
+
 namespace lfric::physics {
 
 using namespace lsprec_mod;
@@ -45,17 +51,65 @@ void ls_ppnc(LsPpncArgs& a) {
     const int ip = i2 - i1 + 1;
 
     // ls_ppnc_gather: spr(ip, lsp_num_real), spl(ip, lsp_num_log)
-    std::vector<float> lsrain(ip), lssnow(ip), lssnow2(ip), lsgraup(ip), droplet_flux(ip), cttemp(ip), rainfrac(ip),
-        rainfrac_impr(ip), precfrac_k(ip), precfrac_fall(ip), frac_ice_above(ip), p(ip), deltaz(ip), uk(ip), vk(ip),
-        ukp1(ip), vkp1(ip), r_theta_levels(ip), r_theta_surf(ip), g_cos_theta_latitude(ip), rhodz_dry(ip),
-        rhodz_moist(ip), cf(ip), cfl(ip), cff(ip), qcf(ip), qcl(ip), tnuc_new(ip), q(ip), t(ip), n_drop_tpr(ip),
-        qcf2(ip), qrain(ip), qgraup(ip), aero(ip), n_drop_out(ip), vfall(ip), vfall2(ip), vfall_rain(ip),
-        vfall_graup(ip), rhc(ip), hmteff(ip), zb(ip), f_arr1(ip), f_arr2(ip), f_arr3(ip), frac_agg(ip);
-    // the diagnostic arrays (all zero: no diagnostic is requested)
-    std::vector<std::vector<float>> diag(33, std::vector<float>(ip, 0.0f));
-    std::vector<float> vm_cry(ip), vm_agg(ip), vtbranch_flag(ip), vm_used(ip);
-    std::unique_ptr<bool[]> bland(new bool[ip]());
-
+    // Per-thread scratch, re-zeroed on every use (std::vector<float>(ip) value-initialises to zero).
+    static thread_local PpncWork w;
+    for (std::vector<float>* v : {&w.lsrain, &w.lssnow, &w.lssnow2, &w.lsgraup, &w.droplet_flux, &w.cttemp, &w.rainfrac, &w.rainfrac_impr, &w.precfrac_k, &w.precfrac_fall, &w.frac_ice_above, &w.p, &w.deltaz, &w.uk, &w.vk, &w.ukp1, &w.vkp1, &w.r_theta_levels, &w.r_theta_surf, &w.g_cos_theta_latitude, &w.rhodz_dry, &w.rhodz_moist, &w.cf, &w.cfl, &w.cff, &w.qcf, &w.qcl, &w.tnuc_new, &w.q, &w.t, &w.n_drop_tpr, &w.qcf2, &w.qrain, &w.qgraup, &w.aero, &w.n_drop_out, &w.vfall, &w.vfall2, &w.vfall_rain, &w.vfall_graup, &w.rhc, &w.hmteff, &w.zb, &w.f_arr1, &w.f_arr2, &w.f_arr3, &w.frac_agg, &w.vm_cry, &w.vm_agg, &w.vtbranch_flag, &w.vm_used}) v->assign(ip, 0.0f);
+    if (w.diag.size() != 33) w.diag.assign(33, std::vector<float>());
+    for (auto& d : w.diag) d.assign(ip, 0.0f);
+    w.bland_store.assign(std::size_t(ip) + 1, 0);
+    auto& diag = w.diag;
+    auto* bland = reinterpret_cast<bool*>(w.bland_store.data());
+    auto& lsrain = w.lsrain;
+    auto& lssnow = w.lssnow;
+    auto& lssnow2 = w.lssnow2;
+    auto& lsgraup = w.lsgraup;
+    auto& droplet_flux = w.droplet_flux;
+    auto& cttemp = w.cttemp;
+    auto& rainfrac = w.rainfrac;
+    auto& rainfrac_impr = w.rainfrac_impr;
+    auto& precfrac_k = w.precfrac_k;
+    auto& precfrac_fall = w.precfrac_fall;
+    auto& frac_ice_above = w.frac_ice_above;
+    auto& p = w.p;
+    auto& deltaz = w.deltaz;
+    auto& uk = w.uk;
+    auto& vk = w.vk;
+    auto& ukp1 = w.ukp1;
+    auto& vkp1 = w.vkp1;
+    auto& r_theta_levels = w.r_theta_levels;
+    auto& r_theta_surf = w.r_theta_surf;
+    auto& g_cos_theta_latitude = w.g_cos_theta_latitude;
+    auto& rhodz_dry = w.rhodz_dry;
+    auto& rhodz_moist = w.rhodz_moist;
+    auto& cf = w.cf;
+    auto& cfl = w.cfl;
+    auto& cff = w.cff;
+    auto& qcf = w.qcf;
+    auto& qcl = w.qcl;
+    auto& tnuc_new = w.tnuc_new;
+    auto& q = w.q;
+    auto& t = w.t;
+    auto& n_drop_tpr = w.n_drop_tpr;
+    auto& qcf2 = w.qcf2;
+    auto& qrain = w.qrain;
+    auto& qgraup = w.qgraup;
+    auto& aero = w.aero;
+    auto& n_drop_out = w.n_drop_out;
+    auto& vfall = w.vfall;
+    auto& vfall2 = w.vfall2;
+    auto& vfall_rain = w.vfall_rain;
+    auto& vfall_graup = w.vfall_graup;
+    auto& rhc = w.rhc;
+    auto& hmteff = w.hmteff;
+    auto& zb = w.zb;
+    auto& f_arr1 = w.f_arr1;
+    auto& f_arr2 = w.f_arr2;
+    auto& f_arr3 = w.f_arr3;
+    auto& frac_agg = w.frac_agg;
+    auto& vm_cry = w.vm_cry;
+    auto& vm_agg = w.vm_agg;
+    auto& vtbranch_flag = w.vtbranch_flag;
+    auto& vm_used = w.vm_used;
     for (int i = 1; i <= ip; ++i) {
       const int j = i - 1;
       tnuc_new[j] = zero;
@@ -140,7 +194,7 @@ void ls_ppnc(LsPpncArgs& a) {
     l.f_arr1 = f_arr1.data();
     l.f_arr2 = f_arr2.data();
     l.f_arr3 = f_arr3.data();
-    l.bland = bland.get();
+    l.bland = bland;
     l.qcf = qcf.data();
     l.qcl = qcl.data();
     l.q = q.data();

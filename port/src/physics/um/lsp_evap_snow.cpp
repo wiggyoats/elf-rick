@@ -1,5 +1,6 @@
 // lsp_evap_snow (UM large_scale_precipitation/lsp_evap_snow.f90).
 // Water tracers (l_wtrac) are not ported.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_evap_snow.hpp"
 
 #include <stdexcept>
@@ -25,7 +26,7 @@ void lsp_evap_snow(int points, float timestep, float* q, const float* q_ice, flo
   using mphys_inputs_mod::l_diff_icevt;
   constexpr int ice_type_offset = 20;  // mphys_constants_mod
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_evap_snow: l_wtrac not ported");
-  std::vector<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
+  svec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
   const int cry_offset = ice_type * ice_type_offset;
   float pr04, dpr, pr02, tempw, deltacf;
 

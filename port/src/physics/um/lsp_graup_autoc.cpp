@@ -1,4 +1,5 @@
 // lsp_graup_autoc (UM large_scale_precipitation/lsp_graup_autoc.f90).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_graup_autoc.hpp"
 
 #include <vector>
@@ -26,8 +27,8 @@ void lsp_graup_autoc(int points, float timestep, const float* qrain, float* qcf_
   using mphys_inputs_mod::l_mcr_precfrac;
   using mphys_inputs_mod::l_orogrime;
   using mphys_inputs_mod::l_subgrid_graupel_frac;
-  std::vector<float> dqi(points), area_inc(points), qprec(points);
-  std::vector<char> l_calc(points);
+  svec<float> dqi(points), area_inc(points), qprec(points);
+  svec<char> l_calc(points);
   float ff, ff_ratio, area_new, frac, tmp;
   constexpr float ff_lower = 0.05f, ff_upper = 0.75f, ff_coeff = 0.028f, ff_thresh = 5.0f;
 
