@@ -21,6 +21,7 @@
 #include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/jules/sf_diags_mod.hpp"
 #include "physics/jules/surf_couple_implicit_mod.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/farray.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
@@ -455,7 +456,9 @@ void jules_imp_code(
     }
 
     // Carbon dioxide
-    rad_input_mod::co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
+    // (run() has already set it, so chunks running at the same time on several threads do not write it)
+    if (rad_input_mod::co2_mmr != gas_calc_all_mod::co2_mix_ratio_now)
+      rad_input_mod::co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
 
     // Following variables need to be initialised to stop crashes in unused UM code
     for (int i = 1; i <= n; ++i) olr(i, 1) = 300.0;
@@ -819,10 +822,18 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   jules_surface_types_mod::init_albedo(nml);
   timestep_mod::init(nml);
   gas_calc_all_mod::init(nml);
+  rad_input_mod::co2_mmr = gas_calc_all_mod::co2_mix_ratio_now;
 
+  const int ncol = r.i4s("ncell_2d_no_halos");
+  const int ndf_w3 = r.i4s("ndf_w3"), ndf_wth = r.i4s("ndf_wtheta"), ndf_tile = r.i4s("ndf_ads2_tile_fraction"),
+            ndf_sice = r.i4s("ndf_a4_sa_ie_ts"), ndf_2d = r.i4s("ndf_a1_te_se_tn"), ndf_soil = r.i4s("ndf_a5_sl_te"),
+            ndf_smtile = r.i4s("ndf_a6_te_wr_et"), ndf_bl = r.i4s("ndf_ads7_bl_type_ind");
+  // The columns are independent (the land points are compacted per call, and the no-land and land paths give the
+  // same values for sea points), so chunks of columns run in parallel (physics/column_chunks.hpp).
+  for_column_chunks("jules_imp_chunks", ncol, [&](const int first, const int n) {
   jules_imp_code(
       r.i4s("nlayers_wetrho_in_w3"),
-      r.i4s("ncell_2d_no_halos"),
+      n,
       r.i4s("outer"),
       r.i4s("loop"),
       r.r8("wetrho_in_w3_data"),
@@ -911,30 +922,31 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
       opt(r, "surf_lw_up_data"),
       opt(r, "surf_lw_down_data"),
       r.i4("ocn_cpl_point_data"),
-      r.i4s("ndf_w3"),
+      ndf_w3,
       r.i4s("undf_w3"),
-      r.i4("map_w3"),
-      r.i4s("ndf_wtheta"),
+      r.i4("map_w3") + first * ndf_w3,
+      ndf_wth,
       r.i4s("undf_wtheta"),
-      r.i4("map_wtheta"),
-      r.i4s("ndf_ads2_tile_fraction"),
+      r.i4("map_wtheta") + first * ndf_wth,
+      ndf_tile,
       r.i4s("undf_ads2_tile_fraction"),
-      r.i4("map_ads2_tile_fraction"),
-      r.i4s("ndf_a4_sa_ie_ts"),
+      r.i4("map_ads2_tile_fraction") + first * ndf_tile,
+      ndf_sice,
       r.i4s("undf_a4_sa_ie_ts"),
-      r.i4("map_a4_sa_ie_ts"),
-      r.i4s("ndf_a1_te_se_tn"),
+      r.i4("map_a4_sa_ie_ts") + first * ndf_sice,
+      ndf_2d,
       r.i4s("undf_a1_te_se_tn"),
-      r.i4("map_a1_te_se_tn"),
-      r.i4s("ndf_a5_sl_te"),
+      r.i4("map_a1_te_se_tn") + first * ndf_2d,
+      ndf_soil,
       r.i4s("undf_a5_sl_te"),
-      r.i4("map_a5_sl_te"),
-      r.i4s("ndf_a6_te_wr_et"),
+      r.i4("map_a5_sl_te") + first * ndf_soil,
+      ndf_smtile,
       r.i4s("undf_a6_te_wr_et"),
-      r.i4("map_a6_te_wr_et"),
-      r.i4s("ndf_ads7_bl_type_ind"),
+      r.i4("map_a6_te_wr_et") + first * ndf_smtile,
+      ndf_bl,
       r.i4s("undf_ads7_bl_type_ind"),
-      r.i4("map_ads7_bl_type_ind"));
+      r.i4("map_ads7_bl_type_ind") + first * ndf_bl);
+  });
 }
 
 }  // namespace
