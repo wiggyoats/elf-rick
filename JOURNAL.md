@@ -4149,3 +4149,65 @@ bit; the other two alt2 failures were not compared on an unmodified build. 9 `re
 and the remaining long ones were not run (listed in the session report). The worktree's `reference/*/` lacked the git-ignored
 XIOS inputs (`iodef.xml`, `file_def_*.xml`, `metadata`), so every XIOS regression aborted at start-up until they
 were copied in from `/home/user/lfric-kokkos/reference` (they are ignored by git and are not compared against).
+
+## 2026-12-09 (cloud) — Threading spectral_gwd and jules_imp; audits of jules_extra, interp_bl and jules_exp
+
+**Threaded (both by `for_column_chunks`, chunks of 32 columns):**
+- **spectral_gwd.** Audit of the closure (`spectral_gwd.cpp`, `gw_ussp_mod`, `gw_ussp_core_mod`, `p_to_t`/`u_to_p`/`v_to_p`,
+  `gw_ussp_prec_mod`): the only shared state was (a) `gw_ussp` building its array views from the module bounds
+  (`atm_fields_bounds_mod::pdims`, `tdims`, ... , set by `run()` for the whole domain), and (b) `gw_ussp_prec_set_reals`
+  rewriting the single-precision constants (`gw_ussp_prec_mod::*`) at the top of every call. No statics, no cross-column sums
+  (`gwspec_ewacc`/`nsacc` are off), `gw_ussp_core` works on independent points. Changes: `gw_ussp` takes local copies of the
+  bounds with the horizontal extent set to its own `row_length` (identical to the module bounds for a whole-domain call;
+  vertical and halo parts are still read from the module, which `run()` sets before the loop), and the four floats are
+  `thread_local` (each call sets them on the thread that uses them). `run()` passes each chunk its slice of the maps.
+- **jules_imp.** Audit: `jules_imp_code` is a column-set routine (land points compacted per call). Shared state found with a
+  script that lists every non-const `inline` module variable in `physics/` and every assignment to one in the JULES tree
+  and the three JULES kernels: `theta_field_sizes::t_i_length/t_j_length` (set from the column count on entry; 28 JULES
+  files read them, none is included by any other kernel) and `rad_input_mod::co2_mmr` (same value every call). No mutable
+  function statics in the jules_imp tree (`microbe`'s `min_factor` is only reached through `physiol`, i.e. jules_exp).
+  Changes: `t_i_length`/`t_j_length` are `thread_local` (every reader runs in the call tree of one of jules_exp/imp/extra,
+  on the thread that set them); `co2_mmr` is set in `run()` and the write inside the chunks is skipped when equal. The land
+  and no-land paths agree for sea points (`jules_land_sf_implicit` and `_land` both zero `ei_land`, `surf_ht_flux_land`;
+  the `land_pts > 0` guards in `screen_tq` etc. only wrap loops over land points).
+- **Checks.** glob-gal10 `lfric_atm-checksums.txt` IDENTICAL at 1 thread (`regression_atm_glob_gal10`) and 4 threads
+  (`regression_atm_glob_gal10_threads_4`), after each of the two commits; glob-aqua IDENTICAL at 1 thread and at 4 threads
+  (run by hand through `run_regression.cmake` with THREADS=4). SCM suite (`ctest -R regression_atm_scm`): the 7 known
+  failures only, after each commit.
+- **Timing** (glob-gal10, `LFRIC_PHYS_TIMING=1`, kernel seconds per run, indicative, load average about 2-20 from the other
+  agent): spectral_gwd 0.41 -> 0.34 (1 thread) / 0.11 -> 0.10 (4 threads; the 0.41 and 0.11 are before/after one run
+  each, 1-thread noise is large); jules_imp 0.22 -> 0.17 (1 thread) / 0.20 -> 0.06 (4 threads). Whole run 4 threads about
+  38 s -> 34 s.
+
+**Not threaded, with the blockers:**
+- **jules_extra** (0.11 s). The `t_i_length` and `sparm` blockers (`dust_parameters_mod::z0_soil` is written with the same
+  constant and never read; it would need `thread_local`) are easy. Two are not:
+  1. `if (land_pts == 0) return;` skips the zeroing of `grid_snow_mass` for sea columns; a chunk without land would leave
+     old values where the whole-domain call writes 0 (fixable with a wrapper that knows whether the domain has land).
+  2. `hydrol` branches on the chunk's `soil_pts`/`lice_pts` (`if (soil_pts != 0) ... else ...`). The two branches differ
+     for land-ice points: with soil points present `sub_surf_roff_gb(i) = sub_surf_roff_soilt(i)` for ALL land points, and
+     that array is the reference build's uninitialised NaN at land-ice points; the `else` branch writes 0 there. A chunk
+     whose land points are all land ice would therefore give 0 where the whole-domain call gives NaN (it shows in
+     `sub_surface_runoff`). Needs a domain-level `soil_pts>0` flag passed into `hydrol`. Gain at most about 0.1 s per run,
+     so not done.
+- **interp_bl** (0.03 s). `GH_INC` on shared W2 face dofs: each face gets `x + r*a + r*b` from its two cells; the sum is
+  order-independent only if the initial value is exactly 0, and concurrent `+=` on the shared dofs is a data race anyway.
+  Threading would need a face-owner/colour scheme; not worth 0.03 s.
+- **jules_exp** (0.76-0.84 s, the largest remaining physics site). Re-audited. Cleared: `t_i_length` (now `thread_local`),
+  `z0_soil` (dead write). Still blocking:
+  1. `atm_fields_bounds_mod::set_bounds(n, 1, nlayers)` writes the shared `pdims`/`tdims`/... from the column count; the
+     other chunked kernels read those module bounds from worker threads (set by their `run()`), so they cannot simply be
+     made `thread_local`.
+  2. `physiol` -> `microbe` has a function-local `static double min_factor` (assigned when `soil_bgc_model == 1pool`) and
+     writes `jules_soil_biogeochem_mod::l_q10`.
+  3. With `buddy_sea` on (global cases) the coastal stencil `coast.mapi(i, m) = tile_st(1, m, i) / n_surf_tile + 1` holds
+     absolute cell numbers that index the `nh`-long (halo included) arrays `flandg`, `flandfac`, `fseafac`, `u_1_p_ij` ...
+     inside the deep JULES code; a chunk of columns with local indices 1..n would read the wrong cells. Threading needs
+     the whole routine (and the arrays the JULES tree indexes through `mapi`) rewritten with a column offset, or chunks that
+     keep whole-domain indexing and loop only over their own range. Not attempted.
+- Also noticed, not changed: `lspcon-lspcon3c.cpp` assigns `mphys_constants_mod::timestep_mp` inside mphys chunks (the same
+  value in each chunk, so harmless in practice, but a formal race).
+
+**Tests not run (deferred):** all `*_mpi_*` tests, in particular `regression_atm_glob_gal10_mpi6` and
+`regression_atm_glob_aqua_mpi6` (they cover spectral_gwd and jules_imp with halo cells and several ranks). `kcap_*` are not
+registered here. The full non-atm suite was not rerun (the changes touch only the physics kernels).
