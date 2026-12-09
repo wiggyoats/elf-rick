@@ -502,6 +502,28 @@ struct mixed_update_kernel {
   }
 };
 
+// The Fortran kernels named W2 that the algorithms pass W2H (or W2V) fields (w3_to_w2_average_kernel,
+// consistent_dispersion_kernel): the same body as any_w2_kernel, with and without w2_parts.
+struct w2_label_kernel {
+  static constexpr const char* name = "w2_label";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2), field(GH_REAL, GH_READ, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>&) const {
+    for (int df = 0; df < f.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) f(df, k) = f(df, k) + 1.0;
+  }
+};
+struct w2_label_plain_kernel {
+  static constexpr const char* name = "w2_label_plain";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2), field(GH_REAL, GH_READ, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>&) const {
+    for (int df = 0; df < f.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) f(df, k) = f(df, k) + 1.0;
+  }
+};
+
 // Accepts any of W2, W2H and W2V.
 struct any_w2_kernel {
   static constexpr const char* name = "any_w2";
@@ -1023,6 +1045,46 @@ TEST_CASE("invoke: arguments on the wrong space throw before anything runs") {
                                                                  ContainsSubstring("W2broken") &&
                                                                  ContainsSubstring("no function space"));
     CHECK_NOTHROW(psy::invoke(any_w2_kernel{}, Field(w2, "ok")));
+  }
+}
+
+TEST_CASE("invoke: a kernel that declares w2_parts takes W2H and W2V fields under its W2 label") {
+  const auto w2 = space(FsKind::W2), w2h = space(FsKind::W2H), w2v = space(FsKind::W2V), w3 = space(FsKind::W3),
+             wtheta = space(FsKind::Wtheta);
+  const Field in(w3, "in");
+  fill(in, 0.0);
+  in.set_clean(halo_depth);
+  SECTION("without the flag a W2 label accepts W2 only") {
+    const Field ok(w2, "ok"), bad_h(w2h, "bad_h"), bad_v(w2v, "bad_v");
+    CHECK_NOTHROW(psy::invoke(w2_label_plain_kernel{}, ok, in));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_plain_kernel{}, bad_h, in),
+                      ContainsSubstring("w2_label_plain") && ContainsSubstring("argument 1") &&
+                          ContainsSubstring("expects a field on W2") && ContainsSubstring("W2H"));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_plain_kernel{}, bad_v, in), ContainsSubstring("W2V"));
+  }
+  SECTION("with the flag, W2, W2H and W2V are accepted and the kernel sees the field's own ndf and dofmap") {
+    for (const auto& fs : {w2, w2h, w2v}) {
+      const Field got(fs, "got"), expected(fs, "expected");
+      psy::invoke(w2_label_kernel{}, got, in);
+      psy::invoke(any_w2_kernel{}, expected);  // ANY_W2: the same loop, bound and colouring (INC on a continuous space)
+      const auto a = host(got), b = host(expected);
+      REQUIRE(a.size() == b.size());
+      int differ = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) differ += a[i] != b[i];
+      CHECK(differ == 0);
+      for (int df = 0; df < fs->last_dof_owned(); ++df) REQUIRE(a[df] >= 1.0);
+      CHECK(got.is_dirty(1));
+    }
+    const Field h(w2h, "h");
+    psy::invoke(w2_label_kernel{}, h, in);
+    CHECK(h.fs().ndf() == 4);
+  }
+  SECTION("the flag does not loosen the other arguments or the other spaces") {
+    const Field out(w2h, "out"), wrong_in(wtheta, "wrong_in"), wrong_out(w3, "wrong_out");
+    CHECK_THROWS_WITH(psy::invoke(w2_label_kernel{}, out, wrong_in),
+                      ContainsSubstring("argument 2") && ContainsSubstring("expects a field on W3"));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_kernel{}, wrong_out, in),
+                      ContainsSubstring("argument 1") && ContainsSubstring("expects a field on W2"));
   }
 }
 
