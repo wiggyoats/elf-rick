@@ -347,6 +347,10 @@ foreach(kc "conv_ll|scm-llcs"
   list(GET parts 0 k)
   list(GET parts 1 case)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  if(NOT EXISTS "${dir}/kcap")
+    message(STATUS "No captures in ${dir}/kcap: kcap_${k} on ${case} is skipped")
+    continue()
+  endif()
   string(REGEX REPLACE "^scm-" "" short "${case}")
   add_test(NAME kcap_${k}_${short}
     COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
