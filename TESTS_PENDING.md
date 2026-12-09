@@ -1,0 +1,53 @@
+# Tests pending on the local machine
+
+The cloud container has 4 cores, so the multi-rank and threaded regression tests there are starved or time
+out. Run what is listed here on the local machine (8 cores / 16 threads), and delete each entry once it passes.
+
+All commands are run from `port/build/xios` after a full build.
+
+## Full suite after the merges of 2026-12-09
+
+These commits went in without a complete run:
+
+- `1021201`: merge of psy-invoke with the physics threading.
+- The `agent-physics` merge (per-thread scratch allocator: `physics/scratch_alloc.hpp`, `ls_ppnc`, `ls_ppn`,
+  `lsp_*`, `farray.hpp` A1..A4).
+
+```
+ctest -j4 --timeout 1500
+```
+
+Expected: everything passes, including all `kcap_*` tests. There are no kcap captures in the cloud, so no
+`kcap_*` test has been run on the scratch-allocator change.
+
+## Tests that did not complete in the cloud
+
+- `regression_gm_planar_robert_moist_smagorinsky_100_steps_mpi_5`
+  - Timed out after 1500 s, and again after 5400 s, while other jobs were loading the machine.
+  - It takes about 38 s on the local machine.
+  - If it is slow there too, check it at 1 and 2 threads, and sample the ranks with gdb to tell slow from stuck.
+- `regression_gm_planar_robert_moist_lam_mpi_5_threads_2`
+  - Timed out in the full suite.
+  - Passed later on its own, in 957 s under load.
+  - Confirm it on the local machine.
+- `regression_gm_planar_straka_alt2_mpi_8_threads_2`: timed out once and was not rerun.
+- `regression_atm_glob_aqua_mpi6` and `regression_atm_glob_gal10_mpi6`: not rerun after the scratch-allocator
+  merge.
+
+## Known cloud-only failures
+
+These pass locally:
+
+- 7 atm SCM tests: gal10_comp_tran_ref, gal10_gabls4, gal10_toga, coma9_toga, comorph_dev_toga, gal10_snow,
+  ral4_constrain.
+- 5 gm_moist_metoffice tests.
+
+## Optional timing check
+
+Get a clean 4-thread before/after of `glob-gal10` with `LFRIC_PHYS_TIMING=1`. In the cloud the 4-thread timings
+were taken at load 20–25.
+
+- Before: commit `1021201`.
+- After: the `agent-physics` merge.
+
+See the JOURNAL entry of 2026-12-09.
