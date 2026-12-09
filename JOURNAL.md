@@ -4450,3 +4450,40 @@ and the pre-partitioned `C24_MG_op`, 6 ranks, two of them with 4 threads) are th
 
 **Still hand loops** (`PSY_REMAINING.md`): the coefficient builders (host set-up into views), FFSL `hori_dep_dist`
 and `special_edge` (stencils up to 16 deep with per-cell tables), the broken-W2 sites, the CMA operators.
+
+## 2026-12-09 (late night, local) — The FFSL panel-edge loops through psy::invoke
+
+**Converted** (kernels in `ffsl_horizontal_kernels.hpp`, wrappers in `ffsl.cpp`):
+- `hori_dep_dist_ffsl_sphere_kernel` (`calc_ffsl_hori_dep_pts`): 14 arguments as in the Fortran metadata, with the
+  `error_flag` field and `cap_dep_points`. The uncapped branch is in the kernel but the algorithm still refuses
+  anything but `departure_horizontal_limit = 'cap'`, so it is untested.
+- `ffsl_flux_xy_special_edge_kernel`: 21 arguments as in the Fortran. The code is still the order 1 form with
+  high-order edges; the algorithm refuses the rest as before.
+- `panel_edge_dist_kernel` (`compute_panel_edge_dists`): was a host loop. The four fields are exchanged once to the
+  whole halo straight after it (the Fortran leaves that to the first invoke that reads each one through a stencil).
+- The bodies of the 1D routines were moved, not rewritten: they still join the two branches of the stencil into a
+  line of column indices and read the whole arrays there, as the Fortran does with `stencil_map_1d`. Only the way
+  they reach the data changed (`accessor.data(...)`, `accessor.index(df)`).
+
+**What changed around them.**
+- `dep_lowest_k` / `dep_highest_k` are integer multidata fields (`FieldT<int>` on W2H of the 2D mesh, `ndata = ndep`)
+  and no longer bare views with a hand index (`DepK` is now that field type).
+- The hand exchanges before the loops (`exchange_to`) are gone: invoke exchanges the fields and the masses to their
+  stencil extents, the same depths as before.
+- `FfslMeshConstants::panel_edge_dist` (views) is gone; the fields in the FFSL state are the only copy.
+
+**New in invoke.**
+- A field vector read through a `CROSS2D` stencil: metadata `field_vector<N>(..., STENCIL(CROSS2D))`, the algorithm
+  passes `psy::stencil(std::array of fields, extent)`, the kernel takes `psy::in_stencil2d_vector<N>`
+  (`a(c, branch, i, df, k)`); every component is exchanged to the extent. Other stencil shapes on a vector are
+  refused at compile time.
+- `builtins::int_setval_c`.
+- Unit test for the vector stencil (`unit_tests`, and `mpi_tests` on 2 and 6 ranks).
+
+**Tests.** With the first two kernels: full suite 350 of 350. With `panel_edge_dist_kernel` and the new unit test:
+351 of 351, `release-rsolver64` 176 of 176. Per-test run times in the two suite logs (same `-j4`) differ by noise
+only (total 1307 s before, 1315 s after).
+
+**Still hand loops** (`PSY_REMAINING.md`): the reconstruction coefficient builders (host set-up; their Fortran
+kernels need two quadrature rules and a stencil on the coordinate vector, neither in invoke), the face-selector
+set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operator builders, the CMA operators.
