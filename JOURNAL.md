@@ -4487,3 +4487,20 @@ only (total 1307 s before, 1315 s after).
 **Still hand loops** (`PSY_REMAINING.md`): the reconstruction coefficient builders (host set-up; their Fortran
 kernels need two quadrature rules and a stencil on the coordinate vector, neither in invoke), the face-selector
 set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operator builders, the CMA operators.
+
+## 2026-12-09 (late night, local) — The vertical reconstruction coefficients through psy::invoke
+
+- `poly1d_vert_flux_coeffs_kernel` (XYoZ quadrature, Wtheta basis) and `poly1d_vert_adv_coeffs_kernel`
+  (`transport_kernels.hpp`) replace the host builders `compute_vert_mol_coeffs` and `compute_vert_adv_coeffs`. They
+  write straight into the Wtheta multidata field (`ndata` first), so the view and the copy into the field are gone
+  for these two. `floor(real(n) / 2.0)` of the Fortran is the whole-number division `n / 2` (n is never negative).
+- `int_power` moved to `transport_kernels.hpp` (device-callable); the host builders of the horizontal coefficients
+  use the same one.
+- The height was exchanged, if dirty, before the host loops. The kernels read it on owned cells only, so invoke does
+  not exchange it (PSyclone would not either).
+- **Tests:** full suite 351 of 351, `release-rsolver64` 176 of 176.
+- **Not converted:** the four horizontal coefficient kernels (`poly1d_flux_coeffs`, `poly1d_advective_coeffs`,
+  `poly2d_flux_coeffs`, `poly2d_advective_coeffs`). They need two things invoke does not have, kernels with two
+  quadrature rules (`gh_shape = (/ GH_QUADRATURE_XYoZ, GH_QUADRATURE_face /)` or `_edge`) and CROSS / REGION stencils
+  on the coordinate vector, and their geometry (`chir2xyz`, great-circle distances) is host code. They run once at
+  set-up.

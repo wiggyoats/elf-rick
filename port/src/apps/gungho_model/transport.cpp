@@ -375,15 +375,7 @@ std::array<r_def, 2> local_distance_2d(const Vec3& x0, const Vec3& x1, const Vec
   return {std::asin(mag) * costh, std::asin(mag) * sinth};
 }
 
-// x**n for the small whole powers the monomials use, as the Fortran does it.
-r_def int_power(const r_def x, const int n) {
-  r_def y = (n % 2) ? x : 1.0, base = x;
-  for (int m = n >> 1; m > 0; m >>= 1) {
-    base = base * base;
-    if (m % 2) y = y * base;
-  }
-  return y;
-}
+using tk::int_power;  // x**n for the small whole powers the monomials use
 
 // The monomials x^px y^py of degree up to `order`, in LFRic's order.
 std::vector<r_def> monomials(const std::array<r_def, 2>& xx, const int nmonomial) {
@@ -972,73 +964,6 @@ Kokkos::View<r_def**> compute_hori_mol_coeffs(Model& model, const bool for_wthet
   return coeffs;
 }
 
-// Port of poly1d_vert_flux_coeffs_code: for each level of a column, the
-// weights of the cells nearest it in the value reconstructed at that level.
-// With an odd number of cells there are two sets per level, one biased each
-// way. Stored flat per column: level * ndata + set * (global_order + 1) + cell.
-Kokkos::View<r_def**> compute_vert_mol_coeffs(Model& model, const int global_order, const int ndata) {
-  const NamelistTransport& t = model.settings.transport;
-  const FunctionSpace& wth = model.height_wth.fs();
-  const int nlayers = wth.nlayers();
-  const int vertical_order = std::min(global_order, nlayers - 1);
-  const int np = vertical_order + 1;
-  const int use_upwind = (vertical_order + 1) % 2;
-  const QuadratureXYoZ qr(t.fv_vertical_order + 1, t.fv_vertical_order + 1, t.fv_vertical_order + 1);
-  const kernels::QuadratureViews q(qr);
-  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wth.basis_at(q.points, false));
-  const int nqp_h = q.nqp_h, nqp_v = q.nqp_v, qh0 = (nqp_h + 1) / 2 - 1;
-  ops::exchange_if_dirty(model.height_wth);
-  const auto height = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.height_wth.data());
-  const int ncells = wth.mesh().last_edge_cell();
-
-  Kokkos::View<r_def**> coeffs("vert_mol_coeffs", ncells, (nlayers + 1) * ndata);
-  const auto coeff = Kokkos::create_mirror_view(coeffs);
-  std::vector<int> stencil(np);
-  for (int cell = 0; cell < ncells; ++cell)
-    for (int k = 0; k <= nlayers; ++k) {
-      for (int df = 0; df < ndata; ++df) coeff(cell, k * ndata + df) = 0.0;
-      const r_def z0 = height(wth.dofmap_host(cell, 0) + k);
-      for (int direction = 0; direction <= use_upwind; ++direction) {
-        for (int p = 0; p <= vertical_order; ++p)
-          stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order + 1) / 2.0)) + p;
-        if (k < nlayers)
-          for (int& v : stencil) v -= direction;
-        int kmin = stencil[0];
-        for (const int v : stencil) kmin = std::min(kmin, v);
-        if (kmin < 0)
-          for (int& v : stencil) v -= kmin;
-        int kmax = stencil[0];
-        for (const int v : stencil) kmax = std::max(kmax, v);
-        kmax = kmax - (nlayers - 1);
-        if (kmax > 0)
-          for (int& v : stencil) v -= kmax;
-
-        r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local],
-            inverse[kernels::max_ndf_local][kernels::max_ndf_local];
-        for (int p = 0; p < np; ++p)
-          for (int j = 0; j < np; ++j) monomial[p][j] = 0.0;
-        for (int qp = 0; qp < nqp_v; ++qp)
-          for (int p = 0; p < np; ++p) {
-            r_def z = 0.0;
-            for (int df = 0; df < wth.ndf(); ++df)
-              z = z + height(wth.dofmap_host(cell, df) + stencil[p]) * basis_wx(0, df, qh0 + qp * nqp_h);
-            z = z - z0;
-            for (int j = 0; j < np; ++j) monomial[p][j] = monomial[p][j] + q.wqp_v_host[qp] * int_power(z, j);
-          }
-        kernels::matrix_invert_lu(monomial, inverse, np);
-        // alpha = MATMUL(inverse, unit vector p): its first element is inverse(1, p).
-        const int first = k * ndata + direction * (global_order + 1);
-        for (int p = 0; p < np; ++p) coeff(cell, first + p) = inverse[0][p];
-        r_def sum = 0.0;
-        for (int p = 0; p < np; ++p) sum = sum + coeff(cell, first + p);
-        const r_def total_coeff = 1.0 / sum;
-        for (int p = 0; p < np; ++p) coeff(cell, first + p) = coeff(cell, first + p) * total_coeff;
-      }
-    }
-  Kokkos::deep_copy(coeffs, coeff);
-  return coeffs;
-}
-
 // ---------------------------------------------------------------------------
 // Method-of-lines transport of a W3 field in conservative form (ports of
 // mol_conservative_alg, advective_and_flux_alg, reconstruct_w3_field_alg and
@@ -1096,14 +1021,20 @@ const Field& get_hori_mol_coeffs(Model& model, const bool for_wtheta) {
 }
 
 // Port of get_vert_w3_mol_coeffs / get_reversible_vert_w3_mol_coeffs: a Wtheta multidata field, ndata values per
-// level.
+// level, from poly1d_vert_flux_coeffs_kernel with the Gaussian rule of fv_vertical_order + 1 points.
 const Field& get_vert_w3_mol_coeffs(Model& model, const bool reversible, const int global_order, const int ndata) {
   Field& coeffs = reversible ? model.transport.rev_vert_w3_mol_coeffs : model.transport.vert_w3_mol_coeffs;
   if (!coeffs.is_initialised()) {
-    const Kokkos::View<r_def**> weights = compute_vert_mol_coeffs(model, global_order, ndata);
+    const NamelistTransport& t = model.settings.transport;
     const FunctionSpace& wth = model.height_wth.fs();
-    coeffs = coefficient_field(model, wth.mesh_ptr(), FsKind::Wtheta, wth.element_order_h(), wth.element_order_v(), ndata,
-                               weights, reversible ? "rev_vert_w3_mol_coeffs" : "vert_w3_mol_coeffs");
+    if (std::min(global_order, wth.nlayers() - 1) + 1 > kernels::max_ndf_local)
+      throw std::runtime_error("poly1d_vert_flux_coeffs: order too high");
+    const kernels::QuadratureViews qr(
+        QuadratureXYoZ(t.fv_vertical_order + 1, t.fv_vertical_order + 1, t.fv_vertical_order + 1));
+    coeffs = Field(model.spaces.get_fs(wth.mesh_ptr(), wth.element_order_h(), wth.element_order_v(), FsKind::Wtheta,
+                                       ndata, true),
+                   reversible ? "rev_vert_w3_mol_coeffs" : "vert_w3_mol_coeffs");
+    psy::invoke(tk::poly1d_vert_flux_coeffs_kernel{}, coeffs, model.height_wth, ndata, global_order, qr);
   }
   return coeffs;
 }
@@ -1349,54 +1280,6 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
 // mol_advective_alg and wt_advective_update_alg for one forward-Euler stage)
 // ---------------------------------------------------------------------------
 
-// Port of poly1d_vert_adv_coeffs_code: at each interior level, the weights of
-// the nearest levels in the vertical derivative there. An odd order has an
-// even number of points, so two sets: one for each direction of the wind.
-// (cell, level, set x (order + 1) + point).
-Kokkos::View<r_def***> compute_vert_adv_coeffs(Model& model, const int order) {
-  const FunctionSpace& wth = model.height_wth.fs();
-  const int nlayers = wth.nlayers();
-  const int vertical_order = std::min(order, nlayers - 1), np = vertical_order + 1;
-  const int use_upwind = vertical_order % 2;
-  if (np > kernels::max_ndf_local) throw std::runtime_error("poly1d_vert_adv_coeffs: order too high");
-  ops::exchange_if_dirty(model.height_wth);
-  const auto height = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), model.height_wth.data());
-  const int ncells = wth.mesh().last_edge_cell();
-  Kokkos::View<r_def***> coeffs("vert_adv_coeffs", ncells, nlayers + 1, 2 * (order + 1));
-  const auto coeff = Kokkos::create_mirror_view(coeffs);
-  std::vector<int> stencil(np);
-  std::vector<r_def> z(np);
-  for (int cell = 0; cell < ncells; ++cell) {
-    const int base = wth.dofmap_host(cell, 0);
-    for (int k = 0; k <= nlayers; ++k)
-      for (int p = 0; p < 2 * (order + 1); ++p) coeff(cell, k, p) = 0.0;
-    for (int k = 1; k <= nlayers - 1; ++k)
-      for (int direction = 0; direction <= use_upwind; ++direction) {
-        for (int p = 0; p <= vertical_order; ++p)
-          stencil[p] = k - static_cast<int>(std::floor(static_cast<r_def>(vertical_order) / 2.0)) + p - direction;
-        int kmin = stencil[0], kmax = stencil[0];
-        for (const int v : stencil) kmin = std::min(kmin, v);
-        if (kmin < 0)
-          for (int& v : stencil) v -= kmin;
-        for (const int v : stencil) kmax = std::max(kmax, v);
-        kmax = kmax - nlayers;
-        if (kmax > 0)
-          for (int& v : stencil) v -= kmax;
-        for (int p = 0; p < np; ++p) z[p] = height(base + stencil[p]) - height(base + k);
-        const r_def idz = 2.0 / (height(base + k + 1) - height(base + k - 1));
-        for (int p = 0; p < np; ++p) z[p] = z[p] * idz;
-        r_def monomial[kernels::max_ndf_local][kernels::max_ndf_local], inverse[kernels::max_ndf_local][kernels::max_ndf_local];
-        for (int i = 0; i < np; ++i)
-          for (int j = 0; j < np; ++j) monomial[i][j] = j == 0 ? 1.0 : int_power(z[i], j);
-        kernels::matrix_invert_lu(monomial, inverse, np);
-        // alpha = MATMUL(inverse, unit vector p): its second element is inverse(2, p).
-        for (int p = 0; p < np; ++p) coeff(cell, k, direction * (order + 1) + p) = inverse[1][p];
-      }
-  }
-  Kokkos::deep_copy(coeffs, coeff);
-  return coeffs;
-}
-
 }  // namespace
 
 // Port of get_inverse_lumped_mass_matrix_fv for Wtheta.
@@ -1430,14 +1313,16 @@ void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, co
                      const bool reversible) {
   const int global_order = model.settings.transport.fv_vertical_order + (reversible ? 0 : 1);
   Field& coeffs = reversible ? model.transport.rev_vert_wt_mol_coeffs : model.transport.vert_wt_mol_coeffs;
-  if (!coeffs.is_initialised()) {
-    const Kokkos::View<r_def***> weights = compute_vert_adv_coeffs(model, global_order);
-    const FunctionSpace& wth = field.fs();
-    coeffs = coefficient_field(model, wth.mesh_ptr(), FsKind::Wtheta, wth.element_order_h(), wth.element_order_v(),
-                               static_cast<int>(weights.extent(2)), weights,
-                               reversible ? "rev_vert_wt_mol_coeffs" : "vert_wt_mol_coeffs");
-  }
   const int ndata = 2 * (global_order + 1);
+  if (!coeffs.is_initialised()) {
+    const FunctionSpace& wth = field.fs();
+    if (std::min(global_order, wth.nlayers() - 1) + 1 > kernels::max_ndf_local)
+      throw std::runtime_error("poly1d_vert_adv_coeffs: order too high");
+    coeffs = Field(model.spaces.get_fs(wth.mesh_ptr(), wth.element_order_h(), wth.element_order_v(), FsKind::Wtheta,
+                                       ndata, true),
+                   reversible ? "rev_vert_wt_mol_coeffs" : "vert_wt_mol_coeffs");
+    psy::invoke(tk::poly1d_vert_adv_coeffs_kernel{}, coeffs, model.height_wth, ndata, global_order);
+  }
   const Field wind_h(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2H), "wind_h"),
       wind_v(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2V), "wind_v");
   split_w2_field(model, wind_h, wind_v, wind);
