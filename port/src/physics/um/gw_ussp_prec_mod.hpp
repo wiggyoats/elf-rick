@@ -7,7 +7,9 @@
 namespace lfric::physics {
 
 namespace gw_ussp_prec_mod {
-inline float two_omega = 0.0f, ussp_launch_factor = 0.0f, wavelstar = 0.0f, cgw_scale_factor = 0.0f;
+// thread_local: gw_ussp_prec_set_reals runs at the top of each gw_ussp call (on the calling thread), and the
+// routine may run on several threads at once.
+inline thread_local float two_omega = 0.0f, ussp_launch_factor = 0.0f, wavelstar = 0.0f, cgw_scale_factor = 0.0f;
 }
 
 // gw_ussp_prec_set_reals (gw_ussp_prec_mod.f90)

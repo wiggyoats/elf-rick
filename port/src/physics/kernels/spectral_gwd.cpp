@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/gw_ussp_mod.hpp"
@@ -125,14 +126,20 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   auto tau = [&](const char* name) -> double* {
     return r.get(name).count() == 1 ? nullptr : r.r8(name);
   };
-  spectral_gwd_code(nlayers, seg_len, r.r8("du_spectral_gwd_data"), r.r8("dv_spectral_gwd_data"),
-                    r.r8("dtemp_spectral_gwd_data"), r.r8("u_in_w3_data"), r.r8("v_in_w3_data"),
-                    r.r8("wetrho_in_w3_data"), r.r8("exner_in_wth_data"), r.r8("theta_data"),
-                    r.r8("height_w3_data"), r.r8("height_wth_data"), r.r8("totalppn_data"),
-                    r.r8("latitude_w3_data"), tau("tau_east_spectral_gwd_data"), tau("tau_south_spectral_gwd_data"),
-                    tau("tau_west_spectral_gwd_data"), tau("tau_north_spectral_gwd_data"), r.i4s("ndf_w3"),
-                    r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-                    r.i4s("ndf_ads1_totalppn"), r.i4s("undf_ads1_totalppn"), r.i4("map_ads1_totalppn"));
+  // The columns are independent and gw_ussp keeps no shared state (it takes its horizontal extent from its
+  // arguments), so chunks of columns run in parallel (physics/column_chunks.hpp).
+  const int ndf_w3 = r.i4s("ndf_w3"), ndf_wth = r.i4s("ndf_wtheta"), ndf_2d = r.i4s("ndf_ads1_totalppn");
+  for_column_chunks("spectral_gwd_chunks", seg_len, [&](const int first, const int n) {
+    spectral_gwd_code(nlayers, n, r.r8("du_spectral_gwd_data"), r.r8("dv_spectral_gwd_data"),
+                      r.r8("dtemp_spectral_gwd_data"), r.r8("u_in_w3_data"), r.r8("v_in_w3_data"),
+                      r.r8("wetrho_in_w3_data"), r.r8("exner_in_wth_data"), r.r8("theta_data"),
+                      r.r8("height_w3_data"), r.r8("height_wth_data"), r.r8("totalppn_data"),
+                      r.r8("latitude_w3_data"), tau("tau_east_spectral_gwd_data"), tau("tau_south_spectral_gwd_data"),
+                      tau("tau_west_spectral_gwd_data"), tau("tau_north_spectral_gwd_data"), ndf_w3,
+                      r.i4s("undf_w3"), r.i4("map_w3") + first * ndf_w3, ndf_wth, r.i4s("undf_wtheta"),
+                      r.i4("map_wtheta") + first * ndf_wth, ndf_2d, r.i4s("undf_ads1_totalppn"),
+                      r.i4("map_ads1_totalppn") + first * ndf_2d);
+  });
 }
 
 }  // namespace
