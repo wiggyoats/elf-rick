@@ -21,7 +21,9 @@
 
 namespace lfric {
 
-enum class FsKind { W0, W1, W2, W2V, W2H, W3, Wtheta, Wchi };
+// W2Broken and W2HBroken (LFRic's W2broken, W2Hbroken): the dofs of W2 / W2H, each cell holding its own (they
+// belong to the cell volume, so no dof is shared between cells).
+enum class FsKind { W0, W1, W2, W2V, W2H, W3, Wtheta, Wchi, W2Broken, W2HBroken };
 
 struct StencilDofmap {
   int size = 0;                       // cells in the stencil (5 for a depth-1 cross)

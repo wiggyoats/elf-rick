@@ -20,7 +20,6 @@ using namespace lfric;
 namespace {
 
 using HostData = Kokkos::View<r_def*, Kokkos::HostSpace>;
-enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };  // LFRic W2 dof order
 
 HostData host_copy(const Field& f) {
   HostData h("host", f.data().extent(0));
@@ -136,53 +135,6 @@ r_def max4(const r_def a, const r_def b, const r_def c, const r_def d) {
   if (c > m) m = c;
   if (d > m) m = d;
   return m;
-}
-
-// restrict_masked_w2_kernel_code over the owned coarse cells.
-void restrict_masked_w2(const Field& coarse, const Field& fine, const Field& mask, const MeshMap& map) {
-  const HostData f = host_copy(fine), mk = host_copy(mask);
-  HostData c = host_copy(coarse);
-  const auto cell_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), map.cell_map);
-  const FunctionSpace &fc = coarse.fs(), &ff = fine.fs();
-  const int nlayers = fc.nlayers(), nx = map.ncpc_x, ny = map.ncpc_y;
-  // Face ranges in the fine cells under a coarse cell (W S E N B, 0-based
-  // dofs 0..4): x from, x to, y from, y to.
-  for (int cell = 0; cell < fc.mesh().last_edge_cell(); ++cell) {
-    int xs[5], xe[5], ys[5], ye[5];
-    r_def scaling[5];
-    for (int df = 0; df < 5; ++df) {
-      xs[df] = 0;
-      xe[df] = nx - 1;
-      ys[df] = 0;
-      ye[df] = ny - 1;
-    }
-    xe[W2_W] = 0;                // W: the first column
-    xs[W2_E] = nx - 1;           // E: the last column
-    ys[W2_S] = ny - 1;           // S: the last row
-    ye[W2_N] = 0;                // N: the first row
-    for (int df = 0; df < 5; ++df) {
-      r_def non_zero_cells = 0.0;
-      for (int y = ys[df]; y <= ye[df]; ++y)
-        for (int x = xs[df]; x <= xe[df]; ++x) non_zero_cells = non_zero_cells + mk(ff.dofmap_host(cell_map(cell, x, y), df));
-      scaling[df] = non_zero_cells > 0.1 ? 1.0 / non_zero_cells : 1.0;
-    }
-    const int order[5] = {W2_W, W2_S, W2_E, W2_N, W2_B};
-    for (int face = 0; face < 5; ++face) {
-      const int df = order[face];
-      const int ktop = df == W2_B ? nlayers : nlayers - 1;
-      for (int k = 0; k <= ktop; ++k) {
-        r_def new_coarse = 0.0;
-        for (int y = ys[df]; y <= ye[df]; ++y)
-          for (int x = xs[df]; x <= xe[df]; ++x) {
-            const int fdof = ff.dofmap_host(cell_map(cell, x, y), df);
-            new_coarse = new_coarse + mk(fdof) * f(fdof + k);
-          }
-        c(fc.dofmap_host(cell, df) + k) = new_coarse * scaling[df];
-      }
-    }
-  }
-  Kokkos::deep_copy(coarse.data(), c);
-  coarse.set_dirty();
 }
 
 LamFields& lam(Model& model) {
@@ -341,10 +293,9 @@ void lam_initialise(Model& model) {
     const auto cw3 = model.spaces.get_fs(coarse.meshes.prime, 0, 0, FsKind::W3);
     const auto cw2 = model.spaces.get_fs(coarse.meshes.prime, 0, 0, FsKind::W2);
     const Field m3(cw3, "w3_mask"), m2(cw2, "w2_mask");
-    for (const Field* g : {&f.mask_w3[i], &f.mask_w2[i]}) ops::exchange_if_dirty(*g);
     ops::restrict_scalar_masked(m3, f.mask_w3[i], f.mask_w3[i], coarse.map_to_finer);
     builtins::setval_c(m2, 0.0);
-    restrict_masked_w2(m2, f.mask_w2[i], f.mask_w2[i], coarse.map_to_finer);
+    psy::invoke(kernels::restrict_masked_w2_kernel{}, m2, f.mask_w2[i], f.mask_w2[i], coarse.map_to_finer);
     f.mask_w3.push_back(m3);
     f.mask_w2.push_back(m2);
   }

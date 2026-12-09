@@ -21,7 +21,7 @@ Reasons used below:
 - FACE: face quadrature, `adjacent_face`, outward normals (reference element + mesh properties)
 - MULTIDATA: multidata fields / GH_SCALAR_ARRAY (data held as a `Kokkos::View` or per-cell table, not a field)
 - W2H/W2V: a W2H or W2V argument passed as the whole W2 field (or copies not held as separate fields). invoke now takes W2H/W2V fields under a W2 label for kernels that set `w2_parts` (2026-12-09); the remaining entries with this reason are held up by MULTIDATA as well
-- W2BROKEN: broken W2 space (hand pack/unpack exchange)
+- W2BROKEN: broken W2 space. The port has `FsKind::W2Broken` and `FsKind::W2HBroken` since 2026-12-09 and no entry is left with this reason
 - CMA: columnwise (CMA) operators
 - INTERGRID: restriction/prolongation kernels
 - STENCIL: stencil deeper than 1 or X1D/Y1D, or stencil data held as hand-built views
@@ -34,7 +34,6 @@ Reasons used below:
 | file:line | what | Fortran kernel | reason |
 |---|---|---|---|
 | column_physics.cpp:177 | compute_sample_u_ops: operators sampling W2 wind at W3/Wtheta nodes for column physics | sample_u operators (sci_sample_u_ops-style; port-built lon/lat/up matrices) | FACE-like reference-element normals as constants + port-only data layout (unverified); cell kernel into port-held matrices |
-| column_physics.cpp:268 | average_w2b_to_w2: broken-W2 wind (from lon/lat/up fields) averaged to W2, coloured | several fused Fortran kernels (column_physics.cpp:388 in the inventory) | W2BROKEN, NOT-1-TO-1 (fused) |
 | column_physics.cpp:261,286 | hand exchange of lon/lat/up fields and `u.set_dirty()` | (belongs to the loop above) | same |
 | ffsl.cpp:1218 | parallel_reduce max of the Watkins failure flags | (get_field_minmax of the integer field) | NOT-KERNEL (reduction built-in for integer fields) |
 | ffsl.cpp:108 | set-up of the face selectors (owned cells in order, then each halo depth, with a counter on the faces) | sci_face_selector_kernel_mod | sequential, order-dependent set-up on the host (inventory ffsl.cpp:106); HALO-DEPTH |
@@ -44,10 +43,7 @@ Reasons used below:
 | gungho_model.cpp:916-941 | random_perturb_field: Box-Muller from two draws per dof, cell order | random_perturb_field_kernel | same (random_perturb_field_alg_mod_psy.f90:45-52 is a serial loop) |
 | gungho_model.cpp:1454-1478 | assign_analytic_orography: chi_3 moved in place cell by cell, reading a copy | assign_orography_field_mod (hand-written Fortran, procedure pointer, serial `do cell` over ncell, assign_orography_field_mod.F90:268) | LITE/NOT-KERNEL: no kernel_type, no metadata |
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
-| lam.cpp (host loops, e.g. :59-128, :185, :344) | LAM boundary masks, restriction of masks | ~12 mask kernels in one loop; INTERGRID kernel on W2broken | INTERGRID + W2BROKEN |
-| semi_implicit.cpp:319 | apply_mixed_u_operator (into a broken-W2 field) | apply_mixed_u_operator_kernel-style (opt_apply_variable_hx) | W2BROKEN (broken field has no shared dofs) |
-| semi_implicit.cpp:346 (+352) | assemble_w2h_from_w2hb: sum of the two cells' broken values on shared faces, coloured | assemble kernel of the mixed operator | W2BROKEN |
-| semi_implicit.cpp:437-443 (+441,442) | pack_broken/unpack_broken: hand halo exchange of the broken W2h field through a W3 scratch field | (Fortran: halo_exchange of y_uv_broken, depth 1) | W2BROKEN |
+| lam.cpp (host loops in `node_coordinates`, `make_mask`) | LAM boundary, blending and solver masks, written on the host from node coordinates | ~12 mask kernels (create_w2bmask_kernel and the like), evaluator on Wchi | NOT-1-TO-1 (one host loop for all the masks); set-up. The restriction of the W2 mask is `psy::invoke` of `restrict_masked_w2_kernel` since 2026-12-09 |
 | si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
 | si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
@@ -91,6 +87,6 @@ None (only `psy::invoke` of kernels).
 ## Not loops but worth knowing
 
 - `Kokkos::parallel_*` with `RangePolicy` over cells is used for set-up in transport.cpp `coefficient_field` (the copy of the host-built horizontal coefficients into their field, listed
-  above), the Watkins failure reduction in ffsl.cpp and semi_implicit.cpp's broken-W2 pack/unpack only.
+  above) and the Watkins failure reduction in ffsl.cpp only.
 - Kernel names still containing no `Kokkos::` maths: all `*_kernels.hpp` now use `psy::` names. Names `kernel.hpp` lacks that were
   needed: none. `Kokkos::fabs` was replaced by `psy::abs` (identical for r_def).

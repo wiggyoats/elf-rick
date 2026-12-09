@@ -297,59 +297,21 @@ class MixedOperator : public LinearOperatorT<S> {
     const SolverField& mt_lumped_inv_f = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
 
-    const FunctionSpace &w2h = x_uv.fs(), &w2v = x_w.fs(), &w3 = x_p.fs();
-    const FunctionSpace &w2 = o_.u_normalisation.fs(), &wt = mt_lumped_inv_f.fs();
-    const Mesh& mesh = w2.mesh();
-    const int nlayers = w2.nlayers();
-    require_layers(nlayers);
-    if (!y_uv_broken_.extent(0)) y_uv_broken_ = Kokkos::View<S***>("y_uv_broken", mesh.ncells_2d(), 4, nlayers);
-
-    const auto broken = y_uv_broken_;
-    const auto lhs_uv = y_uv.data(), lhs_w = y_w.data(), lhs_p = y_p.data();
-    const SConst wind_uv = x_uv.data(), wind_w = x_w.data(), exner = x_p.data();
-    const SConst norm_u = o_.u_normalisation.data(), mt_lumped_inv = mt_lumped_inv_f.data();
-    const SConstMatrix mu_cd = mm_vel_op.matrix(), grad = o_.div_star.matrix(), pt2 = o_.ptheta2.matrix(),
-                       p2t = o_.p2theta.matrix(), m3p = o_.m3_exner_star.matrix(), q32_rho = o_.compound_div.matrix(),
-                       p3t = o_.p3theta.matrix();
-    const kernels::Dofmap map_w2 = w2.dofmap(), map_w2h = w2h.dofmap(), map_w2v = w2v.dofmap(), map_w3 = w3.dofmap(),
-                          map_wt = wt.dofmap();
+    const FunctionSpace& w2h = x_uv.fs();
+    require_layers(w2h.nlayers());
     const S const_u = o_.tau_u_dt_cp, const_t = o_.tau_t_dt, const_r = o_.tau_r_dt;
 
-    // Horizontal wind equation, cell by cell into a field with no shared dofs.
-    psy::for_each_cell(
-        "apply_mixed_u_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int ij = cell * nlayers, iw3 = map_w3(cell, 0);
-          for (int df = 0; df < 4; ++df) {
-            const int iw2 = map_w2(cell, df);
-            for (int k = 0; k < nlayers; ++k)
-              broken(cell, df, k) = -const_u * norm_u(iw2 + k) * grad(ij + k, df, 0) * exner(iw3 + k);
-          }
-          for (int df2 = 0; df2 < 4; ++df2)
-            for (int df = 0; df < 4; ++df) {
-              const int iw2 = map_w2(cell, df);
-              for (int k = 0; k < nlayers; ++k)
-                broken(cell, df, k) =
-                    broken(cell, df, k) + norm_u(iw2 + k) * mu_cd(ij + k, df, df2) * wind_uv(map_w2h(cell, df2) + k);
-            }
-          for (int df2 = 0; df2 < 2; ++df2)
-            for (int df = 0; df < 4; ++df) {
-              const int iw2 = map_w2(cell, df);
-              for (int k = 0; k < nlayers; ++k)
-                broken(cell, df, k) =
-                    broken(cell, df, k) + norm_u(iw2 + k) * mu_cd(ij + k, df, 4 + df2) * wind_w(map_w2v(cell, df2) + k);
-            }
-        });
-    // Add the two cells' values on each shared face. The broken field is
-    // exchanged first so that faces on a partition edge get both cells.
-    exchange_broken(w3);
+    // Horizontal wind equation, cell by cell into the broken field (no dofs shared between cells), then the two
+    // cells' values added on each shared face. invoke exchanges the broken field before the second kernel, so that
+    // faces on a partition edge get both cells: the one halo exchange of the split operator.
+    if (!y_uv_broken_.is_initialised())
+      y_uv_broken_ = SolverField(model_.spaces.get_fs(w2h.mesh_ptr(), w2h.element_order_h(), w2h.element_order_v(),
+                                                      FsKind::W2HBroken),
+                                 "y_uv_broken");
+    psy::invoke(sik::apply_mixed_u_operator_kernel<S>{}, y_uv_broken_, x_uv, x_w, x_p, mm_vel_op, o_.div_star,
+                o_.u_normalisation, const_u);
     builtins::setval_c(y_uv, 0.0);
-    psy::for_each_cell_coloured(
-        "assemble_w2h_from_w2hb", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          for (int df = 0; df < 4; ++df)
-            for (int k = 0; k < nlayers; ++k)
-              lhs_uv(map_w2h(cell, df) + k) = lhs_uv(map_w2h(cell, df) + k) + broken(cell, df, k);
-        });
-    y_uv.set_dirty();
+    psy::invoke(sik::assemble_w2h_from_w2hb_kernel<S>{}, y_uv, y_uv_broken_);
 
     // Vertical wind and pressure equations, a column at a time.
     psy::invoke(sik::apply_mixed_wp_operator_kernel<S>{}, y_w, y_p, x_uv, x_w, x_p, o_.ptheta2, mt_lumped_inv_f,
@@ -379,9 +341,6 @@ class MixedOperator : public LinearOperatorT<S> {
     const SolverField& mt_lumped_inv = get_wtheta_normalisation_r_solver(model_, o_);
     const SolverOperator& mm_vel_op = get_mm_w2_si_r_solver(model_, o_);
     const SolverField& norm = o_.u_normalisation;
-    const FunctionSpace &w2 = norm.fs(), &w3 = x_p.fs(), &wt = mt_lumped_inv.fs();
-    const Mesh& mesh = w2.mesh();
-    const int nlayers = w2.nlayers();
     const S const_u = o_.tau_u_dt_cp, const_r = o_.tau_r_dt, minus_const_t = -o_.tau_t_dt;
 
     const bool analytic = model_.settings.si.eliminate_variables == "analytic";
@@ -421,35 +380,9 @@ class MixedOperator : public LinearOperatorT<S> {
       builtins::setval_X(y_uv, y_uvw);
   }
 
-  // The halo exchange of LFRic's W2Hbroken field: each cell holds its own
-  // four face values, so it is exchanged like four W3 fields.
-  void exchange_broken(const FunctionSpace& w3) {
-    const Mesh& mesh = w3.mesh();
-    const int owned = mesh.last_edge_cell(), halo = mesh.last_halo_cell(1);
-    if (halo == owned) return;
-    const auto broken = y_uv_broken_;
-    const kernels::Dofmap map = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    const auto fs = model_.fs(FsKind::W3);
-    for (int f = 0; f < 4; ++f) {
-      const SolverField face(fs, "y_uv_broken_face");
-      const auto d = face.data();
-      psy::for_each_cell(
-          "pack_broken", owned, KOKKOS_LAMBDA(const int cell) {
-            for (int k = 0; k < nlayers; ++k) d(map(cell, 0) + k) = broken(cell, f, k);
-          });
-      face.set_dirty();
-      face.halo_exchange(1);
-      Kokkos::parallel_for(
-          "unpack_broken", Kokkos::RangePolicy<>(owned, halo), KOKKOS_LAMBDA(const int cell) {
-            for (int k = 0; k < nlayers; ++k) broken(cell, f, k) = d(map(cell, 0) + k);
-          });
-    }
-  }
-
   Model& model_;
   SiOperators& o_;
-  Kokkos::View<S***> y_uv_broken_;  // (cell, horizontal face, layer)
+  SolverField y_uv_broken_;  // on W2Hbroken: each cell's own four face values
 };
 
 // Port of mixed_schur_preconditioner_type: approximately inverts the mixed

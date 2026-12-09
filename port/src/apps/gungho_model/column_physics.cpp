@@ -15,6 +15,7 @@
 #include "apps/gungho_model/column_physics_kernels.hpp"
 #include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "science/kernels.hpp"
 #include "science/dynamics.hpp"
 #include "infrastructure/psy.hpp"
@@ -159,9 +160,11 @@ std::shared_ptr<WindMaps> build_sample_wind_maps(Model& model) {
   const Coordinates& c = model.coordinates;
   auto maps = std::make_shared<WindMaps>();
   const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
-  maps->u_lon = Operator(w2, w3, "u_lon_sample");
-  maps->u_lat = Operator(w2, w3, "u_lat_sample");
-  maps->u_up = Operator(w2, wt, "u_up_sample");
+  // The operators map to W2broken (get_u_lon_sample: the nodes and basis are those of W2).
+  const auto w2b = model.spaces.get_fs(w2->mesh_ptr(), w2->element_order_h(), w2->element_order_v(), FsKind::W2Broken);
+  maps->u_lon = Operator(w2b, w3, "u_lon_sample");
+  maps->u_lat = Operator(w2b, w3, "u_lat_sample");
+  maps->u_up = Operator(w2b, wt, "u_up_sample");
   const auto g = ops::make_geometry(c);
   const FunctionSpace& wx = c.chi[0].fs();
   std::vector<std::array<r_def, 3>> nodes(w2->ndf());
@@ -245,11 +248,9 @@ std::shared_ptr<WindMaps> build_sample_wind_maps(Model& model) {
 
 // set_wind. Without sampling: the Galerkin projection of the cell-centred
 // components (u_lon, u_lat in W3, u_up in Wtheta) to W2. With
-// sample_physics_winds: each component sampled to the six (broken) W2 dofs of
+// sample_physics_winds: each component sampled to the six W2broken dofs of
 // every cell (dg_matrix_vector, dg_inc_matrix_vector), then averaged onto W2
-// (average_w2b_to_w2). The broken field is not stored: halo cells recompute it
-// from the (exchanged) components, which is what the Fortran's halo exchange
-// of the broken field delivers.
+// (average_w2b_to_w2), for which invoke exchanges the broken field.
 void set_wind(Model& model, const Field& u, const Field& u_lon, const Field& u_lat, const Field& u_up) {
   require_lowest_order(model, "set_wind", model.settings.physics.sample_physics_winds);
   const std::shared_ptr<WindMaps> maps = wind_maps(model);
@@ -257,33 +258,13 @@ void set_wind(Model& model, const Field& u, const Field& u_lon, const Field& u_l
   if (model.settings.physics.sample_physics_winds) {
     if (model.settings.physics.sample_physics_winds_correction && model.u.fs().mesh().is_spherical())
       throw std::runtime_error("gungho_model port: set_wind with sample_physics_winds_correction is not ported");
+    // invoke sample_physics_winds_in_w2
+    const Field u_broken(m.u_lon.fs_to_ptr(), "u_broken");
     builtins::setval_c(u, 0.0);
-    for (const Field* f : {&u_lon, &u_lat, &u_up, &m.rmultiplicity}) ops::exchange_if_dirty(*f);
-    const auto ud = u.data();
-    const kernels::ConstData xlon = u_lon.data(), xlat = u_lat.data(), xup = u_up.data(), rm = m.rmultiplicity.data();
-    const auto lon = m.u_lon.matrix(), lat = m.u_lat.matrix(), up = m.u_up.matrix();
-    const kernels::Dofmap map = u.fs().dofmap(), map_w3 = u_lon.fs().dofmap(), map_wt = u_up.fs().dofmap();
-    const int nlayers = u.fs().nlayers(), ndf_wt = u_up.fs().ndf();
-    const Mesh& mesh = u.fs().mesh();
-    psy::for_each_cell_coloured(
-        "average_w2b_to_w2", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          const auto broken = [&](const int df, const int k) {
-            const int ik = cell * nlayers + k;
-            r_def b = 0.0;
-            b = b + lon(ik, df, 0) * xlon(map_w3(cell, 0) + k);
-            b = b + lat(ik, df, 0) * xlat(map_w3(cell, 0) + k);
-            for (int dft = 0; dft < ndf_wt; ++dft) b = b + up(ik, df, dft) * xup(map_wt(cell, dft) + k);
-            return b;
-          };
-          constexpr int B = 4, T = 5;
-          for (const int df : {3, 2, 1, 0})  // N, E, S, W
-            for (int k = 0; k < nlayers; ++k)
-              ud(map(cell, df) + k) = ud(map(cell, df) + k) + rm(map(cell, df) + k) * broken(df, k);
-          ud(map(cell, B)) = broken(B, 0);
-          for (int k = 1; k < nlayers; ++k) ud(map(cell, B) + k) = 0.5 * (broken(B, k) + broken(T, k - 1));
-          ud(map(cell, T) + nlayers - 1) = broken(T, nlayers - 1);
-        });
-    u.set_dirty();
+    ops::dg_matrix_vector(u_broken, u_lon, m.u_lon);
+    psy::invoke(sik::dg_inc_matrix_vector_kernel<r_def>{}, u_broken, u_lat, m.u_lat);
+    psy::invoke(sik::dg_inc_matrix_vector_kernel<r_def>{}, u_broken, u_up, m.u_up);
+    psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, u_broken, m.rmultiplicity);
     return;
   }
   const Field r_u(u.fs_ptr(), "r_u");

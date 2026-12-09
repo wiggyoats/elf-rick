@@ -4504,3 +4504,32 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
   quadrature rules (`gh_shape = (/ GH_QUADRATURE_XYoZ, GH_QUADRATURE_face /)` or `_edge`) and CROSS / REGION stencils
   on the coordinate vector, and their geometry (`chir2xyz`, great-circle distances) is host code. They run once at
   set-up.
+
+## 2026-12-09 (late night, local) — The broken W2 spaces; the last broken-W2 hand loops through psy::invoke
+
+- `FsKind::W2Broken` and `FsKind::W2HBroken` (LFRic's W2broken, W2Hbroken; `function_space.cpp`): the dofs and basis
+  functions of W2 / W2H, in the same order, but all of them belong to the cell volume (`ndof_vol = ndof_cell`, as
+  `function_space_constructor_helper_functions_mod` counts them), so no dof is shared between cells. The existing
+  dofmap, global-id and halo-routing code needed nothing else. W2Hbroken keeps W2H's face selection (no B/T).
+- invoke: a `W2broken` label accepts a W2Broken field; a W2HBroken one with `w2_parts` (apply_mixed_u_operator and
+  assemble_w2h_from_w2hb name W2broken for mixed_operator_alg's W2Hbroken field); a W2 one with the new kernel flag
+  `w2broken_takes_w2` (restrict_masked_w2, given the W2 mask by limited_area_constants_mod). Both broken kinds count
+  as discontinuous. `W2trace` and the other trace spaces are still refused as unknown (the unit test for that now
+  uses W2trace).
+- **Mixed operator** (`semi_implicit.cpp`): `sik::apply_mixed_u_operator_kernel<S>` into a `SolverField` on
+  W2Hbroken, `setval_c`, `sik::assemble_w2h_from_w2hb_kernel<S>`. invoke exchanges the broken field before the
+  assembly (GH_READ of a discontinuous field by a GH_INC kernel), which replaces the hand pack / exchange / unpack
+  through four W3 scratch fields (`exchange_broken`). The view `y_uv_broken_` is gone.
+- **set_wind with sample_physics_winds** (`column_physics.cpp`): the sampling operators now map to W2broken (as
+  `get_u_lon_sample`'s do), and the Fortran's invoke `sample_physics_winds_in_w2` is followed call for call:
+  `dg_matrix_vector`, two `dg_inc_matrix_vector`, `average_w2b_to_w2_kernel` (new, `fem_kernels.hpp`). Before, the
+  broken values were recomputed inside one fused coloured loop, halo cells from exchanged components.
+- **LAM multigrid masks** (`lam.cpp`): `restrict_masked_w2_kernel` (new, `intergrid_kernels.hpp`) replaces the host
+  loop. The coarse W2 mask is written on owned coarse cells, uncoloured, as the W2broken label makes PSyclone do; a
+  face shared by two cells gets the same value from both.
+- **Tests:** unit tests for the broken spaces (no shared dofs, halo exchange on 1, 2 and 6 ranks), the assembly
+  (halo cells' values reach partition-edge faces only through the exchange), average_w2b_to_w2, the refusals, and
+  restrict_masked_w2. Full suite 354 of 354, `release-rsolver64` 179 of 179.
+- **Timing** (the mixed operator is in the solver's inner loop): old and new binaries alternately, same options.
+  regression_gm_baroclinic_tr_bdf2 (1 rank) 7.31 s and 7.34 s (mean of 4 each); baroclinic_alt2 on 6 ranks × 4
+  threads 41.1 s and 41.7 s (3 each, ranges 40.7–41.5 and 41.2–42.6, overlapping). No cost I can separate from noise.
