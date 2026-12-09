@@ -20,6 +20,7 @@ add_executable(unit_tests
   test_partition.cpp
   test_coordinates.cpp
   test_kernels.cpp
+  test_invoke.cpp
   test_solvers.cpp
   test_ffsl.cpp)
 target_link_libraries(unit_tests PRIVATE lfric Catch2::Catch2)
@@ -28,8 +29,9 @@ target_compile_definitions(unit_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH
 catch_discover_tests(unit_tests PROPERTIES ENVIRONMENT "OMP_PROC_BIND=false")
 
 # Tests that need several MPI processes.
-add_executable(mpi_tests mpi_main.cpp test_halo_exchange.cpp)
+add_executable(mpi_tests mpi_main.cpp test_halo_exchange.cpp test_invoke.cpp)
 target_link_libraries(mpi_tests PRIVATE lfric Catch2::Catch2)
+target_include_directories(mpi_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(mpi_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
 foreach(ranks IN ITEMS 1 2 6)
   add_test(NAME mpi_tests_${ranks}_ranks
