@@ -51,8 +51,15 @@ const char* kind_name(FsKind kind) {
 
 }  // namespace
 
-FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind)
-    : mesh_(std::move(mesh)), k_h_(element_order_h), k_v_(element_order_v), kind_(kind) {
+FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind,
+                             int ndata, bool ndata_first)
+    : mesh_(std::move(mesh)),
+      k_h_(element_order_h),
+      k_v_(element_order_v),
+      kind_(kind),
+      ndata_(ndata),
+      ndata_first_(ndata_first) {
+  if (ndata_ < 1) throw std::invalid_argument("FunctionSpace: ndata must be at least 1");
   switch (kind_) {
     case FsKind::W0: case FsKind::Wtheta: case FsKind::Wchi: case FsKind::W3:
       dim_space_ = 1; dim_space_diff_ = 3; break;
@@ -62,6 +69,43 @@ FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order
   ndof_setup();
   basis_setup();
   dofmap_setup();
+  if (ndata_ > 1) multidata_setup();
+}
+
+// The values of a multidata space: every dof of the base space becomes ndata values (see the constructor). The
+// base numbering is kept for the order of dofs (owned, then annexed, then each halo depth), so every dof count
+// scales by ndata, the dofmap entries become the first value of the dof, and a value's global id is
+// base id * ndata + its index in the dof, which is what the halo routing matches on.
+void FunctionSpace::multidata_setup() {
+  const int nlayers = mesh_->nlayers();
+  // Layers a column of dofs holds (layer-first layout only).
+  int nl = 1;
+  if (!ndata_first_) {
+    if (k_h_ != 0 || k_v_ != 0 || (kind_ != FsKind::W3 && kind_ != FsKind::Wtheta))
+      throw std::runtime_error("FunctionSpace: a layer-first multidata space is ported for lowest-order W3 and Wtheta");
+    nl = kind_ == FsKind::Wtheta ? nlayers + 1 : nlayers;
+  }
+  const std::int64_t nd = ndata_;
+  last_dof_owned_ *= ndata_;
+  last_dof_annexed_ *= ndata_;
+  for (int& l : last_dof_halo_) l *= ndata_;
+  undf_ *= ndata_;
+  for (int& m : dofmap_host_) m *= ndata_;
+  auto host = Kokkos::create_mirror_view(dofmap_);
+  for (std::size_t i = 0; i < dofmap_host_.size(); ++i) host(i / ndof_cell_, i % ndof_cell_) = dofmap_host_[i];
+  Kokkos::deep_copy(dofmap_, host);
+
+  std::vector<std::int64_t> gid(global_dof_id_.size() * nd, -1);
+  for (std::size_t i = 0; i < global_dof_id_.size(); ++i) {
+    if (global_dof_id_[i] < 0) continue;
+    const std::int64_t k = ndata_first_ ? 0 : static_cast<std::int64_t>(i) % nl;
+    for (std::int64_t d = 0; d < nd; ++d) {
+      const std::int64_t m = ndata_first_ ? static_cast<std::int64_t>(i) * nd + d
+                                          : (static_cast<std::int64_t>(i) - k) * nd + d * nl + k;
+      gid[m] = global_dof_id_[i] * nd + d;
+    }
+  }
+  global_dof_id_ = std::move(gid);
 }
 
 // Port of ndof_setup.
@@ -765,11 +809,12 @@ const StencilDofmap& FunctionSpace::stencil_region(int depth) const {
 
 std::shared_ptr<const FunctionSpace> FunctionSpaceCollection::get_fs(const std::shared_ptr<const Mesh>& mesh,
                                                                      int element_order_h, int element_order_v,
-                                                                     FsKind kind) {
-  const auto key = std::make_tuple(mesh->id(), element_order_h, element_order_v, kind);
+                                                                     FsKind kind, int ndata, bool ndata_first) {
+  if (ndata == 1) ndata_first = true;  // one value per dof has one layout
+  const auto key = std::make_tuple(mesh->id(), element_order_h, element_order_v, kind, ndata, ndata_first);
   auto found = spaces_.find(key);
   if (found != spaces_.end()) return found->second;
-  auto fs = std::make_shared<const FunctionSpace>(mesh, element_order_h, element_order_v, kind);
+  auto fs = std::make_shared<const FunctionSpace>(mesh, element_order_h, element_order_v, kind, ndata, ndata_first);
   spaces_.emplace(key, fs);
   return fs;
 }

@@ -1059,216 +1059,137 @@ Kokkos::View<r_def**> compute_vert_mol_coeffs(Model& model, const int global_ord
 // end_of_conservative_step_alg for one forward-Euler stage)
 // ---------------------------------------------------------------------------
 
-using Reconstruction = Kokkos::View<r_def***>;  // (cell, face W S E N bottom top, layer)
+// The reconstruction is a multidata field, as in the Fortran: on W3 (or Wtheta, one more level per column) with ndata
+// = 2, 4 or 6 values per dof, layer first, holding for each cell the value on every face the cell is upwind of
+// (W S E N bottom top). invoke exchanges it like any field, once, when a kernel reads it in the halo.
+using Reconstruction = Field;
 
-// LFRic holds a reconstruction as a multi-valued field and halo-exchanges it
-// before kernels read a neighbour's values. The port keeps it as an array and
-// exchanges it face by face through fields of the same space (W3, or Wtheta
-// for one more level), copying owned cells in and halo cells back out.
-void exchange_reconstruction(const Reconstruction& recon, const std::shared_ptr<const FunctionSpace>& fs,
-                             const int depth) {
-  const Mesh& mesh = fs->mesh();
-  const int owned = mesh.last_edge_cell(), halo = mesh.last_halo_cell(depth);
-  if (halo == owned) return;  // nothing held in the halo (one process)
-  const int nfaces = static_cast<int>(recon.extent(1)), nlevels = static_cast<int>(recon.extent(2));
-  const kernels::Dofmap map = fs->dofmap();
-  for (int f = 0; f < nfaces; ++f) {
-    const Field face(fs, "reconstruction_face");
-    const auto d = face.data();
-    psy::for_each_cell(
-        "pack_reconstruction", owned, KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlevels; ++k) d(map(cell, 0) + k) = recon(cell, f, k);
-        });
-    face.set_dirty();
-    face.halo_exchange(depth);
-    Kokkos::parallel_for(
-        "unpack_reconstruction", Kokkos::RangePolicy<>(owned, halo), KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlevels; ++k) recon(cell, f, k) = d(map(cell, 0) + k);
-        });
-  }
+// A reconstruction field with `ndata` values per dof on the W3 or Wtheta space of `fs` (get_fs with ndata_first
+// = .false.).
+Field make_reconstruction(Model& model, const FunctionSpace& fs, const int ndata, const std::string& name) {
+  return Field(model.spaces.get_fs(fs.mesh_ptr(), fs.element_order_h(), fs.element_order_v(), fs.kind(), ndata, false),
+               name);
 }
 
-// Port of poly2d_reconstruction_code: the field's value on each side face,
-// from the 3 x 3 block of columns around the cell.
+// The reconstruction as (cell, face, level), for the hand loops that still read the neighbours' values.
+// `nlevels` is the number of values of a face in a column (nlayers on W3, nlayers + 1 on Wtheta).
+using ReconstructionView = Kokkos::View<const r_def***, Kokkos::LayoutRight, Kokkos::MemoryUnmanaged>;
+ReconstructionView reconstruction_view(const Reconstruction& recon, const int nlevels) {
+  const int ndata = recon.ndata();
+  return ReconstructionView(recon.data().data(), recon.fs().undf() / (ndata * nlevels), ndata, nlevels);
+}
+
+// The coefficient fields: the Fortran holds the reconstruction weights as multidata fields, ndata first (W3 on the
+// 2D mesh for the horizontal weights, Wtheta for the vertical ones). The weights are built on the host in views;
+// this moves one into a field whose cell c has its values from c * (values per cell).
+template <class View>
+Field coefficient_field(Model& model, const std::shared_ptr<const Mesh>& mesh, const FsKind kind, const int k_h,
+                        const int k_v, const int ndata, const View& weights, const char* name) {
+  const auto fs = model.spaces.get_fs(mesh, k_h, k_v, kind, ndata, true);
+  const Field field(fs, name);
+  const auto data = field.data();
+  const View w = weights;
+  constexpr int rank = View::rank;
+  const int ncells = static_cast<int>(w.extent(0)), per_cell = static_cast<int>(w.size() / w.extent(0));
+  const int inner = rank == 3 ? static_cast<int>(w.extent(2)) : 1;
+  if (static_cast<std::int64_t>(ncells) * per_cell > fs->undf())
+    throw std::runtime_error(std::string("gungho_model port: the weights ") + name + " do not fit their field");
+  Kokkos::parallel_for(
+      name, Kokkos::RangePolicy<>(0, ncells), KOKKOS_LAMBDA(const int cell) {
+        for (int j = 0; j < per_cell; ++j) {
+          if constexpr (rank == 2)
+            data(cell * per_cell + j) = w(cell, j);
+          else
+            data(cell * per_cell + j) = w(cell, j / inner, j % inner);
+        }
+      });
+  return field;
+}
+
+// Port of get_hori_w3_mol_coeffs / get_hori_wt_mol_coeffs: the weights as a W3 multidata field on the 2D mesh.
+const Field& get_hori_mol_coeffs(Model& model, const bool for_wtheta) {
+  Field& coeffs = for_wtheta ? model.transport.hori_wt_mol_coeffs : model.transport.hori_w3_mol_coeffs;
+  if (!coeffs.is_initialised()) {
+    const Kokkos::View<r_def**> weights = compute_hori_mol_coeffs(model, for_wtheta);
+    coeffs = coefficient_field(model, model.meshes.twod, FsKind::W3, 0, 0, static_cast<int>(weights.extent(1)), weights,
+                               for_wtheta ? "hori_wt_mol_coeffs" : "hori_w3_mol_coeffs");
+  }
+  return coeffs;
+}
+
+// Port of get_vert_w3_mol_coeffs / get_reversible_vert_w3_mol_coeffs: a Wtheta multidata field, ndata values per
+// level.
+const Field& get_vert_w3_mol_coeffs(Model& model, const bool reversible, const int global_order, const int ndata) {
+  Field& coeffs = reversible ? model.transport.rev_vert_w3_mol_coeffs : model.transport.vert_w3_mol_coeffs;
+  if (!coeffs.is_initialised()) {
+    const Kokkos::View<r_def**> weights = compute_vert_mol_coeffs(model, global_order, ndata);
+    const FunctionSpace& wth = model.height_wth.fs();
+    coeffs = coefficient_field(model, wth.mesh_ptr(), FsKind::Wtheta, wth.element_order_h(), wth.element_order_v(), ndata,
+                               weights, reversible ? "rev_vert_w3_mol_coeffs" : "vert_w3_mol_coeffs");
+  }
+  return coeffs;
+}
+
+// The halo exchange of a reconstruction before a hand loop reads the neighbours' values in the halo (the PSy layer
+// of the Fortran kernels does this: if the field is dirty to that depth).
+void exchange_reconstruction(const Reconstruction& recon, const int depth) {
+  if (recon.is_dirty(depth)) recon.halo_exchange(depth);
+}
+
+// The reconstruction of a field on the four side faces of each cell, in `recon`: ports of the invokes of
+// hori_w3_reconstruct_alg and wt_advective_update_alg (polyh_w3/wtheta_koren, poly1d_reconstruction and
+// poly2d_reconstruction kernels).
 void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool koren = false) {
-  TransportConstants& tc = model.transport;
   const bool on_wtheta = field.fs().kind() == FsKind::Wtheta;
+  const NamelistTransport& t = model.settings.transport;
   if (koren) {
     // polyh_wtheta_koren_code: the upwind-biased edge value with the Koren
     // limiter, from the cross of five columns (centre, W, S, E, N).
     if (!on_wtheta) throw std::runtime_error("gungho_model port: the Koren limiter is ported for Wtheta fields only");
-    if (model.settings.transport.panel_edge_treatment != "none")
+    if (t.panel_edge_treatment != "none")
       throw std::runtime_error("gungho_model port: the Koren limiter is ported without panel-edge treatment only");
-    const int extent = model.settings.transport.fv_horizontal_order / 2;
-    if (field.is_dirty(extent)) field.halo_exchange(extent);
-    const FunctionSpace& fs = field.fs();
-    const Kokkos::View<const int***> smap = fs.stencil_cross(extent).dofmap;
-    const Kokkos::View<const int*> ssize = fs.stencil_cross(extent).local_size;
-    const kernels::ConstData tracer = field.data();
-    const int nlayers = fs.nlayers();
-    psy::for_each_cell(
-        "polyh_wtheta_koren", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          // point(:, df): the three columns (0-based cross indices) for face df
-          const int point[4][3] = {{3, 0, 1}, {4, 0, 2}, {1, 0, 3}, {2, 0, 4}};
-          const r_def small_r_tran = 1.0e-30;
-          for (int df = 0; df < 4; ++df)
-            for (int k = 0; k <= nlayers; ++k) {
-              if (ssize(cell) < 5) {
-                recon(cell, df, k) = tracer(smap(cell, 0, 0) + k);
-                continue;
-              }
-              const r_def t0 = tracer(smap(cell, point[df][0], 0) + k), t1 = tracer(smap(cell, point[df][1], 0) + k),
-                          t2 = tracer(smap(cell, point[df][2], 0) + k);
-              const r_def x = t1 - t0;
-              const r_def y = t2 - t1;
-              const r_def r = y / (Kokkos::fmax(Kokkos::fabs(x), small_r_tran) * Kokkos::copysign(1.0, x));
-              const r_def r1 = 2.0 * r;
-              const r_def r2 = (1.0 + r1) / 3.0;
-              // max(0, min(r1, r2, 2)), as gfortran evaluates MIN and MAX
-              r_def m = r1;
-              if (r2 < m) m = r2;
-              if (2.0 < m) m = 2.0;
-              const r_def phi = m > 0.0 ? m : 0.0;
-              recon(cell, df, k) = t1 + 0.5 * phi * x;
-            }
-        });
+    const int extent = t.fv_horizontal_order / 2;
+    psy::invoke(tk::polyh_wtheta_koren_kernel{}, recon, psy::stencil(field, extent));
     return;
   }
-  Kokkos::View<r_def**>& coeffs = on_wtheta ? tc.hori_wt_mol_coeffs : tc.hori_w3_mol_coeffs;
-  if (coeffs.extent(0) == 0) coeffs = compute_hori_mol_coeffs(model, on_wtheta);
-  const int extent = model.settings.transport.fv_horizontal_order / 2;
-  if (field.is_dirty(extent)) field.halo_exchange(extent);
-  if (model.settings.transport.oned_reconstruction) {
+  const int order = t.fv_horizontal_order;
+  const int extent = order / 2;
+  const Field& coeffs = get_hori_mol_coeffs(model, on_wtheta);
+  if (t.oned_reconstruction) {
     // poly1d_reconstruction_code, on the field remapped onto the extended
     // mesh when the panel edges are treated that way.
-    const int order = model.settings.transport.fv_horizontal_order, np = order + 1;
-    const FunctionSpace& fs = field.fs();
-    const Kokkos::View<const int***> smap = fs.stencil_cross(extent).dofmap;
-    const int nl = fs.nlayers() + (on_wtheta ? 1 : 0);
-    const Kokkos::View<const r_def**> coeff = coeffs;
-    const std::string& edges = model.settings.transport.panel_edge_treatment;
+    const std::string& edges = t.panel_edge_treatment;
     if (edges != "none" && edges != "extended_mesh")
       throw std::runtime_error("gungho_model port: panel_edge_treatment '" + edges + "' with method-of-lines transport is not ported");
-    const Field source = edges == "extended_mesh" ? remap_on_extended_mesh(model, field, order / 2) : field;
-    const kernels::ConstData tracer = source.data();
-    const int stencil_depth = order / 2;
-    psy::for_each_cell(
-        "poly1d_reconstruction", fs.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          for (int f = 0; f < 4; ++f) {
-            for (int k = 0; k < nl; ++k) recon(cell, f, k) = 0.0;
-            const int face_mod = ((f + 2) % 2) * stencil_depth;
-            for (int p = 0; p < np; ++p) {
-              // map1d for stencil depth one: the cell, then the two neighbours on the line.
-              const int stencil = p == 0 ? 0 : (p == 1 ? 1 + face_mod : 1 + order + face_mod);
-              const r_def c = coeff(cell, p + f * np);
-              const int id_t = smap(cell, stencil, 0);
-              for (int k = 0; k < nl; ++k) recon(cell, f, k) = recon(cell, f, k) + tracer(id_t + k) * c;
-            }
-          }
-        });
+    const Field source = edges == "extended_mesh" ? remap_on_extended_mesh(model, field, extent) : field;
+    psy::invoke(tk::poly1d_reconstruction_kernel{}, recon, psy::stencil(source, extent), coeffs, order);
     return;
   }
-  const FunctionSpace& w3 = field.fs();
-  const StencilDofmap& st = w3.stencil_region(extent);
-  const Kokkos::View<const int***> stencil = st.dofmap;
-  const Kokkos::View<const int*> cells_in_stencil = st.local_size;
-  // Values per column: one per layer for W3, one per level for Wtheta.
-  const int stencil_size = st.size, nlayers = w3.nlayers() + (on_wtheta ? 1 : 0);
-  const Kokkos::View<const r_def**> coeff = coeffs;
-  const kernels::ConstData tracer = field.data();
-  psy::for_each_cell(
-      "poly2d_reconstruction", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int f = 0; f < 4; ++f) {
-          for (int k = 0; k < nlayers; ++k) recon(cell, f, k) = 0.0;
-          for (int p = 0; p < cells_in_stencil(cell); ++p) {
-            const r_def c = coeff(cell, p + f * stencil_size);
-            const int id_t = stencil(cell, p, 0);
-            for (int k = 0; k < nlayers; ++k) recon(cell, f, k) = recon(cell, f, k) + tracer(id_t + k) * c;
-          }
-        }
-      });
+  // poly2d_reconstruction_code: the 3 x 3 block of columns around the cell.
+  const int stencil_size = field.fs().stencil_region(extent).size;
+  psy::invoke(tk::poly2d_reconstruction_kernel{}, recon, psy::stencil(field, extent), coeffs, stencil_size);
 }
 
-// Port of poly1d_vert_w3_reconstruction_code: the field's value on the bottom
-// and top faces of each cell. `reversible` picks the two-cell weights centred
-// on each face; otherwise the three-cell sets are used.
+// Port of vert_w3_reconstruct_alg (poly1d_vert_w3_reconstruction_kernel): the field's value on the bottom and top
+// faces of each cell. `reversible` picks the two-cell weights centred on each face; otherwise the three-cell sets
+// are used. The values go behind the four horizontal ones of the six-value reconstruction.
 void vert_w3_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool logspace,
                          const bool reversible) {
-  TransportConstants& tc = model.transport;
   const int fv_vertical_order = model.settings.transport.fv_vertical_order;
   const int global_order = reversible ? fv_vertical_order - 1 : fv_vertical_order;
   const int ndata = reversible ? fv_vertical_order : 2 * (fv_vertical_order + 1);
-  Kokkos::View<r_def**>& coeffs = reversible ? tc.rev_vert_w3_mol_coeffs : tc.vert_w3_mol_coeffs;
-  if (coeffs.extent(0) == 0) coeffs = compute_vert_mol_coeffs(model, global_order, ndata);
-  const FunctionSpace& w3 = field.fs();
-  const int nlayers = w3.nlayers();
-  const int order = global_order < nlayers - 1 ? global_order : nlayers - 1;
-  const int use_upwind = (order + 1) % 2;
-  const Kokkos::View<const r_def**> coeff = coeffs;
-  const kernels::ConstData tracer = field.data();
-  const kernels::Dofmap map_w3 = w3.dofmap();
-  const int half = (order + 1) / 2;  // floor((order + 1) / 2)
-  const r_def eps_r_tran = 2.220446049250313e-16;
-  psy::for_each_cell(
-      "poly1d_vert_w3_reconstruction", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ij = map_w3(cell, 0);
-        for (int f = 0; f < 2; ++f)
-          for (int k = 0; k < nlayers; ++k) {
-            // The cells used, shifted to stay inside the column.
-            int first = k - half + f * (1 - use_upwind);
-            if (first < 0) first = 0;
-            if (first + order > nlayers - 1) first = nlayers - 1 - order;
-            r_def new_tracer = logspace ? 1.0 : 0.0;
-            for (int p = 0; p <= order; ++p) {
-              const r_def value = tracer(ij + first + p);
-              const r_def c = coeff(cell, p + f * (global_order + 1) + k * ndata);
-              if (logspace) {
-                const r_def magnitude = Kokkos::fabs(value);
-                new_tracer = new_tracer * Kokkos::pow(magnitude > eps_r_tran ? magnitude : eps_r_tran, c);
-              } else {
-                new_tracer = new_tracer + c * value;
-              }
-            }
-            recon(cell, 4 + f, k) = new_tracer;
-          }
-      });
+  const Field& coeffs = get_vert_w3_mol_coeffs(model, reversible, global_order, ndata);
+  psy::invoke(tk::poly1d_vert_w3_reconstruction_kernel{4}, recon, field, coeffs, ndata, global_order, logspace);
 }
 
-// Ports of horizontal_mass_flux_code and vertical_mass_flux_code: the flux of
-// the field through each face, taking the value reconstructed in the cell
-// the wind blows out of.
+// Ports of the invokes of horizontal_mass_flux_kernel_type and vertical_mass_flux_kernel_type in
+// advective_and_flux_alg: the flux of the field through each face, taking the value reconstructed in the cell the
+// wind blows out of. (The wind is exchanged and the reconstruction read to depth one by the horizontal kernel.)
 void mass_flux_from_reconstruction(const Field& mass_flux, const Field& wind, const Reconstruction& recon,
                                    const bool do_h = true, const bool do_v = true) {
-  ops::exchange_if_dirty(wind);
   builtins::setval_c(mass_flux, 0.0);
-  const auto flux = mass_flux.data();
-  const kernels::ConstData w = wind.data();
-  const FunctionSpace& w2 = wind.fs();
-  const kernels::Dofmap map_w2 = w2.dofmap();
-  const int nlayers = w2.nlayers();
-  const Mesh& mesh = w2.mesh();
-  if (do_h)
-  psy::for_each_cell_coloured(
-      "horizontal_mass_flux", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) {
-            const int i = map_w2(cell, df) + k;
-            if (w(i) * v_dot_n[df] > 0.0) flux(i) = flux(i) + recon(cell, df, k) * w(i);
-          }
-      });
-  if (do_v)
-  psy::for_each_cell(
-      "vertical_mass_flux", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int base = map_w2(cell, W2_B);
-        flux(base) = 0.0;
-        for (int k = 1; k <= nlayers - 1; ++k) {
-          const r_def wgt = 0.5 - Kokkos::copysign(0.5, w(base + k));
-          flux(base + k) = w(base + k) * (wgt * recon(cell, 4, k) + (1.0 - wgt) * recon(cell, 5, k - 1));
-        }
-        flux(base + nlayers) = 0.0;
-      });
-  mass_flux.set_dirty();
+  if (do_h) psy::invoke(tk::horizontal_mass_flux_kernel{}, mass_flux, wind, recon);
+  if (do_v) psy::invoke(tk::vertical_mass_flux_kernel{}, mass_flux, wind, recon);
 }
 
 // Port of get_rk_transport_weights: the stages of the Runge-Kutta scheme the
@@ -1405,7 +1326,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   // forms the flux that the step as a whole is made from (and, on all but the
   // last substep, also advances the field for the next substep).
   const bool fem = t.operators == "fem";
-  const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
+  const Reconstruction recon = fem ? Field() : make_reconstruction(model, w3, 6, "reconstruction");
   const Field recon_fem = fem ? Field(tc.transporting_wind.fs_ptr(), "reconstruction") : Field();
   for (int substep = 1; substep <= number_substeps; ++substep) {
     const bool final_substep = substep == number_substeps;
@@ -1426,7 +1347,6 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
       }
       hori_reconstruct(model, recon, rhs_field);
       vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
-      exchange_reconstruction(recon, field.fs_ptr(), 1);
       if (do_flux) mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
       if (do_advective) {
         w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
@@ -1527,8 +1447,9 @@ namespace {
 // Port of poly_adv_update_code: u.grad(field) in the horizontal, from the
 // field reconstructed on the four side faces, each face taking the value
 // from whichever of its two cells is upwind.
-void poly_adv_update(const Field& advective, const Reconstruction& recon, const Field& wind) {
+void poly_adv_update(const Field& advective, const Reconstruction& recon_field, const Field& wind) {
   ops::exchange_if_dirty(wind);
+  exchange_reconstruction(recon_field, 1);
   const FunctionSpace& wt = advective.fs();
   const FunctionSpace& w2 = wind.fs();
   const Mesh& mesh = wt.mesh();
@@ -1545,6 +1466,7 @@ void poly_adv_update(const Field& advective, const Reconstruction& recon, const 
   const kernels::ConstData w = wind.data();
   const kernels::Dofmap map_w2 = w2.dofmap(), map_wt = wt.dofmap();
   const int nlayers = wt.nlayers();
+  const ReconstructionView recon = reconstruction_view(recon_field, nlayers + 1);
   psy::for_each_cell(
       "poly_adv_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
         const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
@@ -1578,50 +1500,25 @@ void poly_adv_update(const Field& advective, const Reconstruction& recon, const 
   advective.set_dirty();
 }
 
-// Port of poly1d_vert_adv_code: adds w d(field)/dz at the interior levels.
-// `reversible` uses the centred set of levels; otherwise one more level is
-// used, taken from the side the wind blows from.
+// Port of the invoke of poly1d_vert_adv_kernel_type in vert_wt_update_alg: adds w d(field)/dz at the interior
+// levels. `reversible` uses the centred set of levels; otherwise one more level is used, taken from the side the
+// wind blows from. The wind is the vertical part of the W2 wind, split off as wt_advective_update_alg does.
 void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, const Field& field, const bool logspace,
                      const bool reversible) {
-  TransportConstants& tc = model.transport;
   const int global_order = model.settings.transport.fv_vertical_order + (reversible ? 0 : 1);
-  Kokkos::View<r_def***>& coeffs = reversible ? tc.rev_vert_wt_mol_coeffs : tc.vert_wt_mol_coeffs;
-  if (coeffs.extent(0) == 0) coeffs = compute_vert_adv_coeffs(model, global_order);
-  const FunctionSpace& wt = field.fs();
-  const int nlayers = wt.nlayers();
-  const int vertical_order = global_order < nlayers - 1 ? global_order : nlayers - 1;
-  const int half = vertical_order / 2;  // floor(vertical_order / 2)
-  const int use_upwind = vertical_order % 2;
-  const Kokkos::View<const r_def***> coeff = coeffs;
-  const auto adv = advective.data();
-  const kernels::ConstData w = wind.data(), tracer = field.data();
-  const kernels::Dofmap map_wt = wt.dofmap(), map_w2 = wind.fs().dofmap();
-  const r_def eps_r_tran = 2.220446049250313e-16;
-  psy::for_each_cell(
-      "poly1d_vert_adv", wt.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ij = map_wt(cell, 0), wbase = map_w2(cell, W2_B);
-        for (int k = 1; k <= nlayers - 1; ++k) {
-          // nint(0.5 (1 + sign(1, w))): one for an upward (or zero) wind.
-          const int upwind = Kokkos::signbit(w(wbase + k)) ? 0 : 1;
-          const int upwind_offset = use_upwind * upwind;
-          int first = k - half - upwind_offset;
-          if (first < 0) first = 0;
-          if (first + vertical_order > nlayers) first = nlayers - vertical_order;
-          r_def dpdz = 0.0;
-          for (int p = 0; p <= vertical_order; ++p) {
-            const r_def value = tracer(ij + first + p);
-            const r_def c = coeff(cell, k, p + upwind_offset * (global_order + 1));
-            if (logspace) {
-              const r_def magnitude = Kokkos::fabs(value);
-              dpdz = dpdz + c * Kokkos::log(magnitude > eps_r_tran ? magnitude : eps_r_tran);
-            } else {
-              dpdz = dpdz + c * value;
-            }
-          }
-          if (logspace) dpdz = tracer(ij + k) * dpdz;
-          adv(ij + k) = adv(ij + k) + w(wbase + k) * dpdz;
-        }
-      });
+  Field& coeffs = reversible ? model.transport.rev_vert_wt_mol_coeffs : model.transport.vert_wt_mol_coeffs;
+  if (!coeffs.is_initialised()) {
+    const Kokkos::View<r_def***> weights = compute_vert_adv_coeffs(model, global_order);
+    const FunctionSpace& wth = field.fs();
+    coeffs = coefficient_field(model, wth.mesh_ptr(), FsKind::Wtheta, wth.element_order_h(), wth.element_order_v(),
+                               static_cast<int>(weights.extent(2)), weights,
+                               reversible ? "rev_vert_wt_mol_coeffs" : "vert_wt_mol_coeffs");
+  }
+  const int ndata = 2 * (global_order + 1);
+  const Field wind_h(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2H), "wind_h"),
+      wind_v(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2V), "wind_v");
+  split_w2_field(model, wind_h, wind_v, wind);
+  psy::invoke(tk::poly1d_vert_adv_kernel{}, advective, wind_v, field, coeffs, ndata, global_order, logspace);
 }
 
 }  // namespace
@@ -1630,9 +1527,8 @@ void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, co
 // for consistent_wind_alg with method-of-lines theta transport.
 void hori_wt_update(Model& model, const Field& u_grad_f, const Field& wind_h, const Field& field) {
   const FunctionSpace& wt = field.fs();
-  const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
+  const Reconstruction recon = make_reconstruction(model, wt, 4, "h_reconstruction");
   hori_reconstruct(model, recon, field);
-  exchange_reconstruction(recon, field.fs_ptr(), 1);
   poly_adv_update(u_grad_f, recon, wind_h);
 }
 
@@ -1663,7 +1559,7 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
   std::vector<Field> rk_field;
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
 
-  const Reconstruction recon("h_reconstruction", wt.mesh().ncells_2d(), 4, wt.nlayers() + 1);
+  const Reconstruction recon = make_reconstruction(model, wt, 4, "h_reconstruction");
   for (int substep = 1; substep <= number_substeps; ++substep) {
   builtins::setval_X(field_n, field_np1);
   for (int stage = 0; stage < rk.nstage; ++stage) {
@@ -1675,7 +1571,6 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
       fem_wtheta_advective(model, u_grad_f, rhs_field, tc.transporting_wind);
     } else {
     hori_reconstruct(model, recon, rhs_field);
-    exchange_reconstruction(recon, field.fs_ptr(), 1);
     poly_adv_update(u_grad_f, recon, tc.transporting_wind);
     poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
                     t.reversible[field_index] && final_rk_stage);
@@ -1717,9 +1612,10 @@ namespace {
 // Ports of w3h_advective_update_code and w3v_advective_update_code:
 // u.grad(field) from the field reconstructed on each cell's six faces, each
 // face taking the value from the upwind side.
-void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon, const Field& wind,
+void w3_advective_update(Model& model, const Field& adv_inc, const Reconstruction& recon_field, const Field& wind,
                          const bool do_h, const bool do_v) {
   ops::exchange_if_dirty(wind);
+  if (do_h) exchange_reconstruction(recon_field, 1);  // w3h_advective_update reads the neighbours' values
   const FunctionSpace& w3 = adv_inc.fs();
   const Mesh& mesh = w3.mesh();
   const auto adjacent = ops::adjacent_face(mesh);
@@ -1736,6 +1632,7 @@ void w3_advective_update(Model& model, const Field& adv_inc, const Reconstructio
   const kernels::ConstData w = wind.data();
   const kernels::Dofmap map_w2 = wind.fs().dofmap(), map_w3 = w3.dofmap();
   const int nlayers = w3.nlayers();
+  const ReconstructionView recon = reconstruction_view(recon_field, nlayers);
   builtins::setval_c(adv_inc, 0.0);
   psy::for_each_cell(
       "w3_advective_update", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
@@ -1783,14 +1680,13 @@ void mol_advective_w3(TransportController& tc, const Field& field_np1, const Fie
   std::vector<Field> rk_field;
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   builtins::setval_X(field_n, field_np1);
-  const Reconstruction recon("reconstruction", w3.mesh().ncells_2d(), 6, w3.nlayers());
+  const Reconstruction recon = make_reconstruction(model, w3, 6, "reconstruction");
   for (int stage = 0; stage < rk.nstage; ++stage) {
     const bool final_rk_stage = stage == rk.nstage - 1;
     builtins::setval_X(rk_field[stage], field_np1);
     rk_stage_state(rhs_field, rk, rk_field, stage);
     hori_reconstruct(model, recon, rhs_field);
     vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
-    exchange_reconstruction(recon, field.fs_ptr(), 1);
     w3_advective_update(model, rhs, recon, tc.transporting_wind);
     builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
   }
@@ -2098,7 +1994,7 @@ void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const 
   for (int stage = 0; stage < rk.nstage; ++stage) rk_field.emplace_back(field.fs_ptr(), "rk_field");
   const Field rhs_field(field.fs_ptr(), "rhs_field"), field_n(field.fs_ptr(), "field_n"), rhs(field.fs_ptr(), "rhs");
   builtins::setval_X(field_np1, field);
-  const Reconstruction recon("reconstruction", fs.mesh().ncells_2d(), wtheta ? 4 : 6, fs.nlayers() + (wtheta ? 1 : 0));
+  const Reconstruction recon = make_reconstruction(model, fs, wtheta ? 4 : 6, "reconstruction");
 
   if (conservative) {
     const Field flux_step(wind.fs_ptr(), "flux_step");
@@ -2126,7 +2022,6 @@ void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const 
         // reconstruct_w3_field_alg in this direction
         if (do_h) hori_reconstruct(model, recon, rhs_field);
         if (do_v) vert_w3_reconstruct(model, recon, rhs_field, t.log_space[i], t.reversible[i] && final_rk_stage);
-        exchange_reconstruction(recon, field.fs_ptr(), 1);
         if (do_flux) mass_flux_from_reconstruction(flux_step, wind, recon, do_h, do_v);
         if (do_advective) {
           w3_advective_update(model, rhs, recon, wind, do_h, do_v);
@@ -2160,7 +2055,6 @@ void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const 
         builtins::setval_c(u_grad_f, 0.0);
         if (do_h) {
           hori_reconstruct(model, recon, rhs_field, hmono == 3);
-          exchange_reconstruction(recon, field.fs_ptr(), 1);
           poly_adv_update(u_grad_f, recon, wind);
         } else {
           poly1d_vert_adv(model, u_grad_f, wind, rhs_field, t.log_space[i], t.reversible[i] && final_rk_stage);
@@ -2169,7 +2063,6 @@ void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const 
       } else {
         if (do_h) hori_reconstruct(model, recon, rhs_field);
         if (do_v) vert_w3_reconstruct(model, recon, rhs_field, t.log_space[i], t.reversible[i] && final_rk_stage);
-        exchange_reconstruction(recon, field.fs_ptr(), 1);
         w3_advective_update(model, rhs, recon, wind, do_h, do_v);
       }
       if (final_rk_stage && ((do_h && hmono == 2) || (do_v && vmono == 2)))

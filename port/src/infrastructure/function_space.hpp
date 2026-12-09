@@ -39,7 +39,14 @@ struct Stencil2D {
 
 class FunctionSpace {
  public:
-  FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind);
+  // ndata > 1 makes a multidata space (LFRic's get_fs(mesh, k_h, k_v, kind, ndata, ndata_first)): every dof holds
+  // `ndata` values. ndata_first: the values of a dof are adjacent, index = dof * ndata + d. Otherwise ("layer
+  // first", W3 and Wtheta only) a column of nl layers holds ndata runs of nl values, index = column_start * ndata +
+  // d * nl + k. In both the dofmap entry is the Fortran's map_md(1) (the first value of the dof's first layer), the
+  // dof counts (undf, last_dof_*) are ndata times those of the base space, and the halo routing moves all ndata
+  // values.
+  FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind,
+                int ndata = 1, bool ndata_first = true);
 
   FsKind kind() const { return kind_; }
   const Mesh& mesh() const { return *mesh_; }
@@ -53,6 +60,8 @@ class FunctionSpace {
   int ndof_face_v() const { return ndof_face_v_; }  // dofs on a top or bottom face
   int undf() const { return undf_; }                // values a field holds (owned + halos)
   int ndof_glob() const { return ndof_glob_; }
+  int ndata() const { return ndata_; }
+  bool ndata_first() const { return ndata_first_; }
   int dim_space() const { return dim_space_; }
   int dim_space_diff() const { return dim_space_diff_; }
 
@@ -95,10 +104,13 @@ class FunctionSpace {
   void ndof_setup();
   void basis_setup();
   void dofmap_setup();
+  void multidata_setup();
 
   std::shared_ptr<const Mesh> mesh_;
   int k_h_, k_v_;
   FsKind kind_;
+  int ndata_ = 1;
+  bool ndata_first_ = true;
   int ndof_vert_ = 0, ndof_edge_h_ = 0, ndof_edge_v_ = 0, ndof_face_h_ = 0, ndof_face_v_ = 0, ndof_vol_ = 0;
   int ndof_cell_ = 0, ndof_glob_ = 0, undf_ = 0;
   int dim_space_ = 1, dim_space_diff_ = 3;
@@ -126,11 +138,12 @@ class FunctionSpace {
 class FunctionSpaceCollection {
  public:
   std::shared_ptr<const FunctionSpace> get_fs(const std::shared_ptr<const Mesh>& mesh, int element_order_h,
-                                              int element_order_v, FsKind kind);
+                                              int element_order_v, FsKind kind, int ndata = 1,
+                                              bool ndata_first = true);
   void clear() { spaces_.clear(); }
 
  private:
-  std::map<std::tuple<int, int, int, FsKind>, std::shared_ptr<const FunctionSpace>> spaces_;
+  std::map<std::tuple<int, int, int, FsKind, int, bool>, std::shared_ptr<const FunctionSpace>> spaces_;
 };
 
 }  // namespace lfric
