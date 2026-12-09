@@ -33,16 +33,24 @@ void gw_ussp(int levels, int rows, int row_length, int global_row_length, double
   using planet_constants_mod::recip_a2;
   using gw_ussp_params_mod::idir;
   using tuning_segments_mod::ussp_seg_size;
-  using atm_fields_bounds_mod::udims;
-  using atm_fields_bounds_mod::vdims;
-  using atm_fields_bounds_mod::pdims;
-  using atm_fields_bounds_mod::tdims;
-  using atm_fields_bounds_mod::udims_s;
-  using atm_fields_bounds_mod::vdims_s;
-  using atm_fields_bounds_mod::pdims_s;
-  using atm_fields_bounds_mod::tdims_s;
-  using atm_fields_bounds_mod::pdims_l;
-  using atm_fields_bounds_mod::tdims_l;
+  // The horizontal extent of every bound is this call's row_length (the module bounds hold the whole domain, and
+  // this routine may be called on a chunk of the columns from several threads): local copies, the vertical and
+  // halo parts as set by the module. For a call over the whole domain the copies equal the module bounds.
+  auto local = [row_length](atm_fields_bounds_mod::array_dims d) {
+    d.i_end = d.i_start + row_length - 1;
+    d.i_len = row_length;
+    return d;
+  };
+  const auto udims = local(atm_fields_bounds_mod::udims);
+  const auto vdims = local(atm_fields_bounds_mod::vdims);
+  const auto pdims = local(atm_fields_bounds_mod::pdims);
+  const auto tdims = local(atm_fields_bounds_mod::tdims);
+  const auto udims_s = local(atm_fields_bounds_mod::udims_s);
+  const auto vdims_s = local(atm_fields_bounds_mod::vdims_s);
+  const auto pdims_s = local(atm_fields_bounds_mod::pdims_s);
+  const auto tdims_s = local(atm_fields_bounds_mod::tdims_s);
+  const auto pdims_l = local(atm_fields_bounds_mod::pdims_l);
+  const auto tdims_l = local(atm_fields_bounds_mod::tdims_l);
   using level_heights_mod::eta_theta_levels;
   const int tkfix0start = 0;
   const int tkfix1start = 1;
