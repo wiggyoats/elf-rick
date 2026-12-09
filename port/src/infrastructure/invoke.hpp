@@ -1227,6 +1227,8 @@ inline const char* fs_kind_name(const FsKind k) {
     case FsKind::W3: return "W3";
     case FsKind::Wtheta: return "Wtheta";
     case FsKind::Wchi: return "Wchi";
+    case FsKind::W2Broken: return "W2broken";
+    case FsKind::W2HBroken: return "W2Hbroken";
   }
   return "?";
 }
@@ -1259,7 +1261,7 @@ inline std::string describe(const FunctionSpace& fs) {
 
 // The port's discontinuous spaces (no dof shared between cells).
 inline bool kind_is_discontinuous(const FsKind k) {
-  return k == FsKind::W3 || k == FsKind::Wtheta || k == FsKind::W2V;
+  return k == FsKind::W3 || k == FsKind::Wtheta || k == FsKind::W2V || k == FsKind::W2Broken || k == FsKind::W2HBroken;
 }
 
 inline bool same_space(const FunctionSpace& a, const FunctionSpace& b) {
@@ -1275,8 +1277,14 @@ inline bool same_space(const FunctionSpace& a, const FunctionSpace& b) {
 // given W2H or W2V fields under their W2 label. PSyclone does not check the
 // space: the loop, colouring and halo rules follow the label, and the kernel
 // sees the field's own ndf and dofmap (the Fortran's ndf_w2 is the field's).
-// Without the flag a W2 label accepts W2 only.
-inline bool space_accepts(const SpaceId m, const FsKind k, bool& known, const bool w2_parts = false) {
+// Without the flag a W2 label accepts W2 only. The same flag lets a W2broken label take a W2Hbroken field.
+//
+// w2broken_takes_w2: the kernel declares `static constexpr bool w2broken_takes_w2 = true;`.
+// restrict_masked_w2_kernel names W2broken for the coarse field it writes, and limited_area_constants_mod gives it
+// the (continuous) W2 mask. The loop follows the label: owned cells, not coloured, so a shared face is written by
+// both its cells, which is only right because they write the same value.
+inline bool space_accepts(const SpaceId m, const FsKind k, bool& known, const bool w2_parts = false,
+                          const bool w2broken_takes_w2 = false) {
   known = true;
   switch (m.name) {
     case SpaceId::W0: return k == FsKind::W0;
@@ -1287,7 +1295,11 @@ inline bool space_accepts(const SpaceId m, const FsKind k, bool& known, const bo
     case SpaceId::W3: return k == FsKind::W3;
     case SpaceId::Wtheta: return k == FsKind::Wtheta;
     case SpaceId::Wchi: return k == FsKind::Wchi;
-    case SpaceId::AnyW2: return k == FsKind::W2 || k == FsKind::W2H || k == FsKind::W2V;
+    case SpaceId::AnyW2: return k == FsKind::W2 || k == FsKind::W2H || k == FsKind::W2V || k == FsKind::W2Broken;
+    // With w2_parts, the horizontal part too: apply_mixed_u_operator_kernel and assemble_w2h_from_w2hb_kernel name
+    // W2broken for the W2Hbroken field mixed_operator_alg gives them.
+    case SpaceId::W2broken:
+      return k == FsKind::W2Broken || (w2_parts && k == FsKind::W2HBroken) || (w2broken_takes_w2 && k == FsKind::W2);
     case SpaceId::AnySpace: return true;
     // LFRic's convention, not only for discontinuous spaces: a kernel that
     // writes each dof from one cell only (selecting faces by cell) may be given
@@ -1299,7 +1311,7 @@ inline bool space_accepts(const SpaceId m, const FsKind k, bool& known, const bo
     // halo and colouring rules follow the metadata label (discontinuous), so any
     // space is accepted; the label-consistency rule below still applies.
     case SpaceId::AnyDiscontinuousSpace: (void)kind_is_discontinuous; return true;
-    case SpaceId::W2broken: case SpaceId::W2trace: case SpaceId::W2Htrace: case SpaceId::W2Vtrace:
+    case SpaceId::W2trace: case SpaceId::W2Htrace: case SpaceId::W2Vtrace:
       known = false;
       return false;
   }
@@ -1320,6 +1332,7 @@ struct SpaceUse {
   std::size_t arg = 0;                // the argument, counting from 0
   Role role = Field;
   bool w2_parts = false;              // the kernel accepts W2H / W2V fields under a W2 label
+  bool w2broken_takes_w2 = false;     // the kernel accepts a W2 field under a W2broken label
 };
 
 // Every field is on the space its metadata names, every operator maps the
@@ -1331,7 +1344,7 @@ inline void check_spaces(const char* kernel, const SpaceUse* use, const std::siz
     const SpaceUse& u = use[i];
     if (!u.fs) continue;
     bool known = true;
-    if (!space_accepts(u.meta, u.fs->kind(), known, u.w2_parts)) {
+    if (!space_accepts(u.meta, u.fs->kind(), known, u.w2_parts, u.w2broken_takes_w2)) {
       if (!known)
         refuse(kernel, u.arg,
                "has metadata space " + space_name(u.meta) + ", which this port has no function space for");
@@ -1418,6 +1431,14 @@ constexpr bool has_w2_parts() {
     return false;
 }
 
+template <class K>
+constexpr bool has_w2broken_takes_w2() {
+  if constexpr (requires { K::w2broken_takes_w2; })
+    return K::w2broken_takes_w2;
+  else
+    return false;
+}
+
 // What invoke checks once per call, before the loop and any halo exchange:
 // spaces and halo depths. Throws std::runtime_error naming the kernel and the
 // argument.
@@ -1439,6 +1460,8 @@ void check_arguments(const int given_depth, std::index_sequence<I...>, const A&.
   (collect_spaces<K::meta_args[I]>(kernel, I, a, spaces.data() + 2 * I), ...);
   if constexpr (has_w2_parts<K>())
     for (SpaceUse& u : spaces) u.w2_parts = true;
+  if constexpr (has_w2broken_takes_w2<K>())
+    for (SpaceUse& u : spaces) u.w2broken_takes_w2 = true;
   check_spaces(kernel, spaces.data(), spaces.size());
 
   constexpr int it = iteration_arg<K>();

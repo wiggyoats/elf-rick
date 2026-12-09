@@ -85,6 +85,62 @@ struct restrict_scalar_masked_kernel {
   }
 };
 
+// Port of restrict_masked_w2_kernel_code: each coarse face gets the mean of the fine faces lying on it whose mask
+// is set (the fine cells along that side of the coarse cell; all of them for the bottom face, whose column runs
+// to the lid). The metadata names W2broken for the coarse field; the algorithm gives it the W2 mask.
+// (sci_restrict_masked_w2_kernel_mod.F90, restrict_masked_w2_kernel_type)
+struct restrict_masked_w2_kernel {
+  static constexpr const char* name = "restrict_masked_w2";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W2broken, psy::GH_COARSE),   // coarse_field
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2), psy::GH_FINE),  // fine_field
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(2), psy::GH_FINE)); // mask_fine
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  static constexpr bool w2broken_takes_w2 = true;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::CellMap& cell_map, const psy::out<>& coarse_field,
+                               const psy::in_fine<>& fine_field, const psy::in_fine<>& mask_fine) const {
+    constexpr int W = 0, S = 1, E = 2, N = 3, B = 4;  // the reference cube's faces
+    constexpr int n_faces = 5;
+    const int face_order[n_faces] = {W, S, E, N, B};
+    const int nlayers = col.nlayers, nx = cell_map.ncpc_x(), ny = cell_map.ncpc_y();
+    int x_idx_start[n_faces], x_idx_end[n_faces], y_idx_start[n_faces], y_idx_end[n_faces];
+    r_def scaling[n_faces];
+    for (int face = 0; face < n_faces; ++face) {
+      const int df = face_order[face];
+      x_idx_start[df] = 0;
+      x_idx_end[df] = nx - 1;
+      y_idx_start[df] = 0;
+      y_idx_end[df] = ny - 1;
+      if (df == N) y_idx_end[df] = 0;
+      if (df == S) y_idx_start[df] = ny - 1;
+      if (df == W) x_idx_end[df] = 0;
+      if (df == E) x_idx_start[df] = nx - 1;
+    }
+    // Calculate denominator
+    for (int face = 0; face < n_faces; ++face) {
+      const int df = face_order[face];
+      r_def non_zero_cells = 0.0;
+      for (int y = y_idx_start[df]; y <= y_idx_end[df]; ++y)
+        for (int x = x_idx_start[df]; x <= x_idx_end[df]; ++x)
+          non_zero_cells = non_zero_cells + mask_fine(cell_map(x, y), df, 0);
+      scaling[df] = non_zero_cells > 0.1 ? 1.0 / non_zero_cells : 1.0;
+    }
+    // Horizontal components, then the vertical one (the bottom face's column, up to the lid)
+    for (int face = 0; face < n_faces; ++face) {
+      const int df = face_order[face];
+      const int ktop = df == B ? nlayers : nlayers - 1;
+      for (int k = 0; k <= ktop; ++k) {
+        r_def new_coarse = 0.0;
+        for (int y = y_idx_start[df]; y <= y_idx_end[df]; ++y)
+          for (int x = x_idx_start[df]; x <= x_idx_end[df]; ++x)
+            new_coarse = new_coarse + mask_fine(cell_map(x, y), df, 0) * fine_field(cell_map(x, y), df, k);
+        coarse_field(df, k) = new_coarse * scaling[df];
+      }
+    }
+  }
+};
+
 // Add the masked coarse value to every fine cell it covers.
 template <class Real>
 struct prolong_scalar_masked_kernel {
