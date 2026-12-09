@@ -4266,3 +4266,31 @@ shared face (`split_w2_field` at lowest order now runs on every MoL path).
 **Not converted:** `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` (transport.cpp): W2H/W2V is no longer
 the blocker (the new flag or proper W2H/W2V fields would do) but they also take the reconstruction as a View
 (MULTIDATA), unchanged in PSY_REMAINING.md.
+
+## 2026-12-09 (cloud) — Threading jules_exp (and jules_extra) by column chunks
+
+**Done (all by `for_column_chunks`, 32 columns per chunk; commit "jules_exp: process the columns in chunks ..." and a second one for jules_extra).**
+- jules_exp blockers removed:
+  1. Bounds. `set_bounds` was only needed by `physiol` (the only reader of `atm_fields_bounds_mod` in the jules_exp tree; every other
+     reader, spectral_gwd and conv_comorph, sets the bounds itself on entry). jules_exp no longer touches them; `physiol` takes
+     `rib` extents 1:t_i_length, 1:t_j_length (identical to the old tdims; `theta_field_sizes` is thread_local).
+  2. `microbe`: `min_factor` and `l_q10` are functions of `soil_bgc_model` only (fixed after the namelists), so they are computed
+     per call as locals (1pool: 1.0 and true; else 1.7 and the module default). No static, no module write; `microbe` takes
+     `l_q10` by value. `dust_parameters_mod::z0_soil` (dead write in sparm) is thread_local.
+  3. buddy_sea: it IS on in glob-gal10 and glob-aqua (`buddy_sea='On'`). Before the chunk loop the whole-domain (halo included)
+     land fraction (with the "no sea, no ice tile -> land" override on owned cells) and u/v winds are built once
+     (`flandg_all`, `u_1_all`, ...); `coast` carries views of them and `jules_gridinit_sf_explicit` uses them for the `mapi`
+     lookups. Everything else in a chunk uses chunk-local arrays; stencils/dof maps are read at column c0+i, with the stencil
+     strides taken from the whole-domain `*_maxsize`. `coast.mapi` still holds absolute cell numbers.
+  Fresh include-closure audit (script over every non-const inline module variable, every function static, every qualified module
+  write in the closure): only the items above plus `theta_field_sizes` (thread_local). No cross-column sums. Outputs are written
+  at per-column dofs.
+- jules_extra blockers removed: whole-domain `land_pts>0` and `soil_pts>0` flags computed before the chunks; a chunk without land
+  zeroes `grid_snow_mass` (when `l_hydrology`) as the whole-domain call does; `hydrol` got a trailing `soil_pts_domain` argument
+  (-1 = old behaviour) used for the three `soil_pts != 0` branches.
+
+**Checks.** glob-gal10 IDENTICAL at 1 and 4 threads (ctest), glob-aqua IDENTICAL at 1 thread (ctest) and at 4 threads (run_regression.cmake THREADS=4), after jules_exp and after jules_extra.
+SCM suite after the jules_exp commit: only the 7 known failures (gal10_comp_tran_ref, gabls4, toga, coma9_toga, comorph_dev_toga, gal10_snow, ral4_constrain). SCM after the jules_extra commit: the same 7 known failures only.
+**Timing** (glob-gal10, kernel s, noisy shared machine): jules_exp 0.91 (1 thr) -> 0.23-0.26 (4 thr); jules_extra 0.09 -> 0.036 (4 thr).
+
+**Not run:** all `*_mpi_*` tests, in particular regression_atm_glob_gal10_mpi6 and regression_atm_glob_aqua_mpi6 (they exercise halo cells in the buddy_sea whole-domain arrays and several ranks).
