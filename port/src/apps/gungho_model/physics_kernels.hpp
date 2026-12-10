@@ -117,7 +117,7 @@ struct enforce_lower_bound_kernel {
 
 // nodal_xyz_coordinates_kernel: the Cartesian position of each node of the
 // updated space, from the coordinate field's basis functions at that node
-// (native coordinates only). `transform` stands in for the kernel's geometry,
+// (chi2xyz: native coordinates are mapped, Cartesian ones copied). `transform` stands in for the kernel's geometry,
 // topology, coord_system and scaled_radius scalars.
 struct nodal_xyz_coordinates_kernel {
   static constexpr const char* name = "nodal_xyz_coordinates";
@@ -141,8 +141,12 @@ struct nodal_xyz_coordinates_kernel {
           coords[1] = coords[1] + chi(1, df_chi, k) * basis_chi(0, df_chi, df_x);
           coords[2] = coords[2] + chi(2, df_chi, k) * basis_chi(0, df_chi, df_x);
         }
-        lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel,
-                                      nodal(0, df_x, k), nodal(1, df_x, k), nodal(2, df_x, k));
+        if (transform.xyz) {  // chi2xyz: Cartesian coordinates (and every planar mesh) as they are
+          for (int i = 0; i < 3; ++i) nodal(i, df_x, k) = coords[i];
+        } else {
+          lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel,
+                                        nodal(0, df_x, k), nodal(1, df_x, k), nodal(2, df_x, k));
+        }
       }
   }
 };
