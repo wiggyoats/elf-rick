@@ -54,6 +54,11 @@ Reasons used below:
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
+| diagnostics.cpp (split_wind) | host `parallel_for` loops: nodal xyz at the W2 nodes (last writer of each shared face) and convert_hdiv_native (contributions summed per dof in cell order); host copies of chi, panel_id and the wind | sci_nodal_xyz_coordinates_kernel, sci_convert_hdiv_native_kernel | convertible (found 2026-12-10 by the final sweep; the earlier row said these were invoked: they are not) |
+| transport.cpp (get_extended_coordinates) | host loop over the halo cells moving chi into the first cell's panel | sci_extend_chi_field_kernel | convertible (final sweep) |
+| transport.cpp (init_remap_on_extended_mesh) | host loop building the remap weights and line positions (multidata W3 on the 2D mesh) | init_remap_on_extended_mesh_kernel | convertible (final sweep) |
+| ffsl.cpp (sl_weights, vertical_sl_advective) | host loops: vertical cubic SL coefficients per column, then the cubic Hermite interpolation | compute_vertical_cubic_coef_kernel, vertical_cubic_sl_kernel | convertible (final sweep) |
+| ffsl.cpp (pre_print_field_stats) | host loop: latitude and longitude at the cell centres of the 2D mesh | sci_compute_latlon_kernel | convertible (final sweep) |
 
 (Everything else in `apps/gungho_model/*.cpp` that used a loop is now `psy::invoke` of a kernel in a `*_kernels.hpp`: physics.cpp,
 smagorinsky.cpp, conservation.cpp, momentum.cpp, tracer_transport.cpp have no hand loops.)
@@ -67,6 +72,12 @@ mass-matrix solve calls the science/ helpers listed below.
 
 None (only `psy::invoke` of kernels).
 
+## driver/
+
+| file:line | what | Fortran kernel | reason |
+|---|---|---|---|
+| coordinates.cpp:180-310 | assign_coordinate_field: the chi fields from the mesh's vertices, on the host | assign_coordinate_field (driver_coordinates_mod: hand-written Fortran, no kernel_type) | NOT-KERNEL / set-up |
+
 ## science/
 
 | file:line | what | Fortran kernel | reason |
@@ -74,6 +85,14 @@ None (only `psy::invoke` of kernels).
 | builtins.hpp:465 | X_innerproduct_X reduction (`Kokkos::parallel_reduce`, not owned by this package) | sum reduction of the inner-product built-in | reductions are not kernels (NOT-KERNEL); ordering rule is in the built-in |
 | algorithms.cpp:33 | assign_field_random_range: sequential host loop with gfortran RANDOM_NUMBER, cell order | assign_field_random (random_perturb-style) | order-dependent by nature (single generator state) |
 | operators.hpp:28-35 | `exchange_if_dirty` and `make_geometry` helpers | - | helpers used by the loops above; they should disappear with them |
+
+## Final sweep (2026-12-10)
+
+Every `parallel_for`/`parallel_reduce`/`for_each_cell`, every `dofmap_host` and every host mirror in `port/src` outside
+`infrastructure/`, `io/`, `physics/` (capture-replay) and `atm_*` was checked. Besides the rows above, the hits are
+debugging aids (LFRIC_TRACE hashes and LFRIC_DUMP_* writes in transport.cpp, ffsl.cpp, semi_implicit.cpp and
+si_operators.cpp), host set-up of small arrays (gravity_wave.cpp delta_z, fem_kernels.hpp quadrature weights,
+dynamics.hpp face basis, operators.hpp) and the helpers of the host loops already listed.
 
 ## Not loops but worth knowing
 
