@@ -537,60 +537,6 @@ namespace {
 // kernels it calls). They run once, on the host.
 // ---------------------------------------------------------------------------
 
-// The mesh coordinates evaluated at the nodal points of a function space:
-// what LFRic kernels do with "chi_basis" evaluated on another space.
-class NodalCoordinates {
- public:
-  NodalCoordinates(const Coordinates& c, const FunctionSpace& target)
-      : c_(c),
-        wx_(c.chi[0].fs()),
-        chi1_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data())),
-        chi2_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data())),
-        chi3_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data())),
-        panel_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data())) {
-    if (!c.transform.xyz && c.transform.to_stretch)
-      throw std::runtime_error("gungho_model port: stretched meshes are not ported");
-    std::vector<std::array<r_def, 3>> nodes;
-    for (int df = 0; df < target.ndf(); ++df) nodes.push_back(target.nodal_coords(df));
-    basis_ = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx_.basis_at(nodes, false));
-  }
-
-  // The coordinates (chi_1, chi_2, chi_3) at node df of the target space, in
-  // layer k of a cell.
-  void chi(const int cell, const int k, const int df, r_def out[3]) const {
-    out[0] = out[1] = out[2] = 0.0;
-    for (int dfc = 0; dfc < wx_.ndf(); ++dfc) {
-      const int i = wx_.dofmap_host(cell, dfc) + k;
-      out[0] = out[0] + chi1_(i) * basis_(0, dfc, df);
-      out[1] = out[1] + chi2_(i) * basis_(0, dfc, df);
-      out[2] = out[2] + chi3_(i) * basis_(0, dfc, df);
-    }
-  }
-
-  r_def basis(const int dfc, const int df) const { return basis_(0, dfc, df); }
-
-  // The same point in Cartesian coordinates (port of chi2xyz).
-  void xyz(const int cell, const int k, const int df, r_def out[3]) const {
-    r_def coords[3];
-    chi(cell, k, df, coords);
-    if (c_.transform.xyz) {
-      out[0] = coords[0];
-      out[1] = coords[1];
-      out[2] = coords[2];
-    } else {
-      const int ipanel = static_cast<int>(panel_(c_.panel_id.fs().dofmap_host(cell, 0)));
-      coords::alphabetar2xyz(coords[0], coords[1], coords[2] + c_.transform.scaled_radius, ipanel, out[0], out[1],
-                             out[2]);
-    }
-  }
-
- private:
-  const Coordinates& c_;
-  const FunctionSpace& wx_;
-  Kokkos::View<r_def*, Kokkos::HostSpace> chi1_, chi2_, chi3_, panel_;
-  Kokkos::View<r_def***, Kokkos::HostSpace> basis_;
-};
-
 using HostData = Kokkos::View<r_def*, Kokkos::HostSpace>;
 HostData host_copy(const Field& f) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data()); }
 void store(const Field& f, const HostData& values) {
@@ -648,121 +594,6 @@ void require_gravity_wave_test(const Settings& s) {
                              s.test + "'");
 }
 
-// Port of vert_balance_code (one column per cell): Newton iterations for the
-// Exner pressure at each W3 level so the column is hydrostatic with the
-// specified absolute temperature and/or relative humidity; theta and the
-// vapour are set from the balanced Exner pressure.
-void vert_balance(Model& model, const NodalCoordinates& nodes, const HostData theta, const HostData mr_v,
-                  const HostData& temp_specified, const HostData& vapour_specified, const HostData& height_wt,
-                  const int ncells) {
-  const Settings& s = model.settings;
-  const FunctionSpace& wt = model.theta.fs();
-  const FunctionSpace& w3 = model.exner.fs();
-  ops::exchange_if_dirty(model.height_w3);  // (the loop below runs into the halo)
-  const HostData height_w3 = host_copy(model.height_w3);
-  const int nlayers = wt.nlayers();
-  const bool absolute = s.temp_profile_variable == "absolute";
-  const bool rh = s.vapour_profile_variable == "rh";
-  const r_def recip_epsilon = gas_constant_h2o / s.rd;
-  const r_def eps = 1.0e-5;
-  const int nitns = 100;
-  const r_def tol = 8.0 * std::numeric_limits<r_def>::epsilon();  // 8 * spacing(1.0)
-  std::vector<r_def> dz(nlayers + 1), g_local(nlayers), wgt(nlayers + 1), exner_itn(nlayers + 1);
-
-  // calc_balance: theta and mr_v (written back) from the specified values at
-  // the interpolated Exner pressure, and the hydrostatic residual.
-  const auto calc_balance = [&](const r_def exner_above, const r_def exner_below, r_def& th, r_def& mv,
-                                const r_def ts, const r_def vs, const r_def dzk, const r_def w, const r_def g) {
-    const r_def exner_theta = (1.0 - w) * exner_below + w * exner_above;
-    r_def temp;
-    if (!absolute) {
-      th = ts;
-      temp = th * exner_theta;
-    } else {
-      temp = ts;
-      th = temp / exner_theta;
-    }
-    if (!rh) {
-      mv = vs;
-    } else {
-      const r_def p = s.p_zero * std::pow(exner_theta, 1.0 / s.kappa);
-      mv = vs * qsaturation(temp, 0.01 * p);
-    }
-    const r_def theta_virtual = (1.0 + recip_epsilon * mv) * th / (1.0 + mv);
-    return g + s.cp * theta_virtual * (exner_above - exner_below) / dzk;
-  };
-
-  for (int cell = 0; cell < ncells; ++cell) {
-    const int mt = wt.dofmap_host(cell, 0), mt2 = wt.dofmap_host(cell, 1), m3 = w3.dofmap_host(cell, 0);
-    r_def xyz[3];
-    nodes.xyz(cell, 0, 0, xyz);
-    exner_itn[0] = idealised::analytic_pressure(s.gw, xyz);
-    for (int k = 0; k < nlayers; ++k) {
-      if (s.shallow) {
-        g_local[k] = s.gravity;
-      } else {
-        const r_def ratio = s.planet_radius / (s.planet_radius + height_wt(mt + k));
-        g_local[k] = s.gravity * (ratio * ratio);
-      }
-    }
-    wgt[0] = 0.0;
-    dz[0] = height_w3(m3) - height_wt(mt);
-    for (int k = 1; k < nlayers; ++k) {
-      dz[k] = height_w3(m3 + k) - height_w3(m3 + k - 1);
-      wgt[k] = (height_wt(mt + k) - height_w3(m3 + k - 1)) / dz[k];
-    }
-    {
-      const int k = nlayers - 1;
-      dz[k + 1] = height_wt(mt2 + k) - height_w3(m3 + k);
-      wgt[k + 1] = (height_wt(mt2 + k) - height_w3(m3 + k - 1)) / dz[k];
-    }
-    if (!absolute) {
-      for (int k = 0; k < nlayers; ++k)
-        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * theta(mt + k));
-    } else {
-      exner_itn[0] = std::log(exner_itn[0]);
-      for (int k = 0; k < nlayers; ++k)
-        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * temp_specified(mt + k));
-      for (r_def& e : exner_itn) e = std::exp(e);
-    }
-    for (int k = 0; k < nlayers; ++k) {
-      r_def delta_exner = 0.0;
-      for (int itn = 0; itn < nitns; ++itn) {
-        const auto bal = [&](const r_def above) {
-          return calc_balance(above, exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
-                              vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
-        };
-        const r_def balance_zero = bal(exner_itn[k + 1]);
-        const r_def balance_minus = bal((1.0 - eps) * exner_itn[k + 1]);
-        const r_def balance_plus = bal((1.0 + eps) * exner_itn[k + 1]);
-        const r_def dbalance_dexner = (balance_plus - balance_minus) / (2.0 * exner_itn[k + 1] * eps);
-        delta_exner = -balance_zero / dbalance_dexner;
-        exner_itn[k + 1] = exner_itn[k + 1] + delta_exner;
-        if (std::abs(delta_exner) <= tol) break;
-      }
-      if (std::abs(delta_exner) > tol)
-        throw std::runtime_error("vert_balance: iteration failed at k = " + std::to_string(k));
-    }
-    const r_def exner_top = std::exp((1.0 - wgt[nlayers]) * std::log(exner_itn[nlayers - 1]) +
-                                     wgt[nlayers] * std::log(exner_itn[nlayers]));
-    const int top = mt2 + nlayers - 1;
-    r_def t_abs_top;
-    if (absolute) {
-      t_abs_top = temp_specified(top);
-      theta(top) = t_abs_top / exner_top;
-    } else {
-      t_abs_top = exner_top * theta(top);
-    }
-    if (rh) {
-      const r_def p_top = s.p_zero * std::pow(exner_top, 1.0 / s.kappa);
-      mr_v(top) = vapour_specified(top) * qsaturation(t_abs_top, 0.01 * p_top);
-    }
-    for (int k = 0; k < nlayers; ++k)
-      calc_balance(exner_itn[k + 1], exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
-                   vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
-  }
-}
-
 // Port of initial_theta_code: sample the analytic potential temperature at
 // the Wtheta nodes.
 void init_theta_field(Model& model) {
@@ -775,14 +606,14 @@ void init_theta_field(Model& model) {
     return;
   }
   bring_coordinates_up_to_date(model.coordinates);
-  const NodalCoordinates nodes(model.coordinates, wt);
+  if (!model.coordinates.transform.xyz && model.coordinates.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: stretched meshes are not ported");
   {
     // init_thermo_profile_alg: theta (and, moist, the vapour) interpolated
     // from the namelist profiles in height (profile_interp_code, extrapolating
     // with the end values); then, for an absolute-temperature or a relative-
-    // humidity profile, vert_balance_code. Its Exner pressure is discarded
-    // (init_exner_field follows), so only theta and the vapour are kept.
-    const int top_df = wt.nlayers() + wt.ndf() - 2;
+    // humidity profile, vert_balance_code. The Exner pressure it writes is
+    // overwritten by init_exner_field, which follows.
     const int ncells = wt.mesh().last_halo_cell(1);
     const Field temp_specified_field(model.theta.fs_ptr(), "temp_specified"),
         vapour_specified_field(model.theta.fs_ptr(), "vapour_specified");
@@ -793,26 +624,36 @@ void init_theta_field(Model& model) {
         builtins::setval_c(out, RMDI);
         psy::invoke(init::profile_interp_kernel{pd, ph}, out, model.height_wth, true);
       }
-      // (the host loops below also read the halo)
-      ops::exchange_if_dirty(out);
     };
     const bool moist = s.moisture_formulation != "dry";
     interpolate(s.profile_data, s.profile_heights, temp_specified_field);
     if (moist) interpolate(s.vapour_profile_data, s.vapour_profile_heights, vapour_specified_field);
     else builtins::setval_c(vapour_specified_field, 0.0);
+    // theta = temp_specified and mr_v = vapour_specified (zero when dry): what the profile_interp invokes
+    // write in the Fortran before vert_balance.
+    builtins::setval_X(model.theta, temp_specified_field);
+    builtins::setval_X(model.mr[imr_v], vapour_specified_field);
+    if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr")) {
+      const Coordinates& c = model.coordinates;
+      const int ncols = wt.mesh().last_edge_cell(), nlayers = wt.nlayers();
+      init::vert_balance_kernel k{c.transform, s.gw, s.temp_profile_variable == "absolute",
+                                  s.vapour_profile_variable == "rh", s.shallow, s.gravity, s.planet_radius, s.cp,
+                                  s.p_zero, s.kappa, gas_constant_h2o / s.rd,
+                                  Kokkos::View<r_def**>("dz", ncols, nlayers + 1),
+                                  Kokkos::View<r_def**>("g_local", ncols, nlayers + 1),
+                                  Kokkos::View<r_def**>("wt", ncols, nlayers + 1),
+                                  Kokkos::View<r_def**>("exner_itn", ncols, nlayers + 1),
+                                  Kokkos::View<int*>("vert_balance_failed", 1)};
+      psy::invoke(k, model.theta, model.mr[imr_v], model.exner, temp_specified_field, vapour_specified_field,
+                  model.height_wth, model.height_w3, c.chi, c.panel_id);
+      int failed = 0;
+      Kokkos::deep_copy(failed, Kokkos::subview(k.failed, 0));
+      if (failed > 0)
+        throw std::runtime_error("vert_balance: iteration failed at k = " + std::to_string(failed - 1));
+    }
     ops::exchange_if_dirty(model.height_wth);
     const HostData height = host_copy(model.height_wth);
     const HostData theta = host_copy(model.theta);
-    const HostData temp_specified = host_copy(temp_specified_field), vapour_specified = host_copy(vapour_specified_field);
-    HostData mr_v = host_copy(model.mr[imr_v]);
-    for (int cell = 0; cell < ncells; ++cell)
-      for (int k = 0; k <= top_df; ++k) {
-        const int kp = wt.dofmap_host(cell, 0) + k;
-        theta(kp) = temp_specified(kp);
-        mr_v(kp) = moist ? vapour_specified(kp) : 0.0;
-      }
-    if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr"))
-      vert_balance(model, nodes, theta, mr_v, temp_specified, vapour_specified, height, ncells);
     if (s.theta_perturb_random) {
       // random_perturb_kernel: pert(0:nlayers-1) from RANDOM_NUMBER, scaled to +-theta_pert_size, added where the
       // height lies in [start, end]. gungho_model_mod seeds RANDOM_NUMBER with perturb_seed_in + rank * 1234567,
@@ -833,7 +674,6 @@ void init_theta_field(Model& model) {
       }
     }
     store(model.theta, theta);
-    store(model.mr[imr_v], mr_v);
   }
 }
 

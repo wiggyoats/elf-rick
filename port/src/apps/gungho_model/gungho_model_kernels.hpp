@@ -135,6 +135,144 @@ struct initial_theta_kernel {
   }
 };
 
+// vert_balance_kernel (init_thermo_profile_alg): Newton iterations for the Exner pressure at each W3 level so the
+// column is hydrostatic with the specified absolute temperature and/or relative humidity; theta and the vapour are
+// set from the balanced Exner pressure, and Exner is written. The Fortran's automatic arrays (dz, g_local, wt,
+// exner_itn) are rows of work views held by the kernel object, (cell, 0..nlayers). Where the Fortran logs an error
+// (the iteration failing to converge), the kernel records the layer in `failed` (k + 1, the largest), for the
+// algorithm to report. The settings of initial_temperature, planet, formulation and the idealised test the
+// Fortran takes from modules are members.
+struct vert_balance_kernel {
+  static constexpr const char* name = "vert_balance";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),                        // theta
+                                              field(GH_REAL, GH_WRITE, Wtheta),                        // mr_v
+                                              field(GH_REAL, GH_WRITE, W3),                            // exner
+                                              field(GH_REAL, GH_READ, Wtheta),                         // temp_specified
+                                              field(GH_REAL, GH_READ, Wtheta),                         // vapour_specified
+                                              field(GH_REAL, GH_READ, Wtheta),                         // height_wt
+                                              field(GH_REAL, GH_READ, W3),                             // height_w3
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),         // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));    // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto gh_evaluator_targets = psy::spaces(Wtheta);
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  lfric::idealised::GravityWaveTest test;
+  bool absolute, rh, shallow;  // temp_variable, vapour_variable, shallow
+  r_def gravity, planet_radius, cp, p_zero, kappa, recip_epsilon;
+  Kokkos::View<r_def**> dz, g_local, wt, exner_itn;  // (cell, 0..nlayers)
+  Kokkos::View<int*> failed;                         // (0): the layer + 1 where the iteration failed, or 0
+
+  LFRIC_KERNEL r_def calc_balance(const r_def exner_above, const r_def exner_below, r_def& theta, r_def& mr_v,
+                                  const r_def temp_specified, const r_def vapour_specified, const r_def dzk,
+                                  const r_def w, const r_def g) const {
+    const r_def exner_theta = (1.0 - w) * exner_below + w * exner_above;
+    r_def temp;
+    if (!absolute) {
+      theta = temp_specified;
+      temp = theta * exner_theta;
+    } else {
+      temp = temp_specified;
+      theta = temp / exner_theta;
+    }
+    if (!rh) {
+      mr_v = vapour_specified;
+    } else {
+      const r_def p = p_zero * Kokkos::pow(exner_theta, 1.0 / kappa);
+      mr_v = vapour_specified * qsaturation(temp, 0.01 * p);
+    }
+    const r_def theta_virtual = (1.0 + recip_epsilon * mr_v) * theta / (1.0 + mr_v);
+    return g + cp * theta_virtual * (exner_above - exner_below) / dzk;
+  }
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& theta, const psy::out<>& mr_v,
+                               const psy::out<>& exner, const psy::in<>& temp_specified,
+                               const psy::in<>& vapour_specified, const psy::in<>& height_wt,
+                               const psy::in<>& height_w3, const psy::in_vector<3>& chi, const psy::in<>& panel_id,
+                               const psy::Basis& basis_chi_on_wt) const {
+    const int nlayers = col.nlayers, c = col.cell;
+    const r_def eps = 1.0e-5;
+    const int nitns = 100;
+    const r_def tol = 8.0 * Kokkos::Experimental::epsilon_v<r_def>;  // 8 * spacing(1.0)
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const int wt_dof = 0;
+    r_def coords[3] = {0.0, 0.0, 0.0}, xyz[3];
+    for (int dfc = 0; dfc < chi.ndf(); ++dfc) {
+      coords[0] = coords[0] + chi(0, dfc, 0) * basis_chi_on_wt(0, dfc, wt_dof);
+      coords[1] = coords[1] + chi(1, dfc, 0) * basis_chi_on_wt(0, dfc, wt_dof);
+      coords[2] = coords[2] + chi(2, dfc, 0) * basis_chi_on_wt(0, dfc, wt_dof);
+    }
+    chi2xyz(transform, coords, ipanel, xyz);
+    exner_itn(c, 0) = lfric::idealised::analytic_pressure(test, xyz);
+    for (int k = 0; k < nlayers; ++k) {
+      if (shallow) {
+        g_local(c, k) = gravity;
+      } else {
+        const r_def ratio = planet_radius / (planet_radius + height_wt(0, k));
+        g_local(c, k) = gravity * (ratio * ratio);
+      }
+    }
+    wt(c, 0) = 0.0;
+    dz(c, 0) = height_w3(0, 0) - height_wt(0, 0);
+    for (int k = 1; k < nlayers; ++k) {
+      dz(c, k) = height_w3(0, k) - height_w3(0, k - 1);
+      wt(c, k) = (height_wt(0, k) - height_w3(0, k - 1)) / dz(c, k);
+    }
+    {
+      const int k = nlayers - 1;
+      dz(c, k + 1) = height_wt(1, k) - height_w3(0, k);
+      wt(c, k + 1) = (height_wt(1, k) - height_w3(0, k - 1)) / dz(c, k);
+    }
+    if (!absolute) {
+      // theta(:) = temp_specified(:), for this column's dofs
+      for (int df = 0; df < theta.ndf(); ++df)
+        for (int k = 0; k < nlayers; ++k) theta(df, k) = temp_specified(df, k);
+      for (int k = 0; k < nlayers; ++k)
+        exner_itn(c, k + 1) = exner_itn(c, k) - g_local(c, k) * dz(c, k) / (cp * theta(0, k));
+    } else {
+      exner_itn(c, 0) = Kokkos::log(exner_itn(c, 0));
+      for (int k = 0; k < nlayers; ++k)
+        exner_itn(c, k + 1) = exner_itn(c, k) - g_local(c, k) * dz(c, k) / (cp * temp_specified(0, k));
+      for (int k = 0; k <= nlayers; ++k) exner_itn(c, k) = Kokkos::exp(exner_itn(c, k));
+    }
+    for (int k = 0; k < nlayers; ++k) {
+      r_def delta_exner = 0.0;
+      const auto bal = [&](const r_def above) {
+        return calc_balance(above, exner_itn(c, k), theta(0, k), mr_v(0, k), temp_specified(0, k),
+                            vapour_specified(0, k), dz(c, k), wt(c, k), g_local(c, k));
+      };
+      for (int itn = 0; itn < nitns; ++itn) {
+        const r_def balance_zero = bal(exner_itn(c, k + 1));
+        const r_def balance_minus = bal((1.0 - eps) * exner_itn(c, k + 1));
+        const r_def balance_plus = bal((1.0 + eps) * exner_itn(c, k + 1));
+        const r_def dbalance_dexner = (balance_plus - balance_minus) / (2.0 * exner_itn(c, k + 1) * eps);
+        delta_exner = -balance_zero / dbalance_dexner;
+        exner_itn(c, k + 1) = exner_itn(c, k + 1) + delta_exner;
+        if (Kokkos::abs(delta_exner) <= tol) break;
+      }
+      if (Kokkos::abs(delta_exner) > tol) Kokkos::atomic_max(&failed(0), k + 1);
+      exner(0, k) = exner_itn(c, k + 1);
+    }
+    const r_def exner_top = Kokkos::exp((1.0 - wt(c, nlayers)) * Kokkos::log(exner_itn(c, nlayers - 1)) +
+                                        wt(c, nlayers) * Kokkos::log(exner_itn(c, nlayers)));
+    r_def t_abs_top;
+    if (absolute) {
+      t_abs_top = temp_specified(1, nlayers - 1);
+      theta(1, nlayers - 1) = t_abs_top / exner_top;
+    } else {
+      t_abs_top = exner_top * theta(1, nlayers - 1);
+    }
+    if (rh) {
+      const r_def p_top = p_zero * Kokkos::pow(exner_top, 1.0 / kappa);
+      mr_v(1, nlayers - 1) = vapour_specified(1, nlayers - 1) * qsaturation(t_abs_top, 0.01 * p_top);
+    }
+    for (int k = 0; k < nlayers; ++k)
+      calc_balance(exner_itn(c, k + 1), exner_itn(c, k), theta(0, k), mr_v(0, k), temp_specified(0, k),
+                   vapour_specified(0, k), dz(c, k), wt(c, k), g_local(c, k));
+  }
+};
+
 // hydrostatic_exner_kernel (gungho initialisation): integrates hydrostatic balance up (or down) each column
 // from the analytic Exner pressure at its bottom Wtheta node (or its top one). The basis functions are those of
 // chi at the nodes of Wtheta only (gh_evaluator_targets), though the kernel updates a W3 field.
