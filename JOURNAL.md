@@ -4569,3 +4569,27 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
   kernel and geometry (2D planar and spherical, 1D planar and spherical with the extended mesh) passed before the
   full runs.
 - **Full runs:** suite 356 of 356, `release-rsolver64` 181 of 181.
+
+## 2026-12-10 — The Helmholtz operators through psy::invoke
+
+- `helmholtz_operator_kernel` and `elim_helmholtz_operator_kernel` (`si_operators_kernels.hpp`) replace the two
+  hand loops of si_operators.cpp. In LFRic both are invoked by hand-written PSy (psykal_lite_mod), which exchanges
+  the W2 fields to depth 1 and passes the kernel a `cell_stencil` (the cell, then each neighbour with
+  `get_cell_next /= 0`, packed to the front) so that it can read the operators at its neighbours.
+- **invoke:** the port-only mesh property `psy::LITE_CELL_STENCIL` gives a kernel that cell stencil
+  (`psy::LiteCellStencil`, -1 past the last cell), and `ColumnOperator::at_cell(other, k, i, j)` reads another
+  cell's column of an operator, as the Fortran indexes the whole `local_stencil` at `stencil_ik`. Unit test on 1, 2
+  and 6 ranks.
+- The kernels now read as the Fortran does: the neighbours' W2 fields through hb_lumped_inv's stencil dofmap
+  (CROSS2D for the full kernel, `smap_w2(df, 2, branch)` where the branch has two cells; CROSS for the eliminated
+  one, entry by entry), the operators at the cells of the cell stencil, and `adjacent_face` worked out in the kernel
+  from the stencil dofmap. Before, the port read everything at `cell_next` and took `adjacent_face` from the mesh.
+  The two agree wherever every neighbour exists and is distinct; the regression tests (2D slices, a LAM, 6-rank
+  spheres) gave the same answers bit for bit.
+- The algorithm keeps the exchanges the hand-written PSy makes that invoke would not (u_normalisation,
+  t_normalisation and the W2 mask, read at the neighbours through the stencil's dofmap).
+- **Kept deviations:** the eliminated kernel takes no W2 mask (one; the port has no LAM using it), and a cell
+  stencil entry past the last cell gives zero where the Fortran would read column 0 of its arrays. Without a LAM
+  the full kernel is told the mask is one (`masked = false`) and gets u_normalisation, unread, in its place.
+- `ops::adjacent_face`, kept for these loops, is gone.
+- **Full runs:** suite 357 of 357, `release-rsolver64` 182 of 182.

@@ -215,6 +215,11 @@ struct ColumnOperator {
   KOKKOS_INLINE_FUNCTION Real& operator()(const int k, const int df_to, const int df_from) const {
     return data(cell * nlayers + k, df_to, df_from);
   }
+  // The entry of another cell's column: the Fortran's whole local_stencil read at stencil_ik, for the kernels of
+  // psykal_lite_mod that read operators at the cells of a LITE_CELL_STENCIL.
+  KOKKOS_INLINE_FUNCTION Real& at_cell(const int other_cell, const int k, const int df_to, const int df_from) const {
+    return data(other_cell * nlayers + k, df_to, df_from);
+  }
   KOKKOS_INLINE_FUNCTION int ndf_to() const { return static_cast<int>(data.extent(1)); }
   KOKKOS_INLINE_FUNCTION int ndf_from() const { return static_cast<int>(data.extent(2)); }
 };
@@ -263,6 +268,15 @@ struct AdjacentFaces {
   Kokkos::View<const int**> map;
   int cell;
   KOKKOS_INLINE_FUNCTION int operator()(const int face) const { return map(cell, face); }
+};
+
+// LITE_CELL_STENCIL for one cell: a(e) is the e-th cell of psykal_lite's cell_stencil (0 the cell itself, then the
+// neighbours that exist, W, S, E, N, packed to the front), -1 past them; size() is the Fortran's stencil_size.
+struct LiteCellStencil {
+  Kokkos::View<const int**> map;
+  int cell;
+  KOKKOS_INLINE_FUNCTION int operator()(const int e) const { return map(cell, e); }
+  KOKKOS_INLINE_FUNCTION int size() const { return static_cast<int>(map.extent(1)); }
 };
 
 // What the boundary-condition kernel (enforce_bc) receives, as PSyclone passes
