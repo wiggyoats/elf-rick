@@ -4593,3 +4593,14 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
   the full kernel is told the mask is one (`masked = false`) and gets u_normalisation, unread, in its place.
 - `ops::adjacent_face`, kept for these loops, is gone.
 - **Full runs:** suite 357 of 357, `release-rsolver64` 182 of 182.
+
+## 2026-12-10 — The column-physics sampling operators through psy::invoke
+
+- `compute_sample_u_ops_kernel` (`column_physics_kernels.hpp`) replaces the hand loop of `build_sample_wind_maps`:
+  the port of sci_compute_sample_u_ops_kernel_mod with its metadata (three operators to W2broken, chi, panel_id,
+  basis and diff-basis of chi on a GH_EVALUATOR at the W2broken nodes, normals_to_faces from the reference element).
+  The arithmetic is the hand loop's, which followed the Fortran; the face normals now come from invoke. The
+  Fortran's geometry, topology, coord_system and scaled_radius scalars are the kernel's `transform` and `spherical`.
+- The host `matvec3` and `dot3` of column_physics.cpp, used only by that loop, are gone.
+- **Tests:** the main suite 357 of 357 (planar SCM and spherical runs sample the winds). The 64-bit solver suite is
+  rerun with the next change.
