@@ -64,6 +64,7 @@ class Store {
   // which variant of a field that is empty in some configurations the run has: 1 allocated, 0 empty, -1 as the first row
   std::function<int(const std::string&)> allocated;
   int nst = 11;      // surface tiles of the run (the layouts recorded for another number are not used)
+  std::function<int(const std::string&)> axis_size;  // the run's size of a multidata axis (0: unknown)
   // The model's function space of a kind on its 3D or 2D (surface) mesh.
   std::function<std::shared_ptr<const lfric::FunctionSpace>(lfric::FsKind, bool twod)> get_space;
   const lfric::NamelistFile* config = nullptr;

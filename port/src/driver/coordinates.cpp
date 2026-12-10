@@ -15,9 +15,7 @@ namespace lfric {
 EtaProfile eta_profile_of(const Config& config) {
   switch (config.extrusion.method) {
     case ExtrusionMethod::Dcmip: return EtaProfile::Dcmip;
-    case ExtrusionMethod::UmL70_50t_20s_80km: return EtaProfile::UmL70_50t_20s_80km;
-    case ExtrusionMethod::UmL70_61t_9s_40km: return EtaProfile::UmL70_61t_9s_40km;
-    case ExtrusionMethod::UmL85_50t_35s_85km: return EtaProfile::UmL85_50t_35s_85km;
+    case ExtrusionMethod::Um: return EtaProfile::Um;
     case ExtrusionMethod::SpecifiedValues: return EtaProfile::Specified;
     default: return EtaProfile::Uniform;
   }
@@ -46,7 +44,7 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
       throw std::runtime_error("The pre-partitioned mesh's halo is shallower than the model needs");
     const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
     const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height, config.extrusion.number_of_layers,
-                                     ExtrusionId::Prime, eta_profile_of(config)};
+                                     ExtrusionId::Prime, eta_profile_of(config), config.extrusion.um_method};
     const UniformExtrusion extrusion_2d{domain_bottom, domain_bottom, 1, ExtrusionId::TwoD};
     Meshes meshes;
     const std::shared_ptr<const LocalMesh> lm = local;
@@ -92,7 +90,7 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
   // The bottom of the domain: the planet's surface on the sphere, 0 on a plane.
   const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height, config.extrusion.number_of_layers,
-                                   ExtrusionId::Prime, eta_profile_of(config)};
+                                   ExtrusionId::Prime, eta_profile_of(config), config.extrusion.um_method};
   const UniformExtrusion extrusion_2d{domain_bottom, domain_bottom, 1, ExtrusionId::TwoD};
 
   Meshes meshes;
@@ -110,7 +108,7 @@ std::shared_ptr<const Mesh> make_shifted_mesh(const Config& config, const Mesh& 
   const r_def domain_bottom = config.base_mesh.geometry == Geometry::Planar ? 0.0 : config.planet.scaled_radius;
   const UniformExtrusion extrusion{domain_bottom, config.extrusion.domain_height,
                                    config.extrusion.number_of_layers + 1, ExtrusionId::Shifted,
-                                   eta_profile_of(config)};
+                                   eta_profile_of(config), config.extrusion.um_method};
   return std::make_shared<const Mesh>(prime.local_mesh_ptr(), extrusion, prime.name() + "_shifted", parallel::rank(),
                                       parallel::size());
 }
