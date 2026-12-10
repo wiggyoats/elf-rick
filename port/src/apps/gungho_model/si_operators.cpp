@@ -208,206 +208,27 @@ void project_eliminated_theta_q32(const SolverOperator& q32, const SolverField& 
   psy::invoke(siop::project_eliminated_theta_q32_kernel<S>{}, q32, theta, m3_inv, q);
 }
 
-// Port of elim_helmholtz_operator_code (through
-// invoke_elim_helmholtz_operator_kernel_type): the pressure operator when
-// theta has been eliminated analytically. As helmholtz_operator, without
-// the separate theta terms: they are in q32_theta and q22.
+// invoke_elim_helmholtz_operator_kernel_type (psykal_lite_mod): the pressure operator when theta has been eliminated
+// analytically. The PSy is hand-written in LFRic: it exchanges hb_lumped_inv and u_normalisation (and the W2 mask,
+// which the port does not have here) to depth 1, and passes the cell stencil.
 void elim_helmholtz_operator(SiOperators& o) {
-  for (const SolverField* f : std::initializer_list<const SolverField*>{&o.hb_lumped_inv, &o.u_normalisation})
-    ops::exchange_if_dirty(*f);
-  const FunctionSpace &w2 = o.hb_lumped_inv.fs(), &w3 = o.helmholtz[0].fs();
-  const Mesh& mesh = w2.mesh();
-  const auto helm_c = o.helmholtz[helm_c_i].data(), helm_n = o.helmholtz[helm_n_i].data(),
-             helm_e = o.helmholtz[helm_e_i].data(), helm_s = o.helmholtz[helm_s_i].data(),
-             helm_w = o.helmholtz[helm_w_i].data(), helm_u = o.helmholtz[helm_u_i].data(),
-             helm_uu = o.helmholtz[helm_uu_i].data(), helm_d = o.helmholtz[helm_d_i].data(),
-             helm_dd = o.helmholtz[helm_dd_i].data();
-  const Kokkos::View<const S*> hb = o.hb_lumped_inv.data(), un = o.u_normalisation.data();
-  const Kokkos::View<const S***> div_star = o.div_star.matrix(), m3_exner_star = o.m3_exner_star.matrix(),
-                                 q32_rho = o.compound_div.matrix(), q32_theta = o.eliminated_q32_theta.matrix();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap();
-  const auto adjacent = ops::adjacent_face(mesh);
-  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
-  {
-    const auto host = Kokkos::create_mirror_view(next);
-    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
-      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
-    Kokkos::deep_copy(next, host);
-  }
-  const Kokkos::View<const int**> cell_next = next;
-  const int nlayers = w3.nlayers();
-  const S tau_u_dt_cp = o.tau_u_dt_cp, tau_t_dt = o.tau_t_dt, tau_r_dt = o.tau_r_dt;
-
-  psy::for_each_cell(
-      "elim_helmholtz_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        enum { centre = 0, west = 1, south = 2, east = 3, north = 4, down = 5, up = 6 };
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          // a_op(df, e) (the W2 mask is one): -norm_u hb div_star tau_u_dt_cp
-          S a_op[6][7];
-          for (int df = 0; df < 6; ++df) {
-            for (int e = 0; e < 7; ++e) a_op[df][e] = 0;
-            const int here = map_w2(cell, df) + k;
-            a_op[df][centre] = -un(here) * S(1) * hb(here) * div_star(ik, df, 0) * tau_u_dt_cp;
-            for (int e = 1; e <= 4; ++e) {
-              const int nb = cell_next(cell, e - 1);
-              if (nb >= 0) {
-                const int there = map_w2(nb, df) + k;
-                a_op[df][e] = -un(there) * S(1) * hb(there) * div_star(nb * nlayers + k, df, 0) * tau_u_dt_cp;
-              }
-            }
-            if (k > 0) a_op[df][down] = -un(here - 1) * S(1) * hb(here - 1) * div_star(ik - 1, df, 0) * tau_u_dt_cp;
-            if (k < nlayers - 1) a_op[df][up] = -un(here + 1) * S(1) * hb(here + 1) * div_star(ik + 1, df, 0) * tau_u_dt_cp;
-          }
-          if (k == 0)
-            for (int e = centre; e <= north; ++e) a_op[W2_B][e] = 0;
-          if (k == 1) a_op[W2_B][down] = 0;
-          if (k == nlayers - 2) a_op[W2_T][up] = 0;
-          if (k == nlayers - 1)
-            for (int e = centre; e <= north; ++e) a_op[W2_T][e] = 0;
-          S b_op[6];
-          for (int df = 0; df < 6; ++df) b_op[df] = tau_r_dt * q32_rho(ik, 0, df) + tau_t_dt * q32_theta(ik, 0, df);
-          const S c_op = m3_exner_star(ik, 0, 0);
-          const int i3 = map_w3(cell, 0) + k;
-          helm_e(i3) = -b_op[W2_E] * a_op[adjacent(cell, W2_E)][east];
-          helm_w(i3) = -b_op[W2_W] * a_op[adjacent(cell, W2_W)][west];
-          helm_n(i3) = -b_op[W2_N] * a_op[adjacent(cell, W2_N)][north];
-          helm_s(i3) = -b_op[W2_S] * a_op[adjacent(cell, W2_S)][south];
-          helm_u(i3) = -b_op[W2_T] * a_op[W2_B][up];
-          helm_d(i3) = -b_op[W2_B] * a_op[W2_T][down];
-          helm_uu(i3) = 0;
-          helm_dd(i3) = 0;
-          helm_c(i3) = -b_op[W2_E] * a_op[W2_E][centre] - b_op[W2_W] * a_op[W2_W][centre] -
-                       b_op[W2_N] * a_op[W2_N][centre] - b_op[W2_S] * a_op[W2_S][centre] -
-                       b_op[W2_T] * a_op[W2_T][centre] - b_op[W2_B] * a_op[W2_B][centre];
-          helm_c(i3) = helm_c(i3) + c_op;
-        }
-      });
-  for (const SolverField& f : o.helmholtz) f.set_dirty();
+  ops::exchange_if_dirty(o.u_normalisation);
+  psy::invoke(siop::elim_helmholtz_operator_kernel<S>{}, o.helmholtz, psy::stencil(o.hb_lumped_inv, 1),
+              o.u_normalisation, o.div_star, o.m3_exner_star, o.compound_div, o.eliminated_q32_theta, o.tau_u_dt_cp,
+              o.tau_r_dt, o.tau_t_dt);
 }
 
-// Port of helmholtz_operator_code: the pressure equation left when wind,
-// density and potential temperature are eliminated from the linear system,
-// with the wind's mass matrix replaced by its lumped diagonal. Nine values
-// per cell: its own, its four neighbours', and two above and below.
+// invoke_helmholtz_operator_kernel_type (psykal_lite_mod): the pressure equation left when wind, density and
+// potential temperature are eliminated from the linear system. As the hand-written PSy, u_normalisation,
+// t_normalisation and the W2 mask are exchanged to depth 1 besides the stencil field. Without a LAM the mask is one:
+// u_normalisation stands in its place, unread.
 void helmholtz_operator(SiOperators& o, const SolverField& t_normalisation, const SolverField* w2_mask) {
-  for (const SolverField* f : std::initializer_list<const SolverField*>{&o.hb_lumped_inv, &o.u_normalisation, &t_normalisation})
-    ops::exchange_if_dirty(*f);
-  const FunctionSpace &w2 = o.hb_lumped_inv.fs(), &w3 = o.helmholtz[0].fs(), &wt = t_normalisation.fs();
-  const Mesh& mesh = w2.mesh();
-  const auto helm_c = o.helmholtz[helm_c_i].data(), helm_n = o.helmholtz[helm_n_i].data(),
-             helm_e = o.helmholtz[helm_e_i].data(), helm_s = o.helmholtz[helm_s_i].data(),
-             helm_w = o.helmholtz[helm_w_i].data(), helm_u = o.helmholtz[helm_u_i].data(),
-             helm_uu = o.helmholtz[helm_uu_i].data(), helm_d = o.helmholtz[helm_d_i].data(),
-             helm_dd = o.helmholtz[helm_dd_i].data();
-  const Kokkos::View<const S*> hb = o.hb_lumped_inv.data(), un = o.u_normalisation.data(), mt_inv = t_normalisation.data();
-  // The LAM's W2 mask (one elsewhere: the products below are then exact).
+  ops::exchange_if_dirty(o.u_normalisation);
+  ops::exchange_if_dirty(t_normalisation);
   if (w2_mask) ops::exchange_if_dirty(*w2_mask);
-  const bool masked = w2_mask != nullptr;
-  const Kokkos::View<const S*> mk = masked ? Kokkos::View<const S*>(w2_mask->data()) : un;
-  const Kokkos::View<const S***> div_star = o.div_star.matrix(), ptheta2v = o.ptheta2v.matrix(),
-                                 compound_div = o.compound_div.matrix(), m3_exner_star = o.m3_exner_star.matrix(),
-                                 p3theta = o.p3theta.matrix();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const auto adjacent = ops::adjacent_face(mesh);
-  Kokkos::View<int**> next("cell_next", mesh.ncells_2d_with_ghost(), 4);
-  {
-    const auto host = Kokkos::create_mirror_view(next);
-    for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
-      for (int f = 0; f < 4; ++f) host(cell, f) = mesh.cell_next(f, cell);
-    Kokkos::deep_copy(next, host);
-  }
-  const Kokkos::View<const int**> cell_next = next;
-  const int nlayers = w3.nlayers();
-  const S tau_u_dt_cp = o.tau_u_dt_cp, tau_t_dt = o.tau_t_dt, tau_r_dt = o.tau_r_dt;
-
-  psy::for_each_cell(
-      "helmholtz_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        // Stencil entries: the cell, its W S E N neighbours, down, up, two down, two up.
-        enum { centre = 0, west = 1, south = 2, east = 3, north = 4, down = 5, up = 6, downdown = 7, upup = 8 };
-        const int t_d = 0, t_u = 1;  // Wtheta dofs: bottom and top of the cell
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          // a_op(df, e): minus the scaled, lumped-inverse pressure gradient at
-          // W2 dof df of stencil entry e.
-          S a_op[6][9];
-          for (int df = 0; df < 6; ++df) {
-            for (int e = 0; e < 9; ++e) a_op[df][e] = 0;
-            const int here = map_w2(cell, df) + k;
-            a_op[df][centre] = -un(here) * (masked ? mk(here) : S(1)) * hb(here) * div_star(ik, df, 0);
-            for (int e = 1; e <= 4; ++e) {
-              const int nb = cell_next(cell, e - 1);
-              if (nb >= 0) {
-                const int there = map_w2(nb, df) + k;
-                a_op[df][e] = -un(there) * (masked ? mk(there) : S(1)) * hb(there) * div_star(nb * nlayers + k, df, 0);
-              }
-            }
-            if (k > 1) a_op[df][downdown] = -un(here - 2) * (masked ? mk(here - 2) : S(1)) * hb(here - 2) * div_star(ik - 2, df, 0);
-            if (k > 0) a_op[df][down] = -un(here - 1) * (masked ? mk(here - 1) : S(1)) * hb(here - 1) * div_star(ik - 1, df, 0);
-            if (k < nlayers - 1) a_op[df][up] = -un(here + 1) * (masked ? mk(here + 1) : S(1)) * hb(here + 1) * div_star(ik + 1, df, 0);
-            if (k < nlayers - 2) a_op[df][upup] = -un(here + 2) * (masked ? mk(here + 2) : S(1)) * hb(here + 2) * div_star(ik + 2, df, 0);
-          }
-          // No flow through the bottom and top of the domain.
-          if (k == 0)
-            for (int e = centre; e <= north; ++e) a_op[W2_B][e] = 0;
-          if (k == 1) a_op[W2_B][down] = 0;
-          if (k == 2) a_op[W2_B][downdown] = 0;
-          if (k == nlayers - 3) a_op[W2_T][upup] = 0;
-          if (k == nlayers - 2) a_op[W2_T][up] = 0;
-          if (k == nlayers - 1)
-            for (int e = centre; e <= north; ++e) a_op[W2_T][e] = 0;
-          for (int df = 0; df < 6; ++df)
-            for (int e = 0; e < 9; ++e) a_op[df][e] = tau_u_dt_cp * a_op[df][e];
-
-          // b_op(dft, vertical W2 dof, layer offset -1..1 stored as 0..2)
-          S b_op[2][2][3];
-          for (int df = 0; df < 2; ++df)
-            for (int v = 0; v < 2; ++v) {
-              const int i = map_wt(cell, df) + k;
-              b_op[df][v][0] = k > 0 ? mt_inv(i - 1) * ptheta2v(ik - 1, df, W2_B + v) : S(0);
-              b_op[df][v][1] = mt_inv(i) * ptheta2v(ik, df, W2_B + v);
-              b_op[df][v][2] = k < nlayers - 1 ? mt_inv(i + 1) * ptheta2v(ik + 1, df, W2_B + v) : S(0);
-              for (int l = 0; l < 3; ++l) b_op[df][v][l] = tau_t_dt * b_op[df][v][l];
-            }
-          const auto b = [&](const int dft, const int v, const int offset) { return b_op[dft][v][offset + 1]; };
-
-          S ec_op[6], d_op[2];
-          for (int df = 0; df < 6; ++df) ec_op[df] = -tau_r_dt * compound_div(ik, 0, df);
-          for (int df = 0; df < 2; ++df) d_op[df] = -p3theta(ik, 0, df);
-          const S f_op = m3_exner_star(ik, 0, 0);
-
-          const int i3 = map_w3(cell, 0) + k;
-          helm_e(i3) = ec_op[W2_E] * a_op[adjacent(cell, W2_E)][east];
-          helm_w(i3) = ec_op[W2_W] * a_op[adjacent(cell, W2_W)][west];
-          helm_n(i3) = ec_op[W2_N] * a_op[adjacent(cell, W2_N)][north];
-          helm_s(i3) = ec_op[W2_S] * a_op[adjacent(cell, W2_S)][south];
-          helm_u(i3) = ec_op[W2_T] * a_op[W2_B][up];
-          helm_d(i3) = ec_op[W2_B] * a_op[W2_T][down];
-          helm_uu(i3) = 0;
-          helm_dd(i3) = 0;
-          helm_c(i3) = ec_op[W2_E] * a_op[W2_E][centre] + ec_op[W2_W] * a_op[W2_W][centre] +
-                       ec_op[W2_N] * a_op[W2_N][centre] + ec_op[W2_S] * a_op[W2_S][centre] +
-                       ec_op[W2_T] * a_op[W2_T][centre] + ec_op[W2_B] * a_op[W2_B][centre];
-
-          helm_u(i3) = helm_u(i3) +
-                       d_op[t_u] * (b(t_d, t_u, 1) * a_op[W2_T][up] + b(t_d, t_d, 1) * a_op[W2_B][up] +
-                                    b(t_u, t_u, 0) * a_op[W2_B][up]) +
-                       d_op[t_d] * b(t_d, t_u, 0) * a_op[W2_B][up];
-          helm_d(i3) = helm_d(i3) +
-                       d_op[t_d] * (b(t_u, t_d, -1) * a_op[W2_B][down] + b(t_u, t_u, -1) * a_op[W2_T][down] +
-                                    b(t_d, t_d, 0) * a_op[W2_T][down]) +
-                       d_op[t_u] * b(t_u, t_d, 0) * a_op[W2_T][down];
-          helm_uu(i3) = helm_uu(i3) + d_op[t_u] * b(t_d, t_u, 1) * a_op[W2_B][upup];
-          helm_dd(i3) = helm_dd(i3) + d_op[t_d] * b(t_u, t_d, -1) * a_op[W2_T][downdown];
-          helm_c(i3) = helm_c(i3) +
-                       d_op[t_u] * (b(t_d, t_d, 1) * a_op[W2_T][centre] + b(t_u, t_u, 0) * a_op[W2_T][centre] +
-                                    b(t_u, t_d, 0) * a_op[W2_B][centre]) +
-                       d_op[t_d] * (b(t_u, t_u, -1) * a_op[W2_B][centre] + b(t_d, t_u, 0) * a_op[W2_T][centre] +
-                                    b(t_d, t_d, 0) * a_op[W2_B][centre]);
-          helm_c(i3) = helm_c(i3) + f_op;
-        }
-      });
-  for (const SolverField& f : o.helmholtz) f.set_dirty();
+  psy::invoke(siop::helmholtz_operator_kernel<S>{w2_mask != nullptr}, o.helmholtz, psy::stencil(o.hb_lumped_inv, 1),
+              o.u_normalisation, o.div_star, t_normalisation, o.ptheta2v, o.compound_div, o.m3_exner_star, o.p3theta,
+              w2_mask ? *w2_mask : o.u_normalisation, o.tau_u_dt_cp, o.tau_t_dt, o.tau_r_dt);
 }
 
 }  // namespace

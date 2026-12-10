@@ -2134,6 +2134,56 @@ TEST_CASE("invoke: an edge quadrature kernel gets its basis and weights per edge
   }
 }
 
+// The port-only LITE_CELL_STENCIL (psykal_lite's cell_stencil) and an operator read at the cells it names:
+// components 0..4 get the stencil's cells, component 5 the sum of the operator's (0, 0) entry over them.
+struct lite_cell_stencil_probe_kernel {
+  static constexpr const char* name = "lite_cell_stencil_probe";
+  static constexpr auto meta_args = psy::args(psy::field_vector<6>(GH_REAL, GH_WRITE, W3),
+                                              psy::operator_(GH_REAL, GH_READ, W3, W3));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::LITE_CELL_STENCIL);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<6>& a, const psy::in_operator<>& op,
+                               const psy::LiteCellStencil& cells) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int e = 0; e < cells.size(); ++e) {
+        a(e, 0, k) = cells(e);
+        if (cells(e) >= 0) sum = sum + op.at_cell(cells(e), k, 0, 0);
+      }
+      a(5, 0, k) = sum;
+    }
+  }
+};
+
+TEST_CASE("invoke: LITE_CELL_STENCIL gives psykal_lite's cell_stencil, and operators can be read at its cells") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  std::array<Field, 6> out;
+  for (auto& f : out) f = Field(w3, "out");
+  const Operator op(w3, w3, "op");
+  fill_operator(op);
+  psy::invoke(lite_cell_stencil_probe_kernel{}, out, op);
+  const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), op.matrix());
+  std::array<std::vector<r_def>, 6> got;
+  for (int i = 0; i < 6; ++i) got[i] = host(out[i]);
+  const int nl = w3->nlayers();
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    std::vector<int> cells = {cell};
+    for (int face = 0; face < 4; ++face)
+      if (mesh.cell_next(face, cell) >= 0) cells.push_back(mesh.cell_next(face, cell));
+    for (int k = 0; k < nl; ++k) {
+      const std::size_t i = static_cast<std::size_t>(w3->dofmap_host(cell, 0) + k);
+      r_def sum = 0.0;
+      for (int e = 0; e < 5; ++e) {
+        const int expect = e < static_cast<int>(cells.size()) ? cells[e] : -1;
+        REQUIRE(got[e][i] == expect);
+        if (expect >= 0) sum = sum + m(expect * nl + k, 0, 0);
+      }
+      REQUIRE(got[5][i] == sum);
+    }
+  }
+}
+
 TEST_CASE("invoke: reference-element properties and adjacent_face arrive in PSyclone's order") {
   const auto w3 = space(FsKind::W3);
   const Mesh& mesh = w3->mesh();
