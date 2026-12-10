@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: `vert_balance` is `vert_balance_kernel` (`gungho_model_kernels.hpp`) through invoke: owned cells, Exner written, as the Fortran's PSy; the host `NodalCoordinates` it used is gone.
+
 2026-12-10: the column-assembled (CMA) operators and the two LMA loops beside them (`transpose_matrix`, `enforce_operator_bc`) are kernels in `science/columnwise.hpp` through invoke, which now takes GH_COLUMNWISE_OPERATOR arguments (`psy::in_columnwise_operator` / `out_columnwise_operator`).
 
 2026-12-10: the column-physics sampling operators are `compute_sample_u_ops_kernel` (`column_physics_kernels.hpp`), an evaluator kernel on W2broken through invoke.
@@ -44,7 +46,6 @@ Reasons used below:
 | ffsl.cpp:1218 | parallel_reduce max of the Watkins failure flags | (get_field_minmax of the integer field) | NOT-KERNEL (reduction built-in for integer fields) |
 | ffsl.cpp:108 | set-up of the face selectors (owned cells in order, then each halo depth, with a counter on the faces) | sci_face_selector_kernel_mod | sequential, order-dependent set-up on the host (inventory ffsl.cpp:106); HALO-DEPTH |
 | ffsl.cpp (consistent_wind) | `exchange_if_dirty` around the method-of-lines path of consistent_wind (hori_wt_update copies) | - | the MoL height exchange in consistent_wind (depth 1 where hori_wt_update_alg's PSy was not compared) |
-| gungho_model.cpp:660-766 (vert_balance, host loop) | Newton iteration per column for hydrostatic balance; host loop to last_halo_cell(1) | vert_balance_kernel (9 arguments, Exner written) | not an invoke feature gap: needs the 9-argument form with per-column scratch and the analytic profile data made device-callable; bound/extra exchange differ from the PSy (see RISK_VERDICTS.md) |
 | gungho_model.cpp:789-835 | theta random perturbation (RANDOM_NUMBER draws in strict cell order) | random_perturb_kernel (sci_random_perturb_kernel_mod) | NOT parallel by nature: the Fortran PSy is a serial `do cell` over last_edge_cell with one generator state (init_thermo_profile_alg_mod_psy.f90:537-546) |
 | gungho_model.cpp:916-941 | random_perturb_field: Box-Muller from two draws per dof, cell order | random_perturb_field_kernel | same (random_perturb_field_alg_mod_psy.f90:45-52 is a serial loop) |
 | gungho_model.cpp:1454-1478 | assign_analytic_orography: chi_3 moved in place cell by cell, reading a copy | assign_orography_field_mod (hand-written Fortran, procedure pointer, serial `do cell` over ncell, assign_orography_field_mod.F90:268) | LITE/NOT-KERNEL: no kernel_type, no metadata |
