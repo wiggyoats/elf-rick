@@ -1,6 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
 2026-12-10: `vert_balance` is `vert_balance_kernel` (`gungho_model_kernels.hpp`) through invoke: owned cells, Exner written, as the Fortran's PSy; the host `NodalCoordinates` it used is gone.
+2026-12-10: the LAM masks are the Fortran's create_*mask* kernels (`lam_kernels.hpp`), evaluator on Wchi, owned cells, with nodal_coordinates_kernel for chi off Wchi.
 
 2026-12-10: the column-assembled (CMA) operators and the two LMA loops beside them (`transpose_matrix`, `enforce_operator_bc`) are kernels in `science/columnwise.hpp` through invoke, which now takes GH_COLUMNWISE_OPERATOR arguments (`psy::in_columnwise_operator` / `out_columnwise_operator`).
 
@@ -50,7 +51,6 @@ Reasons used below:
 | gungho_model.cpp:916-941 | random_perturb_field: Box-Muller from two draws per dof, cell order | random_perturb_field_kernel | same (random_perturb_field_alg_mod_psy.f90:45-52 is a serial loop) |
 | gungho_model.cpp:1454-1478 | assign_analytic_orography: chi_3 moved in place cell by cell, reading a copy | assign_orography_field_mod (hand-written Fortran, procedure pointer, serial `do cell` over ncell, assign_orography_field_mod.F90:268) | LITE/NOT-KERNEL: no kernel_type, no metadata |
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
-| lam.cpp (host loops in `node_coordinates`, `make_mask`) | LAM boundary, blending and solver masks, written on the host from node coordinates | ~12 mask kernels (create_w2bmask_kernel and the like), evaluator on Wchi | NOT-1-TO-1 (one host loop for all the masks); set-up. The restriction of the W2 mask is `psy::invoke` of `restrict_masked_w2_kernel` since 2026-12-09 |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
 

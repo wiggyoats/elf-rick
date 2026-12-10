@@ -4641,3 +4641,19 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Tests:** regression_gm_planar_rh_init_column (absolute temperature, relative humidity: the one test that runs
   vert_balance) bit for bit before the full runs.
 - **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — LAM masks through psy::invoke
+
+- `lam_kernels.hpp`: the ten create_*mask* kernels of kernel/limited_area (limited-area, boundary, LBC and blend
+  masks on W2, W3 and Wtheta) as rules (the Fortran's tests in its order, its scalars as members) inside one
+  `mask_kernel<Rule>`: (mask GH_WRITE on the rule's space, chi on Wchi), evaluator basis at the mask's nodes, the
+  bottom-layer point deciding every layer. The W3 and Wtheta kernels share a rule body, as their Fortran does.
+- `nodal_coordinates_kernel` (sci_nodal_coordinates_kernel: GH_INC on ANY_SPACE_1, chi on ANY_SPACE_9) gives chi on
+  Wchi of coord_order when chi lives elsewhere (the LAM tests use Wtheta), computed once rather than per mask.
+- What changes against the host loop: owned cells only (the Fortran's last_edge_cell), the halo left dirty; no
+  setval_c before. The host node table, `make_mask` lambdas and `max4` in lam.cpp are gone. The Fortran's spherical
+  xyz branch is not carried: `calculate_boundary_coordinates` is ported for planar meshes only, so `lam_initialise`
+  now refuses a spherical mesh instead of building planar boxes for it.
+- **Tests:** both robert_moist_lam regression tests bit for bit, and a `coord_space='Wchi'` variant of the 5-rank
+  one (no test covers chi on Wchi) gives the same checksums with the old and new binaries.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
