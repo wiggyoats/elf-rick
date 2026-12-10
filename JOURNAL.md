@@ -4657,3 +4657,13 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Tests:** both robert_moist_lam regression tests bit for bit, and a `coord_space='Wchi'` variant of the 5-rank
   one (no test covers chi on Wchi) gives the same checksums with the old and new binaries.
 - **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — operator_tri_solve through psy::invoke
+
+- The remaining-loops list had the lowest-order Wtheta mass-matrix solve as "unverified whether a Fortran kernel
+  corresponds": it does, sci_operator_tri_solve_kernel_mod (y GH_WRITE, x GH_READ, the mass matrix as a GH_READ
+  operator, all ANY_DISCONTINUOUS_SPACE_1), called from sci_mass_matrix_solver_alg_mod's PSy over owned cells. The
+  hand loop was already its line-for-line port; it is now `operator_tri_solve_kernel` through invoke, the column
+  arrays fixed at 512 entries as before.
+- **Tests:** covered by the eliminate_variables='analytic' runs (the alt2 baroclinic, Straka, solid-body and Schar
+  tests), which invert the theta residual with it. Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
