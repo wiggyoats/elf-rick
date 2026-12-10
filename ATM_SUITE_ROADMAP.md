@@ -55,8 +55,12 @@ dynamics and physics options but not the data paths.
 | Configuration | Port (one step, analytic start) |
 |---|---|
 | aquaplanet-C12 | ran (already a test as glob-aqua) |
-| nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, regrav, pert, coarse_aero, ls_and_jedi, vernier) | `wind_mono_top` not ported |
-| nwp_coma9, nwp_comorph_dev, nwp_comorph_tb | `wind_mono_top` not ported |
+| nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, ls_and_jedi, vernier) | **matches the Fortran**: test `regression_atm_glob_gal10_80km` (C12, 24 steps, identical checksums) |
+| nwp_gal10_regrav, nwp_gal10-pert (C12) | **match the Fortran** over 4 steps (checksums identical); no test yet |
+| nwp_gal10_coarse_aero (C48) | runs; not yet compared |
+| nwp_coma9-C12 | runs, but **differs from the Fortran from step 2** (first: `u_in_w3` after the fast physics, 7th digit); a convection (6A) branch no capture covered |
+| nwp_comorph_tb-C12 | runs, but **differs from step 2** (`dtheta fast`, 5th digit): CoMorph branches no capture covered |
+| nwp_comorph_dev-C12 | CoMorph `melt_ctl` lines 484-546 not ported |
 | nwp_gal10_mol | 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel); 6 ranks: method-of-lines moisture transport not ported |
 | nwp_gal10_ragged | orographic drag with `gw_segment` above 1 |
 | nwp_casim | `casim_activation` other than fixed |
@@ -80,17 +84,19 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
    from the captures' tile counts; they now take the run's size of their multidata axis).
 2. ~~Extrusions~~ (done 2026-12-10: every UM level set of gungho_extrusion_mod; the physics takes its eta from
    the mesh).
-3. **`wind_mono_top`**: the next refusal of about 25 global tasks and the coma9/comorph globals.
-4. **Tier A SCM cases without references**: make the Fortran references for cbl, constrain,
+3. ~~`wind_mono_top`~~ (done 2026-12-10: the Nirvana vertical flux takes `monotone_above`; gal10 at 80 km is a test).
+4. **coma9 and comorph_tb differences, comorph_dev's `melt_ctl` branch**: capture the Fortran kernels on these
+   cases (`reference/scripts/capture_atm.sh`) and find the first kernel that differs.
+5. **Tier A SCM cases without references**: make the Fortran references for cbl, constrain,
    ral4_comp_tran_ref, ral4_dice2 and add them as tests.
-5. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
+6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
    gal10 at 80 km, coma9, comorph_dev, comorph_tb, mol, regrav, pert, then casim (activation),
    tr_bdf2, chebyshev, nudging.
-6. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
+7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
-7. **Exoplanets**, if socrates-spectral can be obtained.
-8. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
-9. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
+8. **Exoplanets**, if socrates-spectral can be obtained.
+9. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
+10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
    with the same formats.
 

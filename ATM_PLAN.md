@@ -394,4 +394,6 @@ other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remain
 The Met Office rose-stem suite's lfric_atm tasks are now the list of what is left: `ATM_SUITE_ROADMAP.md` gives,
 for each, the inputs it needs, whether it can run here, and the port's first refusal. Fixed on the way: physics
 fields on surface tiles and sea-ice categories are sized from their axes (a run with several ice categories
-corrupted memory), and every UM level set is ported. Next: `wind_mono_top`, which about 25 global tasks reach.
+corrupted memory), every UM level set is ported, and `wind_mono_top` is ported (`regression_atm_glob_gal10_80km`:
+the suite's nwp_gal10-C12 from an analytic start, identical over 24 steps). Next: the coma9 and comorph_tb
+differences from step 2.
