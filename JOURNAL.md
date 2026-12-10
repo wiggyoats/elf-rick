@@ -4604,3 +4604,23 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - The host `matvec3` and `dot3` of column_physics.cpp, used only by that loop, are gone.
 - **Tests:** the main suite 357 of 357 (planar SCM and spherical runs sample the winds). The 64-bit solver suite is
   rerun with the next change.
+
+## 2026-12-10 — Column-assembled operators through psy::invoke
+
+- **invoke:** GH_COLUMNWISE_OPERATOR arguments. A kernel gets `psy::in_columnwise_operator<>` /
+  `out_columnwise_operator<>` (`ColumnColumnwiseOperator`): the column's banded matrix `a(row, band)` (zero-based)
+  with nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p and the band limits `j_minus` / `j_plus`, as PSyclone
+  passes them. The column-banded dofmaps (assembly kernels) and indirection dofmaps (apply kernels), which
+  PSyclone passes after the arguments, are carried by the accessor instead. Spaces are checked as for LMA
+  operators; a kernel writing a CMA operator loops out to the depth-1 halo, as PSyclone computes operators.
+- **invoke:** `enforce_operator_bc` gets the boundary_dofs of its operator's "to" space, as PSyclone does for
+  `enforce_operator_bc_code`.
+- `science/columnwise.hpp`: `columnwise_op_asm`, `_asm_m2v_lumped_inv`, `_asm_diag_hmht`, `_mul`, `_scaledadd`,
+  `_appinv` and the LMA `transpose_matrix` and `enforce_operator_bc` are kernels with the Fortran metadata; the
+  `ops::` wrappers keep their signatures and are one invoke each. `appinv`'s lhs is GH_INC on ANY_SPACE_1, so
+  invoke colours its loop and runs it to the depth-1 halo, as the generated PSy (gw_pressure_precon_alg_mod_psy)
+  does to that depth; the columns share no dofs, so the colouring changes no value. Its work arrays (the Fortran's
+  automatic c_prime, d_prime) are views held by the kernel object.
+- **Tests:** a unit test through invoke (assembly, multiply, scaled add on 1, 2 and 6 ranks); the gravity-wave
+  regressions (17, five with the tridiagonal CMA preconditioner) before the full runs.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183 (this build also carries the sampling-operator change).

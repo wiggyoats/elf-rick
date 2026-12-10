@@ -20,6 +20,8 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <type_traits>
+
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel_metadata.hpp"
 
@@ -269,6 +271,33 @@ struct AdjacentFaces {
   int cell;
   KOKKOS_INLINE_FUNCTION int operator()(const int face) const { return map(cell, face); }
 };
+
+// A column-assembled operator (GH_COLUMNWISE_OPERATOR) on one column: the Fortran's columnwise_matrix(:, :, cell)
+// with nrow, ncol, bandwidth, alpha, beta, gamma_m and gamma_p. a(i, b) is band entry b (zero-based) of row i
+// (zero-based: the Fortran's row i + 1); j_minus / j_plus take and give one-based rows and columns, as the
+// Fortran's band limits. The column-banded dofmaps (assembly kernels) and indirection dofmaps (apply kernels) that
+// PSyclone passes after the arguments are carried here.
+template <class Real>
+struct ColumnColumnwiseOperator {
+  using R = std::remove_const_t<Real>;
+  Kokkos::View<Real***> matrix;  // (cell, row, band)
+  int cell;
+  int nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p;
+  Kokkos::View<const int**> banded_to, banded_from;           // (df, layer): one-based row / column
+  Kokkos::View<const int*> indirection_to, indirection_from;  // (row - 1): one-based offset from the column's dof 0
+  KOKKOS_INLINE_FUNCTION Real& operator()(const int i, const int b) const { return matrix(cell, i, b); }
+  KOKKOS_INLINE_FUNCTION int j_minus(const int i) const {
+    return static_cast<int>(Kokkos::ceil(static_cast<R>(alpha * i - gamma_p) / (R(1) * beta)));
+  }
+  KOKKOS_INLINE_FUNCTION int j_plus(const int i) const {
+    return static_cast<int>(Kokkos::floor(static_cast<R>(alpha * i + gamma_m) / (R(1) * beta)));
+  }
+};
+
+template <class Real = r_solver>
+using in_columnwise_operator = ColumnColumnwiseOperator<const Real>;  // GH_READ
+template <class Real = r_solver>
+using out_columnwise_operator = ColumnColumnwiseOperator<Real>;  // GH_WRITE, GH_READWRITE
 
 // LITE_CELL_STENCIL for one cell: a(e) is the e-th cell of psykal_lite's cell_stencil (0 the cell itself, then the
 // neighbours that exist, W, S, E, N, packed to the front), -1 past them; size() is the Fortran's stencil_size.
