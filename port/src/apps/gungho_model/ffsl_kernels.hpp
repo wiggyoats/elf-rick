@@ -359,8 +359,9 @@ struct ffsl_flux_z_ppm_kernel {
   }
 };
 
-// ffsl_flux_z_nirvana_kernel with monotone_above = 1 (the only value the
-// port implements): the vertical flux by Nirvana (third-order) reconstruction.
+// ffsl_flux_z_nirvana_kernel: the vertical flux by Nirvana (third-order) reconstruction. The monotone limiter
+// applies from layer monotone_above (one-based, of the nlayers-1 interior faces) up; below it the edges are left
+// alone and the reconstruction is unlimited (wind_mono_top).
 struct ffsl_flux_z_nirvana_kernel {
   static constexpr const char* name = "ffsl_flux_z_nirvana";
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
@@ -382,7 +383,7 @@ struct ffsl_flux_z_nirvana_kernel {
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<3>& dla_dz,
                                const psy::in_vector<3>& dlb_dz, const psy::in<>& dz, const psy::in<>& detj,
                                const r_def dt, const int monotone, const r_def min_val, const bool log_space,
-                               const int /*monotone_above: only 1 is ported*/) const {
+                               const int monotone_above) const {
     const int nlayers = col.nlayers;
     const r_def inv_dt = 1.0 / dt;
     r_def mass[max_layers], above[max_layers], below[max_layers];
@@ -418,8 +419,12 @@ struct ffsl_flux_z_nirvana_kernel {
       }
       r_def el = sign_offset * above[dep_cell] + (1 - sign_offset) * below[dep_cell];
       r_def er = (1 - sign_offset) * above[dep_cell] + sign_offset * below[dep_cell];
-      monotonic_edge_1(f3, monotone, min_val, el, er);
-      const r_def reconstruction = subgrid_quadratic_recon(frac_dist, f3[1], el, er, monotone);
+      // monotonic_edge(..., bottom_layer = monotone_above, ...): faces k >= monotone_above
+      if (k >= monotone_above) monotonic_edge_1(f3, monotone, min_val, el, er);
+      // subgrid_quadratic_recon, called for the faces below monotone_above without monotonicity when the scheme
+      // is monotone and monotone_above > 1
+      const int recon_monotone = (monotone != 1 && monotone_above > 1 && k < monotone_above) ? 1 : monotone;
+      const r_def reconstruction = subgrid_quadratic_recon(frac_dist, f3[1], el, er, recon_monotone);
       const int lowest = psy::min(dep_cell + 1, k) + 1, highest = psy::max(dep_cell, k);
       r_def sum = 0.0;
       for (int j = lowest; j <= highest; ++j) sum = sum + field(0, j - 1) * detj(0, j - 1);
