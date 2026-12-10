@@ -271,8 +271,8 @@ struct FfslTransport {
   // _index), per space (W3 0, Wtheta 1), order (linear 0, cubic Hermite 1)
   // and fraction of the step, built on first use.
   struct SlWeights {
-    std::array<std::vector<lfric::r_def>, 4> coef;
-    std::array<std::vector<int>, 4> index;  // 1-based levels within the column
+    std::array<lfric::Field, 4> coef;          // on the transported field's space (linear: the first two)
+    std::array<lfric::FieldT<int>, 4> index;   // 1-based levels within the column
   };
   std::array<std::array<std::array<SlWeights, 5>, 2>, 2> sl_weights;
   std::array<std::array<std::array<bool, 5>, 2>, 2> sl_weights_built{};

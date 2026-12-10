@@ -1,5 +1,6 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: `init_remap_on_extended_mesh` is `init_remap_on_extended_mesh_kernel` (HALO_CELL_COLUMN, CROSS2D stencils of chi and panel_id; its Fortran PSy is psykal_lite_transport_mod's); the vertical semi-Lagrangian coefficients and interpolation are `compute_vertical_linear_coef_kernel`, `compute_vertical_cubic_coef_kernel` and `vertical_cubic_sl_kernel` (ffsl_kernels.hpp), the coefficients held as fields. Of the final sweep's rows only print_field_stats is left (it needs chi on the 2D mesh).
 2026-12-10: `split_wind` (diagnostics.cpp) is the Fortran's sequence of invokes: nodal_xyz_coordinates, convert_hdiv_native, inc_X_times_Y by the W2 rmultiplicity, convert_cart2sphere_vector, extract_w and extract_uv (with the face selectors); `get_extended_coordinates` is `extend_chi_field_kernel` (OWNED_AND_HALO_CELL_COLUMN).
 2026-12-10: `operator_tri_solve` is `operator_tri_solve_kernel` (`science/mass_matrix_solver.hpp`), the port of sci_operator_tri_solve_kernel_mod (y, x and the operator on ANY_DISCONTINUOUS_SPACE_1), through invoke.
 2026-12-10: `vert_balance` is `vert_balance_kernel` (`gungho_model_kernels.hpp`) through invoke: owned cells, Exner written, as the Fortran's PSy; the host `NodalCoordinates` it used is gone.
@@ -55,8 +56,6 @@ Reasons used below:
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
-| transport.cpp (init_remap_on_extended_mesh) | host loop building the remap weights and line positions (multidata W3 on the 2D mesh) | init_remap_on_extended_mesh_kernel | convertible (final sweep) |
-| ffsl.cpp (sl_weights, vertical_sl_advective) | host loops: vertical cubic SL coefficients per column, then the cubic Hermite interpolation | compute_vertical_cubic_coef_kernel, vertical_cubic_sl_kernel | convertible (final sweep) |
 | ffsl.cpp (pre_print_field_stats) | host loop: latitude and longitude at the cell centres of the 2D mesh, then the excess counts and the levels of the extremes | sci_compute_latlon_kernel (on the 2D mesh's chi), field_stats_kernel | not converted: compute_latlon reads chi on the 2D mesh, which the port does not build (the loop reads the 3D chi at zero height instead); a diagnostic run only when a field leaves its print range (hot Jupiter, Skamarock-Klemp debug) |
 
 (Everything else in `apps/gungho_model/*.cpp` that used a loop is now `psy::invoke` of a kernel in a `*_kernels.hpp`: physics.cpp,

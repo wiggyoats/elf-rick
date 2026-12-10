@@ -4685,3 +4685,21 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Tests:** the XIOS output tests compare lfric_diag.nc with the Fortran's, wind diagnostics included: identical on
   1 and 6 ranks (spherical; the planar wind diagnostic has no NetCDF reference). The four extended-mesh tests pass.
   Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — remap set-up and vertical semi-Lagrangian through psy::invoke
+
+- `init_remap_on_extended_mesh_kernel` (transport_kernels.hpp): the linear remap of the Fortran kernel, a
+  HALO_CELL_COLUMN kernel reading chi and panel_id through CROSS2D stencils (clipped at the halo), as
+  psykal_lite_transport_mod's hand-written invoke runs it. The weights and line positions are a multidata real and
+  an integer field on the 2D mesh; their views stay where remap_on_extended_mesh reads them. The positions stay
+  zero-based. The owned cells, which nothing reads, are no longer filled.
+- Vertical SL: `compute_vertical_linear_coef_kernel` and `compute_vertical_cubic_coef_kernel` (Hermite) with the
+  departure-point part as one device function (`sl_departure_column`, from the host code it replaces), and
+  `vertical_cubic_sl_kernel` with the log-space and monotone (4, 5; orders 1-3) options. `SlWeights` holds fields on
+  the transported field's space; the coefficient kernels read dep_dist and height through CROSS2D stencils of depth
+  1, as the Fortran's metadata says. Columns up to 510 layers.
+- **Tests:** the four extended-mesh tests. No test runs vertical SL (no `si_outer_transport='advective'`), so
+  regression_atm_glob_aqua_dyn was run switched to 'advective' (and its third, non-reversible field to vertical
+  method-of-lines, which the port needs) with the binary from before these changes and with the new one:
+  identical checksums, different from the unswitched run. Full runs: suite 358 of 358, `release-rsolver64` 183 of
+  183.

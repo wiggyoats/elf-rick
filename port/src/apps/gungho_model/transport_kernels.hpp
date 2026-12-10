@@ -1147,6 +1147,110 @@ struct poly1d_vert_adv_coeffs_kernel {
   }
 };
 
+// init_remap_on_extended_mesh_kernel (linear remap): for a halo cell in another panel than the process's first
+// cell, the two cells of the halo panel, along the line through it in the direction that crosses the edge, nearest
+// its extended position, and the linear interpolation weights. The line is one CROSS2D branch then the opposite one
+// without its centre; the cells are stored as their positions in it, zero-based (the Fortran's are one-based), as
+// remap_on_extended_mesh_kernel reads them. A halo cell in the owned panel gets weights (1, 0) and positions (0, 0).
+// Only the linear remap (ndata 2) is ported; the algorithm refuses panel_edge_high_order.
+struct init_remap_on_extended_mesh_kernel {
+  static constexpr const char* name = "init_remap_on_extended_mesh";
+  static constexpr int max_line = 64;  // cells in the 1D stencil
+  static constexpr r_def large_real_positive = 1.7976931348623157e308;  // huge(1.0_r_def)
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                          // remap_weights
+                field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                       // remap_indices
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),                               // chi_ext
+                field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9), STENCIL(CROSS2D)),             // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(CROSS2D)),         // panel_id
+                scalar(GH_LOGICAL, GH_READ),                                                   // linear_remap
+                scalar(GH_INTEGER, GH_READ));                                                  // ndata
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), psy::GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = HALO_CELL_COLUMN;
+  static constexpr bool stencil_clipped_at_halo = true;
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& remap_weights, const psy::out<int>& remap_indices,
+                               const psy::in_vector<3>& chi_ext, const psy::in_stencil2d_vector<3>& chi,
+                               const psy::in_stencil2d<>& panel_id, const bool& /*linear_remap*/, const int& ndata,
+                               const psy::Basis& basis_wx) const {
+    const int owned_panel = static_cast<int>(panel_id.data(0));
+    const int halo_panel = static_cast<int>(panel_id(0, 0, 0, 0));
+    if (halo_panel == owned_panel) {
+      remap_weights(0, 0) = 1.0;
+      remap_indices(0, 0) = 0;
+      for (int n = 1; n < ndata; ++n) {
+        remap_weights(0, n) = 0.0;
+        remap_indices(0, n) = 0;
+      }
+      return;
+    }
+    const int panel_edge = 10 * owned_panel + halo_panel;
+    int interp_dir = 1;  // 0 alpha, 1 beta
+    switch (panel_edge) {
+      case 15: case 16: case 25: case 26: case 32: case 34: case 41: case 43: case 51: case 53: case 62: case 64:
+        interp_dir = 0;
+        break;
+      default: break;
+    }
+    int alpha_dir = 0, beta_dir = 1;  // branches (W, S, E, N = 0..3)
+    switch (panel_edge) {
+      case 14: case 16: case 23: case 25: case 32: case 35: case 41: case 46: case 52: case 53: case 61: case 64:
+        alpha_dir = 1;
+        beta_dir = 0;
+        break;
+      default: break;
+    }
+    const int dir = interp_dir == 0 ? alpha_dir : beta_dir;
+    const int n1 = chi.size(dir), ncells_in_stencil = n1 + chi.size(dir + 2) - 1;
+    if (ncells_in_stencil > max_line) Kokkos::abort("init_remap_on_extended_mesh: stencil too long");
+    // position n of the line: (branch, index in the branch)
+    const auto branch_of = [&](const int n) { return n < n1 ? dir : dir + 2; };
+    const auto index_of = [&](const int n) { return n < n1 ? n : n - n1 + 1; };
+    const int ndf = chi_ext.ndf();
+    r_def abh[3] = {0.0, 0.0, 0.0};
+    for (int df = 0; df < ndf; ++df) {
+      abh[0] = abh[0] + chi_ext(0, df, 0) * basis_wx(0, df, 0);
+      abh[1] = abh[1] + chi_ext(1, df, 0) * basis_wx(0, df, 0);
+    }
+    const r_def x0 = abh[interp_dir];
+    r_def x1[max_line], dx[max_line];
+    for (int n = 0; n < ncells_in_stencil; ++n) {
+      const int b = branch_of(n), i = index_of(n);
+      const int panel = static_cast<int>(panel_id(b, i, 0, 0));
+      if (halo_panel != panel) {
+        x1[n] = large_real_positive;
+      } else {
+        r_def p[3] = {0.0, 0.0, 0.0};
+        for (int df = 0; df < ndf; ++df) {
+          p[0] = p[0] + chi(0, b, i, df, 0) * basis_wx(0, df, 0);
+          p[1] = p[1] + chi(1, b, i, df, 0) * basis_wx(0, df, 0);
+          p[2] = p[2] + chi(2, b, i, df, 0) * basis_wx(0, df, 0);
+        }
+        p[2] = p[2] + 1.0;  // unit radius
+        r_def x, y, z;
+        lfric::coords::alphabetar2xyz(p[0], p[1], p[2], panel, x, y, z);
+        lfric::coords::xyz2alphabetar(x, y, z, owned_panel, p[0], p[1], p[2]);
+        x1[n] = p[interp_dir];
+      }
+    }
+    for (int n = 0; n < ncells_in_stencil; ++n) dx[n] = Kokkos::fabs(x1[n] - x0);
+    const auto minloc = [&]() {  // the first minimum, as MINLOC
+      int best = 0;
+      for (int n = 1; n < ncells_in_stencil; ++n)
+        if (dx[n] < dx[best]) best = n;
+      return best;
+    };
+    const int id1 = minloc();
+    dx[id1] = large_real_positive;
+    const int id2 = minloc();
+    remap_weights(0, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
+    remap_weights(0, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
+    remap_indices(0, 0) = id1;
+    remap_indices(0, 1) = id2;
+  }
+};
+
 // remap_on_extended_mesh_kernel: for a halo cell in another panel of the cubed sphere, the field interpolated to the
 // cell's position on the extended mesh of the owned panel, from the cells of the line through it that runs along
 // the panel edge (the two branches of the cross stencil in that direction, joined). The weights and the positions
