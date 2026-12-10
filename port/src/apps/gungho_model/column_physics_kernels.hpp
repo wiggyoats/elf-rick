@@ -10,7 +10,9 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/fem_kernels.hpp"
+#include "science/kernels.hpp"
 
 namespace gungho_model::forcing {
 
@@ -301,6 +303,114 @@ struct compute_map_u_operators_kernel {
               up(k, df2, dft) = up(k, df2, dft) + qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot3(jb, up_phys);
             }
         }
+    }
+  }
+};
+
+// Port of sci_compute_sample_u_ops_kernel_mod (get_u_lon_sample, get_u_lat_sample, get_u_rad_sample): operators
+// taking the cell-centred wind components to the six W2broken dofs of the cell, each the component's flux through
+// the face at its dof (dj times the normal dotted with the inverse Jacobian of the unit vector). The vertical
+// component, in Wtheta, counts half for each of the four side faces. Evaluated at the W2broken nodes.
+// `transform` and `spherical` stand for the Fortran's geometry, topology, coord_system and scaled_radius scalars.
+struct compute_sample_u_ops_kernel {
+  static constexpr const char* name = "compute_sample_u_ops";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_WRITE, psy::W2broken, W3),          // u_lon_op
+                psy::operator_(GH_REAL, GH_WRITE, psy::W2broken, W3),          // u_lat_op
+                psy::operator_(GH_REAL, GH_WRITE, psy::W2broken, Wtheta),      // u_rad_op
+                psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),          // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));          // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto meta_reference_element = psy::reference_element_properties(psy::NORMALS_TO_FACES);
+  static constexpr auto gh_shape = psy::GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  bool spherical = false;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& lon_op,
+                               const psy::out_operator<>& lat_op, const psy::out_operator<>& rad_op,
+                               const psy::in_vector<3>& chi, const psy::in<>& panel_id, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi, const int nfaces,
+                               const psy::ReferenceNormals& face_normals) const {
+    (void)nfaces;
+    namespace k_ = lfric::kernels;
+    constexpr int B = 4, T = 5;
+    const int nlayers = col.nlayers, ndf_w2b = lon_op.ndf_to(), ndf_w3 = lon_op.ndf_from(),
+              ndf_wt = rad_op.ndf_from(), ndf_chi = chi.ndf();
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    const auto matvec3 = [](const r_def m[3][3], const r_def v[3], r_def out[3]) {
+      for (int i = 0; i < 3; ++i) {
+        r_def s = 0.0;
+        for (int j = 0; j < 3; ++j) s = lfric::coords::matmul_step(s, m[i][j], v[j]);
+        out[i] = s;
+      }
+    };
+    // dot_product(face_normals(:, df), v), summed in order from zero.
+    const auto dot_normal = [&](const int df, const r_def v[3]) {
+      r_def s = 0.0;
+      for (int i = 0; i < 3; ++i) s = s + face_normals(i, df) * v[i];
+      return s;
+    };
+    r_def chi1_e[k_::max_ndf_chi], chi2_e[k_::max_ndf_chi], chi3_e[k_::max_ndf_chi];
+    const r_def x_vector[3] = {1.0, 0.0, 0.0}, y_vector[3] = {0.0, 1.0, 0.0}, z_vector[3] = {0.0, 0.0, 1.0};
+    for (int k = 0; k < nlayers; ++k) {
+      for (int i = 0; i < ndf_w2b; ++i) {
+        for (int j = 0; j < ndf_w3; ++j) lon_op(k, i, j) = lat_op(k, i, j) = 0.0;
+        for (int j = 0; j < ndf_wt; ++j) rad_op(k, i, j) = 0.0;
+      }
+      for (int df = 0; df < ndf_chi; ++df) {
+        chi1_e[df] = chi(0, df, k);
+        chi2_e[df] = chi(1, df, k);
+        chi3_e[df] = chi(2, df, k);
+      }
+      r_def dj[6], face_x[6], face_y[6], face_z[6];
+      for (int df = 0; df < 6; ++df) {
+        r_def jac[3][3], inv[3][3], jx[3], jy[3], jz[3];
+        lfric::coords::pointwise_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                      diff_basis_chi, df, jac, dj[df]);
+        k_::matrix_invert_3x3(jac, inv);
+        if (!spherical) {
+          matvec3(inv, x_vector, jx);
+          matvec3(inv, y_vector, jy);
+          matvec3(inv, z_vector, jz);
+        } else {
+          // the (lon, lat, radial) unit vectors at this W2 point, rotated to Cartesian components
+          r_def a = 0.0, b = 0.0, h = 0.0;
+          for (int dfc = 0; dfc < ndf_chi; ++dfc) {
+            a = a + basis_chi(0, dfc, df) * chi1_e[dfc];
+            b = b + basis_chi(0, dfc, df) * chi2_e[dfc];
+            h = h + basis_chi(0, dfc, df) * chi3_e[dfc];
+          }
+          r_def lon, lat, rad, vx[3], vy[3], vz[3];
+          k_::chi2llr(transform, a, b, h, ipanel, lon, lat, rad);
+          k_::sphere2cart_vector(x_vector, lon, lat, vx);
+          k_::sphere2cart_vector(y_vector, lon, lat, vy);
+          k_::sphere2cart_vector(z_vector, lon, lat, vz);
+          matvec3(inv, vx, jx);
+          matvec3(inv, vy, jy);
+          matvec3(inv, vz, jz);
+        }
+        face_x[df] = dot_normal(df, jx);
+        face_y[df] = dot_normal(df, jy);
+        face_z[df] = dot_normal(df, jz);
+      }
+      for (int df = 0; df < 6; ++df) {
+        lon_op(k, df, 0) = dj[df] * face_x[df];
+        lat_op(k, df, 0) = dj[df] * face_y[df];
+      }
+      for (int df = 0; df < 4; ++df)
+        for (int dft = 0; dft < ndf_wt; ++dft) rad_op(k, df, dft) = 0.5 * dj[df] * face_z[df];
+      rad_op(k, B, 0) = dj[B] * face_z[B];
+      rad_op(k, T, 1) = dj[T] * face_z[T];
+    }
+    // Boundary conditions at the bottom and top of the column.
+    for (int j = 0; j < ndf_w3; ++j) {
+      lon_op(0, B, j) = lat_op(0, B, j) = 0.0;
+      lon_op(nlayers - 1, T, j) = lat_op(nlayers - 1, T, j) = 0.0;
+    }
+    for (int j = 0; j < ndf_wt; ++j) {
+      rad_op(0, B, j) = 0.0;
+      rad_op(nlayers - 1, T, j) = 0.0;
     }
   }
 };
