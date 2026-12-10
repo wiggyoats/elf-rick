@@ -11,9 +11,12 @@ matched bit-for-bit), (3) the port running it to the end, and (4) the port match
 
 Survey of 2026-12-10: each configuration generated with `make_rose_stem_atm_case.py <task> <dir> 1`
 and run for one time step with `reference/scripts/probe_port_case.sh`. The global ones that start from
-Met Office data were first switched to the analytic start of `make_glob_cases.sh` (as glob-gal10 is),
-with the `no_aerosol` opt; that shows what the port refuses beyond the data. "Ran" means one step ran,
-not that it matches anything yet.
+Met Office data are switched to an analytic start by `reference/scripts/make_analytic_atm_case.sh`
+(the `no_aerosol` opt, no ancillaries or orography, a US Standard Atmosphere temperature profile up to 90 km;
+the 40 km profile of `make_glob_cases.sh` loses all its pressure below an 80 km top, which the Fortran
+also fails on); that shows what the port refuses beyond the data. "Ran" means one step ran, not that it
+matches anything yet. Runs that need several ranks (the extended mesh of `mol`) are probed with
+`NP=6 probe_port_case.sh`.
 
 ## Inputs: what is and is not available here
 
@@ -42,23 +45,25 @@ dynamics and physics options but not the data paths.
 | scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | `aerosol='um'` (UKCA/GLOMAP) not ported |
 | scm_hd209458b | no | `chemistry='um'` not ported |
 | rce-BiP64x64 (radiative-convective equilibrium) | no | Smagorinsky Leonard term not ported |
-| comp_tran_ref_3d_l120-BiP64x64 | no | extrusion `um_L120_99t_21s_40km` not ported |
+| comp_tran_ref_3d_l120-BiP64x64 | no | Smagorinsky Leonard term not ported |
 | camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
 | hd209458b-C24 | no (needs socrates-spectral) | `chemistry='um'` not ported |
-| thai_ben1-C48_MG | no (needs socrates-spectral) | extrusion `um_L38_29t_9s_40km` not ported |
+| thai_ben1-C48_MG | no (needs socrates-spectral) | idealised test `isot_dry_atm` not ported |
 
 ## Tier B: global, from Met Office data (run here with an analytic start)
 
 | Configuration | Port (one step, analytic start) |
 |---|---|
 | aquaplanet-C12 | ran (already a test as glob-aqua) |
-| nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, mol, regrav, pert, coarse_aero, ragged, ls_and_jedi, vernier) | extrusion `um_L70_50t_20s_80km` not ported (glob-gal10 uses the 40 km L70 grid to avoid it) |
-| nwp_coma9, nwp_comorph_dev, nwp_comorph_tb | the same extrusion |
+| nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, regrav, pert, coarse_aero, ls_and_jedi, vernier) | `wind_mono_top` not ported |
+| nwp_coma9, nwp_comorph_dev, nwp_comorph_tb | `wind_mono_top` not ported |
+| nwp_gal10_mol | 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel); 6 ranks: method-of-lines moisture transport not ported |
+| nwp_gal10_ragged | orographic drag with `gw_segment` above 1 |
 | nwp_casim | `casim_activation` other than fixed |
 | nwp_gal10-tr_bdf2 | this combination of TR-BDF2 options |
 | nwp_gal10-chebyshev, clim_gal10-chebyshev | mixed solver `chebyshev` |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'` |
-| nwp_gc6-C48_MG | **crash**: `double free or corruption` after the prognostics are initialised (a port bug; also the `coupled` opt, which needs an ocean) |
+| nwp_gc6-C48_MG | `jules_ssi_sf_explicit`: `nice_use` above 1 (several sea-ice categories) not ported; also the `coupled` opt, which needs an ocean. (It crashed before: fixed, see below.) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | `chemistry='um'` (UKCA) not ported |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 
@@ -71,19 +76,21 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 
 ## Order of work
 
-1. **Fix the gc6 crash** (memory corruption is a bug whatever the configuration).
-2. **Extrusions**: `um_L70_50t_20s_80km` (unblocks about 25 global tasks and the coma9/comorph globals),
-   `um_L38_29t_9s_40km`, `um_L120_99t_21s_40km`. Small, and each unblocks the next refusal.
-3. **Tier A SCM cases without references**: make the Fortran references for cbl, constrain,
+1. ~~Fix the gc6 crash~~ (done 2026-12-10: physics fields on surface tiles and sea-ice categories were sized
+   from the captures' tile counts; they now take the run's size of their multidata axis).
+2. ~~Extrusions~~ (done 2026-12-10: every UM level set of gungho_extrusion_mod; the physics takes its eta from
+   the mesh).
+3. **`wind_mono_top`**: the next refusal of about 25 global tasks and the coma9/comorph globals.
+4. **Tier A SCM cases without references**: make the Fortran references for cbl, constrain,
    ral4_comp_tran_ref, ral4_dice2 and add them as tests.
-4. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
+5. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
    gal10 at 80 km, coma9, comorph_dev, comorph_tb, mol, regrav, pert, then casim (activation),
    tr_bdf2, chebyshev, nudging.
-5. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
+6. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
-6. **Exoplanets**, if socrates-spectral can be obtained.
-7. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
-8. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
+7. **Exoplanets**, if socrates-spectral can be obtained.
+8. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
+9. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
    with the same formats.
 

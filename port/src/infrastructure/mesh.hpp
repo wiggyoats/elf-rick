@@ -23,7 +23,7 @@ enum class ExtrusionId { Prime, TwoD, Shifted };
 // bottom and top.
 // How the levels are spaced (gungho_extrusion_mod): uniform, the dcmip
 // stretching, or one of the UM's fixed level sets.
-enum class EtaProfile { Uniform, Dcmip, UmL70_50t_20s_80km, UmL70_61t_9s_40km, UmL85_50t_35s_85km, Specified };
+enum class EtaProfile { Uniform, Dcmip, Um, Specified };  // Um: the level set um_method names (um_levels.hpp)
 
 // The extrusion namelist's eta_values (method 'specified_values': levels 1 to nlayers-1).
 std::vector<r_def>& specified_eta_values();
@@ -34,6 +34,7 @@ struct UniformExtrusion {
   int number_of_layers;
   ExtrusionId id;
   EtaProfile eta_profile = EtaProfile::Uniform;
+  std::string um_method;  // EtaProfile::Um: the extrusion method, e.g. "um_L70_50t_20s_80km"
 };
 
 class Mesh {
@@ -55,6 +56,7 @@ class Mesh {
   int nedges_2d() const { return nedges_2d_; }
   int nverts() const { return nverts_2d_ * (nlayers_ + 1); }
   const std::vector<r_def>& dz() const { return dz_; }
+  const std::vector<r_def>& eta() const { return eta_; }  // the levels' eta (extrusion get_eta)
 
   bool is_spherical() const { return local_mesh_->spherical; }
   bool is_topology_periodic() const { return local_mesh_->topology_periodic; }
