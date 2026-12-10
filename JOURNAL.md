@@ -4624,3 +4624,20 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Tests:** a unit test through invoke (assembly, multiply, scaled add on 1, 2 and 6 ranks); the gravity-wave
   regressions (17, five with the tridiagonal CMA preconditioner) before the full runs.
 - **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183 (this build also carries the sampling-operator change).
+
+## 2026-12-10 — vert_balance through psy::invoke
+
+- `vert_balance_kernel` (`gungho_model_kernels.hpp`) replaces the host loop: the 9-argument kernel with the
+  Fortran's metadata (theta, mr_v and exner written; an evaluator on Wtheta for chi). It now matches the generated
+  PSy where the host loop did not (PSY_RISK_VERDICTS.md): owned cells only, no exchange of height_w3, and Exner is
+  written (init_exner_field overwrites it afterwards, as in the Fortran). The point for the analytic pressure is
+  chi at the bottom Wtheta node through the evaluator basis, as the Fortran computes it.
+- The Fortran's automatic arrays (dz, g_local, wt, exner_itn) are work views (cell, 0..nlayers) held by the kernel
+  object. Its LOG_LEVEL_ERROR on a failed Newton iteration becomes a flag (the layer, `atomic_max`) that the
+  algorithm turns into the same error after the invoke.
+- The algorithm sets theta and the vapour from the profiles with `setval_X` before the kernel, and the random
+  perturbation of theta (serial by nature) works on a copy taken after it. The host `NodalCoordinates` is gone; its
+  refusal of stretched meshes stays in `init_theta_field`.
+- **Tests:** regression_gm_planar_rh_init_column (absolute temperature, relative humidity: the one test that runs
+  vert_balance) bit for bit before the full runs.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
