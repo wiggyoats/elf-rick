@@ -1,12 +1,16 @@
 // Limited-area models: see lam.hpp.
 #include "apps/gungho_model/lam.hpp"
 
+#include <array>
+
 #include <cmath>
 #include <functional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "apps/gungho_model/lam_kernels.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "science/builtins.hpp"
 #include "science/intergrid.hpp"
@@ -19,20 +23,12 @@ using namespace lfric;
 
 namespace {
 
-using HostData = Kokkos::View<r_def*, Kokkos::HostSpace>;
-
-HostData host_copy(const Field& f) {
-  HostData h("host", f.data().extent(0));
-  Kokkos::deep_copy(h, f.data());
-  return h;
-}
+using lam_masks::Box;
+using lam_masks::mask_kernel;
 
 // The boundary coordinates (calculate_boundary_coordinates, planar):
 // south, north, east, west, from boundaries counted in cells in from the
 // domain's edges.
-struct Box {
-  r_def s, n, e, w;
-};
 Box boundary_coordinates(const LocalMesh& lm, const Settings::Lam& l, const int bs, const int bn, const int be,
                          const int bw) {
   const r_def dy = (lm.domain_max_y - lm.domain_min_y) / static_cast<r_def>(l.edge_cells_ns);
@@ -45,96 +41,26 @@ Box boundary_coordinates(const LocalMesh& lm, const Settings::Lam& l, const int 
   return b;
 }
 
-// The coordinates of the nodes of a space in the bottom layer of each cell,
-// as the mask kernels compute them: chi first evaluated at the nodes of Wchi
-// of coord_order (nodal_coordinates_code), then interpolated with Wchi's
-// basis to the target nodes.
-struct NodeCoordinates {
-  int ndf = 0;
-  std::vector<r_def> x, y;  // (cell * ndf + df)
-};
-NodeCoordinates node_coordinates(Model& model, const FunctionSpace& target) {
+// The coordinates the mask kernels read: chi itself when it is on Wchi, else
+// chi evaluated at the nodes of Wchi of coord_order (nodal_coordinates_kernel),
+// as each create_*_mask routine does before its kernel.
+std::array<Field, 3> chi_on_wchi(Model& model) {
   const Coordinates& c = model.coordinates;
-  for (const Field& f : c.chi) ops::exchange_if_dirty(f);
-  const FunctionSpace& wx = c.chi[0].fs();
+  if (c.chi[0].fs().kind() == FsKind::Wchi) return c.chi;
   const int order = model.config.finite_element.coord_order;
   const auto wchi = model.spaces.get_fs(model.meshes.prime, order, order, FsKind::Wchi);
-  const HostData chi1 = host_copy(c.chi[0]), chi2 = host_copy(c.chi[1]), chi3 = host_copy(c.chi[2]);
-  std::vector<std::array<r_def, 3>> wchi_nodes, target_nodes;
-  for (int df = 0; df < wchi->ndf(); ++df) wchi_nodes.push_back(wchi->nodal_coords(df));
-  for (int df = 0; df < target.ndf(); ++df) target_nodes.push_back(target.nodal_coords(df));
-  const bool already_wchi = wx.kind() == FsKind::Wchi;
-  const auto basis_to_wchi = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(wchi_nodes, false));
-  const auto basis_wchi = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wchi->basis_at(target_nodes, false));
-  const auto basis_wx = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(target_nodes, false));
-  const int ncells = target.mesh().last_halo_cell(1);
-  NodeCoordinates out;
-  out.ndf = target.ndf();
-  out.x.assign(static_cast<std::size_t>(ncells) * out.ndf, 0.0);
-  out.y.assign(static_cast<std::size_t>(ncells) * out.ndf, 0.0);
-  std::vector<r_def> cx(wchi->ndf()), cy(wchi->ndf());
-  for (int cell = 0; cell < ncells; ++cell) {
-    if (!already_wchi) {
-      for (int dfx = 0; dfx < wchi->ndf(); ++dfx) {
-        r_def x = 0.0, y = 0.0, z = 0.0;
-        for (int dfc = 0; dfc < wx.ndf(); ++dfc) {
-          const int i = wx.dofmap_host(cell, dfc);
-          x = x + chi1(i) * basis_to_wchi(0, dfc, dfx);
-          y = y + chi2(i) * basis_to_wchi(0, dfc, dfx);
-          z = z + chi3(i) * basis_to_wchi(0, dfc, dfx);
-        }
-        (void)z;
-        cx[dfx] = x;
-        cy[dfx] = y;
-      }
-    }
-    for (int df1 = 0; df1 < target.ndf(); ++df1) {
-      r_def x = 0.0, y = 0.0;
-      if (already_wchi) {
-        for (int df2 = 0; df2 < wx.ndf(); ++df2) {
-          const int i = wx.dofmap_host(cell, df2);
-          x = x + chi1(i) * basis_wx(0, df2, df1);
-          y = y + chi2(i) * basis_wx(0, df2, df1);
-        }
-      } else {
-        for (int df2 = 0; df2 < wchi->ndf(); ++df2) {
-          x = x + cx[df2] * basis_wchi(0, df2, df1);
-          y = y + cy[df2] * basis_wchi(0, df2, df1);
-        }
-      }
-      out.x[static_cast<std::size_t>(cell) * out.ndf + df1] = x;
-      out.y[static_cast<std::size_t>(cell) * out.ndf + df1] = y;
-    }
-  }
-  return out;
+  const std::array<Field, 3> chi_trgt{Field(wchi, "chi_trgt_1"), Field(wchi, "chi_trgt_2"), Field(wchi, "chi_trgt_3")};
+  psy::invoke(lam_masks::nodal_coordinates_kernel{}, chi_trgt, c.chi);
+  return chi_trgt;
 }
 
-// A mask: value(ns, ew) at every node, written to all layers.
-Field make_mask(Model& model, const std::shared_ptr<const FunctionSpace>& fs, const std::string& name,
-                const std::function<r_def(r_def, r_def, int)>& value) {
+// A mask field on fs written by the mask kernel with the given rule.
+template <class Rule>
+Field make_mask(const std::shared_ptr<const FunctionSpace>& fs, const char* name, const std::array<Field, 3>& chi,
+                const Rule& rule) {
   const Field mask(fs, name);
-  builtins::setval_c(mask, 0.0);
-  const NodeCoordinates nc = node_coordinates(model, *fs);
-  HostData m = host_copy(mask);
-  const int nlayers = fs->nlayers();
-  for (int cell = 0; cell < fs->mesh().last_halo_cell(1); ++cell)
-    for (int df1 = 0; df1 < fs->ndf(); ++df1) {
-      const std::size_t i = static_cast<std::size_t>(cell) * nc.ndf + df1;
-      const r_def v = value(nc.y[i], nc.x[i], df1);
-      for (int k = 0; k < nlayers; ++k) m(fs->dofmap_host(cell, df1) + k) = v;
-    }
-  Kokkos::deep_copy(mask.data(), m);
-  mask.set_dirty();
+  psy::invoke(mask_kernel<Rule>{rule}, mask, chi);
   return mask;
-}
-
-// max(a, b, c, d) as gfortran evaluates MAX.
-r_def max4(const r_def a, const r_def b, const r_def c, const r_def d) {
-  r_def m = a;
-  if (b > m) m = b;
-  if (c > m) m = c;
-  if (d > m) m = d;
-  return m;
 }
 
 LamFields& lam(Model& model) {
@@ -153,38 +79,16 @@ void lam_initialise(Model& model) {
   const auto w2 = model.fs(FsKind::W2), w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
   const Box bound = boundary_coordinates(lm, l, l.boundary_s, l.boundary_n, l.boundary_e, l.boundary_w);
   const bool ns_on = l.rim_width_ns >= 0, ew_on = l.rim_width_ew >= 0;
+  if (model.meshes.prime->is_spherical())
+    throw std::runtime_error("gungho_model port: limited-area masks are ported for planar meshes only");
 
+  const std::array<Field, 3> chi = chi_on_wchi(model);
   // create_limited_area_mask
-  {
-    const r_def tol = 1.0e-9;
-    f.mask_w2.push_back(make_mask(model, w2, "w2_mask", [&](const r_def ns, const r_def ew, int) {
-      const bool ns_inner = ns > bound.s + tol && ns < bound.n - tol;
-      const bool ew_inner = ew > bound.w + tol && ew < bound.e - tol;
-      r_def v = 1.0;
-      if (ns_on && !ns_inner) v = 0.0;
-      if (ew_on && !ew_inner) v = 0.0;
-      return v;
-    }));
-    const auto inner = [&](const r_def ns, const r_def ew, int) {
-      return (ns > bound.s && ns < bound.n && ew > bound.w && ew < bound.e) ? 1.0 : 0.0;
-    };
-    f.mask_w3.push_back(make_mask(model, w3, "w3_mask", inner));
-    f.mask_wtheta = make_mask(model, wt, "wtheta_mask", inner);
-  }
-  // create_boundary_mask (create_w2bmask_code)
-  {
-    const r_def tol = 1.0e-15;
-    f.boundary_w2 = make_mask(model, w2, "w2boundary_mask", [&](const r_def ns, const r_def ew, int) {
-      r_def v = 0.0;
-      if (ns_on && ew > bound.w - tol && ew < bound.e + tol &&
-          (std::fabs(ns - bound.s) < tol || std::fabs(ns - bound.n) < tol))
-        v = 1.0;
-      if (ew_on && ns > bound.s - tol && ns < bound.n + tol &&
-          (std::fabs(ew - bound.e) < tol || std::fabs(ew - bound.w) < tol))
-        v = 1.0;
-      return v;
-    });
-  }
+  f.mask_w2.push_back(make_mask(w2, "w2_mask", chi, lam_masks::create_w2mask{bound, ns_on, ew_on}));
+  f.mask_w3.push_back(make_mask(w3, "w3_mask", chi, lam_masks::create_w3mask{bound}));
+  f.mask_wtheta = make_mask(wt, "wtheta_mask", chi, lam_masks::create_wthetamask{{bound}});
+  // create_boundary_mask
+  f.boundary_w2 = make_mask(w2, "w2boundary_mask", chi, lam_masks::create_w2bmask{bound, ns_on, ew_on});
   // The outer, rim and blending boundaries (create_lbc_mask, create_blend_mask).
   int outer_n = l.boundary_n, outer_s = l.boundary_s, rim_n = l.boundary_n, rim_s = l.boundary_s;
   int blend_n = l.boundary_n, blend_s = l.boundary_s;
@@ -209,83 +113,14 @@ void lam_initialise(Model& model) {
   const Box outer = boundary_coordinates(lm, l, outer_s, outer_n, outer_e, outer_w);
   const Box rim = boundary_coordinates(lm, l, rim_s, rim_n, rim_e, rim_w);
   const Box blend = boundary_coordinates(lm, l, blend_s, blend_n, blend_e, blend_w);
-  // create_lbc_mask: the LBC mask uses the boundary (lbc) as its outer box
-  // for W3 and Wtheta, and the outer coordinates for W2.
-  {
-    const Box lbc_outer = outer;
-    const auto scalar = [&](const r_def ns, const r_def ew, int) {
-      const bool outerbox = ns > lbc_outer.s && ns < lbc_outer.n && ew > lbc_outer.w && ew < lbc_outer.e;
-      const bool innerbox = ns > rim.s && ns < rim.n && ew > rim.w && ew < rim.e;
-      r_def v = 1.0;
-      if (!outerbox) v = 0.0;
-      if (innerbox) v = 0.0;
-      return v;
-    };
-    f.lbc_w3 = make_mask(model, w3, "w3lbc_mask", scalar);
-    f.lbc_wtheta = make_mask(model, wt, "wthetalbc_mask", scalar);
-    const r_def tol = 1.0e-9;
-    f.lbc_w2 = make_mask(model, w2, "w2lbc_mask", [&](const r_def ns, const r_def ew, int) {
-      const bool ns_outer = ns >= lbc_outer.s - tol && ns <= lbc_outer.n + tol;
-      const bool ew_outer = ew >= lbc_outer.w - tol && ew <= lbc_outer.e + tol;
-      const bool ns_inner = ns > rim.s + tol && ns < rim.n - tol;
-      const bool ew_inner = ew > rim.w + tol && ew < rim.e - tol;
-      r_def v = 0.0;
-      if (ns_on && !ns_inner) v = 1.0;
-      if (ew_on && !ew_inner) v = 1.0;
-      if (ns_on && !ns_outer) v = 0.0;
-      if (ew_on && !ew_outer) v = 0.0;
-      return v;
-    });
-  }
+  // create_lbc_mask
+  f.lbc_w3 = make_mask(w3, "w3lbc_mask", chi, lam_masks::create_w3mask_lbc{outer, rim});
+  f.lbc_wtheta = make_mask(wt, "wthetalbc_mask", chi, lam_masks::create_wthetamask_lbc{{outer, rim}});
+  f.lbc_w2 = make_mask(w2, "w2lbc_mask", chi, lam_masks::create_w2mask_lbc{outer, rim, ns_on, ew_on});
   // create_blend_mask
-  {
-    const auto scalar = [&](const r_def ns, const r_def ew, int) {
-      const bool outerbox = ns > outer.s && ns < outer.n && ew > outer.w && ew < outer.e;
-      const bool innerbox = ns > rim.s && ns < rim.n && ew > rim.w && ew < rim.e;
-      const bool blendbox = ns > blend.s && ns < blend.n && ew > blend.w && ew < blend.e;
-      r_def v = 1.0;
-      if (blendbox) {
-        r_def wn = 0.0, ws = 0.0, we = 0.0, ww = 0.0;
-        if ((blend.n - rim.n) != 0.0) wn = (ns - rim.n) / (blend.n - rim.n);
-        if ((blend.e - rim.e) != 0.0) we = (ew - rim.e) / (blend.e - rim.e);
-        if ((rim.s - blend.s) != 0.0) ws = (rim.s - ns) / (rim.s - blend.s);
-        if ((rim.w - blend.w) != 0.0) ww = (rim.w - ew) / (rim.w - blend.w);
-        v = v * max4(wn, we, ws, ww);
-      }
-      if (!outerbox) v = 0.0;
-      if (innerbox) v = 0.0;
-      return v;
-    };
-    f.blend_w3 = make_mask(model, w3, "w3blend_mask", scalar);
-    f.blend_wtheta = make_mask(model, wt, "wthetablend_mask", scalar);
-    const r_def tol = 1.0e-15;
-    f.blend_w2 = make_mask(model, w2, "w2blend_mask", [&](const r_def ns, const r_def ew, int) {
-      const bool ns_outer = ns >= outer.s - tol && ns <= outer.n + tol;
-      const bool ew_outer = ew >= outer.w - tol && ew <= outer.e + tol;
-      const bool ns_inner = ns > rim.s + tol && ns < rim.n - tol;
-      const bool ew_inner = ew > rim.w + tol && ew < rim.e - tol;
-      const bool ns_blend = ns > blend.s + tol && ns < blend.n - tol;
-      const bool ew_blend = ew > blend.w + tol && ew < blend.e - tol;
-      r_def v = 0.0;
-      if (ns_on && !ns_inner) v = 1.0;
-      if (ew_on && !ew_inner) v = 1.0;
-      r_def wn = 0.0, ws = 0.0, we = 0.0, ww = 0.0;
-      if (ns_on && ns_blend) {
-        if ((blend.n - rim.n) != 0.0) wn = (ns - rim.n) / (blend.n - rim.n);
-        if ((rim.s - blend.s) != 0.0) ws = (rim.s - ns) / (rim.s - blend.s);
-      }
-      if (ew_on && ew_blend) {
-        if ((blend.e - rim.e) != 0.0) we = (ew - rim.e) / (blend.e - rim.e);
-        if ((rim.w - blend.w) != 0.0) ww = (rim.w - ew) / (rim.w - blend.w);
-      }
-      if (ns_blend || ew_blend) v = v * max4(wn, we, ws, ww);
-      if (ns_on && !ns_blend) v = 1.0;
-      if (ew_on && !ew_blend) v = 1.0;
-      if (ns_on && !ns_outer) v = 0.0;
-      if (ew_on && !ew_outer) v = 0.0;
-      return v;
-    });
-  }
+  f.blend_w3 = make_mask(w3, "w3blend_mask", chi, lam_masks::create_w3mask_blend{outer, rim, blend});
+  f.blend_wtheta = make_mask(wt, "wthetablend_mask", chi, lam_masks::create_wthetamask_blend{{outer, rim, blend}});
+  f.blend_w2 = make_mask(w2, "w2blend_mask", chi, lam_masks::create_w2mask_blend{outer, rim, blend, ns_on, ew_on});
   // create_multigrid_masks: each coarser level's W3 and W2 masks restricted
   // from the finer level's, the mask itself as the weight.
   for (std::size_t i = 0; i < model.coarse_levels.size(); ++i) {
