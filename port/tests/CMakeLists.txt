@@ -260,7 +260,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # glob-gal10 on 6 processes: land tiles and orographic drag across partitions
       "gungho_model|atm_glob_gal10_mpi6|atm/glob-gal10-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel
-      "gungho_model|atm_glob_gal10_threads_4|atm/glob-gal10|1|4|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_glob_gal10_threads_4|atm/glob-gal10|1|4|--program-name=lfric_atm --reference-order"
+      # the suite's nwp_gal10-C12 (80 km L70 grid, wind_mono_top) from an analytic start, 24 steps
+      "gungho_model|atm_glob_gal10_80km|atm/glob-gal10-80km|1|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

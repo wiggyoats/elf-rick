@@ -707,15 +707,15 @@ ThirdDlDz get_third_dl_dz(Model& model) {
   return t;
 }
 
-// Port of ffsl_flux_z_nirvana_code with monotone_above = 1.
+// Port of ffsl_flux_z_nirvana_code.
 void ffsl_flux_z_nirvana(const Field& flux, const Field& frac_wind, const Field& dep_dist, const Field& field,
                          const ThirdDlDz& dl, const Field& dz, const Field& detj, const r_def dt, const int monotone,
-                         const r_def min_val, const bool log_space) {
+                         const r_def min_val, const bool log_space, const int monotone_above) {
   const int nlayers = field.fs().nlayers();
   if (nlayers + 1 > ffsl_k::ffsl_flux_z_nirvana_kernel::max_layers || nlayers < 3)
     throw std::runtime_error("ffsl_flux_z_nirvana: unsupported number of layers");
   psy::invoke(ffsl_k::ffsl_flux_z_nirvana_kernel{}, flux, frac_wind, dep_dist, field, dl.dla, dl.dlb, dz, detj, dt,
-              monotone, min_val, log_space, 1);
+              monotone, min_val, log_space, monotone_above);
 }
 
 // Port of swift_inner_update_kernel: field_np1 = (field_n m_n - dt inc) / m_np1.
@@ -947,10 +947,15 @@ void ffsl_vert_transport(FieldTransport& ft, Field& mass_flux, const Field& fiel
                     ft.vertical_monotone, min_val, ft.log_space);
   } else if (order == 1 && !ft.reversible) {
     if (m != 0) throw std::runtime_error("gungho_model port: Nirvana vertical FFSL on the shifted mesh is not ported");
-    if (t.wind_mono_top && ft.name == "wind" && ft.vertical_monotone == 1)
-      throw std::runtime_error("gungho_model port: wind_mono_top is not ported");
-    ffsl_flux_z_nirvana(mass_flux, frac, dep_pts_z, field_n, get_third_dl_dz(model), dz, detj, step_dt,
-                        ft.vertical_monotone, min_val, ft.log_space);
+    // wind_mono_top: the wind's top wind_mono_top_depth layers made monotone (relaxed)
+    int monotone = ft.vertical_monotone, monotone_above = 1;
+    if (ft.name == "wind" && t.wind_mono_top && monotone == 1) {
+      monotone = 5;  // monotone_relaxed
+      const int nlayers = field_n.fs().nlayers();
+      monotone_above = std::min(nlayers - 1, std::max(1, nlayers - t.wind_mono_top_depth));
+    }
+    ffsl_flux_z_nirvana(mass_flux, frac, dep_pts_z, field_n, get_third_dl_dz(model), dz, detj, step_dt, monotone,
+                        min_val, ft.log_space, monotone_above);
   } else {
     throw std::runtime_error("gungho_model port: this vertical FFSL order is not ported");
   }

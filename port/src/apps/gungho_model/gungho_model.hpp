@@ -51,6 +51,7 @@ struct NamelistTransport {
   int ffsl_inner_order = 0, ffsl_outer_order = 1, dep_pt_stencil_extent = 3;
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
+  int wind_mono_top_depth = 0;
   bool theta_dispersion_correction = false;
   std::string theta_variable = "dry";  // dry, virtual_dry (moist is not ported)
   bool adjust_theta = false;

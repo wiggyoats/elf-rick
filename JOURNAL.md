@@ -4730,3 +4730,17 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
   which MPI_Abort otherwise loses.
 - **Tests:** suite 358 of 358, `release-rsolver64` 183 of 183; the atm tests check the axis sizes against the
   captures (they agree).
+
+## 2026-12-10 — wind_mono_top
+
+- `ffsl_flux_z_nirvana_kernel` takes `monotone_above` as the Fortran does: the edge limiter applies to the faces
+  from `monotone_above` up, and when the scheme is monotone with `monotone_above > 1` the faces below are
+  reconstructed without it. ffsl_1d_vert_flux_alg's switch: the wind, with `wind_mono_top` and no vertical
+  monotonicity, is transported with `monotone_relaxed` above `min(nlayers-1, max(1, nlayers-wind_mono_top_depth))`.
+- **Tests:** new `regression_atm_glob_gal10_80km` (reference `reference/atm/glob-gal10-80km`, made by
+  `make_analytic_atm_case.sh nwp_gal10-C12 ... 24`): the suite's nwp_gal10 on its 80 km L70 grid from an
+  analytic start, 24 steps, checksums and log identical to the Fortran; the same run with `wind_mono_top` off
+  differs, so the option is exercised. Suite 359 of 359, `release-rsolver64` 183 of 183.
+- **Survey:** nwp_gal10_regrav and nwp_gal10-pert match the Fortran over 4 steps. nwp_coma9 and nwp_comorph_tb
+  run but differ from step 2 in the fast physics (convection); nwp_comorph_dev stops on CoMorph melt_ctl lines
+  484-546.
