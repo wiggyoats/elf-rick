@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 #include <map>
+#include <set>
 #include <cstdlib>
 #include <cstdio>
 #include <chrono>
@@ -31,6 +32,7 @@ int fortran_map(const Fld& f, int c, int df) {
 
 namespace {
 #include "apps/gungho_model/atm_sites.inc"
+#include "apps/gungho_model/atm_field_axes.inc"
 
 constexpr int ncells_reference = 4;  // the 2x2 mesh the layout was recorded on
 }  // namespace
@@ -68,15 +70,47 @@ Fld& Store::create(const std::string& name) {
     lfric::FsKind kind;
     bool twod = false;
     int per = 0;  // values of one component of the field on this mesh
-    switch (li->ndf) {
-      case 12: kind = lfric::FsKind::W1; per = 1028; break;
-      case 6: kind = lfric::FsKind::W2; if (c % 1024 == 0) per = 1024; else { twod = true; per = 16; } break;
-      case 2: kind = lfric::FsKind::Wtheta; per = 344; break;
-      case 1: kind = lfric::FsKind::W3; if (c % 340 == 0) per = 340; else { twod = true; per = 4; } break;
-      default: throw std::runtime_error("atm physics: field " + name + " is in a space that is not ported");
-    }
-    if (c % per != 0) throw std::runtime_error("atm physics: odd layout for field " + name);
+    // (count c of a row with ndf dofs per cell: the space, and the values of one component)
+    const auto layout = [&name](const int cnt, const int ndf, lfric::FsKind& k, bool& td, int& p) {
+      td = false;
+      switch (ndf) {
+        case 12: k = lfric::FsKind::W1; p = 1028; break;
+        case 6: k = lfric::FsKind::W2; if (cnt % 1024 == 0) p = 1024; else { td = true; p = 16; } break;
+        case 2: k = lfric::FsKind::Wtheta; p = 344; break;
+        case 1: k = lfric::FsKind::W3; if (cnt % 340 == 0) p = 340; else { td = true; p = 4; } break;
+        default: throw std::runtime_error("atm physics: field " + name + " is in a space that is not ported");
+      }
+      if (cnt % p != 0) throw std::runtime_error("atm physics: odd layout for field " + name);
+    };
+    layout(c, li->ndf, kind, twod, per);
     f.ndata = c / per;
+    // The multidata size: the run's size of the field's axis (make_spec takes it from the metadata), where the
+    // metadata gives one. Otherwise the captured size, which is the run's only if it was recorded for the run's
+    // number of surface tiles or does not depend on it.
+    // (only the axes sized by the surface tiles and plant types: the band and level axes stay as captured)
+    static const std::set<std::string> tile_axes = {"surface_tiles", "sea_ice_categories", "land_tiles", "plant_func_types",
+                                                    "snow_layers_and_tiles", "soil_levels_and_tiles", "land_tile_rad_band"};
+    const auto ax = field_axis_table.find(name);
+    if (ax != field_axis_table.end() && tile_axes.count(ax->second) && axis_size) {
+      const int nd = axis_size(ax->second);
+      if (nd > 0) {
+        if (li->nst % 5000 % 1000 == nst && nd != f.ndata)
+          throw std::runtime_error("atm physics: field " + name + " has " + std::to_string(nd) + " values per point on axis " +
+                                   ax->second + " but the capture recorded " + std::to_string(f.ndata));
+        f.ndata = nd;
+      }
+    } else if (li->nst % 5000 % 1000 != nst && li->count != 1) {
+      for (const auto& l : layout_table) {
+        if (name != l.field || l.count <= 1 || l.ndf <= 0 || ((l.nst % 5000 >= 1000) != rad)) continue;
+        lfric::FsKind k2;
+        bool td2;
+        int p2 = 0;
+        layout(l.count, l.ndf, k2, td2, p2);
+        if (l.count / p2 != f.ndata)
+          throw std::runtime_error("atm physics: the size of field " + name + " with " + std::to_string(nst) +
+                                   " surface tiles is not ported");
+      }
+    }
     f.fs = get_space(kind, twod);
     f.ndf = f.fs->ndf();
     f.nlay = f.fs->nlayers();

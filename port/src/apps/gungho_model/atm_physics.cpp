@@ -1,4 +1,5 @@
 #include "apps/gungho_model/atm_physics.hpp"
+#include "physics/um/modules/level_heights_mod.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "infrastructure/parallel.hpp"
 
@@ -152,6 +153,13 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
   lfric::physics::jules_control_init_mod::init(nml_);
   store.nst = lfric::physics::jules_control_init_mod::n_surf_tile;
   store.rad = sections().rad;
+  // um_domain_init: the physics' eta_theta_levels are the mesh's eta
+  lfric::physics::level_heights_mod::set_from_mesh(model.fs(lfric::FsKind::W3)->mesh().eta());
+  store.axis_size = [this](const std::string& axis) {
+    for (const auto& [n, size] : multidata_axis_dimensions())
+      if (n == axis) return size;
+    return 0;
+  };
   // the fields create_physics_prognostics_mod allocates only in some configurations
   store.allocated = [this](const std::string& n) -> int {
     const bool casim = nml_.get_logical("microphysics", "microphysics_casim", false);

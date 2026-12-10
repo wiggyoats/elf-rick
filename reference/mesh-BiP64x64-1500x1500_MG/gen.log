@@ -1,0 +1,29 @@
+20261210153151.449+0000:INFO : ====================================================================
+20261210153151.449+0000:INFO : Mesh geometry: planar
+20261210153151.449+0000:INFO : Mesh topology: periodic
+20261210153151.449+0000:INFO : Co-ordinate system: xyz
+20261210153151.449+0000:INFO : Periodic in x-axis: T
+20261210153151.449+0000:INFO : Periodic in y-axis: T
+20261210153151.449+0000:INFO : Domain centre [x,y]: [0.00,0.00]
+20261210153151.449+0000:INFO : Domain size [m]: [96000.00,96000.00]
+20261210153151.449+0000:INFO : ====================================================================
+20261210153151.449+0000:INFO : Generating mesh(es):
+20261210153151.449+0000:INFO : ====================================================================
+20261210153151.449+0000:INFO : Generating mesh(es):
+20261210153151.449+0000:INFO :   Creating Mesh: dynamics(64,64)
+20261210153151.449+0000:INFO :     Maps to: multigrid_l1(32,32)
+20261210153151.450+0000:INFO :   Creating Mesh: multigrid_l1(32,32)
+20261210153151.450+0000:INFO :     Maps to: dynamics(64,64) multigrid_l2(16,16)
+20261210153151.450+0000:INFO :   Creating Mesh: multigrid_l2(16,16)
+20261210153151.450+0000:INFO :     Maps to: multigrid_l1(32,32) multigrid_l3(8,8)
+20261210153151.451+0000:INFO :   Creating Mesh: multigrid_l3(8,8)
+20261210153151.451+0000:INFO :     Maps to: multigrid_l2(16,16)
+20261210153151.451+0000:INFO : ...generation complete.
+20261210153151.451+0000:INFO : ====================================================================
+20261210153151.452+0000:INFO : Adding mesh (dynamics) to mesh_BiP64x64-1500x1500_MG.nc - 412996 bytes written.
+20261210153151.454+0000:INFO : Adding mesh (multigrid_l1) to mesh_BiP64x64-1500x1500_MG.nc - 535636 bytes written.
+20261210153151.455+0000:INFO : Adding mesh (multigrid_l2) to mesh_BiP64x64-1500x1500_MG.nc - 569212 bytes written.
+20261210153151.456+0000:INFO : Adding mesh (multigrid_l3) to mesh_BiP64x64-1500x1500_MG.nc - 579820 bytes written.
+20261210153151.456+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261210153151.456+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0001||
+20261210153151.456+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0011||
