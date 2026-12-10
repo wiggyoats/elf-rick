@@ -30,6 +30,7 @@
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/quadrature.hpp"
 #include "science/builtins.hpp"
+#include "science/columnwise.hpp"
 #include "science/fem_kernels.hpp"
 #include "science/intergrid.hpp"
 #include "science/kernels.hpp"
@@ -2931,4 +2932,41 @@ TEST_CASE("invoke: a field vector read through a CROSS or REGION stencil") {
   };
   SECTION("CROSS") { check(vector_stencil_probe_kernel<psy::CROSS>{}, w3->stencil_cross(1)); }
   SECTION("REGION") { check(vector_stencil_probe_kernel<psy::REGION>{}, w3->stencil_region(1)); }
+}
+
+// ============================================================================
+// Column-assembled (CMA) operators
+// ============================================================================
+
+TEST_CASE("invoke: GH_COLUMNWISE_OPERATOR kernels assemble, multiply and add column matrices") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int nl = w3->nlayers();
+  const SolverOperator op(w3, w3, "op");
+  fill_operator(op);
+  const ColumnwiseOperator a(w3, w3, "a");
+  ops::columnwise_op_asm(op, a);
+  const ColumnwiseOperator prod = a.product(a, "prod");
+  {
+    const auto m = prod.view().matrix;
+    Kokkos::deep_copy(m, r_solver(0));
+  }
+  ops::columnwise_op_mul(a, a, prod);
+  const ColumnwiseOperator sum = prod.sum(a, "sum");
+  ops::columnwise_op_scaledadd(prod, a, sum, r_solver(2), r_solver(-1));
+  // W3 at lowest order: one dof per cell, so each column matrix is diagonal, entry k the operator's (k, 0, 0).
+  const auto lma = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), op.matrix());
+  const auto ha = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), a.view().matrix);
+  const auto hp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), prod.view().matrix);
+  const auto hs = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sum.view().matrix);
+  REQUIRE(a.view().bandwidth == 1);
+  REQUIRE(a.view().nrow == nl);
+  // Assembled out to the depth-1 halo, as PSyclone computes operators.
+  for (int cell = 0; cell < mesh.last_halo_cell(1); ++cell)
+    for (int k = 0; k < nl; ++k) {
+      const r_solver d = lma(cell * nl + k, 0, 0);
+      REQUIRE(ha(cell, k, 0) == d);
+      REQUIRE(hp(cell, k, 0) == d * d);
+      REQUIRE(hs(cell, k, 0) == r_solver(2) * (d * d) + r_solver(-1) * d);
+    }
 }

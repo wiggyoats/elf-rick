@@ -42,6 +42,7 @@ struct ColumnwiseView {
 
 class ColumnwiseOperator {
  public:
+  using value_type = r_solver;
   ColumnwiseOperator() = default;
 
   // The band wide enough to hold an assembled cell-local operator.
