@@ -4667,3 +4667,21 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
   arrays fixed at 512 entries as before.
 - **Tests:** covered by the eliminate_variables='analytic' runs (the alt2 baroclinic, Straka, solid-body and Schar
   tests), which invert the theta residual with it. Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — final sweep; split_wind and extended coordinates through psy::invoke
+
+- A sweep of every hand loop, `dofmap_host` and host mirror in `port/src` (outside infrastructure, I/O and the
+  capture-replay physics) found five host loops with Fortran kernels that PSY_REMAINING.md did not list or listed
+  wrongly (it said split_wind's kernels were invoked). They are now rows there.
+- `split_wind` is split_wind_alg's invokes: `nodal_xyz_coordinates_kernel` (now with chi2xyz's Cartesian branch,
+  for planar meshes), the new `convert_hdiv_native_kernel` (GH_INC on W2, evaluator), `inc_X_times_Y` by
+  `w2_rmultiplicity_fv`, `convert_cart2sphere_vector_kernel` on spherical meshes, `extract_w_kernel` and the new
+  `extract_uv_kernel` with the face selectors. The Jacobian code it shares with `dg_convert_hdiv_native_kernel` is
+  one helper, `native_jacobian`. The last-writer table and the per-cell contribution buffer the host loop used to
+  stay independent of the thread count are gone: invoke's reference order gives the serial order.
+- `get_extended_coordinates` is `extend_chi_field_kernel` (OWNED_AND_HALO_CELL_COLUMN to the mesh's halo depth).
+- Not converted: the latitude/longitude loop of print_field_stats (compute_latlon reads chi on the 2D mesh, which
+  the port does not build).
+- **Tests:** the XIOS output tests compare lfric_diag.nc with the Fortran's, wind diagnostics included: identical on
+  1 and 6 ranks (spherical; the planar wind diagnostic has no NetCDF reference). The four extended-mesh tests pass.
+  Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
