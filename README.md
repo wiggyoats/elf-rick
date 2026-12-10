@@ -374,6 +374,8 @@ lines, of which the semi-implicit step is 1,640.
 - `compare.py` — compares a port run with a Fortran run.
 - `run-port/` — the port runs behind the table above.
 - `JOURNAL.md` — achievements, problems and open questions, in order.
+- `ATM_SUITE_ROADMAP.md` — the lfric_atm suite configurations still to cover, and what stops each.
+- `PSY_REMAINING.md` — the hand-written loops still outside `psy::invoke`, and why.
 
 ## Build and test the port
 
@@ -428,6 +430,10 @@ writes the outer solver's vectors for those iterations as raw files.
     than fixed, time-varying radiative gases, and some orographic-drag options.
   - Not runnable here: anything needing a start dump, ancillaries or climatologies, such as `ukca_land` and real
     global configurations.
+  - **What is left**, configuration by configuration: `ATM_SUITE_ROADMAP.md` takes the Met Office rose-stem suite's
+    102 lfric_atm tasks as the list to cover, records which inputs exist here and where the port stops on each
+    (`reference/scripts/probe_port_case.sh`; the global tasks are run from an analytic start made by
+    `make_analytic_atm_case.sh`), and sets the order of work.
 
 ## Fortran reference build
 

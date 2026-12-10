@@ -389,3 +389,9 @@ other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remain
 - The port's XIOS set-up defines lfric_atm's multidata axes and zoom axes.
 - Left: ukca_land, which needs Met Office-only data. Real global configurations need what the survey above lists:
   start dumps, ancillaries, climatologies and orography.
+
+## Status (2026-12-10) — the rest is tracked in ATM_SUITE_ROADMAP.md
+The Met Office rose-stem suite's lfric_atm tasks are now the list of what is left: `ATM_SUITE_ROADMAP.md` gives,
+for each, the inputs it needs, whether it can run here, and the port's first refusal. Fixed on the way: physics
+fields on surface tiles and sea-ice categories are sized from their axes (a run with several ice categories
+corrupted memory), and every UM level set is ported. Next: `wind_mono_top`, which about 25 global tasks reach.
