@@ -344,51 +344,13 @@ const std::array<Field, 3>& get_extended_coordinates(Model& model) {
   if (ext[0].is_initialised()) return ext;
   const Coordinates& c = model.coordinates;
   if (c.transform.xyz) throw std::runtime_error("Extended coordinates only implemented for native coord_system option");
-  for (const Field& chi : c.chi) ops::exchange_if_dirty(chi);
-  ops::exchange_if_dirty(c.panel_id);
-  const FunctionSpace& wx = c.chi[0].fs();
-  const FunctionSpace& pid = c.panel_id.fs();
-  const auto chi1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data());
-  const auto chi2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data());
-  const auto chi3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data());
-  const auto panel = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data());
-  std::vector<r_def> a(chi1.data(), chi1.data() + chi1.extent(0)), b(chi2.data(), chi2.data() + chi2.extent(0)),
-      r(chi3.data(), chi3.data() + chi3.extent(0));
-  const Mesh& mesh = wx.mesh();
-  const int nlayers = wx.nlayers(), ndf = wx.ndf();
-  const int owned_panel = static_cast<int>(panel(0));
-  for (int cell = 0; cell < mesh.last_halo_cell(mesh.halo_depth()); ++cell) {
-    const int halo_panel = static_cast<int>(panel(pid.dofmap_host(cell, 0)));
-    if (halo_panel == owned_panel) continue;
-    std::vector<r_def> alpha_halo(ndf), beta_halo(ndf), alpha_owned(ndf), beta_owned(ndf), alpha_e(ndf), beta_e(ndf);
-    for (int df = 0; df < ndf; ++df) {
-      alpha_halo[df] = a[wx.dofmap_host(cell, df)];
-      beta_halo[df] = b[wx.dofmap_host(cell, df)];
-      r_def x, y, z, h;
-      coords::alphabetar2xyz(alpha_halo[df], beta_halo[df], 1.0, halo_panel, x, y, z);
-      coords::xyz2alphabetar(x, y, z, owned_panel, alpha_owned[df], beta_owned[df], h);
-    }
-    switch (10 * owned_panel + halo_panel) {
-      case 12: case 21: case 36: case 45: case 54: case 63: alpha_e = alpha_owned; beta_e = beta_halo; break;
-      case 15: case 26: case 34: case 43: case 51: case 62: alpha_e = alpha_halo; beta_e = beta_owned; break;
-      case 14: case 23: case 35: case 46: case 52: case 61: beta_e = alpha_halo; alpha_e = alpha_owned; break;
-      case 16: case 25: case 32: case 41: case 53: case 64: alpha_e = beta_halo; beta_e = beta_owned; break;
-      default: throw std::runtime_error("Invalid panel edge");
-    }
-    for (int df = 0; df < ndf; ++df)
-      for (int k = 0; k < nlayers; ++k) {
-        a[wx.dofmap_host(cell, df) + k] = alpha_e[df];
-        b[wx.dofmap_host(cell, df) + k] = beta_e[df];
-      }
-  }
-  const std::vector<r_def>* src[3] = {&a, &b, &r};
-  for (int d = 0; d < 3; ++d) {
-    ext[d] = Field(c.chi[d].fs_ptr(), "extended_chi");
-    const auto h = Kokkos::create_mirror_view(ext[d].data());
-    for (std::size_t i = 0; i < h.extent(0); ++i) h(i) = (*src[d])[i];
-    Kokkos::deep_copy(ext[d].data(), h);
-    ext[d].set_clean(mesh.halo_depth());  // the halo holds the extended values: never exchange them
-  }
+  if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
+    throw std::runtime_error("Coordinate space order is too high for the kernels");
+  for (int d = 0; d < 3; ++d) ext[d] = Field(c.chi[d].fs_ptr(), "extended_chi");
+  const Mesh& mesh = c.chi[0].fs().mesh();
+  psy::invoke(tk::extend_chi_field_kernel{}, ext, c.chi, c.panel_id, psy::halo_depth(mesh.halo_depth()));
+  // the halo holds the extended values: never exchange them
+  for (const Field& f : ext) f.set_clean(mesh.halo_depth());
   return ext;
 }
 

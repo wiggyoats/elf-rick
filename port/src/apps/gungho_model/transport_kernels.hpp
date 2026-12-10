@@ -93,6 +93,51 @@ struct calc_directional_detj_at_w2_kernel {
   }
 };
 
+// sci_extend_chi_field_kernel: the coordinates copied, with every halo cell in another panel than the process's
+// first cell (panel_id(1), the whole array's first dof) moved into that panel, continuing it across the edge.
+// Owned cells and the halo out to the depth the algorithm gives.
+struct extend_chi_field_kernel {
+  static constexpr const char* name = "extend_chi_field";
+  static constexpr auto meta_args =
+      psy::args(field_vector<3>(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(5)),  // alpha_ext, beta_ext, radius_ext
+                field_vector<3>(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(5)),   // chi
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));            // panel_id
+  static constexpr auto operates_on = psy::OWNED_AND_HALO_CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<3>& ext, const psy::in_vector<3>& chi,
+                               const psy::in<>& panel_id) const {
+    const int ndf = chi.ndf(), nlayers = col.nlayers;
+    for (int df = 0; df < ndf; ++df)
+      for (int k = 0; k < nlayers; ++k)
+        for (int i = 0; i < 3; ++i) ext(i, df, k) = chi(i, df, k);
+    const int owned_panel = static_cast<int>(panel_id.dof(0));
+    const int halo_panel = static_cast<int>(panel_id(0, 0));
+    if (halo_panel == owned_panel) return;
+    constexpr int n = lfric::kernels::max_ndf_chi;
+    r_def alpha_halo[n], beta_halo[n], alpha_owned[n], beta_owned[n];
+    for (int df = 0; df < ndf; ++df) {
+      alpha_halo[df] = ext(0, df, 0);
+      beta_halo[df] = ext(1, df, 0);
+      r_def x, y, z, h_dummy;
+      lfric::coords::alphabetar2xyz(alpha_halo[df], beta_halo[df], 1.0, halo_panel, x, y, z);
+      lfric::coords::xyz2alphabetar(x, y, z, owned_panel, alpha_owned[df], beta_owned[df], h_dummy);
+    }
+    const r_def *alpha_e = nullptr, *beta_e = nullptr;
+    switch (10 * owned_panel + halo_panel) {
+      case 12: case 21: case 36: case 45: case 54: case 63: alpha_e = alpha_owned; beta_e = beta_halo; break;
+      case 15: case 26: case 34: case 43: case 51: case 62: alpha_e = alpha_halo; beta_e = beta_owned; break;
+      case 14: case 23: case 35: case 46: case 52: case 61: beta_e = alpha_halo; alpha_e = alpha_owned; break;
+      case 16: case 25: case 32: case 41: case 53: case 64: alpha_e = beta_halo; beta_e = beta_owned; break;
+      default: Kokkos::abort("extend_chi_field: invalid panel edge");
+    }
+    for (int df = 0; df < ndf; ++df)
+      for (int k = 0; k < nlayers; ++k) {
+        ext(0, df, k) = alpha_e[df];
+        ext(1, df, k) = beta_e[df];
+      }
+  }
+};
+
 // sci_calc_detj_at_w3_kernel: det J at the W3 node of each cell, on the owned cells and the halo cells out to the
 // depth the algorithm gives (for the extended-mesh coordinates, whose halo values are not the neighbours' ones).
 // `transform` stands in for the kernel's geometry, topology, coord_system and scaled_radius scalars.
@@ -185,6 +230,74 @@ struct monotonic_update_kernel {
   }
 };
 
+// native_jacobian (sci_native_jacobian_mod) at evaluation point `node` of layer k: the Jacobian of the map from the
+// reference cell to Cartesian space, and its determinant, for native coordinates (alpha and beta read from the
+// bottom layer, as the Fortran does). On a plane (`planar`) it is the reference Jacobian.
+LFRIC_KERNEL void native_jacobian(const lfric::coords::ChiTransform& transform, const bool planar,
+                                  const psy::in_vector<3>& chi, const int ipanel, const psy::Basis& basis_chi,
+                                  const psy::Basis& diff_basis_chi, const int node, const int k, r_def jac[3][3],
+                                  r_def& dj) {
+  namespace coords = lfric::coords;
+  const int ndf_chi = chi.ndf();
+  r_def ref[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+  for (int dir = 0; dir < 3; ++dir)
+    for (int df = 0; df < ndf_chi; ++df) {
+      ref[0][dir] = ref[0][dir] + chi(0, df, 0) * diff_basis_chi(dir, df, node);
+      ref[1][dir] = ref[1][dir] + chi(1, df, 0) * diff_basis_chi(dir, df, node);
+      ref[2][dir] = ref[2][dir] + chi(2, df, k) * diff_basis_chi(dir, df, node);
+    }
+  r_def alpha = 0.0, beta = 0.0, height = 0.0;
+  for (int df = 0; df < ndf_chi; ++df) {
+    alpha = alpha + chi(0, df, 0) * basis_chi(0, df, node);
+    beta = beta + chi(1, df, 0) * basis_chi(0, df, node);
+    height = height + chi(2, df, k) * basis_chi(0, df, node);
+  }
+  // jacobian_abr2XYZ as written in sci_native_jacobian_mod.
+  const r_def r = height + transform.scaled_radius;
+  const r_def ta = psy::tan(alpha), tb = psy::tan(beta);
+  const r_def panel_rho = psy::sqrt(1.0 + ta * ta + tb * tb);
+  const r_def inv_prho3 = 1.0 / (panel_rho * panel_rho * panel_rho);
+  r_def abr[3][3];
+  abr[0][0] = -r * ta * (1.0 + ta * ta) * inv_prho3;
+  abr[1][0] = r * (1.0 + tb * tb) * (1.0 + ta * ta) * inv_prho3;
+  abr[2][0] = -r * ta * tb * (1.0 + ta * ta) * inv_prho3;
+  abr[0][1] = -r * tb * (1.0 + tb * tb) * inv_prho3;
+  abr[1][1] = -r * ta * tb * (1.0 + tb * tb) * inv_prho3;
+  abr[2][1] = r * (1.0 + ta * ta) * (1.0 + tb * tb) * inv_prho3;
+  abr[0][2] = 1.0 / panel_rho;
+  abr[1][2] = ta / panel_rho;
+  abr[2][2] = tb / panel_rho;
+  r_def sph[3][3];
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) {
+      r_def s = 0.0;
+      for (int l = 0; l < 3; ++l) s = s + coords::panel_rot(i, l, ipanel) * abr[l][j];
+      sph[i][j] = s;
+    }
+  for (int i = 0; i < 3; ++i)
+    for (int j = 0; j < 3; ++j) {
+      r_def s = 0.0;
+      for (int l = 0; l < 3; ++l) s = s + sph[i][l] * ref[l][j];
+      jac[i][j] = planar ? ref[i][j] : s;
+    }
+  dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
+       jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
+       jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+}
+
+// The Cartesian vector of a W2 field at evaluation point `node` of layer k: J u / det J.
+LFRIC_KERNEL void hdiv_to_cartesian(const r_def jac[3][3], const r_def dj, const psy::in<>& hdiv,
+                                    const psy::Basis& basis_w2, const int node, const int k, r_def out[3]) {
+  r_def vector_in[3] = {0.0, 0.0, 0.0};
+  for (int df = 0; df < hdiv.ndf(); ++df)
+    for (int i = 0; i < 3; ++i) vector_in[i] = vector_in[i] + hdiv(df, k) * basis_w2(i, df, node);
+  for (int i = 0; i < 3; ++i) {
+    r_def s = 0.0;
+    for (int j = 0; j < 3; ++j) s = s + jac[i][j] * vector_in[j];
+    out[i] = s / dj;
+  }
+}
+
 // dg_convert_hdiv_native_kernel (with native_jacobian): the Cartesian
 // components of a W2 field at cell centres, in native coordinates. `planar`
 // is a plane mesh, where the Jacobian is the reference one; `transform`
@@ -207,65 +320,44 @@ struct dg_convert_hdiv_native_kernel {
                                const psy::in<>& hdiv, const psy::in_vector<3>& chi, const psy::in<>& panel_id,
                                const psy::Basis& basis_w2, const psy::Basis& basis_chi,
                                const psy::Basis& diff_basis_chi) const {
-    namespace coords = lfric::coords;
-    const int ndf_chi = chi.ndf(), ndf_w2 = hdiv.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));
     for (int k = 0; k < col.nlayers; ++k) {
-      // native_jacobian: alpha and beta are read from the bottom layer.
-      r_def ref[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
-      for (int dir = 0; dir < 3; ++dir)
-        for (int df = 0; df < ndf_chi; ++df) {
-          ref[0][dir] = ref[0][dir] + chi(0, df, 0) * diff_basis_chi(dir, df, 0);
-          ref[1][dir] = ref[1][dir] + chi(1, df, 0) * diff_basis_chi(dir, df, 0);
-          ref[2][dir] = ref[2][dir] + chi(2, df, k) * diff_basis_chi(dir, df, 0);
-        }
-      r_def alpha = 0.0, beta = 0.0, height = 0.0;
-      for (int df = 0; df < ndf_chi; ++df) {
-        alpha = alpha + chi(0, df, 0) * basis_chi(0, df, 0);
-        beta = beta + chi(1, df, 0) * basis_chi(0, df, 0);
-        height = height + chi(2, df, k) * basis_chi(0, df, 0);
-      }
-      // jacobian_abr2XYZ as written in sci_native_jacobian_mod.
-      const r_def r = height + transform.scaled_radius;
-      const r_def ta = psy::tan(alpha), tb = psy::tan(beta);
-      const r_def panel_rho = psy::sqrt(1.0 + ta * ta + tb * tb);
-      const r_def inv_prho3 = 1.0 / (panel_rho * panel_rho * panel_rho);
-      r_def abr[3][3];
-      abr[0][0] = -r * ta * (1.0 + ta * ta) * inv_prho3;
-      abr[1][0] = r * (1.0 + tb * tb) * (1.0 + ta * ta) * inv_prho3;
-      abr[2][0] = -r * ta * tb * (1.0 + ta * ta) * inv_prho3;
-      abr[0][1] = -r * tb * (1.0 + tb * tb) * inv_prho3;
-      abr[1][1] = -r * ta * tb * (1.0 + tb * tb) * inv_prho3;
-      abr[2][1] = r * (1.0 + ta * ta) * (1.0 + tb * tb) * inv_prho3;
-      abr[0][2] = 1.0 / panel_rho;
-      abr[1][2] = ta / panel_rho;
-      abr[2][2] = tb / panel_rho;
-      r_def sph[3][3], jac[3][3];
-      for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j) {
-          r_def s = 0.0;
-          for (int l = 0; l < 3; ++l) s = s + coords::panel_rot(i, l, ipanel) * abr[l][j];
-          sph[i][j] = s;
-        }
-      for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j) {
-          r_def s = 0.0;
-          for (int l = 0; l < 3; ++l) s = s + sph[i][l] * ref[l][j];
-          jac[i][j] = planar ? ref[i][j] : s;
-        }
-      const r_def dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
-                       jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
-                       jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
-
-      r_def vector_in[3] = {0.0, 0.0, 0.0};
-      for (int df = 0; df < ndf_w2; ++df)
-        for (int i = 0; i < 3; ++i) vector_in[i] = vector_in[i] + hdiv(df, k) * basis_w2(i, df, 0);
-      for (int i = 0; i < 3; ++i) {
-        r_def s = 0.0;
-        for (int j = 0; j < 3; ++j) s = s + jac[i][j] * vector_in[j];
-        physical(i, 0, k) = s / dj;
-      }
+      r_def jac[3][3], dj, out[3];
+      native_jacobian(transform, planar, chi, ipanel, basis_chi, diff_basis_chi, 0, k, jac, dj);
+      hdiv_to_cartesian(jac, dj, hdiv, basis_w2, 0, k, out);
+      for (int i = 0; i < 3; ++i) physical(i, 0, k) = out[i];
     }
+  }
+};
+
+// sci_convert_hdiv_native_kernel: the Cartesian components of a W2 field at each W2 node, in native coordinates,
+// added to physical (GH_INC: a shared face gets the sum over its cells; the algorithm then multiplies by the W2
+// rmultiplicity). Members as dg_convert_hdiv_native_kernel's.
+struct convert_hdiv_native_kernel {
+  static constexpr const char* name = "convert_hdiv_native";
+  static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_INC, W2),                    // physical
+                                              field(GH_REAL, GH_READ, W2),                             // hdiv
+                                              field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),         // chi
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));    // panel_id
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W2, psy::GH_BASIS),
+                                                psy::func(ANY_SPACE(9), psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+  bool planar = false;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_vector<3>& physical,
+                               const psy::in<>& hdiv, const psy::in_vector<3>& chi, const psy::in<>& panel_id,
+                               const psy::Basis& basis_w2, const psy::Basis& basis_chi,
+                               const psy::Basis& diff_basis_chi) const {
+    const int ipanel = static_cast<int>(panel_id(0, 0));
+    for (int df_w2 = 0; df_w2 < hdiv.ndf(); ++df_w2)
+      for (int k = 0; k < col.nlayers; ++k) {
+        r_def jac[3][3], dj, out[3];
+        native_jacobian(transform, planar, chi, ipanel, basis_chi, diff_basis_chi, df_w2, k, jac, dj);
+        hdiv_to_cartesian(jac, dj, hdiv, basis_w2, df_w2, k, out);
+        for (int i = 0; i < 3; ++i) physical(i, df_w2, k) = physical(i, df_w2, k) + out[i];
+      }
   }
 };
 

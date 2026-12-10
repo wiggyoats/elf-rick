@@ -1,5 +1,6 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: `split_wind` (diagnostics.cpp) is the Fortran's sequence of invokes: nodal_xyz_coordinates, convert_hdiv_native, inc_X_times_Y by the W2 rmultiplicity, convert_cart2sphere_vector, extract_w and extract_uv (with the face selectors); `get_extended_coordinates` is `extend_chi_field_kernel` (OWNED_AND_HALO_CELL_COLUMN).
 2026-12-10: `operator_tri_solve` is `operator_tri_solve_kernel` (`science/mass_matrix_solver.hpp`), the port of sci_operator_tri_solve_kernel_mod (y, x and the operator on ANY_DISCONTINUOUS_SPACE_1), through invoke.
 2026-12-10: `vert_balance` is `vert_balance_kernel` (`gungho_model_kernels.hpp`) through invoke: owned cells, Exner written, as the Fortran's PSy; the host `NodalCoordinates` it used is gone.
 2026-12-10: the LAM masks are the Fortran's create_*mask* kernels (`lam_kernels.hpp`), evaluator on Wchi, owned cells, with nodal_coordinates_kernel for chi off Wchi.
@@ -54,11 +55,9 @@ Reasons used below:
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
-| diagnostics.cpp (split_wind) | host `parallel_for` loops: nodal xyz at the W2 nodes (last writer of each shared face) and convert_hdiv_native (contributions summed per dof in cell order); host copies of chi, panel_id and the wind | sci_nodal_xyz_coordinates_kernel, sci_convert_hdiv_native_kernel | convertible (found 2026-12-10 by the final sweep; the earlier row said these were invoked: they are not) |
-| transport.cpp (get_extended_coordinates) | host loop over the halo cells moving chi into the first cell's panel | sci_extend_chi_field_kernel | convertible (final sweep) |
 | transport.cpp (init_remap_on_extended_mesh) | host loop building the remap weights and line positions (multidata W3 on the 2D mesh) | init_remap_on_extended_mesh_kernel | convertible (final sweep) |
 | ffsl.cpp (sl_weights, vertical_sl_advective) | host loops: vertical cubic SL coefficients per column, then the cubic Hermite interpolation | compute_vertical_cubic_coef_kernel, vertical_cubic_sl_kernel | convertible (final sweep) |
-| ffsl.cpp (pre_print_field_stats) | host loop: latitude and longitude at the cell centres of the 2D mesh | sci_compute_latlon_kernel | convertible (final sweep) |
+| ffsl.cpp (pre_print_field_stats) | host loop: latitude and longitude at the cell centres of the 2D mesh, then the excess counts and the levels of the extremes | sci_compute_latlon_kernel (on the 2D mesh's chi), field_stats_kernel | not converted: compute_latlon reads chi on the 2D mesh, which the port does not build (the loop reads the 3D chi at zero height instead); a diagnostic run only when a field leaves its print range (hot Jupiter, Skamarock-Klemp debug) |
 
 (Everything else in `apps/gungho_model/*.cpp` that used a loop is now `psy::invoke` of a kernel in a `*_kernels.hpp`: physics.cpp,
 smagorinsky.cpp, conservation.cpp, momentum.cpp, tracer_transport.cpp have no hand loops.)

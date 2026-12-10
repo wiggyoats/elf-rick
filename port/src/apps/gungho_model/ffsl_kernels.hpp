@@ -661,6 +661,25 @@ struct consist_w2v_to_sh_w2v_kernel {
   }
 };
 
+// sci_extract_uv_kernel: a W2 field's values on the vertical faces this cell computes (its face selectors) copied
+// to a W2H field.
+struct extract_uv_kernel {
+  static constexpr const char* name = "extract_uv";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),     // h_wind
+                                              field(GH_REAL, GH_READ, W2),                              // u_wind
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),   // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& h_wind, const psy::in<>& u_wind,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+      const int df = face_from_face_selector(j, ew, ns);
+      for (int k = 0; k < col.nlayers; ++k) h_wind(df, k) = u_wind(df, k);
+    }
+  }
+};
+
 // sci_consist_w2h_to_sh_w2h_kernel: a prime-mesh horizontal flux on the shifted
 // mesh's vertical faces, on the faces the face selectors give this cell.
 struct consist_w2h_to_sh_w2h_kernel {
