@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: the column-physics sampling operators are `compute_sample_u_ops_kernel` (`column_physics_kernels.hpp`), an evaluator kernel on W2broken through invoke.
+
 2026-12-10: the Helmholtz operators are `helmholtz_operator_kernel` and `elim_helmholtz_operator_kernel` (`si_operators_kernels.hpp`) through invoke. Their Fortran PSy is hand-written (psykal_lite_mod): the port gives the kernels its `cell_stencil` as a port-only mesh property, `psy::LITE_CELL_STENCIL`, and lets them read an operator at another cell (`at_cell`). The rows for `pressure_gradient_bd` and the scalar intergrid kernels were out of date (both have been invokes for some time) and are gone too.
 
 2026-12-09 (late night, local): the horizontal reconstruction coefficients are built by `poly1d_flux_coeffs`, `poly1d_advective_coeffs`, `poly2d_flux_coeffs` and `poly2d_advective_coeffs` kernels (`transport_kernels.hpp`) through invoke, which now takes kernels with two quadrature shapes (`gh_shape = psy::shapes(...)`), LFRic's eight-edge horizontal edge rule (`QuadratureFace::horizontal_edges`) and CROSS / REGION stencils on field vectors.
@@ -37,8 +39,6 @@ Reasons used below:
 
 | file:line | what | Fortran kernel | reason |
 |---|---|---|---|
-| column_physics.cpp:177 | compute_sample_u_ops: operators sampling W2 wind at W3/Wtheta nodes for column physics | sample_u operators (sci_sample_u_ops-style; port-built lon/lat/up matrices) | FACE-like reference-element normals as constants + port-only data layout (unverified); cell kernel into port-held matrices |
-| column_physics.cpp:261,286 | hand exchange of lon/lat/up fields and `u.set_dirty()` | (belongs to the loop above) | same |
 | ffsl.cpp:1218 | parallel_reduce max of the Watkins failure flags | (get_field_minmax of the integer field) | NOT-KERNEL (reduction built-in for integer fields) |
 | ffsl.cpp:108 | set-up of the face selectors (owned cells in order, then each halo depth, with a counter on the faces) | sci_face_selector_kernel_mod | sequential, order-dependent set-up on the host (inventory ffsl.cpp:106); HALO-DEPTH |
 | ffsl.cpp (consistent_wind) | `exchange_if_dirty` around the method-of-lines path of consistent_wind (hori_wt_update copies) | - | the MoL height exchange in consistent_wind (depth 1 where hori_wt_update_alg's PSy was not compared) |
