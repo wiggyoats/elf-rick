@@ -373,117 +373,16 @@ void init_remap_on_extended_mesh(Model& model) {
   constexpr int ndata = 2;
   const Coordinates& c = model.coordinates;
   const std::array<Field, 3>& ext = get_extended_coordinates(model);
-  const FunctionSpace& wx = c.chi[0].fs();
-  const FunctionSpace& pid = c.panel_id.fs();
-  const Mesh& mesh = wx.mesh();
-  const FunctionSpace& w3 = *model.fs(FsKind::W3);
-  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at({w3.nodal_coords(0)}, false));
-  const auto chi1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data());
-  const auto chi2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data());
-  const auto chi3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data());
-  const auto e1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ext[0].data());
-  const auto e2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), ext[1].data());
-  const auto panel = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data());
-  const Stencil2D& swx = wx.stencil_cross2d(ext_mesh_stencil_depth);
-  const Stencil2D& spid = pid.stencil_cross2d(ext_mesh_stencil_depth);
-  const auto wx_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), swx.dofmap);
-  const auto wx_size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), swx.size);
-  const auto pid_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.dofmap);
-  const auto pid_size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), spid.size);
-  const int ndf = wx.ndf(), ncells = mesh.last_halo_cell(mesh.halo_depth());
+  const Mesh& mesh = c.chi[0].fs().mesh();
   const auto remap_fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3, ndata, true);
-  if (static_cast<std::int64_t>(ncells) * ndata > remap_fs->undf())
-    throw std::runtime_error("gungho_model port: the extended-mesh remap weights do not fit their space");
-  Kokkos::View<r_def*> weights("ext_remap_weights", remap_fs->undf());
-  Kokkos::View<int*> indices("ext_remap_indices", remap_fs->undf());
-  const auto weights_host = Kokkos::create_mirror_view(weights);
-  const auto indices_host = Kokkos::create_mirror_view(indices);
-  // Value n of a cell (the Fortran's map_wr(1) + n).
-  const auto wh = [&](const int cell, const int n) -> r_def& { return weights_host(remap_fs->dofmap_host(cell, 0) + n); };
-  const auto sh = [&](const int cell, const int n) -> int& { return indices_host(remap_fs->dofmap_host(cell, 0) + n); };
-  const int owned_panel = static_cast<int>(panel(0));
-  const r_def large = std::numeric_limits<r_def>::max();
-  for (int cell = 0; cell < ncells; ++cell) {
-    wh(cell, 0) = 1.0;
-    wh(cell, 1) = 0.0;
-    sh(cell, 0) = sh(cell, 1) = 0;  // no remap (the kernel copies the cell's own values)
-    if (cell < mesh.last_edge_cell()) continue;
-    const int halo_panel = static_cast<int>(panel(pid.dofmap_host(cell, 0)));
-    if (halo_panel == owned_panel) continue;
-    const int panel_edge = 10 * owned_panel + halo_panel;
-    int interp_dir = 0;  // 0 alpha, 1 beta
-    switch (panel_edge) {
-      case 15: case 16: case 25: case 26: case 32: case 34: case 41: case 43: case 51: case 53: case 62: case 64:
-        interp_dir = 0; break;
-      default: interp_dir = 1;
-    }
-    int alpha_dir = 0, beta_dir = 1;  // branches (W, S, E, N = 0..3)
-    switch (panel_edge) {
-      case 14: case 16: case 23: case 25: case 32: case 35: case 41: case 46: case 52: case 53: case 61: case 64:
-        alpha_dir = 1; beta_dir = 0; break;
-      default: break;
-    }
-    const int dir = interp_dir == 0 ? alpha_dir : beta_dir;
-    // The 1D stencil: one branch, then the opposite one without its centre.
-    const auto wx_dof = [&](const int branch, const int n, const int df) { return wx_map(cell, branch, n, df); };
-    std::vector<std::vector<int>> cells_wx;  // dofs of each stencil cell
-    std::vector<int> cells_pid;
-    for (int n = 0; n < wx_size(cell, dir); ++n) {
-      std::vector<int> d(ndf);
-      for (int df = 0; df < ndf; ++df) d[df] = wx_dof(dir, n, df);
-      cells_wx.push_back(d);
-    }
-    for (int n = 1; n < wx_size(cell, dir + 2); ++n) {
-      std::vector<int> d(ndf);
-      for (int df = 0; df < ndf; ++df) d[df] = wx_dof(dir + 2, n, df);
-      cells_wx.push_back(d);
-    }
-    for (int n = 0; n < pid_size(cell, dir); ++n) cells_pid.push_back(pid_map(cell, dir, n, 0));
-    for (int n = 1; n < pid_size(cell, dir + 2); ++n) cells_pid.push_back(pid_map(cell, dir + 2, n, 0));
-    const int ncells_in_stencil = static_cast<int>(cells_wx.size());
-    r_def abh[3] = {0.0, 0.0, 0.0};
-    for (int df = 0; df < ndf; ++df) {
-      abh[0] = abh[0] + e1(wx.dofmap_host(cell, df)) * basis(0, df, 0);
-      abh[1] = abh[1] + e2(wx.dofmap_host(cell, df)) * basis(0, df, 0);
-    }
-    const r_def x0 = abh[interp_dir];
-    std::vector<r_def> x1(ncells_in_stencil), dx(ncells_in_stencil);
-    for (int n = 0; n < ncells_in_stencil; ++n) {
-      const int pn = static_cast<int>(panel(cells_pid[n]));
-      if (halo_panel != pn) {
-        x1[n] = large;
-      } else {
-        r_def p[3] = {0.0, 0.0, 0.0};
-        for (int df = 0; df < ndf; ++df) {
-          p[0] = p[0] + chi1(cells_wx[n][df]) * basis(0, df, 0);
-          p[1] = p[1] + chi2(cells_wx[n][df]) * basis(0, df, 0);
-          p[2] = p[2] + chi3(cells_wx[n][df]) * basis(0, df, 0);
-        }
-        p[2] = p[2] + 1.0;
-        r_def x, y, z;
-        coords::alphabetar2xyz(p[0], p[1], p[2], pn, x, y, z);
-        coords::xyz2alphabetar(x, y, z, owned_panel, p[0], p[1], p[2]);
-        x1[n] = p[interp_dir];
-      }
-    }
-    for (int n = 0; n < ncells_in_stencil; ++n) dx[n] = std::fabs(x1[n] - x0);
-    const auto minloc = [&]() {
-      int best = 0;
-      for (int n = 1; n < ncells_in_stencil; ++n)
-        if (dx[n] < dx[best]) best = n;
-      return best;
-    };
-    const int id1 = minloc();
-    dx[id1] = large;
-    const int id2 = minloc();
-    wh(cell, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
-    wh(cell, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
-    // The source cells, as their positions in the line (zero-based).
-    sh(cell, 0) = id1;
-    sh(cell, 1) = id2;
-  }
-  Kokkos::deep_copy(weights, weights_host);
-  Kokkos::deep_copy(indices, indices_host);
+  // (psykal_lite_transport_mod's invoke: the halo cells, the stencils of chi and panel_id at the given depths)
+  const Field remap_weights(remap_fs, "ext_remap_weights");
+  const FieldT<int> remap_indices(remap_fs, "ext_remap_indices");
+  psy::invoke(tk::init_remap_on_extended_mesh_kernel{}, remap_weights, remap_indices, ext,
+              psy::stencil(c.chi, ext_mesh_stencil_depth), psy::stencil(c.panel_id, ext_mesh_stencil_depth), true,
+              ndata, psy::halo_depth(mesh.halo_depth()));
+  const Kokkos::View<r_def*> weights = remap_weights.data();
+  const Kokkos::View<int*> indices = remap_indices.data();
   tc.ext_remap_weights = weights;
   tc.ext_remap_indices = indices;
   tc.ext_remap_fs = remap_fs;

@@ -1256,80 +1256,9 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
 
 
 // gfortran's SIGN(a, b): |a| with the sign bit of b.
-inline r_def fsign(const r_def a, const r_def b) { return std::copysign(std::fabs(a), b); }
 
 // The departure level of every Wtheta level of a column, and the W3 version,
 // as compute_vertical_*_coef_code (1-based arrays; index 0 unused).
-struct SlColumn {
-  std::vector<int> k_dep;
-  std::vector<r_def> z_dep, z_arr, dz;
-  int n = 0;  // number of points: nlayers + 1 (Wtheta) or nlayers (W3)
-};
-
-SlColumn sl_departure_column(const r_def* displacement, const r_def* height, const int nlayers, const bool wtheta) {
-  std::vector<int> int_disp(nlayers + 2), k_dep(nlayers + 2);
-  std::vector<r_def> frac_dist(nlayers + 2), sign_offset(nlayers + 2), z_arr(nlayers + 2), z_dep(nlayers + 2);
-  for (int k = 1; k <= nlayers + 1; ++k) {
-    const r_def d = displacement[k - 1];
-    z_arr[k] = height[k - 1];
-    int_disp[k] = static_cast<int>(d);  // INT: towards zero
-    frac_dist[k] = std::fabs(d - static_cast<r_def>(int_disp[k]));
-    sign_offset[k] = 0.5 * (1.0 + fsign(1.0, d));
-  }
-  k_dep[1] = 1;
-  z_dep[1] = z_arr[1];
-  for (int k = 2; k <= nlayers; ++k) {
-    k_dep[k] = std::max(k - int_disp[k] - static_cast<int>(sign_offset[k]), 1);
-    z_dep[k] = z_arr[k_dep[k]] * (frac_dist[k] * sign_offset[k] + (1.0 - frac_dist[k]) * (1.0 - sign_offset[k])) +
-               z_arr[k_dep[k] + 1] * ((1.0 - frac_dist[k]) * sign_offset[k] + frac_dist[k] * (1.0 - sign_offset[k]));
-  }
-  k_dep[nlayers + 1] = nlayers;
-  z_dep[nlayers + 1] = z_arr[nlayers + 1];
-  SlColumn c;
-  if (wtheta) {
-    c.n = nlayers + 1;
-    c.k_dep = k_dep;
-    c.z_dep = z_dep;
-    c.z_arr = z_arr;
-    c.dz.assign(nlayers + 2, 0.0);
-    for (int k = 1; k <= nlayers; ++k) c.dz[k] = z_arr[k + 1] - z_arr[k];
-    c.dz[nlayers + 1] = c.dz[nlayers];
-    return c;
-  }
-  c.n = nlayers;
-  c.z_dep.assign(nlayers + 1, 0.0);
-  c.z_arr.assign(nlayers + 1, 0.0);
-  c.dz.assign(nlayers + 1, 0.0);
-  c.k_dep.assign(nlayers + 1, 0);
-  for (int k = 1; k <= nlayers; ++k) {
-    c.z_dep[k] = 0.5 * (z_dep[k] + z_dep[k + 1]);
-    c.z_arr[k] = 0.5 * (z_arr[k] + z_arr[k + 1]);
-  }
-  for (int k = 1; k <= nlayers - 1; ++k) c.dz[k] = c.z_arr[k + 1] - c.z_arr[k];
-  c.dz[nlayers] = c.dz[nlayers - 1];
-  for (int k = 1; k <= nlayers; ++k) {
-    // min(z_arr_w3(nlayers), max(z_arr_w3(1), z_dep_w3)), as gfortran's MIN and MAX
-    r_def v = c.z_dep[k];
-    if (c.z_arr[1] > v) v = c.z_arr[1];
-    if (v > c.z_arr[nlayers]) v = c.z_arr[nlayers];
-    c.z_dep[k] = v;
-  }
-  c.k_dep[1] = 1;
-  for (int k = 2; k <= nlayers - 1; ++k) {
-    const int j_max = std::min(std::max(k_dep[k], k_dep[k + 1]), nlayers);
-    const int j_min = std::min(k_dep[k], k_dep[k + 1]);
-    int j_dep = j_min;
-    for (int j = j_max; j >= j_min; --j)
-      if (c.z_dep[k] > c.z_arr[j]) {
-        j_dep = j;
-        break;
-      }
-    c.k_dep[k] = j_dep;
-  }
-  c.k_dep[nlayers] = nlayers - 1;
-  return c;
-}
-
 const FfslTransport::SlWeights& sl_weights(FfslTransport& tc, const Field& field, const bool hermite, const int splitting,
                                            const int step) {
   Model& model = tc.model;
@@ -1345,67 +1274,21 @@ const FfslTransport::SlWeights& sl_weights(FfslTransport& tc, const Field& field
   FluxPrecomputations& fp = tc.get_split_ffsl_precomputations(splitting, step);
   const Field& dep = fp.dep_dist(2, false, 0);
   const Field& height = model.height_wth;
-  const auto dep_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dep.data());
-  const auto z_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), height.data());
-  const int nlayers = fs.nlayers();
-  const int npts = wtheta ? nlayers + 1 : nlayers;
+  if (fs.nlayers() + 2 > ffsl_k::vsl_max_levels)
+    throw std::runtime_error("gungho_model port: too many levels for vertical semi-Lagrangian transport");
+  // compute_sl_coefficients_alg: the coefficients and levels as fields on the transported field's space.
   for (int i = 0; i < 4; ++i) {
-    w.coef[i].assign(fs.undf(), 0.0);
-    w.index[i].assign(fs.undf(), 0);
+    w.coef[i] = Field(field.fs_ptr(), "sl_coeffs");
+    w.index[i] = FieldT<int>(field.fs_ptr(), "sl_indices");
   }
-  const FunctionSpace& w2v = dep.fs();
-  const FunctionSpace& wt = height.fs();
-  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
-    const SlColumn c = sl_departure_column(&dep_h(w2v.dofmap_host(cell, 0)), &z_h(wt.dofmap_host(cell, 0)), nlayers, wtheta);
-    const int base = fs.dofmap_host(cell, 0);
-    for (int k = 1; k <= npts; ++k) {
-      const int km = c.k_dep[k];
-      const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
-      if (!hermite) {  // compute_linear_coeffs
-        w.coef[1][base + k - 1] = xi;
-        w.coef[0][base + k - 1] = 1.0 - xi;
-        continue;
-      }
-      // compute_cubic_hermite_coeffs
-      const int i1 = std::max(1, km - 1), i2 = km, i3 = std::min(npts, km + 1), i4 = std::min(npts, km + 2);
-      const r_def alpha = c.dz[i1] / c.dz[i2];
-      const r_def beta = c.dz[i3] / c.dz[i2];
-      const r_def inv_1p_alpha = 1.0 / (1.0 + alpha);
-      const r_def inv_1p_beta = 1.0 / (1.0 + beta);
-      const r_def xip2 = xi * xi;
-      const r_def xip3 = xi * (xi * xi);
-      const r_def c1 = 2.0 * xip3 - 3.0 * xip2 + 1.0;
-      const r_def c2 = 1.0 - c1;
-      const r_def c3 = xip3 - 2.0 * xip2 + xi;
-      const r_def c4 = xip3 - xip2;
-      r_def a, b, cc, d;
-      if (i1 == i2) {
-        a = 0.0;
-        b = c1 - c3 - c4 * inv_1p_beta;
-        cc = c2 + c3;
-        d = c4 * inv_1p_beta;
-      } else if (i3 == i4) {
-        a = -c3 * inv_1p_alpha;
-        b = c1 - c4;
-        cc = c2 + c4 + c3 * inv_1p_alpha;
-        d = 0.0;
-      } else {
-        a = -c3 * inv_1p_alpha;
-        b = c1 - c4 * inv_1p_beta;
-        cc = c2 + c3 * inv_1p_alpha;
-        d = c4 * inv_1p_beta;
-      }
-      const int dof = base + k - 1;
-      w.coef[0][dof] = a;
-      w.coef[1][dof] = b;
-      w.coef[2][dof] = cc;
-      w.coef[3][dof] = d;
-      w.index[0][dof] = i1;
-      w.index[1][dof] = i2;
-      w.index[2][dof] = i3;
-      w.index[3][dof] = i4;
-    }
-  }
+  constexpr int dep_depth = 1;
+  if (hermite)
+    psy::invoke(ffsl_k::compute_vertical_cubic_coef_kernel{}, psy::stencil(dep, dep_depth),
+                psy::stencil(height, dep_depth), w.coef[0], w.coef[1], w.coef[2], w.coef[3], w.index[0], w.index[1],
+                w.index[2], w.index[3], true);
+  else
+    psy::invoke(ffsl_k::compute_vertical_linear_coef_kernel{}, psy::stencil(dep, dep_depth),
+                psy::stencil(height, dep_depth), w.coef[0], w.coef[1]);
   tc.sl_weights_built[s][o][frac] = true;
   return w;
 }
@@ -1426,60 +1309,9 @@ void vertical_sl_advective(FieldTransport& ft, const Field& field_np1, const Fie
   builtins::setval_X(field_np1, field_n);
   const FfslTransport::SlWeights& lin = sl_weights(ft.tc, field_n, false, ft.splitting, ft.split_step);
   const FfslTransport::SlWeights& cub = sl_weights(ft.tc, field_n, true, ft.splitting, ft.split_step);
-  const int nlayers = fs.nlayers();
-  const int nl = fs.kind() == FsKind::Wtheta ? nlayers : nlayers - 1;
-  auto f = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), field_np1.data());
-  const r_def eps_r_tran = 2.220446049250313e-16;
-  std::vector<r_def> dep(nl + 1);
-  std::array<std::vector<r_def>, 4> loc;
-  for (auto& v : loc) v.assign(nl + 1, 0.0);
-  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
-    const int wf = fs.dofmap_host(cell, 0);
-    for (int k = 1; k <= nl; ++k)
-      for (int i = 0; i < 4; ++i) loc[i][k] = f(wf + cub.index[i][wf + k - 1] - 1);
-    for (int k = 1; k <= nl; ++k) {
-      const int c = wf + k - 1;
-      if (ft.log_space) {
-        r_def l[4];
-        for (int i = 0; i < 4; ++i) l[i] = std::log(std::max(std::fabs(loc[i][k]), eps_r_tran));
-        dep[k] = std::exp(cub.coef[0][c] * l[0] + cub.coef[1][c] * l[1] + cub.coef[2][c] * l[2] + cub.coef[3][c] * l[3]);
-      } else {
-        dep[k] = cub.coef[0][c] * loc[0][k] + cub.coef[1][c] * loc[1][k] + cub.coef[2][c] * loc[2][k] +
-                 cub.coef[3][c] * loc[3][k];
-      }
-    }
-    if (monotone != 1) {
-      // monotone_cubic_sl
-      for (int k = 1; k <= nl; ++k) {
-        const int c = wf + k - 1;
-        const r_def f1 = loc[0][k], f2 = loc[1][k], f3 = loc[2][k], f4 = loc[3][k], fd = dep[k];
-        r_def tau;
-        if (monotone == 4) {
-          tau = 0.5 + fsign(0.5, (f2 - fd) * (f3 - fd));
-        } else {
-          tau = (0.5 + fsign(0.5, (f2 - fd) * (f3 - fd))) *
-                (1.0 - (0.5 + fsign(0.5, (f2 - f1) * (f3 - f4))) * (0.5 + fsign(0.5, (fd - f2) * (f2 - f1))));
-        }
-        const r_def l1 = lin.coef[0][c], l2 = lin.coef[1][c];
-        if (monotone_order == 1) {
-          // MIN(MAX(f2, f3), MAX(fd, MIN(f2, f3)))
-          const r_def mx23 = f3 > f2 ? f3 : f2, mn23 = f3 < f2 ? f3 : f2;
-          const r_def inner = mn23 > fd ? mn23 : fd;
-          const r_def m = inner < mx23 ? inner : mx23;
-          dep[k] = (1.0 - tau) * fd + tau * m;
-        } else if (monotone_order == 2) {
-          dep[k] = (1.0 - tau) * fd + tau * (l1 * f2 + l2 * f3);
-        } else {
-          const r_def sigma = 0.5 + fsign(0.5, (fd - f2) * (f3 - f2));
-          dep[k] = (1.0 - tau) * fd + tau * ((1.0 - sigma) * (f2 + (f3 - f2) * (l2 * (l2 * l2))) +
-                                             sigma * (f3 - (f3 - f2) * (l1 * (l1 * l1))));
-        }
-      }
-    }
-    for (int k = 1; k <= nl; ++k) f(wf + k - 1) = dep[k];
-  }
-  Kokkos::deep_copy(field_np1.data(), f);
-  field_np1.set_dirty();
+  psy::invoke(ffsl_k::vertical_cubic_sl_kernel{}, field_np1, cub.coef[0], cub.coef[1], cub.coef[2], cub.coef[3],
+              cub.index[0], cub.index[1], cub.index[2], cub.index[3], lin.coef[0], lin.coef[1], monotone,
+              monotone_order, ft.log_space);
   // end_of_advective_step_alg
   if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
     builtins::inc_max_aX(ft.min_value, field_np1);
