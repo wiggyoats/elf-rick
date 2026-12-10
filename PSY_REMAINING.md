@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: the Helmholtz operators are `helmholtz_operator_kernel` and `elim_helmholtz_operator_kernel` (`si_operators_kernels.hpp`) through invoke. Their Fortran PSy is hand-written (psykal_lite_mod): the port gives the kernels its `cell_stencil` as a port-only mesh property, `psy::LITE_CELL_STENCIL`, and lets them read an operator at another cell (`at_cell`). The rows for `pressure_gradient_bd` and the scalar intergrid kernels were out of date (both have been invokes for some time) and are gone too.
+
 2026-12-09 (late night, local): the horizontal reconstruction coefficients are built by `poly1d_flux_coeffs`, `poly1d_advective_coeffs`, `poly2d_flux_coeffs` and `poly2d_advective_coeffs` kernels (`transport_kernels.hpp`) through invoke, which now takes kernels with two quadrature shapes (`gh_shape = psy::shapes(...)`), LFRic's eight-edge horizontal edge rule (`QuadratureFace::horizontal_edges`) and CROSS / REGION stencils on field vectors.
 
 2026-12-09 (late night, local): the vertical reconstruction coefficients are built by `poly1d_vert_flux_coeffs_kernel` (XYoZ quadrature) and `poly1d_vert_adv_coeffs_kernel` straight into their multidata fields.
@@ -46,8 +48,6 @@ Reasons used below:
 | gungho_model.cpp:1454-1478 | assign_analytic_orography: chi_3 moved in place cell by cell, reading a copy | assign_orography_field_mod (hand-written Fortran, procedure pointer, serial `do cell` over ncell, assign_orography_field_mod.F90:268) | LITE/NOT-KERNEL: no kernel_type, no metadata |
 | gungho_model.cpp:598,602,603,661,797,803,941,979 | `store()` (deep_copy + set_dirty) and exchanges before host loops | - | belong to the host loops above |
 | lam.cpp (host loops in `node_coordinates`, `make_mask`) | LAM boundary, blending and solver masks, written on the host from node coordinates | ~12 mask kernels (create_w2bmask_kernel and the like), evaluator on Wchi | NOT-1-TO-1 (one host loop for all the masks); set-up. The restriction of the W2 mask is `psy::invoke` of `restrict_masked_w2_kernel` since 2026-12-09 |
-| si_operators.cpp:408 (+384, 453) | elim_helmholtz_operator | elim_helmholtz_operator_kernel via psykal_lite_mod invoke_elim_helmholtz_operator_kernel_type | LITE + stencil access to neighbour operators (cell_stencil, smap_w2), adjacent_face |
-| si_operators.cpp:491 (+462, 472, 577) | helmholtz_operator | helmholtz_operator_kernel | stencil access to neighbour cells' operator entries, adjacent_face (STENCIL, FACE-like mesh property) |
 | transport.cpp:561,562,604 | extended coordinates: exchange and `set_clean(halo_depth)` | init_remap/extended coordinates set-up | HALO-DEPTH set-up |
 | diagnostics.cpp:38,82,83,108 | `to_device` copy + dirty; exchanges of chi/panel_id/wind before nodal_xyz and convert_hdiv_native | (the kernels are invoked; these are host-side set-up/diagnostic helpers) | NOT-KERNEL |
 
@@ -76,11 +76,6 @@ None (only `psy::invoke` of kernels).
 | columnwise.hpp:252 | columnwise_op_mul (CMA x CMA) | columnwise_op_mul_kernel | CMA |
 | columnwise.hpp:261 | columnwise_op_scaledadd | columnwise_op_scaledadd_kernel | CMA |
 | columnwise.hpp:288 (+277, 292) | columnwise_op_appinv (apply the inverse of a CMA, tri-diagonal solve) | columnwise_op_appinv_kernel | CMA |
-| dynamics.hpp:168 (+147, 174) | pressure_gradient_bd (face part of the wind rhs), depth-2 exner exchange | pressure_gradient_bd_kernel | FACE, STENCIL(CROSS) read from the halo-1 loop (depth 2 exchange) |
-| intergrid.hpp:116 | restrict_scalar_unweighted | sci_restrict_scalar_kernel | INTERGRID |
-| intergrid.hpp:132 | prolong_scalar_unweighted | sci_prolong_scalar_kernel | INTERGRID |
-| intergrid.hpp:151 | restrict_scalar_masked | restrict_masked kernel | INTERGRID |
-| intergrid.hpp:167 | prolong_scalar_masked | prolong_masked kernel | INTERGRID |
 | mass_matrix_solver.hpp:69 (+94) | operator_tri_solve: tri-diagonal solve per column with an operator | (lowest-order W3 diagonal / W2 tri-diagonal mass matrix solve in the Fortran mass-matrix solver algorithm) | NOT-KERNEL as written (column solve over an operator held as a matrix view; two operators); unverified whether a Fortran kernel corresponds |
 | algorithms.cpp:33 | assign_field_random_range: sequential host loop with gfortran RANDOM_NUMBER, cell order | assign_field_random (random_perturb-style) | order-dependent by nature (single generator state) |
 | operators.hpp:28-35 | `exchange_if_dirty` and `make_geometry` helpers | - | helpers used by the loops above; they should disappear with them |

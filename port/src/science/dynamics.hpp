@@ -45,10 +45,6 @@ inline kernels::FaceBasis face_basis(const FunctionSpace& fs, const QuadratureFa
   return out;
 }
 
-// For each cell and side face, which face of the neighbouring cell it is (calc_face_id_in_adjacent_cell, zero-based).
-// A kernel with meta_mesh adjacent_face gets this from psy::invoke; this is the same array for hand-written loops.
-inline Kokkos::View<const int**> adjacent_face(const Mesh& mesh) { return psy::detail::adjacent_face_of(mesh); }
-
 // phi = the geopotential at the W3 nodes. (An owned-cell loop over discontinuous fields: PSyclone makes no halo
 // exchange, and neither does invoke.)
 inline void compute_geopotential(const Field& phi, const Field& height_w3, const r_def gravity,

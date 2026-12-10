@@ -830,7 +830,7 @@ inline BoundaryDofs boundary_dofs_of(const FunctionSpace& fs) {
 // adjacent_face), then the quadrature rule.
 enum class ExtraKind {
   BoundaryDofs, QuadXYoZ, QuadFace, QuadEdge, NFacesH, NFacesV, NFaces,
-  NormalsH, NormalsV, Normals, OutNormalsH, OutNormalsV, OutNormals, AdjacentFace
+  NormalsH, NormalsV, Normals, OutNormalsH, OutNormalsV, OutNormals, AdjacentFace, LiteCellStencil
 };
 
 struct ExtraList {
@@ -886,6 +886,7 @@ constexpr ExtraList extra_kinds() {
         if (!horizontal_normals) add(ExtraKind::NFacesH);
         add(ExtraKind::AdjacentFace);
       }
+      if (p == MeshProperty::LiteCellStencil) add(ExtraKind::LiteCellStencil);
     }
   }
   // The rules last, in gh_shape order (KernCallArgList.quad_rule).
@@ -912,6 +913,7 @@ struct ExtraData {
   int nfaces_h = 4, nfaces_v = 2, nfaces = 6;  // the reference cube
   Kokkos::Array<ReferenceNormals, 6> normals;  // in ExtraKind order from NormalsH
   Kokkos::View<const int**> adjacent_face;
+  Kokkos::View<const int**> lite_cell_stencil;
   Kokkos::View<const int***> cell_map;  // inter-grid kernels
   int ncpc_x = 0, ncpc_y = 0, ncell_fine = 0;
 };
@@ -928,6 +930,7 @@ KOKKOS_INLINE_FUNCTION decltype(auto) extra_value(const ExtraData& d, const int 
   else if constexpr (kind == ExtraKind::NFacesV) return d.nfaces_v;
   else if constexpr (kind == ExtraKind::NFaces) return d.nfaces;
   else if constexpr (kind == ExtraKind::AdjacentFace) return AdjacentFaces{d.adjacent_face, cell};
+  else if constexpr (kind == ExtraKind::LiteCellStencil) return LiteCellStencil{d.lite_cell_stencil, cell};
   else return (d.normals[static_cast<int>(kind) - static_cast<int>(ExtraKind::NormalsH)]);
 }
 
@@ -981,6 +984,38 @@ inline Kokkos::View<const int**> adjacent_face_of(const Mesh& mesh) {
         for (int next_face = 0; next_face < 4; ++next_face)
           if (mesh.cell_next(next_face, next_cell) == cell) host(cell, face) = next_face;
     }
+  Kokkos::deep_copy(out, host);
+  const Kokkos::View<const int**> result = out;
+  cache[mesh.id()] = result;
+  return result;
+}
+
+// psykal_lite's cell_stencil for every cell (see LITE_CELL_STENCIL): the cell, then each neighbour with
+// get_cell_next /= 0, packed, -1 past them. Kept per mesh.
+inline Kokkos::View<const int**> lite_cell_stencil_of(const Mesh& mesh) {
+  static std::map<int, Kokkos::View<const int**>> cache;
+  static std::mutex mutex;
+  static bool hooked = false;
+  const std::lock_guard<std::mutex> lock(mutex);
+  if (!hooked) {
+    hooked = true;
+    Kokkos::push_finalize_hook([] {
+      const std::lock_guard<std::mutex> l(mutex);
+      cache.clear();
+    });
+  }
+  const auto it = cache.find(mesh.id());
+  if (it != cache.end() && static_cast<int>(it->second.extent(0)) == mesh.ncells_2d_with_ghost()) return it->second;
+  const int ncells = mesh.ncells_2d_with_ghost();
+  Kokkos::View<int**> out("lite_cell_stencil", ncells, 5);  // stencil_size = 1 + nfaces_h * depth, depth 1
+  const auto host = Kokkos::create_mirror_view(out);
+  for (int cell = 0; cell < ncells; ++cell) {
+    for (int e = 0; e < 5; ++e) host(cell, e) = -1;
+    host(cell, 0) = cell;
+    int j = 0;
+    for (int face = 0; face < 4; ++face)
+      if (mesh.cell_next(face, cell) >= 0) host(cell, ++j) = mesh.cell_next(face, cell);
+  }
   Kokkos::deep_copy(out, host);
   const Kokkos::View<const int**> result = out;
   cache[mesh.id()] = result;
@@ -1082,6 +1117,7 @@ ExtraData make_extras(const Mesh& mesh, const Q& q, const A&... a) {
       case ExtraKind::OutNormalsV: e.normals[4] = reference_normals(true, 4, 2); break;
       case ExtraKind::OutNormals: e.normals[5] = reference_normals(true, 0, 6); break;
       case ExtraKind::AdjacentFace: e.adjacent_face = adjacent_face_of(mesh); break;
+      case ExtraKind::LiteCellStencil: e.lite_cell_stencil = lite_cell_stencil_of(mesh); break;
       default: break;
     }
   }

@@ -199,8 +199,13 @@ constexpr Shapes shapes(const Shape a, const Shape b) { return Shapes{2, {a, b}}
 
 // meta_mesh = mesh_data_type(adjacent_face): for each horizontal face of the cell, the face of the
 // neighbouring cell that it is (zero-based here).
-enum class MeshProperty { AdjacentFace };
+//
+// LITE_CELL_STENCIL is not PSyclone's: it is the `cell_stencil` that psykal_lite_mod's hand-written invokes of the
+// Helmholtz operator kernels build (the cell, then each horizontal neighbour that exists, in face order W, S, E, N,
+// packed to the front; zero-based, -1 past the last), for kernels that read operators at their neighbours.
+enum class MeshProperty { AdjacentFace, LiteCellStencil };
 inline constexpr MeshProperty ADJACENT_FACE = MeshProperty::AdjacentFace;
+inline constexpr MeshProperty LITE_CELL_STENCIL = MeshProperty::LiteCellStencil;
 
 template <class... P>
 constexpr auto mesh_properties(P... p) {
