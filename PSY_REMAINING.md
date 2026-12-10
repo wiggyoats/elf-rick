@@ -1,5 +1,6 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: `operator_tri_solve` is `operator_tri_solve_kernel` (`science/mass_matrix_solver.hpp`), the port of sci_operator_tri_solve_kernel_mod (y, x and the operator on ANY_DISCONTINUOUS_SPACE_1), through invoke.
 2026-12-10: `vert_balance` is `vert_balance_kernel` (`gungho_model_kernels.hpp`) through invoke: owned cells, Exner written, as the Fortran's PSy; the host `NodalCoordinates` it used is gone.
 2026-12-10: the LAM masks are the Fortran's create_*mask* kernels (`lam_kernels.hpp`), evaluator on Wchi, owned cells, with nodal_coordinates_kernel for chi off Wchi.
 
@@ -71,7 +72,6 @@ None (only `psy::invoke` of kernels).
 | file:line | what | Fortran kernel | reason |
 |---|---|---|---|
 | builtins.hpp:465 | X_innerproduct_X reduction (`Kokkos::parallel_reduce`, not owned by this package) | sum reduction of the inner-product built-in | reductions are not kernels (NOT-KERNEL); ordering rule is in the built-in |
-| mass_matrix_solver.hpp:69 (+94) | operator_tri_solve: tri-diagonal solve per column with an operator | (lowest-order W3 diagonal / W2 tri-diagonal mass matrix solve in the Fortran mass-matrix solver algorithm) | NOT-KERNEL as written (column solve over an operator held as a matrix view; two operators); unverified whether a Fortran kernel corresponds |
 | algorithms.cpp:33 | assign_field_random_range: sequential host loop with gfortran RANDOM_NUMBER, cell order | assign_field_random (random_perturb-style) | order-dependent by nature (single generator state) |
 | operators.hpp:28-35 | `exchange_if_dirty` and `make_geometry` helpers | - | helpers used by the loops above; they should disappear with them |
 
