@@ -1,5 +1,7 @@
 # Hand-written parallel loops still outside psy::invoke
 
+2026-12-10: the column-assembled (CMA) operators and the two LMA loops beside them (`transpose_matrix`, `enforce_operator_bc`) are kernels in `science/columnwise.hpp` through invoke, which now takes GH_COLUMNWISE_OPERATOR arguments (`psy::in_columnwise_operator` / `out_columnwise_operator`).
+
 2026-12-10: the column-physics sampling operators are `compute_sample_u_ops_kernel` (`column_physics_kernels.hpp`), an evaluator kernel on W2broken through invoke.
 
 2026-12-10: the Helmholtz operators are `helmholtz_operator_kernel` and `elim_helmholtz_operator_kernel` (`si_operators_kernels.hpp`) through invoke. Their Fortran PSy is hand-written (psykal_lite_mod): the port gives the kernels its `cell_stencil` as a port-only mesh property, `psy::LITE_CELL_STENCIL`, and lets them read an operator at another cell (`at_cell`). The rows for `pressure_gradient_bd` and the scalar intergrid kernels were out of date (both have been invokes for some time) and are gone too.
@@ -28,7 +30,7 @@ Reasons used below:
 - MULTIDATA: multidata fields / GH_SCALAR_ARRAY (data held as a `Kokkos::View` or per-cell table, not a field)
 - W2H/W2V: a W2H or W2V argument passed as the whole W2 field (or copies not held as separate fields). invoke now takes W2H/W2V fields under a W2 label for kernels that set `w2_parts` (2026-12-09); the remaining entries with this reason are held up by MULTIDATA as well
 - W2BROKEN: broken W2 space. The port has `FsKind::W2Broken` and `FsKind::W2HBroken` since 2026-12-09 and no entry is left with this reason
-- CMA: columnwise (CMA) operators
+- CMA: columnwise (CMA) operators. invoke takes GH_COLUMNWISE_OPERATOR arguments since 2026-12-10 and no entry is left with this reason
 - INTERGRID: restriction/prolongation kernels
 - STENCIL: stencil deeper than 1 or X1D/Y1D, or stencil data held as hand-built views
 - LITE: PSyKAl-lite (hand-written Fortran loop, no generated code)
@@ -68,14 +70,6 @@ None (only `psy::invoke` of kernels).
 | file:line | what | Fortran kernel | reason |
 |---|---|---|---|
 | builtins.hpp:465 | X_innerproduct_X reduction (`Kokkos::parallel_reduce`, not owned by this package) | sum reduction of the inner-product built-in | reductions are not kernels (NOT-KERNEL); ordering rule is in the built-in |
-| columnwise.hpp:184 | transpose_matrix (CMA) | columnwise_op transpose kernel (sci_cma_transpose) | CMA |
-| columnwise.hpp:201 | enforce_operator_bc on a CMA | enforce_operator_bc_kernel | CMA (operator rows, boundary dofs) |
-| columnwise.hpp:218 | columnwise_op_asm (assemble a CMA from a local operator) | columnwise_op_asm_kernel | CMA |
-| columnwise.hpp:230 | columnwise_op_asm_m2v_lumped_inv | columnwise_op_asm_m2v_lumped_inv_kernel | CMA |
-| columnwise.hpp:243 | columnwise_op_asm_diag_hmht | columnwise_op_asm_diag_hmht_kernel | CMA |
-| columnwise.hpp:252 | columnwise_op_mul (CMA x CMA) | columnwise_op_mul_kernel | CMA |
-| columnwise.hpp:261 | columnwise_op_scaledadd | columnwise_op_scaledadd_kernel | CMA |
-| columnwise.hpp:288 (+277, 292) | columnwise_op_appinv (apply the inverse of a CMA, tri-diagonal solve) | columnwise_op_appinv_kernel | CMA |
 | mass_matrix_solver.hpp:69 (+94) | operator_tri_solve: tri-diagonal solve per column with an operator | (lowest-order W3 diagonal / W2 tri-diagonal mass matrix solve in the Fortran mass-matrix solver algorithm) | NOT-KERNEL as written (column solve over an operator held as a matrix view; two operators); unverified whether a Fortran kernel corresponds |
 | algorithms.cpp:33 | assign_field_random_range: sequential host loop with gfortran RANDOM_NUMBER, cell order | assign_field_random (random_perturb-style) | order-dependent by nature (single generator state) |
 | operators.hpp:28-35 | `exchange_if_dirty` and `make_geometry` helpers | - | helpers used by the loops above; they should disappear with them |

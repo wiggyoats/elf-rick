@@ -71,6 +71,7 @@
 #include <utility>
 #include <vector>
 
+#include "infrastructure/columnwise_operator.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
@@ -153,6 +154,11 @@ template <class R>
 struct is_operator<OperatorT<R>> : std::true_type {};
 
 template <class T>
+struct is_columnwise : std::false_type {};
+template <>
+struct is_columnwise<ColumnwiseOperator> : std::true_type {};
+
+template <class T>
 struct is_stencil_arg : std::false_type {};
 template <class F>
 struct is_stencil_arg<StencilArg<F>> : std::true_type {};
@@ -195,7 +201,7 @@ struct is_read_only<ReadOnlyField<R>> : std::true_type {};
 // The (non-const) value type of the field or operator an argument refers to.
 template <class A>
 constexpr auto value_type_of() {
-  if constexpr (is_operator<A>::value)
+  if constexpr (is_operator<A>::value || is_columnwise<A>::value)
     return std::type_identity<typename A::value_type>{};
   else
     return std::type_identity<
@@ -209,7 +215,7 @@ using value_t = typename decltype(value_type_of<A>())::type;
 // them: mm_op_proxy%fs_from%get_mesh(), %get_nlayers()).
 template <class A>
 const FunctionSpace& arg_fs(const A& a) {
-  if constexpr (is_operator<A>::value)
+  if constexpr (is_operator<A>::value || is_columnwise<A>::value)
     return a.fs_from();
   else
     return field_of(a).fs();
@@ -316,6 +322,19 @@ struct Stencil2DVectorBinder {
   Kokkos::View<const int****> map;
   Kokkos::View<const int**> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencil2DVector<Real, N> at(const int cell) const { return {data, map, sizes, cell}; }
+};
+
+// A CMA operator: the banded matrices of all columns, with the band and the dofmaps a kernel needs.
+template <class Real>
+struct ColumnwiseBinder {
+  Kokkos::View<Real***> matrix;
+  int nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p;
+  Kokkos::View<const int**> banded_to, banded_from;
+  Kokkos::View<const int*> indirection_to, indirection_from;
+  KOKKOS_INLINE_FUNCTION ColumnColumnwiseOperator<Real> at(const int cell) const {
+    return {matrix, cell, nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p,
+            banded_to, banded_from, indirection_to, indirection_from};
+  }
 };
 
 // An LMA operator: the matrices of all cells; at(cell) is that cell's column.
@@ -436,8 +455,18 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
     using Real = std::conditional_t<writes(M.access), R, const R>;
     return OperatorBinder<Real>{a.matrix(), a.fs_from().nlayers()};
   } else {
-    static_assert(M.type != ArgType::ColumnwiseOperator,
-                  "GH_COLUMNWISE_OPERATOR arguments are not supported by psy::invoke yet");
+    static_assert(M.type == ArgType::ColumnwiseOperator);
+    static_assert(is_columnwise<A>::value, "metadata says GH_COLUMNWISE_OPERATOR: pass a ColumnwiseOperator");
+    static_assert(data_type_matches<M.data_type, r_solver>(),
+                  "the metadata's data type does not fit a columnwise operator (r_solver)");
+    using Real = std::conditional_t<writes(M.access), r_solver, const r_solver>;
+    const ColumnwiseView& v = a.view();
+    return ColumnwiseBinder<Real>{v.matrix,          v.nrow,
+                                  v.ncol,            v.bandwidth,
+                                  v.alpha,           v.beta,
+                                  v.gamma_m,         v.gamma_p,
+                                  a.column_banded_dofmap_to(),  a.column_banded_dofmap_from(),
+                                  a.indirection_dofmap_to(),    a.indirection_dofmap_from()};
   }
 }
 
@@ -797,10 +826,28 @@ constexpr bool names_enforce_bc(const char* n) {
   return true;
 }
 
+// enforce_operator_bc_code (MetadataToArgumentsRules._operator_bcs_kernel) gets the boundary_dofs of its one LMA
+// operator's "to" space.
+constexpr bool names_enforce_operator_bc(const char* n) {
+  const char* const want = "enforce_operator_bc";
+  std::size_t i = 0;
+  for (; want[i]; ++i)
+    if (n[i] != want[i]) return false;
+  return n[i] == 0;
+}
+
+template <class K>
+constexpr bool applies_operator_bcs() {
+  if constexpr (HasName<K>)
+    return names_enforce_operator_bc(K::name);
+  else
+    return false;
+}
+
 template <class K>
 constexpr bool applies_bcs() {
   if constexpr (HasName<K>)
-    return names_enforce_bc(K::name);
+    return names_enforce_bc(K::name) || names_enforce_operator_bc(K::name);
   else
     return false;
 }
@@ -1090,7 +1137,11 @@ template <class K, class Q, class... A>
 ExtraData make_extras(const Mesh& mesh, const Q& q, const A&... a) {
   ExtraData e;
   constexpr ExtraList list = extra_kinds<K>();
-  if constexpr (applies_bcs<K>()) {
+  if constexpr (applies_operator_bcs<K>()) {
+    static_assert(K::meta_args.size() == 1 && K::meta_args[0].type == ArgType::Operator,
+                  "enforce_operator_bc has one LMA operator argument");
+    e.boundary_dofs = boundary_dofs_of(nth<0>(a...).fs_to());
+  } else if constexpr (applies_bcs<K>()) {
     constexpr int b = bc_arg<K>();
     static_assert(b >= 0, "a boundary-condition kernel needs a field on ANY_SPACE(1)");
     e.boundary_dofs = boundary_dofs_of(field_of(nth<b>(a...)).fs());
@@ -1163,7 +1214,8 @@ constexpr auto accessor_type() {
     using Real = std::conditional_t<writes(M.access), R, const R>;
     return std::type_identity<const ColumnOperator<Real>&>{};
   } else {
-    return std::type_identity<int>{};  // columnwise operators: refused by make_binder
+    using Real = std::conditional_t<writes(M.access), r_solver, const r_solver>;
+    return std::type_identity<const ColumnColumnwiseOperator<Real>&>{};
   }
 }
 
@@ -1534,7 +1586,7 @@ void collect_spaces(const char* kernel, const std::size_t pos, const A& a, Space
                                   describe(v[c].fs()) + " but component 1 is on " + describe(v[0].fs()));
     }
     out[0] = {&field_of(a).fs(), M.space, pos, SpaceUse::Field};
-  } else if constexpr (M.type == ArgType::Operator) {
+  } else if constexpr (M.type == ArgType::Operator || M.type == ArgType::ColumnwiseOperator) {
     out[0] = {&a.fs_to(), M.space, pos, SpaceUse::To};
     out[1] = {&a.fs_from(), M.from_space, pos, SpaceUse::From};
   } else {
@@ -1732,7 +1784,7 @@ void invoke_checked(const K& k, const Q& q, const int given_depth, const A&... a
   static_assert(K::operates_on != OperatesOn::Dof || kernel_dof_halo_depth<K>() == 0 || !detail::reads_a_field<K>(),
                 "psy::invoke: a DOF kernel with redundant_halo_depth > 0 does no halo exchange, so it may read no "
                 "field");
-  static_assert(!detail::applies_bcs<K>() || detail::bc_arg<K>() >= 0,
+  static_assert(!detail::applies_bcs<K>() || detail::applies_operator_bcs<K>() || detail::bc_arg<K>() >= 0,
                 "psy::invoke: a boundary-condition kernel (enforce_bc) needs a field on ANY_SPACE(1)");
   detail::check_arguments<K>(given_depth, std::index_sequence_for<A...>{}, a...);
   if constexpr (is_cell_kernel(K::operates_on))
