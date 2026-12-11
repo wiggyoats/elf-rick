@@ -47,8 +47,15 @@ Tracers collections(Model& model) {
   for (const char* k : {"ch4_rad_opt", "co_rad_opt", "n2o_rad_opt", "o3_rad_opt"})
     if (lower(nml.get_string("radiation", k, "off")) == "prognostic")
       throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas of ") + k + " is not ported");
-  if (lower(nml.get_string("section_choice", "aerosol", "none")) == "um")
-    throw std::runtime_error("gungho_model port: transport of the aerosol tracers is not ported");
+  if (lower(nml.get_string("section_choice", "aerosol", "none")) == "um") {
+    // (create_physics_prognostics: the GLOMAP-mode dust with dust_and_clim; with ukca every mode's tracers)
+    const std::string gm = lower(nml.get_string("aerosol", "glomap_mode", "climatology"));
+    if (gm == "ukca") throw std::runtime_error("gungho_model port: transport of the GLOMAP-mode UKCA tracers is not ported");
+    if (gm == "dust_and_clim")
+      for (const char* n : {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"}) add(t.last_pos, n);
+    if (nml.get_logical("aerosol", "murk_prognostic", false))
+      throw std::runtime_error("gungho_model port: transport of the prognostic murk aerosol is not ported");
+  }
   if (nml.get_logical("convection", "l_conv_prog_dtheta", false) && nml.get_logical("convection", "adv_conv_prog_dtheta", false))
     add(t.all_gen, "conv_prog_dtheta");
   if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))
