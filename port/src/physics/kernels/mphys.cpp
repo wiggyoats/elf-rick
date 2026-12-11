@@ -5,11 +5,12 @@
 // Local arrays (seg_len,1,nlayers) are flat vectors with element (i,k) at i-1 + seg_len*(k-1).
 //
 // Ported: UM microphysics with graupel_scheme 'none' or 'modified', prognostic rain, the prognostic
-// precipitation fraction, no prognostic tnuc, no prognostic murk, no diagnostic output fields.
+// precipitation fraction, no prognostic murk, no diagnostic output fields.
 #include "physics/kernels/mphys.hpp"
 
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "physics/column_chunks.hpp"
@@ -25,6 +26,7 @@
 #include "physics/um/modules/lsprec_mod.hpp"
 #include "physics/um/modules/mphys_bypass_mod.hpp"
 #include "physics/um/modules/mphys_constants_mod.hpp"
+#include "physics/um/modules/mphys_diags_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/rad_input_mod.hpp"
@@ -64,13 +66,10 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
                              (superc_liq_wth ? " superc_liq" : "") + (superc_rain_wth ? " superc_rain" : "") +
                              (sfwater ? " sfwater" : "") + (sfrain ? " sfrain" : "") + (sfsnow ? " sfsnow" : "") +
                              (refl_tot ? " refl_tot" : "") + (refl_1km ? " refl_1km" : ""));
-  if (l_progn_tnuc) throw std::runtime_error("mphys: prog_tnuc not ported");
   if (murk != nullptr) throw std::runtime_error("mphys: murk_prognostic not ported");
   if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
   if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
   if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) throw std::runtime_error("mphys: i_cld_off not ported");
-  (void)autoconv; (void)accretion; (void)rim_cry; (void)rim_agg;
-  (void)tnuc;
 
   const int n1 = seg_len * nlayers, n0 = seg_len * (nlayers + 1);
   // (i,1,k) with k from 1 / from 0
@@ -95,6 +94,10 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
 
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k) ukca_cdnc_array[K1(i, k)] = cloud_drop_no_conc[Mw(i) + k - 1];
+
+  if (l_progn_tnuc)
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) tnuc_new[K1(i, k)] = tnuc[Mw(i) + k - 1];
 
   for (int i = 1; i <= seg_len; ++i) land_index[i - 1] = i;
 
@@ -221,8 +224,23 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   a.hmteff = hmteff.data();
   a.zb = zb.data();
   a.tnuc_new = tnuc_new.data();
+  // process rate diagnostics UKCA asks for (mphys_diags_mod): zero, then the level values ls_ppnc scatters
+  using namespace mphys_diags_mod;
+  std::vector<double> praut(l_praut_diag ? n1 : 0, 0.0), pracw(l_pracw_diag ? n1 : 0, 0.0),
+      piacw(l_piacw_diag ? n1 : 0, 0.0), psacw(l_psacw_diag ? n1 : 0, 0.0);
+  a.praut = l_praut_diag ? praut.data() : nullptr;
+  a.pracw = l_pracw_diag ? pracw.data() : nullptr;
+  a.piacw = l_piacw_diag ? piacw.data() : nullptr;
+  a.psacw = l_psacw_diag ? psacw.data() : nullptr;
   a.l_var_rainfrac = jules_hydrology_l_var_rainfrac;
   ls_ppn(a);
+  const std::pair<bool, std::pair<double*, const std::vector<double>*>> rate_out[] = {
+      {l_praut_diag, {autoconv, &praut}}, {l_pracw_diag, {accretion, &pracw}},
+      {l_piacw_diag, {rim_cry, &piacw}}, {l_psacw_diag, {rim_agg, &psacw}}};
+  for (const auto& [on, f] : rate_out)
+    if (on)
+      for (int i = 1; i <= seg_len; ++i)
+        for (int k = 1; k <= nlayers; ++k) f.first[Mw(i) + k - 1] = (*f.second)[K1(i, k)];
 
   for (int i = 1; i <= seg_len; ++i) {
     for (int k = 1; k <= nlayers; ++k) {
@@ -311,6 +329,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     cloud_inputs_mod::init_precip_cloud(nml);
     fsd_parameters_mod::init(nml);
     rad_input_mod::init(nml);
+    mphys_diags_mod::init(nml);
     initialised = true;
   }
   cderived_mod::init(nml, r.i4s("undf_wtheta"));

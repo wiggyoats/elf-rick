@@ -4933,3 +4933,39 @@ mass-matrix solve of the explicit dynamics forcing, which led to Coriolis.
 
 **Checks:** 1 rank 1 step and 4 ranks 2 steps match the Fortran's checksums; full suite 374/374 (`thr`), `rsolver64` 183/183. Test
 `regression_atm_bip_comp_tran_3d` (4 ranks, 2 steps).
+
+## 2026-12-11 — GLOMAP dust: the UKCA aerosol step matches the Fortran kernel by kernel
+
+The case glob-gal10-glomap (nwp_gal10 at C12 with `aerosol='um'`, `glomap_mode='dust_and_clim'`, an analytic start
+and RADAER off; 4 steps) needs the GLOMAP climatology, the two-mode insoluble dust, and the UKCA aerosol step that
+transports and processes the dust once a step. The Fortran's captures of all 43 kernel call sites now match,
+`aerosol_ukca` and `glomap_aerosol` included, 4 calls each.
+
+Ported or fixed:
+- **UKCA, translated.** `physics/ukca/f2c` translates the UKCA step from `aerosol_ukca_code` down: the set-up
+  (`aerosol_ukca_dust_only_init`, `ukca_setup`, the field and emission lists), `ukca_step_control` and `ukca_main1`,
+  GLOMAP-mode aerosol (`aero_ctl`), dust emissions, dry deposition and sedimentation, and the boundary-layer tracer
+  mixing that UKCA calls back into LFRic (`bl_tracer_mix`, then `tr_mix` and `imp_mix`). That is 172 files, with no
+  construct the translator does not know. The translator gained WHERE, array constructors into sections, component
+  sections of derived-type arrays, vector subscripts, `reshape`, character arrays and substrings, rank 5, SAVE
+  locals, scalar and optional pointer and allocatable dummies, procedure pointers (dispatched by name), and
+  generic interfaces chosen by rank and type. It uses the existing JULES and UM mirror headers, and names what
+  they lack. `ukca/hand/reapply.py` holds the few hand fixes.
+- **`um_ukca_init`** for dust_and_clim (`ukca/um_ukca_init.cpp`): the chemistry time step, then the dust-only
+  set-up, after um_physics_init's planet constants and GLOMAP climatology set-up. It checks that convection's
+  plume-scavenging tracer list (`um/ukca_scavenging_mod`) is UKCA's.
+- **Optional arguments passed on.** An absent optional array dummy passed to another routine arrived present
+  (an empty view), so `ukca_step` took a branch the Fortran skips. Absent now stays absent.
+- **Zero-size arrays.** Fortran gives `lo:hi` with `hi < lo` no elements. The port's arrays took the negative
+  extent as a size (`std::vector` length error in `ukca_main1`).
+- **`um_sizes_init(ncells)`** before the kernel: UKCA's BL mixing loops over `pdims`, which was a single column.
+  The loop never ended.
+- `l_urban2t` in the JULES surface mirror (which UKCA reads) had been made to refuse true; urban2t is ported.
+
+The kernel matrix is 844 of 844. The site generator (`tools/gen_atm_sites.py`) now reads a global capture: it
+scales counts per cell to the SCMs' 2x2 and skips fields of shared dofs. That prepares the model's wiring, which
+comes next: the aerosol and chemistry field set-up, `locate_tropopause`, `glomap_aerosol` and `strat_aerosol` in
+slow physics, `lsp_prognostic_tnuc` before microphysics, `aerosol_ukca` at the end of the step, and transport of
+the four dust tracers.
+
+**Checks:** full suite 374/374 (`thr`), `rsolver64` 183/183.
