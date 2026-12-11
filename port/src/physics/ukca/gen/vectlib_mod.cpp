@@ -50,6 +50,19 @@ void exp_v(int& n, double* x_p, double* y_p) {
   return;
 }
 
+// oneover_v (vectlib_mod.f90 lines 188-201)
+void oneover_v(int& n, double* x_p, double* y_p) {
+  V1<double> x{x_p, 1};
+  V1<double> y{y_p, 1};
+  [[maybe_unused]] int l_n = uninit_value<int>();
+  [[maybe_unused]] int i = uninit_value<int>();
+  { const int _e1 = n;
+  for (i = 1; i <= _e1; ++i) {
+    y(i) = (1 / x(i));
+  } }
+  return;
+}
+
 // powr_v (vectlib_mod.f90 lines 108-121)
 void powr_v(int& n, double* x_p, double& power, double* z_p) {
   V1<double> x{x_p, 1};

@@ -9,6 +9,8 @@
 
 namespace lfric::physics::uk::science_chemistry_constants_mod {
 
+inline constexpr double avogadro = 6.022e23;
 inline constexpr double boltzmann = 1.3804e-23;
+inline constexpr double density_so4 = 1769.0;
 
 }  // namespace lfric::physics::uk::science_chemistry_constants_mod

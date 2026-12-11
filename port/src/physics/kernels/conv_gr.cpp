@@ -45,6 +45,8 @@
 #include "physics/um/modules/timestepping_config_mod.hpp"
 #include "physics/um/modules/microphysics_config_mod.hpp"
 #include "physics/um/glue_conv-6a.hpp"
+#include "physics/ukca/modules/um_ukca_init_mod.hpp"
+#include "physics/ukca/um_ukca_init.hpp"
 
 namespace lfric::physics {
 
@@ -53,6 +55,7 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   using jules_control_init_mod::n_land_tile;
   using aerosol_config_mod::glomap_mode;
   using aerosol_config_mod::glomap_mode_dust_and_clim;
+  using aerosol_config_mod::glomap_mode_ukca;
   using bl_option_mod::max_tke;
   using cloud_inputs_mod::i_cld_vn;
   using cv_run_mod::n_conv_calls;
@@ -461,7 +464,134 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   auto TT = [&](int i, int k, int n) -> double& {
     return tot_tracer[std::size_t(i - 1) + std::size_t(ncells) * (std::size_t(k - 1) + std::size_t(ntra_lev) * (n - 1))];
   };
-  V1<double>* const dust_tracers[4] = {&n_acc_ins, &acc_ins_du, &n_cor_ins, &cor_ins_du};
+  // the UKCA tracers convection carries: with dust_and_clim local_dust_tracer_list, else ukca_get_tracer_varlist
+  // (glomap_mode ukca); each name selects its field as conv_gr_kernel_mod's select case does
+  std::vector<V1<double>*> tracers;
+  auto tracer_field = [&](const std::string& nm) -> V1<double>* {
+    static_cast<void>(0);
+    const std::pair<const std::string&, V1<double>*> tab[] = {
+      {uk::um_ukca_init_mod::fldname_o3p, &o3p},
+      {uk::um_ukca_init_mod::fldname_o1d, &o1d},
+      {uk::um_ukca_init_mod::fldname_o3, &o3},
+      {uk::um_ukca_init_mod::fldname_n, &nit},
+      {uk::um_ukca_init_mod::fldname_no, &no},
+      {uk::um_ukca_init_mod::fldname_no3, &no3},
+      {uk::um_ukca_init_mod::fldname_lumped_n, &lumped_n},
+      {uk::um_ukca_init_mod::fldname_n2o5, &n2o5},
+      {uk::um_ukca_init_mod::fldname_ho2no2, &ho2no2},
+      {uk::um_ukca_init_mod::fldname_hono2, &hono2},
+      {uk::um_ukca_init_mod::fldname_h2o2, &h2o2},
+      {uk::um_ukca_init_mod::fldname_ch4, &ch4},
+      {uk::um_ukca_init_mod::fldname_co, &co},
+      {uk::um_ukca_init_mod::fldname_hcho, &hcho},
+      {uk::um_ukca_init_mod::fldname_meoo, &meoo},
+      {uk::um_ukca_init_mod::fldname_meooh, &meooh},
+      {uk::um_ukca_init_mod::fldname_h, &h},
+      {uk::um_ukca_init_mod::fldname_oh, &oh},
+      {uk::um_ukca_init_mod::fldname_ho2, &ho2},
+      {uk::um_ukca_init_mod::fldname_cl, &cl},
+      {uk::um_ukca_init_mod::fldname_cl2o2, &cl2o2},
+      {uk::um_ukca_init_mod::fldname_clo, &clo},
+      {uk::um_ukca_init_mod::fldname_oclo, &oclo},
+      {uk::um_ukca_init_mod::fldname_br, &br},
+      {uk::um_ukca_init_mod::fldname_lumped_br, &lumped_br},
+      {uk::um_ukca_init_mod::fldname_brcl, &brcl},
+      {uk::um_ukca_init_mod::fldname_brono2, &brono2},
+      {uk::um_ukca_init_mod::fldname_n2o, &n2o},
+      {uk::um_ukca_init_mod::fldname_lumped_cl, &lumped_cl},
+      {uk::um_ukca_init_mod::fldname_hocl, &hocl},
+      {uk::um_ukca_init_mod::fldname_hbr, &hbr},
+      {uk::um_ukca_init_mod::fldname_hobr, &hobr},
+      {uk::um_ukca_init_mod::fldname_clono2, &clono2},
+      {uk::um_ukca_init_mod::fldname_cfcl3, &cfcl3},
+      {uk::um_ukca_init_mod::fldname_cf2cl2, &cf2cl2},
+      {uk::um_ukca_init_mod::fldname_mebr, &mebr},
+      {uk::um_ukca_init_mod::fldname_hono, &hono},
+      {uk::um_ukca_init_mod::fldname_c2h6, &c2h6},
+      {uk::um_ukca_init_mod::fldname_etoo, &etoo},
+      {uk::um_ukca_init_mod::fldname_etooh, &etooh},
+      {uk::um_ukca_init_mod::fldname_mecho, &mecho},
+      {uk::um_ukca_init_mod::fldname_meco3, &meco3},
+      {uk::um_ukca_init_mod::fldname_pan, &pan},
+      {uk::um_ukca_init_mod::fldname_c3h8, &c3h8},
+      {uk::um_ukca_init_mod::fldname_n_proo, &n_proo},
+      {uk::um_ukca_init_mod::fldname_i_proo, &i_proo},
+      {uk::um_ukca_init_mod::fldname_n_prooh, &n_prooh},
+      {uk::um_ukca_init_mod::fldname_i_prooh, &i_prooh},
+      {uk::um_ukca_init_mod::fldname_etcho, &etcho},
+      {uk::um_ukca_init_mod::fldname_etco3, &etco3},
+      {uk::um_ukca_init_mod::fldname_me2co, &me2co},
+      {uk::um_ukca_init_mod::fldname_mecoch2oo, &mecoch2oo},
+      {uk::um_ukca_init_mod::fldname_mecoch2ooh, &mecoch2ooh},
+      {uk::um_ukca_init_mod::fldname_ppan, &ppan},
+      {uk::um_ukca_init_mod::fldname_meono2, &meono2},
+      {uk::um_ukca_init_mod::fldname_c5h8, &c5h8},
+      {uk::um_ukca_init_mod::fldname_iso2, &iso2},
+      {uk::um_ukca_init_mod::fldname_isooh, &isooh},
+      {uk::um_ukca_init_mod::fldname_ison, &ison},
+      {uk::um_ukca_init_mod::fldname_macr, &macr},
+      {uk::um_ukca_init_mod::fldname_macro2, &macro2},
+      {uk::um_ukca_init_mod::fldname_macrooh, &macrooh},
+      {uk::um_ukca_init_mod::fldname_mpan, &mpan},
+      {uk::um_ukca_init_mod::fldname_hacet, &hacet},
+      {uk::um_ukca_init_mod::fldname_mgly, &mgly},
+      {uk::um_ukca_init_mod::fldname_nald, &nald},
+      {uk::um_ukca_init_mod::fldname_hcooh, &hcooh},
+      {uk::um_ukca_init_mod::fldname_meco3h, &meco3h},
+      {uk::um_ukca_init_mod::fldname_meco2h, &meco2h},
+      {uk::um_ukca_init_mod::fldname_h2, &h2},
+      {uk::um_ukca_init_mod::fldname_meoh, &meoh},
+      {uk::um_ukca_init_mod::fldname_msa, &msa},
+      {uk::um_ukca_init_mod::fldname_nh3, &nh3},
+      {uk::um_ukca_init_mod::fldname_cs2, &cs2},
+      {uk::um_ukca_init_mod::fldname_csul, &csul},
+      {uk::um_ukca_init_mod::fldname_h2s, &h2s},
+      {uk::um_ukca_init_mod::fldname_so3, &so3},
+      {uk::um_ukca_init_mod::fldname_passive_o3, &passive_o3},
+      {uk::um_ukca_init_mod::fldname_age_of_air, &age_of_air},
+      {uk::um_ukca_init_mod::fldname_dms, &dms},
+      {uk::um_ukca_init_mod::fldname_so2, &so2},
+      {uk::um_ukca_init_mod::fldname_h2so4, &h2so4},
+      {uk::um_ukca_init_mod::fldname_dmso, &dmso},
+      {uk::um_ukca_init_mod::fldname_monoterpene, &monoterpene},
+      {uk::um_ukca_init_mod::fldname_secondary_organic, &secondary_organic},
+      {uk::um_ukca_init_mod::fldname_n_nuc_sol, &n_nuc_sol},
+      {uk::um_ukca_init_mod::fldname_nuc_sol_su, &nuc_sol_su},
+      {uk::um_ukca_init_mod::fldname_nuc_sol_om, &nuc_sol_om},
+      {uk::um_ukca_init_mod::fldname_n_ait_sol, &n_ait_sol},
+      {uk::um_ukca_init_mod::fldname_ait_sol_su, &ait_sol_su},
+      {uk::um_ukca_init_mod::fldname_ait_sol_bc, &ait_sol_bc},
+      {uk::um_ukca_init_mod::fldname_ait_sol_om, &ait_sol_om},
+      {uk::um_ukca_init_mod::fldname_n_acc_sol, &n_acc_sol},
+      {uk::um_ukca_init_mod::fldname_acc_sol_su, &acc_sol_su},
+      {uk::um_ukca_init_mod::fldname_acc_sol_bc, &acc_sol_bc},
+      {uk::um_ukca_init_mod::fldname_acc_sol_om, &acc_sol_om},
+      {uk::um_ukca_init_mod::fldname_acc_sol_ss, &acc_sol_ss},
+      {uk::um_ukca_init_mod::fldname_n_cor_sol, &n_cor_sol},
+      {uk::um_ukca_init_mod::fldname_cor_sol_su, &cor_sol_su},
+      {uk::um_ukca_init_mod::fldname_cor_sol_bc, &cor_sol_bc},
+      {uk::um_ukca_init_mod::fldname_cor_sol_om, &cor_sol_om},
+      {uk::um_ukca_init_mod::fldname_cor_sol_ss, &cor_sol_ss},
+      {uk::um_ukca_init_mod::fldname_n_ait_ins, &n_ait_ins},
+      {uk::um_ukca_init_mod::fldname_ait_ins_bc, &ait_ins_bc},
+      {uk::um_ukca_init_mod::fldname_ait_ins_om, &ait_ins_om},
+      {uk::um_ukca_init_mod::fldname_n_acc_ins, &n_acc_ins},
+      {uk::um_ukca_init_mod::fldname_acc_ins_du, &acc_ins_du},
+      {uk::um_ukca_init_mod::fldname_n_cor_ins, &n_cor_ins},
+      {uk::um_ukca_init_mod::fldname_cor_ins_du, &cor_ins_du}};
+    for (const auto& e : tab) {
+      std::string k = e.first;
+      while (!k.empty() && k.back() == ' ') k.pop_back();
+      if (k == nm) return e.second;
+    }
+    // acc_sol_du, cor_sol_du: no prognostic field (copied in as zero, not copied out)
+    for (const std::string& z : {uk::um_ukca_init_mod::fldname_acc_sol_du, uk::um_ukca_init_mod::fldname_cor_sol_du}) {
+      std::string k = z;
+      while (!k.empty() && k.back() == ' ') k.pop_back();
+      if (k == nm) return nullptr;
+    }
+    throw std::runtime_error("conv_gr: Missing required UKCA tracer field: " + nm);
+  };
   [[maybe_unused]] int ukca_errcode = uninit_value<int>();
   [[maybe_unused]] A3<double> it_mf_congest(1, ncells, 1, 1, 1, nlayers);
   [[maybe_unused]] A3<double> it_dt_congest(1, ncells, 1, 1, 1, nlayers);
@@ -509,16 +639,22 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   [[maybe_unused]] A2<double> snow_wtrac(1, ncells, 1, n_wtrac);
   if ((outer == outer_iterations)) {
     if ((glomap_mode == glomap_mode_dust_and_clim)) {
-      l_tracer = true;  // the tracer list is local_dust_tracer_list (dust_tracers below)
+      l_tracer = true;  // the tracer list is local_dust_tracer_list
+      tracers = {&n_acc_ins, &acc_ins_du, &n_cor_ins, &cor_ins_du};
+    } else if (glomap_mode == glomap_mode_ukca) {
+      std::vector<std::string> names;
+      ukca_errcode = uk::ukca_tracer_names(names) ? 0 : 1;
+      l_tracer = ((ukca_errcode == 0));
+      for (const auto& nm : names) tracers.push_back(tracer_field(nm));
     } else {
-      ukca_errcode = 1;  // no UKCA tracers in this configuration (errcode /= 0)
+      ukca_errcode = 1;  // no UKCA configuration set up (ukca_get_tracer_varlist's errcode /= 0)
       l_tracer = ((ukca_errcode == 0));
     }
   } else {
     l_tracer = false;
   }
   if (((outer == outer_iterations) && l_tracer)) {
-    ntra_fld = 4;  // size(local_dust_tracer_list)
+    ntra_fld = int(tracers.size());  // size(ukca_tracer_names)
     ntra_lev = nlayers;
   } else {
     ntra_fld = 1;
@@ -708,7 +844,12 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   if (((outer == outer_iterations) && l_tracer)) {
     // tot_tracer(i,1,:,n) = real(<tracer n>(map_wth(1,i)+1 : map_wth(1,i)+ntra_lev), r_um)
     for (n = 1; n <= ntra_fld; ++n) {
-      V1<double>& f = *dust_tracers[n - 1];
+      if (!tracers[std::size_t(n - 1)]) {  // always zero
+        for (i = 1; i <= ncells; ++i)
+          for (int k = 1; k <= ntra_lev; ++k) TT(i, k, n) = 0.0;
+        continue;
+      }
+      V1<double>& f = *tracers[std::size_t(n - 1)];
       for (i = 1; i <= ncells; ++i)
         for (int k = 1; k <= ntra_lev; ++k) TT(i, k, n) = f(map_wth(1, i) + k);
     }
@@ -1176,7 +1317,8 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   if (((outer == outer_iterations) && l_tracer)) {
     // <tracer n>(map_wth(1,i)+1 : +ntra_lev) = tot_tracer(i,1,:,n); level 0 copies level 1
     for (n = 1; n <= ntra_fld; ++n) {
-      V1<double>& f = *dust_tracers[n - 1];
+      if (!tracers[std::size_t(n - 1)]) continue;  // no field to update (always zero)
+      V1<double>& f = *tracers[std::size_t(n - 1)];
       for (i = 1; i <= ncells; ++i) {
         for (int k = 1; k <= ntra_lev; ++k) f(map_wth(1, i) + k) = TT(i, k, n);
         f(map_wth(1, i) + 0) = f(map_wth(1, i) + 1);
@@ -1201,6 +1343,9 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
   microphysics_config_mod::init(nml);
   aerosol_config_mod::init(nml);
   ukca_option_mod::init(nml);
+  // full UKCA: the model runs um_ukca_init after um_physics_init (here: the conv_gr cells; once)
+  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca)
+    uk::um_ukca_init(nml, ncells, nml.get_real("timestepping", "dt"));
   timestep_mod::init(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_n_cca_lev(nml);

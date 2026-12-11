@@ -33,6 +33,8 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   using ukca_missing_data_mod::imdi;
   using ukca_fieldname_mod::fldname_sin_declination;
   using ukca_fieldname_mod::fldname_equation_of_time;
+  using ukca_fieldname_mod::fldname_soil_moisture_layer1;
+  using ukca_fieldname_mod::fldname_fland;
   using ukca_fieldname_mod::fldname_latitude;
   using ukca_fieldname_mod::fldname_longitude;
   using ukca_fieldname_mod::fldname_sin_latitude;
@@ -43,21 +45,32 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   using ukca_fieldname_mod::fldname_zbl;
   using ukca_fieldname_mod::fldname_rough_length;
   using ukca_fieldname_mod::fldname_seaice_frac;
+  using ukca_fieldname_mod::fldname_frac_types;
+  using ukca_fieldname_mod::fldname_laift_lp;
+  using ukca_fieldname_mod::fldname_canhtft_lp;
+  using ukca_fieldname_mod::fldname_tstar_tile;
+  using ukca_fieldname_mod::fldname_z0tile_lp;
   using ukca_fieldname_mod::fldname_pstar;
   using ukca_fieldname_mod::fldname_surf_albedo;
   using ukca_fieldname_mod::fldname_zhsc;
+  using ukca_fieldname_mod::fldname_u_scalar_10m;
+  using ukca_fieldname_mod::fldname_surf_hf;
   using ukca_fieldname_mod::fldname_u_s;
+  using ukca_fieldname_mod::fldname_dms_sea_conc;
+  using ukca_fieldname_mod::fldname_chloro_sea;
   using ukca_fieldname_mod::fldname_dust_flux_div1;
   using ukca_fieldname_mod::fldname_dust_flux_div2;
   using ukca_fieldname_mod::fldname_dust_flux_div3;
   using ukca_fieldname_mod::fldname_dust_flux_div4;
   using ukca_fieldname_mod::fldname_dust_flux_div5;
   using ukca_fieldname_mod::fldname_dust_flux_div6;
+  using ukca_fieldname_mod::fldname_surf_wetness;
   using ukca_fieldname_mod::fldname_kent;
   using ukca_fieldname_mod::fldname_kent_dsc;
   using ukca_fieldname_mod::fldname_conv_cloud_base;
   using ukca_fieldname_mod::fldname_conv_cloud_top;
   using ukca_fieldname_mod::fldname_land_sea_mask;
+  using ukca_fieldname_mod::fldname_l_tile_active;
   using ukca_fieldname_mod::fldname_theta;
   using ukca_fieldname_mod::fldname_q;
   using ukca_fieldname_mod::fldname_qcf;
@@ -79,6 +92,7 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   using ukca_fieldname_mod::fldname_we_lim_dsc;
   using ukca_fieldname_mod::fldname_t_frac_dsc;
   using ukca_fieldname_mod::fldname_zrzi_dsc;
+  using ukca_fieldname_mod::fldname_stcon;
   using ukca_fieldname_mod::fldname_ls_rain3d;
   using ukca_fieldname_mod::fldname_ls_snow3d;
   using ukca_fieldname_mod::fldname_autoconv;
@@ -87,20 +101,41 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   using ukca_fieldname_mod::fldname_conv_snow3d;
   using ukca_fieldname_mod::fldname_rim_cry;
   using ukca_fieldname_mod::fldname_rim_agg;
+  using ukca_fieldname_mod::fldname_vertvel;
+  using ukca_fieldname_mod::fldname_bl_tke;
+  using ukca_fieldname_mod::fldname_h2o2_offline;
+  using ukca_fieldname_mod::fldname_ho2_offline;
+  using ukca_fieldname_mod::fldname_no3_offline;
+  using ukca_fieldname_mod::fldname_o3_offline;
+  using ukca_fieldname_mod::fldname_oh_offline;
+  using ukca_fieldname_mod::fldname_interf_z;
+  using ukca_fieldname_mod::fldname_ibvoc_terpene;
+  using ukca_fieldname_mod::fldname_inferno_bc;
+  using ukca_fieldname_mod::fldname_inferno_oc;
+  using ukca_fieldname_mod::fldname_inferno_so2;
   using ukca_fieldname_mod::fldname_inferno_dms;
+  using ukca_fieldname_mod::fldname_rel_humid_frac;
   using ukca_fieldname_mod::fldname_rel_humid_frac_clr;
+  using ukca_fieldname_mod::fldname_qsvp;
   using ukca_environment_fields_mod::environ_field_info;
   using ukca_environment_fields_mod::environ_field_ptrs;
   using ukca_environment_fields_mod::l_environ_field_available;
+  using ukca_environment_fields_mod::no_bound_value;
   using ukca_environment_req_mod::l_environ_req_available;
   using ukca_environment_req_mod::group_scalar_real;
   using ukca_environment_req_mod::group_flat_integer;
   using ukca_environment_req_mod::group_flat_real;
   using ukca_environment_req_mod::group_flat_logical;
+  using ukca_environment_req_mod::group_flatpft_real;
   using ukca_environment_req_mod::group_fullht_real;
+  using ukca_environment_req_mod::group_fullht0_real;
   using ukca_environment_req_mod::group_fullhtp1_real;
   using ukca_environment_req_mod::group_bllev_real;
   using ukca_environment_req_mod::group_entlev_real;
+  using ukca_environment_req_mod::group_land_real;
+  using ukca_environment_req_mod::group_landtile_real;
+  using ukca_environment_req_mod::group_landtile_logical;
+  using ukca_environment_req_mod::group_landpft_real;
   using ukca_environment_req_mod::environ_field_varnames;
   V1<std::string> speci = rebase(speci_v, 1);
   V1<std::string> advt = rebase(advt_v, 1);
@@ -272,7 +307,18 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
       fld_info(n).group = group_flat_real;
     }
     if (ukca_config.l_ukca_intdd) {
-      throw std::runtime_error("init_environment_req: lines 936-947 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_surf_hf;
+        fld_info(n).group = group_flat_real;
+      }
+      if (ukca_config.l_ukca_dry_dep_so2wet) {
+        n = (n + 1);
+        if ((n <= n_max)) {
+          fld_names(n) = fldname_surf_wetness;
+          fld_info(n).group = group_flat_real;
+        }
+      }
     }
   }
   if ((ukca_config.i_photol_scheme == ukca_config.i_photol_scheme_fastjx)) {
@@ -296,7 +342,11 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
       }
     }
     if ((ukca_config.l_seawater_dms || glomap_config.l_ukca_primss)) {
-      throw std::runtime_error("init_environment_req: lines 984-988 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_u_scalar_10m;
+        fld_info(n).group = group_flat_real;
+      }
     }
     if (((((ukca_config.i_ukca_light_param != i_light_param_off) || (((ukca_config.i_strat_lbc_source != imdi) && (ukca_config.i_strat_lbc_source != i_strat_lbc_off)))) || ukca_config.l_enable_diag_um) || ukca_config.l_support_ems_gridbox_units)) {
       throw std::runtime_error("init_environment_req: lines 1001-1005 not ported (not run in the BOMEX reference)");
@@ -305,10 +355,18 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
       throw std::runtime_error("init_environment_req: lines 1010-1014 not ported (not run in the BOMEX reference)");
     }
     if (ukca_config.l_seawater_dms) {
-      throw std::runtime_error("init_environment_req: lines 1019-1023 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_dms_sea_conc;
+        fld_info(n).group = group_flat_real;
+      }
     }
     if (glomap_config.l_ukca_prim_moc) {
-      throw std::runtime_error("init_environment_req: lines 1029-1033 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_chloro_sea;
+        fld_info(n).group = group_flat_real;
+      }
     }
     if (glomap_config.l_ukca_primdu) {
       n = (n + glomap_config.n_dust_emissions);
@@ -339,7 +397,12 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     }
   }
   if (ukca_config.l_ukca_intdd) {
-    throw std::runtime_error("init_environment_req: lines 1093-1098 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_stcon;
+      fld_info(n).group = group_flatpft_real;
+      fld_info(n).ubound_dim3 = ukca_config.npft;
+    }
   }
   if (ukca_config.l_ukca_so2ems_plumeria) {
     throw std::runtime_error("init_environment_req: lines 1104-1109 not ported (not run in the BOMEX reference)");
@@ -412,20 +475,50 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     throw std::runtime_error("init_environment_req: lines 1242-1243 not ported (not run in the BOMEX reference)");
   }
   if ((ukca_config.l_ukca_offline || ukca_config.l_ukca_offline_be)) {
-    throw std::runtime_error("init_environment_req: lines 1249-1273 not ported (not run in the BOMEX reference)");
+    { const int _e10 = ctype.size();
+    for (i = 1; i <= _e10; ++i) {
+      if ((fstreq(std::string(ctype(i)), std::string("CF")))) {
+        { const auto _c11 = speci(i);
+        if (fstreq(std::string(_c11), std::string("HO2      "))) {
+          n = (n + 1);
+          if ((n <= n_max)) fld_names(n) = fldname_ho2_offline;
+        }
+        else if (fstreq(std::string(_c11), std::string("NO3      "))) {
+          n = (n + 1);
+          if ((n <= n_max)) fld_names(n) = fldname_no3_offline;
+        }
+        else if (fstreq(std::string(_c11), std::string("O3       "))) {
+          n = (n + 1);
+          if ((n <= n_max)) fld_names(n) = fldname_o3_offline;
+        }
+        else if (fstreq(std::string(_c11), std::string("OH       "))) {
+          n = (n + 1);
+          if ((n <= n_max)) fld_names(n) = fldname_oh_offline;
+        }
+        else {
+        }
+        }
+      }
+    } }
+    if ([&]() { for (int _i12 = speci.lb(1); _i12 <= speci.ub(1); ++_i12) if ((fstreq(std::string(speci(_i12)), std::string("H2O2     ")))) return true; return false; }()) {
+      n = (n + 1);
+      if ((n <= n_max)) fld_names(n) = fldname_h2o2_offline;
+    }
   } else if ((((((ukca_config.l_ukca_trop || ukca_config.l_ukca_raq) || ukca_config.l_ukca_raqaero) || ukca_config.l_ukca_tropisop)) && (ukca_config.nlev_above_trop_o3_env < ukca_config.model_levels))) {
     throw std::runtime_error("init_environment_req: lines 1281-1285 not ported (not run in the BOMEX reference)");
   }
   if (ukca_config.l_environ_rel_humid) {
     if (((ukca_config.l_ukca_chem || glomap_config.l_mode_bhn_on) || ukca_config.l_ukca_so2ems_plumeria)) {
-      throw std::runtime_error("init_environment_req: lines 1295-1296 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) fld_names(n) = fldname_rel_humid_frac;
     }
     if (ukca_config.l_ukca_mode) {
       n = (n + 1);
       if ((n <= n_max)) fld_names(n) = fldname_rel_humid_frac_clr;
     }
     if ((glomap_config.i_ukca_activation_scheme == i_ukca_activation_arg)) {
-      throw std::runtime_error("init_environment_req: lines 1305-1306 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) fld_names(n) = fldname_qsvp;
     }
   }
   if ((((((!ukca_config.l_environ_rel_humid)) && ukca_config.l_ukca_mode)) || glomap_config.l_aero_rainout)) {
@@ -458,7 +551,12 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     throw std::runtime_error("init_environment_req: lines 1382-1385 not ported (not run in the BOMEX reference)");
   }
   if ((ukca_config.l_support_ems_vertprof || ((ukca_config.l_enable_diag_um && ukca_config.l_ukca_mode)))) {
-    throw std::runtime_error("init_environment_req: lines 1395-1400 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_interf_z;
+      fld_info(n).group = group_fullht0_real;
+      fld_info(n).lbound_dim3 = 0;
+    }
   }
   if ((((!((ukca_config.l_ukca_emissions_off || ukca_config.l_suppress_ems)))) || (((!glomap_config.l_no3_prod_in_aero_step) && ((glomap_config.l_ukca_fine_no3_prod || glomap_config.l_ukca_coarse_no3_prod)))))) {
     n = (n + 1);
@@ -484,7 +582,14 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     }
   }
   if ((glomap_config.i_ukca_activation_scheme == i_ukca_activation_arg)) {
-    throw std::runtime_error("init_environment_req: lines 1447-1454 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) fld_names(n) = fldname_vertvel;
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_bl_tke;
+      fld_info(n).group = group_bllev_real;
+      fld_info(n).ubound_dim3 = (ukca_config.bl_levels - 1);
+    }
   }
   if ((!((ukca_config.l_ukca_emissions_off || ukca_config.l_suppress_ems)))) {
     n = (n + 1);
@@ -525,66 +630,90 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     }
   }
   if (ukca_config.l_ukca_intdd) {
-    throw std::runtime_error("init_environment_req: lines 1505-1511 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_soil_moisture_layer1;
+      fld_info(n).group = group_land_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).l_land_only = true;
+    }
   }
   if (ukca_config.l_ctile) {
-    throw std::runtime_error("init_environment_req: lines 1516-1522 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_fland;
+      fld_info(n).group = group_land_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).l_land_only = true;
+    }
   }
   if ((!ukca_config.l_ukca_emissions_off)) {
-    { const int _e10 = em_chem_spec.size();
-    for (i = 1; i <= _e10; ++i) {
+    { const int _e13 = em_chem_spec.size();
+    for (i = 1; i <= _e13; ++i) {
       l_req_emiss = false;
       use_fldname = "";
-      { const auto _c11 = ftrim(std::string(fadjustl(std::string(em_chem_spec(i)))));
-      if (_c11 == "C5H8") {
+      { const auto _c14 = ftrim(std::string(fadjustl(std::string(em_chem_spec(i)))));
+      if (fstreq(std::string(_c14), std::string("C5H8"))) {
         throw std::runtime_error("init_environment_req: lines 1535-1538 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "Monoterp") {
-        throw std::runtime_error("init_environment_req: lines 1541-1544 not ported (not run in the BOMEX reference)");
+      else if (fstreq(std::string(_c14), std::string("Monoterp"))) {
+        if (ukca_config.l_ukca_ibvoc) {
+          l_req_emiss = true;
+          use_fldname = fldname_ibvoc_terpene;
+        }
       }
-      else if (_c11 == "MeOH" || _c11 == "CH3OH") {
+      else if (fstreq(std::string(_c14), std::string("MeOH")) || fstreq(std::string(_c14), std::string("CH3OH"))) {
         throw std::runtime_error("init_environment_req: lines 1547-1550 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "Me2CO") {
+      else if (fstreq(std::string(_c14), std::string("Me2CO"))) {
         throw std::runtime_error("init_environment_req: lines 1553-1556 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "BC_biomass") {
-        throw std::runtime_error("init_environment_req: lines 1560-1563 not ported (not run in the BOMEX reference)");
+      else if (fstreq(std::string(_c14), std::string("BC_biomass"))) {
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_bc;
+        }
       }
-      else if (_c11 == "CH4") {
+      else if (fstreq(std::string(_c14), std::string("CH4"))) {
         throw std::runtime_error("init_environment_req: lines 1566-1570 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "CO") {
+      else if (fstreq(std::string(_c14), std::string("CO"))) {
         throw std::runtime_error("init_environment_req: lines 1573-1576 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "NO") {
+      else if (fstreq(std::string(_c14), std::string("NO"))) {
         throw std::runtime_error("init_environment_req: lines 1579-1582 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "OM_biomass") {
-        throw std::runtime_error("init_environment_req: lines 1585-1588 not ported (not run in the BOMEX reference)");
+      else if (fstreq(std::string(_c14), std::string("OM_biomass"))) {
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_oc;
+        }
       }
-      else if (_c11 == "SO2_nat") {
-        throw std::runtime_error("init_environment_req: lines 1591-1594 not ported (not run in the BOMEX reference)");
+      else if (fstreq(std::string(_c14), std::string("SO2_nat"))) {
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_so2;
+        }
       }
-      else if (_c11 == "C2H4") {
+      else if (fstreq(std::string(_c14), std::string("C2H4"))) {
         throw std::runtime_error("init_environment_req: lines 1597-1600 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "C2H6") {
+      else if (fstreq(std::string(_c14), std::string("C2H6"))) {
         throw std::runtime_error("init_environment_req: lines 1603-1606 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "C3H8") {
+      else if (fstreq(std::string(_c14), std::string("C3H8"))) {
         throw std::runtime_error("init_environment_req: lines 1609-1612 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "HCHO") {
+      else if (fstreq(std::string(_c14), std::string("HCHO"))) {
         throw std::runtime_error("init_environment_req: lines 1615-1618 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "MeCHO") {
+      else if (fstreq(std::string(_c14), std::string("MeCHO"))) {
         throw std::runtime_error("init_environment_req: lines 1621-1624 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "NH3") {
+      else if (fstreq(std::string(_c14), std::string("NH3"))) {
         throw std::runtime_error("init_environment_req: lines 1627-1630 not ported (not run in the BOMEX reference)");
       }
-      else if (_c11 == "DMS") {
+      else if (fstreq(std::string(_c14), std::string("DMS"))) {
         if (ukca_config.l_ukca_inferno) {
           l_req_emiss = true;
           use_fldname = fldname_inferno_dms;
@@ -597,13 +726,58 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     } }
   }
   if (ukca_config.l_ukca_intdd) {
-    throw std::runtime_error("init_environment_req: lines 1659-1682 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_frac_types;
+      fld_info(n).group = group_landtile_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.ntype;
+      fld_info(n).l_land_only = true;
+    }
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_tstar_tile;
+      fld_info(n).group = group_landtile_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.ntype;
+      fld_info(n).l_land_only = true;
+    }
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_z0tile_lp;
+      fld_info(n).group = group_landtile_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.ntype;
+      fld_info(n).l_land_only = true;
+    }
   }
   if (ukca_config.l_ukca_intdd) {
-    throw std::runtime_error("init_environment_req: lines 1690-1697 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_l_tile_active;
+      fld_info(n).group = group_landtile_logical;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.ntype;
+      fld_info(n).l_land_only = true;
+    }
   }
   if (ukca_config.l_ukca_intdd) {
-    throw std::runtime_error("init_environment_req: lines 1705-1720 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_laift_lp;
+      fld_info(n).group = group_landpft_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.npft;
+      fld_info(n).l_land_only = true;
+    }
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_canhtft_lp;
+      fld_info(n).group = group_landpft_real;
+      fld_info(n).ubound_dim1 = no_bound_value;
+      fld_info(n).ubound_dim2 = ukca_config.npft;
+      fld_info(n).l_land_only = true;
+    }
   }
   if (ukca_config.l_use_photolysis) {
     throw std::runtime_error("init_environment_req: lines 1725-1733 not ported (not run in the BOMEX reference)");
@@ -612,18 +786,18 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     throw std::runtime_error("init_environment_req: lines 1738-1744 not ported (not run in the BOMEX reference)");
   }
   environ_field_varnames = A1<std::string>(1, n);
-  for (int _i12 = environ_field_varnames.lb(1); _i12 <= environ_field_varnames.ub(1); ++_i12)
-    environ_field_varnames(_i12) = fld_names((_i12 - (environ_field_varnames.lb(1)) + (1)));
+  for (int _i15 = environ_field_varnames.lb(1); _i15 <= environ_field_varnames.ub(1); ++_i15)
+    environ_field_varnames(_i15) = fld_names((_i15 - (environ_field_varnames.lb(1)) + (1)));
   environ_field_info = A1<env_field_info_type>(1, n);
-  for (int _i13 = environ_field_info.lb(1); _i13 <= environ_field_info.ub(1); ++_i13)
-    environ_field_info(_i13) = fld_info((_i13 - (environ_field_info.lb(1)) + (1)));
+  for (int _i16 = environ_field_info.lb(1); _i16 <= environ_field_info.ub(1); ++_i16)
+    environ_field_info(_i16) = fld_info((_i16 - (environ_field_info.lb(1)) + (1)));
   environ_field_ptrs = A1<env_field_ptrs_type>(1, n);
-  { const int _e14 = n;
-  for (i = 1; i <= _e14; ++i) {
+  { const int _e17 = n;
+  for (i = 1; i <= _e17; ++i) {
   } }
   l_environ_field_available = A1<lg>(1, n);
-  for (int _i15 = l_environ_field_available.lb(1); _i15 <= l_environ_field_available.ub(1); ++_i15)
-    l_environ_field_available(_i15) = false;
+  for (int _i18 = l_environ_field_available.lb(1); _i18 <= l_environ_field_available.ub(1); ++_i18)
+    l_environ_field_available(_i18) = false;
   l_environ_req_available = true;
   return;
 }
@@ -832,6 +1006,30 @@ int environ_field_index(std::string varname) {
   }
   return environ_field_index;
   return environ_field_index;
+}
+
+// environ_field_available (ukca_environment_req_mod.f90 lines 2212-2249)
+lg environ_field_available(std::string varname) {
+  using ukca_environment_fields_mod::l_environ_field_available;
+  using ukca_environment_req_mod::l_environ_req_available;
+  using ukca_environment_req_mod::environ_field_varnames;
+  const std::string routinename = "ENVIRON_FIELD_AVAILABLE";
+  [[maybe_unused]] int i = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  lg environ_field_available = uninit_value<lg>();
+  environ_field_available = false;
+  if (l_environ_req_available) {
+    { const int _e1 = environ_field_varnames.size();
+    for (i = 1; i <= _e1; ++i) {
+      if ((fstreq(std::string(varname), std::string(environ_field_varnames(i))))) {
+        environ_field_available = l_environ_field_available(i);
+        goto check_varnames_exit;
+      }
+    } }
+    check_varnames_exit:;
+  }
+  return environ_field_available;
+  return environ_field_available;
 }
 
 // check_environment_availability (ukca_environment_req_mod.f90 lines 2149-2208)

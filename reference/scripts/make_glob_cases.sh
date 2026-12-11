@@ -42,6 +42,12 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-ukca)   # as gal10-glomap but with the full GLOMAP-mode aerosol (ukca opt: glomap_mode ukca, offline oxidants)
+      ATM_EXTRA_OPTS=l70_40km,ukca mk gal10-ukca nwp_gal10-C12 4
+      $P "$R/atm/glob-gal10-ukca/configuration.nml" \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

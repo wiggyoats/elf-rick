@@ -571,10 +571,18 @@ def match_paren(s, i):
 def parse_statement_simple(text, a, b):
     """Parses a non-block statement."""
     t = text.strip()
-    # labels
-    m = re.match(r'^\d+\s+(.*)$', t)
+    # labels (kept for GO TO targets)
+    m = re.match(r'^(\d+)\s+(.*)$', t)
+    nlabel = None
     if m:
-        t = m.group(1)
+        nlabel, t = m.group(1), m.group(2)
+    st = _parse_statement_simple(t, a, b)
+    if nlabel is not None:
+        st.nlabel = nlabel
+    return st
+
+
+def _parse_statement_simple(t, a, b):
     if re.match(r'^where\s*\(', t):
         # one-line where, e.g. the body of a logical if
         j = match_paren(t, t.index('('))
@@ -799,13 +807,165 @@ def apply_parameter_stmt(t, decls):
             raise SyntaxError('parameter for undeclared ' + nm)
 
 
-def apply_data_stmt(t, decls):
+def _split_top(s, seps=','):
+    """splits s at the separators that are outside parentheses and quotes"""
+    out, cur, depth, q = [], '', 0, None
+    for ch in s:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in '\'"':
+            q = ch
+        elif ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+        elif ch in seps and depth == 0:
+            out.append(cur.strip())
+            cur = ''
+            continue
+        cur += ch
+    out.append(cur.strip())
+    return out
+
+
+def _data_target(t):
+    """one DATA target: ('el', name, [subscripts] or None) or ('do', [targets], var, lo, hi, step)"""
+    t = t.strip()
+    if t.startswith('(') and t.endswith(')'):
+        items = _split_top(t[1:-1])
+        k = next(i for i, x in enumerate(items) if re.match(r'^[a-z_][a-z0-9_]*\s*=', x))
+        var, lo = [x.strip() for x in items[k].split('=', 1)]
+        hi = items[k + 1]
+        step = items[k + 2] if len(items) > k + 2 else '1'
+        return ('do', [_data_target(x) for x in items[:k]], var, lo, hi, step)
+    m = re.match(r'^([a-z_][a-z0-9_]*)\s*(?:\((.*)\))?$', t, re.S)
+    if not m:
+        raise SyntaxError('data target ' + t)
+    return ('el', m.group(1), _split_top(m.group(2)) if m.group(2) is not None else None)
+
+
+def _data_names(tg, out):
+    if tg[0] == 'el':
+        out.append(tg[1])
+    else:
+        for x in tg[1]:
+            _data_names(x, out)
+    return out
+
+
+def parse_data_groups(body):
+    """DATA body -> [(targets, values)]: values expanded for literal repeat counts (r*v)"""
+    parts, cur, depth, q = [], '', 0, None
+    for ch in body:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in '\'"':
+            q = ch
+        elif ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+        elif ch == '/' and depth == 0:
+            parts.append(cur)
+            cur = ''
+            continue
+        cur += ch
+    parts.append(cur)
+    groups = []
+    for i in range(0, len(parts) - 1, 2):
+        tl = parts[i].strip().lstrip(',').strip()
+        vals = []
+        for v in _split_top(parts[i + 1]):
+            if not v:
+                continue
+            mr = re.match(r'^(\d+)\s*\*\s*(.+)$', v)
+            if mr:
+                vals += [mr.group(2).strip()] * int(mr.group(1))
+            elif re.match(r'^[a-z_][a-z0-9_]*\s*\*', v):
+                raise SyntaxError('data repeat by a named constant: ' + v)
+            else:
+                vals.append(v)
+        groups.append(([_data_target(x) for x in _split_top(tl)], vals))
+    return groups
+
+
+def apply_data_stmt(t, decls, r=None):
     """data x /v1, v2, .../ : attaches an initial value list to the declared symbol"""
     body = t[4:].strip()
+    # non-character targets (any form: elements, sections, whole arrays, implied do): kept as groups on the
+    # routine, filled once at first entry (f2c.py)
+    try:
+        groups = parse_data_groups(body)
+    except (SyntaxError, StopIteration):
+        groups = None
+    if groups is None:
+        names = re.findall(r'^\(?\s*([a-z_][a-z0-9_]*)', body)
+        if any(sd.name in names and sd.ftype != 'character' for sd in decls):
+            raise SyntaxError('unsupported data statement ' + t)
+        groups = []
+    names = []
+    for tg, _ in groups:
+        for x in tg:
+            _data_names(x, names)
+    syms = {}
+    for nm in names:
+        for sd in decls:
+            if sd.name == nm:
+                syms[nm] = sd
+                break
+        else:
+            raise SyntaxError('data for undeclared ' + nm)
+    if any(sd.ftype != 'character' for sd in syms.values()):
+        if r is None or any(sd.ftype == 'character' for sd in syms.values()):
+            raise SyntaxError('unsupported data statement ' + t)
+        for sd in syms.values():
+            sd.data_grp = True
+            sd.save = True
+        if not hasattr(r, 'data_groups'):
+            r.data_groups = []
+        r.data_groups += groups
+        return
+    # data x(i, :) /v1, v2/ : values for a section of an array (one ':' at most), kept as (subscripts, values)
+    ms = re.match(r"^([a-z_][a-z0-9_]*)\s*\(([^()]*)\)\s*/(.*)/\s*$", body)
+    if ms:
+        nm, sub, vals = ms.group(1), ms.group(2), ms.group(3)
+        items, cur, q = [], '', None
+        for ch in vals:
+            if q:
+                cur += ch
+                if ch == q:
+                    q = None
+                continue
+            if ch in '\'"':
+                q = ch
+                cur += ch
+            elif ch == ',':
+                items.append(cur.strip())
+                cur = ''
+            else:
+                cur += ch
+        if cur.strip():
+            items.append(cur.strip())
+        for sd in decls:
+            if sd.name == nm:
+                if not hasattr(sd, 'data_secs'):
+                    sd.data_secs = []
+                sd.data_secs.append(([x.strip() for x in sub.split(',')], items))
+                sd.save = True
+                return
+        raise SyntaxError('data for undeclared ' + nm)
     for m in re.finditer(r'([a-z_][a-z0-9_]*)\s*/([^/]*)/', body):
         nm, vals = m.group(1), m.group(2)
         for s in decls:
             if s.name == nm:
+                if s.ftype != 'character':
+                    raise SyntaxError('unsupported data statement ' + t)
                 s.data = [v.strip() for v in vals.split(',') if v.strip()]
                 s.save = True
                 break
@@ -895,7 +1055,7 @@ def _parse_routine(lls, pos, cur_mod, path, want_bodies, rm, a):
             pos += 1
             continue
         if re.match(r'^data\b', t2s):
-            apply_data_stmt(t2s, r.decls)
+            apply_data_stmt(t2s, r.decls, r)
             pos += 1
             continue
         if re.match(r'^(dimension)\b', t2s):

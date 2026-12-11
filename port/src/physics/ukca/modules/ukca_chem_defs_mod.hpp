@@ -16,5 +16,12 @@ inline A1<ratj_t> ratj_defs;
 inline A1<ratt_t> ratt_defs;
 inline A3<double> depvel_defs;
 inline A2<double> henry_defs;
+inline A1<chch_t1> chch_defs_new;
+inline A1<ratb_t1> ratb_defs_new;
+inline A1<rath_t1> rath_defs_new;
+inline A1<ratj_t1> ratj_defs_new;
+inline A1<ratt_t1> ratt_defs_new;
+inline A3<double> depvel_defs_new;
+inline A2<double> henry_defs_new;
 
 }  // namespace lfric::physics::uk::ukca_chem_defs_mod

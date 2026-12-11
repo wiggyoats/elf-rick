@@ -2,6 +2,7 @@
 // values set at run time are assigned in init functions below).
 #pragma once
 
+#include <cctype>
 #include <stdexcept>
 #include <string>
 
@@ -17,6 +18,18 @@ constexpr int glomap_mode_ukca = 1709397634;
 inline int glomap_mode = -1;  // emdi until init: a case without &aerosol (BOMEX) keeps it
 inline bool l_radaer = false;
 inline int ukca_mode_seg_size = -32768;  // imdi: &aerosol ukca_mode_seg_size
+constexpr int emissions_gc3 = 1060295907;
+constexpr int emissions_gc5 = 1448178134;
+constexpr int mode_setup_duonly_2mode = 761034921;
+constexpr int mode_setup_subcocssdu_7mode = 1681557375;
+inline bool easyaerosol_cdnc = false;
+inline int emissions = -1;   // emdi
+inline bool l_dust_mp_ageing = false;
+inline double marine_pom_ems_scaling = -32768.0 * 32768.0;  // rmdi
+inline int mode_setup = -1;  // emdi
+inline double sea_salt_ems_scaling = -32768.0 * 32768.0;    // rmdi
+inline bool ukca_scale_marine_pom_ems = false;
+inline bool ukca_scale_sea_salt_ems = false;
 
 // &aerosol glomap_mode and l_radaer (idempotent; a configuration without &aerosol keeps the defaults)
 inline void init(const lfric::NamelistFile& nml) {
@@ -30,6 +43,22 @@ inline void init(const lfric::NamelistFile& nml) {
   else throw std::runtime_error("aerosol_config_mod: unknown glomap_mode " + m);
   l_radaer = nml.get_logical("aerosol", "l_radaer", false);
   if (nml.raw("aerosol", "ukca_mode_seg_size")) ukca_mode_seg_size = nml.get_int("aerosol", "ukca_mode_seg_size");
+  easyaerosol_cdnc = nml.get_logical("aerosol", "easyaerosol_cdnc", false);
+  l_dust_mp_ageing = nml.get_logical("aerosol", "l_dust_mp_ageing", false);
+  ukca_scale_marine_pom_ems = nml.get_logical("aerosol", "ukca_scale_marine_pom_ems", false);
+  ukca_scale_sea_salt_ems = nml.get_logical("aerosol", "ukca_scale_sea_salt_ems", false);
+  if (nml.raw("aerosol", "marine_pom_ems_scaling"))
+    marine_pom_ems_scaling = nml.get_real("aerosol", "marine_pom_ems_scaling");
+  if (nml.raw("aerosol", "sea_salt_ems_scaling")) sea_salt_ems_scaling = nml.get_real("aerosol", "sea_salt_ems_scaling");
+  auto low = [](std::string x) { for (auto& c : x) c = char(std::tolower(static_cast<unsigned char>(c))); return x; };
+  const std::string e = low(nml.get_string("aerosol", "emissions", ""));
+  if (e == "gc3") emissions = emissions_gc3;
+  else if (e == "gc5") emissions = emissions_gc5;
+  else if (!e.empty()) throw std::runtime_error("aerosol_config_mod: unknown emissions " + e);
+  const std::string ms = low(nml.get_string("aerosol", "mode_setup", ""));
+  if (ms == "duonly_2mode") mode_setup = mode_setup_duonly_2mode;
+  else if (ms == "subcocssdu_7mode") mode_setup = mode_setup_subcocssdu_7mode;
+  else if (!ms.empty()) throw std::runtime_error("aerosol_config_mod: unknown mode_setup " + ms);
 }
 
 }  // namespace lfric::physics::aerosol_config_mod

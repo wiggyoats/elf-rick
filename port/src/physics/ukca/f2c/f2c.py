@@ -140,7 +140,27 @@ def module_sym(modname, name, seen=None):
     return None
 
 
+# routines translated under another C++ name (a name two Fortran routines share): alias -> (name, module)
+ALIASES = {'um_ukca_init_ukca_init': ('ukca_init', 'um_ukca_init_mod')}
+
+
 def find_routine(name, prefer_mods=()):
+    if name in ALIASES:
+        base, mod = ALIASES[name]
+        ps = INDEX['routine'].get(base) or []
+        for p in ps:
+            try:
+                mods, routines = parsed(p, True)
+            except Exception:
+                continue
+            for r in routines:
+                if r.name == base and r.module == mod:
+                    if not hasattr(r, '_alias'):
+                        r._alias = copy.copy(r)
+                        r._alias.name = name
+                        r._alias._path = p
+                    return r._alias
+        return None
     ps = INDEX['routine'].get(name)
     if not ps:
         return None
@@ -154,6 +174,16 @@ def find_routine(name, prefer_mods=()):
             if r.name == name:
                 cands.append(r)
                 r._path = p
+            for r2 in getattr(r, 'internal', []):
+                # an internal procedure, translated as a routine of the host's module; it sees the host's
+                # use-associated names (a host local it reads fails as an unknown name)
+                if r2.name == name:
+                    if not getattr(r2, '_flat', False):
+                        r2.uses = list(r.uses) + list(r2.uses)
+                        r2.module = r.module
+                        r2._flat = True
+                    cands.append(r2)
+                    r2._path = p
     if not cands:
         return None
     # name clashes with unrelated UM routines (e.g. flexchem calc_cond_temp): comorph's own wins
@@ -162,6 +192,15 @@ def find_routine(name, prefer_mods=()):
         if r.module in prefer_mods:
             return r
     return cands[0]
+
+
+def _data_names_f(tg, out):
+    if tg[0] == 'el':
+        out.append(tg[1])
+    else:
+        for x in tg[1]:
+            _data_names_f(x, out)
+    return out
 
 
 class Unsupported(Exception):
@@ -200,13 +239,13 @@ TYPES_NEEDED = collections.OrderedDict()
 HAND_CALLS = {'brent_dekker_solve': 'sssaapsssaaaaa'}
 # generic interfaces: the specific procedure this port's cases call
 GENERIC = {'ukca_step_control': 'ukca_step_control_3d_domain', 'lsp_qclear': 'lsp_qclear_64b',
-           'ukca_step': 'ukca_step_3d_domain'}
+           'ukca_step': 'ukca_step_3d_domain', 'copy_config_vector': 'copy_config_vector_integer'}
 # procedure pointers called in UKCA and the one routine each is associated with in lfric_atm
 # (um_ukca_init passes lfric_ukca_callback_mod's bl_tracer_mix to ukca_setup)
 PROC_TARGETS = {'bl_tracer_mix': 'lfric_ukca_callback_mod'}
 # generics resolved per call from the rank and type of one actual argument: name -> (argument index, prefix)
 GENERIC_BY_ARG = {'ukca_set_environment': (1, 'ukca_set_environment_')}
-DUMP = False
+DUMP = set(x.strip() for x in os.environ.get('F2C_DUMP', '').split(',') if x.strip())  # routines with argument dumps
 PROBES = {}
 if os.path.exists(os.environ.get('F2C_PROBES', '/nonexistent')):
     for _l in open(os.environ.get('F2C_PROBES', '/nonexistent')):
@@ -668,6 +707,12 @@ class Gen:
             if DUMP and (self.R.name, st.line) in PROBES:
                 for sp in PROBES[(self.R.name, st.line)]:
                     kind, ex = sp.split(':', 1)
+                    if kind in ('a', 'ai'):
+                        # a whole (allocated, contiguous) array
+                        c = self.ex(('name', ex.strip()))[0]
+                        pre.append(ind + '{ auto&& _pa = %s; dbg::%s("probe:%s", ptr(_pa), long(_pa.size())); }'
+                                   % (c, 'd' if kind == 'a' else 'i', ex.strip()))
+                        continue
                     c, t = self.ex(parse_expr(ex.strip()))
                     pre.append(ind + '{ double _pv = double(%s); dbg::d("probe:%s", &_pv, 1); }' % (c, ex.strip().replace('"', '')))
             return pre + self._emit_stmt(st, ind)
@@ -680,8 +725,17 @@ class Gen:
         return self.ex(e)[0]
 
     def _emit_stmt(self, st, ind):
+        if getattr(st, 'nlabel', None) is not None:
+            # a numbered statement (a GO TO target): the label, then the statement
+            st2 = copy.copy(st)
+            st2.nlabel = None
+            return [ind + 'lbl_%s:;' % st.nlabel] + self._emit_stmt(st2, ind)
         k = st.kind
         out = []
+        if k == 'goto':
+            if not re.match(r'^\d+$', st.arg):
+                raise Unsupported('computed or assigned GO TO')
+            return [ind + 'goto lbl_%s;' % st.arg]
         if k == 'assign':
             return self.emit_assign(st, ind)
         if k == 'call':
@@ -794,6 +848,12 @@ class Gen:
         A mask that names an array assigned earlier in the construct would need the mask saved first: refused."""
         branches = st.branches if st.kind == 'where' else [(st.cond, [st.stmt], None)]
         names = lambda e: set(re.findall(r"'name', '([a-z_][a-z0-9_]*)'", repr(e)))
+        fused = self.emit_where_fused(branches, ind)
+        if fused is not None:
+            return fused
+        saved = self.emit_where_saved(branches, ind, names)
+        if saved is not None:
+            return saved
         assigned = set()
         out = []
         prev = []
@@ -827,6 +887,125 @@ class Gen:
                 assigned.add(m0.group(1))  # the array assigned (not its subscripts)
             if cnd is not None:
                 prev.append(cnd)
+        return out
+
+    def emit_where_saved(self, branches, ind, names):
+        """where (mask) a1 = e1; a2 = e2; ... end where (no elsewhere) whose mask reads an array the construct
+        assigns: the mask is evaluated once into a temporary first, as Fortran does, then each assignment runs
+        under it (conformable sections: the same element counts, matched by column-major position)."""
+        if len(branches) != 1:
+            return None
+        cnd, body, _ = branches[0]
+        if cnd is None or any(b.kind != 'assign' for b in body):
+            return None
+        tgts = set()
+        for b in body:
+            m0 = re.search(r"'name', '([a-z_][a-z0-9_]*)'", repr(b.lhs))
+            tgts.add(m0.group(1))
+        if not (names(cnd) & tgts):
+            return None
+        refs = []
+        for b in body:
+            ref = self.arr_ref(b.lhs)
+            if ref is None:
+                return None
+            refs.append(self.range_dims(ref)[0])
+        rd0 = refs[0]
+        out = []
+        mv = self.tmp('mask')
+        ext = ['((%s) - (%s) + 1)' % (hi, lo) for _, lo, hi in rd0]
+        out.append(ind + 'std::vector<char> %s(std::size_t(%s));' % (mv, ' * '.join(ext) if ext else '1'))
+        def lin(vars_, rd):
+            e = '(%s - (%s))' % (vars_[0], rd[0][1])
+            stride = ''
+            for j in range(1, len(rd)):
+                stride = (stride + ' * ' if stride else '') + ext[j - 1]
+                e += ' + (%s - (%s)) * %s' % (vars_[j], rd[j][1], stride)
+            return e
+        vars_ = [self.tmp('i') for _ in rd0]
+        lo_c = [lo for _, lo, _ in rd0]
+        pad = ind
+        for j in range(len(rd0) - 1, -1, -1):
+            out.append(pad + 'for (int %s = %s; %s <= %s; ++%s)' % (vars_[j], rd0[j][1], vars_[j], rd0[j][2], vars_[j]))
+            pad += '  '
+        out.append(pad + '%s[std::size_t(%s)] = (%s);' % (mv, lin(vars_, rd0), self.subst_section(cnd, vars_, lo_c)[0]))
+        for b, rd in zip(body, refs):
+            if len(rd) != len(rd0):
+                return None
+            vars_ = [self.tmp('i') for _ in rd]
+            lo_c = [lo for _, lo, _ in rd]
+            lc, _ = self.subst_section(b.lhs, vars_, lo_c)
+            rc, _ = self.subst_section(b.rhs, vars_, lo_c)
+            pad = ind
+            for j in range(len(rd) - 1, -1, -1):
+                out.append(pad + 'for (int %s = %s; %s <= %s; ++%s)' % (vars_[j], rd[j][1], vars_[j], rd[j][2], vars_[j]))
+                pad += '  '
+            out.append(pad + 'if (%s[std::size_t(%s)]) %s = %s;' % (mv, lin(vars_, rd), lc, rc))
+        return out
+
+    def emit_where_fused(self, branches, ind):
+        """where (m1) a = e1 elsewhere (m2) a = e2 ... with one rank-1 array a, whole or (:), assigned in every
+        branch and read only whole or as (:): one loop that evaluates the masks for an element before assigning it.
+        Elementwise, that is the Fortran semantics (masks first, then assignments), since nothing reads another
+        element. Returns None when the construct is not of that form."""
+        def full(e):
+            # ('name', a) or a(:) -> a, else None
+            if e[0] == 'name':
+                return e[1]
+            if e[0] == 'call' and e[1][0] == 'name' and len(e[2]) == 1 and e[2][0] is not None and \
+                    e[2][0][0] == 'range' and e[2][0][1] is None and e[2][0][2] is None:
+                return e[1][1]
+            return None
+        if any(len(body) != 1 or body[0].kind != 'assign' for _, body, _ in branches):
+            return None
+        tgt = {full(body[0].lhs) for _, body, _ in branches}
+        if len(tgt) != 1 or None in tgt:
+            return None
+        a = tgt.pop()
+        sa = self.sym(a)
+        if sa is None or sa.dims is None or len(sa.dims) != 1:
+            return None
+        # every other use of a must be whole or (:)
+        def uses_ok(e):
+            if isinstance(e, tuple):
+                if full(e) == a:
+                    return True
+                if e and e[0] == 'name' and e[1] == a:
+                    return True
+                if e and e[0] == 'call' and e[1] == ('name', a):
+                    return False
+                return all(uses_ok(x) for x in e[1:])
+            if isinstance(e, list):
+                return all(uses_ok(x) for x in e)
+            return True
+        for cnd, body, _ in branches:
+            if (cnd is not None and not uses_ok(cnd)) or not uses_ok(body[0].rhs):
+                return None
+        if not any(cnd is not None and a in set(re.findall(r"'name', '([a-z_][a-z0-9_]*)'", repr(cnd)))
+                   for cnd, _, _ in branches):
+            return None  # the ordinary path handles it
+        ref = self.arr_ref(('name', a))
+        rd, _s = self.range_dims(self.sec_ref(('call', ('name', a), [('range', None, None, None)])))
+        v = self.tmp('i')
+        lo, hi = rd[0][1], rd[0][2]
+        out = [ind + 'for (int %s = %s; %s <= %s; ++%s) {' % (v, lo, v, hi, v)]
+        ms = []
+        for j, (cnd, _, _) in enumerate(branches):
+            if cnd is not None:
+                mv = self.tmp('m')
+                out.append(ind + '  const bool %s = %s;' % (mv, self.subst_section(cnd, [v], [lo])[0]))
+                ms.append(mv)
+            else:
+                ms.append(None)
+        for j, (cnd, body, _) in enumerate(branches):
+            lc, _ = self.subst_section(body[0].lhs, [v], [lo])
+            rc, _ = self.subst_section(body[0].rhs, [v], [lo])
+            kw = 'if' if j == 0 else 'else if'
+            if ms[j] is None:
+                out.append(ind + '  %s%s = %s;' % ('else ' if j else '', lc, rc))
+            else:
+                out.append(ind + '  %s (%s) %s = %s;' % (kw, ms[j], lc, rc))
+        out.append(ind + '}')
         return out
 
     def array_ctor(self, s, dimexprs):
@@ -884,7 +1063,10 @@ class Gen:
             else:
                 conds = []
                 for it in sel:
-                    if it[0] == 'val':
+                    if it[0] == 'val' and t == 'c':
+                        # character selector: Fortran compares as if the shorter were blank-padded
+                        conds.append('fstreq(std::string(%s), std::string(%s))' % (tv, self.ex(it[1])[0]))
+                    elif it[0] == 'val':
                         conds.append('%s == %s' % (tv, self.ex(it[1])[0]))
                     else:
                         parts = []
@@ -1157,6 +1339,28 @@ class Gen:
                     parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0])
                                       for d in s.dims)
                     return 'static A%d<std::string> %s(%s, std::string(%s));' % (rk, nm, parts, self.ex(parse_expr(s.init))[0])
+                if all(d[2] == 'e' for d in s.dims) and not s.init and getattr(s, 'data_secs', None):
+                    # data x(i, :) /.../ statements: a SAVEd array filled once, section by section
+                    parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0])
+                                      for d in s.dims)
+                    fills = []
+                    for subs, vals in s.data_secs:
+                        if len(subs) != rk or sum(1 for x in subs if x == ':') > 1:
+                            raise Unsupported('data statement for ' + s.name)
+                        idx = [None if x == ':' else self.ex(parse_expr(x))[0] for x in subs]
+                        if None in idx:
+                            j = idx.index(None)
+                            lo = self.ex(s.dims[j][0])[0] if s.dims[j][0] is not None else '1'
+                            for n_, v in enumerate(vals):
+                                ii = list(idx)
+                                ii[j] = '(%s) + %d' % (lo, n_)
+                                fills.append('%s(%s) = std::string(%s);' % (nm, ', '.join(ii), self.ex(parse_expr(v))[0]))
+                        else:
+                            if len(vals) != 1:
+                                raise Unsupported('data statement for ' + s.name)
+                            fills.append('%s(%s) = std::string(%s);' % (nm, ', '.join(idx), self.ex(parse_expr(vals[0]))[0]))
+                    return ('static A%d<std::string> %s(%s, std::string()); static const bool %s_data = [&]() { %s return true; }(); '
+                            '(void)%s_data;' % (rk, nm, parts, nm, ' '.join(fills), nm))
                 if all(d[2] == 'e' for d in s.dims) and not s.init:
                     parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0])
                                       for d in s.dims)
@@ -1178,6 +1382,8 @@ class Gen:
             if s.init is not None:
                 init = self.ex(parse_expr(s.init))[0]
                 return 'static %s %s = %s;' % (ct, nm, init)
+            if getattr(s, 'data_grp', False):
+                return 'static thread_local %s %s = %s();' % (ct, nm, ct)
             if s.pointer and not s.dummy:
                 return '[[maybe_unused]] %s* %s = nullptr;' % (ct, nm)
             if s.ftype == 'logical':
@@ -1192,6 +1398,32 @@ class Gen:
             return '[[maybe_unused]] A%d<%s> %s;' % (rk, ct, nm)
         if s.param:
             return self.param_array_decl(s)
+        if s.init is not None and not s.alloc and not s.pointer:
+            # an initialised local array is SAVEd (implicitly): a static, set once
+            parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0])
+                              for d in s.dims)
+            e = parse_expr(s.init)
+            if e[0] == 'ctor':
+                if rk != 1:
+                    raise Unsupported('initialised rank-%d local %s' % (rk, s.name))
+                lo = self.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
+                items = ', '.join(self.ex(x)[0] for x in e[1])
+                return 'static A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
+            def _arr(x):
+                if isinstance(x, (tuple, list)):
+                    if len(x) >= 2 and x[0] == 'name' and isinstance(x[1], str):
+                        sy = self.sym(x[1])
+                        return sy is not None and sy.dims is not None
+                    return any(_arr(y) for y in x)
+                return False
+            if _arr(e) or e[0] in ('call', 'ctor'):
+                raise Unsupported('initialised local array ' + s.name)
+            return 'static A%d<%s> %s(%s, %s);' % (rk, ct, nm, parts, self.ex(e)[0])
+        if getattr(s, 'data_grp', False):
+            # DATA-initialised: static storage (zero where no value is given), filled once (data_fill)
+            parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0])
+                              for d in s.dims)
+            return 'static thread_local A%d<%s> %s(%s, %s());' % (rk, ct, nm, parts, ct)
         parts = []
         for d in s.dims:
             if d[2] != 'e':
@@ -1199,6 +1431,62 @@ class Gen:
             lo = self.ex(d[0])[0] if d[0] is not None else '1'
             parts.append('%s, %s' % (lo, self.ex(d[1])[0]))
         return '[[maybe_unused]] A%d<%s> %s(%s);' % (rk, ct, nm, ', '.join(parts))
+
+    def data_fill(self, gi, tg, vals, ind):
+        """one DATA group: the values in order into the targets, once per thread (DATA is static storage)"""
+        names = []
+        for x in tg:
+            _data_names_f(x, names)
+        syms = [self.tab[n] for n in names]
+        cts = sorted(set(ctype_of(s) for s in syms))
+        vt = cts[0] if len(cts) == 1 else 'double'
+        if len(cts) > 1 and any(c not in ('double', 'int') for c in cts):
+            raise Unsupported('data statement mixing types ' + ', '.join(names))
+        code = []
+
+        def gen(t):
+            if t[0] == 'do':
+                v = mangle(t[2])
+                lo, hi, st = (self.ex(parse_expr(x))[0] for x in t[3:6])
+                code.append('for (int %s = %s; (%s) > 0 ? %s <= %s : %s >= %s; %s += %s) {' % (v, lo, st, v, hi, v, hi, v, st))
+                for x in t[1]:
+                    gen(x)
+                code.append('}')
+                return
+            s = self.tab[t[1]]
+            nm = mangle(t[1])
+            ct = ctype_of(s)
+            if s.dims is None:
+                if t[2] is not None:
+                    raise Unsupported('data target ' + t[1])
+                code.append('%s = static_cast<%s>(_v[_p++]);' % (nm, ct))
+                return
+            subs = t[2] if t[2] is not None else [':'] * len(s.dims)
+            if len(subs) != len(s.dims) or any(x != ':' and ':' in x for x in subs):
+                raise Unsupported('data target ' + t[1])
+            idx, loops = [], []
+            for j, x in enumerate(subs):
+                if x == ':':
+                    lo = self.ex(s.dims[j][0])[0] if s.dims[j][0] is not None else '1'
+                    hi = self.ex(s.dims[j][1])[0]
+                    iv = '_d%d' % j
+                    loops.append('for (int %s = %s; %s <= %s; ++%s)' % (iv, lo, iv, hi, iv))
+                    idx.append(iv)
+                else:
+                    idx.append(self.ex(parse_expr(x))[0])
+            code.append(' '.join(reversed(loops)) + (' ' if loops else '') +
+                        '%s(%s) = static_cast<%s>(_v[_p++]);' % (nm, ', '.join(idx), ct))
+
+        for x in tg:
+            gen(x)
+        vv = ', '.join(self.ex(parse_expr(v))[0] for v in vals)
+        return [ind + 'static thread_local const bool _data%d = [&]() {' % gi,
+                ind + '  static const %s _v[] = {%s};' % (vt, vv),
+                ind + '  std::size_t _p = 0;'] + [ind + '  ' + c for c in code] + [
+                ind + '  if (_p != std::size(_v)) throw std::runtime_error("%s: DATA value count");' % self.R.name,
+                ind + '  return true;',
+                ind + '}();',
+                ind + '(void)_data%d;' % gi]
 
     def param_array_decl(self, s):
         ct = ctype_of(s)
@@ -1279,11 +1567,17 @@ class Gen:
                 continue
             if d:
                 body.append(ind + d)
+        for gi, (tg, vals) in enumerate(getattr(R, 'data_groups', [])):
+            try:
+                body += self.data_fill(gi, tg, vals, ind)
+            except Unsupported as e:
+                body.append(ind + '/* F2C-UNSUPPORTED: %s */' % e)
+                self.warn.append(str(e))
         if R.kind == 'function':
             s = self.tab[R.result or R.name]
             body.append(ind + '%s %s = uninit_value<%s>();' % (s.ctype(), mangle(R.result or R.name), s.ctype()))
         bl = self.emit_block(R.body, ind)
-        if DUMP and R.kind == 'subroutine':
+        if R.name in DUMP and R.kind == 'subroutine':
             ent, ext = self.dump_stmts(ind)
             bl = ent + [ind + 'auto _dbg_guard = dbg::guard([&]() {'] + ext + [ind + '});'] + bl
         # collect used module names from emitted text
@@ -1418,7 +1712,7 @@ def main():
     for stem, items in byfile.items():
         with open(os.path.join(gendir, stem + '.cpp'), 'w') as f:
             f.write('// %s (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py\n' % stem)
-            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "physics/comorph/cm_rt.hpp"\n#include "physics/ukca/types.hpp"\n#include "physics/um/qsat_mod.hpp"\n' % (GEN_STEM_HDR % stem))
+            f.write('#include "%s"\n\n#include <cmath>\n#include <limits>\n#include <stdexcept>\n#include <string>\n\n#include "physics/comorph/cm_rt.hpp"\n#include "physics/ukca/types.hpp"\n#include "physics/um/qsat_mod.hpp"\n%s' % (GEN_STEM_HDR % stem, '#include "physics/um/dbg.hpp"\n' if DUMP else ''))
             mods = collections.OrderedDict()
             for n, g, lines in items:
                 for m, nm in g.used_mods.items():

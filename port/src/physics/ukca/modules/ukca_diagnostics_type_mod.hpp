@@ -13,5 +13,6 @@ inline constexpr int dgroup_flat_real = 1;
 inline constexpr int dgroup_fullht_real = 2;
 inline constexpr int n_diag_group = 2;
 inline constexpr int diag_status_inactive = 0;
+inline constexpr int diag_status_requested = 1;
 
 }  // namespace lfric::physics::uk::ukca_diagnostics_type_mod

@@ -30,6 +30,8 @@ void ukca_set_config_defs() {
   using ukca_config_defs_mod::n_chem_emissions;
   using ukca_config_defs_mod::nmax_strat_fluxdiags;
   using ukca_config_defs_mod::nmax_mode_diags;
+  using ukca_config_defs_mod::nr_therm;
+  using ukca_config_defs_mod::nr_phot;
   using ukca_config_defs_mod::em_chem_spec;
   using ukca_config_defs_mod::microplastic_spec;
   using ukca_config_defs_mod::lbc_spec;
@@ -87,7 +89,32 @@ void ukca_set_config_defs() {
   } else if (((ukca_config.l_ukca_strat || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_stratcfc)) {
     throw std::runtime_error("ukca_set_config_defs: lines 329-430 not ported (not run in the BOMEX reference)");
   } else if (ukca_config.l_ukca_offline) {
-    throw std::runtime_error("ukca_set_config_defs: lines 435-460 not ported (not run in the BOMEX reference)");
+    n_chem_emissions = 8;
+    n_3d_emissions = 3;
+    n_aero_tracers = 7;
+    n_chem_tracers = 0;
+    if ((ukca_config.l_ukca_mode && (glomap_config.i_mode_setup == 13))) {
+      n_chem_emissions = (n_chem_emissions + 2);
+    }
+    em_chem_spec = A1<std::string>(1, (n_chem_emissions + n_3d_emissions));
+    nr_therm = 11;
+    nr_phot = 0;
+    nmax_strat_fluxdiags = n_chem_tracers;
+    em_chem_spec((1 + 0)) = "BC_fossil ";
+    em_chem_spec((1 + 1)) = "BC_biofuel";
+    em_chem_spec((1 + 2)) = "OM_fossil ";
+    em_chem_spec((1 + 3)) = "OM_biofuel";
+    em_chem_spec((1 + 4)) = "Monoterp  ";
+    em_chem_spec((1 + 5)) = "SO2_low   ";
+    em_chem_spec((1 + 6)) = "SO2_high  ";
+    em_chem_spec((1 + 7)) = "DMS       ";
+    em_chem_spec((1 + 8)) = "SO2_nat   ";
+    em_chem_spec((1 + 9)) = "BC_biomass";
+    em_chem_spec((1 + 10)) = "OM_biomass";
+    if ((ukca_config.l_ukca_mode && (glomap_config.i_mode_setup == 13))) {
+      em_chem_spec(12) = microplastic_spec(1);
+      em_chem_spec(13) = microplastic_spec(2);
+    }
   } else if (ukca_config.l_ukca_cristrat) {
     throw std::runtime_error("ukca_set_config_defs: lines 465-535 not ported (not run in the BOMEX reference)");
   } else {
@@ -96,8 +123,8 @@ void ukca_set_config_defs() {
     n_aero_tracers = 0;
     n_3d_emissions = 0;
     em_chem_spec = A1<std::string>(1, 1);
-    for (int _i5 = em_chem_spec.lb(1); _i5 <= em_chem_spec.ub(1); ++_i5)
-      em_chem_spec(_i5) = "          ";
+    for (int _i6 = em_chem_spec.lb(1); _i6 <= em_chem_spec.ub(1); ++_i6)
+      em_chem_spec(_i6) = "          ";
   }
   if (ukca_config.l_ukca_ageair) {
     n_nonchem_tracers = (n_nonchem_tracers + 1);

@@ -257,4 +257,9 @@ void init_ukca_configuration() {
   return;
 }
 
+// copy_config_vector_integer (ukca_config_specification_mod.f90 lines 1872-1895)
+void copy_config_vector_integer(A1<int>& vec_in, A1<int>& vec_out) {
+  throw std::runtime_error("copy_config_vector_integer: lines 1884-1894 not ported (not run in the BOMEX reference)");
+}
+
 }  // namespace lfric::physics::uk
