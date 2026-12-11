@@ -4771,3 +4771,23 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 Fortran references; the port matches every log line and checksum (dice2: 2165 lines, 432 steps). New tests
 `regression_atm_scm_{gal10_cbl,gal10_constrain,ral4_comp_tran_ref,ral4_dice2}`. Every single-column task of the
 suite that runs without Met Office data or UKCA is now a bit-for-bit test.
+
+## 2026-12-11 — nwp_casim; regrav and pert tests
+
+- **CASIM on the global configuration** (`nwp_casim`, `casim_cdnc_opt='external'`):
+  - `casim_activate_alg` follows the Fortran's conditions: the droplet number is set from the liquid cloud only
+    with a fixed CDNC (or at the start). With 'external', the casim kernel sets it from `cloud_drop_no_conc`.
+    Only 'arg' activation (GLOMAP aerosol) still throws.
+  - `casim_activate`'s runner reads `ndrop_surf`/`z_surf` only with `droplet_tpr`, because rose writes them only
+    then.
+  - `mphys_turb_gen` with CASIM: the UM's `mphys_turb_gen_mixed_phase` takes the ice moment from CASIM's ice and
+    snow numbers (`ice_params`/`snow_params`, `tgamma`), with capacitance 1.0 in place of `constp(35)`. The kernel
+    passes qcf2 = mr_ci + dmr_ci and the numbers, and its runner calls `casim_init`.
+  - Transport: `nr_mphys`, `ni_mphys`, `ns_mphys` and `ng_mphys` are positive tracers moved in the last outer
+    iteration (`nl_mphys` only with mechanistic activation), as create_physics_prognostics_mod registers them.
+  - **Step 6 differed (8th digit).** Captures at calls 4-18 of a 6-step copy found it: `casim_ice_act` at the
+    end of the step had the start-of-step `exner_in_wth`. The Fortran's end-of-step `cld_alg` overwrites the
+    derived `exner_in_wth` with the solver's exner (`map_physics_scalars`), which the port keeps as `exner_wth`.
+    The ice number differed once ice activation triggered in step 5.
+- **Tests:** `regression_atm_glob_casim`, `regression_atm_glob_gal10_regrav` and `regression_atm_glob_gal10_pert`
+  (24 steps each, identical to the Fortran). Suite 368 of 368, `release-rsolver64` 183 of 183.

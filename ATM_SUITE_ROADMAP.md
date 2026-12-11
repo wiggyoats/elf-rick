@@ -56,13 +56,13 @@ dynamics and physics options but not the data paths.
 |---|---|
 | aquaplanet-C12 | ran (already a test as glob-aqua) |
 | nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, ls_and_jedi, vernier) | **matches the Fortran**: test `regression_atm_glob_gal10_80km` (C12, 24 steps, identical checksums) |
-| nwp_gal10_regrav, nwp_gal10-pert (C12) | **match the Fortran** over 4 steps (checksums identical); no test yet |
+| nwp_gal10_regrav, nwp_gal10-pert (C12) | **match the Fortran**: tests `regression_atm_glob_gal10_regrav`, `regression_atm_glob_gal10_pert` (24 steps) |
 | nwp_gal10_coarse_aero (C48) | **matches the Fortran** over 2 steps |
 | nwp_coma9-C12, nwp_comorph_tb-C12 | **match the Fortran**: tests `regression_atm_glob_coma9`, `regression_atm_glob_comorph_tb` (24 steps) |
 | nwp_comorph_dev-C12 | **matches the Fortran** over 4 steps |
 | nwp_gal10_mol | 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel); 6 ranks: method-of-lines moisture transport not ported |
 | nwp_gal10_ragged | orographic drag with `gw_segment` above 1 |
-| nwp_casim | `casim_activation` other than fixed |
+| nwp_casim | **matches the Fortran**: test `regression_atm_glob_casim` (24 steps) |
 | nwp_gal10-tr_bdf2 | this combination of TR-BDF2 options |
 | nwp_gal10-chebyshev, clim_gal10-chebyshev | mixed solver `chebyshev` |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'` |
@@ -89,8 +89,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   gal10 at 80 km, coma9, comorph_dev, comorph_tb, mol, regrav, pert, then casim (activation),
-   tr_bdf2, chebyshev, nudging.
+   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim (2026-12-11). Left: mol (method-of-lines
+   moisture), tr_bdf2, chebyshev, nudging, ragged (`gw_segment > 1`), gc6 (several sea-ice categories).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
 8. **Exoplanets**, if socrates-spectral can be obtained.
