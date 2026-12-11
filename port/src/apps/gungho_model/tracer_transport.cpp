@@ -80,7 +80,8 @@ void transport_collection(Model& model, FfslTransport& ftc, const std::vector<st
   for (const std::string& n : t.field_names) listed = listed || n == entry;
   if (!listed) return;
   const int i = t.index_of(entry);
-  if (t.scheme[i] != 3) throw std::runtime_error("gungho_model port: tracer transport is ported for split FFSL only");
+  if (t.scheme[i] != 3 && !ftc.mol_transport)
+    throw std::runtime_error("gungho_model port: tracer transport is ported for split FFSL and 3D method of lines only");
   if (t.equation_form[i] != 2 && t.equation_form[i] != 3)
     throw std::runtime_error("gungho_model port: conservative tracer transport is not ported");
   atm::Store& store = model.atm->store;
@@ -88,7 +89,10 @@ void transport_collection(Model& model, FfslTransport& ftc, const std::vector<st
     lfric::log_event("Advecting " + name, lfric::LogLevel::Debug);
     const Field& before = after_slow().at(name);
     const Field after(before.fs_ptr(), name);
-    ffsl_split_transport_field(ftc, after, before, i);
+    if (ftc.mol_transport)
+      ftc.mol_transport(after, before, i);
+    else
+      ffsl_split_transport_field(ftc, after, before, i);
     atm::import_field(store[name], after, store.ncells);
   }
 }

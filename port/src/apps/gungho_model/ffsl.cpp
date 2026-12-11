@@ -36,6 +36,7 @@ struct FfslState {
   bool mesh_constants_built = false;
   // Caches keyed by the function space they live on.
   std::map<const void*, Field> detj, dz, rmultiplicity;
+  Field detj_ext_shifted;  // get_detj_at_w3_r_tran on the shifted mesh with the extended mesh
   Field dx_at_w2;  // get_dx_at_w2 (prime mesh), for viscosity
   std::map<const void*, std::array<Field, 4>> fourth_dl_dz;
   std::map<const void*, std::array<Field, 6>> third_dl_dz;  // dla 1..3, dlb 1..3
@@ -191,13 +192,14 @@ void split_w2_field(Model& model, const Field& uv, const Field& w, const Field& 
 namespace {
 
 // Ports of fv_difference_{z,2d,x,y}_code: the net flux out of each cell.
-enum class Difference { z, d2, x, y };
+enum class Difference { z, d2, x, y, d3 };
 void fv_difference(const Field& difference, const Field& flux, const Difference which) {
   switch (which) {
     case Difference::z: psy::invoke(ffsl_k::fv_difference_z_kernel{}, difference, flux); break;
     case Difference::d2: psy::invoke(ffsl_k::fv_difference_2d_kernel{}, difference, flux); break;
     case Difference::x: psy::invoke(ffsl_k::fv_difference_x_kernel{}, difference, flux); break;
     case Difference::y: psy::invoke(ffsl_k::fv_difference_y_kernel{}, difference, flux); break;
+    case Difference::d3: psy::invoke(ffsl_k::fv_difference_3d_kernel{}, difference, flux); break;
   }
 }
 
@@ -249,14 +251,24 @@ std::shared_ptr<const FunctionSpace> mesh_fs(Model& model, const int m, const Fs
 }
 
 // get_detj_at_w3 on either mesh.
-const Field& mesh_detj(Model& model, const int m) {
-  if (m == 0) return get_detj_at_w3(model);
+const Field& mesh_detj_fv(Model& model, const int m) {
+  if (m == 0) return get_mm_w3_diag(model);
   Field& detj = state(model).detj[model.shifted.get()];
   if (!detj.is_initialised()) {
     detj = Field(mesh_fs(model, 1, FsKind::W3), "detj_at_w3_shifted");
     builtins::setval_c(detj, 0.0);
     ops::mm_diagonal(detj, model.shifted->constants->mass_matrix(FsKind::W3));
   }
+  return detj;
+}
+
+// get_detj_at_w3_r_tran: as get_detj_at_w3_fv, but with the extended mesh det J from the extended coordinates.
+const Field& mesh_detj(Model& model, const int m) {
+  if (m == 0) return get_detj_at_w3(model);
+  if (model.settings.transport.panel_edge_treatment != "extended_mesh") return mesh_detj_fv(model, 1);
+  Field& detj = state(model).detj_ext_shifted;
+  if (!detj.is_initialised())
+    detj = compute_detj_at_w3_extended(model.shifted->coordinates, mesh_fs(model, 1, FsKind::W3));
   return detj;
 }
 
@@ -414,7 +426,13 @@ const Field& FluxPrecomputations::ref_mass(const int step, const int m) {
       switch (flux.fs().kind()) {
         case FsKind::W2H: fv_difference(increment, flux, Difference::d2); break;
         case FsKind::W2V: fv_difference(increment, flux, Difference::z); break;
-        default: throw std::runtime_error("FluxPrecomputations::ref_mass: 3D flux difference not ported");
+        default: {
+          fv_difference(increment, flux, Difference::d3);
+          const int c = trdump_call("fv_difference_3d");
+          trdump("fv_difference_3d", c, "in", "ref_flux_data", flux);
+          trdump("fv_difference_3d", c, "out", "increment_data", increment);
+          break;
+        }
       }
       builtins::X_minus_Y(rm, prev, increment);
     } else if (ref_fields_[m][0].is_initialised()) {
@@ -1107,8 +1125,8 @@ void inject_sh_w3_to_wt(const Field& wt, const Field& sh) {
 
 // Port of get_rmultiplicity_fv for W2H on the shifted mesh: one over the
 // number of cells sharing each face.
-const Field& rmultiplicity_w2h_impl(Model& model, const int m) {
-  const auto fs = mesh_fs(model, m, FsKind::W2H);
+const Field& rmultiplicity_impl(Model& model, const int m, const FsKind kind) {
+  const auto fs = mesh_fs(model, m, kind);
   Field& r = state(model).rmultiplicity[fs.get()];
   if (!r.is_initialised()) {
     const Field mult(fs, "multiplicity"), ones(fs, "ones");
@@ -1121,11 +1139,13 @@ const Field& rmultiplicity_w2h_impl(Model& model, const int m) {
   return r;
 }
 
+const Field& rmultiplicity_w2h_impl(Model& model, const int m) { return rmultiplicity_impl(model, m, FsKind::W2H); }
+
 // Port of w3_to_w2_average_kernel for a W2H field: each face the
 // multiplicity-weighted sum of its cells' values. The loop includes the first
 // halo cells; invoke exchanges w3 and rmult to depth 1 where they are dirty.
 void w3_to_w2_average_impl(const Field& w2, const Field& w3, const Field& rmult) {
-  if (w2.fs().ndf() != 4) throw std::runtime_error("w3_to_w2_average: only W2H is ported");
+  if (w2.fs().ndf() != 4 && w2.fs().ndf() != 6) throw std::runtime_error("w3_to_w2_average: lowest order only");
   psy::invoke(ffsl_k::w3_to_w2_average_kernel{}, w2, w3, rmult);
 }
 
@@ -1250,6 +1270,109 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     std::fclose(out);
   }
 }
+
+}  // namespace
+
+// Port of end_of_consistent_step_alg for a Wtheta field transported by the
+// unsplit (3D) method of lines: the field rebuilt from the dry density and
+// the flux on the shifted mesh, with the theta dispersion correction and
+// min_val_method 'clipping'.
+void mol_end_of_consistent_step(FfslTransport& tc, const std::string& name, const bool log_space, const bool enforce_min,
+                                const r_def min_value, const Field& field_np1, const Field& mr_start, const Field& flux) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  FluxPrecomputations& fp = tc.get_flux_precomputations();
+  if (field_np1.fs().kind() != FsKind::Wtheta)
+    throw std::runtime_error("gungho_model port: consistent method-of-lines transport is ported for Wtheta fields only");
+  if (enforce_min && t.min_val_method != "clipping")
+    throw std::runtime_error("gungho_model port: only min_val_method = 'clipping' is ported");
+  const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+  const bool is_theta = name == "potential_temperature" || name == "theta";
+  if (t.theta_dispersion_correction && is_theta) {
+    const Field& rmult = rmultiplicity_impl(model, 1, flux.fs().kind());
+    const Field& dry_flux = fp.ref_flux(1, 0);
+    const Field theta_factor_wt(mr_start.fs_ptr(), "theta_factor_wt");
+    const Field theta_factor_w2(flux.fs_ptr(), "theta_factor_w2_shifted");
+    const Field theta_factor_w3(sh_w3, "theta_factor_w3_shifted");
+    const Field correction(flux.fs_ptr(), "flux_correction");
+    theta_dispersion_factor(theta_factor_wt, mr_start, model.height_wth, log_space);
+    int c = trdump_call("theta_dispersion_factor");
+    trdump("theta_dispersion_factor", c, "in", "mr_start_data", mr_start);
+    trdump("theta_dispersion_factor", c, "out", "theta_factor_wt_data", theta_factor_wt);
+    inject_wt_to_sh_w3(theta_factor_w3, theta_factor_wt);
+    builtins::setval_c(theta_factor_w2, 0.0);
+    w3_to_w2_average_impl(theta_factor_w2, theta_factor_w3, rmult);
+    c = trdump_call("w3_to_w2_average.7");
+    trdump("w3_to_w2_average.7", c, "in", "theta_factor_w3_shifted_data", theta_factor_w3);
+    trdump("w3_to_w2_average.7", c, "out", "theta_factor_w2_shifted_data", theta_factor_w2);
+    builtins::setval_c(correction, 0.0);
+    consistent_dispersion(model, correction, dry_flux, theta_factor_w2);
+    c = trdump_call("consistent_dispersion");
+    trdump("consistent_dispersion", c, "in", "dry_flux_data", dry_flux);
+    trdump("consistent_dispersion", c, "out", "flux_correction_data", correction);
+    builtins::inc_X_plus_Y(flux, correction);
+  }
+  const Field& rho_d_start = fp.ref_field(1, 1);
+  const Field& rho_d_np1 = fp.ref_field(2, 1);
+  const Field& detj = mesh_detj(model, 1);
+  const Field rho_X_start(sh_w3, "rho_X_start"), rho_X_np1(sh_w3, "rho_X_np1"), increment(sh_w3, "increment");
+  // With a minimum value the field's Wtheta dofs are used as the shifted W3 ones directly.
+  if (enforce_min) {
+    builtins::X_times_Y(rho_X_start, mr_start.viewed_on(sh_w3), rho_d_start);
+  } else {
+    const Field mr_sh_start(sh_w3, "mr_sh_w3_start");
+    inject_wt_to_sh_w3(mr_sh_start, mr_start);
+    builtins::X_times_Y(rho_X_start, mr_sh_start, rho_d_start);
+  }
+  // build_up_flux: one 3D step, the flux itself.
+  const Field sum_flux(flux.fs_ptr(), "sum_flux");
+  builtins::setval_c(sum_flux, 0.0);
+  builtins::inc_X_plus_Y(sum_flux, flux);
+  fv_divergence_3d_ffsl(increment, sum_flux, detj);
+  {
+    const int c = trdump_call("fv_divergence_3d.3");
+    trdump("fv_divergence_3d.3", c, "in", "sum_flux_data", sum_flux);
+    trdump("fv_divergence_3d.3", c, "in", "detj_at_w3_data", detj);
+    trdump("fv_divergence_3d.3", c, "out", "increment_data", increment);
+    trdump("fv_divergence_3d.3", c, "in", "rho_d_start", rho_d_start);
+    trdump("fv_divergence_3d.3", c, "in", "rho_d_np1", rho_d_np1);
+  }
+  builtins::X_minus_Y(rho_X_np1, rho_X_start, increment);
+  if (enforce_min) {
+    builtins::X_divideby_Y(field_np1, rho_X_np1.viewed_on(field_np1.fs_ptr()), rho_d_np1.viewed_on(field_np1.fs_ptr()));
+  } else {
+    const Field mr_sh_np1(sh_w3, "mr_sh_w3_np1");
+    builtins::X_divideby_Y(mr_sh_np1, rho_X_np1, rho_d_np1);
+    inject_sh_w3_to_wt(field_np1, mr_sh_np1);
+  }
+  if (enforce_min) builtins::inc_max_aX(min_value, field_np1);
+  log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
+}
+
+void wt_to_sh_w3(const Field& sh, const Field& wt) { inject_wt_to_sh_w3(sh, wt); }
+
+// Debugging aid: with LFRIC_TRDUMP=<dir>, the owned values of a kernel call's fields, as
+// <dir>/<key>_<call>_r<rank>_<in|out>_<name>.bin (doubles), to compare with Fortran kernel captures.
+int trdump_call(const std::string& key) {
+  static const bool on = std::getenv("LFRIC_TRDUMP") != nullptr;
+  if (!on) return 0;
+  static std::map<std::string, int> calls;
+  return ++calls[key];
+}
+void trdump(const std::string& key, const int call, const char* tag, const char* name, const Field& f) {
+  const char* dir = std::getenv("LFRIC_TRDUMP");
+  if (!dir) return;
+  const auto d = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  char fname[512];
+  std::snprintf(fname, sizeof fname, "%s/%s_%d_r%d_%s_%s.bin", dir, key.c_str(), call, lfric::parallel::rank(), tag,
+                name);
+  std::FILE* out = std::fopen(fname, "wb");
+  std::fwrite(d.data(), sizeof(r_def), (std::getenv("LFRIC_TRDUMP_FULL") ? static_cast<int>(d.extent(0)) : f.fs().last_dof_owned()), out);
+  std::fclose(out);
+}
+
+
+namespace {
 
 // Port of ffsl_control for one split step.
 
@@ -1786,6 +1909,13 @@ void theta_moist_source(FfslTransport& tc, const Field& theta, const std::array<
   consist_w2_to_sh(model, wind_shifted, tc.transporting_wind);
   const Field div_u(sh_w3, "div_u");
   fv_divergence_3d_ffsl(div_u, wind_shifted, mesh_detj(model, 1));
+  {
+    const int c = trdump_call("fv_divergence_3d.4");
+    trdump("fv_divergence_3d.4", c, "in", "wind_shifted_data", wind_shifted);
+    trdump("fv_divergence_3d.4", c, "in", "prime_wind", tc.transporting_wind);
+    trdump("fv_divergence_3d.4", c, "in", "detj_at_w3_data", mesh_detj(model, 1));
+    trdump("fv_divergence_3d.4", c, "out", "div_u_rtran_data", div_u);
+  }
   const r_def dt = tc.dt_substep * tc.num_substeps;
   // The Fortran's module constants for the water species.
   constexpr r_def Rv = gas_constant_h2o, cpv = 1850.0, cl = 4180.0, ci = 2100.0;
@@ -1803,8 +1933,8 @@ void theta_moist_source(FfslTransport& tc, const Field& theta, const std::array<
 void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const Field& rho_np1, const Field& rho_star,
                              const Field& dry_flux) {
   const auto sh_w3 = mesh_fs(model, 1, FsKind::W3), sh_w2 = mesh_fs(model, 1, FsKind::W2);
-  const Field& volume = mesh_detj(model, 1);
-  const Field& detj_prime = get_detj_at_w3(model);
+  const Field& volume = mesh_detj_fv(model, 1);
+  const Field& detj_prime = mesh_detj_fv(model, 0);
   // obtain_shifted_rho (apply_w3_to_sh_w3_code)
   const auto shifted_rho = [&](const Field& prime) {
     const Field out(sh_w3, "rho_shifted");

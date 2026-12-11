@@ -71,15 +71,8 @@ const Field& get_detj_at_w3(Model& model) {
       detj = get_mm_w3_diag(model);
       return detj;
     }
-    Coordinates c = model.coordinates;
-    const std::array<Field, 3>& ext = get_extended_coordinates(model);
-    for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
-    if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
-      throw std::runtime_error("Coordinate space order is too high for the kernels");
-    detj = Field(model.fs(FsKind::W3), "detj_at_w3");
     // transport_constants_mod: calc_detj_at_w3_kernel_type on the owned cells and the whole halo.
-    psy::invoke(tk::calc_detj_at_w3_kernel{c.transform}, detj, c.chi, c.panel_id,
-                psy::halo_depth(detj.fs().mesh().halo_depth()));
+    detj = compute_detj_at_w3_extended(model.coordinates, model.fs(FsKind::W3));
   }
   return detj;
 }
@@ -146,6 +139,9 @@ Field select_detj_at_w2(Model& model, const Field& advecting_wind) {
 struct TransportController {
   Model& model;
   Field transporting_wind;  // W2: the flux of volume through each face
+  // wind_precomputations' wind_3d: a copy of the transporting wind that the method-of-lines kernels read (and
+  // halo-exchange), so the controller's own wind keeps the annexed values its builtins computed on this process.
+  Field wind_3d;
   r_def dt_substep = 0.0;
   r_def max_lipschitz_3d = 0.0;
   int num_substeps = 1;
@@ -192,6 +188,9 @@ TransportController initialise_transport_controller(Model& model, const Field& w
     builtins::X_plus_Y(tc.transporting_wind, wind_np1, wind_n);
     builtins::inc_a_times_X(0.5, tc.transporting_wind);
   }
+
+  tc.wind_3d = Field(wind_n.fs_ptr(), "wind_3d");
+  builtins::setval_X(tc.wind_3d, tc.transporting_wind);
 
   // The 3D Lipschitz number: the divergence of the wind times the time step.
   const Field lipschitz_3d(model.fs(FsKind::W3), "lipschitz_3d");
@@ -339,10 +338,15 @@ int get_number_mol_substeps(TransportController& tc) {
 // Port of extend_chi_field_code (get_extended_coordinates): the coordinates
 // with every halo cell in another panel moved into the panel of this
 // process's first cell, continuing that panel across the edge.
+std::array<Field, 3> compute_extended_coordinates(const Coordinates& c);
 const std::array<Field, 3>& get_extended_coordinates(Model& model) {
   std::array<Field, 3>& ext = model.transport.extended_chi;
-  if (ext[0].is_initialised()) return ext;
-  const Coordinates& c = model.coordinates;
+  if (!ext[0].is_initialised()) ext = compute_extended_coordinates(model.coordinates);
+  return ext;
+}
+
+std::array<Field, 3> compute_extended_coordinates(const Coordinates& c) {
+  std::array<Field, 3> ext;
   if (c.transform.xyz) throw std::runtime_error("Extended coordinates only implemented for native coord_system option");
   if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
     throw std::runtime_error("Coordinate space order is too high for the kernels");
@@ -352,6 +356,19 @@ const std::array<Field, 3>& get_extended_coordinates(Model& model) {
   // the halo holds the extended values: never exchange them
   for (const Field& f : ext) f.set_clean(mesh.halo_depth());
   return ext;
+}
+
+// calc_detj_at_w3_code on the owned cells and the whole halo, from the extended coordinates of `c` (on `w3`).
+Field compute_detj_at_w3_extended(const Coordinates& coords, const std::shared_ptr<const FunctionSpace>& w3) {
+  Coordinates c = coords;
+  const std::array<Field, 3> ext = compute_extended_coordinates(coords);
+  for (int d = 0; d < 3; ++d) c.chi[d] = ext[d];
+  if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
+    throw std::runtime_error("Coordinate space order is too high for the kernels");
+  const Field detj(w3, "detj_at_w3");
+  psy::invoke(tk::calc_detj_at_w3_kernel{c.transform}, detj, c.chi, c.panel_id,
+              psy::halo_depth(detj.fs().mesh().halo_depth()));
+  return detj;
 }
 
 namespace {
@@ -368,9 +385,8 @@ constexpr int ext_mesh_stencil_depth = 6;
 void init_remap_on_extended_mesh(Model& model) {
   TransportConstants& tc = model.transport;
   if (tc.ext_remap_fs) return;
-  if (model.settings.transport.panel_edge_high_order)
-    throw std::runtime_error("gungho_model port: only the linear extended-mesh remap is ported");
-  constexpr int ndata = 2;
+  const bool linear_remap = !model.settings.transport.panel_edge_high_order;
+  const int ndata = linear_remap ? 2 : 4;
   const Coordinates& c = model.coordinates;
   const std::array<Field, 3>& ext = get_extended_coordinates(model);
   const Mesh& mesh = c.chi[0].fs().mesh();
@@ -379,7 +395,7 @@ void init_remap_on_extended_mesh(Model& model) {
   const Field remap_weights(remap_fs, "ext_remap_weights");
   const FieldT<int> remap_indices(remap_fs, "ext_remap_indices");
   psy::invoke(tk::init_remap_on_extended_mesh_kernel{}, remap_weights, remap_indices, ext,
-              psy::stencil(c.chi, ext_mesh_stencil_depth), psy::stencil(c.panel_id, ext_mesh_stencil_depth), true,
+              psy::stencil(c.chi, ext_mesh_stencil_depth), psy::stencil(c.panel_id, ext_mesh_stencil_depth), linear_remap,
               ndata, psy::halo_depth(mesh.halo_depth()));
   const Kokkos::View<r_def*> weights = remap_weights.data();
   const Kokkos::View<int*> indices = remap_indices.data();
@@ -390,9 +406,11 @@ void init_remap_on_extended_mesh(Model& model) {
 
 // Port of remap_on_extended_mesh (remap_on_extended_mesh_alg_mod and the hand-written PSy layer
 // invoke_remap_on_extended_mesh_kernel_type): a copy of the field whose halo cells, to the given depth, in another
-// panel take the values interpolated onto their extended positions. The port has no monotone or minimum-value
-// remap (the linear remap has no monotone form, and enforce_min_value is refused before any transport).
-Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_in) {
+// panel take the values interpolated onto their extended positions; `monotone` clips the cubic remap to the range of
+// its four values, and `enforce_minvalue` the result to `minvalue`. The weights are the prime mesh's: they depend
+// only on the cells' horizontal positions, which the shifted mesh shares.
+Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_in, const bool monotone = false,
+                             const bool enforce_minvalue = false, const r_def minvalue = 0.0) {
   init_remap_on_extended_mesh(model);
   const TransportConstants& tc = model.transport;
   const FunctionSpace& fs = field.fs();
@@ -405,11 +423,11 @@ Field remap_on_extended_mesh(Model& model, const Field& field, const int depth_i
   const Field remap(field.fs_ptr(), "remap_field");
   builtins::setval_X(remap, field);
   remap.halo_exchange(mesh.halo_depth());
-  constexpr int ndata = 2;
+  const int ndata = model.settings.transport.panel_edge_high_order ? 4 : 2;
   psy::invoke(tk::remap_on_extended_mesh_kernel{}, remap, psy::stencil(field, ext_mesh_stencil_depth),
               psy::read_only(tc.ext_remap_weights, *tc.ext_remap_fs, mesh.halo_depth()),
               psy::read_only(tc.ext_remap_indices, *tc.ext_remap_fs, mesh.halo_depth()), model.coordinates.panel_id,
-              ndata, false, false, r_def(0.0), psy::halo_depth(depth));
+              ndata, monotone, enforce_minvalue, minvalue, psy::halo_depth(depth));
   // The Fortran's PSy layer marks the remapped levels clean without a set_dirty first, so the levels beyond them
   // keep their exchanged values and stay clean.
   remap.set_clean(mesh.halo_depth());
@@ -529,35 +547,51 @@ const Field& get_vert_w3_mol_coeffs(Model& model, const bool reversible, const i
   return coeffs;
 }
 
+// Port of get_height_fv for Wtheta on the mesh of `fs` (the prime or the shifted mesh).
+const Field& height_wtheta_fv(Model& model, const FunctionSpace& fs) {
+  if (&fs.mesh() == &model.height_wth.fs().mesh()) return model.height_wth;
+  Field& h = model.transport.height_wth_shifted;
+  if (!h.is_initialised()) h = compute_height(model.shifted->coordinates, mesh_fs(model, 1, FsKind::Wtheta));
+  if (&fs.mesh() != &h.fs().mesh()) throw std::runtime_error("height_wtheta_fv: not the prime or shifted mesh");
+  return h;
+}
+
 // The reconstruction of a field on the four side faces of each cell, in `recon`: ports of the invokes of
 // hori_w3_reconstruct_alg and wt_advective_update_alg (polyh_w3/wtheta_koren, poly1d_reconstruction and
 // poly2d_reconstruction kernels).
-void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool koren = false) {
+void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool koren = false,
+                      const bool enforce_min = false, const r_def min_value = 0.0) {
   const bool on_wtheta = field.fs().kind() == FsKind::Wtheta;
   const NamelistTransport& t = model.settings.transport;
-  if (koren) {
-    // polyh_wtheta_koren_code: the upwind-biased edge value with the Koren
-    // limiter, from the cross of five columns (centre, W, S, E, N).
-    if (!on_wtheta) throw std::runtime_error("gungho_model port: the Koren limiter is ported for Wtheta fields only");
-    if (t.panel_edge_treatment != "none")
-      throw std::runtime_error("gungho_model port: the Koren limiter is ported without panel-edge treatment only");
-    const int extent = t.fv_horizontal_order / 2;
-    psy::invoke(tk::polyh_wtheta_koren_kernel{}, recon, psy::stencil(field, extent));
-    return;
-  }
   const int order = t.fv_horizontal_order;
   const int extent = order / 2;
-  const Field& coeffs = get_hori_mol_coeffs(model, on_wtheta);
-  if (t.oned_reconstruction) {
-    // poly1d_reconstruction_code, on the field remapped onto the extended
-    // mesh when the panel edges are treated that way.
+  if (koren || t.oned_reconstruction) {
+    // On the field remapped onto the extended mesh when the panel edges are
+    // treated that way (monotone for the Koren limiter).
     const std::string& edges = t.panel_edge_treatment;
     if (edges != "none" && edges != "extended_mesh")
       throw std::runtime_error("gungho_model port: panel_edge_treatment '" + edges + "' with method-of-lines transport is not ported");
-    const Field source = edges == "extended_mesh" ? remap_on_extended_mesh(model, field, extent) : field;
+    const Field source =
+        edges == "extended_mesh" ? remap_on_extended_mesh(model, field, extent, koren, enforce_min, min_value) : field;
+    if (koren) {
+      // polyh_wtheta_koren_code / polyh_w3_koren_code: the upwind-biased edge
+      // value with the Koren limiter, from the cross of five columns.
+      const std::string key = on_wtheta ? "polyh_wtheta_koren" : "polyh_w3_koren";
+      const int call = trdump_call(key);
+      trdump(key, call, "in", "field_ptr_data", source);
+      if (on_wtheta)
+        psy::invoke(tk::polyh_wtheta_koren_kernel{}, recon, psy::stencil(source, extent));
+      else
+        psy::invoke(tk::polyh_w3_koren_kernel{}, recon, psy::stencil(source, extent));
+      trdump(key, call, "out", on_wtheta ? "h_reconstruction_data" : "field_new_data", recon);
+      return;
+    }
+    // poly1d_reconstruction_code
+    const Field& coeffs = get_hori_mol_coeffs(model, on_wtheta);
     psy::invoke(tk::poly1d_reconstruction_kernel{}, recon, psy::stencil(source, extent), coeffs, order);
     return;
   }
+  const Field& coeffs = get_hori_mol_coeffs(model, on_wtheta);
   // poly2d_reconstruction_code: the 3 x 3 block of columns around the cell.
   const int stencil_size = field.fs().stencil_region(extent).size;
   psy::invoke(tk::poly2d_reconstruction_kernel{}, recon, psy::stencil(field, extent), coeffs, stencil_size);
@@ -567,7 +601,16 @@ void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& fi
 // faces of each cell. `reversible` picks the two-cell weights centred on each face; otherwise the three-cell sets
 // are used. The values go behind the four horizontal ones of the six-value reconstruction.
 void vert_w3_reconstruct(Model& model, const Reconstruction& recon, const Field& field, const bool logspace,
-                         const bool reversible) {
+                         const bool reversible, const bool koren = false) {
+  if (koren) {
+    // polyv_w3_koren_code, with the heights of the field's mesh's Wtheta points.
+    const int call = trdump_call("polyv_w3_koren");
+    trdump("polyv_w3_koren", call, "in", "field_old_data", field);
+    trdump("polyv_w3_koren", call, "in", "height_tr_data", height_wtheta_fv(model, field.fs()));
+    psy::invoke(tk::polyv_w3_koren_kernel{4}, recon, field, height_wtheta_fv(model, field.fs()), reversible, logspace);
+    trdump("polyv_w3_koren", call, "out", "field_new6_data", recon);
+    return;
+  }
   const int fv_vertical_order = model.settings.transport.fv_vertical_order;
   const int global_order = reversible ? fv_vertical_order - 1 : fv_vertical_order;
   const int ndata = reversible ? fv_vertical_order : 2 * (fv_vertical_order + 1);
@@ -581,7 +624,11 @@ void vert_w3_reconstruct(Model& model, const Reconstruction& recon, const Field&
 void mass_flux_from_reconstruction(const Field& mass_flux, const Field& wind, const Reconstruction& recon,
                                    const bool do_h = true, const bool do_v = true) {
   builtins::setval_c(mass_flux, 0.0);
+  const int call = trdump_call("horizontal_mass_flux");
+  trdump("horizontal_mass_flux", call, "in", "wind_data", wind);
+  trdump("horizontal_mass_flux", call, "in", "reconstruction_field_data", recon);
   if (do_h) psy::invoke(tk::horizontal_mass_flux_kernel{}, mass_flux, wind, recon);
+  trdump("horizontal_mass_flux", call, "out", "mass_flux_data", mass_flux);
   if (do_v) psy::invoke(tk::vertical_mass_flux_kernel{}, mass_flux, wind, recon);
 }
 
@@ -628,13 +675,45 @@ RkWeights get_rk_transport_weights(const std::string& method) {
 // What every method-of-lines transport in the port needs of its settings.
 // advective_wtheta: 'clipping' (2) is ported for advective Wtheta transport
 // (monotonic_update after the last stage).
-void check_mol_options(TransportController& tc, const int field_index, const bool advective_wtheta = false) {
-  const NamelistTransport& t = tc.model.settings.transport;
-  const auto unlimited = [&](const int m) { return m == 1 || (advective_wtheta && m == 2); };
-  if (!unlimited(t.horizontal_monotone[field_index]) || !unlimited(t.vertical_monotone[field_index]))
-    throw std::runtime_error("gungho_model port: monotone method-of-lines transport is not ported");
-  if (t.enforce_min_value[field_index]) throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+// The transport metadata of a field (transport_metadata_type) after
+// update_metadata: in the earlier outer iterations of the semi-implicit
+// scheme the fields other than the dry density are transported more simply.
+struct MolMeta {
+  std::string name;
+  int equation_form = 2, hmono = 1, vmono = 1;
+  bool log_space = false, reversible = false, enforce_min = false;
+  r_def min_value = 0.0;
+};
 
+MolMeta mol_meta(Model& model, const int i, const int outer) {
+  const NamelistTransport& t = model.settings.transport;
+  MolMeta m{t.field_names[i], t.equation_form[i], t.horizontal_monotone[i], t.vertical_monotone[i],
+            static_cast<bool>(t.log_space[i]), static_cast<bool>(t.reversible[i]),
+            static_cast<bool>(t.enforce_min_value[i]), t.min_value[i]};
+  if (t.si_outer_transport != "none" && outer > 0 && outer < model.settings.outer_iterations &&
+      m.name != t.dry_field_name) {
+    if (t.si_outer_transport == "advective" || t.si_outer_transport == "horizontal_sl") {
+      m.equation_form = 2;  // (the split methods change too; these are 3D method of lines)
+    } else if (t.si_outer_transport == "no_mono") {
+      m.hmono = 1;
+      m.vmono = 1;
+    }
+  }
+  return m;
+}
+
+// monotone: 1 none, 2 clipping (advective Wtheta only), 3 Koren (Wtheta, and W3 in consistent form).
+void check_mol_options(const MolMeta& m, const bool advective_wtheta = false, const bool koren_ok = false) {
+  const auto ok = [&](const int mono) {
+    return mono == 1 || (advective_wtheta && mono == 2) || ((advective_wtheta || koren_ok) && mono == 3);
+  };
+  if (!ok(m.hmono) || !ok(m.vmono))
+    throw std::runtime_error("gungho_model port: this monotone method-of-lines transport is not ported");
+  if (m.enforce_min && !advective_wtheta && !koren_ok)
+    throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
+}
+void check_mol_options(TransportController& tc, const int field_index, const bool advective_wtheta = false) {
+  check_mol_options(mol_meta(tc.model, field_index, 0), advective_wtheta);
 }
 
 // The state a Runge-Kutta stage computes its tendency from: the weighted sum
@@ -698,7 +777,8 @@ void fem_wtheta_advective(Model& model, const Field& r_theta, const Field& theta
   psy::invoke(transport_kernels::rtheta_bd_kernel{}, r_theta, psy::stencil(theta, 1), psy::stencil(u, 1), qf);
 }
 
-void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
+void mol_conservative(TransportController& tc, const Field& field_np1, const Field& field, const int field_index,
+                      Field* flux_out = nullptr) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(tc, field_index);
@@ -707,7 +787,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
 
   const FunctionSpace& w3 = field.fs();
-  const Field flux_step(tc.transporting_wind.fs_ptr(), "flux_step"), sum_flux(tc.transporting_wind.fs_ptr(), "sum_flux");
+  const Field flux_step(tc.wind_3d.fs_ptr(), "flux_step"), sum_flux(tc.wind_3d.fs_ptr(), "sum_flux");
   const Field increment(field.fs_ptr(), "increment"), rhs_field(field.fs_ptr(), "rhs_field");
   const Field field_n(field.fs_ptr(), "field_n"), adv_inc(field.fs_ptr(), "adv_inc");
   std::vector<Field> rk_field;
@@ -720,7 +800,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   // last substep, also advances the field for the next substep).
   const bool fem = t.operators == "fem";
   const Reconstruction recon = fem ? Field() : make_reconstruction(model, w3, 6, "reconstruction");
-  const Field recon_fem = fem ? Field(tc.transporting_wind.fs_ptr(), "reconstruction") : Field();
+  const Field recon_fem = fem ? Field(tc.wind_3d.fs_ptr(), "reconstruction") : Field();
   for (int substep = 1; substep <= number_substeps; ++substep) {
     const bool final_substep = substep == number_substeps;
     builtins::setval_X(field_n, field_np1);
@@ -731,18 +811,18 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
       const bool do_flux = final_rk_stage, do_advective = !final_rk_stage || !final_substep;
       if (fem) {
         fem_reconstruct_w3(recon_fem, rhs_field);
-        if (do_flux) builtins::X_times_Y(flux_step, recon_fem, tc.transporting_wind);
+        if (do_flux) builtins::X_times_Y(flux_step, recon_fem, tc.wind_3d);
         if (do_advective) {
-          fem_advective_update(model, adv_inc, rhs_field, recon_fem, tc.transporting_wind, dt_mol_substep);
+          fem_advective_update(model, adv_inc, rhs_field, recon_fem, tc.wind_3d, dt_mol_substep);
           builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
         }
         continue;
       }
       hori_reconstruct(model, recon, rhs_field);
       vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
-      if (do_flux) mass_flux_from_reconstruction(flux_step, tc.transporting_wind, recon);
+      if (do_flux) mass_flux_from_reconstruction(flux_step, tc.wind_3d, recon);
       if (do_advective) {
-        w3_advective_update(model, adv_inc, recon, tc.transporting_wind);
+        w3_advective_update(model, adv_inc, recon, tc.wind_3d);
         builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
       }
     }
@@ -759,6 +839,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
     fv_divergence_3d(increment, total_flux, get_detj_at_w3(model));
   builtins::X_minus_Y(field_np1, field, increment);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
+  if (flux_out) *flux_out = total_flux;  // flux_precomputations%initialise_step (the dry field)
 
   char line[96];
   std::snprintf(line, sizeof line, "Transport: number of MoL substeps in 3D direction = %4d", number_substeps);
@@ -794,13 +875,32 @@ namespace {
 void poly_adv_update(const Field& advective, const Reconstruction& recon, const Field& wind) {
   // The same wind gives the speed and the upwind direction (hori_wt_update_alg's wind and wind_dir).
   psy::invoke(tk::poly_adv_update_kernel{}, advective, psy::stencil(recon, 1), wind, psy::stencil(wind, 1));
+  {
+    const int c = trdump_call("poly_adv_update");
+    trdump("poly_adv_update", c, "in", "h_reconstruction_data", recon);
+    trdump("poly_adv_update", c, "in", "wind_data", wind);
+    trdump("poly_adv_update", c, "out", "u_grad_f_data", advective);
+  }
 }
 
 // Port of the invoke of poly1d_vert_adv_kernel_type in vert_wt_update_alg: adds w d(field)/dz at the interior
 // levels. `reversible` uses the centred set of levels; otherwise one more level is used, taken from the side the
 // wind blows from. The wind is the vertical part of the W2 wind, split off as wt_advective_update_alg does.
 void poly1d_vert_adv(Model& model, const Field& advective, const Field& wind, const Field& field, const bool logspace,
-                     const bool reversible) {
+                     const bool reversible, const bool koren = false) {
+  if (koren) {
+    // polyv_wtheta_koren_code, with the vertical part of the wind.
+    const Field wind_h(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2H), "wind_h"),
+        wind_v(model.spaces.get_fs(wind.fs().mesh_ptr(), 0, 0, FsKind::W2V), "wind_v");
+    split_w2_field(model, wind_h, wind_v, wind);
+    const int call = trdump_call("polyv_wtheta_koren");
+    trdump("polyv_wtheta_koren", call, "in", "u_grad_f_data", advective);
+    trdump("polyv_wtheta_koren", call, "in", "wind_data", wind_v);
+    trdump("polyv_wtheta_koren", call, "in", "field_data", field);
+    psy::invoke(tk::polyv_wtheta_koren_kernel{}, advective, wind_v, field, model.height_wth, reversible, logspace);
+    trdump("polyv_wtheta_koren", call, "out", "u_grad_f_data", advective);
+    return;
+  }
   const int global_order = model.settings.transport.fv_vertical_order + (reversible ? 0 : 1);
   Field& coeffs = reversible ? model.transport.rev_vert_wt_mol_coeffs : model.transport.vert_wt_mol_coeffs;
   const int ndata = 2 * (global_order + 1);
@@ -842,10 +942,10 @@ void monotonic_update(const Field& adv, const Field& field, const int stencil_ex
 }
 
 // field_np1 = a Wtheta field advected by the controller's wind.
-void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const int field_index) {
+void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const MolMeta& m) {
   Model& model = tc.model;
   const NamelistTransport& t = model.settings.transport;
-  check_mol_options(tc, field_index, true);
+  check_mol_options(m, true);
   const int number_substeps = get_number_mol_substeps(tc);
   const r_def dt_mol_substep = tc.dt_substep * 1.0 / static_cast<r_def>(number_substeps);
   const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
@@ -867,22 +967,120 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     rk_stage_state(rhs_field, rk, rk_field, stage);
     builtins::setval_c(u_grad_f, 0.0);
     if (t.operators == "fem") {
-      fem_wtheta_advective(model, u_grad_f, rhs_field, tc.transporting_wind);
+      fem_wtheta_advective(model, u_grad_f, rhs_field, tc.wind_3d);
     } else {
-    hori_reconstruct(model, recon, rhs_field);
-    poly_adv_update(u_grad_f, recon, tc.transporting_wind);
-    poly1d_vert_adv(model, u_grad_f, tc.transporting_wind, rhs_field, t.log_space[field_index],
-                    t.reversible[field_index] && final_rk_stage);
+    hori_reconstruct(model, recon, rhs_field, m.hmono == 3, m.enforce_min, m.min_value);
+    poly_adv_update(u_grad_f, recon, tc.wind_3d);
+    poly1d_vert_adv(model, u_grad_f, tc.wind_3d, rhs_field, m.log_space, m.reversible && final_rk_stage,
+                    m.vmono == 3);
     }
     builtins::X_times_Y(rhs, u_grad_f, get_mm_wtheta_lumped_inv(model));
     // advective_and_flux_alg: 'clipping' limits the last stage's increment.
-    const bool clip_h = t.horizontal_monotone[field_index] == 2, clip_v = t.vertical_monotone[field_index] == 2;
+    const bool clip_h = m.hmono == 2, clip_v = m.vmono == 2;
     if (final_rk_stage && (clip_h || clip_v))
       monotonic_update(rhs, field_n, t.fv_horizontal_order / 2, dt_mol_substep, clip_h, clip_v);
     builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
   }
   }
+  // end_of_advective_step_alg
+  if (m.enforce_min) builtins::inc_max_aX(m.min_value, field_np1);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
+}
+
+// Port of mol_consistent_alg for a Wtheta field (unsplit): Runge-Kutta
+// stages of the advective update, accumulating the field the flux is made
+// from; that field, on the shifted mesh's W3, reconstructed and carried by
+// the dry density's flux, then end_of_consistent_step_alg.
+void mol_consistent_wtheta(TransportController& tc, FfslTransport& ftc, const Field& mr_np1, const Field& mr_in,
+                           const MolMeta& m) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  check_mol_options(m, false, true);
+  if (t.operators != "fv") throw std::runtime_error("gungho_model port: consistent method of lines is ported for 'fv'");
+  if (m.hmono != 3 || m.vmono != 3)
+    throw std::runtime_error("gungho_model port: consistent method of lines is ported with the Koren limiter only");
+  if (mr_in.fs().kind() != FsKind::Wtheta)
+    throw std::runtime_error("gungho_model port: consistent method of lines is ported for Wtheta fields only");
+  const int number_substeps = get_number_mol_substeps(tc);
+  const r_def dt_mol_substep = tc.dt_substep * 1.0 / static_cast<r_def>(number_substeps);
+  const RkWeights rk = get_rk_transport_weights(t.runge_kutta_method);
+  const int nstage = rk.nstage;
+  FluxPrecomputations& fp = ftc.get_flux_precomputations();
+  const Field& dry_flux = fp.ref_flux(1, 1);
+  const auto wt = mr_in.fs_ptr();
+  const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+  const Field flux_X(dry_flux.fs_ptr(), "flux_X"), mr_n(wt, "mr_n"), mr_for_flux(wt, "mr_for_flux"),
+      mr_sh_w3_for_flux(sh_w3, "mr_sh_w3_for_flux"), rhs_adv(wt, "rhs_adv"), rhs_field(wt, "rhs_field"),
+      u_grad_f(wt, "u_grad_f");
+  std::vector<Field> rk_field;
+  for (int stage = 0; stage < nstage; ++stage) rk_field.emplace_back(wt, "rk_field");
+  builtins::setval_X(mr_n, mr_in);
+  builtins::setval_X(mr_np1, mr_in);
+  builtins::setval_c(mr_for_flux, 0.0);
+  const Reconstruction recon = make_reconstruction(model, *wt, 4, "h_reconstruction");
+  for (int substep = 1; substep <= number_substeps; ++substep) {
+    const bool final_substep = substep == number_substeps;
+    // The final stage of the final substep is the flux below.
+    const int nstage_this_substep = final_substep ? nstage - 1 : nstage;
+    builtins::setval_X(mr_n, mr_np1);
+    builtins::inc_X_plus_bY(mr_for_flux, rk.ak[nstage - 1][0], mr_n);
+    for (int stage = 0; stage < nstage_this_substep; ++stage) {
+      const bool final_rk_stage = stage == nstage - 1;
+      builtins::setval_X(rk_field[stage], mr_np1);
+      rk_stage_state(rhs_field, rk, rk_field, stage);
+      // advective_and_flux_alg: wt_advective_update_alg
+      builtins::setval_c(u_grad_f, 0.0);
+      hori_reconstruct(model, recon, rhs_field, true, m.enforce_min, m.min_value);
+      poly_adv_update(u_grad_f, recon, tc.wind_3d);
+      poly1d_vert_adv(model, u_grad_f, tc.wind_3d, rhs_field, m.log_space, m.reversible && final_rk_stage,
+                      true);
+      builtins::X_times_Y(rhs_adv, u_grad_f, get_mm_wtheta_lumped_inv(model));
+      builtins::X_minus_bY(mr_np1, mr_n, dt_mol_substep, rhs_adv);
+      if (!final_rk_stage) builtins::inc_X_plus_bY(mr_for_flux, rk.ak[nstage - 1][stage + 1], mr_np1);
+    }
+  }
+  // The flux: with a minimum value the Wtheta dofs are used as the shifted W3 ones directly.
+  if (m.enforce_min)
+    builtins::setval_X(mr_sh_w3_for_flux, mr_for_flux.viewed_on(sh_w3));
+  else
+    wt_to_sh_w3(mr_sh_w3_for_flux, mr_for_flux);
+  builtins::setval_c(flux_X, 0.0);
+  // advective_and_flux_alg on the shifted mesh: reconstruct_w3_field_alg (3D) and the mass flux.
+  const Reconstruction recon_sh = make_reconstruction(model, *sh_w3, 6, "reconstruction");
+  hori_reconstruct(model, recon_sh, mr_sh_w3_for_flux, true, m.enforce_min, m.min_value);
+  vert_w3_reconstruct(model, recon_sh, mr_sh_w3_for_flux, m.log_space, m.reversible, true);
+  mass_flux_from_reconstruction(flux_X, dry_flux, recon_sh);
+  builtins::inc_a_times_X(1.0 / static_cast<r_def>(number_substeps), flux_X);
+  mol_end_of_consistent_step(ftc, m.name, m.log_space, m.enforce_min, m.min_value, mr_np1, mr_in, flux_X);
+}
+
+// transport_field for an unsplit method-of-lines field: by equation form.
+void mol_transport_field(TransportController& tc, FfslTransport& ftc, const Field& field_np1, const Field& field,
+                         const int i) {
+  Model& model = tc.model;
+  const NamelistTransport& t = model.settings.transport;
+  if (t.scheme[i] != 1 || t.splitting[i] != 1)
+    throw std::runtime_error("gungho_model port: " + t.field_names[i] + " transport must be 3D method of lines");
+  const MolMeta m = mol_meta(model, i, ftc.outer);
+  const bool wtheta = field.fs().kind() == FsKind::Wtheta;
+  switch (m.equation_form) {
+    case 1: {
+      if (wtheta) throw std::runtime_error("Wtheta flux is undefined");
+      Field flux;
+      mol_conservative(tc, field_np1, field, i, &flux);
+      if (m.name == t.dry_field_name && ftc.ref_field.is_initialised())
+        ftc.get_flux_precomputations().initialise_step(1, flux);
+      return;
+    }
+    case 2:
+      if (!wtheta) throw std::runtime_error("gungho_model port: advective W3 method of lines is ported for the wind only");
+      mol_advective_wtheta(tc, field_np1, field, m);
+      return;
+    case 3:
+      mol_consistent_wtheta(tc, ftc, field_np1, field, m);
+      return;
+  }
+  throw std::runtime_error("gungho_model port: unknown equation form");
 }
 
 // ---------------------------------------------------------------------------
@@ -938,7 +1136,7 @@ void mol_advective_w3(TransportController& tc, const Field& field_np1, const Fie
     rk_stage_state(rhs_field, rk, rk_field, stage);
     hori_reconstruct(model, recon, rhs_field);
     vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
-    w3_advective_update(model, rhs, recon, tc.transporting_wind);
+    w3_advective_update(model, rhs, recon, tc.wind_3d);
     builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
   }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
@@ -1164,12 +1362,24 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     }
     return;
   }
-  if (moist) throw std::runtime_error("gungho_model port: moisture transport is ported for split FFSL only");
   const bool edges_ok_mol = t.panel_edge_treatment == "none" ||
-                            (t.panel_edge_treatment == "extended_mesh" && t.oned_reconstruction);
+                            (t.panel_edge_treatment == "extended_mesh" &&
+                             (t.oned_reconstruction || t.horizontal_monotone[t.index_of("potential_temperature")] == 3));
   if ((t.operators != "fv" && t.operators != "fem") || !edges_ok_mol || t.substep_transport != "off" ||
       t.calculate_detj != "upwind")
     throw std::runtime_error("gungho_model port: this combination of transport options is not ported");
+  if (cheap_update_step) throw std::runtime_error("gungho_model port: cheap_update with method of lines is not ported");
+  // The flux precomputations (for consistent transport) of an unsplit step.
+  FfslTransport ftc(model);
+  ftc.transporting_wind = tc.transporting_wind;
+  ftc.dt_substep = tc.dt_substep;
+  ftc.reference_splitting = splitting_none;
+  ftc.outer = os ? os->outer : 0;
+  ftc.ref_field = Field(advected_fields[igh_d].fs_ptr(), "ref_field_rtran");
+  builtins::setval_X(ftc.ref_field, rho_d_latest.is_initialised() ? rho_d_latest : advected_fields[igh_d]);
+  ftc.mol_transport = [&](const Field& np1, const Field& n, const int i) { mol_transport_field(tc, ftc, np1, n, i); };
+  bool any_consistent = false;
+  for (const int e : t.equation_form) any_consistent = any_consistent || e == 3;
 
   log_event("Transporting density...", LogLevel::Debug);
   {
@@ -1177,9 +1387,13 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     if (t.scheme[i] != 1 || t.splitting[i] != 1 || t.equation_form[i] != 1)
       throw std::runtime_error("gungho_model port: density transport must be 3D method of lines, conservative");
     const Field rho_np1(advected_fields[igh_d].fs_ptr(), "rho_np1");
-    mol_conservative(tc, rho_np1, advected_fields[igh_d], i);
+    Field flux;
+    mol_conservative(tc, rho_np1, advected_fields[igh_d], i, &flux);
+    if (any_consistent) ftc.get_flux_precomputations().initialise_step(1, flux);
     builtins::X_minus_Y(advection_inc[igh_d], rho_np1, advected_fields[igh_d]);
   }
+  if (any_consistent && !ftc.get_flux_precomputations().check_all_reference_field())
+    throw std::runtime_error("gungho_model port: recovering from unsafe reference fields is not ported");
 
   log_event("Transporting wind...", LogLevel::Debug);
   {
@@ -1189,15 +1403,45 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     wind_transport(tc, advection_inc[igh_u], advected_fields[igh_u], i);
   }
 
+  if (moist) {
+    // moist_mr_transport_alg: the first nummr_to_transport mixing ratios are transported, the rest copied.
+    log_event("Transporting moisture mixing ratio fields...", LogLevel::Debug);
+    const int i = t.index_of("moisture");
+    for (int imr = 0; imr < t.nummr_to_transport; ++imr) {
+      const Field mr_np1((*mr_in)[imr].fs_ptr(), "mr_np1");
+      mol_transport_field(tc, ftc, mr_np1, (*mr_in)[imr], i);
+      builtins::setval_X((*mr_out)[imr], mr_np1);
+    }
+    for (int imr = t.nummr_to_transport; imr < nummr; ++imr) builtins::setval_X((*mr_out)[imr], (*mr_in)[imr]);
+  }
+
   log_event("Transporting potential temperature...", LogLevel::Debug);
   {
     const int i = t.index_of("potential_temperature");
-    if (t.scheme[i] != 1 || t.splitting[i] != 1 || t.equation_form[i] != 2)
-      throw std::runtime_error("gungho_model port: theta transport must be 3D method of lines, advective");
     const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
-    mol_advective_wtheta(tc, theta_np1, advected_fields[igh_t], i);
+    if (moist && t.theta_variable == "virtual_dry") {
+      // theta_transport_alg, theta_variable_virtual_dry: transport theta * (1 + mr_v / epsilon)
+      const r_def recip_epsilon = gas_constant_h2o / model.settings.rd;
+      const auto wt = advected_fields[igh_t].fs_ptr();
+      const Field mfi(wt, "moist_factor_in"), mfo(wt, "moist_factor_out"), theta_vd_in(wt, "theta_vd_in"),
+          theta_vd_out(wt, "theta_vd_out");
+      builtins::a_times_X(mfi, recip_epsilon, (*mr_in)[imr_v]);
+      builtins::a_times_X(mfo, recip_epsilon, (*mr_out)[imr_v]);
+      builtins::inc_a_plus_X(1.0, mfi);
+      builtins::inc_a_plus_X(1.0, mfo);
+      builtins::X_times_Y(theta_vd_in, advected_fields[igh_t], mfi);
+      mol_transport_field(tc, ftc, theta_vd_out, theta_vd_in, i);
+      builtins::X_divideby_Y(theta_np1, theta_vd_out, mfo);
+    } else {
+      if (moist && t.theta_variable != "dry")
+        throw std::runtime_error("gungho_model port: theta_variable '" + t.theta_variable + "' is not ported");
+      mol_transport_field(tc, ftc, theta_np1, advected_fields[igh_t], i);
+    }
+    if (moist && model.settings.theta_moist_source) theta_moist_source(ftc, theta_np1, *mr_out);
+    if (t.adjust_theta) psy::invoke(tk::sort_column_above_kernel{}, theta_np1, model.height_wth, t.adjust_theta_above);
     builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
   }
+  if (os && os->tracer_hook) os->tracer_hook(ftc);  // the physics tracers (tracer_transport.cpp)
 }
 
 // ---------------------------------------------------------------------------

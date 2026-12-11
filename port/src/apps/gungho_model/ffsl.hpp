@@ -4,6 +4,7 @@
 // Work in progress: see FFSL_PLAN.md at the top of the repository.
 #pragma once
 
+#include <functional>
 #include <array>
 #include <memory>
 #include <string>
@@ -58,9 +59,21 @@ KOKKOS_INLINE_FUNCTION int rotated_panel_neighbour(const int panel_id, const int
 
 // Fields on the prime (m = 0) or shifted (m = 1) mesh (ffsl.cpp).
 std::shared_ptr<const lfric::FunctionSpace> mesh_fs(Model& model, int m, lfric::FsKind kind);
-const lfric::Field& mesh_detj(Model& model, int m);  // get_detj_at_w3_fv
+const lfric::Field& mesh_detj(Model& model, int m);     // get_detj_at_w3_r_tran (transport)
+const lfric::Field& mesh_detj_fv(Model& model, int m);  // get_detj_at_w3_fv (the mass-matrix diagonal)
 // get_rmultiplicity_fv for W2H: one over the number of cells sharing each face.
+struct FfslTransport;
 const lfric::Field& rmultiplicity_w2h(Model& model, int m);
+// Debugging aid: with LFRIC_TRDUMP=<dir>, the owned values of a kernel call's fields, as
+// <dir>/<key>_<call>_r<rank>_<in|out>_<name>.bin (doubles), to compare with Fortran kernel captures.
+int trdump_call(const std::string& key);
+void trdump(const std::string& key, int call, const char* tag, const char* name, const lfric::Field& f);
+// end_of_consistent_step_alg for a Wtheta field after an unsplit method-of-lines step (flux on the shifted mesh).
+void mol_end_of_consistent_step(FfslTransport& tc, const std::string& name, bool log_space, bool enforce_min,
+                                lfric::r_def min_value, const lfric::Field& field_np1, const lfric::Field& mr_start,
+                                const lfric::Field& flux);
+// inject_wt_to_sh_w3_kernel: Wtheta values as the shifted mesh's W3 ones.
+void wt_to_sh_w3(const lfric::Field& sh, const lfric::Field& wt);
 // w3_to_w2_average_kernel for a W2H field (first halo row included).
 void w3_to_w2_average(const lfric::Field& w2, const lfric::Field& w3, const lfric::Field& rmult);
 
@@ -252,6 +265,8 @@ struct MolCourant {
 
 struct FfslTransport {
   Model& model;
+  // Set for unsplit method-of-lines transport: transports field index i (else split FFSL).
+  std::function<void(const lfric::Field& np1, const lfric::Field& n, int i)> mol_transport;
   lfric::Field transporting_wind;
   lfric::r_def dt_substep = 0.0;
   int num_substeps = 1;

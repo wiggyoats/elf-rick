@@ -275,7 +275,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_pert|atm/glob-gal10-pert|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_casim|atm/glob-casim|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-chebyshev: the Chebyshev mixed solver
-      "gungho_model|atm_glob_gal10_chebyshev|atm/glob-gal10-chebyshev|1|1|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_glob_gal10_chebyshev|atm/glob-gal10-chebyshev|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10_mol: method-of-lines transport (SSP3, Koren limiters, extended mesh, consistent moisture)
+      "gungho_model|atm_glob_gal10_mol|atm/glob-gal10-mol|6|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
