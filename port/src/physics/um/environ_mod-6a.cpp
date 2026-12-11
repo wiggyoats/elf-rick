@@ -279,7 +279,16 @@ void environ_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, in
     } }
   }
   if (l_tracer) {
-    throw std::runtime_error("environ_6a: lines 768-794 not ported (not run in the BOMEX reference)");
+    { const int _e6 = ntra;
+    for (ktra = 1; ktra <= _e6; ++ktra) {
+      { const int _e7 = ni;
+      for (m = 1; m <= _e7; ++m) {
+        i = idx(m);
+        tmp_fd_dtraek = ((deltak(i) * ((1.0 - amdetk(i)))) * ((trap(i, k, ktra) - trae(i, k, ktra))));
+        dtrae(i, k, ktra) = (dtrae(i, k, ktra) + (flxbydpk(i) * ((((((((1 - amdetk(i))) * ((1.0 - deltak(i)))) * ((1 + ekp14(i)))) * ((trae(i, (k + 1), ktra) - trae(i, k, ktra)))) + (a_smth * tmp_fd_dtraek)) + (amdetk(i) * ((trap(i, k, ktra) - trae(i, k, ktra))))))));
+        dtrae(i, (k + 1), ktra) = ((((flxbydpk(i) * ((1.0 - a_smth))) * delpk(i)) / delpkp1(i)) * tmp_fd_dtraek);
+      } }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("environ_6a: lines 800-812 not ported (not run in the BOMEX reference)");

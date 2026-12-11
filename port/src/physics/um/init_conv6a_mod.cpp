@@ -620,7 +620,16 @@ void init_6a_moist(int npnts, int nlev, int np_field, int ntra, double* rho_thet
     } }
   }
   if (l_tracer) {
-    throw std::runtime_error("init_6a_moist: lines 759-765 not ported (not run in the BOMEX reference)");
+    { const int _e5 = ntra;
+    for (ktra = 1; ktra <= _e5; ++ktra) {
+      { const int _e6 = nlev;
+      for (k = 1; k <= _e6; ++k) {
+        { const int _e7 = npnts;
+        for (i = 1; i <= _e7; ++i) {
+          dtrabydt(i, k, ktra) = 0.0;
+        } }
+      } }
+    } }
   }
   return;
 }
