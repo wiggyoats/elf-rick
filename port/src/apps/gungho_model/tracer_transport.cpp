@@ -102,8 +102,7 @@ void transport_collection(Model& model, FfslTransport& ftc, const std::vector<st
 std::function<void(FfslTransport&)> make_tracer_hook(Model& model, const int outer, const Stepper stepper) {
   if (!model.atm || model.settings.moisture_formulation == "dry") return {};
   if (!collections(model).any()) return {};
-  if (stepper != Stepper::siqn)
-    throw std::runtime_error("gungho_model port: tracer transport is ported for the semi-implicit stepper only");
+  if (stepper == Stepper::tr) return {};  // not transported in the TR stage of TR-BDF2
   return [&model, outer](FfslTransport& ftc) {
     const Tracers t = collections(model);
     atm::Store& store = model.atm->store;

@@ -4841,3 +4841,25 @@ The suite's analytic start is all ocean, so no category would hold ice; the refe
 C24_MG, and turns off the lake water correction, which divides by the global wet-soil area (zero with no
 land; the Fortran stops with a floating-point exception). Test `regression_atm_glob_gc6`, 12 steps.
 
+## 2026-12-11 — nwp_gal10-tr_bdf2: the moist TR-BDF2 timestep
+
+The port's TR-BDF2 step was dry. With moisture it now keeps the mixing ratios at the start of the step and
+after slow physics (`mr_n`, `mr_dag`) and at the start of the BDF2 stage (`mr_bdf`), transports them in both
+stages, updates the moist dynamics factors after every solve, applies the solver's moisture correction after
+the TR stage (with the solver's dry flux scaled by gamma3) and at the last BDF2 outer iteration, and ends with
+the cloud update as the semi-implicit step does.
+
+The tracers (cloud fractions, prognostic convection fields) are not transported in the TR stage. In the BDF2
+stage they are transported over the whole step: the transport control starts a second controller with the
+semi-implicit (time-averaged) wind from the density at the start of the step, and at the last outer
+iteration gives it the dry mass flux built up over the step — the TR transport's flux, gamma3 times the TR
+solver's flux, and the BDF2 transport's flux — as its reference flux
+(`transport_controller%initialise_flux_precomputations`). Earlier outer iterations use horizontal
+semi-Lagrangian transport (`si_outer_transport`) and need no reference flux. The split FFSL density transport
+now records its whole-step flux (`set_total_ref_flux`), and the flux precomputations can be built in tracer
+form from a given flux split over the steps.
+
+The suite's XIOS diagnostics are off (`write_diag`): the Fortran stops in XIOS writing a field the
+iodef does not declare. The 1-rank and 6-rank Fortran runs differ in the last bits (global sums), and the port
+matches each; the test runs 6 ranks against the 6-rank reference, 12 steps.
+

@@ -1298,6 +1298,23 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       ffsl_split_transport_field(ftc, rho_np1, advected_fields[igh_d], i);
       builtins::X_minus_Y(advection_inc[igh_d], rho_np1, advected_fields[igh_d]);
     }
+    // The dry mass flux of the step (TR-BDF2: the TR flux, then the TR and
+    // BDF2 fluxes together).
+    Field tr_and_bdf2_flux;
+    if (os && os->total_dry_flux) {
+      const int last = model.settings.outer_iterations;
+      const Field& total = *os->total_dry_flux;
+      const Field& flux_this_outer = ftc.get_flux_precomputations().total_ref_flux();
+      if (!flux_this_outer.is_initialised()) throw std::runtime_error("gungho_model port: no total reference flux");
+      if (cheap || (stepper == Stepper::bdf2 && outer == last)) {
+        builtins::inc_X_plus_Y(total, flux_this_outer);
+      } else if (stepper == Stepper::bdf2 && outer < last) {
+        tr_and_bdf2_flux = Field(total.fs_ptr(), "tr_and_bdf2_flux");
+        builtins::X_plus_Y(tr_and_bdf2_flux, total, flux_this_outer);
+      } else if (stepper == Stepper::tr && outer == last) {
+        builtins::setval_X(total, flux_this_outer);
+      }
+    }
     // check_reference_field (any field transported in consistent form)
     bool any_consistent = false;
     for (const int e : t.equation_form) any_consistent = any_consistent || e == 3;
@@ -1353,7 +1370,35 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       if (t.adjust_theta) psy::invoke(tk::sort_column_above_kernel{}, theta_np1, model.height_wth, t.adjust_theta_above);
       builtins::X_minus_Y(advection_inc[igh_t], theta_np1, advected_fields[igh_t]);
     }
-    if (os && os->tracer_hook) os->tracer_hook(ftc);  // the physics tracers (tracer_transport.cpp)
+    // The physics tracers (tracer_transport.cpp). In the BDF2 stage they are
+    // transported over the whole step: a controller with the time-averaged
+    // wind from the density at the start of the step, and (at the last
+    // outer iteration) the dry flux built up over the step.
+    FfslTransport* tracer_tc = &ftc;
+    std::unique_ptr<FfslTransport> ftc_whole;
+    if (moist && stepper == Stepper::bdf2 && os && os->tracer_hook) {
+      if (!os->rho_d_n_start || !os->total_dry_flux)
+        throw std::runtime_error("gungho_model port: BDF2 tracer transport needs rho_d_n_start and total_dry_flux");
+      if (t.consistent_metric) throw std::runtime_error("gungho_model port: consistent_metric with TR-BDF2 is not ported");
+      TransportController tc2 = initialise_transport_controller(model, wind_n_in, wind_np1, Stepper::siqn);
+      if (t.substep_transport == "adaptive" && tc2.max_lipschitz_3d > 0.95)
+        throw std::runtime_error("gungho_model port: transport substepping is not ported");
+      ftc_whole = std::make_unique<FfslTransport>(model);
+      ftc_whole->transporting_wind = tc2.transporting_wind;
+      ftc_whole->dt_substep = tc2.dt_substep;
+      ftc_whole->outer = outer;
+      ftc_whole->ref_field = Field(advected_fields[igh_d].fs_ptr(), "ref_field_rtran");
+      builtins::setval_X(ftc_whole->ref_field, *os->rho_d_n_start);
+      if (t.adjust_vhv_wind) ftc_whole->initialise_watkins();
+      finish_transport_controller(model, tc2);
+      if (outer == model.settings.outer_iterations) {
+        ftc_whole->initialise_flux_precomputations(*os->total_dry_flux);
+      } else if (!(t.si_outer_transport == "advective" || t.si_outer_transport == "horizontal_sl")) {
+        ftc_whole->initialise_flux_precomputations(tr_and_bdf2_flux);
+      }
+      tracer_tc = ftc_whole.get();
+    }
+    if (os && os->tracer_hook) os->tracer_hook(*tracer_tc);
     if (cheap_update_step) {
       // The increments are relative to the advanced state: add the previous ones.
       builtins::inc_X_plus_Y(advection_inc[igh_d], (*os->prev_inc)[igh_d]);
