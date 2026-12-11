@@ -143,7 +143,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   if (l_use_surf_in_ri) throw std::runtime_error("bdy_expl2: l_use_surf_in_ri not ported");
   if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda)
     throw std::runtime_error("bdy_expl2: sg_orog_mixing extended_tail not ported");
-  if (blending_option != off) throw std::runtime_error("bdy_expl2: blending_option not ported");
+  if (blending_option == blend_cth_shcu_only) throw std::runtime_error("bdy_expl2: blend_cth_shcu_only not ported");
   if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
     throw std::runtime_error("bdy_expl2: local_fa not ported");
   if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based && cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::imdi_rhcpt &&
@@ -260,13 +260,18 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       }
   }
 
-  // .not. l_subfilter_vert
-  for (int k = 2; k <= bl_levels; ++k)
-    for (int i = 1; i <= n; ++i) {
-      const double dzu = u_p(i, k) - u_p(i, k - 1);
-      const double dzv = v_p(i, k) - v_p(i, k - 1);
-      dvdzm(i, k) = fmax2(1.0e-12, std::sqrt(dzu * dzu + dzv * dzv) * rdz(i, k));
-    }
+  if (!turb_diff_mod::l_subfilter_vert) {
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double dzu = u_p(i, k) - u_p(i, k - 1);
+        const double dzv = v_p(i, k) - v_p(i, k - 1);
+        dvdzm(i, k) = fmax2(1.0e-12, std::sqrt(dzu * dzu + dzv * dzv) * rdz(i, k));
+      }
+  } else {
+    // the 3D shear the Smagorinsky scheme computed (not a single-column model)
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) dvdzm(i, k) = fmax2(1.0e-12, visc_m(i, k - 1));
+  }
 
   A2<double> rmlmax2(1, n, 1, bl_levels);
   if (turb_diff_mod::l_subfilter_horiz || turb_diff_mod::l_subfilter_vert) {
@@ -457,8 +462,14 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       const double weight1 = z_tq(i, k) - z_tq(i, k - 1);
       const double weight2 = z_tq(i, k) - z_uv(i, k);
       const double weight3 = z_uv(i, k) - z_tq(i, k - 1);
-      if (k == bl_levels) rhokh(i, k) = (weight2 / weight1) * rhokh_th(i, k);
-      else rhokh(i, k) = (weight3 / weight1) * rhokh_th(i, k + 1) + (weight2 / weight1) * rhokh_th(i, k);
+      if (k == bl_levels) {
+        rhokh(i, k) = (weight2 / weight1) * rhokh_th(i, k);
+        if (blending_option != off) weight_1dbl_rho(i, k) = (weight2 / weight1) * weight_1dbl(i, k);
+      } else {
+        rhokh(i, k) = (weight3 / weight1) * rhokh_th(i, k + 1) + (weight2 / weight1) * rhokh_th(i, k);
+        if (blending_option != off)
+          weight_1dbl_rho(i, k) = (weight3 / weight1) * weight_1dbl(i, k + 1) + (weight2 / weight1) * weight_1dbl(i, k);
+      }
       if (local_fa == free_trop_layers || local_fa == smooth_to_bdys) {
         // elh is already included in rhokh_th, so elh_rho is not applied here
       } else if ((sbl_op != equilibrium_sbl) || (fb_surf(i) > zero)) {
@@ -498,6 +509,10 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       coupled(i) = 0;
     }
   }
+
+  if (BL_diag.l_weight1d)
+    for (int k = 1; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) BL_diag.weight1d(i, k) = weight_1dbl(i, k);
 
   kmkh(n, bl_levels, BL_diag, ntml, cumulus, ntdsc, sml_disc_inv, dsc_disc_inv, weight_1dbl, weight_1dbl_rho, rhokm,
        rhokh, rhokmz, rhokhz, rhokm_top, rhokh_top, tke_loc);
@@ -564,10 +579,37 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     for (int k = 2; k <= kp - 1; ++k) BL_diag.tke(i, k) = fmax2(tke_loc(i, k), tke_nl(i, kp));
   }
 
-  if (turb_diff_mod::l_subfilter_horiz || turb_diff_mod::l_subfilter_vert) {
-    // 2d_smag (blending off): visc_m, visc_h on entry are the shear; now lambda^2*S*FM and lambda^2*S*FH
-    if (blending_option != off || turb_diff_mod::l_subfilter_vert)
-      throw std::runtime_error("bdy_expl2: smagorinsky blending/vertical not ported");
+  if (blending_option != off && turb_diff_mod::l_blend_isotropic) {
+    // the blended diffusion coefficients for the Smagorinsky scheme too
+    const auto except_cu = [&](int i) { return blending_option == blend_except_cu && cumulus(i) && ntdsc(i) == 0; };
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (except_cu(i)) {
+          visc_m(i, k) = visc_m(i, k) * rneutml_sq(i, k) * fm_3d(i, k + 1);
+          visc_h(i, k) = visc_h(i, k) * rneutml_sq(i, k) * fh_3d(i, k + 1);
+          if (k == bl_levels - 1) {
+            visc_m(i, k + 1) = visc_m(i, k + 1) * rneutml_sq(i, k + 1);
+            visc_h(i, k + 1) = visc_h(i, k + 1) * rneutml_sq(i, k + 1);
+          }
+        } else {
+          visc_m(i, k) = rhokm(i, k + 1) / rho_wet_tq(i, k);
+        }
+      }
+    for (int k = 1; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (except_cu(i)) continue;
+        if (k > 1) {
+          const double weight1 = z_uv(i, k + 1) - z_uv(i, k);
+          const double weight2 = z_tq(i, k) - z_uv(i, k);
+          const double weight3 = z_uv(i, k + 1) - z_tq(i, k);
+          visc_h(i, k) = (weight2 * (rhokh(i, k + 1) / rho_mix(i, k + 1)) + weight3 * (rhokh(i, k) / rho_mix(i, k))) / weight1;
+        } else {
+          visc_h(i, k) = rhokh_th(i, k + 1) / rho_wet_tq(i, k);
+        }
+      }
+  } else if (turb_diff_mod::l_subfilter_horiz || turb_diff_mod::l_subfilter_vert) {
+    // visc_m, visc_h on entry are the shear; now lambda^2*S*FM and lambda^2*S*FH
+    if (turb_diff_mod::l_subfilter_vert) throw std::runtime_error("bdy_expl2: 3d_smag (sub-filter vertical, no blending) not ported");
     for (int k = 1; k <= bl_levels; ++k) {
       for (int i = 1; i <= n; ++i) {
         visc_m(i, k) = visc_m(i, k) * rneutml_sq(i, k);

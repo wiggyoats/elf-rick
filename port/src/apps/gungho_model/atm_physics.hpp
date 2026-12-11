@@ -31,6 +31,12 @@ class AtmPhysics {
   // dtheta and du are set and the mixing ratios the model holds updated.
   void fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star, const lfric::Field& u_star,
                     int outer);
+  // electric_main_alg: the lightning scheme (its flash potential, read by nothing else).
+  void electric_main(double dt);
+  // smagorinsky_alg with placement 'outer': the mixing of the current state, whose increments are added to the
+  // fast physics' dtheta and du and to the mixing ratios the model holds.
+  void smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho, const lfric::Field& dtheta,
+                         const lfric::Field& du);
   // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment
   // dtheta_cld, and the mixing ratios, which the model holds.
   void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld,

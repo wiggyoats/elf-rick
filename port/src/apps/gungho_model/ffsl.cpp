@@ -1439,13 +1439,15 @@ namespace {
 
 // The departure level of every Wtheta level of a column, and the W3 version,
 // as compute_vertical_*_coef_code (1-based arrays; index 0 unused).
-const FfslTransport::SlWeights& sl_weights(FfslTransport& tc, const Field& field, const bool hermite, const int splitting,
+// (order: 0 linear, 1 cubic Hermite, 2 cubic)
+const FfslTransport::SlWeights& sl_weights(FfslTransport& tc, const Field& field, const int order, const int splitting,
                                            const int step) {
   Model& model = tc.model;
   const FunctionSpace& fs = field.fs();
   const bool wtheta = fs.kind() == FsKind::Wtheta;
   const int frac = get_splitting_fraction(splitting, step);
-  const int s = wtheta ? 1 : 0, o = hermite ? 1 : 0;
+  const int s = wtheta ? 1 : fs.kind() == FsKind::W2H ? 2 : 0, o = order;
+  const bool cubic = order > 0, hermite = order == 1;
   FfslTransport::SlWeights& w = tc.sl_weights[s][o][frac];
   if (tc.sl_weights_built[s][o][frac]) return w;
   if (!model.settings.departure_vertical_method.empty() && model.settings.departure_vertical_method != "timeaverage")
@@ -1462,10 +1464,10 @@ const FfslTransport::SlWeights& sl_weights(FfslTransport& tc, const Field& field
     w.index[i] = FieldT<int>(field.fs_ptr(), "sl_indices");
   }
   constexpr int dep_depth = 1;
-  if (hermite)
+  if (cubic)
     psy::invoke(ffsl_k::compute_vertical_cubic_coef_kernel{}, psy::stencil(dep, dep_depth),
                 psy::stencil(height, dep_depth), w.coef[0], w.coef[1], w.coef[2], w.coef[3], w.index[0], w.index[1],
-                w.index[2], w.index[3], true);
+                w.index[2], w.index[3], hermite);
   else
     psy::invoke(ffsl_k::compute_vertical_linear_coef_kernel{}, psy::stencil(dep, dep_depth),
                 psy::stencil(height, dep_depth), w.coef[0], w.coef[1]);
@@ -1479,16 +1481,15 @@ void vertical_sl_advective(FieldTransport& ft, const Field& field_np1, const Fie
   const NamelistTransport& t = model.settings.transport;
   if (t.vertical_sl_order != "cubic")
     throw std::runtime_error("gungho_model port: only cubic vertical semi-Lagrangian transport is ported");
-  if (!ft.reversible)
-    throw std::runtime_error("gungho_model port: only reversible (cubic Hermite) vertical semi-Lagrangian is ported");
   const int monotone = ft.vertical_monotone, monotone_order = t.vertical_monotone_order[ft.index];
   if (monotone != 1 && monotone != 4 && monotone != 5) throw std::runtime_error("vertical_sl_advective: Invalid monotone");
   const FunctionSpace& fs = field_n.fs();
-  if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta)
+  if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta && fs.kind() != FsKind::W2H)
     throw std::runtime_error("gungho_model port: vertical semi-Lagrangian transport of this space is not ported");
   builtins::setval_X(field_np1, field_n);
-  const FfslTransport::SlWeights& lin = sl_weights(ft.tc, field_n, false, ft.splitting, ft.split_step);
-  const FfslTransport::SlWeights& cub = sl_weights(ft.tc, field_n, true, ft.splitting, ft.split_step);
+  // (a reversible field: cubic Hermite, else the cubic of vertical_sl_order)
+  const FfslTransport::SlWeights& lin = sl_weights(ft.tc, field_n, 0, ft.splitting, ft.split_step);
+  const FfslTransport::SlWeights& cub = sl_weights(ft.tc, field_n, ft.reversible ? 1 : 2, ft.splitting, ft.split_step);
   psy::invoke(ffsl_k::vertical_cubic_sl_kernel{}, field_np1, cub.coef[0], cub.coef[1], cub.coef[2], cub.coef[3],
               cub.index[0], cub.index[1], cub.index[2], cub.index[3], lin.coef[0], lin.coef[1], monotone,
               monotone_order, ft.log_space);
@@ -1549,10 +1550,13 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   Model& model = ft.tc.model;
   const NamelistTransport& t = model.settings.transport;
   const FunctionSpace& fs = field_n.fs();
-  if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta)
+  const bool w2h = fs.kind() == FsKind::W2H;
+  if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta && !w2h)
     throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport of this space is not ported");
-  if (!model.u.fs().mesh().is_spherical())
-    throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport is ported for the cubed sphere only");
+  const bool cubed_sphere = model.u.fs().mesh().is_spherical();
+  if (cubed_sphere && w2h)
+    throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport of W2H on the sphere is not ported");
+  constexpr int dep_pt_depth = 1;  // (the dep_pts stencil of the W2H kernels)
   if (t.panel_edge_treatment == "extended_mesh")
     throw std::runtime_error("gungho_model port: extended-mesh semi-Lagrangian transport is not ported");
   const int step = ft.split_step;
@@ -1575,7 +1579,11 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   // First advective step with linear interpolation
   const Field field_big_halo(sp, "field_big_halo");
   builtins::setval_X(field_big_halo, field_n);
-  horizontal_linear_sl(field_xp, field_yp, field_big_halo, dep_extent, *dep_dist);
+  if (w2h)
+    psy::invoke(ffsl_k::horizontal_linear_sl_w2h_kernel{dep_extent}, field_xp, field_yp,
+                psy::stencil(field_big_halo, dep_extent), psy::stencil(*dep_dist, dep_pt_depth));
+  else
+    horizontal_linear_sl(field_xp, field_yp, field_big_halo, dep_extent, *dep_dist);
   const r_def one_over_dt = 1.0 / dt, half_dt = 0.5 * dt;
   builtins::X_minus_Y(half_increment_x, field_n, field_xp);
   builtins::inc_a_times_X(one_over_dt, half_increment_x);
@@ -1599,8 +1607,17 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   const Field field_x_big_halo(sp, "field_x_big_halo"), field_y_big_halo(sp, "field_y_big_halo");
   builtins::setval_X(field_x_big_halo, field_x);
   builtins::setval_X(field_y_big_halo, field_y);
-  horizontal_cubic_sl_sphere(model, increment_x, increment_y, field_x_big_halo, field_y_big_halo, stencil_extent,
-                             *dep_dist, ft.horizontal_monotone);
+  if (cubed_sphere)
+    horizontal_cubic_sl_sphere(model, increment_x, increment_y, field_x_big_halo, field_y_big_halo, stencil_extent,
+                               *dep_dist, ft.horizontal_monotone);
+  else if (w2h)
+    psy::invoke(ffsl_k::horizontal_cubic_sl_w2h_kernel{stencil_extent}, increment_x, increment_y,
+                psy::stencil(field_x_big_halo, stencil_extent), psy::stencil(field_y_big_halo, stencil_extent),
+                psy::stencil(*dep_dist, dep_pt_depth), ft.horizontal_monotone);
+  else
+    psy::invoke(ffsl_k::horizontal_cubic_sl_kernel{stencil_extent}, increment_x, increment_y,
+                psy::stencil(field_x_big_halo, stencil_extent), psy::stencil(field_y_big_halo, stencil_extent),
+                *dep_dist, ft.horizontal_monotone);
   builtins::X_plus_Y(increment, increment_x, increment_y);
   builtins::X_plus_Y(field_np1, field_n, increment);
   // end_of_advective_step_alg
@@ -1725,7 +1742,7 @@ void ffsl_split_transport_field(FfslTransport& tc, const Field& field_np1, const
                     t.reversible[i], t.enforce_min_value[i], t.min_value[i]};
   ft.horizontal_method = t.horizontal_method[i];
   ft.vertical_method = t.vertical_method[i];
-  if ((ft.horizontal_method != 1 && ft.horizontal_method != 2) ||
+  if ((ft.horizontal_method != 1 && ft.horizontal_method != 2 && ft.horizontal_method != 3) ||
       (ft.vertical_method != 1 && ft.vertical_method != 2 && ft.vertical_method != 3))
     throw std::runtime_error("gungho_model port: split transport is ported for method-of-lines and FFSL steps only");
   // transport_metadata%update_metadata: the earlier outer iterations of the

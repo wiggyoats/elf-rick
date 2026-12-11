@@ -371,6 +371,11 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
   builtins::X_plus_Y(f.u_star, du, state[igh_u]);
 }
 
+void smagorinsky_outer(Model& model, const Field& du, const Field& dtheta, const Field& theta, const Field& u,
+                       const Field& rho) {
+  if (model.settings.smagorinsky.outer_um) model.atm->smagorinsky_outer(theta, u, rho, dtheta, du);
+}
+
 void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);

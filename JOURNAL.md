@@ -4863,3 +4863,43 @@ The suite's XIOS diagnostics are off (`write_diag`): the Fortran stops in XIOS w
 iodef does not declare. The 1-rank and 6-rank Fortran runs differ in the last bits (global sums), and the port
 matches each; the test runs 6 ranks against the 6-rank reference, 12 steps.
 
+
+## 2026-12-11 — rce on BiP64x64-1500x1500: bit for bit on 1 and 4 ranks
+
+rce is a 1.5 km biperiodic radiative-convective equilibrium run with no parametrised convection or radiation.
+Ported for it:
+- **Leonard term** (`leonard_term_alg`: the kl, theta and u kernels), its increments added after slow physics.
+- **Outer Smagorinsky** (`smagorinsky_placement='outer'`), called after each fast physics.
+- **Blended 1D/3D mixing** (`blend_1dbl_fa`: `blending_option` gridindep, the turbulence length extension,
+  `weight_1dbl` and the blended `elm`/`elh` in `ex_coef`, and the isotropic `visc_m`/`visc_h` in `bdy_expl2`).
+- **`bl_mix_w`**: `bl_exp` interpolates `rhokm` to rho levels and mixes w with `tr_mix`/`imp_mix` (UM);
+  `bl_imp_du` copies `dw_bl` into the vertical faces.
+- **McCaul lightning** (`electric_main`, `flash_potential`), the `prec_only` mixed solver, and `temp_tend` in
+  pressure coordinates.
+- **Native W2 wind transport** (`native_w2_wind_transport`): the wind split into a W2H part (over the face
+  areas) and a Wtheta part (`split_w2_to_ws`), each transported, and the increments recombined
+  (`combine_ws_to_w2`, `apply_wind_metrics` on planar meshes only), then into a residual with the W2 mass matrix.
+  This needed horizontal SL on W2H (linear departure points through a CROSS2D stencil, monotone cubic), and
+  vertical SL with plain cubic Lagrange weights (`hermite=.false.`, when the field is not reversible) and on
+  W2H. As in the Fortran, the vertical SL kernel updates only the W and S faces of each W2H cell.
+
+Two fixes found by comparing the port's in-step kernel captures with a 1-rank Fortran capture:
+- The bimodal cloud (`bm`) at the end of the step read the slow physics' `exner_in_wth`. The Fortran's
+  `cld_alg` first overwrites the derived `exner_in_wth` with the solver's exner (`map_physics_scalars`); the
+  port keeps that as `exner_wth`, and the `bm` call now uses it (as `casim_ice_act` already did). Only non-PC2
+  runs call `bm` at the end of the step, so no earlier case saw this.
+- `conv_prog_precip` was always a tracer. `um_physics_init` sets `l_conv_prog_precip` only with UM
+  Gregory-Rowntree convection (rce has none). This changed no results.
+
+Also: function-local static `Field`s (Leonard's heights, the wind's face areas) were freed after
+`Kokkos::finalize` and aborted the run at exit; they now live on the model's physics fields.
+
+**Memory:** with `radiation='none'` the Fortran never sets `n_lw_band`, and its tile LW albedo field holds
+31173 bands per tile (11 GB). The Fortran needs about 38 GB on 1 rank and more than 28 GB on 4 ranks; the port
+sizes that field from `soc::n_lw_band` and runs in about 2 GB. Capturing the Fortran needs `KCAP_KERNELS`
+without `lw_rad_tile` (each capture of it is 11 GB).
+
+The Fortran's 1-rank and 4-rank checksums differ (u in the 5th digit); the port matches each. Test
+`regression_atm_bip_rce`, 4 ranks, 2 steps.
+
+**Checks:** full suite 373/373 (`thr`), `rsolver64` 183/183.
