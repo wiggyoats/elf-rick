@@ -52,13 +52,14 @@ inline void compute_geopotential(const Field& phi, const Field& height_w3, const
   psy::invoke(kernels::compute_geopotential_kernel{}, phi, height_w3, gravity, planet_radius, shallow);
 }
 
-// coriolis = the W2 operator for the Coriolis term on the sphere.
+// coriolis = the W2 operator for the Coriolis term (f_lat, in radians: the f-plane's latitude on a planar mesh).
 inline void compute_coriolis_matrix(const Operator& coriolis, const Coordinates& c, const r_def scaled_omega,
-                                    const kernels::QuadratureViews& q) {
+                                    const r_def f_lat, const kernels::QuadratureViews& q) {
   check_coordinates(c);
   if (q.nqp_h * q.nqp_v > kernels::max_nqp) throw std::runtime_error("compute_coriolis_matrix: quadrature too large");
-  psy::invoke(kernels::compute_coriolis_matrix_kernel{c.transform}, coriolis, c.chi, c.panel_id, scaled_omega,
-              0.0 /* f_lat: f-plane only */, q);
+  const bool planar = !coriolis.fs_from().mesh().is_spherical();
+  psy::invoke(kernels::compute_coriolis_matrix_kernel{c.transform, planar}, coriolis, c.chi, c.panel_id, scaled_omega,
+              f_lat, q);
 }
 
 // The fields a pressure-gradient calculation reads, brought up to date. moist_dyn_fac is the third moisture factor

@@ -63,7 +63,7 @@ struct panel_edge_dist_kernel {
 // Horizontal semi-Lagrangian transport (the 1D parts of the kernels)
 // ============================================================================
 
-inline constexpr int hsl_maxl = 96;  // points in a column
+inline constexpr int hsl_maxl = 256;  // points in a column
 inline constexpr int hsl_maxs = 33;  // cells in a one-dimensional stencil
 
 using Data = Kokkos::View<r_def*>;

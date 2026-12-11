@@ -322,7 +322,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
-      "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"
+      # comp_tran_ref_3d_l120 on BiP64x64-1500x1500: 120 levels, f-plane Coriolis, SOCRATES radiation with
+      # liquid_and_ice cloud, geostrophic and vertical advection forcing, native W2 wind transport
+      "gungho_model|atm_bip_comp_tran_3d|atm/bip-comp-tran-3d|4|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)

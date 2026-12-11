@@ -45,7 +45,7 @@ dynamics and physics options but not the data paths.
 | scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | `aerosol='um'` (UKCA/GLOMAP) not ported |
 | scm_hd209458b | no | `chemistry='um'` not ported |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
-| comp_tran_ref_3d_l120-BiP64x64 | no | not yet tried (its Leonard term is now ported) |
+| comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
 | hd209458b-C24 | no (needs socrates-spectral) | `chemistry='um'` not ported |
 | thai_ben1-C48_MG | no (needs socrates-spectral) | idealised test `isot_dry_atm` not ported |
@@ -93,7 +93,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
    ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. ~~The Smagorinsky Leonard term (rce)~~
-   (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning).
+   (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
+   comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked

@@ -1076,7 +1076,7 @@ const Operator& get_coriolis(Model& model) {
   if (!model.coriolis.is_initialised()) {
     const auto w2 = model.fs(FsKind::W2);
     model.coriolis = Operator(w2, w2, "coriolis");
-    ops::compute_coriolis_matrix(model.coriolis, model.coordinates, model.settings.gw.scaled_omega,
+    ops::compute_coriolis_matrix(model.coriolis, model.coordinates, model.settings.gw.scaled_omega, model.settings.f_lat,
                                  model.constants->quadrature());
   }
   return model.coriolis;

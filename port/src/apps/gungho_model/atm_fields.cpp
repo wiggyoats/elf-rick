@@ -338,6 +338,14 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
     if (a.literal || a.name.empty()) continue;
     const std::string& n = a.name;
     auto starts = [&](const char* p) { return n.rfind(p, 0) == 0; };
+    auto buddy_sea = [&] {
+      std::string b = config ? config->get_string("jules_sea_seaice", "buddy_sea", "off") : "off";
+      for (char& ch : b) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+      return b == "on";
+    };
+    // depth-0 region stencils (each cell its own) on a mesh of one cell, and in jules_exp without buddy_sea
+    // (jules_exp_alg's stencil_depth); else depth 1
+    const bool depth0 = ncells <= 1 || (key.rfind("jules_exp", 0) == 0 && !buddy_sea());
     if (n == "kcap_loop_start") {
       rec.put_i4(n, 1);
     } else if (n == "kcap_loop_stop") {
@@ -346,10 +354,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       rec.put_i4(n, nowned);
     } else if (n == "ncells_halo") {
       // jules_exp: last_halo_cell(stencil_depth), the depth 1 with buddy_sea on
-      std::string b = config ? config->get_string("jules_sea_seaice", "buddy_sea", "off") : "off";
-      for (char& ch : b) ch = char(std::tolower(static_cast<unsigned char>(ch)));
-      const bool buddy = b == "on";
-      rec.put_i4(n, buddy ? nhalo1 : nowned);
+      rec.put_i4(n, buddy_sea() ? nhalo1 : nowned);
     } else if (n == "nlayers") {
       rec.put_i4(n, nlayers);
     } else if (starts("nlayers_")) {
@@ -398,7 +403,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       // space (the 3x3 block of cells, less at the corners of the cubed sphere)
       auto it = by_psy.find(n.substr(0, n.size() - 13));
       std::vector<std::int32_t> sizes(ncells, 1);
-      if (ncells > 1 && it != by_psy.end() && it->second->fs) {
+      if (!depth0 && it != by_psy.end() && it->second->fs) {
         const auto& st = it->second->fs->stencil_region(1);
         const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
         for (int c = 0; c < ncells; ++c) sizes[c] = ls(c);
@@ -408,7 +413,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       auto it = by_psy.find(n.substr(0, n.size() - 15));
       if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
       const Fld& f = *it->second;
-      if (ncells > 1) {
+      if (!depth0) {
         const auto& st = f.fs->stencil_region(1);
         const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
         const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
