@@ -58,14 +58,38 @@ else()
   set(port_log "${WORK_DIR}/PET0.${checksum_name}.Log")
 endif()
 
+# Memory: GNU time records the peak of the largest process (MEMORY_PEAK_FILE, megabytes for all the
+# processes: that peak times RANKS), which tests/record_test_memory.py gathers into tests/test_memory.txt for
+# ctest's scheduling. A systemd scope caps the run at MEMORY_CAP_MB, so a run whose memory runs away is stopped
+# instead of the kernel's out-of-memory killer taking the desktop.
+set(wrapper "")
+if(MEMORY_CAP_MB AND SYSTEMD_RUN)
+  list(APPEND wrapper "${SYSTEMD_RUN}" --user --scope --quiet -p "MemoryMax=${MEMORY_CAP_MB}M" -p "MemorySwapMax=0")
+endif()
+if(GNU_TIME)
+  list(APPEND wrapper "${GNU_TIME}" -f "%M" -o "${WORK_DIR}/maxrss_kb")
+endif()
+
 separate_arguments(flag_list UNIX_COMMAND "${FLAG}")
 execute_process(
-  COMMAND ${launcher} "${EXE}" configuration.nml ${flag_list}
+  COMMAND ${wrapper} ${launcher} "${EXE}" configuration.nml ${flag_list}
   WORKING_DIRECTORY "${WORK_DIR}"
   OUTPUT_FILE "${WORK_DIR}/run.log"
   ERROR_FILE "${WORK_DIR}/run.err"
   RESULT_VARIABLE run_result)
+if(GNU_TIME AND EXISTS "${WORK_DIR}/maxrss_kb")
+  file(STRINGS "${WORK_DIR}/maxrss_kb" maxrss_lines REGEX "^[0-9]+$")
+  if(maxrss_lines)
+    list(GET maxrss_lines -1 maxrss_kb)
+    math(EXPR peak_mb "(${maxrss_kb} * ${RANKS} + 1023) / 1024")
+    file(WRITE "${WORK_DIR}/peak_memory_mb" "${peak_mb}\n")
+    message("Peak memory: ${peak_mb} MB (${RANKS} x ${maxrss_kb} kB)")
+  endif()
+endif()
 if(NOT run_result EQUAL 0)
+  if(run_result EQUAL 137 OR run_result EQUAL 143 OR run_result MATCHES "Killed|Terminated")
+    message(FATAL_ERROR "${PROGRAM} was killed (${run_result}): over its memory cap of ${MEMORY_CAP_MB} MB?")
+  endif()
   file(READ "${WORK_DIR}/run.err" err)
   message(FATAL_ERROR "${PROGRAM} failed (${run_result}): ${err}")
 endif()
