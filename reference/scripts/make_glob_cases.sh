@@ -48,6 +48,12 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-casim-ukca)   # as gal10-ukca with CASIM microphysics activated from the UKCA aerosol (casim_ukca opt, as clim_casim_ukca)
+      ATM_EXTRA_OPTS=l70_40km,ukca,casim,casim_ukca mk gal10-casim-ukca nwp_gal10-C12 4
+      $P "$R/atm/glob-gal10-casim-ukca/configuration.nml" \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

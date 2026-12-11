@@ -69,7 +69,8 @@ dynamics and physics options but not the data paths.
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
 | nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps): bit for bit, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
-| clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) runs in the model; these need their own captures, and strattrop chemistry for clim_gal10_chem |
+| CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER off) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit; all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
+| clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 
 ## Tier C: limited-area (RAL), from Met Office data and LBC files
@@ -95,7 +96,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
    ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
-   offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`); strattrop chemistry and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
+   offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); strattrop chemistry and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
