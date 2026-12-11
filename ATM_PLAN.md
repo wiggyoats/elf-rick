@@ -395,5 +395,5 @@ The Met Office rose-stem suite's lfric_atm tasks are now the list of what is lef
 for each, the inputs it needs, whether it can run here, and the port's first refusal. Fixed on the way: physics
 fields on surface tiles and sea-ice categories are sized from their axes (a run with several ice categories
 corrupted memory), every UM level set is ported, and `wind_mono_top` is ported (`regression_atm_glob_gal10_80km`:
-the suite's nwp_gal10-C12 from an analytic start, identical over 24 steps). Next: the coma9 and comorph_tb
-differences from step 2.
+the suite's nwp_gal10-C12 from an analytic start, identical over 24 steps). coma9, comorph_tb and comorph_dev match too
+(2026-12-11: graupel transport, CoMorph melting switch-off). Next: global configurations from the roadmap.

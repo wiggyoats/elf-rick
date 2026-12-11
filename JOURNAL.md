@@ -4744,3 +4744,23 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Survey:** nwp_gal10_regrav and nwp_gal10-pert match the Fortran over 4 steps. nwp_coma9 and nwp_comorph_tb
   run but differ from step 2 in the fast physics (convection); nwp_comorph_dev stops on CoMorph melt_ctl lines
   484-546.
+
+## 2026-12-11 — coma9 and comorph globals bit for bit
+
+- **How it was found:** a 2-step `glob-coma9` case captured from the Fortran (`capture_atm.sh`, calls 1-6) passes
+  every kernel on its own (`kcap_matrix.sh`), so the fault was in the step. The port's in-step captures
+  (`LFRIC_KCAP_DIR`) compared with `reference/kcap/compare_captures.py --all` showed, in step 2, only graupel
+  (`mr(imr_g)` into conv_comorph) 6% off after the transport, and theta off in the 10th digit through the
+  virtual theta. Rain and snow were identical.
+- **Cause:** the port hard-coded `nummr_to_transport = 4`. `um_physics_init` makes it 5 with UM microphysics and
+  `graupel_scheme='modified'`, and 6 with CASIM. It's now a transport setting used by `moist_mr_transport_alg` and
+  `solver_moist_correction`. Graupel first exists in step 2 (CoMorph makes it in step 1), so step 1 matched.
+- **Also:** `lsp_precfrac_checks.2` (end of step) was given the solver's exner. The Fortran passes the
+  prognostic exner, which isn't updated until the end of the step, so it's now the start-of-step exner. (It didn't
+  change the results, but the captured inputs now match.)
+- **CoMorph:** `melt_ctl` lines 484-546 (switching melting off where the melt increment went negative, then the
+  T,q solve again) and both `toggle_melt` switch-off branches (125-134, 200-224) ported. comorph_tb reaches them
+  after step 4.
+- **Tests:** new `regression_atm_glob_coma9` and `regression_atm_glob_comorph_tb` (24 steps from an analytic start,
+  identical to the Fortran). nwp_comorph_dev (4 steps) and nwp_gal10_coarse_aero (C48, 2 steps) are identical
+  too. Suite 361 of 361, `release-rsolver64` 183 of 183.

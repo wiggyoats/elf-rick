@@ -1725,9 +1725,9 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
     for (int i = 0; i < nummr; ++i) export_field(store[mrn(i)], m.mr[i], nc);
   }
   if (!b4_conv && nml_.get_logical("microphysics", "l_mcr_precfrac", false)) {
-    // the prognostic precipitation fraction's checks, after the cloud update (with the solver's exner)
-    if (!store.has("exner_final")) import_field(store.create_like("exner_final", store["exner"]), exner, nc);
-    store.call("lsp_precfrac_checks.2", {}, {{"exner", "exner_final"}});
+    // the prognostic precipitation fraction's checks, after the cloud update. The Fortran passes the prognostic
+    // exner, which is updated only at the end of the step: the start-of-step exner, not the solver's
+    store.call("lsp_precfrac_checks.2");
   }
   if (!b4_conv && nml_.get_logical("microphysics", "microphysics_casim", false)) {
     // casim_activate_alg after the cloud update: theta with the cloud increment
