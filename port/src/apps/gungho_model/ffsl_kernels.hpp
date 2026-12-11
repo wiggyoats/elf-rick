@@ -992,13 +992,23 @@ struct SlDepartureColumn {
   r_def z_dep[vsl_max_levels], z_arr[vsl_max_levels], dz[vsl_max_levels];
 };
 
+// (w2h_df >= 0: the W2H dof w2h_df, whose column averages this cell's with the neighbour across that face)
 LFRIC_KERNEL void sl_departure_column(const psy::in_stencil2d<>& dep_dist_z, const psy::in_stencil2d<>& theta_height,
-                                      const int nlayers, const bool wtheta, SlDepartureColumn& c) {
+                                      const int nlayers, const bool wtheta, SlDepartureColumn& c,
+                                      const int w2h_df = -1) {
   int int_disp[vsl_max_levels], k_dep[vsl_max_levels];
   r_def frac_dist[vsl_max_levels], sign_offset[vsl_max_levels], z_arr[vsl_max_levels], z_dep[vsl_max_levels];
+  const int dn = w2h_df >= 0 ? (dep_dist_z.size(w2h_df) < 2 ? dep_dist_z.size(w2h_df) : 2) - 1 : 0;
+  const int tn = w2h_df >= 0 ? (theta_height.size(w2h_df) < 2 ? theta_height.size(w2h_df) : 2) - 1 : 0;
   for (int k = 1; k <= nlayers + 1; ++k) {
-    const r_def d = dep_dist_z(0, 0, 0, k - 1);
-    z_arr[k] = theta_height(0, 0, 0, k - 1);
+    r_def d;
+    if (w2h_df >= 0) {
+      d = 0.5 * (dep_dist_z(0, 0, 0, k - 1) + dep_dist_z(w2h_df, dn, 0, k - 1));
+      z_arr[k] = 0.5 * (theta_height(0, 0, 0, k - 1) + theta_height(w2h_df, tn, 0, k - 1));
+    } else {
+      d = dep_dist_z(0, 0, 0, k - 1);
+      z_arr[k] = theta_height(0, 0, 0, k - 1);
+    }
     int_disp[k] = static_cast<int>(d);  // INT: towards zero
     frac_dist[k] = Kokkos::fabs(d - static_cast<r_def>(int_disp[k]));
     sign_offset[k] = 0.5 * (1.0 + vsl_sign(1.0, d));
@@ -1066,13 +1076,16 @@ struct compute_vertical_linear_coef_kernel {
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_stencil2d<>& dep_dist_z,
                                const psy::in_stencil2d<>& theta_height, const psy::out<>& coef_1,
                                const psy::out<>& coef_2) const {
-    SlDepartureColumn c;
-    sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c);
-    for (int k = 1; k <= c.n; ++k) {
-      const int km = c.k_dep[k];
-      const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
-      coef_2(0, k - 1) = xi;
-      coef_1(0, k - 1) = 1.0 - xi;
+    const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
+    for (int df = 0; df < ndofs; ++df) {
+      SlDepartureColumn c;
+      sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
+      for (int k = 1; k <= c.n; ++k) {
+        const int km = c.k_dep[k];
+        const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
+        coef_2(df, k - 1) = xi;
+        coef_1(df, k - 1) = 1.0 - xi;
+      }
     }
   }
 };
@@ -1099,15 +1112,42 @@ struct compute_vertical_cubic_coef_kernel {
                                const psy::out<>& coef_2, const psy::out<>& coef_3, const psy::out<>& coef_4,
                                const psy::out<int>& index_1, const psy::out<int>& index_2,
                                const psy::out<int>& index_3, const psy::out<int>& index_4,
-                               const bool& /*hermite*/) const {
+                               const bool& hermite) const {
+    const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
+    for (int df = 0; df < ndofs; ++df) {
     SlDepartureColumn c;
-    sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c);
+    sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
     const int npts = c.n;
     for (int k = 1; k <= npts; ++k) {
       const int km = c.k_dep[k];
-      const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
+      r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
       const int i1 = km - 1 > 1 ? km - 1 : 1, i2 = km, i3 = km + 1 < npts ? km + 1 : npts,
                 i4 = km + 2 < npts ? km + 2 : npts;
+      if (!hermite) {
+        // compute_cubic_coeffs: Lagrange through the four levels, linear at the ends
+        const r_def z1 = 0.0, z2 = z1 + c.dz[i1], z3 = z2 + c.dz[i2], z4 = z3 + c.dz[i3];
+        xi = z2 + xi * (z3 - z2);
+        const r_def d1 = (z1 - z2) * (z1 - z3) * (z1 - z4), d2 = (z2 - z1) * (z2 - z3) * (z2 - z4),
+                    d3 = (z3 - z1) * (z3 - z2) * (z3 - z4), d4 = (z4 - z1) * (z4 - z2) * (z4 - z3);
+        const r_def n1 = (xi - z2) * (xi - z3) * (xi - z4), n2 = (xi - z1) * (xi - z3) * (xi - z4),
+                    n3 = (xi - z1) * (xi - z2) * (xi - z4), n4 = (xi - z1) * (xi - z2) * (xi - z3);
+        r_def a = n1 / d1, b = n2 / d2, cc = n3 / d3, d = n4 / d4;
+        if (i1 == i2 || i3 == i4) {
+          a = 0.0;
+          b = (z3 - xi) / (z3 - z2);
+          cc = 1.0 - b;
+          d = 0.0;
+        }
+        coef_1(df, k - 1) = a;
+        coef_2(df, k - 1) = b;
+        coef_3(df, k - 1) = cc;
+        coef_4(df, k - 1) = d;
+        index_1(df, k - 1) = i1;
+        index_2(df, k - 1) = i2;
+        index_3(df, k - 1) = i3;
+        index_4(df, k - 1) = i4;
+        continue;
+      }
       const r_def alpha = c.dz[i1] / c.dz[i2];
       const r_def beta = c.dz[i3] / c.dz[i2];
       const r_def inv_1p_alpha = 1.0 / (1.0 + alpha);
@@ -1135,14 +1175,15 @@ struct compute_vertical_cubic_coef_kernel {
         cc = c2 + c3 * inv_1p_alpha;
         d = c4 * inv_1p_beta;
       }
-      coef_1(0, k - 1) = a;
-      coef_2(0, k - 1) = b;
-      coef_3(0, k - 1) = cc;
-      coef_4(0, k - 1) = d;
-      index_1(0, k - 1) = i1;
-      index_2(0, k - 1) = i2;
-      index_3(0, k - 1) = i3;
-      index_4(0, k - 1) = i4;
+      coef_1(df, k - 1) = a;
+      coef_2(df, k - 1) = b;
+      coef_3(df, k - 1) = cc;
+      coef_4(df, k - 1) = d;
+      index_1(df, k - 1) = i1;
+      index_2(df, k - 1) = i2;
+      index_3(df, k - 1) = i3;
+      index_4(df, k - 1) = i4;
+    }
     }
   }
 };
@@ -1174,15 +1215,17 @@ struct vertical_cubic_sl_kernel {
                                const int& monotone, const int& monotone_order, const bool& log_space) const {
     constexpr r_def eps_r_tran = 2.220446049250313e-16;
     const int nl = f.ndf() == 2 ? col.nlayers : col.nlayers - 1;
+    const int ndofs = f.ndf() == 4 ? 2 : 1;  // (W2H: the W and S faces, as the Fortran)
+    for (int df = 0; df < ndofs; ++df) {
     r_def loc[4][vsl_max_levels], dep[vsl_max_levels];
     for (int k = 1; k <= nl; ++k) {
-      loc[0][k] = f(0, ci1(0, k - 1) - 1);
-      loc[1][k] = f(0, ci2(0, k - 1) - 1);
-      loc[2][k] = f(0, ci3(0, k - 1) - 1);
-      loc[3][k] = f(0, ci4(0, k - 1) - 1);
+      loc[0][k] = f(df, ci1(df, k - 1) - 1);
+      loc[1][k] = f(df, ci2(df, k - 1) - 1);
+      loc[2][k] = f(df, ci3(df, k - 1) - 1);
+      loc[3][k] = f(df, ci4(df, k - 1) - 1);
     }
     for (int k = 1; k <= nl; ++k) {
-      const r_def a = cc1(0, k - 1), b = cc2(0, k - 1), c = cc3(0, k - 1), d = cc4(0, k - 1);
+      const r_def a = cc1(df, k - 1), b = cc2(df, k - 1), c = cc3(df, k - 1), d = cc4(df, k - 1);
       if (log_space) {
         r_def l[4];
         for (int i = 0; i < 4; ++i) {
@@ -1205,7 +1248,7 @@ struct vertical_cubic_sl_kernel {
           tau = (0.5 + vsl_sign(0.5, (f2 - fd) * (f3 - fd))) *
                 (1.0 - (0.5 + vsl_sign(0.5, (f2 - f1) * (f3 - f4))) * (0.5 + vsl_sign(0.5, (fd - f2) * (f2 - f1))));
         }
-        const r_def l1 = lc1(0, k - 1), l2 = lc2(0, k - 1);
+        const r_def l1 = lc1(df, k - 1), l2 = lc2(df, k - 1);
         if (monotone_order == 1) {
           // MIN(MAX(f2, f3), MAX(fd, MIN(f2, f3)))
           const r_def mx23 = f3 > f2 ? f3 : f2, mn23 = f3 < f2 ? f3 : f2;
@@ -1221,7 +1264,8 @@ struct vertical_cubic_sl_kernel {
         }
       }
     }
-    for (int k = 1; k <= nl; ++k) f(0, k - 1) = dep[k];
+    for (int k = 1; k <= nl; ++k) f(df, k - 1) = dep[k];
+    }
   }
 };
 

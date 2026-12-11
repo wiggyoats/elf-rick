@@ -18,6 +18,7 @@
 #include "apps/gungho_model/semi_implicit.hpp"
 #include "apps/gungho_model/transport_kernels.hpp"
 #include "apps/gungho_model/sample_field_kernel.hpp"
+#include "apps/gungho_model/wind_ws_kernels.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
@@ -1162,6 +1163,8 @@ template <class Transport>
 void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, const Transport& transport_component);
 
 void wind_transport(TransportController& tc, const Field& rhs_u, const Field& wind_n, const int field_index) {
+  if (tc.model.settings.transport.native_w2_wind_transport)
+    throw std::runtime_error("gungho_model port: native W2 wind transport is ported for the FFSL steps only");
   wind_transport_with(tc.model, rhs_u, wind_n, [&](const Field& np1, const Field& n) {
     mol_advective_w3(tc, np1, n, field_index);
   });
@@ -1210,6 +1213,43 @@ void wind_transport_with(Model& model, const Field& rhs_u, const Field& wind_n, 
     dump("dbg_wind.bin", wind_n);
     dump("dbg_rhs.bin", rhs_u);
   }
+  log_field_minmax(LogLevel::Debug, "advection increment", rhs_u);
+}
+
+// wind_transport_alg with native_w2_wind_transport: the wind split into a horizontal W2H part and a vertical
+// Wtheta part, each transported by `transport_field(np1, n)`, and the increments put back together as a W2 field
+// with the face areas and level slopes, then into a residual with the W2 mass matrix.
+template <class Transport>
+void native_w2_wind_transport(Model& model, const Field& rhs_u, const Field& wind_n, const Transport& transport_field) {
+  if (model.settings.si_momentum_equation) {
+    builtins::setval_c(rhs_u, 0.0);
+    return;
+  }
+  if (wind_n.fs().mesh().is_spherical())
+    throw std::runtime_error("gungho_model port: native W2 wind transport is ported on planar meshes only");
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  const auto face_ew = psy::read_only(c.face_selector_ew, *c.w3_2d);
+  const auto face_ns = psy::read_only(c.face_selector_ns, *c.w3_2d);
+  // (the physics' face areas if it has them: get_da_at_w2)
+  const Field da = model.physics && model.physics->da_at_w2.is_initialised() ? model.physics->da_at_w2
+                                                                               : compute_da_at_w2(model);
+  const auto w2h = model.fs(FsKind::W2H), wt = model.fs(FsKind::Wtheta), w2 = model.fs(FsKind::W2);
+  const Field uv_n(w2h, "uv_w2h_n"), uv_np1(w2h, "uv_w2h_np1"), uv_inc(w2h, "uv_w2h_inc");
+  const Field w_n(wt, "w_wt_n"), w_np1(wt, "w_wt_np1"), w_inc(wt, "w_wt_inc");
+  builtins::setval_c(uv_n, 0.0);
+  psy::invoke(wind_ws::split_w2_to_ws_kernel{}, uv_n, w_n, wind_n, model.coordinates.chi[2], da, face_ew, face_ns);
+  transport_field(uv_np1, uv_n);
+  transport_field(w_np1, w_n);
+  const Field u_inc(w2, "u_w2_inc"), u_inc_metrics(w2, "u_w2_inc_with_metrics");
+  builtins::X_minus_Y(uv_inc, uv_np1, uv_n);
+  builtins::X_minus_Y(w_inc, w_np1, w_n);
+  builtins::setval_c(u_inc, 0.0);
+  builtins::setval_c(u_inc_metrics, 0.0);
+  psy::invoke(wind_ws::combine_ws_to_w2_kernel{}, u_inc, uv_inc, w_inc, face_ew, face_ns);
+  psy::invoke(wind_ws::apply_wind_metrics_planar_kernel{}, u_inc_metrics, u_inc, da, model.coordinates.chi);
+  builtins::setval_c(rhs_u, 0.0);
+  ops::matrix_vector(rhs_u, u_inc_metrics, model.constants->mass_matrix(FsKind::W2));
+  ops::enforce_bc(rhs_u);
   log_field_minmax(LogLevel::Debug, "advection increment", rhs_u);
 }
 
@@ -1324,9 +1364,13 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
     {
       const int i = t.index_of("wind");
       if (t.equation_form[i] != 2) throw std::runtime_error("gungho_model port: FFSL wind transport must be advective");
-      wind_transport_with(model, advection_inc[igh_u], advected_fields[igh_u], [&](const Field& np1, const Field& n) {
+      const auto transport_field = [&](const Field& np1, const Field& n) {
         ffsl_split_transport_field(ftc, np1, n, i);
-      });
+      };
+      if (t.native_w2_wind_transport)
+        native_w2_wind_transport(model, advection_inc[igh_u], advected_fields[igh_u], transport_field);
+      else
+        wind_transport_with(model, advection_inc[igh_u], advected_fields[igh_u], transport_field);
     }
     if (moist) {
       // moist_mr_transport_alg: the first nummr_to_transport mixing

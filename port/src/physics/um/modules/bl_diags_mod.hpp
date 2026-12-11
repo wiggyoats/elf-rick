@@ -9,8 +9,8 @@
 namespace lfric::physics {
 
 struct BLDiag {
-  bool l_tke = false, l_elm3d = false, l_gradrich = false;
-  A2<double> tke, elm3d, gradrich;  // (1:seg_len, 1:bl_levels)
+  bool l_tke = false, l_elm3d = false, l_gradrich = false, l_weight1d = false;
+  A2<double> tke, elm3d, gradrich, weight1d;  // (1:seg_len, 1:bl_levels)
 };
 
 }  // namespace lfric::physics

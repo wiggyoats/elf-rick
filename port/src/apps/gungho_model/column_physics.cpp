@@ -278,10 +278,18 @@ void relax_increment(Model& model, const Field& d, const Field& mean, const Fiel
 // temp_tend_profile_alg: dtheta = dt * (temperature tendency) / exner.
 void temp_tend_profile(Model& model, const Field& dtheta, const Field& exner_in_wth, const r_def time_now) {
   const ProfileForcing& f = model.settings.physics.temp_tend;
-  require_height(f, "temp_tend");
+  if (f.coordinate != "height" && f.coordinate != "pressure")
+    throw std::runtime_error("gungho_model port: temp_tend coordinate '" + f.coordinate + "' is unknown");
   const std::vector<r_def> now = temporal_interp(time_now, f, f.data);
   if (f.number_heights > 1) builtins::setval_c(dtheta, 0.0);
-  set_profile(dtheta, model.height_wth, f, now);
+  if (f.number_heights > 1 && f.coordinate == "pressure") {
+    // the profile's pressures as exner, (p / p_zero)^kappa, against exner_in_wth
+    std::vector<r_def> ph(f.heights.begin(), f.heights.begin() + f.number_heights);
+    for (r_def& h : ph) h = std::pow(h / model.settings.p_zero, model.settings.kappa);
+    profile_interp(dtheta, exner_in_wth, now, ph);
+  } else {
+    set_profile(dtheta, model.height_wth, f, now);
+  }
   builtins::inc_a_times_X(model.settings.dt, dtheta);
   builtins::inc_X_divideby_Y(dtheta, exner_in_wth);
 }

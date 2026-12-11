@@ -3,6 +3,7 @@
 #include "physics/kernels/bl_exp.hpp"
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 #include "physics/column_chunks.hpp"
@@ -29,6 +30,173 @@
 #include "physics/um/modules/tuning_segments_mod.hpp"
 
 namespace lfric::physics {
+
+namespace {
+
+// imp_mix (UM): the implicit tridiagonal solve for a tracer's boundary-layer mixing. Columns 1..n, levels
+// 1..bl_levels; r_theta_levels from level 0.
+void imp_mix(const int n, const int bl_levels, A2<double>& dtrdz, A2<double>& r_theta_levels,
+             A2<double>& r_rho_levels, A2<double>& gamma_rhokh_rdz, A1<double>& gamma_rhok_dep,
+             A2<double>& f_field, A1<double>& surf_dep_flux, A2<double>& field) {
+  const int blm1 = bl_levels - 1;
+  A2<double> af(1, n, 1, bl_levels), d_field(1, n, 1, bl_levels);
+  for (int k = 2; k <= bl_levels; ++k)
+    for (int i = 1; i <= n; ++i) {
+      const double r_sq = r_rho_levels(i, k) * r_rho_levels(i, k);
+      gamma_rhokh_rdz(i, k) = r_sq * gamma_rhokh_rdz(i, k);
+      f_field(i, k) = r_sq * f_field(i, k);
+    }
+  for (int i = 1; i <= n; ++i) {
+    const double r_sq = r_theta_levels(i, 0) * r_theta_levels(i, 0);
+    gamma_rhok_dep(i) = r_sq * gamma_rhok_dep(i);
+    f_field(i, 1) = r_sq * f_field(i, 1);
+    surf_dep_flux(i) = r_sq * surf_dep_flux(i);
+    d_field(i, 1) = -dtrdz(i, 1) * (f_field(i, 2) - f_field(i, 1) - surf_dep_flux(i));
+    const double cf = -dtrdz(i, 1) * gamma_rhok_dep(i);
+    af(i, 1) = -dtrdz(i, 1) * gamma_rhokh_rdz(i, 2);
+    const double rbf = 1.0 / (1.0 - af(i, 1) - cf);
+    d_field(i, 1) = rbf * d_field(i, 1);
+    af(i, 1) = rbf * af(i, 1);
+  }
+  for (int k = 2; k <= blm1; ++k)
+    for (int i = 1; i <= n; ++i) {
+      d_field(i, k) = -dtrdz(i, k) * (f_field(i, k + 1) - f_field(i, k));
+      af(i, k) = -dtrdz(i, k) * gamma_rhokh_rdz(i, k + 1);
+      const double cf = -dtrdz(i, k) * gamma_rhokh_rdz(i, k);
+      const double rbf = 1.0 / (1.0 - af(i, k) - cf * (1.0 + af(i, k - 1)));
+      d_field(i, k) = rbf * (d_field(i, k) - cf * d_field(i, k - 1));
+      af(i, k) = rbf * af(i, k);
+    }
+  for (int i = 1; i <= n; ++i) {
+    d_field(i, bl_levels) = dtrdz(i, bl_levels) * f_field(i, bl_levels);
+    const double cf = -dtrdz(i, bl_levels) * gamma_rhokh_rdz(i, bl_levels);
+    const double rbf = 1.0 / (1.0 - cf * (1.0 + af(i, blm1)));
+    d_field(i, bl_levels) = rbf * (d_field(i, bl_levels) - cf * d_field(i, blm1));
+    field(i, bl_levels) = field(i, bl_levels) + d_field(i, bl_levels);
+  }
+  for (int k = blm1; k >= 1; --k)
+    for (int i = 1; i <= n; ++i) {
+      d_field(i, k) = d_field(i, k) - af(i, k) * d_field(i, k + 1);
+      field(i, k) = field(i, k) + d_field(i, k);
+    }
+  for (int k = 1; k <= bl_levels; ++k) {
+    if (k > 1) {
+      for (int i = 1; i <= n; ++i) {
+        const double rr_sq = 1.0 / (r_rho_levels(i, k) * r_rho_levels(i, k));
+        gamma_rhokh_rdz(i, k) = rr_sq * gamma_rhokh_rdz(i, k);
+        f_field(i, k) = rr_sq * f_field(i, k);
+        f_field(i, k) = f_field(i, k) - gamma_rhokh_rdz(i, k) * (d_field(i, k) - d_field(i, k - 1));
+      }
+    } else {
+      for (int i = 1; i <= n; ++i) {
+        const double rr_sq = 1.0 / (r_theta_levels(i, 0) * r_theta_levels(i, 0));
+        gamma_rhok_dep(i) = rr_sq * gamma_rhok_dep(i);
+        f_field(i, 1) = rr_sq * f_field(i, 1);
+        surf_dep_flux(i) = rr_sq * surf_dep_flux(i);
+        surf_dep_flux(i) = surf_dep_flux(i) - gamma_rhok_dep(i) * d_field(i, 1);
+      }
+    }
+  }
+}
+
+// The jump of a field across the inversion at level kinv (tr_mix's dfield_sml and dfield_dsc).
+double tr_mix_inversion_jump(A2<double>& field, A2<double>& z_uv, const int i, const int k,
+                             const double zinv) {
+  const double dzlkp1 = z_uv(i, k + 2) - z_uv(i, k + 1);
+  const double dz_disc = z_uv(i, k + 2) - zinv;
+  if (dz_disc / dzlkp1 > 0.1) {
+    double d = (field(i, k + 1) - field(i, k)) * dzlkp1 / dz_disc;
+    if (field(i, k + 2) > field(i, k + 1) && field(i, k + 1) > field(i, k)) {
+      d = fmin2(field(i, k + 2) - field(i, k), d);
+    } else if (field(i, k + 2) < field(i, k + 1) && field(i, k + 1) < field(i, k)) {
+      d = fmax2(field(i, k + 2) - field(i, k), d);
+    } else {
+      d = field(i, k + 1) - field(i, k);
+    }
+    return d;
+  }
+  return field(i, k + 2) - field(i, k);
+}
+
+// tr_mix (UM): boundary-layer mixing of a tracer, with the entrainment fluxes at the inversions; gamma_in as
+// alpha_cd. rhokh_rdz from level 2, surf_em and res_factor zero (as bl_exp calls it for w).
+void tr_mix(const int n, const int bl_levels, A2<double>& r_theta_levels, A2<double>& r_rho_levels,
+            A2<double>& rhokh_rdz, A1<double>& rhokh_1, A2<double>& dtrdz, A1<int>& kent,
+            A2<double>& we_lim, A2<double>& t_frac, A2<double>& zrzi, A1<int>& kent_dsc,
+            A2<double>& we_lim_dsc, A2<double>& t_frac_dsc, A2<double>& zrzi_dsc,
+            A1<double>& zhnl, A1<double>& zhsc, A2<double>& z_uv, A2<double>& field,
+            A2<double>& f_field, A1<double>& surf_dep_flux) {
+  constexpr double smallp = std::numeric_limits<double>::min();  // tiny(one)
+  const auto gamma_in = [](const int k) { return bl_option_mod::alpha_cd(k); };
+  A1<double> rhok_dep(1, n), dfield_sml(1, n), dfield_dsc(1, n, 0.0);
+  A2<double> gamma_rhokh_rdz(1, n, 2, bl_levels);
+  for (int k = 1; k <= bl_levels; ++k) {
+    if (k > 1) {
+      for (int i = 1; i <= n; ++i) {
+        gamma_rhokh_rdz(i, k) = gamma_in(k) * rhokh_rdz(i, k);
+        f_field(i, k) = -rhokh_rdz(i, k) * (field(i, k) - field(i, k - 1));
+      }
+    } else {
+      for (int i = 1; i <= n; ++i) {
+        f_field(i, 1) = 0.0;  // surf_em
+        rhok_dep(i) = 0.0 * rhokh_1(i);  // res_factor
+        surf_dep_flux(i) = -rhok_dep(i) * field(i, 1);
+        rhok_dep(i) = gamma_in(1) * rhok_dep(i);
+      }
+    }
+  }
+  for (int i = 1; i <= n; ++i) {
+    const int k = kent(i) - 1;
+    dfield_sml(i) = k == bl_levels - 1 ? field(i, k + 1) - field(i, k)
+                                        : tr_mix_inversion_jump(field, z_uv, i, k, zhnl(i));
+  }
+  for (int i = 1; i <= n; ++i) {
+    const int k = kent_dsc(i) - 1;
+    if (k == bl_levels - 1)
+      dfield_dsc(i) = field(i, k + 1) - field(i, k);
+    else if (kent_dsc(i) > 2)
+      dfield_dsc(i) = tr_mix_inversion_jump(field, z_uv, i, k, zhsc(i));
+  }
+  for (int ient = 1; ient <= 3; ++ient) {
+    for (int i = 1; i <= n; ++i) {
+      const int k = kent(i) - 2 + ient;
+      if (k > 1 && k <= bl_levels && t_frac(i, ient) > 0.0) {
+        if (std::fabs(field(i, k) - field(i, k - 1)) >= smallp) {
+          double dfield_inv = dfield_sml(i);
+          if (dfield_sml(i) / (field(i, k) - field(i, k - 1)) < 0.0) dfield_inv = field(i, k) - field(i, k - 1);
+          double f_field_ent = t_frac(i, ient) *
+                               (f_field(i, 1) - (we_lim(i, ient) * dfield_inv + f_field(i, 1)) * zrzi(i, ient));
+          if (f_field_ent / (field(i, k) - field(i, k - 1)) > 0.0)
+            f_field_ent = -t_frac(i, ient) * we_lim(i, ient) * dfield_inv * zrzi(i, ient);
+          const int km1 = k - 1 > 2 ? k - 1 : 2;
+          gamma_rhokh_rdz(i, k) = gamma_rhokh_rdz(i, k) +
+                                  fmin2(-gamma_in(k) * f_field_ent / (field(i, k) - field(i, k - 1)),
+                                        10.0 * gamma_rhokh_rdz(i, km1));
+          f_field(i, k) = -(gamma_rhokh_rdz(i, k) / gamma_in(k)) * (field(i, k) - field(i, k - 1));
+        }
+      }
+    }
+    for (int i = 1; i <= n; ++i) {
+      const int k = kent_dsc(i) - 2 + ient;
+      if (kent_dsc(i) >= 3 && k <= bl_levels) {
+        if (t_frac_dsc(i, ient) > 0.0 && std::fabs(field(i, k) - field(i, k - 1)) >= smallp) {
+          double dfield_inv = dfield_dsc(i);
+          if (dfield_dsc(i) / (field(i, k) - field(i, k - 1)) < 0.0) dfield_inv = field(i, k) - field(i, k - 1);
+          const double f_field_ent = -t_frac_dsc(i, ient) * we_lim_dsc(i, ient) * dfield_inv * zrzi_dsc(i, ient);
+          const int km1 = k - 1 > 2 ? k - 1 : 2;
+          gamma_rhokh_rdz(i, k) = gamma_rhokh_rdz(i, k) +
+                                  fmin2(-gamma_in(k) * f_field_ent / (field(i, k) - field(i, k - 1)),
+                                        10.0 * gamma_rhokh_rdz(i, km1));
+          f_field(i, k) = -(gamma_rhokh_rdz(i, k) / gamma_in(k)) * (field(i, k) - field(i, k - 1));
+        }
+      }
+    }
+  }
+  imp_mix(n, bl_levels, dtrdz, r_theta_levels, r_rho_levels, gamma_rhokh_rdz, rhok_dep, f_field, surf_dep_flux,
+          field);
+}
+
+}  // namespace
 
 void bl_exp_code(int32_t nlayers,
     int32_t seg_len,
@@ -150,7 +318,7 @@ void bl_exp_code(int32_t nlayers,
   using namespace planet_constants_mod;
   (void)undf_wth; (void)undf_w3; (void)undf_2d; (void)undf_tile; (void)undf_surf; (void)undf_bl; (void)undf_ent;
   (void)ndf_2d; (void)ndf_tile; (void)ndf_bl; (void)ndf_ent; (void)map_tile; (void)tile_fraction; (void)tile_temperature;
-  (void)tnuc; (void)tnuc_nlcl; (void)dw_bl;
+  (void)tnuc; (void)tnuc_nlcl;
 
   const int nl = nlayers;
   const int n = seg_len;
@@ -174,7 +342,6 @@ void bl_exp_code(int32_t nlayers,
 
   if (bl_option_mod::l_use_surf_in_ri) throw std::runtime_error("bl_exp: l_use_surf_in_ri not ported");
   if (mphys_inputs_mod::l_progn_tnuc) throw std::runtime_error("bl_exp: prog_tnuc not ported");
-  if (bl_option_mod::blending_option != bl_option_mod::off) throw std::runtime_error("bl_exp: smagorinsky not ported");
   if (cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3) throw std::runtime_error("bl_exp: L_cape_opt not ported");
   if (zht || oblen || cape_undilute_2d) throw std::runtime_error("bl_exp: zht/oblen/cape_undilute diagnostics not ported");
 
@@ -309,6 +476,8 @@ void bl_exp_code(int32_t nlayers,
   BL_diag.l_elm3d = true;
   BL_diag.l_gradrich = true;
   BL_diag.tke = A2<double>(1, n, 1, bl_levels, 0.0);
+  BL_diag.l_weight1d = true;
+  BL_diag.weight1d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.elm3d = A2<double>(1, n, 1, bl_levels, 0.0);
   BL_diag.gradrich = A2<double>(1, n, 1, bl_levels, 0.0);
 
@@ -368,7 +537,39 @@ void bl_exp_code(int32_t nlayers,
             bl_type_6, bl_type_7, bl_w_var, kent, we_lim, t_frac, zrzi, kent_dsc, we_lim_dsc, t_frac_dsc, zrzi_dsc, zhsc,
             ntdsc, nbdsc, wstar, wthvs, uw0, vw0, rhcpt, tgrad_bm, mix_len_tmp);
 
-  // bl_mix_w is false (blayer namelist)
+  if (bl_option_mod::bl_mix_w) {
+    // rhokm from theta levels to rho levels, as rhokh in bdy_expl2 (rhokm's k = 1 is the surface), over dz
+    A2<double> rhokm_mix(1, n, 1, bl_levels), w_mixed(1, n, 1, bl_levels), w_flux(1, n, 1, bl_levels);
+    A1<double> surf_dep_flux(1, n), rhokm_1(1, n);
+    for (int i = 1; i <= n; ++i) rhokm_mix(i, 1) = rhokm(i, 1);
+    for (int k = 2; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        const double weight1 = z_theta(i, k) - z_theta(i, k - 1);
+        const double weight2 = z_theta(i, k) - z_rho(i, k);
+        const double weight3 = z_rho(i, k) - z_theta(i, k - 1);
+        rhokm_mix(i, k) = (weight3 / weight1) * rhokm(i, k + 1) + (weight2 / weight1) * rhokm(i, k);
+        rhokm_mix(i, k) = rhokm_mix(i, k) * rdz_charney_grid(i, k);
+      }
+    {
+      const int k = bl_levels;
+      for (int i = 1; i <= n; ++i) {
+        const double weight1 = z_theta(i, k) - z_theta(i, k - 1);
+        const double weight2 = z_theta(i, k) - z_rho(i, k);
+        rhokm_mix(i, k) = (weight2 / weight1) * rhokm(i, k);
+        rhokm_mix(i, k) = rhokm_mix(i, k) * rdz_charney_grid(i, k);
+      }
+    }
+    if (bl_option_mod::fullstress)
+      for (int k = 1; k <= bl_levels; ++k)
+        for (int i = 1; i <= n; ++i) rhokm_mix(i, k) = 2.0 * rhokm_mix(i, k);
+    for (int k = 1; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) w_mixed(i, k) = w(i, k);
+    for (int i = 1; i <= n; ++i) rhokm_1(i) = rhokm_mix(i, 1);
+    tr_mix(n, bl_levels, r_theta_levels, r_rho_levels, rhokm_mix, rhokm_1, dtrdz_charney_grid, kent, we_lim, t_frac,
+           zrzi, kent_dsc, we_lim_dsc, t_frac_dsc, zrzi_dsc, zhnl, zhsc, z_rho, w_mixed, w_flux, surf_dep_flux);
+    for (int k = 1; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) WTH(dw_bl, i, k) = w_mixed(i, k) - w(i, k);
+  }
 
   // update blended Smagorinsky diffusion coefficients only if using Smagorinsky scheme
   if (mixing_config_mod::smagorinsky) {
@@ -440,8 +641,7 @@ void bl_exp_code(int32_t nlayers,
     }
 
   for (int i = 1; i <= n; ++i) {
-    // BL_diag%weight1d(i,2): the weight of the 1-d scheme, one (blending off)
-    D2(bl_weight_1dbl, i) = 1.0;
+    D2(bl_weight_1dbl, i) = BL_diag.weight1d(i, 2);
     D2(zh_nonloc, i) = zhnl(i);
     D2(z_lcl, i) = zlcl(i);
     D2(inv_depth, i) = dzh(i);

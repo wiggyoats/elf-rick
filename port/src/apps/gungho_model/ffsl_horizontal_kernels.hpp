@@ -250,6 +250,144 @@ struct horizontal_cubic_sl_sphere_kernel {
   }
 };
 
+// horizontal_cubic_sl_kernel: both directions' cubic interpolations on a planar mesh (W3 or Wtheta).
+struct horizontal_cubic_sl_kernel {
+  static constexpr const char* name = "horizontal_cubic_sl";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(9)),                    // increment_x
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(9)),                    // increment_y
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS2D)),   // field_x
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(9), STENCIL(CROSS2D)),   // field_y
+      field(GH_REAL, GH_READ, W2H),                                            // dep_pts
+      scalar(GH_INTEGER, GH_READ));                                            // monotone
+  static constexpr auto operates_on = CELL_COLUMN;
+  int me;  // the stencil extent the algorithm gave field_x and field_y
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& increment_x, const psy::out<>& increment_y,
+                               const psy::in_stencil2d<>& field_x, const psy::in_stencil2d<>& field_y,
+                               const psy::in<>& dep_pts, const int monotone) const {
+    const int nlayers = col.nlayers;
+    const int nl = nlayers + increment_x.ndf() - 1;
+    const bool wtheta = increment_x.ndf() == 2;
+    int mx[hsl_maxs], my[hsl_maxs];
+    int xl, xr, yl, yr;
+    hsl_stencil_1d(mx, field_x, me, face_W, face_E, xl, xr);
+    hsl_stencil_1d(my, field_y, me, face_S, face_N, yl, yr);
+    const int base = increment_x.index(0);
+    r_def disp[hsl_maxl];
+    hsl_displacement(disp, dep_pts, face_W, face_E, nl, nlayers, wtheta, 1.0);
+    hsl_cubic_1d(increment_x.data, field_y.data, field_y.data, false, 0, 0, base, mx, me, xl, xr, disp, nl, monotone);
+    hsl_displacement(disp, dep_pts, face_S, face_N, nl, nlayers, wtheta, -1.0);
+    hsl_cubic_1d(increment_y.data, field_x.data, field_x.data, false, 0, 0, base, my, me, yl, yr, disp, nl, monotone);
+  }
+};
+
+// The displacement of the W2H dof df (W, S, E, N) of a column along x (xdir) or y, from the departure distances
+// of the cell's faces and those of the neighbour across (the dep_pts stencil): horizontal_*_sl_w2h_1d.
+LFRIC_KERNEL void hsl_w2h_displacement(r_def* disp, const psy::in_stencil2d<>& dep, const bool xdir, const int df,
+                                       const int nl) {
+  int l, r, lm1, rm1, lp1, rp1;
+  r_def direction;
+  if (xdir) {
+    l = dep.index(face_W, 0, face_W);
+    r = dep.index(face_W, 0, face_E);
+    lm1 = dep.size(face_S) > 1 ? dep.index(face_S, 1, face_W) : l;
+    rm1 = dep.size(face_S) > 1 ? dep.index(face_S, 1, face_E) : r;
+    lp1 = dep.size(face_N) > 1 ? dep.index(face_N, 1, face_W) : l;
+    rp1 = dep.size(face_N) > 1 ? dep.index(face_N, 1, face_E) : r;
+    direction = 1.0;
+  } else {
+    l = dep.index(face_W, 0, face_S);
+    r = dep.index(face_W, 0, face_N);
+    lm1 = dep.size(face_W) > 1 ? dep.index(face_W, 1, face_S) : l;
+    rm1 = dep.size(face_W) > 1 ? dep.index(face_W, 1, face_N) : r;
+    lp1 = dep.size(face_E) > 1 ? dep.index(face_E, 1, face_S) : l;
+    rp1 = dep.size(face_E) > 1 ? dep.index(face_E, 1, face_N) : r;
+    direction = -1.0;
+  }
+  const auto& d = dep.data;
+  // the dof's own face along the direction; the other two average the four faces across (behind or ahead)
+  const bool own_l = xdir ? df == face_W : df == face_S, own_r = xdir ? df == face_E : df == face_N;
+  const bool behind = xdir ? df == face_S : df == face_W;
+  for (int k = 0; k < nl; ++k) {
+    if (own_l) disp[k] = direction * d(l + k);
+    else if (own_r) disp[k] = direction * d(r + k);
+    else if (behind) disp[k] = 0.25 * direction * (((d(l + k) + d(r + k)) + d(lm1 + k)) + d(rm1 + k));
+    else disp[k] = 0.25 * direction * (((d(l + k) + d(r + k)) + d(lp1 + k)) + d(rp1 + k));
+  }
+}
+
+// The one-dimensional stencil of dof df of a W2H field along x or y (hsl_stencil_1d for one dof).
+LFRIC_KERNEL void hsl_w2h_stencil_1d(int* map, const psy::in_stencil2d<>& f, const int me, const int left,
+                                     const int right, const int df, int& extent_l, int& extent_r) {
+  extent_l = f.size(left) - 1;
+  extent_r = f.size(right) - 1;
+  for (int i = -extent_l; i <= 0; ++i) map[i + me] = f.index(left, -i, df);
+  for (int i = 1; i <= extent_r; ++i) map[i + me] = f.index(right, i, df);
+}
+
+// horizontal_linear_sl_w2h_kernel: both directions' linear interpolations of a W2H field.
+struct horizontal_linear_sl_w2h_kernel {
+  static constexpr const char* name = "horizontal_linear_sl_w2h";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, W2H),                    // field_out_x
+      field(GH_REAL, GH_WRITE, W2H),                    // field_out_y
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS2D)),   // field
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS2D)));  // dep_pts
+  static constexpr auto operates_on = CELL_COLUMN;
+  int me;  // the stencil extent the algorithm gave field
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& field_out_x, const psy::out<>& field_out_y,
+                               const psy::in_stencil2d<>& field, const psy::in_stencil2d<>& dep_pts) const {
+    const int nl = col.nlayers;
+    int m[hsl_maxs];
+    int el, er;
+    r_def disp[hsl_maxl];
+    for (int df = 0; df < 4; ++df) {
+      hsl_w2h_stencil_1d(m, field, me, face_W, face_E, df, el, er);
+      hsl_w2h_displacement(disp, dep_pts, true, df, nl);
+      hsl_linear_1d(field_out_x.data, field.data, field_out_x.index(df), m, me, el, er, disp, nl);
+    }
+    for (int df = 0; df < 4; ++df) {
+      hsl_w2h_stencil_1d(m, field, me, face_S, face_N, df, el, er);
+      hsl_w2h_displacement(disp, dep_pts, false, df, nl);
+      hsl_linear_1d(field_out_y.data, field.data, field_out_y.index(df), m, me, el, er, disp, nl);
+    }
+  }
+};
+
+// horizontal_cubic_sl_w2h_kernel: both directions' cubic interpolations of a W2H field (planar mesh).
+struct horizontal_cubic_sl_w2h_kernel {
+  static constexpr const char* name = "horizontal_cubic_sl_w2h";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, W2H),                    // increment_x
+      field(GH_REAL, GH_WRITE, W2H),                    // increment_y
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS2D)),   // field_x
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS2D)),   // field_y
+      field(GH_REAL, GH_READ, W2H, STENCIL(CROSS2D)),   // dep_pts
+      scalar(GH_INTEGER, GH_READ));                     // monotone
+  static constexpr auto operates_on = CELL_COLUMN;
+  int me;  // the stencil extent the algorithm gave field_x and field_y
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& increment_x, const psy::out<>& increment_y,
+                               const psy::in_stencil2d<>& field_x, const psy::in_stencil2d<>& field_y,
+                               const psy::in_stencil2d<>& dep_pts, const int monotone) const {
+    const int nl = col.nlayers;
+    int m[hsl_maxs];
+    int el, er;
+    r_def disp[hsl_maxl];
+    for (int df = 0; df < 4; ++df) {
+      hsl_w2h_stencil_1d(m, field_y, me, face_W, face_E, df, el, er);
+      hsl_w2h_displacement(disp, dep_pts, true, df, nl);
+      hsl_cubic_1d(increment_x.data, field_y.data, field_y.data, false, 0, 0, increment_x.index(df), m, me, el, er,
+                   disp, nl, monotone);
+    }
+    for (int df = 0; df < 4; ++df) {
+      hsl_w2h_stencil_1d(m, field_x, me, face_S, face_N, df, el, er);
+      hsl_w2h_displacement(disp, dep_pts, false, df, nl);
+      hsl_cubic_1d(increment_y.data, field_x.data, field_x.data, false, 0, 0, increment_y.index(df), m, me, el, er,
+                   disp, nl, monotone);
+    }
+  }
+};
+
 // horizontal_cubic_sl_metric_kernel: the horizontal advection of height
 // (theta_metrics) by upwind cubic reconstruction on a depth-2 2D cross. The
 // stencil's maximum branch length (stencil_max) is a member.

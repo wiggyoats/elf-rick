@@ -19,6 +19,7 @@ namespace {
 
 // Config values the kernel reads (blayer, timestepping namelists).
 bool g_fric_heating = false;
+bool g_bl_mix_w = false;
 int g_outer_iterations = 0;
 
 // Arrays 0:bl_levels-1 are std::vector<double> indexed from 0.
@@ -100,11 +101,11 @@ void bl_imp_du_code(int32_t nlayers, int32_t outer, double* du_bl, double* dissi
                     double* wind10m_neut, const double* tau_land, double* tau_ssi, double* pseudotau,
                     const double* rhokm, const double* rdz, const double* dtrdz, const double* wetrho,
                     const double* u_physics, const double* u_phys_latest, const double* surf_interp,
-                    const double* /*dw_bl*/, const double* dA, const double* height_w1, const double* height_w2,
+                    const double* dw_bl, const double* dA, const double* height_w1, const double* height_w2,
                     const int32_t* face_selector_ew, const int32_t* face_selector_ns, int32_t, int32_t,
                     const int32_t* map_w2, int32_t, int32_t, const int32_t* map_w2_2d, int32_t, int32_t,
                     const int32_t* map_w1, int32_t, int32_t, const int32_t* map_w2_surf, int32_t, int32_t,
-                    const int32_t* /*map_wth*/, int32_t, int32_t, const int32_t* map_w3_2d) {
+                    const int32_t* map_wth, int32_t, int32_t, const int32_t* map_w3_2d) {
   using namespace bl_option_mod;
   using sci_face_selector_support_mod::face_from_face_selector;
   const int bl_levels = nlsizes_namelist_mod::bl_levels;
@@ -244,7 +245,10 @@ void bl_imp_du_code(int32_t nlayers, int32_t outer, double* du_bl, double* dissi
     // Above BL levels there's no increment
     for (int k = bl_levels; k <= nlayers - 1; ++k) du_bl[w2 + k - 1] = 0.0;
   }
-  // bl_mix_w / smagorinsky copy of dw_bl: rejected in the runner (not ported).
+  if (g_bl_mix_w) {
+    // (bl_scheme Kprof with bl_mix_w) copy the dw_bl increment into du_bl's vertical faces
+    for (int k = 1; k <= bl_levels; ++k) du_bl[map_w2[4] - 1 + k] = dw_bl[map_wth[0] - 1 + k];
+  }
 }
 
 namespace {
@@ -255,8 +259,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   extrusion_config_mod::init_planet_radius(ctx.config);
   if (ctx.config.get_string("blayer", "bl_scheme") != "Kprof")
     throw std::runtime_error("bl_imp_du: bl_scheme other than Kprof not ported");
-  if (ctx.config.get_logical("blayer", "bl_mix_w", false))
-    throw std::runtime_error("bl_imp_du: bl_mix_w (copy of dw_bl into du_bl) not ported");
+  g_bl_mix_w = ctx.config.get_logical("blayer", "bl_mix_w", false);
   // smagorinsky only copies dw_bl for bl_scheme HoC (rejected above)
   g_fric_heating = ctx.config.get_logical("blayer", "fric_heating");
   g_outer_iterations = ctx.config.get_int("timestepping", "outer_iterations");
