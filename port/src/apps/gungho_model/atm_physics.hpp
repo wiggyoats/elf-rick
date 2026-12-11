@@ -25,6 +25,8 @@ class AtmPhysics {
   // The fields map_physics_fields_alg derives from the model's, and the
   // prognostic ones themselves, copied into the store.
   void map_physics_fields();
+  // aerosol_ukca_alg: the UKCA aerosol step at the end of a time step (GLOMAP-mode dust)
+  void aerosol_ukca();
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
   void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
   // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments
@@ -74,6 +76,8 @@ class AtmPhysics {
   void radiation_alg(bool rad_this, bool rad_inc);
   bool illuminate_first_call_ = true;
   int illuminate_year_ = 0, illuminate_doy_ = 0;
+  int ukca_previous_[7] = {};
+  bool ukca_geometry_ = false;  // aerosol_ukca_alg: detj_shifted and cell_area set  // aerosol_ukca_alg: the date of its previous call (zero before the first)
   double illuminate_sod_ = 0.0;
 
   Model& model_;

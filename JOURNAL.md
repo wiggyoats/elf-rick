@@ -4969,3 +4969,34 @@ slow physics, `lsp_prognostic_tnuc` before microphysics, `aerosol_ukca` at the e
 the four dust tracers.
 
 **Checks:** full suite 374/374 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — GLOMAP dust in gungho_model: every call matches the Fortran in the model
+
+`regression_atm_glob_gal10_glomap` (1 rank, 4 steps) runs the GLOMAP dust case through gungho_model, and is bit for
+bit with the Fortran: all checksums and the 29 min/max lines of each step. The checksums alone don't test UKCA:
+with the `aerosol_ukca` call skipped they are unchanged, since the dust doesn't feed back on the dynamics at
+these settings (RADAER off). So the test was backed by capturing every kernel call inside the model run
+(`LFRIC_KCAP_DIR`, steps 1 to 4) and comparing with the Fortran's captures. All 270 calls are identical, inputs and
+outputs. The only differences are in jules_exp's stencil dofmap entries, which were already there and are harmless.
+
+Wired into the model:
+- **Field set-up.** The `init_*_fields` rows for the aerosol chain (UKCA, then climatology or dust_and_clim, then
+  RADAER) and for murk, the GLOMAP mode and the chemistry scheme. 5 new sites, 78 layout rows and 109 chemistry
+  init rows are merged into `atm_sites.inc`, the generator's new output.
+- **Slow physics:** `locate_tropopause`, `glomap_aerosol` (on radiation-aerosol steps), and `strat_aerosol`.
+  `lsp_prognostic_tnuc` runs before microphysics when `prog_tnuc` is set.
+- **`aerosol_ukca` at the end of the step**, after `map_physics_fields` in both steppers. It covers the model date
+  and day number, the scalar gas constants, and the geometry `aerosol_ukca_alg` gets:
+  - latitude and longitude at W3;
+  - `cell_area`: `calc_da_msl_proj`, the top-face area scaled to sea level by the extrusion's planet radius;
+  - `detj_shifted`: `get_detj_at_w3_fv` on the shifted mesh, the diagonal of its W3 mass matrix.
+- **`wspd10m`** from `bl_imp_alg`: with glomap_mode ukca or dust_and_clim (and XIOS) on the last outer iteration, the
+  10 m wind on W2 goes through `map_physics_winds`. On the 2D mesh that uses the prime mesh's coordinates
+  (`get_coordinates`), so it is the bottom layer's 3D mapping. Before this, UKCA's dust emission saw a zero wind.
+- **Transport** of the four dust tracers (`n_acc_ins`, `acc_ins_du`, `n_cor_ins`, `cor_ins_du`).
+  `glomap_mode='ukca'` and the murk prognostic refuse.
+- The translator falls back to the hand-written UM and JULES mirror headers when a module is mirrored there
+  (pftparm, nvegparm, theta_field_sizes). Before this, `pft_sparm` read an empty copy and crashed.
+
+
+**Checks:** full suite 375/375 (`thr`), `rsolver64` 183/183; kernel matrix 844/844.
