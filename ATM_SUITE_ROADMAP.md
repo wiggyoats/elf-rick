@@ -68,7 +68,8 @@ dynamics and physics options but not the data paths.
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
-| clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | `chemistry='um'` (UKCA) not ported |
+| nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps): bit for bit, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
+| clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) runs in the model; these need their own captures, and strattrop chemistry for clim_gal10_chem |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 
 ## Tier C: limited-area (RAL), from Met Office data and LBC files
@@ -93,7 +94,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
    done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
    ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
-   unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. ~~The Smagorinsky Leonard term (rce)~~
+   unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
+   offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`); strattrop chemistry and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.

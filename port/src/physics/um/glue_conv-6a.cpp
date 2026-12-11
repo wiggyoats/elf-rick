@@ -1525,7 +1525,10 @@ void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int 
         for (j = 1; j <= _e90; ++j) {
           i = index1(j);
           if ((dtrabydt(i, k, ktra) < 0.0)) {
-            throw std::runtime_error("glue_conv_6a: lines 4302-4309 not ported (not run in the BOMEX reference)");
+            step_test(j) = ((0.9999 * std::abs(tracer(i, k, ktra))) / (std::abs(dtrabydt(i, k, ktra)) + safety_margin));
+            if ((step_test(j) < limited_step(j))) {
+              limited_step(j) = step_test(j);
+            }
           }
         } }
       } }
