@@ -4791,3 +4791,13 @@ suite that runs without Met Office data or UKCA is now a bit-for-bit test.
     The ice number differed once ice activation triggered in step 5.
 - **Tests:** `regression_atm_glob_casim`, `regression_atm_glob_gal10_regrav` and `regression_atm_glob_gal10_pert`
   (24 steps each, identical to the Fortran). Suite 368 of 368, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — chebyshev and ragged
+
+- **Chebyshev mixed solver:** the port's `ChebyshevT` (already a line-for-line port of `chebyshev_solve`) is now the
+  mixed solver when `si_method='chebyshev'`, with `chebyshev_lmin`/`lmax` from &mixed_solver. Test
+  `regression_atm_glob_gal10_chebyshev` (24 steps, identical).
+- **Orographic drag segments (`gw_segment`):** `Store::orographic_drag` passes the segment length, and the runner
+  splits the columns with orography into segments of that length (the last one shorter), as the psykal_lite
+  invoke does. nwp_gal10_ragged (C48) is identical to the Fortran over 2 steps.
+- **Nudging** relaxes to ERA5 files (`nudging_directory` on Met Office storage), so it moves to the data paths. Suite 369 of 369, `release-rsolver64` 183 of 183.

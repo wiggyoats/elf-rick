@@ -491,9 +491,8 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     if (sd.r[std::size_t(fortran_map(sd, c, 0)) - 1] > 0.0) cells.push_back(c + 1);
   const int applicable = int(cells.size());
   if (applicable == 0) return;
-  // (the kernel handles one column at a time)
+  // segments of gw_segment columns (the psykal_lite invoke: 1 when gw_segment is out of range)
   const int seg_target = (gw_segment <= 0 || gw_segment > applicable) ? 1 : gw_segment;
-  if (seg_target != 1) throw std::runtime_error("atm physics: orographic drag with gw_segment above 1 is not ported");
   const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
                              "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
@@ -516,7 +515,7 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     triple("w3", F("du_blk"));
     triple("wtheta", F("dtemp_blk"));
     triple("adspc1_sd_orog", sd);
-    rec.put_i4("seg_len", 1);
+    rec.put_i4("seg_len", seg_target);
   }
   // (one call of the kernel per column, as the Fortran: the runner makes them, in parallel)
   rec.put_i4("cell_index", cells.data(), cells.size());

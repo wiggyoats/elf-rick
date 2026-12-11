@@ -56,6 +56,10 @@ Settings Settings::from_file(const std::string& path) {
     si.reference_reset_time = nml.get_real("mixed_solver", "reference_reset_time");
     si.si_maximum_iterations = nml.get_int("mixed_solver", "si_maximum_iterations");
     si.gcrk = nml.get_int("mixed_solver", "gcrk");
+    if (si.si_method == "chebyshev") {
+      si.chebyshev_lmin = nml.get_real("mixed_solver", "chebyshev_lmin");
+      si.chebyshev_lmax = nml.get_real("mixed_solver", "chebyshev_lmax");
+    }
     si.split_w = nml.get_logical("mixed_solver", "split_w", true);
     si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
     si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
