@@ -51,6 +51,7 @@ struct NamelistTransport {
   int ffsl_inner_order = 0, ffsl_outer_order = 1, dep_pt_stencil_extent = 3;
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
+  bool native_w2_wind_transport = false;  // the wind split into W2H and Wtheta parts (FFSL path only)
   int wind_mono_top_depth = 0;
   // mr_indices_mod's nummr_to_transport as um_physics_init sets it: the mixing ratios transported (the rest copied);
   // 4 (v, cl, r, s), 5 with UM microphysics and modified graupel, 6 with CASIM
@@ -127,6 +128,7 @@ struct Settings {
     bool conservative_diffusion = false, density_weighted = false, fullstress = false;
     bool use_geo = false;  // smag_l_calc = 'UseGeo'
     bool fast_um = false;  // smagorinsky_placement = 'fast' with the UM boundary layer: done by the fast physics (see atm_physics)
+    bool outer_um = false;  // placement 'outer' with the UM boundary layer: after the fast physics of each outer iteration
   } smagorinsky;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state

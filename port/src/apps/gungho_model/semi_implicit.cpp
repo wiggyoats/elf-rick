@@ -743,6 +743,9 @@ struct SiStage {
                                                       s.si.mixed_solver_a_tol, s.si.si_maximum_iterations,
                                                       s.si.monitor_convergence, s.si.fail_on_non_converged,
                                                       s.si.chebyshev_lmin, s.si.chebyshev_lmax);
+    else if (s.si.si_method == "prec_only")
+      mixed_solver =
+          std::make_unique<PreconditionOnlyT<S>>(*mixed_operator, *mixed_preconditioner, s.si.monitor_convergence);
     else
       throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
     log_event("create_mixed_solver: done");
@@ -945,6 +948,7 @@ class SemiImplicitTimestep : public TimestepMethod {
         for (int i = 0; i < nummr; ++i) builtins::setval_X(model.mr[i], mr_after_slow_[i]);
       calc_phys_predictors_no_dynamics(model, state_after_slow_);
       fast_physics(model, du_, dtheta_);
+      smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
       builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
       builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
     }
@@ -1072,6 +1076,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_n_, state_);
         fast_physics(model, du_, dtheta_);
+        smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         // update_rhs_phys_from_fast_physics: the increments in weak form.
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
         dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
@@ -1351,6 +1356,7 @@ class TrBdf2Timestep : public TimestepMethod {
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_bdf_, state_);
         fast_physics(model, du_, dtheta_);
+        smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
         dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));
         ops::matrix_vector(rhs_phys_[igh_u], du_, c.mass_matrix(FsKind::W2));

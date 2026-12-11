@@ -53,7 +53,10 @@ Tracers collections(Model& model) {
     add(t.all_gen, "conv_prog_dtheta");
   if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))
     add(t.all_gen, "conv_prog_dmv");
-  add(t.all_pos, "conv_prog_precip");  // l_conv_prog_precip is set by um_physics_init
+  // l_conv_prog_precip: um_physics_init sets it with UM Gregory-Rowntree convection only
+  if (lower(nml.get_string("section_choice", "convection", "none")) == "um" &&
+      lower(nml.get_string("convection", "cv_scheme", "gregory_rowntree")) == "gregory_rowntree")
+    add(t.all_pos, "conv_prog_precip");
   if (nml.get_string("cloud", "scheme", "") == "pc2") {
     add(t.all_pos, "liquid_fraction");
     add(t.all_pos, "frozen_fraction");

@@ -1,5 +1,8 @@
 #include "apps/gungho_model/atm_physics.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
+#include "apps/gungho_model/leonard.hpp"
+#include "physics/um/modules/pc2_checks_options_mod.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "infrastructure/parallel.hpp"
 
@@ -68,7 +71,9 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   if (c.find("aerosol == aerosol_um") != std::string::npos) return c.rfind("!(!(!(", 0) == 0;
   if (c == "l_conv_prog_dtheta") return nml.get_logical("convection", "l_conv_prog_dtheta", false);
   if (c == "l_conv_prog_dq") return nml.get_logical("convection", "l_conv_prog_dq", false);
-  if (c == "l_conv_prog_precip") return true;  // um_physics_init sets it
+  if (c == "l_conv_prog_precip")  // um_physics_init sets it with UM Gregory-Rowntree convection only
+    return nml.get_string("section_choice", "convection", "none") == "um" &&
+           nml.get_string("convection", "cv_scheme", "gregory_rowntree") == "gregory_rowntree";
   if (c == "l_mcr_precfrac") return nml.get_logical("microphysics", "l_mcr_precfrac", false);
   if (c == "microphysics_casim") return nml.get_logical("microphysics", "microphysics_casim", false);
   if (c == "l_urban2t") return nml.get_logical("jules_surface", "l_urban2t", false);
@@ -624,7 +629,7 @@ void AtmPhysics::map_physics_fields() {
   import_field(store["v_in_w3"], f.v_in_w3, nc);
   import_field(store["w_in_wth"], f.w_in_wth, nc);
   import_field(store["u_physics"], f.u_physics, nc);
-  if (m.settings.smagorinsky.fast_um) {
+  if (m.settings.smagorinsky.fast_um || m.settings.smagorinsky.outer_um) {
     // smagorinsky_shear_kernel (map_physics_fields_alg): the 3D shear the boundary layer's blending reads
     lfric::Field sh(m.fs(lfric::FsKind::Wtheta), "shear");
     smagorinsky_shear(m, sh, f.u_physics);
@@ -1262,6 +1267,54 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     set_wind(m, pdrag, pdu, pdv, pdw);
   }
 
+  // electric_main_alg (electric = 'um', placement 'slow'): the McCaul lightning scheme on the mixing ratios at the
+  // start of the step. It makes only diagnostics and its flash potential, which nothing else reads.
+  if (nml_.get_string("section_choice", "electric", "none") == "um") {
+    if (nml_.get_string("physics", "electric_placement", "slow") != "slow")
+      throw std::runtime_error("atm physics: electric_placement other than 'slow' is not ported");
+    electric_main(dt);
+  }
+
+  // leonard_term_alg (with the UM boundary layer): the Leonard term's increments, from the state at the start of the step
+  const bool leonard = nml_.get_logical("mixing", "leonard_term", false) &&
+                       nml_.get_string("section_choice", "boundary_layer", "none") == "um";
+  if (leonard) {
+    using lfric::FsKind;
+    if (nml_.get_logical("mixing", "leonard_tke", false)) throw std::runtime_error("atm physics: leonard_tke is not ported");
+    if (nml_.get_logical("mixing", "leonard_inc_with_bl", false))
+      throw std::runtime_error("atm physics: leonard_inc_with_bl is not ported");
+    auto lf = [&](const char* n, FsKind k) -> lfric::Field& {
+      auto it = port_tmp_.find(n);
+      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
+      return it->second;
+    };
+    auto from_store = [&](const std::string& n, FsKind k) -> lfric::Field& {
+      lfric::Field& p = lf(("leonard_in_" + n).c_str(), k);
+      export_field(store[n], p, nc);
+      return p;
+    };
+    LeonardInputs in{};
+    in.mr_v = &from_store(mrn_n(imr_v), FsKind::Wtheta);
+    in.mr_cl = &from_store(mrn_n(imr_cl), FsKind::Wtheta);
+    in.mr_s = &from_store(mrn_n(imr_s), FsKind::Wtheta);
+    in.theta = &m.theta;
+    in.u = &m.u;
+    in.rho = &m.rho;
+    in.exner_in_wth = &from_store("exner_in_wth", FsKind::Wtheta);
+    in.wetrho_in_w2 = &from_store("wetrho_in_w2", FsKind::W2);
+    in.wetrho_in_w3 = &from_store("wetrho_in_w3", FsKind::W3);
+    in.velocity_w2v = &from_store("velocity_w2v", FsKind::Wtheta);
+    in.dtrdz_tq_bl = &from_store("dtrdz_tq_bl", FsKind::Wtheta);
+    in.dtrdz_fd2 = &from_store("dtrdz_fd2", FsKind::W2);
+    lfric::Field& mt_inc = lf("mt_inc_leonard", FsKind::Wtheta);
+    lfric::Field& thetal_inc = lf("thetal_inc_leonard", FsKind::Wtheta);
+    lfric::Field& u_inc = lf("u_inc_leonard", FsKind::W2);
+    leonard_term(m, in, mt_inc, thetal_inc, u_inc, nml_.get_real("mixing", "leonard_kl"),
+                 nml_.get_logical("mixing", "leonard_inc_ice", false), lfric::physics::nlsizes_namelist_mod::bl_levels, dt);
+    import_field(fresh_like("mt_inc_leonard", "theta"), mt_inc, nc);
+    import_field(fresh_like("thetal_inc_leonard", "theta"), thetal_inc, nc);
+  }
+
   // methox_alg: the water vapour increment of methane oxidation, from the vapour at the start of the step
   const bool methox = nml_.get_logical("section_choice", "methane_oxidation", false);
   if (methox) {
@@ -1310,6 +1363,11 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
   }
   if (methox) inc_X_plus_Y(store[mrn(imr_v)], store["dmv_methox"]);
+  if (leonard && !nml_.get_logical("mixing", "leonard_inc_with_bl", false)) {
+    inc_X_plus_Y(store[mrn(imr_v)], store["mt_inc_leonard"]);
+    inc_X_plus_Y(dtheta_s, store["thetal_inc_leonard"]);
+    lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("u_inc_leonard"));
+  }
   // the end of the slow step: PC2 checks
   if (sc.pc2) setval_X(store["departure_exner_wth"], store["exner_in_wth"]);
   if (sc.pc2 && (sc.mphys || sc.rad)) {
@@ -1521,6 +1579,87 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
   (void)f;
 }
 
+// electric_main_kernel (with calc_wp, define_storm and flash_rate/fr_mccaul of the UM): electric_method = em_mccaul,
+// storm_definition = graupel_and_ice, as um_physics_init sets them for electric = 'um'.
+void AtmPhysics::electric_main(const double dt) {
+  using namespace atm;
+  const int nl = store.nlayers;
+  if (!store.has("flash_potential")) {
+    Fld& f = store.create_2d("flash_potential", 1);
+    std::fill(f.r.begin(), f.r.end(), 0.0);  // init_electric_fields_alg
+  }
+  Fld& fp = store["flash_potential"];
+  const Fld &mi = store[mrn_n(imr_ci)], &ms = store[mrn_n(imr_s)], &mg = store[mrn_n(imr_g)], &th = store["theta"],
+            &ex = store["exner_in_wth"], &w = store["w_in_wth"], &rho = store["rho_in_wth"], &dz = store["dz_wth"];
+  const bool casim = nml_.get_logical("microphysics", "microphysics_casim", false);
+  const double k1 = casim ? 0.21 : 0.042, k2 = casim ? 0.60 : 0.20;
+  constexpr double gwp_thresh = 0.2, tiwp_thresh = 1.0, flashmin = 1.0e-10;
+  constexpr double min2sec = 1.0 / 60.0, fivemin2sec = min2sec / 5.0, kg_to_g = 1000.0, minus15 = 273.15 - 15.0,
+                   mccaul_r1 = 0.95, mccaul_r2 = 0.05;
+  const bool qcf2 = lfric::physics::pc2_checks_options_mod::l_mcr_qcf2;
+  std::vector<double> t(nl + 1), qg(nl + 1), rhodz(nl + 1), wk(nl + 1);
+  for (int c = 0; c < store.nowned; ++c) {
+    const int mw = th.fs->dofmap_host(c, 0), m2 = fp.fs->dofmap_host(c, 0);
+    double gwp = 0.0, tiwp = 0.0;
+    for (int k = 1; k <= nl; ++k) {
+      t[k] = th.r[mw + k] * ex.r[mw + k];  // X_times_Y(t_local, theta, exner_in_wth)
+      wk[k] = w.r[mw + k];
+      qg[k] = mg.r[mw + k];
+      rhodz[k] = rho.r[mw + k] * dz.r[mw + k];  // X_times_Y(rhodz_dry, rho_in_wth, dz_in_wth)
+    }
+    for (int k = 1; k <= nl; ++k)  // calc_wp
+      if (qg[k] > 0.0) gwp = gwp + rhodz[k] * qg[k];
+    for (int k = 1; k <= nl; ++k) {
+      const double qcf = qcf2 ? ms.r[mw + k] + mi.r[mw + k] : ms.r[mw + k];
+      if (qcf > 0.0) tiwp = tiwp + rhodz[k] * qcf;
+    }
+    const bool storm = gwp > gwp_thresh || tiwp > tiwp_thresh;  // define_storm
+    double total_fr = 0.0;
+    if (storm) {  // fr_mccaul
+      int m15l = -999;
+      for (int k = nl; k >= 1; --k)
+        if (t[k] > minus15) {
+          m15l = k + 1;
+          break;
+        }
+      double flash1 = 0.0;
+      if (!(m15l > nl - 2 || m15l < 2)) flash1 = std::max(0.0, k1 * wk[m15l] * (kg_to_g * qg[m15l]));
+      const double flash2 = std::max(0.0, k2 * (gwp + tiwp));
+      total_fr = fivemin2sec * (mccaul_r1 * flash1 + mccaul_r2 * flash2);
+    }
+    double flash_pot = fp.r[m2] + total_fr * dt;
+    if (storm) {
+      if (flash_pot >= 1.0) flash_pot = flash_pot - std::floor(flash_pot);
+    } else {
+      flash_pot = 0.0;
+    }
+    fp.r[m2] = flash_pot >= flashmin ? flash_pot : 0.0;
+  }
+}
+
+void AtmPhysics::smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho,
+                                   const lfric::Field& dtheta, const lfric::Field& du) {
+  using namespace atm;
+  using lfric::FsKind;
+  Model& m = model_;
+  const int nc = store.ncells;
+  if (nml_.get_logical("cloud", "pc2_turb_horiz", false))
+    throw std::runtime_error("atm physics: pc2_turb_horiz with smagorinsky_placement = 'outer' is not ported");
+  const double dt = m.settings.dt;
+  auto wt = [&](const char* n) { return lfric::Field(m.fs(FsKind::Wtheta), n); };
+  lfric::Field vh_f = wt("smag_visc_h"), vm_f = wt("smag_visc_m"), rw_f = wt("smag_rho_in_wth"), o_th = wt("smag_dtheta"),
+               o_mv = wt("smag_dmv"), o_mc = wt("smag_dmcl");
+  lfric::Field o_u(m.fs(FsKind::W2), "smag_du");
+  export_field(store["visc_h"], vh_f, nc);
+  export_field(store["visc_m"], vm_f, nc);
+  export_field(store["rho_in_wth"], rw_f, nc);
+  smagorinsky_fast(m, theta, u, rho, m.mr[imr_v], m.mr[imr_cl], vh_f, vm_f, rw_f, dt, o_th, o_mv, o_mc, o_u);
+  lfric::builtins::inc_X_plus_Y(m.mr[imr_v], o_mv);
+  lfric::builtins::inc_X_plus_Y(m.mr[imr_cl], o_mc);
+  lfric::builtins::inc_X_plus_Y(dtheta, o_th);
+  lfric::builtins::inc_X_plus_Y(du, o_u);
+}
+
 void AtmPhysics::pc2_conv_coupling_alg() {
   using namespace atm;
   const double dt = model_.settings.dt;
@@ -1667,7 +1806,8 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
       if (store.has(n)) fresh(n);
     const char* const dcld = b4_conv ? "dtheta" : "dtheta_cld";
     if (!store.has("dtheta_cld")) Store::setval(store.create_like("dtheta_cld", store["theta"]), 0.0);
-    Alias al = {{"theta", "theta_state"}, {"theta_inc", dcld}};
+    // (exner_wth: the call site's exner_in_wth, which map_physics_scalars has just set: the port's exner_wth)
+    Alias al = {{"theta", "theta_state"}, {"theta_inc", dcld}, {"exner_wth", "exner_wth"}};
     if (!b4_conv) {
       import_field(store.create_like("exner_final", store["exner"]), exner, nc);
       al["exner"] = "exner_final";

@@ -297,8 +297,9 @@ struct FfslTransport {
     std::array<lfric::Field, 4> coef;          // on the transported field's space (linear: the first two)
     std::array<lfric::FieldT<int>, 4> index;   // 1-based levels within the column
   };
-  std::array<std::array<std::array<SlWeights, 5>, 2>, 2> sl_weights;
-  std::array<std::array<std::array<bool, 5>, 2>, 2> sl_weights_built{};
+  // [space: W3, Wtheta, W2H][order: linear, cubic Hermite, cubic][splitting fraction]
+  std::array<std::array<std::array<SlWeights, 5>, 3>, 3> sl_weights;
+  std::array<std::array<std::array<bool, 5>, 3>, 3> sl_weights_built{};
   bool dep_extent_computed = false;
   int max_courant_num = 0;
   explicit FfslTransport(Model& m) : model(m) {}

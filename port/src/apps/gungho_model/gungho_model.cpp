@@ -157,6 +157,8 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "orographic_drag" && v == "um") {
         ph.um_physics = true;  // (the UM blocking and wave drag kernel, run in the columns with sub-grid orography)
+      } else if (k == "electric" && v == "um") {
+        // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {
         ph.um_physics = true;
       } else if (v != "none" && ph.unported.empty()) {
@@ -283,6 +285,7 @@ Settings Settings::from_file(const std::string& path) {
   if (nml.raw("transport", "cfl_mol_1d_stab")) s.transport.cfl_mol_1d_stab = nml.get_real("transport", "cfl_mol_1d_stab");
   s.transport.dry_field_name = nml.get_string("transport", "dry_field_name", "density");
   s.transport.si_outer_transport = nml.get_string("transport", "si_outer_transport", "none");
+  s.transport.native_w2_wind_transport = nml.get_logical("transport", "native_w2_wind_transport", false);
   s.transport.vertical_sl_order = nml.get_string("transport", "vertical_sl_order", "cubic");
   s.transport.runge_kutta_method = nml.get_string("transport", "runge_kutta_method", "");
   s.transport.fv_horizontal_order = nml.get_int("transport", "fv_horizontal_order");
@@ -366,13 +369,16 @@ Settings Settings::from_file(const std::string& path) {
   s.rotating = nml.get_logical("formulation", "rotating", false);
   s.viscosity = nml.get_logical("mixing", "viscosity", false);
   if (s.viscosity) s.viscosity_mu = nml.get_real("mixing", "viscosity_mu");
-  if (nml.get_logical("mixing", "leonard_term", false))
-    throw std::runtime_error("gungho_model port: the Leonard term is not ported");
+  // (the Leonard term is part of the slow physics, with the UM boundary layer: atm_physics.cpp)
   s.smagorinsky.on = nml.get_logical("mixing", "smagorinsky", false);
-  if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) && nml.get_string("physics", "smagorinsky_placement") == "fast" &&
+  if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) &&
+      (nml.get_string("physics", "smagorinsky_placement") == "fast" ||
+       nml.get_string("physics", "smagorinsky_placement") == "outer") &&
       nml.get_string("section_choice", "boundary_layer", "none") == "um") {
-    // smagorinsky_alg at the end of fast_physics_alg, with the UM boundary layer's diffusion coefficients
-    s.smagorinsky.fast_um = true;
+    // smagorinsky_alg at the end of fast_physics_alg ('fast') or after it in each outer iteration ('outer'), with
+    // the UM boundary layer's diffusion coefficients
+    if (nml.get_string("physics", "smagorinsky_placement") == "fast") s.smagorinsky.fast_um = true;
+    else s.smagorinsky.outer_um = true;
     s.smagorinsky.on = false;
     Settings::Smagorinsky& sm = s.smagorinsky;
     sm.mix_factor = nml.get_real("mixing", "mix_factor");

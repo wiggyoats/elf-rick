@@ -31,6 +31,9 @@ inline void init(const lfric::NamelistFile& nml) {
     if (blk == "2d_smag") {
       l_subfilter_horiz = true;
       l_subfilter_vert = false;
+    } else if (blk == "blend_smag_fa" || blk == "blend_1dbl_fa") {
+      l_subfilter_horiz = true;
+      l_subfilter_vert = true;
     } else {
       throw std::runtime_error("turb_diff_mod: blending_kprof " + blk + " not ported");
     }
