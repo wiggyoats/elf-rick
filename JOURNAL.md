@@ -4825,3 +4825,19 @@ Debugging aid kept: `LFRIC_TRDUMP=<dir>` (and `LFRIC_TRDUMP_FULL=1` for halos) w
 transport kernel calls, to compare with the Fortran's `kcap` captures (`reference/atm/<case>/kcap_tr`,
 ignored by git).
 
+## 2026-12-11 — nwp_gc6: several sea-ice categories
+
+gc6 uses five sea-ice categories (`nice=5`, all used in the surface exchange). The JULES sea-ice routines had
+only the one-category branches: `jules_ssi_sf_explicit` (the category means of the ice fraction, surface
+temperature, Richardson number and drag; Richardson numbers, exchange coefficients, fluxes and standard
+deviations per category; the sea taking `rhokh_sea` instead of `rhokh_1_sice`; the 1.5 m exchange mean),
+`jules_griddiag_sf_explicit` (roughness and `rhokh` over leads and categories), `jules_ssi_sf_implicit`
+(`l_sice_new_code` from `nice`/`nice_use`, net radiation per category) and `jules_exp` (the sea tile's
+`rhokh_tile`, written only with several categories). The old sea-ice temperature code (`nice_use /= nice`) is
+refused.
+
+The suite's analytic start is all ocean, so no category would hold ice; the reference case
+`reference/atm/glob-gc6` sets `surf_tile_fracs` to half sea, half ice over the five categories, runs at
+C24_MG, and turns off the lake water correction, which divides by the global wet-soil area (zero with no
+land; the Fortran stops with a floating-point exception). Test `regression_atm_glob_gc6`, 12 steps.
+
