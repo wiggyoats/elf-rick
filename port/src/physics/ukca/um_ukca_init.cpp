@@ -1,16 +1,32 @@
-// um_ukca_init_mod.f90 um_ukca_init, the dust_and_clim branch (the rest of the routine sets up full UKCA
-// chemistry, not ported). um_physics_init's GLOMAP climatology set-up comes first, as in the model.
+// um_ukca_init_mod.f90 um_ukca_init: the dust_and_clim branch (aerosol_ukca_dust_only_init) and the full UKCA
+// branch (glomap_mode ukca, or a chemistry scheme: ukca_init, translated as um_ukca_init_ukca_init).
+// um_physics_init's GLOMAP climatology set-up comes first, as in the model.
 #include "physics/ukca/um_ukca_init.hpp"
 
+#include <cctype>
 #include <stdexcept>
+#include <vector>
 #include <string>
 
 #include "physics/ukca/gen/um_ukca_init_mod.hpp"
+#include "physics/ukca/gen/ukca_tracers_mod.hpp"
+#include "physics/ukca/modules/chemistry_config_mod.hpp"
+#include "physics/ukca/modules/section_choice_config_mod.hpp"
+#include "physics/jules/modules/jules_control_init_mod.hpp"
+#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
+#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "physics/jules/modules/jules_surface_mod.hpp"
+#include "physics/jules/modules/jules_urban_mod.hpp"
+#include "physics/jules/modules/jules_vegetation_mod.hpp"
+#include "physics/jules/modules/nvegparm_mod.hpp"
+#include "physics/jules/modules/pftparm_mod.hpp"
+#include "physics/jules/modules/jules_surface_types_mod.hpp"
 #include "physics/ukca/glomap_clim_init.hpp"
 #include "physics/ukca/modules/ukca_nmspec_mod.hpp"
 #include "physics/ukca/modules/um_ukca_init_mod.hpp"
 #include "physics/um/modules/aerosol_config_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
+#include "physics/um/modules/microphysics_config_mod.hpp"
 #include "physics/um/modules/mphys_diags_mod.hpp"
 #include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -19,19 +35,75 @@
 
 namespace lfric::physics::uk {
 
-void um_ukca_init_dust_only(const lfric::NamelistFile& nml, int ncells_ukca, double timestep) {
+namespace {
+
+// chemistry_config_mod and section_choice_config_mod (LFRic namelist modules) as read_*_namelist sets them;
+// the mirrors (ukca/modules) hold only the defaults
+void init_config(const lfric::NamelistFile& nml) {
+  namespace cc = chemistry_config_mod;
+  auto low = [](std::string x) { for (auto& c : x) c = char(std::tolower(static_cast<unsigned char>(c))); return x; };
+  if (low(nml.get_string("section_choice", "aerosol", "")) == "um")
+    section_choice_config_mod::aerosol = section_choice_config_mod::aerosol_um;
+  const char* g = "chemistry";
+  const std::string cs = low(nml.get_string(g, "chem_scheme", ""));
+  if (cs == "offline_ox") cc::chem_scheme = cc::chem_scheme_offline_ox;
+  else if (cs == "strat_test") cc::chem_scheme = cc::chem_scheme_strat_test;
+  else if (cs == "strattrop") cc::chem_scheme = cc::chem_scheme_strattrop;
+  else if (cs == "none") cc::chem_scheme = 1812984055;
+  else if (cs == "flexchem") cc::chem_scheme = 415846852;
+  else if (!cs.empty()) throw std::runtime_error("um_ukca_init: unknown chem_scheme " + cs);
+  if (nml.raw(g, "i_chem_timestep_halvings")) cc::i_chem_timestep_halvings = nml.get_int(g, "i_chem_timestep_halvings");
+  if (nml.raw(g, "i_ukca_chem_version")) cc::i_ukca_chem_version = nml.get_int(g, "i_ukca_chem_version");
+  cc::l_ukca_asad_full = nml.get_logical(g, "l_ukca_asad_full", false);
+  cc::l_ukca_linox_scaling = nml.get_logical(g, "l_ukca_linox_scaling", false);
+  cc::l_ukca_quasinewton = nml.get_logical(g, "l_ukca_quasinewton", false);
+  cc::l_ukca_ro2_ntp = nml.get_logical(g, "l_ukca_ro2_ntp", false);
+  if (nml.raw(g, "lightnox_scale_fac")) cc::lightnox_scale_fac = nml.get_real(g, "lightnox_scale_fac");
+  if (nml.raw(g, "ukca_chem_full_chunk_size")) {
+    const auto v = nml.get_real_list(g, "ukca_chem_full_chunk_size");
+    for (int i = 1; i <= 3 && i <= int(v.size()); ++i) cc::ukca_chem_full_chunk_size(i) = int(v[std::size_t(i - 1)]);
+  }
+  if (nml.raw(g, "photol_scheme") || nml.raw(g, "top_bdy_opt") || nml.raw(g, "fjx_solcyc_type"))
+    throw std::runtime_error("um_ukca_init: photolysis / top boundary options (strattrop) not ported");
+}
+
+}  // namespace
+
+void um_ukca_init(const lfric::NamelistFile& nml, int ncells_ukca, double timestep) {
   static bool done = false;
   if (done) return;
   namespace ac = aerosol_config_mod;
   ac::init(nml);
-  if (nml.get_string("section_choice", "aerosol", "none") != "um" || ac::glomap_mode != ac::glomap_mode_dust_and_clim)
-    throw std::runtime_error("um_ukca_init: only aerosol = um with glomap_mode dust_and_clim is ported");
-  // um_physics_init, before um_ukca_init
+  init_config(nml);
+  namespace cc = chemistry_config_mod;
+  const bool aer_um = nml.get_string("section_choice", "aerosol", "none") == "um";
+  const bool dust = aer_um && ac::glomap_mode == ac::glomap_mode_dust_and_clim;
+  const bool full = (aer_um && ac::glomap_mode == ac::glomap_mode_ukca) || cc::chem_scheme == cc::chem_scheme_offline_ox ||
+                    cc::chem_scheme == cc::chem_scheme_strat_test || cc::chem_scheme == cc::chem_scheme_strattrop;
+  if (!dust && !full) return;
+  // jules_control_init and um_physics_init, before um_ukca_init
+  if (full) {
+    // the JULES state UKCA reads (the land-tile environment fields, sparm for the tile roughness)
+    jules_control_init_mod::init(nml);
+    jules_surface_types_mod::init(nml);
+    jules_surface_types_mod::init_albedo(nml);
+    jules_sea_seaice_mod::init(nml);
+    jules_vegetation_mod::init(nml);
+    jules_snow_mod::init_canopy_snow(nml);
+    jules_surface_mod::init_veg(nml);
+    jules_surface_mod::init_tiles(nml);
+    jules_urban_mod::init(nml);
+    pftparm::init(nml);
+    nvegparm::init(nml);
+  }
   planet_constants_mod::init(nml);
+  planet_constants_mod::init_radius(nml);
   glomap_clim_init(nml);
   ukca_option_mod::init(nml);
   mphys_diags_mod::init(nml);
   cv_run_mod::init(nml);
+  microphysics_config_mod::microphysics_casim = nml.get_logical("microphysics", "microphysics_casim", false);
+  if (nml.raw("microphysics", "casim_activation")) microphysics_config_mod::init_casim(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_model_levels(nml);
   // chem_timestep: &chemistry chem_timestep, imdi (< 0) when absent -> default_chem_timestep
@@ -45,16 +117,40 @@ void um_ukca_init_dust_only(const lfric::NamelistFile& nml, int ncells_ukca, dou
       throw std::runtime_error("um_ukca_init: incorrect chem_timestep " + std::to_string(chem_timestep));
     um_ukca_init_mod::i_chem_timestep = chem_timestep;
   }
-  aerosol_ukca_dust_only_init(ncells_ukca, nlsizes_namelist_mod::rows, nlsizes_namelist_mod::model_levels,
-                              nlsizes_namelist_mod::bl_levels, timestep, cv_run_mod::l_param_conv);
-  // convection's plume scavenging (physics/um/ukca_scavenging_mod) holds its own copy of the tracer list
-  const auto& s = ukca_plume_scav_state;
-  const auto& nm = ukca_nmspec_mod::nm_spec_active;
-  bool same = nm.size() == int(s.nm_spec_active.size());
-  for (int i = 1; same && i <= nm.size(); ++i)
-    same = fstreq(nm(i), s.nm_spec_active[std::size_t(i - 1)]);
-  if (!same) throw std::runtime_error("um_ukca_init: UKCA tracers differ from convection's plume-scavenging list");
+  if (dust) {
+    aerosol_ukca_dust_only_init(ncells_ukca, nlsizes_namelist_mod::rows, nlsizes_namelist_mod::model_levels,
+                                nlsizes_namelist_mod::bl_levels, timestep, cv_run_mod::l_param_conv);
+  } else {
+    namespace st = jules_surface_types_mod;
+    jules_surface_types_mod::init(nml);
+    const char* g = "jules_surface_types";
+    auto ti = [&](const char* k) { return nml.get_int(g, k); };
+    const double dzsoil_io_1 = 0.1;  // jules_physics_init: dzsoil_io(1:4) = 0.1, 0.25, 0.65, 2.0
+    um_ukca_init_ukca_init(ncells_ukca, nlsizes_namelist_mod::rows, nlsizes_namelist_mod::model_levels,
+                           nlsizes_namelist_mod::bl_levels, st::ntype, st::npft, ti("brd_leaf"), ti("ndl_leaf"),
+                           ti("c3_grass"), ti("c4_grass"), ti("shrub"), ti("urban"), ti("lake"), ti("soil"), ti("ice"),
+                           dzsoil_io_1, timestep, cv_run_mod::l_param_conv);
+  }
   done = true;
+}
+
+void um_ukca_init_dust_only(const lfric::NamelistFile& nml, int ncells_ukca, double timestep) {
+  um_ukca_init(nml, ncells_ukca, timestep);
+}
+
+bool ukca_tracer_names(std::vector<std::string>& names) {
+  V1<std::string> v;
+  int err = 0;
+  std::string msg, rtn;
+  ukca_get_tracer_varlist(v, err, &msg, &rtn);
+  names.clear();
+  if (err != 0) return false;
+  for (int i = v.lb(); i < v.lb() + v.n; ++i) {
+    std::string x = v(i);
+    while (!x.empty() && x.back() == ' ') x.pop_back();
+    names.push_back(x);
+  }
+  return true;
 }
 
 }  // namespace lfric::physics::uk

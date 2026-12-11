@@ -77,7 +77,23 @@ void ukca_remode(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt_
     { const int _e4 = nmodemax_merge(jl);
     for (imode = 1; imode <= _e4; ++imode) {
       if (mode(imode)) {
-        throw std::runtime_error("ukca_remode: lines 223-410 not ported (not run in the BOMEX reference)");
+        dp = drydp(jl, imode);
+        dp_ip1 = drydp(jl, (imode + 1));
+        if ((imerge == 1)) {
+          dp_thresh1 = ddpmid((imode + 1));
+          dp_thresh2 = ddpmid((imode + 1));
+        }
+        if ((imerge == 2)) {
+          dp_thresh1 = ddplim0((imode + 1));
+          dp_thresh2 = ddplim0((imode + 1));
+        }
+        if ((imerge == 3)) {
+          dp_thresh1 = std::sqrt((dp * dp_ip1));
+          dp_thresh2 = std::sqrt((dp * dp_ip1));
+        }
+        if ((((dp > dp_thresh1)) || ((imerge == 3)))) {
+          throw std::runtime_error("ukca_remode: lines 247-408 not ported (not run in the BOMEX reference)");
+        }
       }
     } }
   } }

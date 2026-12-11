@@ -10,6 +10,8 @@
 namespace lfric::physics::uk::ukca_emiss_api_mod {
 
 inline int n_ems_registered = 0;
+inline int ecount = 0;
+inline int n_cdf_emiss = 0;
 inline A1<int> emiss_map;
 
 }  // namespace lfric::physics::uk::ukca_emiss_api_mod

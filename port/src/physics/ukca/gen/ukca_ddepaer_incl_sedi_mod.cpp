@@ -38,11 +38,29 @@ void ukca_ddepaer_incl_sedi(int nbox, int nbudaer, double* nd_p, double* md_p, d
   using ukca_mode_setup::cp_mp;
   using ukca_mode_setup::moment_number;
   using ukca_mode_setup::moment_mass;
+  using ukca_mode_setup::mode_nuc_sol;
+  using ukca_mode_setup::mode_ait_sol;
   using ukca_mode_setup::mode_acc_sol;
   using ukca_mode_setup::mode_cor_sol;
+  using ukca_mode_setup::mode_ait_insol;
   using ukca_mode_setup::mode_acc_insol;
   using ukca_mode_setup::mode_cor_insol;
   using ukca_mode_setup::mode_sup_insol;
+  using ukca_setup_indices::nmasddepsunucsol;
+  using ukca_setup_indices::nmasddepsuaitsol;
+  using ukca_setup_indices::nmasddepsuaccsol;
+  using ukca_setup_indices::nmasddepsucorsol;
+  using ukca_setup_indices::nmasddepbcaitsol;
+  using ukca_setup_indices::nmasddepbcaccsol;
+  using ukca_setup_indices::nmasddepbccorsol;
+  using ukca_setup_indices::nmasddepbcaitins;
+  using ukca_setup_indices::nmasddepocnucsol;
+  using ukca_setup_indices::nmasddepocaitsol;
+  using ukca_setup_indices::nmasddepocaccsol;
+  using ukca_setup_indices::nmasddepoccorsol;
+  using ukca_setup_indices::nmasddepocaitins;
+  using ukca_setup_indices::nmasddepssaccsol;
+  using ukca_setup_indices::nmasddepsscorsol;
   using ukca_setup_indices::nmasddepduaccsol;
   using ukca_setup_indices::nmasddepducorsol;
   using ukca_setup_indices::nmasddepduaccins;
@@ -370,40 +388,96 @@ void ukca_ddepaer_incl_sedi(int nbox, int nbudaer, double* nd_p, double* md_p, d
             for (int _i92 = 1; _i92 <= nbox; ++_i92)
               if ((mask4(_i92))) delmddep(_i92) = termout_m(_i92, icp);
             if ((icp == cp_su)) {
-              throw std::runtime_error("ukca_ddepaer_incl_sedi: lines 692-703 not ported (not run in the BOMEX reference)");
+              if ((((imode == mode_nuc_sol)) && ((nmasddepsunucsol > 0)))) {
+                for (int _i93 = 1; _i93 <= nbox; ++_i93)
+                  if ((mask4(_i93))) bud_aer_mas(_i93, nmasddepsunucsol) = (bud_aer_mas(_i93, nmasddepsunucsol) + delmddep(_i93));
+              }
+              if ((((imode == mode_ait_sol)) && ((nmasddepsuaitsol > 0)))) {
+                for (int _i94 = 1; _i94 <= nbox; ++_i94)
+                  if ((mask4(_i94))) bud_aer_mas(_i94, nmasddepsuaitsol) = (bud_aer_mas(_i94, nmasddepsuaitsol) + delmddep(_i94));
+              }
+              if ((((imode == mode_acc_sol)) && ((nmasddepsuaccsol > 0)))) {
+                for (int _i95 = 1; _i95 <= nbox; ++_i95)
+                  if ((mask4(_i95))) bud_aer_mas(_i95, nmasddepsuaccsol) = (bud_aer_mas(_i95, nmasddepsuaccsol) + delmddep(_i95));
+              }
+              if ((((imode == mode_cor_sol)) && ((nmasddepsucorsol > 0)))) {
+                for (int _i96 = 1; _i96 <= nbox; ++_i96)
+                  if ((mask4(_i96))) bud_aer_mas(_i96, nmasddepsucorsol) = (bud_aer_mas(_i96, nmasddepsucorsol) + delmddep(_i96));
+              }
             }
             if ((icp == cp_bc)) {
-              throw std::runtime_error("ukca_ddepaer_incl_sedi: lines 706-717 not ported (not run in the BOMEX reference)");
+              if ((((imode == mode_ait_sol)) && ((nmasddepbcaitsol > 0)))) {
+                for (int _i97 = 1; _i97 <= nbox; ++_i97)
+                  if ((mask4(_i97))) bud_aer_mas(_i97, nmasddepbcaitsol) = (bud_aer_mas(_i97, nmasddepbcaitsol) + delmddep(_i97));
+              }
+              if ((((imode == mode_acc_sol)) && ((nmasddepbcaccsol > 0)))) {
+                for (int _i98 = 1; _i98 <= nbox; ++_i98)
+                  if ((mask4(_i98))) bud_aer_mas(_i98, nmasddepbcaccsol) = (bud_aer_mas(_i98, nmasddepbcaccsol) + delmddep(_i98));
+              }
+              if ((((imode == mode_cor_sol)) && ((nmasddepbccorsol > 0)))) {
+                for (int _i99 = 1; _i99 <= nbox; ++_i99)
+                  if ((mask4(_i99))) bud_aer_mas(_i99, nmasddepbccorsol) = (bud_aer_mas(_i99, nmasddepbccorsol) + delmddep(_i99));
+              }
+              if ((((imode == mode_ait_insol)) && ((nmasddepbcaitins > 0)))) {
+                for (int _i100 = 1; _i100 <= nbox; ++_i100)
+                  if ((mask4(_i100))) bud_aer_mas(_i100, nmasddepbcaitins) = (bud_aer_mas(_i100, nmasddepbcaitins) + delmddep(_i100));
+              }
             }
             if ((icp == cp_oc)) {
-              throw std::runtime_error("ukca_ddepaer_incl_sedi: lines 720-734 not ported (not run in the BOMEX reference)");
+              if ((((imode == mode_nuc_sol)) && ((nmasddepocnucsol > 0)))) {
+                for (int _i101 = 1; _i101 <= nbox; ++_i101)
+                  if ((mask4(_i101))) bud_aer_mas(_i101, nmasddepocnucsol) = (bud_aer_mas(_i101, nmasddepocnucsol) + delmddep(_i101));
+              }
+              if ((((imode == mode_ait_sol)) && ((nmasddepocaitsol > 0)))) {
+                for (int _i102 = 1; _i102 <= nbox; ++_i102)
+                  if ((mask4(_i102))) bud_aer_mas(_i102, nmasddepocaitsol) = (bud_aer_mas(_i102, nmasddepocaitsol) + delmddep(_i102));
+              }
+              if ((((imode == mode_acc_sol)) && ((nmasddepocaccsol > 0)))) {
+                for (int _i103 = 1; _i103 <= nbox; ++_i103)
+                  if ((mask4(_i103))) bud_aer_mas(_i103, nmasddepocaccsol) = (bud_aer_mas(_i103, nmasddepocaccsol) + delmddep(_i103));
+              }
+              if ((((imode == mode_cor_sol)) && ((nmasddepoccorsol > 0)))) {
+                for (int _i104 = 1; _i104 <= nbox; ++_i104)
+                  if ((mask4(_i104))) bud_aer_mas(_i104, nmasddepoccorsol) = (bud_aer_mas(_i104, nmasddepoccorsol) + delmddep(_i104));
+              }
+              if ((((imode == mode_ait_insol)) && ((nmasddepocaitins > 0)))) {
+                for (int _i105 = 1; _i105 <= nbox; ++_i105)
+                  if ((mask4(_i105))) bud_aer_mas(_i105, nmasddepocaitins) = (bud_aer_mas(_i105, nmasddepocaitins) + delmddep(_i105));
+              }
             }
             if ((icp == cp_cl)) {
-              throw std::runtime_error("ukca_ddepaer_incl_sedi: lines 737-742 not ported (not run in the BOMEX reference)");
+              if ((((imode == mode_acc_sol)) && ((nmasddepssaccsol > 0)))) {
+                for (int _i106 = 1; _i106 <= nbox; ++_i106)
+                  if ((mask4(_i106))) bud_aer_mas(_i106, nmasddepssaccsol) = (bud_aer_mas(_i106, nmasddepssaccsol) + delmddep(_i106));
+              }
+              if ((((imode == mode_cor_sol)) && ((nmasddepsscorsol > 0)))) {
+                for (int _i107 = 1; _i107 <= nbox; ++_i107)
+                  if ((mask4(_i107))) bud_aer_mas(_i107, nmasddepsscorsol) = (bud_aer_mas(_i107, nmasddepsscorsol) + delmddep(_i107));
+              }
             }
             if ((icp == cp_so)) {
               throw std::runtime_error("ukca_ddepaer_incl_sedi: lines 745-756 not ported (not run in the BOMEX reference)");
             }
             if ((icp == cp_du)) {
               if ((((imode == mode_acc_sol)) && ((nmasddepduaccsol > 0)))) {
-                for (int _i93 = 1; _i93 <= nbox; ++_i93)
-                  if ((mask4(_i93))) bud_aer_mas(_i93, nmasddepduaccsol) = (bud_aer_mas(_i93, nmasddepduaccsol) + delmddep(_i93));
+                for (int _i108 = 1; _i108 <= nbox; ++_i108)
+                  if ((mask4(_i108))) bud_aer_mas(_i108, nmasddepduaccsol) = (bud_aer_mas(_i108, nmasddepduaccsol) + delmddep(_i108));
               }
               if ((((imode == mode_cor_sol)) && ((nmasddepducorsol > 0)))) {
-                for (int _i94 = 1; _i94 <= nbox; ++_i94)
-                  if ((mask4(_i94))) bud_aer_mas(_i94, nmasddepducorsol) = (bud_aer_mas(_i94, nmasddepducorsol) + delmddep(_i94));
+                for (int _i109 = 1; _i109 <= nbox; ++_i109)
+                  if ((mask4(_i109))) bud_aer_mas(_i109, nmasddepducorsol) = (bud_aer_mas(_i109, nmasddepducorsol) + delmddep(_i109));
               }
               if ((((imode == mode_acc_insol)) && ((nmasddepduaccins > 0)))) {
-                for (int _i95 = 1; _i95 <= nbox; ++_i95)
-                  if ((mask4(_i95))) bud_aer_mas(_i95, nmasddepduaccins) = (bud_aer_mas(_i95, nmasddepduaccins) + delmddep(_i95));
+                for (int _i110 = 1; _i110 <= nbox; ++_i110)
+                  if ((mask4(_i110))) bud_aer_mas(_i110, nmasddepduaccins) = (bud_aer_mas(_i110, nmasddepduaccins) + delmddep(_i110));
               }
               if ((((imode == mode_cor_insol)) && ((nmasddepducorins > 0)))) {
-                for (int _i96 = 1; _i96 <= nbox; ++_i96)
-                  if ((mask4(_i96))) bud_aer_mas(_i96, nmasddepducorins) = (bud_aer_mas(_i96, nmasddepducorins) + delmddep(_i96));
+                for (int _i111 = 1; _i111 <= nbox; ++_i111)
+                  if ((mask4(_i111))) bud_aer_mas(_i111, nmasddepducorins) = (bud_aer_mas(_i111, nmasddepducorins) + delmddep(_i111));
               }
               if ((((imode == mode_sup_insol)) && ((nmasddepdusupins > 0)))) {
-                for (int _i97 = 1; _i97 <= nbox; ++_i97)
-                  if ((mask4(_i97))) bud_aer_mas(_i97, nmasddepdusupins) = (bud_aer_mas(_i97, nmasddepdusupins) + delmddep(_i97));
+                for (int _i112 = 1; _i112 <= nbox; ++_i112)
+                  if ((mask4(_i112))) bud_aer_mas(_i112, nmasddepdusupins) = (bud_aer_mas(_i112, nmasddepdusupins) + delmddep(_i112));
               }
             }
             if ((icp == cp_no3)) {

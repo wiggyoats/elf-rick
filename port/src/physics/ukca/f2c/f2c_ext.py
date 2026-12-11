@@ -305,6 +305,41 @@ def install(M):
                 if nm in ('max', 'min') and len(e[2]) >= 2:
                     xs = [self.subst_section(a, vars_, lhs_lo) for a in e[2]]
                     return self.minmax_code(nm, xs)
+                if nm == 'reshape' and len(e[2]) == 2 and e[2][1][0] == 'ctor' and self.sym('reshape') is None:
+                    # reshape(src, [n1, n2, ...]) read elementwise: the result has the shape the loop runs over
+                    # (the left side's), so the column-major linear position L of this element in the result is
+                    # the position in src
+                    shp = [self.ex(x)[0] for x in e[2][1][1]]
+                    if len(shp) != len(vars_):
+                        raise Unsupported('reshape to a shape of another rank than the expression')
+                    lin = '(%s - (%s))' % (vars_[0], lhs_lo[0])
+                    stride = ''
+                    for j in range(1, len(shp)):
+                        stride = (stride + ' * ' if stride else '') + '(%s)' % shp[j - 1]
+                        lin += ' + (%s - (%s)) * %s' % (vars_[j], lhs_lo[j], stride)
+                    src = e[2][0]
+                    sref = self.sec_ref(src)
+                    srd, _ss = self.range_dims(sref)
+                    sv = []
+                    rest = '(%s)' % lin
+                    for j, (_d, slo, shi) in enumerate(srd):
+                        n_ = '((%s) - (%s) + 1)' % (shi, slo)
+                        if j < len(srd) - 1:
+                            sv.append('(%s %% %s)' % (rest, n_))
+                            rest = '(%s / %s)' % (rest, n_)
+                        else:
+                            sv.append(rest)
+                    return self.subst_section(src, sv, ['0'] * len(sv))
+                if nm == 'spread' and len(e[2]) == 3 and self.sym('spread') is None:
+                    # spread(src, dim, n) read elementwise: src at the other loop indices
+                    d_ = self.ex(e[2][1])[0]
+                    if not re.match(r'^\d+$', d_):
+                        raise Unsupported('spread along a non-constant dim')
+                    d_ = int(d_) - 1
+                    return self.subst_section(e[2][0], vars_[:d_] + vars_[d_ + 1:], lhs_lo[:d_] + lhs_lo[d_ + 1:])
+                if nm in ('iand', 'ior', 'ieor') and len(e[2]) == 2:
+                    (a, _), (b, _) = [self.subst_section(x, vars_, lhs_lo) for x in e[2]]
+                    return '(%s %s %s)' % (a, {'iand': '&', 'ior': '|', 'ieor': '^'}[nm], b), 'i'
                 if nm in ('real', 'dble', 'int', 'nint', 'merge', 'sign', 'mod'):
                     # elementwise forms of the scalar intrinsics: substitute and re-dispatch
                     return self.intrinsic_elem(nm, e[2], vars_, lhs_lo)
@@ -616,6 +651,15 @@ def install(M):
             self.need_type(n)
             vals = []
             for c, a in zip(comps, args):
+                if a[0] == 'ctor':
+                    # a rank-1 array component given by an array constructor
+                    if c.dims is None or len(c.dims) != 1:
+                        raise Unsupported('array constructor for a component that is not rank 1')
+                    els = [self.ex(x)[0] for x in a[1]]
+                    if c.ftype == 'character':
+                        els = ['std::string(%s)' % x for x in els]
+                    vals.append('a1_of<%s>({%s})' % (M.ctype_of(elem_sym(c)), ', '.join(els)))
+                    continue
                 code = self.ex(a)[0]
                 vals.append('std::string(%s)' % code if c.ftype == 'character' else code)
             return '%s{%s}' % (n, ', '.join(vals)), 't'
@@ -722,6 +766,29 @@ def install(M):
         if n == 'ceiling':
             c, t = self.ex(pos[0])
             return 'static_cast<int>(std::ceil(%s))' % c, 'i'
+        if n in ('minloc', 'maxloc') and len(pos) == 1 and (not kw or set(kw) == {'dim'}):
+            # rank-1 minloc/maxloc (dim=1 or none, assigned to a scalar): first position of the extreme, from 1
+            secs = []
+            self.sections(pos[0], secs)
+            if not secs:
+                raise Unsupported(n + ' of a non-array')
+            rd, _s = self.range_dims(self.sec_ref(secs[0]))
+            if len(rd) != 1:
+                raise Unsupported(n + ' of rank > 1')
+            v = self.tmp('i')
+            lo, hi = rd[0][1], rd[0][2]
+            el, et = self.subst_section(pos[0], [v], [lo])
+            ct = ctype_tag(et) if et in ('r', 'f', 'i') else 'double'
+            op = '<' if n == 'minloc' else '>'
+            return ('([&]() { int _b = 0; %s _bv{}; for (int %s = %s; %s <= %s; ++%s) { const %s _x = %s; '
+                    'if (_b == 0 || _x %s _bv) { _b = %s - (%s) + 1; _bv = _x; } } return _b; }())'
+                    % (ct, v, lo, v, hi, v, ct, el, op, v, lo)), 'i'
+        if n in ('iand', 'ior', 'ieor'):
+            (a, ta), (b, tb) = A()
+            return '(%s %s %s)' % (a, {'iand': '&', 'ior': '|', 'ieor': '^'}[n], b), 'i'
+        if n == 'btest':
+            (a, ta), (b, tb) = A()
+            return '(((%s) >> (%s)) & 1) != 0' % (a, b), 'l'
         if n == 'mod':
             (a, ta), (b, tb) = A()
             if ta == 'i' and tb == 'i':
@@ -1149,6 +1216,14 @@ def module_decl(M, g, s):
             lo = g.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
             items = ', '.join(g.ex(x)[0] for x in e[1])
             return 'inline A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
+        if (e[0] == 'call' and e[1] == ('name', 'reshape') and len(e[2]) == 2 and e[2][0][0] == 'ctor'
+                and e[2][1][0] == 'ctor' and len(e[2][1][1]) == rk):
+            # reshape([x1, x2, ...], [n1, n2, ...]): the values in column-major order
+            parts = ', '.join('%s, %s' % (g.ex(d[0])[0] if d[0] is not None else '1', g.ex(d[1])[0]) for d in s.dims)
+            items = ', '.join(g.ex(x)[0] for x in e[2][0][1])
+            return ('inline A%d<%s> %s = []() { A%d<%s> a(%s); const %s xs[] = {%s}; '
+                    'for (std::size_t i = 0; i < a.v.size() && i < sizeof(xs) / sizeof(xs[0]); ++i) a.v[i] = xs[i]; '
+                    'return a; }();' % (rk, ct, nm, rk, ct, parts, ct, items))
         if e[0] != 'ctor' and not s.param:
             # a scalar initial value for every element
             parts = ', '.join('%s, %s' % (g.ex(d[0])[0] if d[0] is not None else '1', g.ex(d[1])[0]) for d in s.dims)

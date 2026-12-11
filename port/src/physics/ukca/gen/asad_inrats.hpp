@@ -9,5 +9,6 @@
 namespace lfric::physics::uk {
 
 void asad_inrats_set_sp_lists();
+void asad_inrats();
 
 }  // namespace lfric::physics::uk

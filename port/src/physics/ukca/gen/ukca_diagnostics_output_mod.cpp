@@ -62,4 +62,42 @@ void diag_status_dealloc(diagnostics_type& diagnostics) {
   return;
 }
 
+// update_skipped_diag_flags (ukca_diagnostics_output_mod.f90 lines 90-137)
+void update_skipped_diag_flags(diagnostics_type& diagnostics) {
+  using ukca_diagnostics_type_mod::n_diag_group;
+  using ukca_diagnostics_type_mod::diag_status_requested;
+  const std::string routinename = "UPDATE_SKIPPED_DIAG_FLAGS";
+  [[maybe_unused]] int group = uninit_value<int>();
+  [[maybe_unused]] int i = uninit_value<int>();
+  [[maybe_unused]] int i_master = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  { const int _e1 = n_diag_group;
+  for (group = 1; group <= _e1; ++group) {
+    { const int _e2 = diagnostics.n_request(group);
+    for (i = 1; i <= _e2; ++i) {
+      if ((diagnostics.outvalue_status(group).status_flags(i) == diag_status_requested)) {
+        throw std::runtime_error("update_skipped_diag_flags: lines 127-130 not ported (not run in the BOMEX reference)");
+      }
+    } }
+  } }
+  return;
+}
+
+// update_diagnostics_2d_real (ukca_diagnostics_output_mod.f90 lines 212-290)
+void update_diagnostics_2d_real(int* error_code_ptr, std::string diag_name, V2<double> field_v, diagnostics_type& diagnostics, int* i_diag_req_p, std::string* error_message_p, std::string* error_routine_p) {
+  using ukca_diagnostics_type_mod::dgroup_flat_real;
+  V2<double> field = rebase(field_v, 1, 1);
+  V1<int> i_diag_req{i_diag_req_p, 1};
+  const std::string routinename = "UPDATE_DIAGNOSTICS_2D_REAL";
+  [[maybe_unused]] int i = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  (*error_code_ptr) = 0;
+  if ((error_message_p != nullptr)) (*error_message_p) = "";
+  if ((error_routine_p != nullptr)) (*error_routine_p) = "";
+  if ((diagnostics.n_request(dgroup_flat_real) > 0)) {
+    throw std::runtime_error("update_diagnostics_2d_real: lines 270-284 not ported (not run in the BOMEX reference)");
+  }
+  return;
+}
+
 }  // namespace lfric::physics::uk

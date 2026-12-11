@@ -11,6 +11,7 @@
 #include "physics/um/modules/aerosol_config_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
 #include "physics/um/modules/ukca_option_mod.hpp"
+#include "physics/ukca/gen/ukca_scavenging_mod.hpp"
 
 namespace lfric::physics {
 
@@ -29,8 +30,12 @@ void init_ukca_plume_scav_dust_only() {
   s.topmode = mode_ait_insol;
 }
 
-void ukca_plume_scav(int /*ntra*/, int npnts, double* /*trapkp1_p*/, double* /*xpkp1_p*/, double* prekp1_p,
-                     double* /*flxkp1_p*/) {
+void ukca_plume_scav(int ntra, int npnts, double* trapkp1_p, double* xpkp1_p, double* prekp1_p,
+                     double* flxkp1_p) {
+  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca) {
+    uk::ukca_plume_scav(ntra, npnts, trapkp1_p, xpkp1_p, prekp1_p, flxkp1_p);
+    return;
+  }
   const auto& s = ukca_plume_scav_state;
   bool any_precip = false;
   for (int i = 0; i < npnts; ++i) any_precip = any_precip || prekp1_p[i] > precip_lim;
@@ -57,8 +62,11 @@ void init(const lfric::NamelistFile& nml) {
                   aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_dust_and_clim;
   l_ukca = l_ukca_plume_scav = on;
   if (!on) return;
-  if (aerosol_config_mod::glomap_mode != aerosol_config_mod::glomap_mode_dust_and_clim)
-    throw std::runtime_error("ukca_option_mod: glomap_mode ukca (full UKCA) not ported");
+  mode_aitsol_cvscav = 0.5;  // plume scavenging fraction for soluble Aitken mode aerosol
+  if (aerosol_config_mod::glomap_mode != aerosol_config_mod::glomap_mode_dust_and_clim) {
+    uk::ukca_mode_scavcoeff();  // full UKCA: the translated ukca_plume_scav reads its ratios
+    return;
+  }
   init_ukca_plume_scav_dust_only();
 }
 

@@ -550,178 +550,178 @@ lg ntp_req(std::string varname) {
   if (is_mode_ntp(std::string(varname))) {
     if (ukca_config.l_ukca_mode) {
       { const auto _c1 = varname;
-      if (_c1 == fldname_surfarea) {
+      if (fstreq(std::string(_c1), std::string(fldname_surfarea))) {
         ntp_req = true;
       }
-      else if (_c1 == fldname_drydiam_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_ait_sol))) {
         ntp_req = (mode(mode_ait_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_acc_sol))) {
         ntp_req = (mode(mode_acc_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_cor_sol))) {
         ntp_req = (mode(mode_cor_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_ait_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_ait_insol))) {
         ntp_req = (mode(mode_ait_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_acc_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_acc_insol))) {
         ntp_req = (mode(mode_acc_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_cor_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_cor_insol))) {
         ntp_req = (mode(mode_cor_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_sup_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_sup_insol))) {
         ntp_req = (mode(mode_sup_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_wetdiam_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_wetdiam_ait_sol))) {
         ntp_req = (mode(mode_ait_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_wetdiam_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_wetdiam_acc_sol))) {
         ntp_req = (mode(mode_acc_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_wetdiam_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_wetdiam_cor_sol))) {
         ntp_req = (mode(mode_cor_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_ait_sol))) {
         ntp_req = (mode(mode_ait_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_acc_sol))) {
         ntp_req = (mode(mode_acc_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_cor_sol))) {
         ntp_req = (mode(mode_cor_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_ait_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_ait_insol))) {
         ntp_req = (mode(mode_ait_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_acc_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_acc_insol))) {
         ntp_req = (mode(mode_acc_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_cor_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_cor_insol))) {
         ntp_req = (mode(mode_cor_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_aerdens_sup_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_aerdens_sup_insol))) {
         ntp_req = (mode(mode_sup_insol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_su_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_su_ait_sol))) {
         ntp_req = (component(mode_ait_sol, cp_su) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_bc_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_bc_ait_sol))) {
         ntp_req = (component(mode_ait_sol, cp_bc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_oc_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_oc_ait_sol))) {
         ntp_req = (component(mode_ait_sol, cp_oc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_so_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_so_ait_sol))) {
         ntp_req = (component(mode_ait_sol, cp_so) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_no3_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_no3_ait_sol))) {
         if ((component.ub(2) >= cp_no3)) ntp_req = (component(mode_ait_sol, cp_no3) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_nh4_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_nh4_ait_sol))) {
         if ((component.ub(2) >= cp_nh4)) ntp_req = (component(mode_ait_sol, cp_nh4) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_ait_sol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_ait_sol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_h2o_ait_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_h2o_ait_sol))) {
         ntp_req = (mode(mode_ait_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_su_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_su_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_su) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_bc_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_bc_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_bc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_oc_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_oc_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_oc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_ss_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_ss_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_cl) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_no3_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_no3_acc_sol))) {
         if ((component.ub(2) >= cp_no3)) ntp_req = (component(mode_acc_sol, cp_no3) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_nh4_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_nh4_acc_sol))) {
         if ((component.ub(2) >= cp_nh4)) ntp_req = (component(mode_acc_sol, cp_nh4) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_nn_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_nn_acc_sol))) {
         if ((component.ub(2) >= cp_nn)) ntp_req = (component(mode_acc_sol, cp_nn) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_du_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_du_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_du) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_so_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_so_acc_sol))) {
         ntp_req = (component(mode_acc_sol, cp_so) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_acc_sol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_acc_sol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_h2o_acc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_h2o_acc_sol))) {
         ntp_req = (mode(mode_acc_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_su_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_su_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_su) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_bc_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_bc_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_bc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_oc_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_oc_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_oc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_ss_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_ss_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_cl) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_no3_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_no3_cor_sol))) {
         if ((component.ub(2) >= cp_no3)) ntp_req = (component(mode_cor_sol, cp_no3) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_nh4_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_nh4_cor_sol))) {
         if ((component.ub(2) >= cp_nh4)) ntp_req = (component(mode_cor_sol, cp_nh4) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_nn_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_nn_cor_sol))) {
         if ((component.ub(2) >= cp_nn)) ntp_req = (component(mode_cor_sol, cp_nn) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_du_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_du_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_du) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_so_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_so_cor_sol))) {
         ntp_req = (component(mode_cor_sol, cp_so) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_cor_sol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_cor_sol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_h2o_cor_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_h2o_cor_sol))) {
         ntp_req = (mode(mode_cor_sol) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_bc_ait_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_bc_ait_insol))) {
         ntp_req = (component(mode_ait_insol, cp_bc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_oc_ait_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_oc_ait_insol))) {
         ntp_req = (component(mode_ait_insol, cp_oc) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_ait_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_ait_insol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_ait_insol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_du_acc_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_du_acc_insol))) {
         ntp_req = (component(mode_acc_insol, cp_du) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_acc_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_acc_insol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_acc_insol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_du_cor_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_du_cor_insol))) {
         ntp_req = (component(mode_cor_insol, cp_du) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_cor_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_cor_insol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_cor_insol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_mp_sup_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_mp_sup_insol))) {
         if ((component.ub(2) >= cp_mp)) ntp_req = (component(mode_sup_insol, cp_mp) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_pvol_du_sup_insol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_pvol_du_sup_insol))) {
         ntp_req = (component(mode_sup_insol, cp_du) && glomap_config.l_ukca_radaer);
       }
-      else if (_c1 == fldname_drydiam_nuc_sol) {
+      else if (fstreq(std::string(_c1), std::string(fldname_drydiam_nuc_sol))) {
         ntp_req = (mode(mode_nuc_sol) && glomap_config.l_ntpreq_dryd_nuc_sol);
       }
       else {
@@ -733,22 +733,22 @@ lg ntp_req(std::string varname) {
     }
   } else {
     { const auto _c2 = varname;
-    if (_c2 == fldname_cdnc) {
+    if (fstreq(std::string(_c2), std::string(fldname_cdnc))) {
       ntp_req = (((glomap_config.i_ukca_activation_scheme == i_ukca_activation_jones)) || ((glomap_config.i_ukca_activation_scheme == i_ukca_activation_arg)));
     }
-    else if (_c2 == fldname_n_activ_sum) {
+    else if (fstreq(std::string(_c2), std::string(fldname_n_activ_sum))) {
       ntp_req = (((((glomap_config.i_ukca_activation_scheme == i_ukca_activation_jones)) || ((glomap_config.i_ukca_activation_scheme == i_ukca_activation_arg)))) && glomap_config.l_ntpreq_n_activ_sum);
     }
-    else if (_c2 == fldname_het_ho2 || _c2 == fldname_het_n2o5) {
+    else if (fstreq(std::string(_c2), std::string(fldname_het_ho2)) || fstreq(std::string(_c2), std::string(fldname_het_n2o5))) {
       ntp_req = ukca_config.l_ukca_trophet;
     }
-    else if (_c2 == fldname_o1d) {
+    else if (fstreq(std::string(_c2), std::string(fldname_o1d))) {
       ntp_req = o1d_in_ss;
     }
-    else if (_c2 == fldname_o3p) {
+    else if (fstreq(std::string(_c2), std::string(fldname_o3p))) {
       ntp_req = o3p_in_ss;
     }
-    else if (_c2 == fldname_no2 || _c2 == fldname_bro || _c2 == fldname_hcl) {
+    else if (fstreq(std::string(_c2), std::string(fldname_no2)) || fstreq(std::string(_c2), std::string(fldname_bro)) || fstreq(std::string(_c2), std::string(fldname_hcl))) {
       ntp_req = ukca_config.l_tracer_lumping;
     }
     else {

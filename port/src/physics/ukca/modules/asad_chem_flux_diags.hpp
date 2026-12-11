@@ -10,7 +10,21 @@
 namespace lfric::physics::uk::asad_chem_flux_diags {
 
 inline bool l_asad_use_chem_diags = false;
+inline bool l_asad_use_air_ems = false;
+inline bool l_asad_use_surf_ems = false;
+inline bool l_asad_use_flux_rxns = false;
+inline bool l_asad_use_rxn_rates = false;
+inline bool l_asad_use_wetdep = false;
+inline bool l_asad_use_drydep = false;
+inline bool l_asad_use_tendency = false;
+inline bool l_asad_use_ste = false;
 inline bool l_asad_use_mass_diagnostic = false;
+inline bool l_asad_use_psc_diagnostic = false;
 inline bool l_asad_use_output_tracer = false;
+inline bool l_asad_use_trop_mask = false;
+inline const std::string cdnet = "NET";
+inline const std::string cdste = "STE";
+inline const std::string calculate_tendency = cdnet;
+inline const std::string calculate_ste = cdste;
 
 }  // namespace lfric::physics::uk::asad_chem_flux_diags
