@@ -733,12 +733,18 @@ struct SiStage {
     log_event("create_mixed_preconditioner: done");
     log_event("create_mixed_solver: starting");
     mixed_operator = std::make_unique<MixedOperator>(model, ops());
-    if (s.si.si_method != "block_gcr")
+    if (s.si.si_method == "block_gcr")
+      mixed_solver = std::make_unique<BlockGCRT<S>>(*mixed_operator, *mixed_preconditioner, s.si.gcrk,
+                                                     s.si.si_tolerance, s.si.mixed_solver_a_tol,
+                                                     s.si.si_maximum_iterations, s.si.monitor_convergence,
+                                                     s.si.fail_on_non_converged);
+    else if (s.si.si_method == "chebyshev")
+      mixed_solver = std::make_unique<ChebyshevT<S>>(*mixed_operator, *mixed_preconditioner, s.si.si_tolerance,
+                                                      s.si.mixed_solver_a_tol, s.si.si_maximum_iterations,
+                                                      s.si.monitor_convergence, s.si.fail_on_non_converged,
+                                                      s.si.chebyshev_lmin, s.si.chebyshev_lmax);
+    else
       throw std::runtime_error("gungho_model port: mixed solver '" + s.si.si_method + "' is not ported");
-    mixed_solver = std::make_unique<BlockGCRT<S>>(*mixed_operator, *mixed_preconditioner, s.si.gcrk,
-                                                   s.si.si_tolerance, s.si.mixed_solver_a_tol,
-                                                   s.si.si_maximum_iterations, s.si.monitor_convergence,
-                                                   s.si.fail_on_non_converged);
     log_event("create_mixed_solver: done");
   }
 };

@@ -1,6 +1,7 @@
 // orographic_drag_kernel_mod: UM orographic drag, ported from orographic_drag_kernel_mod.f90
 #include "physics/kernels/orographic_drag.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -178,12 +179,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   g_wave_input_mod::init_orographic(nml);
   orographic_drag_config_mod::init(nml);
   auto tau = [&](const char* name) -> double* { return r.get(name).count() == 1 ? nullptr : r.r8(name); };
-  // A call is seg_len columns, cell_index(1:seg_len). The model's orographic_drag_alg calls the kernel once per
-  // column with orography; Store::orographic_drag passes all those columns in one record, with cell_index listing
-  // them, and they run here as separate calls of seg_len columns, in parallel: each writes only its own column's
-  // dofs, and the gravity-wave routines keep no state between calls.
-  const int32_t seg_len = r.i4s("seg_len");
-  const int ncall = int(r.get("cell_index").count()) / seg_len;
+  // A call is seg_len columns, cell_index(1:seg_len). The model's orographic_drag_alg calls the kernel on segments
+  // of gw_segment columns with orography (the last one shorter); Store::orographic_drag passes all those columns in
+  // one record, with cell_index listing them and seg_len the segments' length, and they run here as separate
+  // calls, in parallel: each writes only its own columns' dofs, and the gravity-wave routines keep no state
+  // between calls. (A captured call has cell_index of exactly seg_len columns.)
+  const int32_t seg_target = r.i4s("seg_len");
+  const int applicable = int(r.get("cell_index").count());
+  const int ncall = (applicable + seg_target - 1) / seg_target;
   const int32_t* cells = r.i4("cell_index");
   const int32_t loop_upper_bound = r.i4s("loop_upper_bound"), nlayers = r.i4s("nlayers");
   double *du_blk = r.r8("du_blk"), *dv_blk = r.r8("dv_blk"), *du_gwd = r.r8("du_orog_gwd"), *dv_gwd = r.r8("dv_orog_gwd"),
@@ -202,8 +205,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   auto one_call = [&](const int c) {
     orographic_drag_code(loop_upper_bound, nlayers, du_blk, dv_blk, du_gwd, dv_gwd, dt_blk, dt_gwd, u, v, wetrho,
                          theta, exner, sd, gxx, gxy, gyy, mv, mcl, mci, hw3, hwth, txb, tyb, txg, tyg, ndf_w3,
-                         undf_w3, map_w3, ndf_wth, undf_wth, map_wth, ndf_2d, undf_2d, map_2d, seg_len,
-                         cells + std::size_t(c) * seg_len);
+                         undf_w3, map_w3, ndf_wth, undf_wth, map_wth, ndf_2d, undf_2d, map_2d,
+                         std::min(seg_target, applicable - c * seg_target), cells + std::size_t(c) * seg_target);
   };
   if (ncall <= 1)
     one_call(0);
