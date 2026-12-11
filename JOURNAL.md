@@ -4764,3 +4764,10 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 - **Tests:** new `regression_atm_glob_coma9` and `regression_atm_glob_comorph_tb` (24 steps from an analytic start,
   identical to the Fortran). nwp_comorph_dev (4 steps) and nwp_gal10_coarse_aero (C48, 2 steps) are identical
   too. Suite 361 of 361, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — the last runnable SCM tasks are tests
+
+`make_scm_survey_cases.sh gal10_cbl gal10_constrain ral4_comp_tran_ref ral4_dice2` plus `run_atm.sh` made the
+Fortran references; the port matches every log line and checksum (dice2: 2165 lines, 432 steps). New tests
+`regression_atm_scm_{gal10_cbl,gal10_constrain,ral4_comp_tran_ref,ral4_dice2}`. Every single-column task of the
+suite that runs without Met Office data or UKCA is now a bit-for-bit test.
