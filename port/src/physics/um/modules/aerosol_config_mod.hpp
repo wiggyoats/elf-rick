@@ -9,7 +9,27 @@
 
 namespace lfric::physics::aerosol_config_mod {
 
+constexpr int glomap_mode_climatology = 1252976405;
 constexpr int glomap_mode_dust_and_clim = 406618193;
-inline int glomap_mode = -1;  // emdi: no &aerosol namelist in BOMEX (never dust_and_clim)
+constexpr int glomap_mode_off = 143693947;
+constexpr int glomap_mode_radaer_test = 1037740912;
+constexpr int glomap_mode_ukca = 1709397634;
+inline int glomap_mode = -1;  // emdi until init: a case without &aerosol (BOMEX) keeps it
+inline bool l_radaer = false;
+inline int ukca_mode_seg_size = -32768;  // imdi: &aerosol ukca_mode_seg_size
+
+// &aerosol glomap_mode and l_radaer (idempotent; a configuration without &aerosol keeps the defaults)
+inline void init(const lfric::NamelistFile& nml) {
+  const std::string m = nml.get_string("aerosol", "glomap_mode", "");
+  if (m.empty()) return;
+  if (m == "climatology") glomap_mode = glomap_mode_climatology;
+  else if (m == "dust_and_clim") glomap_mode = glomap_mode_dust_and_clim;
+  else if (m == "off") glomap_mode = glomap_mode_off;
+  else if (m == "radaer_test") glomap_mode = glomap_mode_radaer_test;
+  else if (m == "ukca") glomap_mode = glomap_mode_ukca;
+  else throw std::runtime_error("aerosol_config_mod: unknown glomap_mode " + m);
+  l_radaer = nml.get_logical("aerosol", "l_radaer", false);
+  if (nml.raw("aerosol", "ukca_mode_seg_size")) ukca_mode_seg_size = nml.get_int("aerosol", "ukca_mode_seg_size");
+}
 
 }  // namespace lfric::physics::aerosol_config_mod

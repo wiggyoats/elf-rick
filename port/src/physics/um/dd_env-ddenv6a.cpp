@@ -74,7 +74,23 @@ void dd_env_6a(int npnts, int np_full, int ntra, int n_wtrac, lg l_tracer, lg* b
     }
   } }
   if (l_tracer) {
-    throw std::runtime_error("dd_env_6a: lines 214-242 not ported (not run in the BOMEX reference)");
+    { const int _e2 = ntra;
+    for (ktra = 1; ktra <= _e2; ++ktra) {
+      { const int _e3 = npnts;
+      for (i = 1; i <= _e3; ++i) {
+        if (bdd_on(i)) {
+          tempry = (flx_dd_k(i) / delpk(i));
+          if (bdd_start(i)) {
+            dtrabydt_k(i, ktra) = (dtrabydt_k(i, ktra) - (tempry * deltrad(i, ktra)));
+          }
+          dtrabydt_k(i, ktra) = (dtrabydt_k(i, ktra) + (tempry * ((((((1.0 + ekm14(i))) * ((1.0 - amdetk(i)))) * ((trae_km1(i, ktra) - trae_k(i, ktra)))) + (amdetk(i) * ((tradd_k(i, ktra) - trae_k(i, ktra))))))));
+          if (b_dd_end(i)) {
+            tempry = (flx_dd_km1(i) / delpkm1(i));
+            dtrabydt_km1(i, ktra) = (dtrabydt_km1(i, ktra) + (tempry * ((tradd_km1(i, ktra) - trae_km1(i, ktra)))));
+          }
+        }
+      } }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("dd_env_6a: lines 251-294 not ported (not run in the BOMEX reference)");

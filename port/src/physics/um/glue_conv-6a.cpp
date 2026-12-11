@@ -1151,7 +1151,13 @@ void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int 
       } }
     } }
     if (l_progn_tnuc) {
-      throw std::runtime_error("glue_conv_6a: lines 3605-3611 not ported (not run in the BOMEX reference)");
+      { const int _e21 = nlev;
+      for (k = 1; k <= _e21; ++k) {
+        { const int _e22 = n_md;
+        for (j = 1; j <= _e22; ++j) {
+          tnuc_new_md(j, k) = tnuc_new(mdi(j), k);
+        } }
+      } }
     }
     if (l_conv_prog_precip) {
       { const int _e79 = nlev;
@@ -1194,7 +1200,23 @@ void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int 
       throw std::runtime_error("glue_conv_6a: lines 3745-3746 not ported (not run in the BOMEX reference)");
     }
     if (l_tracer) {
-      throw std::runtime_error("glue_conv_6a: lines 3750-3765 not ported (not run in the BOMEX reference)");
+      { const int _e28 = ntra;
+      for (ktra = 1; ktra <= _e28; ++ktra) {
+        { const int _e29 = trlev;
+        for (k = 1; k <= _e29; ++k) {
+          { const int _e30 = n_md;
+          for (i = 1; i <= _e30; ++i) {
+            tracer_md(i, k, ktra) = tracer(mdi(i), k, ktra);
+          } }
+        } }
+        { const int _e31 = nlev;
+        for (k = 1; k <= _e31; ++k) {
+          { const int _e32 = n_md;
+          for (i = 1; i <= _e32; ++i) {
+            dtrabydt_md(i, k, ktra) = 0.0;
+          } }
+        } }
+      } }
     }
     dt_dd_temp = A2<double>(1, n_md, 1, nlev);
     dq_dd_temp = A2<double>(1, n_md, 1, nlev);
@@ -1469,7 +1491,16 @@ void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int 
       }
     }
     if (l_tracer) {
-      throw std::runtime_error("glue_conv_6a: lines 4247-4256 not ported (not run in the BOMEX reference)");
+      { const int _e83 = ntra;
+      for (ktra = 1; ktra <= _e83; ++ktra) {
+        { const int _e84 = nlev;
+        for (k = 1; k <= _e84; ++k) {
+          { const int _e85 = n_md;
+          for (i = 1; i <= _e85; ++i) {
+            dtrabydt(mdi(i), k, ktra) = (dtrabydt(mdi(i), k, ktra) + dtrabydt_md(i, k, ktra));
+          } }
+        } }
+      } }
     }
     if (wtrac_conv_mod::l_wtrac_conv) throw std::runtime_error("glue_conv_6a: water tracers not ported");
   }
@@ -1482,7 +1513,31 @@ void glue_conv_6a(int ncells, int seg_size, int nlev, int n_wtrac, int nbl, int 
     }
   } }
   if ((l_tracer && ((nconv_all > 0)))) {
-    throw std::runtime_error("glue_conv_6a: lines 4290-4327 not ported (not run in the BOMEX reference)");
+    { const int _e87 = ntra;
+    for (ktra = 1; ktra <= _e87; ++ktra) {
+      { const int _e88 = nconv_all;
+      for (i = 1; i <= _e88; ++i) {
+        limited_step(i) = timestep;
+      } }
+      { const int _e89 = nlev;
+      for (k = 1; k <= _e89; ++k) {
+        { const int _e90 = nconv_all;
+        for (j = 1; j <= _e90; ++j) {
+          i = index1(j);
+          if ((dtrabydt(i, k, ktra) < 0.0)) {
+            throw std::runtime_error("glue_conv_6a: lines 4302-4309 not ported (not run in the BOMEX reference)");
+          }
+        } }
+      } }
+      { const int _e91 = nlev;
+      for (k = 1; k <= _e91; ++k) {
+        { const int _e92 = nconv_all;
+        for (j = 1; j <= _e92; ++j) {
+          i = index1(j);
+          tracer(i, k, ktra) = (tracer(i, k, ktra) + (dtrabydt(i, k, ktra) * limited_step(j)));
+        } }
+      } }
+    } }
   }
   { const int _e135 = seg_size;
   for (i = 1; i <= _e135; ++i) {

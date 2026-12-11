@@ -36,6 +36,12 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-glomap)   # as gal10 but with GLOMAP-mode aerosol (dust_and_clim); radaer off (its tables are Met Office data)
+      ATM_EXTRA_OPTS=l70_40km mk gal10-glomap nwp_gal10-C12 4
+      $P "$R/atm/glob-gal10-glomap/configuration.nml" \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

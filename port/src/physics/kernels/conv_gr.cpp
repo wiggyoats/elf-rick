@@ -1,6 +1,7 @@
 // conv_gr_kernel_mod (UM convection), ported from the preprocessed Fortran; draft by f2c.py
 #include "physics/kernels/conv_gr.hpp"
 #include "physics/kcap.hpp"
+#include <vector>
 #include <Kokkos_Core.hpp>
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
@@ -27,6 +28,7 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/jules_control_init_mod.hpp"
 #include "physics/um/modules/aerosol_config_mod.hpp"
+#include "physics/um/modules/ukca_option_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
@@ -453,10 +455,14 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   [[maybe_unused]] A2<lg> l_congestus(1, ncells, 1, 1);
   [[maybe_unused]] A2<lg> it_mid_level(1, ncells, 1, 1);
   [[maybe_unused]] A2<lg> l_mid(1, ncells, 1, 1);
-  // rank-4 array tot_tracer not supported (unused)
+  // tot_tracer(ncells, 1, ntra_lev, ntra_fld): the UKCA tracers convection carries (with dust_and_clim the
+  // local_dust_tracer_list: Acc_INS_N, Acc_INS_DU, Cor_INS_N, Cor_INS_DU), or a dummy (ncells,1,1,1)
+  std::vector<double> tot_tracer;
+  auto TT = [&](int i, int k, int n) -> double& {
+    return tot_tracer[std::size_t(i - 1) + std::size_t(ncells) * (std::size_t(k - 1) + std::size_t(ntra_lev) * (n - 1))];
+  };
+  V1<double>* const dust_tracers[4] = {&n_acc_ins, &acc_ins_du, &n_cor_ins, &cor_ins_du};
   [[maybe_unused]] int ukca_errcode = uninit_value<int>();
-  std::string ukca_tracer_names;
-  std::string local_dust_tracer_list;
   [[maybe_unused]] A3<double> it_mf_congest(1, ncells, 1, 1, 1, nlayers);
   [[maybe_unused]] A3<double> it_dt_congest(1, ncells, 1, 1, 1, nlayers);
   [[maybe_unused]] A3<double> it_dq_congest(1, ncells, 1, 1, 1, nlayers);
@@ -503,9 +509,7 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
   [[maybe_unused]] A2<double> snow_wtrac(1, ncells, 1, n_wtrac);
   if ((outer == outer_iterations)) {
     if ((glomap_mode == glomap_mode_dust_and_clim)) {
-      /* F2C-UNSUPPORTED (line 1207): pointer assignment */
-      throw std::runtime_error("conv_gr_code: line 1207 not ported (pointer assignment)");
-      l_tracer = true;
+      l_tracer = true;  // the tracer list is local_dust_tracer_list (dust_tracers below)
     } else {
       ukca_errcode = 1;  // no UKCA tracers in this configuration (errcode /= 0)
       l_tracer = ((ukca_errcode == 0));
@@ -514,11 +518,13 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     l_tracer = false;
   }
   if (((outer == outer_iterations) && l_tracer)) {
-    throw std::runtime_error("conv_gr_code: lines 1219-1221 not ported (not run in the BOMEX reference)");
+    ntra_fld = 4;  // size(local_dust_tracer_list)
+    ntra_lev = nlayers;
   } else {
     ntra_fld = 1;
     ntra_lev = 1;
   }
+  tot_tracer.assign(std::size_t(ncells) * ntra_lev * ntra_fld, 0.0);
   { const int _e1 = ncells;
   for (i = 1; i <= _e1; ++i) {
     flandg(i, 1) = 0.0;
@@ -700,7 +706,12 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     } }
   }
   if (((outer == outer_iterations) && l_tracer)) {
-    throw std::runtime_error("conv_gr_code: lines 1447-2013 not ported (not run in the BOMEX reference)");
+    // tot_tracer(i,1,:,n) = real(<tracer n>(map_wth(1,i)+1 : map_wth(1,i)+ntra_lev), r_um)
+    for (n = 1; n <= ntra_fld; ++n) {
+      V1<double>& f = *dust_tracers[n - 1];
+      for (i = 1; i <= ncells; ++i)
+        for (int k = 1; k <= ntra_lev; ++k) TT(i, k, n) = f(map_wth(1, i) + k);
+    }
   }
   l_scm_convss_dg = false;
   { const int _e32 = n_conv_calls;
@@ -758,7 +769,10 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
       it_cg_term(i, 1) = 0;
     } }
     if (prog_tnuc) {
-      throw std::runtime_error("conv_gr_code: lines 2084-2093 not ported (not run in the BOMEX reference)");
+      // tnuc from LFRic onto tnuc_new, and tnuc_nlcl (from bl_exp) onto tnuc_nlcl_um, for glue_conv_6a
+      for (int k = 1; k <= nlayers; ++k)
+        for (int i = 1; i <= ncells; ++i) tnuc_new(i, 1, k) = tnuc((map_wth(1, i) + k));
+      for (int i = 1; i <= ncells; ++i) tnuc_nlcl_um(i, 1) = tnuc_nlcl(map_2d(1, i));
     }
     nml_segment_size = std::min<int>(conv_gr_segment_size, ncells);
     num_seg = static_cast<int>(std::ceil((static_cast<double>(ncells) / static_cast<double>(nml_segment_size))));
@@ -798,7 +812,7 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
           n_mid = (n_mid + 1);
         }
       } }
-      glue_conv_6a(ncells, seg_size, n_conv_levels, n_wtrac, bl_levels, call_number, seg_num, &theta_conv(ii, 1, 1), &q_conv(ii, 1, 1), &qcl_conv(ii, 1, 1), &qcf_conv(ii, 1, 1), &q_wtrac(ii, 1, 1), &qcl_wtrac(ii, 1, 1), &qcf_wtrac(ii, 1, 1), &cf_liquid_conv(ii, 1, 1), &cf_frozen_conv(ii, 1, 1), &bulk_cf_conv(ii, 1, 1), &p_star(ii, 1), &land_sea_mask(ii, 1), &u_conv(ii, 1, 1), &v_conv(ii, 1, 1), &w(ii, 1, 1), nullptr, &dthbydt(ii, 1, 1), &dqbydt(ii, 1, 1), &dqclbydt(ii, 1, 1), &dqcfbydt(ii, 1, 1), &dcflbydt(ii, 1, 1), &dcffbydt(ii, 1, 1), &dbcfbydt(ii, 1, 1), &dubydt_p(ii, 1, 1), &dvbydt_p(ii, 1, 1), &dqbydt_wtrac(ii, 1, 1), &dqclbydt_wtrac(ii, 1, 1), &dqcfbydt_wtrac(ii, 1, 1), &it_conv_rain(ii, 1), &it_conv_snow(ii, 1), &it_conv_rain_3d(ii, 1, 1), &it_conv_snow_3d(ii, 1, 1), &rain_wtrac(ii, 1), &snow_wtrac(ii, 1), &it_cca0_dp(ii, 1, 1), &it_cca0_md(ii, 1, 1), &it_cca0_sh(ii, 1, 1), &it_cca0(ii, 1, 1), &it_ccb0(ii, 1), &it_cct0(ii, 1), &it_cclwp0(ii, 1), &it_ccw0(ii, 1, 1), &it_lcbase0(ii, 1), &it_lctop(ii, 1), &it_lcca(ii, 1), &it_cca(ii, 1, 1), &it_ccb(ii, 1), &it_cct(ii, 1), &it_cclwp(ii, 1), &it_ccw(ii, 1, 1), &it_lcbase(ii, 1), &it_cca_2d(ii, 1), &freeze_lev(ii, 1), &it_dp_cfl_limited(ii, 1), &it_md_cfl_limited(ii, 1), &it_mid_level(ii, 1), &it_kterm_deep(ii, 1), &it_kterm_shall(ii, 1), &it_precip_dp(ii, 1), &it_precip_sh(ii, 1), &it_precip_md(ii, 1), &it_precip_cg(ii, 1), &it_wstar_dn(ii, 1), &it_wstar_up(ii, 1), &it_mb1(ii, 1), &it_mb2(ii, 1), &it_cg_term(ii, 1), &uw0(ii, 1), &vw0(ii, 1), &w_max(ii, 1), &zlcl(ii, 1), &zlcl_uv(ii, 1), &tnuc_new(ii, 1, 1), &tnuc_nlcl_um(ii, 1), &zhpar(ii, 1), &entrain_coef(ii, 1), &conv_prog_precip_conv(ii, 1, 1), &conv_prog_flx(ii, 1, 1), &deep_flag(ii, 1), &past_conv_ht(ii, 1), &it_cape_diluted(ii, 1), n_deep, n_congestus, n_shallow, n_mid, &r_rho_levels(ii, 1, 1), &r_theta_levels(ii, 1, 0), &rho_wet(ii, 1, 1), &rho_wet_tq(ii, 1, 1), &rho_dry(ii, 1, 1), &rho_dry_theta(ii, 1, 1), &delta_smag(ii, 1), &exner_rho_levels(ii, 1, 1), &exner_rho_minus_one(ii, 1, 0), &exner_theta_levels(ii, 1, 0), &p_rho_minus_one(ii, 1, 0), &p_theta_levels(ii, 1, 0), &z_theta(ii, 1, 1), &z_rho(ii, 1, 1), timestep_conv, &t1_sd(ii, 1), &q1_sd(ii, 1), &ntml(ii, 1), &ntpar(ii, 1), &conv_type(ii, 1), &l_shallow(ii, 1), &l_congestus(ii, 1), &l_mid(ii, 1), &cumulus(ii, 1), &wstar(ii, 1), &wthvs(ii, 1), &delthvu(ii, 1), &ql_ad(ii, 1), &qsat_lcl(ii, 1), &ftl(ii, 1), &fqw(ii, 1), l_tracer, ntra_fld, ntra_lev, n_cca_lev, l_calc_dxek, l_q_interact, &it_up_flux_half(ii, 1, 1), &it_up_flux(ii, 1, 1), &it_dwn_flux(ii, 1, 1), &it_entrain_up(ii, 1, 1), &it_detrain_up(ii, 1, 1), &it_entrain_dwn(ii, 1, 1), &it_detrain_dwn(ii, 1, 1), &it_uw_dp(ii, 1, 1), &it_vw_dp(ii, 1, 1), &it_uw_shall(ii, 1, 1), &it_vw_shall(ii, 1, 1), &it_uw_mid(ii, 1, 1), &it_vw_mid(ii, 1, 1), &it_wqt_flux(ii, 1, 1), &it_wthetal_flux(ii, 1, 1), &it_wthetav_flux(ii, 1, 1), &it_wql_flux(ii, 1, 1), &it_mf_deep(ii, 1, 1), &it_mf_congest(ii, 1, 1), &it_mf_shall(ii, 1, 1), &it_mf_midlev(ii, 1, 1), &it_dt_deep(ii, 1, 1), &it_dt_congest(ii, 1, 1), &it_dt_shall(ii, 1, 1), &it_dt_midlev(ii, 1, 1), &it_dq_deep(ii, 1, 1), &it_dq_congest(ii, 1, 1), &it_dq_shall(ii, 1, 1), &it_dq_midlev(ii, 1, 1), &it_du_deep(ii, 1, 1), &it_du_congest(ii, 1, 1), &it_du_shall(ii, 1, 1), &it_du_midlev(ii, 1, 1), &it_dv_deep(ii, 1, 1), &it_dv_congest(ii, 1, 1), &it_dv_shall(ii, 1, 1), &it_dv_midlev(ii, 1, 1), &ind_cape_reduced(ii, 1), &cape_ts_used(ii, 1), &it_ind_deep(ii, 1), &it_ind_shall(ii, 1), &it_w2p(ii, 1, 1), &it_dt_dd(ii, 1, 1), &it_dq_dd(ii, 1, 1), &it_du_dd(ii, 1, 1), &it_dv_dd(ii, 1, 1), &it_area_ud(ii, 1, 1), &it_area_dd(ii, 1, 1), nullptr, l_scm_convss_dg, &g_ccp(ii, 1), &h_ccp(ii, 1), &ccp_strength(ii, 1));
+      glue_conv_6a(ncells, seg_size, n_conv_levels, n_wtrac, bl_levels, call_number, seg_num, &theta_conv(ii, 1, 1), &q_conv(ii, 1, 1), &qcl_conv(ii, 1, 1), &qcf_conv(ii, 1, 1), &q_wtrac(ii, 1, 1), &qcl_wtrac(ii, 1, 1), &qcf_wtrac(ii, 1, 1), &cf_liquid_conv(ii, 1, 1), &cf_frozen_conv(ii, 1, 1), &bulk_cf_conv(ii, 1, 1), &p_star(ii, 1), &land_sea_mask(ii, 1), &u_conv(ii, 1, 1), &v_conv(ii, 1, 1), &w(ii, 1, 1), &TT(ii, 1, 1), &dthbydt(ii, 1, 1), &dqbydt(ii, 1, 1), &dqclbydt(ii, 1, 1), &dqcfbydt(ii, 1, 1), &dcflbydt(ii, 1, 1), &dcffbydt(ii, 1, 1), &dbcfbydt(ii, 1, 1), &dubydt_p(ii, 1, 1), &dvbydt_p(ii, 1, 1), &dqbydt_wtrac(ii, 1, 1), &dqclbydt_wtrac(ii, 1, 1), &dqcfbydt_wtrac(ii, 1, 1), &it_conv_rain(ii, 1), &it_conv_snow(ii, 1), &it_conv_rain_3d(ii, 1, 1), &it_conv_snow_3d(ii, 1, 1), &rain_wtrac(ii, 1), &snow_wtrac(ii, 1), &it_cca0_dp(ii, 1, 1), &it_cca0_md(ii, 1, 1), &it_cca0_sh(ii, 1, 1), &it_cca0(ii, 1, 1), &it_ccb0(ii, 1), &it_cct0(ii, 1), &it_cclwp0(ii, 1), &it_ccw0(ii, 1, 1), &it_lcbase0(ii, 1), &it_lctop(ii, 1), &it_lcca(ii, 1), &it_cca(ii, 1, 1), &it_ccb(ii, 1), &it_cct(ii, 1), &it_cclwp(ii, 1), &it_ccw(ii, 1, 1), &it_lcbase(ii, 1), &it_cca_2d(ii, 1), &freeze_lev(ii, 1), &it_dp_cfl_limited(ii, 1), &it_md_cfl_limited(ii, 1), &it_mid_level(ii, 1), &it_kterm_deep(ii, 1), &it_kterm_shall(ii, 1), &it_precip_dp(ii, 1), &it_precip_sh(ii, 1), &it_precip_md(ii, 1), &it_precip_cg(ii, 1), &it_wstar_dn(ii, 1), &it_wstar_up(ii, 1), &it_mb1(ii, 1), &it_mb2(ii, 1), &it_cg_term(ii, 1), &uw0(ii, 1), &vw0(ii, 1), &w_max(ii, 1), &zlcl(ii, 1), &zlcl_uv(ii, 1), &tnuc_new(ii, 1, 1), &tnuc_nlcl_um(ii, 1), &zhpar(ii, 1), &entrain_coef(ii, 1), &conv_prog_precip_conv(ii, 1, 1), &conv_prog_flx(ii, 1, 1), &deep_flag(ii, 1), &past_conv_ht(ii, 1), &it_cape_diluted(ii, 1), n_deep, n_congestus, n_shallow, n_mid, &r_rho_levels(ii, 1, 1), &r_theta_levels(ii, 1, 0), &rho_wet(ii, 1, 1), &rho_wet_tq(ii, 1, 1), &rho_dry(ii, 1, 1), &rho_dry_theta(ii, 1, 1), &delta_smag(ii, 1), &exner_rho_levels(ii, 1, 1), &exner_rho_minus_one(ii, 1, 0), &exner_theta_levels(ii, 1, 0), &p_rho_minus_one(ii, 1, 0), &p_theta_levels(ii, 1, 0), &z_theta(ii, 1, 1), &z_rho(ii, 1, 1), timestep_conv, &t1_sd(ii, 1), &q1_sd(ii, 1), &ntml(ii, 1), &ntpar(ii, 1), &conv_type(ii, 1), &l_shallow(ii, 1), &l_congestus(ii, 1), &l_mid(ii, 1), &cumulus(ii, 1), &wstar(ii, 1), &wthvs(ii, 1), &delthvu(ii, 1), &ql_ad(ii, 1), &qsat_lcl(ii, 1), &ftl(ii, 1), &fqw(ii, 1), l_tracer, ntra_fld, ntra_lev, n_cca_lev, l_calc_dxek, l_q_interact, &it_up_flux_half(ii, 1, 1), &it_up_flux(ii, 1, 1), &it_dwn_flux(ii, 1, 1), &it_entrain_up(ii, 1, 1), &it_detrain_up(ii, 1, 1), &it_entrain_dwn(ii, 1, 1), &it_detrain_dwn(ii, 1, 1), &it_uw_dp(ii, 1, 1), &it_vw_dp(ii, 1, 1), &it_uw_shall(ii, 1, 1), &it_vw_shall(ii, 1, 1), &it_uw_mid(ii, 1, 1), &it_vw_mid(ii, 1, 1), &it_wqt_flux(ii, 1, 1), &it_wthetal_flux(ii, 1, 1), &it_wthetav_flux(ii, 1, 1), &it_wql_flux(ii, 1, 1), &it_mf_deep(ii, 1, 1), &it_mf_congest(ii, 1, 1), &it_mf_shall(ii, 1, 1), &it_mf_midlev(ii, 1, 1), &it_dt_deep(ii, 1, 1), &it_dt_congest(ii, 1, 1), &it_dt_shall(ii, 1, 1), &it_dt_midlev(ii, 1, 1), &it_dq_deep(ii, 1, 1), &it_dq_congest(ii, 1, 1), &it_dq_shall(ii, 1, 1), &it_dq_midlev(ii, 1, 1), &it_du_deep(ii, 1, 1), &it_du_congest(ii, 1, 1), &it_du_shall(ii, 1, 1), &it_du_midlev(ii, 1, 1), &it_dv_deep(ii, 1, 1), &it_dv_congest(ii, 1, 1), &it_dv_shall(ii, 1, 1), &it_dv_midlev(ii, 1, 1), &ind_cape_reduced(ii, 1), &cape_ts_used(ii, 1), &it_ind_deep(ii, 1), &it_ind_shall(ii, 1), &it_w2p(ii, 1, 1), &it_dt_dd(ii, 1, 1), &it_dq_dd(ii, 1, 1), &it_du_dd(ii, 1, 1), &it_dv_dd(ii, 1, 1), &it_area_ud(ii, 1, 1), &it_area_dd(ii, 1, 1), nullptr, l_scm_convss_dg, &g_ccp(ii, 1), &h_ccp(ii, 1), &ccp_strength(ii, 1));
     });
     { const int _e42 = ncells;
     for (i = 1; i <= _e42; ++i) {
@@ -1160,7 +1174,14 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
     } }
   }
   if (((outer == outer_iterations) && l_tracer)) {
-    throw std::runtime_error("conv_gr_code: lines 2843-3507 not ported (not run in the BOMEX reference)");
+    // <tracer n>(map_wth(1,i)+1 : +ntra_lev) = tot_tracer(i,1,:,n); level 0 copies level 1
+    for (n = 1; n <= ntra_fld; ++n) {
+      V1<double>& f = *dust_tracers[n - 1];
+      for (i = 1; i <= ncells; ++i) {
+        for (int k = 1; k <= ntra_lev; ++k) f(map_wth(1, i) + k) = TT(i, k, n);
+        f(map_wth(1, i) + 0) = f(map_wth(1, i) + 1);
+      }
+    }
   }
 }
 
@@ -1178,6 +1199,8 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
   mixing_config_mod::init(nml);
   timestepping_config_mod::init(nml);
   microphysics_config_mod::init(nml);
+  aerosol_config_mod::init(nml);
+  ukca_option_mod::init(nml);
   timestep_mod::init(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_n_cca_lev(nml);

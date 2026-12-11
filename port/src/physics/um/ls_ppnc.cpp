@@ -1,11 +1,12 @@
 // ls_ppnc (UM large_scale_precipitation/ls_ppnc.f90): ls_ppnc, ls_ppnc_gather, ls_ppnc_scatter.
 // Ported: the LFRic settings (no diagnostics, no aerosol advection, no water tracers, no second ice
-// prognostic, no prognostic tnuc; with graupel and the prognostic precipitation fraction).
+// prognostic; with graupel and the prognostic precipitation fraction).
 #include "physics/um/ls_ppnc.hpp"
 
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "physics/column_chunks.hpp"
@@ -36,7 +37,6 @@ void ls_ppnc(LsPpncArgs& a) {
   using mphys_inputs_mod::l_progn_tnuc;
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("ls_ppnc: l_wtrac not ported");
   if (l_mcr_qcf2) throw std::runtime_error("ls_ppnc: l_mcr_qcf2 not ported");
-  if (l_progn_tnuc) throw std::runtime_error("ls_ppnc: l_progn_tnuc not ported");
   if (!l_fsd_generator) throw std::runtime_error("ls_ppnc: .not. l_fsd_generator not ported");
   if (!l_mcr_qrain) throw std::runtime_error("ls_ppnc: .not. l_mcr_qrain not ported");
   const int precip_segment_size = tuning_segments_mod::precip_segment_size;
@@ -153,6 +153,7 @@ void ls_ppnc(LsPpncArgs& a) {
       cff[j] = float(a.cff[c]);
       qcf[j] = float(a.qcf[c]);
       qcl[j] = float(a.qcl[c]);
+      if (l_progn_tnuc) tnuc_new[j] = float(a.tnuc_new[c]);
       q[j] = float(a.q[c]);
       t[j] = float(a.t[c]);
       n_drop_tpr[j] = float(a.n_drop_tpr[c]);
@@ -226,6 +227,12 @@ void ls_ppnc(LsPpncArgs& a) {
                     &l.pidep, &l.piacw, &l.piacr, &l.pimlt, &l.pimltevp, &l.pifall, &l.psfall, &l.prfall,
                     &l.pgfall, &l.plset, &l.plevpset, &l.sfwater, &l.sfrain, &l.sfsnow};
     for (std::size_t m = 0; m < sizeof(dg) / sizeof(dg[0]); ++m) *dg[m] = diag[m].data();
+    // ls_ppnc_gather of the switched-on diagnostics: spr(i,praut_i) = praut(ii,ij,level)
+    const std::pair<double*, float*> rates[] = {{a.praut, l.praut}, {a.pracw, l.pracw}, {a.piacw, l.piacw},
+                                                {a.psacw, l.psacw}};
+    for (const auto& [lev, cmp] : rates)
+      if (lev)
+        for (int i = 1; i <= ip; ++i) cmp[i - 1] = float(lev[a.ix[i + i1 - 1 - 1] - 1]);
     l.vm_cry = vm_cry.data();
     l.vm_agg = vm_agg.data();
     l.vtbranch_flag = vtbranch_flag.data();
@@ -241,6 +248,10 @@ void ls_ppnc(LsPpncArgs& a) {
       a.q[c] = double(q[j]);
       a.qcf[c] = double(qcf[j]);
       a.qcl[c] = double(qcl[j]);
+      if (a.praut) a.praut[c] = double(l.praut[j]);
+      if (a.pracw) a.pracw[c] = double(l.pracw[j]);
+      if (a.piacw) a.piacw[c] = double(l.piacw[j]);
+      if (a.psacw) a.psacw[c] = double(l.psacw[j]);
       a.qrain[c] = double(qrain[j]);
       if (l_mcr_qgraup) a.qgraup[c] = double(qgraup[j]);
       a.n_drop_out[c] = double(n_drop_out[j]);

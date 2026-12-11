@@ -318,7 +318,6 @@ void bl_exp_code(int32_t nlayers,
   using namespace planet_constants_mod;
   (void)undf_wth; (void)undf_w3; (void)undf_2d; (void)undf_tile; (void)undf_surf; (void)undf_bl; (void)undf_ent;
   (void)ndf_2d; (void)ndf_tile; (void)ndf_bl; (void)ndf_ent; (void)map_tile; (void)tile_fraction; (void)tile_temperature;
-  (void)tnuc; (void)tnuc_nlcl;
 
   const int nl = nlayers;
   const int n = seg_len;
@@ -341,7 +340,6 @@ void bl_exp_code(int32_t nlayers,
   auto I2 = [&](int32_t* f, int i) -> int32_t& { return f[M2D(i) - 1]; };
 
   if (bl_option_mod::l_use_surf_in_ri) throw std::runtime_error("bl_exp: l_use_surf_in_ri not ported");
-  if (mphys_inputs_mod::l_progn_tnuc) throw std::runtime_error("bl_exp: prog_tnuc not ported");
   if (cv_run_mod::cldbase_opt_dp == 3 || cv_run_mod::cldbase_opt_md == 3) throw std::runtime_error("bl_exp: L_cape_opt not ported");
   if (zht || oblen || cape_undilute_2d) throw std::runtime_error("bl_exp: zht/oblen/cape_undilute diagnostics not ported");
 
@@ -515,6 +513,9 @@ void bl_exp_code(int32_t nlayers,
                v3(theta, 1), v3(exner_theta_levels, 1), flandg, wcopy, fb_surf, ustargbm, zh, zhpar, dzh, qcl_inv_top, zlcl,
                zlcl_uv, delthvu, ql_ad, ntml_l, ntpar, nlcl, cumulus_l, l_shallow, l_congestus, l_congestus2, conv_type,
                cin_undilute, cape_undilute, entrain_coef, qsat_lcl);
+  // prog_tnuc: conv_diag's tnuc_nlcl, the nucleation temperature at the lifting condensation level
+  if (mphys_inputs_mod::l_progn_tnuc)
+    for (int i = 1; i <= n; ++i) D2(tnuc_nlcl, i) = WTH(tnuc, i, nlcl(i));
 
   if (mixing_config_mod::smagorinsky) {
     for (int i = 1; i <= n; ++i) {

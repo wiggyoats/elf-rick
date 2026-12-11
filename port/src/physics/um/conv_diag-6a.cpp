@@ -25,7 +25,7 @@ void conv_diag_6a(int n, int bl_levels, V3<double> p, V3<double> P_theta_lev, V3
   using planet_constants_mod::c_virtual;
   using planet_constants_mod::g;
   if (!cv_run_mod::l_jules_flux) throw std::runtime_error("conv_diag_6a: l_jules_flux false not ported");
-  if (mphys_inputs_mod::l_progn_tnuc) throw std::runtime_error("conv_diag_6a: l_progn_tnuc not ported");
+  // l_progn_tnuc: tnuc_nlcl is set by the caller (bl_exp) from nlcl
   if (cv_run_mod::cnv_cold_pools > 0) throw std::runtime_error("conv_diag_6a: cold pools not ported");
   const int rows = 1;
 

@@ -78,7 +78,18 @@ void dd_init_6a(int npnts, int np_full, int n_wtrac, double* th_ud_k_p, double* 
     }
   } }
   if ((l_tracer && (k >= 4))) {
-    throw std::runtime_error("dd_init_6a: lines 196-205 not ported (not run in the BOMEX reference)");
+    { const int _e3 = ntra;
+    for (ktra = 1; ktra <= _e3; ++ktra) {
+      { const int _e4 = npnts;
+      for (i = 1; i <= _e4; ++i) {
+        if (((!bdd_on(i)) && bddi(i))) {
+          if ((buoy(i) < 0.5)) {
+            tradd_k(i, ktra) = (((trae_k(i, ktra) + tra_ud_k(i, ktra))) * 0.5);
+            deltrad(i, ktra) = (tradd_k(i, ktra) - trae_k(i, ktra));
+          }
+        }
+      } }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("dd_init_6a: lines 210-226 not ported (not run in the BOMEX reference)");

@@ -185,7 +185,17 @@ void dd_call_6a(int npnts, int nterm, int kct, int nlev, int trlev, int ntra, in
       bwater_k_c(i) = bwater(index1(i), k);
     } }
     if (l_tracer) {
-      throw std::runtime_error("dd_call_6a: lines 396-404 not ported (not run in the BOMEX reference)");
+      { const int _e8 = ntra;
+      for (ktra = 1; ktra <= _e8; ++ktra) {
+        { const int _e9 = ndd;
+        for (i = 1; i <= _e9; ++i) {
+          tra_k_c(i, ktra) = trap(index1(i), k, ktra);
+          trae_k_c(i, ktra) = trae(index1(i), k, ktra);
+          trae_km1_c(i, ktra) = trae(index1(i), (k - 1), ktra);
+          dtra_k_c(i, ktra) = dtrabydt(index1(i), k, ktra);
+          dtra_km1_c(i, ktra) = dtrabydt(index1(i), (k - 1), ktra);
+        } }
+      } }
     }
     if (l_wtrac_conv) {
       throw std::runtime_error("dd_call_6a: lines 411-420 not ported (not run in the BOMEX reference)");
@@ -289,7 +299,14 @@ void dd_call_6a(int npnts, int nterm, int kct, int nlev, int trlev, int ntra, in
       snow_3d(index1(i), (k - 1)) = ((snow_3d(index1(i), (k - 1)) + snow_dd(i)) + snow_env(i));
     } }
     if (l_tracer) {
-      throw std::runtime_error("dd_call_6a: lines 604-609 not ported (not run in the BOMEX reference)");
+      { const int _e22 = ntra;
+      for (ktra = 1; ktra <= _e22; ++ktra) {
+        { const int _e23 = ndd;
+        for (i = 1; i <= _e23; ++i) {
+          dtrabydt(index1(i), k, ktra) = dtra_k_c(i, ktra);
+          dtrabydt(index1(i), (k - 1), ktra) = dtra_km1_c(i, ktra);
+        } }
+      } }
     }
     if (l_wtrac_conv) {
       throw std::runtime_error("dd_call_6a: lines 615-625 not ported (not run in the BOMEX reference)");

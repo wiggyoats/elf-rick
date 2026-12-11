@@ -155,6 +155,10 @@ void ls_ppn(LsPpnArgs& a) {
         c.qcf = a.qcf + o;
         c.qcl = a.qcl + o;
         c.tnuc_new = a.tnuc_new + o;
+        c.praut = a.praut ? a.praut + o : nullptr;
+        c.pracw = a.pracw ? a.pracw + o : nullptr;
+        c.piacw = a.piacw ? a.piacw + o : nullptr;
+        c.psacw = a.psacw ? a.psacw + o : nullptr;
         c.t = a.t + o;
         c.qcf2 = a.qcf2 + o;
         c.qrain = a.qrain + o;

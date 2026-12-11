@@ -109,7 +109,15 @@ void ddraught_6a(int npnts, int np_full, int k, int kct, int ntra, int n_wtrac, 
     tdd_km1(i) = (thdd_km1(i) * exkm1(i));
   } }
   if (l_tracer) {
-    throw std::runtime_error("ddraught_6a: lines 285-295 not ported (not run in the BOMEX reference)");
+    { const int _e2 = ntra;
+    for (ktra = 1; ktra <= _e2; ++ktra) {
+      { const int _e3 = npnts;
+      for (i = 1; i <= _e3; ++i) {
+        ekm14_plus1 = (1.0 + ekm14(i));
+        dnom = (ekm14_plus1 * ((1.0 + ekm34(i))));
+        tradd_km1(i, ktra) = ((((tradd_k(i, ktra) + ((ekm14(i) * trae_k(i, ktra)))) + ((ekm14_plus1 * ekm34(i)) * trae_km1(i, ktra)))) / dnom);
+      } }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("ddraught_6a: lines 304-323 not ported (not run in the BOMEX reference)");
@@ -165,7 +173,15 @@ void ddraught_6a(int npnts, int np_full, int k, int kct, int ntra, int n_wtrac, 
       }
     } }
     if (l_tracer) {
-      throw std::runtime_error("ddraught_6a: lines 473-479 not ported (not run in the BOMEX reference)");
+      { const int _e8 = ntra;
+      for (ktra = 1; ktra <= _e8; ++ktra) {
+        { const int _e9 = npnts;
+        for (i = 1; i <= _e9; ++i) {
+          if (bdd_on(i)) {
+            tradd_k(i, ktra) = tradd_km1(i, ktra);
+          }
+        } }
+      } }
     }
     if (l_wtrac_conv) {
       throw std::runtime_error("ddraught_6a: lines 484-490 not ported (not run in the BOMEX reference)");

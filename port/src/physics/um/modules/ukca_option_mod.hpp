@@ -11,5 +11,12 @@ namespace lfric::physics::ukca_option_mod {
 
 inline bool l_ukca = false;
 inline bool l_ukca_plume_scav = false;
+inline bool l_ukca_dust = false;
+inline constexpr int i_mode_nucscav = 3;  // choice of nucleation scavenging coefficients
+
+// um_physics_init: "aerosol == aerosol_um .and. (glomap_mode == glomap_mode_ukca) .or.
+// (glomap_mode == glomap_mode_dust_and_clim)" (as written: dust_and_clim alone suffices) switches on UKCA
+// and plume scavenging. Only dust_and_clim is ported; its scavenging state is set here too.
+void init(const lfric::NamelistFile& nml);
 
 }  // namespace lfric::physics::ukca_option_mod

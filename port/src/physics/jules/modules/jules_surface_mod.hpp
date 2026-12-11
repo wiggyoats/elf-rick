@@ -72,6 +72,7 @@ inline void init_veg(const lfric::NamelistFile& nml) {
 // tilepts / sparm (jules_physics_init_mod); defaults of the module otherwise
 inline int all_tiles = 0;  // 0 'off', 1 'on'
 inline bool l_elev_land_ice = false, l_vary_z0m_soil = false;
+inline bool l_urban2t = false;
 inline int i_aggregate_opt = 0;  // only used with l_aggregate
 inline void init_tiles(const lfric::NamelistFile& nml) {
   const std::string at = nml.get_string("jules_surface", "all_tiles");
@@ -80,6 +81,7 @@ inline void init_tiles(const lfric::NamelistFile& nml) {
   else throw std::runtime_error("jules_surface_mod: all_tiles " + at + " not ported");
   l_elev_land_ice = nml.get_logical("jules_surface", "l_elev_land_ice", false);
   l_vary_z0m_soil = nml.get_logical("jules_surface", "l_vary_z0m_soil", false);
+  l_urban2t = nml.get_logical("jules_surface", "l_urban2t", false);
 }
 
 constexpr int imdi = -32768;
