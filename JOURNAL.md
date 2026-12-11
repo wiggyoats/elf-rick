@@ -4801,3 +4801,27 @@ suite that runs without Met Office data or UKCA is now a bit-for-bit test.
   splits the columns with orography into segments of that length (the last one shorter), as the psykal_lite
   invoke does. nwp_gal10_ragged (C48) is identical to the Fortran over 2 steps.
 - **Nudging** relaxes to ERA5 files (`nudging_directory` on Met Office storage), so it moves to the data paths. Suite 369 of 369, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — nwp_gal10_mol: method-of-lines transport matches on 6 ranks
+
+`mol` transports everything with the unsplit method of lines (SSP3), Koren limiters on the extended mesh
+with cubic remapping, and the consistent form for moisture and theta (`mol_consistent_alg` with
+`end_of_consistent_step_alg`, the theta dispersion correction, and the minimum-value clipping). Ported: the
+Koren reconstructions (Wtheta horizontal and vertical, W3 horizontal and vertical on the shifted mesh), the
+cubic branch of the extended-mesh remap weights, the 3D flux difference, and a `mol_transport` hook so the
+tracer collections go the same way. Test `regression_atm_glob_gal10_mol` (6 ranks, 2 steps).
+
+Two findings, both from comparing dumps of the port's kernel calls with Fortran captures, rank by rank:
+- With the extended mesh, transport's cell volumes on the shifted mesh are `get_detj_at_w3_r_tran`, det J
+  from the extended coordinates, not the mass-matrix diagonal (`get_detj_at_w3_fv`, about 0.1% apart near
+  panel edges). The solver's moisture correction keeps the mass-matrix volumes.
+- The method-of-lines kernels read `wind_precomputations`' copy of the transporting wind (`wind_3d`), and
+  their halo exchanges overwrite only that copy's annexed values. The theta moist source reads the
+  controller's own wind, whose annexed values are still the ones its builtins computed on this process
+  (the last bits differ from the owners'). The port now keeps the same two fields. One step matched before
+  this; the second step's mr2 checksum was one bit off.
+
+Debugging aid kept: `LFRIC_TRDUMP=<dir>` (and `LFRIC_TRDUMP_FULL=1` for halos) writes the arguments of the
+transport kernel calls, to compare with the Fortran's `kcap` captures (`reference/atm/<case>/kcap_tr`,
+ignored by git).
+
