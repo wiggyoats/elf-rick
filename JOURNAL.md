@@ -247,6 +247,8 @@ happen before the unit conversion.
 
 ## Pending: report to the Met Office (not drafted)
 
+(2026-12-11: superseded by `UPSTREAM_ISSUES.md`, which collects every finding and the later physics defects.)
+
 Chris intends to report Finding 1 of Stage 3 (the shipped example's accidental mesh
 stretch) to the Met Office, **anonymously**. As of 2026-11-24 nothing has been drafted
 or sent, at his instruction.
@@ -5000,3 +5002,24 @@ Wired into the model:
 
 
 **Checks:** full suite 375/375 (`thr`), `rsolver64` 183/183; kernel matrix 844/844.
+
+## 2026-12-11 — A list of defects in the Fortran, to report
+
+`UPSTREAM_ISSUES.md` now collects every defect in the Fortran that turned up during the port, to pass on to the
+Met Office anonymously:
+- the 23 findings from the dynamics stages;
+- the new 10 m wind finding (UKCA sees zero wind without XIOS);
+- 11 more confirmed by checking the source. Most came from the agents' unverified notes of 2026-12-06 and from
+  comments in the port.
+
+The new ones include:
+- unset runoff at land-ice points in JULES `hydrol`;
+- a missing `da8` reset in CASIM;
+- out-of-bounds diagnostic reads in CASIM activation;
+- `urbanz0` returning without setting `zth`;
+- a zero-effect `rftransfer` update in `lsp_tidy`;
+- copy-paste slips in CASIM and the BL.
+
+Seven claims were refuted on checking. The file says how each entry was verified, and it is the place to add
+new ones as they turn up.
+
