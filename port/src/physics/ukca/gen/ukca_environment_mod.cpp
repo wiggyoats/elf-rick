@@ -297,6 +297,7 @@ void ukca_set_environment_2d_logical(std::string varname, A2<lg>& field_data, in
   using ukca_environment_fields_mod::environ_field_info;
   using ukca_environment_fields_mod::l_environ_field_available;
   using ukca_environment_fields_mod::land_sea_mask;
+  using ukca_environment_fields_mod::l_tile_active;
   using ukca_environment_req_mod::l_environ_req_available;
   using ukca_error_mod::errcode_env_field_unknown;
   const std::string routinename = "UKCA_SET_ENVIRONMENT_2D_LOGICAL";
@@ -327,15 +328,15 @@ void ukca_set_environment_2d_logical(std::string varname, A2<lg>& field_data, in
     }
   }
   { const auto _c1 = varname;
-  if (_c1 == fldname_land_sea_mask) {
+  if (fstreq(std::string(_c1), std::string(fldname_land_sea_mask))) {
     if ((i_field != 0)) {
       set_field_2d_logical(i_field, i1, i2, j1, j2, field_data, land_sea_mask);
       locate_land_points();
       clear_land_only_fields();
     }
   }
-  else if (_c1 == fldname_l_tile_active) {
-    throw std::runtime_error("ukca_set_environment_2d_logical: lines 1419-1419 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_l_tile_active))) {
+    set_field_2d_logical(i_field, i1, i2, j1, j2, field_data, l_tile_active);
   }
   else {
     error_code = errcode_env_field_unknown;
@@ -396,91 +397,91 @@ void ukca_set_environment_0d_real(std::string varname, double field_data, int& e
   i_field = environ_field_index(std::string(varname));
   if ((field_index_p != nullptr)) (*field_index_p) = i_field;
   { const auto _c1 = varname;
-  if (_c1 == fldname_sin_declination) {
+  if (fstreq(std::string(_c1), std::string(fldname_sin_declination))) {
     set_field_0d_real(i_field, field_data, sin_declination);
   }
-  else if (_c1 == fldname_equation_of_time) {
+  else if (fstreq(std::string(_c1), std::string(fldname_equation_of_time))) {
     set_field_0d_real(i_field, field_data, equation_of_time);
   }
-  else if (_c1 == fldname_atmospheric_ch4) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_ch4))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 508-508 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_co2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_co2))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 510-510 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_h2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_h2))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 512-512 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_n2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_n2))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 514-514 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_o2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_o2))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 516-516 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_n2o) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_n2o))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 518-518 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cfc11) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cfc11))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 520-520 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cfc12) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cfc12))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 522-522 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cfc113) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cfc113))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 524-524 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_hcfc22) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_hcfc22))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 526-526 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_hfc125) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_hfc125))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 528-528 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_hfc134a) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_hfc134a))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 530-530 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_mebr) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_mebr))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 532-532 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_mecl) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_mecl))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 534-534 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_ch2br2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_ch2br2))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 536-536 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_chbr3) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_chbr3))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 538-538 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cfc114) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cfc114))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 540-540 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cfc115) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cfc115))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 542-542 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_ccl4) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_ccl4))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 544-544 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_meccl3) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_meccl3))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 546-546 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_hcfc141b) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_hcfc141b))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 548-548 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_hcfc142b) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_hcfc142b))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 550-550 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_h1211) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_h1211))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 552-552 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_h1202) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_h1202))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 554-554 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_h1301) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_h1301))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 556-556 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_h2402) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_h2402))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 558-558 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_atmospheric_cos) {
+  else if (fstreq(std::string(_c1), std::string(fldname_atmospheric_cos))) {
     throw std::runtime_error("ukca_set_environment_0d_real: lines 560-560 not ported (not run in the BOMEX reference)");
   }
   else {
@@ -537,19 +538,19 @@ void ukca_set_environment_2d_integer(std::string varname, A2<int>& field_data, i
     }
   }
   { const auto _c1 = varname;
-  if (_c1 == fldname_kent) {
+  if (fstreq(std::string(_c1), std::string(fldname_kent))) {
     set_field_2d_integer(i_field, i1, i2, j1, j2, field_data, kent);
   }
-  else if (_c1 == fldname_kent_dsc) {
+  else if (fstreq(std::string(_c1), std::string(fldname_kent_dsc))) {
     set_field_2d_integer(i_field, i1, i2, j1, j2, field_data, kent_dsc);
   }
-  else if (_c1 == fldname_conv_cloud_base) {
+  else if (fstreq(std::string(_c1), std::string(fldname_conv_cloud_base))) {
     set_field_2d_integer(i_field, i1, i2, j1, j2, field_data, conv_cloud_base);
   }
-  else if (_c1 == fldname_conv_cloud_top) {
+  else if (fstreq(std::string(_c1), std::string(fldname_conv_cloud_top))) {
     set_field_2d_integer(i_field, i1, i2, j1, j2, field_data, conv_cloud_top);
   }
-  else if (_c1 == fldname_lscat_zhang) {
+  else if (fstreq(std::string(_c1), std::string(fldname_lscat_zhang))) {
     throw std::runtime_error("ukca_set_environment_2d_integer: lines 1294-1294 not ported (not run in the BOMEX reference)");
   }
   else {
@@ -615,11 +616,21 @@ void ukca_set_environment_2d_real(std::string varname, A2<double>& field_data, i
   using ukca_environment_fields_mod::zbl;
   using ukca_environment_fields_mod::rough_length;
   using ukca_environment_fields_mod::seaice_frac;
+  using ukca_environment_fields_mod::frac_types;
+  using ukca_environment_fields_mod::laift_lp;
+  using ukca_environment_fields_mod::canhtft_lp;
+  using ukca_environment_fields_mod::tstar_tile;
+  using ukca_environment_fields_mod::z0tile_lp;
   using ukca_environment_fields_mod::pstar;
   using ukca_environment_fields_mod::surf_albedo;
   using ukca_environment_fields_mod::zhsc;
+  using ukca_environment_fields_mod::u_scalar_10m;
+  using ukca_environment_fields_mod::surf_hf;
   using ukca_environment_fields_mod::u_s;
+  using ukca_environment_fields_mod::dms_sea_conc;
+  using ukca_environment_fields_mod::chloro_sea;
   using ukca_environment_fields_mod::dust_flux;
+  using ukca_environment_fields_mod::surf_wetness;
   using ukca_environment_req_mod::l_environ_req_available;
   const std::string routinename = "UKCA_SET_ENVIRONMENT_2D_REAL";
   static A1<std::string> fldnames_4d_real = mk1<std::string>(1, {std::string(fldname_photol_rates)});
@@ -664,106 +675,106 @@ void ukca_set_environment_2d_real(std::string varname, A2<double>& field_data, i
     }
   }
   { const auto _c2 = varname;
-  if (_c2 == fldname_latitude) {
+  if (fstreq(std::string(_c2), std::string(fldname_latitude))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, latitude);
   }
-  else if (_c2 == fldname_longitude) {
+  else if (fstreq(std::string(_c2), std::string(fldname_longitude))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, longitude);
   }
-  else if (_c2 == fldname_sin_latitude) {
+  else if (fstreq(std::string(_c2), std::string(fldname_sin_latitude))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, sin_latitude);
   }
-  else if (_c2 == fldname_cos_latitude) {
+  else if (fstreq(std::string(_c2), std::string(fldname_cos_latitude))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, cos_latitude);
   }
-  else if (_c2 == fldname_tan_latitude) {
+  else if (fstreq(std::string(_c2), std::string(fldname_tan_latitude))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, tan_latitude);
   }
-  else if (_c2 == fldname_conv_cloud_lwp) {
+  else if (fstreq(std::string(_c2), std::string(fldname_conv_cloud_lwp))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, conv_cloud_lwp);
   }
-  else if (_c2 == fldname_tstar) {
+  else if (fstreq(std::string(_c2), std::string(fldname_tstar))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, tstar);
   }
-  else if (_c2 == fldname_zbl) {
+  else if (fstreq(std::string(_c2), std::string(fldname_zbl))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, zbl);
   }
-  else if (_c2 == fldname_rough_length) {
+  else if (fstreq(std::string(_c2), std::string(fldname_rough_length))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, rough_length);
   }
-  else if (_c2 == fldname_seaice_frac) {
+  else if (fstreq(std::string(_c2), std::string(fldname_seaice_frac))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, seaice_frac);
   }
-  else if (_c2 == fldname_frac_types) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1118-1118 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_frac_types))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, frac_types);
   }
-  else if (_c2 == fldname_laift_lp) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1120-1120 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_laift_lp))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, laift_lp);
   }
-  else if (_c2 == fldname_canhtft_lp) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1122-1122 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_canhtft_lp))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, canhtft_lp);
   }
-  else if (_c2 == fldname_tstar_tile) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1124-1124 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_tstar_tile))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, tstar_tile);
   }
-  else if (_c2 == fldname_z0tile_lp) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1126-1126 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_z0tile_lp))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, z0tile_lp);
   }
-  else if (_c2 == fldname_pstar) {
+  else if (fstreq(std::string(_c2), std::string(fldname_pstar))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, pstar);
   }
-  else if (_c2 == fldname_surf_albedo) {
+  else if (fstreq(std::string(_c2), std::string(fldname_surf_albedo))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, surf_albedo);
   }
-  else if (_c2 == fldname_zhsc) {
+  else if (fstreq(std::string(_c2), std::string(fldname_zhsc))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, zhsc);
   }
-  else if (_c2 == fldname_u_scalar_10m) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1134-1134 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_u_scalar_10m))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, u_scalar_10m);
   }
-  else if (_c2 == fldname_surf_hf) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1136-1136 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_surf_hf))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, surf_hf);
   }
-  else if (_c2 == fldname_u_s) {
+  else if (fstreq(std::string(_c2), std::string(fldname_u_s))) {
     set_field_2d_real(i_field, i1, i2, j1, j2, field_data, u_s);
   }
-  else if (_c2 == fldname_ch4_wetl_emiss) {
+  else if (fstreq(std::string(_c2), std::string(fldname_ch4_wetl_emiss))) {
     throw std::runtime_error("ukca_set_environment_2d_real: lines 1140-1140 not ported (not run in the BOMEX reference)");
   }
-  else if (_c2 == fldname_dms_sea_conc) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1142-1142 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_dms_sea_conc))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, dms_sea_conc);
   }
-  else if (_c2 == fldname_chloro_sea) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1144-1144 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_chloro_sea))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, chloro_sea);
   }
-  else if (_c2 == fldname_dust_flux_div1) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div1))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 1, field_data, dust_flux);
   }
-  else if (_c2 == fldname_dust_flux_div2) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div2))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 2, field_data, dust_flux);
   }
-  else if (_c2 == fldname_dust_flux_div3) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div3))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 3, field_data, dust_flux);
   }
-  else if (_c2 == fldname_dust_flux_div4) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div4))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 4, field_data, dust_flux);
   }
-  else if (_c2 == fldname_dust_flux_div5) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div5))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 5, field_data, dust_flux);
   }
-  else if (_c2 == fldname_dust_flux_div6) {
+  else if (fstreq(std::string(_c2), std::string(fldname_dust_flux_div6))) {
     set_field_2d_real_k(i_field, i1, i2, j1, j2, k1_dust_flux, k2_dust_flux, 6, field_data, dust_flux);
   }
-  else if (_c2 == fldname_surf_wetness) {
-    throw std::runtime_error("ukca_set_environment_2d_real: lines 1166-1166 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c2), std::string(fldname_surf_wetness))) {
+    set_field_2d_real(i_field, i1, i2, j1, j2, field_data, surf_wetness);
   }
-  else if (_c2 == fldname_grid_surf_area) {
+  else if (fstreq(std::string(_c2), std::string(fldname_grid_surf_area))) {
     throw std::runtime_error("ukca_set_environment_2d_real: lines 1168-1168 not ported (not run in the BOMEX reference)");
   }
-  else if (_c2 == fldname_ext_cg_flash) {
+  else if (fstreq(std::string(_c2), std::string(fldname_ext_cg_flash))) {
     throw std::runtime_error("ukca_set_environment_2d_real: lines 1170-1170 not ported (not run in the BOMEX reference)");
   }
-  else if (_c2 == fldname_ext_ic_flash) {
+  else if (fstreq(std::string(_c2), std::string(fldname_ext_ic_flash))) {
     throw std::runtime_error("ukca_set_environment_2d_real: lines 1172-1172 not ported (not run in the BOMEX reference)");
   }
   else {
@@ -866,6 +877,7 @@ void ukca_set_environment_3d_real(std::string varname, A3<double>& field_data, i
   using ukca_environment_fields_mod::we_lim_dsc;
   using ukca_environment_fields_mod::t_frac_dsc;
   using ukca_environment_fields_mod::zrzi_dsc;
+  using ukca_environment_fields_mod::stcon;
   using ukca_environment_fields_mod::ls_rain3d;
   using ukca_environment_fields_mod::ls_snow3d;
   using ukca_environment_fields_mod::autoconv;
@@ -874,7 +886,17 @@ void ukca_set_environment_3d_real(std::string varname, A3<double>& field_data, i
   using ukca_environment_fields_mod::conv_snow3d;
   using ukca_environment_fields_mod::rim_cry;
   using ukca_environment_fields_mod::rim_agg;
+  using ukca_environment_fields_mod::vertvel;
+  using ukca_environment_fields_mod::bl_tke;
+  using ukca_environment_fields_mod::h2o2_offline;
+  using ukca_environment_fields_mod::ho2_offline;
+  using ukca_environment_fields_mod::no3_offline;
+  using ukca_environment_fields_mod::o3_offline;
+  using ukca_environment_fields_mod::oh_offline;
+  using ukca_environment_fields_mod::interf_z;
+  using ukca_environment_fields_mod::rel_humid_frac;
   using ukca_environment_fields_mod::rel_humid_frac_clr;
+  using ukca_environment_fields_mod::qsvp;
   using ukca_environment_req_mod::l_environ_req_available;
   using ukca_error_mod::errcode_env_field_unknown;
   const std::string routinename = "UKCA_SET_ENVIRONMENT_3D_REAL";
@@ -909,206 +931,399 @@ void ukca_set_environment_3d_real(std::string varname, A3<double>& field_data, i
     }
   }
   { const auto _c1 = varname;
-  if (_c1 == fldname_u_rho_levels) {
+  if (fstreq(std::string(_c1), std::string(fldname_u_rho_levels))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1534-1535 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_v_rho_levels) {
+  else if (fstreq(std::string(_c1), std::string(fldname_v_rho_levels))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1537-1538 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_geoph_on_theta_mlevs) {
+  else if (fstreq(std::string(_c1), std::string(fldname_geoph_on_theta_mlevs))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1540-1541 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_theta) {
+  else if (fstreq(std::string(_c1), std::string(fldname_theta))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, theta);
   }
-  else if (_c1 == fldname_q) {
+  else if (fstreq(std::string(_c1), std::string(fldname_q))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, q);
   }
-  else if (_c1 == fldname_qcf) {
+  else if (fstreq(std::string(_c1), std::string(fldname_qcf))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, qcf);
   }
-  else if (_c1 == fldname_conv_cloud_amount) {
+  else if (fstreq(std::string(_c1), std::string(fldname_conv_cloud_amount))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, conv_cloud_amount);
   }
-  else if (_c1 == fldname_rho_r2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_rho_r2))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rho_r2);
   }
-  else if (_c1 == fldname_qcl) {
+  else if (fstreq(std::string(_c1), std::string(fldname_qcl))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, qcl);
   }
-  else if (_c1 == fldname_exner_rho_levels) {
+  else if (fstreq(std::string(_c1), std::string(fldname_exner_rho_levels))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, exner_rho_levels);
   }
-  else if (_c1 == fldname_area_cloud_fraction) {
+  else if (fstreq(std::string(_c1), std::string(fldname_area_cloud_fraction))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, area_cloud_fraction);
   }
-  else if (_c1 == fldname_cloud_frac) {
+  else if (fstreq(std::string(_c1), std::string(fldname_cloud_frac))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, cloud_frac);
   }
-  else if (_c1 == fldname_cloud_liq_frac) {
+  else if (fstreq(std::string(_c1), std::string(fldname_cloud_liq_frac))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, cloud_liq_frac);
   }
-  else if (_c1 == fldname_exner_theta_levels) {
+  else if (fstreq(std::string(_c1), std::string(fldname_exner_theta_levels))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, exner_theta_levels);
   }
-  else if (_c1 == fldname_p_rho_levels) {
+  else if (fstreq(std::string(_c1), std::string(fldname_p_rho_levels))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, p_rho_levels);
   }
-  else if (_c1 == fldname_p_theta_levels) {
+  else if (fstreq(std::string(_c1), std::string(fldname_p_theta_levels))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, p_theta_levels);
   }
-  else if (_c1 == fldname_rhokh_rdz) {
+  else if (fstreq(std::string(_c1), std::string(fldname_rhokh_rdz))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rhokh_rdz);
   }
-  else if (_c1 == fldname_dtrdz) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dtrdz))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, dtrdz);
   }
-  else if (_c1 == fldname_we_lim) {
+  else if (fstreq(std::string(_c1), std::string(fldname_we_lim))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, we_lim);
   }
-  else if (_c1 == fldname_t_frac) {
+  else if (fstreq(std::string(_c1), std::string(fldname_t_frac))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, t_frac);
   }
-  else if (_c1 == fldname_zrzi) {
+  else if (fstreq(std::string(_c1), std::string(fldname_zrzi))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, zrzi);
   }
-  else if (_c1 == fldname_we_lim_dsc) {
+  else if (fstreq(std::string(_c1), std::string(fldname_we_lim_dsc))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, we_lim_dsc);
   }
-  else if (_c1 == fldname_t_frac_dsc) {
+  else if (fstreq(std::string(_c1), std::string(fldname_t_frac_dsc))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, t_frac_dsc);
   }
-  else if (_c1 == fldname_zrzi_dsc) {
+  else if (fstreq(std::string(_c1), std::string(fldname_zrzi_dsc))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, zrzi_dsc);
   }
-  else if (_c1 == fldname_stcon) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1595-1595 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_stcon))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, stcon);
   }
-  else if (_c1 == fldname_ls_rain3d) {
+  else if (fstreq(std::string(_c1), std::string(fldname_ls_rain3d))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, ls_rain3d);
   }
-  else if (_c1 == fldname_ls_snow3d) {
+  else if (fstreq(std::string(_c1), std::string(fldname_ls_snow3d))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, ls_snow3d);
   }
-  else if (_c1 == fldname_autoconv) {
+  else if (fstreq(std::string(_c1), std::string(fldname_autoconv))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, autoconv);
   }
-  else if (_c1 == fldname_accretion) {
+  else if (fstreq(std::string(_c1), std::string(fldname_accretion))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, accretion);
   }
-  else if (_c1 == fldname_pv_on_theta_mlevs) {
+  else if (fstreq(std::string(_c1), std::string(fldname_pv_on_theta_mlevs))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1605-1606 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_conv_rain3d) {
+  else if (fstreq(std::string(_c1), std::string(fldname_conv_rain3d))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, conv_rain3d);
   }
-  else if (_c1 == fldname_conv_snow3d) {
+  else if (fstreq(std::string(_c1), std::string(fldname_conv_snow3d))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, conv_snow3d);
   }
-  else if (_c1 == fldname_so4_sa_clim) {
+  else if (fstreq(std::string(_c1), std::string(fldname_so4_sa_clim))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1614-1615 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_so4_aitken) {
+  else if (fstreq(std::string(_c1), std::string(fldname_so4_aitken))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1617-1618 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_so4_accum) {
+  else if (fstreq(std::string(_c1), std::string(fldname_so4_accum))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1620-1620 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_soot_fresh) {
+  else if (fstreq(std::string(_c1), std::string(fldname_soot_fresh))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1622-1623 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_soot_aged) {
+  else if (fstreq(std::string(_c1), std::string(fldname_soot_aged))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1625-1625 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_ocff_fresh) {
+  else if (fstreq(std::string(_c1), std::string(fldname_ocff_fresh))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1627-1628 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_ocff_aged) {
+  else if (fstreq(std::string(_c1), std::string(fldname_ocff_aged))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1630-1630 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_biogenic) {
+  else if (fstreq(std::string(_c1), std::string(fldname_biogenic))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1632-1632 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div1) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div1))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1634-1634 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div2) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div2))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1636-1636 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div3) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div3))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1638-1638 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div4) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div4))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1640-1640 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div5) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div5))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1642-1642 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_dust_div6) {
+  else if (fstreq(std::string(_c1), std::string(fldname_dust_div6))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1644-1644 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_sea_salt_film) {
+  else if (fstreq(std::string(_c1), std::string(fldname_sea_salt_film))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1646-1647 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_sea_salt_jet) {
+  else if (fstreq(std::string(_c1), std::string(fldname_sea_salt_jet))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1649-1650 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_co2_interactive) {
+  else if (fstreq(std::string(_c1), std::string(fldname_co2_interactive))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1652-1653 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_rim_cry) {
+  else if (fstreq(std::string(_c1), std::string(fldname_rim_cry))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rim_cry);
   }
-  else if (_c1 == fldname_rim_agg) {
+  else if (fstreq(std::string(_c1), std::string(fldname_rim_agg))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rim_agg);
   }
-  else if (_c1 == fldname_vertvel) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1659-1659 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_vertvel))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, vertvel);
   }
-  else if (_c1 == fldname_bl_tke) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1661-1661 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_bl_tke))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, bl_tke);
   }
-  else if (_c1 == fldname_interf_z) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1663-1663 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_interf_z))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, interf_z);
   }
-  else if (_c1 == fldname_h2o2_offline) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1665-1666 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_h2o2_offline))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, h2o2_offline);
   }
-  else if (_c1 == fldname_ho2_offline) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1668-1669 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_ho2_offline))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, ho2_offline);
   }
-  else if (_c1 == fldname_no3_offline) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1671-1672 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_no3_offline))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, no3_offline);
   }
-  else if (_c1 == fldname_o3_offline) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1674-1675 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_o3_offline))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, o3_offline);
   }
-  else if (_c1 == fldname_oh_offline) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1677-1678 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_oh_offline))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, oh_offline);
   }
-  else if (_c1 == fldname_grid_area_fullht) {
+  else if (fstreq(std::string(_c1), std::string(fldname_grid_area_fullht))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1680-1681 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_grid_volume) {
+  else if (fstreq(std::string(_c1), std::string(fldname_grid_volume))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1683-1684 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_grid_airmass) {
+  else if (fstreq(std::string(_c1), std::string(fldname_grid_airmass))) {
     throw std::runtime_error("ukca_set_environment_3d_real: lines 1686-1687 not ported (not run in the BOMEX reference)");
   }
-  else if (_c1 == fldname_rel_humid_frac) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1689-1690 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_rel_humid_frac))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rel_humid_frac);
   }
-  else if (_c1 == fldname_rel_humid_frac_clr) {
+  else if (fstreq(std::string(_c1), std::string(fldname_rel_humid_frac_clr))) {
     set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, rel_humid_frac_clr);
   }
-  else if (_c1 == fldname_qsvp) {
-    throw std::runtime_error("ukca_set_environment_3d_real: lines 1695-1695 not ported (not run in the BOMEX reference)");
+  else if (fstreq(std::string(_c1), std::string(fldname_qsvp))) {
+    set_field_3d_real(i_field, i1, i2, j1, j2, k1, k2, field_data, qsvp);
   }
   else {
     error_code = errcode_env_field_unknown;
     if ((error_message_p != nullptr)) (*error_message_p) = (std::string((std::string("Unknown name for 3D real environmental input field: ''") + std::string(ftrim(std::string(varname))))) + std::string("''"));
     if ((error_routine_p != nullptr)) (*error_routine_p) = routinename;
     return;
+  }
+  }
+  if ((i_field != 0)) l_environ_field_available(i_field) = true;
+  return;
+}
+
+// ukca_set_environment_1d_real (ukca_environment_mod.f90 lines 724-939)
+void ukca_set_environment_1d_real(std::string varname, A1<double>& field_data, int& error_code, std::string* error_message_p, std::string* error_routine_p, int* field_index_p) {
+  using ukca_fieldname_mod::fldname_soil_moisture_layer1;
+  using ukca_fieldname_mod::fldname_fland;
+  using ukca_fieldname_mod::fldname_theta;
+  using ukca_fieldname_mod::fldname_q;
+  using ukca_fieldname_mod::fldname_qcf;
+  using ukca_fieldname_mod::fldname_conv_cloud_amount;
+  using ukca_fieldname_mod::fldname_rho_r2;
+  using ukca_fieldname_mod::fldname_qcl;
+  using ukca_fieldname_mod::fldname_exner_rho_levels;
+  using ukca_fieldname_mod::fldname_area_cloud_fraction;
+  using ukca_fieldname_mod::fldname_cloud_frac;
+  using ukca_fieldname_mod::fldname_cloud_liq_frac;
+  using ukca_fieldname_mod::fldname_exner_theta_levels;
+  using ukca_fieldname_mod::fldname_p_rho_levels;
+  using ukca_fieldname_mod::fldname_p_theta_levels;
+  using ukca_fieldname_mod::fldname_rhokh_rdz;
+  using ukca_fieldname_mod::fldname_dtrdz;
+  using ukca_fieldname_mod::fldname_we_lim;
+  using ukca_fieldname_mod::fldname_t_frac;
+  using ukca_fieldname_mod::fldname_zrzi;
+  using ukca_fieldname_mod::fldname_we_lim_dsc;
+  using ukca_fieldname_mod::fldname_t_frac_dsc;
+  using ukca_fieldname_mod::fldname_zrzi_dsc;
+  using ukca_fieldname_mod::fldname_stcon;
+  using ukca_fieldname_mod::fldname_ls_rain3d;
+  using ukca_fieldname_mod::fldname_ls_snow3d;
+  using ukca_fieldname_mod::fldname_autoconv;
+  using ukca_fieldname_mod::fldname_accretion;
+  using ukca_fieldname_mod::fldname_pv_on_theta_mlevs;
+  using ukca_fieldname_mod::fldname_conv_rain3d;
+  using ukca_fieldname_mod::fldname_conv_snow3d;
+  using ukca_fieldname_mod::fldname_so4_sa_clim;
+  using ukca_fieldname_mod::fldname_so4_aitken;
+  using ukca_fieldname_mod::fldname_so4_accum;
+  using ukca_fieldname_mod::fldname_soot_fresh;
+  using ukca_fieldname_mod::fldname_soot_aged;
+  using ukca_fieldname_mod::fldname_ocff_fresh;
+  using ukca_fieldname_mod::fldname_ocff_aged;
+  using ukca_fieldname_mod::fldname_biogenic;
+  using ukca_fieldname_mod::fldname_sea_salt_film;
+  using ukca_fieldname_mod::fldname_sea_salt_jet;
+  using ukca_fieldname_mod::fldname_co2_interactive;
+  using ukca_fieldname_mod::fldname_rim_cry;
+  using ukca_fieldname_mod::fldname_rim_agg;
+  using ukca_fieldname_mod::fldname_vertvel;
+  using ukca_fieldname_mod::fldname_bl_tke;
+  using ukca_fieldname_mod::fldname_h2o2_offline;
+  using ukca_fieldname_mod::fldname_ho2_offline;
+  using ukca_fieldname_mod::fldname_no3_offline;
+  using ukca_fieldname_mod::fldname_o3_offline;
+  using ukca_fieldname_mod::fldname_oh_offline;
+  using ukca_fieldname_mod::fldname_dust_div1;
+  using ukca_fieldname_mod::fldname_dust_div2;
+  using ukca_fieldname_mod::fldname_dust_div3;
+  using ukca_fieldname_mod::fldname_dust_div4;
+  using ukca_fieldname_mod::fldname_dust_div5;
+  using ukca_fieldname_mod::fldname_dust_div6;
+  using ukca_fieldname_mod::fldname_interf_z;
+  using ukca_fieldname_mod::fldname_ibvoc_isoprene;
+  using ukca_fieldname_mod::fldname_ibvoc_terpene;
+  using ukca_fieldname_mod::fldname_ibvoc_methanol;
+  using ukca_fieldname_mod::fldname_ibvoc_acetone;
+  using ukca_fieldname_mod::fldname_inferno_bc;
+  using ukca_fieldname_mod::fldname_inferno_ch4;
+  using ukca_fieldname_mod::fldname_inferno_co;
+  using ukca_fieldname_mod::fldname_inferno_nox;
+  using ukca_fieldname_mod::fldname_inferno_oc;
+  using ukca_fieldname_mod::fldname_inferno_so2;
+  using ukca_fieldname_mod::fldname_inferno_c2h4;
+  using ukca_fieldname_mod::fldname_inferno_c2h6;
+  using ukca_fieldname_mod::fldname_inferno_c3h8;
+  using ukca_fieldname_mod::fldname_inferno_hcho;
+  using ukca_fieldname_mod::fldname_inferno_mecho;
+  using ukca_fieldname_mod::fldname_inferno_nh3;
+  using ukca_fieldname_mod::fldname_inferno_dms;
+  using ukca_fieldname_mod::fldname_grid_area_fullht;
+  using ukca_fieldname_mod::fldname_grid_volume;
+  using ukca_fieldname_mod::fldname_grid_airmass;
+  using ukca_fieldname_mod::fldname_rel_humid_frac;
+  using ukca_fieldname_mod::fldname_rel_humid_frac_clr;
+  using ukca_fieldname_mod::fldname_qsvp;
+  using ukca_environment_fields_mod::environ_field_info;
+  using ukca_environment_fields_mod::l_environ_field_available;
+  using ukca_environment_fields_mod::no_bound_value;
+  using ukca_environment_fields_mod::soil_moisture_layer1;
+  using ukca_environment_fields_mod::fland;
+  using ukca_environment_req_mod::l_environ_req_available;
+  const std::string routinename = "UKCA_SET_ENVIRONMENT_1D_REAL";
+  static A1<std::string> fldnames_3d_real = mk1<std::string>(1, {std::string(fldname_stcon), std::string(fldname_theta), std::string(fldname_q), std::string(fldname_qcf), std::string(fldname_conv_cloud_amount), std::string(fldname_rho_r2), std::string(fldname_qcl), std::string(fldname_exner_rho_levels), std::string(fldname_area_cloud_fraction), std::string(fldname_cloud_frac), std::string(fldname_cloud_liq_frac), std::string(fldname_exner_theta_levels), std::string(fldname_p_rho_levels), std::string(fldname_p_theta_levels), std::string(fldname_rhokh_rdz), std::string(fldname_dtrdz), std::string(fldname_we_lim), std::string(fldname_t_frac), std::string(fldname_zrzi), std::string(fldname_we_lim_dsc), std::string(fldname_t_frac_dsc), std::string(fldname_zrzi_dsc), std::string(fldname_ls_rain3d), std::string(fldname_ls_snow3d), std::string(fldname_autoconv), std::string(fldname_accretion), std::string(fldname_pv_on_theta_mlevs), std::string(fldname_conv_rain3d), std::string(fldname_conv_snow3d), std::string(fldname_so4_sa_clim), std::string(fldname_so4_aitken), std::string(fldname_so4_accum), std::string(fldname_soot_fresh), std::string(fldname_soot_aged), std::string(fldname_ocff_fresh), std::string(fldname_ocff_aged), std::string(fldname_biogenic), std::string(fldname_dust_div1), std::string(fldname_dust_div2), std::string(fldname_dust_div3), std::string(fldname_dust_div4), std::string(fldname_dust_div5), std::string(fldname_dust_div6), std::string(fldname_sea_salt_film), std::string(fldname_sea_salt_jet), std::string(fldname_co2_interactive), std::string(fldname_rim_cry), std::string(fldname_rim_agg), std::string(fldname_vertvel), std::string(fldname_bl_tke), std::string(fldname_interf_z), std::string(fldname_h2o2_offline), std::string(fldname_ho2_offline), std::string(fldname_no3_offline), std::string(fldname_o3_offline), std::string(fldname_oh_offline), std::string(fldname_grid_area_fullht), std::string(fldname_grid_volume), std::string(fldname_grid_airmass), std::string(fldname_rel_humid_frac), std::string(fldname_rel_humid_frac_clr), std::string(fldname_qsvp)});
+  [[maybe_unused]] int i_field = uninit_value<int>();
+  [[maybe_unused]] int i1 = uninit_value<int>();
+  [[maybe_unused]] int i2 = uninit_value<int>();
+  [[maybe_unused]] int k1 = uninit_value<int>();
+  [[maybe_unused]] int k2 = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  error_code = 0;
+  if ((error_message_p != nullptr)) (*error_message_p) = "";
+  if ((error_routine_p != nullptr)) (*error_routine_p) = "";
+  if ((!l_environ_req_available)) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 792-797 not ported (not run in the BOMEX reference)");
+  }
+  i_field = environ_field_index(std::string(varname));
+  if ((field_index_p != nullptr)) (*field_index_p) = i_field;
+  if ((i_field != 0)) {
+    if ((!field_data.allocated())) {
+      throw std::runtime_error("ukca_set_environment_1d_real: lines 807-812 not ported (not run in the BOMEX reference)");
+    }
+  }
+  if ([&]() { for (int _i1 = 1; _i1 <= 62; ++_i1) if ((fstreq(std::string(fldnames_3d_real(_i1)), std::string(varname)))) return true; return false; }()) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 820-847 not ported (not run in the BOMEX reference)");
+  }
+  if ((i_field != 0)) {
+    i1 = environ_field_info(i_field).lbound_dim1;
+    i2 = environ_field_info(i_field).ubound_dim1;
+    if ((i2 == no_bound_value)) {
+      throw std::runtime_error("ukca_set_environment_1d_real: lines 860-863 not ported (not run in the BOMEX reference)");
+    } else if ((((field_data.lb(1) > i1) || (field_data.ub(1) < i2)) || ((environ_field_info(i_field).l_land_only && (((field_data.lb(1) != i1) || (field_data.ub(1) != i2))))))) {
+      throw std::runtime_error("ukca_set_environment_1d_real: lines 869-872 not ported (not run in the BOMEX reference)");
+    }
+    if ((error_code != 0)) {
+      throw std::runtime_error("ukca_set_environment_1d_real: lines 875-877 not ported (not run in the BOMEX reference)");
+    }
+  }
+  { const auto _c2 = varname;
+  if (fstreq(std::string(_c2), std::string(fldname_soil_moisture_layer1))) {
+    set_field_1d_real(i_field, i1, i2, field_data, soil_moisture_layer1);
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_fland))) {
+    set_field_1d_real(i_field, i1, i2, field_data, fland);
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_ibvoc_isoprene))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 889-889 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_ibvoc_terpene))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 891-891 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_ibvoc_methanol))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 893-893 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_ibvoc_acetone))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 895-895 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_bc))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 897-897 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_ch4))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 899-899 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_co))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 901-901 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_nox))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 903-903 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_oc))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 905-905 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_so2))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 907-907 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_c2h4))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 909-909 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_c2h6))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 911-911 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_c3h8))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 913-913 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_hcho))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 915-915 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_mecho))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 917-917 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_nh3))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 919-919 not ported (not run in the BOMEX reference)");
+  }
+  else if (fstreq(std::string(_c2), std::string(fldname_inferno_dms))) {
+    throw std::runtime_error("ukca_set_environment_1d_real: lines 921-921 not ported (not run in the BOMEX reference)");
+  }
+  else {
+    if ((!([&]() { for (int _i3 = 1; _i3 <= 62; ++_i3) if ((fstreq(std::string(fldnames_3d_real(_i3)), std::string(varname)))) return true; return false; }()))) {
+      throw std::runtime_error("ukca_set_environment_1d_real: lines 925-930 not ported (not run in the BOMEX reference)");
+    }
   }
   }
   if ((i_field != 0)) l_environ_field_available(i_field) = true;
@@ -1187,6 +1402,18 @@ void set_field_3d_real(int i_field, int i1, int i2, int j1, int j2, int k1, int 
         for (int _i1 = env_field.lb(1); _i1 <= env_field.ub(1); ++_i1)
           env_field(_i1, _i2, _i3) = field_data((_i1 - (env_field.lb(1)) + (i1)), (_i2 - (env_field.lb(2)) + (j1)), (_i3 - (env_field.lb(3)) + (k1)));
     environ_field_ptrs(i_field).value_3d_real = env_field.view();
+  }
+  return;
+}
+
+// set_field_1d_real (ukca_environment_mod.f90 lines 1862-1885)
+void set_field_1d_real(int i_field, int i1, int i2, A1<double>& field_data, A1<double>& env_field) {
+  using ukca_environment_fields_mod::environ_field_ptrs;
+  if ((i_field != 0)) {
+    if ((!env_field.allocated())) env_field = A1<double>(i1, i2);
+    for (int _i1 = env_field.lb(1); _i1 <= env_field.ub(1); ++_i1)
+      env_field(_i1) = field_data((_i1 - (env_field.lb(1)) + (i1)));
+    environ_field_ptrs(i_field).value_1d_real = env_field.view();
   }
   return;
 }

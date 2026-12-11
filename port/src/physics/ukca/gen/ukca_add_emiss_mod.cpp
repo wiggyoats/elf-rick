@@ -10,14 +10,18 @@
 #include "physics/ukca/types.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/asad_mod.hpp"
+#include "physics/ukca/modules/asad_chem_flux_diags.hpp"
 #include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
+#include "physics/ukca/modules/ukca_config_defs_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
 #include "physics/ukca/modules/ukca_mode_tracer_maps_mod.hpp"
 #include "physics/ukca/modules/ukca_setup_indices.hpp"
 #include "physics/ukca/modules/ukca_emiss_mod.hpp"
+#include "physics/ukca/modules/ukca_emiss_mode_mod.hpp"
 #include "physics/um/modules/umprintmgr.hpp"
 #include "physics/ukca/gen/ukca_day_of_week_mod.hpp"
+#include "physics/ukca/gen/get_molmass_mod.hpp"
 #include "physics/ukca/gen/umprintmgr.hpp"
 #include "physics/ukca/gen/ukca_emiss_factors.hpp"
 #include "physics/ukca/gen/trsrce-trsrce2a.hpp"
@@ -30,12 +34,17 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
   using asad_mod::advt;
   using asad_mod::method;
   using asad_mod::jpctr;
+  using asad_chem_flux_diags::l_asad_use_chem_diags;
+  using asad_chem_flux_diags::l_asad_use_surf_ems;
+  using asad_chem_flux_diags::l_asad_use_air_ems;
   using ukca_environment_fields_mod::atmospheric_ch4;
   using ukca_config_specification_mod::ukca_config;
   using ukca_config_specification_mod::glomap_config;
   using ukca_config_specification_mod::int_method_nr;
   using ukca_config_specification_mod::bl_tracer_mix;
   using ukca_config_specification_mod::glomap_variables;
+  using ukca_config_defs_mod::n_use_emissions;
+  using ukca_config_defs_mod::em_chem_spec;
   using ukca_mode_setup::cp_su;
   using ukca_mode_setup::moment_number;
   using ukca_mode_setup::moment_mass;
@@ -45,6 +54,7 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
   using ukca_setup_indices::mm_gas;
   using ukca_emiss_mod::num_em_flds;
   using ukca_emiss_mod::emissions;
+  using ukca_emiss_mode_mod::aero_ems_species;
   using umprintmgr::ummessage;
   using umprintmgr::printstatus;
   using umprintmgr::prstatus_normal;
@@ -152,25 +162,60 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     inox = (-99);
     iso2 = (-99);
     if (ukca_config.l_ukca_chem) {
-      throw std::runtime_error("ukca_add_emiss: lines 317-340 not ported (not run in the BOMEX reference)");
+      { const int _e9 = jpctr;
+      for (k = 1; k <= _e9; ++k) {
+        { const auto _c10 = advt(k);
+        if (fstreq(std::string(_c10), std::string("NOx       "))) {
+          inox = k;
+        }
+        else if (fstreq(std::string(_c10), std::string("NO        "))) {
+          inox = k;
+        }
+        else if (fstreq(std::string(_c10), std::string("SO2       "))) {
+          iso2 = k;
+        }
+        }
+      } }
+      if (((inox == (-99)) && (!((ukca_config.l_ukca_offline || ukca_config.l_ukca_offline_be))))) {
+        throw std::runtime_error("ukca_add_emiss: lines 330-332 not ported (not run in the BOMEX reference)");
+      }
+      if (((((ukca_config.l_ukca_aerchem || ukca_config.l_ukca_nr_aqchem) || ukca_config.l_ukca_offline_be)) && (iso2 == (-99)))) {
+        throw std::runtime_error("ukca_add_emiss: lines 337-339 not ported (not run in the BOMEX reference)");
+      }
     }
     nm_tracer = A1<std::string>(1, n_tracers);
-    for (int _i9 = nm_tracer.lb(1); _i9 <= nm_tracer.ub(1); ++_i9)
-      nm_tracer(_i9) = "XXXXXXXXXX";
+    for (int _i11 = nm_tracer.lb(1); _i11 <= nm_tracer.ub(1); ++_i11)
+      nm_tracer(_i11) = "XXXXXXXXXX";
     if ((jpctr > 0)) {
-      for (int _i10 = 1; _i10 <= jpctr; ++_i10)
-        nm_tracer(_i10) = advt(_i10);
+      for (int _i12 = 1; _i12 <= jpctr; ++_i12)
+        nm_tracer(_i12) = advt(_i12);
     }
     if ((ukca_config.l_ukca_chem && (method == int_method_nr))) {
-      throw std::runtime_error("ukca_add_emiss: lines 357-424 not ported (not run in the BOMEX reference)");
+      if ([&]() { for (int _i13 = em_chem_spec.lb(1); _i13 <= em_chem_spec.ub(1); ++_i13) if ((fstreq(std::string(em_chem_spec(_i13)), std::string("NO_aircrft")))) return true; return false; }()) {
+        throw std::runtime_error("ukca_add_emiss: lines 358-358 not ported (not run in the BOMEX reference)");
+      } else {
+        molmass = A1<double>(1, n_use_emissions);
+      }
+      for (int _i14 = molmass.lb(1); _i14 <= molmass.ub(1); ++_i14)
+        molmass(_i14) = 0.0;
+      { const int _e15 = molmass.size();
+      for (k = 1; k <= _e15; ++k) {
+        molmass(k) = get_molmass(std::string(em_chem_spec(k)));
+      } }
+      if ([&]() { for (int _i16 = molmass.lb(1); _i16 <= molmass.ub(1); ++_i16) if ((molmass(_i16) < small_number)) return true; return false; }()) {
+        throw std::runtime_error("ukca_add_emiss: lines 371-385 not ported (not run in the BOMEX reference)");
+      }
+      if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_cristrat)) {
+        throw std::runtime_error("ukca_add_emiss: lines 399-422 not ported (not run in the BOMEX reference)");
+      }
     }
     if ((printstatus > prstatus_normal)) {
       throw std::runtime_error("ukca_add_emiss: lines 428-456 not ported (not run in the BOMEX reference)");
     }
     num_hourly_profs = 1;
-    { const int _e11 = num_em_flds;
-    for (l = 2; l <= _e11; ++l) {
-      if ((![&]() { for (int _i12 = 1; _i12 <= (l - 1); ++_i12) if ((fstreq(std::string(emissions(_i12).hourly_fact), std::string(emissions(l).hourly_fact)))) return true; return false; }())) {
+    { const int _e17 = num_em_flds;
+    for (l = 2; l <= _e17; ++l) {
+      if ((![&]() { for (int _i18 = 1; _i18 <= (l - 1); ++_i18) if ((fstreq(std::string(emissions(_i18).hourly_fact), std::string(emissions(l).hourly_fact)))) return true; return false; }())) {
         num_hourly_profs = (num_hourly_profs + 1);
       }
     } }
@@ -178,62 +223,71 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     hourly_prof_name = A1<std::string>(1, num_hourly_profs);
     field_name = A1<std::string>(1, num_hourly_profs);
     hourly_scaling_all = A2<double>(0, 23, 1, num_hourly_profs);
-    for (int _i13 = hourly_prof_name.lb(1); _i13 <= hourly_prof_name.ub(1); ++_i13)
-      hourly_prof_name(_i13) = "";
-    for (int _i14 = field_name.lb(1); _i14 <= field_name.ub(1); ++_i14)
-      field_name(_i14) = "";
+    for (int _i19 = hourly_prof_name.lb(1); _i19 <= hourly_prof_name.ub(1); ++_i19)
+      hourly_prof_name(_i19) = "";
+    for (int _i20 = field_name.lb(1); _i20 <= field_name.ub(1); ++_i20)
+      field_name(_i20) = "";
     n = 1;
     hourly_prof_name(1) = emissions(1).hourly_fact;
     field_name(1) = emissions(1).var_name;
     if ((num_hourly_profs > 1)) {
-      throw std::runtime_error("ukca_add_emiss: lines 503-510 not ported (not run in the BOMEX reference)");
+      { const int _e21 = num_em_flds;
+      for (l = 2; l <= _e21; ++l) {
+        if ((![&]() { for (int _i22 = 1; _i22 <= (l - 1); ++_i22) if ((fstreq(std::string(emissions(_i22).hourly_fact), std::string(emissions(l).hourly_fact)))) return true; return false; }())) {
+          n = (n + 1);
+          hourly_prof_name(n) = emissions(l).hourly_fact;
+          field_name(n) = emissions(l).var_name;
+        }
+      } }
     }
   }
   if ((firstcall || ukca_config.l_ukca_persist_off)) {
-    { const int _e15 = num_em_flds;
-    for (l = 1; l <= _e15; ++l) {
+    { const int _e23 = num_em_flds;
+    for (l = 1; l <= _e23; ++l) {
       if ((!(emissions(l).diags.p != nullptr))) {
-        throw std::runtime_error("ukca_add_emiss: lines 520-522 not ported (not run in the BOMEX reference)");
+        ilev = 1;
+        if (emissions(l).three_dim) ilev = model_levels;
+        emissions(l).diags = palloc(A3<double>(1, row_length, 1, rows, 1, ilev));
       }
     } }
   }
   hourly_scaling_all_2d = A3<double>(1, row_length, 1, rows, 1, num_hourly_profs);
-  for (int _i17 = hourly_scaling_all.lb(2); _i17 <= hourly_scaling_all.ub(2); ++_i17)
-    for (int _i16 = hourly_scaling_all.lb(1); _i16 <= hourly_scaling_all.ub(1); ++_i16)
-      hourly_scaling_all(_i16, _i17) = 0.0;
-  for (int _i20 = hourly_scaling_all_2d.lb(3); _i20 <= hourly_scaling_all_2d.ub(3); ++_i20)
-    for (int _i19 = hourly_scaling_all_2d.lb(2); _i19 <= hourly_scaling_all_2d.ub(2); ++_i19)
-      for (int _i18 = hourly_scaling_all_2d.lb(1); _i18 <= hourly_scaling_all_2d.ub(1); ++_i18)
-        hourly_scaling_all_2d(_i18, _i19, _i20) = 0.0;
-  { const int _e21 = num_hourly_profs;
-  for (p = 1; p <= _e21; ++p) {
+  for (int _i25 = hourly_scaling_all.lb(2); _i25 <= hourly_scaling_all.ub(2); ++_i25)
+    for (int _i24 = hourly_scaling_all.lb(1); _i24 <= hourly_scaling_all.ub(1); ++_i24)
+      hourly_scaling_all(_i24, _i25) = 0.0;
+  for (int _i28 = hourly_scaling_all_2d.lb(3); _i28 <= hourly_scaling_all_2d.ub(3); ++_i28)
+    for (int _i27 = hourly_scaling_all_2d.lb(2); _i27 <= hourly_scaling_all_2d.ub(2); ++_i27)
+      for (int _i26 = hourly_scaling_all_2d.lb(1); _i26 <= hourly_scaling_all_2d.ub(1); ++_i26)
+        hourly_scaling_all_2d(_i26, _i27, _i28) = 0.0;
+  { const int _e29 = num_hourly_profs;
+  for (p = 1; p <= _e29; ++p) {
     hourly_emiss_factors(std::string(hourly_prof_name(p)), std::string(field_name(p)), &hourly_scaling(0));
-    for (int _i22 = 0; _i22 <= 23; ++_i22)
-      hourly_scaling_all(_i22, p) = hourly_scaling(_i22);
+    for (int _i30 = 0; _i30 <= 23; ++_i30)
+      hourly_scaling_all(_i30, p) = hourly_scaling(_i30);
   } }
-  { const int _e23 = rows;
-  for (j = 1; j <= _e23; ++j) {
-    { const int _e24 = row_length;
-    for (i = 1; i <= _e24; ++i) {
+  { const int _e31 = rows;
+  for (j = 1; j <= _e31; ++j) {
+    { const int _e32 = row_length;
+    for (i = 1; i <= _e32; ++i) {
       t_local = (fnint(((longitude(i, j) * 24.0) / 360.0)) + ihour);
       if ((t_local >= 24)) t_local = (t_local - 24);
       if ((t_local < 0)) t_local = (t_local + 24);
-      { const int _e25 = num_hourly_profs;
-      for (p = 1; p <= _e25; ++p) {
+      { const int _e33 = num_hourly_profs;
+      for (p = 1; p <= _e33; ++p) {
         hourly_scaling_all_2d(i, j, p) = hourly_scaling_all(t_local, p);
       } }
     } }
   } }
-  { const int _e26 = num_em_flds;
-  for (l = 1; l <= _e26; ++l) {
+  { const int _e34 = num_em_flds;
+  for (l = 1; l <= _e34; ++l) {
     k = (-1);
     mapped_tracer = " ";
     if (emissions(l).l_mode) {
-      { const auto _c27 = emissions(l).moment;
-      if (_c27 == moment_number) {
+      { const auto _c35 = emissions(l).moment;
+      if (_c35 == moment_number) {
         k = nmr_index(emissions(l).mode);
       }
-      else if (_c27 == moment_mass) {
+      else if (_c35 == moment_mass) {
         k = mmr_index(emissions(l).mode, emissions(l).component);
       }
       else {
@@ -243,14 +297,39 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
       }
       }
     } else {
-      throw std::runtime_error("ukca_add_emiss: lines 596-617 not ported (not run in the BOMEX reference)");
+      { const auto _c36 = ftrim(std::string(emissions(l).tracer_name));
+      if (fstreq(std::string(_c36), std::string("NO_aircrft")) || fstreq(std::string(_c36), std::string("NO_lightng"))) {
+        mapped_tracer = "NO        ";
+      }
+      else if (fstreq(std::string(_c36), std::string("SO2_low")) || fstreq(std::string(_c36), std::string("SO2_high")) || fstreq(std::string(_c36), std::string("SO2_nat"))) {
+        mapped_tracer = "SO2       ";
+      }
+      else if (fstreq(std::string(_c36), std::string("CH4_wetlnd"))) {
+        mapped_tracer = "CH4       ";
+      }
+      else {
+        mapped_tracer = emissions(l).tracer_name;
+      }
+      }
+      { const int _e37 = jpctr;
+      for (m = 1; m <= _e37; ++m) {
+        if ((fstreq(std::string(mapped_tracer), std::string(advt(m))))) {
+          k = m;
+          goto find_k_exit;
+        }
+      } }
+      find_k_exit:;
     }
-    for (int _i30 = emissions(l).diags.lb(3); _i30 <= emissions(l).diags.ub(3); ++_i30)
-      for (int _i29 = emissions(l).diags.lb(2); _i29 <= emissions(l).diags.ub(2); ++_i29)
-        for (int _i28 = emissions(l).diags.lb(1); _i28 <= emissions(l).diags.ub(1); ++_i28)
-          emissions(l).diags(_i28, _i29, _i30) = 0.0;
+    for (int _i40 = emissions(l).diags.lb(3); _i40 <= emissions(l).diags.ub(3); ++_i40)
+      for (int _i39 = emissions(l).diags.lb(2); _i39 <= emissions(l).diags.ub(2); ++_i39)
+        for (int _i38 = emissions(l).diags.lb(1); _i38 <= emissions(l).diags.ub(1); ++_i38)
+          emissions(l).diags(_i38, _i39, _i40) = 0.0;
     if ((k < 0)) {
-      throw std::runtime_error("ukca_add_emiss: lines 629-643 not ported (not run in the BOMEX reference)");
+      if ([&]() { for (int _i41 = 1; _i41 <= 11; ++_i41) if ((fstreq(std::string(aero_ems_species(_i41)), std::string(emissions(l).tracer_name)))) return true; return false; }()) {
+        continue;
+      } else {
+        throw std::runtime_error("ukca_add_emiss: lines 632-642 not ported (not run in the BOMEX reference)");
+      }
     }
     aero_scaling = 1.0;
     if (emissions(l).l_mode) {
@@ -263,8 +342,8 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
       aero_scaling = ((1.0 - (ukca_config.mode_parfrac / 100.0)));
     }
     pp = (-1);
-    { const int _e31 = num_hourly_profs;
-    for (p = 1; p <= _e31; ++p) {
+    { const int _e42 = num_hourly_profs;
+    for (p = 1; p <= _e42; ++p) {
       if ((fstreq(std::string(emissions(l).hourly_fact), std::string(hourly_prof_name(p))))) {
         pp = p;
         goto get_scaling_factor_exit;
@@ -274,9 +353,9 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     if ((pp < 0)) {
       throw std::runtime_error("ukca_add_emiss: lines 682-685 not ported (not run in the BOMEX reference)");
     }
-    for (int _i33 = 1; _i33 <= rows; ++_i33)
-      for (int _i32 = 1; _i32 <= row_length; ++_i32)
-        hourly_scaling_2d(_i32, _i33) = hourly_scaling_all_2d((_i32 - (1) + (hourly_scaling_all_2d.lb(1))), (_i33 - (1) + (hourly_scaling_all_2d.lb(2))), pp);
+    for (int _i44 = 1; _i44 <= rows; ++_i44)
+      for (int _i43 = 1; _i43 <= row_length; ++_i43)
+        hourly_scaling_2d(_i43, _i44) = hourly_scaling_all_2d((_i43 - (1) + (hourly_scaling_all_2d.lb(1))), (_i44 - (1) + (hourly_scaling_all_2d.lb(2))), pp);
     if (ukca_config.l_cal360) {
       throw std::runtime_error("ukca_add_emiss: lines 696-706 not ported (not run in the BOMEX reference)");
     } else {
@@ -284,45 +363,50 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
       fdaily_scaling = daily_scaling(iday_week);
     }
     if (((fstreq(std::string(mapped_tracer), std::string("CH4       "))) && ukca_config.l_ukca_prescribech4)) {
-      for (int _i36 = 1; _i36 <= model_levels; ++_i36)
-        for (int _i35 = 1; _i35 <= rows; ++_i35)
-          for (int _i34 = 1; _i34 <= row_length; ++_i34)
-            em_field(_i34, _i35, _i36, k) = 0.0;
-      for (int _i38 = 1; _i38 <= rows; ++_i38)
-        for (int _i37 = 1; _i37 <= row_length; ++_i37)
-          tracers(_i37, _i38, surface_level, k) = atmospheric_ch4;
+      for (int _i47 = 1; _i47 <= model_levels; ++_i47)
+        for (int _i46 = 1; _i46 <= rows; ++_i46)
+          for (int _i45 = 1; _i45 <= row_length; ++_i45)
+            em_field(_i45, _i46, _i47, k) = 0.0;
+      for (int _i49 = 1; _i49 <= rows; ++_i49)
+        for (int _i48 = 1; _i48 <= row_length; ++_i48)
+          tracers(_i48, _i49, surface_level, k) = atmospheric_ch4;
     } else {
-      { const int _e39 = model_levels;
-      for (ilev = 1; ilev <= _e39; ++ilev) {
+      { const int _e50 = model_levels;
+      for (ilev = 1; ilev <= _e50; ++ilev) {
         if (emissions(l).three_dim) {
-          for (int _i41 = 1; _i41 <= rows; ++_i41)
-            for (int _i40 = 1; _i40 <= row_length; ++_i40)
-              em_field_2d(_i40, _i41) = ((((emissions(l).values((_i40 - (1) + (emissions(l).values.lb(1))), (_i41 - (1) + (emissions(l).values.lb(2))), ilev) * hourly_scaling_2d(_i40, _i41)) * fdaily_scaling) * aero_scaling) * emissions(l).vert_scaling_3d((_i40 - (1) + (emissions(l).vert_scaling_3d.lb(1))), (_i41 - (1) + (emissions(l).vert_scaling_3d.lb(2))), ilev));
-          for (int _i43 = emissions(l).diags.lb(2); _i43 <= emissions(l).diags.ub(2); ++_i43)
-            for (int _i42 = emissions(l).diags.lb(1); _i42 <= emissions(l).diags.ub(1); ++_i42)
-              emissions(l).diags(_i42, _i43, ilev) = em_field_2d((_i42 - (emissions(l).diags.lb(1)) + (1)), (_i43 - (emissions(l).diags.lb(2)) + (1)));
+          for (int _i52 = 1; _i52 <= rows; ++_i52)
+            for (int _i51 = 1; _i51 <= row_length; ++_i51)
+              em_field_2d(_i51, _i52) = ((((emissions(l).values((_i51 - (1) + (emissions(l).values.lb(1))), (_i52 - (1) + (emissions(l).values.lb(2))), ilev) * hourly_scaling_2d(_i51, _i52)) * fdaily_scaling) * aero_scaling) * emissions(l).vert_scaling_3d((_i51 - (1) + (emissions(l).vert_scaling_3d.lb(1))), (_i52 - (1) + (emissions(l).vert_scaling_3d.lb(2))), ilev));
+          for (int _i54 = emissions(l).diags.lb(2); _i54 <= emissions(l).diags.ub(2); ++_i54)
+            for (int _i53 = emissions(l).diags.lb(1); _i53 <= emissions(l).diags.ub(1); ++_i53)
+              emissions(l).diags(_i53, _i54, ilev) = em_field_2d((_i53 - (emissions(l).diags.lb(1)) + (1)), (_i54 - (emissions(l).diags.lb(2)) + (1)));
         } else {
-          for (int _i45 = 1; _i45 <= rows; ++_i45)
-            for (int _i44 = 1; _i44 <= row_length; ++_i44)
-              em_field_2d(_i44, _i45) = ((((emissions(l).values((_i44 - (1) + (emissions(l).values.lb(1))), (_i45 - (1) + (emissions(l).values.lb(2))), 1) * hourly_scaling_2d(_i44, _i45)) * fdaily_scaling) * aero_scaling) * emissions(l).vert_scaling_3d((_i44 - (1) + (emissions(l).vert_scaling_3d.lb(1))), (_i45 - (1) + (emissions(l).vert_scaling_3d.lb(2))), ilev));
-          for (int _i47 = emissions(l).diags.lb(2); _i47 <= emissions(l).diags.ub(2); ++_i47)
-            for (int _i46 = emissions(l).diags.lb(1); _i46 <= emissions(l).diags.ub(1); ++_i46)
-              emissions(l).diags(_i46, _i47, 1) = (emissions(l).diags(_i46, _i47, 1) + em_field_2d((_i46 - (emissions(l).diags.lb(1)) + (1)), (_i47 - (emissions(l).diags.lb(2)) + (1))));
+          for (int _i56 = 1; _i56 <= rows; ++_i56)
+            for (int _i55 = 1; _i55 <= row_length; ++_i55)
+              em_field_2d(_i55, _i56) = ((((emissions(l).values((_i55 - (1) + (emissions(l).values.lb(1))), (_i56 - (1) + (emissions(l).values.lb(2))), 1) * hourly_scaling_2d(_i55, _i56)) * fdaily_scaling) * aero_scaling) * emissions(l).vert_scaling_3d((_i55 - (1) + (emissions(l).vert_scaling_3d.lb(1))), (_i56 - (1) + (emissions(l).vert_scaling_3d.lb(2))), ilev));
+          for (int _i58 = emissions(l).diags.lb(2); _i58 <= emissions(l).diags.ub(2); ++_i58)
+            for (int _i57 = emissions(l).diags.lb(1); _i57 <= emissions(l).diags.ub(1); ++_i57)
+              emissions(l).diags(_i57, _i58, 1) = (emissions(l).diags(_i57, _i58, 1) + em_field_2d((_i57 - (emissions(l).diags.lb(1)) + (1)), (_i58 - (emissions(l).diags.lb(2)) + (1))));
         }
-        for (int _i49 = 1; _i49 <= rows; ++_i49)
-          for (int _i48 = 1; _i48 <= row_length; ++_i48)
-            em_field(_i48, _i49, ilev, k) = (em_field(_i48, _i49, ilev, k) + em_field_2d(_i48, _i49));
+        for (int _i60 = 1; _i60 <= rows; ++_i60)
+          for (int _i59 = 1; _i59 <= row_length; ++_i59)
+            em_field(_i59, _i60, ilev, k) = (em_field(_i59, _i60, ilev, k) + em_field_2d(_i59, _i60));
       } }
     }
   } }
   if (ukca_config.l_ukca_chem) {
-    throw std::runtime_error("ukca_add_emiss: lines 767-921 not ported (not run in the BOMEX reference)");
+    { const int _e61 = jpctr;
+    for (k = 1; k <= _e61; ++k) {
+      if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_cristrat)) {
+        throw std::runtime_error("ukca_add_emiss: lines 777-918 not ported (not run in the BOMEX reference)");
+      }
+    } }
   }
   if ((!ukca_config.l_suppress_ems)) {
-    { const int _e50 = n_tracers;
-    for (k = 1; k <= _e50; ++k) {
-      { const int _e51 = model_levels;
-      for (ilev = 2; ilev <= _e51; ++ilev) {
+    { const int _e62 = n_tracers;
+    for (k = 1; k <= _e62; ++k) {
+      { const int _e63 = model_levels;
+      for (ilev = 2; ilev <= _e63; ++ilev) {
         trsrce(rows, row_length, 0, 0, 0, 0, ptr(r_theta_levels), ptr(r_rho_levels), ptr(theta), ptr(q), ptr(qcl), ptr(qcf), ptr(exner_rho_levels), ptr(rho_r2), V2<double>{&tracers(1, 1, ilev, k), 1, (row_length) - (1) + 1, 1, (rows) - (1) + 1}, V2<double>{&em_field(1, 1, ilev, k), 1, (row_length) - (1) + 1, 1, (rows) - (1) + 1}, ilev, timestep, 1, 1, 0.0);
       } }
       if ((!fstreq(std::string(nm_tracer(k)), std::string("H2O       ")))) {
@@ -332,7 +416,22 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     } }
   }
   if (ukca_config.l_ukca_chem) {
-    throw std::runtime_error("ukca_add_emiss: lines 993-1160 not ported (not run in the BOMEX reference)");
+    if (ukca_config.l_enable_diag_um) {
+      throw std::runtime_error("ukca_add_emiss: lines 995-1054 not ported (not run in the BOMEX reference)");
+    }
+    if ((l_asad_use_chem_diags && l_asad_use_surf_ems)) {
+      throw std::runtime_error("ukca_add_emiss: lines 1062-1075 not ported (not run in the BOMEX reference)");
+    }
+    if (((l_asad_use_chem_diags && l_asad_use_air_ems) && (!((ukca_config.l_ukca_offline || ukca_config.l_ukca_offline_be))))) {
+      throw std::runtime_error("ukca_add_emiss: lines 1083-1101 not ported (not run in the BOMEX reference)");
+    }
+    if (((((((ukca_config.l_ukca_strat || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_cristrat)) && (iso2 > 0)) && ukca_config.l_ukca_so2ems_expvolc)) {
+      throw std::runtime_error("ukca_add_emiss: lines 1113-1154 not ported (not run in the BOMEX reference)");
+    } else {
+      for (int _i65 = 1; _i65 <= rows; ++_i65)
+        for (int _i64 = 1; _i64 <= row_length; ++_i64)
+          plumeria_height(_i64, _i65) = (-999.0);
+    }
   }
   if (hourly_scaling_all_2d.allocated()) hourly_scaling_all_2d = decltype(hourly_scaling_all_2d)();
   if (tmp3dems.allocated()) tmp3dems = decltype(tmp3dems)();

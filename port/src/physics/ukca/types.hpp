@@ -17,7 +17,9 @@ using array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand
 struct asad_flux_defn;
 struct bounds_type;
 struct chch_t;
+struct chch_t1;
 struct code;
+struct depvel_t;
 struct diag_entry_type;
 struct diag_requests_type;
 struct diag_status_type;
@@ -29,15 +31,20 @@ struct glomap_variables_type;
 struct mode_tr_entry;
 struct ntp_type;
 struct ratb_t;
+struct ratb_t1;
 struct rath_t;
+struct rath_t1;
 struct ratj_t;
+struct ratj_t1;
 struct ratt_t;
+struct ratt_t1;
 struct strnewbldiag;
 struct tr_scav_struct;
 struct ukca_config_spec_type;
 struct ukca_em_struct;
 struct urban_param_data_type;
 struct urban_param_type;
+struct wetdep;
 
 struct ainfo_data_type {
   A1<lg> l_lice_surft;
@@ -144,6 +151,20 @@ struct chch_t {
   int switch2 = uninit_value<int>();
 };
 
+struct chch_t1 {
+  int item_no = uninit_value<int>();
+  std::string speci;
+  int nodd = uninit_value<int>();
+  std::string ctype;
+  std::string family;
+  int switch1 = uninit_value<int>();
+  int switch2 = uninit_value<int>();
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
+};
+
 struct code {
   int section = uninit_value<int>();
   int item = uninit_value<int>();
@@ -159,6 +180,16 @@ struct code {
   lg prognostic = 1;
   lg required = 1;
   std::string fieldname;
+};
+
+struct depvel_t {
+  int item_no = uninit_value<int>();
+  std::string speci;
+  A1<double> velocity = A1<double>(1, 30);
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
 };
 
 struct diag_entry_type {
@@ -336,6 +367,27 @@ struct ratb_t {
   double pyield4 = uninit_value<double>();
 };
 
+struct ratb_t1 {
+  int item_no = uninit_value<int>();
+  std::string react1;
+  std::string react2;
+  std::string prod1;
+  std::string prod2;
+  std::string prod3;
+  std::string prod4;
+  double k0 = uninit_value<double>();
+  double alpha = uninit_value<double>();
+  double beta = uninit_value<double>();
+  double pyield1 = uninit_value<double>();
+  double pyield2 = uninit_value<double>();
+  double pyield3 = uninit_value<double>();
+  double pyield4 = uninit_value<double>();
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
+};
+
 struct rath_t {
   std::string react1;
   std::string react2;
@@ -347,6 +399,24 @@ struct rath_t {
   double pyield2 = uninit_value<double>();
   double pyield3 = uninit_value<double>();
   double pyield4 = uninit_value<double>();
+};
+
+struct rath_t1 {
+  int item_no = uninit_value<int>();
+  std::string react1;
+  std::string react2;
+  std::string prod1;
+  std::string prod2;
+  std::string prod3;
+  std::string prod4;
+  double pyield1 = uninit_value<double>();
+  double pyield2 = uninit_value<double>();
+  double pyield3 = uninit_value<double>();
+  double pyield4 = uninit_value<double>();
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
 };
 
 struct ratj_t {
@@ -364,6 +434,26 @@ struct ratj_t {
   std::string fname;
 };
 
+struct ratj_t1 {
+  int item_no = uninit_value<int>();
+  std::string react1;
+  std::string react2;
+  std::string prod1;
+  std::string prod2;
+  std::string prod3;
+  std::string prod4;
+  double pyield1 = uninit_value<double>();
+  double pyield2 = uninit_value<double>();
+  double pyield3 = uninit_value<double>();
+  double pyield4 = uninit_value<double>();
+  double jfacta = uninit_value<double>();
+  std::string fname;
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
+};
+
 struct ratt_t {
   std::string react1;
   std::string react2;
@@ -378,6 +468,27 @@ struct ratt_t {
   double beta2 = uninit_value<double>();
   double pyield1 = uninit_value<double>();
   double pyield2 = uninit_value<double>();
+};
+
+struct ratt_t1 {
+  int item_no = uninit_value<int>();
+  std::string react1;
+  std::string react2;
+  std::string prod1;
+  std::string prod2;
+  double f = uninit_value<double>();
+  double k1 = uninit_value<double>();
+  double alpha1 = uninit_value<double>();
+  double beta1 = uninit_value<double>();
+  double k2 = uninit_value<double>();
+  double alpha2 = uninit_value<double>();
+  double beta2 = uninit_value<double>();
+  double pyield1 = uninit_value<double>();
+  double pyield2 = uninit_value<double>();
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
 };
 
 struct strnewbldiag {
@@ -754,6 +865,16 @@ struct urban_param_type {
   V1<double> albrd_gb;
   V1<double> emisw_gb;
   V1<double> emisr_gb;
+};
+
+struct wetdep {
+  int item_no = uninit_value<int>();
+  std::string speci;
+  A1<double> params = A1<double>(1, 6);
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
 };
 
 }  // namespace lfric::physics::uk

@@ -11,6 +11,7 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/asad_mod.hpp"
+#include "physics/ukca/modules/ukca_missing_data_mod.hpp"
 #include "physics/um/modules/umprintmgr.hpp"
 #include "physics/ukca/gen/umprintmgr.hpp"
 
@@ -43,6 +44,7 @@ void ukca_setup_chem() {
   using asad_mod::jpdw;
   using asad_mod::jpcspf;
   using asad_mod::jpnr;
+  using ukca_missing_data_mod::imdi;
   using umprintmgr::ummessage;
   using umprintmgr::printstatus;
   using umprintmgr::prstatus_diag;
@@ -103,7 +105,9 @@ void ukca_setup_chem() {
   }
   jpnr = (((jpbk + jptk) + jppj) + jphk);
   if (((ukca_config.ukca_int_method == int_method_nr) || (ukca_config.i_ukca_chem == i_ukca_chem_offline_be))) {
-    throw std::runtime_error("ukca_setup_chem: lines 317-321 not ported (not run in the BOMEX reference)");
+    if ((ukca_config.chem_timestep == imdi)) {
+      throw std::runtime_error("ukca_setup_chem: lines 318-320 not ported (not run in the BOMEX reference)");
+    }
   }
   if ((((ukca_config.ukca_int_method == int_method_be_explicit) && (ukca_config.i_ukca_chem != i_ukca_chem_offline_be)) && (ukca_config.i_ukca_chem != i_ukca_chem_raq))) {
     throw std::runtime_error("ukca_setup_chem: lines 328-335 not ported (not run in the BOMEX reference)");
@@ -113,7 +117,9 @@ void ukca_setup_chem() {
   }
   if (ukca_config.l_ukca_mode) {
     if ((ukca_config.ukca_int_method == int_method_nr)) {
-      throw std::runtime_error("ukca_setup_chem: lines 353-359 not ported (not run in the BOMEX reference)");
+      if ((!ukca_config.l_ukca_nr_aqchem)) {
+        throw std::runtime_error("ukca_setup_chem: lines 354-358 not ported (not run in the BOMEX reference)");
+      }
     } else if ((ukca_config.ukca_int_method == int_method_none)) {
       if ((!((glomap_config.i_mode_setup == i_du_2mode)))) {
         throw std::runtime_error("ukca_setup_chem: lines 363-367 not ported (not run in the BOMEX reference)");

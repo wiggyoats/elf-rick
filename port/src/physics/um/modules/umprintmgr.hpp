@@ -9,6 +9,7 @@
 
 namespace lfric::physics::umprintmgr {
 
+constexpr int prstatus_min = 1;
 constexpr int prstatus_normal = 2;
 constexpr int prstatus_oper = 3;
 constexpr int prstatus_diag = 4;

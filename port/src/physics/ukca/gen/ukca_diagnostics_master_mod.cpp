@@ -86,25 +86,25 @@ void set_diagnostic_availabilities(int* error_code_ptr, ukca_config_spec_type& u
   { const int _e1 = master_diag_list.size();
   for (i = 1; i <= _e1; ++i) {
     { const auto _c2 = master_diag_list(i).varname;
-    if (_c2 == diagname_jrate_no2) {
+    if (fstreq(std::string(_c2), std::string(diagname_jrate_no2))) {
       master_diag_list(i).l_available = (ukca_config.l_use_photolysis && [&]() { for (int _i3 = ratj_defs.lb(1); _i3 <= ratj_defs.ub(1); ++_i3) if ((fstreq(std::string(ratj_defs(_i3).fname), std::string("jno2")))) return true; return false; }());
     }
-    else if (_c2 == diagname_jrate_o3a) {
+    else if (fstreq(std::string(_c2), std::string(diagname_jrate_o3a))) {
       master_diag_list(i).l_available = (ukca_config.l_use_photolysis && [&]() { for (int _i4 = ratj_defs.lb(1); _i4 <= ratj_defs.ub(1); ++_i4) if ((fstreq(std::string(ratj_defs(_i4).fname), std::string("jo3a")))) return true; return false; }());
     }
-    else if (_c2 == diagname_jrate_o3b) {
+    else if (fstreq(std::string(_c2), std::string(diagname_jrate_o3b))) {
       master_diag_list(i).l_available = (ukca_config.l_use_photolysis && [&]() { for (int _i5 = ratj_defs.lb(1); _i5 <= ratj_defs.ub(1); ++_i5) if ((fstreq(std::string(ratj_defs(_i5).fname), std::string("jo3b")))) return true; return false; }());
     }
-    else if (_c2 == diagname_jrate_o2b) {
+    else if (fstreq(std::string(_c2), std::string(diagname_jrate_o2b))) {
       master_diag_list(i).l_available = (ukca_config.l_use_photolysis && [&]() { for (int _i6 = ratj_defs.lb(1); _i6 <= ratj_defs.ub(1); ++_i6) if ((fstreq(std::string(ratj_defs(_i6).fname), std::string("jo2b")))) return true; return false; }());
     }
-    else if (_c2 == diagname_p_tropopause) {
+    else if (fstreq(std::string(_c2), std::string(diagname_p_tropopause))) {
       master_diag_list(i).l_available = ((ukca_config.model_levels > 1));
     }
-    else if (_c2 == diagname_o3_column_du) {
+    else if (fstreq(std::string(_c2), std::string(diagname_o3_column_du))) {
       master_diag_list(i).l_available = ((calc_ozonecol != nullptr) && ([&]() { for (int _i7 = advt.lb(1); _i7 <= advt.ub(1); ++_i7) if ((fstreq(std::string(advt(_i7)), std::string("O3        ")))) return true; return false; }()));
     }
-    else if (_c2 == diagname_plumeria_height) {
+    else if (fstreq(std::string(_c2), std::string(diagname_plumeria_height))) {
       master_diag_list(i).l_available = ukca_config.l_ukca_so2ems_plumeria;
     }
     else {

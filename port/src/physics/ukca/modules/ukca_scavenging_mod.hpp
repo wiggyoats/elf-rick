@@ -6,11 +6,16 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/ukca/types.hpp"
+#include "physics/ukca/modules/ukca_mode_setup.hpp"
 
 namespace lfric::physics::uk::ukca_scavenging_mod {
 
+using lfric::physics::uk::ukca_mode_setup::nmodes;
+inline constexpr double precip_lim = 1e-50;
 inline tr_scav_struct tracer_info;
 inline A1<int> nmr_index_um;
 inline A2<int> mmr_index_um;
+inline A1<double> rscavn(1, nmodes);
+inline A1<double> rscavm(1, nmodes);
 
 }  // namespace lfric::physics::uk::ukca_scavenging_mod

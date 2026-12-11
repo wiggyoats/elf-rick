@@ -21,6 +21,8 @@ inline int n_nonchem_tracers = 0;
 inline int n_chem_emissions = 0;
 inline int nmax_strat_fluxdiags = 0;
 inline int nmax_mode_diags = 0;
+inline int nr_therm = 0;
+inline int nr_phot = 0;
 inline A1<std::string> em_chem_spec;
 inline A1<std::string> microplastic_spec(1, 2, std::string());
 inline A1<std::string> lbc_spec(1, n_boundary_vals, std::string());

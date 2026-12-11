@@ -11,6 +11,8 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_setup_indices.hpp"
+#include "physics/ukca/gen/umerf_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -20,8 +22,44 @@ void ukca_rainout(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt
   using ukca_config_specification_mod::glomap_config;
   using ukca_config_specification_mod::ukca_config;
   using ukca_mode_setup::nmodes;
+  using ukca_mode_setup::cp_su;
+  using ukca_mode_setup::cp_bc;
+  using ukca_mode_setup::cp_oc;
+  using ukca_mode_setup::cp_cl;
+  using ukca_mode_setup::cp_du;
+  using ukca_mode_setup::cp_so;
+  using ukca_mode_setup::mode_nuc_sol;
   using ukca_mode_setup::mode_ait_sol;
   using ukca_mode_setup::mode_acc_sol;
+  using ukca_mode_setup::mode_cor_sol;
+  using ukca_mode_setup::mode_ait_insol;
+  using ukca_mode_setup::mode_acc_insol;
+  using ukca_mode_setup::mode_cor_insol;
+  using ukca_mode_setup::mode_sup_insol;
+  using ukca_mode_setup::cp_no3;
+  using ukca_mode_setup::cp_nh4;
+  using ukca_mode_setup::cp_nn;
+  using ukca_mode_setup::cp_mp;
+  using ukca_setup_indices::nmasnuscsunucsol;
+  using ukca_setup_indices::nmasnuscsuaitsol;
+  using ukca_setup_indices::nmasnuscsuaccsol;
+  using ukca_setup_indices::nmasnuscsucorsol;
+  using ukca_setup_indices::nmasnuscbcaitsol;
+  using ukca_setup_indices::nmasnuscbcaccsol;
+  using ukca_setup_indices::nmasnuscbccorsol;
+  using ukca_setup_indices::nmasnuscbcaitins;
+  using ukca_setup_indices::nmasnuscocnucsol;
+  using ukca_setup_indices::nmasnuscocaitsol;
+  using ukca_setup_indices::nmasnuscocaccsol;
+  using ukca_setup_indices::nmasnuscoccorsol;
+  using ukca_setup_indices::nmasnuscocaitins;
+  using ukca_setup_indices::nmasnuscssaccsol;
+  using ukca_setup_indices::nmasnuscsscorsol;
+  using ukca_setup_indices::nmasnuscduaccsol;
+  using ukca_setup_indices::nmasnuscducorsol;
+  using ukca_setup_indices::nmasnuscduaccins;
+  using ukca_setup_indices::nmasnuscducorins;
+  using ukca_setup_indices::nmasnuscdusupins;
   V2<double> nd{nd_p, 1, (nbox), 1, (nmodes)};
   V3<double> md{md_p, 1, (nbox), 1, (nmodes), 1, (glomap_variables.ncp)};
   V2<double> mdt{mdt_p, 1, (nbox), 1, (nmodes)};
@@ -98,7 +136,15 @@ void ukca_rainout(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt
       imode = mode_ait_sol;
       dp = wetdp(jl, imode);
       if ((nd(jl, imode) > num_eps(imode))) {
-        throw std::runtime_error("ukca_rainout: lines 288-307 not ported (not run in the BOMEX reference)");
+        lnratn = std::log(((nscavact * 2.0) / dp));
+        erfnum = ((lnratn / std::sqrt(2.0)) / std::log(sigmag(imode)));
+        frac_n = (0.5 * ((1.0 + umerf(erfnum))));
+        if ((frac_n > maxfracn)) {
+          scav1 = 0.0;
+          scav1m = 0.0;
+        } else {
+          throw std::runtime_error("ukca_rainout: lines 297-306 not ported (not run in the BOMEX reference)");
+        }
       } else {
         scav1 = 0.0;
         scav1m = 0.0;
@@ -106,7 +152,22 @@ void ukca_rainout(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt
       imode = mode_acc_sol;
       dp = wetdp(jl, imode);
       if ((nd(jl, imode) > num_eps(imode))) {
-        throw std::runtime_error("ukca_rainout: lines 319-340 not ported (not run in the BOMEX reference)");
+        lnratn = std::log(((nscavact * 2.0) / dp));
+        erfnum = ((lnratn / std::sqrt(2.0)) / std::log(sigmag(imode)));
+        frac_n = (0.5 * ((1.0 + umerf(erfnum))));
+        if ((frac_n > maxfracn)) {
+          scav2 = 0.0;
+          scav2m = 0.0;
+        } else {
+          scav2 = (1.0 - frac_n);
+          log2sg = (std::log(sigmag(imode)) * std::log(sigmag(imode)));
+          dp2 = std::exp((std::log(dp) + (3.0 * log2sg)));
+          lnratm = std::log(((nscavact * 2.0) / dp2));
+          erfmas = ((lnratm / std::sqrt(2.0)) / std::log(sigmag(imode)));
+          frac_m = (0.5 * ((1.0 + umerf(erfmas))));
+          if ((frac_m < 0.001)) frac_m = 0.001;
+          scav2m = (1.0 - frac_m);
+        }
       } else {
         scav2 = 0.0;
         scav2m = 0.0;
@@ -172,7 +233,96 @@ void ukca_rainout(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt
       { const int _e6 = (*topmode);
       for (imode = 1; imode <= _e6; ++imode) {
         if (mode(imode)) {
-          throw std::runtime_error("ukca_rainout: lines 391-642 not ported (not run in the BOMEX reference)");
+          if ((nd(jl, imode) > num_eps(imode))) {
+            if ((((modesol(imode) == 1)) || ((t(jl) < tice)))) {
+              if (((switch_ == i_conv) || (switch_ == i_both))) {
+                throw std::runtime_error("ukca_rainout: lines 404-409 not ported (not run in the BOMEX reference)");
+              }
+              if ((switch_ == i_both)) deln0_conv = deln0;
+              if ((((switch_ == i_dynm)) || ((switch_ == i_both)))) {
+                if ((clwc(jl) < 1.0e-10)) {
+                  deln0 = ((clf(jl) * nd(jl, imode)) * ((1.0 - std::exp((-(dtc / tau_conv_dyn))))));
+                } else {
+                  beta = (autoconv1d(jl) / clwc(jl));
+                  deln0 = (((rain_frac * clf(jl)) * nd(jl, imode)) * ((1.0 - std::exp((-(dtc * beta))))));
+                }
+              }
+              if ((switch_ == i_both)) {
+                throw std::runtime_error("ukca_rainout: lines 441-446 not ported (not run in the BOMEX reference)");
+              }
+              deln = (deln0 * rscav(imode));
+              { const int _e7 = (*ncp);
+              for (icp = 1; icp <= _e7; ++icp) {
+                if (component(imode, icp)) {
+                  dm(icp) = ((deln0 * md(jl, imode, icp)) * rscavm(imode));
+                }
+              } }
+              ndnew = (nd(jl, imode) - deln);
+              if ((ndnew > num_eps(imode))) {
+                mdt(jl, imode) = 0.0;
+                { const int _e8 = (*ncp);
+                for (icp = 1; icp <= _e8; ++icp) {
+                  if (component(imode, icp)) {
+                    md(jl, imode, icp) = ((((nd(jl, imode) * md(jl, imode, icp)) - dm(icp))) / ndnew);
+                    mdt(jl, imode) = (mdt(jl, imode) + md(jl, imode, icp));
+                  } else {
+                    md(jl, imode, icp) = 0.0;
+                  }
+                } }
+                nd(jl, imode) = ndnew;
+                { const int _e9 = (*ncp);
+                for (icp = 1; icp <= _e9; ++icp) {
+                  if (component(imode, icp)) {
+                    if ((icp == cp_su)) {
+                      if ((((imode == mode_nuc_sol)) && ((nmasnuscsunucsol > 0)))) bud_aer_mas(jl, nmasnuscsunucsol) = (bud_aer_mas(jl, nmasnuscsunucsol) + dm(icp));
+                      if ((((imode == mode_ait_sol)) && ((nmasnuscsuaitsol > 0)))) bud_aer_mas(jl, nmasnuscsuaitsol) = (bud_aer_mas(jl, nmasnuscsuaitsol) + dm(icp));
+                      if ((((imode == mode_acc_sol)) && ((nmasnuscsuaccsol > 0)))) bud_aer_mas(jl, nmasnuscsuaccsol) = (bud_aer_mas(jl, nmasnuscsuaccsol) + dm(icp));
+                      if ((((imode == mode_cor_sol)) && ((nmasnuscsucorsol > 0)))) bud_aer_mas(jl, nmasnuscsucorsol) = (bud_aer_mas(jl, nmasnuscsucorsol) + dm(icp));
+                    }
+                    if ((icp == cp_bc)) {
+                      if ((((imode == mode_ait_sol)) && ((nmasnuscbcaitsol > 0)))) bud_aer_mas(jl, nmasnuscbcaitsol) = (bud_aer_mas(jl, nmasnuscbcaitsol) + dm(icp));
+                      if ((((imode == mode_acc_sol)) && ((nmasnuscbcaccsol > 0)))) bud_aer_mas(jl, nmasnuscbcaccsol) = (bud_aer_mas(jl, nmasnuscbcaccsol) + dm(icp));
+                      if ((((imode == mode_cor_sol)) && ((nmasnuscbccorsol > 0)))) bud_aer_mas(jl, nmasnuscbccorsol) = (bud_aer_mas(jl, nmasnuscbccorsol) + dm(icp));
+                      if ((((imode == mode_ait_insol)) && ((nmasnuscbcaitins > 0)))) bud_aer_mas(jl, nmasnuscbcaitins) = (bud_aer_mas(jl, nmasnuscbcaitins) + dm(icp));
+                    }
+                    if ((icp == cp_oc)) {
+                      if ((((imode == mode_nuc_sol)) && ((nmasnuscocnucsol > 0)))) bud_aer_mas(jl, nmasnuscocnucsol) = (bud_aer_mas(jl, nmasnuscocnucsol) + dm(icp));
+                      if ((((imode == mode_ait_sol)) && ((nmasnuscocaitsol > 0)))) bud_aer_mas(jl, nmasnuscocaitsol) = (bud_aer_mas(jl, nmasnuscocaitsol) + dm(icp));
+                      if ((((imode == mode_acc_sol)) && ((nmasnuscocaccsol > 0)))) bud_aer_mas(jl, nmasnuscocaccsol) = (bud_aer_mas(jl, nmasnuscocaccsol) + dm(icp));
+                      if ((((imode == mode_cor_sol)) && ((nmasnuscoccorsol > 0)))) bud_aer_mas(jl, nmasnuscoccorsol) = (bud_aer_mas(jl, nmasnuscoccorsol) + dm(icp));
+                      if ((((imode == mode_ait_insol)) && ((nmasnuscocaitins > 0)))) bud_aer_mas(jl, nmasnuscocaitins) = (bud_aer_mas(jl, nmasnuscocaitins) + dm(icp));
+                    }
+                    if ((icp == cp_cl)) {
+                      if ((((imode == mode_acc_sol)) && ((nmasnuscssaccsol > 0)))) bud_aer_mas(jl, nmasnuscssaccsol) = (bud_aer_mas(jl, nmasnuscssaccsol) + dm(icp));
+                      if ((((imode == mode_cor_sol)) && ((nmasnuscsscorsol > 0)))) bud_aer_mas(jl, nmasnuscsscorsol) = (bud_aer_mas(jl, nmasnuscsscorsol) + dm(icp));
+                    }
+                    if ((icp == cp_so)) {
+                      throw std::runtime_error("ukca_rainout: lines 549-560 not ported (not run in the BOMEX reference)");
+                    }
+                    if ((icp == cp_du)) {
+                      if ((((imode == mode_acc_sol)) && ((nmasnuscduaccsol > 0)))) bud_aer_mas(jl, nmasnuscduaccsol) = (bud_aer_mas(jl, nmasnuscduaccsol) + dm(icp));
+                      if ((((imode == mode_cor_sol)) && ((nmasnuscducorsol > 0)))) bud_aer_mas(jl, nmasnuscducorsol) = (bud_aer_mas(jl, nmasnuscducorsol) + dm(icp));
+                      if ((((imode == mode_acc_insol)) && ((nmasnuscduaccins > 0)))) bud_aer_mas(jl, nmasnuscduaccins) = (bud_aer_mas(jl, nmasnuscduaccins) + dm(icp));
+                      if ((((imode == mode_cor_insol)) && ((nmasnuscducorins > 0)))) bud_aer_mas(jl, nmasnuscducorins) = (bud_aer_mas(jl, nmasnuscducorins) + dm(icp));
+                      if ((((imode == mode_sup_insol)) && ((nmasnuscdusupins > 0)))) bud_aer_mas(jl, nmasnuscdusupins) = (bud_aer_mas(jl, nmasnuscdusupins) + dm(icp));
+                    }
+                    if ((icp == cp_no3)) {
+                      throw std::runtime_error("ukca_rainout: lines 580-588 not ported (not run in the BOMEX reference)");
+                    }
+                    if ((icp == cp_nh4)) {
+                      throw std::runtime_error("ukca_rainout: lines 591-599 not ported (not run in the BOMEX reference)");
+                    }
+                    if ((icp == cp_nn)) {
+                      throw std::runtime_error("ukca_rainout: lines 602-607 not ported (not run in the BOMEX reference)");
+                    }
+                    if ((icp == cp_mp)) {
+                      throw std::runtime_error("ukca_rainout: lines 610-630 not ported (not run in the BOMEX reference)");
+                    }
+                  }
+                } }
+              }
+            }
+          }
         }
       } }
     }

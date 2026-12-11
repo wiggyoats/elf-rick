@@ -11,6 +11,7 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_setup_indices.hpp"
 #include "physics/ukca/gen/ukca_check_md_nd.hpp"
 #include "physics/ukca/gen/ukca_calc_drydiam.hpp"
 #include "physics/ukca/gen/ukca_remode.hpp"
@@ -18,7 +19,13 @@
 #include "physics/ukca/gen/ukca_impc_scav.hpp"
 #include "physics/ukca/gen/ukca_impc_scav_dust_mod.hpp"
 #include "physics/ukca/gen/ukca_rainout.hpp"
+#include "physics/ukca/gen/ukca_cloudproc.hpp"
 #include "physics/ukca/gen/ukca_ddepaer_incl_sedi_mod.hpp"
+#include "physics/ukca/gen/ukca_calc_coag_kernel.hpp"
+#include "physics/ukca/gen/ukca_conden.hpp"
+#include "physics/ukca/gen/ukca_calcnucrate.hpp"
+#include "physics/ukca/gen/ukca_coagwithnucl.hpp"
+#include "physics/ukca/gen/ukca_ageing.hpp"
 
 namespace lfric::physics::uk {
 
@@ -28,6 +35,17 @@ void ukca_aero_step(int nbox, int nchemg, int nadvg, int nbudaer, double* nd_p, 
   using ukca_mode_setup::nmodes;
   using ukca_mode_setup::nmodes_sol;
   using ukca_mode_setup::nmodes_ins;
+  using ukca_mode_setup::cp_su;
+  using ukca_setup_indices::condensable;
+  using ukca_setup_indices::condensable_choice;
+  using ukca_setup_indices::mh2so4;
+  using ukca_setup_indices::mm_gas;
+  using ukca_setup_indices::msec_org;
+  using ukca_setup_indices::nmasclprsuaccsol1;
+  using ukca_setup_indices::nmasclprsuaccsol2;
+  using ukca_setup_indices::nmasclprsucorsol1;
+  using ukca_setup_indices::nmasclprsucorsol2;
+  using ukca_setup_indices::nmasnuclsunucsol;
   V2<double> nd{nd_p, 1, (nbox), 1, (nmodes)};
   V2<double> mdt{mdt_p, 1, (nbox), 1, (nmodes)};
   V3<double> md{md_p, 1, (nbox), 1, (nmodes), 1, (glomap_variables.ncp)};
@@ -170,7 +188,72 @@ void ukca_aero_step(int nbox, int nchemg, int nadvg, int nbudaer, double* nd_p, 
     }
   }
   if ((ichem == 1)) {
-    throw std::runtime_error("ukca_aero_step: lines 628-803 not ported (not run in the BOMEX reference)");
+    for (int _i1 = 1; _i1 <= nbox; ++_i1)
+      frac_aq_acc(_i1) = 0.0;
+    for (int _i2 = 1; _i2 <= nbox; ++_i2)
+      frac_aq_cor(_i2) = 0.0;
+    if ((wetox_on == 1)) {
+      for (int _i3 = 1; _i3 <= nbox; ++_i3)
+        so2(_i3) = 0.0;
+      for (int _i4 = 1; _i4 <= nbox; ++_i4)
+        h2o2(_i4) = 0.0;
+      for (int _i5 = 1; _i5 <= nbox; ++_i5)
+        delh2o2(_i5) = 0.0;
+      if ((wetox_in_aer == 1)) {
+        throw std::runtime_error("ukca_aero_step: lines 640-716 not ported (not run in the BOMEX reference)");
+      }
+    } else {
+      for (int _i6 = 1; _i6 <= nbox; ++_i6)
+        delso2(_i6) = 0.0;
+      for (int _i7 = 1; _i7 <= nbox; ++_i7)
+        delso2_2(_i7) = 0.0;
+    }
+    for (int _i8 = 1; _i8 <= nbox; ++_i8)
+      totwetox(_i8) = (delso2(_i8) + delso2_2(_i8));
+    if ((iactmethod > 0)) {
+      ukca_cloudproc(nbox, nbudaer, ptr(nd), ptr(md), ptr(mdt), ptr(drydp), ptr(lowcloud), ptr(vfac), act, iactmethod, ptr(bud_aer_mas));
+    }
+    for (int _i9 = 1; _i9 <= nbox; ++_i9)
+      mask1(_i9) = ((((nd(_i9, 3) + nd(_i9, 4))) > num_eps(4)));
+    for (int _i10 = 1; _i10 <= nbox; ++_i10)
+      mask2(_i10) = ((mask1(_i10) && ((nd(_i10, 3) > num_eps(3)))));
+    for (int _i11 = 1; _i11 <= nbox; ++_i11)
+      mask3(_i11) = ((mask1(_i11) && ((nd(_i11, 4) > num_eps(4)))));
+    for (int _i12 = 1; _i12 <= nbox; ++_i12)
+      if ((mask1(_i12))) frac_aq_acc(_i12) = (nd(_i12, 3) / ((nd(_i12, 3) + nd(_i12, 4))));
+    for (int _i13 = 1; _i13 <= nbox; ++_i13)
+      if ((mask1(_i13))) frac_aq_cor(_i13) = (nd(_i13, 4) / ((nd(_i13, 3) + nd(_i13, 4))));
+    for (int _i14 = 1; _i14 <= nbox; ++_i14)
+      if ((mask2(_i14))) md(_i14, 3, cp_su) = ((((md(_i14, 3, cp_su) * nd(_i14, 3)) + (frac_aq_acc(_i14) * totwetox(_i14)))) / nd(_i14, 3));
+    for (int _i15 = 1; _i15 <= nbox; ++_i15)
+      if ((mask2(_i15))) mdt(_i15, 3) = ((((mdt(_i15, 3) * nd(_i15, 3)) + (frac_aq_acc(_i15) * totwetox(_i15)))) / nd(_i15, 3));
+    if ((nmasclprsuaccsol1 > 0)) {
+      for (int _i16 = 1; _i16 <= nbox; ++_i16)
+        if ((mask2(_i16))) bud_aer_mas(_i16, nmasclprsuaccsol1) = (((frac_aq_acc(_i16) * delso2(_i16)) * sm(_i16)) / aird(_i16));
+    }
+    if ((nmasclprsuaccsol2 > 0)) {
+      for (int _i17 = 1; _i17 <= nbox; ++_i17)
+        if ((mask2(_i17))) bud_aer_mas(_i17, nmasclprsuaccsol2) = (((frac_aq_acc(_i17) * delso2_2(_i17)) * sm(_i17)) / aird(_i17));
+    }
+    for (int _i18 = 1; _i18 <= nbox; ++_i18)
+      if ((mask3(_i18))) md(_i18, 4, cp_su) = ((((md(_i18, 4, cp_su) * nd(_i18, 4)) + (frac_aq_cor(_i18) * totwetox(_i18)))) / nd(_i18, 4));
+    for (int _i19 = 1; _i19 <= nbox; ++_i19)
+      if ((mask3(_i19))) mdt(_i19, 4) = ((((mdt(_i19, 4) * nd(_i19, 4)) + (frac_aq_cor(_i19) * totwetox(_i19)))) / nd(_i19, 4));
+    if ((nmasclprsucorsol1 > 0)) {
+      for (int _i20 = 1; _i20 <= nbox; ++_i20)
+        if ((mask3(_i20))) bud_aer_mas(_i20, nmasclprsucorsol1) = (((frac_aq_cor(_i20) * delso2(_i20)) * sm(_i20)) / aird(_i20));
+    }
+    if ((nmasclprsucorsol2 > 0)) {
+      for (int _i21 = 1; _i21 <= nbox; ++_i21)
+        if ((mask3(_i21))) bud_aer_mas(_i21, nmasclprsucorsol2) = (((frac_aq_cor(_i21) * delso2_2(_i21)) * sm(_i21)) / aird(_i21));
+    }
+    if ((checkmd_nd == 1)) {
+      process = "Done aqueous phase chemistry  ";
+      ukca_check_md_nd(nbox, std::string(process), ptr(nd), ptr(md), ptr(mdt));
+    }
+    if ((verbose >= 2)) {
+      throw std::runtime_error("ukca_aero_step: lines 800-802 not ported (not run in the BOMEX reference)");
+    }
   }
   if ((ddepaer_on == 1)) {
     if ((iddepaer == 1)) {
@@ -187,31 +270,165 @@ void ukca_aero_step(int nbox, int nchemg, int nadvg, int nbudaer, double* nd_p, 
       throw std::runtime_error("ukca_aero_step: lines 829-831 not ported (not run in the BOMEX reference)");
     }
   }
-  { const int _e1 = nmts;
-  for (imts = 1; imts <= _e1; ++imts) {
+  { const int _e22 = nmts;
+  for (imts = 1; imts <= _e22; ++imts) {
     if ((ichem == 1)) {
-      throw std::runtime_error("ukca_aero_step: lines 843-871 not ported (not run in the BOMEX reference)");
+      { const int _e23 = nchemg;
+      for (jv = 1; jv <= _e23; ++jv) {
+        if (condensable(jv)) {
+          icp = condensable_choice(jv);
+          s0g_to_gc = (mm_gas(jv) / mm(icp));
+          for (int _i24 = 1; _i24 <= nbox; ++_i24)
+            mask(_i24) = ((s0g(_i24, jv) > 0.0));
+          for (int _i25 = 1; _i25 <= nbox; ++_i25)
+            if ((mask(_i25))) gc(_i25, jv) = (((s0g_to_gc * s0g(_i25, jv)) * aird(_i25)) / sm(_i25));
+          for (int _i26 = 1; _i26 <= nbox; ++_i26)
+            if (((!mask(_i26)))) gc(_i26, jv) = 0.0;
+          for (int _i27 = 1; _i27 <= nbox; ++_i27)
+            gcold(_i27, jv) = gc(_i27, jv);
+        }
+      } }
     }
     if ((coag_on == 1)) {
-      throw std::runtime_error("ukca_aero_step: lines 881-883 not ported (not run in the BOMEX reference)");
+      ukca_calc_coag_kernel(nbox, ptr(kii_arr), ptr(kij_arr), ptr(drydp), ptr(dvol), ptr(wetdp), ptr(wvol), ptr(rhopar), ptr(mfpa), ptr(dvisc), ptr(t), coag_on, icoag);
     } else {
-      for (int _i3 = 1; _i3 <= nmodes; ++_i3)
-        for (int _i2 = 1; _i2 <= nbox; ++_i2)
-          kii_arr(_i2, _i3) = 0.0;
-      for (int _i6 = 1; _i6 <= nmodes; ++_i6)
-        for (int _i5 = 1; _i5 <= nmodes; ++_i5)
-          for (int _i4 = 1; _i4 <= nbox; ++_i4)
-            kij_arr(_i4, _i5, _i6) = 0.0;
+      for (int _i29 = 1; _i29 <= nmodes; ++_i29)
+        for (int _i28 = 1; _i28 <= nbox; ++_i28)
+          kii_arr(_i28, _i29) = 0.0;
+      for (int _i32 = 1; _i32 <= nmodes; ++_i32)
+        for (int _i31 = 1; _i31 <= nmodes; ++_i31)
+          for (int _i30 = 1; _i30 <= nbox; ++_i30)
+            kij_arr(_i30, _i31, _i32) = 0.0;
     }
-    { const int _e7 = nzts;
-    for (izts = 1; izts <= _e7; ++izts) {
-      throw std::runtime_error("ukca_aero_step: lines 891-1154 not ported (not run in the BOMEX reference)");
+    { const int _e33 = nzts;
+    for (izts = 1; izts <= _e33; ++izts) {
+      if ((verbose >= 2)) {
+        throw std::runtime_error("ukca_aero_step: lines 892-896 not ported (not run in the BOMEX reference)");
+      }
+      if ((ichem == 1)) {
+        if ((dryox_in_aer > 0)) {
+          { const int _e34 = nchemg;
+          for (jv = 1; jv <= _e34; ++jv) {
+            if (condensable(jv)) {
+              icp = condensable_choice(jv);
+              s0g_to_gc = (mm_gas(jv) / mm(icp));
+              for (int _i35 = 1; _i35 <= nbox; ++_i35)
+                gc(_i35, jv) = (gc(_i35, jv) + (((dtz * s0g_dot_condensable(_i35, jv)) * aird(_i35)) * s0g_to_gc));
+            }
+          } }
+          if ((verbose >= 2)) {
+            throw std::runtime_error("ukca_aero_step: lines 925-929 not ported (not run in the BOMEX reference)");
+          }
+        }
+        if ((cond_on == 1)) {
+          ukca_conden(nbox, nchemg, nbudaer, ifuchs, idcmfp, icondiam, ptr(nd), ptr(tsqrt), ptr(rhoa), ptr(airdm3), dtz, ptr(wetdp), ptr(pmid), ptr(t), ptr(md), ptr(mdt), ptr(gc), ptr(bud_aer_mas), ptr(delgc_cond), ptr(ageterm1), ptr(s_cond_s));
+          if ((verbose >= 2)) {
+            throw std::runtime_error("ukca_aero_step: lines 942-946 not ported (not run in the BOMEX reference)");
+          }
+          if ((checkmd_nd == 1)) {
+            process = "Done conden of H2SO4 & Sec_Org";
+            ukca_check_md_nd(nbox, std::string(process), ptr(nd), ptr(md), ptr(mdt));
+          }
+          if ((verbose >= 2)) {
+            throw std::runtime_error("ukca_aero_step: lines 955-957 not ported (not run in the BOMEX reference)");
+          }
+        } else {
+          for (int _i38 = 1; _i38 <= nchemg; ++_i38)
+            for (int _i37 = 1; _i37 <= nmodes_ins; ++_i37)
+              for (int _i36 = 1; _i36 <= nbox; ++_i36)
+                ageterm1(_i36, _i37, _i38) = 0.0;
+        }
+        if ((fine_no3_prod_on == 1)) {
+          throw std::runtime_error("ukca_aero_step: lines 966-978 not ported (not run in the BOMEX reference)");
+        }
+        if ((coarse_no3_prod_on == 1)) {
+          throw std::runtime_error("ukca_aero_step: lines 983-995 not ported (not run in the BOMEX reference)");
+        }
+        if ((nucl_on == 1)) {
+          if ((mh2so4 > 0)) {
+            cp_so4 = condensable_choice(mh2so4);
+            if ((cp_so4 > 0)) {
+              s0g_to_gc = (mm_gas(mh2so4) / mm(cp_so4));
+              for (int _i39 = 1; _i39 <= nbox; ++_i39)
+                mask(_i39) = ((gc(_i39, mh2so4) > 0.0));
+              for (int _i40 = 1; _i40 <= nbox; ++_i40)
+                if ((mask(_i40))) h2so4(_i40) = (gc(_i40, mh2so4) / s0g_to_gc);
+              for (int _i41 = 1; _i41 <= nbox; ++_i41)
+                if (((!mask(_i41)))) h2so4(_i41) = 0.0;
+              cp_sec_org = condensable_choice(msec_org);
+              s0g_to_gc_sec_org = (mm_gas(msec_org) / mm(cp_sec_org));
+              if ((msec_org > 0)) {
+                for (int _i42 = 1; _i42 <= nbox; ++_i42)
+                  sec_org(_i42) = (gc(_i42, msec_org) / s0g_to_gc_sec_org);
+              } else {
+                for (int _i43 = 1; _i43 <= nbox; ++_i43)
+                  sec_org(_i43) = 0.0;
+              }
+              ukca_calcnucrate(nbox, dtz, ptr(t), ptr(s), ptr(rh), ptr(aird), ptr(h2so4), ptr(delh2so4_nucl), ptr(sec_org), bln_on, ibln, i_nuc_method, ptr(height), ptr(htpblg), ptr(s_cond_s));
+              for (int _i44 = 1; _i44 <= nbox; ++_i44)
+                mask(_i44) = ((h2so4(_i44) > 0.0));
+              for (int _i45 = 1; _i45 <= nbox; ++_i45)
+                if ((mask(_i45))) gc(_i45, mh2so4) = (h2so4(_i45) * s0g_to_gc);
+              for (int _i46 = 1; _i46 <= nbox; ++_i46)
+                if (((!mask(_i46)))) gc(_i46, mh2so4) = 0.0;
+              for (int _i47 = 1; _i47 <= nbox; ++_i47)
+                delgc_nucl(_i47, mh2so4) = (delh2so4_nucl(_i47) * s0g_to_gc);
+              if ((nmasnuclsunucsol > 0)) {
+                for (int _i48 = 1; _i48 <= nbox; ++_i48)
+                  bud_aer_mas(_i48, nmasnuclsunucsol) = (bud_aer_mas(_i48, nmasnuclsunucsol) + delgc_nucl(_i48, mh2so4));
+              }
+              if ((verbose >= 2)) {
+                throw std::runtime_error("ukca_aero_step: lines 1065-1070 not ported (not run in the BOMEX reference)");
+              }
+            } else {
+              throw std::runtime_error("ukca_aero_step: lines 1073-1078 not ported (not run in the BOMEX reference)");
+            }
+          } else {
+            throw std::runtime_error("ukca_aero_step: lines 1082-1087 not ported (not run in the BOMEX reference)");
+          }
+        } else {
+          throw std::runtime_error("ukca_aero_step: lines 1091-1091 not ported (not run in the BOMEX reference)");
+        }
+      } else {
+        throw std::runtime_error("ukca_aero_step: lines 1094-1094 not ported (not run in the BOMEX reference)");
+      }
+      if ((verbose >= 2)) {
+        throw std::runtime_error("ukca_aero_step: lines 1098-1100 not ported (not run in the BOMEX reference)");
+      }
+      if ((((coag_on == 1)) || ((nucl_on == 1)))) {
+        if ((verbose >= 2)) {
+          throw std::runtime_error("ukca_aero_step: lines 1106-1108 not ported (not run in the BOMEX reference)");
+        }
+        ukca_coagwithnucl(nbox, nchemg, nbudaer, ptr(nd), ptr(md), ptr(mdt), ptr(delgc_nucl), dtz, ptr(ageterm2), intraoff, interoff, ptr(bud_aer_mas), ptr(kii_arr), ptr(kij_arr), iextra_checks);
+        if ((checkmd_nd == 1)) {
+          process = "Done combined coag./nucleation";
+          ukca_check_md_nd(nbox, std::string(process), ptr(nd), ptr(md), ptr(mdt));
+        }
+        if ((verbose >= 2)) {
+          throw std::runtime_error("ukca_aero_step: lines 1123-1135 not ported (not run in the BOMEX reference)");
+        }
+      } else {
+        for (int _i52 = 1; _i52 <= glomap_variables.ncp; ++_i52)
+          for (int _i51 = 1; _i51 <= nmodes_ins; ++_i51)
+            for (int _i50 = 1; _i50 <= nmodes_sol; ++_i50)
+              for (int _i49 = 1; _i49 <= nbox; ++_i49)
+                ageterm2(_i49, _i50, _i51, _i52) = 0.0;
+      }
+      ukca_ageing(nbox, nchemg, nbudaer, ptr(nd), ptr(md), ptr(mdt), ptr(ageterm1), ptr(ageterm2), ptr(wetdp), ptr(bud_aer_mas));
+      if ((checkmd_nd == 1)) {
+        process = "Done ageing of insoluble modes";
+        ukca_check_md_nd(nbox, std::string(process), ptr(nd), ptr(md), ptr(mdt));
+      }
+      if ((verbose >= 2)) {
+        throw std::runtime_error("ukca_aero_step: lines 1151-1153 not ported (not run in the BOMEX reference)");
+      }
     } }
     ukca_calc_drydiam(nbox, glomap_variables, ptr(nd), ptr(md), ptr(mdt), ptr(drydp), ptr(dvol));
     ukca_volume_mode(glomap_variables, nbox, ptr(nd), ptr(md), ptr(mdt), ptr(rh_clr), ptr(dvol), ptr(drydp), ptr(t), ptr(pmid), ptr(s), ptr(mdwat), ptr(wvol), ptr(wetdp), ptr(rhopar), ptr(pvol), ptr(pvol_wat));
     ukca_remode(nbox, nbudaer, ptr(nd), ptr(md), ptr(mdt), ptr(drydp), imerge, ptr(bud_aer_mas), ptr(n_merge_1d), ptr(pmid));
     if ((checkmd_nd == 1)) {
-      throw std::runtime_error("ukca_aero_step: lines 1173-1174 not ported (not run in the BOMEX reference)");
+      process = "Done UKCA_REMODE              ";
+      ukca_check_md_nd(nbox, std::string(process), ptr(nd), ptr(md), ptr(mdt));
     }
     if ((verbose >= 2)) {
       throw std::runtime_error("ukca_aero_step: lines 1178-1180 not ported (not run in the BOMEX reference)");
@@ -219,7 +436,21 @@ void ukca_aero_step(int nbox, int nchemg, int nadvg, int nbudaer, double* nd_p, 
     ukca_calc_drydiam(nbox, glomap_variables, ptr(nd), ptr(md), ptr(mdt), ptr(drydp), ptr(dvol));
     ukca_volume_mode(glomap_variables, nbox, ptr(nd), ptr(md), ptr(mdt), ptr(rh_clr), ptr(dvol), ptr(drydp), ptr(t), ptr(pmid), ptr(s), ptr(mdwat), ptr(wvol), ptr(wetdp), ptr(rhopar), ptr(pvol), ptr(pvol_wat));
     if ((ichem == 1)) {
-      throw std::runtime_error("ukca_aero_step: lines 1194-1213 not ported (not run in the BOMEX reference)");
+      { const int _e53 = nchemg;
+      for (jv = 1; jv <= _e53; ++jv) {
+        if (condensable(jv)) {
+          icp = condensable_choice(jv);
+          s0g_to_gc = (mm_gas(jv) / mm(icp));
+          for (int _i54 = 1; _i54 <= nbox; ++_i54)
+            deltas0g(_i54) = ((((gc(_i54, jv) - gcold(_i54, jv))) * ((sm(_i54) / aird(_i54)))) / s0g_to_gc);
+          for (int _i55 = 1; _i55 <= nbox; ++_i55)
+            mask(_i55) = ((deltas0g(_i55) < (-s0g(_i55, jv))));
+          for (int _i56 = 1; _i56 <= nbox; ++_i56)
+            if ((mask(_i56))) deltas0g(_i56) = (-s0g(_i56, jv));
+          for (int _i57 = 1; _i57 <= nbox; ++_i57)
+            s0g(_i57, jv) = (s0g(_i57, jv) + deltas0g(_i57));
+        }
+      } }
     }
   } }
   return;

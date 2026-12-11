@@ -13,6 +13,7 @@ inline int num_onln_em_flds = 0;
 inline int num_em_flds = 0;
 inline int num_cdf_em_flds = 0;
 inline int num_seasalt_modes = 0;
+inline int num_pmoc_modes = 0;
 inline int num_dust_modes = 0;
 inline int inox_light = 0;
 inline int ich4_wetl = 0;
@@ -42,6 +43,7 @@ inline int ihcho_inferno = 0;
 inline int imecho_inferno = 0;
 inline int inh3_inferno = 0;
 inline int idms_inferno = 0;
+inline  std::string marine_oc_online = "pmoc_online_emission          ";
 inline A1<ukca_em_struct> emissions;
 
 }  // namespace lfric::physics::uk::ukca_emiss_mod

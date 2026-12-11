@@ -305,9 +305,14 @@ void ukca_mode_sussbcocdu_7mode(glomap_variables_type& glomap_variables_local, l
   using ukca_constants::pi;
   using ukca_config_constants_mod::avogadro;
   using ukca_mode_setup::nmodes;
+  using ukca_mode_setup::cp_bc;
   using ukca_mode_setup::cp_cl;
   using ukca_mode_setup::mode_ait_insol;
+  using ukca_mode_setup::i_ukca_bc_tuned;
+  using ukca_mode_setup::i_ukca_bc_mg_mix;
   using ukca_mode_setup::rho_nacl;
+  using ukca_mode_setup::rho_bc_mg_mix;
+  using ukca_mode_setup::rho_bc_tuned;
   const int zhook_in = 0;
   const int zhook_out = 1;
   const std::string routinename = "UKCA_MODE_SUSSBCOCDU_7MODE";
@@ -505,20 +510,27 @@ void ukca_mode_sussbcocdu_7mode(glomap_variables_type& glomap_variables_local, l
     glomap_variables_local.topmode = mode_ait_insol;
   }
   if (l_radaer_in) {
-    throw std::runtime_error("ukca_mode_sussbcocdu_7mode: lines 1051-1056 not ported (not run in the BOMEX reference)");
+    { const auto _c30 = i_tune_bc_in;
+    if (_c30 == i_ukca_bc_tuned) {
+      glomap_variables_local.rhocomp(cp_bc) = rho_bc_tuned;
+    }
+    else if (_c30 == i_ukca_bc_mg_mix) {
+      glomap_variables_local.rhocomp(cp_bc) = rho_bc_mg_mix;
+    }
+    }
   }
   if (l_fix_nacl_density_in) {
     glomap_variables_local.rhocomp(cp_cl) = rho_nacl;
   }
-  { const int _e30 = nmodes;
-  for (imode = 1; imode <= _e30; ++imode) {
-    glomap_variables_local.ddpmid(imode) = std::exp((0.5 * ((std::log(glomap_variables_local.ddplim0(imode)) + std::log(glomap_variables_local.ddplim1(imode))))));
-  } }
   { const int _e31 = nmodes;
   for (imode = 1; imode <= _e31; ++imode) {
+    glomap_variables_local.ddpmid(imode) = std::exp((0.5 * ((std::log(glomap_variables_local.ddplim0(imode)) + std::log(glomap_variables_local.ddplim1(imode))))));
+  } }
+  { const int _e32 = nmodes;
+  for (imode = 1; imode <= _e32; ++imode) {
     rhommav = 0.0;
-    { const int _e32 = ncp;
-    for (icp = 1; icp <= _e32; ++icp) {
+    { const int _e33 = ncp;
+    for (icp = 1; icp <= _e33; ++icp) {
       rhommav = (rhommav + (glomap_variables_local.mfrac_0(imode, icp) * ((glomap_variables_local.rhocomp(icp) / glomap_variables_local.mm(icp)))));
     } }
     glomap_variables_local.mmid(imode) = (((((pi / 6.0)) * (fipow(glomap_variables_local.ddpmid(imode), 3))) * ((rhommav * avogadro))) * glomap_variables_local.x(imode));
@@ -563,17 +575,17 @@ void ukca_mode_sussbcocdu_7mode(glomap_variables_type& glomap_variables_local, l
   glomap_variables_local.fracocem((glomap_variables_local.fracocem.lb(1) + 5)) = 0.0;
   glomap_variables_local.fracocem((glomap_variables_local.fracocem.lb(1) + 6)) = 0.0;
   glomap_variables_local.fracocem((glomap_variables_local.fracocem.lb(1) + 7)) = 0.0;
-  for (int _i38 = glomap_variables_local.mode.lb(1); _i38 <= glomap_variables_local.mode.ub(1); ++_i38)
-    glomap_variables_local.mode(_i38) = ((glomap_variables_local.mode_choice((_i38 - (glomap_variables_local.mode.lb(1)) + (glomap_variables_local.mode_choice.lb(1)))) > 0));
-  for (int _i40 = glomap_variables_local.component.lb(2); _i40 <= glomap_variables_local.component.ub(2); ++_i40)
-    for (int _i39 = glomap_variables_local.component.lb(1); _i39 <= glomap_variables_local.component.ub(1); ++_i39)
-      glomap_variables_local.component(_i39, _i40) = false;
-  for (int _i41 = glomap_variables_local.soluble.lb(1); _i41 <= glomap_variables_local.soluble.ub(1); ++_i41)
-    glomap_variables_local.soluble(_i41) = false;
-  { const int _e42 = nmodes;
-  for (imode = 1; imode <= _e42; ++imode) {
-    { const int _e43 = ncp;
-    for (icp = 1; icp <= _e43; ++icp) {
+  for (int _i39 = glomap_variables_local.mode.lb(1); _i39 <= glomap_variables_local.mode.ub(1); ++_i39)
+    glomap_variables_local.mode(_i39) = ((glomap_variables_local.mode_choice((_i39 - (glomap_variables_local.mode.lb(1)) + (glomap_variables_local.mode_choice.lb(1)))) > 0));
+  for (int _i41 = glomap_variables_local.component.lb(2); _i41 <= glomap_variables_local.component.ub(2); ++_i41)
+    for (int _i40 = glomap_variables_local.component.lb(1); _i40 <= glomap_variables_local.component.ub(1); ++_i40)
+      glomap_variables_local.component(_i40, _i41) = false;
+  for (int _i42 = glomap_variables_local.soluble.lb(1); _i42 <= glomap_variables_local.soluble.ub(1); ++_i42)
+    glomap_variables_local.soluble(_i42) = false;
+  { const int _e43 = nmodes;
+  for (imode = 1; imode <= _e43; ++imode) {
+    { const int _e44 = ncp;
+    for (icp = 1; icp <= _e44; ++icp) {
       if ((((((glomap_variables_local.component_mode(imode, icp) == 1)) && ((glomap_variables_local.component_choice(icp) == 1)))) && ((glomap_variables_local.mode_choice(imode) == 1)))) {
         glomap_variables_local.component(imode, icp) = true;
       }

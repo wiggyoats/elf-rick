@@ -142,7 +142,8 @@ void ukca_init() {
         ukca_indices_nochem();
         ukca_indices_duonly_2mode();
       } else if ((glomap_config.i_mode_setup == i_sussbcocdu_7mode)) {
-        throw std::runtime_error("ukca_init: lines 281-282 not ported (not run in the BOMEX reference)");
+        ukca_indices_orgv1_soto3();
+        ukca_indices_sussbcocdu_7mode();
       } else if ((glomap_config.i_mode_setup == i_sussbcocntnh_5mode_7cpt)) {
         throw std::runtime_error("ukca_init: lines 287-292 not ported (not run in the BOMEX reference)");
       } else if ((glomap_config.i_mode_setup == i_solinsol_6mode)) {
@@ -194,6 +195,7 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
   using ukca_config_specification_mod::i_top_bc_h2o;
   using ukca_config_specification_mod::i_du_2mode;
   using ukca_config_specification_mod::bl_tracer_mix;
+  using asad_mod::nrsteps_max;
   const std::string routinename = "CHECK_SETTINGS";
   const int zhook_in = 0;
   const int zhook_out = 1;
@@ -235,7 +237,18 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
     throw std::runtime_error("check_settings: lines 524-543 not ported (not run in the BOMEX reference)");
   }
   if ((((((ukca_config.i_ukca_chem == i_ukca_chem_strat) || (ukca_config.i_ukca_chem == i_ukca_chem_strattrop)) || (ukca_config.i_ukca_chem == i_ukca_chem_tropisop)) || (ukca_config.i_ukca_chem == i_ukca_chem_offline)) || (ukca_config.i_ukca_chem == i_ukca_chem_cristrat))) {
-    throw std::runtime_error("check_settings: lines 554-599 not ported (not run in the BOMEX reference)");
+    if (((ukca_config.nrsteps < 0) || (ukca_config.nrsteps > nrsteps_max))) {
+      throw std::runtime_error("check_settings: lines 555-558 not ported (not run in the BOMEX reference)");
+    }
+    if (ukca_config.l_ukca_quasinewton) {
+      throw std::runtime_error("check_settings: lines 562-586 not ported (not run in the BOMEX reference)");
+    }
+    if ((ukca_config.i_chem_timestep_halvings < 0)) {
+      throw std::runtime_error("check_settings: lines 591-593 not ported (not run in the BOMEX reference)");
+    }
+    if ((ukca_config.i_chem_timestep_halvings > 5)) {
+      throw std::runtime_error("check_settings: lines 596-598 not ported (not run in the BOMEX reference)");
+    }
   }
   if ((!((((((ukca_config.i_ukca_chem == i_ukca_chem_strat) || (ukca_config.i_ukca_chem == i_ukca_chem_strattrop)) || (ukca_config.i_ukca_chem == i_ukca_chem_tropisop)) || (ukca_config.i_ukca_chem == i_ukca_chem_offline)) || (ukca_config.i_ukca_chem == i_ukca_chem_cristrat))))) {
     if (ukca_config.l_ukca_asad_columns) {
@@ -286,7 +299,9 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
     throw std::runtime_error("check_settings: lines 743-745 not ported (not run in the BOMEX reference)");
   }
   if ((((((ukca_config.i_ukca_chem == i_ukca_chem_strat) || (ukca_config.i_ukca_chem == i_ukca_chem_strattrop)) || (ukca_config.i_ukca_chem == i_ukca_chem_tropisop)) || (ukca_config.i_ukca_chem == i_ukca_chem_offline)) || (ukca_config.i_ukca_chem == i_ukca_chem_cristrat))) {
-    throw std::runtime_error("check_settings: lines 755-759 not ported (not run in the BOMEX reference)");
+    if ((ukca_config.i_ukca_chem_version < 107)) {
+      throw std::runtime_error("check_settings: lines 756-758 not ported (not run in the BOMEX reference)");
+    }
   }
   if ((ukca_config.l_ukca_classic_hetchem && (ukca_config.i_ukca_chem != i_ukca_chem_raq))) {
     throw std::runtime_error("check_settings: lines 766-768 not ported (not run in the BOMEX reference)");

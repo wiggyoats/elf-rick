@@ -66,4 +66,53 @@ void ukca_em_struct_init(V1<ukca_em_struct> emissions_v) {
   return;
 }
 
+// ukca_copy_emiss_struct (ukca_emiss_struct_mod.f90 lines 197-274)
+void ukca_copy_emiss_struct(ukca_em_struct& srce, ukca_em_struct& targ) {
+  const int zhook_in = 0;
+  const int zhook_out = 1;
+  const std::string routinename = "UKCA_COPY_EMISS_STRUCT";
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  targ.var_name = srce.var_name;
+  targ.tracer_name = srce.tracer_name;
+  targ.std_name = srce.std_name;
+  targ.lng_name = srce.lng_name;
+  targ.units = srce.units;
+  targ.l_update = srce.l_update;
+  targ.l_online = srce.l_online;
+  targ.three_dim = srce.three_dim;
+  targ.vert_fact = srce.vert_fact;
+  targ.lowest_lev = srce.lowest_lev;
+  targ.highest_lev = srce.highest_lev;
+  targ.base_fact = srce.base_fact;
+  targ.hourly_fact = srce.hourly_fact;
+  targ.daily_fact = srce.daily_fact;
+  targ.l_mode = srce.l_mode;
+  targ.l_mode_so2 = srce.l_mode_so2;
+  targ.l_mode_biom = srce.l_mode_biom;
+  targ.moment = srce.moment;
+  targ.mode = srce.mode;
+  targ.component = srce.component;
+  targ.from_emiss = srce.from_emiss;
+  if ((srce.values.p != nullptr)) {
+    if ((targ.values.p != nullptr)) targ.values = decltype(targ.values)();
+    targ.values = palloc(A3<double>(1, srce.values.size(1), 1, srce.values.size(2), 1, srce.values.size(3)));
+    for (int _i3 = targ.values.lb(3); _i3 <= targ.values.ub(3); ++_i3)
+      for (int _i2 = targ.values.lb(2); _i2 <= targ.values.ub(2); ++_i2)
+        for (int _i1 = targ.values.lb(1); _i1 <= targ.values.ub(1); ++_i1)
+          targ.values(_i1, _i2, _i3) = srce.values((_i1 - (targ.values.lb(1)) + (srce.values.lb(1))), (_i2 - (targ.values.lb(2)) + (srce.values.lb(2))), (_i3 - (targ.values.lb(3)) + (srce.values.lb(3))));
+  }
+  if ((srce.vert_scaling_3d.p != nullptr)) {
+    if ((targ.vert_scaling_3d.p != nullptr)) targ.vert_scaling_3d = decltype(targ.vert_scaling_3d)();
+    targ.vert_scaling_3d = palloc(A3<double>(1, srce.vert_scaling_3d.size(1), 1, srce.vert_scaling_3d.size(2), 1, srce.vert_scaling_3d.size(3)));
+    for (int _i6 = targ.vert_scaling_3d.lb(3); _i6 <= targ.vert_scaling_3d.ub(3); ++_i6)
+      for (int _i5 = targ.vert_scaling_3d.lb(2); _i5 <= targ.vert_scaling_3d.ub(2); ++_i5)
+        for (int _i4 = targ.vert_scaling_3d.lb(1); _i4 <= targ.vert_scaling_3d.ub(1); ++_i4)
+          targ.vert_scaling_3d(_i4, _i5, _i6) = srce.vert_scaling_3d((_i4 - (targ.vert_scaling_3d.lb(1)) + (srce.vert_scaling_3d.lb(1))), (_i5 - (targ.vert_scaling_3d.lb(2)) + (srce.vert_scaling_3d.lb(2))), (_i6 - (targ.vert_scaling_3d.lb(3)) + (srce.vert_scaling_3d.lb(3))));
+  }
+  if ((srce.diags.p != nullptr)) {
+    throw std::runtime_error("ukca_copy_emiss_struct: lines 264-268 not ported (not run in the BOMEX reference)");
+  }
+  return;
+}
+
 }  // namespace lfric::physics::uk

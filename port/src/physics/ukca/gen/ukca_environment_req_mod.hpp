@@ -13,6 +13,7 @@ void ukca_get_envgroup_varlists(int& error_code, V1<std::string>* varnames_scala
 void clear_environment_req();
 void setup_envgroup_varlist(int group, A1<std::string>& varnames);
 int environ_field_index(std::string varname);
+lg environ_field_available(std::string varname);
 void check_environment_availability(int& n_fld_present, int& n_fld_missing, V1<lg>* availability_ptr_p);
 
 }  // namespace lfric::physics::uk

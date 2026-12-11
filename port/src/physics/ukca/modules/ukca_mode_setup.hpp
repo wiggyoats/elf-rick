@@ -34,6 +34,8 @@ inline constexpr int mode_cor_insol = 7;
 inline constexpr int mode_sup_insol = 8;
 inline constexpr int moment_number = 0;
 inline constexpr int moment_mass = 3;
+inline constexpr int i_ukca_bc_tuned = 1;
+inline constexpr int i_ukca_bc_mg_mix = 2;
 inline constexpr int nmodes_list_sussbcoc_5mode = 5;
 inline A1<int> mode_list_sussbcoc_5mode = mk1<int>(1, {mode_nuc_sol, mode_ait_sol, mode_acc_sol, mode_cor_sol, mode_ait_insol});
 inline constexpr int ncp_list_sussbcoc_5mode = 15;
@@ -44,7 +46,10 @@ inline A1<int> mode_list_sussbcocdu_7mode = mk1<int>(1, {mode_nuc_sol, mode_ait_
 inline constexpr int ncp_list_sussbcocdu_7mode = 19;
 inline A1<int> component_list_by_mode_sussbcocdu_7mode = mk1<int>(1, {mode_nuc_sol, mode_nuc_sol, mode_ait_sol, mode_ait_sol, mode_ait_sol, mode_acc_sol, mode_acc_sol, mode_acc_sol, mode_acc_sol, mode_acc_sol, mode_cor_sol, mode_cor_sol, mode_cor_sol, mode_cor_sol, mode_cor_sol, mode_ait_insol, mode_ait_insol, mode_acc_insol, mode_cor_insol});
 inline A1<int> component_list_by_cp_sussbcocdu_7mode = mk1<int>(1, {cp_su, cp_oc, cp_su, cp_bc, cp_oc, cp_su, cp_bc, cp_oc, cp_cl, cp_du, cp_su, cp_bc, cp_oc, cp_cl, cp_du, cp_bc, cp_oc, cp_du, cp_du});
+inline A2<int> coag_mode = []() { A2<int> a(1, nmodes, 1, nmodes); const int xs[] = {1, 2, 3, 4, 2, 3, 4, 4, 2, 2, 3, 4, 2, 3, 4, 4, 3, 3, 3, 4, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 3, 4, 5, 6, 7, 8, 3, 3, 3, 4, 6, 6, 7, 8, 4, 4, 4, 4, 7, 7, 7, 8, 4, 4, 4, 4, 8, 8, 8, 8}; for (std::size_t i = 0; i < a.v.size() && i < sizeof(xs) / sizeof(xs[0]); ++i) a.v[i] = xs[i]; return a; }();
 inline constexpr double rho_nacl = 2165.0;
+inline constexpr double rho_bc_mg_mix = 1800.0;
+inline constexpr double rho_bc_tuned = 1900.0;
 inline A1<std::string> mode_names = mk1<std::string>(1, {std::string("Nuc_SOL"), std::string("Ait_SOL"), std::string("Acc_SOL"), std::string("Cor_SOL"), std::string("Ait_INS"), std::string("Acc_INS"), std::string("Cor_INS"), std::string("Sup_INS")});
 
 }  // namespace lfric::physics::uk::ukca_mode_setup

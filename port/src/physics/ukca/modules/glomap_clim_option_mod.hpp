@@ -6,9 +6,13 @@
 
 #include "physics/comorph/cm_rt.hpp"
 #include "physics/ukca/types.hpp"
+#include "physics/ukca/modules/missing_data_mod.hpp"
 
 namespace lfric::physics::uk::glomap_clim_option_mod {
 
+using lfric::physics::uk::missing_data_mod::imdi;
 inline bool l_glomap_clim_radaer = false;
+inline int i_glomap_clim_activation_scheme = imdi;
+inline constexpr int i_gc_activation_arg = 1;
 
 }  // namespace lfric::physics::uk::glomap_clim_option_mod

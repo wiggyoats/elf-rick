@@ -10,7 +10,11 @@
 
 namespace lfric::physics::uk::chemistry_constants_mod {
 
+inline constexpr auto& lfric_avogadro = lfric::physics::uk::science_chemistry_constants_mod::avogadro;
 inline constexpr auto& lfric_boltzmann = lfric::physics::uk::science_chemistry_constants_mod::boltzmann;
+using lfric::physics::uk::science_chemistry_constants_mod::density_so4;
+inline constexpr double avogadro = static_cast<double>(lfric_avogadro);
 inline constexpr double boltzmann = static_cast<double>(lfric_boltzmann);
+inline constexpr double rho_so4 = static_cast<double>(density_so4);
 
 }  // namespace lfric::physics::uk::chemistry_constants_mod

@@ -12,7 +12,7 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const int ncells = r.i4s("ncell_2d_no_halos");
-  uk::um_ukca_init_dust_only(ctx.config, ncells, ctx.config.get_real("timestepping", "dt"));
+  uk::um_ukca_init(ctx.config, ncells, ctx.config.get_real("timestepping", "dt"));
   // aerosol_ukca_alg: um_sizes_init(ncells) before the kernel (the BL tracer-mixing callback reads pdims)
   nlsizes_namelist_mod::row_length = ncells;
   nlsizes_namelist_mod::rows = 1;

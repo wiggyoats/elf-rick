@@ -28,6 +28,7 @@
 #include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
 #include "physics/ukca/modules/ukca_missing_data_mod.hpp"
 #include "physics/um/modules/umprintmgr.hpp"
+#include "physics/ukca/gen/ukca_check_radaer_coupling_mod.hpp"
 #include "physics/ukca/gen/ukca_impc_scav.hpp"
 #include "physics/ukca/gen/ukca_impc_scav_dust_mod.hpp"
 #include "physics/ukca/gen/ukca_ddepaer_coeff_mod.hpp"
@@ -600,7 +601,7 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
   sigmag = glomap_variables.sigmag.view();
   root2 = std::sqrt(2.0);
   if (glomap_config.l_ukca_radaer) {
-    throw std::runtime_error("ukca_aero_ctl: lines 760-760 not ported (not run in the BOMEX reference)");
+    ukca_check_radaer_coupling(ptr(all_ntp));
   }
   mm_da = ((avogadro * boltzmann) / rgas);
   verbose_local = 0;
@@ -794,7 +795,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           nbadmdt_3d(_i18, _i19, _i20, _i21) = 0;
   log_v((*cm_tmp(nmodes)), ptr(sigmag), ptr(log_sigmag));
   if ((((glomap_config.i_ukca_activation_scheme == i_ukca_activation_arg)) && (!drydiam.allocated()))) {
-    throw std::runtime_error("ukca_aero_ctl: lines 1279-1280 not ported (not run in the BOMEX reference)");
+    drydiam = A4<double>(1, row_length, 1, rows, 1, model_levels, 1, nmodes);
+    for (int _i25 = drydiam.lb(4); _i25 <= drydiam.ub(4); ++_i25)
+      for (int _i24 = drydiam.lb(3); _i24 <= drydiam.ub(3); ++_i24)
+        for (int _i23 = drydiam.lb(2); _i23 <= drydiam.ub(2); ++_i23)
+          for (int _i22 = drydiam.lb(1); _i22 <= drydiam.ub(1); ++_i22)
+            drydiam(_i22, _i23, _i24, _i25) = 0.0;
   }
   if ((nseg > 1)) {
     if ((ncol_s(nseg) != ncol_s((nseg - 1)))) {
@@ -802,8 +808,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       umprint(std::string(ummessage), nullptr, cm_tmp(0), cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
     }
   }
-  { const int _e22 = nseg;
-  for (ik = 1; ik <= _e22; ++ik) {
+  { const int _e26 = nseg;
+  for (ik = 1; ik <= _e26; ++ik) {
     lb = lbase(ik);
     ncs = ncol_s(ik);
     nbs = nbox_s(ik);
@@ -811,10 +817,10 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
     }
     jl = 0;
-    { const int _e23 = ncs;
-    for (ic = 1; ic <= _e23; ++ic) {
-      { const int _e24 = ((model_levels - 1));
-      for (l = 1; l <= _e24; ++l) {
+    { const int _e27 = ncs;
+    for (ic = 1; ic <= _e27; ++ic) {
+      { const int _e28 = ((model_levels - 1));
+      for (l = 1; l <= _e28; ++l) {
         jl = (jl + 1);
         seg_jlabove(jl) = (jl + 1);
         seg_karr(jl) = (((lb % row_length) + ic) - 1);
@@ -827,12 +833,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       seg_iarr(jl) = (lb / rows);
       seg_larr(jl) = l;
     } }
-    { const int _e25 = nmodes;
-    for (i = 0; i <= _e25; ++i) {
+    { const int _e29 = nmodes;
+    for (i = 0; i <= _e29; ++i) {
       nbs_index(i) = (i * nbs);
     } }
-    { const int _e26 = (nbs * nmodes);
-    for (jl = 1; jl <= _e26; ++jl) {
+    { const int _e30 = (nbs * nmodes);
+    for (jl = 1; jl <= _e30; ++jl) {
       seg_n_merge_1d(jl) = 0;
     } }
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &temp(1, 1, 1), &seg_t(1));
@@ -844,28 +850,28 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &csnow(1, 1, 1), &seg_csnowg(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &dsnow(1, 1, 1), &seg_dsnowg(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &a3d_tmp(1, 1, 1), &seg_autoconv1d(1));
-    { const int _e27 = nbs;
-    for (jl = 1; jl <= _e27; ++jl) {
+    { const int _e31 = nbs;
+    for (jl = 1; jl <= _e31; ++jl) {
       if ((seg_jlabove(jl) > 0)) {
         seg_craing_up(jl) = seg_craing(seg_jlabove(jl));
       } else {
         seg_craing_up(jl) = 0.0;
       }
     } }
-    { const int _e28 = nbs;
-    for (jl = 1; jl <= _e28; ++jl) {
+    { const int _e32 = nbs;
+    for (jl = 1; jl <= _e32; ++jl) {
       seg_fconv_conv(jl) = 0.99;
       seg_aird(jl) = (seg_pmid(jl) / (((seg_t(jl) * boltzmann) * 1.0e6)));
     } }
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &delso2_wet_h2o2(1, 1, 1), &seg_delso2(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &delso2_wet_o3(1, 1, 1), &seg_delso2_2(1));
-    { const int _e29 = nbs;
-    for (jl = 1; jl <= _e29; ++jl) {
+    { const int _e33 = nbs;
+    for (jl = 1; jl <= _e33; ++jl) {
       seg_delso2(jl) = (seg_delso2(jl) * scale_delso2);
       seg_delso2_2(jl) = (seg_delso2_2(jl) * scale_delso2);
     } }
-    { const int _e30 = nbs;
-    for (jl = 1; jl <= _e30; ++jl) {
+    { const int _e34 = nbs;
+    for (jl = 1; jl <= _e34; ++jl) {
       seg_zo3(jl) = 0.0;
       seg_zho2(jl) = 0.0;
       seg_zh2o2(jl) = 0.0;
@@ -876,23 +882,23 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &q(1, 1, 1), &seg_s(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &cloud_liq_wat(1, 1, 1), &seg_lwc(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &cloud_liq_wat(1, 1, 1), &seg_clwc(1));
-    { const int _e31 = nbs;
-    for (jl = 1; jl <= _e31; ++jl) {
+    { const int _e35 = nbs;
+    for (jl = 1; jl <= _e35; ++jl) {
       seg_lowcloud(jl) = 0.0;
       seg_vfac(jl) = 0.0;
       seg_clf(jl) = 0.0;
     } }
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &cloud_liq_frac(1, 1, 1), &seg_clf(1));
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &cloud_frac(1, 1, 1), &seg_lowcloud(1));
-    { const int _e32 = nbs;
-    for (jl = 1; jl <= _e32; ++jl) {
+    { const int _e36 = nbs;
+    for (jl = 1; jl <= _e36; ++jl) {
       if ((seg_lowcloud(jl) > 0.0)) {
         seg_vfac(jl) = 1.0;
       }
     } }
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &z_half_alllevs(1, 1, 1), &seg_height(1));
-    { const int _e33 = nbs;
-    for (jl = 1; jl <= _e33; ++jl) {
+    { const int _e37 = nbs;
+    for (jl = 1; jl <= _e37; ++jl) {
       if ((seg_pmid(jl) < 680.0e2)) {
         seg_lowcloud(jl) = 0.0;
         seg_lwc(jl) = 0.0;
@@ -904,16 +910,16 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     surface_to_seg(lb, ncs, nbs, stride_s, model_levels, &land_fraction(1, 1), &seg_land_frac(1));
     surface_to_seg(lb, ncs, nbs, stride_s, model_levels, &zbl(1, 1), &seg_htpblg(1));
     jl = 0;
-    { const int _e34 = ncs;
-    for (ic = 1; ic <= _e34; ++ic) {
+    { const int _e38 = ncs;
+    for (ic = 1; ic <= _e38; ++ic) {
       jl = (jl + 1);
       if ((seg_land_frac(jl) < 0.5)) {
         seg_surtp(jl) = 0.0;
       } else {
         seg_surtp(jl) = 1.0;
       }
-      { const int _e35 = model_levels;
-      for (l = 2; l <= _e35; ++l) {
+      { const int _e39 = model_levels;
+      for (l = 2; l <= _e39; ++l) {
         jl = (jl + 1);
         if ((seg_land_frac(jl) < 0.5)) {
           seg_surtp(jl) = 2.0;
@@ -922,15 +928,15 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         }
       } }
     } }
-    { const int _e36 = nbs;
-    for (jl = 1; jl <= _e36; ++jl) {
+    { const int _e40 = nbs;
+    for (jl = 1; jl <= _e40; ++jl) {
       seg_ilscat(jl) = 0;
     } }
     if (glomap_config.l_improve_aero_drydep) {
       surface_to_seg_int(lb, ncs, nbs, stride_s, model_levels, &lscat_zhang(1, 1), &seg_ilscat(1));
     } else {
-      { const int _e37 = nbs;
-      for (jl = 1; jl <= _e37; ++jl) {
+      { const int _e41 = nbs;
+      for (jl = 1; jl <= _e41; ++jl) {
         if ((seg_znotg(jl) < 1.0e-3)) {
           seg_ilscat(jl) = 7;
         } else if ((seg_znotg(jl) > 1.0e-1)) {
@@ -939,15 +945,15 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           seg_ilscat(jl) = 3;
         }
       } }
-      { const int _e38 = nbs;
-      for (jl = 1; jl <= _e38; ++jl) {
+      { const int _e42 = nbs;
+      for (jl = 1; jl <= _e42; ++jl) {
         if ((seg_seaice(jl) > 0.5)) {
           seg_ilscat(jl) = 9;
         }
       } }
     }
-    { const int _e39 = nbs;
-    for (jl = 1; jl <= _e39; ++jl) {
+    { const int _e43 = nbs;
+    for (jl = 1; jl <= _e43; ++jl) {
       seg_airdm3(jl) = (seg_aird(jl) * 1.0e6);
       seg_rhoa(jl) = (seg_pmid(jl) / ((seg_t(jl) * rgas)));
       seg_vba(jl) = std::sqrt((((8.0 * boltzmann) * seg_t(jl)) / ((pi * ma))));
@@ -956,58 +962,58 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       seg_mfpa(jl) = ((2.0 * seg_dvisc(jl)) / ((seg_rhoa(jl) * seg_vba(jl))));
     } }
     extract_seg(lb, ncs, nbs, stride_s, model_levels, &mass(1, 1, 1), &seg_sm(1));
-    { const int _e40 = nadvg;
-    for (itra = 1; itra <= _e40; ++itra) {
+    { const int _e44 = nadvg;
+    for (itra = 1; itra <= _e44; ++itra) {
       i_start = (nbs * ((itra - 1)));
-      { const int _e41 = nbs;
-      for (jl = 1; jl <= _e41; ++jl) {
+      { const int _e45 = nbs;
+      for (jl = 1; jl <= _e45; ++jl) {
         seg_s0((i_start + jl)) = 0.0;
       } }
     } }
     if ((dryox_in_aer == 0)) {
-      { const int _e42 = nchemg;
-      for (i = 1; i <= _e42; ++i) {
+      { const int _e46 = nchemg;
+      for (i = 1; i <= _e46; ++i) {
         i_start = (nbs * ((i - 1)));
-        { const int _e43 = nbs;
-        for (jl = 1; jl <= _e43; ++jl) {
+        { const int _e47 = nbs;
+        for (jl = 1; jl <= _e47; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = 0.0;
         } }
       } }
     }
     if ((dryox_in_aer == 1)) {
-      { const int _e44 = nchemg;
-      for (i = 1; i <= _e44; ++i) {
+      { const int _e48 = nchemg;
+      for (i = 1; i <= _e48; ++i) {
         i_start = (nbs * ((i - 1)));
-        { const int _e45 = nbs;
-        for (jl = 1; jl <= _e45; ++jl) {
+        { const int _e49 = nbs;
+        for (jl = 1; jl <= _e49; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = 0.0;
         } }
       } }
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &delso2_dry_oh(1, 1, 1), &seg_v1d_tmp(1));
       if (ukca_config.l_fix_ukca_h2so4_ystore) {
         i_start = (nbs * ((mh2so4 - 1)));
-        { const int _e46 = nbs;
-        for (jl = 1; jl <= _e46; ++jl) {
+        { const int _e50 = nbs;
+        for (jl = 1; jl <= _e50; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = seg_v1d_tmp(jl);
         } }
       } else {
         i_start = (nbs * ((mh2so4 - 1)));
-        { const int _e47 = nbs;
-        for (jl = 1; jl <= _e47; ++jl) {
+        { const int _e51 = nbs;
+        for (jl = 1; jl <= _e51; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = (seg_v1d_tmp(jl) / ((seg_aird(jl) * dtc)));
         } }
       }
       if ((msec_org > 0)) {
         i_start = (nbs * ((msec_org - 1)));
-        { const int _e48 = nbs;
-        for (jl = 1; jl <= _e48; ++jl) {
+        { const int _e52 = nbs;
+        for (jl = 1; jl <= _e52; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = 0.0;
         } }
       }
       if ((msec_orgi > 0)) {
         i_start = (nbs * ((msec_orgi - 1)));
-        { const int _e49 = nbs;
-        for (jl = 1; jl <= _e49; ++jl) {
+        { const int _e53 = nbs;
+        for (jl = 1; jl <= _e53; ++jl) {
           seg_s0_dot_condensable((i_start + jl)) = 0.0;
         } }
       }
@@ -1016,8 +1022,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       if (((mh2o2f > 0) && (mm_gas(mh2o2f) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_h2o2), &seg_v1d_tmp(1));
         i_start = (nbs * ((mh2o2f - 1)));
-        { const int _e50 = nbs;
-        for (jl = 1; jl <= _e50; ++jl) {
+        { const int _e54 = nbs;
+        for (jl = 1; jl <= _e54; ++jl) {
           seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(mh2o2f)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1028,8 +1034,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       }
       if (((mox > 0) && (mm_gas(mox) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_o3), &seg_v1d_tmp(1));
-        { const int _e51 = nbs;
-        for (jl = 1; jl <= _e51; ++jl) {
+        { const int _e55 = nbs;
+        for (jl = 1; jl <= _e55; ++jl) {
           seg_zo3(jl) = ((seg_sm(jl) * ((mm_da / mm_gas(mox)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1041,8 +1047,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       if (((msotwo > 0) && (mm_gas(msotwo) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_so2), &seg_v1d_tmp(1));
         i_start = (nbs * ((msotwo - 1)));
-        { const int _e52 = nbs;
-        for (jl = 1; jl <= _e52; ++jl) {
+        { const int _e56 = nbs;
+        for (jl = 1; jl <= _e56; ++jl) {
           seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(msotwo)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1055,48 +1061,48 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     if ((mh2so4 > 0)) {
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_h2so4), &seg_v1d_tmp(1));
       i_start = (nbs * ((mh2so4 - 1)));
-      { const int _e53 = nbs;
-      for (jl = 1; jl <= _e53; ++jl) {
+      { const int _e57 = nbs;
+      for (jl = 1; jl <= _e57; ++jl) {
         seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(mh2so4)))) * seg_v1d_tmp(jl));
       } }
     }
     if ((msec_org > 0)) {
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_sec_org), &seg_v1d_tmp(1));
       i_start = (nbs * ((msec_org - 1)));
-      { const int _e54 = nbs;
-      for (jl = 1; jl <= _e54; ++jl) {
+      { const int _e58 = nbs;
+      for (jl = 1; jl <= _e58; ++jl) {
         seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(msec_org)))) * seg_v1d_tmp(jl));
       } }
     }
     if ((msec_orgi > 0)) {
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_sec_org_i), &seg_v1d_tmp(1));
       i_start = (nbs * ((msec_orgi - 1)));
-      { const int _e55 = nbs;
-      for (jl = 1; jl <= _e55; ++jl) {
+      { const int _e59 = nbs;
+      for (jl = 1; jl <= _e59; ++jl) {
         seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(msec_orgi)))) * seg_v1d_tmp(jl));
       } }
     }
     if ((mhno3 > 0)) {
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_hono2), &seg_v1d_tmp(1));
       i_start = (nbs * ((mhno3 - 1)));
-      { const int _e56 = nbs;
-      for (jl = 1; jl <= _e56; ++jl) {
+      { const int _e60 = nbs;
+      for (jl = 1; jl <= _e60; ++jl) {
         seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(mhno3)))) * seg_v1d_tmp(jl));
       } }
     }
     if ((mnh3 > 0)) {
       extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_nh3), &seg_v1d_tmp(1));
       i_start = (nbs * ((mnh3 - 1)));
-      { const int _e57 = nbs;
-      for (jl = 1; jl <= _e57; ++jl) {
+      { const int _e61 = nbs;
+      for (jl = 1; jl <= _e61; ++jl) {
         seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(mnh3)))) * seg_v1d_tmp(jl));
       } }
     }
     ifirst = (jpctr + 1);
-    { const int _e58 = nmodes;
-    for (imode = 1; imode <= _e58; ++imode) {
-      { const int _e59 = nbs;
-      for (jl = 1; jl <= _e59; ++jl) {
+    { const int _e62 = nmodes;
+    for (imode = 1; imode <= _e62; ++imode) {
+      { const int _e63 = nbs;
+      for (jl = 1; jl <= _e63; ++jl) {
         jl2 = (nbs_index((imode - 1)) + jl);
         seg_nbadmdt(jl2) = 0;
         seg_mdtfixflag(jl2) = 0.0;
@@ -1105,19 +1111,19 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       if (mode(imode)) {
         iaer = (((n_chemistry_tracers + nmr_index(imode)) - ifirst) + 1);
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, iaer), &seg_tr_rs(1));
-        { const int _e60 = nbs;
-        for (jl = 1; jl <= _e60; ++jl) {
+        { const int _e64 = nbs;
+        for (jl = 1; jl <= _e64; ++jl) {
           seg_tr_rs(jl) = fmax2(0.0, seg_tr_rs(jl));
           seg_nd((nbs_index((imode - 1)) + jl)) = (seg_tr_rs(jl) * seg_aird(jl));
         } }
-        { const int _e61 = (*ncp);
-        for (icp = 1; icp <= _e61; ++icp) {
+        { const int _e65 = (*ncp);
+        for (icp = 1; icp <= _e65; ++icp) {
           if (component(imode, icp)) {
             i_start_cp = ((((icp - 1)) * nmodes) * nbs);
             iaer = (((n_chemistry_tracers + mmr_index(imode, icp)) - ifirst) + 1);
             extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, iaer), &seg_tr_rs(1));
-            { const int _e62 = nbs;
-            for (jl = 1; jl <= _e62; ++jl) {
+            { const int _e66 = nbs;
+            for (jl = 1; jl <= _e66; ++jl) {
               jl2 = (nbs_index((imode - 1)) + jl);
               seg_tr_rs(jl) = fmax2(0.0, seg_tr_rs(jl));
               if ((seg_nd(jl2) > num_eps(imode))) {
@@ -1128,22 +1134,22 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             } }
           } else {
             i_start_cp = (nbs * (((imode - 1) + (((icp - 1)) * nmodes))));
-            { const int _e63 = nbs;
-            for (jl = 1; jl <= _e63; ++jl) {
+            { const int _e67 = nbs;
+            for (jl = 1; jl <= _e67; ++jl) {
               seg_md((i_start_cp + jl)) = 0.0;
             } }
           }
         } }
-        { const int _e64 = nbs;
-        for (jl = 1; jl <= _e64; ++jl) {
+        { const int _e68 = nbs;
+        for (jl = 1; jl <= _e68; ++jl) {
           seg_mdt((nbs_index((imode - 1)) + jl)) = 0.0;
         } }
-        { const int _e65 = (*ncp);
-        for (icp = 1; icp <= _e65; ++icp) {
+        { const int _e69 = (*ncp);
+        for (icp = 1; icp <= _e69; ++icp) {
           if (component(imode, icp)) {
             i_start_cp = ((((icp - 1)) * nmodes) * nbs);
-            { const int _e66 = nbs;
-            for (jl = 1; jl <= _e66; ++jl) {
+            { const int _e70 = nbs;
+            for (jl = 1; jl <= _e70; ++jl) {
               jl2 = (nbs_index((imode - 1)) + jl);
               seg_mdt(jl2) = (seg_mdt(jl2) + seg_md((i_start_cp + jl2)));
             } }
@@ -1151,12 +1157,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         } }
         if ((iextra_checks == 0)) {
           mdtmin(imode, ik) = (mlo(imode) * 0.001);
-          { const int _e67 = (*ncp);
-          for (icp = 1; icp <= _e67; ++icp) {
+          { const int _e71 = (*ncp);
+          for (icp = 1; icp <= _e71; ++icp) {
             if (component(imode, icp)) {
               i_start_cp = ((((icp - 1)) * nmodes) * nbs);
-              { const int _e68 = nbs;
-              for (jl = 1; jl <= _e68; ++jl) {
+              { const int _e72 = nbs;
+              for (jl = 1; jl <= _e72; ++jl) {
                 jl2 = (nbs_index((imode - 1)) + jl);
                 if ((seg_mdt(jl2) < mdtmin(imode, ik))) {
                   seg_md((i_start_cp + jl2)) = (mmid(imode) * mfrac_0(imode, icp));
@@ -1164,12 +1170,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
               } }
             }
           } }
-          { const int _e69 = nbs;
-          for (jl = 1; jl <= _e69; ++jl) {
+          { const int _e73 = nbs;
+          for (jl = 1; jl <= _e73; ++jl) {
             seg_fac(jl) = (seg_sm(jl) / seg_aird(jl));
           } }
-          { const int _e70 = nbs;
-          for (jl = 1; jl <= _e70; ++jl) {
+          { const int _e74 = nbs;
+          for (jl = 1; jl <= _e74; ++jl) {
             jl2 = (nbs_index((imode - 1)) + jl);
             if ((seg_mdt(jl2) < mdtmin(imode, ik))) {
               seg_nbadmdt(jl2) = 1;
@@ -1182,8 +1188,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             }
           } }
           int_ins_seg(lb, ncs, nbs, stride_s, model_levels, &seg_nbadmdt((nbs_index((imode - 1)) + 1)), &nbadmdt_3d(1, 1, 1, imode));
-          { const int _e71 = nbs;
-          for (jl = 1; jl <= _e71; ++jl) {
+          { const int _e75 = nbs;
+          for (jl = 1; jl <= _e75; ++jl) {
             jl2 = (nbs_index((imode - 1)) + jl);
             if ((seg_mdt(jl2) < mdtmin(imode, ik))) {
               seg_nd(jl2) = 0.0;
@@ -1192,23 +1198,23 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           } }
         }
       } else {
-        { const int _e72 = nbs;
-        for (jl = 1; jl <= _e72; ++jl) {
+        { const int _e76 = nbs;
+        for (jl = 1; jl <= _e76; ++jl) {
           jl2 = (nbs_index((imode - 1)) + jl);
           seg_nd(jl2) = 0.0;
           seg_mdt(jl2) = mmid(imode);
         } }
-        { const int _e73 = (*ncp);
-        for (icp = 1; icp <= _e73; ++icp) {
+        { const int _e77 = (*ncp);
+        for (icp = 1; icp <= _e77; ++icp) {
           i_start_cp = (nbs * (((imode - 1) + (((icp - 1)) * nmodes))));
           if (component(imode, icp)) {
-            { const int _e74 = nbs;
-            for (jl = 1; jl <= _e74; ++jl) {
+            { const int _e78 = nbs;
+            for (jl = 1; jl <= _e78; ++jl) {
               seg_md((i_start_cp + jl)) = (mmid(imode) * mfrac_0(imode, icp));
             } }
           } else {
-            { const int _e75 = nbs;
-            for (jl = 1; jl <= _e75; ++jl) {
+            { const int _e79 = nbs;
+            for (jl = 1; jl <= _e79; ++jl) {
               seg_md((i_start_cp + jl)) = 0.0;
             } }
           }
@@ -1217,20 +1223,20 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     } }
     if ((verbose >= 2)) {
       if ((ichem == 1)) {
-        { const int _e76 = nadvg;
-        for (itra = 1; itra <= _e76; ++itra) {
+        { const int _e80 = nadvg;
+        for (itra = 1; itra <= _e80; ++itra) {
           select_array_segment(nbs, 1, itra, i_start, i_end, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
         } }
       }
-      { const int _e77 = nmodes;
-      for (imode = 1; imode <= _e77; ++imode) {
+      { const int _e81 = nmodes;
+      for (imode = 1; imode <= _e81; ++imode) {
         if (mode(imode)) {
           select_array_segment(nbs, 1, imode, i_start, i_end, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
-          { const int _e78 = (*ncp);
-          for (icp = 1; icp <= _e78; ++icp) {
+          { const int _e82 = (*ncp);
+          for (icp = 1; icp <= _e82; ++icp) {
             if (component(imode, icp)) {
               select_array_segment(nbs, 1, imode, i_start_cp, i_end_cp, cm_tmp(nmodes), &icp);
               umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
@@ -1242,11 +1248,11 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     if ((iextra_checks > 0)) {
       ukca_mode_check_artefacts(verbose_local, nbs, ptr(seg_nd), ptr(seg_md), ptr(seg_mdt), ptr(seg_sm), ptr(seg_aird), mm_da, dtc, ptr(seg_mdtfixflag), ptr(seg_mdtfixsink));
     }
-    { const int _e79 = nbudaer;
-    for (jv = 0; jv <= _e79; ++jv) {
+    { const int _e83 = nbudaer;
+    for (jv = 0; jv <= _e83; ++jv) {
       i_start = (jv * nbs);
-      { const int _e80 = nbs;
-      for (jl = 1; jl <= _e80; ++jl) {
+      { const int _e84 = nbs;
+      for (jl = 1; jl <= _e84; ++jl) {
         seg_bud_aer_mas((i_start + jl)) = 0.0;
       } }
     } }
@@ -1289,16 +1295,16 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     if ((wetox_in_aer > 0)) {
       if ((mh2o2f > 0)) {
         i_start = (nbs * ((mh2o2f - 1)));
-        { const int _e81 = nbs;
-        for (jl = 1; jl <= _e81; ++jl) {
+        { const int _e85 = nbs;
+        for (jl = 1; jl <= _e85; ++jl) {
           seg_v1d_tmp(jl) = ((((mm_gas(mh2o2f) / mm_da)) * seg_s0((i_start + jl))) / seg_sm(jl));
         } }
         insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_h2o2));
       }
       if ((msotwo > 0)) {
         i_start = (nbs * ((msotwo - 1)));
-        { const int _e82 = nbs;
-        for (jl = 1; jl <= _e82; ++jl) {
+        { const int _e86 = nbs;
+        for (jl = 1; jl <= _e86; ++jl) {
           seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(msotwo) / mm_da)));
         } }
         insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_so2));
@@ -1306,40 +1312,40 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     }
     if ((mh2so4 > 0)) {
       i_start = (nbs * ((mh2so4 - 1)));
-      { const int _e83 = nbs;
-      for (jl = 1; jl <= _e83; ++jl) {
+      { const int _e87 = nbs;
+      for (jl = 1; jl <= _e87; ++jl) {
         seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(mh2so4) / mm_da)));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_h2so4));
     }
     if ((msec_org > 0)) {
       i_start = (nbs * ((msec_org - 1)));
-      { const int _e84 = nbs;
-      for (jl = 1; jl <= _e84; ++jl) {
+      { const int _e88 = nbs;
+      for (jl = 1; jl <= _e88; ++jl) {
         seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(msec_org) / mm_da)));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_sec_org));
     }
     if ((msec_orgi > 0)) {
       i_start = (nbs * ((msec_orgi - 1)));
-      { const int _e85 = nbs;
-      for (jl = 1; jl <= _e85; ++jl) {
+      { const int _e89 = nbs;
+      for (jl = 1; jl <= _e89; ++jl) {
         seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(msec_orgi) / mm_da)));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_sec_org_i));
     }
     if ((mhno3 > 0)) {
       i_start = (nbs * ((mhno3 - 1)));
-      { const int _e86 = nbs;
-      for (jl = 1; jl <= _e86; ++jl) {
+      { const int _e90 = nbs;
+      for (jl = 1; jl <= _e90; ++jl) {
         seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(mhno3) / mm_da)));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_hono2));
     }
     if ((mnh3 > 0)) {
       i_start = (nbs * ((mnh3 - 1)));
-      { const int _e87 = nbs;
-      for (jl = 1; jl <= _e87; ++jl) {
+      { const int _e91 = nbs;
+      for (jl = 1; jl <= _e91; ++jl) {
         seg_v1d_tmp(jl) = (((seg_s0((i_start + jl)) / seg_sm(jl))) * ((mm_gas(mnh3) / mm_da)));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, n_nh3));
@@ -1348,8 +1354,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       if (((mh2o2f > 0) && (mm_gas(mh2o2f) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_h2o2), &seg_v1d_tmp(1));
         i_start = (nbs * ((mh2o2f - 1)));
-        { const int _e88 = nbs;
-        for (jl = 1; jl <= _e88; ++jl) {
+        { const int _e92 = nbs;
+        for (jl = 1; jl <= _e92; ++jl) {
           seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(mh2o2f)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1360,8 +1366,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       }
       if (((mox > 0) && (mm_gas(mox) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_o3), &seg_v1d_tmp(1));
-        { const int _e89 = nbs;
-        for (jl = 1; jl <= _e89; ++jl) {
+        { const int _e93 = nbs;
+        for (jl = 1; jl <= _e93; ++jl) {
           seg_zo3(jl) = ((seg_sm(jl) * ((mm_da / mm_gas(mox)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1373,8 +1379,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       if (((msotwo > 0) && (mm_gas(msotwo) > 1e-3))) {
         extract_seg(lb, ncs, nbs, stride_s, model_levels, &all_tracers(1, 1, 1, n_so2), &seg_v1d_tmp(1));
         i_start = (nbs * ((msotwo - 1)));
-        { const int _e90 = nbs;
-        for (jl = 1; jl <= _e90; ++jl) {
+        { const int _e94 = nbs;
+        for (jl = 1; jl <= _e94; ++jl) {
           seg_s0((i_start + jl)) = ((seg_sm(jl) * ((mm_da / mm_gas(msotwo)))) * seg_v1d_tmp(jl));
         } }
       } else {
@@ -1384,28 +1390,28 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         throw std::runtime_error("ukca_aero_ctl: error exit (ereport)");
       }
     }
-    { const int _e91 = nmodes;
-    for (imode = 1; imode <= _e91; ++imode) {
-      { const int _e92 = nbs;
-      for (jl = 1; jl <= _e92; ++jl) {
+    { const int _e95 = nmodes;
+    for (imode = 1; imode <= _e95; ++imode) {
+      { const int _e96 = nbs;
+      for (jl = 1; jl <= _e96; ++jl) {
         seg_sarea((nbs_index((imode - 1)) + jl)) = 0.0;
       } }
     } }
-    { const int _e93 = nmodes;
-    for (imode = 1; imode <= _e93; ++imode) {
+    { const int _e97 = nmodes;
+    for (imode = 1; imode <= _e97; ++imode) {
       if (mode(imode)) {
         iaer = (((n_chemistry_tracers + nmr_index(imode)) - ifirst) + 1);
-        { const int _e94 = nbs;
-        for (jl = 1; jl <= _e94; ++jl) {
+        { const int _e98 = nbs;
+        for (jl = 1; jl <= _e98; ++jl) {
           seg_v1d_tmp(jl) = ((seg_nd((nbs_index((imode - 1)) + jl)) / seg_aird(jl)));
         } }
         insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_v1d_tmp(1), &all_tracers(1, 1, 1, iaer));
-        { const int _e95 = (*ncp);
-        for (icp = 1; icp <= _e95; ++icp) {
+        { const int _e99 = (*ncp);
+        for (icp = 1; icp <= _e99; ++icp) {
           if (component(imode, icp)) {
             i_start_cp = ((((icp - 1)) * nmodes) * nbs);
-            { const int _e96 = nbs;
-            for (jl = 1; jl <= _e96; ++jl) {
+            { const int _e100 = nbs;
+            for (jl = 1; jl <= _e100; ++jl) {
               jl2 = (nbs_index((imode - 1)) + jl);
               if ((seg_nd(jl2) <= num_eps(imode))) {
                 seg_md((i_start_cp + jl2)) = (mmid(imode) * mfrac_0(imode, icp));
@@ -1418,27 +1424,27 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         } }
         int_ins_seg(lb, ncs, nbs, stride_s, model_levels, &seg_n_merge_1d((nbs_index((imode - 1)) + 1)), &n_merge_3d(1, 1, 1, imode));
         y(imode) = std::exp((2.0 * (fipow(log_sigmag(imode), 2))));
-        { const int _e97 = nbs;
-        for (jl = 1; jl <= _e97; ++jl) {
+        { const int _e101 = nbs;
+        for (jl = 1; jl <= _e101; ++jl) {
           jl2 = (nbs_index((imode - 1)) + jl);
           seg_vconc(jl2) = (seg_wvol(jl2) * seg_nd(jl2));
           seg_sarea(jl2) = ((((pi * 1.0e+4) * seg_nd(jl2)) * (fipow(seg_wetdp(jl2), 2))) * y(imode));
         } }
       }
     } }
-    { const int _e98 = nbs;
-    for (jl = 1; jl <= _e98; ++jl) {
+    { const int _e102 = nbs;
+    for (jl = 1; jl <= _e102; ++jl) {
       seg_cn_3nm(jl) = 0.0;
       seg_ccn_2(jl) = 0.0;
       seg_ccn_3(jl) = 0.0;
       seg_ccn_4(jl) = 0.0;
       seg_ccn_5(jl) = 0.0;
     } }
-    { const int _e99 = nmodes;
-    for (imode = 1; imode <= _e99; ++imode) {
+    { const int _e103 = nmodes;
+    for (imode = 1; imode <= _e103; ++imode) {
       if (mode(imode)) {
-        { const int _e100 = nbs;
-        for (jl = 1; jl <= _e100; ++jl) {
+        { const int _e104 = nbs;
+        for (jl = 1; jl <= _e104; ++jl) {
           jl2 = (nbs_index((imode - 1)) + jl);
           dp0 = 3.0e-9;
           seg_erf_arg(jl) = (std::log((dp0 / seg_drydp(jl2))) / ((root2 * log_sigmag(imode))));
@@ -1446,8 +1452,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           seg_cn_3nm(jl) = (seg_cn_3nm(jl) + seg_erfterm(jl));
         } }
         if ((modesol(imode) == 1)) {
-          { const int _e101 = nbs;
-          for (jl = 1; jl <= _e101; ++jl) {
+          { const int _e105 = nbs;
+          for (jl = 1; jl <= _e105; ++jl) {
             jl2 = (nbs_index((imode - 1)) + jl);
             dp0 = 50.0e-9;
             seg_erf_arg(jl) = (std::log((dp0 / seg_drydp(jl2))) / ((root2 * log_sigmag(imode))));
@@ -1459,8 +1465,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             seg_ccn_3(jl) = (seg_ccn_3(jl) + seg_erfterm(jl));
           } }
         }
-        { const int _e102 = nbs;
-        for (jl = 1; jl <= _e102; ++jl) {
+        { const int _e106 = nbs;
+        for (jl = 1; jl <= _e106; ++jl) {
           jl2 = (nbs_index((imode - 1)) + jl);
           dp0 = 30.0e-9;
           seg_erf_arg(jl) = (std::log((dp0 / seg_drydp(jl2))) / ((root2 * log_sigmag(imode))));
@@ -1473,27 +1479,27 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         } }
       }
     } }
-    for (int _i103 = 1; _i103 <= nbox; ++_i103)
-      seg_ccn_1(_i103) = 0.0;
-    for (int _i104 = 1; _i104 <= nbox; ++_i104)
-      seg_cdn(_i104) = 0.0;
+    for (int _i107 = 1; _i107 <= nbox; ++_i107)
+      seg_ccn_1(_i107) = 0.0;
+    for (int _i108 = 1; _i108 <= nbox; ++_i108)
+      seg_cdn(_i108) = 0.0;
     if ((verbose > 1)) {
       umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
       if ((ichem == 1)) {
-        { const int _e105 = nadvg;
-        for (itra = 1; itra <= _e105; ++itra) {
+        { const int _e109 = nadvg;
+        for (itra = 1; itra <= _e109; ++itra) {
           select_array_segment(nbs, 1, itra, i_start, i_end, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
         } }
       }
-      { const int _e106 = nmodes;
-      for (imode = 1; imode <= _e106; ++imode) {
+      { const int _e110 = nmodes;
+      for (imode = 1; imode <= _e110; ++imode) {
         if (mode(imode)) {
           select_array_segment(nbs, 1, imode, i_start, i_end, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
-          { const int _e107 = (*ncp);
-          for (icp = 1; icp <= _e107; ++icp) {
+          { const int _e111 = (*ncp);
+          for (icp = 1; icp <= _e111; ++icp) {
             if (component(imode, icp)) {
               select_array_segment(nbs, 1, imode, i_start_cp, i_end_cp, cm_tmp(nmodes), &icp);
               umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
@@ -1501,8 +1507,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           } }
         }
       } }
-      { const int _e108 = nmodes;
-      for (imode = 1; imode <= _e108; ++imode) {
+      { const int _e112 = nmodes;
+      for (imode = 1; imode <= _e112; ++imode) {
         if (mode(imode)) {
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
         }
@@ -1517,31 +1523,31 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       i = name2ntpindex(std::string("het_ho2   "));
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_het_rates(i_start), &all_ntp(i).data_3d(1, 1, 1));
     }
-    { const int _e109 = nbs;
-    for (jl = 1; jl <= _e109; ++jl) {
+    { const int _e113 = nbs;
+    for (jl = 1; jl <= _e113; ++jl) {
       seg_fac(jl) = (seg_sm(jl) / seg_aird(jl));
     } }
-    { const int _e110 = nbudaer;
-    for (jv = 1; jv <= _e110; ++jv) {
+    { const int _e114 = nbudaer;
+    for (jv = 1; jv <= _e114; ++jv) {
       logic1 = ((jv < nmasclprsuaitsol1));
       logic2 = ((jv > nmasclprsucorsol2));
       logic = (logic1 || logic2);
       if (logic) {
-        { const int _e111 = nbs;
-        for (jl = 1; jl <= _e111; ++jl) {
+        { const int _e115 = nbs;
+        for (jl = 1; jl <= _e115; ++jl) {
           seg_bud_aer_mas(((jv * nbs) + jl)) = (((seg_bud_aer_mas(((jv * nbs) + jl)) * seg_fac(jl)) / mm_da) / dtc);
         } }
       } else {
-        { const int _e112 = nbs;
-        for (jl = 1; jl <= _e112; ++jl) {
+        { const int _e116 = nbs;
+        for (jl = 1; jl <= _e116; ++jl) {
           seg_bud_aer_mas(((jv * nbs) + jl)) = ((seg_bud_aer_mas(((jv * nbs) + jl)) / mm_da) / dtc);
         } }
       }
     } }
     if (l_ukca_mode_diags) {
       k = 0;
-      { const int _e113 = nukca_d1items;
-      for (n = 1; n <= _e113; ++n) {
+      { const int _e117 = nukca_d1items;
+      for (n = 1; n <= _e117; ++n) {
         if ((firstcall && (verbose > 0))) {
           umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
         }
@@ -1550,1527 +1556,1527 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
           if ((firstcall && (verbose > 0))) {
             umprint(std::string(ummessage), nullptr, nullptr, cm_tmp(std::string("ukca_aero_ctl")), nullptr, nullptr, nullptr, nullptr);
           }
-          { const auto _c114 = ukcad1codes(n).item;
-          if ((_c114 >= item1_mode_diags && _c114 <= (item1_mode_diags + 12))) {
+          { const auto _c118 = ukcad1codes(n).item;
+          if ((_c118 >= item1_mode_diags && _c118 <= (item1_mode_diags + 12))) {
           }
-          else if (_c114 == (item1_mode_diags + 13)) {
+          else if (_c118 == (item1_mode_diags + 13)) {
             select_array_segment(nbs, 0, nmasddepsunucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 14)) {
+          else if (_c118 == (item1_mode_diags + 14)) {
             select_array_segment(nbs, 0, nmasddepsuaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 15)) {
+          else if (_c118 == (item1_mode_diags + 15)) {
             select_array_segment(nbs, 0, nmasddepsuaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 16)) {
+          else if (_c118 == (item1_mode_diags + 16)) {
             select_array_segment(nbs, 0, nmasddepsucorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 17)) {
+          else if (_c118 == (item1_mode_diags + 17)) {
             select_array_segment(nbs, 0, nmasddepssaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 18)) {
+          else if (_c118 == (item1_mode_diags + 18)) {
             select_array_segment(nbs, 0, nmasddepsscorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 19)) {
+          else if (_c118 == (item1_mode_diags + 19)) {
             select_array_segment(nbs, 0, nmasddepbcaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 20)) {
+          else if (_c118 == (item1_mode_diags + 20)) {
             select_array_segment(nbs, 0, nmasddepbcaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 21)) {
+          else if (_c118 == (item1_mode_diags + 21)) {
             select_array_segment(nbs, 0, nmasddepbccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 22)) {
+          else if (_c118 == (item1_mode_diags + 22)) {
             select_array_segment(nbs, 0, nmasddepbcaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 23)) {
+          else if (_c118 == (item1_mode_diags + 23)) {
             select_array_segment(nbs, 0, nmasddepocnucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 24)) {
+          else if (_c118 == (item1_mode_diags + 24)) {
             select_array_segment(nbs, 0, nmasddepocaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 25)) {
+          else if (_c118 == (item1_mode_diags + 25)) {
             select_array_segment(nbs, 0, nmasddepocaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 26)) {
+          else if (_c118 == (item1_mode_diags + 26)) {
             select_array_segment(nbs, 0, nmasddepoccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 27)) {
+          else if (_c118 == (item1_mode_diags + 27)) {
             select_array_segment(nbs, 0, nmasddepocaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 28)) {
+          else if (_c118 == (item1_mode_diags + 28)) {
             select_array_segment(nbs, 0, nmasddepsonucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 29)) {
+          else if (_c118 == (item1_mode_diags + 29)) {
             select_array_segment(nbs, 0, nmasddepsoaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 30)) {
+          else if (_c118 == (item1_mode_diags + 30)) {
             select_array_segment(nbs, 0, nmasddepsoaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 31)) {
+          else if (_c118 == (item1_mode_diags + 31)) {
             select_array_segment(nbs, 0, nmasddepsocorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 32)) {
+          else if (_c118 == (item1_mode_diags + 32)) {
             select_array_segment(nbs, 0, nmasddepduaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 33)) {
+          else if (_c118 == (item1_mode_diags + 33)) {
             select_array_segment(nbs, 0, nmasddepducorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 34)) {
+          else if (_c118 == (item1_mode_diags + 34)) {
             select_array_segment(nbs, 0, nmasddepduaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 35)) {
+          else if (_c118 == (item1_mode_diags + 35)) {
             select_array_segment(nbs, 0, nmasddepducorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 36)) {
+          else if (_c118 == (item1_mode_diags + 36)) {
             select_array_segment(nbs, 0, nmasnuscsunucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 37)) {
+          else if (_c118 == (item1_mode_diags + 37)) {
             select_array_segment(nbs, 0, nmasnuscsuaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 38)) {
+          else if (_c118 == (item1_mode_diags + 38)) {
             select_array_segment(nbs, 0, nmasnuscsuaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 39)) {
+          else if (_c118 == (item1_mode_diags + 39)) {
             select_array_segment(nbs, 0, nmasnuscsucorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 40)) {
+          else if (_c118 == (item1_mode_diags + 40)) {
             select_array_segment(nbs, 0, nmasnuscssaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 41)) {
+          else if (_c118 == (item1_mode_diags + 41)) {
             select_array_segment(nbs, 0, nmasnuscsscorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 42)) {
+          else if (_c118 == (item1_mode_diags + 42)) {
             select_array_segment(nbs, 0, nmasnuscbcaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 43)) {
+          else if (_c118 == (item1_mode_diags + 43)) {
             select_array_segment(nbs, 0, nmasnuscbcaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 44)) {
+          else if (_c118 == (item1_mode_diags + 44)) {
             select_array_segment(nbs, 0, nmasnuscbccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 45)) {
+          else if (_c118 == (item1_mode_diags + 45)) {
             select_array_segment(nbs, 0, nmasnuscbcaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 46)) {
+          else if (_c118 == (item1_mode_diags + 46)) {
             select_array_segment(nbs, 0, nmasnuscocnucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 47)) {
+          else if (_c118 == (item1_mode_diags + 47)) {
             select_array_segment(nbs, 0, nmasnuscocaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 48)) {
+          else if (_c118 == (item1_mode_diags + 48)) {
             select_array_segment(nbs, 0, nmasnuscocaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 49)) {
+          else if (_c118 == (item1_mode_diags + 49)) {
             select_array_segment(nbs, 0, nmasnuscoccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 50)) {
+          else if (_c118 == (item1_mode_diags + 50)) {
             select_array_segment(nbs, 0, nmasnuscocaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 51)) {
+          else if (_c118 == (item1_mode_diags + 51)) {
             select_array_segment(nbs, 0, nmasnuscsonucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 52)) {
+          else if (_c118 == (item1_mode_diags + 52)) {
             select_array_segment(nbs, 0, nmasnuscsoaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 53)) {
+          else if (_c118 == (item1_mode_diags + 53)) {
             select_array_segment(nbs, 0, nmasnuscsoaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 54)) {
+          else if (_c118 == (item1_mode_diags + 54)) {
             select_array_segment(nbs, 0, nmasnuscsocorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 55)) {
-            for (int _i117 = 1; _i117 <= model_levels; ++_i117)
-              for (int _i116 = 1; _i116 <= rows; ++_i116)
-                for (int _i115 = 1; _i115 <= row_length; ++_i115)
-                  mode_diags(_i115, _i116, _i117, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 55)) {
+            for (int _i121 = 1; _i121 <= model_levels; ++_i121)
+              for (int _i120 = 1; _i120 <= rows; ++_i120)
+                for (int _i119 = 1; _i119 <= row_length; ++_i119)
+                  mode_diags(_i119, _i120, _i121, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 56)) {
+          else if (_c118 == (item1_mode_diags + 56)) {
             select_array_segment(nbs, 0, nmasnuscduaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 57)) {
+          else if (_c118 == (item1_mode_diags + 57)) {
             select_array_segment(nbs, 0, nmasnuscducorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 58)) {
+          else if (_c118 == (item1_mode_diags + 58)) {
             select_array_segment(nbs, 0, nmasnuscduaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 59)) {
+          else if (_c118 == (item1_mode_diags + 59)) {
             select_array_segment(nbs, 0, nmasnuscducorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 60)) {
+          else if (_c118 == (item1_mode_diags + 60)) {
             select_array_segment(nbs, 0, nmasimscsunucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 61)) {
+          else if (_c118 == (item1_mode_diags + 61)) {
             select_array_segment(nbs, 0, nmasimscsuaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 62)) {
+          else if (_c118 == (item1_mode_diags + 62)) {
             select_array_segment(nbs, 0, nmasimscsuaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 63)) {
+          else if (_c118 == (item1_mode_diags + 63)) {
             select_array_segment(nbs, 0, nmasimscsucorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 64)) {
+          else if (_c118 == (item1_mode_diags + 64)) {
             select_array_segment(nbs, 0, nmasimscssaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 65)) {
+          else if (_c118 == (item1_mode_diags + 65)) {
             select_array_segment(nbs, 0, nmasimscsscorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 66)) {
+          else if (_c118 == (item1_mode_diags + 66)) {
             select_array_segment(nbs, 0, nmasimscbcaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 67)) {
+          else if (_c118 == (item1_mode_diags + 67)) {
             select_array_segment(nbs, 0, nmasimscbcaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 68)) {
+          else if (_c118 == (item1_mode_diags + 68)) {
             select_array_segment(nbs, 0, nmasimscbccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 69)) {
+          else if (_c118 == (item1_mode_diags + 69)) {
             select_array_segment(nbs, 0, nmasimscbcaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 70)) {
+          else if (_c118 == (item1_mode_diags + 70)) {
             select_array_segment(nbs, 0, nmasimscocnucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 71)) {
+          else if (_c118 == (item1_mode_diags + 71)) {
             select_array_segment(nbs, 0, nmasimscocaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 72)) {
+          else if (_c118 == (item1_mode_diags + 72)) {
             select_array_segment(nbs, 0, nmasimscocaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 73)) {
+          else if (_c118 == (item1_mode_diags + 73)) {
             select_array_segment(nbs, 0, nmasimscoccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 74)) {
+          else if (_c118 == (item1_mode_diags + 74)) {
             select_array_segment(nbs, 0, nmasimscocaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 75)) {
+          else if (_c118 == (item1_mode_diags + 75)) {
             select_array_segment(nbs, 0, nmasimscsonucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 76)) {
+          else if (_c118 == (item1_mode_diags + 76)) {
             select_array_segment(nbs, 0, nmasimscsoaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 77)) {
+          else if (_c118 == (item1_mode_diags + 77)) {
             select_array_segment(nbs, 0, nmasimscsoaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 78)) {
+          else if (_c118 == (item1_mode_diags + 78)) {
             select_array_segment(nbs, 0, nmasimscsocorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 79)) {
+          else if (_c118 == (item1_mode_diags + 79)) {
             select_array_segment(nbs, 0, nmasimscduaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 80)) {
+          else if (_c118 == (item1_mode_diags + 80)) {
             select_array_segment(nbs, 0, nmasimscducorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 81)) {
+          else if (_c118 == (item1_mode_diags + 81)) {
             select_array_segment(nbs, 0, nmasimscduaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 82)) {
+          else if (_c118 == (item1_mode_diags + 82)) {
             select_array_segment(nbs, 0, nmasimscducorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 83)) {
+          else if (_c118 == (item1_mode_diags + 83)) {
             select_array_segment(nbs, 0, nmasclprsuaitsol1, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 84)) {
+          else if (_c118 == (item1_mode_diags + 84)) {
             select_array_segment(nbs, 0, nmasclprsuaccsol1, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 85)) {
+          else if (_c118 == (item1_mode_diags + 85)) {
             select_array_segment(nbs, 0, nmasclprsucorsol1, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 86)) {
+          else if (_c118 == (item1_mode_diags + 86)) {
             select_array_segment(nbs, 0, nmasclprsuaitsol2, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 87)) {
+          else if (_c118 == (item1_mode_diags + 87)) {
             select_array_segment(nbs, 0, nmasclprsuaccsol2, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 88)) {
+          else if (_c118 == (item1_mode_diags + 88)) {
             select_array_segment(nbs, 0, nmasclprsucorsol2, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 89)) {
+          else if (_c118 == (item1_mode_diags + 89)) {
             select_array_segment(nbs, 0, nmasprocsuintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 90)) {
+          else if (_c118 == (item1_mode_diags + 90)) {
             select_array_segment(nbs, 0, nmasprocbcintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 91)) {
+          else if (_c118 == (item1_mode_diags + 91)) {
             select_array_segment(nbs, 0, nmasprococintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 92)) {
+          else if (_c118 == (item1_mode_diags + 92)) {
             select_array_segment(nbs, 0, nmasprocsointr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 93)) {
+          else if (_c118 == (item1_mode_diags + 93)) {
             select_array_segment(nbs, 0, nmascondsunucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 94)) {
+          else if (_c118 == (item1_mode_diags + 94)) {
             select_array_segment(nbs, 0, nmascondsuaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 95)) {
+          else if (_c118 == (item1_mode_diags + 95)) {
             select_array_segment(nbs, 0, nmascondsuaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 96)) {
+          else if (_c118 == (item1_mode_diags + 96)) {
             select_array_segment(nbs, 0, nmascondsucorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 97)) {
+          else if (_c118 == (item1_mode_diags + 97)) {
             select_array_segment(nbs, 0, nmascondsuaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 98)) {
+          else if (_c118 == (item1_mode_diags + 98)) {
             select_array_segment(nbs, 0, nmascondsuaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 99)) {
+          else if (_c118 == (item1_mode_diags + 99)) {
             select_array_segment(nbs, 0, nmascondsucorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 100)) {
+          else if (_c118 == (item1_mode_diags + 100)) {
             select_array_segment(nbs, 0, nmascondocnucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 101)) {
+          else if (_c118 == (item1_mode_diags + 101)) {
             select_array_segment(nbs, 0, nmascondocaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 102)) {
+          else if (_c118 == (item1_mode_diags + 102)) {
             select_array_segment(nbs, 0, nmascondocaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 103)) {
+          else if (_c118 == (item1_mode_diags + 103)) {
             select_array_segment(nbs, 0, nmascondoccorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 104)) {
+          else if (_c118 == (item1_mode_diags + 104)) {
             select_array_segment(nbs, 0, nmascondocaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 105)) {
+          else if (_c118 == (item1_mode_diags + 105)) {
             select_array_segment(nbs, 0, nmascondocaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 106)) {
+          else if (_c118 == (item1_mode_diags + 106)) {
             select_array_segment(nbs, 0, nmascondoccorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 107)) {
+          else if (_c118 == (item1_mode_diags + 107)) {
             select_array_segment(nbs, 0, nmascondsonucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 108)) {
+          else if (_c118 == (item1_mode_diags + 108)) {
             select_array_segment(nbs, 0, nmascondsoaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 109)) {
+          else if (_c118 == (item1_mode_diags + 109)) {
             select_array_segment(nbs, 0, nmascondsoaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 110)) {
+          else if (_c118 == (item1_mode_diags + 110)) {
             select_array_segment(nbs, 0, nmascondsocorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 111)) {
+          else if (_c118 == (item1_mode_diags + 111)) {
             select_array_segment(nbs, 0, nmascondsoaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 112)) {
+          else if (_c118 == (item1_mode_diags + 112)) {
             select_array_segment(nbs, 0, nmascondsoaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 113)) {
+          else if (_c118 == (item1_mode_diags + 113)) {
             select_array_segment(nbs, 0, nmascondsocorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 114)) {
-            for (int _i120 = 1; _i120 <= model_levels; ++_i120)
-              for (int _i119 = 1; _i119 <= rows; ++_i119)
-                for (int _i118 = 1; _i118 <= row_length; ++_i118)
-                  mode_diags(_i118, _i119, _i120, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 114)) {
+            for (int _i124 = 1; _i124 <= model_levels; ++_i124)
+              for (int _i123 = 1; _i123 <= rows; ++_i123)
+                for (int _i122 = 1; _i122 <= row_length; ++_i122)
+                  mode_diags(_i122, _i123, _i124, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 115)) {
-            for (int _i123 = 1; _i123 <= model_levels; ++_i123)
-              for (int _i122 = 1; _i122 <= rows; ++_i122)
-                for (int _i121 = 1; _i121 <= row_length; ++_i121)
-                  mode_diags(_i121, _i122, _i123, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 115)) {
+            for (int _i127 = 1; _i127 <= model_levels; ++_i127)
+              for (int _i126 = 1; _i126 <= rows; ++_i126)
+                for (int _i125 = 1; _i125 <= row_length; ++_i125)
+                  mode_diags(_i125, _i126, _i127, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 116)) {
-            for (int _i126 = 1; _i126 <= model_levels; ++_i126)
-              for (int _i125 = 1; _i125 <= rows; ++_i125)
-                for (int _i124 = 1; _i124 <= row_length; ++_i124)
-                  mode_diags(_i124, _i125, _i126, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 116)) {
+            for (int _i130 = 1; _i130 <= model_levels; ++_i130)
+              for (int _i129 = 1; _i129 <= rows; ++_i129)
+                for (int _i128 = 1; _i128 <= row_length; ++_i128)
+                  mode_diags(_i128, _i129, _i130, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 117)) {
-            for (int _i129 = 1; _i129 <= model_levels; ++_i129)
-              for (int _i128 = 1; _i128 <= rows; ++_i128)
-                for (int _i127 = 1; _i127 <= row_length; ++_i127)
-                  mode_diags(_i127, _i128, _i129, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 117)) {
+            for (int _i133 = 1; _i133 <= model_levels; ++_i133)
+              for (int _i132 = 1; _i132 <= rows; ++_i132)
+                for (int _i131 = 1; _i131 <= row_length; ++_i131)
+                  mode_diags(_i131, _i132, _i133, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 118)) {
+          else if (_c118 == (item1_mode_diags + 118)) {
             select_array_segment(nbs, 0, nmasnuclsunucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 119)) {
+          else if (_c118 == (item1_mode_diags + 119)) {
             select_array_segment(nbs, 0, nmascoagsuintr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 120)) {
+          else if (_c118 == (item1_mode_diags + 120)) {
             select_array_segment(nbs, 0, nmascoagsuintr13, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 121)) {
+          else if (_c118 == (item1_mode_diags + 121)) {
             select_array_segment(nbs, 0, nmascoagsuintr14, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 122)) {
+          else if (_c118 == (item1_mode_diags + 122)) {
             select_array_segment(nbs, 0, nmascoagsuintr15, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 123)) {
+          else if (_c118 == (item1_mode_diags + 123)) {
             select_array_segment(nbs, 0, nmascoagsuintr16, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 124)) {
+          else if (_c118 == (item1_mode_diags + 124)) {
             select_array_segment(nbs, 0, nmascoagsuintr17, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 125)) {
+          else if (_c118 == (item1_mode_diags + 125)) {
             select_array_segment(nbs, 0, nmascoagocintr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 126)) {
+          else if (_c118 == (item1_mode_diags + 126)) {
             select_array_segment(nbs, 0, nmascoagocintr13, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 127)) {
+          else if (_c118 == (item1_mode_diags + 127)) {
             select_array_segment(nbs, 0, nmascoagocintr14, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 128)) {
+          else if (_c118 == (item1_mode_diags + 128)) {
             select_array_segment(nbs, 0, nmascoagocintr15, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 129)) {
+          else if (_c118 == (item1_mode_diags + 129)) {
             select_array_segment(nbs, 0, nmascoagocintr16, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 130)) {
+          else if (_c118 == (item1_mode_diags + 130)) {
             select_array_segment(nbs, 0, nmascoagocintr17, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 131)) {
+          else if (_c118 == (item1_mode_diags + 131)) {
             select_array_segment(nbs, 0, nmascoagsointr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 132)) {
+          else if (_c118 == (item1_mode_diags + 132)) {
             select_array_segment(nbs, 0, nmascoagsointr13, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 133)) {
+          else if (_c118 == (item1_mode_diags + 133)) {
             select_array_segment(nbs, 0, nmascoagsointr14, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 134)) {
+          else if (_c118 == (item1_mode_diags + 134)) {
             select_array_segment(nbs, 0, nmascoagsointr15, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 135)) {
+          else if (_c118 == (item1_mode_diags + 135)) {
             select_array_segment(nbs, 0, nmascoagsointr16, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 136)) {
+          else if (_c118 == (item1_mode_diags + 136)) {
             select_array_segment(nbs, 0, nmascoagsointr17, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 137)) {
+          else if (_c118 == (item1_mode_diags + 137)) {
             select_array_segment(nbs, 0, nmascoagsuintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 138)) {
+          else if (_c118 == (item1_mode_diags + 138)) {
             select_array_segment(nbs, 0, nmascoagsuintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 139)) {
-            for (int _i132 = 1; _i132 <= model_levels; ++_i132)
-              for (int _i131 = 1; _i131 <= rows; ++_i131)
-                for (int _i130 = 1; _i130 <= row_length; ++_i130)
-                  mode_diags(_i130, _i131, _i132, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 139)) {
+            for (int _i136 = 1; _i136 <= model_levels; ++_i136)
+              for (int _i135 = 1; _i135 <= rows; ++_i135)
+                for (int _i134 = 1; _i134 <= row_length; ++_i134)
+                  mode_diags(_i134, _i135, _i136, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 140)) {
-            for (int _i135 = 1; _i135 <= model_levels; ++_i135)
-              for (int _i134 = 1; _i134 <= rows; ++_i134)
-                for (int _i133 = 1; _i133 <= row_length; ++_i133)
-                  mode_diags(_i133, _i134, _i135, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 140)) {
+            for (int _i139 = 1; _i139 <= model_levels; ++_i139)
+              for (int _i138 = 1; _i138 <= rows; ++_i138)
+                for (int _i137 = 1; _i137 <= row_length; ++_i137)
+                  mode_diags(_i137, _i138, _i139, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 141)) {
+          else if (_c118 == (item1_mode_diags + 141)) {
             select_array_segment(nbs, 0, nmascoagbcintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 142)) {
+          else if (_c118 == (item1_mode_diags + 142)) {
             select_array_segment(nbs, 0, nmascoagbcintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 143)) {
-            for (int _i138 = 1; _i138 <= model_levels; ++_i138)
-              for (int _i137 = 1; _i137 <= rows; ++_i137)
-                for (int _i136 = 1; _i136 <= row_length; ++_i136)
-                  mode_diags(_i136, _i137, _i138, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 143)) {
+            for (int _i142 = 1; _i142 <= model_levels; ++_i142)
+              for (int _i141 = 1; _i141 <= rows; ++_i141)
+                for (int _i140 = 1; _i140 <= row_length; ++_i140)
+                  mode_diags(_i140, _i141, _i142, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 144)) {
-            for (int _i141 = 1; _i141 <= model_levels; ++_i141)
-              for (int _i140 = 1; _i140 <= rows; ++_i140)
-                for (int _i139 = 1; _i139 <= row_length; ++_i139)
-                  mode_diags(_i139, _i140, _i141, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 144)) {
+            for (int _i145 = 1; _i145 <= model_levels; ++_i145)
+              for (int _i144 = 1; _i144 <= rows; ++_i144)
+                for (int _i143 = 1; _i143 <= row_length; ++_i143)
+                  mode_diags(_i143, _i144, _i145, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 145)) {
+          else if (_c118 == (item1_mode_diags + 145)) {
             select_array_segment(nbs, 0, nmascoagocintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 146)) {
+          else if (_c118 == (item1_mode_diags + 146)) {
             select_array_segment(nbs, 0, nmascoagocintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 147)) {
-            for (int _i144 = 1; _i144 <= model_levels; ++_i144)
-              for (int _i143 = 1; _i143 <= rows; ++_i143)
-                for (int _i142 = 1; _i142 <= row_length; ++_i142)
-                  mode_diags(_i142, _i143, _i144, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 147)) {
+            for (int _i148 = 1; _i148 <= model_levels; ++_i148)
+              for (int _i147 = 1; _i147 <= rows; ++_i147)
+                for (int _i146 = 1; _i146 <= row_length; ++_i146)
+                  mode_diags(_i146, _i147, _i148, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 148)) {
-            for (int _i147 = 1; _i147 <= model_levels; ++_i147)
-              for (int _i146 = 1; _i146 <= rows; ++_i146)
-                for (int _i145 = 1; _i145 <= row_length; ++_i145)
-                  mode_diags(_i145, _i146, _i147, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 148)) {
+            for (int _i151 = 1; _i151 <= model_levels; ++_i151)
+              for (int _i150 = 1; _i150 <= rows; ++_i150)
+                for (int _i149 = 1; _i149 <= row_length; ++_i149)
+                  mode_diags(_i149, _i150, _i151, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 149)) {
+          else if (_c118 == (item1_mode_diags + 149)) {
             select_array_segment(nbs, 0, nmascoagsointr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 150)) {
+          else if (_c118 == (item1_mode_diags + 150)) {
             select_array_segment(nbs, 0, nmascoagsointr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 151)) {
-            for (int _i150 = 1; _i150 <= model_levels; ++_i150)
-              for (int _i149 = 1; _i149 <= rows; ++_i149)
-                for (int _i148 = 1; _i148 <= row_length; ++_i148)
-                  mode_diags(_i148, _i149, _i150, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 151)) {
+            for (int _i154 = 1; _i154 <= model_levels; ++_i154)
+              for (int _i153 = 1; _i153 <= rows; ++_i153)
+                for (int _i152 = 1; _i152 <= row_length; ++_i152)
+                  mode_diags(_i152, _i153, _i154, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 152)) {
-            for (int _i153 = 1; _i153 <= model_levels; ++_i153)
-              for (int _i152 = 1; _i152 <= rows; ++_i152)
-                for (int _i151 = 1; _i151 <= row_length; ++_i151)
-                  mode_diags(_i151, _i152, _i153, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 152)) {
+            for (int _i157 = 1; _i157 <= model_levels; ++_i157)
+              for (int _i156 = 1; _i156 <= rows; ++_i156)
+                for (int _i155 = 1; _i155 <= row_length; ++_i155)
+                  mode_diags(_i155, _i156, _i157, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 153)) {
+          else if (_c118 == (item1_mode_diags + 153)) {
             select_array_segment(nbs, 0, nmascoagsuintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 154)) {
-            for (int _i156 = 1; _i156 <= model_levels; ++_i156)
-              for (int _i155 = 1; _i155 <= rows; ++_i155)
-                for (int _i154 = 1; _i154 <= row_length; ++_i154)
-                  mode_diags(_i154, _i155, _i156, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 154)) {
+            for (int _i160 = 1; _i160 <= model_levels; ++_i160)
+              for (int _i159 = 1; _i159 <= rows; ++_i159)
+                for (int _i158 = 1; _i158 <= row_length; ++_i158)
+                  mode_diags(_i158, _i159, _i160, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 155)) {
+          else if (_c118 == (item1_mode_diags + 155)) {
             select_array_segment(nbs, 0, nmascoagbcintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 156)) {
-            for (int _i159 = 1; _i159 <= model_levels; ++_i159)
-              for (int _i158 = 1; _i158 <= rows; ++_i158)
-                for (int _i157 = 1; _i157 <= row_length; ++_i157)
-                  mode_diags(_i157, _i158, _i159, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 156)) {
+            for (int _i163 = 1; _i163 <= model_levels; ++_i163)
+              for (int _i162 = 1; _i162 <= rows; ++_i162)
+                for (int _i161 = 1; _i161 <= row_length; ++_i161)
+                  mode_diags(_i161, _i162, _i163, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 157)) {
+          else if (_c118 == (item1_mode_diags + 157)) {
             select_array_segment(nbs, 0, nmascoagocintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 158)) {
-            for (int _i162 = 1; _i162 <= model_levels; ++_i162)
-              for (int _i161 = 1; _i161 <= rows; ++_i161)
-                for (int _i160 = 1; _i160 <= row_length; ++_i160)
-                  mode_diags(_i160, _i161, _i162, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 158)) {
+            for (int _i166 = 1; _i166 <= model_levels; ++_i166)
+              for (int _i165 = 1; _i165 <= rows; ++_i165)
+                for (int _i164 = 1; _i164 <= row_length; ++_i164)
+                  mode_diags(_i164, _i165, _i166, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 159)) {
+          else if (_c118 == (item1_mode_diags + 159)) {
             select_array_segment(nbs, 0, nmascoagssintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 160)) {
-            for (int _i165 = 1; _i165 <= model_levels; ++_i165)
-              for (int _i164 = 1; _i164 <= rows; ++_i164)
-                for (int _i163 = 1; _i163 <= row_length; ++_i163)
-                  mode_diags(_i163, _i164, _i165, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 160)) {
+            for (int _i169 = 1; _i169 <= model_levels; ++_i169)
+              for (int _i168 = 1; _i168 <= rows; ++_i168)
+                for (int _i167 = 1; _i167 <= row_length; ++_i167)
+                  mode_diags(_i167, _i168, _i169, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 161)) {
+          else if (_c118 == (item1_mode_diags + 161)) {
             select_array_segment(nbs, 0, nmascoagsointr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 162)) {
-            for (int _i168 = 1; _i168 <= model_levels; ++_i168)
-              for (int _i167 = 1; _i167 <= rows; ++_i167)
-                for (int _i166 = 1; _i166 <= row_length; ++_i166)
-                  mode_diags(_i166, _i167, _i168, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 162)) {
+            for (int _i172 = 1; _i172 <= model_levels; ++_i172)
+              for (int _i171 = 1; _i171 <= rows; ++_i171)
+                for (int _i170 = 1; _i170 <= row_length; ++_i170)
+                  mode_diags(_i170, _i171, _i172, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 163)) {
+          else if (_c118 == (item1_mode_diags + 163)) {
             select_array_segment(nbs, 0, nmascoagduintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 164)) {
-            for (int _i171 = 1; _i171 <= model_levels; ++_i171)
-              for (int _i170 = 1; _i170 <= rows; ++_i170)
-                for (int _i169 = 1; _i169 <= row_length; ++_i169)
-                  mode_diags(_i169, _i170, _i171, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 164)) {
+            for (int _i175 = 1; _i175 <= model_levels; ++_i175)
+              for (int _i174 = 1; _i174 <= rows; ++_i174)
+                for (int _i173 = 1; _i173 <= row_length; ++_i173)
+                  mode_diags(_i173, _i174, _i175, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 165)) {
+          else if (_c118 == (item1_mode_diags + 165)) {
             select_array_segment(nbs, 0, nmascoagbcintr53, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 166)) {
+          else if (_c118 == (item1_mode_diags + 166)) {
             select_array_segment(nbs, 0, nmascoagocintr53, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 167)) {
+          else if (_c118 == (item1_mode_diags + 167)) {
             select_array_segment(nbs, 0, nmascoagbcintr54, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 168)) {
+          else if (_c118 == (item1_mode_diags + 168)) {
             select_array_segment(nbs, 0, nmascoagocintr54, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 169)) {
+          else if (_c118 == (item1_mode_diags + 169)) {
             select_array_segment(nbs, 0, nmascoagduintr64, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 170)) {
+          else if (_c118 == (item1_mode_diags + 170)) {
             select_array_segment(nbs, 0, nmasagedsuintr52, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 171)) {
+          else if (_c118 == (item1_mode_diags + 171)) {
             select_array_segment(nbs, 0, nmasagedbcintr52, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 172)) {
+          else if (_c118 == (item1_mode_diags + 172)) {
             select_array_segment(nbs, 0, nmasagedocintr52, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 173)) {
+          else if (_c118 == (item1_mode_diags + 173)) {
             select_array_segment(nbs, 0, nmasagedsointr52, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 174)) {
+          else if (_c118 == (item1_mode_diags + 174)) {
             select_array_segment(nbs, 0, nmasmergsuintr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 175)) {
+          else if (_c118 == (item1_mode_diags + 175)) {
             select_array_segment(nbs, 0, nmasmergocintr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 176)) {
+          else if (_c118 == (item1_mode_diags + 176)) {
             select_array_segment(nbs, 0, nmasmergsointr12, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 177)) {
+          else if (_c118 == (item1_mode_diags + 177)) {
             select_array_segment(nbs, 0, nmasmergsuintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 178)) {
+          else if (_c118 == (item1_mode_diags + 178)) {
             select_array_segment(nbs, 0, nmasmergbcintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 179)) {
+          else if (_c118 == (item1_mode_diags + 179)) {
             select_array_segment(nbs, 0, nmasmergocintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 180)) {
+          else if (_c118 == (item1_mode_diags + 180)) {
             select_array_segment(nbs, 0, nmasmergsointr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 181)) {
+          else if (_c118 == (item1_mode_diags + 181)) {
             select_array_segment(nbs, 0, nmasmergsuintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 182)) {
+          else if (_c118 == (item1_mode_diags + 182)) {
             select_array_segment(nbs, 0, nmasmergssintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 183)) {
+          else if (_c118 == (item1_mode_diags + 183)) {
             select_array_segment(nbs, 0, nmasmergbcintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 184)) {
+          else if (_c118 == (item1_mode_diags + 184)) {
             select_array_segment(nbs, 0, nmasmergocintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 185)) {
+          else if (_c118 == (item1_mode_diags + 185)) {
             select_array_segment(nbs, 0, nmasmergduintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 186)) {
+          else if (_c118 == (item1_mode_diags + 186)) {
             select_array_segment(nbs, 0, nmasmergsointr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 187)) {
+          else if (_c118 == (item1_mode_diags + 187)) {
           }
-          else if (_c114 == (item1_mode_diags + 188)) {
+          else if (_c118 == (item1_mode_diags + 188)) {
           }
-          else if (_c114 == (item1_mode_diags + 189)) {
+          else if (_c118 == (item1_mode_diags + 189)) {
             select_array_segment(nbs, 0, nmascondocinucsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 190)) {
+          else if (_c118 == (item1_mode_diags + 190)) {
             select_array_segment(nbs, 0, nmascondociaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 191)) {
+          else if (_c118 == (item1_mode_diags + 191)) {
             select_array_segment(nbs, 0, nmascondociaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 192)) {
+          else if (_c118 == (item1_mode_diags + 192)) {
             select_array_segment(nbs, 0, nmascondocicorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 193)) {
+          else if (_c118 == (item1_mode_diags + 193)) {
             select_array_segment(nbs, 0, nmascondociaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 200)) {
+          else if (_c118 == (item1_mode_diags + 200)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 201)) {
+          else if (_c118 == (item1_mode_diags + 201)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 202)) {
+          else if (_c118 == (item1_mode_diags + 202)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 203)) {
+          else if (_c118 == (item1_mode_diags + 203)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 204)) {
+          else if (_c118 == (item1_mode_diags + 204)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 205)) {
+          else if (_c118 == (item1_mode_diags + 205)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 206)) {
+          else if (_c118 == (item1_mode_diags + 206)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 207)) {
+          else if (_c118 == (item1_mode_diags + 207)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_wetdp(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 208)) {
+          else if (_c118 == (item1_mode_diags + 208)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_wetdp((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 209)) {
+          else if (_c118 == (item1_mode_diags + 209)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_wetdp((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 210)) {
+          else if (_c118 == (item1_mode_diags + 210)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_wetdp((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 211)) {
-            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i172 = (nbs_index(0) + 1); _i172 <= nbs_index(1); ++_i172) _v.push_back((seg_mdwat(_i172) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
+          else if (_c118 == (item1_mode_diags + 211)) {
+            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i176 = (nbs_index(0) + 1); _i176 <= nbs_index(1); ++_i176) _v.push_back((seg_mdwat(_i176) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 212)) {
-            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i173 = (nbs_index(1) + 1); _i173 <= nbs_index(2); ++_i173) _v.push_back((seg_mdwat(_i173) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
+          else if (_c118 == (item1_mode_diags + 212)) {
+            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i177 = (nbs_index(1) + 1); _i177 <= nbs_index(2); ++_i177) _v.push_back((seg_mdwat(_i177) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 213)) {
-            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i174 = (nbs_index(2) + 1); _i174 <= nbs_index(3); ++_i174) _v.push_back((seg_mdwat(_i174) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
+          else if (_c118 == (item1_mode_diags + 213)) {
+            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i178 = (nbs_index(2) + 1); _i178 <= nbs_index(3); ++_i178) _v.push_back((seg_mdwat(_i178) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 214)) {
-            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i175 = (nbs_index(3) + 1); _i175 <= nbs_index(4); ++_i175) _v.push_back((seg_mdwat(_i175) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
+          else if (_c118 == (item1_mode_diags + 214)) {
+            insert_seg(lb, ncs, nbs, stride_s, model_levels, ([&]() { std::vector<double> _v; for (int _i179 = (nbs_index(3) + 1); _i179 <= nbs_index(4); ++_i179) _v.push_back((seg_mdwat(_i179) / avogadro)); return _v; }()).data(), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 215)) {
+          else if (_c118 == (item1_mode_diags + 215)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 216)) {
+          else if (_c118 == (item1_mode_diags + 216)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 217)) {
+          else if (_c118 == (item1_mode_diags + 217)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 218)) {
+          else if (_c118 == (item1_mode_diags + 218)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 219)) {
+          else if (_c118 == (item1_mode_diags + 219)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 220)) {
+          else if (_c118 == (item1_mode_diags + 220)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 221)) {
+          else if (_c118 == (item1_mode_diags + 221)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 222)) {
+          else if (_c118 == (item1_mode_diags + 222)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 223)) {
+          else if (_c118 == (item1_mode_diags + 223)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 224)) {
+          else if (_c118 == (item1_mode_diags + 224)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 225)) {
+          else if (_c118 == (item1_mode_diags + 225)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 226)) {
+          else if (_c118 == (item1_mode_diags + 226)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 227)) {
+          else if (_c118 == (item1_mode_diags + 227)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 228)) {
+          else if (_c118 == (item1_mode_diags + 228)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 229)) {
+          else if (_c118 == (item1_mode_diags + 229)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 230)) {
+          else if (_c118 == (item1_mode_diags + 230)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 231)) {
+          else if (_c118 == (item1_mode_diags + 231)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 232)) {
+          else if (_c118 == (item1_mode_diags + 232)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 233)) {
+          else if (_c118 == (item1_mode_diags + 233)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 234)) {
+          else if (_c118 == (item1_mode_diags + 234)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 235)) {
+          else if (_c118 == (item1_mode_diags + 235)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 236)) {
+          else if (_c118 == (item1_mode_diags + 236)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_cn_3nm(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 237)) {
+          else if (_c118 == (item1_mode_diags + 237)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_ccn_1(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 238)) {
+          else if (_c118 == (item1_mode_diags + 238)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_ccn_2(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 239)) {
+          else if (_c118 == (item1_mode_diags + 239)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_ccn_3(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 240)) {
+          else if (_c118 == (item1_mode_diags + 240)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_cdn(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 241)) {
+          else if (_c118 == (item1_mode_diags + 241)) {
             select_array_segment(nbs, 1, 1, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(1));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 242)) {
+          else if (_c118 == (item1_mode_diags + 242)) {
             select_array_segment(nbs, 1, 1, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(3));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 243)) {
+          else if (_c118 == (item1_mode_diags + 243)) {
             select_array_segment(nbs, 1, 1, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(6));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 244)) {
+          else if (_c118 == (item1_mode_diags + 244)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 245)) {
+          else if (_c118 == (item1_mode_diags + 245)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(1));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 246)) {
+          else if (_c118 == (item1_mode_diags + 246)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(2));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 247)) {
+          else if (_c118 == (item1_mode_diags + 247)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(3));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 248)) {
+          else if (_c118 == (item1_mode_diags + 248)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(6));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 249)) {
+          else if (_c118 == (item1_mode_diags + 249)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 250)) {
+          else if (_c118 == (item1_mode_diags + 250)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(1));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 251)) {
+          else if (_c118 == (item1_mode_diags + 251)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(2));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 252)) {
+          else if (_c118 == (item1_mode_diags + 252)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(3));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 253)) {
+          else if (_c118 == (item1_mode_diags + 253)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(4));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 254)) {
+          else if (_c118 == (item1_mode_diags + 254)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(5));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 255)) {
+          else if (_c118 == (item1_mode_diags + 255)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(6));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 256)) {
+          else if (_c118 == (item1_mode_diags + 256)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 257)) {
+          else if (_c118 == (item1_mode_diags + 257)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(1));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 258)) {
+          else if (_c118 == (item1_mode_diags + 258)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(2));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 259)) {
+          else if (_c118 == (item1_mode_diags + 259)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(3));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 260)) {
+          else if (_c118 == (item1_mode_diags + 260)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(4));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 261)) {
+          else if (_c118 == (item1_mode_diags + 261)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(5));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 262)) {
+          else if (_c118 == (item1_mode_diags + 262)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(6));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 263)) {
+          else if (_c118 == (item1_mode_diags + 263)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 264)) {
+          else if (_c118 == (item1_mode_diags + 264)) {
             select_array_segment(nbs, 1, 5, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(2));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 265)) {
+          else if (_c118 == (item1_mode_diags + 265)) {
             select_array_segment(nbs, 1, 5, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(3));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 266)) {
+          else if (_c118 == (item1_mode_diags + 266)) {
             select_array_segment(nbs, 1, 6, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(5));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 267)) {
+          else if (_c118 == (item1_mode_diags + 267)) {
             select_array_segment(nbs, 1, 7, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(5));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if ((_c114 >= (item1_mode_diags + 268) && _c114 <= (item1_mode_diags + 284))) {
+          else if ((_c118 >= (item1_mode_diags + 268) && _c118 <= (item1_mode_diags + 284))) {
           }
-          else if (_c114 == (item1_mode_diags + 345)) {
+          else if (_c118 == (item1_mode_diags + 345)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 346)) {
+          else if (_c118 == (item1_mode_diags + 346)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 347)) {
+          else if (_c118 == (item1_mode_diags + 347)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 348)) {
+          else if (_c118 == (item1_mode_diags + 348)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 349)) {
+          else if (_c118 == (item1_mode_diags + 349)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 350)) {
+          else if (_c118 == (item1_mode_diags + 350)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 351)) {
+          else if (_c118 == (item1_mode_diags + 351)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 352)) {
+          else if (_c118 == (item1_mode_diags + 352)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 353)) {
+          else if (_c118 == (item1_mode_diags + 353)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(1) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 354)) {
+          else if (_c118 == (item1_mode_diags + 354)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(2) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 355)) {
+          else if (_c118 == (item1_mode_diags + 355)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(3) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 356)) {
+          else if (_c118 == (item1_mode_diags + 356)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(4) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 357)) {
+          else if (_c118 == (item1_mode_diags + 357)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(5) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 358)) {
+          else if (_c118 == (item1_mode_diags + 358)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(6) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 373)) {
+          else if (_c118 == (item1_mode_diags + 373)) {
           }
-          else if (_c114 == (item1_mode_diags + 374)) {
+          else if (_c118 == (item1_mode_diags + 374)) {
             select_array_segment(nbs, 0, nmasprimnhaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 375)) {
+          else if (_c118 == (item1_mode_diags + 375)) {
             select_array_segment(nbs, 0, nmasprimnhaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 376)) {
+          else if (_c118 == (item1_mode_diags + 376)) {
             select_array_segment(nbs, 0, nmasprimnhcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 377)) {
+          else if (_c118 == (item1_mode_diags + 377)) {
           }
-          else if (_c114 == (item1_mode_diags + 378)) {
+          else if (_c118 == (item1_mode_diags + 378)) {
             select_array_segment(nbs, 0, nmasprimntaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 379)) {
+          else if (_c118 == (item1_mode_diags + 379)) {
             select_array_segment(nbs, 0, nmasprimntaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 380)) {
+          else if (_c118 == (item1_mode_diags + 380)) {
             select_array_segment(nbs, 0, nmasprimntcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 381)) {
+          else if (_c118 == (item1_mode_diags + 381)) {
             select_array_segment(nbs, 0, nmascondnnaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 382)) {
+          else if (_c118 == (item1_mode_diags + 382)) {
             select_array_segment(nbs, 0, nmascondnncorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 383)) {
+          else if (_c118 == (item1_mode_diags + 383)) {
           }
-          else if (_c114 == (item1_mode_diags + 384)) {
+          else if (_c118 == (item1_mode_diags + 384)) {
             select_array_segment(nbs, 0, nmasddepnhaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 385)) {
+          else if (_c118 == (item1_mode_diags + 385)) {
             select_array_segment(nbs, 0, nmasddepnhaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 386)) {
+          else if (_c118 == (item1_mode_diags + 386)) {
             select_array_segment(nbs, 0, nmasddepnhcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 387)) {
+          else if (_c118 == (item1_mode_diags + 387)) {
           }
-          else if (_c114 == (item1_mode_diags + 388)) {
+          else if (_c118 == (item1_mode_diags + 388)) {
             select_array_segment(nbs, 0, nmasddepntaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 389)) {
+          else if (_c118 == (item1_mode_diags + 389)) {
             select_array_segment(nbs, 0, nmasddepntaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 390)) {
+          else if (_c118 == (item1_mode_diags + 390)) {
             select_array_segment(nbs, 0, nmasddepntcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 391)) {
+          else if (_c118 == (item1_mode_diags + 391)) {
             select_array_segment(nbs, 0, nmasddepnnaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 392)) {
+          else if (_c118 == (item1_mode_diags + 392)) {
             select_array_segment(nbs, 0, nmasddepnncorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 393)) {
+          else if (_c118 == (item1_mode_diags + 393)) {
           }
-          else if (_c114 == (item1_mode_diags + 394)) {
+          else if (_c118 == (item1_mode_diags + 394)) {
             select_array_segment(nbs, 0, nmasnuscnhaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 395)) {
+          else if (_c118 == (item1_mode_diags + 395)) {
             select_array_segment(nbs, 0, nmasnuscnhaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 396)) {
+          else if (_c118 == (item1_mode_diags + 396)) {
             select_array_segment(nbs, 0, nmasnuscnhcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 397)) {
+          else if (_c118 == (item1_mode_diags + 397)) {
           }
-          else if (_c114 == (item1_mode_diags + 398)) {
+          else if (_c118 == (item1_mode_diags + 398)) {
             select_array_segment(nbs, 0, nmasnuscntaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 399)) {
+          else if (_c118 == (item1_mode_diags + 399)) {
             select_array_segment(nbs, 0, nmasnuscntaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 400)) {
+          else if (_c118 == (item1_mode_diags + 400)) {
             select_array_segment(nbs, 0, nmasnuscntcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 401)) {
+          else if (_c118 == (item1_mode_diags + 401)) {
             select_array_segment(nbs, 0, nmasnuscnnaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 402)) {
+          else if (_c118 == (item1_mode_diags + 402)) {
             select_array_segment(nbs, 0, nmasnuscnncorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 403)) {
+          else if (_c118 == (item1_mode_diags + 403)) {
           }
-          else if (_c114 == (item1_mode_diags + 404)) {
+          else if (_c118 == (item1_mode_diags + 404)) {
             select_array_segment(nbs, 0, nmasimscnhaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 405)) {
+          else if (_c118 == (item1_mode_diags + 405)) {
             select_array_segment(nbs, 0, nmasimscnhaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 406)) {
+          else if (_c118 == (item1_mode_diags + 406)) {
             select_array_segment(nbs, 0, nmasimscnhcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 407)) {
+          else if (_c118 == (item1_mode_diags + 407)) {
           }
-          else if (_c114 == (item1_mode_diags + 408)) {
+          else if (_c118 == (item1_mode_diags + 408)) {
             select_array_segment(nbs, 0, nmasimscntaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 409)) {
+          else if (_c118 == (item1_mode_diags + 409)) {
             select_array_segment(nbs, 0, nmasimscntaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 410)) {
+          else if (_c118 == (item1_mode_diags + 410)) {
             select_array_segment(nbs, 0, nmasimscntcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 411)) {
+          else if (_c118 == (item1_mode_diags + 411)) {
             select_array_segment(nbs, 0, nmasimscnnaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 412)) {
+          else if (_c118 == (item1_mode_diags + 412)) {
             select_array_segment(nbs, 0, nmasimscnncorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 413)) {
+          else if (_c118 == (item1_mode_diags + 413)) {
             select_array_segment(nbs, 0, nmasprocnhintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 414)) {
+          else if (_c118 == (item1_mode_diags + 414)) {
             select_array_segment(nbs, 0, nmasprocntintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if ((_c114 >= (item1_mode_diags + 415) && _c114 <= (item1_mode_diags + 420))) {
+          else if ((_c118 >= (item1_mode_diags + 415) && _c118 <= (item1_mode_diags + 420))) {
           }
-          else if (_c114 == (item1_mode_diags + 421)) {
+          else if (_c118 == (item1_mode_diags + 421)) {
             select_array_segment(nbs, 0, nmascoagnhintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 422)) {
+          else if (_c118 == (item1_mode_diags + 422)) {
             select_array_segment(nbs, 0, nmascoagnhintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 423)) {
+          else if (_c118 == (item1_mode_diags + 423)) {
             select_array_segment(nbs, 0, nmascoagntintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 424)) {
+          else if (_c118 == (item1_mode_diags + 424)) {
             select_array_segment(nbs, 0, nmascoagntintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 425)) {
+          else if (_c118 == (item1_mode_diags + 425)) {
             select_array_segment(nbs, 0, nmascoagnhintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 426)) {
+          else if (_c118 == (item1_mode_diags + 426)) {
             select_array_segment(nbs, 0, nmascoagntintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 427)) {
+          else if (_c118 == (item1_mode_diags + 427)) {
             select_array_segment(nbs, 0, nmascoagnnintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 428)) {
+          else if (_c118 == (item1_mode_diags + 428)) {
           }
-          else if (_c114 == (item1_mode_diags + 429)) {
+          else if (_c118 == (item1_mode_diags + 429)) {
             select_array_segment(nbs, 0, nmasmergnhintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 430)) {
+          else if (_c118 == (item1_mode_diags + 430)) {
             select_array_segment(nbs, 0, nmasmergnhintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 431)) {
+          else if (_c118 == (item1_mode_diags + 431)) {
           }
-          else if (_c114 == (item1_mode_diags + 432)) {
+          else if (_c118 == (item1_mode_diags + 432)) {
             select_array_segment(nbs, 0, nmasmergntintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 433)) {
+          else if (_c118 == (item1_mode_diags + 433)) {
             select_array_segment(nbs, 0, nmasmergntintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 434)) {
+          else if (_c118 == (item1_mode_diags + 434)) {
             select_array_segment(nbs, 0, nmasmergnnintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 435)) {
+          else if (_c118 == (item1_mode_diags + 435)) {
           }
-          else if (_c114 == (item1_mode_diags + 436)) {
+          else if (_c118 == (item1_mode_diags + 436)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(9));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 437)) {
+          else if (_c118 == (item1_mode_diags + 437)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(9));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 438)) {
+          else if (_c118 == (item1_mode_diags + 438)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(9));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 439)) {
+          else if (_c118 == (item1_mode_diags + 439)) {
           }
-          else if (_c114 == (item1_mode_diags + 440)) {
+          else if (_c118 == (item1_mode_diags + 440)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(7));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 441)) {
+          else if (_c118 == (item1_mode_diags + 441)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(7));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 442)) {
+          else if (_c118 == (item1_mode_diags + 442)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(7));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 443)) {
+          else if (_c118 == (item1_mode_diags + 443)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(8));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 444)) {
+          else if (_c118 == (item1_mode_diags + 444)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(8));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 474)) {
+          else if (_c118 == (item1_mode_diags + 474)) {
           }
-          else if (_c114 == (item1_mode_diags + 475)) {
+          else if (_c118 == (item1_mode_diags + 475)) {
             select_array_segment(nbs, 0, nmasddepdusupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 476)) {
+          else if (_c118 == (item1_mode_diags + 476)) {
             select_array_segment(nbs, 0, nmasnuscdusupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 477)) {
+          else if (_c118 == (item1_mode_diags + 477)) {
             select_array_segment(nbs, 0, nmasimscdusupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 478)) {
+          else if (_c118 == (item1_mode_diags + 478)) {
             select_array_segment(nbs, 0, nmascondsusupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 479)) {
+          else if (_c118 == (item1_mode_diags + 479)) {
             select_array_segment(nbs, 0, nmascondocsupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 480)) {
+          else if (_c118 == (item1_mode_diags + 480)) {
             select_array_segment(nbs, 0, nmascondsosupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 481)) {
-            for (int _i178 = 1; _i178 <= model_levels; ++_i178)
-              for (int _i177 = 1; _i177 <= rows; ++_i177)
-                for (int _i176 = 1; _i176 <= row_length; ++_i176)
-                  mode_diags(_i176, _i177, _i178, k) = 0.0;
+          else if (_c118 == (item1_mode_diags + 481)) {
+            for (int _i182 = 1; _i182 <= model_levels; ++_i182)
+              for (int _i181 = 1; _i181 <= rows; ++_i181)
+                for (int _i180 = 1; _i180 <= row_length; ++_i180)
+                  mode_diags(_i180, _i181, _i182, k) = 0.0;
           }
-          else if (_c114 == (item1_mode_diags + 482)) {
+          else if (_c118 == (item1_mode_diags + 482)) {
             select_array_segment(nbs, 0, nmascoagsuintr18, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 483)) {
+          else if (_c118 == (item1_mode_diags + 483)) {
             select_array_segment(nbs, 0, nmascoagocintr18, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 484)) {
+          else if (_c118 == (item1_mode_diags + 484)) {
             select_array_segment(nbs, 0, nmascoagsointr18, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 485)) {
+          else if (_c118 == (item1_mode_diags + 485)) {
             select_array_segment(nbs, 0, nmasagedduintr63, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 486)) {
+          else if (_c118 == (item1_mode_diags + 486)) {
             select_array_segment(nbs, 0, nmasagedduintr74, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 487)) {
+          else if (_c118 == (item1_mode_diags + 487)) {
             select_array_segment(nbs, 0, nmasagedduintr84, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 488)) {
+          else if (_c118 == (item1_mode_diags + 488)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 489)) {
+          else if (_c118 == (item1_mode_diags + 489)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_sarea((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 490)) {
+          else if (_c118 == (item1_mode_diags + 490)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_vconc((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 491)) {
+          else if (_c118 == (item1_mode_diags + 491)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 492)) {
+          else if (_c118 == (item1_mode_diags + 492)) {
             select_array_segment(nbs, 1, 8, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(5));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 493)) {
+          else if (_c118 == (item1_mode_diags + 493)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixsink((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 494)) {
+          else if (_c118 == (item1_mode_diags + 494)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdtfixflag((nbs_index(7) + 1)), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 499)) {
+          else if (_c118 == (item1_mode_diags + 499)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_ccn_4(1), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 500)) {
+          else if (_c118 == (item1_mode_diags + 500)) {
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_ccn_5(1), &mode_diags(1, 1, 1, k));
           }
-          else if ((_c114 >= (item1_mode_diags + 501) && _c114 <= (item1_mode_diags + 504))) {
+          else if ((_c118 >= (item1_mode_diags + 501) && _c118 <= (item1_mode_diags + 504))) {
           }
-          else if (_c114 == (item1_mode_diags + 505)) {
+          else if (_c118 == (item1_mode_diags + 505)) {
             select_array_segment(nbs, 0, nmasddepmpaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 506)) {
+          else if (_c118 == (item1_mode_diags + 506)) {
             select_array_segment(nbs, 0, nmasddepmpaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 507)) {
+          else if (_c118 == (item1_mode_diags + 507)) {
             select_array_segment(nbs, 0, nmasddepmpcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 508)) {
+          else if (_c118 == (item1_mode_diags + 508)) {
             select_array_segment(nbs, 0, nmasddepmpaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 509)) {
+          else if (_c118 == (item1_mode_diags + 509)) {
             select_array_segment(nbs, 0, nmasddepmpaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 510)) {
+          else if (_c118 == (item1_mode_diags + 510)) {
             select_array_segment(nbs, 0, nmasddepmpcorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 511)) {
+          else if (_c118 == (item1_mode_diags + 511)) {
             select_array_segment(nbs, 0, nmasddepmpsupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 512)) {
+          else if (_c118 == (item1_mode_diags + 512)) {
             select_array_segment(nbs, 0, nmasnuscmpaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 513)) {
+          else if (_c118 == (item1_mode_diags + 513)) {
             select_array_segment(nbs, 0, nmasnuscmpaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 514)) {
+          else if (_c118 == (item1_mode_diags + 514)) {
             select_array_segment(nbs, 0, nmasnuscmpcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 515)) {
+          else if (_c118 == (item1_mode_diags + 515)) {
             select_array_segment(nbs, 0, nmasnuscmpaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 516)) {
+          else if (_c118 == (item1_mode_diags + 516)) {
             select_array_segment(nbs, 0, nmasnuscmpaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 517)) {
+          else if (_c118 == (item1_mode_diags + 517)) {
             select_array_segment(nbs, 0, nmasnuscmpcorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 518)) {
+          else if (_c118 == (item1_mode_diags + 518)) {
             select_array_segment(nbs, 0, nmasnuscmpsupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 519)) {
+          else if (_c118 == (item1_mode_diags + 519)) {
             select_array_segment(nbs, 0, nmasimscmpaitsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 520)) {
+          else if (_c118 == (item1_mode_diags + 520)) {
             select_array_segment(nbs, 0, nmasimscmpaccsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 521)) {
+          else if (_c118 == (item1_mode_diags + 521)) {
             select_array_segment(nbs, 0, nmasimscmpcorsol, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 522)) {
+          else if (_c118 == (item1_mode_diags + 522)) {
             select_array_segment(nbs, 0, nmasimscmpaitins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 523)) {
+          else if (_c118 == (item1_mode_diags + 523)) {
             select_array_segment(nbs, 0, nmasimscmpaccins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 524)) {
+          else if (_c118 == (item1_mode_diags + 524)) {
             select_array_segment(nbs, 0, nmasimscmpcorins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 525)) {
+          else if (_c118 == (item1_mode_diags + 525)) {
             select_array_segment(nbs, 0, nmasimscmpsupins, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 526)) {
+          else if (_c118 == (item1_mode_diags + 526)) {
             select_array_segment(nbs, 0, nmasprocmpintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 527)) {
+          else if (_c118 == (item1_mode_diags + 527)) {
             select_array_segment(nbs, 0, nmascoagmpintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 528)) {
+          else if (_c118 == (item1_mode_diags + 528)) {
             select_array_segment(nbs, 0, nmascoagmpintr24, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 529)) {
+          else if (_c118 == (item1_mode_diags + 529)) {
             select_array_segment(nbs, 0, nmascoagmpintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 530)) {
+          else if (_c118 == (item1_mode_diags + 530)) {
             select_array_segment(nbs, 0, nmascoagmpintr53, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 531)) {
+          else if (_c118 == (item1_mode_diags + 531)) {
             select_array_segment(nbs, 0, nmascoagmpintr54, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 532)) {
+          else if (_c118 == (item1_mode_diags + 532)) {
             select_array_segment(nbs, 0, nmascoagmpintr64, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 533)) {
+          else if (_c118 == (item1_mode_diags + 533)) {
             select_array_segment(nbs, 0, nmasagedmpintr52, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 534)) {
+          else if (_c118 == (item1_mode_diags + 534)) {
             select_array_segment(nbs, 0, nmasagedmpintr63, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 535)) {
+          else if (_c118 == (item1_mode_diags + 535)) {
             select_array_segment(nbs, 0, nmasagedmpintr74, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 536)) {
+          else if (_c118 == (item1_mode_diags + 536)) {
             select_array_segment(nbs, 0, nmasagedmpintr84, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 537)) {
+          else if (_c118 == (item1_mode_diags + 537)) {
             select_array_segment(nbs, 0, nmasmergmpintr23, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 538)) {
+          else if (_c118 == (item1_mode_diags + 538)) {
             select_array_segment(nbs, 0, nmasmergmpintr34, i_start, i_end, nullptr, nullptr);
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_bud_aer_mas(i_start), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 539)) {
+          else if (_c118 == (item1_mode_diags + 539)) {
             select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 540)) {
+          else if (_c118 == (item1_mode_diags + 540)) {
             select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 541)) {
+          else if (_c118 == (item1_mode_diags + 541)) {
             select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 542)) {
+          else if (_c118 == (item1_mode_diags + 542)) {
             select_array_segment(nbs, 1, 5, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 543)) {
+          else if (_c118 == (item1_mode_diags + 543)) {
             select_array_segment(nbs, 1, 6, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 544)) {
+          else if (_c118 == (item1_mode_diags + 544)) {
             select_array_segment(nbs, 1, 7, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
-          else if (_c114 == (item1_mode_diags + 545)) {
+          else if (_c118 == (item1_mode_diags + 545)) {
             select_array_segment(nbs, 1, 8, i_start_cp, i_end_cp, cm_tmp(nmodes), cm_tmp(10));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &mode_diags(1, 1, 1, k));
           }
@@ -3085,32 +3091,32 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
         }
       } }
     }
-    { const auto _c179 = glomap_config.i_ukca_activation_scheme;
-    if (_c179 == i_ukca_activation_arg) {
-      { const int _e180 = nmodes;
-      for (imode = 1; imode <= _e180; ++imode) {
+    { const auto _c183 = glomap_config.i_ukca_activation_scheme;
+    if (_c183 == i_ukca_activation_arg) {
+      { const int _e184 = nmodes;
+      for (imode = 1; imode <= _e184; ++imode) {
         if (mode(imode)) {
           insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index((imode - 1)) + 1)), &drydiam(1, 1, 1, imode));
         }
       } }
     }
-    else if (_c179 == i_ukca_activation_jones) {
+    else if (_c183 == i_ukca_activation_jones) {
       i = name2ntpindex(std::string("cdnc      "));
-      { const int _e181 = nbs;
-      for (jl = 1; jl <= _e181; ++jl) {
+      { const int _e185 = nbs;
+      for (jl = 1; jl <= _e185; ++jl) {
         seg_v1d_tmp(jl) = (1.0e+6 * seg_cdn(jl));
       } }
       insert_seg(lb, ncs, nbs, stride_s, model_levels, ptr(seg_v1d_tmp), &all_ntp(i).data_3d(1, 1, 1));
     }
     }
-    { const int _e182 = nbs;
-    for (jl = 1; jl <= _e182; ++jl) {
+    { const int _e186 = nbs;
+    for (jl = 1; jl <= _e186; ++jl) {
       seg_v1d_tmp(jl) = 0.0;
     } }
-    { const int _e183 = mode_cor_sol;
-    for (imode = mode_nuc_sol; imode <= _e183; ++imode) {
-      { const int _e184 = nbs;
-      for (jl = 1; jl <= _e184; ++jl) {
+    { const int _e187 = mode_cor_sol;
+    for (imode = mode_nuc_sol; imode <= _e187; ++imode) {
+      { const int _e188 = nbs;
+      for (jl = 1; jl <= _e188; ++jl) {
         seg_v1d_tmp(jl) = (seg_v1d_tmp(jl) + seg_sarea((nbs_index((imode - 1)) + jl)));
       } }
     } }
@@ -3118,13 +3124,13 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     insert_seg(lb, ncs, nbs, stride_s, model_levels, ptr(seg_v1d_tmp), &all_ntp(i).data_3d(1, 1, 1));
     if (glomap_config.l_ukca_radaer) {
       errcode = 0;
-      { const int _e185 = nmodes;
-      for (imode = mode_ait_sol; imode <= _e185; ++imode) {
+      { const int _e189 = nmodes;
+      for (imode = mode_ait_sol; imode <= _e189; ++imode) {
         i_start = (nbs_index((imode - 1)) + 1);
         select_array_segment(nbs, 1, imode, i_start, i_end, nullptr, nullptr);
         if (mode(imode)) {
-          { const auto _c186 = imode;
-          if (_c186 == mode_ait_sol) {
+          { const auto _c190 = imode;
+          if (_c190 == mode_ait_sol) {
             i = name2ntpindex(std::string("drydiam_ait_sol     "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("wetdiam_ait_sol     "));
@@ -3134,7 +3140,7 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             i = name2ntpindex(std::string("pvol_h2o_ait_sol    "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_acc_sol) {
+          else if (_c190 == mode_acc_sol) {
             i = name2ntpindex(std::string("drydiam_acc_sol     "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("wetdiam_acc_sol     "));
@@ -3144,7 +3150,7 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             i = name2ntpindex(std::string("pvol_h2o_acc_sol    "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_cor_sol) {
+          else if (_c190 == mode_cor_sol) {
             i = name2ntpindex(std::string("drydiam_cor_sol     "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("wetdiam_cor_sol     "));
@@ -3154,25 +3160,25 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             i = name2ntpindex(std::string("pvol_h2o_cor_sol    "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol_wat(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_ait_insol) {
+          else if (_c190 == mode_ait_insol) {
             i = name2ntpindex(std::string("drydiam_ait_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("aerdens_ait_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_acc_insol) {
+          else if (_c190 == mode_acc_insol) {
             i = name2ntpindex(std::string("drydiam_acc_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("aerdens_acc_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_cor_insol) {
+          else if (_c190 == mode_cor_insol) {
             i = name2ntpindex(std::string("drydiam_cor_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("aerdens_cor_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_rhopar(i_start), &all_ntp(i).data_3d(1, 1, 1));
           }
-          else if (_c186 == mode_sup_insol) {
+          else if (_c190 == mode_sup_insol) {
             i = name2ntpindex(std::string("drydiam_sup_insol   "));
             insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp(i_start), &all_ntp(i).data_3d(1, 1, 1));
             i = name2ntpindex(std::string("aerdens_sup_insol   "));
@@ -3184,37 +3190,37 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
             throw std::runtime_error("ukca_aero_ctl: error exit (ereport)");
           }
           }
-          { const int _e187 = (*ncp);
-          for (icp = 1; icp <= _e187; ++icp) {
+          { const int _e191 = (*ncp);
+          for (icp = 1; icp <= _e191; ++icp) {
             if (component(imode, icp)) {
               select_array_segment(nbs, 1, imode, i_start_cp, i_end_cp, cm_tmp(nmodes), &icp);
               if ((imode == mode_ait_sol)) {
-                { const auto _c188 = icp;
-                if (_c188 == cp_su) {
+                { const auto _c192 = icp;
+                if (_c192 == cp_su) {
                   i = name2ntpindex(std::string("pvol_su_ait_sol    "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_bc) {
+                else if (_c192 == cp_bc) {
                   i = name2ntpindex(std::string("pvol_bc_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_oc) {
+                else if (_c192 == cp_oc) {
                   i = name2ntpindex(std::string("pvol_oc_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_so) {
+                else if (_c192 == cp_so) {
                   i = name2ntpindex(std::string("pvol_so_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_no3) {
+                else if (_c192 == cp_no3) {
                   i = name2ntpindex(std::string("pvol_no3_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_nh4) {
+                else if (_c192 == cp_nh4) {
                   i = name2ntpindex(std::string("pvol_nh4_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c188 == cp_mp) {
+                else if (_c192 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_ait_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3225,44 +3231,44 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_acc_sol)) {
-                { const auto _c189 = icp;
-                if (_c189 == cp_su) {
+                { const auto _c193 = icp;
+                if (_c193 == cp_su) {
                   i = name2ntpindex(std::string("pvol_su_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_bc) {
+                else if (_c193 == cp_bc) {
                   i = name2ntpindex(std::string("pvol_bc_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_oc) {
+                else if (_c193 == cp_oc) {
                   i = name2ntpindex(std::string("pvol_oc_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_cl) {
+                else if (_c193 == cp_cl) {
                   i = name2ntpindex(std::string("pvol_ss_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_no3) {
+                else if (_c193 == cp_no3) {
                   i = name2ntpindex(std::string("pvol_no3_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_nh4) {
+                else if (_c193 == cp_nh4) {
                   i = name2ntpindex(std::string("pvol_nh4_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_nn) {
+                else if (_c193 == cp_nn) {
                   i = name2ntpindex(std::string("pvol_nn_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_du) {
+                else if (_c193 == cp_du) {
                   i = name2ntpindex(std::string("pvol_du_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_so) {
+                else if (_c193 == cp_so) {
                   i = name2ntpindex(std::string("pvol_so_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c189 == cp_mp) {
+                else if (_c193 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_acc_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3273,44 +3279,44 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_cor_sol)) {
-                { const auto _c190 = icp;
-                if (_c190 == cp_su) {
+                { const auto _c194 = icp;
+                if (_c194 == cp_su) {
                   i = name2ntpindex(std::string("pvol_su_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_bc) {
+                else if (_c194 == cp_bc) {
                   i = name2ntpindex(std::string("pvol_bc_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_oc) {
+                else if (_c194 == cp_oc) {
                   i = name2ntpindex(std::string("pvol_oc_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_cl) {
+                else if (_c194 == cp_cl) {
                   i = name2ntpindex(std::string("pvol_ss_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_no3) {
+                else if (_c194 == cp_no3) {
                   i = name2ntpindex(std::string("pvol_no3_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_nh4) {
+                else if (_c194 == cp_nh4) {
                   i = name2ntpindex(std::string("pvol_nh4_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_nn) {
+                else if (_c194 == cp_nn) {
                   i = name2ntpindex(std::string("pvol_nn_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_du) {
+                else if (_c194 == cp_du) {
                   i = name2ntpindex(std::string("pvol_du_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_so) {
+                else if (_c194 == cp_so) {
                   i = name2ntpindex(std::string("pvol_so_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c190 == cp_mp) {
+                else if (_c194 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_cor_sol     "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3321,16 +3327,16 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_ait_insol)) {
-                { const auto _c191 = icp;
-                if (_c191 == cp_bc) {
+                { const auto _c195 = icp;
+                if (_c195 == cp_bc) {
                   i = name2ntpindex(std::string("pvol_bc_ait_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c191 == cp_oc) {
+                else if (_c195 == cp_oc) {
                   i = name2ntpindex(std::string("pvol_oc_ait_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c191 == cp_mp) {
+                else if (_c195 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_ait_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3341,12 +3347,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_acc_insol)) {
-                { const auto _c192 = icp;
-                if (_c192 == cp_du) {
+                { const auto _c196 = icp;
+                if (_c196 == cp_du) {
                   i = name2ntpindex(std::string("pvol_du_acc_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c192 == cp_mp) {
+                else if (_c196 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_acc_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3357,12 +3363,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_cor_insol)) {
-                { const auto _c193 = icp;
-                if (_c193 == cp_du) {
+                { const auto _c197 = icp;
+                if (_c197 == cp_du) {
                   i = name2ntpindex(std::string("pvol_du_cor_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c193 == cp_mp) {
+                else if (_c197 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_cor_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3373,12 +3379,12 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
                 }
                 }
               } else if ((imode == mode_sup_insol)) {
-                { const auto _c194 = icp;
-                if (_c194 == cp_du) {
+                { const auto _c198 = icp;
+                if (_c198 == cp_du) {
                   i = name2ntpindex(std::string("pvol_du_sup_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
-                else if (_c194 == cp_mp) {
+                else if (_c198 == cp_mp) {
                   i = name2ntpindex(std::string("pvol_mp_sup_insol   "));
                   insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_pvol(i_start_cp), &all_ntp(i).data_3d(1, 1, 1));
                 }
@@ -3407,16 +3413,16 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
       insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_drydp((nbs_index((mode_nuc_sol - 1)) + 1)), &all_ntp(i).data_3d(1, 1, 1));
     }
     if ((l_ukca_cmip6_diags || l_ukca_pm_diags)) {
-      { const int _e195 = nmodes;
-      for (imode = 1; imode <= _e195; ++imode) {
+      { const int _e199 = nmodes;
+      for (imode = 1; imode <= _e199; ++imode) {
         if (mode(imode)) {
           insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_mdwat((nbs_index((imode - 1)) + 1)), &mdwat_diag(1, imode));
         }
       } }
     }
     if (l_ukca_pm_diags) {
-      { const int _e196 = nmodes;
-      for (imode = 1; imode <= _e196; ++imode) {
+      { const int _e200 = nmodes;
+      for (imode = 1; imode <= _e200; ++imode) {
         if (mode(imode)) {
           insert_seg(lb, ncs, nbs, stride_s, model_levels, &seg_wetdp((nbs_index((imode - 1)) + 1)), &wetdp_diag(1, imode));
         }
@@ -3424,8 +3430,8 @@ void ukca_aero_ctl(int i_month, int i_day_number, int i_hour, int i_minute, doub
     }
   } }
   if (l_dust_mp_slinn_impc_scav) ukca_impc_scav_dust_dealloc();
-  { const int _e197 = nmodes;
-  for (imode = 1; imode <= _e197; ++imode) {
+  { const int _e201 = nmodes;
+  for (imode = 1; imode <= _e201; ++imode) {
     if (mode(imode)) {
       if ((verbose > 0)) {
         throw std::runtime_error("ukca_aero_ctl: lines 4917-4939 not ported (not run in the BOMEX reference)");
@@ -3533,7 +3539,13 @@ void int_ins_seg(int lbase, int ncol, int nb, int stride, int nl, int* b_p, int*
 
 // select_array_segment (ukca_aero_ctl.f90 lines 5168-5219)
 void select_array_segment(int dim1_len, int dim2_start, int dim2_index, int& i_start, int& i_end, int* dim2_len_p, int* dim3_index_p) {
-  throw std::runtime_error("select_array_segment: lines 5207-5217 not ported (not run in the BOMEX reference)");
+  if (((dim2_len_p != nullptr) && (dim3_index_p != nullptr))) {
+    i_end = ((dim1_len * (*dim2_len_p)) * (((*dim3_index_p) - 1)));
+  } else {
+    i_end = 0;
+  }
+  i_end = (i_end + ((dim1_len * (((dim2_index - dim2_start) + 1)))));
+  i_start = ((i_end - dim1_len) + 1);
 }
 
 // insert_seg (ukca_aero_ctl.f90 lines 5106-5132)

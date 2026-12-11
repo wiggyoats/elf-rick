@@ -44,3 +44,37 @@ sub_re('types.hpp', r'struct array_dims \{.*?\n\};\n', '')
 sub('types.hpp', 'struct array_dims;\n',
     '}  // namespace lfric::physics::uk\n#include "physics/um/modules/atm_fields_bounds_mod.hpp"\n'
     'namespace lfric::physics::uk {\nusing array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand\n')
+
+# setup_spfuljac (asad_sparse_vars.f90:306): integer MATMUL(MATMUL(permute, nonzero_map), TRANSPOSE(permute))
+sub('gen/asad_sparse_vars.cpp',
+    '''  /* F2C-UNSUPPORTED (line 306): elementwise call ('name', 'matmul') */
+  throw std::runtime_error("setup_spfuljac: line 306 not ported (elementwise call ('name', 'matmul'))");''',
+    '''  {  // hand: nonzero_map_unordered = MATMUL(MATMUL(permute, nonzero_map), TRANSPOSE(permute)) (integer, exact)
+    const int n_ = jpcspf;
+    A2<int> pa_(1, n_, 1, n_);
+    for (int j_ = 1; j_ <= n_; ++j_)
+      for (int i_ = 1; i_ <= n_; ++i_) {
+        int s_ = 0;
+        for (int k_ = 1; k_ <= n_; ++k_) s_ += permute(i_, k_) * nonzero_map(k_, j_);
+        pa_(i_, j_) = s_;
+      }
+    A2<int> r_(1, n_, 1, n_);
+    for (int j_ = 1; j_ <= n_; ++j_)
+      for (int i_ = 1; i_ <= n_; ++i_) {
+        int s_ = 0;
+        for (int k_ = 1; k_ <= n_; ++k_) s_ += pa_(i_, k_) * permute(j_, k_);
+        r_(i_, j_) = s_;
+      }
+    nonzero_map_unordered = r_;
+  }''')
+
+# ukca_water_content_v (line 343): wc(idx(:m)) = (1.0/18.0e-3)*dum(:m)
+sub('gen/ukca_water_content_v.cpp',
+    '''  /* F2C-UNSUPPORTED (line 343): section used as element */
+  throw std::runtime_error("ukca_water_content_v: line 343 not ported (section used as element)");''',
+    '''  for (int _i = 1; _i <= m; ++_i) wc(idx(_i)) = ((1.0 / 18.0e-3)) * dum(_i);  // hand''')
+
+# asad_cinit: gfortran (-Og) folds sfmin = 10.0**(INT(LOG10(TINY(1.0)))+1) at compile time, exactly (1e-306);
+# at run time __powidf2 would give 9.999999999999994e-307
+sub('gen/asad_cinit.cpp', 'sfmin = fipow(10.0, ((static_cast<int>(std::log10(sfmin)) + 1)));',
+    'sfmin = 1.0e-306;  // hand: the reference build folds 10.0**(INT(LOG10(TINY(1.0)))+1) exactly')

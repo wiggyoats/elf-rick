@@ -12,8 +12,19 @@ namespace lfric::physics::uk::chemistry_config_mod {
 
 using lfric::physics::uk::constants_mod::emdi;
 using lfric::physics::uk::constants_mod::imdi;
+using lfric::physics::uk::constants_mod::rmdi;
+inline constexpr int chem_scheme_offline_ox = 864620074;
+inline constexpr int chem_scheme_strat_test = 412785171;
 inline constexpr int chem_scheme_strattrop = 854587704;
+inline constexpr int photol_scheme_off = 418677273;
 inline int chem_scheme = emdi;
+inline int i_chem_timestep_halvings = imdi;
+inline int i_ukca_chem_version = imdi;
+inline bool l_ukca_asad_full = false;
+inline bool l_ukca_linox_scaling = false;
+inline bool l_ukca_quasinewton = false;
+inline bool l_ukca_ro2_ntp = false;
+inline double lightnox_scale_fac = rmdi;
 inline A1<int> ukca_chem_full_chunk_size(1, 3, imdi);
 
 }  // namespace lfric::physics::uk::chemistry_config_mod

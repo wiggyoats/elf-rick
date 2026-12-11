@@ -89,37 +89,37 @@ void ukca_aero_tracer_init() {
     if ([&]() { for (int _i5 = 1; _i5 <= (8); ++_i5) if ((fstreq(std::string(mode_names(_i5)), std::string(fsubstr(all_tracers_names(i), 1, 7))))) return true; return false; }()) {
       imode = arrayloc(mode_names.view(), std::string(fsubstr(all_tracers_names(i), 1, 7)));
       { const auto _c6 = fsubstr(all_tracers_names(i), 9, 10);
-      if (_c6 == "N ") {
+      if (fstreq(std::string(_c6), std::string("N "))) {
         icp = 0;
       }
-      else if (_c6 == "SU") {
+      else if (fstreq(std::string(_c6), std::string("SU"))) {
         icp = cp_su;
       }
-      else if (_c6 == "SS") {
+      else if (fstreq(std::string(_c6), std::string("SS"))) {
         icp = cp_cl;
       }
-      else if (_c6 == "BC") {
+      else if (fstreq(std::string(_c6), std::string("BC"))) {
         icp = cp_bc;
       }
-      else if (_c6 == "OM") {
+      else if (fstreq(std::string(_c6), std::string("OM"))) {
         icp = cp_oc;
       }
-      else if (_c6 == "DU") {
+      else if (fstreq(std::string(_c6), std::string("DU"))) {
         icp = cp_du;
       }
-      else if (_c6 == "SO") {
+      else if (fstreq(std::string(_c6), std::string("SO"))) {
         icp = cp_so;
       }
-      else if (_c6 == "NH") {
+      else if (fstreq(std::string(_c6), std::string("NH"))) {
         icp = cp_nh4;
       }
-      else if (_c6 == "NT") {
+      else if (fstreq(std::string(_c6), std::string("NT"))) {
         icp = cp_no3;
       }
-      else if (_c6 == "NN") {
+      else if (fstreq(std::string(_c6), std::string("NN"))) {
         icp = cp_nn;
       }
-      else if (_c6 == "MP") {
+      else if (fstreq(std::string(_c6), std::string("MP"))) {
         icp = cp_mp;
       }
       else {

@@ -13,6 +13,7 @@ inline constexpr int nlev_ent_tr_mix = 3;
 inline int n_emiss_slots = 0;
 inline V1<int> n_slots;
 inline A1<std::string> required_2d_emissions = mk1<std::string>(1, {std::string("DMS       "), std::string("Monoterp  "), std::string("SO2_low   "), std::string("SO2_high  ")});
+inline constexpr int i_no_overwrt = 0;
 inline const std::string fldname_o3 = "O3";
 inline const std::string fldname_no3 = "NO3";
 inline const std::string fldname_oh = "OH";
@@ -297,5 +298,6 @@ inline V1<std::string> env_names_fullhtphot_real;
 inline V1<std::string> emiss_names;
 inline A1<std::string> emiss_names_flat;
 inline A1<std::string> emiss_names_fullht;
+inline int i_mode_setup_local = 0;
 
 }  // namespace lfric::physics::uk::um_ukca_init_mod
