@@ -42,15 +42,28 @@ Tracers collections(Model& model) {
   };
   if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true))
     throw std::runtime_error("gungho_model port: transport of the turbulence tracers (tke_bl, tsq_bl, qsq_bl, cov_bl) is not ported");
-  if (lower(nml.get_string("chemistry", "chem_scheme", "none")) != "none")
-    throw std::runtime_error("gungho_model port: transport of the chemistry tracers is not ported");
+  const std::string chem = lower(nml.get_string("chemistry", "chem_scheme", "none"));
+  const bool um_aerosol = lower(nml.get_string("section_choice", "aerosol", "none")) == "um";
+  const std::string glomap = lower(nml.get_string("aerosol", "glomap_mode", "climatology"));
+  if (chem == "offline_ox") {
+    // offline oxidants: H2O2 advected with GLOMAP-mode UKCA; O3, NO3, OH and HO2 are not advected
+    if (um_aerosol && glomap == "ukca") add(t.last_pos, "h2o2");
+  } else if (chem != "none") {
+    throw std::runtime_error("gungho_model port: transport of the chemistry tracers of chem_scheme " + chem + " is not ported");
+  }
   for (const char* k : {"ch4_rad_opt", "co_rad_opt", "n2o_rad_opt", "o3_rad_opt"})
     if (lower(nml.get_string("radiation", k, "off")) == "prognostic")
       throw std::runtime_error(std::string("gungho_model port: transport of the prognostic gas of ") + k + " is not ported");
-  if (lower(nml.get_string("section_choice", "aerosol", "none")) == "um") {
+  if (um_aerosol) {
     // (create_physics_prognostics: the GLOMAP-mode dust with dust_and_clim; with ukca every mode's tracers)
-    const std::string gm = lower(nml.get_string("aerosol", "glomap_mode", "climatology"));
-    if (gm == "ukca") throw std::runtime_error("gungho_model port: transport of the GLOMAP-mode UKCA tracers is not ported");
+    const std::string& gm = glomap;
+    if (gm == "ukca")  // the aerosol precursors, then every mode's number and component mixing ratios
+      for (const char* n : {"dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic", "n_nuc_sol",
+                            "nuc_sol_su", "nuc_sol_om", "n_ait_sol", "ait_sol_su", "ait_sol_bc", "ait_sol_om",
+                            "n_acc_sol", "acc_sol_su", "acc_sol_bc", "acc_sol_om", "acc_sol_ss", "n_cor_sol",
+                            "cor_sol_su", "cor_sol_bc", "cor_sol_om", "cor_sol_ss", "n_ait_ins", "ait_ins_bc",
+                            "ait_ins_om", "n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"})
+        add(t.last_pos, n);
     if (gm == "dust_and_clim")
       for (const char* n : {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"}) add(t.last_pos, n);
     if (nml.get_logical("aerosol", "murk_prognostic", false))

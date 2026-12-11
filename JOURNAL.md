@@ -5023,3 +5023,47 @@ The new ones include:
 Seven claims were refuted on checking. The file says how each entry was verified, and it is the place to add
 new ones as they turn up.
 
+
+## 2026-12-11 — Full UKCA in gungho_model: glob-gal10-ukca bit for bit
+
+A new case, `glob-gal10-ukca`, is nwp_gal10 at C12 with the suite's ukca opt: `glomap_mode='ukca'` (7-mode
+GLOMAP, SUBCOCSSDU_7mode), `chem_scheme='offline_ox'`, GC5 emissions, 4 steps with a one-hour chemistry step.
+`regression_atm_glob_gal10_ukca` (1 rank) is bit for bit with the Fortran. The run was also captured kernel by
+kernel (`LFRIC_KCAP_DIR`, `LFRIC_KCAP_CALLS=1,2,3,4`) and compared with `compare_captures.py --all`: all 135
+calls the port captures are identical, inputs and outputs, apart from jules_exp's stencil-dofmap padding. The
+Fortran's other 6 captures are orographic_drag and profile_interp, which the port runs without the capture hook.
+
+**The kernels** (commit 25c311c): `aerosol_ukca` and `conv_gr` pass 4 of 4 on the case. The kernel matrix passes
+on glob-gal10-ukca (141 calls) and glob-gal10-glomap (145 calls). The translator (`physics/ukca/f2c`) needed:
+- character `SELECT CASE` compared blank-padded (`fstreq`); before this, every tracer name failed to match and
+  the tracers went NaN;
+- `DATA` statements in every form (implied do, several targets, repeat counts), emitted as a one-time fill.
+  Before this they were dropped, which left `ukca_impc_scav`'s collision tables NaN (a segfault on an INT_MIN index);
+- initialised local arrays, which Fortran saves implicitly (`dif(5)` in the dry deposition gave a NaN `r_stom`);
+- integer MATMUL, iand/ior, minloc, reshape and spread, GOTO and internal procedures;
+- one hand fix for `sfmin` in `asad_cinit`: the reference build folds `10.0**(INT(LOG10(TINY(1.0)))+1)` exactly
+  to 1e-306 at compile time.
+
+The UKCA set-up also needed the JULES initialisation (surface types, sea ice, vegetation, snow, urban, the PFT
+tables), which sets `n_land_tile` and `l_spec_veg_z0`, and the planet radius (`init_radius`), without which
+`r_theta_levels` was garbage.
+
+**Tools for finding the first difference inside a routine.** `F2C_DUMP=r1,r2` makes the translator write each
+named routine's arguments on entry and exit (and `F2C_PROBES` adds values at given lines) to `$F2C_DBG_FILE`.
+`reference/scripts/build_lfric_atm_dbg.sh` builds a Fortran with the same dumps (`reference/kcap/dbg`), and
+`compare_dbg.py` reports the first record that differs.
+
+**Into the model:**
+- `aerosol='um'` with `glomap_mode='ukca'`, and `chemistry='um'` with `chem_scheme='offline_ox'`, are accepted;
+  `aerosol_ukca` runs at the end of the step for both GLOMAP modes.
+- `init_chemistry_fields`' conditions (`chem_scheme == chem_scheme_a .or. ...`) are evaluated for offline_ox
+  (strattrop and the rest still refuse).
+- 32 layout rows from the UKCA capture: the chemistry, precursor, nucleation-mode and emission fields are
+  allocated with UKCA (they are empty in every other case), and `store.allocated` says when.
+- Transport, in create_physics_prognostics' order: H2O2, the six precursors (DMS, SO2, H2SO4, DMSO, monoterpene,
+  secondary organic), then the 24 mode tracers. The offline oxidants O3, NO3, OH and HO2 are not advected, as in
+  the Fortran.
+- `glue_conv_6a`'s tracer step limiter (lines 4302-4309): convection's negative tracer increments now shorten the
+  step as the Fortran does. No earlier case reached that branch.
+
+**Checks:** full suite 376/376 (`thr`), `rsolver64` 183/183.

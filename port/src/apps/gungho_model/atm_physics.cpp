@@ -6,6 +6,7 @@
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "infrastructure/parallel.hpp"
 
+#include <set>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -89,10 +90,19 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
     if (c.rfind("!(aerosol", 0) == 0) return branch == 1;
     throw std::runtime_error("atm init: aerosol condition '" + c + "' not ported");
   }
-  // init_chemistry_fields: no UKCA or flexchem chemistry scheme is ported
+  // init_chemistry_fields: "chem_scheme == chem_scheme_<a> .or. chem_scheme == chem_scheme_<b> ..."
   if (c.find("chem_scheme == chem_scheme_") != std::string::npos) {
-    if (nml.get_string("chemistry", "chem_scheme", "none") != "none")
-      throw std::runtime_error("atm init: chem_scheme other than none is not ported");
+    const std::string cs = nml.get_string("chemistry", "chem_scheme", "none");
+    if (cs != "none" && cs != "offline_ox")
+      throw std::runtime_error("atm init: chem_scheme '" + cs + "' is not ported");
+    std::size_t at = 0;
+    while ((at = c.find("chem_scheme == chem_scheme_", at)) != std::string::npos) {
+      at += std::string("chem_scheme == chem_scheme_").size();
+      std::size_t e = at;
+      while (e < c.size() && (std::isalnum(static_cast<unsigned char>(c[e])) || c[e] == '_')) ++e;
+      if (c.compare(at, e - at, cs) == 0) return true;
+      at = e;
+    }
     return false;
   }
   if (c == "l_conv_prog_dtheta") return nml.get_logical("convection", "l_conv_prog_dtheta", false);
@@ -201,6 +211,24 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (n == "conv_prog_dtheta") return nml_.get_logical("convection", "l_conv_prog_dtheta", false);
     if (n == "shear" || n == "visc_h" || n == "visc_m") return nml_.get_logical("mixing", "smagorinsky", false);
     if (n == "conv_prog_dmv") return nml_.get_logical("convection", "l_conv_prog_dq", false);
+    // the UKCA chemistry and GLOMAP-mode fields
+    const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
+    const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
+    const bool glomap_ukca = nml_.get_string("section_choice", "aerosol", "none") == "um" &&
+                             nml_.get_string("aerosol", "glomap_mode", "climatology") == "ukca";
+    if (n == "o3") return ukca_chem || nml_.get_string("radiation", "o3_rad_opt", "off") == "prognostic";
+    if (n == "h2o2" || n == "no3" || n == "oh" || n == "ho2") return ukca_chem;
+    if (n == "so2") {
+      const std::string so2 = nml_.get_string("radiation", "so2_rad_opt", "off");
+      return glomap_ukca || so2 == "ancil" || so2 == "prognostic";
+    }
+    static const std::set<std::string> glomap_fields = {
+        "dms", "h2so4", "dmso", "monoterpene", "secondary_organic", "h2o2_limit", "n_nuc_sol", "nuc_sol_su",
+        "nuc_sol_om", "dms_conc_ocean", "surf_wetness", "emiss_bc_biofuel", "emiss_bc_biomass",
+        "emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp",
+        "emiss_om_biofuel", "emiss_om_biomass", "emiss_om_biomass_high", "emiss_om_biomass_low", "emiss_om_fossil",
+        "emiss_so2_high", "emiss_so2_low", "emiss_so2_nat"};
+    if (glomap_fields.count(n)) return glomap_ukca;
     return -1;
   };
 }
@@ -756,14 +784,13 @@ void date_at(const std::string& origin, long seconds, int& year, int& doy, int& 
 }
 }  // namespace
 
-// aerosol_ukca_alg (the end of a time step, after map_physics_fields): the UKCA step, here GLOMAP-mode dust
-// (glomap_mode dust_and_clim; full UKCA chemistry, glomap_mode ukca, is not ported). The kernel's UKCA set-up
+// aerosol_ukca_alg (the end of a time step, after map_physics_fields): the UKCA step, GLOMAP-mode dust
+// (glomap_mode dust_and_clim) or full UKCA (glomap_mode ukca, chem_scheme offline_ox). The kernel's UKCA set-up
 // (um_ukca_init) runs on its first call.
 void AtmPhysics::aerosol_ukca() {
   if (nml_.get_string("section_choice", "aerosol", "none") != "um") return;
   const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
-  if (gm == "ukca") throw std::runtime_error("atm physics: glomap_mode = ukca (UKCA chemistry) is not ported");
-  if (gm != "dust_and_clim") return;
+  if (gm != "dust_and_clim" && gm != "ukca") return;
   using namespace atm;
   Model& m = model_;
   Fld& mr_ice = fresh_like("mr_ice", "theta");
