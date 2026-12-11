@@ -66,7 +66,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10-tr_bdf2 | the moist TR-BDF2 timestep with physics (`tr_bdf2_timestep_alg_mod`, about 1,800 lines): the port's TR-BDF2 is dry dynamics only |
 | nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
-| nwp_gc6-C48_MG | `jules_ssi_sf_explicit`: `nice_use` above 1 (several sea-ice categories) not ported; also the `coupled` opt, which needs an ocean. (It crashed before: fixed, see below.) |
+| nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | `chemistry='um'` (UKCA) not ported |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 
@@ -89,8 +89,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol (2026-12-11). Left: gc6 (several sea-ice
-   categories through JULES), tr_bdf2 (the moist TR-BDF2 timestep). Nudging needs ERA5 files (Tier B).
+   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6 (2026-12-11). Left: tr_bdf2 (the moist
+   TR-BDF2 timestep). Nudging needs ERA5 files (Tier B).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
 8. **Exoplanets**, if socrates-spectral can be obtained.
