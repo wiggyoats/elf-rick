@@ -157,6 +157,8 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "orographic_drag" && v == "um") {
         ph.um_physics = true;  // (the UM blocking and wave drag kernel, run in the columns with sub-grid orography)
+      } else if (k == "aerosol" && v == "um" && nml.get_string("aerosol", "glomap_mode", "climatology") == "dust_and_clim") {
+        // (GLOMAP-mode dust and the GLOMAP climatology: atm_physics.cpp aerosol_ukca and slow_physics)
       } else if (k == "electric" && v == "um") {
         // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {

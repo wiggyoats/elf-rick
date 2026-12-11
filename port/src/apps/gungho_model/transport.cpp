@@ -48,6 +48,16 @@ enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 
 }  // namespace
 
+// get_detj_at_w3_fv on the shifted mesh (aerosol_ukca_alg's detj_shifted): the diagonal of its W3 mass matrix.
+Field compute_detj_at_w3_shifted(Model& model) {
+  if (!model.shifted || !model.shifted->constants)
+    throw std::runtime_error("gungho_model port: detj on the shifted mesh needs the shifted mesh, which transport did not build");
+  const Field d(model.spaces.get_fs(model.shifted->meshes.prime, 0, 0, FsKind::W3), "detj_at_w3_shifted");
+  builtins::setval_c(d, 0.0);
+  ops::mm_diagonal(d, model.shifted->constants->mass_matrix(FsKind::W3));
+  return d;
+}
+
 // Port of get_detj_at_w3_fv: the diagonal of the W3 mass matrix.
 // The diagonal of the W3 mass matrix (get_mass_matrix_diagonal_fv(W3)).
 const Field& get_mm_w3_diag(Model& model) {

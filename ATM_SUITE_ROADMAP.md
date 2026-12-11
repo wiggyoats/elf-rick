@@ -67,7 +67,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
-| nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **every kernel matches the Fortran's captures** (43 sites, including the UKCA step `aerosol_ukca` and `glomap_aerosol`); the model's wiring of the aerosol fields, calls and dust transport is next |
+| nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | `chemistry='um'` (UKCA) not ported |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 

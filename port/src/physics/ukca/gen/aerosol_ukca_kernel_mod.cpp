@@ -21,7 +21,7 @@
 #include "physics/jules/modules/jules_sea_seaice_mod.hpp"
 #include "physics/jules/modules/jules_urban_mod.hpp"
 #include "physics/ukca/modules/ancil_info.hpp"
-#include "physics/ukca/modules/theta_field_sizes.hpp"
+#include "physics/jules/modules/theta_field_sizes_mod.hpp"
 #include "physics/ukca/modules/ukca_diagnostics_type_mod.hpp"
 #include "physics/ukca/gen/atmos_ukca_humidity_mod.hpp"
 #include "physics/ukca/gen/ancil_info.hpp"

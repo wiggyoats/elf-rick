@@ -10,7 +10,7 @@
 #include "physics/ukca/types.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/ukca/modules/pftparm.hpp"
+#include "physics/jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -39,7 +39,7 @@ void pft_sparm(int land_pts, int ipft, int surft_pts, int* surft_index_p, double
     { const int _e1 = surft_pts;
     for (j = 1; j <= _e1; ++j) {
       l = surft_index(j);
-      z0(l) = z0v(ipft);
+      z0(l) = z0v[std::size_t((ipft) - 1)];
     } }
   } else {
     throw std::runtime_error("pft_sparm: lines 106-117 not ported (not run in the BOMEX reference)");
@@ -50,7 +50,7 @@ void pft_sparm(int land_pts, int ipft, int surft_pts, int* surft_index_p, double
     if ((z0(l) < z0_soil)) {
       z0(l) = z0_soil;
     }
-    catch_(l) = (catch0(ipft) + (dcatch_dlai(ipft) * lai(l)));
+    catch_(l) = (catch0[std::size_t((ipft) - 1)] + (dcatch_dlai[std::size_t((ipft) - 1)] * lai(l)));
   } }
   return;
 }

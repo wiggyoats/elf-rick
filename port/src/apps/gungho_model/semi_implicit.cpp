@@ -1175,6 +1175,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_X(model.rho, state_[igh_d]);
     builtins::setval_X(model.exner, state_[igh_p]);
     if (s.use_physics) map_physics_fields(model);
+    if (s.use_physics && model.atm) model.atm->aerosol_ukca();  // aerosol_ukca_alg
   }
 
  private:
@@ -1402,6 +1403,7 @@ class TrBdf2Timestep : public TimestepMethod {
     builtins::setval_X(model.rho, state_[igh_d]);
     builtins::setval_X(model.exner, state_[igh_p]);
     if (s.use_physics) map_physics_fields(model);
+    if (s.use_physics && model.atm) model.atm->aerosol_ukca();  // aerosol_ukca_alg
   }
 
  private:

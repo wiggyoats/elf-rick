@@ -1088,6 +1088,10 @@ def um_module_header(M, m):
         p = os.path.join(M.ROOT, 'port/src/physics', d, m + '.hpp')
         if os.path.exists(p):
             return p
+    for d in ('jules/modules', 'um/modules'):  # (a mirror kept under <module>_mod.hpp, in the module's namespace)
+        p = os.path.join(M.ROOT, 'port/src/physics', d, m + '_mod.hpp')
+        if os.path.exists(p) and ('namespace lfric::physics::%s {' % m) in open(p).read():
+            return p
     return None
 
 

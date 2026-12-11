@@ -10,7 +10,7 @@
 #include "physics/ukca/types.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/ukca/modules/nvegparm.hpp"
+#include "physics/jules/modules/nvegparm_mod.hpp"
 #include "physics/jules/modules/jules_surface_mod.hpp"
 #include "physics/jules/modules/jules_urban_mod.hpp"
 #include "physics/jules/modules/dust_parameters_mod.hpp"
@@ -46,16 +46,16 @@ void nvg_sparm(int land_pts, int* surft_pts_p, int* surft_index_p, double* z0m_s
     { const int _e2 = surft_pts(n);
     for (j = 1; j <= _e2; ++j) {
       l = surft_index(j, n);
-      catch_t(l, n) = catch_nvg((n - npft));
+      catch_t(l, n) = catch_nvg[std::size_t(((n - npft)) - 1)];
     } }
   } }
   { const int _e3 = ntype;
   for (n = (npft + 1); n <= _e3; ++n) {
-    if (l_z0_nvg((n - npft))) {
+    if (l_z0_nvg[std::size_t(((n - npft)) - 1)]) {
       { const int _e4 = surft_pts(n);
       for (j = 1; j <= _e4; ++j) {
         l = surft_index(j, n);
-        z0_t(l, n) = z0_nvg((n - npft));
+        z0_t(l, n) = z0_nvg[std::size_t(((n - npft)) - 1)];
       } }
     }
   } }
@@ -70,7 +70,7 @@ void nvg_sparm(int land_pts, int* surft_pts_p, int* surft_index_p, double* z0m_s
   if (l_moruses) {
     throw std::runtime_error("nvg_sparm: lines 116-121 not ported (not run in the BOMEX reference)");
   }
-  z0_soil = z0_nvg((soil - npft));
+  z0_soil = z0_nvg[std::size_t(((soil - npft)) - 1)];
   return;
 }
 
