@@ -234,6 +234,11 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
 }
 
 atm::Fld& AtmPhysics::fresh(const std::string& name) { return store.create_like(name, store[name]); }
+// CASIM's mechanistic (Abdul-Razzak and Ghan) droplet activation: casim_iopt_act > fixed_number
+bool AtmPhysics::casim_arg_activation() const {
+  return nml_.get_logical("microphysics", "microphysics_casim", false) &&
+         nml_.get_string("microphysics", "casim_activation", "fixed") == "arg";
+}
 atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& like) {
   return store.create_like(name, store[like]);
 }
@@ -1584,6 +1589,15 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // The mixing ratios as the stepper holds them
   for (int i = 0; i < nummr; ++i) import_field(store[mrn(i)], m.mr[i], nc);
+  if (casim_arg_activation() && outer == m.settings.outer_iterations) {
+    // The CASIM mechanistic activation works out how much liquid cloud the fast physics has made: the liquid
+    // cloud fraction on entry to the fast physics (cf_liq_pre_fast), and the liquid cloud after transport
+    // (the timestep's mr_after_adv(imr_cl), which mr(imr_cl) still is here)
+    if (!store.has("cf_liq_pre_fast")) fresh_like("cf_liq_pre_fast", "liquid_fraction");
+    if (!store.has("m_cl_pre_fast")) fresh_like("m_cl_pre_fast", mrn(imr_cl));
+    setval_X(store["cf_liq_pre_fast"], store["liquid_fraction"]);
+    setval_X(store["m_cl_pre_fast"], store[mrn(imr_cl)]);
+  }
   Fld& theta_latest = store["theta_latest"];
   if (!store.has("u_latest")) store.create_like("u_latest", store["u_physics"]);
   Fld& u_latest = store["u_latest"];
@@ -2066,14 +2080,22 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
   }
 }
 
-// casim_activate_alg (fixed activation only; ARG activation needs the GLOMAP aerosol): the droplet number from the
-// liquid cloud (with a fixed CDNC, or at the start), the ice number from the convective (or, at the start, the
-// initial) ice. With casim_cdnc_opt 'external' the casim kernel sets the droplet number from cloud_drop_no_conc.
+// casim_activate_alg: the droplet number from the liquid cloud (with a fixed CDNC, or at the start) or, with
+// casim_activation 'arg', from the Abdul-Razzak and Ghan activation of the GLOMAP aerosol for the liquid cloud the
+// fast physics has made; the ice number from the convective (or, at the start, the initial) ice. With
+// casim_cdnc_opt 'external' the casim kernel sets the droplet number from cloud_drop_no_conc.
 void AtmPhysics::casim_activate_alg(bool initialise, const std::string& theta_name) {
   using namespace atm;
-  if (nml_.get_string("microphysics", "casim_activation", "fixed") != "fixed")
-    throw std::runtime_error("atm physics: casim_activation 'arg' is not ported");
-  if (nml_.get_string("microphysics", "casim_cdnc_opt", "fixed") == "fixed" || initialise) store.call("casim_activate");
+  const bool arg = casim_arg_activation();
+  // (casim_cdnc_opt absent from the namelist: emdi, neither 'fixed' nor 'external')
+  if ((nml_.get_string("microphysics", "casim_cdnc_opt", arg ? "" : "fixed") == "fixed" && !arg) || initialise)
+    store.call("casim_activate");
+  if (arg && !initialise) {
+    Alias al = {{"theta", theta_name}};
+    // the end-of-step exner on Wtheta, as for casim_ice_act below
+    if (store.has("exner_wth")) al["exner_wth"] = "exner_wth";
+    store.call("casim_arg_act", {}, al);
+  }
   if (sections().conv_um || initialise) {
     Alias al = {{"theta", theta_name}};
     if (initialise) al["dms_conv"] = mrn(imr_ci);

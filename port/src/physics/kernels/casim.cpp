@@ -1,11 +1,14 @@
 // casim_kernel_mod: interface to the CASIM microphysics (per column), ported from the Fortran kernel.
 #include "physics/kernels/casim.hpp"
 
+#include <cfloat>
 #include <cmath>
+#include <string>
 #include <stdexcept>
 
 #include "physics/casim/casim_init.hpp"
 #include "physics/casim/casim_switches.hpp"
+#include "physics/casim/casim_ukca_aerosol.hpp"
 #include "physics/casim/generic_diagnostic_variables.hpp"
 #include "physics/casim/casim_diagnostics_mod.hpp"
 #include "physics/casim/micro_main.hpp"
@@ -24,6 +27,14 @@
 #include "physics/um/modules/timestep_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
+#include "physics/ukca/modules/chemistry_constants_mod.hpp"
+#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
+#include "physics/ukca/modules/ukca_constants.hpp"
+#include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_scavenging_mod.hpp"
+#include "physics/ukca/modules/um_ukca_init_mod.hpp"
+#include "physics/ukca/um_ukca_init.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 
@@ -33,6 +44,92 @@ using namespace casim;
 using casim::generic_diagnostic_variables::casdiags;
 
 constexpr double min_cdnc_sea_ice = 5.0e+06;
+
+// casim_ukca_tracer_column (support/casim_ukca_tracer_mod.f90) and aerosol_extract_convert
+// (large_scale_precipitation/CASIM/aerosol_extract_convert_mod.f90) for one column: the CASIM aerosol modes
+// (aer[0..5] soluble Aitken/accumulation/coarse mass and number, aer[8..9] coarse dust, aer[13..14] accumulation
+// dust, aer[17..19] the soluble modes' hygroscopicity) from the GLOMAP mode tracers.
+void casim_glomap_aerosol(int nl, int wb, const double* const tr[21], const char* const names[21][2],
+                          const double* exner, const double* theta, double p_zero, double kappa, A3<double>& rho,
+                          A3<double>* aer) {
+  namespace ms = uk::ukca_mode_setup;
+  (void)names;
+  A2<double> tracer = casim_ukca_tracer_column(nl, wb, tr);
+  A1<double> p_layer(0, nl), t_work(1, nl);
+  for (int k = 0; k <= nl; ++k) p_layer(k) = p_zero * frpow(exner[wb + k], 1.0 / kappa);
+  for (int k = 1; k <= nl; ++k) t_work(k) = exner[wb + k] * theta[wb + k];
+
+  // aerosol_extract_convert
+  auto& gv = uk::ukca_config_specification_mod::glomap_variables;
+  using uk::ukca_scavenging_mod::mmr_index_um;
+  using uk::ukca_scavenging_mod::nmr_index_um;
+  constexpr double mmw = uk::ukca_constants::mmw;
+  constexpr double rho_water = water_constants_mod::rho_water;
+  const double boltzmann = uk::chemistry_constants_mod::boltzmann;
+  constexpr double rmdi = -32768.0 * 32768.0;
+  constexpr double real_eps = DBL_EPSILON;
+  A3<double>& ait_m = aer[0]; A3<double>& ait_n = aer[1];
+  A3<double>& acc_m = aer[2]; A3<double>& acc_n = aer[3];
+  A3<double>& cor_m = aer[4]; A3<double>& cor_n = aer[5];
+  A3<double>& cdu_m = aer[8]; A3<double>& cdu_n = aer[9];
+  A3<double>& adu_m = aer[13]; A3<double>& adu_n = aer[14];
+  A3<double>& ait_bk = aer[17]; A3<double>& acc_bk = aer[18]; A3<double>& cor_bk = aer[19];
+  A1<double> ait_v(1, nl, 0.0), acc_v(1, nl, 0.0), cor_v(1, nl, 0.0);
+  for (int k = 1; k <= nl; ++k) {
+    ait_m(k, 1, 1) = 0.0; acc_m(k, 1, 1) = 0.0; cor_m(k, 1, 1) = 0.0;
+    adu_m(k, 1, 1) = 0.0; cdu_m(k, 1, 1) = 0.0;
+    ait_bk(k, 1, 1) = 0.0; acc_bk(k, 1, 1) = 0.0; cor_bk(k, 1, 1) = 0.0;
+  }
+  for (int imode = ms::mode_ait_sol; imode <= ms::mode_cor_insol; ++imode) {
+    if (!gv.mode(imode)) continue;
+    for (int icp = 1; icp <= gv.ncp; ++icp) {
+      if (!gv.component(imode, icp)) continue;
+      const int i_cpt = mmr_index_um(imode, icp);
+      auto sol = [&](A3<double>& m, A3<double>& bk, A1<double>& v) {
+        for (int k = 1; k <= nl; ++k) {
+          m(k, 1, 1) = m(k, 1, 1) + tracer(k, i_cpt);
+          bk(k, 1, 1) = bk(k, 1, 1) + gv.no_ions(icp) * mmw * tracer(k, i_cpt) / (rho_water * gv.mm(icp));
+          v(k) = v(k) + tracer(k, i_cpt) / gv.rhocomp(icp);
+        }
+      };
+      switch (imode) {
+        case ms::mode_ait_sol: sol(ait_m, ait_bk, ait_v); break;
+        case ms::mode_acc_sol: sol(acc_m, acc_bk, acc_v); break;
+        case ms::mode_cor_sol: sol(cor_m, cor_bk, cor_v); break;
+        case ms::mode_acc_insol:
+          for (int k = 1; k <= nl; ++k) adu_m(k, 1, 1) = adu_m(k, 1, 1) + tracer(k, i_cpt);
+          break;
+        case ms::mode_cor_insol:
+          for (int k = 1; k <= nl; ++k) cdu_m(k, 1, 1) = cdu_m(k, 1, 1) + tracer(k, i_cpt);
+          break;
+        default: break;
+      }
+    }
+    const int i_cpt = nmr_index_um(imode);
+    A3<double>* num = nullptr;
+    switch (imode) {
+      case ms::mode_ait_sol: num = &ait_n; break;
+      case ms::mode_acc_sol: num = &acc_n; break;
+      case ms::mode_cor_sol: num = &cor_n; break;
+      case ms::mode_acc_insol: num = &adu_n; break;
+      case ms::mode_cor_insol: num = &cdu_n; break;
+      default: break;
+    }
+    if (num) {
+      for (int k = 1; k <= nl; ++k) {
+        const double aird = p_layer(k) / (t_work(k) * boltzmann);
+        (*num)(k, 1, 1) = tracer(k, i_cpt) * aird / rho(k, 1, 1);
+      }
+    }
+  }
+  // (the Aitken test is on the volume; the accumulation and coarse tests are on the hygroscopicity itself)
+  for (int k = 1; k <= nl; ++k)
+    ait_bk(k, 1, 1) = std::fabs(ait_v(k)) < real_eps ? rmdi : ait_bk(k, 1, 1) / ait_v(k);
+  for (int k = 1; k <= nl; ++k)
+    acc_bk(k, 1, 1) = std::fabs(acc_bk(k, 1, 1)) < real_eps ? rmdi : acc_bk(k, 1, 1) / acc_v(k);
+  for (int k = 1; k <= nl; ++k)
+    cor_bk(k, 1, 1) = std::fabs(cor_bk(k, 1, 1)) < real_eps ? rmdi : cor_bk(k, 1, 1) / cor_v(k);
+}
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const auto& nml = ctx.config;
@@ -113,7 +210,22 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   double* conv_ppn_frac = r.r8("conv_ppn_frac_data");
   const bool l_conv_ppn = r.get("conv_ppn_frac_data").count() > 1;
   const bool ls_graup_3d_flag = casim_diagnostics_mod::ls_graup_3d_flag;
-  if (casim::casim_switches::l_ukca_aerosol) throw std::runtime_error("casim: UKCA aerosol not ported");
+  const bool l_glomap = casim::casim_switches::l_ukca_aerosol && mphys_inputs_mod::casim_aerosol_option > 0;
+  // the GLOMAP mode tracers (casim_ukca_tracer_column), in the Fortran's argument order
+  static const char* const ukca_tracer_args[21][2] = {
+      {"n_ait_sol_data", "n_ait_sol"}, {"ait_sol_su_data", "ait_sol_su"}, {"ait_sol_bc_data", "ait_sol_bc"},
+      {"ait_sol_om_data", "ait_sol_om"}, {"n_acc_sol_data", "n_acc_sol"}, {"acc_sol_su_data", "acc_sol_su"},
+      {"acc_sol_bc_data", "acc_sol_bc"}, {"acc_sol_om_data", "acc_sol_om"}, {"acc_sol_ss_data", "acc_sol_ss"},
+      {"n_cor_sol_data", "n_cor_sol"}, {"cor_sol_su_data", "cor_sol_su"}, {"cor_sol_bc_data", "cor_sol_bc"},
+      {"cor_sol_om_data", "cor_sol_om"}, {"cor_sol_ss_data", "cor_sol_ss"}, {"n_ait_ins_data", "n_ait_ins"},
+      {"ait_ins_bc_data", "ait_ins_bc"}, {"ait_ins_om_data", "ait_ins_om"}, {"n_acc_ins_data", "n_acc_ins"},
+      {"acc_ins_du_data", "acc_ins_du"}, {"n_cor_ins_data", "n_cor_ins"}, {"cor_ins_du_data", "cor_ins_du"}};
+  const double* ukca_tr[21] = {};
+  if (l_glomap) {
+    // the model runs um_ukca_init at start-up
+    uk::um_ukca_init(nml, undf_wth / (nlayers + 1), nml.get_real("timestepping", "dt"));
+    for (int i = 0; i < 21; ++i) ukca_tr[i] = r.r8(ukca_tracer_args[i][0]);
+  }
 
   const int np = undf_wth / (nlayers + 1);
   const int nl = nlayers;
@@ -190,6 +302,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
       cfsnow(k, 1, 1) = cff_wth[wb + k];
       cfice(k, 1, 1) = cfsnow(k, 1, 1);
     }
+    // Overwrite the zeroed aerosol above with the GLOMAP modal aerosol
+    if (l_glomap) casim_glomap_aerosol(nl, wb, ukca_tr, ukca_tracer_args, exner_in_wth, theta_in_wth, p_zero, kappa,
+                                       rho, aer);
+
     cfrain(nl, 1, 1) = 0.0;
     cfgr(nl, 1, 1) = 0.0;
     for (int k = nl - 1; k >= 1; --k) {

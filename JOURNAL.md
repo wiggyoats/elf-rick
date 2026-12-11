@@ -5067,3 +5067,41 @@ named routine's arguments on entry and exit (and `F2C_PROBES` adds values at giv
   step as the Fortran does. No earlier case reached that branch.
 
 **Checks:** full suite 376/376 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — CASIM with GLOMAP aerosol and ARG activation: glob-gal10-casim-ukca bit for bit
+
+A new case, `glob-gal10-casim-ukca` (`make_glob_cases.sh gal10-casim-ukca`), is glob-gal10-ukca with CASIM
+microphysics fed by the GLOMAP modes: `casim_activation='arg'` (`casim_iopt_act` = Abdul-Razzak and Ghan),
+soluble and insoluble aerosol modes, `l_ukca_aerosol`, and RADAER off. `regression_atm_glob_gal10_casim_ukca`
+(1 rank, 4 steps) is bit for bit with the Fortran. Captured in the model and compared with `compare_captures.py
+--all`, all 138 calls the port captures are identical apart from jules_exp's stencil-dofmap padding.
+
+**Ported, guided by the case's gcov coverage:**
+- CASIM `aerosol_routines`: `examine_aerosol` (without aerosol processing, which refuses), `AbdulRazzakGhan2000`
+  (without already-activated aerosol), `moment_logn`, `upperpartial_moment_logn`,
+  `invert_partial_moment_betterapprox`, `normal_quantile`.
+- CASIM `activate`, case 3 (ARG): the activated number per mode and the activated mass from the partial moments;
+  `Dv_mean` from `shipway_constants` (it is called for every activation, not only Shipway's).
+- `micro_main` with aerosol: the aerosol fields and tendencies are allocated and copied by index, and
+  `microphysics_common` adds the aerosol increments. Aerosol processing (`l_process`) still refuses.
+- The casim kernel's GLOMAP block: `casim_ukca_tracer_column` and `aerosol_extract_convert` (masses, numbers via
+  the air number density, and the soluble modes' hygroscopicity).
+- `casim_arg_act` (new kernel): `examine_ukca_aerosol_column` and `activate_column_ukca`
+  (`physics/casim/casim_ukca_aerosol.cpp`), with `w + wvarfac*sqrt(wvar)` clamped to [0.01, 4] m/s.
+- A kcap runner for `casim_conv_inc` (the model applies it inline).
+
+**Into the model:** `casim_activate_alg` calls `casim_arg_act` after the step (with the end-of-step exner, as
+`casim_ice_act`). It needs two copies taken at the start of the last outer iteration's fast physics:
+`cf_liq_pre_fast` (the liquid cloud fraction) and `m_cl_pre_fast` (the Fortran's `mr_after_adv(imr_cl)`, the liquid
+cloud after transport). The first attempt copied the store's mixing ratios before `fast_physics` imports them from
+the model, so `m_cl_pre_fast` held the previous phase's values; the in-model capture showed it at once.
+
+**Namelist defaults:** this case's `&microphysics` leaves out `casim_cdnc_opt` and `prog_tnuc`. The Fortran
+keeps `emdi` and `.false.`; the port now does the same instead of stopping.
+
+**Possible upstream defect** (UPSTREAM_ISSUES N13): `aerosol_extract_convert` sets an empty mode's hygroscopicity
+to `rmdi`, but tests the Aitken mode's volume and the other modes' unnormalised hygroscopicity, so the thresholds
+differ by orders of magnitude.
+
+**Checks:** `kcap_casim`, `kcap_casim_arg_act` and `kcap_casim_conv_inc` on the case, 4 of 4 each (now in ctest);
+full suite 380/380 (`thr`), `rsolver64` 186/186.
