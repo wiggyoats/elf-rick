@@ -119,6 +119,10 @@ Fld& Store::create(const std::string& name) {
     // a case with other levels has the same ndata and its own undf)
     if (f.empty) n = 1;
   }
+  // (a size gone wrong would take the machine's memory before anything else failed)
+  if (n > std::size_t(1) << 28)
+    throw std::runtime_error("atm physics: field " + name + " would hold " + std::to_string(n) + " values (" +
+                             std::to_string(f.ndata) + " per dof): its layout is not ported");
   if (f.is_int)
     f.i.assign(n, f.empty ? 0 : imdi);
   else

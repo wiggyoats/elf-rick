@@ -783,16 +783,14 @@ void AtmPhysics::rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc) {
   namespace soc = lfric::physics::socrates_init_mod;
   if (!(sc.rad || sc.jules)) return;
   const int n_surf_tile = lfric::physics::jules_control_init_mod::n_surf_tile;
-  // (without radiation n_lw_band is never set: the reference's integer fill)
-  const int n_lw_band = sc.rad ? soc::n_lw_band : 31173;
+  const int n_lw_band = soc::n_lw_band;
   if (sc.rad) {
     store.create_2d("tile_sw_direct_albedo", soc::n_sw_band * n_surf_tile);
     store.create_2d("tile_sw_diffuse_albedo", soc::n_sw_band * n_surf_tile);
   }
-  if (sc.rad)
-    store.create_2d("tile_lw_albedo", n_lw_band * n_surf_tile);
-  else
-    fresh("tile_lw_albedo");
+  // (without radiation n_lw_band is never set and the Fortran sizes this field from an integer fill, 31173 bands:
+  // gigabytes on a large mesh. Only the radiation kernels read it, so one value per column stands in.)
+  store.create_2d("tile_lw_albedo", sc.rad ? n_lw_band * n_surf_tile : 1);
   const bool inc_albedos = sc.rad && nml_.get_logical("radiation", "l_inc_radstep", false);
   if (inc_albedos) {
     store.create_2d("tile_swinc_direct_albedo", soc::n_swinc_band * n_surf_tile);
