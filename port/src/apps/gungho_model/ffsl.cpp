@@ -394,6 +394,55 @@ void FluxPrecomputations::initialise_tracer(Model& model, const int splitting, c
   initialised_ = true;
 }
 
+void FluxPrecomputations::initialise_tracer_flux(Model& model, const int splitting, const int num_substeps,
+                                                 const Field& ref_field, const Field& flux) {
+  if (!model.settings.transport.share_stencil_extent)
+    throw std::runtime_error("gungho_model port: share_stencil_extent = false is not ported");
+  const int num_split_steps = get_num_split_steps(splitting);
+  reset(model, splitting, num_substeps, num_split_steps * num_substeps, "tracer");
+  max_extent_computed_ = false;
+  ref_fields_[0][0] = Field(model.fs(FsKind::W3), "ref_field");
+  builtins::setval_X(ref_fields_[0][0], ref_field);
+  ref_masses_[0][0] = Field(model.fs(FsKind::W3), "ref_mass");
+  builtins::X_times_Y(ref_masses_[0][0], get_detj_at_w3(model), ref_fields_[0][0]);
+  set_total_ref_flux(flux);
+  const Field flux_hori(model.fs(FsKind::W2H), "flux_hori"), flux_vert(model.fs(FsKind::W2V), "flux_vert");
+  if (splitting != splitting_none) split_w2_field_ffsl(model, flux_hori, flux_vert, flux);
+  for (int i = 1; i <= num_substeps; ++i)
+    for (int j = 1; j <= num_split_steps; ++j) {
+      const r_def factor = get_splitting_factor(splitting, j) / static_cast<r_def>(num_substeps);
+      Step& st = steps_[0][(i - 1) * num_split_steps + j - 1];
+      switch (get_splitting_direction(splitting, j)) {
+        case Direction::d3:
+          st.ref_flux = Field(model.fs(FsKind::W2), "ref_flux");
+          builtins::a_times_X(st.ref_flux, factor, flux);
+          break;
+        case Direction::h:
+          st.ref_flux = Field(model.fs(FsKind::W2H), "ref_flux");
+          builtins::a_times_X(st.ref_flux, factor, flux_hori);
+          break;
+        case Direction::v:
+          st.ref_flux = Field(model.fs(FsKind::W2V), "ref_flux");
+          builtins::a_times_X(st.ref_flux, factor, flux_vert);
+          break;
+      }
+    }
+  initialised_ = true;
+}
+
+void FluxPrecomputations::set_total_ref_flux(const Field& flux) {
+  if (!total_ref_flux_.is_initialised()) total_ref_flux_ = Field(flux.fs_ptr(), "total_ref_flux");
+  builtins::setval_X(total_ref_flux_, flux);
+}
+
+void FfslTransport::initialise_flux_precomputations(const Field& ref_flux) {
+  if (tracer.is_initialised())
+    throw std::runtime_error("Trying to initialise flux_precomputations but it is already initialised");
+  tracer.initialise_tracer_flux(model, reference_splitting, num_substeps, ref_field, ref_flux);
+  if (!tracer.check_all_reference_field())
+    throw std::runtime_error("gungho_model port: recovering from unsafe reference fields is not ported");
+}
+
 void FluxPrecomputations::initialise_step(const int step, const Field& flux) {
   Step& st = steps_[0].at(step - 1);
   st.ref_flux = Field(flux.fs_ptr(), "ref_flux");
@@ -1109,7 +1158,10 @@ void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const 
     builtins::X_minus_Y(field_np1, ft.field_n, increment);
     if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
   }
-  if (ft.name == "density") ft.tc.get_flux_precomputations().initialise_step(ft.split_step, flux);
+  if (ft.name == "density") {
+    ft.tc.get_flux_precomputations().initialise_step(ft.split_step, flux);
+    if (final_split_step) ft.tc.get_flux_precomputations().set_total_ref_flux(sum_flux);
+  }
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
 }
 

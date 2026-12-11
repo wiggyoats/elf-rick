@@ -213,7 +213,14 @@ class FluxPrecomputations {
   void initialise_unity_steps(Model& model, int splitting, int num_substeps, const std::vector<lfric::Field>& fluxes);
   void initialise_tracer(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
                          int max_courant_num);
+  // As initialise_tracer, with the whole step's flux given and split over the
+  // steps (transport_controller%initialise_flux_precomputations).
+  void initialise_tracer_flux(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
+                              const lfric::Field& flux);
   void initialise_step(int step, const lfric::Field& ref_flux);
+  // The flux of the whole step: set at the dry field's last split step, or given.
+  void set_total_ref_flux(const lfric::Field& flux);
+  const lfric::Field& total_ref_flux() const { return total_ref_flux_; }
   bool check_all_reference_field();
   const lfric::Field& ref_field(int step, int m = 0);
   const lfric::Field& ref_mass(int step, int m = 0);
@@ -252,6 +259,7 @@ class FluxPrecomputations {
   std::array<std::vector<lfric::Field>, 2> ref_fields_;  // [mesh][num_steps + 1]
   bool max_extent_computed_ = false;
   int max_extent_ = 0;
+  lfric::Field total_ref_flux_;
 };
 
 // State of one call of gungho_transport_control with split FFSL transport
@@ -299,6 +307,9 @@ struct FfslTransport {
   // (adjust_vhv_wind): builds the unity precomputations from adjusted fluxes.
   void initialise_watkins();
   FluxPrecomputations& get_flux_precomputations();
+  // transport_controller%initialise_flux_precomputations: the tracer
+  // precomputations from the given flux of the whole step.
+  void initialise_flux_precomputations(const lfric::Field& ref_flux);
   lfric::Field ref_field;  // the density at the start of transport (ref_field_rtran)
   int get_dep_stencil_extent();
 };

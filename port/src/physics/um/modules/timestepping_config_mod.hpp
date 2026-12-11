@@ -8,7 +8,7 @@
 
 namespace lfric::physics::timestepping_config_mod {
 
-constexpr int method_semi_implicit = 1, method_rk = 2, method_jules = 3;  // (values are only compared)
+constexpr int method_semi_implicit = 1, method_rk = 2, method_jules = 3, method_tr_bdf2 = 4;  // (values are only compared)
 inline int outer_iterations = 0;
 inline int method = 0;
 
@@ -19,6 +19,7 @@ inline void init(const lfric::NamelistFile& nml) {
   if (m == "semi_implicit") method = method_semi_implicit;
   else if (m == "rk") method = method_rk;
   else if (m == "jules") method = method_jules;
+  else if (m == "tr_bdf2") method = method_tr_bdf2;
   else throw std::runtime_error("timestepping_config_mod: method " + m + " not ported");
 }
 

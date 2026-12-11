@@ -63,7 +63,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10_mol | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_mol` (2 steps). 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel) |
 | nwp_gal10_ragged (C48) | **matches the Fortran** over 2 steps (orographic drag in segments of `gw_segment` columns) |
 | nwp_casim | **matches the Fortran**: test `regression_atm_glob_casim` (24 steps) |
-| nwp_gal10-tr_bdf2 | the moist TR-BDF2 timestep with physics (`tr_bdf2_timestep_alg_mod`, about 1,800 lines): the port's TR-BDF2 is dry dynamics only |
+| nwp_gal10-tr_bdf2 | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_trbdf2` (C12, 12 steps; XIOS diagnostics off) |
 | nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
@@ -89,8 +89,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6 (2026-12-11). Left: tr_bdf2 (the moist
-   TR-BDF2 timestep). Nudging needs ERA5 files (Tier B).
+   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
+   ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
 8. **Exoplanets**, if socrates-spectral can be obtained.

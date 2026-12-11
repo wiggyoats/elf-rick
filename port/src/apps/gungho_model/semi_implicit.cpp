@@ -1197,11 +1197,8 @@ class TrBdf2Timestep : public TimestepMethod {
  public:
   explicit TrBdf2Timestep(Model& model) {
     const Settings& s = model.settings;
-    if (s.si_momentum_equation || !s.use_wavedynamics || s.horizontal_transport_predictor ||
-        s.si.guess_np1 || s.limit_cfl || s.transport.cheap_update)
+    if (s.si_momentum_equation || !s.use_wavedynamics || s.si.guess_np1 || s.limit_cfl || s.transport.cheap_update)
       throw std::runtime_error("gungho_model port: this combination of TR-BDF2 options is not ported");
-    if (s.moisture_formulation != "dry")
-      throw std::runtime_error("gungho_model port: TR-BDF2 is ported for dry dynamics only");
     if (!s.si.split_w && (model.k_h == 0 && model.k_v == 0)) throw std::runtime_error("gungho_model port: split_w = .false. is ported at higher order only");
     if (static_cast<int>(s.inner_iterations_tr.size()) < s.outer_iterations ||
         static_cast<int>(s.inner_iterations_bdf2.size()) < s.outer_iterations)
@@ -1238,11 +1235,31 @@ class TrBdf2Timestep : public TimestepMethod {
       builtins::setval_X(state_m_[i], state_[i]);
       builtins::setval_X(state_dag_[i], state_[i]);
     }
+    const bool moist = s.moisture_formulation != "dry";
+    const bool moist_correction = moist && s.solver_moisture_conservation;
+    if (moist) {
+      if (!mr_n_[0].is_initialised())
+        for (int i = 0; i < nummr; ++i) {
+          mr_n_[i] = Field(model.mr[i].fs_ptr(), "mr_n");
+          mr_dag_[i] = Field(model.mr[i].fs_ptr(), "mr_dag");
+          mr_bdf_[i] = Field(model.mr[i].fs_ptr(), "mr_bdf");
+        }
+      for (int i = 0; i < nummr; ++i) {
+        builtins::setval_X(mr_n_[i], model.mr[i]);
+        builtins::setval_X(mr_dag_[i], model.mr[i]);
+      }
+      if (!total_dry_flux_.is_initialised()) {
+        total_dry_flux_ = Field(model.u.fs_ptr(), "total_dry_flux");
+        dry_flux_ = Field(model.u.fs_ptr(), "dry_flux_solver");
+      }
+      builtins::setval_c(total_dry_flux_, 0.0);
+    }
     if (s.use_physics) {
-      slow_physics(model, du_, dtheta_, mr_unused_);
+      slow_physics(model, du_, dtheta_, mr_dag_);
       builtins::inc_X_plus_Y(state_dag_[igh_t], dtheta_);
       builtins::inc_X_plus_Y(state_dag_[igh_u], du_);
     }
+    const std::array<Field, nummr>* mr_out = moist ? &model.mr : nullptr;
     const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
     if ((timestep_ - 1) % reference_reset_freq == 0) {
       for (SiStage* st : {tr_.get(), bdf2_.get()}) {
@@ -1250,7 +1267,8 @@ class TrBdf2Timestep : public TimestepMethod {
         compute_helmholtz_operators(model, st->levels);
       }
     }
-    const Field no_dry_flux;  // the dry flux is only accumulated with moisture
+    const Field no_dry_flux;
+    const Field& dry_flux = moist_correction ? dry_flux_ : no_dry_flux;  // accumulated by the solver
 
     // ---- TR stage ----
     rhs_alg(model, rhs_n_, tr_gamma * dt, state_dag_, state_n_, false, true);
@@ -1262,9 +1280,12 @@ class TrBdf2Timestep : public TimestepMethod {
     if (s.transport.use_density_predictor) density_predictor(model, state_to_adv_[igh_d], state_n_[igh_u], tr_gamma * dt);
     const Operator* mm_vel_tr = s.dlayer_on ? &get_mm_w2_dl(model, tr_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
-      const TransportOuterState outer_tr{outer, nullptr, nullptr, nullptr, make_tracer_hook(model, outer, Stepper::tr)};
-      gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr, nullptr,
-                                   nullptr, &outer_tr);
+      if (moist_correction) builtins::setval_c(dry_flux_, 0.0);
+      TransportOuterState outer_tr{outer, nullptr, nullptr, &state_dag_[igh_d], make_tracer_hook(model, outer, Stepper::tr)};
+      outer_tr.rho_d_n_start = &state_dag_[igh_d];
+      if (moist) outer_tr.total_dry_flux = &total_dry_flux_;
+      gungho_transport_control_alg(model, rhs_adv_, state_to_adv_, state_m_[igh_u], state_n_[igh_u], Stepper::tr, mr_out,
+                                   moist ? &mr_dag_ : nullptr, &outer_tr);
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_dag_[igh_d], rhs_adv_[igh_d]);
       if (outer == s.outer_iterations) {
@@ -1285,7 +1306,8 @@ class TrBdf2Timestep : public TimestepMethod {
           builtins::setval_c(rhs_m_[igh_d], 0.0);
           builtins::setval_c(rhs_m_[igh_t], 0.0);
         }
-        solver_step(model, *tr_, state_m_, rhs_m_, inner == 1, no_dry_flux);
+        solver_step(model, *tr_, state_m_, rhs_m_, inner == 1, dry_flux);
+        if (moist) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_m_);
       }
     }
@@ -1298,6 +1320,13 @@ class TrBdf2Timestep : public TimestepMethod {
       builtins::X_plus_Y(state_q_[i], state_q_[i], state_dag_[i]);
       builtins::aX_plus_bY(state_bdf_[i], 1.0 - tr_gamma3, state_q_[i], tr_gamma3, state_m_[i]);
     }
+    if (moist_correction) {
+      builtins::inc_a_times_X(tr_gamma3, dry_flux_);
+      builtins::inc_X_plus_Y(total_dry_flux_, dry_flux_);
+      solver_moist_correction(model, model.mr, state_bdf_[igh_d], state_aft_adv_[igh_d], dry_flux_);
+    }
+    if (moist)
+      for (int i = 0; i < nummr; ++i) builtins::setval_X(mr_bdf_[i], model.mr[i]);
     // compute_rhs_bdf_from_state_bdf
     builtins::setval_c(rhs_bdf_[igh_u], 0.0);
     ops::matrix_vector(rhs_bdf_[igh_u], state_bdf_[igh_u], c.mass_matrix(FsKind::W2));
@@ -1309,9 +1338,12 @@ class TrBdf2Timestep : public TimestepMethod {
     // ---- BDF2 stage ----
     const Operator* mm_vel_bdf2 = s.dlayer_on ? &get_mm_w2_dl(model, bdf2_->levels[0]) : nullptr;
     for (int outer = 1; outer <= s.outer_iterations; ++outer) {
-      const TransportOuterState outer_bdf{outer, nullptr, nullptr, nullptr, make_tracer_hook(model, outer, Stepper::bdf2)};
-      gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2, nullptr,
-                                   nullptr, &outer_bdf);
+      if (moist_correction) builtins::setval_c(dry_flux_, 0.0);
+      TransportOuterState outer_bdf{outer, nullptr, nullptr, &state_bdf_[igh_d], make_tracer_hook(model, outer, Stepper::bdf2)};
+      outer_bdf.rho_d_n_start = &state_dag_[igh_d];
+      if (moist) outer_bdf.total_dry_flux = &total_dry_flux_;
+      gungho_transport_control_alg(model, rhs_adv_, state_bdf_, state_[igh_u], state_n_[igh_u], Stepper::bdf2, mr_out,
+                                   moist ? &mr_bdf_ : nullptr, &outer_bdf);
       if (s.use_physics && s.physics.write_conservation_diag && outer == s.outer_iterations)
         after_transport_diag(model, state_bdf_[igh_d], rhs_adv_[igh_d]);
       weak_form_theta(c);
@@ -1336,13 +1368,29 @@ class TrBdf2Timestep : public TimestepMethod {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
         }
-        solver_step(model, *bdf2_, state_, rhs_np1_, inner == 1, no_dry_flux);
+        solver_step(model, *bdf2_, state_, rhs_np1_, inner == 1, dry_flux);
+        if (moist) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
+      }
+      if (moist_correction && outer == s.outer_iterations) {
+        const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
+        builtins::X_plus_Y(rho_star, rhs_adv_[igh_d], state_bdf_[igh_d]);
+        solver_moist_correction(model, model.mr, state_[igh_d], rho_star, dry_flux_);
       }
     }
 
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);  // mixing_alg
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
+    if (s.use_physics && s.physics.um_physics && s.physics.cloud == "um") {
+      // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
+      if (!dtheta_cld_.is_initialised()) {
+        dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
+        builtins::setval_c(dtheta_cld_, 0.0);
+      }
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
+    }
+    if (moist) moist_dyn_factors(model);
     builtins::setval_X(model.u, state_[igh_u]);
     builtins::setval_X(model.theta, state_[igh_t]);
     builtins::setval_X(model.rho, state_[igh_d]);
@@ -1360,8 +1408,9 @@ class TrBdf2Timestep : public TimestepMethod {
 
   Bundle state_, state_n_, state_m_, state_dag_, state_to_adv_, state_aft_adv_, state_q_, state_bdf_;
   Bundle rhs_n_, rhs_m_, rhs_bdf_, rhs_np1_, rhs_adv_, rhs_phys_;
-  std::array<Field, nummr> mr_unused_;
-  Field du_, dtheta_;
+  std::array<Field, nummr> mr_n_, mr_dag_, mr_bdf_;  // the mixing ratios at the start, after slow physics, for BDF2
+  Field total_dry_flux_, dry_flux_;
+  Field du_, dtheta_, dtheta_cld_;
   std::unique_ptr<SiStage> tr_, bdf2_;
   int timestep_ = 0;
 };
