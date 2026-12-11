@@ -992,6 +992,9 @@ void jules_exp_code(
     at(ashtf_prime_tile, mtile(1, i) + first_sea_tile - 1) = ashtf_prime_sea(i, 1);
     at(dtstar_tile, mtile(1, i) + first_sea_tile - 1) = dtstar_sea(i, 1);
   }
+  // only used with multi-category sea ice
+  if (n_sea_ice_tile > 1)
+    for (int i = 1; i <= n; ++i) at(rhokh_tile, mtile(1, i) + first_sea_tile - 1) = rhokh_sea(i, 1);
   for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
     const int i_sice = nn - first_sea_ice_tile + 1;
     for (int i = 1; i <= n; ++i) {
