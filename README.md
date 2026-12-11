@@ -310,6 +310,9 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
 
+These, with the defects found since in the physics, are collected for reporting to the Met Office in
+`UPSTREAM_ISSUES.md`, sorted by effect and checked against the source.
+
 ## What was ported
 
 | LFRic Fortran | Port |
