@@ -340,6 +340,13 @@ Settings Settings::from_file(const std::string& path) {
     t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
     t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
     if (t.wind_mono_top) t.wind_mono_top_depth = nml.get_int("transport", "wind_mono_top_depth");
+    if (nml.get_logical("formulation", "use_physics", false) &&
+        nml.get_string("section_choice", "microphysics", "none") == "um") {
+      if (nml.get_logical("microphysics", "microphysics_casim", false))
+        t.nummr_to_transport = 6;
+      else if (nml.get_string("microphysics", "graupel_scheme", "none") == "modified")
+        t.nummr_to_transport = 5;
+    }
     t.theta_dispersion_correction = nml.get_logical("transport", "theta_dispersion_correction", false);
     // Transport only runs with wave dynamics (lfric_atm's single-column
     // configurations set theta_variable = 'moist' with use_wavedynamics off).

@@ -206,7 +206,37 @@ void melt_ctl(int n_points, int* nc_p, int* index_ic_p, float* linear_qs_p, floa
           }
         } }
         if ((nc_cor > 0)) {
-          throw std::runtime_error("melt_ctl: lines 484-546 not ported (not run in the BOMEX reference)");
+          // set check-again at corrected points already checked for an earlier species
+          for (ic2 = 1; ic2 <= nc_cor; ++ic2) {
+            ic = index_ic_cor(ic2);
+            l_check_again(ic) = (l_check_again(ic) || l_checked(ic));
+          }
+          // turn melting off at these points (into the liquid species this ice melts into)
+          i_liq_mlt = cond_params(i_ice).pt->i_cond_frzmlt;
+          l_switch_on = false;
+          toggle_melt(n_points, nc_cor, &index_ic_cor(1), l_switch_on, ptr(l_sub), ptr(l_fus), ptr(cp_tot), &coefs_melt(1, 1, i_ice), &coefs_cond(1, 1, i_ice), &coefs_cond_m(1, 1, i_ice), ptr(coefs_temp), ptr(coefs_q_vap), &l_melt(1, i_ice), &coefs_cond(1, 1, i_liq_mlt), i_ice, l_trunc_mlt_p);
+          // the implicit T, q solve again with the modified coefficients
+          solve_tq(n_points, l_full_do_false, &linear_qs(1, i_ref_temp), &linear_qs(1, i_qsat_liq_ref), ptr(coefs_temp), ptr(coefs_q_vap), ptr(temperature), ptr(q_vap), ptr(imp_temp), ptr(imp_q_vap), ptr(kq_cond), ptr(kt_cond), ptr(coefs_cond), ptr(coefs_cond_m), ptr(coefs_melt), &nc_cor, &index_ic_cor(1));
+          for (ic2 = 1; ic2 <= nc_cor; ++ic2) {
+            ic = index_ic_cor(ic2);
+            dq_melt(ic, i_ice) = zero;
+          }
+          // the other species' melting rates, consistent with the new implicit solution
+          for (i_ice2 = (n_cond_species_liq + 1); i_ice2 <= n_cond_species; ++i_ice2) {
+            if (!(i_ice2 == i_ice)) {
+              nc_tmp = 0;
+              for (ic2 = 1; ic2 <= nc_cor; ++ic2) {
+                ic = index_ic_cor(ic2);
+                if (l_melt(ic, i_ice2)) {
+                  nc_tmp = (nc_tmp + 1);
+                  index_ic_tmp(nc_tmp) = ic;
+                }
+              }
+              if ((nc_tmp > 0)) {
+                proc_incr(n_points, nc_tmp, &index_ic_tmp(1), l_full_do_false, ptr(imp_temp), ptr(imp_q_vap), &coefs_melt(1, 1, i_ice2), &dq_melt(1, i_ice2));
+              }
+            }
+          }
         }
         { const int _e23 = nc_check(i_ice);
         for (ic2 = 1; ic2 <= _e23; ++ic2) {

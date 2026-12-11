@@ -1114,13 +1114,13 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       });
     }
     if (moist) {
-      // moist_mr_transport_alg: the first nummr_to_transport (4) mixing
+      // moist_mr_transport_alg: the first nummr_to_transport mixing
       // ratios are transported, the rest copied.
       log_event("Transporting moisture mixing ratio fields...", LogLevel::Debug);
       const int i = t.index_of("moisture");
       if (t.equation_form[i] != 3 && t.equation_form[i] != 2)
         throw std::runtime_error("gungho_model port: conservative moisture transport is not ported");
-      constexpr int nummr_to_transport = 4;
+      const int nummr_to_transport = t.nummr_to_transport;
       for (int imr = 0; imr < nummr_to_transport; ++imr) {
         const Field mr_np1((*mr_in)[imr].fs_ptr(), "mr_np1");
         ffsl_split_transport_field(ftc, mr_np1, (*mr_in)[imr], i);
