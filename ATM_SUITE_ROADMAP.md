@@ -38,10 +38,10 @@ dynamics and physics options but not the data paths.
 | Configuration | Reference here | Port (one step) |
 |---|---|---|
 | SCM gal10 bomex, cbl_dry, comp_tran_ref, dice2, gabls4, sahara, seaice, snow, toga; coma9 bomex/toga; comorph_dev bomex/toga; llcs; rad_gas; ral4 constrain/moruses/urban2t | yes (tests) | passes, bit-for-bit |
-| scm_gal10_cbl | no | ran |
-| scm_gal10_constrain | no | ran |
-| scm_ral4_comp_tran_ref | no | ran |
-| scm_ral4_dice2 | no | ran |
+| scm_gal10_cbl | yes (test `regression_atm_scm_gal10_cbl`) | passes, bit-for-bit |
+| scm_gal10_constrain | yes (test `regression_atm_scm_gal10_constrain`) | passes, bit-for-bit |
+| scm_ral4_comp_tran_ref | yes (test `regression_atm_scm_ral4_comp_tran_ref`) | passes, bit-for-bit |
+| scm_ral4_dice2 | yes (test `regression_atm_scm_ral4_dice2`) | passes, bit-for-bit |
 | scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | `aerosol='um'` (UKCA/GLOMAP) not ported |
 | scm_hd209458b | no | `chemistry='um'` not ported |
 | rce-BiP64x64 (radiative-convective equilibrium) | no | Smagorinsky Leonard term not ported |
@@ -86,8 +86,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 3. ~~`wind_mono_top`~~ (done 2026-12-10: the Nirvana vertical flux takes `monotone_above`; gal10 at 80 km is a test).
 4. ~~coma9 and comorph_tb differences, comorph_dev's `melt_ctl` branch~~ (done 2026-12-11: graupel is
    transported when `graupel_scheme='modified'`; CoMorph's melting switch-off branches ported).
-5. **Tier A SCM cases without references**: make the Fortran references for cbl, constrain,
-   ral4_comp_tran_ref, ral4_dice2 and add them as tests.
+5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
+   tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
    gal10 at 80 km, coma9, comorph_dev, comorph_tb, mol, regrav, pert, then casim (activation),
    tr_bdf2, chebyshev, nudging.

@@ -248,6 +248,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_ral4_urban2t|atm/scm-ral4_urban2t|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_moruses|atm/scm-ral4_moruses|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_constrain|atm/scm-ral4_constrain|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_cbl|atm/scm-gal10_cbl|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_constrain|atm/scm-gal10_constrain|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_comp_tran_ref|atm/scm-ral4_comp_tran_ref|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_dice2|atm/scm-ral4_dice2|1|1|--program-name=lfric_atm"
       # global C12 aquaplanet, dynamics only, 24 steps: horizontal transport predictor, SL outer transport
       "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dyn|atm/glob-gal10-dyn|1|1|--program-name=lfric_atm --reference-order"
