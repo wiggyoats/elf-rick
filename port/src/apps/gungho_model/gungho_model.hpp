@@ -52,6 +52,9 @@ struct NamelistTransport {
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
   int wind_mono_top_depth = 0;
+  // mr_indices_mod's nummr_to_transport as um_physics_init sets it: the mixing ratios transported (the rest copied);
+  // 4 (v, cl, r, s), 5 with UM microphysics and modified graupel, 6 with CASIM
+  int nummr_to_transport = 4;
   bool theta_dispersion_correction = false;
   std::string theta_variable = "dry";  // dry, virtual_dry (moist is not ported)
   bool adjust_theta = false;

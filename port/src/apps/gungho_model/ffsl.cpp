@@ -1815,7 +1815,7 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
   const Field dry_sh(sh_w2, "dry_flux_shifted");
   builtins::setval_c(dry_sh, 0.0);
   consist_w2_to_sh(model, dry_sh, dry_flux);
-  constexpr int nummr_to_transport = 4;
+  const int nummr_to_transport = model.settings.transport.nummr_to_transport;
   for (int i = 0; i < nummr_to_transport; ++i) {
     const Field rho_x_star(sh_w3, "rho_X_star");
     // mr is on Wtheta; the Fortran passes it beside shifted-mesh W3 fields (same dof numbering)
