@@ -704,6 +704,212 @@ struct polyh_wtheta_koren_kernel {
   }
 };
 
+// Port of koren_support_mod: the Koren limiter's phi(r) (max(0, min(2r, (1 + 2r)/3, 2)), as gfortran evaluates MIN
+// and MAX) and interpolate_to_regular_grid, the three values of a nonuniform column interpolated to a regular grid of
+// the smallest spacing, clipped to their range.
+LFRIC_KERNEL r_def koren_edge(const r_def t_centre, const r_def x, const r_def y) {
+  const r_def small_r_tran = 1.0e-30;
+  // r = y / x, but modified to avoid division by zero
+  const r_def r = y / (psy::fmax(psy::abs(x), small_r_tran) * psy::copysign(1.0, x));
+  const r_def r1 = 2.0 * r;
+  const r_def r2 = (1.0 + r1) / 3.0;
+  r_def m = r1;
+  if (r2 < m) m = r2;
+  if (2.0 < m) m = 2.0;
+  const r_def phi = m > 0.0 ? m : 0.0;
+  return t_centre + 0.5 * phi * x;
+}
+
+LFRIC_KERNEL void interpolate_to_regular_grid(const r_def tracer1, const r_def tracer2, const r_def tracer3,
+                                                     const r_def dz1, const r_def dz2, const r_def dz3, r_def& tracer1i,
+                                                     r_def& tracer2i, r_def& tracer3i) {
+  const r_def h = psy::min(dz1, psy::min(dz2, dz3));
+  const r_def fmin = psy::min(tracer1, psy::min(tracer2, tracer3));
+  const r_def fmax = psy::max(tracer1, psy::max(tracer2, tracer3));
+  const r_def b1 = dz1 + dz2, b2 = dz2 + dz3, b3 = 2.0 * dz2 + dz1;
+  const r_def d1 = b1 * (b1 + b2), d2 = b1 * b2, d3 = (b1 + b2) * b2;
+  const r_def c11 = (-3.0 * h + dz2) * (-3.0 * h - dz3) / d1;
+  const r_def c12 = (-3.0 * h + b3) * (3.0 * h + dz3) / d2;
+  const r_def c13 = (-3.0 * h + b3) * (-3.0 * h + dz2) / d3;
+  const r_def c21 = (-h + dz2) * (-h - dz3) / d1;
+  const r_def c22 = (-h + b3) * (h + dz3) / d2;
+  const r_def c23 = (-h + b3) * (-h + dz2) / d3;
+  const r_def c31 = (h + dz2) * (h - dz3) / d1;
+  const r_def c32 = (h + b3) * (-h + dz3) / d2;
+  const r_def c33 = (h + b3) * (h + dz2) / d3;
+  tracer1i = c11 * tracer1 + c12 * tracer2 + c13 * tracer3;
+  tracer2i = c21 * tracer1 + c22 * tracer2 + c23 * tracer3;
+  tracer3i = c31 * tracer1 + c32 * tracer2 + c33 * tracer3;
+  tracer1i = psy::max(fmin, psy::min(tracer1i, fmax));
+  tracer2i = psy::max(fmin, psy::min(tracer2i, fmax));
+  tracer3i = psy::max(fmin, psy::min(tracer3i, fmax));
+}
+
+inline constexpr int koren_max_levels = 512;
+
+// polyv_wtheta_koren_kernel: adds w d(tracer)/dz at the interior Wtheta levels, from upwind Koren-limited values at
+// the cell centres between them (reversible: the centred, distance-weighted values).
+struct polyv_wtheta_koren_kernel {
+  static constexpr const char* name = "polyv_wtheta_koren";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),  // advective
+                                              field(GH_REAL, GH_READ, W2V),          // wind
+                                              field(GH_REAL, GH_READ, Wtheta),       // tracer
+                                              field(GH_REAL, GH_READ, Wtheta),       // theta_height
+                                              scalar(GH_LOGICAL, GH_READ),           // reversible
+                                              scalar(GH_LOGICAL, GH_READ));          // logspace
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& advective, const psy::in<>& wind,
+                               const psy::in<>& tracer, const psy::in<>& theta_height, const bool& reversible,
+                               const bool& logspace) const {
+    const int nlayers = col.nlayers;
+    if (nlayers + 3 > koren_max_levels) Kokkos::abort("polyv_wtheta_koren: too many layers");
+    const r_def eps_r_tran = 2.220446049250313e-16;
+    // One-based as in the Fortran; tracer_1d and dz run from 0 to nlayers + 2.
+    r_def wind_1d[koren_max_levels], tracer_edge_t[koren_max_levels], tracer_edge_b[koren_max_levels];
+    r_def dtracerdz[koren_max_levels], tracer_1d[koren_max_levels], dz[koren_max_levels], zl[koren_max_levels],
+        zm[koren_max_levels];
+    for (int k = 0; k <= nlayers; ++k) {
+      wind_1d[k + 1] = wind(0, k);
+      tracer_1d[k + 1] = tracer(0, k);
+      zl[k + 1] = theta_height(0, k);
+    }
+    for (int k = 1; k <= nlayers; ++k) zm[k] = 0.5 * (zl[k] + zl[k + 1]);
+    for (int k = 2; k <= nlayers; ++k) dz[k] = zm[k] - zm[k - 1];
+    dz[0] = dz[1] = 2.0 * (zm[1] - zl[1]);
+    dz[nlayers + 1] = dz[nlayers + 2] = 2.0 * (zl[nlayers + 1] - zm[nlayers]);
+    {
+      const r_def t1 = tracer_1d[2] - tracer_1d[1];
+      const r_def t2 = tracer_1d[nlayers + 1] - tracer_1d[nlayers];
+      tracer_1d[0] = tracer_1d[1] - t1;
+      tracer_1d[nlayers + 2] = tracer_1d[nlayers + 1] + t2;
+    }
+    if (logspace)
+      for (int k = 0; k <= nlayers + 2; ++k) tracer_1d[k] = psy::log(psy::fmax(eps_r_tran, psy::abs(tracer_1d[k])));
+    if (reversible) {
+      for (int k = 1; k <= nlayers; ++k) {
+        const r_def t1 = dz[k] + dz[k + 1];
+        const r_def t2 = dz[k] / t1;
+        const r_def t3 = 1.0 - t2;
+        tracer_edge_t[k] = t3 * tracer_1d[k] + t2 * tracer_1d[k + 1];
+      }
+      if (logspace)
+        for (int k = 1; k <= nlayers; ++k) tracer_edge_t[k] = psy::exp(tracer_edge_t[k]);
+      for (int k = 2; k <= nlayers; ++k) dtracerdz[k] = tracer_edge_t[k] - tracer_edge_t[k - 1];
+    } else {
+      for (int k = 1; k <= nlayers + 1; ++k) {
+        r_def t1, t2, t3;
+        interpolate_to_regular_grid(tracer_1d[k - 1], tracer_1d[k], tracer_1d[k + 1], dz[k - 1], dz[k], dz[k + 1], t1,
+                                    t2, t3);
+        tracer_edge_t[k] = koren_edge(t2, t2 - t1, t3 - t2);
+        tracer_edge_b[k] = koren_edge(t2, t2 - t3, t1 - t2);
+      }
+      if (logspace)
+        for (int k = 1; k <= nlayers + 1; ++k) {
+          tracer_edge_t[k] = psy::exp(tracer_edge_t[k]);
+          tracer_edge_b[k] = psy::exp(tracer_edge_b[k]);
+        }
+      for (int k = 2; k <= nlayers; ++k)
+        dtracerdz[k] = wind_1d[k] > 0.0 ? tracer_edge_t[k] - tracer_edge_t[k - 1] : tracer_edge_b[k + 1] - tracer_edge_b[k];
+    }
+    for (int k = 1; k <= nlayers - 1; ++k) advective(0, k) = advective(0, k) + wind(0, k) * dtracerdz[k + 1];
+  }
+};
+
+// polyh_w3_koren_kernel: the upwind-biased value of a W3 field on each side face with the Koren limiter, from the
+// cross of five columns (centre, W, S, E, N); a constant reconstruction where the stencil is shorter.
+struct polyh_w3_koren_kernel {
+  static constexpr const char* name = "polyh_w3_koren";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
+                                              field(GH_REAL, GH_READ, W3, STENCIL(CROSS)));              // tracer
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& reconstruction,
+                               const psy::in_stencil<>& tracer) const {
+    constexpr int nfaces = 4, default_stencil_size = 5;
+    const int nlayers = col.nlayers;
+    const int point[nfaces][3] = {{4, 1, 2}, {5, 1, 3}, {2, 1, 4}, {3, 1, 5}};
+    if (tracer.size() < default_stencil_size) {
+      for (int df = 1; df <= nfaces; ++df)
+        for (int k = 0; k < nlayers; ++k) reconstruction(0, (df - 1) * nlayers + k) = tracer(0, 0, k);
+    } else {
+      for (int df = 1; df <= nfaces; ++df)
+        for (int k = 0; k < nlayers; ++k) {
+          const r_def x = tracer(point[df - 1][1] - 1, 0, k) - tracer(point[df - 1][0] - 1, 0, k);
+          const r_def y = tracer(point[df - 1][2] - 1, 0, k) - tracer(point[df - 1][1] - 1, 0, k);
+          reconstruction(0, (df - 1) * nlayers + k) = koren_edge(tracer(point[df - 1][1] - 1, 0, k), x, y);
+        }
+    }
+  }
+};
+
+// polyv_w3_koren_kernel: a W3 field's values on the bottom and top face of each cell, upwind Koren-limited (or,
+// reversible, distance-weighted between neighbours), the column extended by constant values. `first_face` places
+// the two faces in a field that holds more, as for poly1d_vert_w3_reconstruction_kernel.
+struct polyv_w3_koren_kernel {
+  static constexpr const char* name = "polyv_w3_koren";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
+                                              field(GH_REAL, GH_READ, W3),                           // tracer
+                                              field(GH_REAL, GH_READ, Wtheta),                       // theta_height
+                                              scalar(GH_LOGICAL, GH_READ),                           // reversible
+                                              scalar(GH_LOGICAL, GH_READ));                          // logspace
+  static constexpr auto operates_on = CELL_COLUMN;
+  int first_face = 0;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& reconstruction, const psy::in<>& tracer,
+                               const psy::in<>& theta_height, const bool& reversible, const bool& logspace) const {
+    const int nlayers = col.nlayers;
+    constexpr int ext = 2;
+    if (nlayers + 2 * ext + 1 > koren_max_levels) Kokkos::abort("polyv_w3_koren: too many layers");
+    const r_def eps_r_tran = 2.220446049250313e-16;
+    // tracer_1d and dz run from 1 - ext to nlayers + ext: offset by ext.
+    r_def tracer_1d_s[koren_max_levels], dz_s[koren_max_levels];
+    r_def* const tracer_1d = tracer_1d_s + ext;
+    r_def* const dz = dz_s + ext;
+    r_def tracer_edge_t[koren_max_levels], tracer_edge_b[koren_max_levels], zl[koren_max_levels];
+    for (int k = 0; k <= nlayers; ++k) zl[k + 1] = theta_height(0, k);
+    for (int k = 0; k <= nlayers - 1; ++k) tracer_1d[k + 1] = tracer(0, k);
+    for (int k = 1; k <= nlayers; ++k) dz[k] = zl[k + 1] - zl[k];
+    for (int k = 1 - ext; k <= 0; ++k) {
+      tracer_1d[k] = tracer_1d[1];
+      dz[k] = dz[1];
+    }
+    for (int k = nlayers + 1; k <= nlayers + ext; ++k) {
+      tracer_1d[k] = tracer_1d[nlayers];
+      dz[k] = dz[nlayers];
+    }
+    if (logspace)
+      for (int k = 1 - ext; k <= nlayers + ext; ++k)
+        tracer_1d[k] = psy::log(psy::fmax(eps_r_tran, psy::abs(tracer_1d[k])));
+    if (reversible) {
+      for (int k = 1; k <= nlayers; ++k) {
+        r_def t1 = dz[k] + dz[k + 1];
+        r_def t2 = dz[k] / t1;
+        r_def t3 = 1.0 - t2;
+        tracer_edge_t[k] = t3 * tracer_1d[k] + t2 * tracer_1d[k + 1];
+        t1 = dz[k - 1] + dz[k];
+        t2 = dz[k] / t1;
+        t3 = 1.0 - t2;
+        tracer_edge_b[k] = t2 * tracer_1d[k - 1] + t3 * tracer_1d[k];
+      }
+    } else {
+      for (int k = 1; k <= nlayers; ++k) {
+        r_def t1, t2, t3;
+        interpolate_to_regular_grid(tracer_1d[k - 1], tracer_1d[k], tracer_1d[k + 1], dz[k - 1], dz[k], dz[k + 1], t1,
+                                    t2, t3);
+        tracer_edge_t[k] = koren_edge(t2, t2 - t1, t3 - t2);
+        tracer_edge_b[k] = koren_edge(t2, t2 - t3, t1 - t2);
+      }
+    }
+    if (logspace)
+      for (int k = 1; k <= nlayers; ++k) {
+        tracer_edge_t[k] = psy::exp(tracer_edge_t[k]);
+        tracer_edge_b[k] = psy::exp(tracer_edge_b[k]);
+      }
+    for (int k = 0; k <= nlayers - 1; ++k) {
+      reconstruction(0, first_face * nlayers + k) = tracer_edge_b[k + 1];
+      reconstruction(0, (first_face + 1) * nlayers + k) = tracer_edge_t[k + 1];
+    }
+  }
+};
+
 // poly1d_vert_w3_reconstruction_kernel: the field on the bottom and top face of each cell from the cells of its
 // column (precomputed weights; `logspace`: the product of powers, for positive quantities). `first_face` places the
 // two faces in a field that holds more: the port reconstructs horizontally and vertically into one six-value field,
@@ -1152,7 +1358,7 @@ struct poly1d_vert_adv_coeffs_kernel {
 // its extended position, and the linear interpolation weights. The line is one CROSS2D branch then the opposite one
 // without its centre; the cells are stored as their positions in it, zero-based (the Fortran's are one-based), as
 // remap_on_extended_mesh_kernel reads them. A halo cell in the owned panel gets weights (1, 0) and positions (0, 0).
-// Only the linear remap (ndata 2) is ported; the algorithm refuses panel_edge_high_order.
+// With linear_remap false (panel_edge_high_order) the four nearest cells and the cubic weights (ndata 4).
 struct init_remap_on_extended_mesh_kernel {
   static constexpr const char* name = "init_remap_on_extended_mesh";
   static constexpr int max_line = 64;  // cells in the 1D stencil
@@ -1172,7 +1378,7 @@ struct init_remap_on_extended_mesh_kernel {
 
   LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& remap_weights, const psy::out<int>& remap_indices,
                                const psy::in_vector<3>& chi_ext, const psy::in_stencil2d_vector<3>& chi,
-                               const psy::in_stencil2d<>& panel_id, const bool& /*linear_remap*/, const int& ndata,
+                               const psy::in_stencil2d<>& panel_id, const bool& linear_remap, const int& ndata,
                                const psy::Basis& basis_wx) const {
     const int owned_panel = static_cast<int>(panel_id.data(0));
     const int halo_panel = static_cast<int>(panel_id(0, 0, 0, 0));
@@ -1244,10 +1450,30 @@ struct init_remap_on_extended_mesh_kernel {
     const int id1 = minloc();
     dx[id1] = large_real_positive;
     const int id2 = minloc();
-    remap_weights(0, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
-    remap_weights(0, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
+    if (linear_remap) {
+      remap_weights(0, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]);
+      remap_weights(0, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]);
+      remap_indices(0, 0) = id1;
+      remap_indices(0, 1) = id2;
+      return;
+    }
+    // Cubic: the next two closest points as well, and the Lagrange weights.
+    dx[id2] = large_real_positive;
+    const int id3 = minloc();
+    dx[id3] = large_real_positive;
+    const int id4 = minloc();
+    remap_weights(0, 0) = (x0 - x1[id2]) / (x1[id1] - x1[id2]) * (x0 - x1[id3]) / (x1[id1] - x1[id3]) *
+                          (x0 - x1[id4]) / (x1[id1] - x1[id4]);
+    remap_weights(0, 1) = (x0 - x1[id1]) / (x1[id2] - x1[id1]) * (x0 - x1[id3]) / (x1[id2] - x1[id3]) *
+                          (x0 - x1[id4]) / (x1[id2] - x1[id4]);
+    remap_weights(0, 2) = (x0 - x1[id1]) / (x1[id3] - x1[id1]) * (x0 - x1[id2]) / (x1[id3] - x1[id2]) *
+                          (x0 - x1[id4]) / (x1[id3] - x1[id4]);
+    remap_weights(0, 3) = (x0 - x1[id1]) / (x1[id4] - x1[id1]) * (x0 - x1[id2]) / (x1[id4] - x1[id2]) *
+                          (x0 - x1[id3]) / (x1[id4] - x1[id3]);
     remap_indices(0, 0) = id1;
     remap_indices(0, 1) = id2;
+    remap_indices(0, 2) = id3;
+    remap_indices(0, 3) = id4;
   }
 };
 

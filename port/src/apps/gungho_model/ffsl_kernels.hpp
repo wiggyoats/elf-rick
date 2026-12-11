@@ -491,6 +491,20 @@ struct fv_difference_2d_kernel {
   }
 };
 
+// fv_difference_3d_kernel: the net flux out of each cell through all six faces.
+struct fv_difference_3d_kernel {
+  static constexpr const char* name = "fv_difference_3d";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),  // difference
+                                              field(GH_REAL, GH_READ, W2));  // mass_flux
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux) const {
+    constexpr int face_B = 4;
+    for (int k = 0; k < col.nlayers; ++k)
+      difference(0, k) = flux(face_E, k) - flux(face_W, k) + flux(face_S, k) - flux(face_N, k) +
+                         flux(face_B, k + 1) - flux(face_B, k);
+  }
+};
+
 // fv_difference_x_kernel: the net flux out of each cell along x.
 struct fv_difference_x_kernel {
   static constexpr const char* name = "fv_difference_x";

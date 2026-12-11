@@ -248,6 +248,7 @@ struct TransportConstants {
   lfric::Field hori_wt_mol_coeffs;                // as hori_w3, for fields on Wtheta
   // Vertical derivative weights (Wtheta, ndata = 2 (order + 1) per level), centred and upwind-biased
   lfric::Field rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
+  lfric::Field height_wth_shifted;  // get_height_fv(shifted mesh, Wtheta), for the Koren limiter
   lfric::Field mm_wtheta_lumped_inv;              // 1 / (row sums of the Wtheta mass matrix)
   lfric::Field mm_wtheta_diag;                    // diagonal of the Wtheta mass matrix
   // panel_edge_treatment = 'extended_mesh': halo cells across a panel edge
@@ -328,6 +329,9 @@ struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
 const lfric::Field& get_detj_at_w3(Model& model);
+const lfric::Field& get_mm_w3_diag(Model& model);  // get_detj_at_w3_fv on the prime mesh
+lfric::Field compute_detj_at_w3_extended(const lfric::Coordinates& coords,
+                                         const std::shared_ptr<const lfric::FunctionSpace>& w3);
 const lfric::Field& get_detj_at_w2(Model& model);  // get_detj_at_w2_fv (transport.cpp)
 lfric::Field compute_detj_at_w2(const lfric::Coordinates& coordinates,
                                 const std::shared_ptr<const lfric::FunctionSpace>& w2);  // on any mesh

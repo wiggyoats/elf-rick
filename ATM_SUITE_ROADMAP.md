@@ -60,7 +60,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10_coarse_aero (C48) | **matches the Fortran** over 2 steps |
 | nwp_coma9-C12, nwp_comorph_tb-C12 | **match the Fortran**: tests `regression_atm_glob_coma9`, `regression_atm_glob_comorph_tb` (24 steps) |
 | nwp_comorph_dev-C12 | **matches the Fortran** over 4 steps |
-| nwp_gal10_mol | 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel); 6 ranks: method-of-lines moisture transport not ported |
+| nwp_gal10_mol | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_mol` (2 steps). 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel) |
 | nwp_gal10_ragged (C48) | **matches the Fortran** over 2 steps (orographic drag in segments of `gw_segment` columns) |
 | nwp_casim | **matches the Fortran**: test `regression_atm_glob_casim` (24 steps) |
 | nwp_gal10-tr_bdf2 | the moist TR-BDF2 timestep with physics (`tr_bdf2_timestep_alg_mod`, about 1,800 lines): the port's TR-BDF2 is dry dynamics only |
@@ -89,8 +89,7 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged (2026-12-11). Left: mol
-   (3D method-of-lines consistent transport of theta, moisture and tracers; 6 ranks), gc6 (several sea-ice
+   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol (2026-12-11). Left: gc6 (several sea-ice
    categories through JULES), tr_bdf2 (the moist TR-BDF2 timestep). Nudging needs ERA5 files (Tier B).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry; the Smagorinsky Leonard term (rce).
