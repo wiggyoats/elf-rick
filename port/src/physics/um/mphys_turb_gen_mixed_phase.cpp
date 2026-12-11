@@ -19,6 +19,8 @@
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
+#include "physics/casim/mphys_parameters.hpp"
+#include "physics/um/modules/thresholds.hpp"
 
 namespace lfric::physics {
 
@@ -30,7 +32,8 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
                                 const double* p_layer_centres, const double* rhodz_dry, const double* rhodz_moist,
                                 const double* deltaz, double* qcl_mpt, double* tau_d, double* inv_prt,
                                 double* disprate, double* inv_mt, double* si_avg, double* dcfl_mp,
-                                double* sigma2_s, int model_levels, int row_length) {
+                                double* sigma2_s, int model_levels, int row_length, const double* qcf2_work,
+                                const double* icenumber, const double* snownumber) {
   using namespace mphys_inputs_mod;
   using namespace mphys_constants_mod;
   using namespace planet_constants_mod;
@@ -49,7 +52,8 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
   const int nbins_mp = 100;
   const bool l_subgrid_cfl_mp_by_erosion = false;
 
-  if (l_casim) throw std::runtime_error("mphys_turb_gen_mixed_phase: l_casim not ported");
+  if (l_casim && (!qcf2_work || !icenumber || !snownumber))
+    throw std::runtime_error("mphys_turb_gen_mixed_phase: l_casim needs qcf2_work, icenumber and snownumber");
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("mphys_turb_gen_mixed_phase: l_mr_physics=.false. not ported");
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("mphys_turb_gen_mixed_phase: l_wtrac not ported");
   // l_rp2 .and. i_rp_scheme == i_rp2b (stochastic physics random parameters) is off in this configuration.
@@ -57,6 +61,23 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
 
   svec<double> t_local2d(rl), q_local2d(rl), qsi_2d(rl), qsw_2d(rl), mom1(rl), rho_air(rl), rho_dry(rl);
   svec<double> cff_inv(std::size_t(rl) * k_end);
+
+  // CASIM's ice and snow size distributions (the UM's lsp_moments otherwise)
+  double ipcx = 0.0, ipdx = 0.0, spcx = 0.0, spdx = 0.0;
+  double gam_1_imu_id = 0.0, gam_1_imu = 0.0, gam_1_smu_sd = 0.0, gam_1_smu = 0.0;
+  if (l_casim) {
+    namespace mp = casim::mphys_parameters;
+    ipcx = mp::ice_params.c_x;
+    ipdx = mp::ice_params.d_x;
+    const double imu = mp::ice_params.fix_mu;
+    spcx = mp::snow_params.c_x;
+    spdx = mp::snow_params.d_x;
+    const double smu = mp::snow_params.fix_mu;
+    gam_1_imu_id = std::tgamma(1 + imu + ipdx);
+    gam_1_imu = std::tgamma(1 + imu);
+    gam_1_smu_sd = std::tgamma(1 + smu + spdx);
+    gam_1_smu = std::tgamma(1 + smu);
+  }
 
   double t_limit = zerodegc - 0.01;
   double siw_lim = mp_smallnum;
@@ -87,7 +108,23 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
     qsat_mix(qsi_2d.data(), t_local2d.data(), &p_layer_centres[i0(1, k)], rl);
     qsat_wat_mix(qsw_2d.data(), t_local2d.data(), &p_layer_centres[i0(1, k)], rl);
 
-    lsp_moments(rl, rho_air.data(), t_local2d.data(), &qcf_work[i1(1, k)], &cff_inv[i1(1, k)], cx[84], mom1.data());
+    if (l_casim) {
+      // ice moment 1 from CASIM's ice and snow
+      for (int i = 1; i <= rl; ++i) {
+        const double ni = icenumber[i0(i, k)], ns = snownumber[i0(i, k)];
+        mom1[i - 1] = 0.0;
+        if (ni > thresholds::ni_small && qcf2_work[i1(i, k)] > mprog_min) {
+          const double lami = frpow(ipcx * ni / qcf2_work[i1(i, k)] * gam_1_imu_id / gam_1_imu, 1 / ipdx);
+          mom1[i - 1] = rho_air[i - 1] * (ni / lami);
+        }
+        if (ns > thresholds::ns_small && qcf_work[i1(i, k)] > mprog_min) {
+          const double lams = frpow(spcx * ns / qcf_work[i1(i, k)] * gam_1_smu_sd / gam_1_smu, 1 / spdx);
+          mom1[i - 1] = mom1[i - 1] + rho_air[i - 1] * (ns / lams);
+        }
+      }
+    } else {
+      lsp_moments(rl, rho_air.data(), t_local2d.data(), &qcf_work[i1(1, k)], &cff_inv[i1(1, k)], cx[84], mom1.data());
+    }
 
     for (int i = 1; i <= rl; ++i) {
       const std::size_t x = i1(i, k), y = i0(i, k);
@@ -107,7 +144,9 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
         double Ai = 1.0 / (mphys_ice_mod::rhoi * fipow(lc + lf, 2) / (ka * rv * fipow(tl, 2)) +
                            mphys_ice_mod::rhoi * rv * tl / (ei * dv));
 
-        double b0 = 4.0 * pi * constp[35] * mphys_ice_mod::rhoi * Ai / rho_air[i - 1];
+        // (with CASIM, 1.0 stands for the capacitance constp(35))
+        double b0 = l_casim ? 4.0 * pi * 1.0 * mphys_ice_mod::rhoi * Ai / rho_air[i - 1]
+                            : 4.0 * pi * constp[35] * mphys_ice_mod::rhoi * Ai / rho_air[i - 1];
 
         double aa = (g / (r * tl) * ((lc + lf) * r / (cp * rv * tl) - 1.0));
 

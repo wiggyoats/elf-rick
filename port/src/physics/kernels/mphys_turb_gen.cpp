@@ -14,6 +14,7 @@
 #include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/mphys_turb_gen_mixed_phase.hpp"
+#include "physics/casim/casim_init.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
 #include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -27,7 +28,6 @@ void mphys_turb_gen_code(int32_t nlayers, int32_t seg_len, const double* theta, 
                          double* dtheta, double* dmr_v, double* dmr_cl, double* dmr_ci, double* dmr_s,
                          double* dcfl, double* dcff, double* dbcf, int32_t ndf_wth, int32_t, const int32_t* map_wth) {
   using namespace planet_constants_mod;
-  (void)mr_ci; (void)ns_mphys; (void)ni_mphys; (void)dmr_ci;
   const double snan = std::numeric_limits<double>::signaling_NaN();
 
   const std::size_t n1 = std::size_t(seg_len) * nlayers;        // (seg_len,1,nlayers)
@@ -45,7 +45,20 @@ void mphys_turb_gen_code(int32_t nlayers, int32_t seg_len, const double* theta, 
   auto i0 = [&](int i, int k) { return std::size_t(i - 1) + std::size_t(seg_len) * k; };
   auto m = [&](int i) { return map_wth[(i - 1) * ndf_wth]; };  // map_wth(1,i)
 
-  if (mphys_inputs_mod::l_casim) throw std::runtime_error("mphys_turb_gen: microphysics_casim not ported");
+  // CASIM: the ice and snow numbers and qcf2 (ice crystals) as well
+  std::vector<double> qcf2_work, icenumber, snownumber;
+  if (mphys_inputs_mod::l_casim) {
+    qcf2_work.assign(n1, snan);
+    icenumber.assign(n0, snan);
+    snownumber.assign(n0, snan);
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) {
+        const int d = m(i) + k - 1;
+        snownumber[i0(i, k)] = ns_mphys[d];
+        icenumber[i0(i, k)] = ni_mphys[d];
+        qcf2_work[i1(i, k)] = mr_ci[d] + dmr_ci[d];
+      }
+  }
 
   for (int i = 1; i <= seg_len; ++i)
     for (int k = 1; k <= nlayers; ++k)
@@ -89,7 +102,9 @@ void mphys_turb_gen_code(int32_t nlayers, int32_t seg_len, const double* theta, 
                              cf_work.data(), q_n.data(), cfl_n.data(), cf_n.data(), press_wth.data(),
                              rhodz_dry.data(), rhodz_moist.data(), deltaz.data(), qcl_mpt.data(), tau_d.data(),
                              inv_prt.data(), disprate.data(), inv_mt.data(), si_avg.data(), dcfl_mp.data(),
-                             sigma2_s.data(), nlayers, seg_len);
+                             sigma2_s.data(), nlayers, seg_len, mphys_inputs_mod::l_casim ? qcf2_work.data() : nullptr,
+                             mphys_inputs_mod::l_casim ? icenumber.data() : nullptr,
+                             mphys_inputs_mod::l_casim ? snownumber.data() : nullptr);
 
   for (int i = 1; i <= seg_len; ++i) {
     for (int k = 1; k <= nlayers; ++k) {
@@ -114,6 +129,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   mphys_inputs_mod::init(ctx.config);
   nlsizes_namelist_mod::init_bl_levels(ctx.config);
+  if (mphys_inputs_mod::l_casim) casim::casim_init(ctx.config);  // CASIM's ice and snow parameters
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
   // parallel (physics/column_chunks.hpp).
