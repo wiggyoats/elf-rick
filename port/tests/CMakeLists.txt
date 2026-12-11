@@ -10,6 +10,44 @@ if(NOT Catch2_FOUND)
 endif()
 include(Catch)
 
+# Memory. ctest -j N starts tests until N processors are in use (PROCESSORS); the regression tests also take
+# memory from a budget, LFRIC_TEST_MEMORY_GB (half the machine's memory by default), in 100 MB slots of the
+# resource "mem": each needs its peak recorded in test_memory.txt (tests/record_test_memory.py writes it from a
+# suite's runs) and a quarter more, or LFRIC_TEST_MEMORY_DEFAULT_MB if it has none. So heavy tests wait for each
+# other instead of running together. Each run is also capped at the whole budget (a systemd scope), so one
+# that runs away is stopped instead of the out-of-memory killer taking the desktop.
+cmake_host_system_information(RESULT lfric_total_mb QUERY TOTAL_PHYSICAL_MEMORY)
+math(EXPR lfric_half_gb "${lfric_total_mb} / 2048")
+set(LFRIC_TEST_MEMORY_GB "${lfric_half_gb}" CACHE STRING "Memory the tests that run at once may take together (GB)")
+set(LFRIC_TEST_MEMORY_DEFAULT_MB 1000 CACHE STRING "Memory assumed for a regression test with no recorded peak (MB)")
+math(EXPR lfric_mem_slots "${LFRIC_TEST_MEMORY_GB} * 10")
+math(EXPR lfric_memory_cap_mb "${LFRIC_TEST_MEMORY_GB} * 1024")
+file(WRITE "${CMAKE_BINARY_DIR}/test_resources.json"
+  "{\"version\": {\"major\": 1, \"minor\": 0},\n \"local\": [{\"mem\": [{\"id\": \"0\", \"slots\": ${lfric_mem_slots}}]}]}\n")
+set(CTEST_RESOURCE_SPEC_FILE "${CMAKE_BINARY_DIR}/test_resources.json" CACHE FILEPATH "ctest's resource spec" FORCE)
+find_program(LFRIC_SYSTEMD_RUN systemd-run)
+find_program(LFRIC_GNU_TIME time PATHS /usr/bin NO_DEFAULT_PATH)
+set(lfric_test_memory_file "${CMAKE_CURRENT_SOURCE_DIR}/test_memory.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${lfric_test_memory_file}")
+set(lfric_test_memory "")
+if(EXISTS "${lfric_test_memory_file}")
+  file(STRINGS "${lfric_test_memory_file}" lfric_test_memory REGEX "^[A-Za-z0-9_]+ [0-9]+$")
+endif()
+# The test's memory slots: its recorded peak and a quarter, at most the whole budget.
+function(lfric_test_memory test)
+  set(mb "${LFRIC_TEST_MEMORY_DEFAULT_MB}")
+  foreach(line IN LISTS lfric_test_memory)
+    if(line MATCHES "^${test} ([0-9]+)$")
+      set(mb "${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  math(EXPR slots "(${mb} * 5 / 4 + 99) / 100")
+  if(slots GREATER lfric_mem_slots)
+    set(slots ${lfric_mem_slots})
+  endif()
+  set_tests_properties(${test} PROPERTIES RESOURCE_GROUPS "mem:${slots}")
+endfunction()
+
 set(LFRIC_TEST_MESH "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/run-kgo/mesh_C24.nc"
     CACHE FILEPATH "C24 cubed-sphere UGRID mesh used by the unit tests")
 
@@ -321,8 +359,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DPYTHON=${Python3_EXECUTABLE}
         -DCOMPARE=${CMAKE_SOURCE_DIR}/../compare.py
+        -DMEMORY_CAP_MB=${lfric_memory_cap_mb}
+        -DSYSTEMD_RUN=${LFRIC_SYSTEMD_RUN}
+        -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+    lfric_test_memory(regression_${case_name})
   endforeach()
 else()
   message(STATUS "No Fortran reference run found: regression tests disabled")
