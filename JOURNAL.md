@@ -4903,3 +4903,33 @@ The Fortran's 1-rank and 4-rank checksums differ (u in the 5th digit); the port 
 `regression_atm_bip_rce`, 4 ranks, 2 steps.
 
 **Checks:** full suite 373/373 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — comp_tran_ref_3d_l120 on BiP64x64-1500x1500: bit for bit on 1 and 4 ranks
+
+The 3D version of the composite transport reference case: 120 levels to 40 km, an f-plane at 25°N, 235°E,
+SOCRATES radiation, geostrophic and vertical-advection forcing, theta relaxation, and the rce dynamics (native
+W2 wind transport, Leonard term, outer Smagorinsky). Made with `make_rose_stem_atm_case.py` (2 steps, XIOS
+diagnostics off); the Fortran runs in about 40 s on 4 ranks.
+
+Ported or fixed:
+- **f-plane Coriolis.** The port built the Coriolis matrix with the sphere's rotation vector on every mesh. On a
+  planar mesh that turns the planar x, y, z into a meaningless latitude and longitude. The Fortran uses
+  `rotation_vector_fplane`, (0, 2Ω cos f_lat, 2Ω sin f_lat), everywhere. No earlier 3D planar case rotated (rce
+  has `rotating=.false.`), so this never showed. The kernel now takes `f_lat` and has a planar branch.
+- **`cloud_representation='liquid_and_ice'`** in `rad_cloud_alg`: the default branch, where the radiative cloud
+  fraction is the area fraction and the convective cloud fraction is zero.
+- **`nl_bl_levels >= bl_levels`** in `bdy_expl2` (120 levels put 6 km above `bl_levels`=69). This also fixes
+  `zmaxt_for_dsc`, which is 3000 m there, not 2500 m.
+- **`rh_crit`**: the namelist gives 70 values for 120 levels. The port read past the end of its list; the Fortran
+  array has `number_of_layers` values, padded with rmdi.
+- **`jules_exp` stencil depth**: 0 unless `buddy_sea` is on (`jules_exp_alg`). The port always used depth 1,
+  which gave the kernel a 3x3 stencil (every earlier 3D case had buddy_sea on).
+- **Horizontal SL column limit** raised from 96 to 256 points (121 here).
+
+Found with a 1-rank, 1-step kernel capture (`capture_atm.sh` with `KCAP_CALLS=1`, 3.8 GB). Once the physics
+matched up to `bl_imp_du`, its input wind differed. Paired 4-rank debug runs with single forcings turned off
+showed the transported wind already differed before transport began, whatever the physics did. It is the
+mass-matrix solve of the explicit dynamics forcing, which led to Coriolis.
+
+**Checks:** 1 rank 1 step and 4 ranks 2 steps match the Fortran's checksums; full suite 374/374 (`thr`), `rsolver64` 183/183. Test
+`regression_atm_bip_comp_tran_3d` (4 ranks, 2 steps).

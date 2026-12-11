@@ -15,7 +15,12 @@ inline double fsd_nonconv_ice_const = 0.0;
 
 inline std::vector<double> rh_crit;
 
-inline void init_rh_crit(const lfric::NamelistFile& nml) { rh_crit = nml.get_real_list("cloud", "rh_crit"); }
+// (the Fortran array has number_of_layers values: those the namelist does not give are rmdi)
+inline void init_rh_crit(const lfric::NamelistFile& nml) {
+  rh_crit = nml.get_real_list("cloud", "rh_crit");
+  const int n = nml.get_int("extrusion", "number_of_layers");
+  if (int(rh_crit.size()) < n) rh_crit.resize(n, -1073741824.0);
+}
 
 inline void init_fsd(const lfric::NamelistFile& nml) {
   use_fsd_eff_res = nml.get_logical("cloud", "use_fsd_eff_res");

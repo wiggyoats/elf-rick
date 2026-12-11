@@ -749,8 +749,7 @@ void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc) {
   const Sections sc = sections();
   if (!rad_this && !rad_inc) return;  // (the fields are empty then: no kernel needs them)
   const std::string rep = nml_.get_string("radiation", "cloud_representation");
-  if (rep != "combined" && rep != "conv_strat_liq_ice" && rep != "split")
-    throw std::runtime_error("atm physics: cloud_representation " + rep + " is not ported");
+  const bool conv_cloud = rep == "combined" || rep == "conv_strat_liq_ice" || rep == "split";
   for (const char* n : {"rand_seed", "n_cloud_layer", "radiative_cloud_fraction", "radiative_conv_fraction", "conv_liquid_fraction",
                         "conv_frozen_fraction", "conv_liquid_mmr", "conv_frozen_mmr", "conv_frozen_number"})
     fresh(n);
@@ -758,13 +757,19 @@ void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc) {
   date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(model_.settings.dt), year, doy, sod);
   // (the day of the year of the xios date is zero-based)
   store.call("rand_seed", {{"year", year}, {"day_of_year", doy - 1}, {"second_of_day", sod}, {"per_deg_lat", 100}});
-  const double rmdi = -1073741824.0;
-  const double allice = sc.cloud_um ? -20.0 : rmdi, startice = sc.cloud_um ? 263.15 : rmdi;
-  store.call("set_rad_cloud", {{"allicetdegc_def", allice}, {"starticetkelvin_def", startice}, {"zero_degrees_celsius", 273.15}});
-  if (nml_.get_logical("microphysics", "microphysics_casim", false) && sc.conv_um) {
-    // (a new field starts at zero, and the kernel adds to it)
-    Store::setval(store["conv_frozen_number"], 0.0);
-    store.call("casim_ice_act.2");
+  if (conv_cloud) {
+    const double rmdi = -1073741824.0;
+    const double allice = sc.cloud_um ? -20.0 : rmdi, startice = sc.cloud_um ? 263.15 : rmdi;
+    store.call("set_rad_cloud", {{"allicetdegc_def", allice}, {"starticetkelvin_def", startice}, {"zero_degrees_celsius", 273.15}});
+    if (nml_.get_logical("microphysics", "microphysics_casim", false) && sc.conv_um) {
+      // (a new field starts at zero, and the kernel adds to it)
+      Store::setval(store["conv_frozen_number"], 0.0);
+      store.call("casim_ice_act.2");
+    }
+  } else {
+    // (no_cloud, liquid_and_ice: the large-scale cloud only; the convective cloud fields stay unset)
+    setval_X(store["radiative_cloud_fraction"], store["area_fraction"]);
+    Store::setval(store["radiative_conv_fraction"], 0.0);
   }
   store.call("set_n_cloud_layer", {{"cloud_fraction_min", 0.001}});
 }

@@ -204,3 +204,4 @@ regression_native_shipped_mesh 47
 regression_native_wchi_8_threads 53
 regression_native_wtheta 48
 regression_reference_order 53
+regression_atm_bip_comp_tran_3d 4000

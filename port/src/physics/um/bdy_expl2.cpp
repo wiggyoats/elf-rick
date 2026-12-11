@@ -365,9 +365,10 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
         zh(i) = z_uv(i, ntml_nl(i) + 1);
       }
   } else {
+    // (kmkhz_9c is given nl_bl_levels as its bl_levels: more than bl_levels would read past the arrays)
+    if (nl_bl_levels > bl_levels) throw std::runtime_error("bdy_expl2: nl_bl_levels > bl_levels");
     zmaxb_for_dsc = 2500.0;
-    zmaxt_for_dsc = zmaxb_for_dsc;
-    throw std::runtime_error("bdy_expl2: nl_bl_levels >= bl_levels not ported");
+    zmaxt_for_dsc = 3000.0;
   }
 
   A2<double> rhokmz(1, n, 2, bl_levels), rhokhz(1, n, 2, bl_levels), rhokm_top(1, n, 2, bl_levels),

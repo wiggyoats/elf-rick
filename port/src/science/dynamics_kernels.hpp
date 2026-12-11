@@ -69,9 +69,10 @@ struct compute_geopotential_kernel {
   }
 };
 
-// Port of compute_coriolis_matrix_code on the sphere: the W2 operator for
-// 2 Omega x u. The Fortran's second scalar, f_lat, is read only for the f-plane
-// (planar geometry), which the port does not support.
+// Port of compute_coriolis_matrix_code: the W2 operator for 2 Omega x u. On the
+// sphere the rotation vector follows the coordinates (rotation_vector_sphere); on a
+// planar mesh (f-plane) it is (0, 2 omega cos f_lat, 2 omega sin f_lat) everywhere
+// (rotation_vector_fplane).
 // (lfric_apps gungho core_dynamics/compute_coriolis_matrix_kernel_mod.F90)
 struct compute_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_coriolis_matrix";
@@ -86,10 +87,11 @@ struct compute_coriolis_matrix_kernel {
   static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
   static constexpr auto operates_on = psy::CELL_COLUMN;
   coords::ChiTransform transform;
+  bool planar = false;
 
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& matrix,
                                const psy::in_vector<3>& chi, const psy::in<>& panel_id, const r_def scaled_omega,
-                               const r_def /*f_lat*/, const psy::Basis& basis, const psy::Basis& basis_chi,
+                               const r_def f_lat, const psy::Basis& basis, const psy::Basis& basis_chi,
                                const psy::Basis& diff_basis_chi, const psy::Quadrature& qr) const {
     const int ndf = matrix.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
     const int ipanel = static_cast<int>(panel_id(0, 0));
@@ -105,18 +107,25 @@ struct compute_coriolis_matrix_kernel {
       for (int qp2 = 0; qp2 < nqp_v; ++qp2)
         for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
           const int p = qp1 + qp2 * nqp_h;
-          // rotation_vector_sphere
-          r_def c[3] = {0.0, 0.0, 0.0};
-          for (int df = 0; df < ndf_chi; ++df) {
-            c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
-            c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
-            c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
-          }
-          r_def lon, lat, r;
-          chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-          const r_def local[3] = {0.0, 2.0 * scaled_omega * Kokkos::cos(lat), 2.0 * scaled_omega * Kokkos::sin(lat)};
           r_def rotation_vector[3];
-          sphere2cart_vector(local, lon, lat, rotation_vector);
+          if (planar) {
+            // rotation_vector_fplane
+            rotation_vector[0] = 0.0;
+            rotation_vector[1] = 2.0 * scaled_omega * Kokkos::cos(f_lat);
+            rotation_vector[2] = 2.0 * scaled_omega * Kokkos::sin(f_lat);
+          } else {
+            // rotation_vector_sphere
+            r_def c[3] = {0.0, 0.0, 0.0};
+            for (int df = 0; df < ndf_chi; ++df) {
+              c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
+              c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
+              c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
+            }
+            r_def lon, lat, r;
+            chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
+            const r_def local[3] = {0.0, 2.0 * scaled_omega * Kokkos::cos(lat), 2.0 * scaled_omega * Kokkos::sin(lat)};
+            sphere2cart_vector(local, lon, lat, rotation_vector);
+          }
 
           r_def jac[3][3], dj;
           coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
