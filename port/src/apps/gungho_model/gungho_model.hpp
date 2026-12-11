@@ -281,6 +281,10 @@ struct TransportOuterState {
   const lfric::Field* rho_d_n = nullptr;
   // The physics tracers' transport (tracer_transport.hpp), called after the potential temperature's.
   std::function<void(FfslTransport&)> tracer_hook;
+  // TR-BDF2: the dry density at the start of the step, and the dry mass flux
+  // built up over the step (with moisture, the tracers' reference flux).
+  const lfric::Field* rho_d_n_start = nullptr;
+  const lfric::Field* total_dry_flux = nullptr;
 };
 void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
                                   const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper,

@@ -279,7 +279,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # nwp_gal10_mol: method-of-lines transport (SSP3, Koren limiters, extended mesh, consistent moisture)
       "gungho_model|atm_glob_gal10_mol|atm/glob-gal10-mol|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gc6 at C24 with sea ice in all five categories (several categories through JULES)
-      "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
+      "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
