@@ -60,13 +60,17 @@ void casim_init(const lfric::NamelistFile& nml) {
   if (mc::casim_activation == mc::casim_activation_fixed) {
     mi::casim_iopt_act = mi::fixed_number;
   } else if (mc::casim_activation == mc::casim_activation_arg) {
-    // Abdul-Razzak and Ghan activation needs the GLOMAP aerosol: not ported
-    throw std::runtime_error("casim_init: casim_activation 'arg' not ported");
+    // Mechanistic activation following Abdul-Razzak and Ghan, driven by the GLOMAP modal aerosol
+    if (nml.get_string("aerosol", "glomap_mode", "climatology") != "ukca")
+      throw std::runtime_error("casim_init: CASIM Abdul-Razzak and Ghan activation requires the UKCA GLOMAP aerosol, stopping");
+    mi::casim_iopt_act = mi::abdul_razzak_ghan;
   } else {
     throw std::runtime_error("casim_init: Invalid CASIM activation option, stopping");
   }
 
   mi::casim_moments_choice = 1;
+  // um_physics_init sets l_ukca (ukca_option_mod) before the CASIM block: with UKCA the aerosol is coupled in
+  ukca_option_mod::init(nml);
   casim_set_dependent_switches();
 
   if (mi::casim_iopt_act == mi::abdul_razzak_ghan) {

@@ -67,6 +67,7 @@ class AtmPhysics {
     std::string cv_scheme;
   };
   void casim_activate_alg(bool initialise, const std::string& theta_name);
+  bool casim_arg_activation() const;
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();

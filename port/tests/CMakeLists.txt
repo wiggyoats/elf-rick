@@ -322,6 +322,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_glomap|atm/glob-gal10-glomap|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox): chemistry and aerosol
       "gungho_model|atm_glob_gal10_ukca|atm/glob-gal10-ukca|1|1|--program-name=lfric_atm --reference-order"
+      # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)
+      "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
@@ -415,7 +417,9 @@ foreach(kc "conv_ll|scm-llcs"
            "process_urban|scm-ral4_moruses" "process_urban|scm-ral4_urban2t"
            "casim_ice_act|scm-ral4_moruses" "casim_ice_act|scm-ral4_urban2t"
            "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"
-           "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex")
+           "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex"
+           "casim|glob-gal10-casim-ukca" "casim_arg_act|glob-gal10-casim-ukca"
+           "casim_conv_inc|glob-gal10-casim-ukca")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)
@@ -425,6 +429,7 @@ foreach(kc "conv_ll|scm-llcs"
     continue()
   endif()
   string(REGEX REPLACE "^scm-" "" short "${case}")
+  string(REPLACE "-" "_" short "${short}")
   add_test(NAME kcap_${k}_${short}
     COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
     WORKING_DIRECTORY ${dir})
