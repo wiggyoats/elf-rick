@@ -29,9 +29,12 @@ Tracers collections(Model& model) {
   const auto add = [&](std::vector<std::string>& to, const char* name) {
     if (store.has(name)) to.push_back(name);
   };
-  if (nml.get_logical("microphysics", "microphysics_casim", false))
-    throw std::runtime_error("gungho_model port: transport of the CASIM tracers is not ported");
   if (nml.get_logical("microphysics", "l_mcr_precfrac", false)) add(t.all_pos, "precfrac");
+  if (nml.get_logical("microphysics", "microphysics_casim", false)) {
+    // the CASIM numbers; the droplet number only with mechanistic activation (casim_iopt_act /= 0)
+    if (nml.get_string("microphysics", "casim_activation", "fixed") != "fixed") add(t.last_pos, "nl_mphys");
+    for (const char* n : {"nr_mphys", "ni_mphys", "ns_mphys", "ng_mphys"}) add(t.last_pos, n);
+  }
   // The tracers that are not ported must not be left untransported silently.
   const auto lower = [](std::string x) {
     for (char& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

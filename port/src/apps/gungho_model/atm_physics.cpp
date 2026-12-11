@@ -1738,17 +1738,20 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
   }
 }
 
-// casim_activate_alg (the fixed droplet number option only): the droplet number from the liquid cloud, the ice number
-// from the convective (or, at the start, the initial) ice
+// casim_activate_alg (fixed activation only; ARG activation needs the GLOMAP aerosol): the droplet number from the
+// liquid cloud (with a fixed CDNC, or at the start), the ice number from the convective (or, at the start, the
+// initial) ice. With casim_cdnc_opt 'external' the casim kernel sets the droplet number from cloud_drop_no_conc.
 void AtmPhysics::casim_activate_alg(bool initialise, const std::string& theta_name) {
   using namespace atm;
-  if (nml_.get_string("microphysics", "casim_activation", "fixed") != "fixed" ||
-      nml_.get_string("microphysics", "casim_cdnc_opt", "fixed") != "fixed")
-    throw std::runtime_error("atm physics: casim_activation other than fixed is not ported");
-  store.call("casim_activate");
+  if (nml_.get_string("microphysics", "casim_activation", "fixed") != "fixed")
+    throw std::runtime_error("atm physics: casim_activation 'arg' is not ported");
+  if (nml_.get_string("microphysics", "casim_cdnc_opt", "fixed") == "fixed" || initialise) store.call("casim_activate");
   if (sections().conv_um || initialise) {
     Alias al = {{"theta", theta_name}};
     if (initialise) al["dms_conv"] = mrn(imr_ci);
+    // at the end of the step the Fortran's exner_in_wth is the one cld_alg's map_physics_scalars wrote (the
+    // solver's exner on Wtheta), which the port keeps as exner_wth
+    if (!initialise && store.has("exner_wth")) al["exner_wth"] = "exner_wth";
     store.call("casim_ice_act.1", {}, al);
   }
 }
