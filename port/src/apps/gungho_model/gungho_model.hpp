@@ -77,6 +77,7 @@ struct NamelistSemiImplicitSolver {
   std::string si_method, si_preconditioner, eliminate_variables;
   r_def si_tolerance = 0.0, mixed_solver_a_tol = 0.0, reference_reset_time = 0.0;
   int si_maximum_iterations = 0, gcrk = 0;
+  r_def chebyshev_lmin = 0.0, chebyshev_lmax = 0.0;  // si_method 'chebyshev'
   bool split_w = true, monitor_convergence = true, fail_on_non_converged = true, guess_np1 = false;
   // helmholtz_solver
   std::string pressure_method, pressure_preconditioner;
