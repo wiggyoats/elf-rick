@@ -10,6 +10,7 @@
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/modules/conversions_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics {
@@ -26,7 +27,6 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   constexpr double vkman = 0.4;
   constexpr double eh = 25.0, em = 4.0, r_c_tke = one / 0.41;
   constexpr double subbmin = 1.43, subcmin = 1.43, subbmax = 40.0, subcmax = 16.0;
-  (void)subbmin; (void)subcmin; (void)subbmax; (void)subcmax;
   (void)k_log_layr;
 
   if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
@@ -41,10 +41,19 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   A1<int> topbl(1, n);
   A2<double> turb_length(1, n, 2, bl_levels + 1), BL_weight(1, n, 1, bl_levels);
 
-  // l_rp2 false
-  const double g0 = 10.0;
-  const double a_ri = (one - g0 * ritrans) / frpow(one - g0 * ritrans / 2.0, 2.0);
-  const double b_ri = (g0 / 2.0) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  namespace rp = stochastic_physics_run_mod;
+  double g0, a_ri, b_ri;
+  if (rp::l_rp2) {
+    // (ritrans is the module's: it keeps 1/g0 for the rest of the run)
+    g0 = rp::g0_rp[rp::rp_idx - 1];
+    ritrans = one / g0;
+    a_ri = zero;
+    b_ri = 2.0 * g0;
+  } else {
+    g0 = 10.0;
+    a_ri = (one - g0 * ritrans) / frpow(one - g0 * ritrans / 2.0, 2.0);
+    b_ri = (g0 / 2.0) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  }
   const double dh = g0 / eh;
   const double dm = g0 / em;
   (void)dh; (void)dm;
@@ -54,12 +63,14 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   if (sbl_op == lem_stability || cbl_op == lem_std || cbl_op == lem_conven || cbl_op == lem_adjust) pr_n = 0.7;
   const double r_pr_n = one / pr_n;
 
-  lambda_min = lambda_min_nml;
+  lambda_min = rp::l_rp2 ? rp::lambda_min_rp[rp::rp_idx - 1] : lambda_min_nml;
 
-  // cbl_op == lem_conven
-  const double subb = 1.43;
-  const double subc = 1.43;
-  (void)subb;
+  // cbl_op == lem_conven, or between the conventional and standard models with random parameters (RP2b)
+  double subb = 1.43, subc = 1.43;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    subb = subbmin + (subbmax - subbmin) * rp::cbl_mix_fac_rp[rp::rp_idx - 1];
+    subc = subcmin + (subcmax - subcmin) * rp::cbl_mix_fac_rp[rp::rp_idx - 1];
+  }
   const double rlambda_fac = one / lambda_fac;
 
   for (int i = 1; i <= n; ++i) {
@@ -67,7 +78,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
     prandtl_number(i) = pr_n;
     weight_bltop(i) = one;
   }
-  for (int i = 1; i <= n; ++i) ricrit(i) = one;
+  for (int i = 1; i <= n; ++i) ricrit(i) = rp::l_rp2 ? rp::ricrit_rp[rp::rp_idx - 1] : one;
 
   // Initialise 3D stability functions
   if (turb_diff_mod::l_subfilter_vert || turb_diff_mod::l_subfilter_horiz)
@@ -83,7 +94,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   } else {  // sharp_sea_mes_land
     for (int i = 1; i <= n; ++i) {
       if (flandg(i) < one_half) ricrit(i) = RiCrit_sharp;
-      else ricrit(i) = one;
+      else ricrit(i) = rp::l_rp2 ? rp::ricrit_rp[rp::rp_idx - 1] : one;
     }
   }
 
@@ -200,7 +211,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
       double z_scale;
       if (local_fa == smooth_to_bdys) z_scale = turb_length(i, k);
       else z_scale = zh_local(i);
-      double lambdam = fmax2(lambda_min_use, lambda_fac * z_scale);
+      double lambdam = fmax2(lambda_min_use, (rp::l_rp2 ? rp::par_mezcla_rp[rp::rp_idx - 1] : lambda_fac) * z_scale);
       if (k >= ntml_local(i) + 2) lambdam = lambda_min_use;
       if (local_fa == free_trop_layers || local_fa == smooth_to_bdys) lambdam = fmax2(lambdam, lambda_fac * turb_length(i, k));
       if (local_fa == smooth_to_bdys) lambdam = fmax2(fmin2(lambdam, lambda_max_nml), lambda_min);

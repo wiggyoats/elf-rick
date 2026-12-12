@@ -1,4 +1,5 @@
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "physics/kcap.hpp"
 #include "apps/gungho_model/physics.hpp"
@@ -166,10 +167,9 @@ Settings Settings::from_file(const std::string& path) {
       } else if (k == "spectral_gwd" && v == "um") {
         ph.um_physics = true;
       } else if (k == "stochastic_physics" && v == "um" &&
-                 nml.get_string("physics", "stochastic_physics_placement", "fast") == "fast" &&
-                 !nml.get_logical("stochastic_physics", "use_random_parameters", false)) {
-        // (SPT, SKEB and the boundary-layer perturbations at the fast placement: stochastic_physics.cpp; the random
-        // parameters are not ported)
+                 nml.get_string("physics", "stochastic_physics_placement", "fast") == "fast") {
+        // (SPT, SKEB and the boundary-layer perturbations at the fast placement, and the random parameters:
+        // stochastic_physics.cpp)
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
       }
@@ -1550,6 +1550,8 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   advance_output(model, timestep);
   log_event("Start of timestep " + std::to_string(timestep));
   model.timestep = timestep;
+  // gungho_driver: the random-parameter scheme before the step
+  if (model.atm) model.atm->random_parameters(timestep);
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
   const Settings& s = model.settings;

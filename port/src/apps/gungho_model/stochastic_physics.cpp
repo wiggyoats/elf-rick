@@ -33,6 +33,8 @@
 #include "physics/stph/stph_kernels.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
+#include "physics/jules/modules/jules_surface_types_mod.hpp"
 #include "science/builtins.hpp"
 #include "science/dynamics_kernels.hpp"
 #include "science/coordinates.hpp"
@@ -65,6 +67,9 @@ struct StphState {
   Fld dx_at_w2, da_at_w2, panel_id;     // panel_id laid out as a W3 field (its value in every layer)
   int level2km = 0, model_wavenumber_max = 0;
   std::vector<std::int32_t> blpert_area;  // blpert: 1 in the owned columns that may be perturbed
+  // the random-parameter scheme's time-correlated random values (modeldb's rp_*_rand), by RpRand
+  bool rp = false;
+  std::array<double, 14> rp_rand{};
 };
 
 namespace {
@@ -201,13 +206,238 @@ std::array<int32_t, 8> random_seed_gen(const std::string& start, int32_t ensembl
   return seed;
 }
 
+// The random-parameter scheme's values, in stph_rp_init_alg's order.
+enum RpRand {
+  rp_bl_a_ent_1, rp_bl_cld_top_diffusion, rp_bl_mix, rp_bl_stab, rp_lsfc_albedo, rp_lsfc_lai_mult,
+  rp_lsfc_orog_drag_param, rp_lsfc_z0hm_pft, rp_lsfc_z0v, rp_mp_fxd_cld_num, rp_mp_fspd, rp_mp_mp_czero, rp_mp_mpof,
+  rp_mp_ndrop_surf
+};
+
+// rp_update_alg
+double rp_update(double rand_no, double param_min, double param_max, double param_0) {
+  if (rand_no < 0.0) return param_0 + (param_0 - param_min) * rand_no;
+  return param_0 + (param_max - param_0) * rand_no;
+}
+
+// stph_time_corr_pert_alg
+void time_corr_pert(double mu, double rand_numb, double shock_amp, double pert_min, double pert_max, double& pert) {
+  const double rand_mult = 2.0 * rand_numb - 1.0;
+  pert = mu * pert + std::sqrt(1.0 - mu * mu) * rand_mult * shock_amp;
+  if (pert > pert_max) pert = 2.0 * pert_max - pert;
+  if (pert < pert_min) pert = 2.0 * pert_min - pert;
+}
+
+std::string es16(double x) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%16.8E", x);
+  return b;
+}
+
+}  // namespace
+
+// um_physics_init: the random-parameter (RP2b) settings, from the stochastic_physics namelist.
+void random_parameters_module_init(const lfric::NamelistFile& n) {
+  namespace rp = lfric::physics::stochastic_physics_run_mod;
+  if (n.get_string("section_choice", "stochastic_physics", "none") != "um" ||
+      !n.get_logical("stochastic_physics", "use_random_parameters", false))
+    return;
+  if (n.get_logical("jules_surface", "l_urban2t", false))
+    throw std::runtime_error("random parameters with l_urban2t (rp_lsfc_z0_urban_mult) not ported");
+  if (n.get_logical("stochastic_physics", "rp_cycle_in", false) || n.get_logical("stochastic_physics", "rp_cycle_out", false))
+    throw std::runtime_error("random parameters: rp_cycle_in / rp_cycle_out not ported");
+  rp::l_rp2 = true;
+  rp::i_rp_scheme = rp::i_rp2b;
+  const auto three = [&](const char* key) {
+    const std::vector<double> v = n.get_real_list("stochastic_physics", key);
+    if (v.size() != 3) throw std::runtime_error(std::string("random parameters: ") + key + " needs three values");
+    return rp::Rp{v[0], v[1], v[2]};
+  };
+  rp::a_ent_1_rp = three("rp_bl_a_ent_1");
+  rp::a_ent_shr_rp = n.get_real("stochastic_physics", "rp_bl_a_ent_shr");
+  rp::a_ent_shr_rp_max = n.get_real("stochastic_physics", "rp_bl_a_ent_shr_max");
+  rp::cbl_mix_fac_rp = three("rp_bl_cbl_mix_fac");
+  rp::cs_rp = three("rp_bl_smag_coef");
+  rp::fxd_cld_num_rp = three("rp_mp_fxd_cld_num");
+  rp::g0_rp = three("rp_bl_stable_ri_coef");
+  rp::g1_rp = three("rp_bl_cld_top_diffusion");
+  rp::ice_fspd_rp = three("rp_mp_ice_fspd");
+  rp::lambda_min_rp = three("rp_bl_min_mix_length");
+  rp::m_ci_rp = three("rp_mp_ci");
+  rp::mp_czero_rp = three("rp_mp_mp_czero");
+  rp::mpof_rp = three("rp_mp_mpof");
+  rp::ndrop_surf_rp = three("rp_mp_ndrop_surf");
+  rp::orog_drag_param_rp = three("rp_lsfc_orog_drag_param");
+  rp::par_mezcla_rp = three("rp_bl_neutral_mix_length");
+  rp::ricrit_rp = three("rp_bl_ricrit");
+  rp::snow_fspd_rp = three("rp_mp_snow_fspd");
+  rp::z0_soil_rp = three("rp_lsfc_z0_soil");
+  rp::z0hm_soil_rp = three("rp_lsfc_z0hm_soil");
+  // (x1r_rp and zhloc_depth_fac_rp are not set: UPSTREAM_ISSUES N18)
+  const std::vector<double> z0hm = n.get_real_list("stochastic_physics", "rp_lsfc_z0hm_pft");
+  const auto pft = [&](const char* key) {
+    const std::vector<double> v = n.get_real_list("stochastic_physics", key);
+    if (v.size() < z0hm.size()) throw std::runtime_error(std::string("random parameters: ") + key + " is short");
+    return v;
+  };
+  const std::vector<double> alnir = pft("rp_lsfc_alnir"), alpar = pft("rp_lsfc_alpar"), omega = pft("rp_lsfc_omega"),
+                            omnir = pft("rp_lsfc_omnir"), z0v = pft("rp_lsfc_z0v");
+  const double lai_mult = n.get_real("stochastic_physics", "rp_lsfc_lai_mult");
+  for (std::size_t i = 0; i < z0hm.size(); ++i) {
+    rp::alnir_rp[i] = alnir[i];
+    rp::alpar_rp[i] = alpar[i];
+    rp::lai_mult_rp[i] = lai_mult;
+    rp::omega_rp[i] = omega[i];
+    rp::omnir_rp[i] = omnir[i];
+    rp::z0hm_pft_rp[i] = z0hm[i];
+    rp::z0v_rp[i] = z0v[i];
+  }
+}
+
+// stph_rp_main_alg: every rp_callfreq seconds, the random values take a time-correlated step and the parameters
+// move between their minimum and maximum with them. The three-entry arrays of stochastic_physics_run_mod are set
+// whole to the perturbed value, as the Fortran's assignments do (UPSTREAM_ISSUES N19).
+void AtmPhysics::random_parameters(int timestep) {
+  if (!stph_ || !stph_->rp) return;
+  namespace rp = lfric::physics::stochastic_physics_run_mod;
+  StphState& st = *stph_;
+  const lfric::NamelistFile& n = nml_;
+  const char* g = "stochastic_physics";
+  const double dt = model_.settings.dt;
+  const int callfreq = n.get_int(g, "rp_callfreq");
+  const int32_t lead_time = int32_t(dt * (timestep - 1));
+  if (lead_time % callfreq != 0) return;
+  lfric::log_event("gungho_driver: Running Random Parameter Scheme");
+  const int npft = lfric::physics::jules_surface_types_mod::npft;
+  const double mu = 1.0 - (callfreq / n.get_real(g, "rp_decorr_ts"));
+  constexpr double shock_amp = 2.0, rand_max = 1.0, rand_min = -1.0;
+  std::vector<double> r(std::size_t(n.get_int(g, "rp_ran_max")));
+  for (double& x : r) x = st.rng->next();
+  std::size_t c = 0;
+  auto& rr = st.rp_rand;
+  const auto list = [&](const char* key) { return n.get_real_list(g, key); };
+  const auto debug = [&](const std::string& name, double pert, double p0) {
+    lfric::log_event("stph_rp_main: " + name + ": " + es16(pert) + es16(p0), lfric::LogLevel::Debug);
+  };
+  // (index 0, 1, 2 for the minimum, the value and the maximum)
+  const auto upd3 = [&](double rnd, const std::vector<double>& v, const std::string& name) {
+    const double p = rp_update(rnd, v[0], v[2], v[1]);
+    debug(name, p, v[1]);
+    return p;
+  };
+
+  const double lai_mult = n.get_real(g, "rp_lsfc_lai_mult"), lai_min = n.get_real(g, "rp_lsfc_lai_mult_min"),
+               lai_max = n.get_real(g, "rp_lsfc_lai_mult_max");
+  const double lai_mult_pert_prev = rp_update(rr[rp_lsfc_lai_mult], lai_min, lai_max, lai_mult);
+
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_bl_a_ent_1]);
+  const double a_ent_1 = upd3(rr[rp_bl_a_ent_1], list("rp_bl_a_ent_1"), "rp_bl_a_ent_1");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_bl_cld_top_diffusion]);
+  const double cld_top_diffusion =
+      upd3(rr[rp_bl_cld_top_diffusion], list("rp_bl_cld_top_diffusion"), "rp_bl_cld_top_diffusion");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_bl_mix]);
+  const double cbl_mix_fac = upd3(rr[rp_bl_mix], list("rp_bl_cbl_mix_fac"), "rp_bl_cbl_mix_fac");
+  const double min_mix_length = upd3(rr[rp_bl_mix], list("rp_bl_min_mix_length"), "rp_bl_min_mix_length");
+  const double neutral_mix_length =
+      upd3(rr[rp_bl_mix], list("rp_bl_neutral_mix_length"), "rp_bl_neutral_mix_length");
+  const double smag_coef = upd3(rr[rp_bl_mix], list("rp_bl_smag_coef"), "rp_bl_smag_coef");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_bl_stab]);
+  const double stable_ri_coef = upd3(rr[rp_bl_stab], list("rp_bl_stable_ri_coef"), "rp_bl_stable_ri_coef");
+  const double ricrit = upd3(rr[rp_bl_stab], list("rp_bl_ricrit"), "rp_bl_ricrit");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_mp_fxd_cld_num]);
+  const double fxd_cld_num = upd3(rr[rp_mp_fxd_cld_num], list("rp_mp_fxd_cld_num"), "rp_mp_fxd_cld_num");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_mp_fspd]);
+  const double ice_fspd = upd3(rr[rp_mp_fspd], list("rp_mp_ice_fspd"), "rp_mp_ice_fspd");
+  const double snow_fspd = upd3(rr[rp_mp_fspd], list("rp_mp_snow_fspd"), "rp_mp_snow_fspd");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_mp_mp_czero]);
+  const double mp_czero = upd3(rr[rp_mp_mp_czero], list("rp_mp_mp_czero"), "rp_mp_mp_czero");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_mp_mpof]);
+  const double mpof = upd3(rr[rp_mp_mpof], list("rp_mp_mpof"), "rp_mp_mpof");
+  // (without droplet_tpr the Fortran assigns an undefined value to ndrop_surf_rp: UPSTREAM_ISSUES N20)
+  if (!n.get_logical("microphysics", "droplet_tpr", false))
+    throw std::runtime_error("random parameters without droplet_tpr not ported");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_mp_ndrop_surf]);
+  const double ndrop_surf = upd3(rr[rp_mp_ndrop_surf], list("rp_mp_ndrop_surf"), "rp_mp_ndrop_surf");
+
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_lsfc_albedo]);
+  std::vector<double> alnir(npft), alpar(npft), omnir(npft), omega(npft), z0hm_pft(npft), z0v(npft);
+  {
+    const auto x = list("rp_lsfc_alnir"), xmin = list("rp_lsfc_alnir_min"), xmax = list("rp_lsfc_alnir_max");
+    const auto p = list("rp_lsfc_alpar"), pmin = list("rp_lsfc_alpar_min"), pmax = list("rp_lsfc_alpar_max");
+    const auto o = list("rp_lsfc_omnir"), omin = list("rp_lsfc_omnir_min"), omax = list("rp_lsfc_omnir_max");
+    const auto w = list("rp_lsfc_omega"), wmin = list("rp_lsfc_omega_min"), wmax = list("rp_lsfc_omega_max");
+    const double a = rr[rp_lsfc_albedo];
+    for (int i = 0; i < npft; ++i) {
+      alnir[i] = rp_update(a, xmin[i], xmax[i], x[i]);
+      alpar[i] = rp_update(a, pmin[i], pmax[i], p[i]);
+      omnir[i] = rp_update(a, omin[i], omax[i], o[i]);
+      omega[i] = rp_update(a, wmin[i], wmax[i], w[i]);
+    }
+  }
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_lsfc_lai_mult]);
+  const double lai_mult_pert = rp_update(rr[rp_lsfc_lai_mult], lai_min, lai_max, lai_mult);
+  debug("rp_lsfc_lai_mult", lai_mult_pert, lai_mult);
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_lsfc_orog_drag_param]);
+  const double orog_drag_param =
+      upd3(rr[rp_lsfc_orog_drag_param], list("rp_lsfc_orog_drag_param"), "rp_lsfc_orog_drag_param");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_lsfc_z0hm_pft]);
+  {
+    const auto x = list("rp_lsfc_z0hm_pft"), xmin = list("rp_lsfc_z0hm_pft_min"), xmax = list("rp_lsfc_z0hm_pft_max");
+    for (int i = 0; i < npft; ++i) z0hm_pft[i] = rp_update(rr[rp_lsfc_z0hm_pft], xmin[i], xmax[i], x[i]);
+  }
+  const double z0hm_soil = upd3(rr[rp_lsfc_z0hm_pft], list("rp_lsfc_z0hm_soil"), "rp_lsfc_z0hm_soil");
+  time_corr_pert(mu, r[c++], shock_amp, rand_min, rand_max, rr[rp_lsfc_z0v]);
+  const bool spec_veg_z0 = n.get_logical("jules_vegetation", "l_spec_veg_z0", false);
+  if (spec_veg_z0) {
+    const auto x = list("rp_lsfc_z0v"), xmin = list("rp_lsfc_z0v_min"), xmax = list("rp_lsfc_z0v_max");
+    for (int i = 0; i < npft; ++i) z0v[i] = rp_update(rr[rp_lsfc_z0v], xmin[i], xmax[i], x[i]);
+  }
+  const double z0_soil = upd3(rr[rp_lsfc_z0v], list("rp_lsfc_z0_soil"), "rp_lsfc_z0_soil");
+
+  // the leaf area index: the previous multiplier undone, the new one applied
+  {
+    Fld& lai = store["leaf_area_index"];
+    for (double& x : lai.r) x = x / lai_mult_pert_prev;
+    for (double& x : lai.r) x = lai_mult_pert * x;
+  }
+
+  const auto all = [](double v) { return rp::Rp{v, v, v}; };
+  rp::a_ent_1_rp = all(a_ent_1);
+  rp::cbl_mix_fac_rp = all(cbl_mix_fac);
+  rp::cs_rp = all(smag_coef);
+  rp::fxd_cld_num_rp = all(fxd_cld_num);
+  rp::g0_rp = all(stable_ri_coef);
+  rp::g1_rp = all(cld_top_diffusion);
+  rp::ice_fspd_rp = all(ice_fspd);
+  rp::lambda_min_rp = all(min_mix_length);
+  rp::mp_czero_rp = all(mp_czero);
+  rp::mpof_rp = all(mpof);
+  rp::ndrop_surf_rp = all(ndrop_surf);
+  rp::orog_drag_param_rp = all(orog_drag_param);
+  rp::par_mezcla_rp = all(neutral_mix_length);
+  rp::ricrit_rp = all(ricrit);
+  rp::snow_fspd_rp = all(snow_fspd);
+  rp::z0_soil_rp = all(z0_soil);
+  rp::z0hm_soil_rp = all(z0hm_soil);
+  for (int i = 0; i < npft; ++i) {
+    rp::alnir_rp[i] = alnir[i];
+    rp::alpar_rp[i] = alpar[i];
+    rp::lai_mult_rp[i] = lai_mult_pert;
+    rp::omega_rp[i] = omega[i];
+    rp::omnir_rp[i] = omnir[i];
+    rp::z0hm_pft_rp[i] = z0hm_pft[i];
+    if (spec_veg_z0) rp::z0v_rp[i] = z0v[i];
+  }
+}
+
+namespace {
 }  // namespace
 
 void AtmPhysics::stochastic_physics_init() {
   Model& m = model_;
   const lfric::NamelistFile& n = nml_;
+  const bool use_rp = n.get_logical("stochastic_physics", "use_random_parameters", false);
   if (!n.get_logical("stochastic_physics", "use_spt", false) && !n.get_logical("stochastic_physics", "use_skeb", false) &&
-      n.get_string("stochastic_physics", "blpert_type", "off") == "off")
+      n.get_string("stochastic_physics", "blpert_type", "off") == "off" && !use_rp)
     return;
   // (SPT reads the microphysics' vapour increment, which mphys_alg copies into dmv_mphys; init_microphysics_fields
   // zeroes it)
@@ -220,8 +450,18 @@ void AtmPhysics::stochastic_physics_init() {
   const double dt = m.settings.dt;
   const bool use_spt = n.get_logical("stochastic_physics", "use_spt", false);
   const bool use_skeb = n.get_logical("stochastic_physics", "use_skeb", false);
-  const int32_t ens = (use_spt || use_skeb) ? n.get_int("stochastic_physics", "ens_memb") : 0;
-  st->rng.emplace(random_seed_gen(n.get_string("time", "calendar_start", ""), ens));
+  const int32_t ens = (use_spt || use_skeb || use_rp) ? n.get_int("stochastic_physics", "ens_memb") : 0;
+  const std::array<int32_t, 8> ranseed = random_seed_gen(n.get_string("time", "calendar_start", ""), ens);
+  if (use_rp) {
+    // stph_rp_init_alg, from the seed just put: rp_ran_max numbers, the first fourteen made into [-1, 1)
+    lfric::GfortranRandom g(ranseed);
+    std::vector<double> r(std::size_t(n.get_int("stochastic_physics", "rp_ran_max")));
+    for (double& x : r) x = g.next();
+    for (std::size_t k = 0; k < st->rp_rand.size(); ++k) st->rp_rand[k] = 2.0 * r[k] - 1.0;
+    st->rp = true;
+  }
+  // (and the seed is put again for the schemes in the time steps)
+  st->rng.emplace(ranseed);
   for (auto* v : {&st->spt_c, &st->spt_s, &st->spt_pl, &st->skeb_c, &st->skeb_s, &st->skeb_pl}) v->assign(dim, 0.0);
 
   if (use_spt) {

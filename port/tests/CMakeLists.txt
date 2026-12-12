@@ -342,6 +342,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # ral_dev on seuk_MG: the blending only by shallow cumulus' cloud top (blend_cth_shcu_only), Smagorinsky mixing at
       # the end of the step with the boundary layer's coefficients, transport without native W2 winds
       "gungho_model|atm_lam_ral_dev_seuk|atm/lam-ral_dev-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk|atm/lam-ral4_ens-seuk|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D

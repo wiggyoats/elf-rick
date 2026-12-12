@@ -85,7 +85,6 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   if (l_crop) throw std::runtime_error("physiol: l_crop not ported");
   if (l_use_pft_psi) throw std::runtime_error("physiol: l_use_pft_psi not ported");
   if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("physiol: l_albedo_obs not ported");
-  if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("physiol: l_rp2 not ported");
   if (l_co2_interactive) throw std::runtime_error("physiol: l_co2_interactive not ported");
   if (can_rad_mod != 5 && can_rad_mod != 6) throw std::runtime_error("physiol: can_rad_mod 1 and 4 not ported");
   // l_moruses_emissivity only acts where l_emis_surft_set(urban_canyon) is false (checked at the emissivity block)
@@ -352,8 +351,11 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
       for (int l = 1; l <= land_pts; ++l) gc_stom_surft(l, n) = gs_type(l, n);
     }
 
-    // Soil evaporation under the canopy (l_rp2 is .FALSE.)
-    for (int l = 1; l <= land_pts; ++l) lai_pft_soil_evap(l, n) = lai_pft(l, n);
+    // Soil evaporation under the canopy: with RP2b the scaling of lai is undone (lai_mult_rp is never zero)
+    if (stochastic_physics_run_mod::l_rp2 && stochastic_physics_run_mod::i_rp_scheme == stochastic_physics_run_mod::i_rp2b)
+      for (int l = 1; l <= land_pts; ++l) lai_pft_soil_evap(l, n) = lai_pft(l, n) / stochastic_physics_run_mod::lai_mult_rp[n - 1];
+    else
+      for (int l = 1; l <= land_pts; ++l) lai_pft_soil_evap(l, n) = lai_pft(l, n);
 
     if (std::fabs(pp::gsoil_f[n - 1] - 1.0) <= eps) {
       for (int l = 1; l <= land_pts; ++l) gsoil_under_canopy(l) = gsoil_soilt(l, m);
