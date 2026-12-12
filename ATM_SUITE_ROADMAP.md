@@ -89,7 +89,8 @@ transport each differ slightly (JOURNAL 2026-12-12). `lam-ral4_ens-seuk` (the ra
 bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
 blpert) is bit for bit (2026-12-12). The port still refuses stretched meshes, LBCs from file,
-`transport_overwrite_freq='all'` and the axial angular momentum on lon-lat coordinates.
+`transport_overwrite_freq='all'` and the axial angular momentum on lon-lat coordinates. `lam-ral4-2T-seuk` (8 ranks, 2
+threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
 
 ## Order of work
 
@@ -113,7 +114,7 @@ blpert) is bit for bit (2026-12-12). The port still refuses stretched meshes, LB
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
-   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); mixmol (block GCR and W3-component wind transport on a LAM, open), stretched meshes,
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); mixmol (block GCR and W3-component wind transport on a LAM, open), stretched meshes,
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made

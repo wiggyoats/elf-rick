@@ -20,7 +20,7 @@ ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
 cd "$T" || exit 1
 export LD_LIBRARY_PATH=$R/install/yaxt/lib:$R/install/shumlib/lib:$LD_LIBRARY_PATH
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1
-KCAP_KERNELS=all KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
+KCAP_KERNELS=${KCAP_KERNELS:-all} KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
   ${KCAP_NP:+mpirun --oversubscribe -n $KCAP_NP} "${KCAP_BIN:-$R/install/lfric_atm.capture}" configuration.nml > run.log 2>&1 || { tail run.log; exit 1; }
 cmp lfric_atm-checksums.txt "$C/lfric_atm-checksums.txt" || { echo "capture run differs from the reference"; exit 1; }
 python3 - "$R/kcap/manifest.json" kcap <<'PY'
