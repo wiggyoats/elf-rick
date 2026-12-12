@@ -54,6 +54,30 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
+      ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
+      $P "$R/atm/glob-gal10-stph/configuration.nml" \
+        orography.orog_init_option="'none'" \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 \
+        section_choice.stochastic_physics="'um'" physics.stochastic_physics_placement="'fast'" \
+        stochastic_physics.ens_memb=0 stochastic_physics.use_skeb=.true. stochastic_physics.use_spt=.true. \
+        stochastic_physics.skeb_add_increments=.true. stochastic_physics.skeb_br=0.03 \
+        stochastic_physics.skeb_convective_dissipation=.true. stochastic_physics.skeb_convective_dissipation_factor=1.0 \
+        stochastic_physics.skeb_convective_dissipation_modulation=.true. stochastic_physics.skeb_decorrelation_time=2.00e+4 \
+        stochastic_physics.skeb_div_du="'fd'" stochastic_physics.skeb_level_bottom=2 stochastic_physics.skeb_level_bottom_cap=2 \
+        stochastic_physics.skeb_level_top=50 stochastic_physics.skeb_n_smoothing_iters=3 \
+        stochastic_physics.skeb_numerical_dissipation="'fd'" stochastic_physics.skeb_numerical_dissipation_factor=2.0 \
+        stochastic_physics.skeb_rot_du="'fd'" stochastic_physics.skeb_total_backscatter=1.00e-4 \
+        stochastic_physics.spt_add_increments=.true. stochastic_physics.spt_convection_cfl_limit=.true. \
+        stochastic_physics.spt_decorrelation_time=2.00e+4 stochastic_physics.spt_level_begin_tapering_bottom=15 \
+        stochastic_physics.spt_level_begin_tapering_top=41 stochastic_physics.spt_level_bottom=9 \
+        stochastic_physics.spt_level_top=45 stochastic_physics.spt_moisture_conservation=.true. \
+        stochastic_physics.spt_mse_conservation=.true. stochastic_physics.spt_n_smoothing_iters=3 \
+        stochastic_physics.spt_orog_forcing_pattern_thresh=0.5 stochastic_physics.spt_stddev_convection=1.73 \
+        stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
+        stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
+        stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

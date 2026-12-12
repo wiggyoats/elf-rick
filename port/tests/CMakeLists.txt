@@ -324,6 +324,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ukca|atm/glob-gal10-ukca|1|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)
       "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with stochastic physics (SPT with MSE conservation, SKEB with the finite-difference options, the
+      # climate configurations' lowres_stp settings) at the fast placement
+      "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
+      "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
@@ -419,7 +424,12 @@ foreach(kc "conv_ll|scm-llcs"
            "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"
            "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex"
            "casim|glob-gal10-casim-ukca" "casim_arg_act|glob-gal10-casim-ukca"
-           "casim_conv_inc|glob-gal10-casim-ukca")
+           "casim_conv_inc|glob-gal10-casim-ukca"
+           "spectral_2_cs|glob-gal10-stph" "spt_convection_cfl_limit_cap|glob-gal10-stph" "spt_levels_cap|glob-gal10-stph"
+           "spt_orog_cap|glob-gal10-stph" "spt_saturation_cap|glob-gal10-stph" "spt_moisture_conservation|glob-gal10-stph"
+           "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
+           "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
+           "skeb_levels_cap|glob-gal10-stph")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)

@@ -5105,3 +5105,37 @@ differ by orders of magnitude.
 
 **Checks:** `kcap_casim`, `kcap_casim_arg_act` and `kcap_casim_conv_inc` on the case, 4 of 4 each (now in ctest);
 full suite 380/380 (`thr`), `rsolver64` 186/186.
+
+## 2026-12-12 — Stochastic physics (SPT and SKEB): glob-gal10-stph bit for bit on 1 and 6 ranks
+
+A new case, `glob-gal10-stph` (`make_glob_cases.sh gal10-stph`), is nwp_gal10 at C12 with 70 levels to 40 km and the
+climate suites' `lowres_stp` stochastic settings: SPT with MSE and moisture conservation, the CFL limit and 3
+smoothing passes; SKEB with the 'fd' options, convective dissipation with its modulation, and 3 smoothing passes;
+`stph_n_min=20`, `stph_n_max=22`. `regression_atm_glob_gal10_stph` (1 rank, 4 steps) and
+`regression_atm_glob_gal10_stph_np6` (6 ranks, against a 6-rank Fortran run in `glob-gal10-stph-np6`) are bit for bit.
+A control run with SPT and SKEB off differs from the reference, so the checksums do depend on the new code.
+
+**Capture tooling:** `patch_psy.py` now patches the kernels under `kernel/stph`, skips comment lines inside a
+continued call, reads loop bounds such as `mesh%get_last_edge_cell()`, and records stencil dofmaps and sizes
+(`X_stencil_dofmap(:,:,cell)`) as whole arrays. `kcap::Context` gains the capture directory, so a runner can read a
+second capture (spectral_2_cs rebuilds `Pnm_star` from rand_seed's latitude).
+
+**The random numbers:** gfortran's `random_seed(put=)` loads the eight int32 values into the xoshiro256** state in
+reverse order. `GfortranRandom` had them in forward order, which only mattered for seeds whose values differ (the
+seed generator's). The seed itself (`random_seed_gen_alg`, from the start date plus one hour and the ensemble
+member) and the power laws match the captured coefficients.
+
+**Ported:** the stph kernels (`physics/stph`: spectral_2_cs, get_Pnm_star, the SPT caps, smoothing and moisture
+conservation, SKEB's conv_disp, vort_div, biharm_diss, durot, dudiv, levels_cap, enforce_crit and
+enforce_upper_bound), with kcap runners for the 13 the case calls; and the algorithm (`stochastic_physics.cpp`):
+the seed and power laws at start-up, the lat/lon, Pnm table, rmultiplicities, dx and panel_id on first use, the
+forcing pattern (AR(1) coefficients, vertical phase shift, spectral_2_cs over the owned cells), spt_main and
+skeb_main, and the increments kept from the first outer iteration and added at every one. `dmv_mphys` is created
+when stochastic physics is on, since SPT reads it.
+
+**MPI:** the first 6-rank run crashed: the 2D lat/lon loop ran to `ncells_2d_with_ghost`, past the cells the
+dofmaps cover. It now runs over the physics' cells, as the W3 geometry does.
+
+**Upstream defects:** N14 (Confirmed): `Pnm_star` has one value per cell too few, so every owned cell but the last
+gets `P(n_max,n_max) = 1/sqrt(4 pi)` and the result depends on the decomposition (1 and 6 ranks differ). N15: the
+moisture-conservation invoke swaps `dz_wth` and `rho_in_wth` (rounding only).

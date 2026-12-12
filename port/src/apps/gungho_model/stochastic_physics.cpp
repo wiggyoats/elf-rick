@@ -1,0 +1,680 @@
+// lfric_atm's stochastic physics at the fast placement (stochastic_physics =
+// 'um'): ports of stph_main_alg, spt_main_alg (stochastically perturbed
+// tendencies), skeb_main_alg (stochastic kinetic energy backscatter) with the
+// finite-difference options, stph_fp_main_alg (the spectral forcing pattern),
+// and the start-of-run set-up in gungho_init_fields (random_seed_gen_alg and
+// the power laws). The kernels are in physics/stph.
+//
+// The forcing pattern draws from gfortran's RANDOM_NUMBER stream, which only
+// this scheme uses once the run has started: the generator is seeded once
+// from the start date and kept for the run.
+//
+// The fields are the store's host arrays (atm_fields.hpp). The loops run the
+// cells in order, as the Fortran's PSy layer does, since several kernels
+// write dofs that neighbouring cells share.
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <Kokkos_Core.hpp>
+
+#include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/physics.hpp"
+#include "infrastructure/gfortran_random.hpp"
+#include "infrastructure/invoke.hpp"
+#include "infrastructure/parallel.hpp"
+#include "physics/stph/stph_kernels.hpp"
+#include "physics/um/modules/level_heights_mod.hpp"
+#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/builtins.hpp"
+#include "science/coordinates.hpp"
+#include "science/idealised.hpp"
+#include "science/kernels.hpp"
+#include "science/operators.hpp"
+
+namespace gungho_model {
+
+using namespace atm;
+using lfric::FsKind;
+namespace stph = lfric::physics::stph;
+
+namespace {
+constexpr double pi = 3.141592653589793238462643383279502884197;  // constants_mod's PI
+const std::string mr_v = "mr(imr_v)";                               // the store's vapour
+}
+
+struct StphState {
+  std::optional<lfric::GfortranRandom> rng;
+  int dim = 0;  // stph_spectral_dim
+  // spectral coefficients and power laws, index n - 1 for the Fortran's n
+  std::vector<double> spt_c, spt_s, spt_pl, skeb_c, skeb_s, skeb_pl;
+  std::vector<double> pnm;              // get_Pnm_star's table, stride dim per cell (one value more at the end)
+  std::vector<double> lat_w3, lon_w3;   // get_latitude_fv / get_longitude_fv on the 2D mesh's W3 (by its dofs)
+  std::vector<double> lat_w2;           // ... and on its W2
+  std::shared_ptr<const lfric::FunctionSpace> w3_2d, w2_2d;
+  std::vector<double> rmult_w0, rmult_w1;  // get_rmultiplicity_fv
+  Fld dx_at_w2, da_at_w2, panel_id;     // panel_id laid out as a W3 field (its value in every layer)
+  int level2km = 0, model_wavenumber_max = 0;
+};
+
+namespace {
+
+// A field of the store's kind in a space of the model, zeroed.
+Fld make_field(const std::string& name, std::shared_ptr<const lfric::FunctionSpace> fs) {
+  Fld f;
+  f.name = name;
+  f.fs = std::move(fs);
+  f.ndf = f.fs->ndf();
+  f.nlay = f.fs->nlayers();
+  f.r.assign(std::size_t(f.fs->undf()), 0.0);
+  return f;
+}
+
+// The cell's 1-based dofmap.
+std::vector<int32_t> cmap(const lfric::FunctionSpace& fs, int c) {
+  std::vector<int32_t> m(fs.ndf());
+  for (int df = 0; df < fs.ndf(); ++df) m[df] = fs.dofmap_host(c, df) + 1;
+  return m;
+}
+
+// A cell's stencil dofmap, (ndf, stencil cell) 1-based, and its size.
+struct CellStencil {
+  std::vector<int32_t> map;
+  int size = 0;
+};
+CellStencil stencil(const lfric::StencilDofmap& st, int ndf, int c) {
+  const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+  const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+  CellStencil s;
+  s.size = ls(c);
+  s.map.assign(std::size_t(ndf) * s.size, 0);
+  for (int m = 0; m < s.size; ++m)
+    for (int df = 0; df < ndf; ++df) s.map[df + std::size_t(ndf) * m] = dm(c, m, df) + 1;
+  return s;
+}
+
+std::vector<double> host_copy(const lfric::Field& f) {
+  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  return std::vector<double>(h.data(), h.data() + h.extent(0));
+}
+
+// Brings the field's halo up to date to depth 1 (a no-op on one process).
+void exchange(Store& store, Fld& f) {
+  if (store.nhalo1 == store.nowned) return;
+  lfric::Field tmp(f.fs, f.name);
+  auto d = tmp.data();
+  for (std::size_t b = 0; b < f.r.size(); ++b) d(b) = f.r[b];
+  tmp.halo_exchange(1);
+  for (std::size_t b = 0; b < f.r.size(); ++b) f.r[b] = d(b);
+}
+
+void inc_X_plus_bY(Fld& x, double b, const Fld& y) {
+  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] + b * y.r[k];
+}
+void inc_X_times_Y(Fld& x, const Fld& y) {
+  for (std::size_t k = 0; k < x.r.size(); ++k) x.r[k] = x.r[k] * y.r[k];
+}
+void a_times_X(Fld& z, double a, const Fld& x) {
+  for (std::size_t k = 0; k < z.r.size(); ++k) z.r[k] = a * x.r[k];
+}
+void inc_X_powreal_a(Fld& x, double a) {
+  for (double& v : x.r) v = std::pow(v, a);
+}
+void setval_c(Fld& x, double v) { std::fill(x.r.begin(), x.r.end(), v); }
+
+// compute_latlon on the sphere at the space's nodal points of the 2D mesh: the prime mesh's chi in the bottom layer,
+// evaluated there, then chi2llr (as AtmPhysics::geometry for the W3 latitude), in the nc cells the physics covers.
+void latlon_2d(Model& m, const lfric::FunctionSpace& fs2d, int nc, std::vector<double>& lat, std::vector<double>& lon) {
+  const lfric::Coordinates& cc = m.coordinates;
+  if (!m.meshes.prime->is_spherical() || cc.transform.xyz || cc.transform.to_stretch)
+    throw std::runtime_error("stochastic physics: the latitude is ported for native spherical coordinates only");
+  for (const lfric::Field& g : cc.chi) lfric::ops::exchange_if_dirty(g);
+  lfric::ops::exchange_if_dirty(cc.panel_id);
+  const std::vector<double> chi1 = host_copy(cc.chi[0]), chi2 = host_copy(cc.chi[1]), chi3 = host_copy(cc.chi[2]),
+                            pid = host_copy(cc.panel_id);
+  const lfric::FunctionSpace& wx = cc.chi[0].fs();
+  std::vector<std::array<double, 3>> nodes;
+  for (int df = 0; df < fs2d.ndf(); ++df) nodes.push_back(fs2d.nodal_coords(df));
+  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(nodes, false));
+  const double rad = cc.transform.scaled_radius;
+  lat.assign(std::size_t(fs2d.undf()), 0.0);
+  lon.assign(std::size_t(fs2d.undf()), 0.0);
+  for (int c = 0; c < nc; ++c) {
+    const int ipanel = static_cast<int>(pid[cc.panel_id.fs().dofmap_host(c, 0)]);
+    for (int dfn = 0; dfn < fs2d.ndf(); ++dfn) {
+      double a = 0.0, b = 0.0, h = 0.0;
+      for (int df = 0; df < wx.ndf(); ++df) {
+        a = a + chi1[wx.dofmap_host(c, df)] * basis(0, df, dfn);
+        b = b + chi2[wx.dofmap_host(c, df)] * basis(0, df, dfn);
+        h = h + chi3[wx.dofmap_host(c, df)] * basis(0, df, dfn);
+      }
+      double x, y, z, lo, la, r;
+      lfric::coords::alphabetar2xyz(a, b, h + rad, ipanel, x, y, z);
+      lfric::idealised::xyz2llr(x, y, z, lo, la, r);
+      lat[fs2d.dofmap_host(c, dfn)] = la;
+      lon[fs2d.dofmap_host(c, dfn)] = lo;
+    }
+  }
+}
+
+// get_rmultiplicity_fv: one over the number of cells sharing each dof.
+std::vector<double> rmultiplicity(Model& m, FsKind kind) {
+  const auto fs = m.fs(kind);
+  const lfric::Field mult(fs, "multiplicity"), ones(fs, "ones"), r(fs, "rmultiplicity");
+  lfric::builtins::setval_c(mult, 0.0);
+  lfric::builtins::setval_c(ones, 1.0);
+  lfric::psy::invoke(lfric::kernels::multiplicity_kernel{}, mult);
+  lfric::builtins::X_divideby_Y(r, ones, mult);
+  return host_copy(r);
+}
+
+// random_seed_gen_alg: the seed from the date (xios_get_current_date at the start of the run) and the ensemble
+// member, as eight values of iarg times gfortran's first eight random numbers from a seed of iarg in every element.
+std::array<int32_t, 8> random_seed_gen(const std::string& start, int32_t ensemble_number) {
+  int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+  if (std::sscanf(start.c_str(), "%d-%d-%d %d:%d:%d", &year, &month, &day, &hour, &minute, &second) < 5)
+    throw std::runtime_error("stochastic physics: cannot read the calendar start '" + start + "'");
+  hour = hour + 1;
+  const int32_t milli_ensemble_number = ensemble_number + 100;
+  year = year - 100 * int32_t(std::lround(0.01 * year));  // nint
+  const int32_t julian = day - 32075 + 1461 * (year + 4800 + (month - 14) / 12) / 4 +
+                         367 * (month - 2 - (month - 14) / 12 * 12) / 12 -
+                         3 * ((year + 4900 + (month - 14) / 12) / 100) / 4;
+  const double x = double(julian * 1000) + std::pow(double(milli_ensemble_number), 2.86) +
+                   std::pow(double(ensemble_number), 3.79) + std::pow(double(hour), 5.12) +
+                   std::pow(double(minute), 3.24);
+  int32_t iarg = int32_t(x);  // int(): truncation
+  const int32_t max_iarg = int32_t(std::floor(std::sqrt(double(2147483647))));
+  iarg = iarg % max_iarg;  // mod (the sign of iarg)
+  iarg = std::max(iarg, 256);
+  lfric::GfortranRandom g(iarg);
+  std::array<int32_t, 8> seed{};
+  for (int i = 0; i < 8; ++i) seed[i] = int32_t(double(iarg) * g.next());
+  return seed;
+}
+
+}  // namespace
+
+void AtmPhysics::stochastic_physics_init() {
+  Model& m = model_;
+  const lfric::NamelistFile& n = nml_;
+  if (!n.get_logical("stochastic_physics", "use_spt", false) && !n.get_logical("stochastic_physics", "use_skeb", false))
+    return;
+  // (SPT reads the microphysics' vapour increment, which mphys_alg copies into dmv_mphys; init_microphysics_fields
+  // zeroes it)
+  if (!store.has("dmv_mphys")) setval_c(store.create_like("dmv_mphys", store["theta"]), 0.0);
+  auto st = std::make_shared<StphState>();
+  const int nmax = n.get_int("stochastic_physics", "stph_n_max");
+  const int nmin = n.get_int("stochastic_physics", "stph_n_min");
+  st->dim = (nmax + 1) * (nmax + 2) / 2 - 1;
+  const int dim = st->dim;
+  const double dt = m.settings.dt;
+  const bool use_spt = n.get_logical("stochastic_physics", "use_spt", false);
+  const bool use_skeb = n.get_logical("stochastic_physics", "use_skeb", false);
+  const int32_t ens = (use_spt || use_skeb) ? n.get_int("stochastic_physics", "ens_memb") : 0;
+  st->rng.emplace(random_seed_gen(n.get_string("time", "calendar_start", ""), ens));
+  for (auto* v : {&st->spt_c, &st->spt_s, &st->spt_pl, &st->skeb_c, &st->skeb_s, &st->skeb_pl}) v->assign(dim, 0.0);
+
+  if (use_spt) {
+    // spt_init_power_law (planet_radius of the extrusion namelist)
+    const double radius = n.get_real("extrusion", "planet_radius");
+    const double alpha = 1 - std::exp(-dt / n.get_real("stochastic_physics", "spt_decorrelation_time"));
+    const double Lbeta = 500e3;
+    const double beta = 0.5 * std::pow(Lbeta / radius, 2.0);
+    double gamma = 1.0 / (2.0 - alpha);
+    for (int k = 1; k <= nmax; ++k)
+      gamma = gamma + double(2 * k + 1) / (1 - 0.5 * alpha) * std::exp(-(2 * beta * k * (k + 1)));
+    const double sigma = 1.0 / std::sqrt(12.0);
+    int n_row = 0;
+    for (int k = 1; k <= nmax; ++k) {
+      n_row = n_row + k;
+      for (int mm = 0; mm <= k; ++mm)
+        st->spt_pl[n_row + mm - 1] = std::exp(-(beta * k * (k + 1))) / (sigma * std::sqrt(gamma));
+    }
+  }
+  if (use_skeb) {
+    // skeb_init_power_law (planet_radius of planet_constants_mod)
+    lfric::physics::planet_constants_mod::init(n);
+    const double P = -1.27, TWOP_P1 = 2.0 * P + 1.0, FOUR_ON_VAR = 48.0;
+    const double alpha = 1 - std::exp(-dt / n.get_real("stochastic_physics", "skeb_decorrelation_time"));
+    const double backscatter = n.get_real("stochastic_physics", "skeb_total_backscatter");
+    double gamma = 0.0;
+    for (int k = nmin; k <= nmax; ++k) gamma = gamma + double((k + 1) * (2 * k + 1)) * std::pow(double(k), TWOP_P1);
+    gamma = gamma / alpha;
+    int n_row = 0;
+    for (int k = 1; k <= nmin - 1; ++k) n_row = n_row + k;
+    const double spl_coeff = lfric::physics::planet_constants_mod::planet_radius *
+                             std::sqrt(FOUR_ON_VAR * pi * backscatter / (dt * gamma));
+    for (int k = nmin; k <= nmax; ++k) {
+      n_row = n_row + k;
+      for (int mm = 0; mm <= k; ++mm) st->skeb_pl[n_row + mm - 1] = spl_coeff * std::pow(double(k), P);
+    }
+  }
+  stph_ = st;
+}
+
+// The constants the schemes read, made on first use.
+void AtmPhysics::stochastic_physics_geometry() {
+  Model& m = model_;
+  StphState& st = *stph_;
+  if (st.w3_2d) return;
+  const int nmax = nml_.get_int("stochastic_physics", "stph_n_max");
+  st.w3_2d = m.spaces.get_fs(m.meshes.twod, 0, 0, FsKind::W3);
+  st.w2_2d = m.spaces.get_fs(m.meshes.twod, 0, 0, FsKind::W2);
+  std::vector<double> unused;
+  latlon_2d(m, *st.w3_2d, store.ncells, st.lat_w3, st.lon_w3);
+  latlon_2d(m, *st.w2_2d, store.ncells, st.lat_w2, unused);
+  // get_Pnm_star: zeroed, then the owned cells in order (UPSTREAM_ISSUES N14: each cell's last value lands on the
+  // next cell's first, and the last owned cell's beyond them all)
+  st.pnm.assign(std::size_t(store.ncells) * st.dim + 1, 0.0);
+  for (int c = 0; c < store.nowned; ++c) {
+    const int32_t map_sp = c * st.dim + 1;
+    const int32_t map_2d = st.w3_2d->dofmap_host(c, 0) + 1;
+    stph::get_Pnm_star_code(st.pnm.data(), st.lat_w3.data(), nmax, &map_sp, &map_2d);
+  }
+  st.rmult_w0 = rmultiplicity(m, FsKind::W0);
+  st.rmult_w1 = rmultiplicity(m, FsKind::W1);
+  // get_dx_at_w2 = detj_at_w2 / dA_at_w2, get_dA_at_w2
+  st.dx_at_w2 = make_field("dx_at_w2", m.fs(FsKind::W2));
+  st.da_at_w2 = make_field("dA", m.fs(FsKind::W2));
+  import_field(st.dx_at_w2, get_detj_at_w2(m), store.ncells);
+  import_field(st.da_at_w2, m.physics->da_at_w2, store.ncells);
+  for (std::size_t k = 0; k < st.dx_at_w2.r.size(); ++k) st.dx_at_w2.r[k] = st.dx_at_w2.r[k] / st.da_at_w2.r[k];
+  // get_panel_id, as a W3 field
+  {
+    st.panel_id = make_field("panel_id", m.fs(FsKind::W3));
+    const std::vector<double> pid = host_copy(m.coordinates.panel_id);
+    const lfric::FunctionSpace& w3 = *st.panel_id.fs;
+    for (int c = 0; c < store.ncells; ++c)
+      for (int k = 0; k < w3.nlayers(); ++k)
+        st.panel_id.r[w3.dofmap_host(c, 0) + k] = pid[m.coordinates.panel_id.fs().dofmap_host(c, 0)];
+  }
+  // um_domain_init: the first level above 2 km, and the largest wavenumber the mesh resolves
+  {
+    const double domain_height = nml_.get_real("extrusion", "domain_height");
+    const auto& eta = lfric::physics::level_heights_mod::eta_theta_levels;
+    int k = 1;
+    while (domain_height * eta[k] < 2000.0) {
+      k = k + 1;
+      if (k > int(eta.size()) - 1) throw std::runtime_error("stochastic physics: the top level must be above 2 km for SKEB");
+    }
+    st.level2km = k;
+    const double n_cells = lfric::parallel::global_sum(double(store.nowned));
+    const int n_panels = m.meshes.prime->is_spherical() ? 6 : 1;
+    const int cells_per_side = int(std::lround(std::sqrt(double(int(n_cells) / n_panels))));
+    st.model_wavenumber_max = n_panels > 1 ? 2 * cells_per_side : cells_per_side / 2;
+  }
+}
+
+// stph_fp_main_alg: the coefficients move on by a step of the AR(1) process, then the pattern at levels
+// level_bottom..level_top of fp (cells' columns from map_hgt(1)) is their sum over the wavenumbers.
+void AtmPhysics::stochastic_forcing_pattern(int level_bottom, int level_top, int level_offset, int wavenumber_min,
+                                            int wavenumber_max, double alpha, const std::vector<double>& power_law,
+                                            std::vector<double>& coeffc, std::vector<double>& coeffs, Fld& fp) {
+  StphState& st = *stph_;
+  const int dim = st.dim;
+  std::vector<double> rc(dim), rs(dim);
+  for (double& x : rc) x = st.rng->next();
+  for (double& x : rs) x = st.rng->next();
+  for (int k = 0; k < dim; ++k) {
+    coeffc[k] = (1 - alpha) * coeffc[k] + std::sqrt(alpha) * power_law[k] * (rc[k] - 0.5);
+    coeffs[k] = (1 - alpha) * coeffs[k] + std::sqrt(alpha) * power_law[k] * (rs[k] - 0.5);
+  }
+  // coeff*_phase(level_top, dim), column-major (levels below level_bottom are never read)
+  std::vector<double> cphase(std::size_t(level_top) * dim, 0.0), sphase(std::size_t(level_top) * dim, 0.0);
+  const double domain_height = nml_.get_real("extrusion", "domain_height");
+  const auto& eta = lfric::physics::level_heights_mod::eta_theta_levels;
+  int n_row = 0;
+  for (int n = 1; n <= wavenumber_min - 1; ++n) n_row = n_row + n;
+  for (int n = wavenumber_min; n <= wavenumber_max; ++n) {
+    n_row = n_row + n;
+    for (int mm = 0; mm <= n; ++mm) {
+      const double c = coeffc[n_row + mm - 1], s = coeffs[n_row + mm - 1];
+      const double rad = std::sqrt(c * c + s * s);
+      const double phi = std::atan2(s, c);
+      const double shift = double(wavenumber_max - std::max(n, mm)) * pi / double(wavenumber_max - wavenumber_min);
+      for (int k = level_bottom; k <= level_top; ++k) {
+        const double kr = (domain_height * eta[k + level_offset]) / 12.0e3;
+        const std::size_t i = std::size_t(k - 1) + std::size_t(level_top) * (n_row + mm - 1);
+        cphase[i] = rad * std::cos(phi + kr * shift);
+        sphase[i] = rad * std::sin(phi + kr * shift);
+      }
+    }
+  }
+  for (int c = 0; c < store.nowned; ++c) {
+    const int32_t map_hgt = fp.fs->dofmap_host(c, 0) + 1;
+    const int32_t map_2d = st.w3_2d->dofmap_host(c, 0) + 1;
+    const int32_t map_sp = c * dim + 1;
+    stph::spectral_2_cs_code(fp.r.data(), st.lon_w3.data(), st.pnm.data(), level_top, cphase.data(), sphase.data(),
+                             level_bottom, level_top, wavenumber_min, wavenumber_max, &map_hgt, &map_2d, &map_sp);
+  }
+}
+
+void AtmPhysics::spt_main(Fld& dtheta_stph, Fld& dmv_stph) {
+  Model& m = model_;
+  const lfric::NamelistFile& n = nml_;
+  StphState& st = *stph_;
+  auto g = [&](const char* k) { return n.get_real("stochastic_physics", k); };
+  auto gi = [&](const char* k) { return n.get_int("stochastic_physics", k); };
+  auto gl = [&](const char* k) { return n.get_logical("stochastic_physics", k, false); };
+  const int nl = store.nlayers;
+  const double dt = m.settings.dt;
+  const int bottom = gi("spt_level_bottom"), top = gi("spt_level_top");
+  const bool mse = gl("spt_mse_conservation");
+  const auto wth = m.fs(FsKind::Wtheta);
+  const Fld& exner_wth = store["exner_in_wth"];
+  const Fld& mv = store[mr_v];
+
+  Fld fp = make_field("fp_spt", wth);
+  const double alpha = 1 - std::exp(-dt / g("spt_decorrelation_time"));
+  stochastic_forcing_pattern(bottom, top, 0, 1, gi("stph_n_max"), alpha, st.spt_pl, st.spt_c, st.spt_s, fp);
+
+  Fld dtheta_spt = make_field("dtheta_spt", wth), dt_spt = make_field("dt_spt", wth), dmv_spt = make_field("dmv_spt", wth);
+  Fld pressure = make_field("pressure", wth);
+  setval_X(pressure, exner_wth);
+  inc_X_powreal_a(pressure, lfric::physics::planet_constants_mod::recip_kappa);
+  inc_a_times_X(n.get_real("planet", "p_zero"), pressure);
+
+  if (gl("spt_use_radiation")) {
+    if (!mse) inc_X_plus_bY(dtheta_spt, g("spt_stddev_radiation"), store["dtheta_rad"]);
+    inc_X_plus_bY(dmv_spt, g("spt_stddev_radiation"), store["dmv_pc2_rad"]);
+  }
+  if (gl("spt_use_microphysics")) {
+    if (!mse) inc_X_plus_bY(dtheta_spt, g("spt_stddev_microphysics"), store["dtheta_mphys"]);
+    inc_X_plus_bY(dmv_spt, g("spt_stddev_microphysics"), store["dmv_mphys"]);
+  }
+  auto each_owned = [&](auto&& f) {
+    for (int c = 0; c < store.nowned; ++c) f(c, cmap(*wth, c));
+  };
+  if (gl("spt_use_convection")) {
+    Fld dt_conv_cfl = make_field("dt_conv_cfl", wth), dmv_conv_cfl = make_field("dmv_conv_cfl", wth);
+    setval_X(dt_conv_cfl, store["dt_conv"]);
+    setval_X(dmv_conv_cfl, store["dmv_conv"]);
+    const Fld& mf_up = store["massflux_up"];
+    if (gl("spt_convection_cfl_limit")) {
+      const double dt_timestep = n.get_real("timestepping", "dt");
+      if (!mse)
+        each_owned([&](int, const std::vector<int32_t>& mw) {
+          stph::spt_convection_cfl_limit_cap_code(nl, dt_conv_cfl.r.data(), mf_up.r.data(), fp.r.data(),
+                                                  pressure.r.data(), bottom, top, dt_timestep, mw.data());
+        });
+      each_owned([&](int, const std::vector<int32_t>& mw) {
+        stph::spt_convection_cfl_limit_cap_code(nl, dmv_conv_cfl.r.data(), mf_up.r.data(), fp.r.data(),
+                                                pressure.r.data(), bottom, top, dt_timestep, mw.data());
+      });
+    }
+    if (!mse) {
+      inc_X_divideby_Y(dt_conv_cfl, exner_wth);
+      inc_X_plus_bY(dtheta_spt, g("spt_stddev_convection"), dt_conv_cfl);
+    }
+    inc_X_plus_bY(dmv_spt, g("spt_stddev_convection"), dmv_conv_cfl);
+  }
+  if (!mse) {
+    inc_X_times_Y(dtheta_spt, fp);
+    X_times_Y(dt_spt, dtheta_spt, exner_wth);
+  }
+  inc_X_times_Y(dmv_spt, fp);
+  const int tb = gi("spt_level_begin_tapering_bottom"), tt = gi("spt_level_begin_tapering_top");
+  if (!mse)
+    each_owned([&](int, const std::vector<int32_t>& mw) {
+      stph::spt_levels_cap_code(nl, dtheta_spt.r.data(), bottom, top, tb, tt, mw.data());
+    });
+  each_owned([&](int, const std::vector<int32_t>& mw) {
+    stph::spt_levels_cap_code(nl, dmv_spt.r.data(), bottom, top, tb, tt, mw.data());
+  });
+  const Fld& sd_orog = store["sd_orog"];
+  const double orog_fp = g("spt_orog_forcing_pattern_thresh"), orog_sd = g("spt_stddev_orog_thres");
+  auto orog_cap = [&](Fld& x) {
+    each_owned([&](int c, const std::vector<int32_t>& mw) {
+      const int32_t m2 = sd_orog.fs->dofmap_host(c, 0) + 1;
+      stph::spt_orog_cap_code(x.r.data(), fp.r.data(), sd_orog.r.data(), bottom, top, orog_fp, orog_sd, mw.data(), &m2);
+    });
+  };
+  if (!mse) orog_cap(dtheta_spt);
+  orog_cap(dmv_spt);
+  {
+    Fld T_latest = make_field("T_latest", wth);
+    X_times_Y(T_latest, store["theta_latest"], exner_wth);
+    each_owned([&](int, const std::vector<int32_t>& mw) {
+      stph::spt_saturation_cap_code(dtheta_spt.r.data(), dmv_spt.r.data(), T_latest.r.data(), mv.r.data(),
+                                    pressure.r.data(), mse, bottom, top, mw.data());
+    });
+  }
+  const int iters = gi("spt_n_smoothing_iters");
+  if (iters > 0) {
+    // wth_to_w0_average over the cells to halo depth 1, w0_to_wth_average over the owned cells
+    const auto w0 = m.fs(FsKind::W0);
+    Fld field_w0 = make_field("field_w0", w0);
+    auto smooth = [&](Fld& x) {
+      for (int it = 1; it <= iters; ++it) {
+        setval_c(field_w0, 0.0);
+        exchange(store, x);
+        for (int c = 0; c < store.nhalo1; ++c) {
+          const auto m0 = cmap(*w0, c), mw = cmap(*wth, c);
+          stph::wth_to_w0_average_code(nl, field_w0.r.data(), x.r.data(), st.rmult_w0.data(), m0.data(), mw.data());
+        }
+        setval_c(x, 0.0);
+        each_owned([&](int c, const std::vector<int32_t>& mw) {
+          const auto m0 = cmap(*w0, c);
+          stph::w0_to_wth_average_code(nl, x.r.data(), field_w0.r.data(), mw.data(), m0.data());
+        });
+      }
+    };
+    if (!mse) smooth(dtheta_spt);
+    smooth(dmv_spt);
+  }
+  if (gl("spt_moisture_conservation")) {
+    // (the invoke passes dz_wth where the kernel declares rho_wth, and rho_in_wth for dz_wth: UPSTREAM_ISSUES N15)
+    const Fld& dz_wth = store["dz_wth"];
+    const Fld& rho_in_wth = store["rho_in_wth"];
+    each_owned([&](int, const std::vector<int32_t>& mw) {
+      stph::spt_moisture_conservation_code(dmv_spt.r.data(), mv.r.data(), dz_wth.r.data(), rho_in_wth.r.data(),
+                                           bottom, top, mw.data());
+    });
+  }
+  if (mse) {
+    a_times_X(dt_spt, (-1.0) * lfric::physics::planet_constants_mod::lcrcp, dmv_spt);
+    X_divideby_Y(dtheta_spt, dt_spt, exner_wth);
+  }
+  if (gl("spt_add_increments")) {
+    inc_X_plus_Y(dtheta_stph, dtheta_spt);
+    inc_X_plus_Y(dmv_stph, dmv_spt);
+  }
+}
+
+void AtmPhysics::skeb_main(Fld& du_stph) {
+  Model& m = model_;
+  const lfric::NamelistFile& n = nml_;
+  StphState& st = *stph_;
+  auto g = [&](const char* k) { return n.get_real("stochastic_physics", k); };
+  auto gi = [&](const char* k) { return n.get_int("stochastic_physics", k); };
+  auto gl = [&](const char* k) { return n.get_logical("stochastic_physics", k, false); };
+  auto gs = [&](const char* k) { return n.get_string("stochastic_physics", k, ""); };
+  if (gs("skeb_numerical_dissipation") != "fd" || gs("skeb_rot_du") != "fd" || gs("skeb_div_du") != "fd")
+    throw std::runtime_error("stochastic physics: SKEB is ported with the 'fd' options only");
+  const int nl = store.nlayers;
+  const double dt = m.settings.dt;
+  const int bottom = gi("skeb_level_bottom"), top = gi("skeb_level_top");
+  const auto w3 = m.fs(FsKind::W3), w2 = m.fs(FsKind::W2), w1 = m.fs(FsKind::W1), wth = m.fs(FsKind::Wtheta);
+  const double backscatter = g("skeb_total_backscatter");
+
+  Fld ndisp = make_field("ndisp", w3), cdisp = make_field("cdisp", w3), total_disp = make_field("total_disp", w3),
+      psif_hat = make_field("psif_hat", w3), fp = make_field("fp_skeb", w3);
+  const double alpha = 1 - std::exp(-dt / g("skeb_decorrelation_time"));
+  stochastic_forcing_pattern(bottom - 1, top - 1, 1, gi("stph_n_min"), gi("stph_n_max"), alpha, st.skeb_pl, st.skeb_c,
+                             st.skeb_s, fp);
+  const Fld& wetrho_w3 = store["wetrho_in_w3"];
+  const Fld& rdz_w3 = store["rdz_w3"];
+  const Fld& dx = st.dx_at_w2;
+  auto each_owned = [&](auto&& f) {
+    for (int c = 0; c < store.nowned; ++c) f(c);
+  };
+
+  if (gl("skeb_convective_dissipation")) {
+    const Fld& cape = store["cape_diluted"];
+    Fld massflux_diff = make_field("massflux_diff", wth);
+    X_minus_Y(massflux_diff, store["massflux_up"], store["massflux_down"]);
+    const Fld& height_wth = store["height_wth"];
+    const double gravity = n.get_real("planet", "gravity");
+    each_owned([&](int c) {
+      const auto m3 = cmap(*w3, c), mt = cmap(*wth, c);
+      const int32_t m2 = cape.fs->dofmap_host(c, 0) + 1;
+      stph::skeb_conv_disp_code(cdisp.r.data(), wetrho_w3.r.data(), massflux_diff.r.data(), cape.r.data(),
+                                height_wth.r.data(), bottom, top, gravity, m3.data(), mt.data(), &m2);
+    });
+    if (gl("skeb_convective_dissipation_modulation"))
+      inc_a_times_X(std::sqrt(216.0 / double(st.model_wavenumber_max)), cdisp);
+    inc_X_plus_bY(total_disp, g("skeb_convective_dissipation_factor"), cdisp);
+  }
+  {
+    // the finite-difference numerical dissipation: vorticity and divergence, then their biharmonic
+    Fld divergence = make_field("divergence", w3), vorticity = make_field("vorticity", w1);
+    Fld u_phys = store["u_physics"];
+    exchange(store, u_phys);
+    const Fld& wetrho_wth = store["wetrho_in_wth"];
+    const Fld& w_in_wth = store["w_in_wth"];
+    const auto& cross_w2 = w2->stencil_cross(1);
+    const auto& cross_w3 = w3->stencil_cross(1);
+    each_owned([&](int c) {
+      const CellStencil su = stencil(cross_w2, w2->ndf(), c), sp = stencil(cross_w3, 1, c);
+      const auto m1 = cmap(*w1, c), m3 = cmap(*w3, c), m2 = cmap(*w2, c), mt = cmap(*wth, c);
+      stph::skeb_vort_div_code(vorticity.r.data(), divergence.r.data(), u_phys.r.data(), su.size, su.map.data(),
+                               dx.r.data(), wetrho_w3.r.data(), wetrho_wth.r.data(), w_in_wth.r.data(),
+                               rdz_w3.r.data(), bottom, top, st.panel_id.r.data(), sp.map.data(), m1.data(), m3.data(),
+                               m2.data(), mt.data(), m3.data(), w2->ndf());
+    });
+    exchange(store, divergence);
+    std::vector<double> unused(1, 0.0);
+    each_owned([&](int c) {
+      const CellStencil sd = stencil(cross_w3, 1, c);
+      const auto m3 = cmap(*w3, c), m1 = cmap(*w1, c), m2 = cmap(*w2, c);
+      stph::skeb_biharm_diss_code(ndisp.r.data(), vorticity.r.data(), divergence.r.data(), sd.map.data(), dx.r.data(),
+                                  bottom, top, dt, unused.data(), unused.data(), false, false, m3.data(), m1.data(),
+                                  m2.data());
+    });
+  }
+  inc_X_plus_bY(total_disp, g("skeb_numerical_dissipation_factor"), ndisp);
+  {
+    double crit = 1.0e4 * backscatter;
+    Fld total_disp_temp = total_disp;
+    exchange(store, total_disp_temp);
+    const auto& region = w3->stencil_region(1);
+    each_owned([&](int c) {
+      const CellStencil s = stencil(region, 1, c);
+      const auto m3 = cmap(*w3, c);
+      stph::enforce_crit_code(nl, total_disp.r.data(), total_disp_temp.r.data(), s.size, s.map.data(), crit, 0.0,
+                              st.level2km, 1, m3.data());
+    });
+    const double max_backscatter = 1.0e3 * backscatter;
+    crit = 1.0e3 * backscatter;
+    each_owned([&](int c) {
+      const auto m3 = cmap(*w3, c);
+      stph::enforce_upper_bound_code(nl, total_disp.r.data(), crit, max_backscatter, 1, m3.data());
+    });
+  }
+  Fld field_w1 = make_field("field_w1", w1);
+  const int iters = gi("skeb_n_smoothing_iters");
+  if (iters <= 0)
+    throw std::runtime_error("stochastic physics: SKEB without smoothing reads rmultiplicity_w1 unset in the Fortran");
+  auto w3_to_w1 = [&](Fld& x) {
+    setval_c(field_w1, 0.0);
+    exchange(store, x);
+    for (int c = 0; c < store.nhalo1; ++c) {
+      const auto m1 = cmap(*w1, c), m3 = cmap(*w3, c);
+      stph::w3_to_w1_average_code(nl, field_w1.r.data(), x.r.data(), st.rmult_w1.data(), m1.data(), m3.data());
+    }
+  };
+  for (int it = 1; it <= iters; ++it) {
+    w3_to_w1(total_disp);
+    setval_c(total_disp, 0.0);
+    each_owned([&](int c) {
+      const auto m3 = cmap(*w3, c), m1 = cmap(*w1, c);
+      stph::w1_to_w3_average_code(nl, total_disp.r.data(), field_w1.r.data(), m3.data(), m1.data());
+    });
+  }
+  a_times_X(psif_hat, g("skeb_br") / backscatter, total_disp);
+  inc_X_powreal_a(psif_hat, 0.5);
+  inc_X_times_Y(psif_hat, fp);
+
+  Fld du_skeb = make_field("du_skeb", w2), du_rot = make_field("du_rot_w2", w2), du_div = make_field("du_div_w2", w2),
+      field_w2 = make_field("field_w2", w2);
+  // rotational: psif_hat averaged to the vertical edges, its curl
+  w3_to_w1(psif_hat);
+  each_owned([&](int c) {
+    const auto m2 = cmap(*w2, c), m1 = cmap(*w1, c);
+    stph::skeb_durot_code(du_rot.r.data(), field_w1.r.data(), dx.r.data(), bottom, top, m2.data(), m1.data());
+  });
+  inc_X_times_Y(du_rot, st.da_at_w2);
+  // divergent: the gradient of psif_hat, signed by the hemisphere
+  {
+    exchange(store, psif_hat);
+    const auto& cross_w3 = w3->stencil_cross(1);
+    each_owned([&](int c) {
+      const CellStencil s = stencil(cross_w3, 1, c);
+      const auto m2 = cmap(*w2, c), mlat = cmap(*st.w2_2d, c);
+      stph::skeb_dudiv_code(du_div.r.data(), psif_hat.r.data(), s.map.data(), dx.r.data(), st.lat_w2.data(), bottom,
+                            top, m2.data(), mlat.data());
+    });
+  }
+  inc_X_times_Y(du_div, st.da_at_w2);
+  inc_a_times_X(dt, du_div);
+  inc_a_times_X(dt, du_rot);
+  const int bottom_cap = gi("skeb_level_bottom_cap");
+  auto levels_cap = [&](Fld& x) {
+    setval_X(field_w2, x);
+    each_owned([&](int c) {
+      const auto m2 = cmap(*w2, c);
+      stph::skeb_levels_cap_code(nl, x.r.data(), field_w2.r.data(), bottom_cap, top, st.level2km, w2->ndf(),
+                                 m2.data());
+    });
+  };
+  levels_cap(du_rot);
+  levels_cap(du_div);
+  inc_X_plus_Y(du_skeb, du_rot);
+  inc_X_plus_Y(du_skeb, du_div);
+  {
+    // w2_filter_alg: the winds at cell centres, and back to the faces
+    lfric::Field w(w2, "du_skeb"), u_lon(w3, "u_lon"), u_lat(w3, "u_lat"), u_up(w3, "u_up"), u_up_wt(wth, "u_up_wt"),
+        filtered(w2, "w2_h_filtered");
+    lfric::builtins::setval_c(u_up_wt, 0.0);
+    lfric::builtins::setval_c(filtered, 0.0);
+    export_field(du_skeb, w, store.ncells);
+    map_physics_winds_of(m, u_lon, u_lat, u_up, w);
+    set_wind(m, filtered, u_lon, u_lat, u_up_wt);
+    import_field(du_skeb, filtered, store.ncells);
+  }
+  if (gl("skeb_add_increments")) inc_X_plus_Y(du_stph, du_skeb);
+}
+
+// stph_main_alg (at the first outer iteration), then the increments it keeps added to the state's theta, vapour
+// and wind at every outer iteration.
+void AtmPhysics::stochastic_physics(int outer) {
+  if (!stph_) return;
+  stochastic_physics_geometry();
+  if (!store.has("du_stph")) {
+    store.create_like("du_stph", store["u_physics"]);
+    store.create_like("dtheta_stph", store["theta"]);
+    store.create_like("dmv_stph", store["theta"]);
+  }
+  Fld& du_stph = store["du_stph"];
+  Fld& dtheta_stph = store["dtheta_stph"];
+  Fld& dmv_stph = store["dmv_stph"];
+  if (outer == 1) {
+    setval_c(du_stph, 0.0);
+    setval_c(dtheta_stph, 0.0);
+    setval_c(dmv_stph, 0.0);
+    if (nml_.get_logical("stochastic_physics", "use_spt", false)) spt_main(dtheta_stph, dmv_stph);
+    if (nml_.get_logical("stochastic_physics", "use_skeb", false)) skeb_main(du_stph);
+  }
+  inc_X_plus_Y(store["theta_latest"], dtheta_stph);
+  inc_X_plus_Y(store[mr_v], dmv_stph);
+  inc_X_plus_Y(store["u_latest"], du_stph);
+}
+
+}  // namespace gungho_model
