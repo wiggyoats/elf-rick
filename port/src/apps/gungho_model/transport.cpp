@@ -514,7 +514,6 @@ const Field& get_hori_mol_coeffs(Model& model, const bool for_wtheta) {
   const auto chi = psy::stencil(c.chi, stencil_extent);
   const auto mdiag = psy::stencil(mm_diag, stencil_extent);
   const auto pid = psy::stencil(c.panel_id, stencil_extent);
-  const bool xyz = c.transform.xyz;
   // Wtheta: Gauss-Lobatto points over the cell, two levels; W3: Gaussian points, order + 1 each way.
   const QuadratureXYoZ qr_rule = for_wtheta ? QuadratureXYoZ(order + 3, order + 3, 2, gauss_lobatto_rule)
                                             : QuadratureXYoZ(order + 1, order + 1, order + 1);
@@ -523,18 +522,18 @@ const Field& get_hori_mol_coeffs(Model& model, const bool for_wtheta) {
   if (for_wtheta) {
     const QuadratureFace qre = QuadratureFace::horizontal_edges(face_points);
     if (oned)
-      psy::invoke(tk::poly1d_advective_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+      psy::invoke(tk::poly1d_advective_coeffs_kernel{c.transform, spherical}, coeffs, mdiag, chi, pid, ndata, order,
                   nfaces_re_h, transform_radius, domain_x, domain_y, extended_mesh, nlayers, qr, qre);
     else
-      psy::invoke(tk::poly2d_advective_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+      psy::invoke(tk::poly2d_advective_coeffs_kernel{c.transform, spherical}, coeffs, mdiag, chi, pid, ndata, order,
                   nfaces_re_h, stencil_size, transform_radius, domain_x, domain_y, nlayers, qr, qre);
   } else {
     const QuadratureFace qrf(face_points, 1);
     if (oned)
-      psy::invoke(tk::poly1d_flux_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order,
+      psy::invoke(tk::poly1d_flux_coeffs_kernel{c.transform, spherical}, coeffs, mdiag, chi, pid, ndata, order,
                   transform_radius, domain_x, domain_y, extended_mesh, nlayers, qr, qrf);
     else
-      psy::invoke(tk::poly2d_flux_coeffs_kernel{xyz, spherical}, coeffs, mdiag, chi, pid, ndata, order, stencil_size,
+      psy::invoke(tk::poly2d_flux_coeffs_kernel{c.transform, spherical}, coeffs, mdiag, chi, pid, ndata, order, stencil_size,
                   transform_radius, domain_x, domain_y, nlayers, qr, qrf);
   }
   return coeffs;
@@ -606,6 +605,10 @@ void hori_reconstruct(Model& model, const Reconstruction& recon, const Field& fi
   const Field& coeffs = get_hori_mol_coeffs(model, on_wtheta);
   // poly2d_reconstruction_code: the 3 x 3 block of columns around the cell.
   const int stencil_size = field.fs().stencil_region(extent).size;
+  const std::string key = on_wtheta ? "poly2d_reconstruction.2" : "poly2d_reconstruction.1";
+  const int call = trdump_call(key);
+  trdump(key, call, "in", on_wtheta ? "field_big_halo_data" : "field_old_big_halo_data", field);
+  trdump(key, call, "in", on_wtheta ? "adv_coeffs_data" : "flux_coeffs_data", coeffs);
   psy::invoke(tk::poly2d_reconstruction_kernel{}, recon, psy::stencil(field, extent), coeffs, stencil_size);
 }
 
@@ -1148,9 +1151,17 @@ void w3_advective_update(Model& model, const Field& adv_inc, const Reconstructio
                          const bool do_h, const bool do_v) {
   const Operator& m3_inv = model.constants->inverse_mass_matrix_w3();
   builtins::setval_c(adv_inc, 0.0);
-  if (do_h)
+  if (do_h) {
+    const int call = trdump_call("w3h_advective_update");
+    trdump("w3h_advective_update", call, "in", "wind_data", wind);
     psy::invoke(tk::w3h_advective_update_kernel{}, adv_inc, psy::stencil(recon, 1), psy::stencil(wind, 1), m3_inv);
-  if (do_v) psy::invoke(tk::w3v_advective_update_kernel{}, adv_inc, recon, wind, m3_inv);
+    trdump("w3h_advective_update", call, "out", "adv_inc_data", adv_inc);
+  }
+  if (do_v) {
+    const int call = trdump_call("w3v_advective_update");
+    psy::invoke(tk::w3v_advective_update_kernel{}, adv_inc, recon, wind, m3_inv);
+    trdump("w3v_advective_update", call, "out", "adv_inc_data", adv_inc);
+  }
 }
 
 // field_np1 = a W3 field advected by the controller's wind (mol_advective_alg).
