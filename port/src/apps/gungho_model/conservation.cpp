@@ -70,6 +70,7 @@ void conservation_algorithm(Model& model) {
   psy::invoke(cons::compute_energetics_kernel{c.transform}, out[0], out[1], out[2], out[3], out[4], model.u, model.rho,
               model.exner, model.theta, mr, geopotential, c.chi, c.panel_id, cv, q);
   psy::invoke(cons::compute_entropy_kernel{c.transform}, out[5], out[6], model.rho, model.theta, c.chi, c.panel_id, q);
+  if (c.transform.lonlat) throw std::runtime_error("gungho_model port: the axial angular momentum on lon-lat coordinates is not ported");
   psy::invoke(cons::compute_total_aam_kernel{c.transform}, out[7], model.u, model.rho, c.chi, c.panel_id, omega, q);
   r_def total[8];
   for (int i = 0; i < 8; ++i) total[i] = sum_x(out[i]);

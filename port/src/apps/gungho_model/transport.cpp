@@ -723,7 +723,15 @@ void check_mol_options(const MolMeta& m, const bool advective_wtheta = false, co
   if (m.enforce_min && !advective_wtheta && !koren_ok)
     throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
 }
+// The method-of-lines algorithms overwrite a limited area's blending zone after each stage and substep
+// (overwrite_blending_zone_rtran), which the port does not do.
+void refuse_lam_mol(const Model& model) {
+  if (model.settings.lam.on && model.settings.lam.onion)
+    throw std::runtime_error("gungho_model port: method-of-lines transport on a limited area is not ported");
+}
+
 void check_mol_options(TransportController& tc, const int field_index, const bool advective_wtheta = false) {
+  refuse_lam_mol(tc.model);
   check_mol_options(mol_meta(tc.model, field_index, 0), advective_wtheta);
 }
 
@@ -955,6 +963,7 @@ void monotonic_update(const Field& adv, const Field& field, const int stencil_ex
 // field_np1 = a Wtheta field advected by the controller's wind.
 void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const MolMeta& m) {
   Model& model = tc.model;
+  refuse_lam_mol(model);
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(m, true);
   const int number_substeps = get_number_mol_substeps(tc);
@@ -1005,6 +1014,7 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
 void mol_consistent_wtheta(TransportController& tc, FfslTransport& ftc, const Field& mr_np1, const Field& mr_in,
                            const MolMeta& m) {
   Model& model = tc.model;
+  refuse_lam_mol(model);
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(m, false, true);
   if (t.operators != "fv") throw std::runtime_error("gungho_model port: consistent method of lines is ported for 'fv'");
@@ -1235,8 +1245,9 @@ void native_w2_wind_transport(Model& model, const Field& rhs_u, const Field& win
     builtins::setval_c(rhs_u, 0.0);
     return;
   }
-  if (wind_n.fs().mesh().is_spherical())
-    throw std::runtime_error("gungho_model port: native W2 wind transport is ported on planar meshes only");
+  const bool spherical = wind_n.fs().mesh().is_spherical();
+  if (spherical && !model.coordinates.transform.lonlat)
+    throw std::runtime_error("gungho_model port: native W2 wind transport on the sphere is ported for limited areas only");
   const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
   const auto face_ew = psy::read_only(c.face_selector_ew, *c.w3_2d);
   const auto face_ns = psy::read_only(c.face_selector_ns, *c.w3_2d);
@@ -1250,13 +1261,43 @@ void native_w2_wind_transport(Model& model, const Field& rhs_u, const Field& win
   psy::invoke(wind_ws::split_w2_to_ws_kernel{}, uv_n, w_n, wind_n, model.coordinates.chi[2], da, face_ew, face_ns);
   transport_field(uv_np1, uv_n);
   transport_field(w_np1, w_n);
+  // On the sphere the longitude and latitude are transported too, for their values at the departure points
+  // (chi1_d, chi2_d), then sampled at the W2 nodes.
+  Field chi1_d_w2(w2, "chi1_d_w2"), chi2_d_w2(w2, "chi2_d_w2");
+  if (spherical) {
+    const auto w3 = model.fs(FsKind::W3);
+    const Field chi1_n(w3, "chi1_n"), chi2_n(w3, "chi2_n"), chi1_d(w3, "chi1_d"), chi2_d(w3, "chi2_d"),
+        ones(w3, "ones");
+    builtins::setval_c(ones, 1.0);
+    builtins::setval_c(chi1_n, 0.0);
+    builtins::setval_c(chi2_n, 0.0);
+    psy::invoke(sci_k::sample_field_kernel<>{}, chi1_n, ones, model.coordinates.chi[0]);
+    psy::invoke(sci_k::sample_field_kernel<>{}, chi2_n, ones, model.coordinates.chi[1]);
+    transport_field(chi1_d, chi1_n);
+    transport_field(chi2_d, chi2_n);
+    log_field_minmax(LogLevel::Debug, "chi1_d", chi1_d);
+    log_field_minmax(LogLevel::Debug, "chi2_d", chi2_d);
+    const Field multiplicity_w2(w2, "multiplicity"), ones_w2(w2, "ones"), rmultiplicity_w2(w2, "rmultiplicity");
+    builtins::setval_c(multiplicity_w2, 0.0);
+    builtins::setval_c(ones_w2, 1.0);
+    psy::invoke(kernels::multiplicity_kernel{}, multiplicity_w2);
+    builtins::X_divideby_Y(rmultiplicity_w2, ones_w2, multiplicity_w2);
+    builtins::setval_c(chi1_d_w2, 0.0);
+    builtins::setval_c(chi2_d_w2, 0.0);
+    psy::invoke(sci_k::sample_field_kernel<>{}, chi1_d_w2, rmultiplicity_w2, chi1_d);
+    psy::invoke(sci_k::sample_field_kernel<>{}, chi2_d_w2, rmultiplicity_w2, chi2_d);
+  }
   const Field u_inc(w2, "u_w2_inc"), u_inc_metrics(w2, "u_w2_inc_with_metrics");
   builtins::X_minus_Y(uv_inc, uv_np1, uv_n);
   builtins::X_minus_Y(w_inc, w_np1, w_n);
   builtins::setval_c(u_inc, 0.0);
   builtins::setval_c(u_inc_metrics, 0.0);
   psy::invoke(wind_ws::combine_ws_to_w2_kernel{}, u_inc, uv_inc, w_inc, face_ew, face_ns);
-  psy::invoke(wind_ws::apply_wind_metrics_planar_kernel{}, u_inc_metrics, u_inc, da, model.coordinates.chi);
+  if (spherical)
+    psy::invoke(wind_ws::apply_wind_metrics_lonlat_kernel{}, u_inc_metrics, psy::stencil(u_inc, 1), da,
+                model.coordinates.chi, chi1_d_w2, chi2_d_w2);
+  else
+    psy::invoke(wind_ws::apply_wind_metrics_planar_kernel{}, u_inc_metrics, u_inc, da, model.coordinates.chi);
   builtins::setval_c(rhs_u, 0.0);
   ops::matrix_vector(rhs_u, u_inc_metrics, model.constants->mass_matrix(FsKind::W2));
   ops::enforce_bc(rhs_u);
@@ -1319,8 +1360,8 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   if (t.scheme[t.index_of("density")] != 3) finish_transport_controller(model, tc);
   if (t.scheme[t.index_of("density")] == 3) {
     // Split FFSL transport (ffsl.cpp).
-    // A planar mesh has no panel edges, so 'none' is the only treatment there.
-    const bool planar = !model.u.fs().mesh().is_spherical();
+    // A planar mesh, or a limited area on the sphere, has no panel edges, so 'none' is the only treatment there.
+    const bool planar = !model.u.fs().mesh().is_spherical() || model.coordinates.transform.lonlat;
     const bool edges_ok = planar ? (t.panel_edge_treatment == "none" || t.panel_edge_treatment == "special_edges")
                                  : t.panel_edge_treatment == "special_edges";
     if (t.operators != "fv" || (t.substep_transport != "off" && t.substep_transport != "adaptive") || !edges_ok)
@@ -1551,6 +1592,7 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
 void mol_split_step(FfslTransport& ftc, const int i, const int splitting, const int split_step, const Field& field_np1,
                     const Field& field, Field* flux) {
   Model& model = ftc.model;
+  refuse_lam_mol(model);
   const NamelistTransport& t = model.settings.transport;
   if (t.operators != "fv" || model.k_h != 0 || model.k_v != 0)
     throw std::runtime_error("gungho_model port: split method-of-lines transport is ported for 'fv' at lowest order only");

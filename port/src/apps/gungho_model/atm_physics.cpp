@@ -28,6 +28,7 @@
 #include "physics/um/modules/cderived_mod.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "science/builtins.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/idealised.hpp"
 #include "science/operators.hpp"
 
@@ -555,7 +556,6 @@ void AtmPhysics::geometry() {
         const auto fs2d = m.spaces.get_fs(m.meshes.twod, 0, 0, FsKind::W3);
         std::vector<std::array<double, 3>> centre = {fs2d->nodal_coords(0)};
         const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(centre, false));
-        const double rad = cc.transform.scaled_radius;
         for (int c = 0; c < nc; ++c) {
           double a = 0.0, b = 0.0, h = 0.0;
           for (int df = 0; df < wx.ndf(); ++df) {
@@ -564,9 +564,8 @@ void AtmPhysics::geometry() {
             h = h + chi3[wx.dofmap_host(c, df)] * basis(0, df, 0);
           }
           const int ipanel = static_cast<int>(pid[cc.panel_id.fs().dofmap_host(c, 0)]);
-          double x, y, z, lon, lat, r;
-          lfric::coords::alphabetar2xyz(a, b, h + rad, ipanel, x, y, z);
-          lfric::idealised::xyz2llr(x, y, z, lon, lat, r);
+          double lon, lat, r;
+          lfric::kernels::chi2llr(cc.transform, a, b, h, ipanel, lon, lat, r);
           if (store.has("latitude")) { atm::Fld& f = store["latitude"]; f.r[f.fs->dofmap_host(c, 0)] = lat; }
           if (store.has("longitude")) { atm::Fld& f = store["longitude"]; f.r[f.fs->dofmap_host(c, 0)] = lon; }
         }
@@ -1937,6 +1936,44 @@ void AtmPhysics::bl_imp_alg(int outer) {
       store.call("jules_imp", {{"outer", outer}, {"loop", loop}});
     }
     store.call("bl_imp2", {{"outer", outer}, {"loop", loop}}, a_bl);
+  }
+  // bl_imp_diag_kernel for the boundary-layer perturbations (blpert_type theta_star or theta_and_moist), at every outer
+  // iteration: the surface-layer scales of theta and vapour (the port outputs no diagnostics, so only for them)
+  {
+    const std::string bt = nml_.get_string("stochastic_physics", "blpert_type", "off");
+    if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um" &&
+        (bt == "theta_star" || bt == "theta_and_moist")) {
+      lfric::Field& pt = pf("tau_w2_diag", FsKind::W2);
+      lfric::Field& pu = pf("taux_diag", FsKind::W3);
+      lfric::Field& pv = pf("tauy_diag", FsKind::W3);
+      lfric::Field& pw = pf("tauz_diag", FsKind::W3);
+      export_field(store["tau_w2"], pt, nc);
+      map_physics_winds_of(m, pu, pv, pw, pt);
+      const auto du = pu.data(), dv = pv.data();
+      const auto& fs3 = pu.fs();
+      Fld& tss = store.has("theta_star_surf") ? fresh("theta_star_surf") : store.create_like("theta_star_surf", store["zh"]);
+      Fld& qss = store.has("qv_star_surf") ? fresh("qv_star_surf") : store.create_like("qv_star_surf", store["zh"]);
+      const Fld &bt_bl = store["bt_bl"], &bq_bl = store["bq_bl"], &ftl = store["ftl"], &fqw = store["fqw"],
+                &rho = store["wetrho_in_w3"], &zh = store["zh"];
+      const double cp = nml_.get_real("planet", "cp"), gravity = nml_.get_real("planet", "gravity");
+      const auto at = [](const Fld& f, int c) { return std::size_t(f.fs->dofmap_host(c, 0)); };
+      for (int c = 0; c < store.nowned; ++c) {
+        const double r = rho.r[at(rho, c)];
+        const double taux_surf = du(fs3.dofmap_host(c, 0)) / r, tauy_surf = dv(fs3.dofmap_host(c, 0)) / r;
+        const double ustar = std::pow(taux_surf * taux_surf + tauy_surf * tauy_surf, 1.0 / 4.0);
+        const double ftl_surf = ftl.r[at(ftl, c)] / cp, fqw_surf = fqw.r[at(fqw, c)];
+        const double fb_surf = gravity * (bt_bl.r[at(bt_bl, c)] * ftl_surf + bq_bl.r[at(bq_bl, c)] * fqw_surf) / r;
+        if (ftl_surf > 0.0 && fb_surf > 0.0) {
+          double wm = std::pow(ustar * ustar * ustar + 0.25 * zh.r[at(zh, c)] * fb_surf, 1.0 / 3.0);
+          wm = std::max(0.4, wm);
+          tss.r[at(tss, c)] = ftl_surf / (wm * r);
+          qss.r[at(qss, c)] = std::max(0.0, fqw_surf) / (wm * r);
+        } else {
+          tss.r[at(tss, c)] = 0.0;
+          qss.r[at(qss, c)] = 0.0;
+        }
+      }
+    }
   }
   if (outer == m.settings.outer_iterations) {
     setval_X(store["heat_flux_bl"], store["ftl"]);

@@ -187,6 +187,12 @@ PwLinearWind pw_linear;
     bool normal_only = true;
     std::string blend_frequency = "inner", lbc_option = "none";
     r_def tau_r = 1.0;
+    // lbc_method 'onion_layer' (on a non-periodic mesh): the blending zone in cells from the mesh's edge
+    bool onion = false;
+    std::vector<r_def> blending_weights, blending_weights_w2v;
+    int solver_boundary_depth = 0, transport_boundary_depth = 0;
+    std::string transport_overwrite_freq = "final";
+    bool non_periodic = false;  // base_mesh topology
   } lam;
 
   struct Physics {  // use_physics: &section_choice, &physics, &initialization

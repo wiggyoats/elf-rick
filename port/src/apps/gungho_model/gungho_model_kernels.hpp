@@ -56,13 +56,7 @@ using psy::scalar;
 // chi2xyz: the coordinates of a point as Cartesian x, y, z.
 LFRIC_KERNEL void chi2xyz(const lfric::coords::ChiTransform& t, const r_def coords[3], const int ipanel,
                                     r_def xyz[3]) {
-  if (t.xyz) {
-    xyz[0] = coords[0];
-    xyz[1] = coords[1];
-    xyz[2] = coords[2];
-  } else {
-    lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + t.scaled_radius, ipanel, xyz[0], xyz[1], xyz[2]);
-  }
+  lfric::coords::chi2xyz(t, coords[0], coords[1], coords[2], ipanel, xyz[0], xyz[1], xyz[2]);
 }
 
 // height_discontinuous_kernel (core geometry): the height of each node above the planet's surface.

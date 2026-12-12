@@ -1,0 +1,32 @@
+20261212001924.701+0000:INFO : ====================================================================
+20261212001924.701+0000:INFO : Mesh geometry: spherical
+20261212001924.701+0000:INFO : Mesh topology: non_periodic
+20261212001924.701+0000:INFO : Co-ordinate system: ll
+20261212001924.701+0000:INFO : Periodic in x-axis: F
+20261212001924.701+0000:INFO : Periodic in y-axis: F
+20261212001924.701+0000:INFO : Domain centre [lon,lat]: [1.69,-0.97]
+20261212001924.701+0000:INFO : Domain size [degrees]: [1.28,0.96]
+20261212001924.701+0000:INFO : ====================================================================
+20261212001924.701+0000:INFO : Generating mesh(es):
+20261212001924.701+0000:INFO :   Rotation of mesh requested with:
+20261212001924.703+0000:INFO :     Target pole [lon,lat]: [177.50,37.50]
+20261212001924.703+0000:INFO : ====================================================================
+20261212001924.703+0000:INFO : Generating mesh(es):
+20261212001924.703+0000:INFO :   Creating Mesh: dynamics(64,64)
+20261212001924.703+0000:INFO :     Maps to: multigrid_l1(32,32) multigrid_l3(8,8)
+20261212001924.706+0000:INFO :   Creating Mesh: multigrid_l1(32,32)
+20261212001924.706+0000:INFO :     Maps to: dynamics(64,64) multigrid_l2(16,16)
+20261212001924.707+0000:INFO :   Creating Mesh: multigrid_l2(16,16)
+20261212001924.707+0000:INFO :     Maps to: multigrid_l1(32,32) multigrid_l3(8,8)
+20261212001924.707+0000:INFO :   Creating Mesh: multigrid_l3(8,8)
+20261212001924.707+0000:INFO :     Maps to: multigrid_l2(16,16) dynamics(64,64)
+20261212001924.707+0000:INFO : ...generation complete.
+20261212001924.707+0000:INFO : ====================================================================
+20261212001924.709+0000:INFO : Adding mesh (dynamics) to mesh_seuk_MG.nc - 433048 bytes written.
+20261212001924.711+0000:INFO : Adding mesh (multigrid_l1) to mesh_seuk_MG.nc - 557400 bytes written.
+20261212001924.712+0000:INFO : Adding mesh (multigrid_l2) to mesh_seuk_MG.nc - 591920 bytes written.
+20261212001924.713+0000:INFO : Adding mesh (multigrid_l3) to mesh_seuk_MG.nc - 619884 bytes written.
+20261212001924.715+0000:INFO : Adding lbc mesh for dynamics to mesh_seuk_MG.nc - 724956 bytes written.
+20261212001924.715+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261212001924.715+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0016||
+20261212001924.715+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0039||

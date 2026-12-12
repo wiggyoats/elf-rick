@@ -329,6 +329,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
+      # ral4 on the rotated-pole SE-UK limited area (lon-lat mesh, onion-layer LBCs, analytic boundary data, native
+      # W2 wind transport on the sphere), stochastic physics off
+      "gungho_model|atm_lam_ral4_seuk_nobl|atm/lam-ral4-seuk-nobl|1|1|--program-name=lfric_atm --reference-order"
+      # the same with stochastic physics (the boundary-layer perturbations, which this case never switches on: the
+      # surface is cooler than the air)
+      "gungho_model|atm_lam_ral4_seuk|atm/lam-ral4-seuk|1|1|--program-name=lfric_atm --reference-order"
+      # the same with a surface warmer than the air and blpert_noncumulus_points, so that the perturbations are made
+      "gungho_model|atm_lam_ral4_seuk_blpert|atm/lam-ral4-seuk-blpert|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D

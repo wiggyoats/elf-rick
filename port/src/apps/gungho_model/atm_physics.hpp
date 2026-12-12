@@ -72,6 +72,7 @@ class AtmPhysics {
   void stochastic_physics_init();
   void stochastic_physics(int outer);
   void stochastic_physics_geometry();
+  void blpert_main(int outer, atm::Fld& dtheta_blpert, atm::Fld& dmv_blpert);
   void stochastic_forcing_pattern(int level_bottom, int level_top, int level_offset, int wavenumber_min,
                                   int wavenumber_max, double alpha, const std::vector<double>& power_law,
                                   std::vector<double>& coeffc, std::vector<double>& coeffs, atm::Fld& fp);

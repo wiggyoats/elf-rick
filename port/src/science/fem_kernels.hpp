@@ -595,4 +595,30 @@ KOKKOS_INLINE_FUNCTION void matrix_vector_code(const int cell, const int nlayers
                                psy::in<Real>{x, map2, cell}, psy::in_operator<Real>{matrix, cell, nlayers});
 }
 
+// Port of edge_lump_w2_mass_matrix_code (sci_edge_lump_w2_mass_matrix_kernel_mod): in a cell at the edge of a
+// non-periodic domain (a branch of its depth-1 CROSS2D stencil holds only the cell), each row of the W2 mass
+// matrix is replaced by its sum on the diagonal. dummy_field is read only for its stencil.
+struct edge_lump_w2_mass_matrix_kernel {
+  static constexpr const char* name = "edge_lump_w2_mass_matrix";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_W2, psy::ANY_W2),          // mm_w2
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_W2, psy::STENCIL(psy::CROSS2D)));    // dummy_field
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<>& mm,
+                               const psy::in_stencil2d<>& dummy_field) const {
+    int min_size = dummy_field.size(0);
+    for (int b = 1; b < 4; ++b) min_size = min_size < dummy_field.size(b) ? min_size : dummy_field.size(b);
+    if (min_size != 1) return;
+    const int ndf = mm.ndf_to();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int df = 0; df < ndf; ++df) {
+        r_def row_sum = 0.0;
+        for (int df2 = 0; df2 < ndf; ++df2) row_sum = row_sum + mm(k, df, df2);
+        for (int df2 = 0; df2 < ndf; ++df2) mm(k, df, df2) = 0.0;
+        mm(k, df, df) = row_sum;
+      }
+  }
+};
+
 }  // namespace lfric::kernels
