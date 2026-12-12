@@ -168,6 +168,12 @@ Settings Settings::from_file(const std::string& path) {
         // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {
         ph.um_physics = true;
+      } else if (k == "stochastic_physics" && v == "um" &&
+                 nml.get_string("physics", "stochastic_physics_placement", "fast") == "fast" &&
+                 nml.get_string("stochastic_physics", "blpert_type", "off") == "off" &&
+                 !nml.get_logical("stochastic_physics", "use_random_parameters", false)) {
+        // (SPT and SKEB at the fast placement: stochastic_physics.cpp; the boundary-layer perturbations and random
+        // parameters are not ported)
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
       }

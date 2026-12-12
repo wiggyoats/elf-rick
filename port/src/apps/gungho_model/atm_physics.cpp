@@ -651,6 +651,8 @@ void AtmPhysics::initialise() {
   geometry();
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
+  // gungho_init_fields: the random seed and the power laws of stochastic physics
+  if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
 
 }  // namespace gungho_model
@@ -1698,6 +1700,9 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
       store.create("grid_snow_mass");
     store.call("jules_extra");
   }
+
+  // Stochastic physics (stochastic_physics_placement 'fast')
+  stochastic_physics(outer);
 
   X_minus_Y(dtheta_s, theta_latest, store["theta_star"]);
   X_minus_Y(store["du"], u_latest, store["u_star"]);

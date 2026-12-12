@@ -212,7 +212,7 @@ int main(int argc, char** argv) {
     if (it == kcap::registry().end()) continue;
     const std::string base = (fs::path(dir) / (key + "_" + std::to_string(n) + rtag)).string();
     if (!fs::exists(base + "_out.bin")) continue;
-    kcap::Context ctx{nml, key, read_args(fs::path(dir) / (key + ".args"))};
+    kcap::Context ctx{nml, key, read_args(fs::path(dir) / (key + ".args")), dir};
     kcap::Record before = kcap::read(base + "_in.bin");
     kcap::Record rec = before;
     kcap::Record fortran = kcap::read(base + "_out.bin");
