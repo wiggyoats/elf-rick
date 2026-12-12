@@ -13,6 +13,8 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <cmath>
+
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
@@ -27,6 +29,11 @@ struct ChiTransform {
   bool to_stretch = false;   // Schmidt-stretched mesh
   r_def stretch_factor = 1.0;
   r_def scaled_radius = 0.0;
+  // A spherical mesh that is not periodic (a limited area) in native coordinates: chi holds longitude, latitude and
+  // height in the mesh's own frame, rotated to the real one by rot when to_rotate (sci_chi_transform_mod).
+  bool lonlat = false;
+  bool to_rotate = false;
+  r_def rot[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};  // chi2xyz_rot_mat (mesh_rotation_matrix of the north pole)
 };
 
 // PANEL_ROT_MATRIX(row, column, panel) and its inverse; panels are one-based.
@@ -154,6 +161,53 @@ KOKKOS_INLINE_FUNCTION void xyz2ll(const r_def x, const r_def y, const r_def z, 
   } else {
     latitude = Kokkos::atan(z / radius);
   }
+}
+
+// Port of llr2xyz.
+KOKKOS_INLINE_FUNCTION void llr2xyz(const r_def longitude, const r_def latitude, const r_def radius, r_def& x, r_def& y,
+                                    r_def& z) {
+  const r_def sin_long = Kokkos::sin(longitude), cos_long = Kokkos::cos(longitude);
+  const r_def sin_latitude = Kokkos::sin(latitude), cos_latitude = Kokkos::cos(latitude);
+  x = radius * cos_long * cos_latitude;
+  y = radius * sin_long * cos_latitude;
+  z = radius * sin_latitude;
+}
+
+// MATMUL(a, v) for a 3 x 3 matrix and a vector, each element summed in index order.
+KOKKOS_INLINE_FUNCTION void matvec3(const r_def a[3][3], const r_def v[3], r_def out[3]) {
+  for (int i = 0; i < 3; ++i) {
+    r_def s = 0.0;
+    for (int l = 0; l < 3; ++l) s = matmul_step(s, a[i][l], v[l]);
+    out[i] = s;
+  }
+}
+
+// Port of mesh_rotation_matrix (coord_transform_mod): the rotation taking the mesh's frame to one whose north pole is
+// at (lon_N, lat_N).
+inline void mesh_rotation_matrix(const r_def lon_N, const r_def lat_N, r_def rotation_matrix[3][3]) {
+  r_def rot_about_pole[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}, rot_pole[3][3];
+  if (std::fabs(lon_N) > 0.0001) {
+    rot_about_pole[0][0] = -std::cos(lon_N);
+    rot_about_pole[0][1] = std::sin(lon_N);
+    rot_about_pole[1][0] = -std::sin(lon_N);
+    rot_about_pole[1][1] = -std::cos(lon_N);
+    rot_about_pole[2][2] = 1.0;
+  } else {
+    rot_about_pole[0][0] = 1.0;
+    rot_about_pole[1][1] = 1.0;
+    rot_about_pole[2][2] = 1.0;
+  }
+  const r_def sl = std::sin(lon_N), cl = std::cos(lon_N), sp = std::sin(lat_N), cp = std::cos(lat_N);
+  rot_pole[0][0] = sp + (1.0 - sp) * (sl * sl);
+  rot_pole[0][1] = -sl * cl * (1.0 - sp);
+  rot_pole[0][2] = cl * cp;
+  rot_pole[1][0] = -sl * cl * (1.0 - sp);
+  rot_pole[1][1] = sp + (1.0 - sp) * (cl * cl);
+  rot_pole[1][2] = sl * cp;
+  rot_pole[2][0] = -cl * cp;
+  rot_pole[2][1] = -sl * cp;
+  rot_pole[2][2] = sp;
+  matmul3(rot_pole, rot_about_pole, rotation_matrix);
 }
 
 // Port of inverse_schmidt_transform_xyz: physical position -> unstretched position.
@@ -292,6 +346,23 @@ KOKKOS_INLINE_FUNCTION void coordinate_jacobian_impl(const bool quadrature_form,
   if (t.xyz) {
     for (int r = 0; r < 3; ++r)
       for (int d = 0; d < 3; ++d) jac[r][d] = ref[r][d];
+  } else if (t.lonlat) {
+    // native coordinates for a limited area domain on the sphere
+    r_def longitude = 0.0, latitude = 0.0, radius = t.scaled_radius;
+    for (int df = 0; df < ndf; ++df) {
+      longitude = longitude + chi_1[df] * basis(0, df, point);
+      latitude = latitude + chi_2[df] * basis(0, df, point);
+      radius = radius + chi_3[df] * basis(0, df, point);
+    }
+    r_def sph[3][3];
+    jacobian_llr2XYZ(longitude, latitude, radius, sph);
+    matmul3(sph, ref, jac);
+    if (t.to_rotate) {
+      r_def tmp[3][3];
+      matmul3(t.rot, jac, tmp);
+      for (int r = 0; r < 3; ++r)
+        for (int d = 0; d < 3; ++d) jac[r][d] = tmp[r][d];
+    }
   } else {
     r_def alpha = 0.0, beta = 0.0, radius = t.scaled_radius;
     for (int df = 0; df < ndf; ++df) {
@@ -318,6 +389,33 @@ KOKKOS_INLINE_FUNCTION void coordinate_jacobian_impl(const bool quadrature_form,
   dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
        jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
        jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+}
+
+// Ports of chi2xyz (height above the surface in chi_3 on the sphere) and chir2xyz (radius in chi_3), for the
+// transforms the port carries: Cartesian, cubed sphere (unstretched) and limited-area lon-lat (rotated).
+KOKKOS_INLINE_FUNCTION void chir2xyz(const ChiTransform& t, const r_def chi_1, const r_def chi_2, const r_def chi_3,
+                                     const int panel, r_def& x, r_def& y, r_def& z) {
+  if (t.xyz) {
+    x = chi_1;
+    y = chi_2;
+    z = chi_3;
+  } else if (t.lonlat) {
+    llr2xyz(chi_1, chi_2, chi_3, x, y, z);
+    if (t.to_rotate) {
+      const r_def v[3] = {x, y, z};
+      r_def w[3];
+      matvec3(t.rot, v, w);
+      x = w[0];
+      y = w[1];
+      z = w[2];
+    }
+  } else {
+    alphabetar2xyz(chi_1, chi_2, chi_3, panel, x, y, z);  // (callers refuse stretched meshes)
+  }
+}
+KOKKOS_INLINE_FUNCTION void chi2xyz(const ChiTransform& t, const r_def chi_1, const r_def chi_2, const r_def chi_3,
+                                    const int panel, r_def& x, r_def& y, r_def& z) {
+  chir2xyz(t, chi_1, chi_2, t.xyz ? chi_3 : chi_3 + t.scaled_radius, panel, x, y, z);
 }
 
 // Port of pointwise_coordinate_jacobian (and the "evaluator" form): the

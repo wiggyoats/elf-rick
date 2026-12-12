@@ -252,6 +252,43 @@ LFRIC_KERNEL void native_jacobian(const lfric::coords::ChiTransform& transform, 
     beta = beta + chi(1, df, 0) * basis_chi(0, df, node);
     height = height + chi(2, df, k) * basis_chi(0, df, node);
   }
+  if (transform.lonlat && !planar) {
+    // a limited area on the sphere: jacobian_llr2XYZ as written in sci_native_jacobian_mod, then the rotation
+    const r_def r = height + transform.scaled_radius;
+    const r_def sin_lat = psy::sin(beta), sin_lon = psy::sin(alpha), cos_lat = psy::cos(beta),
+                cos_lon = psy::cos(alpha);
+    r_def llr[3][3];
+    llr[0][0] = -r * sin_lon * cos_lat;
+    llr[1][0] = r * cos_lon * cos_lat;
+    llr[2][0] = 0.0;
+    llr[0][1] = -r * cos_lon * sin_lat;
+    llr[1][1] = -r * sin_lon * sin_lat;
+    llr[2][1] = r * cos_lat;
+    llr[0][2] = cos_lon * cos_lat;
+    llr[1][2] = sin_lon * cos_lat;
+    llr[2][2] = sin_lat;
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j) {
+        r_def s = 0.0;
+        for (int l = 0; l < 3; ++l) s = s + llr[i][l] * ref[l][j];
+        jac[i][j] = s;
+      }
+    if (transform.to_rotate) {
+      r_def unrotated[3][3];
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) unrotated[i][j] = jac[i][j];
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) {
+          r_def s = 0.0;
+          for (int l = 0; l < 3; ++l) s = s + transform.rot[i][l] * unrotated[l][j];
+          jac[i][j] = s;
+        }
+    }
+    dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
+         jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
+         jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+    return;
+  }
   // jacobian_abr2XYZ as written in sci_native_jacobian_mod.
   const r_def r = height + transform.scaled_radius;
   const r_def ta = psy::tan(alpha), tb = psy::tan(beta);

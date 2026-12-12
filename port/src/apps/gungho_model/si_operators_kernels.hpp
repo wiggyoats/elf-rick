@@ -9,6 +9,7 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/coordinates.hpp"
 #include "science/fem_kernels.hpp"
 #include "science/idealised.hpp"
@@ -972,7 +973,6 @@ struct compute_dl_matrix_kernel {
     namespace coords = lfric::coords;
     const int ndf_chi = chi.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));
-    const r_def scaled_radius = transform.scaled_radius;
     // factor: dt for the vertical faces (the last 2 dofs at lowest order)
     r_def factor[6];
     for (int df = 0; df < 6; ++df) factor[df] = df >= 4 ? dt : 0.0;
@@ -1001,10 +1001,8 @@ struct compute_dl_matrix_kernel {
           if (planar) {  // the height is chi_3, with no latitude taper
             mu = damping_layer_func(x3, dl_str, dl_base, domain_height, 0.0);
           } else {
-            // chi2llr (native, unrotated): alphabetar2llr
-            r_def xx, yy, zz, lon, lat, r;
-            coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
-            lfric::idealised::xyz2llr(xx, yy, zz, lon, lat, r);
+            r_def lon, lat, r;
+            lfric::kernels::chi2llr(transform, x1, x2, x3, ipanel, lon, lat, r);
             const r_def z = r - planet_radius;
             mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
           }

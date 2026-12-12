@@ -5139,3 +5139,46 @@ dofmaps cover. It now runs over the physics' cells, as the W3 geometry does.
 **Upstream defects:** N14 (Confirmed): `Pnm_star` has one value per cell too few, so every owned cell but the last
 gets `P(n_max,n_max) = 1/sqrt(4 pi)` and the result depends on the decomposition (1 and 6 ranks differ). N15: the
 moisture-conservation invoke swaps `dz_wth` and `rho_in_wth` (rounding only).
+
+## 2026-12-12 — ral4 on the rotated-pole SE-UK limited area: lam-ral4-seuk bit for bit, with blpert
+
+Roadmap item 9 (Tier C), as far as it goes without Met Office files. The cases are made by `make_glob_cases.sh`
+(`ral4-seuk`, `ral4-seuk-nobl`, `ral4-seuk-blpert`) from the rose-stem task on the seuk_MG mesh, which
+`make_rose_stem_mesh.sh` now generates: a 64x64 lon-lat mesh with a rotated pole and a four-level multigrid chain,
+an analytic start (specified profiles, flat orography and radiation) and analytic LBCs. Each is a regression test
+against the Fortran, 4 steps of 60 s, every checksum identical.
+
+What the limited area needed, in the order the one-step debug log first differed:
+- **Coordinates.** chi on a lon-lat mesh is (lon, lat, height) interpolated from the vertices after inverting the
+  pole rotation (`assign_coordinate_lonlatz`). `column_centre`, the transport's `native_jacobian`, the field
+  statistics and the latitude for physics and stochastic physics go through `chi2llr`, which has a lon-lat branch.
+- **W2 mass matrix.** On a non-periodic mesh `get_mass_matrix_fv/_fe` lump each row of the W2 and W2h mass
+  matrices onto the diagonal in cells at the mesh's edge (`edge_lump_w2_mass_matrix_kernel`, where the CROSS2D
+  stencil has a branch of size 1). Without it the initial winds differed.
+- **Horizontal SL** takes the cubed-sphere kernels only on a periodic sphere; a LAM uses the planar (W2h) ones.
+- **Native W2 wind transport on the sphere** transports chi1 and chi2 sampled to W3, samples them back to W2 with
+  the rmultiplicity, and applies `apply_wind_metrics` in its spherical, not-periodic branch (a rotation matrix from
+  the departure and arrival longitudes and latitudes).
+- **LBC right-hand side.** `calc_rhs_lbc` uses the SI W2 matrix: the lagged mass matrix plus
+  `-tau_u*dt` times the Coriolis operator when rotating. The port refused rotating LAMs; this replaces the refusal.
+- **Blending-zone overwrites.** The transport's end-of-step routines overwrite the rim with the start-of-step field
+  to `transport_boundary_depth` at the final split step (`transport_overwrite_freq='final'`), with the threshold
+  `rim_width - depth + epsilon` against the onion layers (copied to the shifted mesh where needed).
+  `calc_phys_predictors` overwrites u_star and theta_star with the LBC fields to the same depth. That was the last
+  difference (dtheta fast).
+- **Boundary-layer perturbations (blpert).** `blpert_main_alg`: an edge mask on the `blpert_mesh_name` level of the
+  multigrid chain (create_edge_mask, then onion propagation clipped at 1), one random number per coarse cell drawn
+  for the whole global mesh in order of global id from the stochastic-physics stream (seeded from the date with
+  ensemble number 0 when neither SPT nor SKEB is on), prolonged to the prime mesh at the lowest order, then
+  `blpert_update_rand_kernel` and `blpert_increment_kernel`, every outer iteration. `bl_imp_alg` makes
+  `theta_star_surf` and `qv_star_surf` (`bl_imp_diag_kernel`) for it at every outer iteration.
+
+`lam-ral4-seuk` itself never switches blpert on (the surface is cooler than the air, so `theta_star_surf` is zero
+everywhere and no column is cumulus), and its checksums equal the `-nobl` case's. `lam-ral4-seuk-blpert` sets the
+surface tiles to 306-308 K and `blpert_noncumulus_points`, so 3840 of the 4096 columns (those within 24 cells of the
+edge) are perturbed at every outer iteration; it too is bit for bit.
+
+Still refused: stretched meshes, LBCs from file, method-of-lines transport on a limited area, and the axial angular
+momentum (conservation diagnostics) on lon-lat coordinates. Found on the way and recorded as UPSTREAM_ISSUES N16:
+the missing equatorial latitude is converted to radians before the missing-data test, so the Fortran sets
+`to_stretch` on this mesh (no effect on a LAM).

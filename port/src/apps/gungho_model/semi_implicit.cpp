@@ -1097,10 +1097,10 @@ class SemiImplicitTimestep : public TimestepMethod {
         if (lam && inner == 1 && outer == 1) {
           // The LAM's boundary wind and its right-hand side.
           lam_solver_lbc(model, state_[igh_u]);
-          if (s.rotating) throw std::runtime_error("gungho_model port: rotating limited-area models are not ported");
           const Field rho_at_u(model.fs(FsKind::W2), "rho_at_u");
           builtins::real_to_real_X(rho_at_u, stage_->levels[0].rho_at_u);
-          calc_rhs_lbc(model, rhs_lbc_, stage_->levels[0].mm_w2_dl, rho_at_u);
+          // mm_vel: get_w2_mass_matrix(w2_si_matrix), with the Coriolis term when rotating
+          calc_rhs_lbc(model, rhs_lbc_, get_mm_w2_si(model, stage_->levels[0]), rho_at_u);
         }
 
         // Residual: (start of step + advection + physics) - (latest estimate).

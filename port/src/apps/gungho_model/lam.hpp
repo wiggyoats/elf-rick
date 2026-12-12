@@ -20,6 +20,7 @@ struct LamFields {
   std::vector<lfric::Field> mask_w2, mask_w3;
   lfric::Field mask_wtheta;
   std::vector<lfric::SolverField> mask_w2_rs, mask_w3_rs;
+  lfric::Field onion_layers;                   // get_onion_layers (lbc_method 'onion_layer'), W3 on the prime mesh
   lfric::Field boundary_w2;                    // create_boundary_mask
   lfric::Field lbc_w2, lbc_w3, lbc_wtheta;     // create_lbc_mask
   lfric::Field blend_w2, blend_w3, blend_wtheta;  // create_blend_mask
@@ -27,11 +28,21 @@ struct LamFields {
   lfric::Field lbc_u, lbc_rho, lbc_exner, lbc_theta;
   std::array<lfric::Field, nummr> lbc_mr;
   lfric::Field boundary_u_driving, boundary_u_diff;
+  std::vector<lfric::Field> onion_layers_on_mesh;  // onion_layers copied to the other extrusions (shifted mesh)
 };
 
 // The masks and the analytic LBC fields, after the prognostic fields are
 // initialised (create_lbc_fields, init_lbcs_analytic_alg).
 void lam_initialise(Model& model);
+
+// overwrite_blending_zone_rtran: lam_field takes fill_field's values in the columns whose onion layer exceeds
+// rim_width - depth (lbc_method 'onion_layer' only).
+void overwrite_blending_zone(Model& model, const lfric::Field& lam_field, const lfric::Field& fill_field, int depth);
+
+// end_of_*_step_alg's overwrite with transport_overwrite_freq 'final': at the final split step of a limited area
+// with onion layers, field_np1 takes field_start's values near the edge (transport_boundary_depth).
+void end_of_transport_step_overwrite(Model& model, const lfric::Field& field_np1, const lfric::Field& field_start,
+                                     bool final_split_step);
 
 // lam_solver_lbc: boundary_u_diff from the wind on the boundary.
 void lam_solver_lbc(Model& model, const lfric::Field& u);
