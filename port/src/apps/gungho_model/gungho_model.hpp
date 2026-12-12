@@ -129,6 +129,7 @@ struct Settings {
     bool use_geo = false;  // smag_l_calc = 'UseGeo'
     bool fast_um = false;  // smagorinsky_placement = 'fast' with the UM boundary layer: done by the fast physics (see atm_physics)
     bool outer_um = false;  // placement 'outer' with the UM boundary layer: after the fast physics of each outer iteration
+    bool end_um = false;    // placement 'end' with the UM boundary layer: in mixing_alg at the end of the step
   } smagorinsky;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state

@@ -13,6 +13,7 @@
 #include <map>
 #include <stdexcept>
 
+#include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
@@ -723,15 +724,22 @@ void check_mol_options(const MolMeta& m, const bool advective_wtheta = false, co
   if (m.enforce_min && !advective_wtheta && !koren_ok)
     throw std::runtime_error("gungho_model port: enforce_min_value is not ported");
 }
-// The method-of-lines algorithms overwrite a limited area's blending zone after each stage and substep
-// (overwrite_blending_zone_rtran), which the port does not do.
+// The split method-of-lines steps do not overwrite a limited area's blending zone (the unsplit ones do).
 void refuse_lam_mol(const Model& model) {
-  if (model.settings.lam.on && model.settings.lam.onion)
-    throw std::runtime_error("gungho_model port: method-of-lines transport on a limited area is not ported");
+  if (lam_mol_overwrite(model))
+    throw std::runtime_error("gungho_model port: split method-of-lines transport on a limited area is not ported");
+}
+
+// mol_*_alg's overwrites of a limited area's blending zone: after each Runge-Kutta stage one cell deep, after each
+// substep transport_boundary_depth deep.
+void mol_stage_overwrite(Model& model, const Field& np1, const Field& fill) {
+  if (lam_mol_overwrite(model)) overwrite_blending_zone(model, np1, fill, 1);
+}
+void mol_substep_overwrite(Model& model, const Field& np1, const Field& fill) {
+  if (lam_mol_overwrite(model)) overwrite_blending_zone(model, np1, fill, model.settings.lam.transport_boundary_depth);
 }
 
 void check_mol_options(TransportController& tc, const int field_index, const bool advective_wtheta = false) {
-  refuse_lam_mol(tc.model);
   check_mol_options(mol_meta(tc.model, field_index, 0), advective_wtheta);
 }
 
@@ -835,6 +843,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
           fem_advective_update(model, adv_inc, rhs_field, recon_fem, tc.wind_3d, dt_mol_substep);
           builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
         }
+        mol_stage_overwrite(model, field_np1, field_n);
         continue;
       }
       hori_reconstruct(model, recon, rhs_field);
@@ -844,8 +853,10 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
         w3_advective_update(model, adv_inc, recon, tc.wind_3d);
         builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, adv_inc);
       }
+      mol_stage_overwrite(model, field_np1, field_n);
     }
     builtins::inc_X_plus_bY(sum_flux, dt_mol_substep, flux_step);
+    mol_substep_overwrite(model, field_np1, field_n);
   }
 
   // end_of_conservative_step_alg: the field loses the divergence of the flux.
@@ -857,6 +868,7 @@ void mol_conservative(TransportController& tc, const Field& field_np1, const Fie
   else
     fv_divergence_3d(increment, total_flux, get_detj_at_w3(model));
   builtins::X_minus_Y(field_np1, field, increment);
+  end_of_transport_step_overwrite(model, field_np1, field, field, true);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_conservative_step", field_np1);
   if (flux_out) *flux_out = total_flux;  // flux_precomputations%initialise_step (the dry field)
 
@@ -963,7 +975,6 @@ void monotonic_update(const Field& adv, const Field& field, const int stencil_ex
 // field_np1 = a Wtheta field advected by the controller's wind.
 void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const Field& field, const MolMeta& m) {
   Model& model = tc.model;
-  refuse_lam_mol(model);
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(m, true);
   const int number_substeps = get_number_mol_substeps(tc);
@@ -1000,10 +1011,13 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
     if (final_rk_stage && (clip_h || clip_v))
       monotonic_update(rhs, field_n, t.fv_horizontal_order / 2, dt_mol_substep, clip_h, clip_v);
     builtins::X_minus_bY(field_np1, field_n, dt_mol_substep, rhs);
+    mol_stage_overwrite(model, field_np1, field_n);
   }
+  mol_substep_overwrite(model, field_np1, field);
   }
   // end_of_advective_step_alg
   if (m.enforce_min) builtins::inc_max_aX(m.min_value, field_np1);
+  end_of_transport_step_overwrite(model, field_np1, field, field_n, true);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
 
@@ -1014,7 +1028,6 @@ void mol_advective_wtheta(TransportController& tc, const Field& field_np1, const
 void mol_consistent_wtheta(TransportController& tc, FfslTransport& ftc, const Field& mr_np1, const Field& mr_in,
                            const MolMeta& m) {
   Model& model = tc.model;
-  refuse_lam_mol(model);
   const NamelistTransport& t = model.settings.transport;
   check_mol_options(m, false, true);
   if (t.operators != "fv") throw std::runtime_error("gungho_model port: consistent method of lines is ported for 'fv'");
@@ -1058,7 +1071,9 @@ void mol_consistent_wtheta(TransportController& tc, FfslTransport& ftc, const Fi
       builtins::X_times_Y(rhs_adv, u_grad_f, get_mm_wtheta_lumped_inv(model));
       builtins::X_minus_bY(mr_np1, mr_n, dt_mol_substep, rhs_adv);
       if (!final_rk_stage) builtins::inc_X_plus_bY(mr_for_flux, rk.ak[nstage - 1][stage + 1], mr_np1);
+      mol_stage_overwrite(model, mr_np1, mr_n);
     }
+    mol_substep_overwrite(model, mr_np1, mr_n);
   }
   // The flux: with a minimum value the Wtheta dofs are used as the shifted W3 ones directly.
   if (m.enforce_min)
@@ -1159,7 +1174,10 @@ void mol_advective_w3(TransportController& tc, const Field& field_np1, const Fie
     vert_w3_reconstruct(model, recon, rhs_field, t.log_space[field_index], t.reversible[field_index] && final_rk_stage);
     w3_advective_update(model, rhs, recon, tc.wind_3d);
     builtins::X_minus_bY(field_np1, field_n, tc.dt_substep, rhs);
+    mol_stage_overwrite(model, field_np1, field_n);
   }
+  mol_substep_overwrite(model, field_np1, field);
+  end_of_transport_step_overwrite(model, field_np1, field, field_n, true);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
 

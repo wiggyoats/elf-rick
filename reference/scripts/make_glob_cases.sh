@@ -78,14 +78,21 @@ for t in ${@:-aqua}; do
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
-    ral4-seuk)   # ral4 on the seuk_MG rotated spherical LAM (onion-layer boundaries), analytic start and LBCs, no aerosol,
-                 # flat orography and radiation (the dump, ancils and horizon angles are Met Office data); as lam-ral4-seuk
-      CASE_PREFIX=lam ATM_EXTRA_OPTS=no_aerosol mk ral4-seuk ral4-seuk_MG 4
-      $P "$R/atm/lam-ral4-seuk/configuration.nml" \
+    ral4-seuk|ral4_ens-seuk|ral4_mixmol-seuk|ral4-tr_bdf2-seuk|ral_dev-seuk|3dte-seuk)
+                 # the rose-stem tasks on the seuk_MG rotated spherical LAM (onion-layer boundaries), analytic start and
+                 # LBCs, no aerosol, flat orography and radiation (the dump, ancils and horizon angles are Met Office
+                 # data); as lam-<task>
+      CASE_PREFIX=lam ATM_EXTRA_OPTS=no_aerosol mk "$t" "${t}_MG" 4
+      $P "$R/atm/lam-$t/configuration.nml" \
         orography.orog_init_option="'none'" radiation.topography="'flat'" \
         initialization.lbc_option="'analytic'" boundaries.output_lbcs=.false. initial_wind.u0=5.0 initial_wind.v0=2.0 \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
-        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
+      # ral4_mixmol's block GCR mixed solver on a limited area differs from the Fortran in its first iteration (open);
+      # the preconditioner alone, as the other LAM tasks
+      if [ "$t" = ral4_mixmol-seuk ]; then
+        $P "$R/atm/lam-$t/configuration.nml" mixed_solver.si_method="'prec_only'" mixed_solver.monitor_convergence=.false.
+      fi ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

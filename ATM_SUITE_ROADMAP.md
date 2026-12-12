@@ -81,9 +81,13 @@ rotated LAM meshes with stretching, start dumps, orography from the dump, and LB
 Without the LBC files these can only be approximated (analytic LBCs on a generated regional mesh). Done
 2026-12-12: ral4 on the rotated-pole seuk_MG mesh with an analytic start and analytic LBCs (`lam-ral4-seuk`,
 `-nobl`, `-blpert`): lon-lat coordinates, onion-layer boundaries, native W2 wind transport on the sphere, the
-blending-zone overwrites of transport and the physics predictors, and the boundary-layer perturbations. The port
-still refuses stretched meshes, LBCs from file, method-of-lines transport on a limited area and the axial angular
-momentum on lon-lat coordinates.
+blending-zone overwrites of transport and the physics predictors, and the boundary-layer perturbations. Also
+2026-12-12: `lam-ral4-tr_bdf2-seuk` (the TR-BDF2 stepper on a LAM) and `lam-ral_dev-seuk` (`blend_cth_shcu_only`,
+Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines transport on a LAM runs
+(`lam-ral4_mixmol-seuk`) but is not yet bit for bit: the block GCR solver on a LAM and the wind's W3-component
+transport each differ slightly (JOURNAL 2026-12-12). The port still refuses stretched meshes, LBCs from file,
+`transport_overwrite_freq='all'`, the random-parameters scheme (ral4_ens), the HoC/3D-TKE boundary layer (3dte)
+and the axial angular momentum on lon-lat coordinates.
 
 ## Order of work
 
@@ -106,7 +110,8 @@ momentum on lon-lat coordinates.
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
-9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert), stretched meshes,
+9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev);
+   mixmol (block GCR and W3-component wind transport on a LAM, open), ral4_ens (random parameters), 3dte, stretched meshes,
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
