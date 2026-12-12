@@ -68,6 +68,16 @@ class AtmPhysics {
   };
   void casim_activate_alg(bool initialise, const std::string& theta_name);
   bool casim_arg_activation() const;
+  // stochastic_physics.cpp: SPT and SKEB (stph_main_alg) at the fast placement, their start-of-run set-up and state
+  void stochastic_physics_init();
+  void stochastic_physics(int outer);
+  void stochastic_physics_geometry();
+  void stochastic_forcing_pattern(int level_bottom, int level_top, int level_offset, int wavenumber_min,
+                                  int wavenumber_max, double alpha, const std::vector<double>& power_law,
+                                  std::vector<double>& coeffc, std::vector<double>& coeffs, atm::Fld& fp);
+  void spt_main(atm::Fld& dtheta_stph, atm::Fld& dmv_stph);
+  void skeb_main(atm::Fld& du_stph);
+  std::shared_ptr<struct StphState> stph_;
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();

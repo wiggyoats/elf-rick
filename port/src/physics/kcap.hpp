@@ -96,6 +96,7 @@ struct Context {
   const NamelistFile& config;
   std::string key;
   std::vector<Arg> args;
+  std::string dir;  // the directory of the captures (kcap_tests; empty in the model)
 };
 
 using Runner = std::function<void(Record&, const Context&)>;
