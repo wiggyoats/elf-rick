@@ -1637,12 +1637,12 @@ LFRIC_KERNEL r_def dot_product(const V3& x, const V3& y) {
 }
 LFRIC_KERNEL r_def magnitude(const V3& x) { return psy::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); }
 
-// chir2xyz for the transforms the port has: Cartesian coordinates as they are, or the cubed sphere's
-// (alpha, beta, radius) on panel ipanel. (Stretched meshes are refused on the host.)
-LFRIC_KERNEL V3 chir2xyz(const V3& chi, const int ipanel, const bool xyz) {
-  if (xyz) return chi;
+// chir2xyz for the transforms the port has: Cartesian coordinates as they are, the cubed sphere's
+// (alpha, beta, radius) on panel ipanel, or a limited area's (longitude, latitude, radius), rotated.
+// (Stretched meshes are refused on the host.)
+LFRIC_KERNEL V3 chir2xyz(const V3& chi, const int ipanel, const lfric::coords::ChiTransform& transform) {
   V3 out;
-  lfric::coords::alphabetar2xyz(chi[0], chi[1], chi[2], ipanel, out[0], out[1], out[2]);
+  lfric::coords::chir2xyz(transform, chi[0], chi[1], chi[2], ipanel, out[0], out[1], out[2]);
   return out;
 }
 
@@ -1813,7 +1813,7 @@ struct poly1d_flux_coeffs_kernel {
   static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
-  bool xyz;        // the coordinates are Cartesian (chir2xyz's coord_system)
+  lfric::coords::ChiTransform transform;  // chir2xyz's coord_system, geometry and topology
   bool spherical;  // geometry == geometry_spherical
 
   LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdw3,
@@ -1843,7 +1843,7 @@ struct poly1d_flux_coeffs_kernel {
     };
     const auto to_xyz = [&](V3 x, const int ipanel) {
       x[2] = x[2] + transform_radius;
-      return chir2xyz(x, ipanel, xyz);
+      return chir2xyz(x, ipanel, transform);
     };
     const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
 
@@ -1909,7 +1909,7 @@ struct poly1d_advective_coeffs_kernel {
   static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_EDGE);
-  bool xyz;
+  lfric::coords::ChiTransform transform;
   bool spherical;
 
   LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdwt,
@@ -1938,7 +1938,7 @@ struct poly1d_advective_coeffs_kernel {
     };
     const auto to_xyz = [&](V3 x, const int ipanel) {
       x[2] = x[2] + transform_radius;
-      return chir2xyz(x, ipanel, xyz);
+      return chir2xyz(x, ipanel, transform);
     };
     const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
 
@@ -2007,7 +2007,7 @@ struct poly2d_flux_coeffs_kernel {
   static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
-  bool xyz;
+  lfric::coords::ChiTransform transform;
   bool spherical;
 
   LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdw3,
@@ -2028,7 +2028,7 @@ struct poly2d_flux_coeffs_kernel {
     };
     const auto to_xyz = [&](V3 x, const int ipanel) {
       x[2] = x[2] + transform_radius;
-      return chir2xyz(x, ipanel, xyz);
+      return chir2xyz(x, ipanel, transform);
     };
     const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
 
@@ -2100,7 +2100,7 @@ struct poly2d_advective_coeffs_kernel {
   static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_SPACE(1), psy::GH_BASIS));
   static constexpr auto operates_on = CELL_COLUMN;
   static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_EDGE);
-  bool xyz;
+  lfric::coords::ChiTransform transform;
   bool spherical;
 
   LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& coeff, const psy::in_stencil<>& mdwt,
@@ -2123,7 +2123,7 @@ struct poly2d_advective_coeffs_kernel {
     };
     const auto to_xyz = [&](V3 x, const int ipanel) {
       x[2] = x[2] + transform_radius;
-      return chir2xyz(x, ipanel, xyz);
+      return chir2xyz(x, ipanel, transform);
     };
     const auto panel = [&](const int stencil) { return static_cast<int>(panel_id(stencil, 0, 0)); };
 

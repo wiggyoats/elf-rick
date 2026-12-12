@@ -5349,3 +5349,26 @@ In step 1 the fields that differ first, at partition-edge cells, are ones the ch
 
 Next: find where the Fortran's annexed `u` values at step end come from (the end-of-step `u` update, or the
 dissipation's W2→W3 conversion), with a rank-aware `f2c_dbg` dump of `u` at one annexed face.
+
+## 2026-12-12 — mixmol: lam-ral4_mixmol-seuk bit for bit
+
+`atm_lam_ral4_mixmol_seuk` (1 rank, 4 steps, `si_method='prec_only'`) runs ral4 on the SE-UK limited area with
+method-of-lines transport, and matches the Fortran bit for bit.
+
+The wind's advection increment differed because of the horizontal reconstruction's coefficients
+(`poly2d_flux_coeffs`, and the three other coefficient kernels `poly1d_flux_coeffs`, `poly1d_advective_coeffs` and
+`poly2d_advective_coeffs`). They convert the stencil's coordinates to Cartesian with `chir2xyz`, and the port's
+version for these kernels knew only Cartesian coordinates and the cubed sphere. On a limited area on the sphere the
+coordinates are longitude, latitude and radius, which the Fortran converts with `llr2xyz` and the rotation. The port
+treated them as the cubed sphere's alpha and beta, which moved the coefficients by about 1e-6. The kernels now carry
+the whole `ChiTransform` and use the general `coords::chir2xyz`. Only the method-of-lines transport on a LAM used
+these kernels; the cubed-sphere cases are unchanged.
+
+Found by bisecting from `lam-ral4-seuk` (bit for bit): `coord_space='Wchi'` with `coord_order=1` and W3-component
+wind transport each still matched, and mixmol's whole transport scheme block did not. The transport capture build
+(`install/lfric_atm.capture-tr`, re-patched with `poly2d_reconstruction`, `poly1d_vert_w3_reconstruction` and the
+`w3h`/`w3v` advective updates) and the port's `LFRIC_TRDUMP` dumps of the same calls then showed equal inputs and
+different `flux_coeffs`.
+
+The block GCR difference on a LAM (`si_method='block_gcr'`) is still open.
+
