@@ -88,11 +88,7 @@ for t in ${@:-aqua}; do
         initialization.lbc_option="'analytic'" boundaries.output_lbcs=.false. initial_wind.u0=5.0 initial_wind.v0=2.0 \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
-      # ral4_mixmol's block GCR mixed solver on a limited area differs from the Fortran in its first iteration (open);
-      # the preconditioner alone, as the other LAM tasks
-      if [ "$t" = ral4_mixmol-seuk ]; then
-        $P "$R/atm/lam-$t/configuration.nml" mixed_solver.si_method="'prec_only'" mixed_solver.monitor_convergence=.false.
-      fi ;;
+      ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
