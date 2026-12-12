@@ -44,7 +44,7 @@ Tracers collections(Model& model) {
   // covariance (general)
   if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true)) {
     add(t.last_pos, "tke_bl");
-    if (lower(nml.get_string("blayer", "bdy_tke")) == "my3") {
+    if (lower(nml.get_string("blayer", "bdy_tke", "")) == "my3") {
       add(t.last_pos, "tsq_bl");
       add(t.last_pos, "qsq_bl");
       add(t.last_gen, "cov_bl");
