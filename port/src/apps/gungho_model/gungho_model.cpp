@@ -39,13 +39,10 @@ Settings Settings::from_file(const std::string& path) {
       s.tau_u = nml.get_real("timestepping", "tau_u");
       s.tau_t = nml.get_real("timestepping", "tau_t");
       s.tau_r = nml.get_real("timestepping", "tau_r");
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_si"))
-        s.inner_iterations_si.push_back(std::stoi(v));
+      s.inner_iterations_si = nml.get_int_list("timestepping", "inner_iterations_si");
     } else {
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_tr"))
-        s.inner_iterations_tr.push_back(std::stoi(v));
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_bdf2"))
-        s.inner_iterations_bdf2.push_back(std::stoi(v));
+      s.inner_iterations_tr = nml.get_int_list("timestepping", "inner_iterations_tr");
+      s.inner_iterations_bdf2 = nml.get_int_list("timestepping", "inner_iterations_bdf2");
     }
     NamelistSemiImplicitSolver& si = s.si;
     si.si_method = nml.get_string("mixed_solver", "si_method");
@@ -263,17 +260,16 @@ Settings Settings::from_file(const std::string& path) {
       // (the rim is the blending weights' length; the boundary is solver_boundary_depth cells in from its inner edge)
       if (!l.non_periodic) throw std::runtime_error("gungho_model port: onion-layer boundaries need a non-periodic mesh");
       l.onion = true;
-      for (const std::string& v : nml.get_string_list("boundaries", "blending_weights"))
-        l.blending_weights.push_back(std::stod(v));
-      for (const std::string& v : nml.get_string_list("boundaries", "blending_weights_w2v"))
-        l.blending_weights_w2v.push_back(std::stod(v));
+      // (get_real_list: the lists may have repeat counts, as 7*1.0)
+      l.blending_weights = nml.get_real_list("boundaries", "blending_weights");
+      l.blending_weights_w2v = nml.get_real_list("boundaries", "blending_weights_w2v");
       if (l.blending_weights.size() > 32 || l.blending_weights_w2v.size() < l.blending_weights.size())
         throw std::runtime_error("gungho_model port: blending_weights longer than 32, or blending_weights_w2v shorter");
       l.solver_boundary_depth = nml.get_int("boundaries", "solver_boundary_depth");
       l.transport_boundary_depth = nml.get_int("boundaries", "transport_boundary_depth");
       l.transport_overwrite_freq = nml.get_string("boundaries", "transport_overwrite_freq", "final");
-      if (l.transport_overwrite_freq != "final")
-        throw std::runtime_error("gungho_model port: only transport_overwrite_freq = 'final' is ported");
+      if (l.transport_overwrite_freq != "final" && l.transport_overwrite_freq != "split_step")
+        throw std::runtime_error("gungho_model port: transport_overwrite_freq 'all' is not ported");
     } else if (method == "coordinate_based") {
       if (l.non_periodic)
         throw std::runtime_error("gungho_model port: coordinate-based boundaries are ported on periodic meshes only");
@@ -298,7 +294,7 @@ Settings Settings::from_file(const std::string& path) {
     l.lbc_option = nml.get_string("initialization", "lbc_option", "none");
     if (l.lbc_option != "analytic")
       throw std::runtime_error("gungho_model port: only analytic lateral boundary conditions are ported");
-    l.tau_r = nml.get_real("timestepping", "tau_r");
+    if (s.method == "semi_implicit") l.tau_r = nml.get_real("timestepping", "tau_r");
   }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
   s.horizontal_physics_predictor = nml.get_logical("formulation", "horizontal_physics_predictor", false);
@@ -369,7 +365,7 @@ Settings Settings::from_file(const std::string& path) {
     t.ffsl_vertical_order = ints("ffsl_vertical_order");
     t.special_edges_monotone = ints("special_edges_monotone");
     t.vertical_monotone_order = ints("vertical_monotone_order");
-    for (const std::string& v : nml.get_string_list("transport", "min_value")) t.min_value.push_back(std::stod(v));
+    t.min_value = nml.get_real_list("transport", "min_value");
     t.ffsl_inner_order = nml.get_int("transport", "ffsl_inner_order");
     t.ffsl_outer_order = nml.get_int("transport", "ffsl_outer_order");
     t.dep_pt_stencil_extent = nml.get_int("transport", "dep_pt_stencil_extent");
@@ -404,12 +400,15 @@ Settings Settings::from_file(const std::string& path) {
   s.smagorinsky.on = nml.get_logical("mixing", "smagorinsky", false);
   if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) &&
       (nml.get_string("physics", "smagorinsky_placement") == "fast" ||
-       nml.get_string("physics", "smagorinsky_placement") == "outer") &&
+       nml.get_string("physics", "smagorinsky_placement") == "outer" ||
+       nml.get_string("physics", "smagorinsky_placement") == "end") &&
       nml.get_string("section_choice", "boundary_layer", "none") == "um") {
     // smagorinsky_alg at the end of fast_physics_alg ('fast') or after it in each outer iteration ('outer'), with
-    // the UM boundary layer's diffusion coefficients
-    if (nml.get_string("physics", "smagorinsky_placement") == "fast") s.smagorinsky.fast_um = true;
-    else s.smagorinsky.outer_um = true;
+    // the UM boundary layer's diffusion coefficients; or at the end of the step ('end', mixing_alg)
+    const std::string placement = nml.get_string("physics", "smagorinsky_placement");
+    if (placement == "fast") s.smagorinsky.fast_um = true;
+    else if (placement == "outer") s.smagorinsky.outer_um = true;
+    else s.smagorinsky.end_um = true;
     s.smagorinsky.on = false;
     Settings::Smagorinsky& sm = s.smagorinsky;
     sm.mix_factor = nml.get_real("mixing", "mix_factor");
@@ -1535,8 +1534,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
   if (s.lam.on) {
-    if (s.method != "semi_implicit")
-      throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit stepper only");
+    if (s.method != "semi_implicit" && s.method != "tr_bdf2")
+      throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit and TR-BDF2 steppers only");
     lam_initialise(model);
   }
 

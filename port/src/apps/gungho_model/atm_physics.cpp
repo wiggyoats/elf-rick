@@ -689,7 +689,7 @@ void AtmPhysics::map_physics_fields() {
   import_field(store["v_in_w3"], f.v_in_w3, nc);
   import_field(store["w_in_wth"], f.w_in_wth, nc);
   import_field(store["u_physics"], f.u_physics, nc);
-  if (m.settings.smagorinsky.fast_um || m.settings.smagorinsky.outer_um) {
+  if (m.settings.smagorinsky.fast_um || m.settings.smagorinsky.outer_um || m.settings.smagorinsky.end_um) {
     // smagorinsky_shear_kernel (map_physics_fields_alg): the 3D shear the boundary layer's blending reads
     lfric::Field sh(m.fs(lfric::FsKind::Wtheta), "shear");
     smagorinsky_shear(m, sh, f.u_physics);
@@ -1829,6 +1829,19 @@ void AtmPhysics::smagorinsky_outer(const lfric::Field& theta, const lfric::Field
   lfric::builtins::inc_X_plus_Y(m.mr[imr_cl], o_mc);
   lfric::builtins::inc_X_plus_Y(dtheta, o_th);
   lfric::builtins::inc_X_plus_Y(du, o_u);
+}
+
+// mixing_alg with smagorinsky_placement = 'end' and the UM boundary layer: smagorinsky_alg's increments (with the
+// boundary layer's coefficients) added to theta, the wind and, inside, the vapour and cloud liquid.
+void AtmPhysics::smagorinsky_end(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho) {
+  if (nml_.get_logical("cloud", "pc2_turb_horiz", false))
+    throw std::runtime_error("atm physics: pc2_turb_horiz with smagorinsky_placement = 'end' is not ported");
+  const lfric::Field dtheta(theta.fs_ptr(), "dtheta_mixing"), du(u.fs_ptr(), "du_mixing");
+  lfric::builtins::setval_c(dtheta, 0.0);
+  lfric::builtins::setval_c(du, 0.0);
+  smagorinsky_outer(theta, u, rho, dtheta, du);
+  lfric::builtins::inc_X_plus_Y(theta, dtheta);
+  lfric::builtins::inc_X_plus_Y(u, du);
 }
 
 void AtmPhysics::pc2_conv_coupling_alg() {

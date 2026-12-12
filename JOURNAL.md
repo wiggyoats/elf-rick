@@ -5182,3 +5182,53 @@ Still refused: stretched meshes, LBCs from file, method-of-lines transport on a 
 momentum (conservation diagnostics) on lon-lat coordinates. Found on the way and recorded as UPSTREAM_ISSUES N16:
 the missing equatorial latitude is converted to radians before the missing-data test, so the Fortran sets
 `to_stretch` on this mesh (no effect on a LAM).
+
+## 2026-12-12 — ral4 with TR-BDF2 and ral_dev on the SE-UK limited area; method-of-lines transport on a LAM
+
+Three more of the rose-stem LAM tasks on seuk_MG (made by `make_glob_cases.sh <task>`, as `lam-<task>`, with the
+analytic start and LBCs of `lam-ral4-seuk`).
+
+**`lam-ral4-tr_bdf2-seuk`, bit for bit** (`regression_atm_lam_ral4_tr_bdf2_seuk`). The TR-BDF2 stepper on a limited
+area:
+- `calc_rhs_lbc` takes the stage's `tau_r*dt`: `tau_r*dt` for the semi-implicit stepper, `2*gamma*dt` for the TR
+  stage, `dt` for BDF2. The LBC right-hand side is made at the first inner iteration of the first outer iteration of
+  each stage, from the stage's own `rho_at_u` and SI W2 matrix, and added (then masked) after the advection sum.
+- Only the BDF2 stage blends the LBCs, after the solve and the exner update, at inner iteration
+  `inner_iterations_bdf2(outer_iterations)` (as written: UPSTREAM_ISSUES N17).
+- `tau_r` is read from the namelist only for the semi-implicit stepper.
+
+**`lam-ral_dev-seuk`, bit for bit** (`regression_atm_lam_ral_dev_seuk`). It needed:
+- the Kprof boundary layer's `blending_kprof='blend_cth_shcu_only'`: `bdy_expl2` finds the cloud top of cumulus
+  above the mixed layer from `cf_bulk` (`cumulus_cth`), and `ex_coef` uses it, where it is below
+  `shallow_cu_maxtop`, as the blending's length scale in place of `zhpar`, takes the Smagorinsky length as the
+  background turbulence length where it is smaller than `lambda_min`, and blends as `blend_gridindep_fa` does;
+- Smagorinsky mixing at the end of the step with the UM boundary layer (`smagorinsky_placement='end'`): the shear
+  is computed for it in the boundary layer, and `smagorinsky_alg` adds its theta and wind increments (moisture is
+  updated inside).
+
+**Method-of-lines transport on a limited area** (`lam-ral4_mixmol-seuk`): the stage (one cell deep) and substep
+(`transport_boundary_depth`) overwrites of the blending zone in `mol_conservative`, `mol_advective` (Wtheta and the
+wind's W3 components) and `mol_consistent`, and `transport_overwrite_freq='split_step'`, where every end-of-step
+routine overwrites from the split step's input and the flux precomputations overwrite each step's reference mass.
+The end-of-step overwrite now takes the split step's input as well as the field at the start of the step.
+
+A namelist bug found on the way: `blending_weights=7*1.0,0.8,0.6,0.2` was read element by element with `stod`, so
+`7*1.0` became one weight of 7 and the rim was 4 cells instead of 10. The overwrites then covered the whole domain
+and the wind did not move. `blending_weights`, `blending_weights_w2v` and `min_value` now use `get_real_list`, and
+the `inner_iterations_*` lists a new `get_int_list`, both of which expand repeat counts. No earlier case used a
+repeat count in those lists.
+
+`lam-ral4_mixmol-seuk` is **not yet bit for bit**, and has no test. Two differences remain open:
+- The block GCR mixed solver on a limited area differs from the Fortran in its first iteration (the final residual
+  in the fifth digit), also on `lam-ral4-seuk` with only `si_method='block_gcr'` changed. The right-hand side, the
+  initial errors and the preconditioner agree (prec_only is bit for bit). The mixed operator's masks have almost no
+  effect on the difference. Each piece of the operator and of `block_gcr_solve` reads the same as the Fortran. The
+  case script now gives mixmol `si_method='prec_only'`, as the other LAM tasks have.
+- With prec_only, the wind's advection increment differs at the first transport (its minimum in the eighth digit),
+  in the interior: switching off any one of the new overwrites does not change it. This is the first LAM case that
+  transports the wind as W3 components (the others use native W2 wind transport); the lon-lat branches of
+  `dg_convert_hdiv_native` and `project_ws_to_w2_operator` read the same as the Fortran.
+Finding either needs field dumps from an instrumented Fortran.
+
+Probed and still refused: `lam-ral4_ens-seuk` (the random-parameters scheme, `stph_rp_main_alg`) and
+`lam-3dte-seuk` (the HoC boundary layer with the 3D turbulent kinetic energy, `blending_hoc='3dte_mk1'`).
