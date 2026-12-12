@@ -84,8 +84,7 @@ Without the LBC files these can only be approximated (analytic LBCs on a generat
 blending-zone overwrites of transport and the physics predictors, and the boundary-layer perturbations. Also
 2026-12-12: `lam-ral4-tr_bdf2-seuk` (the TR-BDF2 stepper on a LAM) and `lam-ral_dev-seuk` (`blend_cth_shcu_only`,
 Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines transport on a LAM
-(`lam-ral4_mixmol-seuk`, with `si_method='prec_only'` as the other LAM tasks) is bit for bit (2026-12-12); the block
-GCR solver on a LAM still differs slightly (JOURNAL 2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
+(`lam-ral4_mixmol-seuk`, with rose-stem's block GCR mixed solver) is bit for bit (2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
 bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
 blpert) is bit for bit (2026-12-12). The port still refuses stretched meshes, LBCs from file,
@@ -114,7 +113,7 @@ threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
-   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); ~~mixmol~~ (done 2026-12-12; block GCR on a LAM still open), stretched meshes,
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); ~~mixmol~~ (done 2026-12-12), stretched meshes,
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made

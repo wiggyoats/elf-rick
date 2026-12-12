@@ -5370,5 +5370,8 @@ wind transport each still matched, and mixmol's whole transport scheme block did
 `w3h`/`w3v` advective updates) and the port's `LFRIC_TRDUMP` dumps of the same calls then showed equal inputs and
 different `flux_coeffs`.
 
-The block GCR difference on a LAM (`si_method='block_gcr'`) is still open.
+**Block GCR on a LAM now matches too.** `lam-ral4-seuk` with `si_method='block_gcr'` and mixmol with it are bit
+for bit over 4 steps, so a fix made since that difference was found also cleared it (it was not tracked down
+further). The case now uses rose-stem's mixed-solver settings (`block_gcr`, `monitor_convergence=.true.`):
+`make_glob_cases.sh` no longer overrides them, and the Fortran reference was made again with them.
 
