@@ -5340,5 +5340,12 @@ the Fortran capture does; `compare_captures.py --rank R`; `capture_atm.sh` takes
 a rank's halo differently: owned cells come first and in the same order, so cell-contiguous fields compare on the
 owned prefix, and W2 fields only through the dofmaps.
 
-Next: dump the W2 fields at one of those annexed faces from an instrumented Fortran (u_star, u_inc_leonard and the
-Smagorinsky increment, in the second outer iteration).
+Trial exchanges in the port, one at a time over 2 steps on 8 ranks (reference theta `42227207F79EF161`, port
+`…C481`): exchanging `u_star`, `u_inc_leonard`, the slow-physics `du`, the Smagorinsky `du`, or the W2 blending and
+LBC masks changed nothing. Only exchanging the model `u` before `map_physics_winds` changed the result (to `…F20A`),
+so the annexed values of the model `u` (and the W2 `dissip` that `diss_u`/`diss_v` come from) are the best lead.
+In step 1 the fields that differ first, at partition-edge cells, are ones the checksums don't cover: `diss_u`,
+`diss_v`, `u_in_w3`/`v_in_w3`, `mr_n` and the tile temperatures.
+
+Next: find where the Fortran's annexed `u` values at step end come from (the end-of-step `u` update, or the
+dissipation's W2→W3 conversion), with a rank-aware `f2c_dbg` dump of `u` at one annexed face.
