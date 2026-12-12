@@ -64,7 +64,7 @@ inline void init_precip(const lfric::NamelistFile& nml) {
   l_mcr_qrain = true;
   l_mphys_nonshallow = true;
   l_rain = true;
-  l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph");
+  l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph", false);
   l_progn_tnuc = nml.get_logical("microphysics", "prog_tnuc", false);  // default .false.
   l_proc_fluxes = nml.get_logical("microphysics", "l_proc_fluxes");
   l_mcr_precfrac = nml.get_logical("microphysics", "l_mcr_precfrac");

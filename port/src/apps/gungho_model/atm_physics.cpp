@@ -118,14 +118,20 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none && l_urban2t")
     return nml.get_logical("jules_surface", "l_urban2t", false) &&
            (nml.get_string("initialization", "init_option") == "analytic" || nml.get_string("initialization", "ancil_option") == "none");
+  if (c.find("method /= method_no_timestepping") == 0) {
+    // (boundary_layer is 'um' here) the bl_scheme select case of init_turbulence_fields_alg and its HoC conditions
+    const std::string bls = nml.get_string("blayer", "bl_scheme");
+    bool on = true;
+    if (c.find("bl_scheme == bl_scheme_Kprof") != std::string::npos) on = on && bls == "Kprof";
+    if (c.find("bl_scheme == bl_scheme_HoC") != std::string::npos) on = on && bls == "HoC";
+    if (c.find("bdy_tke /= bdy_tke_deardorff") != std::string::npos)
+      on = on && nml.get_string("blayer", "bdy_tke") != "deardorff";
+    if (c.find("shcu_buoy") != std::string::npos) on = on && nml.get_logical("blayer", "shcu_buoy", false);
+    return on;
+  }
   if (c == "o3_rad_opt == o3_rad_opt_profile && profile_size == 1" ||
       c.find("shcu_buoy") != std::string::npos || c.find("surf_temp_forcing") != std::string::npos)
     return false;
-  if (c.find("method /= method_no_timestepping") == 0) {
-    // (boundary_layer is 'um' and the scheme Kprof here)
-    if (c.find("bl_scheme == bl_scheme_HoC") != std::string::npos) return false;
-    return c.find("bl_scheme == bl_scheme_Kprof") != std::string::npos || c.find("&&") == std::string::npos;
-  }
   if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return true;
   if (c.find("surf_tile_fracs(ice) > 0.0_r_def") != std::string::npos) {
     // (the land ice tile of jules_surface_types, not a sea ice one)
@@ -1089,7 +1095,8 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     throw std::runtime_error("atm physics: this theta forcing is not ported");
   if (p.external_forcing && (p.wind_forcing != "none" || p.wind_relaxation || p.vapour_relaxation || p.vapour_forcing_kind != "none"))
     throw std::runtime_error("atm physics: this external forcing is not ported");
-  if (sc.cloud_um && !sc.pc2 && nml_.get_string("cloud", "scheme") != "bimodal") throw std::runtime_error("atm physics: cloud schemes other than pc2 and bimodal are not ported");
+  if (sc.cloud_um && !sc.pc2 && nml_.get_string("cloud", "scheme") != "bimodal" && nml_.get_string("cloud", "scheme") != "smith")
+    throw std::runtime_error("atm physics: cloud schemes other than pc2, bimodal and smith are not ported");
   planet_constants_mod_init();
   update_tile_temperature();
 
@@ -1288,8 +1295,66 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     store.call("jules_exp", {{"day_of_year", doy}, {"second_of_day", int((seconds + origin_sod(origin)) % 86400)}, {"flux_e", flux_e}, {"flux_h", flux_h}});
   }
 
+  // bl_hoc_exp_alg (bl_scheme HoC): the higher-order-closure explicit boundary layer, the W2 copies of rhokm, wetrho
+  // and surf_interp (interp_edge), the counter-gradient stress on W2, then the explicit stress on W2
+  const bool bl_hoc = sc.bl && nml_.get_string("blayer", "bl_scheme") == "HoC";
+  if (bl_hoc) {
+    using lfric::FsKind;
+    if (nml_.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph" && sc.conv_um)
+      throw std::runtime_error("atm physics: bl_hoc_exp_alg with l_calc_tau_at_p (CoMorph) is not ported");
+    for (const char* n : {"master_length", "rhogamu_bl", "rhogamv_bl", "rhogamt_bl", "rhogamq_bl", "tke_shr_prod",
+                          "tke_boy_prod", "tke_dissp", "sm25", "sh25", "dbdz", "dvdzm", "fd_taux", "fd_tauy",
+                          "rhogamu_w3", "rhogamv_w3", "leonard_klm_tke", "leonard_klh_tke"})
+      if (store.has(n)) fresh(n);
+    Fld& mr_ice = fresh_like("mr_ice", "theta");
+    setval_X(mr_ice, store[mrn_n(imr_s)]);
+    if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
+    store.call("bl_hoc_exp");
+    // (the PSy's exchanges of interp_edge's inputs; its loops run to halo depth 1)
+    for (const char* n : {"rhokm_bl", "wetrho_in_w3", "surf_interp", "w2_rmultiplicity"}) store.halo_exchange(n);
+    const int bl_levels = nml_.get_int("blayer", "bl_levels");
+    Store::setval(store["rhokm_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", false}, {"n_surf_interp", bl_levels}},
+               {{"surf_interp", "rhokm_bl"}, {"surf_interp_w2", "rhokm_w2"}}, store.nhalo1);
+    Store::setval(store["wetrho_in_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", false}, {"n_surf_interp", bl_levels}},
+               {{"surf_interp", "wetrho_in_w3"}, {"surf_interp_w2", "wetrho_in_w2"}}, store.nhalo1);
+    Store::setval(store["surf_interp_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", true}, {"n_surf_interp", 11}}, {}, store.nhalo1);  // (n_surf_interp of jules_control_init_mod)
+    Store::setval(store["tau_w2"], 0.0);
+    // rhogam_w2: set_wind of (rhogamu_w3, rhogamv_w3, 0), divided by the face areas
+    auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
+      auto it = port_tmp_.find(n);
+      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
+      return it->second;
+    };
+    const auto w2_from_w3 = [&](const char* w2name, const char* xname, const char* yname) {
+      Fld& z = fresh_like(std::string(w2name) + "_z", "theta");
+      Store::setval(z, 0.0);
+      lfric::Field& px = pf(xname, FsKind::W3);
+      lfric::Field& py = pf(yname, FsKind::W3);
+      lfric::Field& pz = pf((std::string(w2name) + "_z").c_str(), FsKind::Wtheta);
+      lfric::Field& pw = pf(w2name, FsKind::W2);
+      export_field(store[xname], px, nc);
+      export_field(store[yname], py, nc);
+      export_field(z, pz, nc);
+      set_wind(m, pw, px, py, pz);
+      Fld& w2 = store.has(w2name) ? store[w2name] : store.create_like(w2name, store["u_physics"]);
+      import_field(w2, pw, nc);
+      Fld& dA = store.create_like("dA", w2);
+      import_field(dA, f.da_at_w2, nc);
+      inc_X_divideby_Y(w2, dA);
+      store.erase("dA");
+    };
+    w2_from_w3("rhogam_w2", "rhogamu_w3", "rhogamv_w3");
+    const std::string formdrag = nml_.get_string("jules_surface", "formdrag");
+    if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
+    if (formdrag == "dist_drag") w2_from_w3("fd_tau_w2", "fd_taux", "fd_tauy");
+    store.call("bl_hoc_exp_du.1", {}, {});
+  }
+
   // bl_exp_alg
-  if (sc.bl) {
+  if (sc.bl && !bl_hoc) {
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
@@ -1440,7 +1505,6 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
                        nml_.get_string("section_choice", "boundary_layer", "none") == "um";
   if (leonard) {
     using lfric::FsKind;
-    if (nml_.get_logical("mixing", "leonard_tke", false)) throw std::runtime_error("atm physics: leonard_tke is not ported");
     if (nml_.get_logical("mixing", "leonard_inc_with_bl", false))
       throw std::runtime_error("atm physics: leonard_inc_with_bl is not ported");
     auto lf = [&](const char* n, FsKind k) -> lfric::Field& {
@@ -1463,6 +1527,11 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     in.exner_in_wth = &from_store("exner_in_wth", FsKind::Wtheta);
     in.wetrho_in_w2 = &from_store("wetrho_in_w2", FsKind::W2);
     in.wetrho_in_w3 = &from_store("wetrho_in_w3", FsKind::W3);
+    if (nml_.get_logical("mixing", "leonard_tke", false)) {
+      if (!bl_hoc) throw std::runtime_error("atm physics: leonard_tke needs bl_scheme HoC");
+      in.klm_tke = &from_store("leonard_klm_tke", FsKind::Wtheta);
+      in.klh_tke = &from_store("leonard_klh_tke", FsKind::W3);
+    }
     in.velocity_w2v = &from_store("velocity_w2v", FsKind::Wtheta);
     in.dtrdz_tq_bl = &from_store("dtrdz_tq_bl", FsKind::Wtheta);
     in.dtrdz_fd2 = &from_store("dtrdz_fd2", FsKind::W2);
@@ -2058,7 +2127,7 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
     import_field(store["exner_wth"], exner_wth_p_, nc);
   }
   if (!sections().pc2) {
-    // the bimodal cloud scheme (bm_kernel): mr_ice = mr_s (+ mr_ci with CASIM), then the kernel
+    // the bimodal (bm_kernel) or Smith (smith_kernel) cloud scheme: mr_ice = mr_s (+ mr_ci with CASIM), then the kernel
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn(imr_ci)]);
@@ -2072,7 +2141,7 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
       import_field(store.create_like("exner_final", store["exner"]), exner, nc);
       al["exner"] = "exner_final";
     }
-    store.call("bm", {}, al);
+    store.call(nml_.get_string("cloud", "scheme") == "smith" ? "smith" : "bm", {}, al);
   } else {
   // pc2_pressure_forcing_alg
   {

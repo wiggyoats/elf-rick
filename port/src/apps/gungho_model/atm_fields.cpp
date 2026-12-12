@@ -32,6 +32,19 @@ int fortran_map(const Fld& f, int c, int df) {
 
 namespace {
 #include "apps/gungho_model/atm_sites.inc"
+
+// Call sites the generator leaves to code (tools/gen_atm_sites.py "bound in code"): their argument rows as the
+// manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
+// surf_interp to W2); the port binds the other fields by alias and the switch and level count as scalars.
+static const std::vector<SiteInfo> hand_site_table = {
+ {"interp_edge.1", {
+  {"sw_on", "sw_on", "", 0, 0, 0, ""},
+  {"n_surf_interp", "n_surf_interp", "", 0, 0, 0, ""},
+  {"surf_interp", "surf_interp", "surf_interp", 1, 44, 1, "any_discontinuous_space_1"},
+  {"surf_interp_w2", "surf_interp_w2", "surf_interp_w2", 1, 176, 6, "any_space_1"},
+  {"w2_rmultiplicity", "w2_rmultiplicity", "w2_rmultiplicity", 1, 1024, 6, "w2"},
+ }},
+};
 #include "apps/gungho_model/atm_field_axes.inc"
 
 constexpr int ncells_reference = 4;  // the 2x2 mesh the layout was recorded on
@@ -288,6 +301,8 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
   } timer{key, t0};
   const SiteInfo* site = nullptr;
   for (const auto& s : site_table)
+    if (key == s.key) site = &s;
+  for (const auto& s : hand_site_table)
     if (key == s.key) site = &s;
   if (!site) throw std::runtime_error("atm physics: call site " + key + " has no argument table");
 

@@ -43,9 +43,17 @@ void leonard_term(Model& model, const LeonardInputs& in, const Field& mt_inc, co
   const Field klm_sh_w2h(mesh_fs(model, 1, FsKind::W2H), "klm_sh_w2h");
   if (leonard_inc_ice) builtins::setval_X(mr_ice, *in.mr_s);
   else builtins::setval_c(mr_ice, 0.0);
-  // (leonard_tke is refused by the caller: the Leonard parameters are constant)
-  builtins::setval_c(klm_sh_w2h, leonard_kl);
-  builtins::setval_c(klh, leonard_kl);
+  if (in.klm_tke) {
+    // leonard_tke: the momentum coefficient averaged to the shifted mesh's horizontal faces (leonard_klm_tke, on
+    // Wtheta, is W3 of the shifted mesh), and the heat one, both times leonard_kl
+    builtins::setval_c(klm_sh_w2h, 0.0);
+    w3_to_w2_average(klm_sh_w2h, in.klm_tke->viewed_on(mesh_fs(model, 1, FsKind::W3)), rmultiplicity_w2h(model, 1));
+    builtins::inc_a_times_X(leonard_kl, klm_sh_w2h);
+    builtins::a_times_X(klh, leonard_kl, *in.klh_tke);
+  } else {
+    builtins::setval_c(klm_sh_w2h, leonard_kl);
+    builtins::setval_c(klh, leonard_kl);
+  }
 
   psy::invoke(leonard_term_kl_kernel{}, klh, psy::stencil(*in.velocity_w2v, stencil_depth), height_wth, dt, bl_levels);
   psy::invoke(leonard_term_th_kernel{}, vel_w2v_inc, psy::stencil(*in.velocity_w2v, stencil_depth),

@@ -117,4 +117,6 @@ inline void init_land_ice(const lfric::NamelistFile& nml) {
   l_land_ice_imp = nml.get_logical("jules_surface", "l_land_ice_imp");
 }
 
+constexpr int use_bulk_ri = 2;  // fd_stability_dep option (not offered by LFRic)
+
 }  // namespace lfric::physics::jules_surface_mod

@@ -5285,3 +5285,27 @@ random parameters reproduces the plain ral4 checksums exactly. That is how N18 w
 
 Not ported: `rp_cycle_in`/`rp_cycle_out` (reading and writing the random state), `l_urban2t` (`z0_urban_mult`),
 MORUSES with RP, and the UKCA copy of sparm with RP.
+
+## 2026-12-12 — 3dte on the SE-UK limited area: lam-3dte-seuk bit for bit
+
+The 3dte configuration on the rotated-pole seuk_MG mesh (analytic start, analytic LBCs) now matches the Fortran's
+checksums exactly, and is the test `atm_lam_3dte_seuk`. It brought in a whole new boundary-layer path:
+
+- **HoC boundary layer** (`bl_scheme='HoC'`, `bdy_tke='my3'`): `bl_hoc_exp_code` and its call tree (the
+  Mellor-Yamada `mym_*` chain, `bl_diags`, `tr_mix`, …) were translated with a copy of the f2c translator into
+  `port/src/physics/hoc` (35 routines, plus hand fixes in `hand/reapply.py`). `bl_hoc_exp_du` is a hand port that
+  calls the translated `mym_ex_flux_uv`. `interp_edge` (the W3-to-W2 copies of `rhokm`, `wetrho` and
+  `surf_interp`) is a new kernel; it finds its fields by name from the record, since the capture holds another call
+  site. The algorithm (`bl_hoc_exp_alg`) builds `rhogam_w2` and the form-drag stress on W2 with `set_wind` and the
+  face areas.
+- **Smith cloud scheme**: the `smith` kernel in the cloud step, and the `ls_arcld` branch of `bl_imp2` on the last
+  outer iteration. `ls_arcld` reads the module bounds, so with Smith `bl_imp2` runs every column in one chunk.
+- **Turbulence fields transported** with `adv_turb_field`: `tke_bl`, `tsq_bl`, `qsq_bl` (positive) and `cov_bl`
+  (general) in the last-tracer collections.
+- **Leonard term with `leonard_tke`**: the momentum coefficient from the BL averaged to the shifted mesh's W2H
+  faces, the heat one scaled, both by `leonard_kl`.
+- Mirrors: the HoC options of `blayer`/`mym_option_mod`, `cloud_area`, the 3D Smagorinsky sub-filters, `formdrag`,
+  `planet_radius` for `bl_hoc_exp` (`dw_bl` was rmdi without it).
+
+All 34 captured call types of the case replay bit for bit with `kcap_tests`. No new upstream defects:
+`xx_cos_theta_latitude` is passed to `ls_arcld` unset, but it is not read.

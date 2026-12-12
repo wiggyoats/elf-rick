@@ -250,7 +250,7 @@ void random_parameters_module_init(const lfric::NamelistFile& n) {
   const auto three = [&](const char* key) {
     const std::vector<double> v = n.get_real_list("stochastic_physics", key);
     if (v.size() != 3) throw std::runtime_error(std::string("random parameters: ") + key + " needs three values");
-    return rp::Rp{v[0], v[1], v[2]};
+    return rp::Rp{{v[0], v[1], v[2]}};
   };
   rp::a_ent_1_rp = three("rp_bl_a_ent_1");
   rp::a_ent_shr_rp = n.get_real("stochastic_physics", "rp_bl_a_ent_shr");
@@ -400,7 +400,7 @@ void AtmPhysics::random_parameters(int timestep) {
     for (double& x : lai.r) x = lai_mult_pert * x;
   }
 
-  const auto all = [](double v) { return rp::Rp{v, v, v}; };
+  const auto all = [](double v) { return rp::Rp{{v, v, v}}; };
   rp::a_ent_1_rp = all(a_ent_1);
   rp::cbl_mix_fac_rp = all(cbl_mix_fac);
   rp::cs_rp = all(smag_coef);
