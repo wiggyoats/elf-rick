@@ -695,13 +695,15 @@ void AtmPhysics::map_physics_fields() {
   import_field(store["u_in_w3"], f.u_in_w3, nc);
   import_field(store["v_in_w3"], f.v_in_w3, nc);
   import_field(store["w_in_wth"], f.w_in_wth, nc);
-  import_field(store["u_physics"], f.u_physics, nc);
   if (m.settings.smagorinsky.fast_um || m.settings.smagorinsky.outer_um || m.settings.smagorinsky.end_um) {
     // smagorinsky_shear_kernel (map_physics_fields_alg): the 3D shear the boundary layer's blending reads
     lfric::Field sh(m.fs(lfric::FsKind::Wtheta), "shear");
     smagorinsky_shear(m, sh, f.u_physics);
     import_field(store["shear"], sh, nc);
   }
+  // (after the shear, whose stencil exchanges u_physics: the exchange also gives each annexed face the owning rank's
+  // value, which on several ranks differs from the local one in the last bit)
+  import_field(store["u_physics"], f.u_physics, nc);
   if (!rho_in_wth_p_.is_initialised()) rho_in_wth_p_ = lfric::Field(m.fs(lfric::FsKind::Wtheta), "rho_in_wth");
   sample_w3_to_wtheta(m, rho_in_wth_p_, m.rho);
   import_field(store["rho_in_wth"], rho_in_wth_p_, nc);
@@ -1081,6 +1083,23 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   inc_X_divideby_Y(d, store["exner_in_wth"]);
 }
 
+// get_da_at_w2 as a physics kernel sees it. The Fortran's is one cached field; the first loop that reads it into
+// the depth-1 halo (sample_initial_u at the start, else the wind transport of the first step) exchanges it, which
+// also gives each annexed face the owning rank's value (the two cells of a face give values that differ in the last
+// bit). The slow physics of the first step, before that transport, sees the local values.
+const lfric::Field& AtmPhysics::da_now(const bool slow) {
+  const lfric::Field& da = model_.physics->da_at_w2;
+  if (slow && first_slow_step_ < 0) first_slow_step_ = long(model_.timestep);
+  if (slow && long(model_.timestep) == first_slow_step_ && !model_.settings.smp_init_wind) return da;
+  if (da.fs().mesh().halo_depth() < 1) return da;
+  if (!da_exchanged_.is_initialised()) {
+    da_exchanged_ = lfric::Field(da.fs_ptr(), "dA_at_w2_exchanged");
+    lfric::builtins::setval_X(da_exchanged_, da);
+    da_exchanged_.halo_exchange(1);
+  }
+  return da_exchanged_;
+}
+
 void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr) {
   using namespace atm;
   Model& m = model_;
@@ -1342,7 +1361,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       Fld& w2 = store.has(w2name) ? store[w2name] : store.create_like(w2name, store["u_physics"]);
       import_field(w2, pw, nc);
       Fld& dA = store.create_like("dA", w2);
-      import_field(dA, f.da_at_w2, nc);
+      import_field(dA, da_now(true), nc);
       inc_X_divideby_Y(w2, dA);
       store.erase("dA");
     };
@@ -1398,7 +1417,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       set_wind(m, pw, px, py, pz);
       import_field(store["fd_tau_w2"], pw, nc);
       Fld& dA = store.create_like("dA", store["fd_tau_w2"]);
-      import_field(dA, f.da_at_w2, nc);
+      import_field(dA, da_now(true), nc);
       inc_X_divideby_Y(store["fd_tau_w2"], dA);
       store.erase("dA");
     }
@@ -1962,6 +1981,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
     for (const char* n : {"wind10m_w2", "wind10m_neut_w2", "pseudotau_w2"}) Store::setval(fresh_like(n, "tau_ssi_w2"), 0.0);
     Fld& ups = store.create_like("u_physics_star", store["u_physics"]);
     atm::Fld& dA = store["da"];
+    import_field(dA, da_now(false), nc);
     X_divideby_Y(ups, u_latest, dA);
     store.call("bl_imp_du", {{"outer", outer}}, {{"rdz", "rdz_fd1"}, {"dtrdz", "dtrdz_fd2"}, {"dA", "da"}, {"du_bl", "du"}});
   }

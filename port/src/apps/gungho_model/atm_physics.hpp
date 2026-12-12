@@ -103,6 +103,10 @@ class AtmPhysics {
   void bl_imp_alg(int outer);
   void pc2_conv_coupling_alg();
   std::map<std::string, lfric::Field> port_tmp_;  // model fields the port's own routines work on
+  // get_da_at_w2 as the physics sees it: see da_now
+  lfric::Field da_exchanged_;
+  long first_slow_step_ = -1;
+  const lfric::Field& da_now(bool slow);
   lfric::NamelistFile nml_;
 };
 
