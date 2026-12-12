@@ -37,7 +37,8 @@ void ls_ppn(LsPpnArgs& a) {
 
   using namespace mphys_constants_mod;
   if (l_calc_mp_const || stochastic_physics_run_mod::m_ci_rp[stochastic_physics_run_mod::rp_idx - 1] != m_ci_sav ||
-      (stochastic_physics_run_mod::l_rp2)) {
+      (stochastic_physics_run_mod::l_rp2 && stochastic_physics_run_mod::i_rp_scheme == stochastic_physics_run_mod::i_rp2b &&
+       mphys_inputs_mod::x1r != stochastic_physics_run_mod::x1r_rp[stochastic_physics_run_mod::rp_idx - 1])) {
     lspcon();
     lsprec_mod::lsprec_set_reals();
   }

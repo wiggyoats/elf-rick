@@ -16,6 +16,9 @@
 
 namespace gungho_model {
 
+// um_physics_init: the random-parameter settings of stochastic_physics_run_mod (stochastic_physics.cpp)
+void random_parameters_module_init(const lfric::NamelistFile& nml);
+
 class AtmPhysics {
  public:
   AtmPhysics(Model& model, const std::string& config_path);
@@ -27,6 +30,8 @@ class AtmPhysics {
   void map_physics_fields();
   // aerosol_ukca_alg: the UKCA aerosol step at the end of a time step (GLOMAP-mode dust)
   void aerosol_ukca();
+  // stph_rp_main_alg: the random parameters, before the time step's dynamics (gungho_driver)
+  void random_parameters(int timestep);
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
   void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
   // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments

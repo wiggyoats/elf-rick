@@ -16,6 +16,7 @@
 #include "physics/um/modules/mphys_parameters.hpp"
 #include "physics/um/modules/thresholds.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/water_constants_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
@@ -34,7 +35,9 @@ void bm_calc_tau(int row_length, int nlayers, const double* q, const double* the
   using conversions_mod::pi;
   using mphys_ice_mod::rhoi;
   using mphys_inputs_mod::l_casim;
-  using mphys_inputs_mod::mp_czero;
+  namespace rp = stochastic_physics_run_mod;
+  const double mp_czero =
+      rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b ? rp::mp_czero_rp[rp::rp_idx - 1] : mphys_inputs_mod::mp_czero;
   using mphys_inputs_mod::mp_tau_lim;
   using planet_constants_mod::cp;
   using planet_constants_mod::pref;

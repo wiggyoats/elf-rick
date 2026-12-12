@@ -608,6 +608,7 @@ void AtmPhysics::geometry() {
 
 void AtmPhysics::initialise() {
   using atm::Store;
+  random_parameters_module_init(nml_);
   for (const auto& l : layout_table) {
     // (fields in the spaces the port lacks, such as W1 and the finite-difference ones, are not created:
     // a kernel call that needs one stops with a message)

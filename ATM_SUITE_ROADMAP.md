@@ -70,7 +70,7 @@ dynamics and physics options but not the data paths.
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
 | nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps): bit for bit, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
 | CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER off) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit; all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
-| Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. Not ported: the finite-element SKEB options, `blpert`, random parameters, restarts (the random state is not checkpointed) |
+| Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. Not ported: the finite-element SKEB options, restarts (the random state is not checkpointed) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
 
@@ -85,8 +85,9 @@ blending-zone overwrites of transport and the physics predictors, and the bounda
 2026-12-12: `lam-ral4-tr_bdf2-seuk` (the TR-BDF2 stepper on a LAM) and `lam-ral_dev-seuk` (`blend_cth_shcu_only`,
 Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines transport on a LAM runs
 (`lam-ral4_mixmol-seuk`) but is not yet bit for bit: the block GCR solver on a LAM and the wind's W3-component
-transport each differ slightly (JOURNAL 2026-12-12). The port still refuses stretched meshes, LBCs from file,
-`transport_overwrite_freq='all'`, the random-parameters scheme (ral4_ens), the HoC/3D-TKE boundary layer (3dte)
+transport each differ slightly (JOURNAL 2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
+bit for bit. The port still refuses stretched meshes, LBCs from file,
+`transport_overwrite_freq='all'`, the HoC/3D-TKE boundary layer (3dte)
 and the axial angular momentum on lon-lat coordinates.
 
 ## Order of work
@@ -110,8 +111,8 @@ and the axial angular momentum on lon-lat coordinates.
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
-9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev);
-   mixmol (block GCR and W3-component wind transport on a LAM, open), ral4_ens (random parameters), 3dte, stretched meshes,
+9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
+   ral4_ens with random parameters); mixmol (block GCR and W3-component wind transport on a LAM, open), 3dte, stretched meshes,
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
