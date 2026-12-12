@@ -89,7 +89,6 @@ void sparm(int land_pts, int nsurft, V1<int> surft_pts, V2<int> surft_index, V2<
   (void)nsurft;
   using jules_surface_types_mod::npft;
   if (jules_surface_mod::l_aggregate) throw std::runtime_error("sparm: l_aggregate not ported");
-  if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("sparm: l_rp2 not ported");
 
   for (int n = 1; n <= npft; ++n)
     pft_sparm(land_pts, n, surft_pts(n), column(surft_index, n), column(canht_pft, n), column(lai_pft, n),
@@ -107,6 +106,17 @@ void sparm(int land_pts, int nsurft, V1<int> surft_pts, V2<int> surft_index, V2<
   }
 
   nvg_sparm(land_pts, surft_pts, surft_index, z0m_soil_gb, ztm_gb, catch_surft, z0_surft);
+
+  // the random-parameter (RP2b) perturbations, on every land point
+  namespace rp = stochastic_physics_run_mod;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    if (jules_vegetation_mod::l_spec_veg_z0)
+      for (int i = 1; i <= npft; ++i)
+        for (int l = 1; l <= land_pts; ++l) z0_surft(l, i) = rp::z0v_rp[i - 1];
+    const int soil = jules_surface_types_mod::soil;
+    for (int l = 1; l <= land_pts; ++l) z0_surft(l, soil) = rp::z0_soil_rp[rp::rp_idx - 1];
+    if (jules_urban_mod::l_moruses) throw std::runtime_error("sparm: random parameters with MORUSES not ported");
+  }
 }
 
 }  // namespace lfric::physics

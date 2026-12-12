@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "physics/fortran.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/column_chunks.hpp"
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/jules/modules/jules_exp_types_mod.hpp"
@@ -46,7 +47,16 @@ namespace lfric::physics {
 namespace {
 // c_z0h_z0m: z0h_z0m(1:npft) from the jules_pftparm groups, z0h_z0m(npft+1:ntype) from jules_nvegparm
 std::vector<double> g_z0h_z0m;
-std::vector<double> z0h_z0m_tiles() { return g_z0h_z0m; }
+// (jules_land_sf_explicit sets the pft and soil ratios to the perturbed values with RP2b)
+std::vector<double> z0h_z0m_tiles() {
+  namespace rp = stochastic_physics_run_mod;
+  std::vector<double> z = g_z0h_z0m;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    for (int n = 1; n <= jules_surface_types_mod::npft; ++n) z[n - 1] = rp::z0hm_pft_rp[n - 1];
+    z[jules_surface_types_mod::soil - 1] = rp::z0hm_soil_rp[rp::rp_idx - 1];
+  }
+  return z;
+}
 }  // namespace
 
 void jules_exp_code(

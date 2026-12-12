@@ -15,6 +15,7 @@
 #include "physics/um/kmkh.hpp"
 #include "physics/um/kmkhz_9c.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/turb_diff_mod.hpp"
 #include "physics/um/modules/mixing_config_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
@@ -40,6 +41,11 @@ static void fm_drag(int n, int land_pts, V1<int> land_index, int bl_levels, V2<d
   const double vkman = planet_constants_mod::vkman, g = planet_constants_mod::g;
   const double grcp = planet_constants_mod::grcp;
   const double ri_crit = 0.5;  // c_surf_mod
+  // (fm_drag sets the module's orog_drag_param to the perturbed value with RP2b: the same at every use)
+  const double orog_drag_param =
+      stochastic_physics_run_mod::l_rp2 && stochastic_physics_run_mod::i_rp_scheme == stochastic_physics_run_mod::i_rp2b
+          ? stochastic_physics_run_mod::orog_drag_param_rp[stochastic_physics_run_mod::rp_idx - 1]
+          : jules_surface_mod::orog_drag_param;
   constexpr double alpha = 12.0, beta = 1.0, fd_decay = 0.3333, max_ht_scale = 300.0, min_ht_scale = 100.0;
   const double pi_squared = conversions_mod::pi * conversions_mod::pi;
   for (int k = 1; k <= bl_levels; ++k)
@@ -282,9 +288,10 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
       for (int k = 1; k <= bl_levels; ++k)
         for (int i = 1; i <= n; ++i) rmlmax2(i, k) = delta_smag(i);
     }
-    // l_rp2 false
+    namespace rp = stochastic_physics_run_mod;
+    const double cs = rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b ? rp::cs_rp[rp::rp_idx - 1] : turb_diff_mod::mix_factor;
     for (int k = 1; k <= bl_levels; ++k)
-      for (int i = 1; i <= n; ++i) rmlmax2(i, k) = fipow(turb_diff_mod::mix_factor * rmlmax2(i, k), 2);
+      for (int i = 1; i <= n; ++i) rmlmax2(i, k) = fipow(cs * rmlmax2(i, k), 2);
     const double vkman_s = planet_constants_mod::vkman;
     for (int k = 1; k <= bl_levels; ++k)
       for (int i = 1; i <= n; ++i)
@@ -489,7 +496,10 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
         if (sg_orog_mixing == sg_shear_enh_lambda) {
           // reinstate the UKV drainage flow bug here: lambdah was not enhanced as intended (and as done in ex_coef)
           const double vkman = planet_constants_mod::vkman;
-          double lambdah = fmax2(lambda_min, 0.15 * zh_local(i));
+          const double par_mezcla = stochastic_physics_run_mod::l_rp2
+                                        ? stochastic_physics_run_mod::par_mezcla_rp[stochastic_physics_run_mod::rp_idx - 1]
+                                        : 0.15;
+          double lambdah = fmax2(lambda_min, par_mezcla * zh_local(i));
           if (k >= ntml_local(i) + 2) lambdah = lambda_min;
           if (k <= k_log_layr) {
             const double vkz = vkman * (z_tq(i, k) - z_tq(i, k - 1));

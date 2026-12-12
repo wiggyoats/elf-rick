@@ -5232,3 +5232,56 @@ Finding either needs field dumps from an instrumented Fortran.
 
 Probed and still refused: `lam-ral4_ens-seuk` (the random-parameters scheme, `stph_rp_main_alg`) and
 `lam-3dte-seuk` (the HoC boundary layer with the 3D turbulent kinetic energy, `blending_hoc='3dte_mk1'`).
+
+## 2026-12-12 — Random parameters (RP2b): lam-ral4_ens-seuk bit for bit
+
+`atm_lam_ral4_ens_seuk` (1 rank, 4 steps) runs ral4 on the SE-UK limited area with `use_random_parameters`, and
+matches the Fortran bit for bit. The perturbed values logged at debug level (`stph_rp_main: ...`) match too.
+
+**The scheme** (`stochastic_physics.cpp`):
+- `random_parameters_module_init` is um_physics_init's part. It switches on `l_rp2` with the RP2b scheme and fills
+  stochastic_physics_run_mod's (min, value, max) arrays and per-pft arrays from the namelist.
+- `stph_rp_init_alg`: 14 random values in [-1, 1) from the first `rp_ran_max` draws after the seed is put. The seed
+  is then put again for the time steps, so the boundary-layer perturbations draw the same numbers as without the
+  scheme.
+- `stph_rp_main_alg` runs before each time step whose lead time is a multiple of `rp_callfreq`. It draws
+  `rp_ran_max` numbers from the shared stream, steps each random value (`stph_time_corr_pert_alg`, reflected at
+  ±1), maps it between the parameter's minimum and maximum (`rp_update_alg`), and rescales the leaf area index.
+- The `_rp` arrays are set whole to the perturbed value, as the Fortran does (N19).
+
+**The consumers** read the perturbed values:
+- **Boundary layer:**
+  - `ex_coef`: g0 with `a_ri`/`b_ri`, ritrans, lambda_min, `subb`/`subc` from `cbl_mix_fac_rp`, ricrit, and
+    par_mezcla in the asymptotic length;
+  - `excf_nl_9c`: `a_ent_1`, `g1`, `a_ent_shr`;
+  - `bdy_expl2`: the Smagorinsky coefficient, par_mezcla in the drainage-flow branch, and `orog_drag_param` in the
+    form drag.
+- **Microphysics:**
+  - `lspcon`: `m_ci` and `x1r`;
+  - the `ls_ppn` recompute test;
+  - `mp_czero` in `bm_calc_tau` and `mphys_turb_gen`;
+  - CASIM activation: `ndrop_surf`.
+- **JULES:**
+  - both albpft ports: alnir/alpar/omega/omnir;
+  - `physiol`: `lai_pft_soil_evap`;
+  - `sparm`: `z0v` and the soil `z0` on every land point;
+  - `jules_land_sf_explicit`: `z0h_z0m`.
+- Values that are module variables in the Fortran (`mp_czero`, `orog_drag_param`, the pftparm albedos) are taken as
+  locals at the point of use. Each Fortran routine overwrites the module value before use, and the port's kernels
+  reread the pftparm namelists on every call.
+
+**Upstream:**
+- **N18:** `x1r_rp` and `zhloc_depth_fac_rp` are never set, so RP2b sets `x1r = rmdi`. This has no effect here:
+  the run is unchanged with or without the overwrite.
+- **N19:** the whole-array assignments collapse (min, max).
+- **N20:** `ndrop_surf_rp` is undefined without `droplet_tpr` (the port refuses that case).
+- **N21:** the first call divides the leaf area index by a multiplier that was never applied.
+
+**Pitfall:** `probe_port_case.sh` ran the port without `--reference-order`, unlike the tests. Without it the
+summation order differs, so a probe's checksums can't be compared with the Fortran's. That cost a long bisection:
+the frozen-perturbation variants seemed to differ even with the scheme switched off. The probe now passes the flag.
+A useful by-product: with every perturbation frozen at its namelist value and `cbl_mix_fac = 0`, the Fortran with
+random parameters reproduces the plain ral4 checksums exactly. That is how N18 was shown to have no effect.
+
+Not ported: `rp_cycle_in`/`rp_cycle_out` (reading and writing the random state), `l_urban2t` (`z0_urban_mult`),
+MORUSES with RP, and the UKCA copy of sparm with RP.

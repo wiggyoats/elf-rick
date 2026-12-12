@@ -51,7 +51,6 @@ void lspcon() {
   (void)gb2;
 
   if (mphys_bypass_mod::l_crystals) throw std::runtime_error("lspcon: l_crystals not ported");
-  if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("lspcon: l_rp2 not ported");
   if (!l_mcr_qrain) throw std::runtime_error("lspcon: .not. l_mcr_qrain not ported");
   if (l_ice_shape_parameter) throw std::runtime_error("lspcon: l_ice_shape_parameter not ported");
 
@@ -68,6 +67,11 @@ void lspcon() {
   dic = dic_input;
   ci = ci_input;
   di = di_input;
+  // fall speeds for random parameters 2
+  if (stochastic_physics_run_mod::l_rp2) {
+    ci = ci * stochastic_physics_run_mod::m_ci_rp[stochastic_physics_run_mod::rp_idx - 1];
+    cic = cic * stochastic_physics_run_mod::m_ci_rp[stochastic_physics_run_mod::rp_idx - 1];
+  }
 
   if (l_shape_rime) {
     qclmin_rime = qclrime;
@@ -230,6 +234,12 @@ void lspcon() {
   // sc**(1.0/3.0) and air_viscosity0**0.5 are folded at compile time
   const double sc_third = cpow(sc, 1.0 / 3.0);
   const double visc_half = cpow(air_viscosity0, 0.5);
+
+  // x1r from random parameters 2b (UPSTREAM_ISSUES N18: lfric_atm never sets x1r_rp, so this is rmdi)
+  {
+    namespace rp = stochastic_physics_run_mod;
+    if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) mphys_inputs_mod::x1r = rp::x1r_rp[rp::rp_idx - 1];
+  }
 
   constp[24] = ci * gbd1 / gb1;
   constp[25] = 1.0 / (ai * x1i * gb1);

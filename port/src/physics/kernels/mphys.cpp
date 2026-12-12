@@ -345,7 +345,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // They are set here instead, before the chunks of columns run in parallel; ls_ppn then finds them set.
   const auto mp_const_due = [] {
     using namespace stochastic_physics_run_mod;
-    return mphys_constants_mod::l_calc_mp_const || m_ci_rp[rp_idx - 1] != mphys_constants_mod::m_ci_sav || l_rp2;
+    return mphys_constants_mod::l_calc_mp_const || m_ci_rp[rp_idx - 1] != mphys_constants_mod::m_ci_sav ||
+           (l_rp2 && i_rp_scheme == i_rp2b && mphys_inputs_mod::x1r != x1r_rp[rp_idx - 1]);
   };
   if (mp_const_due()) {
     lspcon();

@@ -11,6 +11,7 @@
 #include "physics/um/lsp_moments.hpp"
 #include "physics/um/modules/conversions_mod.hpp"
 #include "physics/um/modules/free_tracers_inputs_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
 #include "physics/um/modules/lsp_dif_mod.hpp"
 #include "physics/um/modules/mphys_constants_mod.hpp"
@@ -38,6 +39,10 @@ void mphys_turb_gen_mixed_phase(double* q_work, double* t_work, double* qcl_work
   using namespace mphys_constants_mod;
   using namespace planet_constants_mod;
   using namespace lsp_dif_mod;
+  // (the Fortran sets the module's mp_czero to the perturbed value with RP2b; it is the same at every use)
+  namespace rp = stochastic_physics_run_mod;
+  const double mp_czero =
+      rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b ? rp::mp_czero_rp[rp::rp_idx - 1] : mphys_inputs_mod::mp_czero;
   using conversions_mod::pi;
   using conversions_mod::zerodegc;
   using water_constants_mod::lc;
