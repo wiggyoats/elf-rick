@@ -412,17 +412,21 @@ const Operator& get_mm_w2_dl_lagged(Model& model, SiOperators& o) {
   return o.mm_w2_dl_lagged;
 }
 
-const SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o) {
-  if (!o.mm_w2_si.is_initialised()) {
+const Operator& get_mm_w2_si(Model& model, SiOperators& o) {
+  if (!o.mm_w2_si_rdef.is_initialised()) {
     const Settings& s = model.settings;
     const Operator& lagged = get_mm_w2_dl_lagged(model, o);
     const r_def tau_u = o.stepper == SiStepper::siqn ? s.tau_u : (o.stepper == SiStepper::tr ? tr_gamma : tr_gamma2);
     const r_def scale = s.rotating ? -tau_u * s.dt : 0.0;
     const Operator& coriolis = get_coriolis(model);
-    const Operator mm_w2_si(lagged.fs_to_ptr(), lagged.fs_from_ptr(), "mm_w2_si");
-    psy::invoke(siop::operator_x_plus_ay_kernel{}, mm_w2_si, lagged, scale, coriolis);
-    o.mm_w2_si = mm_w2_si.copy_as<S>("mm_w2_si_r_solver");
+    o.mm_w2_si_rdef = Operator(lagged.fs_to_ptr(), lagged.fs_from_ptr(), "mm_w2_si");
+    psy::invoke(siop::operator_x_plus_ay_kernel{}, o.mm_w2_si_rdef, lagged, scale, coriolis);
   }
+  return o.mm_w2_si_rdef;
+}
+
+const SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o) {
+  if (!o.mm_w2_si.is_initialised()) o.mm_w2_si = get_mm_w2_si(model, o).copy_as<S>("mm_w2_si_r_solver");
   return o.mm_w2_si;
 }
 

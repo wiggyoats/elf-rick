@@ -1,5 +1,7 @@
 // See ffsl.hpp.
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/lam.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 
 #include <algorithm>
@@ -1158,6 +1160,7 @@ void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const 
     builtins::X_minus_Y(field_np1, ft.field_n, increment);
     if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
   }
+  end_of_transport_step_overwrite(model, field_np1, ft.field_n, final_split_step);
   if (ft.name == "density") {
     ft.tc.get_flux_precomputations().initialise_step(ft.split_step, flux);
     if (final_split_step) ft.tc.get_flux_precomputations().set_total_ref_flux(sum_flux);
@@ -1310,6 +1313,7 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     inject_sh_w3_to_wt(field_np1, mr_sh_np1);
   }
   if (ft.enforce_min_value && final_split_step) builtins::inc_max_aX(ft.min_value, field_np1);
+  end_of_transport_step_overwrite(model, field_np1, mr_start, final_split_step);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
   if (final_split_step && std::getenv("LFRIC_DUMP_NP1")) {
     static int ncall = 0;
@@ -1398,6 +1402,8 @@ void mol_end_of_consistent_step(FfslTransport& tc, const std::string& name, cons
     inject_sh_w3_to_wt(field_np1, mr_sh_np1);
   }
   if (enforce_min) builtins::inc_max_aX(min_value, field_np1);
+  if (model.settings.lam.on && model.settings.lam.onion)
+    throw std::runtime_error("gungho_model port: limited-area method-of-lines consistent transport is not ported");
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
 }
 
@@ -1496,6 +1502,8 @@ void vertical_sl_advective(FieldTransport& ft, const Field& field_np1, const Fie
   // end_of_advective_step_alg
   if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
     builtins::inc_max_aX(ft.min_value, field_np1);
+  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+                                  ft.split_step == get_num_split_steps(ft.splitting));
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
 
@@ -1553,7 +1561,8 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   const bool w2h = fs.kind() == FsKind::W2H;
   if (fs.kind() != FsKind::W3 && fs.kind() != FsKind::Wtheta && !w2h)
     throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport of this space is not ported");
-  const bool cubed_sphere = model.u.fs().mesh().is_spherical();
+  // (a limited area on the sphere takes the planar kernels)
+  const bool cubed_sphere = model.u.fs().mesh().is_spherical() && model.u.fs().mesh().is_topology_periodic();
   if (cubed_sphere && w2h)
     throw std::runtime_error("gungho_model port: horizontal semi-Lagrangian transport of W2H on the sphere is not ported");
   constexpr int dep_pt_depth = 1;  // (the dep_pts stencil of the W2H kernels)
@@ -1623,6 +1632,8 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   // end_of_advective_step_alg
   if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
     builtins::inc_max_aX(ft.min_value, field_np1);
+  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+                                  ft.split_step == get_num_split_steps(ft.splitting));
   if (dump) {
     hsl_dump(dump_call, "ix", increment_x);
     hsl_dump(dump_call, "iy", increment_y);
@@ -1725,6 +1736,8 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
       // end_of_advective_step_alg
       if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
         builtins::inc_max_aX(ft.min_value, field_np1);
+      end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+                                      ft.split_step == get_num_split_steps(ft.splitting));
       log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
       break;
     default: throw std::runtime_error("gungho_model port: this FFSL equation form is not ported yet");
@@ -1858,6 +1871,8 @@ void print_field_stats(Model& model, const Field& f, const std::string& name, co
     if (planar) {  // compute_latlon: the namelist's f_lat and f_lon everywhere
       lat = model.settings.f_lat;
       lon = model.settings.f_lon;
+    } else if (c.transform.lonlat) {
+      kernels::chi2llr(c.transform, a, b, h, ipanel, lon, lat, r);
     } else {
       coords::alphabetar2xyz(a, b, h + radius, ipanel, x, y, z);
       idealised::xyz2llr(x, y, z, lon, lat, r);

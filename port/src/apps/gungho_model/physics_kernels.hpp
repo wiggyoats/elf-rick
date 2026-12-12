@@ -14,6 +14,7 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/idealised.hpp"
 
 namespace gungho_model::phys {
@@ -141,12 +142,8 @@ struct nodal_xyz_coordinates_kernel {
           coords[1] = coords[1] + chi(1, df_chi, k) * basis_chi(0, df_chi, df_x);
           coords[2] = coords[2] + chi(2, df_chi, k) * basis_chi(0, df_chi, df_x);
         }
-        if (transform.xyz) {  // chi2xyz: Cartesian coordinates (and every planar mesh) as they are
-          for (int i = 0; i < 3; ++i) nodal(i, df_x, k) = coords[i];
-        } else {
-          lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel,
-                                        nodal(0, df_x, k), nodal(1, df_x, k), nodal(2, df_x, k));
-        }
+        lfric::coords::chi2xyz(transform, coords[0], coords[1], coords[2], ipanel, nodal(0, df_x, k),
+                               nodal(1, df_x, k), nodal(2, df_x, k));
       }
   }
 };
@@ -234,6 +231,10 @@ LFRIC_KERNEL ColumnCentre column_centre(const psy::in_vector<3>& chi, const psy:
     coords[2] = coords[2] + chi(2, df, 0) / ndf_chi;
   }
   r_def x, y, z, lon, lat, r;
+  if (transform.lonlat) {
+    lfric::kernels::chi2llr(transform, coords[0], coords[1], coords[2], ipanel, lon, lat, r);
+    return {lon, lat};
+  }
   lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel, x, y, z);
   lfric::idealised::xyz2llr(x, y, z, lon, lat, r);
   return {lon, lat};

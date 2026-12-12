@@ -233,4 +233,157 @@ struct nodal_coordinates_kernel {
   }
 };
 
+
+// ---------------------------------------------------------------------------
+// Onion layers (lbc_method = 'onion_layer'): the cells of the blending zone numbered by their distance from the
+// mesh's edge, and the masks and weights made from them (create_onion_layers and the onion-layer branches of
+// limited_area_masks_alg_mod). On a non-periodic mesh a cell on the edge has a truncated cross stencil.
+
+// create_edge_mask_kernel: 1 in the cells whose cross stencil of depth stencil_depth is incomplete.
+struct create_edge_mask_kernel {
+  static constexpr const char* name = "create_edge_mask";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),                       // edge_mask
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1), psy::STENCIL(psy::CROSS)),  // mask
+                psy::scalar(psy::GH_INTEGER, psy::GH_READ));                                                     // stencil_depth
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& edge_mask, const psy::in_stencil<>& mask,
+                               const int stencil_depth) const {
+    if (mask.size() < 4 * stencil_depth + 1)
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 0; df < edge_mask.ndf(); ++df) edge_mask.data(mask.index(0, df) + k) = 1.0;
+  }
+};
+
+// propagate_onion_layers_kernel: a cell next to a numbered cell takes its own number plus one.
+struct propagate_onion_layers_kernel {
+  static constexpr const char* name = "propagate_onion_layers";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),                          // propagated
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1), psy::STENCIL(psy::CROSS)));  // onion_layers
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& propagated,
+                               const psy::in_stencil<>& onion_layers) const {
+    r_def max_of_surrounding_cells = 0.0;
+    for (int i = 1; i < onion_layers.size(); ++i) {
+      const r_def v = onion_layers(i, 0, 0);
+      if (v > max_of_surrounding_cells) max_of_surrounding_cells = v;  // max(a, b) as gfortran evaluates it
+    }
+    if (max_of_surrounding_cells > 0)
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 0; df < propagated.ndf(); ++df)
+          propagated.data(onion_layers.index(0, df) + k) = onion_layers(0, df, k) + 1.0;
+  }
+};
+
+// create_threshold_mask_kernel: flag_value in every dof of the cells whose reference value exceeds threshold.
+struct create_threshold_mask_kernel {
+  static constexpr const char* name = "create_threshold_mask";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),                 // threshold_mask
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1)),    // reference_field
+                psy::scalar(psy::GH_REAL, psy::GH_READ),                                     // threshold
+                psy::scalar(psy::GH_REAL, psy::GH_READ));                                    // flag_value
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& threshold_mask, const psy::in<>& reference,
+                               const r_def threshold, const r_def flag_value) const {
+    if (reference(0, 0) > threshold)
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 0; df < threshold_mask.ndf(); ++df) threshold_mask(df, k) = flag_value;
+  }
+};
+
+// The blending weights of the boundaries namelist (blending_weights, blending_weights_w2v), at most 32 of each.
+struct BlendingWeights {
+  int n = 0;
+  r_def w[32] = {}, w2v[32] = {};
+};
+
+// set_blending_weights_kernel: a W3 or Wtheta cell in onion layer l gets blending_weights(depth - l + 1), else 0.
+struct set_blending_weights_kernel {
+  static constexpr const char* name = "set_blending_weights";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),  // weights_field
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::W3),                             // onion_layers
+                psy::scalar(psy::GH_INTEGER, psy::GH_READ));                                 // depth
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  BlendingWeights bw;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& weights, const psy::in<>& onion_layers,
+                               const int depth) const {
+    const int onion_layer = static_cast<int>(onion_layers(0, 0));
+    const r_def v = onion_layer > 0 ? bw.w[depth - onion_layer] : 0.0;
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int df = 0; df < weights.ndf(); ++df) weights(df, k) = v;
+  }
+};
+
+// set_blending_weights_w2_kernel: in onion layer l, the vertical dofs get blending_weights_w2v(depth - l + 1) and
+// each horizontal dof min(1, itself + blending_weights(..)/2), or 1 on the mesh's edge (a branch of one cell).
+struct set_blending_weights_w2_kernel {
+  static constexpr const char* name = "set_blending_weights_w2";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                  // weights_field
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::W3, psy::STENCIL(psy::CROSS2D)),     // onion_layers
+                psy::scalar(psy::GH_INTEGER, psy::GH_READ));                                     // depth
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  BlendingWeights bw;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& weights,
+                               const psy::in_stencil2d<>& onion_layers, const int depth) const {
+    const int onion_layer = static_cast<int>(onion_layers(0, 0, 0, 0));
+    if (onion_layer > 0) {
+      const int index = depth - onion_layer;  // 0-based
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 4; df < 6; ++df) weights(df, k) = bw.w2v[index];
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 0; df < 4; ++df) {
+          if (onion_layers.size(df) == 1) {
+            weights(df, k) = 1.0;
+          } else {
+            const r_def v = weights(df, k) + 0.5 * bw.w[index];
+            weights(df, k) = v < 1.0 ? v : 1.0;  // min(1, v)
+          }
+        }
+    }
+  }
+};
+
+// create_boundary_mask_kernel (onion layers): 1 on the faces between onion layer boundary_inner_layer and the next
+// layer out.
+struct create_boundary_mask_kernel {
+  static constexpr const char* name = "create_boundary_mask";
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W2),                               // mask
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::W3, psy::STENCIL(psy::CROSS)),      // onion_layers
+                psy::scalar(psy::GH_REAL, psy::GH_READ));                                       // boundary_inner_layer
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& mask, const psy::in_stencil<>& onion_layers,
+                               const r_def boundary_inner_layer) const {
+    const int onion_layer = static_cast<int>(onion_layers(0, 0, 0));
+    if (onion_layer > 0 && onion_layers.size() > 4)
+      for (int dir = 0; dir < 4; ++dir) {
+        const int cell_next_layer = static_cast<int>(onion_layers(dir + 1, 0, 0));
+        if (cell_next_layer == boundary_inner_layer + 1 && onion_layer == boundary_inner_layer)
+          for (int k = 0; k < col.nlayers; ++k) mask(dir, k) = 1.0;
+      }
+  }
+};
+
+// splice_fields_kernel: field_A takes field_B's values in the cells whose onion layer exceeds threshold (every dof of
+// the cell, on any space).
+template <class Real = r_def>
+struct splice_fields_kernel {
+  static constexpr const char* name = "splice_fields";
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(1)),  // field_A
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),   // field_B
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::W3),             // onion_layers
+                                              psy::scalar(psy::GH_REAL, psy::GH_READ));                    // threshold
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<Real>& field_A, const psy::in<Real>& field_B,
+                               const psy::in<>& onion_layers, const r_def threshold) const {
+    if (onion_layers(0, 0) > threshold)
+      for (int k = 0; k < col.nlayers; ++k)
+        for (int df = 0; df < field_A.ndf(); ++df) field_A(df, k) = field_B(df, k);
+  }
+};
+
 }  // namespace gungho_model::lam_masks

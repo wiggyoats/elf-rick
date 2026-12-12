@@ -170,9 +170,8 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "stochastic_physics" && v == "um" &&
                  nml.get_string("physics", "stochastic_physics_placement", "fast") == "fast" &&
-                 nml.get_string("stochastic_physics", "blpert_type", "off") == "off" &&
                  !nml.get_logical("stochastic_physics", "use_random_parameters", false)) {
-        // (SPT and SKEB at the fast placement: stochastic_physics.cpp; the boundary-layer perturbations and random
+        // (SPT, SKEB and the boundary-layer perturbations at the fast placement: stochastic_physics.cpp; the random
         // parameters are not ported)
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
@@ -258,22 +257,41 @@ Settings Settings::from_file(const std::string& path) {
   s.lam.on = nml.get_logical("boundaries", "limited_area", false);
   if (s.lam.on) {
     Settings::Lam& l = s.lam;
-    if (nml.get_string("boundaries", "lbc_method") != "coordinate_based")
-      throw std::runtime_error("gungho_model port: only coordinate-based limited-area boundaries are ported");
-    if (nml.get_string("base_mesh", "topology", "fully_periodic") != "fully_periodic")
-      throw std::runtime_error("gungho_model port: limited-area models are ported on periodic meshes only");
-    l.boundary_s = nml.get_int("boundaries", "boundary_s");
-    l.boundary_n = nml.get_int("boundaries", "boundary_n");
-    l.boundary_e = nml.get_int("boundaries", "boundary_e");
-    l.boundary_w = nml.get_int("boundaries", "boundary_w");
-    l.rim_width_ns = nml.get_int("boundaries", "rim_width_ns");
-    l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
-    l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
-    l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
-    if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
-    if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
-    l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
-    l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
+    const std::string method = nml.get_string("boundaries", "lbc_method");
+    l.non_periodic = nml.get_string("base_mesh", "topology", "fully_periodic") == "non_periodic";
+    if (method == "onion_layer") {
+      // (the rim is the blending weights' length; the boundary is solver_boundary_depth cells in from its inner edge)
+      if (!l.non_periodic) throw std::runtime_error("gungho_model port: onion-layer boundaries need a non-periodic mesh");
+      l.onion = true;
+      for (const std::string& v : nml.get_string_list("boundaries", "blending_weights"))
+        l.blending_weights.push_back(std::stod(v));
+      for (const std::string& v : nml.get_string_list("boundaries", "blending_weights_w2v"))
+        l.blending_weights_w2v.push_back(std::stod(v));
+      if (l.blending_weights.size() > 32 || l.blending_weights_w2v.size() < l.blending_weights.size())
+        throw std::runtime_error("gungho_model port: blending_weights longer than 32, or blending_weights_w2v shorter");
+      l.solver_boundary_depth = nml.get_int("boundaries", "solver_boundary_depth");
+      l.transport_boundary_depth = nml.get_int("boundaries", "transport_boundary_depth");
+      l.transport_overwrite_freq = nml.get_string("boundaries", "transport_overwrite_freq", "final");
+      if (l.transport_overwrite_freq != "final")
+        throw std::runtime_error("gungho_model port: only transport_overwrite_freq = 'final' is ported");
+    } else if (method == "coordinate_based") {
+      if (l.non_periodic)
+        throw std::runtime_error("gungho_model port: coordinate-based boundaries are ported on periodic meshes only");
+      l.boundary_s = nml.get_int("boundaries", "boundary_s");
+      l.boundary_n = nml.get_int("boundaries", "boundary_n");
+      l.boundary_e = nml.get_int("boundaries", "boundary_e");
+      l.boundary_w = nml.get_int("boundaries", "boundary_w");
+      l.rim_width_ns = nml.get_int("boundaries", "rim_width_ns");
+      l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
+      l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
+      l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
+      if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
+      if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
+      l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
+      l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
+    } else {
+      throw std::runtime_error("gungho_model port: lbc_method '" + method + "' is not ported");
+    }
     l.normal_only = nml.get_logical("boundaries", "normal_only", true);
     if (!l.normal_only) throw std::runtime_error("gungho_model port: normal_only = .false. is not ported");
     l.blend_frequency = nml.get_string("boundaries", "blend_frequency", "inner");

@@ -78,8 +78,12 @@ dynamics and physics options but not the data paths.
 
 ral4 (seuk, uk, ukv, melbourne, uk_672; 2T, ens, mixmol, tr_bdf2, ls_and_jedi), ral_dev, 3dte: spherical
 rotated LAM meshes with stretching, start dumps, orography from the dump, and LBCs from um2lfric files.
-The port refuses spherical LAMs, stretched meshes and file LBCs. Without the LBC files these can only be
-approximated (analytic LBCs on a generated regional mesh). Not probed.
+Without the LBC files these can only be approximated (analytic LBCs on a generated regional mesh). Done
+2026-12-12: ral4 on the rotated-pole seuk_MG mesh with an analytic start and analytic LBCs (`lam-ral4-seuk`,
+`-nobl`, `-blpert`): lon-lat coordinates, onion-layer boundaries, native W2 wind transport on the sphere, the
+blending-zone overwrites of transport and the physics predictors, and the boundary-layer perturbations. The port
+still refuses stretched meshes, LBCs from file, method-of-lines transport on a limited area and the axial angular
+momentum on lon-lat coordinates.
 
 ## Order of work
 
@@ -102,7 +106,8 @@ approximated (analytic LBCs on a generated regional mesh). Not probed.
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
-9. **Limited-area**: spherical rotated LAM, stretched meshes, LBCs from file.
+9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert), stretched meshes,
+   LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
    with the same formats.

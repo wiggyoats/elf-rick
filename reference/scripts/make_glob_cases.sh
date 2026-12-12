@@ -6,7 +6,7 @@
 source "$(dirname "$0")/env.sh"
 P="python3 -I $R/scripts/nml_patch.py"
 mk() {  # name task steps
-  local d=$R/atm/glob-$1 mesh
+  local d=$R/atm/${CASE_PREFIX:-glob}-$1 mesh
   mkdir -p "$d"
   python3 -I "$R/scripts/make_rose_stem_atm_case.py" "$2" "$d" "$3" > "$d/case_info.txt"
   mesh=$(grep -o "file_prefix='[^']*'" "$d/configuration.nml" | head -1 | cut -d"'" -f2)
@@ -78,6 +78,26 @@ for t in ${@:-aqua}; do
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
+    ral4-seuk)   # ral4 on the seuk_MG rotated spherical LAM (onion-layer boundaries), analytic start and LBCs, no aerosol,
+                 # flat orography and radiation (the dump, ancils and horizon angles are Met Office data); as lam-ral4-seuk
+      CASE_PREFIX=lam ATM_EXTRA_OPTS=no_aerosol mk ral4-seuk ral4-seuk_MG 4
+      $P "$R/atm/lam-ral4-seuk/configuration.nml" \
+        orography.orog_init_option="'none'" radiation.topography="'flat'" \
+        initialization.lbc_option="'analytic'" boundaries.output_lbcs=.false. initial_wind.u0=5.0 initial_wind.v0=2.0 \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
+      d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
+      cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" section_choice.stochastic_physics="'none'" ;;
+    ral4-seuk-blpert)  # lam-ral4-seuk with the surface warmer than the air (an upward heat flux) and every column
+                       # allowed, so that the boundary-layer perturbations are made near the edge
+      d=$R/atm/lam-ral4-seuk-blpert; mkdir -p "$d"
+      cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" stochastic_physics.blpert_noncumulus_points=.true. \
+        ideal_surface.surf_tile_temps=306.0,306.0,306.0,306.0,306.0,306.0,306.0,306.0,306.0,308.0,265.0 ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

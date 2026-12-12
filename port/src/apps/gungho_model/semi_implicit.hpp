@@ -65,6 +65,7 @@ struct SiOperators {
   lfric::Operator mm_w2_dl;            // W2 mass matrix with the damping layer (or the plain one)
   lfric::Operator mm_w2_dl_lagged;     // that without horizontal-vertical coupling
   lfric::SolverOperator mm_w2_si;      // that plus the implicit Coriolis term
+  lfric::Operator mm_w2_si_rdef;       // the same in r_def (get_w2_mass_matrix with w2_si_matrix)
 };
 
 // Each function handles every multigrid level (one unless l_multigrid).
@@ -75,6 +76,7 @@ void compute_helmholtz_operators(Model& model, std::vector<SiOperators>& levels)
 const lfric::Field& get_w2_normalisation(Model& model, SiOperators& o);
 const lfric::SolverField& get_wtheta_normalisation_r_solver(Model& model, SiOperators& o);
 const lfric::SolverOperator& get_mm_w2_si_r_solver(Model& model, SiOperators& o);
+const lfric::Operator& get_mm_w2_si(Model& model, SiOperators& o);
 // get_w2_mass_matrix(w2_damping_layer_matrix): the W2 mass matrix with the
 // damping layer applied to the vertical wind (the plain one without it).
 const lfric::Operator& get_mm_w2_dl(Model& model, SiOperators& o);

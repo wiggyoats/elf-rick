@@ -77,17 +77,11 @@ void to_device(const Field& f, const std::vector<r_def>& v) {
   Kokkos::deep_copy(f.data(), h);
 }
 
-// Port of chi2xyz for the coordinate systems the port supports.
-void chi2xyz(const coords::ChiTransform& t, const r_def c1, const r_def c2, const r_def c3, const int panel, r_def& x,
-             r_def& y, r_def& z) {
+// chi2xyz for the coordinate systems the port supports (coords::chi2xyz; output on stretched meshes is not ported).
+void chi2xyz_checked(const coords::ChiTransform& t, const r_def c1, const r_def c2, const r_def c3, const int panel,
+                     r_def& x, r_def& y, r_def& z) {
   if (t.to_stretch) throw std::runtime_error("io: output on stretched meshes is not ported");
-  if (t.xyz) {
-    x = c1;
-    y = c2;
-    z = c3;
-  } else {
-    coords::alphabetar2xyz(c1, c2, c3 + t.scaled_radius, panel, x, y, z);
-  }
+  coords::chi2xyz(t, c1, c2, c3, panel, x, y, z);
 }
 
 struct Coords3 {
@@ -116,7 +110,7 @@ Coords3 sample_chi_xyz(const Coordinates& c, const FunctionSpace& w0) {
           for (int d = 0; d < 3; ++d) p[d] = p[d] + chi[d][i] * basis(0, dfc, dfx);
         }
         const int j = w0.dofmap_host(cell, dfx) + k;
-        chi2xyz(c.transform, p[0], p[1], p[2], ipanel, out.v[0][j], out.v[1][j], out.v[2][j]);
+        chi2xyz_checked(c.transform, p[0], p[1], p[2], ipanel, out.v[0][j], out.v[1][j], out.v[2][j]);
       }
   }
   return out;

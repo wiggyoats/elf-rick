@@ -25,6 +25,7 @@
 
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/lam_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/gfortran_random.hpp"
 #include "infrastructure/invoke.hpp"
@@ -33,8 +34,10 @@
 #include "physics/um/modules/level_heights_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "science/builtins.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/coordinates.hpp"
 #include "science/idealised.hpp"
+#include "science/intergrid.hpp"
 #include "science/kernels.hpp"
 #include "science/operators.hpp"
 
@@ -61,6 +64,7 @@ struct StphState {
   std::vector<double> rmult_w0, rmult_w1;  // get_rmultiplicity_fv
   Fld dx_at_w2, da_at_w2, panel_id;     // panel_id laid out as a W3 field (its value in every layer)
   int level2km = 0, model_wavenumber_max = 0;
+  std::vector<std::int32_t> blpert_area;  // blpert: 1 in the owned columns that may be perturbed
 };
 
 namespace {
@@ -142,7 +146,6 @@ void latlon_2d(Model& m, const lfric::FunctionSpace& fs2d, int nc, std::vector<d
   std::vector<std::array<double, 3>> nodes;
   for (int df = 0; df < fs2d.ndf(); ++df) nodes.push_back(fs2d.nodal_coords(df));
   const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(nodes, false));
-  const double rad = cc.transform.scaled_radius;
   lat.assign(std::size_t(fs2d.undf()), 0.0);
   lon.assign(std::size_t(fs2d.undf()), 0.0);
   for (int c = 0; c < nc; ++c) {
@@ -154,9 +157,8 @@ void latlon_2d(Model& m, const lfric::FunctionSpace& fs2d, int nc, std::vector<d
         b = b + chi2[wx.dofmap_host(c, df)] * basis(0, df, dfn);
         h = h + chi3[wx.dofmap_host(c, df)] * basis(0, df, dfn);
       }
-      double x, y, z, lo, la, r;
-      lfric::coords::alphabetar2xyz(a, b, h + rad, ipanel, x, y, z);
-      lfric::idealised::xyz2llr(x, y, z, lo, la, r);
+      double lo, la, r;
+      lfric::kernels::chi2llr(cc.transform, a, b, h, ipanel, lo, la, r);
       lat[fs2d.dofmap_host(c, dfn)] = la;
       lon[fs2d.dofmap_host(c, dfn)] = lo;
     }
@@ -204,7 +206,8 @@ std::array<int32_t, 8> random_seed_gen(const std::string& start, int32_t ensembl
 void AtmPhysics::stochastic_physics_init() {
   Model& m = model_;
   const lfric::NamelistFile& n = nml_;
-  if (!n.get_logical("stochastic_physics", "use_spt", false) && !n.get_logical("stochastic_physics", "use_skeb", false))
+  if (!n.get_logical("stochastic_physics", "use_spt", false) && !n.get_logical("stochastic_physics", "use_skeb", false) &&
+      n.get_string("stochastic_physics", "blpert_type", "off") == "off")
     return;
   // (SPT reads the microphysics' vapour increment, which mphys_alg copies into dmv_mphys; init_microphysics_fields
   // zeroes it)
@@ -656,7 +659,9 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
 // and wind at every outer iteration.
 void AtmPhysics::stochastic_physics(int outer) {
   if (!stph_) return;
-  stochastic_physics_geometry();
+  const bool spt = nml_.get_logical("stochastic_physics", "use_spt", false);
+  const bool skeb = nml_.get_logical("stochastic_physics", "use_skeb", false);
+  if (spt || skeb) stochastic_physics_geometry();
   if (!store.has("du_stph")) {
     store.create_like("du_stph", store["u_physics"]);
     store.create_like("dtheta_stph", store["theta"]);
@@ -669,12 +674,209 @@ void AtmPhysics::stochastic_physics(int outer) {
     setval_c(du_stph, 0.0);
     setval_c(dtheta_stph, 0.0);
     setval_c(dmv_stph, 0.0);
-    if (nml_.get_logical("stochastic_physics", "use_spt", false)) spt_main(dtheta_stph, dmv_stph);
-    if (nml_.get_logical("stochastic_physics", "use_skeb", false)) skeb_main(du_stph);
+    if (spt) spt_main(dtheta_stph, dmv_stph);
+    if (skeb) skeb_main(du_stph);
   }
   inc_X_plus_Y(store["theta_latest"], dtheta_stph);
   inc_X_plus_Y(store[mr_v], dmv_stph);
   inc_X_plus_Y(store["u_latest"], du_stph);
+  if (nml_.get_string("stochastic_physics", "blpert_type", "off") != "off") {
+    Fld& dth = store.has("dtheta_blpert") ? store["dtheta_blpert"] : store.create_like("dtheta_blpert", store["theta"]);
+    Fld& dmv = store.has("dmv_blpert") ? store["dmv_blpert"] : store.create_like("dmv_blpert", store["theta"]);
+    blpert_main(outer, dth, dmv);
+    inc_X_plus_Y(store["theta_latest"], dth);
+    inc_X_plus_Y(store[mr_v], dmv);
+  }
+}
+
+// blpert_main_alg: the boundary-layer perturbations. A random field on a coarse mesh of the multigrid chain (one
+// number per coarse cell, drawn for the whole global mesh in order of global id), prolonged to the prime mesh, kept
+// in the columns with an unstable surface layer (and, with blpert_only_near_edge, within blpert_npts_from_edge cells of
+// the mesh's edge), perturbs theta and the vapour in the boundary layer.
+void AtmPhysics::blpert_main(int outer, Fld& dtheta_blpert, Fld& dmv_blpert) {
+  using lfric::FsKind;
+  Model& m = model_;
+  StphState& st = *stph_;
+  const lfric::NamelistFile& n = nml_;
+  const std::string sp = "stochastic_physics";
+  const std::string type = n.get_string(sp, "blpert_type");
+  if (type != "theta_mag" && type != "theta_star" && type != "theta_and_moist")
+    throw std::runtime_error("stochastic physics: blpert_type='" + type + "' is not known");
+  const int nc = store.nowned;
+  // init_stph_fields
+  if (!store.has("blpert_flag")) {
+    Store::setval(store.create_like("blpert_rand_fld", store["zh"]), 0.0);
+    Store::setval(store.create_like("blpert_flag", store["ntml"]), std::int32_t(0));
+  }
+  Fld& rand_fld = store["blpert_rand_fld"];
+  Fld& flag = store["blpert_flag"];
+  // the coarse mesh: a level of the multigrid chain
+  const std::string mesh_name = n.get_string(sp, "blpert_mesh_name");
+  const auto& tags = m.settings.chain_mesh_tags;
+  int L = -1;
+  for (std::size_t i = 1; i < tags.size() && i <= m.coarse_levels.size(); ++i)
+    if (tags[i] == mesh_name) L = static_cast<int>(i);
+  if (L < 0) throw std::runtime_error("stochastic physics: blpert_mesh_name='" + mesh_name + "' is not a coarser mesh of the multigrid chain");
+  const auto& coarse_mesh = m.coarse_levels[L - 1]->meshes.prime;
+  const auto cw3 = m.spaces.get_fs(coarse_mesh, 0, 0, FsKind::W3);
+  const auto w3 = m.fs(FsKind::W3);
+  // map_scalar_intermesh with the lowest order: each fine cell takes the value of the coarse cell that covers it
+  const auto prolong = [&](const lfric::Field& coarse) {
+    lfric::Field cur = coarse;
+    for (int i = L - 1; i >= 0; --i) {
+      const auto& finer = i == 0 ? m.meshes.prime : m.coarse_levels[i - 1]->meshes.prime;
+      lfric::Field fine(m.spaces.get_fs(finer, 0, 0, FsKind::W3), "blpert_prolonged");
+      lfric::builtins::setval_c(fine, 0.0);
+      lfric::ops::prolong_scalar_unweighted(fine, cur, m.coarse_levels[i]->map_to_finer);
+      cur = fine;
+    }
+    return cur;
+  };
+  const auto bottom = [&](const lfric::Field& f, std::vector<double>& out) {
+    out.assign(std::size_t(nc), 0.0);
+    const auto d = f.data();
+    for (int c = 0; c < nc; ++c) out[std::size_t(c)] = d(w3->dofmap_host(c, 0));
+  };
+  if (st.blpert_area.empty()) {
+    st.blpert_area.assign(std::size_t(nc), 1);
+    if (n.get_logical(sp, "blpert_only_near_edge")) {
+      int ncpc = 1;
+      for (int i = 0; i < L; ++i) ncpc *= m.coarse_levels[i]->map_to_finer.ncpc_x;
+      const int npts = n.get_int(sp, "blpert_npts_from_edge");
+      if (npts % ncpc != 0)
+        throw std::runtime_error("stochastic physics: blpert_npts_from_edge = " + std::to_string(npts) +
+                                 " must be divisible by " + std::to_string(ncpc));
+      const lfric::Field edge(cw3, "coarse_edge_field"), buff(cw3, "coarse_buff_field");
+      lfric::builtins::setval_c(edge, 0.0);
+      lfric::builtins::setval_c(buff, 0.0);
+      lfric::psy::invoke(lam_masks::create_edge_mask_kernel{}, edge, lfric::psy::stencil(buff, 1), 1);
+      lfric::builtins::setval_X(buff, edge);
+      for (int iter = 1; iter <= npts / ncpc - 1; ++iter) {
+        lfric::psy::invoke(lam_masks::propagate_onion_layers_kernel{}, edge, lfric::psy::stencil(buff, 1));
+        lfric::builtins::inc_min_aX(1.0, edge);
+        lfric::builtins::setval_X(buff, edge);
+      }
+      std::vector<double> e;
+      bottom(prolong(edge), e);
+      for (int c = 0; c < nc; ++c) st.blpert_area[std::size_t(c)] = static_cast<std::int32_t>(e[std::size_t(c)]);
+    }
+  }
+  // the random numbers, uniform on [-1, 1), one per coarse cell
+  std::vector<double> rand_numb;
+  {
+    const int ng = coarse_mesh->local_mesh().ncells_global;
+    std::vector<double> g(static_cast<std::size_t>(ng));
+    for (auto& x : g) x = st.rng->next();
+    const lfric::Field rc(cw3, "rand_numb_coarse");
+    lfric::builtins::setval_c(rc, 0.0);
+    {
+      auto d = rc.data();
+      const int nl = coarse_mesh->nlayers();
+      for (int cell = 0; cell < coarse_mesh->last_edge_cell(); ++cell) {
+        const double v = 2.0 * g[std::size_t(coarse_mesh->gid_from_lid(cell))] - 1.0;
+        for (int k = 0; k < nl; ++k) d(cw3->dofmap_host(cell, 0) + k) = v;
+      }
+      rc.set_dirty();
+    }
+    bottom(prolong(rc), rand_numb);
+  }
+  const double dt = m.settings.dt;
+  const bool time_corr = n.get_logical(sp, "blpert_time_correlation");
+  const double auto_corr_coeff = time_corr ? std::exp(-dt / n.get_real(sp, "blpert_decorrelation_time")) : 0.0;
+  const bool noncumulus = n.get_logical(sp, "blpert_noncumulus_points");
+  const bool flux_type = type == "theta_star" || type == "theta_and_moist";
+  const Fld& cumulus = store["cumulus"];
+  const Fld& tss = store["theta_star_surf"];
+  const Fld& qss = store["qv_star_surf"];
+  const auto k2 = [&](const Fld& f, int c) { return std::size_t(f.fs->dofmap_host(c, 0)); };
+  // blpert_update_rand_kernel
+  std::vector<std::int32_t> sw(static_cast<std::size_t>(nc));
+  for (int c = 0; c < nc; ++c) {
+    const bool area_flag = st.blpert_area[std::size_t(c)] == 1;
+    const bool cumulus_flag = noncumulus || cumulus.i[k2(cumulus, c)] == 1;
+    const bool sflux_flag = flux_type ? tss.r[k2(tss, c)] > 0.0 : true;
+    sw[std::size_t(c)] = (area_flag && cumulus_flag && sflux_flag) ? 1 : 0;
+    double& r = rand_fld.r[k2(rand_fld, c)];
+    std::int32_t& fl = flag.i[k2(flag, c)];
+    if (sw[std::size_t(c)] == 1) {
+      if (time_corr && fl == 1) {
+        if (outer == 1) {
+          r = auto_corr_coeff * r + std::sqrt(1.0 - auto_corr_coeff * auto_corr_coeff) * rand_numb[std::size_t(c)] * 1.0;
+          if (r > 1.0) r = 2.0 * 1.0 - r;
+          if (r < -1.0) r = 2.0 * -1.0 - r;
+        }
+      } else {
+        r = rand_numb[std::size_t(c)];
+      }
+      fl = 1;
+    }
+  }
+  // the perturbed levels
+  const double domain_height = n.get_real("extrusion", "domain_height");
+  const double hb = n.get_real(sp, "blpert_height_bottom"), ht = n.get_real(sp, "blpert_height_top");
+  if (hb > domain_height || ht > domain_height)
+    throw std::runtime_error("stochastic physics: blpert_height_bottom or blpert_height_top is outside the domain");
+  const auto& eta = m.meshes.prime->eta();
+  const int nlayers = store.nlayers;
+  int pert_lev_bot = 0, pert_lev_top = 0;  // (undefined in the Fortran if no level qualifies)
+  for (int k = 1; k <= nlayers; ++k)
+    if (domain_height * eta[std::size_t(k)] >= hb) {
+      pert_lev_bot = std::max(k - 1, 1);
+      break;
+    }
+  for (int k = 1; k <= nlayers; ++k)
+    if (domain_height * eta[std::size_t(k)] >= ht) {
+      pert_lev_top = k - 1;
+      break;
+    }
+  const double tfac = time_corr ? dt / 60.0 : 1.0;
+  // blpert_increment_kernel
+  const double max_mag = n.get_real(sp, "blpert_max_magnitude");
+  const bool vshape = n.get_logical(sp, "blpert_add_vertical_shape");
+  const Fld& mv = store[mr_v];
+  const Fld& height = store["height_wth"];
+  const Fld& ntml = store["ntml"];
+  for (int c = 0; c < nc; ++c) {
+    const std::size_t mw = std::size_t(dtheta_blpert.fs->dofmap_host(c, 0));
+    const std::size_t mm = std::size_t(mv.fs->dofmap_host(c, 0)), mh = std::size_t(height.fs->dofmap_host(c, 0));
+    double* dth = &dtheta_blpert.r[mw];
+    double* dmv = &dmv_blpert.r[std::size_t(dmv_blpert.fs->dofmap_host(c, 0))];
+    if (sw[std::size_t(c)] != 1) {
+      for (int k = 0; k <= nlayers; ++k) dth[k] = dmv[k] = 0.0;
+      continue;
+    }
+    const double rf = rand_fld.r[k2(rand_fld, c)];
+    double dtheta_base = 0.0, dmv_base = 0.0;
+    if (type == "theta_mag") {
+      dtheta_base = rf * tfac * max_mag;
+    } else if (type == "theta_star") {
+      dtheta_base = rf * std::min(tfac * tss.r[k2(tss, c)], max_mag);
+    } else {
+      dtheta_base = rf * std::min(tfac * tss.r[k2(tss, c)], max_mag);
+      const double max_mv_mag = 0.1 * mv.r[mm];
+      dmv_base = rf * std::min(tfac * qss.r[k2(qss, c)], max_mv_mag);
+    }
+    for (int k = 0; k <= pert_lev_bot - 1; ++k) dth[k] = dmv[k] = 0.0;
+    const int nt = ntml.i[k2(ntml, c)];
+    int kmax_pert;
+    if (type == "theta_and_moist" && vshape) {
+      kmax_pert = std::min(pert_lev_top, nt);
+      const double zmix = height.r[mh + std::size_t(nt + 1)];
+      for (int k = pert_lev_bot; k <= kmax_pert; ++k) {
+        const double h = height.r[mh + std::size_t(k)];
+        const double zfac = std::min(2.0 * h / zmix, 2.0 * (1.0 - h / zmix));
+        dth[k] = dtheta_base * zfac;
+        dmv[k] = dmv_base * zfac;
+      }
+    } else {
+      kmax_pert = std::min(pert_lev_top, 2 * nt / 3);
+      for (int k = pert_lev_bot; k <= kmax_pert; ++k) {
+        dth[k] = dtheta_base;
+        dmv[k] = type == "theta_and_moist" ? dmv_base : 0.0;
+      }
+    }
+    for (int k = kmax_pert + 1; k <= nlayers; ++k) dth[k] = dmv[k] = 0.0;
+  }
 }
 
 }  // namespace gungho_model

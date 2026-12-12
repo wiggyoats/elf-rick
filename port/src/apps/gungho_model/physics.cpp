@@ -1,4 +1,5 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
+#include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
@@ -369,6 +370,12 @@ void calc_phys_predictors(Model& model, const Bundle& rhs_np1, const Bundle& rhs
   if (model.settings.horizontal_physics_predictor) hori_mass_matrix_solver_alg(model, du, rhsu_np1, nullptr);
   else mass_matrix_solver_alg(c, model.settings.solver, du, rhsu_np1);
   builtins::X_plus_Y(f.u_star, du, state[igh_u]);
+  // On a limited area (non-periodic) the rim takes the boundary data, to the transport's depth.
+  const auto& l = model.settings.lam;
+  if (l.on && l.onion) {
+    overwrite_blending_zone(model, f.u_star, model.lam->lbc_u, l.transport_boundary_depth);
+    overwrite_blending_zone(model, f.theta_star, model.lam->lbc_theta, l.transport_boundary_depth);
+  }
 }
 
 void smagorinsky_outer(Model& model, const Field& du, const Field& dtheta, const Field& theta, const Field& u,

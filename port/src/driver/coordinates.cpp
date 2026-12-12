@@ -1,5 +1,6 @@
 #include "driver/coordinates.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
@@ -8,6 +9,8 @@
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/reference_element.hpp"
+#include "science/idealised.hpp"
+#include "science/kernels.hpp"
 
 namespace lfric {
 
@@ -56,9 +59,11 @@ Meshes init_mesh(const Config& config, const int stencil_depth, const std::strin
               name + "\"");
     return meshes;
   }
-  if (config.base_mesh.topology != Topology::Periodic)
-    throw std::runtime_error("Pilot port supports cubed-sphere and biperiodic planar meshes only");
-  const bool planar = config.base_mesh.geometry == Geometry::Planar;
+  if (config.base_mesh.topology != Topology::Periodic && config.base_mesh.topology != Topology::NonPeriodic)
+    throw std::runtime_error("Pilot port supports periodic and non-periodic meshes only");
+  // partitioner_planar for planar meshes and for those that ask for it (limited areas on the sphere), else the
+  // cubed-sphere partitioners
+  const bool planar = config.base_mesh.geometry == Geometry::Planar || config.partitioning.partitioner == "planar";
   const int total_ranks = parallel::size();
   const int local_rank = parallel::rank();
 
@@ -238,6 +243,50 @@ void assign_coordinate_alphabetaz(const int nlayers, const int ndf, const Functi
   }
 }
 
+// Port of assign_coordinate_lonlatz for one column: each vertex is taken back to the mesh's own frame (the inverse
+// of the rotation) and converted to longitude, latitude and radius, and those are interpolated to the coordinate
+// dofs; a layer whose longitudes span more than pi has its negative ones moved up by 2 pi.
+void assign_coordinate_lonlatz(const int nlayers, const int ndf, const FunctionSpace& fs, const int cell,
+                               std::vector<r_def>& chi_1, std::vector<r_def>& chi_2, std::vector<r_def>& chi_3,
+                               const std::vector<r_def>& column_coords, const bool to_rotate,
+                               const r_def inverse_rot_matrix[3][3], const r_def scaled_radius) {
+  for (int k = 0; k < nlayers; ++k) {
+    const r_def* vertex = &column_coords[static_cast<std::size_t>(k) * 8 * 3];
+    r_def min_lon = 2.0 * PI, max_lon = -2.0 * PI;
+    for (int df = 0; df < ndf; ++df) {
+      const int dfk = fs.dofmap_host(cell, df) + k;
+      const auto& node = fs.nodal_coords(df);
+      r_def longitude = 0.0, latitude = 0.0, radius = 0.0;
+      for (int vert = 0; vert < ref::n_verts; ++vert) {
+        const auto& hat = ref::vertex_coords[vert];
+        const r_def interp_weight = (1.0 - std::fabs(hat[0] - node[0])) * (1.0 - std::fabs(hat[1] - node[1])) *
+                                    (1.0 - std::fabs(hat[2] - node[2]));
+        r_def v_xyz[3] = {vertex[vert * 3 + 0], vertex[vert * 3 + 1], vertex[vert * 3 + 2]};
+        if (to_rotate) {
+          r_def w[3];
+          coords::matvec3(inverse_rot_matrix, v_xyz, w);
+          for (int a = 0; a < 3; ++a) v_xyz[a] = w[a];
+        }
+        r_def v_lon, v_lat, v_r;
+        idealised::xyz2llr(v_xyz[0], v_xyz[1], v_xyz[2], v_lon, v_lat, v_r);
+        longitude = longitude + interp_weight * v_lon;
+        latitude = latitude + interp_weight * v_lat;
+        radius = radius + interp_weight * v_r;
+      }
+      chi_1[dfk] = longitude;
+      chi_2[dfk] = latitude;
+      chi_3[dfk] = radius - scaled_radius;
+      min_lon = std::min(longitude, min_lon);
+      max_lon = std::max(longitude, max_lon);
+    }
+    if (max_lon - min_lon > PI)
+      for (int df = 0; df < ndf; ++df) {
+        const int dfk = fs.dofmap_host(cell, df) + k;
+        if (chi_1[dfk] < 0.0) chi_1[dfk] = chi_1[dfk] + 2.0 * PI;
+      }
+  }
+}
+
 void copy_to_field(const std::vector<r_def>& values, const Field& field) {
   auto host = Kokkos::create_mirror_view(field.data());
   for (std::size_t i = 0; i < values.size(); ++i) host(i) = values[i];
@@ -266,7 +315,14 @@ Coordinates init_fem(const Config& config, const Meshes& meshes, FunctionSpaceCo
   const bool to_rotate = spherical && (std::fabs(local_mesh.north_pole[1] - PI / 2.0) > coords::EPS ||
                          std::fabs(local_mesh.null_island[0]) > coords::EPS ||
                          std::fabs(local_mesh.null_island[1]) > coords::EPS);
-  if (to_rotate && !xyz) throw std::runtime_error("Pilot port does not support rotated meshes with native coordinates");
+  // A spherical mesh that is not periodic holds longitude and latitude (a limited area); the port rotates those only
+  out.transform.lonlat = spherical && !out.transform.xyz && !mesh.is_topology_periodic();
+  if (out.transform.lonlat && !local_mesh.ll_coords)
+    throw std::runtime_error("Pilot port: a non-periodic spherical mesh must be in longitude and latitude");
+  if (to_rotate && !out.transform.lonlat)
+    throw std::runtime_error("Pilot port does not support rotated cubed-sphere meshes");
+  out.transform.to_rotate = to_rotate;
+  if (to_rotate) coords::mesh_rotation_matrix(local_mesh.north_pole[0], local_mesh.north_pole[1], out.transform.rot);
 
   const auto pid_fs = spaces.get_fs(meshes.twod, 0, 0, FsKind::W3);
   out.panel_id = Field(pid_fs, "panel_id");
@@ -298,13 +354,18 @@ Coordinates init_fem(const Config& config, const Meshes& meshes, FunctionSpaceCo
   const int panel_ncells = local_mesh.ncells_global / local_mesh.npanels;
   const bool cubed_sphere = mesh.is_spherical() && mesh.is_topology_periodic();
 
+  r_def inverse_rot[3][3];  // xyz2chi_rot_mat
+  kernels::matrix_invert_3x3(out.transform.rot, inverse_rot);
   std::vector<r_def> column_coords;
   for (int cell = 0; cell < chi_fs->ncell(); ++cell) {
     const int pid_dof = pid_fs->dofmap_host(cell, 0);
     if (cubed_sphere)  // calc_panel_id
       panel[pid_dof] = static_cast<r_def>(1 + mesh.gid_from_lid(pid_dof) / panel_ncells);
     mesh.get_column_coords(cell, column_coords);
-    if (xyz || !mesh.is_spherical())
+    if (out.transform.lonlat)
+      assign_coordinate_lonlatz(nlayers, ndf, *chi_fs, cell, chi_1, chi_2, chi_3, column_coords,
+                                out.transform.to_rotate, inverse_rot, config.planet.scaled_radius);
+    else if (xyz || !mesh.is_spherical())
       assign_coordinate_xyz(nlayers, ndf, *chi_fs, cell, mesh.dz(), chi_1, chi_2, chi_3, column_coords,
                             mesh.is_spherical(), config.planet.scaled_radius, !mesh.is_spherical(),
                             local_mesh.domain_max_x, local_mesh.domain_min_y);

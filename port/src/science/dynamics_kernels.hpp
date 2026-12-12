@@ -36,6 +36,17 @@ KOKKOS_INLINE_FUNCTION void chi2llr(const coords::ChiTransform& t, const r_def c
                                     const r_def chi_3, const int panel, r_def& lon, r_def& lat, r_def& radius) {
   if (t.xyz) {
     idealised::xyz2llr(chi_1, chi_2, chi_3, lon, lat, radius);
+  } else if (t.lonlat) {
+    radius = chi_3 + t.scaled_radius;
+    if (t.to_rotate) {
+      r_def v[3], w[3];
+      coords::llr2xyz(chi_1, chi_2, radius, v[0], v[1], v[2]);
+      coords::matvec3(t.rot, v, w);
+      coords::xyz2ll(w[0], w[1], w[2], lon, lat);
+    } else {
+      lon = chi_1;
+      lat = chi_2;
+    }
   } else {
     radius = chi_3 + t.scaled_radius;
     r_def x, y, z;
