@@ -235,10 +235,8 @@ void lam_solver_lbc(Model& model, const Field& u) {
   builtins::X_minus_Y(f.boundary_u_diff, boundary_u_lam, f.boundary_u_driving);
 }
 
-void calc_rhs_lbc(Model& model, const Bundle& rhs, const Operator& mm_vel, const Field& rho_at_u) {
+void calc_rhs_lbc(Model& model, const Bundle& rhs, const Operator& mm_vel, const Field& rho_at_u, const r_def tau_r_dt) {
   LamFields& f = lam(model);
-  const Settings& s = model.settings;
-  const r_def tau_r_dt = s.lam.tau_r * s.dt;
   const Field u_tmp(rhs[igh_u].fs_ptr(), "u_tmp"), f_star(rhs[igh_u].fs_ptr(), "f_star");
   builtins::setval_c(u_tmp, 0.0);
   builtins::setval_c(rhs[igh_t], 0.0);
@@ -320,10 +318,16 @@ void overwrite_blending_zone(Model& model, const Field& lam_field, const Field& 
 }
 
 void end_of_transport_step_overwrite(Model& model, const Field& field_np1, const Field& field_start,
-                                     const bool final_split_step) {
+                                     const Field& field_in, const bool final_split_step) {
   const auto& l = model.settings.lam;
-  if (!l.on || !l.onion || !final_split_step) return;  // (transport_overwrite_freq 'final' only)
-  overwrite_blending_zone(model, field_np1, field_start, l.transport_boundary_depth);
+  if (!l.on || !l.onion) return;
+  if (l.transport_overwrite_freq == "final") {
+    if (final_split_step) overwrite_blending_zone(model, field_np1, field_start, l.transport_boundary_depth);
+  } else {
+    overwrite_blending_zone(model, field_np1, field_in, l.transport_boundary_depth);
+  }
 }
+
+bool lam_mol_overwrite(const Model& model) { return model.settings.lam.on && model.settings.lam.onion; }
 
 }  // namespace gungho_model

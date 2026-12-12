@@ -22,16 +22,13 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
              V1<int> ntml_local, V2<double> elm, V2<double> elh, V2<double> elh_rho, V2<double> rhokm, V2<double> rhokh,
              V2<double> fm_3d, V2<double> fh_3d, V2<double> tke_loc) {
   using namespace bl_option_mod;
-  (void)rmlmax2; (void)zhsc; (void)zdsc_base; (void)cumulus_cth;
+  (void)zhsc; (void)zdsc_base;
   constexpr double vkman = 0.4;
   constexpr double eh = 25.0, em = 4.0, r_c_tke = one / 0.41;
   constexpr double subbmin = 1.43, subcmin = 1.43, subbmax = 40.0, subcmax = 16.0;
   (void)subbmin; (void)subcmin; (void)subbmax; (void)subcmax;
   (void)k_log_layr;
 
-  if (blending_option != off && blending_option != blend_allpoints && blending_option != blend_except_cu &&
-      blending_option != blend_gridindep_fa)
-    throw std::runtime_error("ex_coef: blending_option blend_cth_shcu_only not ported");
   if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
     throw std::runtime_error("ex_coef: local_fa not ported");
   if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda)
@@ -161,6 +158,10 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   } else {
     for (int k = 2; k <= bl_levels; ++k)
       for (int i = 1; i <= n; ++i) turb_length(i, k) = lambda_min * rlambda_fac;
+    if (blending_option == blend_cth_shcu_only)
+      // the Smagorinsky mixing length as the background length where it is the smaller
+      for (int k = 2; k <= bl_levels; ++k)
+        for (int i = 1; i <= n; ++i) turb_length(i, k) = fmin2(turb_length(i, k), std::sqrt(rmlmax2(i, k)));
   }
   if (local_fa != smooth_to_bdys)
   if (local_fa == free_trop_layers) {
@@ -227,15 +228,18 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
         const double zz = z_tq(i, k - 1);  // height of rhokm(k)
         double z_scale = fmax2(zz, turb_length(i, k));
         double zht = fmax2(z_uv(i, ntml_nl(i) + 1), zh_local(i));
-        if (cumulus(i)) {
+        if (cumulus(i) && blending_option != blend_cth_shcu_only) {
           z_scale = fmax2(z_scale, zhpar(i));
           zht = fmax2(zht, zhpar(i));
+        } else if (cumulus(i) && blending_option == blend_cth_shcu_only && cumulus_cth(i) < shallow_cu_maxtop) {
+          z_scale = fmax2(z_scale, cumulus_cth(i));
+          zht = fmax2(zht, cumulus_cth(i));
         }
         if (ntdsc(i) > 0) zht = fmax2(zht, z_uv(i, ntdsc(i) + 1));
         if (k - 1 <= ntdsc(i)) z_scale = fmin2(z_scale, fmax2(turb_length(i, k), z_uv(i, ntdsc(i) + 1) - zz));
         if (blending_option == blend_except_cu && cumulus(i) && ntdsc(i) == 0) {
           weight_1dbl(i, k) = one;
-        } else if (blending_option == blend_gridindep_fa) {
+        } else if (blending_option == blend_gridindep_fa || blending_option == blend_cth_shcu_only) {
           if (zz <= zht) {
             weight_1dbl(i, k) = one - std::tanh(beta_bl * z_scale / delta_smag(i)) *
                                           fmax2(zero, fmin2(one, (linear0 - delta_smag(i) / z_scale) * rlinfac));

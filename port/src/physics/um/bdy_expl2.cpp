@@ -143,7 +143,6 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
   if (l_use_surf_in_ri) throw std::runtime_error("bdy_expl2: l_use_surf_in_ri not ported");
   if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda)
     throw std::runtime_error("bdy_expl2: sg_orog_mixing extended_tail not ported");
-  if (blending_option == blend_cth_shcu_only) throw std::runtime_error("bdy_expl2: blend_cth_shcu_only not ported");
   if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
     throw std::runtime_error("bdy_expl2: local_fa not ported");
   if (cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::rhcpt_tke_based && cloud_inputs_mod::i_rhcpt != cloud_inputs_mod::imdi_rhcpt &&
@@ -450,6 +449,19 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
 
   A1<double> cumulus_cth(1, n);
   for (int i = 1; i <= n; ++i) cumulus_cth(i) = zero;
+  if (blending_option == blend_cth_shcu_only) {
+    // the cloud-top height (from cf_bulk) of cumulus above the mixed layer: the blending's length scale where the
+    // convection is shallow
+    std::vector<char> cloud_base_found(std::size_t(n) + 1, 0), cloud_top_found(std::size_t(n) + 1, 0);
+    for (int k = 3; k <= bl_levels - 1; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (cumulus(i) && k > ntml(i) + 1 && !cloud_base_found[i] && cf_bulk(i, k) > sc_cftol) cloud_base_found[i] = 1;
+        if (cloud_base_found[i] && !cloud_top_found[i] && cf_bulk(i, k + 1) < sc_cftol) {
+          cloud_top_found[i] = 1;
+          cumulus_cth(i) = z_uv(i, k + 1);
+        }
+      }
+  }
 
   A2<double> elm(1, n, 2, bl_levels), elh(1, n, 2, bl_levels), elh_rho(1, n, 2, bl_levels), rhokh_th(1, n, 1, bl_levels),
       fm_3d(1, n, 1, bl_levels), fh_3d(1, n, 1, bl_levels);

@@ -37,6 +37,7 @@ class AtmPhysics {
   void electric_main(double dt);
   // smagorinsky_alg with placement 'outer': the mixing of the current state, whose increments are added to the
   // fast physics' dtheta and du and to the mixing ratios the model holds.
+  void smagorinsky_end(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho);
   void smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho, const lfric::Field& dtheta,
                          const lfric::Field& du);
   // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment

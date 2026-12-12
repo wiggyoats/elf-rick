@@ -486,6 +486,11 @@ const Field& FluxPrecomputations::ref_mass(const int step, const int m) {
         }
       }
       builtins::X_minus_Y(rm, prev, increment);
+      const auto& l = model.settings.lam;
+      if (l.on && l.onion &&
+          (l.transport_overwrite_freq != "final" || step == num_steps_ + 1))
+        overwrite_blending_zone(model, rm, l.transport_overwrite_freq == "final" ? ref_mass(1, m) : prev,
+                                l.transport_boundary_depth);
     } else if (ref_fields_[m][0].is_initialised()) {
       builtins::X_times_Y(rm, ref_fields_[m][0], mesh_detj(model, m));
     } else if (m == 1) {
@@ -1140,7 +1145,7 @@ void combine_w2_field_ffsl(Model& model, const Field& uvw, const Field& uv, cons
 }
 
 // Port of end_of_conservative_step_alg (no minimum value, no limited area).
-void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const Field& flux) {
+void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const Field& field_in, const Field& flux) {
   Model& model = ft.tc.model;
   const bool final_split_step = ft.split_step == get_num_split_steps(ft.splitting);
   if (!final_split_step) {
@@ -1160,7 +1165,7 @@ void end_of_conservative_step(FieldTransport& ft, const Field& field_np1, const 
     builtins::X_minus_Y(field_np1, ft.field_n, increment);
     if (ft.enforce_min_value) throw std::runtime_error("gungho_model port: FFSL minimum values are not ported");
   }
-  end_of_transport_step_overwrite(model, field_np1, ft.field_n, final_split_step);
+  end_of_transport_step_overwrite(model, field_np1, ft.field_n, field_in, final_split_step);
   if (ft.name == "density") {
     ft.tc.get_flux_precomputations().initialise_step(ft.split_step, flux);
     if (final_split_step) ft.tc.get_flux_precomputations().set_total_ref_flux(sum_flux);
@@ -1221,7 +1226,7 @@ void consistent_dispersion(Model& model, const Field& correction, const Field& d
 // Port of end_of_consistent_step_alg for a Wtheta field transported on the
 // shifted mesh (no minimum value, no limited area), with the theta
 // dispersion correction.
-void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Field& flux) {
+void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Field& field_in, const Field& flux) {
   Model& model = ft.tc.model;
   const NamelistTransport& t = model.settings.transport;
   FluxPrecomputations& fp = ft.tc.get_flux_precomputations();
@@ -1313,7 +1318,7 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
     inject_sh_w3_to_wt(field_np1, mr_sh_np1);
   }
   if (ft.enforce_min_value && final_split_step) builtins::inc_max_aX(ft.min_value, field_np1);
-  end_of_transport_step_overwrite(model, field_np1, mr_start, final_split_step);
+  end_of_transport_step_overwrite(model, field_np1, mr_start, field_in, final_split_step);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
   if (final_split_step && std::getenv("LFRIC_DUMP_NP1")) {
     static int ncall = 0;
@@ -1402,8 +1407,7 @@ void mol_end_of_consistent_step(FfslTransport& tc, const std::string& name, cons
     inject_sh_w3_to_wt(field_np1, mr_sh_np1);
   }
   if (enforce_min) builtins::inc_max_aX(min_value, field_np1);
-  if (model.settings.lam.on && model.settings.lam.onion)
-    throw std::runtime_error("gungho_model port: limited-area method-of-lines consistent transport is not ported");
+  end_of_transport_step_overwrite(model, field_np1, mr_start, mr_start, true);
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_consistent_step", field_np1);
 }
 
@@ -1502,7 +1506,7 @@ void vertical_sl_advective(FieldTransport& ft, const Field& field_np1, const Fie
   // end_of_advective_step_alg
   if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
     builtins::inc_max_aX(ft.min_value, field_np1);
-  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n, field_n,
                                   ft.split_step == get_num_split_steps(ft.splitting));
   log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
 }
@@ -1632,7 +1636,7 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   // end_of_advective_step_alg
   if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
     builtins::inc_max_aX(ft.min_value, field_np1);
-  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+  end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n, field_n,
                                   ft.split_step == get_num_split_steps(ft.splitting));
   if (dump) {
     hsl_dump(dump_call, "ix", increment_x);
@@ -1657,7 +1661,7 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
         Model& model = ft.tc.model;
         const Field flux_h(model.fs(FsKind::W2H), "flux_h"), flux_v(model.fs(FsKind::W2V), "flux_v");
         split_w2_field_ffsl(model, flux_h, flux_v, flux);
-        end_of_conservative_step(ft, field_np1, direction == Direction::h ? flux_h : flux_v);
+        end_of_conservative_step(ft, field_np1, field_n, direction == Direction::h ? flux_h : flux_v);
       }
       return;
     }
@@ -1726,17 +1730,17 @@ void ffsl_control(FieldTransport& ft, const Field& field_np1, const Field& field
   switch (ft.equation_form) {
     case 1:
       builtins::inc_a_times_X(step_dt, mass_flux);
-      end_of_conservative_step(ft, field_np1, mass_flux);
+      end_of_conservative_step(ft, field_np1, field_n, mass_flux);
       break;
     case 3:
       builtins::inc_a_times_X(step_dt, mass_flux);
-      end_of_consistent_step(ft, field_np1, mass_flux);
+      end_of_consistent_step(ft, field_np1, field_n, mass_flux);
       break;
     case 2:
       // end_of_advective_step_alg
       if (ft.split_step == get_num_split_steps(ft.splitting) && ft.enforce_min_value)
         builtins::inc_max_aX(ft.min_value, field_np1);
-      end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n,
+      end_of_transport_step_overwrite(ft.tc.model, field_np1, ft.field_n, field_n,
                                       ft.split_step == get_num_split_steps(ft.splitting));
       log_field_minmax(LogLevel::Debug, "field_np1: end_of_advective_step", field_np1);
       break;

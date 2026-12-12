@@ -962,6 +962,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
     }
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], s.dt);
+    else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, s.dt);
     if (moist) moist_dyn_factors(model);
     builtins::setval_X(model.u, state_[igh_u]);
@@ -1100,7 +1101,7 @@ class SemiImplicitTimestep : public TimestepMethod {
           const Field rho_at_u(model.fs(FsKind::W2), "rho_at_u");
           builtins::real_to_real_X(rho_at_u, stage_->levels[0].rho_at_u);
           // mm_vel: get_w2_mass_matrix(w2_si_matrix), with the Coriolis term when rotating
-          calc_rhs_lbc(model, rhs_lbc_, get_mm_w2_si(model, stage_->levels[0]), rho_at_u);
+          calc_rhs_lbc(model, rhs_lbc_, get_mm_w2_si(model, stage_->levels[0]), rho_at_u, s.lam.tau_r * s.dt);
         }
 
         // Residual: (start of step + advection + physics) - (latest estimate).
@@ -1158,6 +1159,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("fin_" + std::to_string(i + 1), state_[i]);
     // mixing_alg: Smagorinsky mixing, then viscosity.
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);
+    else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
     if (s.use_physics && s.physics.um_physics && s.physics.cloud == "um") {
       // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
@@ -1221,6 +1223,7 @@ class TrBdf2Timestep : public TimestepMethod {
     builtins::setval_c(dtheta_, 0.0);
     builtins::setval_c(du_, 0.0);
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
+    if (s.lam.on) rhs_lbc_ = clone_bundle(state_);
     tr_ = std::make_unique<SiStage>(model, SiStepper::tr);
     bdf2_ = std::make_unique<SiStage>(model, SiStepper::bdf2);
     log_event("tr_bdf2_timestep: initialised timestepping algorithm");
@@ -1306,8 +1309,10 @@ class TrBdf2Timestep : public TimestepMethod {
         std::snprintf(line, sizeof line, "TR loop indices (o, i): %3d%3d", outer, inner);
         log_event(line);
         rhs_alg(model, rhs_m_, -tr_gamma * dt, state_m_, state_m_, true, inner == 1, mm_vel_tr);
+        if (s.lam.on && inner == 1 && outer == 1) lam_rhs(model, *tr_, state_m_[igh_u], 2.0 * tr_gamma * dt);
         for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_m_[i], -1.0, rhs_m_[i], rhs_n_[i]);
         for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_m_[i], rhs_m_[i], rhs_adv_[i]);
+        if (s.lam.on) add_lbc_and_mask(model, rhs_m_, inner == 1 && outer == 1);
         if (inner > 1) {
           builtins::setval_c(rhs_m_[igh_d], 0.0);
           builtins::setval_c(rhs_m_[igh_t], 0.0);
@@ -1368,9 +1373,11 @@ class TrBdf2Timestep : public TimestepMethod {
         std::snprintf(line, sizeof line, "BDF loop indices (o, i): %3d%3d", outer, inner);
         log_event(line);
         if (inner > 1) rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, false, mm_vel_bdf2);
+        if (s.lam.on && inner == 1 && outer == 1) lam_rhs(model, *bdf2_, state_[igh_u], dt);
         for (int i = 0; i < bundle_size; ++i) builtins::aX_plus_Y(rhs_np1_[i], -1.0, rhs_np1_[i], rhs_bdf_[i]);
         for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_adv_[i]);
         for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs_np1_[i], rhs_np1_[i], rhs_phys_[i]);
+        if (s.lam.on) add_lbc_and_mask(model, rhs_np1_, inner == 1 && outer == 1);
         if (inner > 1) {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
@@ -1378,6 +1385,14 @@ class TrBdf2Timestep : public TimestepMethod {
         solver_step(model, *bdf2_, state_, rhs_np1_, inner == 1, dry_flux);
         if (moist) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
+        if (s.lam.on) {
+          // (the Fortran tests the BDF2 stage's last inner iteration of the last outer iteration for 'outer' too)
+          const std::string& bf = s.lam.blend_frequency;
+          const int last_inner = s.inner_iterations_bdf2[s.outer_iterations - 1];
+          if (bf == "inner" || (bf == "outer" && inner == last_inner) ||
+              (bf == "final" && inner == last_inner && outer == s.outer_iterations))
+            lam_blend_lbc(model, state_[igh_u], state_[igh_p], state_[igh_d], state_[igh_t]);
+        }
       }
       if (moist_correction && outer == s.outer_iterations) {
         const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
@@ -1387,6 +1402,7 @@ class TrBdf2Timestep : public TimestepMethod {
     }
 
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);  // mixing_alg
+    else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
     if (s.use_physics && s.physics.um_physics && s.physics.cloud == "um") {
       // cld_alg: the end-of-step cloud update (PC2 pressure forcing and initiation)
@@ -1407,6 +1423,20 @@ class TrBdf2Timestep : public TimestepMethod {
   }
 
  private:
+  // The LAM's boundary wind and the right-hand side of its boundary conditions for a stage (lam_solver_lbc,
+  // calc_rhs_lbc), at the stage's first inner iteration of the first outer iteration.
+  void lam_rhs(Model& model, SiStage& stage, const Field& u, const r_def tau_r_dt) {
+    lam_solver_lbc(model, u);
+    const Field rho_at_u(model.fs(FsKind::W2), "rho_at_u");
+    builtins::real_to_real_X(rho_at_u, stage.levels[0].rho_at_u);
+    calc_rhs_lbc(model, rhs_lbc_, get_mm_w2_si(model, stage.levels[0]), rho_at_u, tau_r_dt);
+  }
+  void add_lbc_and_mask(Model& model, const Bundle& rhs, const bool first) {
+    if (first)
+      for (int i = 0; i < bundle_size; ++i) builtins::X_plus_Y(rhs[i], rhs[i], rhs_lbc_[i]);
+    apply_mask_rhs(model, rhs);
+  }
+
   // The theta increment of transport in weak form (mm_wt applied).
   void weak_form_theta(FemConstants& c) {
     builtins::setval_X(dtheta_, rhs_adv_[igh_t]);
@@ -1415,7 +1445,7 @@ class TrBdf2Timestep : public TimestepMethod {
   }
 
   Bundle state_, state_n_, state_m_, state_dag_, state_to_adv_, state_aft_adv_, state_q_, state_bdf_;
-  Bundle rhs_n_, rhs_m_, rhs_bdf_, rhs_np1_, rhs_adv_, rhs_phys_;
+  Bundle rhs_n_, rhs_m_, rhs_bdf_, rhs_np1_, rhs_adv_, rhs_phys_, rhs_lbc_;
   std::array<Field, nummr> mr_n_, mr_dag_, mr_bdf_;  // the mixing ratios at the start, after slow physics, for BDF2
   Field total_dry_flux_, dry_flux_;
   Field du_, dtheta_, dtheta_cld_;

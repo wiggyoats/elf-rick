@@ -31,7 +31,7 @@ inline void init(const lfric::NamelistFile& nml) {
     if (blk == "2d_smag") {
       l_subfilter_horiz = true;
       l_subfilter_vert = false;
-    } else if (blk == "blend_smag_fa" || blk == "blend_1dbl_fa") {
+    } else if (blk == "blend_smag_fa" || blk == "blend_1dbl_fa" || blk == "blend_cth_shcu_only") {
       l_subfilter_horiz = true;
       l_subfilter_vert = true;
     } else {

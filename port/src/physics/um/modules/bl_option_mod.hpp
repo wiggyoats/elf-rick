@@ -164,6 +164,10 @@ inline void init(const lfric::NamelistFile& nml) {
     const std::string blk = nml.get_string("blayer", "blending_kprof", "");
     if (blk == "blend_smag_fa") blending_option = blend_allpoints;
     else if (blk == "blend_1dbl_fa") blending_option = blend_gridindep_fa;
+    else if (blk == "blend_cth_shcu_only") {
+      blending_option = blend_cth_shcu_only;
+      shallow_cu_maxtop = nml.get_real("blayer", "shallow_cu_maxtop");
+    }
     if (blk != "3d_smag") cap_blended_ml = nml.get_logical("blayer", "cap_blended_ml", false);
   }
   ishear_bl = on;

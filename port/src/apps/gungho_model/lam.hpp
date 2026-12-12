@@ -39,15 +39,20 @@ void lam_initialise(Model& model);
 // rim_width - depth (lbc_method 'onion_layer' only).
 void overwrite_blending_zone(Model& model, const lfric::Field& lam_field, const lfric::Field& fill_field, int depth);
 
-// end_of_*_step_alg's overwrite with transport_overwrite_freq 'final': at the final split step of a limited area
-// with onion layers, field_np1 takes field_start's values near the edge (transport_boundary_depth).
+// end_of_*_step_alg's overwrite on a limited area with onion layers, near the edge (transport_boundary_depth):
+// with transport_overwrite_freq 'final', at the final split step, field_np1 takes field_start's values (the field at
+// the start of the transport step); with 'split_step', at every split step, field_in's (the split step's input).
 void end_of_transport_step_overwrite(Model& model, const lfric::Field& field_np1, const lfric::Field& field_start,
-                                     bool final_split_step);
+                                     const lfric::Field& field_in, bool final_split_step);
+
+// Whether the transport overwrites a limited area's blending zone after each method-of-lines stage and substep.
+bool lam_mol_overwrite(const Model& model);
 
 // lam_solver_lbc: boundary_u_diff from the wind on the boundary.
 void lam_solver_lbc(Model& model, const lfric::Field& u);
-// calc_rhs_lbc for the semi-implicit stepper.
-void calc_rhs_lbc(Model& model, const Bundle& rhs, const lfric::Operator& mm_vel, const lfric::Field& rho_at_u);
+// calc_rhs_lbc: tau_r_dt is tau_r dt for the semi-implicit stepper, 2 gamma dt for TR and dt for BDF2.
+void calc_rhs_lbc(Model& model, const Bundle& rhs, const lfric::Operator& mm_vel, const lfric::Field& rho_at_u,
+                  lfric::r_def tau_r_dt);
 // apply_mask_rhs.
 void apply_mask_rhs(Model& model, const Bundle& rhs);
 // lam_blend_lbc (analytic LBCs).
