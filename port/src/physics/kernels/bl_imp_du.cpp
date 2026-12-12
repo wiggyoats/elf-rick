@@ -246,7 +246,7 @@ void bl_imp_du_code(int32_t nlayers, int32_t outer, double* du_bl, double* dissi
     for (int k = bl_levels; k <= nlayers - 1; ++k) du_bl[w2 + k - 1] = 0.0;
   }
   if (g_bl_mix_w) {
-    // (bl_scheme Kprof with bl_mix_w) copy the dw_bl increment into du_bl's vertical faces
+    // ((Kprof and bl_mix_w) or (HoC and smagorinsky)) copy the dw_bl increment into du_bl's vertical faces
     for (int k = 1; k <= bl_levels; ++k) du_bl[map_w2[4] - 1 + k] = dw_bl[map_wth[0] - 1 + k];
   }
 }
@@ -257,10 +257,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   nlsizes_namelist_mod::init_bl_levels(ctx.config);
   bl_option_mod::init(ctx.config);
   extrusion_config_mod::init_planet_radius(ctx.config);
-  if (ctx.config.get_string("blayer", "bl_scheme") != "Kprof")
-    throw std::runtime_error("bl_imp_du: bl_scheme other than Kprof not ported");
-  g_bl_mix_w = ctx.config.get_logical("blayer", "bl_mix_w", false);
-  // smagorinsky only copies dw_bl for bl_scheme HoC (rejected above)
+  // dw_bl is copied into du_bl's vertical faces for (Kprof and bl_mix_w) or (HoC and smagorinsky)
+  const std::string bls = ctx.config.get_string("blayer", "bl_scheme");
+  g_bl_mix_w = (bls == "Kprof" && ctx.config.get_logical("blayer", "bl_mix_w", false)) ||
+               (bls == "HoC" && ctx.config.get_logical("mixing", "smagorinsky", false));
   g_fric_heating = ctx.config.get_logical("blayer", "fric_heating");
   g_outer_iterations = ctx.config.get_int("timestepping", "outer_iterations");
 

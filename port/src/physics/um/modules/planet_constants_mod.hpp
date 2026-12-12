@@ -65,4 +65,8 @@ inline void init_radius(const lfric::NamelistFile& nml) {
   recip_a2 = 1.0 / (radius * radius);  // radius**2_i_def is radius*radius
 }
 
+// (the r_bl copies: real64 like the originals)
+inline double &g_bl = g, &grcp_bl = grcp, &lcrcp_bl = lcrcp, &lsrcp_bl = lsrcp, &c_virtual_bl = c_virtual;
+constexpr double vkman_bl = vkman;
+
 }  // namespace lfric::physics::planet_constants_mod

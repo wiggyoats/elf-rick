@@ -26,6 +26,7 @@ inline int i_bm_ez_opt = -32768;  // imdi
 // The select case on bm_ez_opt in um_physics_init_mod.
 inline void init_bm_ez_opt(const lfric::NamelistFile& nml) {
   if (!cloud_um(nml)) return;
+  if (!nml.raw("cloud", "bm_ez_opt")) return;  // (omitted: emdi, matching no case)
   const std::string o = nml.get_string("cloud", "bm_ez_opt");
   if (o == "orig") i_bm_ez_opt = i_bm_ez_orig;
   else if (o == "subcrit") i_bm_ez_opt = i_bm_ez_subcrit;
@@ -92,12 +93,15 @@ inline void init_pc2_initiation(const lfric::NamelistFile& nml) {
   if (!cloud_um(nml)) return;
   cloud_pc2_tol = nml.get_real("cloud", "cloud_pc2_tol");
   cloud_pc2_tol_2 = nml.get_real("cloud", "cloud_pc2_tol_2");
-  ez_max_bm = nml.get_real("cloud", "ez_max");
-  max_sigmas = nml.get_real("cloud", "max_sigmas");
-  min_sigx_ft = nml.get_real("cloud", "min_sigx_ft");
-  turb_var_fac_bm = nml.get_real("cloud", "turb_var_fac_bm");
-  l_bm_sigma_s_grad = nml.get_logical("cloud", "l_bm_sigma_s_grad");
-  l_bm_tweaks = nml.get_logical("cloud", "l_bm_tweaks");
+  // (the bimodal items are only in the namelist for the bimodal scheme (rose-meta triggers); an omitted one is the
+  // configuration's missing value: rmdi, or .false.)
+  const auto real_or_rmdi = [&](const char* k) { return nml.raw("cloud", k) ? nml.get_real("cloud", k) : -32768.0 * 32768.0; };
+  ez_max_bm = real_or_rmdi("ez_max");
+  max_sigmas = real_or_rmdi("max_sigmas");
+  min_sigx_ft = real_or_rmdi("min_sigx_ft");
+  turb_var_fac_bm = real_or_rmdi("turb_var_fac_bm");
+  l_bm_sigma_s_grad = nml.get_logical("cloud", "l_bm_sigma_s_grad", false);
+  l_bm_tweaks = nml.get_logical("cloud", "l_bm_tweaks", false);
   // ent_coef_bm_in is rmdi when the &cloud namelist omits it
   ent_coef_bm = nml.raw("cloud", "ent_coef_bm") ? nml.get_real("cloud", "ent_coef_bm") : -32768.0 * 32768.0;
   init_bm_ez_opt(nml);
@@ -166,7 +170,7 @@ inline void init_bl_cloud(const lfric::NamelistFile& nml) {
   else if (o == "tke") i_rhcpt = rhcpt_tke_based;
   else throw std::runtime_error("cloud_inputs_mod: unknown rh_crit_opt " + o);
   const std::string sch = nml.get_string("cloud", "scheme");
-  if (sch == "bimodal") {  // scheme_bimodal: forced_cu = off
+  if (sch == "bimodal" || sch == "smith") {  // scheme_bimodal, scheme_smith: forced_cu = off
     forced_cu = forced_cu_off;
     return;
   }
@@ -188,5 +192,18 @@ inline double allicetdegc = -20.0;
 // (added for CoMorph) set by cm_config init from &cloud
 inline bool l_cloud_call_b4_conv = false;
 inline bool l_ensure_max_in_cloud_pc2 = false;
+
+// (added for the Smith scheme, ls_arcld/ls_cld) cloud_inputs_mod's area-cloud and empirically adjusted cloud
+// fraction items: um_physics_init sets i_eacf = not_mixph always, and i_cld_area = acf_cusack for Smith, acf_off
+// for PC2 and bimodal (set by init_cloud_area).
+constexpr int all_clouds = 1, not_mixph = 2;
+inline int i_eacf = not_mixph;
+inline int i_cld_area = -32768;  // imdi
+inline int cloud_fraction_method = 1;
+inline double overlap_ice_liquid = -1.0, ctt_weight = 0.333, t_weight = 0.333, qsat_fixed = 0.1e-3, sub_cld = 0.225;
+inline void init_cloud_area(const lfric::NamelistFile& nml) {
+  if (!cloud_um(nml)) return;
+  i_cld_area = nml.get_string("cloud", "scheme") == "smith" ? 1 : 0;  // acf_cusack : acf_off
+}
 
 }  // namespace lfric::physics::cloud_inputs_mod

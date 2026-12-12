@@ -33,9 +33,10 @@ def rd(p):
 # A 'glob:' case is a global capture (reference/atm/glob-*, one rank): its counts are scaled from its cells to the
 # SCMs' 2x2 before the levels are normalised.
 def case_dir(case):
+    if case.startswith('lam:'): return ROOT + f'/reference/atm/lam-{case[4:]}'  # (a limited-area capture, likewise)
     return ROOT + (f'/reference/atm/glob-{case[5:]}' if case.startswith('glob:') else f'/reference/atm/scm-{case}')
 def ncells_of(case):
-    if not case.startswith('glob:'): return 4
+    if not case.startswith(('glob:', 'lam:')): return 4
     d = case_dir(case) + '/kcap/'
     for l in sorted(os.listdir(d)):
         if l.endswith('_1_in.bin'):
@@ -174,6 +175,11 @@ for k in used:
     cap = rd(KC + k + '_1_in.bin')
     if any(a['name'] and a['name'].endswith('_data') and a['name'] not in cap for a in user) and os.path.exists(KC + k + '_2_in.bin'):
         cap = rd(KC + k + '_2_in.bin')  # (a site that runs twice per step with different arguments, e.g. taux then tauy)
+    if any(a['name'] and a['name'].endswith('_data') and a['name'] not in cap for a in user):
+        # (one key for calls of different fields whose capture is not the call the manifest lists, as interp_edge.1 of
+        # bl_hoc_exp_alg: the port binds it in code)
+        print(f'// {k}: the capture is another call than the listed one; bound in code', file=sys.stderr)
+        continue
     # (ndf, undf) triples of the capture, to give each field its dofs per cell
     triples = {}
     for n, (t, cnt, raw) in cap.items():
@@ -221,7 +227,9 @@ for k in used:
             cnt, sp = norm(cnt, n0, NL, NC), norm(sp, n0, NL, NC)
             if cnt is None or sp is None:
                 # (a global capture's field of shared dofs: the SCMs' layout stands; a new site cannot use it)
-                if ci == 0: raise SystemExit(f'{k}: {nm} has no per-cell layout in a global capture')
+                # (a new site's argument too: the field's layout must come from another site or the algorithm, as
+                # copy_field_properties)
+                if ci == 0: print(f'// SHARED {k}: {nm} has no per-cell layout in a global capture', file=sys.stderr)
                 args.append((psy, e.strip(), fld, t, 0, 0, msp)); continue
             if per_lev and cnt == 1: sp = -per_lev
             args.append((psy, e.strip(), fld, t, cnt, nd[0] if len(nd) == 1 else -len(nd), msp))

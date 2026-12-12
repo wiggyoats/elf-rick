@@ -39,7 +39,7 @@ void casim_init(const lfric::NamelistFile& nml) {
   mi::l_mcr_qrain = true;
   mi::l_mphys_nonshallow = true;
   mi::l_rain = true;
-  mi::l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph");
+  mi::l_subgrid_qcl_mp = nml.get_logical("microphysics", "turb_gen_mixph", false);
   mc::init_casim(nml);  // casim_activation, casim_cdnc_opt
   ci::init_precip_cloud(nml);  // i_cld_vn
 

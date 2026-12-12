@@ -40,8 +40,16 @@ Tracers collections(Model& model) {
     for (char& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return x;
   };
-  if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true))
-    throw std::runtime_error("gungho_model port: transport of the turbulence tracers (tke_bl, tsq_bl, qsq_bl, cov_bl) is not ported");
+  // the HoC turbulence fields with adv_turb_field: tke_bl, and with bdy_tke my3 the variances (positive) and the
+  // covariance (general)
+  if (lower(nml.get_string("blayer", "bl_scheme", "")) == "hoc" && nml.get_logical("blayer", "adv_turb_field", true)) {
+    add(t.last_pos, "tke_bl");
+    if (lower(nml.get_string("blayer", "bdy_tke")) == "my3") {
+      add(t.last_pos, "tsq_bl");
+      add(t.last_pos, "qsq_bl");
+      add(t.last_gen, "cov_bl");
+    }
+  }
   const std::string chem = lower(nml.get_string("chemistry", "chem_scheme", "none"));
   const bool um_aerosol = lower(nml.get_string("section_choice", "aerosol", "none")) == "um";
   const std::string glomap = lower(nml.get_string("aerosol", "glomap_mode", "climatology"));

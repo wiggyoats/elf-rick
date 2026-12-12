@@ -43,4 +43,6 @@ constexpr double max_in_cloud_qcf = 2.0e-3;
 // (added for conv_gr)
 constexpr int i_cld_pc2 = 2;
 
+constexpr int acf_off = 0, acf_cusack = 1, acf_brooks = 2;  // i_cld_area options
+
 }  // namespace lfric::physics::pc2_constants_mod

@@ -15,9 +15,15 @@ inline constexpr int n_rp = 3, npft_max = 20;
 inline constexpr int rp_min_idx = 1, rp_idx = 2, rp_max_idx = 3;
 inline constexpr int i_rp2 = 0, i_rp2b = 1;
 
-using Rp = std::array<double, n_rp>;
-using RpPft = std::array<double, npft_max>;
-constexpr Rp rp_unset() { return {rmdi, rmdi, rmdi}; }
+// std::arrays that the translated code can also index as Fortran does, a(i) with i from 1
+template <std::size_t N>
+struct FArr : std::array<double, N> {
+  double& operator()(int i) { return (*this)[std::size_t(i - 1)]; }
+  const double& operator()(int i) const { return (*this)[std::size_t(i - 1)]; }
+};
+using Rp = FArr<n_rp>;
+using RpPft = FArr<npft_max>;
+constexpr Rp rp_unset() { return Rp{{rmdi, rmdi, rmdi}}; }
 constexpr RpPft pft_unset() {
   RpPft a{};
   for (double& x : a) x = rmdi;
