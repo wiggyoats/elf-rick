@@ -120,12 +120,12 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
            (nml.get_string("initialization", "init_option") == "analytic" || nml.get_string("initialization", "ancil_option") == "none");
   if (c.find("method /= method_no_timestepping") == 0) {
     // (boundary_layer is 'um' here) the bl_scheme select case of init_turbulence_fields_alg and its HoC conditions
-    const std::string bls = nml.get_string("blayer", "bl_scheme");
+    const std::string bls = nml.get_string("blayer", "bl_scheme", "Kprof");
     bool on = true;
     if (c.find("bl_scheme == bl_scheme_Kprof") != std::string::npos) on = on && bls == "Kprof";
     if (c.find("bl_scheme == bl_scheme_HoC") != std::string::npos) on = on && bls == "HoC";
     if (c.find("bdy_tke /= bdy_tke_deardorff") != std::string::npos)
-      on = on && nml.get_string("blayer", "bdy_tke") != "deardorff";
+      on = on && nml.get_string("blayer", "bdy_tke", "") != "deardorff";
     if (c.find("shcu_buoy") != std::string::npos) on = on && nml.get_logical("blayer", "shcu_buoy", false);
     return on;
   }
@@ -1297,7 +1297,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // bl_hoc_exp_alg (bl_scheme HoC): the higher-order-closure explicit boundary layer, the W2 copies of rhokm, wetrho
   // and surf_interp (interp_edge), the counter-gradient stress on W2, then the explicit stress on W2
-  const bool bl_hoc = sc.bl && nml_.get_string("blayer", "bl_scheme") == "HoC";
+  const bool bl_hoc = sc.bl && nml_.get_string("blayer", "bl_scheme", "Kprof") == "HoC";
   if (bl_hoc) {
     using lfric::FsKind;
     if (nml_.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph" && sc.conv_um)
