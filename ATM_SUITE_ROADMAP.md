@@ -86,9 +86,10 @@ blending-zone overwrites of transport and the physics predictors, and the bounda
 Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines transport on a LAM runs
 (`lam-ral4_mixmol-seuk`) but is not yet bit for bit: the block GCR solver on a LAM and the wind's W3-component
 transport each differ slightly (JOURNAL 2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
-bit for bit. The port still refuses stretched meshes, LBCs from file,
-`transport_overwrite_freq='all'`, the HoC/3D-TKE boundary layer (3dte)
-and the axial angular momentum on lon-lat coordinates.
+bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
+Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
+blpert) is bit for bit (2026-12-12). The port still refuses stretched meshes, LBCs from file,
+`transport_overwrite_freq='all'` and the axial angular momentum on lon-lat coordinates.
 
 ## Order of work
 
@@ -112,7 +113,7 @@ and the axial angular momentum on lon-lat coordinates.
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
-   ral4_ens with random parameters); mixmol (block GCR and W3-component wind transport on a LAM, open), 3dte, stretched meshes,
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); mixmol (block GCR and W3-component wind transport on a LAM, open), stretched meshes,
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made

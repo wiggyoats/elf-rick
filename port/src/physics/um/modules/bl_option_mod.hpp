@@ -82,7 +82,8 @@ inline void init(const lfric::NamelistFile& nml) {
   bl_mix_w = nml.get_logical("blayer", "bl_mix_w", false);
   fullstress = nml.get_logical("mixing", "fullstress", false);
   const std::string bl_scheme = nml.get_string("blayer", "bl_scheme");
-  if (bl_scheme != "Kprof") throw std::runtime_error("bl_option_mod: bl_scheme " + bl_scheme + " not ported");
+  if (bl_scheme != "Kprof" && bl_scheme != "HoC") throw std::runtime_error("bl_option_mod: bl_scheme " + bl_scheme + " not ported");
+  const bool hoc = bl_scheme == "HoC";
   turb_diff_mod::init(nml);  // smagorinsky 2d_smag: blending_option off, sub-filter horizontal only
   const std::string cbl = nml.get_string("blayer", "cbl_opt");
   if (cbl == "conventional") cbl_op = lem_conven;
@@ -111,6 +112,14 @@ inline void init(const lfric::NamelistFile& nml) {
   const std::string sgo = nml.get_string("blayer", "sg_orog_mixing");
   if (sgo == "none") sg_orog_mixing = off;
   else if (sgo == "shear_plus_lambda") sg_orog_mixing = sg_shear_enh_lambda;
+  if (hoc) {
+    // the bl_scheme_HoC case (the Mellor-Yamada options are set by hoc::init_hoc)
+    i_bl_vn = i_bl_vn_1a;
+    ishear_bl = off;
+    non_local_bl = on;
+    blending_option = off;  // (both HoC blendings)
+    return;
+  }
   i_bl_vn = i_bl_vn_9c;
   a_ent_shr_nml = nml.get_real("blayer", "a_ent_shr");
   a_ent_2 = nml.get_real("blayer", "a_ent_2");
@@ -179,5 +188,9 @@ inline void init(const lfric::NamelistFile& nml) {
     ng_stress = off;
   }
 }
+
+// (lower-case names, as the translated code spells them)
+constexpr int prandtl = Prandtl, lockmailhot2004 = LockMailhot2004, variable_ric = Variable_RiC;
+constexpr double ricrit_sharp = RiCrit_sharp, weightlouistolong = WeightLouisToLong;
 
 }  // namespace lfric::physics::bl_option_mod

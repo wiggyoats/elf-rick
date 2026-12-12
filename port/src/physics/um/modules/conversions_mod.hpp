@@ -12,4 +12,6 @@ constexpr double rsec_per_hour = 3600.0;  // real(seconds_per_hour)
 // (added for conv_gr)
 constexpr double rsec_per_day = 86400.0;  // real(seconds_per_day) (science_conversions_mod)
 
+constexpr double pi_bl = pi;  // real(pi, r_bl)
+
 }  // namespace lfric::physics::conversions_mod
