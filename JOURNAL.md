@@ -5309,3 +5309,36 @@ checksums exactly, and is the test `atm_lam_3dte_seuk`. It brought in a whole ne
 
 All 34 captured call types of the case replay bit for bit with `kcap_tests`. No new upstream defects:
 `xx_cos_theta_latitude` is passed to `ls_arcld` unset, but it is not read.
+
+## 2026-12-12 — ral4-2T: the SE-UK limited area on 8 ranks (open)
+
+`lam-ral4-2T-seuk` is the rose-stem `ral4-2T-seuk_MG` task: ral4-seuk's configuration on 8 ranks with 2 threads.
+The Fortran reference was made on 8 ranks × 2 threads (`run_atm.sh lam-ral4-2T-seuk "" 8` with
+`OMP_NUM_THREADS=2`). The Fortran's checksums depend on the decomposition (they differ from the 1-rank case near
+the 9th digit), but not on the thread count.
+
+The port on 8 ranks is **not yet bit for bit**, and the case has no test:
+- One step on 8 ranks matches exactly, with or without stochastic physics.
+- Over 2 and 4 steps it departs in step 1's second outer iteration. Each of radiation, the Leonard term and
+  Smagorinsky mixing switched off on its own gives an exact match on 8 ranks over 2 steps, so the cause is a
+  last-bit difference that only matters with all three on.
+- The first owned-cell difference is `theta_latest` at cells near the partition edge in the boundary layer's
+  second outer iteration. Before it, the W2 input `u_physics_star` (= `u_latest`/dA) differs at a few annexed faces
+  (face 2 of owned cells next to the halo).
+
+Found and fixed on the way, both about LFRic's halo exchanges, which also overwrite annexed dofs (faces of owned
+cells owned by the neighbouring rank) with the owning rank's value:
+- `dA` (calc_dA_at_w2, looped to the depth-1 halo, last writer wins) is exchanged in the Fortran by the first loop
+  that reads it into the halo (`sample_initial_u` or the first wind transport). The physics' copy now takes the
+  exchanged values (`AtmPhysics::da_now`), except in the first step's slow physics, before that transport.
+- `u_physics` is exchanged by the Smagorinsky shear's stencil, and the physics now copies it after the shear.
+Both made the captured `dA` and `u_physics` identical to the Fortran's on 8 ranks, but they did not change the
+checksums.
+
+Tooling: the port's kernel capture (`LFRIC_KCAP_DIR`) names files `<key>_<n>_r<rank>_*.bin` on several ranks, as
+the Fortran capture does; `compare_captures.py --rank R`; `capture_atm.sh` takes `KCAP_KERNELS`. The two codes lay out
+a rank's halo differently: owned cells come first and in the same order, so cell-contiguous fields compare on the
+owned prefix, and W2 fields only through the dofmaps.
+
+Next: dump the W2 fields at one of those annexed faces from an instrumented Fortran (u_star, u_inc_leonard and the
+Smagorinsky increment, in the second outer iteration).
