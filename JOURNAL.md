@@ -5450,3 +5450,24 @@ iteration of the last outer one, with `rho_star` = the stage's density plus its 
 after the TR stage's moisture correction; After BDF solve after the BDF stage's correction in the last outer
 iteration.
 
+## 2026-12-13 — The climate energy correction: glob-gal10-clim bit for bit
+
+`atm_glob_gal10_clim` runs the rose-stem `clim_gal10-C12` science (the `climate` opt) on an analytic start and
+matches the Fortran in the checksums and every numeric log line, including the energy correction's `surf_heat`
+lines (checked by hand: compare.py does not read them). Left out because they need Met Office data or are not
+ported: COSP (`l_cosp`), RADAER, the easy-aerosol volcanic ancillaries, the start dump and updating ancillaries.
+`reset_hours=1` instead of 24, so the correction is updated at steps 2 and 4 and applied in steps 3 and 4 (with
+`encorr_usage='none'` the checksums change).
+
+The energy correction (`energy_correction.cpp`, `energy_correction_kernels.hpp`): each step `sum_fluxes_alg`
+accumulates the surface sensible heat flux, the top-of-atmosphere net radiation, the surface radiation and the
+latent heat of large-scale and convective rain and snow; at each reset `compute_total_mass_alg` and
+`compute_total_energy_alg` ('fd': kinetic + geopotential + cv theta exner - latent heat, times rho, column-
+integrated and weighted by dA) feed `update_energy_correction_alg`, which sets the temperature correction rate from
+the energy discrepancy; with 'apply' slow physics adds `dt * rate / exner_in_wth` to `dtheta` after the forcing and
+before the microphysics.
+
+Also needed: `co2_rad_opt='time_varying'` for the JULES side (`gas_calc_all_mod::co2_mix_ratio_now` is now set by
+`socrates_setup::gas_now`). Not ported and not in the checksums: the age-of-air tracer (`transport_ageofair`).
+Still refused: the 'fe' integral method, and the correction without the UM physics or on a planar mesh.
+

@@ -1,4 +1,5 @@
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/energy_correction.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
 #include "apps/gungho_model/leonard.hpp"
 #include "physics/um/modules/pc2_checks_options_mod.hpp"
@@ -1582,6 +1583,14 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   } else if (theta_forcing_done) {
     inc_X_plus_Y(store[mrn(imr_v)], store["dmv_forcing"]);
   }
+  if (p.encorr_usage == "apply") {
+    // the energy correction: the temperature increment of the step, as a potential temperature increment
+    // (dtheta_encorr = dtemp_encorr / exner_in_wth)
+    Fld& dtheta_encorr = fresh_like("dtheta_encorr", "theta");
+    Store::setval(dtheta_encorr, dt * m.encorr->temperature_correction_rate);
+    inc_X_divideby_Y(dtheta_encorr, store["exner_in_wth"]);
+    inc_X_plus_Y(dtheta_s, dtheta_encorr);
+  }
   if (sc.mphys) {
     // microphysics
     inc_X_plus_Y(dtheta_s, store["dtheta_mphys"]);
@@ -2162,6 +2171,47 @@ void AtmPhysics::moisture_fluxes() {
   lfric::log_event("Conservation: boundary layer moisture flux in " + lfric::fortran_e(bl_source_mass, 32, 12));
   lfric::log_event("Conservation: microphysics moisture flux out " + lfric::fortran_e(ls_rain_mass + ls_snow_mass, 32, 12));
   lfric::log_event("Conservation: convective moisture flux out " + lfric::fortran_e(conv_rain_mass + conv_snow_mass, 32, 12));
+}
+
+// sum_fluxes_alg: the energy fluxes into the model over a step, added to accumulated_fluxes: the surface sensible heat
+// flux (the first value of heat_flux_bl, extracted by multi_extract_kernel on the owned columns), the net shortwave at
+// the top of the atmosphere, less the outgoing shortwave and longwave there, less the downward and plus the upward
+// shortwave and longwave at the surface, and the latent heat of the large-scale and convective rain (Lc) and snow (Lc + Lf).
+void AtmPhysics::sum_fluxes(const lfric::Field& accumulated_fluxes) {
+  using namespace atm;
+  const double Lc = 2.501e6, Lf = 0.334e6;  // driver_water_constants_mod
+  const double Lcf = Lc + Lf;
+  const auto twod = [&](const char* name) {
+    const Fld& fld = store[name];
+    lfric::Field p(accumulated_fluxes.fs_ptr(), name);
+    export_field(fld, p, store.ncells);
+    return p;
+  };
+  // heat_flux_surf: ls_rain's layout, set (multi_extract_kernel) on the owned columns only
+  const Fld& hfb = store["heat_flux_bl"];
+  lfric::Field heat_flux_surf(accumulated_fluxes.fs_ptr(), "heat_flux_surf");
+  lfric::builtins::setval_c(heat_flux_surf, 0.0);
+  {
+    auto d = heat_flux_surf.data();
+    for (int c = 0; c < store.nowned; ++c) d(heat_flux_surf.fs().dofmap_host(c, 0)) = hfb.r[hfb.fs->dofmap_host(c, 0)];
+  }
+  const lfric::Field sw_direct_toa = twod("sw_direct_toa_rts"), sw_up_toa = twod("sw_up_toa_rts"), lw_up_toa = twod("lw_up_toa_rts"),
+                     sw_down_surf = twod("sw_down_surf_rts"), sw_up_surf = twod("sw_up_surf_rts"),
+                     lw_down_surf = twod("lw_down_surf_rts"), lw_up_surf = twod("lw_up_surf_rts"), ls_rain = twod("ls_rain"),
+                     ls_snow = twod("ls_snow"), conv_rain = twod("conv_rain"), conv_snow = twod("conv_snow");
+  namespace b = lfric::builtins;
+  b::inc_X_plus_Y(accumulated_fluxes, heat_flux_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, sw_direct_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, sw_up_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, lw_up_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, sw_down_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, sw_up_surf);
+  b::inc_X_minus_Y(accumulated_fluxes, lw_down_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, lw_up_surf);
+  b::inc_X_plus_bY(accumulated_fluxes, Lc, ls_rain);
+  b::inc_X_plus_bY(accumulated_fluxes, Lcf, ls_snow);
+  b::inc_X_plus_bY(accumulated_fluxes, Lc, conv_rain);
+  b::inc_X_plus_bY(accumulated_fluxes, Lcf, conv_snow);
 }
 
 // cld_alg after the step (the PC2 pressure forcing and initiation).

@@ -52,6 +52,9 @@ class AtmPhysics {
   // moisture_fluxes_alg (write_conservation_diag): the moisture mass the boundary layer adds and the microphysics and
   // convection remove in the step.
   void moisture_fluxes();
+  // sum_fluxes_alg (the energy correction): the step's surface, top-of-atmosphere and precipitation energy fluxes added to
+  // the 2D field accumulated_fluxes.
+  void sum_fluxes(const lfric::Field& accumulated_fluxes);
 
   atm::Store store;
 
