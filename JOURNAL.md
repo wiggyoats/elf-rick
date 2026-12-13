@@ -5444,6 +5444,9 @@ zeros for the water and lacked most of those call sites; it now has them all for
 energetics use the model's mixing ratios (moist internal energy). Before conv, After mixing and After
 solver_correction are ported but not exercised by a test.
 
-Still missing: the TR-BDF2 stepper's four solve stages (Before/After TR solve, Before/After BDF solve), so TR-BDF2
-with moisture and `write_conservation_diag` lacks those lines.
+The TR-BDF2 stepper's four solve stages followed the same day (`atm_glob_gal10_trbdf2_cons`, glob-gal10-trbdf2 with
+the diagnostics, 4 steps, bit for bit in the checksums and log): Before TR solve and Before BDF solve on the last inner
+iteration of the last outer one, with `rho_star` = the stage's density plus its advective increment; After TR solve
+after the TR stage's moisture correction; After BDF solve after the BDF stage's correction in the last outer
+iteration.
 
