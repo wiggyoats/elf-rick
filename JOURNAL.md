@@ -5471,3 +5471,13 @@ Also needed: `co2_rad_opt='time_varying'` for the JULES side (`gas_calc_all_mod:
 `socrates_setup::gas_now`). Not ported and not in the checksums: the age-of-air tracer (`transport_ageofair`).
 Still refused: the 'fe' integral method, and the correction without the UM physics or on a planar mesh.
 
+## 2026-12-13 — Murk: refused, and a Fortran initialisation defect
+
+The rose-stem `murk` opt (ral4-uk tasks) makes murk a prognostic aerosol: emitted from a monthly ancillary
+(`murk_alg`: `tracer_emission_alg`, then `tracer_mix`), transported as a tracer, washed out in the microphysics,
+used by the radiation and the visibility diagnostic. It needs `aerosol='um'` (not ported here) and the murk emission
+ancillary (Met Office data). On lam-ral4-seuk with aerosol 'none' the Fortran crashes on the uninitialised murk field
+(UPSTREAM_ISSUES N23). `murk=.true.` without the prognostic matches bit for bit (no change in the checksums).
+The port's refusal of `murk_prognostic` sat inside its aerosol 'um' branch, so with other aerosol options it was
+accepted silently; it now refuses it for every aerosol option.
+
