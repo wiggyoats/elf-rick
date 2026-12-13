@@ -5375,3 +5375,12 @@ for bit over 4 steps, so a fix made since that difference was found also cleared
 further). The case now uses rose-stem's mixed-solver settings (`block_gcr`, `monitor_convergence=.true.`):
 `make_glob_cases.sh` no longer overrides them, and the Fortran reference was made again with them.
 
+## 2026-12-13 — A variable-resolution limited area: lam-ral4-var_seuk bit for bit
+
+The rose-stem ukv task's mesh (`ukv_MG`, inflation-stretched, 960 x 1024 cells) is far too big to run here, so
+`atm_lam_ral4_var_seuk` tests the same kind of mesh at seuk's size: rose-stem's `var_seuk` mesh (64 x 64, rotated,
+`stretch_function='inflation'`), generated with seuk_MG's multigrid chain (64/32/16/8) and LBC mesh added (rose-stem's
+own var_seuk mesh has neither; it serves um2lfric). The case is lam-ral4-seuk with only `file_prefix` changed. The
+port matched the Fortran on the first run: the planar inflation stretch lives only in the mesh's coordinates.
+`make_glob_cases.sh ral4-var_seuk` remakes the case from lam-ral4-seuk and `reference/mesh-var_seuk`.
+
