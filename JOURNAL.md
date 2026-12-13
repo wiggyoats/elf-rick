@@ -5415,3 +5415,18 @@ Found by a Sonnet helper with dumps of `u` and its relatives at matching points 
 copy of the Fortran capture build, `working-capture-dyn`, binary `install/lfric_atm.capture-dyn`, outside git).
 The case dir now keeps the Fortran's `PET0.lfric_atm.Log` for the multi-rank test's log comparison.
 
+## 2026-12-13 — transport_overwrite_freq='all', and the axial angular momentum on lon-lat coordinates
+
+`atm_lam_ral4_ovall_seuk` (lam-ral4-seuk with `transport_overwrite_freq='all'`, 1 rank, 4 steps) is bit for bit.
+'all' does what 'split_step' does and adds three overwrites of the blending zone: the FFSL inner step's `field_x`
+and `field_y` (`ffsl_hori_alg`) and the horizontal SL's half-step fields are reset to the step's input, and
+`compute_ref_mass_x_and_y` overwrites `ref_mass_x`/`ref_mass_y` with the previous reference mass (the Fortran indexes
+these with `step` instead of `step_idx`: UPSTREAM_ISSUES N22). Method-of-lines transport has nothing 'all'-specific
+(mixmol with 'all' gives the same checksums as with 'split_step'). No rose-stem task uses 'all'.
+
+The conservation diagnostics' axial angular momentum (`write_conservation_diag`) now uses the general `chi2xyz` and
+`chi2llr`, so a lon-lat limited area is no longer refused there. With the port's dry-only conservation path forced
+to run on lam-ral4-seuk for 2 steps, all 30 conservation lines matched the Fortran's. There is no test: the lon-lat
+LAM cases are moist, and the moist conservation diagnostics (`moisture_conservation_alg` at its call sites, the
+water species) are not ported.
+

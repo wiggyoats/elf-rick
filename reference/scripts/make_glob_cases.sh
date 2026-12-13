@@ -115,6 +115,12 @@ for t in ${@:-aqua}; do
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
       ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
       $P "$d/configuration.nml" section_choice.stochastic_physics="'none'" ;;
+    ral4-seuk-ovall)  # lam-ral4-seuk with the transport blending-zone overwrite at every transport step
+                      # (transport_overwrite_freq 'all': also the half-step fields of the horizontal FFSL, and the x/y reference masses)
+      d=$R/atm/lam-ral4-seuk-ovall; mkdir -p "$d"
+      cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" boundaries.transport_overwrite_freq="'all'" ;;
     ral4-seuk-blpert)  # lam-ral4-seuk with the surface warmer than the air (an upward heat flux) and every column
                        # allowed, so that the boundary-layer perturbations are made near the edge
       d=$R/atm/lam-ral4-seuk-blpert; mkdir -p "$d"

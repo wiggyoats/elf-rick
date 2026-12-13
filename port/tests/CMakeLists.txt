@@ -347,6 +347,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_mixmol_seuk|atm/lam-ral4_mixmol-seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_var_seuk|atm/lam-ral4-var_seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_2T_seuk|atm/lam-ral4-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
+      # ral4 on seuk_MG with transport_overwrite_freq 'all' (the half-step fields and x/y reference masses overwritten too)
+      "gungho_model|atm_lam_ral4_ovall_seuk|atm/lam-ral4-seuk-ovall|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
