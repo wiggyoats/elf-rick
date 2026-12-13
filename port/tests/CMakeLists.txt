@@ -306,6 +306,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_cons|atm/glob-gal10-cons|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 processes, nwp_gal10_debug-C12's layout
       "gungho_model|atm_glob_gal10_cons_mpi6|atm/glob-gal10-cons-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # clim_gal10-C12's climate opt (UKCA aerosol, stochastic physics, time-varying CO2/CH4/N2O/CFC12/HFC134a, the energy
+      # correction 'apply' with reset_hours 1 so that it is updated at steps 2 and 4 and heats the model at 3 and 4), 4 steps
+      "gungho_model|atm_glob_gal10_clim|atm/glob-gal10-clim|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-tr_bdf2 with write_conservation_diag: moisture_conservation_alg at the TR and BDF2 solve stages
       "gungho_model|atm_glob_gal10_trbdf2_cons|atm/glob-gal10-trbdf2-cons|1|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel

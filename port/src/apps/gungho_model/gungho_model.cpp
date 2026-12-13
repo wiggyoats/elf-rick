@@ -3,6 +3,7 @@
 #include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "physics/kcap.hpp"
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
 
@@ -248,8 +249,15 @@ Settings Settings::from_file(const std::string& path) {
           ph.cloud != "evap_condense" && ph.cloud != "um" && ph.unported.empty())
         ph.unported = "pc2_force_response=.true. with cloud='" + ph.cloud + "'";
     }
-    if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
-      ph.unported = "encorr_usage";
+    ph.encorr_usage = nml.get_string("energy_correction", "encorr_usage", "none");
+    if (ph.encorr_usage != "none") {
+      ph.encorr_reset_hours = nml.get_int("energy_correction", "reset_hours");
+      // (energy_correction.cpp: the finite-difference integrals, with the UM physics' fluxes and its moist dynamics)
+      if (nml.get_string("energy_correction", "integral_method", "fd") != "fd" && ph.unported.empty())
+        ph.unported = "energy_correction integral_method='fe'";
+      if (!ph.um_physics && ph.unported.empty()) ph.unported = "encorr_usage without the UM physics";
+      if (!ph.sample_physics_scalars && ph.unported.empty()) ph.unported = "encorr_usage with sample_physics_scalars=.false.";
+    }
   }
   s.lam.on = nml.get_logical("boundaries", "limited_area", false);
   if (s.lam.on) {
@@ -1545,6 +1553,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     lam_initialise(model, u_for_lbc);
   }
 
+  // gungho_init_fields: the energy correction's starting energy and mass (after the ancillaries, with the derived fields set)
+  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_initialise(model);
+
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
   if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
@@ -1564,6 +1575,8 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
   const Settings& s = model.settings;
+  // gungho_step: the energy correction's fluxes, and its update every reset_hours hours
+  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_step(model);
   if (s.use_physics && s.physics.write_conservation_diag) {
     // gungho_step: the budgets after the step, and the wind and theta ranges.
     conservation_algorithm(model);

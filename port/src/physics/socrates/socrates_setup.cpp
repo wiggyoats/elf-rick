@@ -8,6 +8,7 @@
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/socrates/modules/aerosol_config_mod_soc.hpp"
 #include "physics/socrates/modules/gas_calc_all_soc.hpp"
+#include "physics/um/modules/gas_calc_all_mod.hpp"
 #include "physics/socrates/modules/radiation_config_mod_all.hpp"
 #include "physics/socrates/modules/radiative_gases_config_mod.hpp"
 #include "physics/socrates/modules/socrates_init_mod.hpp"
@@ -64,6 +65,9 @@ void init(const lfric::NamelistFile& nml, int ncells) {
 
 void gas_now(const lfric::NamelistFile&, double model_seconds) {
   gas_calc_all_soc::gas_calc_all(model_seconds);
+  // the UM's co2_mix_ratio_now (jules_exp, jules_imp) is the same module variable of the Fortran's gas_calc_all_mod
+  if (radiative_gases_config_mod::co2_rad_opt == radiative_gases_config_mod::co2_rad_opt_time_varying)
+    gas_calc_all_mod::co2_mix_ratio_now = gas_calc_all_soc::co2_mix_ratio_now;
 }
 
 }  // namespace lfric::physics::socrates_setup

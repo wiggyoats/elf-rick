@@ -82,6 +82,17 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-clim)   # nwp_gal10-C12 with the climate configuration (clim_gal10-C12's climate, reynolds, lowres_stp opts: GLOMAP-mode aerosol
+                  # with offline oxidants, stochastic physics, time-varying radiative gases, the energy correction, transport_ageofair,
+                  # amip_ice_thick, ussp_launch_factor 1.3) on the 40 km L70 grid and an analytic start. Off: l_cosp (not ported),
+                  # l_radaer, easyaerosol_lw/sw (volcanic ancillaries), and every ancillary and start-dump path. The energy correction's
+                  # reset interval is one hour (rose-stem: 24), so that it is updated at steps 2 and 4 and applied at steps 3 and 4.
+      ATM_EXTRA_OPTS=l70_40km mk gal10-clim clim_gal10-C12 4
+      $P "$R/atm/glob-gal10-clim/configuration.nml" \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.false. aerosol.easyaerosol_lw=.false. aerosol.easyaerosol_sw=.false. \
+        cosp.l_cosp=.false. energy_correction.reset_hours=1 \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
     gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
       ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-stph/configuration.nml" \
