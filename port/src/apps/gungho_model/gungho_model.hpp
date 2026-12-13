@@ -212,6 +212,10 @@ PwLinearWind pw_linear;
     bool theta_relaxation = false, vapour_relaxation = false, wind_relaxation = false;
     ProfileForcing theta_relax, vapour_relax, wind_relax;       // &theta_relax, &vapour_relax, &wind_relax
     bool um_physics = false;  // lfric_atm's UM/JULES schemes (atm_physics.cpp)
+    // &energy_correction: 'none', 'diag' (the correction is computed and logged) or 'apply' (it also heats the model);
+    // the correction is updated when a multiple of reset_hours hours has passed
+    std::string encorr_usage = "none";
+    int encorr_reset_hours = 0;
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
   // &initial_temperature perturb='random': Gaussian-free uniform noise of +-size on theta between start and end (m)
@@ -336,6 +340,7 @@ struct LevelRef {
 };
 
 struct PhysicsFields;  // physics.hpp
+struct EnergyCorrection;  // energy_correction.hpp
 class AtmPhysics;      // atm_physics.hpp
 struct LamFields;      // lam.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
@@ -376,6 +381,7 @@ struct Model {
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
+  std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 
