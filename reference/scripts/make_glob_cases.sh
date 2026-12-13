@@ -89,6 +89,15 @@ for t in ${@:-aqua}; do
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
       ;;
+    ral4-var_seuk)  # lam-ral4-seuk on the stretched ("inflation") 64x64 variable-resolution mesh of rose-stem's var_seuk.
+                    # The mesh is make_rose_stem_mesh.sh var_seuk with the seuk_MG multigrid chain (dynamics:multigrid_l1..l3,
+                    # 32/16/8 cells) and the LBC mesh (rim depth 4) added to mesh-var_seuk/mesh_generation.nml, which the
+                    # stock var_seuk (a single mesh, made for um2lfric) lacks; see mesh-var_seuk/mesh_generation_single.nml
+      d=$R/atm/lam-ral4-var_seuk; mkdir -p "$d"
+      cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml} "$R"/mesh-var_seuk/mesh_var_seuk.nc "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      sed -i 's/mesh_seuk_MG/mesh_var_seuk/g; s/opts=seuk_MG/opts=var_seuk/' "$d/case_info.txt"
+      $P "$d/configuration.nml" base_mesh.file_prefix="'mesh_var_seuk'" ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
