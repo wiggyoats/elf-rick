@@ -42,6 +42,16 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" io.write_conservation_diag=.true. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-trbdf2-cons)   # nwp_gal10-tr_bdf2-C12 (the default 80 km L70 grid, sea only, as glob-gal10-trbdf2) with
+                         # io.write_conservation_diag: moisture_conservation_alg at the TR and BDF2 solve stages
+      ATM_EXTRA_OPTS=no_aerosol mk gal10-trbdf2-cons nwp_gal10-tr_bdf2-C12 4
+      $P "$R/atm/glob-gal10-trbdf2-cons/configuration.nml" \
+        orography.orog_init_option="'none'" io.write_conservation_diag=.true. \
+        ideal_surface.surf_tile_fracs=9*0.0,1.0,0.0 \
+        ideal_surface.surf_tile_temps=9*295.0,300.0,265.0 \
+        initial_temperature.profile_size=15 \
+        initial_temperature.profile_heights=0.0,800.0,1200.0,3500.0,8200.0,12500.0,13500.0,20000.0,30000.0,40000.0,50000.0,60000.0,70000.0,80000.0,90000.0 \
+        initial_temperature.profile_data=300.0,300.0,302.0,309.0,321.0,342.0,352.0,496.0,802.0,1336.0,2108.0,2742.0,3690.0,5240.0,8150.0 ;;
     gal10-glomap)   # as gal10 but with GLOMAP-mode aerosol (dust_and_clim); radaer off (its tables are Met Office data)
       ATM_EXTRA_OPTS=l70_40km mk gal10-glomap nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-glomap/configuration.nml" \

@@ -1330,6 +1330,16 @@ class TrBdf2Timestep : public TimestepMethod {
           builtins::setval_c(rhs_m_[igh_d], 0.0);
           builtins::setval_c(rhs_m_[igh_t], 0.0);
         }
+        // The water budget of the last inner iteration of the last outer one: the transported density before the
+        // solve, and (below) the TR-stage density after it and its moisture correction.
+        const bool write_moisture_diag = s.use_physics && s.physics.write_conservation_diag && moist &&
+                                         outer == s.outer_iterations &&
+                                         inner == s.inner_iterations_tr[s.outer_iterations - 1];
+        if (write_moisture_diag) {
+          const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
+          builtins::X_plus_Y(rho_star, state_dag_[igh_d], rhs_adv_[igh_d]);
+          moisture_conservation(model, rho_star, model.mr, "Before TR solve");
+        }
         solver_step(model, *tr_, state_m_, rhs_m_, inner == 1, dry_flux);
         if (moist) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_m_);
@@ -1349,6 +1359,8 @@ class TrBdf2Timestep : public TimestepMethod {
       builtins::inc_X_plus_Y(total_dry_flux_, dry_flux_);
       solver_moist_correction(model, model.mr, state_bdf_[igh_d], state_aft_adv_[igh_d], dry_flux_);
     }
+    if (s.use_physics && s.physics.write_conservation_diag && moist)
+      moisture_conservation(model, state_bdf_[igh_d], model.mr, "After TR solve");
     if (moist)
       for (int i = 0; i < nummr; ++i) builtins::setval_X(mr_bdf_[i], model.mr[i]);
     // compute_rhs_bdf_from_state_bdf
@@ -1395,6 +1407,14 @@ class TrBdf2Timestep : public TimestepMethod {
           builtins::setval_c(rhs_np1_[igh_d], 0.0);
           builtins::setval_c(rhs_np1_[igh_t], 0.0);
         }
+        const bool write_moisture_diag = s.use_physics && s.physics.write_conservation_diag && moist &&
+                                         outer == s.outer_iterations &&
+                                         inner == s.inner_iterations_bdf2[s.outer_iterations - 1];
+        if (write_moisture_diag) {
+          const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
+          builtins::X_plus_Y(rho_star, state_bdf_[igh_d], rhs_adv_[igh_d]);
+          moisture_conservation(model, rho_star, model.mr, "Before BDF solve");
+        }
         solver_step(model, *bdf2_, state_, rhs_np1_, inner == 1, dry_flux);
         if (moist) moist_dyn_factors(model);
         if (s.exner_from_eos) derive_exner_from_eos(model, state_);
@@ -1412,6 +1432,8 @@ class TrBdf2Timestep : public TimestepMethod {
         builtins::X_plus_Y(rho_star, rhs_adv_[igh_d], state_bdf_[igh_d]);
         solver_moist_correction(model, model.mr, state_[igh_d], rho_star, dry_flux_);
       }
+      if (s.use_physics && s.physics.write_conservation_diag && moist && outer == s.outer_iterations)
+        moisture_conservation(model, state_[igh_d], model.mr, "After BDF solve");
     }
 
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);  // mixing_alg

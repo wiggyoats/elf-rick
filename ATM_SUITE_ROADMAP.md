@@ -88,7 +88,7 @@ Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines 
 bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
 blpert) is bit for bit (2026-12-12). The port still refuses LBCs from file. The moist conservation diagnostics are bit for bit (`glob-gal10-cons`,
-2026-12-13) except the TR-BDF2 solve stages. `transport_overwrite_freq='all'` is
+2026-12-13), also with TR-BDF2. `transport_overwrite_freq='all'` is
 bit for bit (2026-12-13). `lam-ral4-2T-seuk` (8 ranks, 2
 threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk` is bit for bit (2026-12-13).
 
