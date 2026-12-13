@@ -5384,3 +5384,12 @@ own var_seuk mesh has neither; it serves um2lfric). The case is lam-ral4-seuk wi
 port matched the Fortran on the first run: the planar inflation stretch lives only in the mesh's coordinates.
 `make_glob_cases.sh ral4-var_seuk` remakes the case from lam-ral4-seuk and `reference/mesh-var_seuk`.
 
+## 2026-12-13 — StratTrop chemistry: blocked on an analytic start
+
+The rose-stem StratTrop tasks (`chemistry` opt) need FastJX spectral files, a chemistry start dump and updating
+emission ancillaries, none of which are here. Prescribed photolysis (`photol_scheme='prescribed'`) avoids the
+spectral files, and the StratTrop tracers get fixed values on an analytic start, but the twelve StratTrop emission
+fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N21). `make_glob_cases.sh
+gal10-strattrop` makes the case; it has no reference. Going on needs either setting those fields in the reference
+Fortran (a local patch to the reference) or the emission ancillaries (item 10).
+
