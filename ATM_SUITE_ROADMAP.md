@@ -87,7 +87,8 @@ Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines 
 (`lam-ral4_mixmol-seuk`, with rose-stem's block GCR mixed solver) is bit for bit (2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
 bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
-blpert) is bit for bit (2026-12-12). The port still refuses LBCs from file and the moist conservation diagnostics. `transport_overwrite_freq='all'` is
+blpert) is bit for bit (2026-12-12). The port still refuses LBCs from file. The moist conservation diagnostics are bit for bit (`glob-gal10-cons`,
+2026-12-13) except the TR-BDF2 solve stages. `transport_overwrite_freq='all'` is
 bit for bit (2026-12-13). `lam-ral4-2T-seuk` (8 ranks, 2
 threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk` is bit for bit (2026-12-13).
 
@@ -103,7 +104,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
+   done: gal10 with the conservation diagnostics (2026-12-13), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
    ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with

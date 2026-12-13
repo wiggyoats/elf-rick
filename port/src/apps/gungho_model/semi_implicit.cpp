@@ -672,7 +672,7 @@ void derive_exner_from_eos(Model& model, const Bundle& state) {
 void after_transport_diag(Model& model, const Field& rho_d_n, const Field& rho_inc) {
   const Field rho_d_np1(rho_d_n.fs_ptr(), "rho_d_np1");
   builtins::X_plus_Y(rho_d_np1, rho_d_n, rho_inc);
-  moisture_conservation(model, rho_d_np1, "After transport");
+  moisture_conservation(model, rho_d_np1, model.mr, "After transport");
 }
 
 // The operators and solvers of one semi-implicit stepper (LFRic keys them by
@@ -958,7 +958,7 @@ class SemiImplicitTimestep : public TimestepMethod {
         dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
         builtins::setval_c(dtheta_cld_, 0.0);
       }
-      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_, false, &state_[igh_d]);
       builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
     }
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], s.dt);
@@ -1130,7 +1130,18 @@ class SemiImplicitTimestep : public TimestepMethod {
           xh("st_tot", model.moist_dyn[total_mass]);
           xh("st_mv", model.mr[0]);
         }
+        // The water budget of the last inner iteration of the last outer one: the transported density before the
+        // solve, and the density after it.
+        const bool write_moisture_diag = s.use_physics && s.physics.write_conservation_diag && moist &&
+                                         outer == s.outer_iterations &&
+                                         inner == s.inner_iterations_si[s.outer_iterations - 1];
+        if (write_moisture_diag) {
+          const Field rho_star(state_[igh_d].fs_ptr(), "rho_star");
+          builtins::X_plus_Y(rho_star, state_after_slow_[igh_d], rhs_adv_[igh_d]);
+          moisture_conservation(model, rho_star, model.mr, "Before solve");
+        }
         solver_step(model, *stage_, state_, rhs_np1_, inner == 1, dry_flux_);
+        if (write_moisture_diag) moisture_conservation(model, state_[igh_d], model.mr, "After solve");
         if (moist && !s.si.guess_np1) moist_dyn_factors(model);
         trace("si_u", state_[igh_u]);
         trace("si_t", state_[igh_t]);
@@ -1154,6 +1165,8 @@ class SemiImplicitTimestep : public TimestepMethod {
         builtins::X_plus_Y(rho_star, rhs_adv_[igh_d], state_n_[igh_d]);
         solver_moist_correction(model, model.mr, state_[igh_d], rho_star, dry_flux_);
       }
+      if (s.use_physics && s.physics.write_conservation_diag && moist && outer == s.outer_iterations)
+        moisture_conservation(model, state_[igh_d], model.mr, "After solve");
     }
 
     if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("fin_" + std::to_string(i + 1), state_[i]);
@@ -1167,7 +1180,7 @@ class SemiImplicitTimestep : public TimestepMethod {
         dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
         builtins::setval_c(dtheta_cld_, 0.0);
       }
-      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_, false, &state_[igh_d]);
       builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
     }
     // The moisture factors from the mixing ratios at the end of the step.
@@ -1410,7 +1423,7 @@ class TrBdf2Timestep : public TimestepMethod {
         dtheta_cld_ = Field(model.theta.fs_ptr(), "dtheta_cld");
         builtins::setval_c(dtheta_cld_, 0.0);
       }
-      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_);
+      model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_, false, &state_[igh_d]);
       builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
     }
     if (moist) moist_dyn_factors(model);

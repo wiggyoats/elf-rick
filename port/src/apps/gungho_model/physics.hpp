@@ -59,7 +59,8 @@ void smagorinsky_outer(Model& model, const lfric::Field& du, const lfric::Field&
 // write_conservation_diag (dry runs): conservation_algorithm's budgets, and
 // moisture_conservation_alg's dry-mass and (zero) water lines for a density.
 void conservation_algorithm(Model& model);
-void moisture_conservation(Model& model, const lfric::Field& rho, const std::string& stage);
+void moisture_conservation(Model& model, const lfric::Field& rho, const std::array<lfric::Field, nummr>& mr,
+                           const std::string& stage);
 
 // Helpers shared with other files.
 // Port of qsaturation (physics_common_mod): saturation mixing ratio at

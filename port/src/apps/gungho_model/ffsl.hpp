@@ -184,6 +184,8 @@ void print_field_stats(Model& model, const lfric::Field& f, const std::string& n
 // direction and through the split steps of the given splitting.
 struct FfslTransport;
 // Port of theta_transport_alg's moist source term (theta_moist_source).
+// obtain_shifted_rho: a W3 density on the shifted mesh (apply_w3_to_sh_w3_code).
+lfric::Field obtain_shifted_rho(Model& model, const lfric::Field& rho);
 // Port of solver_moist_correction_alg.
 void solver_moist_correction(Model& model, const std::array<lfric::Field, 6>& mr, const lfric::Field& rho_np1,
                              const lfric::Field& rho_star, const lfric::Field& dry_flux);

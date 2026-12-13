@@ -27,6 +27,7 @@
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "infrastructure/fortran_format.hpp"
 #include "science/builtins.hpp"
 #include "science/dynamics_kernels.hpp"
 #include "science/idealised.hpp"
@@ -1830,6 +1831,15 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     }
     inc_X_plus_Y(store[mrn(imr_v)], store["smag_dmv"]);
     inc_X_plus_Y(store[mrn(imr_cl)], store["smag_dmcl"]);
+    if (m.settings.physics.write_conservation_diag && m.settings.moisture_formulation != "dry") {
+      // smagorinsky_alg's water budget, with the mixing ratios the fast physics holds
+      std::array<lfric::Field, nummr> mr_s;
+      for (int i = 0; i < nummr; ++i) {
+        mr_s[i] = lfric::Field(m.mr[i].fs_ptr(), "mr_smag");
+        export_field(store[mrn(i)], mr_s[i], nc);
+      }
+      moisture_conservation(m, m.rho, mr_s, "After mixing");
+    }
     inc_X_plus_Y(dtheta_s, store["smag_dtheta"]);
     inc_X_plus_Y(store["du"], store["smag_du"]);
   }
@@ -1916,6 +1926,8 @@ void AtmPhysics::smagorinsky_outer(const lfric::Field& theta, const lfric::Field
   smagorinsky_fast(m, theta, u, rho, m.mr[imr_v], m.mr[imr_cl], vh_f, vm_f, rw_f, dt, o_th, o_mv, o_mc, o_u);
   lfric::builtins::inc_X_plus_Y(m.mr[imr_v], o_mv);
   lfric::builtins::inc_X_plus_Y(m.mr[imr_cl], o_mc);
+  if (m.settings.physics.write_conservation_diag && m.settings.moisture_formulation != "dry")
+    moisture_conservation(m, rho, m.mr, "After mixing");
   lfric::builtins::inc_X_plus_Y(dtheta, o_th);
   lfric::builtins::inc_X_plus_Y(du, o_u);
 }
@@ -2122,9 +2134,40 @@ void AtmPhysics::bl_imp_alg(int outer) {
   (void)f;
 }
 
+// moisture_fluxes_alg: the mass the surface moisture flux (the first value of moist_flux_bl) adds, and the large-scale
+// and convective rain and snow fluxes take away, over a time step: each flux times the bottom face's area and dt
+// (compute_bottom_mass_from_flux_kernel on the owned columns), summed (sum_X).
+void AtmPhysics::moisture_fluxes() {
+  using namespace atm;
+  using lfric::FsKind;
+  Model& m = model_;
+  const double dt = m.settings.dt;
+  const lfric::Field da = compute_da_at_w2(m);
+  const auto w2 = m.fs(FsKind::W2);
+  const int B = 4;  // the bottom face of a W2 cell (reference_element B, zero-based)
+  const Fld& mf = store["moist_flux_bl"];
+  const lfric::Field mass(store["ls_rain"].fs, "mass"), ones(store["ls_rain"].fs, "ones");
+  lfric::builtins::setval_c(ones, 1.0);
+  const auto total = [&](const Fld& flux) {
+    lfric::builtins::setval_c(mass, 0.0);
+    auto d = mass.data();
+    auto a = da.data();
+    for (int c = 0; c < store.nowned; ++c)
+      d(mass.fs().dofmap_host(c, 0)) = flux.r[flux.fs->dofmap_host(c, 0)] * a(w2->dofmap_host(c, B)) * dt;
+    return lfric::builtins::X_innerproduct_Y(mass, ones);
+  };
+  const double bl_source_mass = total(mf);
+  const double ls_rain_mass = total(store["ls_rain"]), ls_snow_mass = total(store["ls_snow"]);
+  const double conv_rain_mass = total(store["conv_rain"]), conv_snow_mass = total(store["conv_snow"]);
+  lfric::log_event("Conservation: boundary layer moisture flux in " + lfric::fortran_e(bl_source_mass, 32, 12));
+  lfric::log_event("Conservation: microphysics moisture flux out " + lfric::fortran_e(ls_rain_mass + ls_snow_mass, 32, 12));
+  lfric::log_event("Conservation: convective moisture flux out " + lfric::fortran_e(conv_rain_mass + conv_snow_mass, 32, 12));
+}
+
 // cld_alg after the step (the PC2 pressure forcing and initiation).
 void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n,
-                              const lfric::Field& dtheta_cld, bool b4_conv) {
+                              const lfric::Field& dtheta_cld, bool b4_conv,
+                              const lfric::Field* rho) {
   using namespace atm;
   using lfric::FsKind;
   Model& m = model_;
@@ -2210,6 +2253,20 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
   if (!b4_conv) {
     export_field(store["dtheta_cld"], dtheta_cld, nc);
     for (int i = 0; i < nummr; ++i) export_field(store[mrn(i)], m.mr[i], nc);
+  }
+  if (m.settings.physics.write_conservation_diag) {
+    // cld_alg's water budget, after the lower bound on the mixing ratios: before the convection (the fast physics'
+    // own mixing ratios, with the fast physics' density) or at the end of the step
+    if (b4_conv) {
+      std::array<lfric::Field, nummr> mr_b4;
+      for (int i = 0; i < nummr; ++i) {
+        mr_b4[i] = lfric::Field(m.mr[i].fs_ptr(), "mr_b4_conv");
+        export_field(store[mrn(i)], mr_b4[i], nc);
+      }
+      moisture_conservation(m, m.rho, mr_b4, "Before conv");
+    } else {
+      moisture_conservation(m, rho ? *rho : m.rho, m.mr, "After cloud");
+    }
   }
   if (!b4_conv && nml_.get_logical("microphysics", "l_mcr_precfrac", false)) {
     // the prognostic precipitation fraction's checks, after the cloud update. The Fortran passes the prognostic

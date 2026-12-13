@@ -38,8 +38,6 @@ void conservation_algorithm(Model& model) {
   const Coordinates& c = model.coordinates;
   if (c.transform.xyz || c.transform.to_stretch)
     throw std::runtime_error("gungho_model port: conservation diagnostics are ported for native coordinates only");
-  if (s.moisture_formulation != "dry")
-    throw std::runtime_error("gungho_model port: conservation diagnostics are ported for dry runs only");
   FemConstants& fc = *model.constants;
   const kernels::QuadratureViews& q = fc.quadrature();  // element order + 3 points
   const auto w3 = model.fs(FsKind::W3);
@@ -56,12 +54,15 @@ void conservation_algorithm(Model& model) {
     builtins::setval_c(f, 0.0);
   }
   const Field& geopotential = get_geopotential(model);
-  // The moisture mixing ratios of a dry run: all zero.
-  std::array<Field, nummr> mr;
-  for (Field& f : mr) {
-    f = Field(wt_ptr, "mr");
-    builtins::setval_c(f, 0.0);
-  }
+  // The moisture mixing ratios (all zero in a dry run).
+  std::array<Field, nummr> mr_zero;
+  const bool moist = s.moisture_formulation != "dry";
+  if (!moist)
+    for (Field& f : mr_zero) {
+      f = Field(wt_ptr, "mr");
+      builtins::setval_c(f, 0.0);
+    }
+  const std::array<Field, nummr>& mr = moist ? model.mr : mr_zero;
   ops::check_coordinates(c);
   const r_def cv = s.cp - s.rd;
   const r_def omega = s.gw.scaled_omega;

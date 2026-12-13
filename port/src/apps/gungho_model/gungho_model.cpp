@@ -179,7 +179,7 @@ Settings Settings::from_file(const std::string& path) {
              {"section_choice", "iau_surf"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
-    // conservation.cpp and moisture_conservation: dry runs only.
+    // conservation.cpp and moisture_conservation: the budgets and the water species.
     ph.external_forcing = nml.get_logical("section_choice", "external_forcing", false);
     if (ph.external_forcing) {
       ph.theta_forcing = nml.get_string("external_forcing", "theta_forcing", "none");
@@ -1549,7 +1549,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
   if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
   initialise_output(model);
-  if (s.use_physics && s.physics.write_conservation_diag) conservation_algorithm(model);
+  if (s.use_physics && s.physics.write_conservation_diag) {
+    conservation_algorithm(model);
+    if (s.moisture_formulation != "dry") moisture_conservation(model, model.rho, model.mr, "Before timestep");
+  }
 }
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
@@ -1564,6 +1567,10 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   if (s.use_physics && s.physics.write_conservation_diag) {
     // gungho_step: the budgets after the step, and the wind and theta ranges.
     conservation_algorithm(model);
+    if (s.moisture_formulation != "dry") {
+      moisture_conservation(model, model.rho, model.mr, "After timestep");
+      if (model.atm && s.physics.cloud == "um") model.atm->moisture_fluxes();
+    }
     log_field_minmax(LogLevel::Info, " u", model.u);
     log_field_minmax(LogLevel::Info, "theta", model.theta);
   }
