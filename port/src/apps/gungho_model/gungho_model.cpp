@@ -1531,12 +1531,17 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       s.wind_profile == "dcmip301")
     init_u_by_projection(model);
   }
+  // The Fortran's init_lbcs_analytic_alg multiplies the wind by the LBC masks before the physics' first
+  // map_physics_fields, whose split_wind exchanges u (overwriting the annexed dofs with the owners' values): the
+  // analytic LBC fields keep the annexed dofs of this earlier u.
+  Field u_for_lbc(model.fs(FsKind::W2), "u_for_lbc");
+  Kokkos::deep_copy(u_for_lbc.data(), model.u.data());
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
   if (s.lam.on) {
     if (s.method != "semi_implicit" && s.method != "tr_bdf2")
       throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit and TR-BDF2 steppers only");
-    lam_initialise(model);
+    lam_initialise(model, u_for_lbc);
   }
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
