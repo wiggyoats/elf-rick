@@ -113,7 +113,7 @@ threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
-   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); ~~mixmol~~ (done 2026-12-12), stretched meshes,
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
