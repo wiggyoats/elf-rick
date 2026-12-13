@@ -132,7 +132,7 @@ void onion_masks(Model& model, LamFields& f) {
 
 }  // namespace
 
-void lam_initialise(Model& model) {
+void lam_initialise(Model& model, const Field& u_init) {
   const Settings::Lam& l = model.settings.lam;
   log_event("GungHo: Creating lbc fields...");
   model.lam = std::make_shared<LamFields>();
@@ -216,11 +216,11 @@ void lam_initialise(Model& model) {
   f.boundary_u_driving = Field(w2, "boundary_u_driving");
   f.boundary_u_diff = Field(w2, "boundary_u_diff");
   builtins::setval_c(f.boundary_u_diff, 0.0);
-  builtins::X_times_Y(f.lbc_u, model.u, f.lbc_w2);
+  builtins::X_times_Y(f.lbc_u, u_init, f.lbc_w2);
   builtins::X_times_Y(f.lbc_rho, model.rho, f.lbc_w3);
   builtins::X_times_Y(f.lbc_exner, model.exner, f.lbc_w3);
   builtins::X_times_Y(f.lbc_theta, model.theta, f.lbc_wtheta);
-  builtins::X_times_Y(f.boundary_u_driving, model.u, f.boundary_w2);
+  builtins::X_times_Y(f.boundary_u_driving, u_init, f.boundary_w2);
   if (model.settings.moisture_formulation != "dry")
     for (int i = 0; i < nummr; ++i) {
       f.lbc_mr[i] = Field(wt, "lbc_mr");

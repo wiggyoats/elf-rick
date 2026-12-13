@@ -89,7 +89,7 @@ bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
 blpert) is bit for bit (2026-12-12). The port still refuses stretched meshes, LBCs from file,
 `transport_overwrite_freq='all'` and the axial angular momentum on lon-lat coordinates. `lam-ral4-2T-seuk` (8 ranks, 2
-threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
+threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk` is bit for bit (2026-12-13).
 
 ## Order of work
 
@@ -113,7 +113,7 @@ threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
-   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ral4-2T on 8 ranks (open); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    LBCs from file (Met Office data, item 10).
 10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
