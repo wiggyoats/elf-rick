@@ -74,9 +74,12 @@ Tracers collections(Model& model) {
         add(t.last_pos, n);
     if (gm == "dust_and_clim")
       for (const char* n : {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"}) add(t.last_pos, n);
-    if (nml.get_logical("aerosol", "murk_prognostic", false))
-      throw std::runtime_error("gungho_model port: transport of the prognostic murk aerosol is not ported");
   }
+  // murk_prognostic: murk_alg (emission from the murk_source ancillary, tr_mix), its transport as a tracer, the
+  // scavenging in mphys/casim and the visibility are not ported. (The Fortran initialises murk to 0 only with
+  // aerosol='um', which is not ported either; with aerosol 'none' the field is left uninitialised.)
+  if (nml.get_logical("aerosol", "murk_prognostic", false))
+    throw std::runtime_error("gungho_model port: the prognostic murk aerosol (murk_prognostic) is not ported");
   if (nml.get_logical("convection", "l_conv_prog_dtheta", false) && nml.get_logical("convection", "adv_conv_prog_dtheta", false))
     add(t.all_gen, "conv_prog_dtheta");
   if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))
