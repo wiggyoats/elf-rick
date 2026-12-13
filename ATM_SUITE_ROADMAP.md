@@ -108,7 +108,7 @@ threads) runs but is not yet bit for bit (JOURNAL 2026-12-12).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
-   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); strattrop chemistry and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); strattrop chemistry (blocked: the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21) and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained.
