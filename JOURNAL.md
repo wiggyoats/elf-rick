@@ -5430,3 +5430,20 @@ to run on lam-ral4-seuk for 2 steps, all 30 conservation lines matched the Fortr
 LAM cases are moist, and the moist conservation diagnostics (`moisture_conservation_alg` at its call sites, the
 water species) are not ported.
 
+## 2026-12-13 — Moist conservation diagnostics: glob-gal10-cons bit for bit
+
+`atm_glob_gal10_cons` (1 rank) and `atm_glob_gal10_cons_mpi6` (6 ranks, the rose-stem `nwp_gal10_debug-C12`
+layout) run gal10 with `io.write_conservation_diag=.true.` and match the Fortran in the checksums and every numeric
+log line (422 `Conservation:` lines over 4 steps).
+
+The Fortran logs `conservation_algorithm` before the first step and after each step, and `moisture_conservation_alg`
+(the dry mass, each water species' mass and the total water: rho_d times the mixing ratio, summed on the shifted mesh
+with the finite-volume mass matrix) at Before/After timestep, slow, transport, fast and solve, and After cloud; then
+`moisture_fluxes_alg` (the boundary layer's flux in, the microphysics' and convection's flux out). The port printed
+zeros for the water and lacked most of those call sites; it now has them all for the semi-implicit stepper, and the
+energetics use the model's mixing ratios (moist internal energy). Before conv, After mixing and After
+solver_correction are ported but not exercised by a test.
+
+Still missing: the TR-BDF2 stepper's four solve stages (Before/After TR solve, Before/After BDF solve), so TR-BDF2
+with moisture and `write_conservation_diag` lacks those lines.
+

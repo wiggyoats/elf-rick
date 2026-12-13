@@ -142,23 +142,47 @@ void held_suarez_wind(Model& model, const Field& du, const r_def dt) {
   builtins::inc_X_times_Y(du, f.da_at_w2);
 }
 
-// Port of moisture_conservation_alg for a dry model: the dry mass
-// (compute_total_mass_alg, finite-element method: the sum of M3 rho) and the
-// mass of each water species, which is exactly zero without moisture.
+// Port of moisture_conservation_alg: the dry mass (compute_total_mass_alg, finite-element method: the sum of M3 rho)
+// and the mass of each water species and of all of them, rho_d m_X on the shifted mesh (the density mapped there by
+// obtain_shifted_rho, the mixing ratios viewed on the shifted W3 as they share its dof numbering). A dry model has
+// no water: exactly zero.
 }  // namespace
 
-void moisture_conservation(Model& model, const Field& rho, const std::string& stage) {
+void moisture_conservation(Model& model, const Field& rho, const std::array<Field, nummr>& mr, const std::string& stage) {
   const Field mass(rho.fs_ptr(), "mass"), ones(rho.fs_ptr(), "ones");
   ops::dg_matrix_vector(mass, rho, model.constants->mass_matrix(FsKind::W3));
   builtins::setval_c(ones, 1.0);
   const r_def total_dry = builtins::X_innerproduct_Y(mass, ones);  // sum_X
+  const bool moist = model.settings.moisture_formulation != "dry";
+  r_def water[nummr] = {}, total_water_sum = 0.0;
+  if (moist) {
+    const auto sh_w3 = mesh_fs(model, 1, FsKind::W3);
+    const Operator& mm_sh = model.shifted->constants->mass_matrix(FsKind::W3);
+    const Field sh_mass(sh_w3, "mass_shifted"), sh_ones(sh_w3, "ones_shifted");
+    builtins::setval_c(sh_ones, 1.0);
+    const auto total_mass = [&](const Field& f) {
+      ops::dg_matrix_vector(sh_mass, f, mm_sh);
+      return builtins::X_innerproduct_Y(sh_mass, sh_ones);
+    };
+    const Field total_water(mr[0].fs_ptr(), "total_water");
+    builtins::setval_c(total_water, 0.0);
+    const Field rho_d_shifted = obtain_shifted_rho(model, rho);
+    const Field rho_x_shifted(sh_w3, "rho_X_shifted");
+    for (int i = 0; i < nummr; ++i) {
+      builtins::inc_X_plus_Y(total_water, mr[i]);
+      builtins::X_times_Y(rho_x_shifted, mr[i].viewed_on(sh_w3), rho_d_shifted);
+      water[i] = total_mass(rho_x_shifted);
+    }
+    builtins::X_times_Y(rho_x_shifted, total_water.viewed_on(sh_w3), rho_d_shifted);
+    total_water_sum = total_mass(rho_x_shifted);
+  }
   log_event("Conservation: dry mass, " + stage + fortran_e(total_dry, 32, 12));
   for (int i = 1; i <= nummr; ++i) {
     char idx[8];
     std::snprintf(idx, sizeof idx, "%3d", i);
-    log_event("Conservation: mass of water species" + std::string(idx) + ", " + stage + fortran_e(0.0, 32, 12));
+    log_event("Conservation: mass of water species" + std::string(idx) + ", " + stage + fortran_e(water[i - 1], 32, 12));
   }
-  log_event("Conservation: total water, " + stage + fortran_e(0.0, 32, 12));
+  log_event("Conservation: total water, " + stage + fortran_e(total_water_sum, 32, 12));
 }
 
 namespace {
@@ -267,7 +291,7 @@ int fast_physics_outer = 0;
 void slow_physics(Model& model, const Field& du, const Field& dtheta, const std::array<Field, nummr>& mr) {
   const Settings::Physics& p = model.settings.physics;
   fast_physics_outer = 0;
-  if (p.write_conservation_diag) moisture_conservation(model, model.rho, "Before slow");
+  if (p.write_conservation_diag) moisture_conservation(model, model.rho, mr, "Before slow");
   builtins::setval_c(dtheta, 0.0);
   builtins::setval_c(du, 0.0);
   if (p.um_physics) {
@@ -343,8 +367,10 @@ void slow_physics(Model& model, const Field& du, const Field& dtheta, const std:
     }
   }
   print_field_stats(model, dtheta, "dtheta slow", LogLevel::Info, -20.0, 20.0);
-  if (model.settings.moisture_formulation != "dry")
+  if (model.settings.moisture_formulation != "dry") {
     for (const Field& m : mr) enforce_lower_bound(m, 0.0);
+    if (p.write_conservation_diag) moisture_conservation(model, model.rho, mr, "After slow");
+  }
 }
 
 void calc_phys_predictors_no_dynamics(Model& model, const Bundle& state_after_slow) {
@@ -386,12 +412,18 @@ void smagorinsky_outer(Model& model, const Field& du, const Field& dtheta, const
 void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);
+  const bool moist = s.moisture_formulation != "dry";
+  // fast_physics_alg: the water budget in the last outer iteration (rho is the start-of-step density)
+  const bool diag = s.physics.write_conservation_diag && moist && fast_physics_outer + 1 == s.outer_iterations;
+  if (diag) moisture_conservation(model, model.rho, model.mr, "Before fast");
   if (s.physics.um_physics) {
     model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer);
     print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
+    if (diag) moisture_conservation(model, model.rho, model.mr, "After fast");
     return;
   }
+  ++fast_physics_outer;
   const Field theta_latest(f.theta_star.fs_ptr(), "theta_latest"), u_latest(f.u_star.fs_ptr(), "u_latest");
   builtins::setval_X(theta_latest, f.theta_star);
   builtins::setval_X(u_latest, f.u_star);
@@ -411,8 +443,10 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   builtins::X_minus_Y(dtheta, theta_latest, f.theta_star);
   builtins::X_minus_Y(du, u_latest, f.u_star);
   print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
-  if (s.moisture_formulation != "dry")
+  if (moist) {
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
+    if (diag) moisture_conservation(model, model.rho, model.mr, "After fast");
+  }
 }
 
 // map_physics_winds (the sampled winds at cell centres) for the algorithms of the UM physics.

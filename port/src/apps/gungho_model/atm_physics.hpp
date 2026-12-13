@@ -48,7 +48,10 @@ class AtmPhysics {
   // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment
   // dtheta_cld, and the mixing ratios, which the model holds.
   void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld,
-                    bool b4_conv = false);
+                    bool b4_conv = false, const lfric::Field* rho = nullptr);
+  // moisture_fluxes_alg (write_conservation_diag): the moisture mass the boundary layer adds and the microphysics and
+  // convection remove in the step.
+  void moisture_fluxes();
 
   atm::Store store;
 
