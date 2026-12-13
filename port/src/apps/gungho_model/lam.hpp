@@ -32,8 +32,8 @@ struct LamFields {
 };
 
 // The masks and the analytic LBC fields, after the prognostic fields are
-// initialised (create_lbc_fields, init_lbcs_analytic_alg).
-void lam_initialise(Model& model);
+// initialised (create_lbc_fields, init_lbcs_analytic_alg). u_init is the wind as init_lbcs_analytic_alg sees it.
+void lam_initialise(Model& model, const lfric::Field& u_init);
 
 // overwrite_blending_zone_rtran: lam_field takes fill_field's values in the columns whose onion layer exceeds
 // rim_width - depth (lbc_method 'onion_layer' only).

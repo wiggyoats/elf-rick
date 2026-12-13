@@ -5393,3 +5393,25 @@ fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISS
 gal10-strattrop` makes the case; it has no reference. Going on needs either setting those fields in the reference
 Fortran (a local patch to the reference) or the emission ancillaries (item 10).
 
+## 2026-12-13 — ral4-2T: the SE-UK limited area on 8 ranks, bit for bit
+
+`atm_lam_ral4_2T_seuk` (8 ranks, 2 threads, 4 steps) now matches the Fortran bit for bit.
+
+The first difference was not in a step at all but in the analytic LBC fields, made once at initialisation. The
+Fortran's `init_lbcs_analytic_alg` forms `lbc_u = u * w2_lbc_mask` and `boundary_u_driving = u * w2_boundary_mask`
+over the annexed dofs right after the wind is initialised, while `u` is still dirty, so the annexed dofs keep this
+rank's own values from the projection solve. The port initialised the physics first, and the physics' first
+`map_physics_fields` (`split_wind`) exchanges `u`, which replaced the annexed dofs with the owners' values (about
+1e-16 apart) before the LBC fields were formed. Every `overwrite_blending_zone(u_star, lbc_u)` in the physics
+predictors then put those values into `u_star`, and from there into the boundary layer's `u_latest`, `du` and
+`rhokm`, `diss_u`/`diss_v`, `u_in_w3`/`v_in_w3`, `mr_n` and the tile temperatures at partition-edge cells. Only with
+radiation, the Leonard term and Smagorinsky all on did it reach the checksums. The port now copies `u` before the
+physics is initialised and builds the two LBC fields from the copy (`lam_initialise(model, u_init)`). On one rank
+there is no halo, so nothing changes there.
+
+Not a defect, but worth knowing: the LBC fields' annexed values depend on the initialisation order.
+
+Found by a Sonnet helper with dumps of `u` and its relatives at matching points in both codes (a dump-instrumented
+copy of the Fortran capture build, `working-capture-dyn`, binary `install/lfric_atm.capture-dyn`, outside git).
+The case dir now keeps the Fortran's `PET0.lfric_atm.Log` for the multi-rank test's log comparison.
+
