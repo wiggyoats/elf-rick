@@ -268,8 +268,9 @@ Settings Settings::from_file(const std::string& path) {
       l.solver_boundary_depth = nml.get_int("boundaries", "solver_boundary_depth");
       l.transport_boundary_depth = nml.get_int("boundaries", "transport_boundary_depth");
       l.transport_overwrite_freq = nml.get_string("boundaries", "transport_overwrite_freq", "final");
-      if (l.transport_overwrite_freq != "final" && l.transport_overwrite_freq != "split_step")
-        throw std::runtime_error("gungho_model port: transport_overwrite_freq 'all' is not ported");
+      if (l.transport_overwrite_freq != "final" && l.transport_overwrite_freq != "split_step" &&
+          l.transport_overwrite_freq != "all")
+        throw std::runtime_error("gungho_model port: unknown transport_overwrite_freq " + l.transport_overwrite_freq);
     } else if (method == "coordinate_based") {
       if (l.non_periodic)
         throw std::runtime_error("gungho_model port: coordinate-based boundaries are ported on periodic meshes only");

@@ -563,6 +563,13 @@ void FluxPrecomputations::compute_ref_mass_x_and_y(const int step, const int m) 
   builtins::X_minus_Y(st.ref_mass_x, prev, increment_x);
   fv_difference(increment_y, flux, Difference::y);
   builtins::X_minus_Y(st.ref_mass_y, prev, increment_y);
+  // transport_overwrite_freq 'all': the blending zone takes the previous mass's values. (The Fortran indexes the
+  // overwritten fields with step rather than step_idx; the same while step <= num_steps.)
+  const auto& l = model.settings.lam;
+  if (l.on && l.onion && l.transport_overwrite_freq == "all") {
+    overwrite_blending_zone(model, st.ref_mass_x, prev, l.transport_boundary_depth);
+    overwrite_blending_zone(model, st.ref_mass_y, prev, l.transport_boundary_depth);
+  }
 }
 
 const Field& FluxPrecomputations::ref_mass_x(const int step, const int m) {
@@ -1108,6 +1115,11 @@ void ffsl_hori_splitting(FieldTransport& ft, Field& mass_flux, const Field& fiel
     fv_difference(increment_y, flux_first, Difference::y);
     swift_inner_update(field_x, field_n, dry_mass_x, dry_mass_n, increment_x, step_dt);
     swift_inner_update(field_y, field_n, dry_mass_y, dry_mass_n, increment_y, step_dt);
+    // transport_overwrite_freq 'all': the blending zone of the half-step fields is reset to the field's start values.
+    if (model.settings.lam.on && model.settings.lam.onion && model.settings.lam.transport_overwrite_freq == "all") {
+      overwrite_blending_zone(model, field_x, field_n, model.settings.lam.transport_boundary_depth);
+      overwrite_blending_zone(model, field_y, field_n, model.settings.lam.transport_boundary_depth);
+    }
   }
   // --- outer step
   {
@@ -1604,6 +1616,11 @@ void horizontal_sl_advective(FieldTransport& ft, const Field& field_np1, const F
   builtins::X_minus_Y(half_increment_y, field_n, field_yp);
   builtins::inc_a_times_X(one_over_dt, half_increment_y);
   builtins::X_minus_bY(field_y, field_n, half_dt, half_increment_y);
+  // transport_overwrite_freq 'all': the blending zone of the half-step fields is reset to the field's start values.
+  if (model.settings.lam.on && model.settings.lam.onion && model.settings.lam.transport_overwrite_freq == "all") {
+    overwrite_blending_zone(model, field_x, field_n, model.settings.lam.transport_boundary_depth);
+    overwrite_blending_zone(model, field_y, field_n, model.settings.lam.transport_boundary_depth);
+  }
   static int dump_call = 0;
   const bool dump = std::getenv("LFRIC_DUMP_XH") != nullptr;
   if (dump) {
