@@ -2030,6 +2030,12 @@ void theta_moist_source(FfslTransport& tc, const Field& theta, const std::array<
 }
 
 
+Field obtain_shifted_rho(Model& model, const Field& rho) {
+  const Field out(mesh_fs(model, 1, FsKind::W3), "rho_shifted");
+  psy::invoke(ffsl_k::apply_w3_to_sh_w3_kernel{}, out, rho, mesh_detj_fv(model, 1), mesh_detj_fv(model, 0));
+  return out;
+}
+
 // Port of solver_moist_correction_alg (solver_moisture_conservation): the
 // transported mixing ratios corrected so that, with the solver's dry mass
 // flux, each is conserved: an upwind flux of rho*m on the shifted mesh,
@@ -2065,6 +2071,7 @@ void solver_moist_correction(Model& model, const std::array<Field, 6>& mr, const
     builtins::X_divideby_Y(mr[i].viewed_on(sh_w3), rho_x_np1, rho_np1_sh);
     builtins::inc_max_aX(0.0, mr[i]);
   }
+  if (model.settings.physics.write_conservation_diag) moisture_conservation(model, rho_np1, mr, "After solver_correction");
 }
 
 void apply_viscosity(Model& model, const Field& theta, const Field& u, const r_def mu, const r_def dt) {

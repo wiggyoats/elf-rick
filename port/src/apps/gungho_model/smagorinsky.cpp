@@ -230,8 +230,7 @@ void smagorinsky_mixing(Model& model, const Field& theta, const Field& u, const 
   }
   builtins::inc_X_plus_Y(dtheta_io, dtheta);
   builtins::inc_X_plus_Y(du_io, du);
-  if (model.settings.physics.write_conservation_diag && use_moisture)
-    throw std::runtime_error("gungho_model port: moisture conservation after mixing is not ported");
+  if (model.settings.physics.write_conservation_diag && use_moisture) moisture_conservation(model, rho, model.mr, "After mixing");
   // mixing_alg
   builtins::inc_X_plus_Y(theta, dtheta_io);
   builtins::inc_X_plus_Y(u, du_io);

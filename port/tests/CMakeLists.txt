@@ -301,6 +301,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_aqua_mpi6|atm/glob-aqua-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 6 processes: land tiles and orographic drag across partitions
       "gungho_model|atm_glob_gal10_mpi6|atm/glob-gal10-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 with io.write_conservation_diag (nwp_gal10_debug-C12's cons_diag), 4 steps: the energy budgets and the
+      # moisture_conservation_alg water lines at every call site
+      "gungho_model|atm_glob_gal10_cons|atm/glob-gal10-cons|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 processes, nwp_gal10_debug-C12's layout
+      "gungho_model|atm_glob_gal10_cons_mpi6|atm/glob-gal10-cons-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel
       "gungho_model|atm_glob_gal10_threads_4|atm/glob-gal10|1|4|--program-name=lfric_atm --reference-order"
       # the suite's nwp_gal10-C12 (80 km L70 grid, wind_mono_top) from an analytic start, 24 steps

@@ -1453,6 +1453,9 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
         wind_transport_with(model, advection_inc[igh_u], advected_fields[igh_u], transport_field);
     }
     if (moist) {
+      if (model.settings.use_physics && model.settings.physics.write_conservation_diag && os && os->rho_d_n &&
+          outer == model.settings.outer_iterations)
+        moisture_conservation(model, *os->rho_d_n, *mr_in, "Before transport");
       // moist_mr_transport_alg: the first nummr_to_transport mixing
       // ratios are transported, the rest copied.
       log_event("Transporting moisture mixing ratio fields...", LogLevel::Debug);
@@ -1573,6 +1576,9 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
   }
 
   if (moist) {
+    if (model.settings.use_physics && model.settings.physics.write_conservation_diag && os && os->rho_d_n &&
+        outer == model.settings.outer_iterations)
+      moisture_conservation(model, *os->rho_d_n, *mr_in, "Before transport");
     // moist_mr_transport_alg: the first nummr_to_transport mixing ratios are transported, the rest copied.
     log_event("Transporting moisture mixing ratio fields...", LogLevel::Debug);
     const int i = t.index_of("moisture");
