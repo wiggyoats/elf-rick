@@ -5549,3 +5549,13 @@ still refuses (phase 2); `LFRIC_COSP_PHASE1_ONLY` returns instead, for checking.
 averaging group's `freq_op` (XIOS samples an averaged field every `freq_op`, not only at output times), the COSP XIOS
 axes are defined, and four unported ice effective-radius lines in `socrates_set_diag` are filled.
 
+## 2026-12-14 — COSP phase 2: ISCCP bit for bit
+
+`cosp_mod.cpp` ports the COSP driver path the ISCCP simulator takes: the input setup of cosp_mod (the
+`l_profile_last` branch LFRic uses), the ISCCP part of cosp_init, `icarus_subcolumn`, the joint histogram of
+`icarus_column`, `hist2D`, and the fill of the ctp-tau histogram. COSP works in single precision (`wp = sp`), so all
+of it is `float`, with gfortran's typing of mixed expressions. Hand-ported: icarus is small, and its whole-array
+expressions became per-profile loops in the same order. The ISCCP histogram matches the Fortran's captures on all
+four calls (about 2000 non-zero entries on each clouded step). With a CALIPSO diagnostic requested the port still
+refuses (phase 3); `LFRIC_COSP_PHASE2_ONLY` fills ISCCP only, for checking.
+
