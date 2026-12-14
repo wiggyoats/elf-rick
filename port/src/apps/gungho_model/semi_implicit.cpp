@@ -971,6 +971,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_X(model.rho, state_[igh_d]);
     builtins::setval_X(model.exner, state_[igh_p]);
     map_physics_fields(model);
+    if (model.atm) model.atm->aerosol_ukca();  // aerosol_ukca_alg (run with or without wave dynamics)
   }
 
   void step(Model& model) override {

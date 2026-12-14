@@ -11,6 +11,8 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_setup_indices.hpp"
+#include "physics/ukca/gen/umerf_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -18,6 +20,23 @@ namespace lfric::physics::uk {
 void ukca_remode(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt_p, double* drydp_p, int imerge, double* bud_aer_mas_p, int* n_merge_1d_p, double* pmid_p) {
   using ukca_config_specification_mod::glomap_variables;
   using ukca_mode_setup::nmodes;
+  using ukca_mode_setup::cp_su;
+  using ukca_mode_setup::cp_bc;
+  using ukca_mode_setup::cp_oc;
+  using ukca_mode_setup::cp_so;
+  using ukca_mode_setup::cp_no3;
+  using ukca_mode_setup::cp_nh4;
+  using ukca_mode_setup::cp_mp;
+  using ukca_mode_setup::mode_nuc_sol;
+  using ukca_mode_setup::mode_ait_sol;
+  using ukca_mode_setup::mode_acc_sol;
+  using ukca_setup_indices::nmasmergbcintr23;
+  using ukca_setup_indices::nmasmergocintr23;
+  using ukca_setup_indices::nmasmergsointr23;
+  using ukca_setup_indices::nmasmergsuintr23;
+  using ukca_setup_indices::nmasmergntintr23;
+  using ukca_setup_indices::nmasmergnhintr23;
+  using ukca_setup_indices::nmasmergmpintr23;
   V2<double> nd{nd_p, 1, (nbox), 1, (nmodes)};
   V3<double> md{md_p, 1, (nbox), 1, (nmodes), 1, (glomap_variables.ncp)};
   V2<double> mdt{mdt_p, 1, (nbox), 1, (nmodes)};
@@ -92,7 +111,71 @@ void ukca_remode(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt_
           dp_thresh2 = std::sqrt((dp * dp_ip1));
         }
         if ((((dp > dp_thresh1)) || ((imerge == 3)))) {
-          throw std::runtime_error("ukca_remode: lines 247-408 not ported (not run in the BOMEX reference)");
+          if ((nd(jl, imode) > num_eps(imode))) {
+            n_merge_1d(jl, imode) = (n_merge_1d(jl, imode) + one_kind_intthirtytwo);
+            lnratn = std::log((dp_thresh2 / dp));
+            erfnum = ((lnratn / std::sqrt(2.0)) / std::log(sigmag(imode)));
+            frac_n = (0.5 * ((1.0 + umerf(erfnum))));
+            if ((frac_n < 0.5)) frac_n = 0.5;
+            deln = (nd(jl, imode) * ((1.0 - frac_n)));
+            log2sg = (std::log(sigmag(imode)) * std::log(sigmag(imode)));
+            dp2 = std::exp((std::log(dp) + (3.0 * log2sg)));
+            lnratm = std::log((dp_thresh2 / dp2));
+            erfmas = ((lnratm / std::sqrt(2.0)) / std::log(sigmag(imode)));
+            frac_m = (0.5 * ((1.0 + umerf(erfmas))));
+            if ((frac_m < 0.001)) frac_m = 0.001;
+            newn = (nd(jl, imode) - deln);
+            newnp1 = (nd(jl, (imode + 1)) + deln);
+            if ((newn > num_eps(imode))) {
+              { const int _e5 = (*ncp);
+              for (icp = 1; icp <= _e5; ++icp) {
+                if (component(imode, icp)) {
+                  dm(icp) = ((md(jl, imode, icp) * nd(jl, imode)) * ((1.0 - frac_m)));
+                  if ((imode == mode_nuc_sol)) {
+                    throw std::runtime_error("ukca_remode: lines 291-299 not ported (not run in the BOMEX reference)");
+                  }
+                  if ((imode == mode_ait_sol)) {
+                    if ((((icp == cp_su)) && ((nmasmergsuintr23 > 0)))) bud_aer_mas(jl, nmasmergsuintr23) = (bud_aer_mas(jl, nmasmergsuintr23) + dm(icp));
+                    if ((((icp == cp_bc)) && ((nmasmergbcintr23 > 0)))) bud_aer_mas(jl, nmasmergbcintr23) = (bud_aer_mas(jl, nmasmergbcintr23) + dm(icp));
+                    if ((((icp == cp_oc)) && ((nmasmergocintr23 > 0)))) bud_aer_mas(jl, nmasmergocintr23) = (bud_aer_mas(jl, nmasmergocintr23) + dm(icp));
+                    if ((((icp == cp_so)) && ((nmasmergsointr23 > 0)))) bud_aer_mas(jl, nmasmergsointr23) = (bud_aer_mas(jl, nmasmergsointr23) + dm(icp));
+                    if ((((icp == cp_no3)) && ((nmasmergntintr23 > 0)))) bud_aer_mas(jl, nmasmergntintr23) = (bud_aer_mas(jl, nmasmergntintr23) + dm(icp));
+                    if ((((icp == cp_nh4)) && ((nmasmergnhintr23 > 0)))) bud_aer_mas(jl, nmasmergnhintr23) = (bud_aer_mas(jl, nmasmergnhintr23) + dm(icp));
+                    if ((((icp == cp_mp)) && ((nmasmergmpintr23 > 0)))) bud_aer_mas(jl, nmasmergmpintr23) = (bud_aer_mas(jl, nmasmergmpintr23) + dm(icp));
+                  }
+                  if ((imode == mode_acc_sol)) {
+                    throw std::runtime_error("ukca_remode: lines 327-353 not ported (not run in the BOMEX reference)");
+                  }
+                } else {
+                  dm(icp) = 0.0;
+                }
+              } }
+              mdt(jl, imode) = 0.0;
+              { const int _e6 = (*ncp);
+              for (icp = 1; icp <= _e6; ++icp) {
+                if (component(imode, icp)) {
+                  md(jl, imode, icp) = ((((nd(jl, imode) * md(jl, imode, icp)) - dm(icp))) / newn);
+                  mdt(jl, imode) = (mdt(jl, imode) + md(jl, imode, icp));
+                } else {
+                  md(jl, imode, icp) = 0.0;
+                }
+              } }
+              nd(jl, imode) = newn;
+              mdt(jl, (imode + 1)) = 0.0;
+              { const int _e7 = (*ncp);
+              for (icp = 1; icp <= _e7; ++icp) {
+                if (component((imode + 1), icp)) {
+                  md(jl, (imode + 1), icp) = ((((nd(jl, (imode + 1)) * md(jl, (imode + 1), icp)) + dm(icp))) / newnp1);
+                  mdt(jl, (imode + 1)) = (mdt(jl, (imode + 1)) + md(jl, (imode + 1), icp));
+                } else {
+                  md(jl, (imode + 1), icp) = 0.0;
+                }
+              } }
+              nd(jl, (imode + 1)) = newnp1;
+            }
+          } else {
+            throw std::runtime_error("ukca_remode: lines 401-406 not ported (not run in the BOMEX reference)");
+          }
         }
       }
     } }

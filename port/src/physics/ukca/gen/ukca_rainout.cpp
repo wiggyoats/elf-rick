@@ -143,7 +143,13 @@ void ukca_rainout(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt
           scav1 = 0.0;
           scav1m = 0.0;
         } else {
-          throw std::runtime_error("ukca_rainout: lines 297-306 not ported (not run in the BOMEX reference)");
+          scav1 = (1.0 - frac_n);
+          log2sg = (std::log(sigmag(imode)) * std::log(sigmag(imode)));
+          dp2 = std::exp((std::log(dp) + (3.0 * log2sg)));
+          lnratm = std::log(((nscavact * 2.0) / dp2));
+          erfmas = ((lnratm / std::sqrt(2.0)) / std::log(sigmag(imode)));
+          frac_m = (0.5 * ((1.0 + umerf(erfmas))));
+          scav1m = (1.0 - frac_m);
         }
       } else {
         scav1 = 0.0;
