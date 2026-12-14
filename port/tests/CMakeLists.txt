@@ -313,6 +313,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # clim_gal10-C12's climate opt (UKCA aerosol, stochastic physics, time-varying CO2/CH4/N2O/CFC12/HFC134a, the energy
       # correction 'apply' with reset_hours 1 so that it is updated at steps 2 and 4 and heats the model at 3 and 4), 4 steps
       "gungho_model|atm_glob_gal10_clim|atm/glob-gal10-clim|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim with COSP (l_cosp, 64 subcolumns) sampled through the case's own iodef.xml (the lfric_cosp file;
+      # make_glob_cases.sh gal10-clim-cosp regenerates it): cosp_alg runs on every step, ISCCP and CALIPSO included
+      "gungho_model|atm_glob_gal10_clim_cosp|atm/glob-gal10-clim-cosp|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-tr_bdf2 with write_conservation_diag: moisture_conservation_alg at the TR and BDF2 solve stages
       "gungho_model|atm_glob_gal10_trbdf2_cons|atm/glob-gal10-trbdf2-cons|1|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel
