@@ -138,7 +138,58 @@ void um_ukca_init_dust_only(const lfric::NamelistFile& nml, int ncells_ukca, dou
   um_ukca_init(nml, ncells_ukca, timestep);
 }
 
+namespace {
+// UKCA field names (fldname_*, as ukca_get_tracer_varlist returns). The tracer list of StratTrop (chem_scheme 'strattrop', GLOMAP-mode UKCA) when UKCA itself is not set up (um_ukca_init
+// does not yet port the StratTrop set-up): the names ukca_get_tracer_varlist returns, as conv_gr's select case knows them.
+// The chemistry tracers (advt) of the 80 StratTrop fields except the steady-state o1d, the lumped-away no2, bro and hcl
+// (not tracers), and age_of_air (only with l_ukca_ageair, false in um_ukca_init); with l_ukca_ro2_ntp the RO2 class is not
+// a tracer; then the GLOMAP precursors and mode tracers (7-mode set), then passive_o3 (ukca_tracers_mod 330-333).
+// The order is not the Fortran's (that comes from the mechanism's species list); convection treats each tracer alone.
+std::vector<std::string> g_strattrop_tracers;
+}  // namespace
+
+static std::string trim(std::string x) {
+  while (!x.empty() && x.back() == ' ') x.pop_back();
+  return x;
+}
+
+void um_ukca_init_strattrop_tracers(const lfric::NamelistFile& nml) {
+  static const std::string* const chem[] = {
+      &um_ukca_init_mod::fldname_o3p, &um_ukca_init_mod::fldname_o3, &um_ukca_init_mod::fldname_lumped_n, &um_ukca_init_mod::fldname_n, &um_ukca_init_mod::fldname_no, &um_ukca_init_mod::fldname_no3, &um_ukca_init_mod::fldname_n2o5, &um_ukca_init_mod::fldname_ho2no2, &um_ukca_init_mod::fldname_hono2, &um_ukca_init_mod::fldname_h2o2, &um_ukca_init_mod::fldname_ch4, &um_ukca_init_mod::fldname_co, &um_ukca_init_mod::fldname_hcho, &um_ukca_init_mod::fldname_meoo, &um_ukca_init_mod::fldname_meooh,
+      &um_ukca_init_mod::fldname_h, &um_ukca_init_mod::fldname_oh, &um_ukca_init_mod::fldname_ho2, &um_ukca_init_mod::fldname_cl, &um_ukca_init_mod::fldname_cl2o2, &um_ukca_init_mod::fldname_clo, &um_ukca_init_mod::fldname_oclo, &um_ukca_init_mod::fldname_br, &um_ukca_init_mod::fldname_lumped_br, &um_ukca_init_mod::fldname_brcl, &um_ukca_init_mod::fldname_brono2, &um_ukca_init_mod::fldname_n2o, &um_ukca_init_mod::fldname_lumped_cl, &um_ukca_init_mod::fldname_hocl,
+      &um_ukca_init_mod::fldname_hbr, &um_ukca_init_mod::fldname_hobr, &um_ukca_init_mod::fldname_clono2, &um_ukca_init_mod::fldname_cfcl3, &um_ukca_init_mod::fldname_cf2cl2, &um_ukca_init_mod::fldname_mebr, &um_ukca_init_mod::fldname_hono, &um_ukca_init_mod::fldname_c2h6, &um_ukca_init_mod::fldname_etoo, &um_ukca_init_mod::fldname_etooh, &um_ukca_init_mod::fldname_mecho, &um_ukca_init_mod::fldname_meco3, &um_ukca_init_mod::fldname_pan, &um_ukca_init_mod::fldname_c3h8,
+      &um_ukca_init_mod::fldname_n_proo, &um_ukca_init_mod::fldname_i_proo, &um_ukca_init_mod::fldname_n_prooh, &um_ukca_init_mod::fldname_i_prooh, &um_ukca_init_mod::fldname_etcho, &um_ukca_init_mod::fldname_etco3, &um_ukca_init_mod::fldname_me2co, &um_ukca_init_mod::fldname_mecoch2oo, &um_ukca_init_mod::fldname_mecoch2ooh, &um_ukca_init_mod::fldname_ppan, &um_ukca_init_mod::fldname_meono2,
+      &um_ukca_init_mod::fldname_c5h8, &um_ukca_init_mod::fldname_iso2, &um_ukca_init_mod::fldname_isooh, &um_ukca_init_mod::fldname_ison, &um_ukca_init_mod::fldname_macr, &um_ukca_init_mod::fldname_macro2, &um_ukca_init_mod::fldname_macrooh, &um_ukca_init_mod::fldname_mpan, &um_ukca_init_mod::fldname_hacet, &um_ukca_init_mod::fldname_mgly, &um_ukca_init_mod::fldname_nald, &um_ukca_init_mod::fldname_hcooh, &um_ukca_init_mod::fldname_meco3h,
+      &um_ukca_init_mod::fldname_meco2h, &um_ukca_init_mod::fldname_h2, &um_ukca_init_mod::fldname_meoh, &um_ukca_init_mod::fldname_msa, &um_ukca_init_mod::fldname_nh3, &um_ukca_init_mod::fldname_cs2, &um_ukca_init_mod::fldname_csul, &um_ukca_init_mod::fldname_h2s, &um_ukca_init_mod::fldname_so3};
+  static const std::string* const ro2[] = {&um_ukca_init_mod::fldname_meoo, &um_ukca_init_mod::fldname_etoo, &um_ukca_init_mod::fldname_meco3, &um_ukca_init_mod::fldname_n_proo, &um_ukca_init_mod::fldname_i_proo, &um_ukca_init_mod::fldname_etco3, &um_ukca_init_mod::fldname_mecoch2oo};
+  static const std::string* const aero[] = {
+      &um_ukca_init_mod::fldname_dms, &um_ukca_init_mod::fldname_so2, &um_ukca_init_mod::fldname_h2so4, &um_ukca_init_mod::fldname_dmso, &um_ukca_init_mod::fldname_monoterpene, &um_ukca_init_mod::fldname_secondary_organic, &um_ukca_init_mod::fldname_n_nuc_sol, &um_ukca_init_mod::fldname_nuc_sol_su, &um_ukca_init_mod::fldname_nuc_sol_om,
+      &um_ukca_init_mod::fldname_n_ait_sol, &um_ukca_init_mod::fldname_ait_sol_su, &um_ukca_init_mod::fldname_ait_sol_bc, &um_ukca_init_mod::fldname_ait_sol_om, &um_ukca_init_mod::fldname_n_acc_sol, &um_ukca_init_mod::fldname_acc_sol_su, &um_ukca_init_mod::fldname_acc_sol_bc, &um_ukca_init_mod::fldname_acc_sol_om,
+      &um_ukca_init_mod::fldname_acc_sol_ss, &um_ukca_init_mod::fldname_n_cor_sol, &um_ukca_init_mod::fldname_cor_sol_su, &um_ukca_init_mod::fldname_cor_sol_bc, &um_ukca_init_mod::fldname_cor_sol_om, &um_ukca_init_mod::fldname_cor_sol_ss, &um_ukca_init_mod::fldname_n_ait_ins, &um_ukca_init_mod::fldname_ait_ins_bc,
+      &um_ukca_init_mod::fldname_ait_ins_om, &um_ukca_init_mod::fldname_n_acc_ins, &um_ukca_init_mod::fldname_acc_ins_du, &um_ukca_init_mod::fldname_n_cor_ins, &um_ukca_init_mod::fldname_cor_ins_du};
+  const bool ntp = nml.get_logical("chemistry", "l_ukca_ro2_ntp", false);
+  g_strattrop_tracers.clear();
+  for (const std::string* n : chem) {
+    bool skip = false;
+    if (ntp) for (const std::string* r : ro2) skip = skip || r == n;
+    if (!skip) g_strattrop_tracers.push_back(trim(*n));
+  }
+  for (const std::string* n : aero) g_strattrop_tracers.push_back(trim(*n));
+  g_strattrop_tracers.push_back(trim(um_ukca_init_mod::fldname_passive_o3));
+  // ukca_plume_scav's state (the tracer list; glomap_variables%topmode of the 7-mode set-up = mode_cor_insol)
+  auto& s = ukca_plume_scav_state;
+  s.nm_spec_active = g_strattrop_tracers;
+  s.i_ukca_first = 1;
+  s.i_ukca_last = int(s.nm_spec_active.size());
+  s.topmode = 7;
+  s.tracers_only = true;
+}
+
 bool ukca_tracer_names(std::vector<std::string>& names) {
+  if (!g_strattrop_tracers.empty()) {
+    names = g_strattrop_tracers;
+    return true;
+  }
   V1<std::string> v;
   int err = 0;
   std::string msg, rtn;

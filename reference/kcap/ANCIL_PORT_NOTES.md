@@ -138,11 +138,21 @@ Ported (2026-12-14, items 1-3; the port runs step 1 up to the first UKCA call an
 Checked against the Fortran (capture_atm.sh, step 1 and calls 6-8 of aerosol_ukca): every kernel up to conv_gr call 1 `in` is identical
 (jules_exp differs only in stencil_dofmap halo entries, a capture-order artefact, not an input). With um_ukca_init bypassed (temporary hack, removed),
 conv_gr in/out is identical and the aerosol_ukca step-1 inputs match for all emission fields (dms_conc_ocean, 12 GLOMAP and 12 StratTrop
-emissions incl. emiss_no_aircrft, emiss_so2_nat), h2o2_limit, photol_rates (60 x 864 x 71, zero) and the GLOMAP fields. Not matching:
-the 80 tracers after advection (5504 of 61344 values per tracer differ at 1e-11..1e-4 relative; every column, mostly level 0: the port's
-step-1 tracer transport differs from the Fortran for these tracers; not yet diagnosed) and iso2/macro2 (the Fortran gets 9.999999999999999e-16
-after the convective mixing in 56 values where the port stays 1e-15, 32 convective columns; i.e. conv_gr's tracer treatment of the 1e-15
-tracers differs). Emissions on later steps (calls 6-8) were not compared: those calls need the earlier UKCA/photolysis results.
+emissions incl. emiss_no_aircrft, emiss_so2_nat), h2o2_limit, photol_rates (60 x 864 x 71, zero) and the GLOMAP fields. The 80 tracers after step 1 and iso2/macro2 (2026-12-14, second pass): the differences were NOT in the transport or the boundary-layer mixing but in
+**conv_gr's convective tracer transport**. conv_gr call 2 (the last outer iteration, `outer == outer_iterations`; call 1 carries no tracers) copies
+the tracers of `ukca_get_tracer_varlist` into `tot_tracer`, convects them (convec2_6a, and ukca_plume_scav) and copies them back, with level 0 =
+level 1 (conv_gr_kernel_mod.f90 1195-1220, 2844+); in the Fortran that changes 5504 of 61344 values of every chemistry tracer (the convective
+columns plus their level 0), and iso2/macro2 by one ulp (1e-15 -> 9.999999999999999e-16, through the real(r_um) round trip) in 56 values. The port had
+no tracer list: ukca_tracer_names (um_ukca_init.cpp) needs UKCA's set-up, which stops for StratTrop. The earlier "conv_gr in/out identical" check
+only looked at call 1. Fix: `um_ukca_init_strattrop_tracers` (um_ukca_init.cpp, called from conv_gr's init instead of um_ukca_init when
+chem_scheme is strattrop) gives ukca_tracer_names the StratTrop list (the 80 minus o1d, no2, bro, hcl, age_of_air, plus iso2, macro2, the GLOMAP
+tracers, passive_o3; the RO2 class dropped with l_ukca_ro2_ntp) and sets ukca_plume_scav's state; the generated ukca_plume_scav needs UKCA's mode
+set-up, so `ukca_scavenging_mod.cpp` uses its hand version for this case (`tracers_only`), which accepts a mode tracer only while it is all zero
+(true on step 1; it throws "not ported" otherwise). To be replaced by `ukca_get_tracer_varlist` and the generated scavenging when UKCA's
+StratTrop set-up is ported. Checked with kernel captures (um_ukca_init's photolysis check and aerosol_ukca bypassed temporarily, since removed):
+conv_gr calls 1 and 2 in and out, bl_imp calls 1 and 2 in and out, and aerosol_ukca call 1 in (all 80 tracers, iso2, macro2, emissions, photol_rates)
+are bit for bit identical to the Fortran, so tracer transport (ffsl/mol, group, options) and tr_mix were right. aerosol_ukca call 1 out and later
+differ because UKCA is bypassed in that check, as expected.
 Where it stops: um_ukca_init (conv_gr step 1) "photolysis / top boundary options (strattrop) not ported".
 
 What the port still needs, in the order it will fail:

@@ -12,6 +12,9 @@ namespace lfric::physics {
 struct UkcaPlumeScavState {
   int i_ukca_first = 0, i_ukca_last = -1, topmode = 0;
   std::vector<std::string> nm_spec_active;
+  // StratTrop with GLOMAP-mode aerosol while UKCA's own set-up is not ported (um_ukca_init_strattrop_tracers): the
+  // generated ukca_plume_scav needs UKCA's mode set-up, so the hand version runs; it scavenges only zero mode tracers
+  bool tracers_only = false;
 };
 inline UkcaPlumeScavState ukca_plume_scav_state;
 
