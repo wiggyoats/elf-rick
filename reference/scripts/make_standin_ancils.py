@@ -4,7 +4,19 @@ mesh.  The files are synthetic, smooth in longitude, latitude, height and month,
 layout, variable names, dimensions and time axes that the Fortran reads (lfric_atm's init_ancils_mod, gungho_setup_io_mod
 and the rose-stem file_def_ancil_*.xml), and nothing of the Met Office's data.
 
-    make_standin_ancils.py CASE_DIR [MESH.nc]      writes CASE_DIR/ancil/<the paths of rose-app.conf>.nc
+    make_standin_ancils.py CASE_DIR [MESH.nc] [--ukca-emissions]
+                                                   writes CASE_DIR/ancil/<the paths of rose-app.conf>.nc
+
+With --chem-start it writes CASE_DIR/ancil/chem_start/chem_start.nc, a stand-in for the chemistry part of the suite's
+chemistry start dump (the StratTrop tracers of the `read_lfric_fd_dump` field group of iodef_gal_clim_chem.xml; the real
+dump is not available and the NWP dump the cases read has none of them).
+
+With --glomap-emissions it writes the thirteen GLOMAP-mode emission files that the suite's `climate` opt reads with
+glomap_mode 'ukca' and ancil_option 'updating' (BC, OC and SO2 time series 2020-2022, DMS, monoterpene, ocean DMS and
+natural SO2); the time-series files hold 36 monthly records so that a run in 2021 falls inside them.
+
+With --ukca-emissions it also writes the twelve StratTrop emission files that the suite's `chemistry` opt reads
+(emiss_c2h6_ancil ... emiss_no_aircrft_ancil, at the opt's paths, which end in .nc.ugrid; XIOS adds .nc).
 
 Variable names and the order of the axes are taken from the rose-stem file definitions, so that they cannot drift
 from what XIOS reads.  The files are NetCDF classic (64-bit offset), written here with the standard library alone
@@ -40,6 +52,72 @@ PATHS = {
     "sea_ice_ancil": "sstice/hadisst_6190/qrclim.sstice_ice",
     "ozone_ancil": "ozone/sparc/1994-2005/qrclim.ozone_L70_O70",
     "aerosols_ancil": "aerosol_clims/glomap/qrclim.aerosols70.fixed",
+}
+# StratTrop emission files (rose-stem opt chemistry): XIOS file id -> path under ancil_directory
+EMISSION_PATHS = {
+    "emiss_c2h6_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_C2H6.nc.ugrid",
+    "emiss_c3h8_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_C3H8.nc.ugrid",
+    "emiss_c5h8_ancil": "ukca_emiss_fixed/biogenic/MEGAN-MACC_biogenic_C5H8_clim_2001-2010.nc.ugrid",
+    "emiss_ch4_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_CH4.nc.ugrid",
+    "emiss_co_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_CO.nc.ugrid",
+    "emiss_hcho_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_HCHO.nc.ugrid",
+    "emiss_me2co_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_Me2CO.nc.ugrid",
+    "emiss_mecho_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_MeCHO.nc.ugrid",
+    "emiss_meoh_ancil": "ukca_emiss_fixed/biogenic/MEGAN-MACC_biogenic_MeOH_clim_2001-2010.nc.ugrid",
+    "emiss_nh3_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_NH3.nc.ugrid",
+    "emiss_no_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_NO.nc.ugrid",
+    "emiss_no_aircrft_ancil": "ukca_emiss_fixed/cmip5/2000/v2/ukca_emiss_NO_aircrft.nc.ugrid",
+}
+# surface emission (kg m-2 s-1): (peak, where: 'land', 'sea' or 'all')
+EMISSION_SCALE = {
+    "emiss_c2h6_ancil": (3.0e-12, "land"), "emiss_c3h8_ancil": (2.0e-12, "land"),
+    "emiss_c5h8_ancil": (4.0e-11, "land"), "emiss_ch4_ancil": (2.0e-10, "all"),
+    "emiss_co_ancil": (8.0e-11, "land"), "emiss_hcho_ancil": (5.0e-13, "land"),
+    "emiss_me2co_ancil": (1.0e-12, "land"), "emiss_mecho_ancil": (1.0e-12, "land"),
+    "emiss_meoh_ancil": (1.5e-11, "land"), "emiss_nh3_ancil": (6.0e-12, "land"),
+    "emiss_no_ancil": (2.0e-12, "land"), "emiss_no_aircrft_ancil": (1.0e-15, "all"),
+}
+# GLOMAP-mode (glomap_mode 'ukca', emissions GC5) emission files of the climate opt: XIOS file id -> (path, peak, kind);
+# kind 'series' = a monthly time series (axis emiss_axis, 36 records), 'clim' = 12 monthly climatology records, 'nat3d' = one
+# 3D record (natural SO2)
+GLOMAP_EMISSION_PATHS = {
+    "emiss_bc_biofuel_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/BC_biofuel_anthropogenic_1849_2015_time_series", 2.0e-12, "series"),
+    "emiss_bc_fossil_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/BC_fossil_anthropogenic_1849_2015_time_series", 3.0e-12, "series"),
+    "emiss_bc_biomass_hi_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_high_1849_2015_time_series", 1.0e-13, "series"),
+    "emiss_bc_biomass_lo_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_low_1849_2015_time_series", 1.0e-12, "series"),
+    "emiss_om_biofuel_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/OC_biofuel_anthropogenic_1849_2015_time_series", 6.0e-12, "series"),
+    "emiss_om_fossil_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/OC_fossil_anthropogenic_1849_2015_time_series", 4.0e-12, "series"),
+    "emiss_om_biomass_hi_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_high_1849_2015_time_series", 5.0e-13, "series"),
+    "emiss_om_biomass_lo_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_low_1849_2015_time_series", 5.0e-12, "series"),
+    "emiss_so2_low_ancil": ("ukca_emiss/cmip6/timeseries_1849-2015/SO2_all_low_anthropogenic_1849_2015_time_series", 2.0e-11, "series"),
+    "emiss_dms_land_ancil": ("ukca_emiss/biogenic/DMS_land_spiro1992", 3.0e-13, "clim"),
+    "dms_conc_ocean_ancil": ("classic_aerosol/lana/qrclim.sulpdms", 6.0, "clim"),
+    "emiss_monoterp_ancil": ("ukca_emiss/biogenic/ukca_emiss_Monoterp", 2.0e-12, "clim"),
+    "emiss_so2_nat_ancil": ("ukca_emiss/aerocom/ukca_emiss_SO2_nat", 1.0e-13, "nat3d"),
+}
+SERIES_RECORDS = 36   # monthly, 2020-01 to 2022-12
+SERIES_DAYS = []       # mid-month day numbers since 2000-01-01
+_d = 0
+for _y in range(2000, 2023):
+    for _m in range(12):
+        _dim = [31, 29 if (_y % 4 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][_m]
+        if _y >= 2020:
+            SERIES_DAYS.append(float(_d + _dim // 2))
+        _d += _dim
+
+# StratTrop tracers (mass fraction, kg/kg) for the stand-in chemistry start: name -> (surface value, stratospheric
+# value); a smooth vertical blend about 12 km, a horizontal pattern of a few per cent.  The values are rough orders of
+# magnitude, ours, chosen only to give the chemistry non-trivial and well-behaved input.
+CHEM_TRACERS = {
+    "o3": (5.0e-8, 6.0e-6), "ch4": (1.0e-6, 3.0e-7), "co": (1.0e-7, 1.0e-8), "n2o": (4.9e-7, 1.0e-8),
+    "hcho": (2.0e-10, 1.0e-11), "h2o2": (3.0e-10, 1.0e-11), "no2": (3.0e-11, 2.0e-9), "hono2": (1.0e-10, 2.0e-9),
+    "no": (1.0e-11, 5.0e-10), "n2o5": (1.0e-13, 1.0e-10), "ho2no2": (1.0e-12, 1.0e-10), "lumped_n": (5.0e-11, 2.5e-9),
+    "oh": (1.0e-14, 5.0e-14), "ho2": (1.0e-13, 5.0e-13), "cfcl3": (1.8e-9, 1.0e-10), "cf2cl2": (3.0e-9, 5.0e-10),
+    "hcl": (1.0e-12, 8.0e-10), "clono2": (1.0e-13, 6.0e-10), "mebr": (5.0e-12, 1.0e-13), "c2h6": (3.0e-10, 2.0e-11),
+    "c3h8": (1.0e-10, 1.0e-12), "me2co": (5.0e-10, 1.0e-11), "mecho": (1.0e-10, 1.0e-12), "pan": (1.0e-10, 1.0e-12),
+    "meoh": (4.0e-10, 1.0e-11), "h2": (3.0e-8, 3.0e-8), "nh3": (1.0e-10, 1.0e-13), "c5h8": (1.0e-10, 1.0e-14),
+    "csul": (1.5e-9, 1.0e-10), "cs2": (1.0e-11, 1.0e-13), "h2s": (1.0e-11, 1.0e-13), "msa": (1.0e-12, 1.0e-13),
+    "passive_o3": (5.0e-8, 6.0e-6), "age_of_air": (0.0, 1.0e7),
 }
 # which file_def_ancil_*.xml defines each file
 DEF_FILES = ["file_def_ancil_main.xml", "file_def_ancil_gal.xml", "file_def_ancil_hadisst.xml"]
@@ -411,11 +489,13 @@ def dims_of(field):
     grid, axis = field.get("grid_ref"), field.get("axis_ref")
     if grid == "pft_monthly_grid":
         return ("plant_func_types", "time", "nMesh2d_face")
-    if grid == "variable_3D_monthly_grid":
+    if grid in ("variable_3D_monthly_grid", "3D_monthly_grid"):
         return ("time", "full_levels", "nMesh2d_face")
     if grid == "full_level_face_grid":
         return ("full_levels", "nMesh2d_face")
     if axis == "monthly_climatology":
+        return ("time", "nMesh2d_face")
+    if axis == "emiss_axis":
         return ("time", "nMesh2d_face")
     if axis:
         return (axis, "nMesh2d_face")
@@ -438,20 +518,66 @@ def base_file(mesh_lons, mesh_lats, time_units=None):
     return nc
 
 
+def chem_start_fields():
+    """(name, long_name, unit) of the chemistry fields of the suite's read_lfric_fd_dump_field_group (iodef_gal_clim_chem.xml)."""
+    text = open(os.path.join(FILE_DEF_DIR, "iodef_gal_clim_chem.xml")).read()
+    sect = text[text.index("<!-- Chemistry fields -->"):]
+    sect = sect[:sect.index("</field_group>")]
+    out = []
+    for e in re.finditer(r"<field\s+([^>]*?)/?>", sect):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', e.group(1)))
+        out.append((a["name"], a.get("long_name", a["name"]), a.get("unit", "kg kg-1")))
+    return out
+
+
+def write_chem_start(path, lons, lats):
+    F = Fields(lons, lats)
+    nc = base_file(lons, lats)
+    nc.dim("full_levels", NLEV)
+    for name, long_name, unit in chem_start_fields():
+        surf, strat = CHEM_TRACERS.get(name, (1.0e-14, 1.0e-14))
+        vals = array.array("d")
+        for k in range(NLEV):
+            z = level_height(k)
+            w = smoothstep((z - 9000.0) / 6000.0)   # 0 in the troposphere, 1 in the stratosphere
+            for lo, la in zip(F.lon, F.lat):
+                pat = 1.0 + 0.08 * math.sin(2.0 * lo + la) * math.cos(la) + 0.05 * math.cos(3.0 * la)
+                v = ((1.0 - w) * surf + w * strat) * pat
+                if name == "age_of_air":
+                    v = 0.0
+                vals.append(v)
+        nc.var(name, ("full_levels", "nMesh2d_face"), "d", vals,
+               [("long_name", long_name), ("units", unit), ("mesh", "Mesh2d"), ("location", "face"),
+                ("online_operation", "once")])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    nc.write(path)
+    print("stand-in chemistry start: %s (%d fields)" % (path, len(nc.vars) - 3))
+
+
 def main():
-    case = sys.argv[1]
-    mesh = sys.argv[2] if len(sys.argv) > 2 else os.path.join(case, "mesh_C12.nc")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    emissions = "--ukca-emissions" in sys.argv
+    glomap = "--glomap-emissions" in sys.argv
+    case = args[0]
+    mesh = args[1] if len(args) > 1 else os.path.join(case, "mesh_C12.nc")
     lons, lats = read_face_centres(mesh)
     F = Fields(lons, lats)
     defs = read_file_defs()
     root = os.path.join(case, "ancil")
+    if "--chem-start" in sys.argv:
+        write_chem_start(os.path.join(root, "chem_start", "chem_start.nc"), lons, lats)
 
     def kind_for(fid):
         return "f" if fid in ("ozone_ancil", "aerosols_ancil") else "d"
 
     written = {}
     total = 0
-    for fid, rel in PATHS.items():
+    paths = dict(PATHS)
+    if emissions:
+        paths.update(EMISSION_PATHS)
+    if glomap:
+        paths.update({k: v[0] for k, v in GLOMAP_EMISSION_PATHS.items()})
+    for fid, rel in paths.items():
         if rel in written:
             continue
         # (the orography file serves both orography_mean_ancil and orography_subgrid_ancil)
@@ -461,8 +587,10 @@ def main():
         nc = base_file(lons, lats)
         kind = kind_for(fid)
         timed = any(f.get("axis_ref") == "monthly_climatology" or "monthly" in f.get("grid_ref", "") for f in fields)
-        if timed:
-            nc.dim("time", 12)
+        series = fid in GLOMAP_EMISSION_PATHS and GLOMAP_EMISSION_PATHS[fid][2] == "series"
+        ntime = SERIES_RECORDS if series else 12
+        if timed or series:
+            nc.dim("time", ntime)
         # axis dimensions
         for f in fields:
             for d in dims_of(f):
@@ -476,10 +604,10 @@ def main():
                      ("location", "face")]
             if fid_.endswith("_time"):
                 # the time axis: values in the file's units (read_time_data), mid-month of a year
-                days = fid == "aerosols_ancil"
+                days = fid == "aerosols_ancil" or series
                 vals = [float(x) for x in (MONTH_DAYS if days else MONTH_HOURS)]
                 if days:
-                    vals = [float(d) for d in MONTH_DAYS]
+                    vals = [float(d) for d in (SERIES_DAYS if series else MONTH_DAYS)]
                 nc.var("time", ["time"], "d", vals, [("standard_name", "time"), ("long_name", "time"),
                                                      ("units", REF_DATE_DAYS if days else REF_DATE_HOURS),
                                                      ("calendar", "gregorian")])
@@ -544,6 +672,39 @@ def field_data(F, fileid, fid, dims, kind):
         for m in range(12):
             for k in range(NLEV):
                 extend([ozone_profile(k, m, la) for la in F.lat])
+    elif fileid in GLOMAP_EMISSION_PATHS:
+        _, peak, kind_ = GLOMAP_EMISSION_PATHS[fileid]
+        pat_phase = 0.7 * (list(GLOMAP_EMISSION_PATHS).index(fileid) + 1)
+        if kind_ == "nat3d":
+            for k in range(NLEV):
+                zk = level_height(k)
+                prof = math.exp(-zk / 1500.0)
+                extend([peak * prof * (0.2 + 0.8 * math.cos(la) ** 2) * (1.0 + 0.3 * math.sin(3.0 * lo + pat_phase))
+                        for lo, la in zip(F.lon, F.lat)])
+        else:
+            for m in range(SERIES_RECORDS if kind_ == "series" else 12):
+                vals = []
+                for lo, la, lf in zip(F.lon, F.lat, F.land):
+                    w = (1.0 - lf) if fileid == "dms_conc_ocean_ancil" else (0.1 + lf)
+                    pat = 0.55 + 0.45 * math.sin(2.0 * lo + 1.1 * la + pat_phase) * math.cos(la)
+                    vals.append(peak * w * pat * (1.0 + 0.3 * season(m % 12, math.sin(la))))
+                extend(vals)
+    elif fileid in EMISSION_SCALE:
+        peak, where = EMISSION_SCALE[fileid]
+        for m in range(12):
+            if fileid == "emiss_no_aircrft_ancil":
+                for k in range(NLEV):
+                    zk = level_height(k)
+                    prof = math.exp(-((zk - 10500.0) / 1800.0) ** 2)
+                    extend([peak * prof * (0.3 + 0.7 * math.cos(la) ** 2) * (1.0 + 0.2 * math.sin(2.0 * lo + 0.3 * m))
+                            for lo, la in zip(F.lon, F.lat)])
+            else:
+                vals = []
+                for lo, la, lf in zip(F.lon, F.lat, F.land):
+                    w = lf if where == "land" else (1.0 - lf if where == "sea" else 1.0)
+                    pat = 0.55 + 0.45 * math.sin(2.0 * lo + 1.3 * la) * math.cos(la)
+                    vals.append(peak * (0.05 + w) * pat * (1.0 + 0.3 * season(m, math.sin(la))))
+                extend(vals)
     elif fileid == "aerosols_ancil":
         # variable ids are <mode>_<comp> (mass) or n_<mode> (number)
         if base.startswith("n_"):

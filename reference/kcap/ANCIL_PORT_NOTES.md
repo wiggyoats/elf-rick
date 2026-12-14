@@ -101,3 +101,40 @@ frequency is read from the case's iodef.xml (includes expanded, last definition 
 axes (albedo, snow analysis, murk, UKCA emissions, easy aerosol), a window moving past its 3 records between re-reads.
 Result: all 431 numeric log lines and every checksum identical over the 8 steps (ctest atm_glob_gal10_dump_ancil_upd); with
 `fixed` on the same case the run first differs at step 7, so the update is exercised.
+
+## StratTrop (case glob-gal10-dump-strattrop): the Fortran runs, the port does not yet
+
+Result (2026-12-14): the Fortran runs StratTrop with FastJX photolysis for 8 steps (about 2 min, under 8 GB) from the dump with
+stand-in ancillaries, so UPSTREAM_ISSUES N21 is avoided without editing the Fortran. The port stops at start-up:
+`physics option not ported: chemistry='um'` (gungho_model.cpp ~166 accepts only offline_ox). No test is registered.
+
+Case (`make_glob_cases.sh gal10-dump-strattrop`; reference in `reference/atm/glob-gal10-dump-strattrop`): glob-gal10-dump-ancil-upd
+(8 steps from 2021-04-15 21:00, `updating`) with the opts `ukca,chemistry`, and:
+- **Emissions are read only with ancil_option 'updating'** (init_ancils_mod.f90 ~763-874, gungho_setup_io_mod.f90 ~486-540): 12 StratTrop
+  files (emiss_c2h6 ... emiss_no_aircrft, paths `ukca_emiss_fixed/...nc.ugrid`, XIOS adds `.nc`; variables emissions_<X> on
+  monthly_climatology, the aircraft NO 3D on 3D_monthly_grid). `make_standin_ancils.py --ukca-emissions` writes them.
+- **glomap_mode must be 'ukca'.** With the NWP default `dust_and_clim`, um_ukca_init_mod.f90:764 takes the dust-only branch and never
+  calls ukca_init (:773), so `n_phot_spc` (set at ~1164) stays unset and `photol_rates` (multidata_field_dimensions_mod.F90:276-279)
+  is allocated with a garbage ndata (31173: 15 GB, field_real64_mod.f90:330). So the case has the suite's GC5 aerosol emissions too: 13
+  more files (BC, OC, SO2 time series on emiss_axis, DMS, monoterpene, ocean DMS, natural SO2), `--glomap-emissions`. The time-series
+  files hold 36 monthly records (2020-2022; non-yearly axes need real dates around the model date, lfric_xios_time_axis_mod align()).
+  The axis dimension must be named `time` (read_time_data, lfric_xios_utils_mod.f90:148).
+- **The StratTrop tracers come from the dump** (create_fd_prognostics_mod.f90:341-503 puts 80 chemistry fields in the dump read, and XIOS
+  aborts at closeDefinition, "Field 'o3p' has incorrect dimension", on a variable missing from the file). The NWP dump has none, so the
+  suite's chemistry fields of `read_lfric_fd_dump_field_group` (iodef_gal_clim_chem.xml) go in a file of their own in the case's iodef
+  (`read_chem_start`, file `ancil/chem_start/chem_start.nc`, written by `--chem-start`: synthetic profiles, ours). The Fortran is unchanged.
+- FastJX: link `fastj` (-> data-incoming um_aux UKCA/fastj, never copied); run_regression.cmake now links it.
+- The Fortran log shows only gfortran "array temporary" warnings from fastjx_photoj.f90 (234, 282, 381): harmless.
+
+What the port needs (none of it started), in the order it will fail:
+1. gungho_model.cpp ~166, atm_physics.cpp 126-135, 284, 334 (photol_species axis), tracer_transport.cpp 84-91 (transport of the chemistry tracers).
+2. The chemistry tracers: create (80 fields, ndata, advection), read from the second file (start_dump.cpp reads one file by variable name:
+   take a path), init_chemistry_fields_alg fixed values (atm_physics.cpp ~126).
+3. Emission ancils on the updating path: the 25 time axes (`ancil::Updater` handles yearly axes only; emiss_axis is non-yearly, with
+   align() on real dates), process into ukca_emiss (ukca_emiss_api_mod, the N21 fields) and the existing GLOMAP emission handling.
+4. UKCA: um_ukca_init.cpp:66 refuses photol_scheme/top_bdy_opt; `strattrop` chemistry (ASAD sparse solver path, ukca_trop_hetchem,
+   stratospheric heterogeneous chemistry, ukca_photol, top boundary overwrite). Regenerate with f2c.py using COVCASE coverage of
+   this case (case_coverage.sh glob-gal10-dump-strattrop; it copies only `spec lut precalc dump` links: add `fastj` and `ancil`).
+5. FastJX: ukca/science/photolysis/fastjx/*.f90 (~4000 lines: data, read_ascii, photoj, miesct, opmie, jratet, sphere, extral, set_aer,
+   solar2, ukca_fastjx), photol_solflux_mod, the photolysis interface (~3000 lines) and photol_kernel_mod (876 lines), photol_diags.
+Compare with the kernel captures (capture_atm.sh KCAP_KERNELS) from the first kernel on: aerosol_ukca_kernel_mod, photol_kernel_mod.

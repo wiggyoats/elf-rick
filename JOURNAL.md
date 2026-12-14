@@ -5732,3 +5732,14 @@ other W2 boundary-layer conversions (`map_physics_winds` of the surface stress, 
 faces and exchange nothing in the Fortran either. The 6-rank cases with native-W2 transport, Smagorinsky or smp_init_wind keep the
 exchanged copy (unchanged behaviour).
 
+## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N21 avoided; the port not started
+
+Case `glob-gal10-dump-strattrop` (`make_glob_cases.sh gal10-dump-strattrop`): glob-gal10-dump-ancil-upd with the suite's `chemistry` opt
+(StratTrop, FastJX through a `fastj` link, `updating`) and `ukca`, stand-in emission ancillaries (12 StratTrop and 13 GLOMAP ones, new
+`make_standin_ancils.py --ukca-emissions --glomap-emissions`) and a stand-in chemistry start file (`--chem-start`) for the 80 tracers the NWP dump
+lacks. The Fortran runs 8 steps in about 2 minutes under 8 GB, with no edit to the Fortran: the emission fields come from the ancillaries, as in
+the suite. Finding on the way: with `glomap_mode='dust_and_clim'` UKCA is never initialised and `photol_rates` is allocated 15 GB (UPSTREAM_ISSUES
+N25). The port refuses at `chemistry='um'` with strattrop: FastJX (~10k lines with the photolysis interface), the 80 chemistry tracers, the
+emission time axes and the StratTrop chemistry are all unported. Where it stopped and the list of work: reference/kcap/ANCIL_PORT_NOTES.md,
+section "StratTrop". No test is registered.
+
