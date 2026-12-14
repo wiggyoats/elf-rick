@@ -25,7 +25,9 @@ matches anything yet. Runs that need several ranks (the extended mesh of `mol`) 
 - Not available (Met Office `$BIG_DATA_DIR`): start dumps, ancillaries (orography, land, soil,
   vegetation, ozone, SST/sea ice, aerosol climatologies, UKCA emissions and oxidants, CMIP6 volcanic),
   the radiation-aerosol tables (`um_aux/UKCA/radaer/ga7_1`, `um_aux/spectral/ga7_1`), LBC files from
-  um2lfric, DA checkpoint dumps.
+  um2lfric, DA checkpoint dumps. Supplied since (2026-12-14, git-ignored in `reference/data-incoming/`): the
+  radiation-aerosol tables and FastJX data, the suite's C12 L70 start dump `nwp-gal9_N320L70_C12L70.nc`, and two
+  older basic-gagl C12 L38 dumps; the C12 ancillaries (`ancils/basic-gal/yak/C12`) are still missing.
 - Not in the checkout but possibly obtainable: the `socrates-spectral` repository (exoplanet spectra
   `gj1214b`, `hd209458b`, `thai`).
 
@@ -68,8 +70,8 @@ dynamics and physics options but not the data paths.
 | nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
-| nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps): bit for bit, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
-| CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER off) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit; all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
+| nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps, and `regression_atm_glob_gal10_ukca_mpi6` on 6 ranks): bit for bit with RADAER on; a 24-step run matches to step 11 and stops at step 12 in the unported `ukca_calcnucrate`. Earlier, with RADAER off, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
+| CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit with RADAER on; earlier, with RADAER off, all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
 | Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. Not ported: the finite-element SKEB options, restarts (the random state is not checkpointed) |
 | clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
 | nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
@@ -109,7 +111,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
-   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks; the global cases still run it off). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally

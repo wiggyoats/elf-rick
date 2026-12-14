@@ -27,6 +27,11 @@ mk() {  # name task steps
     initial_vapour.profile_data=17.0e-3,13.0e-3,8.5e-3,4.3e-3,1.5e-3,1.0e-4,1.0e-6
   echo "$1: $(head -1 $d/case_info.txt)"
 }
+radaer_data() {  # RADAER's look-up tables (lut) and precalculated data (precalc): Met Office data in the main checkout's
+                 # reference/data-incoming, linked and never copied
+  ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$R/atm/$1/lut"
+  ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/spectral/ga7_1 "$R/atm/$1/precalc"
+}
 for t in ${@:-aqua}; do
   case $t in
     aqua) mk aqua aquaplanet-C12 24 ;;
@@ -58,12 +63,13 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-ukca)   # as gal10-glomap but with the full GLOMAP-mode aerosol (ukca opt: glomap_mode ukca, offline oxidants)
+    gal10-ukca)   # as gal10-glomap but with the full GLOMAP-mode aerosol (ukca opt: glomap_mode ukca, offline oxidants) and RADAER on, as the suite
       ATM_EXTRA_OPTS=l70_40km,ukca mk gal10-ukca nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-ukca/configuration.nml" \
-        orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.true. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
-        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 
+      radaer_data glob-gal10-ukca ;;
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries
@@ -79,9 +85,10 @@ for t in ${@:-aqua}; do
     gal10-casim-ukca)   # as gal10-ukca with CASIM microphysics activated from the UKCA aerosol (casim_ukca opt, as clim_casim_ukca)
       ATM_EXTRA_OPTS=l70_40km,ukca,casim,casim_ukca mk gal10-casim-ukca nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-casim-ukca/configuration.nml" \
-        orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
+        orography.orog_init_option="'none'" aerosol.l_radaer=.true. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
-        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 
+      radaer_data glob-gal10-casim-ukca ;;
     gal10-clim)   # nwp_gal10-C12 with the climate configuration (clim_gal10-C12's climate, reynolds, lowres_stp opts: GLOMAP-mode aerosol
                   # with offline oxidants, stochastic physics, time-varying radiative gases, the energy correction, transport_ageofair,
                   # amip_ice_thick, ussp_launch_factor 1.3) on the 40 km L70 grid and an analytic start. l_cosp is on (the climate opt's; COSP runs only when a COSP diagnostic
