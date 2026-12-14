@@ -465,12 +465,12 @@ Settings Settings::from_file(const std::string& path) {
     if (!nml.get_logical("formulation", "use_physics", false))
       throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
-    if (ancil != "none" && ancil != "fixed")
-      throw std::runtime_error("gungho_model port: ancil_option '" + ancil +
-                               "' is not ported (only 'none' and 'fixed': updating ancillaries are not read)");
-    if (ancil == "fixed") {
+    if (ancil != "none" && ancil != "fixed" && ancil != "updating")
+      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
+    if (ancil == "fixed" || ancil == "updating") {
       Settings::Ancil& a = s.ancil;
       a.on = true;
+      a.updating = ancil == "updating";
       a.directory = nml.get_string("files", "ancil_directory");
       for (const char* key : {"aerosols_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
@@ -1644,6 +1644,8 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   }
   log_event("End of timestep " + std::to_string(timestep));
   write_diagnostics(model, timestep);
+  // gungho_driver: the time-varying ancillaries are updated last in the step (ancil_option 'updating')
+  if (model.atm) model.atm->update_ancils(timestep);
 }
 
 void finalise(const std::string& program_name, Model& model) {

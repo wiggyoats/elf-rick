@@ -49,6 +49,32 @@ long origin_sod(const std::string& origin) {
   if (std::sscanf(origin.c_str(), "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &se) < 3) return 0;
   return long(h) * 3600 + long(mi) * 60 + se;
 }
+
+// The date the model clock starts at (XIOS's start date): the dates of a step are this plus the steps' seconds. It is
+// the calendar origin when no start is set (every case but the ones that start later than their origin).
+std::string calendar_start(const lfric::NamelistFile& nml) {
+  return nml.get_string("time", "calendar_start", nml.get_string("time", "calendar_origin"));
+}
+
+// The seconds from the midnight of the calendar origin's date to the start date, the offset of gas_calc_all's model seconds
+// (which count from the origin date) at the first step.
+double gas_start_offset(const lfric::NamelistFile& nml) {
+  const auto parts = [](const std::string& d, int& y, int& mo, int& dd) {
+    if (std::sscanf(d.c_str(), "%d-%d-%d", &y, &mo, &dd) != 3) throw std::runtime_error("atm physics: calendar date " + d);
+  };
+  const auto days = [](int yy, int mm, int dd) {
+    yy -= mm <= 2;
+    const long era = (yy >= 0 ? yy : yy - 399) / 400;
+    const long yoe = yy - era * 400;
+    const long doy = (153 * (mm + (mm > 2 ? -3 : 9)) + 2) / 5 + dd - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  };
+  int y0, m0, d0, y1, m1, d1;
+  parts(nml.get_string("time", "calendar_origin"), y0, m0, d0);
+  const std::string start = calendar_start(nml);
+  parts(start, y1, m1, d1);
+  return double(days(y1, m1, d1) - days(y0, m0, d0)) * 86400.0 + double(origin_sod(start));
+}
 }  // namespace
 
 namespace {
@@ -690,7 +716,7 @@ void AtmPhysics::initialise() {
   if (sections().rad) lfric::physics::socrates_setup::init(nml_, store.ncells);
   if (sections().rad) {
     // gungho_model_mod's gas_calc_all at start-up
-    const double t0 = double(origin_sod(nml_.get_string("time", "calendar_origin")));
+    const double t0 = gas_start_offset(nml_);
     lfric::physics::socrates_setup::model_seconds_override() = t0;
     lfric::physics::socrates_setup::gas_now(nml_, t0);
   }
@@ -708,7 +734,7 @@ void AtmPhysics::initialise() {
   // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
   if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
   // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
-  if (model_.settings.ancil.on) ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  if (model_.settings.ancil.on) ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
@@ -851,6 +877,10 @@ void date_at(const std::string& origin, long seconds, int& year, int& doy, int& 
 }
 }  // namespace
 
+void AtmPhysics::update_ancils(const int timestep) {
+  if (ancil_updater_) ancil_updater_->update(store, timestep);
+}
+
 // aerosol_ukca_alg (the end of a time step, after map_physics_fields): the UKCA step, GLOMAP-mode dust
 // (glomap_mode dust_and_clim) or full UKCA (glomap_mode ukca, chem_scheme offline_ox). The kernel's UKCA set-up
 // (um_ukca_init) runs on its first call.
@@ -867,7 +897,7 @@ void AtmPhysics::aerosol_ukca() {
   Store::setval(fresh_like("surf_albedo", "zh"), 0.0);
   Store::setval(store.has("photol_rates") ? fresh("photol_rates") : store.create("photol_rates"), 0.0);
   // the XIOS date of the step: year, month, day, hour, minute, second, and the (one-based) day of the year
-  const std::string origin = nml_.get_string("time", "calendar_origin");
+  const std::string origin = calendar_start(nml_);
   const long secs = long(m.timestep) * long(m.settings.dt);
   int year, doy, sod;
   date_at(origin, secs, year, doy, sod);
@@ -942,7 +972,7 @@ void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this) {
                         "conv_frozen_fraction", "conv_liquid_mmr", "conv_frozen_mmr", "conv_frozen_number"})
     fresh(n);
   int year, doy, sod;
-  date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(model_.settings.dt), year, doy, sod);
+  date_at(calendar_start(nml_), long(model_.timestep) * long(model_.settings.dt), year, doy, sod);
   // (the day of the year of the xios date is zero-based)
   store.call("rand_seed", {{"year", year}, {"day_of_year", doy - 1}, {"second_of_day", sod}, {"per_deg_lat", 100}});
   if (conv_cloud) {
@@ -984,7 +1014,7 @@ void AtmPhysics::illuminate_alg() {
     store.call("illuminate", {{"timestep", int(model_.timestep)}, {"dt", s.dt}, {"current_year", illuminate_year_},
                               {"day_of_year", illuminate_doy_}, {"second_of_day", illuminate_sod_}});
   int sod;
-  date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
+  date_at(calendar_start(nml_), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
   illuminate_sod_ = double(sod);
   illuminate_first_call_ = false;
 }
@@ -1392,7 +1422,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     }
     rad_this = ((m.timestep - 1) % nml_.get_int("radiation", "n_radstep")) == 0;
     // (gungho_driver's step ended the last step with gas_calc_all, at that step's date)
-    const double t_gas = double(m.timestep - 1) * dt + double(origin_sod(nml_.get_string("time", "calendar_origin")));
+    const double t_gas = double(m.timestep - 1) * dt + gas_start_offset(nml_);
     lfric::physics::socrates_setup::model_seconds_override() = t_gas;
     lfric::physics::socrates_setup::gas_now(nml_, t_gas);
     rad_pressure_temperature();
@@ -1420,7 +1450,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   // jules_exp_alg
   if (sc.bl) {
     const long seconds = long(m.timestep) * long(dt);
-    const std::string origin = nml_.get_string("time", "calendar_origin");
+    const std::string origin = calendar_start(nml_);
     // (the surface fluxes are the specified ones only with the specified_scalars boundary condition; else rmdi)
     const std::string flux_bc = nml_.get_string("blayer", "flux_bc_opt", "");
     double flux_h = -1073741824.0, flux_e = -1073741824.0;

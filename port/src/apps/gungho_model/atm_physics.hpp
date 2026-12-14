@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
 
@@ -30,6 +31,8 @@ class AtmPhysics {
   void map_physics_fields();
   // aerosol_ukca_alg: the UKCA aerosol step at the end of a time step (GLOMAP-mode dust)
   void aerosol_ukca();
+  // update_variable_fields and update_ancils_alg (ancil_option 'updating'), at the end of a step
+  void update_ancils(int timestep);
   // stph_rp_main_alg: the random parameters, before the time step's dynamics (gungho_driver)
   void random_parameters(int timestep);
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
@@ -91,6 +94,7 @@ class AtmPhysics {
   void spt_main(atm::Fld& dtheta_stph, atm::Fld& dmv_stph);
   void skeb_main(atm::Fld& du_stph);
   std::shared_ptr<struct StphState> stph_;
+  std::shared_ptr<ancil::Updater> ancil_updater_;
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();
