@@ -151,8 +151,13 @@ Fld& Store::create(const std::string& name) {
     // (only the axes sized by the surface tiles and plant types: the band and level axes stay as captured)
     static const std::set<std::string> tile_axes = {"surface_tiles", "sea_ice_categories", "land_tiles", "plant_func_types",
                                                     "snow_layers_and_tiles", "soil_levels_and_tiles", "land_tile_rad_band"};
+    // (the RADAER modes: l_radaer gives the aerosol-mode radiation fields 6 modes; the captures hold one)
+    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel"};
     const auto ax = field_axis_table.find(name);
-    if (ax != field_axis_table.end() && tile_axes.count(ax->second) && axis_size) {
+    if (ax != field_axis_table.end() && mode_axes.count(ax->second) && axis_size) {
+      const int nd = axis_size(ax->second);
+      if (nd > 0) f.ndata = nd;
+    } else if (ax != field_axis_table.end() && tile_axes.count(ax->second) && axis_size) {
       const int nd = axis_size(ax->second);
       if (nd > 0) {
         if (li->nst % 5000 % 1000 == nst && nd != f.ndata)

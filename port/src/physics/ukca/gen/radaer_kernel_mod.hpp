@@ -1,0 +1,13 @@
+// radaer_kernel_mod (UKCA)
+#pragma once
+
+#include <string>
+
+#include "physics/comorph/cm_rt.hpp"
+#include "physics/ukca/types.hpp"
+
+namespace lfric::physics::uk {
+
+void radaer_code(int nlayers, double* theta_in_wth_p, double* exner_in_wth_p, double* exner_in_w3_p, double* rho_in_wth_p, double* dz_in_wth_p, int* trop_level_p, double* lit_fraction_p, double* n_ait_sol_p, double* ait_sol_su_p, double* ait_sol_bc_p, double* ait_sol_om_p, double* n_acc_sol_p, double* acc_sol_su_p, double* acc_sol_bc_p, double* acc_sol_om_p, double* acc_sol_ss_p, double* n_cor_sol_p, double* cor_sol_su_p, double* cor_sol_bc_p, double* cor_sol_om_p, double* cor_sol_ss_p, double* n_ait_ins_p, double* ait_ins_bc_p, double* ait_ins_om_p, double* n_acc_ins_p, double* acc_ins_du_p, double* n_cor_ins_p, double* cor_ins_du_p, double* drydp_ait_sol_p, double* drydp_acc_sol_p, double* drydp_cor_sol_p, double* drydp_ait_ins_p, double* drydp_acc_ins_p, double* drydp_cor_ins_p, double* wetdp_ait_sol_p, double* wetdp_acc_sol_p, double* wetdp_cor_sol_p, double* rhopar_ait_sol_p, double* rhopar_acc_sol_p, double* rhopar_cor_sol_p, double* rhopar_ait_ins_p, double* rhopar_acc_ins_p, double* rhopar_cor_ins_p, double* pvol_wat_ait_sol_p, double* pvol_wat_acc_sol_p, double* pvol_wat_cor_sol_p, double* pvol_su_ait_sol_p, double* pvol_bc_ait_sol_p, double* pvol_om_ait_sol_p, double* pvol_su_acc_sol_p, double* pvol_bc_acc_sol_p, double* pvol_om_acc_sol_p, double* pvol_ss_acc_sol_p, double* pvol_su_cor_sol_p, double* pvol_bc_cor_sol_p, double* pvol_om_cor_sol_p, double* pvol_ss_cor_sol_p, double* pvol_bc_ait_ins_p, double* pvol_om_ait_ins_p, double* pvol_du_acc_ins_p, double* pvol_du_cor_ins_p, double* aer_mix_ratio_p, double* aer_sw_absorption_p, double* aer_sw_scattering_p, double* aer_sw_asymmetry_p, double* aer_lw_absorption_p, double* aer_lw_scattering_p, double* aer_lw_asymmetry_p, V1<double>& aod_ukca_ait_sol, V1<double>& aaod_ukca_ait_sol, V1<double>& aod_ukca_acc_sol, V1<double>& aaod_ukca_acc_sol, V1<double>& aod_ukca_cor_sol, V1<double>& aaod_ukca_cor_sol, V1<double>& aod_ukca_ait_ins, V1<double>& aaod_ukca_ait_ins, V1<double>& aod_ukca_acc_ins, V1<double>& aaod_ukca_acc_ins, V1<double>& aod_ukca_cor_ins, V1<double>& aaod_ukca_cor_ins, int ndf_wth, int undf_wth, int* map_wth_p, int ndf_w3, int undf_w3, int* map_w3_p, int ndf_2d, int undf_2d, int* map_2d_p, int ndf_mode, int undf_mode, int* map_mode_p, int ndf_rmode_sw, int undf_rmode_sw, int* map_rmode_sw_p, int ndf_rmode_lw, int undf_rmode_lw, int* map_rmode_lw_p, int ndf_aod_wavel, int undf_aod_wavel, int* map_aod_wavel_p);
+
+}  // namespace lfric::physics::uk

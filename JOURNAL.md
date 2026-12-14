@@ -5581,3 +5581,18 @@ log line and checksum. On the way, UKCA branches the earlier cases never reached
 `ukca_impc_scav`, the nucleation and accumulation merge budgets in `ukca_remode`). The run cannot go past step 11:
 at step 12 the port reaches the unported Vehkamaki and boundary-layer nucleation in `ukca_calcnucrate`.
 
+## 2026-12-14 — RADAER, with the Met Office tables: the UKCA single-column tasks exactly as the suite runs them
+
+Chris supplied the suite's `um_aux` data (RADAER look-up tables, ga7_1 spectra and precalc, FastJX), kept outside
+git in `reference/data-incoming/` and reached from the cases through relative `lut` and `precalc` links (the test
+harness links them into each run directory, as it does `spec`). RADAER (`l_radaer`, the GLOMAP aerosol's direct
+radiative effect) is ported: the look-up tables and the precalc file are read at start-up (hand-written
+`radaer_init.cpp`), the `radaer` kernel and the UKCA RADAER library (prepare, band average, refractive indices)
+are translated, and SOCRATES takes the aerosol's optical properties with `l_aerosol_mode`. `atm_scm_ukca_land` and
+`atm_scm_ukca_sea` now run with RADAER on, as the suite does, and match the Fortran over all 432 steps (land: 2165 of
+2165 log lines). With RADAER on, the cloud water and ice checksums are zero at the end of the run: they are zero at
+every checked step in both runs and only the RADAER-off run has cloud at step 432, so this is the right answer.
+Two wiring faults were found on the way: the radiation fields were created before the SOCRATES initialisation, so the
+aerosol-mode axes had size 1 (heap corruption in the kernel), and the RADAER alias map lacked `theta_in_wth`.
+The global UKCA cases still run with RADAER off (waiting for memory).
+

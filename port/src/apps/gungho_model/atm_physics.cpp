@@ -302,7 +302,8 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
   if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
   if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop")
     throw std::runtime_error("lfric_atm port: chem_scheme = strattrop (photol_species axis) not ported");
-  // um_physics_init_mod::init throws for l_radaer, so aod_wavel is 1.
+  // aod_wavel: npd_ukca_aod_wavel with l_radaer (multidata_field_dimensions_mod), else 1
+  const bool l_radaer_dims = nml_.get_logical("aerosol", "l_radaer", false);
   std::vector<std::pair<std::string, int>> dims = {
       {"plant_func_types", lfric::physics::jules_surface_types_mod::npft},
       {"sea_ice_categories", jci::n_sea_ice_tile},
@@ -323,7 +324,7 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"lw_bands_aero_modes", rad(upi::lw_band_mode)},
       {"horizon_angles", 1},
       {"horizon_aspects", 1},
-      {"aod_wavel", 1},
+      {"aod_wavel", l_radaer_dims ? 6 : 1},  // npd_ukca_aod_wavel
       {"sw_bands", rad(n_sw_band)},
       {"lw_bands", rad(n_lw_band)},
       {"sw_bands_surface_tiles", rad(n_sw_band * n_surf_tile)},
@@ -654,6 +655,8 @@ void AtmPhysics::geometry() {
 void AtmPhysics::initialise() {
   using atm::Store;
   random_parameters_module_init(nml_);
+  // (RADAER's mode axes of the radiation fields need the spectral files' band counts and n_radaer_mode)
+  if (sections().rad && nml_.get_logical("aerosol", "l_radaer", false)) lfric::physics::socrates_setup::init(nml_, store.ncells);
   for (const auto& l : layout_table) {
     // (fields in the spaces the port lacks, such as W1 and the finite-difference ones, are not created:
     // a kernel call that needs one stops with a message)
@@ -947,6 +950,20 @@ void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this) {
     Store::setval(store["radiative_conv_fraction"], 0.0);
   }
   store.call("set_n_cloud_layer", {{"cloud_fraction_min", 0.001}});
+}
+
+// radaer_alg: RADAER's modal optical properties for the radiation, every n_radaer_step * n_radstep steps (aerosol = um,
+// a GLOMAP mode with l_radaer; slow_physics_alg calls it after illuminate_alg)
+void AtmPhysics::radaer_alg() {
+  using namespace atm;
+  if (nml_.get_string("section_choice", "aerosol", "none") != "um" || !nml_.get_logical("aerosol", "l_radaer", false)) return;
+  const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
+  if (gm != "climatology" && gm != "dust_and_clim" && gm != "ukca" && gm != "radaer_test") return;
+  const int n_radstep = nml_.get_int("radiation", "n_radstep");
+  const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+  if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
+  // (the optional diagnostics are not requested: write_diag and use_xios_io select output_main_diags_for_radaer)
+  store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
 }
 
 // illuminate_alg: the kernel is not run the first time, and sees the date saved by the call before
@@ -1373,6 +1390,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
               (rad_this || ((m.timestep - 1) % nml_.get_int("radiation", "n_inc_radstep")) == 0);
     rad_cloud_alg(rad_this, rad_inc, cosp_this);
     illuminate_alg();
+    radaer_alg();
   }
   rad_tile_alg(sc, rad_this, rad_inc);
   if (sc.rad) radiation_alg(rad_this, rad_inc);

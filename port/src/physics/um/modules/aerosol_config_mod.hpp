@@ -17,6 +17,10 @@ constexpr int glomap_mode_radaer_test = 1037740912;
 constexpr int glomap_mode_ukca = 1709397634;
 inline int glomap_mode = -1;  // emdi until init: a case without &aerosol (BOMEX) keeps it
 inline bool l_radaer = false;
+inline bool l_ukca_radaer_sustrat = false;  // &aerosol (RADAER stratospheric sulphate treatment)
+inline int n_radaer_step = -32768;          // imdi: &aerosol (RADAER every n_radaer_step radiation steps)
+// RADAER look-up table and precalculated-file names (&aerosol)
+inline std::string aclw_file, acsw_file, anlw_file, answ_file, crlw_file, crsw_file, prec_file;
 inline int ukca_mode_seg_size = -32768;  // imdi: &aerosol ukca_mode_seg_size
 constexpr int emissions_gc3 = 1060295907;
 constexpr int emissions_gc5 = 1448178134;
@@ -42,6 +46,15 @@ inline void init(const lfric::NamelistFile& nml) {
   else if (m == "ukca") glomap_mode = glomap_mode_ukca;
   else throw std::runtime_error("aerosol_config_mod: unknown glomap_mode " + m);
   l_radaer = nml.get_logical("aerosol", "l_radaer", false);
+  l_ukca_radaer_sustrat = nml.get_logical("aerosol", "l_ukca_radaer_sustrat", false);
+  if (nml.raw("aerosol", "n_radaer_step")) n_radaer_step = nml.get_int("aerosol", "n_radaer_step");
+  aclw_file = nml.get_string("aerosol", "aclw_file", "");
+  acsw_file = nml.get_string("aerosol", "acsw_file", "");
+  anlw_file = nml.get_string("aerosol", "anlw_file", "");
+  answ_file = nml.get_string("aerosol", "answ_file", "");
+  crlw_file = nml.get_string("aerosol", "crlw_file", "");
+  crsw_file = nml.get_string("aerosol", "crsw_file", "");
+  prec_file = nml.get_string("aerosol", "prec_file", "");
   if (nml.raw("aerosol", "ukca_mode_seg_size")) ukca_mode_seg_size = nml.get_int("aerosol", "ukca_mode_seg_size");
   easyaerosol_cdnc = nml.get_logical("aerosol", "easyaerosol_cdnc", false);
   l_dust_mp_ageing = nml.get_logical("aerosol", "l_dust_mp_ageing", false);

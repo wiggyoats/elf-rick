@@ -13,7 +13,7 @@ name=${1:?case name}
 C=$R/atm/$name; T=$R/atm/.capture-$name
 rm -rf "$T"; mkdir -p "$T/kcap"
 cp "$C/configuration.nml" "$C"/*.nc "$T/"
-[ -e "$C/spec" ] && cp -P "$C/spec" "$T/"   # SOCRATES spectral files (radiation cases)
+for l in spec lut precalc; do [ -e "$C/$l" ] && cp -P "$C/$l" "$T/"; done   # SOCRATES spectral files (radiation cases); RADAER look-up tables and precalculated data
 cp "$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml" "$T/"
 grep -q lfric_cosp "$C/iodef.xml" && cp "$C/iodef.xml" "$T/"   # the COSP case (make_glob_cases.sh gal10-clim-cosp) samples its COSP diagnostics through its own iodef
 sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' "$T/iodef.xml"
