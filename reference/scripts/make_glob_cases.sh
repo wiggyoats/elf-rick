@@ -145,15 +145,13 @@ PY
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 
       radaer_data glob-$t ;;
-    gal10-ukca-12-mpi6)   # gal10-ukca-long on 6 ranks (one cubed-sphere panel each), cut at 12 steps: the same mesh and configuration.nml with
-                   # timestep_end 12. Step 12 is the first to run the nucleation branches; from step 13 the port's 6-rank run differs from
-                   # the Fortran's in the last bits (1-ulp differences in the 10 m wind speed of partition-edge columns, which feed the
-                   # sea-salt emission), so the 24 steps of gal10-ukca-long are checked on 1 rank only.
+    gal10-ukca-long-mpi6)   # gal10-ukca-long on 6 ranks (one cubed-sphere panel each): the same mesh and configuration.nml (24 steps).
+                   # The port matches the Fortran on 6 ranks over all 24 steps since the physics' dA stopped being exchanged where the
+                   # Fortran never exchanges it (Finding 13: nwp_gal10 has no reader of dA into the halo).
       d=$R/atm/glob-$t; mkdir -p "$d"
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
-      $P "$d/configuration.nml" time.timestep_end="'12'"
-      echo "glob-gal10-ukca-long cut at 12 steps, on 6 processes (one cubed-sphere panel each)." > "$d/case_info.txt" ;;
+      echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries
