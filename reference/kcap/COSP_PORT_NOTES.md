@@ -250,5 +250,24 @@ split, which LFRic never reads, and the loop body never runs here. Also `lidar_c
 `zlev_half(npoints, nlevels)` dummy, so by sequence association the last (surface) half level is dropped; the port reproduces this (the
 captures match). Probably intended as the first `nlevels` half levels, so not a defect to fix.
 
+### Phase 3 addendum: the untested branches, checked on `glob-gal10-clim-cosp-hi` (11 steps)
+
+The first 4 steps have no cloud aloft. With more steps it develops: Fortran captures (non-zero counts, of 864 / 34560 / 518400
+entries) call 5: mid 1, high 3, ice 29; call 8: mid 59, high 103, ice 936; call 11: mid 135, high 456, ice 2927, liq 1408,
+undet 859, CFAD 55930 (calls 12/24/36/48 of a 48-step run: ice 2157-5151, mid 42-178, high 288-701). Case
+`glob-gal10-clim-cosp-hi` (`make_glob_cases.sh gal10-clim-cosp-hi`: gal10-clim-cosp with `timestep_end=11`, nothing else changed;
+Fortran 1 min 29 s, port 45 s; ctest `atm_glob_gal10_clim_cosp_hi`). `compare_captures.py --all` on calls 5, 8, 11: every input and
+output of `cosp` identical bit for bit (so the lidar and fill code is right for mid/high cloud, ice and cold phases); log and
+checksums of the full run identical (`compare.py`: IDENTICAL). Branch counts in `lidar_column`'s `classify` over calls 1-11 (counted
+with a temporary counter in the port, not kept): ice above 273.15 K 466, ice at or below 273.15 K 65666, liquid above 231.15 K
+89106, liquid at or below 231.15 K ("false liquid" = ice) 0; classified at levels 1-23 62364, at 24 and below 92874. So all
+branches are now exercised except liquid below 231.15 K, which never occurs (it only does `ph[0][k] += 1`, the same line as the
+ice-below-273 branch).
+The port cannot run past step 11 of this case: step 12 reaches `ukca_calcnucrate` lines 377-394 (Vehkamaki nucleation) and 409-435
+(boundary-layer nucleation, `ibln`), not ported. Reaching step 11 needed three UKCA branches, ported from the Fortran in the
+same generated style: `ukca_impc_scav` snow scavenging (Fortran 728-742: `deln3`, `deln4`), `ukca_remode` budget accumulation for
+nucleation/accumulation-mode merging (291-299, 327-353) and the low-number else branch (401-406). Their results are verified only through
+the full-run checksums of this case.
+
 Phase 4 (still to do): the XIOS output of the COSP fields. `write_diag = .false.` in the case, so `output_diags_for_cosp` (cosp_diags_mod
 204-290) never runs; it needs a case variant with `write_diag = .true.` and the port's XIOS writer for the 16 `cosp__*` fields.

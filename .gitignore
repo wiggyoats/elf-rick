@@ -34,3 +34,6 @@ reference/coverage/
 # Agents' scratch capture / coverage run directories
 reference/atm/.cap*
 reference/atm/.cov*
+
+# Met Office data copied in by hand (not for git)
+reference/data-incoming/

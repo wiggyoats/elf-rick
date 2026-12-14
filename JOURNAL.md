@@ -5572,3 +5572,12 @@ because LFRic reads none of their results: `cosp_opaq`, `lidarcldtemp`, `cldlaye
 ice refuses. Found in passing: UPSTREAM_ISSUES N24 (point 1's pressure used for every point in the CALIPSO phase
 classification above 8.16 km; harmless to LFRic). Left: writing the COSP fields to XIOS output (`write_diag`).
 
+## 2026-12-14 — COSP: ice and high cloud checked; the climate case stops at step 12
+
+`atm_glob_gal10_clim_cosp_hi` runs glob-gal10-clim-cosp for 11 steps, long enough for cloud and ice to form aloft:
+CALIPSO mid and high cloud, ice, and the phase classification above 8.16 km are exercised (only liquid below
+231.15 K never occurs), and the cosp kernel matches the Fortran's captures on calls 5, 8 and 11, the full run in every
+log line and checksum. On the way, UKCA branches the earlier cases never reached were ported (snow scavenging in
+`ukca_impc_scav`, the nucleation and accumulation merge budgets in `ukca_remode`). The run cannot go past step 11:
+at step 12 the port reaches the unported Vehkamaki and boundary-layer nucleation in `ukca_calcnucrate`.
+
