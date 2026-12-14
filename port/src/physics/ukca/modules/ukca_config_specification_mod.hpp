@@ -64,4 +64,5 @@ inline int* diag2d_copy_out = nullptr;
 inline int* diag3d_copy_out = nullptr;
 inline bool l_ukca_config_available = false;
 
+inline glomap_variables_type glomap_variables_radaer;
 }  // namespace lfric::physics::uk::ukca_config_specification_mod

@@ -52,4 +52,11 @@ inline constexpr double rho_bc_mg_mix = 1800.0;
 inline constexpr double rho_bc_tuned = 1900.0;
 inline A1<std::string> mode_names = mk1<std::string>(1, {std::string("Nuc_SOL"), std::string("Ait_SOL"), std::string("Acc_SOL"), std::string("Cor_SOL"), std::string("Ait_INS"), std::string("Acc_INS"), std::string("Cor_INS"), std::string("Sup_INS")});
 
+inline constexpr int ncp_max = 10;
+inline constexpr int ip_ukca_mode_aitken = 1;
+inline constexpr int ip_ukca_mode_accum = 2;
+inline constexpr int ip_ukca_mode_coarse = 3;
+inline constexpr int ip_ukca_mode_supercoarse = 4;
+inline constexpr int i_ukca_tune_bc_off = 0;
+inline constexpr int ip_ukca_mode_nucleation = 0;
 }  // namespace lfric::physics::uk::ukca_mode_setup

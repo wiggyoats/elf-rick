@@ -426,7 +426,7 @@ void sw_code(int nlayers, int n_profile, double* sw_heating_rate_rts_p, double* 
     throw std::runtime_error("sw_code: lines 721-723 not ported (not run in the reference cases)");
   }
   if ((l_radaer || easyaerosol_sw)) {
-    throw std::runtime_error("sw_code: lines 728-728 not ported (not run in the reference cases)");
+    l_aerosol_mode = true;  // lines 728-728
   } else {
     l_aerosol_mode = false;
   }

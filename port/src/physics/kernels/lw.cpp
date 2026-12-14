@@ -280,7 +280,7 @@ void lw_code(int nlayers, int n_profile, double* lw_heating_rate_rts_p, double* 
   if ((!(cloud_weight_absorptivity_rts.p == nullptr))) lw_diag.cloud_weight_absorptivity.point(Fa<double, 2>(cloud_weight_absorptivity_rts.sec<1>(RG(wth_0, wth_last, 1)).p, 0, nlayers, 1, n_profile));
   if ((!(lw_aer_optical_depth_rts.p == nullptr))) lw_diag.aerosol_optical_depth.point(Fa<double, 3>(lw_aer_optical_depth_rts.sec<1>(RG(wth_0, wth_last, 1)).p, 0, nlayers, lw_11um, lw_11um, 1, n_profile));
   if ((l_radaer || easyaerosol_lw)) {
-    throw std::runtime_error("lw_code: lines 587-587 not ported (not run in the reference cases)");
+    l_aerosol_mode = true;  // lines 587-587
   } else {
     l_aerosol_mode = false;
   }

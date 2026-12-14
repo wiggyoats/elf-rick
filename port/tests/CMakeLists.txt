@@ -290,9 +290,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_gal10_constrain|atm/scm-gal10_constrain|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_comp_tran_ref|atm/scm-ral4_comp_tran_ref|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_dice2|atm/scm-ral4_dice2|1|1|--program-name=lfric_atm"
-      # the suite's scm_ukca_land (7-mode GLOMAP, offline oxidants, GC5 emissions) with RADAER off (its tables are Met Office data)
+      # the suite's scm_ukca_land (7-mode GLOMAP, offline oxidants, GC5 emissions) with RADAER on (its tables are Met Office data, linked as lut and precalc)
       "gungho_model|atm_scm_ukca_land|atm/scm-ukca_land|1|1|--program-name=lfric_atm"
-      # scm_ukca_sea: the same chemistry and aerosol on 85 levels with the TOGA forcing and a 1200 s step, RADAER off
+      # scm_ukca_sea: the same chemistry and aerosol on 85 levels with the TOGA forcing and a 1200 s step, RADAER on
       "gungho_model|atm_scm_ukca_sea|atm/scm-ukca_sea|1|1|--program-name=lfric_atm"
       # global C12 aquaplanet, dynamics only, 24 steps: horizontal transport predictor, SL outer transport
       "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"

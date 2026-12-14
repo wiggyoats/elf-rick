@@ -21,11 +21,13 @@ if(xml_files AND EXISTS "${REFERENCE_DIR}/../metadata" AND NOT EXISTS "${work_pa
   file(CREATE_LINK "${metadata_real}" "${work_parent}/metadata" SYMBOLIC)
 endif()
 
-# SOCRATES spectral files (radiation cases)
-if(EXISTS "${REFERENCE_DIR}/spec")
-  get_filename_component(spec_real "${REFERENCE_DIR}/spec" REALPATH)
-  file(CREATE_LINK "${spec_real}" "${WORK_DIR}/spec" SYMBOLIC)
-endif()
+# SOCRATES spectral files (radiation cases), and RADAER's look-up tables (lut) and precalculated data (precalc)
+foreach(data_link spec lut precalc)
+  if(EXISTS "${REFERENCE_DIR}/${data_link}")
+    get_filename_component(data_real "${REFERENCE_DIR}/${data_link}" REALPATH)
+    file(CREATE_LINK "${data_real}" "${WORK_DIR}/${data_link}" SYMBOLIC)
+  endif()
+endforeach()
 
 
 # --program-name=NAME (lfric_atm cases) names the checksum file and the

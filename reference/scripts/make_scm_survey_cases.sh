@@ -11,7 +11,11 @@ for t in $tests; do
   sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
   # SOCRATES spectral files (rose "spec" = socrates/data/spectra/ga9, in the socrates repo at 2026.07.1)
   ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
-  # RADAER's look-up tables (lut, precalc) are Met Office data: the UKCA single columns run with it off
-  case $t in ukca_*) python3 -I "$R/scripts/nml_patch.py" "$d/configuration.nml" aerosol.l_radaer=.false. > /dev/null ;; esac
+  # RADAER's look-up tables (rose "lut" = um_aux/UKCA/radaer/ga7_1) and precalculated data ("precalc" = um_aux/spectral/ga7_1):
+  # Met Office data in the main checkout's reference/data-incoming, linked and never copied (the UKCA single columns keep l_radaer on)
+  case $t in ukca_*)
+    ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$d/lut"
+    ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/spectral/ga7_1 "$d/precalc" ;;
+  esac
   echo "$t: $(head -1 $d/case_info.txt)"
 done

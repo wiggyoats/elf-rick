@@ -8,6 +8,10 @@
 
 namespace lfric::physics::uk {
 
+struct ukca_radaer_lfric_struct;
+struct ukca_radaer_tlut;
+struct ukca_radaer_tprecalc;
+
 struct ainfo_data_type;
 struct ainfo_type;
 }  // namespace lfric::physics::uk
@@ -875,6 +879,70 @@ struct wetdep {
   int qual = uninit_value<int>();
   int disqual = uninit_value<int>();
   int version = uninit_value<int>();
+};
+
+struct ukca_radaer_lfric_struct {
+  int n_mode = 1;
+  A1<int> i_mode_type;
+  A1<lg> l_soluble;
+  A1<double> d0low;
+  A1<double> d0up;
+  A1<double> sigma;
+  A1<int> n_cpnt_in_mode;
+  A2<int> i_cpnt_index;
+  A4<double> dry_diam;
+  A4<double> wet_diam;
+  A4<double> modal_rho;
+  A4<double> modal_vol;
+  A4<double> modal_wtv;
+  A4<double> modal_nbr;
+  int n_cpnt = 1;
+  int ncp_max = uninit_value<int>();
+  int ncp = uninit_value<int>();
+  int nmodes = uninit_value<int>();
+  int ncp_max_x_nmodes = uninit_value<int>();
+  A1<int> i_cpnt_type;
+  A1<double> density;
+  A1<int> i_mode;
+  A2<int> idx_cpnt_mode;
+  A4<double> mix_ratio;
+  A4<double> comp_vol;
+  lg l_sustrat = false;
+  lg l_nitrate = false;
+  lg l_cornarrow_ins = false;
+};
+
+struct ukca_radaer_tlut {
+  double stdev = uninit_value<double>();
+  int n_x = uninit_value<int>();
+  int n_nr = uninit_value<int>();
+  int n_ni = uninit_value<int>();
+  double x_min = uninit_value<double>();
+  double x_max = uninit_value<double>();
+  double nr_min = uninit_value<double>();
+  double nr_max = uninit_value<double>();
+  double ni_min = uninit_value<double>();
+  double ni_max = uninit_value<double>();
+  double ni_c = uninit_value<double>();
+  double incr_nr = uninit_value<double>();
+  V3<double> ukca_absorption;
+  V3<double> ukca_scattering;
+  V3<double> ukca_asymmetry;
+  V1<double> volume_fraction;
+};
+
+struct ukca_radaer_tprecalc {
+  int n_integ_pts = uninit_value<int>();
+  A3<double> wavelength = A3<double>(1, (6), 1, (9), 1, (2));
+  A3<double> irrad = A3<double>(1, (6), 1, (9), 1, (2));
+  A1<double> weight = A1<double>(1, (6));
+  A2<double> flux = A2<double>(1, (9), 1, (2));
+  A4<double> realrefr = A4<double>(1, (11), 1, (6), 1, (9), 1, (2));
+  A4<double> imagrefr = A4<double>(1, (11), 1, (6), 1, (9), 1, (2));
+  int n_ukca_aod_wavel = uninit_value<int>();
+  A1<double> aod_wavel = A1<double>(1, (6));
+  A2<double> aod_realrefr = A2<double>(1, (11), 1, (6));
+  A2<double> aod_imagrefr = A2<double>(1, (11), 1, (6));
 };
 
 }  // namespace lfric::physics::uk

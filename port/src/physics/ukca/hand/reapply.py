@@ -78,3 +78,27 @@ sub('gen/ukca_water_content_v.cpp',
 # at run time __powidf2 would give 9.999999999999994e-307
 sub('gen/asad_cinit.cpp', 'sfmin = fipow(10.0, ((static_cast<int>(std::log10(sfmin)) + 1)));',
     'sfmin = 1.0e-306;  // hand: the reference build folds 10.0**(INT(LOG10(TINY(1.0)))+1) exactly')
+
+
+# RADAER: ukca_radaer_get_lut_index is a generic interface (scalar and array versions) the translator cannot resolve;
+# the call in ukca_radaer_band_average passes the arrays (im_m, n_ni), so it is the array version.
+sub('gen/ukca_radaer_band_average.cpp',
+    '''              /* F2C-UNSUPPORTED (line 506): unknown routine ukca_radaer_get_lut_index */
+              throw std::runtime_error("ukca_radaer_band_average: line 506 not ported (unknown routine ukca_radaer_get_lut_index)");''',
+    '''              ukca_radaer_get_lut_index_array(nni, ptr(im_m), ni_min, ni_max, ni_c, ptr(n_ni), precalc.n_integ_pts, &ni_c_power);  // hand''')
+sub('gen/ukca_radaer_band_average.cpp', '#include "physics/ukca/gen/ukca_radaer_ri_calc_mod.hpp"',
+    '#include "physics/ukca/gen/ukca_radaer_ri_calc_mod.hpp"\n#include "physics/ukca/gen/ukca_radaer_lut_in.hpp"')
+# ni_ind(:) = nint(b * logs_array_out(:) * inv_ln_10) + 1 and nint((im_m(:) - ni_min) / incr_ni) + 1 (elementwise nint)
+sub('gen/ukca_radaer_lut_in.cpp',
+    '''    /* F2C-UNSUPPORTED (line 175): elementwise nint */
+    throw std::runtime_error("ukca_radaer_get_lut_index_array: line 175 not ported (elementwise nint)");''',
+    '''    for (int _i3 = 1; _i3 <= length; ++_i3)  // hand
+      ni_ind(_i3) = fnint(((b * logs_array_out(_i3)) * inv_ln_10)) + 1;''')
+sub('gen/ukca_radaer_lut_in.cpp',
+    '''    /* F2C-UNSUPPORTED (line 180): elementwise nint */
+    throw std::runtime_error("ukca_radaer_get_lut_index_array: line 180 not ported (elementwise nint)");''',
+    '''    for (int _i3 = 1; _i3 <= length; ++_i3)  // hand
+      ni_ind(_i3) = fnint(((im_m(_i3) - ni_min) / incr_ni)) + 1;''')
+# ukca_radaer_ri_calc: the complex refr_mix is only used by the Maxwell-Garnett BC mixing (not ported)
+sub('gen/ukca_radaer_ri_calc_mod.cpp', '  [[maybe_unused]] UNKNOWN_None refr_mix = uninit_value<UNKNOWN_None>();\n',
+    '  // hand: complex refr_mix (only the unported Maxwell-Garnett branch)\n')

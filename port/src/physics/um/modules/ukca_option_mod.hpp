@@ -13,6 +13,10 @@ inline bool l_ukca = false;
 inline bool l_ukca_plume_scav = false;
 inline bool l_ukca_dust = false;
 inline double mode_aitsol_cvscav = -32768.0 * 32768.0;  // rmdi until um_physics_init sets 0.5 (plume scavenging)
+inline constexpr int do_not_prescribe = 0;     // option code of i_ukca_radaer_prescribe_ssa
+inline int i_ukca_radaer_prescribe_ssa = 0;    // (the RADAER single-scattering albedo is not prescribed)
+inline bool l_ukca_scale_ppe = false;
+inline double bc_refrac_im_scaling = -32768.0 * 32768.0;  // rmdi
 inline constexpr int i_mode_nucscav = 3;  // choice of nucleation scavenging coefficients
 
 // um_physics_init: "aerosol == aerosol_um .and. (glomap_mode == glomap_mode_ukca) .or.
