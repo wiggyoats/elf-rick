@@ -116,8 +116,15 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
-   LBCs from file (Met Office data, item 10).
-10. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
+   LBCs from file (Met Office data, item 11).
+10. **COSP** (`l_cosp`, the climate opt): diagnostics only. The Fortran runs it only on steps when a COSP
+   diagnostic is sampled for XIOS output, and nothing it computes feeds back. Only the ISCCP and CALIPSO simulators
+   are on. Assessed 2026-12-14 at roughly 8–12 days: (0) a Fortran coverage run and kcap capture of the `cosp` site
+   with the climate opt and the COSP diagnostics on; (1) plumbing: `cosp_this_tstep`, `rad_cloud_alg` on COSP steps,
+   the kernel's two `runes` calls and cloud diagnostics; (2) ISCCP (icarus); (3) CALIPSO (lidar simulator,
+   quickbeam optics, stats); (4) XIOS output comparison. Verifiable only through the captures, since no checksum or
+   log line carries it.
+11. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
    only against the Fortran reading the same files, so these need the Met Office data or files made
    with the same formats.
 

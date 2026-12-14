@@ -6,7 +6,10 @@
 namespace lfric::physics::cosp_config_mod {
 
 inline bool l_cosp = false;
+inline int n_cosp_step = 1;
 
-inline void init(const lfric::NamelistFile& nml) { l_cosp = nml.get_logical("cosp", "l_cosp", false); }
+inline void init(const lfric::NamelistFile& nml) { l_cosp = nml.get_logical("cosp", "l_cosp", false);
+  if (l_cosp) n_cosp_step = nml.get_int("cosp", "n_cosp_step");
+}
 
 }  // namespace lfric::physics::cosp_config_mod

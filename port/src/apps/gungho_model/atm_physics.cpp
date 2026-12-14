@@ -1238,7 +1238,20 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   bool rad_this = false, rad_inc = false;
   if (sc.rad) {
     if (nml_.get_string("physics", "radiation_placement") != "slow") throw std::runtime_error("atm physics: radiation_placement other than slow is not ported");
-    if (nml_.get_logical("cosp", "l_cosp", false)) throw std::runtime_error("atm physics: cosp is not ported");
+    if (nml_.get_logical("cosp", "l_cosp", false)) {
+      // cosp_diags_this_tstep: l_cosp and any COSP diagnostic sampled (diagnostic_to_be_sampled: always when
+      // diag_always_on_sampling or not use_xios_io, else when an enabled XIOS file outputs it this step).
+      // COSP feeds nothing else; with none sampled, cosp_alg and rad_cloud's COSP branch do not run.
+      static const char* const cosp_diags[] = {
+          "cosp__sunlit_mask", "cosp__isccp_ctp_tau", "cosp__calipso_total_backscatter", "cosp__calipso_low_cloud",
+          "cosp__calipso_low_cloud_mask", "cosp__calipso_mid_cloud", "cosp__calipso_mid_cloud_mask",
+          "cosp__calipso_high_cloud", "cosp__calipso_high_cloud_mask", "cosp__calipso_cfad_sr_40_lvls",
+          "cosp__calipso_cf_40_lvls_liq", "cosp__calipso_cf_40_lvls_ice", "cosp__calipso_cf_40_lvls_undet",
+          "cosp__calipso_cf_40_lvls_mask", "cosp__cloud_thermal_absorptivity", "cosp__cloud_solar_extinction"};
+      bool any = nml_.get_logical("io", "diag_always_on_sampling", false) || !nml_.get_logical("io", "use_xios_io", false);
+      for (const char* d : cosp_diags) any = any || sampled(d);
+      if (any) throw std::runtime_error("atm physics: cosp with a COSP diagnostic sampled is not ported");
+    }
     rad_this = ((m.timestep - 1) % nml_.get_int("radiation", "n_radstep")) == 0;
     // (gungho_driver's step ended the last step with gas_calc_all, at that step's date)
     const double t_gas = double(m.timestep - 1) * dt + double(origin_sod(nml_.get_string("time", "calendar_origin")));
