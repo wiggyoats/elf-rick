@@ -7,6 +7,8 @@ D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 def sub(path, a, b):
     p = os.path.join(D, path)
     s = open(p).read()
+    if b in s:  # already applied (b may contain a)
+        return
     if a in s:
         open(p, 'w').write(s.replace(a, b))
         print('patched', path)
@@ -102,3 +104,27 @@ sub('gen/ukca_radaer_lut_in.cpp',
 # ukca_radaer_ri_calc: the complex refr_mix is only used by the Maxwell-Garnett BC mixing (not ported)
 sub('gen/ukca_radaer_ri_calc_mod.cpp', '  [[maybe_unused]] UNKNOWN_None refr_mix = uninit_value<UNKNOWN_None>();\n',
     '  // hand: complex refr_mix (only the unported Maxwell-Garnett branch)\n')
+
+# ancillary case (glob-gal10-dump-ancil, 2026-12-14): dust emission in ukca_prim_du (lines 209-228) and
+# ukca_check_md_nd, which only reports (and stops) with the print status at operational level or above
+sub('gen/ukca_prim_du_mod.cpp',
+    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n',
+    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n#include "physics/ukca/modules/ukca_constants.hpp"\n#include "physics/fortran.hpp"\n')
+sub('gen/ukca_prim_du_mod.cpp',
+    '  using ukca_mode_setup::mode_sup_insol;\n',
+    '  using ukca_mode_setup::mode_sup_insol;\n  using ukca_mode_setup::cp_du;\n')
+sub('gen/ukca_prim_du_mod.cpp',
+    '        if (((fracduem(idiv, imode) > 0.0) && [&]() { for (int _i9 = 1; _i9 <= row_length; ++_i9) for (int _i10 = 1; _i10 <= rows; ++_i10) if ((dust_flux(_i9, _i10, idiv) > 1.0e-20)) return true; return false; }())) {\n          throw std::runtime_error("ukca_prim_du: lines 209-228 not ported (not run in the BOMEX reference)");\n',
+    '        if (((fracduem(idiv, imode) > 0.0) && [&]() { for (int _i9 = 1; _i9 <= row_length; ++_i9) for (int _i10 = 1; _i10 <= rows; ++_i10) if ((dust_flux(_i9, _i10, idiv) > 1.0e-20)) return true; return false; }())) {\n          // dust volume emission flux, then the number emission flux in kg(air) m-2 s-1 (drep: ukca_environment_fields_mod)\n          static const double drep[6] = {0.112468e-06, 0.355656e-06, 0.112468e-05, 0.355656e-05, 0.112468e-04, 0.355656e-04};\n          const double rhodu = glomap_variables.rhocomp(cp_du);\n          for (int j = 1; j <= rows; ++j)\n            for (int i = 1; i <= row_length; ++i) {\n              const double emcdu = dust_flux(i, j, idiv) * fracduem(idiv, imode);\n              const double emcv = emcdu / rhodu;\n              const double totn = emcv * 6.0 / (ukca_constants::pi * frpow(drep[idiv - 1], 3.0));\n              const double deln = ms_part_to_kg * totn;\n              aer_num_primdu(i, j, 1, imode) = aer_num_primdu(i, j, 1, imode) + deln;\n              aer_mas_du_primdu(i, j, 1, imode) = aer_mas_du_primdu(i, j, 1, imode) + emcdu;\n            }\n')
+sub('gen/ukca_check_md_nd.cpp',
+    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n',
+    '#include "physics/ukca/modules/ukca_mode_setup.hpp"\n#include "physics/um/modules/umprintmgr.hpp"\n')
+sub('gen/ukca_check_md_nd.cpp',
+    '  using ukca_mode_setup::nmodes;\n',
+    '  using ukca_mode_setup::nmodes;\n  using umprintmgr::printstatus;\n  using umprintmgr::prstatus_oper;\n')
+sub('gen/ukca_check_md_nd.cpp',
+    '            if (mask5(jl)) {\n              throw std::runtime_error("ukca_check_md_nd: lines 181-190 not ported (not run in the BOMEX reference)");\n',
+    '            if (mask5(jl)) {\n              if ((printstatus >= prstatus_oper))\n                throw std::runtime_error("ukca_check_md_nd: lines 181-186 (the printout) not ported");\n              toterr = (toterr + 1);\n')
+sub('gen/ukca_check_md_nd.cpp',
+    '  if ((toterr > 0)) {\n    throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported (not run in the BOMEX reference)");\n',
+    '  if ((toterr > 0)) {\n    // (only reported, and the run stopped, with the print status at operational level or above)\n    if ((printstatus >= prstatus_oper))\n      throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported");\n')

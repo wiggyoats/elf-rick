@@ -346,6 +346,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ukca|atm/glob-gal10-ukca|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-C12 started from the suite's real C12 L70 start dump (fd_start_dump; reached through the case's `dump` link), no ancillaries
       "gungho_model|atm_glob_gal10_dump|atm/glob-gal10-dump|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"
       # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
       "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)

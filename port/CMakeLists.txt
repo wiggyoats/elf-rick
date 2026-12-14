@@ -119,6 +119,7 @@ add_executable(gungho_model
   src/apps/gungho_model/stochastic_physics.cpp
   src/apps/gungho_model/start_dump.cpp
   src/apps/gungho_model/ancil.cpp
+  src/apps/gungho_model/ancil_fill.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 

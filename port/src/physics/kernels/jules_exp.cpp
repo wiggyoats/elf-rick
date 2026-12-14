@@ -20,6 +20,7 @@
 #include "physics/jules/modules/jules_soil_mod.hpp"
 #include "physics/jules/modules/jules_urban_mod.hpp"
 #include "physics/jules/modules/jules_vegetation_mod.hpp"
+#include "physics/jules/dust_srce.hpp"
 #include "physics/jules/sparm_jls.hpp"
 #include "physics/jules/tilepts_jls.hpp"
 #include "physics/jules/physiol_jls.hpp"
@@ -31,6 +32,7 @@
 #include "physics/kcap.hpp"
 #include "physics/um/buoy_tq.hpp"
 #include "physics/um/farray.hpp"
+#include "physics/um/modules/aerosol_config_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/gas_calc_all_mod.hpp"
@@ -231,6 +233,7 @@ void jules_exp_code(
   (void)nlayers;
   (void)second_of_day;
   constexpr int ndiv = 6;  // dust_parameters_mod (l_twobin_dust = .false.)
+  constexpr int ndivl = 6;
   const int nice_use = jules_sea_seaice_mod::nice_use;
   const int n_all = seg_len;
   const int nh_all = seg_len_halo;
@@ -486,10 +489,11 @@ void jules_exp_code(
     LS.z0m_surft = Z2(lf, n_land_tile);
     LS.anthrop_heat_surft = Z2(lf, n_land_tile);
     LS.fsmc_pft = Z2(lf, npft);
+    LS.u_s_std_surft = Z2(lf, n_land_tile);
     LS.l_emis_surft_set = B1(n_land_tile, false);
     LS.ho2r2_orog_gb = Z1(lf);
     LS.sil_orog_land_gb = Z1(lf);
-    LS.diff_frac = Z1(lf);
+    LS.diff_frac = Z1(n);  // (per column, indexed by land_index in physiol)
     LS.surf_hgt_surft = Z2(lf, n_land_tile);
     LS.lw_down_elevcorr_surft = Z2(lf, n_land_tile);
     LS.snowdep_surft = Z2(lf, n_land_tile);
@@ -539,7 +543,7 @@ void jules_exp_code(
     LS.resp_s_tot_soilt = A1<double>(1, lf);
     LS.z0h_z0m = z0h_z0m_tiles();
     if (jules_vegetation_mod::can_rad_mod == 6)
-      for (int l = 1; l <= lf; ++l) LS.diff_frac(l) = 0.4;
+      for (int i = 1; i <= n; ++i) LS.diff_frac(i) = 0.4;
     int l = 0;
     for (int i = 1; i <= n; ++i)
       if (flandg(i, 1) > 0.0) LS.land_index(++l) = i;
@@ -931,10 +935,42 @@ void jules_exp_code(
     }
   }
 
-  // dust: l_dust_flux_only is .false.
+  // dust: the CLASSIC dust emission fluxes (l_dust_flux_only, i_dust = i_dust_flux for glomap_mode ukca and dust_and_clim)
   A3<double> dust_flux(1, n, 1, 1, 1, ndiv);
   for (int k = 1; k <= ndiv; ++k)
     for (int i = 1; i <= n; ++i) dust_flux(i, 1, k) = 0.0;
+  if (have_land && (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca ||
+      aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_dust_and_clim)) {
+    const int lf = land_field;
+    const int ntiles = n_land_tile;
+    A1<double> rhostar_land(1, lf), sand_land(1, lf), clay_land(1, lf), dust_emsc_land(1, lf), fland_l(1, lf);
+    A2<double> mrel_land(1, lf, 1, ndivl), soil_layer_moisture(1, lf, 1, sm_levels);
+    for (int l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      fland_l(l) = flandg(i, 1);
+      rhostar_land(l) = rhostar(i, 1);
+      sand_land(l) = at(soil_sand_2d, m2d(1, i));
+      clay_land(l) = at(soil_clay_2d, m2d(1, i));
+      for (int k = 1; k <= ndivl; ++k) mrel_land(l, k) = at(dust_div_mrel, mdust(1, i) + k - 1);
+      dust_emsc_land(l) = 1.0;
+      for (int m = 1; m <= sm_levels; ++m) soil_layer_moisture(l, m) = at(soil_moisture, msoil(1, i) + m - 1);
+    }
+    A3<double> dust_flux_surft(1, lf, 1, ntiles, 1, ndiv);
+    dust_srce(lf, ntiles, LS.surft_pts.view(), LS.surft_index.view(), fland_l.view(), LS.tstar_surft.view(),
+              rhostar_land.view(), soil_layer_moisture.view(), LS.snow_surft.view(), LS.u_s_std_surft.view(),
+              mrel_land.view(), clay_land.view(), sand_land.view(), LS.ho2r2_orog_gb.view(), dust_emsc_land.view(),
+              dust_flux_surft.view());
+    A2<double> dust_emiss_frac(1, lf, 1, ntiles);
+    dust_calc_emiss_frac(lf, ntiles, LS.surft_pts.view(), LS.surft_index.view(), LS.frac_surft.view(),
+                         LS.lai_pft.view(), dust_emiss_frac.view());
+    for (int idiv = 1; idiv <= ndiv; ++idiv)
+      for (int m = 1; m <= ntiles; ++m)
+        for (int k = 1; k <= LS.surft_pts(m); ++k) {
+          const int l = LS.surft_index(k, m);
+          const int i = LS.land_index(l);
+          dust_flux(i, 1, idiv) = dust_flux(i, 1, idiv) + dust_flux_surft(l, m, idiv) * dust_emiss_frac(l, m);
+        }
+  }
 
   // output fields
   for (int i = 1; i <= n; ++i) {

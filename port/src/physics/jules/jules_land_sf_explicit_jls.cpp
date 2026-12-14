@@ -135,12 +135,14 @@ bool jules_land_sf_explicit_land(
       ch_land(i, j) = 0.0;
     }
 
-  A2<double> rib_surft(1, land_pts, 1, nsurft, 0.0), u_s_std_surft(1, land_pts, 1, nsurft, 0.0),
+  A2<double> rib_surft(1, land_pts, 1, nsurft, 0.0),
       radnet_surft(1, land_pts, 1, nsurft, 0.0), scaling_urban(1, land_pts, 1, nsurft, 1.0),
       zdt_surft(1, land_pts, 1, nsurft, 0.0), db_surft(1, land_pts, 1, nsurft, 0.0),
       rhokh_can(1, land_pts, 1, nsurft, 0.0), snowdep_surft(1, land_pts, 1, nsurft);
+  A2<double>& u_s_std_surft = L.u_s_std_surft;
   for (int n = 1; n <= nsurft; ++n)
     for (int l = 1; l <= land_pts; ++l) {
+      u_s_std_surft(l, n) = 0.0;
       L.ftl_surft(l, n) = 0.0;
       L.fqw_surft(l, n) = 0.0;
       L.z0m_surft(l, n) = 0.0;

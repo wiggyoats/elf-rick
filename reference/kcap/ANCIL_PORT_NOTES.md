@@ -48,7 +48,7 @@ ancil_option, orog_init_option 'ancil' and the sources; extend start_dump.cpp; s
 atm_physics.cpp in ancil mode; wire ozone, aerosol climatologies, chlorophyll, canopy height and LAI. Test: line
 near port/tests/CMakeLists.txt:348 and `ancil` in run_regression.cmake's data_link list.
 
-## Progress (step 1: items a-c done, d open)
+## Progress (glob-gal10-dump-ancil matches)
 
 Done and checked against fortran_run.log for glob-gal10-dump-ancil:
 - port/src/apps/gungho_model/ancil.{hpp,cpp}: gid-keyed netCDF reader, surface_altitude W3 -> W0 (cell-order vertex/edge/interior
@@ -61,12 +61,13 @@ Done and checked against fortran_run.log for glob-gal10-dump-ancil:
   XML). run_case.sh needs the same symlink by hand. capture_atm.sh links dump/ancil and uses the case's own iodef.xml.
 - compare.py aborts if checksum files are missing; for a log-only diff pass /dev/null for the checksum args.
 
-First divergence: "Field Min/max dtheta slow" at step 1 (ancil values are not yet filled). The run then aborts with
-ukca_check_md_nd (lines 181-190 not ported).
-
-Open (d): extra dump reads; static fills (land/tile fractions, soil, topographic index, sd_orog and gradients, soil_roughness,
-clay/sand/dust_mrel); time-varying fills (ozone, 16 aerosol climatologies, chloro_sea, canopy_height, LAI, tstar_sea, sea ice) via a
-'yearly' time axis (lfric_xios_time_axis_mod.X90: month_number axis -> mid-month dates, year shifted to the model year, linear interp
-in seconds_from_date, regrid map_scalar_intermesh = copy on equal meshes); process_inputs kernels (process_land, process_ssi,
-multi_insert, int_multi_insert, process_snow, set_topography); skip process_soil.1 in ancil mode and run it after the fills.
-min_sea_ice_frac is 0.1 here (l_couple_sea_ice false). No test added.
+Step 2 done: glob-gal10-dump-ancil now matches over the 4 steps (218 numeric log lines and all checksums identical; test
+atm_glob_gal10_dump_ancil added). Code: port/src/apps/gungho_model/ancil_fill.cpp (init_physics_fields: dump reads, static and
+time-varying fills, process_inputs kernels), physics/jules/dust_srce.{hpp,cpp} (CLASSIC dust emission for jules_exp, i_dust_flux).
+Bugs found on the way:
+- glomap_clim_init: the l_fix_* flags of glomap_config must be false on the climatology path (Fortran never runs init_ukca_configuration).
+- ukca_check_md_nd lines 181-190 only print (throw only if printstatus >= prstatus_oper).
+- jules_exp: diff_frac is indexed by column, not land point; sea_ice_temperature is read from the dump.
+- bdy_expl2: l_fix_dyndiag is always .true. (um_physics_init), so the dynamic-diagnosis points get ntml = 1, not ntop.
+- ukca_prim_du lines 209-228 ported by hand into the generated ukca_prim_du_mod.cpp (re-running f2c.py would drop it).
+- aerosol namelist us_am and horiz_d are now read (aerosol_config_mod).
