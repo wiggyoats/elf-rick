@@ -126,15 +126,29 @@ Case (`make_glob_cases.sh gal10-dump-strattrop`; reference in `reference/atm/glo
 - FastJX: link `fastj` (-> data-incoming um_aux UKCA/fastj, never copied); run_regression.cmake now links it.
 - The Fortran log shows only gfortran "array temporary" warnings from fastjx_photoj.f90 (234, 282, 381): harmless.
 
-What the port needs (none of it started), in the order it will fail:
-1. gungho_model.cpp ~166, atm_physics.cpp 126-135, 284, 334 (photol_species axis), tracer_transport.cpp 84-91 (transport of the chemistry tracers).
-2. The chemistry tracers: create (80 fields, ndata, advection), read from the second file (start_dump.cpp reads one file by variable name:
-   take a path), init_chemistry_fields_alg fixed values (atm_physics.cpp ~126).
-3. Emission ancils on the updating path: the 25 time axes (`ancil::Updater` handles yearly axes only; emiss_axis is non-yearly, with
-   align() on real dates), process into ukca_emiss (ukca_emiss_api_mod, the N21 fields) and the existing GLOMAP emission handling.
+Ported (2026-12-14, items 1-3; the port runs step 1 up to the first UKCA call and stops there):
+1. Setup accepts chemistry='um' / chem_scheme 'strattrop' (gungho_model.cpp, atm_physics.cpp `init_condition`/`allocated`/photol_species axis of 60,
+   atm_fields.cpp, tracer_transport.cpp: the dump tracers are advected except o1d, no2, bro, hcl, iso2, macro2, and the RO2 ones with l_ukca_ro2_ntp).
+   The new chemistry_fields.hpp holds the 80 tracer names and the 12 StratTrop emission names.
+2. The 80 tracers are read from the second start file (start_dump.cpp `start_dump_chemistry_fields`, path from the iodef `read_chem_start` file);
+   iso2 and macro2 are not in it and get the 1e-15 fixed values.
+3. Emission ancillaries on the updating path (ancil_fill.cpp): 12 GLOMAP + 12 StratTrop emission axes, the non-yearly axis (`Axis::yearly`,
+   real-date align with a single-record case within 24 h), static emiss_so2_nat, soil clay/sand/dust_mrel for ukca. Throws for GC3 emissions,
+   offline_ox with updating, and easyaerosol with updating (not ported).
+Checked against the Fortran (capture_atm.sh, step 1 and calls 6-8 of aerosol_ukca): every kernel up to conv_gr call 1 `in` is identical
+(jules_exp differs only in stencil_dofmap halo entries, a capture-order artefact, not an input). With um_ukca_init bypassed (temporary hack, removed),
+conv_gr in/out is identical and the aerosol_ukca step-1 inputs match for all emission fields (dms_conc_ocean, 12 GLOMAP and 12 StratTrop
+emissions incl. emiss_no_aircrft, emiss_so2_nat), h2o2_limit, photol_rates (60 x 864 x 71, zero) and the GLOMAP fields. Not matching:
+the 80 tracers after advection (5504 of 61344 values per tracer differ at 1e-11..1e-4 relative; every column, mostly level 0: the port's
+step-1 tracer transport differs from the Fortran for these tracers; not yet diagnosed) and iso2/macro2 (the Fortran gets 9.999999999999999e-16
+after the convective mixing in 56 values where the port stays 1e-15, 32 convective columns; i.e. conv_gr's tracer treatment of the 1e-15
+tracers differs). Emissions on later steps (calls 6-8) were not compared: those calls need the earlier UKCA/photolysis results.
+Where it stops: um_ukca_init (conv_gr step 1) "photolysis / top boundary options (strattrop) not ported".
+
+What the port still needs, in the order it will fail:
 4. UKCA: um_ukca_init.cpp:66 refuses photol_scheme/top_bdy_opt; `strattrop` chemistry (ASAD sparse solver path, ukca_trop_hetchem,
    stratospheric heterogeneous chemistry, ukca_photol, top boundary overwrite). Regenerate with f2c.py using COVCASE coverage of
-   this case (case_coverage.sh glob-gal10-dump-strattrop; it copies only `spec lut precalc dump` links: add `fastj` and `ancil`).
+   this case (case_coverage.sh glob-gal10-dump-strattrop; it copies only `spec lut precalc dump` links: add `fastj` and `ancil`; capture_atm.sh now links `fastj`).
 5. FastJX: ukca/science/photolysis/fastjx/*.f90 (~4000 lines: data, read_ascii, photoj, miesct, opmie, jratet, sphere, extral, set_aer,
    solar2, ukca_fastjx), photol_solflux_mod, the photolysis interface (~3000 lines) and photol_kernel_mod (876 lines), photol_diags.
 Compare with the kernel captures (capture_atm.sh KCAP_KERNELS) from the first kernel on: aerosol_ukca_kernel_mod, photol_kernel_mod.

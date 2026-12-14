@@ -5743,3 +5743,16 @@ N25). The port refuses at `chemistry='um'` with strattrop: FastJX (~10k lines wi
 emission time axes and the StratTrop chemistry are all unported. Where it stopped and the list of work: reference/kcap/ANCIL_PORT_NOTES.md,
 section "StratTrop". No test is registered.
 
+
+## 2026-12-14 — StratTrop, step 1: tracers, their start file and the emission axes
+
+The port accepts `chem_scheme='strattrop'` (with `glomap_mode='ukca'`) far enough to set up: the 80 chemistry
+tracers (`chemistry_fields.hpp`) are created, transported (all but o1d, no2, bro, hcl, iso2, macro2 and, with
+`l_ukca_ro2_ntp`, the RO2 species) and read from the case's second start file (`start_dump_chemistry_fields`);
+the 12 GLOMAP and 12 StratTrop emission axes, including the non-yearly emission axis aligned on real dates, run
+on the updating path (`ancil_fill.cpp`). On `glob-gal10-dump-strattrop` the port stops at the first UKCA call
+(`um_ukca_init`: photolysis and top boundary options not ported). Kernel captures: every kernel up to `conv_gr`
+call 1 matches; with UKCA bypassed for the check, all of `aerosol_ukca`'s emission and photolysis inputs on step
+1 match. Not yet: the 80 tracers after step 1 differ (about 9% of values, 1e-11 to 1e-4 relative, mostly at the
+lowest level), and iso2/macro2 (held at 1e-15) differ by an ulp in 32 convective columns. Details in
+`reference/kcap/ANCIL_PORT_NOTES.md`.

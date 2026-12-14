@@ -1,3 +1,4 @@
+#include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/energy_correction.hpp"
@@ -126,7 +127,7 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   // init_chemistry_fields: "chem_scheme == chem_scheme_<a> .or. chem_scheme == chem_scheme_<b> ..."
   if (c.find("chem_scheme == chem_scheme_") != std::string::npos) {
     const std::string cs = nml.get_string("chemistry", "chem_scheme", "none");
-    if (cs != "none" && cs != "offline_ox")
+    if (cs != "none" && cs != "offline_ox" && cs != "strattrop" && cs != "strat_test")
       throw std::runtime_error("atm init: chem_scheme '" + cs + "' is not ported");
     std::size_t at = 0;
     while ((at = c.find("chem_scheme == chem_scheme_", at)) != std::string::npos) {
@@ -285,6 +286,12 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
     const bool glomap_ukca = nml_.get_string("section_choice", "aerosol", "none") == "um" &&
                              nml_.get_string("aerosol", "glomap_mode", "climatology") == "ukca";
+    // StratTrop: the 80 tracers and, with GLOMAP-mode aerosol, the 12 emission fields are allocated (create_physics_prognostics_mod
+    // 1224-1280, 1520-1580: not empty), where the BOMEX layouts hold them empty
+    if (chem == "strattrop" || chem == "strat_test") {
+      if (strattrop_tracers().count(n)) return 1;
+      if (strattrop_emissions().count(n)) return nml_.get_string("section_choice", "aerosol", "none") == "um";
+    }
     if (n == "o3") return ukca_chem || nml_.get_string("radiation", "o3_rad_opt", "off") == "prognostic";
     if (n == "h2o2" || n == "no3" || n == "oh" || n == "ho2") return ukca_chem;
     if (n == "so2") {
@@ -331,8 +338,10 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
   const int rad_nband = nml_.get_logical("jules_radiation", "l_spec_albedo", false) ? 2 : 1;  // check_jules_radiation
   const bool horizon = !rad_none && nml_.get_string("radiation", "topography", "flat") == "horizon";
   if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
-  if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop")
-    throw std::runtime_error("lfric_atm port: chem_scheme = strattrop (photol_species axis) not ported");
+  // photol_species: n_phot_spc with StratTrop, the number of photolysis reactions ukca_get_photol_reaction_data returns (set
+  // by um_ukca_init, which the port runs lazily and does not yet run for StratTrop: the Fortran case's log, i_ukca_chem_version 117,
+  // has 60 FJX_JFACTA lines); else 1
+  const int n_phot_spc = nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" ? 60 : 1;
   // aod_wavel: npd_ukca_aod_wavel with l_radaer (multidata_field_dimensions_mod), else 1
   const bool l_radaer_dims = nml_.get_logical("aerosol", "l_radaer", false);
   std::vector<std::pair<std::string, int>> dims = {
@@ -364,7 +373,7 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"lw_bands_radiation_levels", rad(n_lw_band * (number_of_layers + 1))},
       {"photolysis_pathways", rad(soc::n_pathway)},
       {"random_seed_size", 8},  // gfortran's random_seed(size=): 8 default integers
-      {"photol_species", 1},
+      {"photol_species", n_phot_spc},
   };
   if (nml_.get_logical("cosp", "l_cosp", false)) {
     // cosp_mod's sizes: 7 ISCCP optical depth bins and 7 pressure bins, 40 CloudSat levels, 15 backscatter bins

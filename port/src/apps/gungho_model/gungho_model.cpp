@@ -163,9 +163,12 @@ Settings Settings::from_file(const std::string& path) {
                  (nml.get_string("aerosol", "glomap_mode", "climatology") == "dust_and_clim" ||
                   nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca")) {
         // (GLOMAP-mode dust and the GLOMAP climatology, or full UKCA: atm_physics.cpp aerosol_ukca and slow_physics)
-      } else if (k == "chemistry" && v == "um" && nml.get_string("chemistry", "chem_scheme", "none") == "offline_ox" &&
+      } else if (k == "chemistry" && v == "um" &&
+                 (nml.get_string("chemistry", "chem_scheme", "none") == "offline_ox" ||
+                  nml.get_string("chemistry", "chem_scheme", "none") == "strattrop") &&
                  nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca") {
-        // (UKCA offline-oxidant chemistry, run inside the UKCA step: atm_physics.cpp aerosol_ukca)
+        // (UKCA offline-oxidant or StratTrop chemistry, run inside the UKCA step: atm_physics.cpp aerosol_ukca. StratTrop is set
+        // up (tracers, ancillaries) but its chemistry and photolysis are not ported: um_ukca_init stops at the first UKCA call)
       } else if (k == "electric" && v == "um") {
         // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {
@@ -476,7 +479,15 @@ Settings Settings::from_file(const std::string& path) {
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
                               "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
-                              "surface_frac_ancil_path"})
+                              "surface_frac_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
+                              "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path",
+                              "emiss_dms_land_ancil_path", "emiss_monoterp_ancil_path", "emiss_om_biofuel_ancil_path",
+                              "emiss_om_fossil_ancil_path", "emiss_om_biomass_hi_ancil_path", "emiss_om_biomass_lo_ancil_path",
+                              "emiss_so2_low_ancil_path", "emiss_so2_nat_ancil_path", "emiss_c2h6_ancil_path",
+                              "emiss_c3h8_ancil_path", "emiss_c5h8_ancil_path", "emiss_ch4_ancil_path", "emiss_co_ancil_path",
+                              "emiss_hcho_ancil_path", "emiss_me2co_ancil_path", "emiss_mecho_ancil_path",
+                              "emiss_meoh_ancil_path", "emiss_nh3_ancil_path", "emiss_no_ancil_path",
+                              "emiss_no_aircrft_ancil_path"})
         a.path[key] = nml.get_string("files", key, "");
     }
     if (nml.get_logical("initialization", "read_w2h_wind", false))
