@@ -21,8 +21,16 @@ if(xml_files AND EXISTS "${REFERENCE_DIR}/../metadata" AND NOT EXISTS "${work_pa
   file(CREATE_LINK "${metadata_real}" "${work_parent}/metadata" SYMBOLIC)
 endif()
 
+# Cases that read ancillaries include the suite's file_def_ancil_*.xml as ../../src/lfric_apps/... (relative to the case
+# directory in reference/atm); from the work directory that is <build>/src.
+get_filename_component(build_dir "${work_parent}" DIRECTORY)
+if(xml_files AND EXISTS "${REFERENCE_DIR}/../../src/lfric_apps" AND NOT EXISTS "${build_dir}/src")
+  get_filename_component(src_real "${REFERENCE_DIR}/../../src" REALPATH)
+  file(CREATE_LINK "${src_real}" "${build_dir}/src" SYMBOLIC)
+endif()
+
 # SOCRATES spectral files (radiation cases), and RADAER's look-up tables (lut) and precalculated data (precalc)
-foreach(data_link spec lut precalc dump)
+foreach(data_link spec lut precalc dump ancil)
   if(EXISTS "${REFERENCE_DIR}/${data_link}")
     get_filename_component(data_real "${REFERENCE_DIR}/${data_link}" REALPATH)
     file(CREATE_LINK "${data_real}" "${WORK_DIR}/${data_link}" SYMBOLIC)

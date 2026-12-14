@@ -47,3 +47,26 @@ New ancil.{hpp,cpp} (port/CMakeLists.txt after start_dump.cpp); remove the throw
 ancil_option, orog_init_option 'ancil' and the sources; extend start_dump.cpp; skip process_soil.1 in
 atm_physics.cpp in ancil mode; wire ozone, aerosol climatologies, chlorophyll, canopy height and LAI. Test: line
 near port/tests/CMakeLists.txt:348 and `ancil` in run_regression.cmake's data_link list.
+
+## Progress (step 1: items a-c done, d open)
+
+Done and checked against fortran_run.log for glob-gal10-dump-ancil:
+- port/src/apps/gungho_model/ancil.{hpp,cpp}: gid-keyed netCDF reader, surface_altitude W3 -> W0 (cell-order vertex/edge/interior
+  averaging by multiplicity) -> chi_3 (ancil_orography_spherical_sph). srf_alt min/max lines and the assign_orography lines match;
+  prognostic, u, v and w_in_wth min/max lines match.
+- Settings: ancil_option 'none'/'fixed' (updating still refused), orog_init_option 'ancil', ancil_directory, orography_order.
+- Finding: Wchi nodal order in the port has y fastest. Classify nodes from fs.nodal_coords(df), never assume x fastest
+  (the wrong guess gave chi_3 jumps of up to 1400 m across cells).
+- Test harness: run_regression.cmake links `ancil` and makes `<build>/src` -> reference/src (the iodef includes ../../src/lfric_apps/...
+  XML). run_case.sh needs the same symlink by hand. capture_atm.sh links dump/ancil and uses the case's own iodef.xml.
+- compare.py aborts if checksum files are missing; for a log-only diff pass /dev/null for the checksum args.
+
+First divergence: "Field Min/max dtheta slow" at step 1 (ancil values are not yet filled). The run then aborts with
+ukca_check_md_nd (lines 181-190 not ported).
+
+Open (d): extra dump reads; static fills (land/tile fractions, soil, topographic index, sd_orog and gradients, soil_roughness,
+clay/sand/dust_mrel); time-varying fills (ozone, 16 aerosol climatologies, chloro_sea, canopy_height, LAI, tstar_sea, sea ice) via a
+'yearly' time axis (lfric_xios_time_axis_mod.X90: month_number axis -> mid-month dates, year shifted to the model year, linear interp
+in seconds_from_date, regrid map_scalar_intermesh = copy on equal meshes); process_inputs kernels (process_land, process_ssi,
+multi_insert, int_multi_insert, process_snow, set_topography); skip process_soil.1 in ancil mode and run it after the fills.
+min_sea_ice_frac is 0.1 here (l_couple_sea_ice false). No test added.
