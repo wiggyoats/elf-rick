@@ -111,7 +111,10 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
-   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). UKCA nucleation (Vehkamaki and boundary layer) is done (2026-12-14): 24 steps bit for bit on 1 rank
+   (`atm_glob_gal10_ukca_long`, `atm_glob_gal10_clim_cosp_long`) and 12 on 6 ranks (`atm_glob_gal10_ukca_12_mpi6`); on 6 ranks
+   the 10 m wind speed differs by 1 ulp in a few partition-edge columns from step 1, which reaches the checksums from step 13
+   (probably the annexed-dof copy of Finding 12; open). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally

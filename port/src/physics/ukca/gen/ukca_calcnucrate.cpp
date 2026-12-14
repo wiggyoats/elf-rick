@@ -150,7 +150,16 @@ void ukca_calcnucrate(int nbox, double dtz, double* t_p, double* s_p, double* rh
           }
         } else if ((i_bhn_method == i_bhn_method_vekhamaki)) {
           if ((((((h2so4(jl) > conc_eps)) && ((jveh(jl) > 0.0))) && ((s_cond_s(jl) > 0.0))) && ((rc(jl) > 0.0)))) {
-            throw std::runtime_error("ukca_calcnucrate: lines 377-394 not ported (not run in the BOMEX reference)");
+            // hand: Vehkamaki apparent nucleation rate (japp), then the sulfuric acid it removes
+            japp(jl) = (jveh(jl) * std::exp((((0.23 * (((1.0 / 3.0) - (1.0 / ((2 * rc(jl))))))) * s_cond_s(jl)) / (((1.0e6 * h2so4(jl)) * 1.0e-13)))));
+            if ((japp(jl) > 1.0e-3)) {
+              jrate(jl) = (jrate(jl) + japp(jl));
+              h2so4old2 = h2so4(jl);
+              h2so4(jl) = (h2so4(jl) - ((jrate(jl) * nmol) * dtz));
+              if ((h2so4(jl) > h2so4old2)) h2so4(jl) = h2so4old2;
+              if ((h2so4(jl) < 0.0)) h2so4(jl) = 0.0;
+              delh2so4_nucl(jl) = ((delh2so4_nucl(jl) + h2so4old2) - h2so4(jl));
+            }
           }
         } else {
           cmessage = " I_BHN_METHOD is incorrect";
@@ -159,7 +168,29 @@ void ukca_calcnucrate(int nbox, double dtz, double* t_p, double* s_p, double* rh
         }
       }
       if ((!l1)) {
-        throw std::runtime_error("ukca_calcnucrate: lines 409-435 not ported (not run in the BOMEX reference)");
+        // hand: boundary-layer nucleation
+        if ((h2so4(jl) > conc_eps)) {
+          if ((ibln == 1)) {
+            jbln = (afac_act * h2so4(jl));
+          } else if ((ibln == 2)) {
+            jbln = ((afac_kin * h2so4(jl)) * h2so4(jl));
+          } else if ((ibln == 3)) {
+            jbln = ((afac_pna * h2so4(jl)) * sec_org(jl));
+          } else {
+            cmessage = " Value of IBLN outside range";
+            errcode = 1;
+            throw std::runtime_error("ukca_calcnucrate: error exit (ereport)");
+          }
+          japp_bln = (jbln * std::exp((((0.23 * (((1.0 / 3.0) - (1.0 / dpbln)))) * s_cond_s(jl)) / (((1.0e6 * h2so4(jl)) * 1.0e-13)))));
+          if ((japp_bln > 1.0e-3)) {
+            jrate(jl) = (jrate(jl) + japp_bln);
+            h2so4old2 = h2so4(jl);
+            h2so4(jl) = (h2so4(jl) - ((japp_bln * nmol) * dtz));
+            if ((h2so4(jl) > h2so4old2)) h2so4(jl) = h2so4old2;
+            if ((h2so4(jl) < 0.0)) h2so4(jl) = 0.0;
+            delh2so4_nucl(jl) = ((delh2so4_nucl(jl) + h2so4old2) - h2so4(jl));
+          }
+        }
       }
     } }
   }

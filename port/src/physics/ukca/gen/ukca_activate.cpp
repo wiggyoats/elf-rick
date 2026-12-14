@@ -351,7 +351,14 @@ void ukca_activate(int row_length, int rows, int model_levels, int bl_levels, in
     { const int _e135 = row_length;
     for (i = 1; i <= _e135; ++i) {
       if (((liq_cloud_frac(i, j, 1) > 0.0) && (cloud_liq_water(i, j, 1) > 0.0))) {
-        throw std::runtime_error("ukca_activate: lines 657-664 not ported (not run in the BOMEX reference)");
+        cdncwt(i, j, 1) = (liq_cloud_frac(i, j, 1) * n_activ_sum(i, j, 1));
+        cldflag(i, j, 1) = 1;
+        cldbase(i, j, 1) = 1.0;
+        cdncflag(i, j, 1) = n_activ_sum(i, j, 1);
+        smaxflag(i, j, 1) = smaxpc(i, j, 1);
+        wcharflag(i, j, 1) = wchar(i, j, 1);
+        sigwflag(i, j, 1) = sigw(i, j, 1);
+        tkeflag(i, j, 1) = bl_tke(i, j, 1);
       }
     } }
   } }
