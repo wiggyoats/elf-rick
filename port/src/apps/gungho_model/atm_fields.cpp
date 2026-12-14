@@ -124,7 +124,8 @@ Fld& Store::create(const std::string& name) {
   std::size_t n = 1;
   // (a negative space count of an empty field is values per level and one more)
   const int c = li->count < 0 ? -li->count * (nlayers + 1) : li->count == 1 ? (li->space_count < 0 ? -li->space_count * (nlayers + 1) : li->space_count) : li->count;
-  if (li->count == 1) f.empty = true;
+  // (a field the run allocates that the layouts hold only empty, the StratTrop chemistry: its empty row says which space it is in)
+  if (li->count == 1 && !(allocated && allocated(name) == 1)) f.empty = true;
   if (c > 0) {
     // The space and its multidata size from the number of dofs per cell and of values the Fortran held
     // (the 2x2 mesh of the reference: 4 cells).
@@ -152,17 +153,21 @@ Fld& Store::create(const std::string& name) {
     static const std::set<std::string> tile_axes = {"surface_tiles", "sea_ice_categories", "land_tiles", "plant_func_types",
                                                     "snow_layers_and_tiles", "soil_levels_and_tiles", "land_tile_rad_band"};
     // (the RADAER modes: l_radaer gives the aerosol-mode radiation fields 6 modes; the captures hold one)
-    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel"};
-    const auto ax = field_axis_table.find(name);
-    if (ax != field_axis_table.end() && mode_axes.count(ax->second) && axis_size) {
-      const int nd = axis_size(ax->second);
+    // (photol_species: the photolysis reactions of StratTrop, one value for the other chemistry schemes)
+    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel",
+                                                    "photol_species"};
+    // (photol_rates has its axis through its grid, full_level_face_grid_photol_species, which the table does not follow)
+    const std::string axis_name = name == "photol_rates" ? "photol_species"
+                                  : field_axis_table.count(name) ? field_axis_table.at(name) : std::string();
+    if (!axis_name.empty() && mode_axes.count(axis_name) && axis_size) {
+      const int nd = axis_size(axis_name);
       if (nd > 0) f.ndata = nd;
-    } else if (ax != field_axis_table.end() && tile_axes.count(ax->second) && axis_size) {
-      const int nd = axis_size(ax->second);
+    } else if (!axis_name.empty() && tile_axes.count(axis_name) && axis_size) {
+      const int nd = axis_size(axis_name);
       if (nd > 0) {
         if (li->nst % 5000 % 1000 == nst && nd != f.ndata)
           throw std::runtime_error("atm physics: field " + name + " has " + std::to_string(nd) + " values per point on axis " +
-                                   ax->second + " but the capture recorded " + std::to_string(f.ndata));
+                                   axis_name + " but the capture recorded " + std::to_string(f.ndata));
         f.ndata = nd;
       }
     } else if (li->nst % 5000 % 1000 != nst && li->count != 1) {

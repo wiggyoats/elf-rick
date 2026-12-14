@@ -19,6 +19,14 @@ lfric::Field read_start_dump_field(const Model& model, const std::string& variab
 // init_fd_prognostics_dump then map_fd_to_prognostics for u, rho, theta, exner and the mixing ratios.
 void start_dump_prognostics(Model& model);
 
+// The same from another file of the same layout (the case's chemistry start file).
+lfric::Field read_start_dump_field(const std::string& path, const std::string& variable,
+                                   const std::shared_ptr<const lfric::FunctionSpace>& fs);
+
+// StratTrop's chemistry tracers (create_fd_prognostics_mod), read from the file iodef.xml names ('read_chem_start') or else
+// the dump, over init_chemistry_fields_alg's values. Part of start_dump_physics_fields.
+void start_dump_chemistry_fields(const Model& model, atm::Store& store, const std::string& config_path);
+
 // The dump's physics fields, written into the store as init_fd_prognostics_dump reads them (after the defaults of
 // init_physics_prognostics_alg): zh, area/bulk/liquid/frozen fraction, z0msea, and the dust (dust_transform_kernel).
 void start_dump_physics_fields(const Model& model, atm::Store& store);
