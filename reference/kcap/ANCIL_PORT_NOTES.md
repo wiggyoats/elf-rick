@@ -54,7 +54,7 @@ Done and checked against fortran_run.log for glob-gal10-dump-ancil:
 - port/src/apps/gungho_model/ancil.{hpp,cpp}: gid-keyed netCDF reader, surface_altitude W3 -> W0 (cell-order vertex/edge/interior
   averaging by multiplicity) -> chi_3 (ancil_orography_spherical_sph). srf_alt min/max lines and the assign_orography lines match;
   prognostic, u, v and w_in_wth min/max lines match.
-- Settings: ancil_option 'none'/'fixed' (updating still refused), orog_init_option 'ancil', ancil_directory, orography_order.
+- Settings: ancil_option 'none'/'fixed' (updating: see the last section), orog_init_option 'ancil', ancil_directory, orography_order.
 - Finding: Wchi nodal order in the port has y fastest. Classify nodes from fs.nodal_coords(df), never assume x fastest
   (the wrong guess gave chi_3 jumps of up to 1400 m across cells).
 - Test harness: run_regression.cmake links `ancil` and makes `<build>/src` -> reference/src (the iodef includes ../../src/lfric_apps/...
@@ -71,3 +71,33 @@ Bugs found on the way:
 - bdy_expl2: l_fix_dyndiag is always .true. (um_physics_init), so the dynamic-diagnosis points get ntml = 1, not ntop.
 - ukca_prim_du lines 209-228 ported by hand into the generated ukca_prim_du_mod.cpp (re-running f2c.py would drop it).
 - aerosol namelist us_am and horiz_d are now read (aerosol_config_mod).
+
+## ancil_option 'updating' (case glob-gal10-dump-ancil-upd matches)
+
+Case (`make_glob_cases.sh gal10-dump-ancil-upd`): glob-gal10-dump-ancil with `ancil_option='updating'`, 8 steps of 1800 s from
+`calendar_start` 2021-04-15 21:00 with `calendar_origin` 2021-03-16 00:00. The XIOS date at the end of step n is start + n dt.
+How the Fortran updates (lfric_xios_time_axis_mod, variable_fields_mod, update_ancils_alg_mod; gungho_driver_mod.f90:479 calls
+them last in the step):
+- `step()`: next_population advances (by the axis's pop_freq: daily everywhere here, ozone monthly) while it is behind the model
+  date; if next_update <= date the window is re-read (`update_fields`: records index_data(1:3), current_window = 1) and
+  next_update = date + the file's `output_freq`; if the date has reached the second record the records rotate one place
+  (year + 1 on the wrapped one) and current_window += 1 (the 3-record window is not re-read).
+- `populate_fields()` is true only when next_population <= date after that advance, i.e. at exactly origin + k days (or months):
+  the fields are then interpolated between window entries current_window and current_window + 1 at the date.
+  Population dates are counted from the calendar ORIGIN, so a short run needs an origin that is not the start (origin 03-16,
+  start 04-15 21:00: midnight at step 6 is a daily and a monthly population date and the April record boundary).
+- `update_ancils_alg`: after the loop, a populated sea_ice_time axis runs process_ssi (sea ice fraction into the tile fractions)
+  and sst_time multi_inserts tstar_sea into the sea tile temperature.
+- The update frequency is the iodef `output_freq` of the file (suite: 1mo; the aerosol file 1ts). The aerosol file (cyclic
+  false, operation once) cannot be read twice by XIOS ("all the records of the field have been already read",
+  lfric_xios_read_mod.f90:368 from update_fields), so the case's iodef makes it cyclic and gives the aerosol and ozone files
+  `output_freq` 2h and 3h: re-reads at steps 4 and 8 (aerosols) and at step 6 for ozone, which falls on the record boundary
+  (the re-read comes before the shift; window_time 0 then returns the April record exactly).
+- Dates: nothing else in lfric_atm may assume start == origin. gas_calc_all counts seconds from the origin's date, the illuminate,
+  jules_exp and UKCA dates are start + n dt.
+Port: `ancil::Updater` (ancil.hpp, ancil_fill.cpp) holds the Axis state (time_data, index_data, window, next dates) and is
+stepped by `AtmPhysics::update_ancils` at the end of `step` (gungho_model.cpp); the start-up reads use the same axes. The update
+frequency is read from the case's iodef.xml (includes expanded, last definition wins). Not ported with 'updating': the other
+axes (albedo, snow analysis, murk, UKCA emissions, easy aerosol), a window moving past its 3 records between re-reads.
+Result: all 431 numeric log lines and every checksum identical over the 8 steps (ctest atm_glob_gal10_dump_ancil_upd); with
+`fixed` on the same case the run first differs at step 7, so the update is exercised.

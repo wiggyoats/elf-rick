@@ -41,7 +41,7 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump|gal10-dump-ancil)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
                   # the main checkout's reference/data-incoming (never copied). 4 steps.
                   # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
@@ -49,8 +49,13 @@ for t in ${@:-aqua}; do
                   # ideal_surface namelist, and orography is flat.
                   # gal10-dump-ancil: the suite's ancil_option 'fixed' and orog_init_option 'ancil', the ancillaries our own stand-ins
                   # (make_standin_ancils.py: the suite's files, names, axes and C12 grid, synthetic values) in the case's ancil directory.
+                  # gal10-dump-ancil-upd: as gal10-dump-ancil with ancil_option 'updating' (the time axes stay live and the time-varying
+                  # ancillaries are updated at the end of each step), 8 steps from 2021-04-15 21:00 with the calendar origin 2021-03-16:
+                  # the daily population (pft, sst, sea ice, aerosols) and the monthly one (ozone, origin + 1 month) fall at midnight,
+                  # step 6, the same date as the stand-in files' record boundary (April 16 00:00), so a record is crossed; the aerosol
+                  # file's 1ts update frequency re-reads its records every step.
       d=$R/atm/glob-$t; mkdir -p "$d"
-      python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" 4 > "$d/case_info.txt"
+      python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ $t = gal10-dump-ancil-upd ] && echo 8 || echo 4) > "$d/case_info.txt"
       cp "$R/mesh-C12/mesh_C12.nc" "$d/"
       cp "$R/atm/scm-bomex/iodef.xml" "$d/"
       sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
@@ -89,6 +94,23 @@ open(p, "w").write(s)
 PY
         $P "$d/configuration.nml" files.start_dump_directory="'dump'" files.ancil_directory="'ancil'"
         python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
+        if [ $t = gal10-dump-ancil-upd ]; then
+          $P "$d/configuration.nml" initialization.ancil_option="'updating'" \
+            time.calendar_origin="'2021-03-16 00:00:00'" time.calendar_start="'2021-04-15 21:00:00'"
+          # update frequencies (the file's output_freq, which the time axis reads): the suite's are 1mo, and 1ts for the aerosol file, which
+          # XIOS cannot read twice (cyclic false, operation once: "all the records of the field have been already read"), so the aerosol
+          # file is made cyclic and, with the ozone file, given a short update frequency so that the records are re-read within the run
+          # (aerosols every 2 h; ozone every 3 h, which falls on the step that crosses the record boundary)
+          python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+k = 'file_def_ancil_hadisst.xml"/>'
+assert k in s
+s = s.replace(k, k + '\n    <file_definition><file id="aerosols_ancil" output_freq="2h" cyclic="true"/><file id="ozone_ancil" output_freq="3h"/></file_definition>')
+open(p, "w").write(s)
+PY
+        fi
       fi
       radaer_data glob-$t ;;
     gal10-cons)   # as gal10 (4 steps) with io.write_conservation_diag, as the rose-stem nwp_gal10_debug-C12 task (cons_diag opt)

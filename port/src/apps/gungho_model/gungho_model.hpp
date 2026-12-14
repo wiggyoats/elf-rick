@@ -162,10 +162,11 @@ struct Settings {
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
-  // ancil_option 'fixed' (ancil.cpp): the ancillary files are read once at start-up; their directory and the
+  // ancil_option 'fixed' or 'updating' (ancil.cpp): the ancillary files are read at start-up (and with 'updating' again as the clock runs); their directory and the
   // paths of the &files namelist (relative to it, without the .nc)
   struct Ancil {
     bool on = false;
+    bool updating = false;  // ancil_option 'updating': the time-varying ancillaries follow the clock (ancil.hpp Updater)
     std::string directory;
     std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
   } ancil;

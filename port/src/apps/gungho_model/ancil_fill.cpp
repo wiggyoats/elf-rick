@@ -10,8 +10,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <map>
+#include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -119,48 +122,168 @@ std::vector<Date> read_time_data(const std::string& path) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// A time axis (lfric_xios_time_axis_mod) that is yearly and interpolating, read once at start-up: align() rotates the
-// file's records (shifting the year) until the first is at or before the model date and the second after it.
+// A time axis (lfric_xios_time_axis_mod) that is yearly and interpolating: its state (the file's records rotated and
+// their years shifted, the window of records read, when it next populates and updates), the XIOS date arithmetic it
+// needs, and its steps. align() rotates the records until the first is at or before the model date and the second after it.
 struct Window {
   int rec1 = 0, rec2 = 0;  // zero-based records of the file
   double window_dt = 0.0, window_time = 0.0;
 };
 
-Window align_yearly(const std::string& path, const Date& model_date, const Date& time_origin) {
-  std::vector<Date> td = read_time_data(path);
-  std::vector<int> index(td.size());
-  for (std::size_t i = 0; i < index.size(); ++i) index[i] = static_cast<int>(i);
-  const double model = model_date.seconds();
-  const auto shift_forward = [&]() {
-    td[0].year += 1;
-    std::rotate(td.begin(), td.begin() + 1, td.end());
-    std::rotate(index.begin(), index.begin() + 1, index.end());
+// An xios_duration of whole months or of seconds (the only kinds the time axes use)
+struct Dur {
+  int months = 0;
+  double seconds = 0.0;
+};
+
+// xios_date + xios_duration: months move the month (the day stays), the rest is seconds
+Date add(const Date& d, const Dur& u) {
+  Date r = d;
+  if (u.months != 0) {
+    const int m = r.month - 1 + u.months;
+    r.year += (m >= 0 ? m / 12 : -((11 - m) / 12));
+    r.month = ((m % 12) + 12) % 12 + 1;
+  }
+  if (u.seconds != 0.0) r = date_from_seconds(r.seconds() + u.seconds);
+  return r;
+}
+
+// output_freq of a file definition ("1mo", "1ts", "2h" ...): the update frequency of a time axis
+Dur parse_frequency(const std::string& f, const double dt) {
+  std::size_t used = 0;
+  const double n = std::stod(f, &used);
+  const std::string unit = f.substr(used);
+  Dur u;
+  if (unit == "mo") u.months = static_cast<int>(n);
+  else if (unit == "y") u.months = static_cast<int>(n) * 12;
+  else if (unit == "ts") u.seconds = n * dt;
+  else if (unit == "d") u.seconds = n * 86400.0;
+  else if (unit == "h") u.seconds = n * 3600.0;
+  else if (unit == "mi") u.seconds = n * 60.0;
+  else if (unit == "s") u.seconds = n;
+  else throw std::runtime_error("ancillary: output_freq '" + f + "' is not ported");
+  return u;
+}
+
+// The output_freq of the file `file_id` in the case's iodef.xml (next to the configuration), with the file definitions
+// it includes expanded in place: the last definition that sets one wins.
+Dur file_update_frequency(const std::string& config_path, const std::string& file_id, const double dt) {
+  const auto slash = config_path.find_last_of('/');
+  const std::string dir = slash == std::string::npos ? "" : config_path.substr(0, slash + 1);
+  const auto slurp = [](const std::string& path) {
+    std::ifstream in(path);
+    if (!in) throw std::runtime_error("ancillary: cannot read " + path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
   };
-  for (std::size_t i = 0; i < td.size(); ++i) {
-    const int shift = model_date.year - td[0].year - 1;
-    for (Date& d : td) d.year += shift;
+  std::string text = slurp(dir + "iodef.xml");
+  static const std::regex include_re(R"re(<file_definition\s+src="([^"]+)"\s*/>)re");
+  std::string expanded;
+  auto last = text.cbegin();
+  for (std::sregex_iterator it(text.begin(), text.end(), include_re), end; it != end; ++it) {
+    expanded.append(last, text.cbegin() + it->position());
+    expanded += slurp(dir + (*it)[1].str());
+    last = text.cbegin() + it->position() + it->length();
+  }
+  expanded.append(last, text.cend());
+  static const std::regex file_re(R"re(<file\b([^>]*)>)re");
+  const std::string id_attr = "id=\"" + file_id + "\"";
+  std::string freq;
+  for (std::sregex_iterator it(expanded.begin(), expanded.end(), file_re), end; it != end; ++it) {
+    const std::string attrs = (*it)[1];
+    std::smatch m;
+    static const std::regex freq_re(R"re(output_freq="([^"]+)")re");
+    if (attrs.find(" " + id_attr) == std::string::npos) continue;
+    if (std::regex_search(attrs, m, freq_re)) freq = m[1];
+  }
+  if (freq.empty()) throw std::runtime_error("ancillary: no output_freq for the file " + file_id + " in iodef.xml");
+  return parse_frequency(freq, dt);
+}
+
+Dur population_frequency(const std::string& f) {
+  Dur u;
+  if (f == "daily") u.seconds = 86400.0;
+  else if (f == "monthly") u.months = 1;
+  else throw std::runtime_error("ancillary: population frequency '" + f + "' is not ported");
+  return u;
+}
+
+// One field a time axis fills: the store's field and the file's variable (dimensions (time, values, cells), or with
+// values_first (values, time, cells))
+struct AxisField {
+  std::string field, variable;
+  bool values_first = false;
+};
+
+struct Axis {
+  std::string name, path;  // e.g. "ozone_time" and the data file
+  std::vector<AxisField> fields;
+  Dur population, update;
+  int window_size = 3, current_window = 1;
+  std::vector<Date> time_data;
+  std::vector<int> index_data;
+  std::vector<int> window;  // the records the last read put into the field's window (index_data(1:window_size))
+  Date next_update, next_population;
+  bool populate_now = false;
+};
+
+// seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian
+// calendar; the dates of one year need no shift
+double seconds_from_date(const Date& d, const Date& time_origin) {
+  if (d.seconds() < time_origin.seconds() && d.year != time_origin.year)
+    throw std::runtime_error("ancillary: seconds_from_date for a date of another year is not ported");
+  return d.seconds();
+}
+
+void shift_forward(Axis& a) {
+  a.time_data[0].year += 1;
+  std::rotate(a.time_data.begin(), a.time_data.begin() + 1, a.time_data.end());
+  std::rotate(a.index_data.begin(), a.index_data.begin() + 1, a.index_data.end());
+  if (a.window_size > 2) ++a.current_window;
+}
+
+// setup (the dates of the next update and population) and align
+void setup_axis(Axis& a, const Date& start, const Date& time_origin, const Dur& update) {
+  a.update = update;
+  a.next_update = add(start, a.update);
+  a.next_population = add(time_origin, a.population);
+  while (!(start.seconds() < a.next_population.seconds())) a.next_population = add(a.next_population, a.population);
+  a.time_data = read_time_data(a.path);
+  a.index_data.resize(a.time_data.size());
+  for (std::size_t i = 0; i < a.index_data.size(); ++i) a.index_data[i] = static_cast<int>(i);
+  const Date& model_date = start;
+  for (std::size_t i = 0; i < a.time_data.size(); ++i) {
+    const int shift = model_date.year - a.time_data[0].year - 1;
+    for (Date& d : a.time_data) d.year += shift;
   }
   bool found = false;
-  for (std::size_t i = 0; i < td.size() * 2; ++i) {
-    if (td[0].seconds() <= model && model < td[1].seconds()) {
+  for (std::size_t i = 0; i < a.time_data.size() * 2; ++i) {
+    if (a.time_data[0].seconds() <= model_date.seconds() && model_date.seconds() < a.time_data[1].seconds()) {
       found = true;
       break;
     }
-    shift_forward();
+    shift_forward(a);
   }
-  if (!found) throw std::runtime_error("ancillary: cannot align the yearly time axis of " + path);
-  // seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian
-  // calendar; the dates of one year need no shift
-  const auto secs = [&](const Date& d) {
-    if (d.seconds() < time_origin.seconds() && d.year != time_origin.year)
-      throw std::runtime_error("ancillary: seconds_from_date for a date of another year is not ported");
-    return d.seconds();
-  };
+  if (!found) throw std::runtime_error("ancillary: cannot align the yearly time axis of " + a.path);
+}
+
+// update_fields: read the window's records (the next window_size of index_data)
+void read_window(Axis& a) {
+  a.window.assign(a.index_data.begin(), a.index_data.begin() + a.window_size);
+  a.current_window = 1;
+  for (const AxisField& f : a.fields) log_event("Reading " + f.field);
+}
+
+// The window of interpolation at the model date: the records of the two entries from current_window
+Window window_of(const Axis& a, const Date& model_date, const Date& time_origin) {
+  if (a.current_window + 1 > a.window_size)
+    throw std::runtime_error("ancillary: the window of " + a.name + " moved past the records read (the update frequency is too long)");
   Window w;
-  w.rec1 = index[0];
-  w.rec2 = index[1];
-  w.window_dt = secs(td[1]) - secs(td[0]);
-  w.window_time = secs(model_date) - secs(td[0]);
+  w.rec1 = a.window[static_cast<std::size_t>(a.current_window - 1)];
+  w.rec2 = a.window[static_cast<std::size_t>(a.current_window)];
+  w.window_dt = seconds_from_date(a.time_data[1], time_origin) - seconds_from_date(a.time_data[0], time_origin);
+  w.window_time = seconds_from_date(model_date, time_origin) - seconds_from_date(a.time_data[0], time_origin);
   return w;
 }
 
@@ -239,10 +362,107 @@ void fill_time(Fld& f, const Variable& v, const Window& w, const bool values_fir
   fill(f, [&](const std::size_t k, const std::size_t gid) { return interpolate(w, at(w.rec1, k, gid), at(w.rec2, k, gid)); });
 }
 
+
+// the index of the first value of cell c of a field of one dof per cell (ndata values)
+std::size_t cell_base(const Fld& f, const int c) {
+  return static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata);
+}
+
+// multi_insert_kernel: ndata values of `in` into `out` from (one-based) start_ind, in each owned cell
+void multi_insert_cells(Fld& out, const Fld& in, const int nowned, const int start_ind, const int ndata) {
+  for (int c = 0; c < nowned; ++c)
+    for (int i = 0; i < ndata; ++i) {
+      const std::size_t o = cell_base(out, c) + static_cast<std::size_t>(i + start_ind - 1), n = cell_base(in, c) + static_cast<std::size_t>(i);
+      if (out.is_int) out.i[o] = static_cast<std::int32_t>(in.r[n]);
+      else out.r[o] = in.r[n];
+    }
+}
+
+// process_ssi_kernel (without amip_ice_thick, and with the sea ice not coupled): the sea ice tiles' fractions from the
+// ancillary's, and the sea tile the rest
+void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, const int nowned) {
+  const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
+            n_sea_ice = jc::n_sea_ice_tile;
+  const double min_sea_ice_frac = 0.1;  // (l_couple_sea_ice is false)
+  for (int c = 0; c < nowned; ++c) {
+    const std::size_t tf = cell_base(tile_fraction, c), si = cell_base(sea_ice_fraction, c);
+    double tot_ice = 0.0;
+    for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
+    double sum_land = 0.0;
+    for (int i = 0; i < n_land; ++i) sum_land = sum_land + tile_fraction.r[tf + static_cast<std::size_t>(i)];
+    double tot_land = std::min(sum_land, 1.0);
+    double tot_land_r_um = std::min(sum_land, 1.0);
+    const double sea_frac = tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)];
+    if (tot_land < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land = 1.0;
+    if (tot_land_r_um < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land_r_um = 1.0;
+    tot_ice = 0.0;
+    int i_sice = 0;
+    for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) {
+      ++i_sice;
+      if (sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] > min_sea_ice_frac && tot_land_r_um < 1.0)
+        tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] * (1.0 - tot_land_r_um);
+      else
+        tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = 0.0;
+      tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
+    }
+    tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)] = std::max(1.0 - tot_land - tot_ice, 0.0);
+  }
+}
+
+// populate_model_fields: each field of the axis from the interpolation of its two records at the model date
+void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Date& time_origin, const bool log) {
+  const Window w = window_of(a, date, time_origin);
+  for (const AxisField& f : a.fields) {
+    if (log) log_event("Updating " + f.field);
+    fill_time(store[f.field], read_variable(a.path, f.variable), w, f.values_first, f.field);
+  }
+}
+
 }  // namespace
 
-void init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
-                         const std::function<void()>& process_soil) {
+// The state of ancil_option 'updating': the time axes (init_ancils' ancil_times_list) and the clock they follow
+struct Updater::Impl {
+  std::vector<Axis> axes;
+  std::vector<std::string> axis_file;
+  Date start, origin;
+  double dt = 0.0;
+  int nowned = 0;
+  bool surface_jules = true;
+};
+
+Updater::Updater(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Updater::~Updater() = default;
+
+// gungho_driver's end of step: update_variable_fields (each axis steps, and populates its fields when its population
+// date is reached), then update_ancils_alg (the sea ice and sea surface temperature into the tiles)
+void Updater::update(atm::Store& store, const int timestep) {
+  Impl& m = *impl_;
+  // the XIOS date: the start date plus the steps taken
+  const Date model_date = date_from_seconds(m.start.seconds() + static_cast<double>(timestep) * m.dt);
+  const double now = model_date.seconds();
+  for (Axis& a : m.axes) {
+    // step
+    while (!(now <= a.next_population.seconds())) a.next_population = add(a.next_population, a.population);
+    if (a.next_update.seconds() <= now) {
+      read_window(a);
+      a.next_update = add(model_date, a.update);
+    }
+    if (!(a.time_data[0].seconds() <= now && now < a.time_data[1].seconds())) shift_forward(a);
+    // populate_fields
+    a.populate_now = a.next_population.seconds() <= now;
+    if (a.populate_now) populate_axis(store, a, model_date, m.origin, true);
+  }
+  if (!m.surface_jules) return;
+  for (const Axis& a : m.axes) {
+    if (!a.populate_now) continue;
+    if (a.name == "sea_ice_time") process_ssi(store["tile_fraction"], store["sea_ice_fraction"], m.nowned);
+    else if (a.name == "sst_time")
+      multi_insert_cells(store["tile_temperature"], store["tstar_sea"], m.nowned, jc::first_sea_tile, jc::n_sea_tile);
+  }
+}
+
+std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
+                                             const std::function<void()>& process_soil) {
   const Settings& s = model.settings;
   using lfric::physics::jules_snow_mod::nsmax;
 
@@ -264,7 +484,6 @@ void init_physics_fields(const Model& model, atm::Store& store, const lfric::Nam
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
   if (amip_ice_thick) throw std::runtime_error("ancillaries: amip_ice_thick is not ported");
-  const bool l_couple_sea_ice = false;  // (derived_config: no coupling in this port)
 
   const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
             n_sea_ice = jc::n_sea_ice_tile, n_sea = jc::n_sea_tile;
@@ -348,59 +567,67 @@ void init_physics_fields(const Model& model, atm::Store& store, const lfric::Nam
   }
 
   // ----- 3. init_variable_fields: the time-varying ancillaries at the model start date ------------------------------
+  // The time axes in the order of init_ancils (the order the Fortran's list holds them): each is set up, aligned, read and
+  // its fields populated. With ancil_option 'updating' the axes stay and step at the end of every model step.
   const Date model_date = parse_date(nml.get_string("time", "calendar_start"));
   const Date time_origin = parse_date(nml.get_string("time", "calendar_origin"));
-  const auto window = [&](const char* key) { return align_yearly(path(key), model_date, time_origin); };
-  {
-    const Window w = window("plant_func_ancil_path");
-    const std::string p = path("plant_func_ancil_path");
-    for (const char* name : {"canopy_height", "leaf_area_index"})
-      if (has(name)) fill_time(store[name], read_variable(p, name), w, true, name);
-  }
-  if (nml.get_logical("jules_radiation", "l_sea_alb_var_chl", false) && has("chloro_sea")) {
-    const Window w = window("sea_ancil_path");
-    fill_time(store["chloro_sea"], read_variable(path("sea_ancil_path"), "mass_concentration_of_chlorophyll_a_in_sea_water"), w,
-              false, "chloro_sea");
-  }
+  const bool updating = s.ancil.updating;
   Fld& tstar_sea = local("tstar_sea", 1);
-  fill_time(tstar_sea, read_variable(path("sst_ancil_path"), "surface_temperature"), window("sst_ancil_path"), false, "tstar_sea");
   Fld& sea_ice_fraction = local("sea_ice_fraction", n_sea_ice);
+  std::vector<Axis> axes;
+  std::vector<std::string> axis_file;  // the file definition (XIOS id) of each axis: its output_freq is the update frequency
+  const auto add_axis = [&](const char* name, const char* file_id, const char* key, const char* pop, std::vector<AxisField> fields) {
+    Axis a;
+    a.name = name;
+    a.path = path(key);
+    a.population = population_frequency(pop);
+    a.fields = std::move(fields);
+    axes.push_back(std::move(a));
+    axis_file.push_back(file_id);
+  };
+  add_axis("plant_func_time", "plant_func_ancil", "plant_func_ancil_path", "daily",
+           [&] {
+             std::vector<AxisField> f;
+             for (const char* name : {"canopy_height", "leaf_area_index"})
+               if (has(name)) f.push_back({name, name, true});
+             return f;
+           }());
+  if (nml.get_logical("jules_radiation", "l_sea_alb_var_chl", false) && has("chloro_sea"))
+    add_axis("sea_time", "sea_ancil", "sea_ancil_path", "daily", {{"chloro_sea", "mass_concentration_of_chlorophyll_a_in_sea_water", false}});
+  add_axis("sst_time", "sst_ancil", "sst_ancil_path", "daily", {{"tstar_sea", "surface_temperature", false}});
   {
-    const Window w = window("sea_ice_ancil_path");
-    const std::string p = path("sea_ice_ancil_path");
-    fill_time(sea_ice_fraction, read_variable(p, "sea_ice_area_fraction"), w, false, "sea_ice_fraction");
-    if (!amip_ice_thick && has("sea_ice_thickness"))
-      fill_time(store["sea_ice_thickness"], read_variable(p, "sea_ice_thickness"), w, false, "sea_ice_thickness");
+    std::vector<AxisField> f;
+    if (!amip_ice_thick && has("sea_ice_thickness")) f.push_back({"sea_ice_thickness", "sea_ice_thickness", false});
+    f.push_back({"sea_ice_fraction", "sea_ice_area_fraction", false});
+    add_axis("sea_ice_time", "sea_ice_ancil", "sea_ice_ancil_path", "daily", std::move(f));
   }
-  if (has("ozone")) {
-    fill_time(store["ozone"], read_variable(path("ozone_ancil_path"), "mass_fraction_of_ozone_in_air"), window("ozone_ancil_path"),
-              false, "ozone");
-  }
+  if (has("ozone")) add_axis("ozone_time", "ozone_ancil", "ozone_ancil_path", "monthly", {{"ozone", "mass_fraction_of_ozone_in_air", false}});
   if (glomap == "dust_and_clim" || glomap == "climatology") {
-    const Window w = window("aerosols_ancil_path");
-    const std::string p = path("aerosols_ancil_path");
     static const std::pair<const char*, const char*> aerosols[] = {
         {"n_ait_sol", "AiSo___103"}, {"ait_sol_su", "AiSoSU_104"}, {"ait_sol_bc", "AiSoBC_105"}, {"ait_sol_om", "AiSoOC_106"},
         {"n_acc_sol", "AcSo___107"}, {"acc_sol_su", "AcSoSU_108"}, {"acc_sol_bc", "AcSoBC_109"}, {"acc_sol_om", "AcSoOC_110"},
         {"acc_sol_ss", "AcSoSS_111"}, {"n_cor_sol", "CoSo___113"}, {"cor_sol_su", "CoSoSU_114"}, {"cor_sol_bc", "CoSoBC_115"},
         {"cor_sol_om", "CoSoOC_116"}, {"cor_sol_ss", "CoSoSS_117"}, {"n_ait_ins", "AiIn___119"}, {"ait_ins_bc", "AiInBC_120"},
         {"ait_ins_om", "AiInOC_121"}};
+    std::vector<AxisField> f;
     for (const auto& a : aerosols)
-      if (has(a.first)) fill_time(store[a.first], read_variable(p, a.second), w, false, a.first);
+      if (has(a.first)) f.push_back({a.first, a.second, false});
+    add_axis("aerosols_time", "aerosols_ancil", "aerosols_ancil_path", "daily", std::move(f));
+  }
+  for (std::size_t i = 0; i < axes.size(); ++i) {
+    Axis& a = axes[i];
+    const Dur update = updating ? file_update_frequency(nml.path(), axis_file[i], s.dt) : Dur{};
+    setup_axis(a, model_date, time_origin, update);
+    read_window(a);
+    populate_axis(store, a, model_date, time_origin, updating);
   }
 
   // ----- 4. process_inputs_alg ------------------------------------------------------------------------------------
   const int nowned = store.nowned;
   Fld& tile_fraction = store["tile_fraction"];
   Fld& tile_temperature = store["tile_temperature"];
-  const auto cell_base = [&](const Fld& f, const int c) { return static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata); };
   const auto multi_insert = [&](Fld& out, const Fld& in, const int start_ind, const int ndata) {
-    for (int c = 0; c < nowned; ++c)
-      for (int i = 0; i < ndata; ++i) {
-        const std::size_t o = cell_base(out, c) + static_cast<std::size_t>(i + start_ind - 1), n = cell_base(in, c) + static_cast<std::size_t>(i);
-        if (out.is_int) out.i[o] = static_cast<std::int32_t>(in.r[n]);
-        else out.r[o] = in.r[n];
-      }
+    multi_insert_cells(out, in, nowned, start_ind, ndata);
   };
 
   // invoke_0: process_land, then the land tile temperatures, sea-ice temperature and canopy water
@@ -423,35 +650,8 @@ void init_physics_fields(const Model& model, atm::Store& store, const lfric::Nam
   if (has("canopy_water")) multi_insert(store["canopy_water"], store["can_water_in"], 1, n_land);
 
   // invoke_1: process_ssi, then the sea surface temperature
-  {
-    const double min_sea_ice_frac = l_couple_sea_ice ? 0.0 : 0.1;
-    Fld* sea_ice_thickness = has("sea_ice_thickness") ? &store["sea_ice_thickness"] : nullptr;
-    (void)sea_ice_thickness;  // (only written with amip_ice_thick)
-    for (int c = 0; c < nowned; ++c) {
-      const std::size_t tf = cell_base(tile_fraction, c), si = cell_base(sea_ice_fraction, c);
-      double tot_ice = 0.0;
-      for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
-      double sum_land = 0.0;
-      for (int i = 0; i < n_land; ++i) sum_land = sum_land + tile_fraction.r[tf + static_cast<std::size_t>(i)];
-      double tot_land = std::min(sum_land, 1.0);
-      double tot_land_r_um = std::min(sum_land, 1.0);
-      const double sea_frac = tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)];
-      if (tot_land < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land = 1.0;
-      if (tot_land_r_um < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land_r_um = 1.0;
-      tot_ice = 0.0;
-      int i_sice = 0;
-      for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) {
-        ++i_sice;
-        if (sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] > min_sea_ice_frac && tot_land_r_um < 1.0)
-          tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] * (1.0 - tot_land_r_um);
-        else
-          tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = 0.0;
-        tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
-      }
-      tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)] = std::max(1.0 - tot_land - tot_ice, 0.0);
-    }
-    multi_insert(tile_temperature, tstar_sea, first_sea, n_sea);
-  }
+  process_ssi(tile_fraction, sea_ice_fraction, nowned);
+  multi_insert(tile_temperature, tstar_sea, first_sea, n_sea);
 
   // invoke_3: process_soil
   process_soil();
@@ -557,8 +757,20 @@ void init_physics_fields(const Model& model, atm::Store& store, const lfric::Nam
     }
   }
 
-  for (const std::string& n : locals) store.erase(n);
+  // (ancil_option 'updating' keeps the two ancillary-only fields the updates fill, and the time axes)
+  for (const std::string& n : locals)
+    if (!updating || (n != "tstar_sea" && n != "sea_ice_fraction")) store.erase(n);
   lfric::log_event("Gungho: Reading ancillaries from file ");
+  if (!updating) return nullptr;
+  auto impl = std::make_unique<Updater::Impl>();
+  impl->axes = std::move(axes);
+  impl->axis_file = std::move(axis_file);
+  impl->start = model_date;
+  impl->origin = time_origin;
+  impl->dt = s.dt;
+  impl->nowned = nowned;
+  impl->surface_jules = nml.get_string("section_choice", "surface", "") == "jules";
+  return std::make_shared<Updater>(std::move(impl));
 }
 
 }  // namespace gungho_model::ancil
