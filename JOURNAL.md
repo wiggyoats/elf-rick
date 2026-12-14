@@ -5756,3 +5756,13 @@ call 1 matches; with UKCA bypassed for the check, all of `aerosol_ukca`'s emissi
 1 match. Not yet: the 80 tracers after step 1 differ (about 9% of values, 1e-11 to 1e-4 relative, mostly at the
 lowest level), and iso2/macro2 (held at 1e-15) differ by an ulp in 32 convective columns. Details in
 `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — StratTrop step 1: the tracer differences were conv_gr's convective tracer transport
+
+The 80 chemistry tracers (5504 of 61344 values each) and iso2/macro2 (56 values, one ulp) differed after step 1 because the port's conv_gr never
+convected them: conv_gr's last outer iteration (call 2) convects the tracers of UKCA's tracer list, and the port had none for StratTrop (UKCA's
+set-up stops before it). `um_ukca_init_strattrop_tracers` now supplies the list and the plume-scavenging state (hand scavenging that accepts only
+zero mode tracers, until the StratTrop UKCA set-up is ported). With UKCA bypassed temporarily, conv_gr calls 1-2, bl_imp calls 1-2 and the inputs of
+aerosol_ukca call 1 (every tracer after step 1) are bit for bit identical to the Fortran; the transport itself and tr_mix were already right. The
+port still stops at the first UKCA call (`um_ukca_init`). Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+

@@ -15,6 +15,11 @@ namespace lfric::physics::uk {
 void um_ukca_init(const lfric::NamelistFile& nml, int ncells_ukca, double timestep);
 void um_ukca_init_dust_only(const lfric::NamelistFile& nml, int ncells_ukca, double timestep);  // the same
 
+// StratTrop (chem_scheme 'strattrop', glomap_mode ukca): sets the tracer list ukca_tracer_names returns without running
+// the UKCA set-up (um_ukca_init refuses StratTrop until its chemistry is ported), so that convection carries the
+// chemistry tracers as the Fortran does.
+void um_ukca_init_strattrop_tracers(const lfric::NamelistFile& nml);
+
 // ukca_get_tracer_varlist: the names of UKCA's transported tracers (trailing blanks removed); false when UKCA has
 // none (its error code is not 0)
 bool ukca_tracer_names(std::vector<std::string>& names);

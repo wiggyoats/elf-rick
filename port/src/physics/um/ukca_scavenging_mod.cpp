@@ -32,7 +32,7 @@ void init_ukca_plume_scav_dust_only() {
 
 void ukca_plume_scav(int ntra, int npnts, double* trapkp1_p, double* xpkp1_p, double* prekp1_p,
                      double* flxkp1_p) {
-  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca) {
+  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca && !ukca_plume_scav_state.tracers_only) {
     uk::ukca_plume_scav(ntra, npnts, trapkp1_p, xpkp1_p, prekp1_p, flxkp1_p);
     return;
   }
@@ -46,8 +46,15 @@ void ukca_plume_scav(int ntra, int npnts, double* trapkp1_p, double* xpkp1_p, do
   for (int ktra = s.i_ukca_first; ktra <= s.i_ukca_last; ++ktra) {
     const std::string nm = (s.nm_spec_active[ktra - s.i_ukca_first] + "       ").substr(0, 7);
     for (int m = 0; m < s.topmode; ++m)
-      if (nm == mode_names[m])
+      if (nm == mode_names[m]) {
+        // scavenging only removes tracer (trapkp1 stays zero where it is zero): a zero mode tracer is left as it is
+        if (s.tracers_only) {
+          bool zero = true;
+          for (int i = 0; i < npnts; ++i) zero = zero && trapkp1_p[i + std::size_t(npnts) * std::size_t(ktra - 1)] == 0.0;
+          if (zero) continue;
+        }
         throw std::runtime_error("ukca_plume_scav: scavenging of mode tracer " + nm + " not ported");
+      }
   }
 }
 
