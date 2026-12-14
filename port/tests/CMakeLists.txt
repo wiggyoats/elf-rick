@@ -349,9 +349,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the same for 24 steps (make_glob_cases.sh gal10-ukca-long): past step 12, where the Vehkamaki and the boundary-layer
       # nucleation branches of ukca_calcnucrate first run
       "gungho_model|atm_glob_gal10_ukca_long|atm/glob-gal10-ukca-long|1|1|--program-name=lfric_atm --reference-order"
-      # 12 steps of it on 6 ranks (make_glob_cases.sh gal10-ukca-12-mpi6): step 12, the first with nucleation, matches; from step 13
-      # the 6-rank port differs from the Fortran in the last bits (1-ulp 10 m wind speed in partition-edge columns), so 24 steps are 1 rank only
-      "gungho_model|atm_glob_gal10_ukca_12_mpi6|atm/glob-gal10-ukca-12-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the same 24 steps on 6 ranks (make_glob_cases.sh gal10-ukca-long-mpi6): the 10 m wind speed of partition-edge columns
+      # depends on the annexed values of the face areas dA the boundary layer reads (never exchanged in this configuration; Finding 13)
+      "gungho_model|atm_glob_gal10_ukca_long_mpi6|atm/glob-gal10-ukca-long-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-C12 started from the suite's real C12 L70 start dump (fd_start_dump; reached through the case's `dump` link), no ancillaries
       "gungho_model|atm_glob_gal10_dump|atm/glob-gal10-dump|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"

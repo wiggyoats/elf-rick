@@ -1256,8 +1256,15 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
 // the depth-1 halo (sample_initial_u at the start, else the wind transport of the first step) exchanges it, which
 // also gives each annexed face the owning rank's value (the two cells of a face give values that differ in the last
 // bit). The slow physics of the first step, before that transport, sees the local values.
+// Only three things read dA into the halo: sample_initial_u (smp_init_wind), the native-W2 wind transport
+// (native_w2_wind_transport) and the Smagorinsky stencils. With none of them on (nwp_gal10: dA stays as
+// calc_dA_at_w2 left it) nothing ever exchanges it, and the physics sees the local values for the whole run: a
+// bl_imp_du input that differed at annexed faces of 6-rank runs, hence the 10 m wind and wind speed (Finding 13).
 const lfric::Field& AtmPhysics::da_now(const bool slow) {
   const lfric::Field& da = model_.physics->da_at_w2;
+  if (!model_.settings.smp_init_wind && !model_.settings.transport.native_w2_wind_transport &&
+      !model_.settings.smagorinsky.on)
+    return da;
   if (slow && first_slow_step_ < 0) first_slow_step_ = long(model_.timestep);
   if (slow && long(model_.timestep) == first_slow_step_ && !model_.settings.smp_init_wind) return da;
   if (da.fs().mesh().halo_depth() < 1) return da;
