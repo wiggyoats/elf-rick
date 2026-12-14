@@ -5688,3 +5688,21 @@ at steps 4, 6, 8); the port matches all 431 numeric log lines and every checksum
 month arithmetic, `output_freq` read from iodef.xml), `process_ssi` and `multi_insert` shared with the start-up, `AtmPhysics::update_ancils`
 at the end of the step. The model date (illuminate, jules_exp, UKCA, gas_calc_all offset) now comes from `calendar_start`, not the origin,
 as a run whose start is after its origin needs. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — UKCA nucleation: 24-step UKCA and COSP climate runs, bit for bit
+
+`ukca_calcnucrate`'s Vehkamaki branch (lines 377-394) and boundary-layer nucleation (409-435) are ported, by hand,
+in `ukca/hand/reapply.py` (the translator's coverage never reached them; running reapply twice changes nothing). The
+only other thing that stopped the run after step 12 was `ukca_activate` (lines 657-664, the cloud-base flags), filled
+by `splice_stubs.py` from the coverage of the new 24-step case (`COVCASE=glob-gal10-ukca-long`; no other translated
+UKCA stub remained on these configurations). New cases (make_glob_cases.sh): `glob-gal10-ukca-long` (24 steps) and
+`glob-gal10-clim-cosp-long` (24 steps); tests `atm_glob_gal10_ukca_long` (about 80 s) and
+`atm_glob_gal10_clim_cosp_long` pass, every checksum and numeric log line identical on 1 rank.
+On 6 ranks the port matches the Fortran through step 12 (`atm_glob_gal10_ukca_12_mpi6`, case `glob-gal10-ukca-12-mpi6`)
+and differs from step 13 in the last bits. Kernel captures (calls 1-14, 6 ranks) show the first difference: the 10 m
+wind speed `wspd10m` in 3-4 partition-edge columns of rank 3 already at step 1 (1 ulp, winds of about 1e-3), which feeds
+the sea-salt emission and so the sea-salt and some Aitken-mode fields; `diss_u`/`diss_v` differ by 1 ulp at the same
+columns (annexed-dof copies, Finding 12). The 4-step 6-rank cases never show it in their checksums. Not traced to its
+kernel: the W2 `wind10m_w2` values of bl_imp_du's output are the same set as the Fortran's, so it is in the W2-to-W3
+conversion or the annexed values it reads. `LFRIC_KCAP_KERNELS` (comma-separated) now limits the port's captures to some
+kernels, as `KCAP_KERNELS` does for the Fortran's.

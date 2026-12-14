@@ -128,3 +128,44 @@ sub('gen/ukca_check_md_nd.cpp',
 sub('gen/ukca_check_md_nd.cpp',
     '  if ((toterr > 0)) {\n    throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported (not run in the BOMEX reference)");\n',
     '  if ((toterr > 0)) {\n    // (only reported, and the run stopped, with the print status at operational level or above)\n    if ((printstatus >= prstatus_oper))\n      throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported");\n')
+
+# ukca_calcnucrate (ukca_calcnucrate.f90:377-394 Vehkamaki, 409-435 boundary-layer nucleation): not run until step 12
+sub('gen/ukca_calcnucrate.cpp',
+    '            throw std::runtime_error("ukca_calcnucrate: lines 377-394 not ported (not run in the BOMEX reference)");\n',
+    '''            // hand: Vehkamaki apparent nucleation rate (japp), then the sulfuric acid it removes
+            japp(jl) = (jveh(jl) * std::exp((((0.23 * (((1.0 / 3.0) - (1.0 / ((2 * rc(jl))))))) * s_cond_s(jl)) / (((1.0e6 * h2so4(jl)) * 1.0e-13)))));
+            if ((japp(jl) > 1.0e-3)) {
+              jrate(jl) = (jrate(jl) + japp(jl));
+              h2so4old2 = h2so4(jl);
+              h2so4(jl) = (h2so4(jl) - ((jrate(jl) * nmol) * dtz));
+              if ((h2so4(jl) > h2so4old2)) h2so4(jl) = h2so4old2;
+              if ((h2so4(jl) < 0.0)) h2so4(jl) = 0.0;
+              delh2so4_nucl(jl) = ((delh2so4_nucl(jl) + h2so4old2) - h2so4(jl));
+            }
+''')
+sub('gen/ukca_calcnucrate.cpp',
+    '        throw std::runtime_error("ukca_calcnucrate: lines 409-435 not ported (not run in the BOMEX reference)");\n',
+    '''        // hand: boundary-layer nucleation
+        if ((h2so4(jl) > conc_eps)) {
+          if ((ibln == 1)) {
+            jbln = (afac_act * h2so4(jl));
+          } else if ((ibln == 2)) {
+            jbln = ((afac_kin * h2so4(jl)) * h2so4(jl));
+          } else if ((ibln == 3)) {
+            jbln = ((afac_pna * h2so4(jl)) * sec_org(jl));
+          } else {
+            cmessage = " Value of IBLN outside range";
+            errcode = 1;
+            throw std::runtime_error("ukca_calcnucrate: error exit (ereport)");
+          }
+          japp_bln = (jbln * std::exp((((0.23 * (((1.0 / 3.0) - (1.0 / dpbln)))) * s_cond_s(jl)) / (((1.0e6 * h2so4(jl)) * 1.0e-13)))));
+          if ((japp_bln > 1.0e-3)) {
+            jrate(jl) = (jrate(jl) + japp_bln);
+            h2so4old2 = h2so4(jl);
+            h2so4(jl) = (h2so4(jl) - ((japp_bln * nmol) * dtz));
+            if ((h2so4(jl) > h2so4old2)) h2so4(jl) = h2so4old2;
+            if ((h2so4(jl) < 0.0)) h2so4(jl) = 0.0;
+            delh2so4_nucl(jl) = ((delh2so4_nucl(jl) + h2so4old2) - h2so4(jl));
+          }
+        }
+''')
