@@ -342,8 +342,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_thai_isot|atm/glob-thai-isot|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with GLOMAP-mode dust (aerosol um, glomap_mode dust_and_clim): the UKCA aerosol step
       "gungho_model|atm_glob_gal10_glomap|atm/glob-gal10-glomap|1|1|--program-name=lfric_atm --reference-order"
-      # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox): chemistry and aerosol
+      # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox) and RADAER on: chemistry and aerosol
       "gungho_model|atm_glob_gal10_ukca|atm/glob-gal10-ukca|1|1|--program-name=lfric_atm --reference-order"
+      # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
+      "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)
       "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with stochastic physics (SPT with MSE conservation, SKEB with the finite-difference options, the

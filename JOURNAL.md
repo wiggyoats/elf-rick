@@ -5596,3 +5596,17 @@ Two wiring faults were found on the way: the radiation fields were created befor
 aerosol-mode axes had size 1 (heap corruption in the kernel), and the RADAER alias map lacked `theta_in_wth`.
 The global UKCA cases still run with RADAER off (waiting for memory).
 
+
+## 2026-12-14 — RADAER on the global UKCA cases, on 1 and 6 ranks
+
+`glob-gal10-ukca` and `glob-gal10-casim-ukca` now run with `l_radaer=.true.`, linking the supplied tables
+(`lut`, `precalc`) as the single-column cases do (`make_glob_cases.sh`, helper `radaer_data`). Both Fortran
+references were regenerated. A new case `glob-gal10-ukca-mpi6` runs the ukca configuration on 6 ranks (test
+`atm_glob_gal10_ukca_mpi6`). The port needed no change: the many-column, halo and 6-rank paths of RADAER were
+already right, and all three tests match bit for bit. A 24-step scratch run matches every numeric log line to
+step 11 on 1 and on 6 ranks, then stops at step 12 in `ukca_calcnucrate` (the unported boundary-layer
+nucleation), as the climate COSP case does. The cases' kernel captures were taken with RADAER off and were not
+retaken.
+
+Chris also supplied the suite's own C12 start dump, `nwp-gal9_N320L70_C12L70.nc` (70 levels, 9 tiles, 54
+fields), now in `reference/data-incoming/nwp-gal9/apps1.1/`; its C12 ancillaries are still missing.
