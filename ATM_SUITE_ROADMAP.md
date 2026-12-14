@@ -113,7 +113,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
    Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). UKCA nucleation (Vehkamaki and boundary layer) is done (2026-12-14): 24 steps bit for bit on 1 rank
    (`atm_glob_gal10_ukca_long`, `atm_glob_gal10_clim_cosp_long`) and on 6 ranks (`atm_glob_gal10_ukca_long_mpi6`, after Finding 13: the physics
-   now uses the local dA unless the Fortran exchanges it). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
+   now uses the local dA unless the Fortran exchanges it). StratTrop chemistry remains: the Fortran now runs it from the dump with stand-in emission ancillaries (case `glob-gal10-dump-strattrop`, 2026-12-14, so N21 is avoided), but the port has none of it yet (FastJX, 80 chemistry tracers, emission time axes, the StratTrop chemistry; see reference/kcap/ANCIL_PORT_NOTES.md). ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
