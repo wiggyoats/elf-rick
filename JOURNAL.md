@@ -5610,3 +5610,24 @@ retaken.
 
 Chris also supplied the suite's own C12 start dump, `nwp-gal9_N320L70_C12L70.nc` (70 levels, 9 tiles, 54
 fields), now in `reference/data-incoming/nwp-gal9/apps1.1/`; its C12 ancillaries are still missing.
+
+## 2026-12-14 — Start dump read (fd_start_dump): glob-gal10-dump bit for bit on 1 rank
+
+New case `reference/atm/glob-gal10-dump` (`make_glob_cases.sh gal10-dump`): the suite's nwp_gal10-C12 on its 80 km L70
+grid, started from the real C12 L70 dump through a `dump` symlink, 4 steps. Differences from the suite task:
+`ancil_option='none'` (C12 ancillaries are missing, so the dump's soil, snow, tile and sea-ice fields are not read;
+the Fortran reads them only for ancil fixed/updating), flat orography, surface from `ideal_surface`, `write_diag` off,
+iodef from the BOMEX case plus the suite's `read_lfric_fd_dump_field_group` (without it XIOS aborts at
+lfric_xios_diag_mod.f90:241). RADAER is on, as in the suite (lut/precalc linked).
+
+Port: `apps/gungho_model/start_dump.{hpp,cpp}` and `start_dump_kernels.hpp` read the dump with NetCDF, map it to the
+prognostics (map_fd_to_prognostics), sample the winds, run moist_dyn_factors, sort_ref and the shallow hydrostatic
+balance (with the vertical Coriolis operator), and fill the physics fields the dump supplies (zh, cloud fractions,
+z0msea, dust MMRs with dust_transform_kernel). Filled stubs on branches only this case runs: RADAER in
+glomap_clim_interface and glomap_aerosol_code, um_radaer_init (climatology / dust_and_clim), devap saturated parcel,
+ukca_impc_scav_dust, ukca_water_content_v (l_fix_ukca_water_content false). `case_coverage.sh` now links `dump`.
+
+Result: `regression_atm_glob_gal10_dump` passes, all 219 numeric log lines and every checksum identical.
+6 ranks: the Fortran cannot read the dump. XIOS here has no parallel netCDF (USING_NETCDF_PAR undefined), so
+file.cpp:667-690 switches to multiple_file mode and opens `<dump>_<rank>.nc`, which does not exist; the run aborts.
+The port runs on 6 ranks (checksums differ from 1 rank in the low bits, as for every case) but has no reference.

@@ -349,7 +349,39 @@ void ukca_water_content_v(int nv, lg* mask_p, double* cl_p, double* rh_p, lg* io
       } }
     } }
   } else {
-    throw std::runtime_error("ukca_water_content_v: lines 311-332 not ported (not run in the BOMEX reference)");
+    for (int _i9 = 1; _i9 <= m; ++_i9)
+      aw(_i9) = rh(idx(_i9));
+    { const int _e10 = ncation;
+    for (ic = 1; ic <= _e10; ++ic) {
+      { const int _e11 = (-1);
+      for (ia = (-nanion); ia <= _e11; ++ia) {
+        std::vector<char> _mask12(std::size_t(((m) - (1) + 1)));
+        for (int _i13 = 1; _i13 <= m; ++_i13)
+          _mask12[std::size_t((_i13 - (1)))] = ((aw(_i13) < (rh_min(ic, ia) / 1.0e2)));
+        for (int _i14 = 1; _i14 <= m; ++_i14)
+          if (_mask12[std::size_t((_i14 - (1)))]) aw(_i14) = (rh_min(ic, ia) / 1.0e2);
+        for (int _i15 = 1; _i15 <= m; ++_i15)
+          mb(_i15, ic, ia) = 0.0;
+        for (int _i16 = 1; _i16 <= m; ++_i16)
+          if (((ions(idx(_i16), ia) && ions(idx(_i16), ic)))) mb(_i16, ic, ia) = (mb(_i16, ic, ia) + (y(ic, ia, 0) * fipow(aw(_i16), 0)));
+        for (int _i17 = 1; _i17 <= m; ++_i17)
+          if (((ions(idx(_i17), ia) && ions(idx(_i17), ic)))) mb(_i17, ic, ia) = (mb(_i17, ic, ia) + (y(ic, ia, 1) * fipow(aw(_i17), 1)));
+        for (int _i18 = 1; _i18 <= m; ++_i18)
+          if (((ions(idx(_i18), ia) && ions(idx(_i18), ic)))) mb(_i18, ic, ia) = (mb(_i18, ic, ia) + (y(ic, ia, 2) * fipow(aw(_i18), 2)));
+        for (int _i19 = 1; _i19 <= m; ++_i19)
+          if (((ions(idx(_i19), ia) && ions(idx(_i19), ic)))) mb(_i19, ic, ia) = (mb(_i19, ic, ia) + (y(ic, ia, 3) * fipow(aw(_i19), 3)));
+        for (int _i20 = 1; _i20 <= m; ++_i20)
+          if (((ions(idx(_i20), ia) && ions(idx(_i20), ic)))) mb(_i20, ic, ia) = (mb(_i20, ic, ia) + (y(ic, ia, 4) * fipow(aw(_i20), 4)));
+        for (int _i21 = 1; _i21 <= m; ++_i21)
+          if (((ions(idx(_i21), ia) && ions(idx(_i21), ic)))) mb(_i21, ic, ia) = (mb(_i21, ic, ia) + (y(ic, ia, 5) * fipow(aw(_i21), 5)));
+        for (int _i22 = 1; _i22 <= m; ++_i22)
+          if (((ions(idx(_i22), ia) && ions(idx(_i22), ic)))) mb(_i22, ic, ia) = (mb(_i22, ic, ia) + (y(ic, ia, 6) * fipow(aw(_i22), 6)));
+        for (int _i23 = 1; _i23 <= m; ++_i23)
+          if (((ions(idx(_i23), ia) && ions(idx(_i23), ic)))) mb(_i23, ic, ia) = (mb(_i23, ic, ia) + (y(ic, ia, 7) * fipow(aw(_i23), 7)));
+        for (int _i24 = 1; _i24 <= m; ++_i24)
+          if (((ions(idx(_i24), ia) && ions(idx(_i24), ic)))) mb(_i24, ic, ia) = fmin2(mb(_i24, ic, ia), molal_max(ic, ia));
+      } }
+    } }
   }
   for (int _i25 = 1; _i25 <= m; ++_i25)
     dum(_i25) = 0.0;

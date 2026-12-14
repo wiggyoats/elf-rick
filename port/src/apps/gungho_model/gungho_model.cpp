@@ -6,6 +6,7 @@
 #include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
+#include "apps/gungho_model/start_dump.hpp"
 
 #include <cmath>
 #include <limits>
@@ -458,6 +459,26 @@ Settings Settings::from_file(const std::string& path) {
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
   s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
+  if (nml.get_string("initialization", "init_option", "analytic") == "fd_start_dump") {
+    if (!nml.get_logical("formulation", "use_physics", false))
+      throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+    const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
+    if (ancil != "none")
+      throw std::runtime_error("gungho_model port: ancil_option '" + ancil +
+                               "' (the dump's soil, snow and tile fields, and the ancillary files) is not ported");
+    if (nml.get_logical("initialization", "read_w2h_wind", false))
+      throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
+    if (nml.get_logical("initialization", "regrav_interp", false))
+      throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+    Settings::StartDump& d = s.start_dump;
+    d.on = true;
+    const std::string dir = nml.get_string("files", "start_dump_directory");
+    d.path = dir + "/" + nml.get_string("files", "start_dump_filename") + ".nc";
+    d.exner_method = nml.get_string("initialization", "init_exner_method", "hydrostatic");
+    d.eos_height = nml.get_int("initialization", "init_eos_height");
+    d.sort_theta = nml.get_logical("initialization", "init_sort_theta", false);
+    s.smp_init_wind = false;  // (the analytic start's wind is not used)
+  }
   if (s.smp_init_wind) {
     if (nml.get_string("base_mesh", "geometry", "spherical") != "planar")
       throw std::runtime_error("Sampling initial wind only implemented for planar geometry");
@@ -1505,7 +1526,11 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  if (s.gw.bryan_fritsch) {
+  if (s.start_dump.on) {
+    // init_fd_prognostics_dump, map_fd_to_prognostics: theta, rho, the mixing ratios and the wind from the dump,
+    // then Exner pressure from hydrostatic balance (the wind and the physics fields follow below)
+    start_dump_prognostics(model);
+  } else if (s.gw.bryan_fritsch) {
     init_saturated_profile(model);
   } else if (s.test == "specified_profiles") {
     // init_gungho_prognostics: mixing ratios zero, theta and vapour from the
@@ -1532,8 +1557,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
-  builtins::setval_c(model.u, 0.0);
-  if (s.smp_init_wind && s.wind_profile == "pw_linear") {
+  if (!s.start_dump.on) builtins::setval_c(model.u, 0.0);
+  if (s.start_dump.on) {
+    // (the wind came from the dump)
+  } else if (s.smp_init_wind && s.wind_profile == "pw_linear") {
     sample_init_u(model);
   } else if (s.smp_init_wind) {
     // sample_initial_u_kernel: u0 dA on the x faces, -v0 dA on the y faces.

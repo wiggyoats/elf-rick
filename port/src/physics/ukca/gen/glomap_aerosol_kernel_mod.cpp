@@ -28,6 +28,9 @@ void glomap_aerosol_code(int nlayers, lg rad_this_tstep, double* theta_in_wth_p,
   using planet_constants_mod::kappa;
   using ukca_config_specification_mod::i_sussbcocdu_7mode;
   using ukca_mode_setup::nmodes;
+  using ukca_mode_setup::mode_ait_sol; using ukca_mode_setup::mode_acc_sol; using ukca_mode_setup::mode_cor_sol;
+  using ukca_mode_setup::mode_ait_insol; using ukca_mode_setup::mode_acc_insol; using ukca_mode_setup::mode_cor_insol;
+  using ukca_mode_setup::cp_su; using ukca_mode_setup::cp_bc; using ukca_mode_setup::cp_oc; using ukca_mode_setup::cp_cl; using ukca_mode_setup::cp_du;
   V1<double> theta_in_wth{theta_in_wth_p, 1};
   V1<double> exner_in_wth{exner_in_wth_p, 1};
   V1<double> cf_bulk{cf_bulk_p, 1};
@@ -195,7 +198,74 @@ void glomap_aerosol_code(int nlayers, lg rad_this_tstep, double* theta_in_wth_p,
     cloud_drop_no_conc((map_wth(1) + k)) = (cmcubed_to_mcubed * cdnc_1d(k));
   } }
   if ((rad_this_tstep && l_radaer)) {
-    throw std::runtime_error("glomap_aerosol_code: lines 541-615 not ported (not run in the BOMEX reference)");
+    for (k = 1; k <= nlayers; ++k) {
+    drydp_ait_sol((map_wth(1) + k)) = drydp(k, mode_ait_sol);
+    drydp_acc_sol((map_wth(1) + k)) = drydp(k, mode_acc_sol);
+    drydp_cor_sol((map_wth(1) + k)) = drydp(k, mode_cor_sol);
+    drydp_ait_ins((map_wth(1) + k)) = drydp(k, mode_ait_insol);
+    drydp_acc_ins((map_wth(1) + k)) = drydp(k, mode_acc_insol);
+    drydp_cor_ins((map_wth(1) + k)) = drydp(k, mode_cor_insol);
+    wetdp_ait_sol((map_wth(1) + k)) = wetdp(k, mode_ait_sol);
+    wetdp_acc_sol((map_wth(1) + k)) = wetdp(k, mode_acc_sol);
+    wetdp_cor_sol((map_wth(1) + k)) = wetdp(k, mode_cor_sol);
+    rhopar_ait_sol((map_wth(1) + k)) = rhopar(k, mode_ait_sol);
+    rhopar_acc_sol((map_wth(1) + k)) = rhopar(k, mode_acc_sol);
+    rhopar_cor_sol((map_wth(1) + k)) = rhopar(k, mode_cor_sol);
+    rhopar_ait_ins((map_wth(1) + k)) = rhopar(k, mode_ait_insol);
+    rhopar_acc_ins((map_wth(1) + k)) = rhopar(k, mode_acc_insol);
+    rhopar_cor_ins((map_wth(1) + k)) = rhopar(k, mode_cor_insol);
+    pvol_wat_ait_sol((map_wth(1) + k)) = pvol_wat(k, mode_ait_sol);
+    pvol_wat_acc_sol((map_wth(1) + k)) = pvol_wat(k, mode_acc_sol);
+    pvol_wat_cor_sol((map_wth(1) + k)) = pvol_wat(k, mode_cor_sol);
+    pvol_su_ait_sol((map_wth(1) + k)) = pvol(k, mode_ait_sol, cp_su);
+    pvol_bc_ait_sol((map_wth(1) + k)) = pvol(k, mode_ait_sol, cp_bc);
+    pvol_om_ait_sol((map_wth(1) + k)) = pvol(k, mode_ait_sol, cp_oc);
+    pvol_su_acc_sol((map_wth(1) + k)) = pvol(k, mode_acc_sol, cp_su);
+    pvol_bc_acc_sol((map_wth(1) + k)) = pvol(k, mode_acc_sol, cp_bc);
+    pvol_om_acc_sol((map_wth(1) + k)) = pvol(k, mode_acc_sol, cp_oc);
+    pvol_ss_acc_sol((map_wth(1) + k)) = pvol(k, mode_acc_sol, cp_cl);
+    pvol_su_cor_sol((map_wth(1) + k)) = pvol(k, mode_cor_sol, cp_su);
+    pvol_bc_cor_sol((map_wth(1) + k)) = pvol(k, mode_cor_sol, cp_bc);
+    pvol_om_cor_sol((map_wth(1) + k)) = pvol(k, mode_cor_sol, cp_oc);
+    pvol_ss_cor_sol((map_wth(1) + k)) = pvol(k, mode_cor_sol, cp_cl);
+    pvol_bc_ait_ins((map_wth(1) + k)) = pvol(k, mode_ait_insol, cp_bc);
+    pvol_om_ait_ins((map_wth(1) + k)) = pvol(k, mode_ait_insol, cp_oc);
+    pvol_du_acc_ins((map_wth(1) + k)) = pvol(k, mode_acc_insol, cp_du);
+    pvol_du_cor_ins((map_wth(1) + k)) = pvol(k, mode_cor_insol, cp_du);
+    }
+    drydp_ait_sol((map_wth(1) + 0)) = drydp(1, mode_ait_sol);
+    drydp_acc_sol((map_wth(1) + 0)) = drydp(1, mode_acc_sol);
+    drydp_cor_sol((map_wth(1) + 0)) = drydp(1, mode_cor_sol);
+    drydp_ait_ins((map_wth(1) + 0)) = drydp(1, mode_ait_insol);
+    drydp_acc_ins((map_wth(1) + 0)) = drydp(1, mode_acc_insol);
+    drydp_cor_ins((map_wth(1) + 0)) = drydp(1, mode_cor_insol);
+    wetdp_ait_sol((map_wth(1) + 0)) = wetdp(1, mode_ait_sol);
+    wetdp_acc_sol((map_wth(1) + 0)) = wetdp(1, mode_acc_sol);
+    wetdp_cor_sol((map_wth(1) + 0)) = wetdp(1, mode_cor_sol);
+    rhopar_ait_sol((map_wth(1) + 0)) = rhopar(1, mode_ait_sol);
+    rhopar_acc_sol((map_wth(1) + 0)) = rhopar(1, mode_acc_sol);
+    rhopar_cor_sol((map_wth(1) + 0)) = rhopar(1, mode_cor_sol);
+    rhopar_ait_ins((map_wth(1) + 0)) = rhopar(1, mode_ait_insol);
+    rhopar_acc_ins((map_wth(1) + 0)) = rhopar(1, mode_acc_insol);
+    rhopar_cor_ins((map_wth(1) + 0)) = rhopar(1, mode_cor_insol);
+    pvol_wat_ait_sol((map_wth(1) + 0)) = pvol_wat(1, mode_ait_sol);
+    pvol_wat_acc_sol((map_wth(1) + 0)) = pvol_wat(1, mode_acc_sol);
+    pvol_wat_cor_sol((map_wth(1) + 0)) = pvol_wat(1, mode_cor_sol);
+    pvol_su_ait_sol((map_wth(1) + 0)) = pvol(1, mode_ait_sol, cp_su);
+    pvol_bc_ait_sol((map_wth(1) + 0)) = pvol(1, mode_ait_sol, cp_bc);
+    pvol_om_ait_sol((map_wth(1) + 0)) = pvol(1, mode_ait_sol, cp_oc);
+    pvol_su_acc_sol((map_wth(1) + 0)) = pvol(1, mode_acc_sol, cp_su);
+    pvol_bc_acc_sol((map_wth(1) + 0)) = pvol(1, mode_acc_sol, cp_bc);
+    pvol_om_acc_sol((map_wth(1) + 0)) = pvol(1, mode_acc_sol, cp_oc);
+    pvol_ss_acc_sol((map_wth(1) + 0)) = pvol(1, mode_acc_sol, cp_cl);
+    pvol_su_cor_sol((map_wth(1) + 0)) = pvol(1, mode_cor_sol, cp_su);
+    pvol_bc_cor_sol((map_wth(1) + 0)) = pvol(1, mode_cor_sol, cp_bc);
+    pvol_om_cor_sol((map_wth(1) + 0)) = pvol(1, mode_cor_sol, cp_oc);
+    pvol_ss_cor_sol((map_wth(1) + 0)) = pvol(1, mode_cor_sol, cp_cl);
+    pvol_bc_ait_ins((map_wth(1) + 0)) = pvol(1, mode_ait_insol, cp_bc);
+    pvol_om_ait_ins((map_wth(1) + 0)) = pvol(1, mode_ait_insol, cp_oc);
+    pvol_du_acc_ins((map_wth(1) + 0)) = pvol(1, mode_acc_insol, cp_du);
+    pvol_du_cor_ins((map_wth(1) + 0)) = pvol(1, mode_cor_insol, cp_du);
   }
 }
 

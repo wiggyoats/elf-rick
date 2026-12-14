@@ -36,9 +36,17 @@ void um_radaer_init() {
   [[maybe_unused]] lg l_dust_mp_ageing_local = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] lg l_ukca_radaer_sustrat_local = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   if ((glomap_mode == glomap_mode_climatology)) {
-    throw std::runtime_error("um_radaer_init: lines 62-76 not ported (not run in the BOMEX reference)");
+    i_mode_setup_radaer_local = ukca_i_sussbcocdu_7mode;
+    i_ukca_tune_bc_local = ukca_mode_setup::i_ukca_tune_bc_off;
+    l_dust_mp_ageing_local = 0;
+    l_ukca_radaer_sustrat_local = 1;
+    ukca_radaer_lfric_init(i_mode_setup_radaer_local, i_ukca_tune_bc_local, l_dust_mp_ageing_local, l_ukca_radaer_sustrat_local);
   } else if ((((glomap_mode == glomap_mode_dust_and_clim)) || ((glomap_mode == glomap_mode_radaer_test)))) {
-    throw std::runtime_error("um_radaer_init: lines 82-96 not ported (not run in the BOMEX reference)");
+    i_mode_setup_radaer_local = ukca_i_sussbcocdu_7mode;
+    i_ukca_tune_bc_local = ukca_mode_setup::i_ukca_tune_bc_off;
+    l_dust_mp_ageing_local = 0;
+    l_ukca_radaer_sustrat_local = 1;
+    ukca_radaer_lfric_init(i_mode_setup_radaer_local, i_ukca_tune_bc_local, l_dust_mp_ageing_local, l_ukca_radaer_sustrat_local);
   } else if ((glomap_mode == glomap_mode_ukca)) {
     { const auto _c1 = mode_setup;
     if (_c1 == mode_setup_subcocssdu_7mode) {
