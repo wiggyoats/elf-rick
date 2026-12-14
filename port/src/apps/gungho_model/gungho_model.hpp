@@ -152,6 +152,14 @@ struct Settings {
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;
   // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
   std::string orog_init_option = "none", orog_profile;
+  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump
+  // (start_dump.cpp); only ancil_option 'none' is ported, so the dump's soil, snow and tile fields are not read
+  struct StartDump {
+    bool on = false;
+    std::string path, exner_method = "hydrostatic";
+    int eos_height = 0;
+    bool sort_theta = false;
+  } start_dump;
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
   } dcmip200;

@@ -5,6 +5,7 @@
 #include "physics/um/modules/pc2_checks_options_mod.hpp"
 #include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
+#include "apps/gungho_model/start_dump.hpp"
 #include "infrastructure/parallel.hpp"
 
 #include <set>
@@ -699,6 +700,8 @@ void AtmPhysics::initialise() {
   geometry();
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
+  // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
+  if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }

@@ -12,6 +12,7 @@
 #include "physics/ukca/modules/ukca_impc_scav_dust_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_setup_indices.hpp"
 #include "physics/ukca/gen/ukca_mode_check_artefacts_mod.hpp"
 
 namespace lfric::physics::uk {
@@ -4890,6 +4891,12 @@ void ukca_impc_scav_dust_dealloc() {
 
 // ukca_impc_scav_dust (ukca_impc_scav_dust_mod.f90 lines 83-450)
 void ukca_impc_scav_dust(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt_p, double* crain_p, double* drain_p, double* wetdp_p, double dtc, double* bud_aer_mas_p, int iextra_checks) {
+  using ukca_mode_setup::cp_du;
+  using ukca_mode_setup::mode_cor_insol;
+  using ukca_mode_setup::cp_mp;
+  using ukca_setup_indices::nmasimscduaccins;
+  using ukca_setup_indices::nmasimscducorins;
+  using ukca_setup_indices::nmasimscdusupins;
   using ukca_config_specification_mod::glomap_variables;
   using ukca_mode_setup::nmodes;
   using ukca_mode_setup::mode_acc_insol;
@@ -5078,7 +5085,65 @@ void ukca_impc_scav_dust(int nbox, int nbudaer, double* nd_p, double* md_p, doub
       for (imode = mode_acc_insol; imode <= _e15; ++imode) {
         if (mode(imode)) {
           if ((nd(jl, imode) > num_eps(imode))) {
-            throw std::runtime_error("ukca_impc_scav_dust: lines 344-430 not ported (not run in the BOMEX reference)");
+            { const int _e16 = (*ncp);
+            for (icp = 1; icp <= _e16; ++icp) {
+              dm1(icp) = 0.0;
+              dm2(icp) = 0.0;
+            } }
+            deln1 = 0.0;
+            deln2 = 0.0;
+            if ((crain(jl) > 0.0)) {
+              deln1 = ((allfrac(1) * nd(jl, imode)) * ((1.0 - std::exp((-(scavn(1, jl, imode) * dtc))))));
+              { const int _e17 = (*ncp);
+              for (icp = 1; icp <= _e17; ++icp) {
+                if (component(imode, icp)) {
+                  dm1(icp) = (((allfrac(1) * nd(jl, imode)) * md(jl, imode, icp)) * ((1.0 - std::exp((-(scavm(1, jl, imode) * dtc))))));
+                }
+              } }
+            }
+            if ((drain(jl) > 0.0)) {
+              deln2 = ((allfrac(2) * nd(jl, imode)) * ((1.0 - std::exp((-(scavn(2, jl, imode) * dtc))))));
+              { const int _e18 = (*ncp);
+              for (icp = 1; icp <= _e18; ++icp) {
+                if (component(imode, icp)) {
+                  dm2(icp) = (((allfrac(2) * nd(jl, imode)) * md(jl, imode, icp)) * ((1.0 - std::exp((-(scavm(2, jl, imode) * dtc))))));
+                }
+              } }
+            }
+            deln = fmin2(nd(jl, imode), (deln1 + deln2));
+            { const int _e19 = (*ncp);
+            for (icp = 1; icp <= _e19; ++icp) {
+              if (component(imode, icp)) {
+                dm(icp) = fmin2((nd(jl, imode) * md(jl, imode, icp)), (dm1(icp) + dm2(icp)));
+              }
+            } }
+            mdt(jl, imode) = 0.0;
+            ndnew = (nd(jl, imode) - deln);
+            if ((ndnew > num_eps(imode))) {
+              { const int _e20 = (*ncp);
+              for (icp = 1; icp <= _e20; ++icp) {
+                if (component(imode, icp)) {
+                  md(jl, imode, icp) = ((((nd(jl, imode) * md(jl, imode, icp)) - dm(icp))) / ndnew);
+                  mdt(jl, imode) = (mdt(jl, imode) + md(jl, imode, icp));
+                }
+              } }
+              nd(jl, imode) = ndnew;
+            } else {
+              throw std::runtime_error("ukca_impc_scav_dust: lines 393-401 not ported (not run in the BOMEX reference)");
+            }
+            { const int _e21 = (*ncp);
+            for (icp = 1; icp <= _e21; ++icp) {
+              if (component(imode, icp)) {
+                if ((icp == cp_du)) {
+                  if ((((imode == mode_acc_insol)) && ((nmasimscduaccins > 0)))) bud_aer_mas(jl, nmasimscduaccins) = (bud_aer_mas(jl, nmasimscduaccins) + dm(icp));
+                  if ((((imode == mode_cor_insol)) && ((nmasimscducorins > 0)))) bud_aer_mas(jl, nmasimscducorins) = (bud_aer_mas(jl, nmasimscducorins) + dm(icp));
+                  if ((((imode == mode_sup_insol)) && ((nmasimscdusupins > 0)))) bud_aer_mas(jl, nmasimscdusupins) = (bud_aer_mas(jl, nmasimscdusupins) + dm(icp));
+                }
+                if ((icp == cp_mp)) {
+                  throw std::runtime_error("ukca_impc_scav_dust: lines 419-427 not ported (not run in the BOMEX reference)");
+                }
+              }
+            } }
           }
         }
       } }
