@@ -41,6 +41,33 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
+    gal10-dump)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+                  # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
+                  # the main checkout's reference/data-incoming (never copied). Differs from the task: ancil_option 'none' (the C12 ancillaries
+                  # are not available), so the dump's soil, snow, tile and sea-ice fields are not read (the Fortran reads them only for ancil
+                  # option fixed/updating), the surface comes from the ideal_surface namelist, and orography is flat. 4 steps.
+      d=$R/atm/glob-gal10-dump; mkdir -p "$d"
+      python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" 4 > "$d/case_info.txt"
+      cp "$R/mesh-C12/mesh_C12.nc" "$d/"
+      cp "$R/atm/scm-bomex/iodef.xml" "$d/"
+      sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      ln -sfn ../../../../lfric-kokkos/reference/data-incoming/nwp-gal9/apps1.1 "$d/dump"
+      python3 -I - "$d/iodef.xml" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/iodef_gal_nwp.xml" <<'PY'
+import re, sys
+p, suite = sys.argv[1:3]
+s = open(p).read()
+grp = re.search(r'<field_group id="read_lfric_fd_dump_field_group".*?</field_group>', open(suite).read(), re.S).group(0)
+m = re.search(r'(<file id="read_lfric_fd_dump"[^>]*>)\s*(</file>)', s)
+assert m and "read_lfric_fd_dump_field_group" not in s
+open(p, "w").write(s[:m.end(1)] + "\n" + grp + "\n      " + s[m.start(2):])
+PY
+      $P "$d/configuration.nml" \
+        initialization.ancil_option="'none'" orography.orog_init_option="'none'" \
+        files.start_dump_directory="'dump'" \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
+      radaer_data glob-gal10-dump ;;
     gal10-cons)   # as gal10 (4 steps) with io.write_conservation_diag, as the rose-stem nwp_gal10_debug-C12 task (cons_diag opt)
       ATM_EXTRA_OPTS=l70_40km,no_aerosol mk gal10-cons nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-cons/configuration.nml" \

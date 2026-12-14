@@ -117,6 +117,7 @@ add_executable(gungho_model
   src/apps/gungho_model/atm_fields.cpp
   src/apps/gungho_model/atm_physics.cpp
   src/apps/gungho_model/stochastic_physics.cpp
+  src/apps/gungho_model/start_dump.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 

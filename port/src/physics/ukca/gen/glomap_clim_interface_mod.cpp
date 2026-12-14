@@ -15,6 +15,7 @@
 #include "physics/ukca/gen/glomap_clim_calc_md_mdt_nd_mod.hpp"
 #include "physics/ukca/gen/ukca_calc_drydiam.hpp"
 #include "physics/ukca/gen/ukca_cdnc_jones_mod.hpp"
+#include "physics/ukca/gen/ukca_volume_mode.hpp"
 
 namespace lfric::physics::uk {
 
@@ -115,7 +116,7 @@ void glomap_clim_interface(int n_points, int i_glomap_clim_setup, lg rad_this_ts
   glomap_clim_calc_md_mdt_nd(n_points, glomap_variables_climatology.ncp, i_glomap_clim_setup, ptr(p_theta_levels_1d), ptr(t_theta_levels_1d), ptr(gc_nd_nuc_sol_1d), ptr(gc_nuc_sol_su_1d), ptr(gc_nuc_sol_om_1d), ptr(gc_nd_ait_sol_1d), ptr(gc_ait_sol_su_1d), ptr(gc_ait_sol_bc_1d), ptr(gc_ait_sol_om_1d), ptr(gc_nd_acc_sol_1d), ptr(gc_acc_sol_su_1d), ptr(gc_acc_sol_bc_1d), ptr(gc_acc_sol_om_1d), ptr(gc_acc_sol_ss_1d), ptr(gc_acc_sol_du_1d), ptr(gc_nd_cor_sol_1d), ptr(gc_cor_sol_su_1d), ptr(gc_cor_sol_bc_1d), ptr(gc_cor_sol_om_1d), ptr(gc_cor_sol_ss_1d), ptr(gc_cor_sol_du_1d), ptr(gc_nd_ait_ins_1d), ptr(gc_ait_ins_bc_1d), ptr(gc_ait_ins_om_1d), ptr(gc_nd_acc_ins_1d), ptr(gc_acc_ins_du_1d), ptr(gc_nd_cor_ins_1d), ptr(gc_cor_ins_du_1d), ptr(nd), ptr(md), ptr(mdt));
   ukca_calc_drydiam(n_points, glomap_variables_climatology, ptr(nd), ptr(md), ptr(mdt), ptr(drydp), ptr(dvol));
   if ((rad_this_tstep && l_radaer)) {
-    throw std::runtime_error("glomap_clim_interface: lines 257-260 not ported (not run in the BOMEX reference)");
+    ukca_volume_mode(glomap_variables_climatology, n_points, ptr(nd), ptr(md), ptr(mdt), ptr(rh_clr_1d), ptr(dvol), ptr(drydp), ptr(t_theta_levels_1d), ptr(p_theta_levels_1d), ptr(q_1d), ptr(mdwat), ptr(wvol), ptr(wetdp), ptr(rhopar), ptr(pvol), ptr(pvol_wat));
   }
   ukca_cdnc_jones(n_points, act_radius, ptr(drydp), ptr(nd), glomap_variables_climatology, ptr(ccn_1d), ptr(cdnc_1d));
   return;

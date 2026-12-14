@@ -22,7 +22,7 @@ if(xml_files AND EXISTS "${REFERENCE_DIR}/../metadata" AND NOT EXISTS "${work_pa
 endif()
 
 # SOCRATES spectral files (radiation cases), and RADAER's look-up tables (lut) and precalculated data (precalc)
-foreach(data_link spec lut precalc)
+foreach(data_link spec lut precalc dump)
   if(EXISTS "${REFERENCE_DIR}/${data_link}")
     get_filename_component(data_real "${REFERENCE_DIR}/${data_link}" REALPATH)
     file(CREATE_LINK "${data_real}" "${WORK_DIR}/${data_link}" SYMBOLIC)
