@@ -41,12 +41,15 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
-                  # the main checkout's reference/data-incoming (never copied). Differs from the task: ancil_option 'none' (the C12 ancillaries
-                  # are not available), so the dump's soil, snow, tile and sea-ice fields are not read (the Fortran reads them only for ancil
-                  # option fixed/updating), the surface comes from the ideal_surface namelist, and orography is flat. 4 steps.
-      d=$R/atm/glob-gal10-dump; mkdir -p "$d"
+                  # the main checkout's reference/data-incoming (never copied). 4 steps.
+                  # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
+                  # fields are not read (the Fortran reads them only for ancil option fixed/updating), the surface comes from the
+                  # ideal_surface namelist, and orography is flat.
+                  # gal10-dump-ancil: the suite's ancil_option 'fixed' and orog_init_option 'ancil', the ancillaries our own stand-ins
+                  # (make_standin_ancils.py: the suite's files, names, axes and C12 grid, synthetic values) in the case's ancil directory.
+      d=$R/atm/glob-$t; mkdir -p "$d"
       python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" 4 > "$d/case_info.txt"
       cp "$R/mesh-C12/mesh_C12.nc" "$d/"
       cp "$R/atm/scm-bomex/iodef.xml" "$d/"
@@ -62,12 +65,32 @@ m = re.search(r'(<file id="read_lfric_fd_dump"[^>]*>)\s*(</file>)', s)
 assert m and "read_lfric_fd_dump_field_group" not in s
 open(p, "w").write(s[:m.end(1)] + "\n" + grp + "\n      " + s[m.start(2):])
 PY
-      $P "$d/configuration.nml" \
-        initialization.ancil_option="'none'" orography.orog_init_option="'none'" \
-        files.start_dump_directory="'dump'" \
-        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
-        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
-      radaer_data glob-gal10-dump ;;
+      if [ $t = gal10-dump ]; then
+        $P "$d/configuration.nml" \
+          initialization.ancil_option="'none'" orography.orog_init_option="'none'" \
+          files.start_dump_directory="'dump'" \
+          ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+          ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
+      else
+        # the suite's ancillary file definitions (the same ones the suite's iodef includes), with the aerosol-ancillary grid
+        python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+f = "../../src/lfric_apps/rose-stem/app/lfric_atm/file/"
+g = '<grid_definition src="../metadata/grid_def_main.xml"/>'
+assert g in s
+s = s.replace(g, g + '\n    <grid_definition src="../metadata/grid_def_aero_ctl.xml"/>')
+fd = '<field_definition src="../metadata/field_def_initial_diags.xml"/>'
+assert fd in s
+s = s.replace(fd, fd + "".join('\n    <file_definition src="%s%s"/>' % (f, n) for n in
+              ("file_def_ancil_main.xml", "file_def_ancil_gal.xml", "file_def_ancil_hadisst.xml")))
+open(p, "w").write(s)
+PY
+        $P "$d/configuration.nml" files.start_dump_directory="'dump'" files.ancil_directory="'ancil'"
+        python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
+      fi
+      radaer_data glob-$t ;;
     gal10-cons)   # as gal10 (4 steps) with io.write_conservation_diag, as the rose-stem nwp_gal10_debug-C12 task (cons_diag opt)
       ATM_EXTRA_OPTS=l70_40km,no_aerosol mk gal10-cons nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-cons/configuration.nml" \
