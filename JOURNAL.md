@@ -5538,3 +5538,14 @@ MODIS, MISR, PARASOL, CloudSat and RTTOV not at all. The `cosp` kernel's four ca
 git). `reference/kcap/COSP_PORT_NOTES.md` has the commands, executed lines per file and the plan for the next phases.
 With `write_diag=.false.` nothing is written to the XIOS file; comparing the output needs a `write_diag` variant.
 
+## 2026-12-14 — COSP phase 1: the kernel's inputs bit for bit
+
+The port now runs `rad_cloud_alg` on COSP steps and calls `cosp_alg` after the PC2 response, as the Fortran does.
+The cosp kernel (`physics/kernels/cosp.cpp`) makes its LW and SW `runes` calls with the cloud diagnostics and computes
+`sunlit_mask`, `d_mass` and the surface values. On glob-gal10-clim-cosp every input of the kernel, and the three
+outputs it fills itself (`sunlit_mask`, `cloud_thermal_absorptivity`, `cloud_solar_extinction`), match the Fortran's
+captures on all four calls, the radiation-free steps included. Where the Fortran calls the COSP library the port
+still refuses (phase 2); `LFRIC_COSP_PHASE1_ONLY` returns instead, for checking. Also: field sampling now follows an
+averaging group's `freq_op` (XIOS samples an averaged field every `freq_op`, not only at output times), the COSP XIOS
+axes are defined, and four unported ice effective-radius lines in `socrates_set_diag` are filled.
+
