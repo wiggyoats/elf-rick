@@ -11,6 +11,7 @@
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/um/modules/umprintmgr.hpp"
 
 namespace lfric::physics::uk {
 
@@ -18,6 +19,8 @@ namespace lfric::physics::uk {
 void ukca_check_md_nd(int nbox, std::string process, double* nd_p, double* md_p, double* mdt_p) {
   using ukca_config_specification_mod::glomap_variables;
   using ukca_mode_setup::nmodes;
+  using umprintmgr::printstatus;
+  using umprintmgr::prstatus_oper;
   V2<double> nd{nd_p, 1, (nbox), 1, (nmodes)};
   V3<double> md{md_p, 1, (nbox), 1, (nmodes), 1, (glomap_variables.ncp)};
   V2<double> mdt{mdt_p, 1, (nbox), 1, (nmodes)};
@@ -89,7 +92,9 @@ void ukca_check_md_nd(int nbox, std::string process, double* nd_p, double* md_p,
           { const int _e14 = nbox;
           for (jl = 1; jl <= _e14; ++jl) {
             if (mask5(jl)) {
-              throw std::runtime_error("ukca_check_md_nd: lines 181-190 not ported (not run in the BOMEX reference)");
+              if ((printstatus >= prstatus_oper))
+                throw std::runtime_error("ukca_check_md_nd: lines 181-186 (the printout) not ported");
+              toterr = (toterr + 1);
             }
           } }
         }
@@ -97,7 +102,9 @@ void ukca_check_md_nd(int nbox, std::string process, double* nd_p, double* md_p,
     }
   } }
   if ((toterr > 0)) {
-    throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported (not run in the BOMEX reference)");
+    // (only reported, and the run stopped, with the print status at operational level or above)
+    if ((printstatus >= prstatus_oper))
+      throw std::runtime_error("ukca_check_md_nd: lines 199-205 not ported");
   }
   return;
 }

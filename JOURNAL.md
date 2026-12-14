@@ -5657,3 +5657,21 @@ Fortran; the first difference is "dtheta slow" at step 1, because the land, soil
 fields are not yet filled from the files, and the run then stops in the unported part of `ukca_check_md_nd`.
 The port's Wchi nodes are y-fastest (x-fastest put 1400 m steps in chi_3). Progress and the remaining steps are in
 `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — Ancillaries, step 2: from the dump with ancillaries on, bit for bit
+
+`glob-gal10-dump-ancil` (the suite's C12 L70 dump, stand-in ancillaries, `ancil_option='fixed'`) matches the
+Fortran over its 4 steps: every checksum and all 218 numeric log lines (test `atm_glob_gal10_dump_ancil`).
+New `ancil_fill.cpp` does the extra dump reads (soil, tile temperatures, canopy water, sea ice, snow), the static
+and time-varying ancillary fills, and the process_inputs kernels (process_land, process_ssi, multi_insert,
+int_multi_insert, process_snow, set_topography), with process_soil after them.
+- Dust emission from the surface (JULES `dust_srce`, `dust_calc_emiss_frac`, new `dust_srce.cpp`) and its UKCA
+  source in `ukca_prim_du` (lines 209-228): the port had only zeroed `dust_flux`.
+- `glomap_clim_init`: on the climatology path the `l_fix_*` flags stay false, as the Fortran never runs
+  `init_ukca_configuration` there.
+- `bdy_expl2`: `l_fix_dyndiag` is always true (`um_physics_init_mod.f90:1857`), so DynDiag_ZL_CuOnly points get
+  `ntml = 1`; two columns had the wrong boundary-layer depth and then a NaN in qsat_mix.
+- `jules_exp`: `diff_frac` is per column, not per land point.
+- `ukca_check_md_nd` only prints (and stops) at operational print status, as the Fortran.
+The hand edits to generated UKCA files are in `ukca/hand/reapply.py`, whose `sub()` now skips a patch that is
+already applied (one entry had added an include again on every run).

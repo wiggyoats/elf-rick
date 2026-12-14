@@ -1,4 +1,5 @@
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/energy_correction.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
 #include "apps/gungho_model/leonard.hpp"
@@ -698,13 +699,16 @@ void AtmPhysics::initialise() {
   if (sections().jules && nml_.get_logical("jules_surface", "l_urban2t", false)) store.call("process_urban.1");
   store.call("initial_surface");
   store.call("initial_soil");
-  store.call("process_soil.1");
+  // (with ancillaries read from file process_soil runs from process_inputs, after the soil fields are filled)
+  if (!model_.settings.ancil.on) store.call("process_soil.1");
   store.call("initial_snow");
   geometry();
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
   // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
   if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
+  // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
+  if (model_.settings.ancil.on) ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
