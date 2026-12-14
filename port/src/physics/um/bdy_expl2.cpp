@@ -344,7 +344,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
     }
   }
 
-  // idyndiag == DynDiag_ZL_CuOnly (l_fix_dyndiag false)
+  // idyndiag == DynDiag_ZL_CuOnly (l_fix_dyndiag is always .true. from um_physics_init)
   for (int i = 1; i <= n; ++i) {
     if (cumulus(i) && flandg(i) < 0.01) {
       const int ntop = ntpar(i) < bl_levels - 1 ? ntpar(i) : bl_levels - 1;
@@ -353,7 +353,7 @@ void bdy_expl2(int n, int bl_levels, int land_pts, V1<int> land_index, V2<double
         dynamic_bl_diag(i) = 1;
         cumulus(i) = 0;
         l_shallow(i) = 0;
-        ntml(i) = ntop;
+        ntml(i) = 1;  // (l_fix_dyndiag; ntop can be very high, a spuriously deep well-mixed layer)
         zh(i) = z_uv(i, ntml(i) + 1);
       }
     }

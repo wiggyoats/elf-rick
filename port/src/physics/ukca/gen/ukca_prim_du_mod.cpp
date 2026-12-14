@@ -13,6 +13,8 @@
 #include "physics/ukca/modules/ukca_config_constants_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "physics/ukca/modules/ukca_constants.hpp"
+#include "physics/fortran.hpp"
 
 namespace lfric::physics::uk {
 
@@ -24,6 +26,7 @@ void ukca_prim_du(int row_length, int rows, int model_levels, int ndiv, int verb
   using ukca_config_specification_mod::glomap_variables;
   using ukca_mode_setup::nmodes;
   using ukca_mode_setup::mode_sup_insol;
+  using ukca_mode_setup::cp_du;
   V3<double> dust_flux{dust_flux_p, 1, (row_length), 1, (rows), 1, (ndiv)};
   V4<double> aer_num_primdu{aer_num_primdu_p, 1, (row_length), 1, (rows), 1, (model_levels), 1, (nmodes)};
   V4<double> aer_mas_du_primdu{aer_mas_du_primdu_p, 1, (row_length), 1, (rows), 1, (model_levels), 1, (nmodes)};
@@ -108,7 +111,18 @@ void ukca_prim_du(int row_length, int rows, int model_levels, int ndiv, int verb
     for (imode = 1; imode <= _e8; ++imode) {
       if (glomap_variables.mode(imode)) {
         if (((fracduem(idiv, imode) > 0.0) && [&]() { for (int _i9 = 1; _i9 <= row_length; ++_i9) for (int _i10 = 1; _i10 <= rows; ++_i10) if ((dust_flux(_i9, _i10, idiv) > 1.0e-20)) return true; return false; }())) {
-          throw std::runtime_error("ukca_prim_du: lines 209-228 not ported (not run in the BOMEX reference)");
+          // dust volume emission flux, then the number emission flux in kg(air) m-2 s-1 (drep: ukca_environment_fields_mod)
+          static const double drep[6] = {0.112468e-06, 0.355656e-06, 0.112468e-05, 0.355656e-05, 0.112468e-04, 0.355656e-04};
+          const double rhodu = glomap_variables.rhocomp(cp_du);
+          for (int j = 1; j <= rows; ++j)
+            for (int i = 1; i <= row_length; ++i) {
+              const double emcdu = dust_flux(i, j, idiv) * fracduem(idiv, imode);
+              const double emcv = emcdu / rhodu;
+              const double totn = emcv * 6.0 / (ukca_constants::pi * frpow(drep[idiv - 1], 3.0));
+              const double deln = ms_part_to_kg * totn;
+              aer_num_primdu(i, j, 1, imode) = aer_num_primdu(i, j, 1, imode) + deln;
+              aer_mas_du_primdu(i, j, 1, imode) = aer_mas_du_primdu(i, j, 1, imode) + emcdu;
+            }
         }
       }
     } }

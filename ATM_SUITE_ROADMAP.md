@@ -135,6 +135,6 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    (`regression_atm_glob_gal10_dump`). Not checked: 6 ranks (this XIOS has no parallel netCDF, so the Fortran
    looks for per-rank dump files and aborts), and the dump's soil, snow, tile and sea-ice reads, which need the C12
    ancillaries. Ancillaries: stand-in C12 files (`make_standin_ancils.py`) and a Fortran reference
-   (`glob-gal10-dump-ancil`, ancil_option 'fixed') exist; the port's ancillary path is next, then 'updating'.
+   (`glob-gal10-dump-ancil`, ancil_option 'fixed') match bit for bit (`atm_glob_gal10_dump_ancil`, 2026-12-14); 'updating' ancillaries are next.
 
 Each step ends with the configuration's next refusal recorded here.

@@ -23,7 +23,7 @@ inline std::vector<double> dz0v_dh, z0v, catch0, dcatch_dlai;
 inline std::vector<double> a_wl, a_ws, b_wl, eta_sl, sigl, lma, nmass, nl0, nr_nl, ns_nl, nr, nsw, hw_sw, kn, knl, kpar,
     kext, omega, omnir, alpar, alnir, can_struct_a, alpha, f0, dqcrit, g1_stomata, fd, neff, vint, vsl, tupp, tlow,
     q10_leaf, r_grow, glmin, g_leaf_0, dgl_dm, dgl_dt, tleaf_of, fsmc_of, fsmc_p0, rootd_ft, gsoil_f, psi_open,
-    psi_close;
+    psi_close, dust_veg_scj;
 inline std::vector<int> c3, fsmc_mod, orient;
 
 // jules_pftparm_init for the items above (idempotent).
@@ -35,14 +35,14 @@ inline void init_physiol(const lfric::NamelistFile& nml) {
                                         &nsw, &hw_sw, &kn, &knl, &kpar, &kext, &omega, &omnir, &alpar, &alnir,
                                         &can_struct_a, &alpha, &f0, &dqcrit, &g1_stomata, &fd, &neff, &vint, &vsl,
                                         &tupp, &tlow, &q10_leaf, &r_grow, &glmin, &g_leaf_0, &dgl_dm, &dgl_dt,
-                                        &tleaf_of, &fsmc_of, &fsmc_p0, &rootd_ft, &gsoil_f, &psi_open, &psi_close};
+                                        &tleaf_of, &fsmc_of, &fsmc_p0, &rootd_ft, &gsoil_f, &psi_open, &psi_close, &dust_veg_scj};
   const char* const keys[] = {"a_wl_io", "a_ws_io", "b_wl_io", "eta_sl_io", "sigl_io", "lma_io", "nmass_io", "nl0_io",
                               "nr_nl_io", "ns_nl_io", "nr_io", "nsw_io", "hw_sw_io", "kn_io", "knl_io", "kpar_io",
                               "kext_io", "omega_io", "omnir_io", "alpar_io", "alnir_io", "can_struct_a_io",
                               "alpha_io", "f0_io", "dqcrit_io", "g1_stomata_io", "fd_io", "neff_io", "vint_io",
                               "vsl_io", "tupp_io", "tlow_io", "q10_leaf_io", "r_grow_io", "glmin_io", "g_leaf_0_io",
                               "dgl_dm_io", "dgl_dt_io", "tleaf_of_io", "fsmc_of_io", "fsmc_p0_io", "rootd_ft_io",
-                              "gsoil_f_io", "psi_open_io", "psi_close_io"};
+                              "gsoil_f_io", "psi_open_io", "psi_close_io", "dust_veg_scj_io"};
   static_assert(sizeof(reals) / sizeof(reals[0]) == sizeof(keys) / sizeof(keys[0]));
   for (auto* v : reals) v->assign(npft, rmdi);
   c3.assign(npft, imdi);

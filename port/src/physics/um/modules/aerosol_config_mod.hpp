@@ -29,6 +29,7 @@ constexpr int mode_setup_subcocssdu_7mode = 1681557375;
 inline bool easyaerosol_cdnc = false;
 inline int emissions = -1;   // emdi
 inline bool l_dust_mp_ageing = false;
+inline double us_am = -32768.0 * 32768.0, horiz_d = -32768.0 * 32768.0;  // rmdi: &aerosol (the CLASSIC dust emission, jules_exp)
 inline double marine_pom_ems_scaling = -32768.0 * 32768.0;  // rmdi
 inline int mode_setup = -1;  // emdi
 inline double sea_salt_ems_scaling = -32768.0 * 32768.0;    // rmdi
@@ -58,6 +59,8 @@ inline void init(const lfric::NamelistFile& nml) {
   if (nml.raw("aerosol", "ukca_mode_seg_size")) ukca_mode_seg_size = nml.get_int("aerosol", "ukca_mode_seg_size");
   easyaerosol_cdnc = nml.get_logical("aerosol", "easyaerosol_cdnc", false);
   l_dust_mp_ageing = nml.get_logical("aerosol", "l_dust_mp_ageing", false);
+  if (nml.raw("aerosol", "us_am")) us_am = nml.get_real("aerosol", "us_am");
+  if (nml.raw("aerosol", "horiz_d")) horiz_d = nml.get_real("aerosol", "horiz_d");
   ukca_scale_marine_pom_ems = nml.get_logical("aerosol", "ukca_scale_marine_pom_ems", false);
   ukca_scale_sea_salt_ems = nml.get_logical("aerosol", "ukca_scale_sea_salt_ems", false);
   if (nml.raw("aerosol", "marine_pom_ems_scaling"))

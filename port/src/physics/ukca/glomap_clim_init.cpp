@@ -23,6 +23,20 @@ void glomap_clim_init(const lfric::NamelistFile& nml) {
   if (ac::glomap_mode != ac::glomap_mode_climatology && ac::glomap_mode != ac::glomap_mode_dust_and_clim &&
       ac::glomap_mode != ac::glomap_mode_radaer_test)
     return;
+  // The climatology path never calls ukca_setup/init_ukca_configuration, so the Fortran glomap_config stays
+  // zero-initialised static storage: every "fix" logical is .false. (the port's defaults are the ukca_setup ones)
+  {
+    auto& g = ukca_config_specification_mod::glomap_config;
+    g.l_fix_neg_pvol_wat = false;
+    g.l_fix_ukca_impscav = false;
+    g.l_fix_nacl_density = false;
+    g.l_improve_aero_drydep = false;
+    g.l_fix_ukca_water_content = false;
+    g.l_fix_ukca_activate_pdf = false;
+    g.l_fix_ukca_activate_vert_rep = false;
+    g.l_bug_repro_tke_index = false;
+    g.l_fix_ukca_hygroscopicities = false;
+  }
   int error_code = 0;
   double rmol = c_rmol::rmol, rho_water = water_constants_mod::rho_water;
   double avogadro = science_chemistry_constants_mod::avogadro, boltzmann = science_chemistry_constants_mod::boltzmann;

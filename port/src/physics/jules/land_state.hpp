@@ -43,6 +43,7 @@ struct LandState {
   A3<double> ds_surft, sice_surft, sliq_surft, tsnow_surft;  // (land, nsurft, nsmax)
   // fluxes
   A2<double> sw_surft, emis_surft, ftl_surft, fqw_surft, z0h_surft, z0m_surft, anthrop_heat_surft, fsmc_pft;
+  A2<double> u_s_std_surft;  // (aerotype%u_s_std_surft: the friction velocity of fcdch, for the dust emission)
   B1 l_emis_surft_set;
   // jules_vars
   A1<double> ho2r2_orog_gb, sil_orog_land_gb, diff_frac;

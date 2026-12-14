@@ -2,6 +2,7 @@
 // cell id as the start dump is, with the time axes XIOS gives the time-varying ones. See ancil.cpp.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -39,5 +40,13 @@ SurfaceAltitude read_surface_altitude(Model& model);
 
 // assign_orography_field for ancil orography (ancil_orography_spherical_sph): chi_3 from the surface altitude.
 void assign_orography(const Settings& s, const lfric::Config& config, const lfric::Coordinates& coords, const SurfaceAltitude& sa);
+
+// The physics fields of ancil_option 'fixed' with a start dump (ancil_fill.cpp): the extra dump reads of
+// init_fd_prognostics_dump, the static and time-varying ancillaries (init_variable_fields, read_state), then
+// process_inputs_alg (process_land, process_ssi, multi_insert, process_soil, process_snow, set_topography).
+// Runs after the store holds the defaults of init_physics_prognostics_alg and the dump's own fields.
+// `process_soil` calls the process_soil kernel on the store (its place is between the surface and snow kernels).
+void init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
+                         const std::function<void()>& process_soil);
 
 }  // namespace gungho_model::ancil
