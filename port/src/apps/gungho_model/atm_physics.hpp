@@ -94,8 +94,11 @@ class AtmPhysics {
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();
-  void rad_cloud_alg(bool rad_this, bool rad_inc);
+  void rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this);
   void illuminate_alg();
+  // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
+  // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)
+  void cosp_alg(bool diag_always_on);
   void rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc);
   void radiation_alg(bool rad_this, bool rad_inc);
   bool illuminate_first_call_ = true;

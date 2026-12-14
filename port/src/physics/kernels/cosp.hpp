@@ -1,0 +1,24 @@
+#pragma once
+
+namespace lfric::physics {
+
+// cosp_kernel_mod: cosp_code (arguments as the Fortran). A diagnostic that is not sampled is a null pointer (the
+// Fortran's empty_real_data). Phase 1 of the COSP port: the two Socrates cloud-generator calls and the kernel's own
+// outputs (sunlit_mask, cloud_thermal_absorptivity, cloud_solar_extinction); the COSP library call that fills the other
+// diagnostics is not ported (it throws, unless LFRIC_COSP_PHASE1_ONLY is set, for the integration's input captures).
+void cosp_code(int nlayers, int n_profile, double* pressure_in_wth, double* temperature_in_wth, double* rho_in_wth,
+               double* height_wth, double* pressure_in_w3, double* height_w3, double* mv, double* mcl, double* mcf,
+               double* n_ice, double* radiative_cloud_fraction, double* liquid_fraction, double* frozen_fraction,
+               double* radiative_conv_fraction, double* conv_liquid_fraction, double* conv_frozen_fraction,
+               double* conv_liquid_mmr, double* conv_frozen_mmr, double* conv_frozen_number, double* sigma_ml,
+               double* sigma_mi, double* cloud_drop_no_conc, double* ls_rain_3d, double* conv_rain_3d,
+               double* conv_snow_3d, double* lit_fraction, int* rand_seed, int* n_cloud_layer, int n_subcol_gen,
+               double x1r, double x2r, double x1g, double x2g, double x4g, double* sunlit_mask, double* isccp_ctp_tau,
+               double* calipso_low_cloud, double* calipso_low_cloud_mask, double* calipso_mid_cloud,
+               double* calipso_mid_cloud_mask, double* calipso_high_cloud, double* calipso_high_cloud_mask,
+               double* calipso_cf_40_lvls_liq, double* calipso_cf_40_lvls_ice, double* calipso_cf_40_lvls_undet,
+               double* calipso_cf_40_lvls_mask, double* calipso_total_backscatter, double* calipso_cfad_sr_40_lvls,
+               double* cloud_thermal_absorptivity, double* cloud_solar_extinction, int ndf_wtheta, int undf_wtheta,
+               int* map_wtheta, int ndf_w3, int undf_w3, int* map_w3, int ndf_2d, int undf_2d, int* map_2d);
+
+}  // namespace lfric::physics

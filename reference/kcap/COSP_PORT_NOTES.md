@@ -128,3 +128,29 @@ CALIPSO (phase 3) shares `cosp_types_mod`, `cosp_stats` (vertical regrid, `hist2
 None found that matter here. `cosp_radiation_mod.f90` assigns `0.0_wp` to the integer `cloudsat_preclvl_index` (benign,
 CloudSat only, not run). `cosp_kernel_mod` `d_mass(1,l)` uses `hgt_full_levels(0,l)` (the surface) as the lower bound for
 layer 1 where the other layers use W3 heights: deliberate, not an error.
+
+## Phase 1 status: done (plumbing up to the COSP library call)
+
+Port: `slow_physics` computes `cosp_this_tstep` (l_cosp and any COSP diagnostic sampled; refuses `n_cosp_step != 1` when it
+runs), `rad_cloud_alg(rad, rad_inc, cosp)` runs on COSP-only steps, `AtmPhysics::cosp_alg` runs after the PC2 response
+(`atm_physics.cpp`; site "cosp" in `hand_site_table` of `atm_fields.cpp`), the kernel is `physics/kernels/cosp.cpp`
+(`cosp_code`: the LW and SW `runes` calls, `sunlit_mask`, `d_mass`/surface values). `sampled()` now honours a
+time-averaging field group's `freq_op` (the lfric_cosp file is sampled every step). `cosp_config_mod::n_subcol_gen`,
+the four COSP XIOS axes in `multidata_axis_dimensions` (with l_cosp) and the two `ice_re` / `ice_conv_re` stubs of
+`socrates_set_diag` (diameter to radius) were missing.
+
+The kernel throws "COSP simulators not ported (phase 2)" where the Fortran calls `cosp()`; with `LFRIC_COSP_PHASE1_ONLY=1`
+it returns there instead, which is how the inputs are captured:
+`LFRIC_COSP_PHASE1_ONLY=1 LFRIC_KCAP_DIR=<dir> LFRIC_KCAP_CALLS=1,2,3,4 OMP_NUM_THREADS=1 gungho_model configuration.nml
+--program-name=lfric_atm --reference-order` from a scratch copy of the case (no kcap, no xios_client files), then
+`compare_captures.py <dir> reference/atm/glob-gal10-clim-cosp/kcap --all` (the other kernels report "no Fortran capture").
+Result (calls 1-4): every input of `cosp` identical bit for bit; outputs `sunlit_mask`, `cloud_thermal_absorptivity`,
+`cloud_solar_extinction` identical (non-zero: 449-452 / 0, 2592, 2412, 2316 / the same counts); the other outputs differ
+only because the library call is missing (NaN unset fill against the Fortran's values). Checksums of the 4 steps equal the
+Fortran's.
+
+Phase 2 starts from the loop `do k = 0, nlayers ... call cosp(...)` after the `LFRIC_COSP_PHASE1_ONLY` check in
+`cosp_code`: `lw_diag`/`sw_diag` (n_subcol_cloud, total_cloud_fraction, liq/ice_incloud_mmr, liq_dim, ice_re,
+liq/ice_part_frac, liq_subcol_scaling, cloud_thermal_absorptivity, cloud_solar_extinction), `d_mass`, `t_surf`, `p_surf`,
+`hgt_surf`, the `p_`/`hgt_`/`t_`/`q_full_levels` views and `cosp_crain`/`cosp_csnow` are already built; the `CospDiag`
+pointers into the diagnostics (cosp_kernel_mod 460-520 of the Fortran) and the 40 / 15 / 7x7 sizes are not.

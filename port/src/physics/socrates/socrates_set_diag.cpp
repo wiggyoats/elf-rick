@@ -1065,11 +1065,14 @@ void set_diag(strdiag& diag, strctrl& control, strdim& dimen, strspecdata& spect
           { const auto _c265 = cld.i_condensed_param(ip_clcmp_st_ice);
           if (_c265 == ip_ice_adt || _c265 == ip_ice_agg_de || _c265 == ip_ice_agg_de_sun || _c265 == ip_ice_baran) {
             if (l_last) {
-              /* F2C-UNSUPPORTED (line 460): array in scalar context: list */
-              throw std::runtime_error("set_diag: line 460 not ported (array in scalar context: list)");
+              // (the effective dimension represents the diameter)
+              for (int _l = 1; _l <= fsize(list); ++_l)
+                for (int _ii = diag.ice_re.lbound(1); _ii <= diag.ice_re.ubound(1); ++_ii)
+                  diag.ice_re(_ii, list(_l)) = (0.5 * diag.ice_re(_ii, list(_l)));
             } else {
-              /* F2C-UNSUPPORTED (line 462): array in scalar context: list */
-              throw std::runtime_error("set_diag: line 462 not ported (array in scalar context: list)");
+              for (int _l = 1; _l <= fsize(list); ++_l)
+                for (int _ii = diag.ice_re.lbound(2); _ii <= diag.ice_re.ubound(2); ++_ii)
+                  diag.ice_re(list(_l), _ii) = (0.5 * diag.ice_re(list(_l), _ii));
             }
           }
           }
@@ -1095,11 +1098,14 @@ void set_diag(strdiag& diag, strctrl& control, strdim& dimen, strspecdata& spect
           { const auto _c266 = cld.i_condensed_param(ip_clcmp_cnv_ice);
           if (_c266 == ip_ice_adt || _c266 == ip_ice_agg_de || _c266 == ip_ice_agg_de_sun || _c266 == ip_ice_baran) {
             if (l_last) {
-              /* F2C-UNSUPPORTED (line 498): array in scalar context: list */
-              throw std::runtime_error("set_diag: line 498 not ported (array in scalar context: list)");
+              // (the effective dimension represents the diameter)
+              for (int _l = 1; _l <= fsize(list); ++_l)
+                for (int _ii = diag.ice_conv_re.lbound(1); _ii <= diag.ice_conv_re.ubound(1); ++_ii)
+                  diag.ice_conv_re(_ii, list(_l)) = (0.5 * diag.ice_conv_re(_ii, list(_l)));
             } else {
-              /* F2C-UNSUPPORTED (line 500): array in scalar context: list */
-              throw std::runtime_error("set_diag: line 500 not ported (array in scalar context: list)");
+              for (int _l = 1; _l <= fsize(list); ++_l)
+                for (int _ii = diag.ice_conv_re.lbound(2); _ii <= diag.ice_conv_re.ubound(2); ++_ii)
+                  diag.ice_conv_re(list(_l), _ii) = (0.5 * diag.ice_conv_re(list(_l), _ii));
             }
           }
           }
