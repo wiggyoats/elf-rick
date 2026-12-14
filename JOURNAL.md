@@ -5559,3 +5559,16 @@ expressions became per-profile loops in the same order. The ISCCP histogram matc
 four calls (about 2000 non-zero entries on each clouded step). With a CALIPSO diagnostic requested the port still
 refuses (phase 3); `LFRIC_COSP_PHASE2_ONLY` fills ISCCP only, for checking.
 
+## 2026-12-14 — COSP phase 3: CALIPSO, and COSP runs in the port
+
+`cosp_mod.cpp` now has the CALIPSO path: the 40-level 480 m grid, `lidar_optics`, `lidar_subcolumn`,
+`cosp_change_vertical_grid`, `lidar_column` (cloud detection, phase, the scattering-ratio CFAD) and the output fill
+in the Fortran's order (the cf_40 mask is applied for ice, undetermined, then liquid, so liquid's wins). The port no
+longer refuses COSP. On glob-gal10-clim-cosp every input and output of the cosp kernel matches the Fortran's captures on
+all four calls, and the model run is identical in every log line and checksum: test `atm_glob_gal10_clim_cosp` (it
+uses the case's own iodef, which samples the COSP fields; its peak memory, about twice gal10-clim's, shows COSP runs).
+Not exercised by the case: CALIPSO mid and high cloud, any ice, and the phase branches above 8.16 km. Not ported,
+because LFRic reads none of their results: `cosp_opaq`, `lidarcldtemp`, `cldlayerphase`, `lidarcld`; non-spherical
+ice refuses. Found in passing: UPSTREAM_ISSUES N24 (point 1's pressure used for every point in the CALIPSO phase
+classification above 8.16 km; harmless to LFRic). Left: writing the COSP fields to XIOS output (`write_diag`).
+
