@@ -1,0 +1,43 @@
+// Ancillary files (ancil_option = 'fixed'): reading the netCDF files XIOS reads in lfric_atm, laid out by global
+// cell id as the start dump is, with the time axes XIOS gives the time-varying ones. See ancil.cpp.
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "apps/gungho_model/atm_fields.hpp"
+#include "apps/gungho_model/gungho_model.hpp"
+
+namespace gungho_model::ancil {
+
+// A variable of an ancillary file: its dimensions (slowest first, the cells last) and values.
+struct Variable {
+  std::vector<std::size_t> dims;
+  std::vector<double> values;
+};
+
+// The file a &files key (e.g. "soil_ancil_path") names: <ancil_directory>/<path>.nc
+std::string file_path(const Settings& s, const std::string& key);
+
+Variable read_variable(const std::string& path, const std::string& variable);
+
+// Fills a field of a 2D space from a variable of one value per cell (every local cell, by global id).
+lfric::Field read_cells(const Model& model, const std::string& path, const std::string& variable,
+                        const std::shared_ptr<const lfric::FunctionSpace>& fs);
+
+// The surface altitude read from the orography ancillary, as init_altitude and setup_orography_alg make it: the W3
+// field, and its average to the nodes of W0 (surface_altitude_alg), per cell the (order + 1)^2 horizontal nodes of
+// W0 of order 1 (3 x 3, x fastest).
+struct SurfaceAltitude {
+  lfric::Field w3;
+  std::vector<double> w0_nodes;  // [cell * 9 + 3 * jy + jx]
+};
+
+// init_altitude (orog_init_option 'ancil'), then surface_altitude_alg and the two min/max log lines.
+SurfaceAltitude read_surface_altitude(Model& model);
+
+// assign_orography_field for ancil orography (ancil_orography_spherical_sph): chi_3 from the surface altitude.
+void assign_orography(const Settings& s, const lfric::Config& config, const lfric::Coordinates& coords, const SurfaceAltitude& sa);
+
+}  // namespace gungho_model::ancil

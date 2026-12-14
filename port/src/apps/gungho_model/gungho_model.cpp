@@ -6,6 +6,7 @@
 #include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
+#include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/start_dump.hpp"
 
 #include <cmath>
@@ -78,6 +79,7 @@ Settings Settings::from_file(const std::string& path) {
   s.dry_static_adjust = nml.get_logical("formulation", "dry_static_adjust", false);
   s.lagged_orog = nml.get_logical("formulation", "lagged_orog", false);
   s.orog_init_option = nml.get_string("orography", "orog_init_option", "none");
+  s.orography_order = nml.raw("orography", "orography_order") ? nml.get_int("orography", "orography_order") : 2;
   if (s.orog_init_option == "analytic") {
     s.orog_profile = nml.get_string("orography", "profile");
     if (s.orog_profile == "dcmip200") {
@@ -463,9 +465,20 @@ Settings Settings::from_file(const std::string& path) {
     if (!nml.get_logical("formulation", "use_physics", false))
       throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
     const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
-    if (ancil != "none")
+    if (ancil != "none" && ancil != "fixed")
       throw std::runtime_error("gungho_model port: ancil_option '" + ancil +
-                               "' (the dump's soil, snow and tile fields, and the ancillary files) is not ported");
+                               "' is not ported (only 'none' and 'fixed': updating ancillaries are not read)");
+    if (ancil == "fixed") {
+      Settings::Ancil& a = s.ancil;
+      a.on = true;
+      a.directory = nml.get_string("files", "ancil_directory");
+      for (const char* key : {"aerosols_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
+                              "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
+                              "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
+                              "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
+                              "surface_frac_ancil_path"})
+        a.path[key] = nml.get_string("files", key, "");
+    }
     if (nml.get_logical("initialization", "read_w2h_wind", false))
       throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
     if (nml.get_logical("initialization", "regrav_interp", false))
@@ -1465,7 +1478,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // Orography: a flat surface or an analytic mountain. The surface altitude
   // field is only read from ancillary files, so here it is zero.
   const bool orography = s.orog_init_option == "analytic";
-  if (!orography && s.orog_init_option != "none")
+  const bool ancil_orography = s.orog_init_option == "ancil" && s.ancil.on;
+  if (!orography && !ancil_orography && s.orog_init_option != "none")
     throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");
   if (orography)
@@ -1473,10 +1487,15 @@ void initialise(const std::string& /*program_name*/, Model& model) {
               : s.orog_profile == "schar"  ? "set_orography_schar_cartesian: Set analytic orography type to Cartesian Schar mountain."
               : s.orog_profile == "agnesi" ? "set_orography_agnesi_cartesian: Set analytic orography type to Cartesian Agnesi mountain."
                                            : "set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
-  else
+  else if (!ancil_orography)
     log_event("Initialise surface altitude: No initialisation option set for orography.");
-  log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
-  log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  ancil::SurfaceAltitude surface_altitude;
+  if (ancil_orography) {
+    surface_altitude = ancil::read_surface_altitude(model);  // (and logs the two min/max lines)
+  } else {
+    log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+    log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  }
   // Port of check_any_shifted: transport on the shifted mesh needs it built.
   {
     const NamelistTransport& t = s.transport;
@@ -1500,7 +1519,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   for (auto& level : model.coarse_levels) all_coordinates.push_back(&level->coordinates);
   for (const Coordinates* cp : all_coordinates) {
     const Coordinates& c = *cp;
-    if (orography) {
+    if (ancil_orography) {
+      log_event("assign_orography_field: Assigning orography from surface_altitude field.");
+      ancil::assign_orography(s, model.config, c, surface_altitude);
+    } else if (orography) {
       log_event("assign_orography_field: Assigning analytic orography.");
       assign_analytic_orography(s, model.config, c);
     } else {

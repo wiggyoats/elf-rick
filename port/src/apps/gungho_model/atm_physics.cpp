@@ -137,8 +137,11 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   if (c == "o3_rad_opt == o3_rad_opt_profile && profile_size == 1" ||
       c.find("shcu_buoy") != std::string::npos || c.find("surf_temp_forcing") != std::string::npos)
     return false;
-  if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return true;
+  const bool analytic_or_no_ancil = nml.get_string("initialization", "init_option", "analytic") == "analytic" ||
+                                    nml.get_string("initialization", "ancil_option", "none") == "none";
+  if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return analytic_or_no_ancil;
   if (c.find("surf_tile_fracs(ice) > 0.0_r_def") != std::string::npos) {
+    if (!analytic_or_no_ancil) return false;
     // (the land ice tile of jules_surface_types, not a sea ice one)
     const auto f = nml.get_real_list("ideal_surface", "surf_tile_fracs");
     // (without the jules_surface_types namelist, the last tile)
