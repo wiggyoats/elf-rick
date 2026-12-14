@@ -8,6 +8,7 @@
 // semi-implicit time stepping.
 #pragma once
 
+#include <map>
 #include <array>
 #include <functional>
 #include <memory>
@@ -152,6 +153,7 @@ struct Settings {
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;
   // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
   std::string orog_init_option = "none", orog_profile;
+  int orography_order = 2;  // &orography: the order of the surface altitude's W0 nodes + 1
   // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump
   // (start_dump.cpp); only ancil_option 'none' is ported, so the dump's soil, snow and tile fields are not read
   struct StartDump {
@@ -160,6 +162,13 @@ struct Settings {
     int eos_height = 0;
     bool sort_theta = false;
   } start_dump;
+  // ancil_option 'fixed' (ancil.cpp): the ancillary files are read once at start-up; their directory and the
+  // paths of the &files namelist (relative to it, without the .nc)
+  struct Ancil {
+    bool on = false;
+    std::string directory;
+    std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
+  } ancil;
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
   } dcmip200;

@@ -5646,3 +5646,14 @@ Case `glob-gal10-dump-ancil` is `glob-gal10-dump` with `ancil_option='fixed'` an
 The Fortran runs 4 steps from it and reads every ancillary. The port still refuses `ancil_option` other than
 'none' (`gungho_model.cpp`); porting the ancillary reader, `process_inputs`, the orography from the ancil and
 the consumers (ozone, aerosol climatologies, chlorophyll, plant functional types) is next.
+
+## 2026-12-14 — Ancillaries, step 1: the reader and orography from the file
+
+New `ancil.{hpp,cpp}` reads ancillary netCDF files by gid and builds the orography from `surface_altitude`
+(W3, averaged to W0 by multiplicity, then chi_3 by eta2z_smooth), on the native spherical mesh, 1 rank.
+`ancil_option='fixed'` and `orog_init_option='ancil'` are accepted ('updating' is still refused). On
+`glob-gal10-dump-ancil` the srf_alt and orography log lines and the initial prognostic min/max lines match the
+Fortran; the first difference is "dtheta slow" at step 1, because the land, soil, ozone, aerosol and vegetation
+fields are not yet filled from the files, and the run then stops in the unported part of `ukca_check_md_nd`.
+The port's Wchi nodes are y-fastest (x-fastest put 1400 m steps in chi_3). Progress and the remaining steps are in
+`reference/kcap/ANCIL_PORT_NOTES.md`.
