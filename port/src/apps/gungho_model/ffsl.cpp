@@ -1242,8 +1242,10 @@ void end_of_consistent_step(FieldTransport& ft, const Field& field_np1, const Fi
   Model& model = ft.tc.model;
   const NamelistTransport& t = model.settings.transport;
   FluxPrecomputations& fp = ft.tc.get_flux_precomputations();
-  if (field_np1.fs().kind() != FsKind::Wtheta)
-    throw std::runtime_error("gungho_model port: consistent FFSL is ported for Wtheta fields only");
+  // (FFSL passes compute_field_np1=.false.: only the theta dispersion correction rebuilds field_np1 from the fluxes,
+  // so a W3 tracer needs just the flux bookkeeping and the minimum value)
+  if (field_np1.fs().kind() != FsKind::Wtheta && field_np1.fs().kind() != FsKind::W3)
+    throw std::runtime_error("gungho_model port: consistent FFSL is ported for Wtheta and W3 fields only");
   if (ft.enforce_min_value && t.min_val_method != "clipping")
     throw std::runtime_error("gungho_model port: only min_val_method = 'clipping' is ported");
   const Field& mr_start = ft.field_n;

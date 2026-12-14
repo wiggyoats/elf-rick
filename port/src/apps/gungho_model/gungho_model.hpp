@@ -41,6 +41,8 @@ struct NamelistTransport {
   std::vector<std::string> field_names;
   std::vector<int> scheme, splitting, equation_form, horizontal_monotone, vertical_monotone;
   std::vector<bool> log_space, reversible, enforce_min_value;
+  bool transport_ageofair = false;  // the age-of-air tracer (transported with the 'pos_tracer' settings)
+  int ageofair_reset_level = 0;     // its levels from the surface that are reset to zero each step
   bool oned_reconstruction = false, cheap_update = false, use_density_predictor = false, consistent_metric = false;
   double cap_density_predictor = 0.5;
   std::string operators, panel_edge_treatment, substep_transport, calculate_detj;

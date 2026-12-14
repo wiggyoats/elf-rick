@@ -104,7 +104,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 with the conservation diagnostics and the climate opt's energy correction (2026-12-13; COSP, RADAER and age of air not ported), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
+   done: gal10 with the conservation diagnostics and the climate opt's energy correction (2026-12-13; with age of air; COSP and RADAER not ported), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
    ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with

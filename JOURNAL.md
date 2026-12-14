@@ -5481,3 +5481,13 @@ ancillary (Met Office data). On lam-ral4-seuk with aerosol 'none' the Fortran cr
 The port's refusal of `murk_prognostic` sat inside its aerosol 'um' branch, so with other aerosol options it was
 accepted silently; it now refuses it for every aerosol option.
 
+## 2026-12-13 — Age of air
+
+`transport_ageofair` (the climate opt) is ported: a W3 field `ageofair`, zero at the start, transported with the
+positive tracers in the last outer iteration (pos_tracer settings: split FFSL, consistent form, clipping at 0), then
+`ageofair_update` before the mixing adds `dt` everywhere and zeroes the levels below `ageofair_reset_level`
+(`ageofair_code`). The port's `end_of_consistent_step` now also takes W3 fields. Checked on glob-gal10-clim against
+Fortran captures of `ageofair_code` (patched into the transport capture build), calls 1–4, before and after the
+reset: identical. The field is in no checksum or log line, so the regression does not cover it; its checkpointing
+and XIOS output are not ported.
+
