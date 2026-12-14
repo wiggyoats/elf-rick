@@ -5706,3 +5706,29 @@ columns (annexed-dof copies, Finding 12). The 4-step 6-rank cases never show it 
 kernel: the W2 `wind10m_w2` values of bl_imp_du's output are the same set as the Fortran's, so it is in the W2-to-W3
 conversion or the annexed values it reads. `LFRIC_KCAP_KERNELS` (comma-separated) now limits the port's captures to some
 kernels, as `KCAP_KERNELS` does for the Fortran's.
+
+## 2026-12-14 — Finding 13: the physics' dA was exchanged where the Fortran never exchanges it; glob-gal10-ukca 24 steps on 6 ranks, bit for bit
+
+`atm_glob_gal10_ukca_long_mpi6` (case `glob-gal10-ukca-long-mpi6`, 24 steps, 6 ranks; `make_glob_cases.sh gal10-ukca-long-mpi6`)
+matches the Fortran bit for bit. It replaces `atm_glob_gal10_ukca_12_mpi6`, which stopped at step 12 because of the difference below
+(its case directory is left in place, untracked changes aside; the test is no longer registered).
+
+Cause: `AtmPhysics::da_now` (atm_physics.cpp) handed the physics a halo-exchanged copy of dA (`calc_dA_at_w2`'s field) from the
+second slow step on, as the Fortran does when a loop reads dA into the halo. In the Fortran that happens only in
+`init_gungho_prognostics_alg` (`smp_init_wind`), in `wind_transport_alg`'s native-W2 branch (`native_w2_wind_transport`) and in
+Smagorinsky's stencils (generated PSy: `da_at_w2_proxy%halo_exchange` in init_gungho_prognostics_alg_mod_psy.f90:92,
+smagorinsky_alg_mod_psy.f90:1733, wind_transport_alg_mod_psy.f90:884). nwp_gal10 has none of the three, so there dA is never exchanged:
+each rank keeps its own `calc_dA_at_w2` values at annexed faces (the two cells of a face differ in the last bit; Finding 12).
+`da_now` now returns the local field unless one of the three is on.
+
+How it was found: 3-step kernel captures of `bl_imp_du` on 6 ranks (Fortran `capture` build, port `LFRIC_KCAP_KERNELS=bl_imp_du`), compared
+through the dofmaps (the Fortran capture holds the owned and annexed dofs only, the first 792 of a rank's 2328 2D W2 dofs): the W2
+`wind10m_w2` output was identical, but `du_bl` and `dissip` (so `diss_u`/`diss_v`) differed on ranks 1, 2, 3 and 5, in annexed faces
+only, and the kernel's input `dA` differed in 1-ulp at those faces on every rank and every call. Using the local dA gave identical
+inputs and outputs for all six calls. The W2-to-W3 conversion (`dg_convert_hdiv_native`, which reads only owned cells' faces; no exchange in the generated PSy either) was not at fault. Not re-traced: how the old exchanged dA reached `wspd10m` at step 1 (the `wind10m_w2` output of the three-step captures was already identical); the end-to-end result is what the test shows.
+
+Other places checked: the three `da_now` callers (rhogam_w2 and fd_tau_w2 in the slow physics, bl_imp) now follow the same rule; the
+other W2 boundary-layer conversions (`map_physics_winds` of the surface stress, `tau_ssi_w2`, the dissipation) read only owned cells'
+faces and exchange nothing in the Fortran either. The 6-rank cases with native-W2 transport, Smagorinsky or smp_init_wind keep the
+exchanged copy (unchanged behaviour).
+
