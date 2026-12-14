@@ -119,8 +119,11 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
   }
 
   if (cosp_config_mod::l_cosp) {
-    (void)lit_fraction_cosp;
-    throw std::runtime_error("illuminate: COSP (l_cosp) not ported");
+    // lit_fraction_cosp only feeds cosp_alg, which the port refuses to run; the other n_cosp_step values would
+    // illuminate over n_cosp_step steps into cos_zenith_angle_cosp (not an argument here), so are not ported
+    if (cosp_config_mod::n_cosp_step == 1) lit_fraction_cosp[m] = lit_fraction[m];
+    else if (cosp_config_mod::n_cosp_step == n_radstep) lit_fraction_cosp[m] = lit_fraction_rts[m];
+    else throw std::runtime_error("illuminate: n_cosp_step other than 1 or n_radstep not ported");
   }
 }
 

@@ -5504,3 +5504,13 @@ tidally locked case (`hour_angle_inc=0`); JULES `l_use_dtstar_sea`; namelist def
 `l_var_rainfrac` when the opts remove them; and the split transport no longer applies the `virtual_dry` factor
 to theta in a dry run (it is exactly 1 there; the old code read the absent mixing ratios).
 
+## 2026-12-14 — COSP: accepted when no COSP diagnostic is sampled
+
+The Fortran runs COSP (`cosp_alg`, and `rad_cloud_alg` on otherwise radiation-free steps) only when
+`cosp_diags_this_tstep` finds one of the 16 `cosp__*` diagnostics sampled for output (always so with
+`diag_always_on_sampling` or without XIOS), and nothing it computes feeds back. With `l_cosp` on and no COSP
+diagnostic sampled, its only other effect is `lit_fraction_cosp` in the illumination kernel. The port now accepts
+`l_cosp=.true.` in that case (refusing it when a COSP diagnostic would be sampled, and for an `n_cosp_step` other than 1
+or the radiation step) and fills `lit_fraction_cosp`. glob-gal10-clim now sets `l_cosp=.true.` like the climate opt;
+the Fortran's checksums and log are unchanged by it. A full COSP port is roadmap item 10.
+
