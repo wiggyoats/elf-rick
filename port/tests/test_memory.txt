@@ -35,7 +35,6 @@ regression_atm_glob_gal10_trbdf2_cons 775
 regression_atm_glob_gal10_ukca 1399
 regression_atm_glob_gal10_ukca_12_mpi6 4604
 regression_atm_glob_gal10_ukca_long 2288
-regression_atm_glob_gal10_ukca_long_mpi6 5145
 regression_atm_glob_gal10_ukca_mpi6 4165
 regression_atm_glob_gc6 2522
 regression_atm_glob_thai_isot 4971
