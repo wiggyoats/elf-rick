@@ -93,22 +93,26 @@ for t in ${@:-aqua}; do
         cosp.l_cosp=.true. energy_correction.reset_hours=1 \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-clim-cosp)   # gal10-clim with the 16 cosp__* diagnostics (the suite's file_def_diags_gal_clim_chem.xml COSP group:
+    gal10-clim-cosp|gal10-clim-cosp-hi)   # gal10-clim with the 16 cosp__* diagnostics (the suite's file_def_diags_gal_clim_chem.xml COSP group:
                        # average, freq_op 1ts) in an XIOS file written at the end of the 4 steps, so that cosp_diags_this_tstep is
                        # true at every step and the Fortran runs cosp_alg (and rad_cloud_alg on its radiation-free steps 2 and 4).
-                       # Reference for the COSP port (roadmap item 10), which refuses this case by design: no ctest line.
-      ATM_EXTRA_OPTS=l70_40km mk gal10-clim-cosp clim_gal10-C12 4
-      $P "$R/atm/glob-gal10-clim-cosp/configuration.nml" \
+                       # gal10-clim-cosp-hi: the same with 11 steps instead of 4, for the CALIPSO branches that the first 4 steps
+                       # never reach (cloud and ice aloft, ice below 273.15 K, the phase of levels 1-23): from step 5 on there is mid/high cloud
+                       # and ice. 11 is the longest the port runs (step 12 meets an unported UKCA boundary-layer nucleation branch).
+      n=4; [ $t = gal10-clim-cosp-hi ] && n=11
+      ATM_EXTRA_OPTS=l70_40km mk $t clim_gal10-C12 $n
+      $P "$R/atm/glob-$t/configuration.nml" \
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. aerosol.easyaerosol_lw=.false. aerosol.easyaerosol_sw=.false. \
         cosp.l_cosp=.true. energy_correction.reset_hours=1 \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
-      python3 -I - "$R/atm/glob-gal10-clim-cosp/iodef.xml" <<'PY'
+      python3 -I - "$R/atm/glob-$t/iodef.xml" $n <<'PY'
 import sys
 p = sys.argv[1]
+n = sys.argv[2]
 s = open(p).read()
 ids = "sunlit_mask isccp_ctp_tau calipso_total_backscatter calipso_low_cloud calipso_low_cloud_mask calipso_mid_cloud calipso_mid_cloud_mask calipso_high_cloud calipso_high_cloud_mask calipso_cfad_sr_40_lvls calipso_cf_40_lvls_liq calipso_cf_40_lvls_ice calipso_cf_40_lvls_undet calipso_cf_40_lvls_mask cloud_thermal_absorptivity cloud_solar_extinction".split()
-blk = '      <file id="lfric_cosp" name="lfric_cosp" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
+blk = '      <file id="lfric_cosp" name="lfric_cosp" output_freq="' + n + 'ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
 blk += "".join(f'          <field field_ref="cosp__{i}" />\n' for i in ids)
 blk += '        </field_group>\n      </file>\n\n'
 m = '      <file id="lfric_averages"'

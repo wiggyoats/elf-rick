@@ -316,6 +316,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # glob-gal10-clim with COSP (l_cosp, 64 subcolumns) sampled through the case's own iodef.xml (the lfric_cosp file;
       # make_glob_cases.sh gal10-clim-cosp regenerates it): cosp_alg runs on every step, ISCCP and CALIPSO included
       "gungho_model|atm_glob_gal10_clim_cosp|atm/glob-gal10-clim-cosp|1|1|--program-name=lfric_atm --reference-order"
+      # the same for 11 steps (make_glob_cases.sh gal10-clim-cosp-hi): mid and high CALIPSO cloud, ice, ice below 273.15 K and the
+      # phase of levels 1-23, which the first 4 steps never reach; also the UKCA snow scavenging and mode-merging budget branches
+      "gungho_model|atm_glob_gal10_clim_cosp_hi|atm/glob-gal10-clim-cosp-hi|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-tr_bdf2 with write_conservation_diag: moisture_conservation_alg at the TR and BDF2 solve stages
       "gungho_model|atm_glob_gal10_trbdf2_cons|atm/glob-gal10-trbdf2-cons|1|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel

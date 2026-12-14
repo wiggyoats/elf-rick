@@ -682,12 +682,16 @@ void ukca_impc_scav(int nbox, int nbudaer, double* nd_p, double* md_p, double* c
                 deln2 = 0.0;
               }
               if ((csnow(jl) > 0.0)) {
-                throw std::runtime_error("ukca_impc_scav: lines 740-743 not ported (not run in the BOMEX reference)");
+                deln3 = ((allfrac(1) * nd(jl, imode)) * ((1.0 - std::exp((-(allrscav_snow(1, jl, imode) * dtc))))));
+                nd(jl, imode) = (nd(jl, imode) - deln3);
+                if ((nd(jl, imode) < 0.0)) nd(jl, imode) = 0.0;
               } else {
                 deln3 = 0.0;
               }
               if ((dsnow(jl) > 0.0)) {
-                throw std::runtime_error("ukca_impc_scav: lines 748-751 not ported (not run in the BOMEX reference)");
+                deln4 = ((allfrac(2) * nd(jl, imode)) * ((1.0 - std::exp((-(allrscav_snow(2, jl, imode) * dtc))))));
+                nd(jl, imode) = (nd(jl, imode) - deln4);
+                if ((nd(jl, imode) < 0.0)) nd(jl, imode) = 0.0;
               } else {
                 deln4 = 0.0;
               }
