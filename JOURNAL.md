@@ -5527,3 +5527,14 @@ never reached (`ukca_rainout`, `ukca_remode`, the surface-wetness update in `aer
 progn_tnuc copies in shallow convection), regenerated from these cases' coverage and merged with `splice_stubs.py`.
 Kernel captures of calls 420–423 on the land case also matched, `aerosol_ukca` included.
 
+## 2026-12-14 — COSP phase 0: the Fortran runs it here
+
+`glob-gal10-clim-cosp` (make_glob_cases.sh) is glob-gal10-clim with the 16 `cosp__*` fields in an XIOS file of
+its own, so the Fortran's `cosp_diags_this_tstep` is true on all 4 steps: `cosp_alg` runs every step, and
+`rad_cloud_alg` also on the radiation-free steps 2 and 4. The checksums are identical to glob-gal10-clim's, so neither
+changes the state. Step 1 has no cloud; steps 2–4 have cloud in every column. Coverage confirms that only ISCCP
+(icarus) and CALIPSO (lidar simulator, lidar optics, stats) run; quickbeam runs only its initialisation, and
+MODIS, MISR, PARASOL, CloudSat and RTTOV not at all. The `cosp` kernel's four calls are captured (about 400 MB, outside
+git). `reference/kcap/COSP_PORT_NOTES.md` has the commands, executed lines per file and the plan for the next phases.
+With `write_diag=.false.` nothing is written to the XIOS file; comparing the output needs a `write_diag` variant.
+
