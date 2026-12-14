@@ -7,6 +7,7 @@
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/builtins.hpp"
@@ -87,6 +88,14 @@ Tracers collections(Model& model) {
   if (chem == "offline_ox") {
     // offline oxidants: H2O2 advected with GLOMAP-mode UKCA; O3, NO3, OH and HO2 are not advected
     if (um_aerosol && glomap == "ukca") add(t.last_pos, "h2o2");
+  } else if (chem == "strattrop") {
+    // create_physics_prognostics_mod (1270-1640): every tracer is a last-outer positive tracer except the six never advected
+    // and, with l_ukca_ro2_ntp, the RO2 class; h2o2, o3, no3, oh and ho2 are advected with GLOMAP-mode UKCA (as here)
+    if (!um_aerosol || glomap != "ukca")
+      throw std::runtime_error("gungho_model port: StratTrop is ported with GLOMAP-mode UKCA only");
+    const bool ro2_ntp = nml.get_logical("chemistry", "l_ukca_ro2_ntp", false);
+    for (const std::string& n : strattrop_dump_tracers())
+      if (!strattrop_never_advected(n) && !(ro2_ntp && strattrop_ro2(n))) add(t.last_pos, n.c_str());
   } else if (chem != "none") {
     throw std::runtime_error("gungho_model port: transport of the chemistry tracers of chem_scheme " + chem + " is not ported");
   }

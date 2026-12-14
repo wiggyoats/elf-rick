@@ -226,6 +226,9 @@ struct Axis {
   std::vector<int> window;  // the records the last read put into the field's window (index_data(1:window_size))
   Date next_update, next_population;
   bool populate_now = false;
+  // initialise: the axis is yearly when the time field's axis_ref is monthly_climatology (a climatology of one year, whose
+  // records move on by a year as the model passes them), else it is a time series of real dates (emiss_axis)
+  bool yearly = true;
 };
 
 // seconds_from_date: a date before the time origin in another year is shifted by whole years of the Gregorian
@@ -237,7 +240,7 @@ double seconds_from_date(const Date& d, const Date& time_origin) {
 }
 
 void shift_forward(Axis& a) {
-  a.time_data[0].year += 1;
+  if (a.yearly) a.time_data[0].year += 1;
   std::rotate(a.time_data.begin(), a.time_data.begin() + 1, a.time_data.end());
   std::rotate(a.index_data.begin(), a.index_data.begin() + 1, a.index_data.end());
   if (a.window_size > 2) ++a.current_window;
@@ -253,19 +256,35 @@ void setup_axis(Axis& a, const Date& start, const Date& time_origin, const Dur& 
   a.index_data.resize(a.time_data.size());
   for (std::size_t i = 0; i < a.index_data.size(); ++i) a.index_data[i] = static_cast<int>(i);
   const Date& model_date = start;
-  for (std::size_t i = 0; i < a.time_data.size(); ++i) {
-    const int shift = model_date.year - a.time_data[0].year - 1;
-    for (Date& d : a.time_data) d.year += shift;
-  }
-  bool found = false;
-  for (std::size_t i = 0; i < a.time_data.size() * 2; ++i) {
-    if (a.time_data[0].seconds() <= model_date.seconds() && model_date.seconds() < a.time_data[1].seconds()) {
-      found = true;
-      break;
+  if (a.yearly) {
+    for (std::size_t i = 0; i < a.time_data.size(); ++i) {
+      const int shift = model_date.year - a.time_data[0].year - 1;
+      for (Date& d : a.time_data) d.year += shift;
     }
+    bool found = false;
+    for (std::size_t i = 0; i < a.time_data.size() * 2; ++i) {
+      if (a.time_data[0].seconds() <= model_date.seconds() && model_date.seconds() < a.time_data[1].seconds()) {
+        found = true;
+        break;
+      }
+      shift_forward(a);
+    }
+    if (!found) throw std::runtime_error("ancillary: cannot align the yearly time axis of " + a.path);
+    return;
+  }
+  // the dates are real: rotate the records until the first is at or before the model date and the second after it
+  if (a.time_data.size() == 1) {
+    // (a single record: within 24 hours before the model date)
+    const double t = a.time_data[0].seconds(), now = model_date.seconds();
+    if (!(now - 86400.0 <= t && t <= now))
+      throw std::runtime_error("ancillary: the single time of " + a.name + " is not within 24 hours of the model start");
+    return;
+  }
+  for (std::size_t i = 0; i < a.time_data.size(); ++i) {
+    if (a.time_data[0].seconds() <= model_date.seconds() && model_date.seconds() < a.time_data[1].seconds()) return;
     shift_forward(a);
   }
-  if (!found) throw std::runtime_error("ancillary: cannot align the yearly time axis of " + a.path);
+  throw std::runtime_error("ancillary: model start date out of bounds for time axis " + a.name);
 }
 
 // update_fields: read the window's records (the next window_size of index_data)
@@ -477,8 +496,18 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   for (const char* k : {"coarse_aerosol_ancil", "coarse_ozone_ancil", "coarse_orography_ancil"})
     if (nml.get_logical("initialization", k, false)) throw std::runtime_error(std::string("ancillaries: ") + k + " is not ported");
   const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
-  if (glomap != "dust_and_clim" && glomap != "climatology" && glomap != "off")
+  if (glomap != "dust_and_clim" && glomap != "climatology" && glomap != "off" && glomap != "ukca")
     throw std::runtime_error("ancillaries: glomap_mode '" + glomap + "' is not ported");
+  const std::string chem_scheme = nml.get_string("chemistry", "chem_scheme", "none");
+  // (the UKCA emission ancillaries of glomap_mode ukca on the updating path, and StratTrop's)
+  const bool ukca_emissions = glomap == "ukca" && s.ancil.updating;
+  if (ukca_emissions && nml.get_string("aerosol", "emissions", "GC3") != "GC5")
+    throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
+  if (ukca_emissions && chem_scheme == "offline_ox")
+    throw std::runtime_error("ancillaries: the offline oxidant time axes (updating) are not ported");
+  for (const char* k : {"easyaerosol_cdnc", "easyaerosol_sw", "easyaerosol_lw"})
+    if (s.ancil.updating && nml.get_logical("aerosol", k, false))
+      throw std::runtime_error(std::string("ancillaries: ") + k + " (the easy aerosol time axes) is not ported");
   if (nml.get_logical("aerosol", "murk", false)) throw std::runtime_error("ancillaries: murk is not ported");
   const std::string topography = nml.get_string("radiation", "topography", "flat");
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
@@ -560,11 +589,15 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     grad_x_orog = &static_local("grad_x_orog", 1, "orography_subgrid_ancil_path", "m01s00i005");
     grad_y_orog = &static_local("grad_y_orog", 1, "orography_subgrid_ancil_path", "m01s00i006");
   }
-  if (glomap == "dust_and_clim") {
+  // (init_ancils: EMISSION ANCILS (dust only), glomap dust_and_clim or ukca with a start dump)
+  if (glomap == "dust_and_clim" || glomap == "ukca") {
     static_field("soil_clay", "soil_dust_ancil_path", "volume_fraction_of_clay_in_soil");
     static_field("soil_sand", "soil_dust_ancil_path", "volume_fraction_of_sand_in_soil");
     static_field("dust_mrel", "soil_dust_ancil_path", "mass_fraction_of_dust_in_size_bins");
   }
+
+  // the natural SO2 emission (a 3D record): create_fd_ancils with glomap_mode ukca and ancil_option updating, from a start dump
+  if (ukca_emissions) static_field("emiss_so2_nat", "emiss_so2_nat_ancil_path", "emissions_SO2_nat_kgSO2");
 
   // ----- 3. init_variable_fields: the time-varying ancillaries at the model start date ------------------------------
   // The time axes in the order of init_ancils (the order the Fortran's list holds them): each is set up, aligned, read and
@@ -576,9 +609,11 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   Fld& sea_ice_fraction = local("sea_ice_fraction", n_sea_ice);
   std::vector<Axis> axes;
   std::vector<std::string> axis_file;  // the file definition (XIOS id) of each axis: its output_freq is the update frequency
-  const auto add_axis = [&](const char* name, const char* file_id, const char* key, const char* pop, std::vector<AxisField> fields) {
+  const auto add_axis = [&](const char* name, const char* file_id, const char* key, const char* pop, std::vector<AxisField> fields,
+                            bool yearly = true) {
     Axis a;
     a.name = name;
+    a.yearly = yearly;
     a.path = path(key);
     a.population = population_frequency(pop);
     a.fields = std::move(fields);
@@ -613,6 +648,42 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     for (const auto& a : aerosols)
       if (has(a.first)) f.push_back({a.first, a.second, false});
     add_axis("aerosols_time", "aerosols_ancil", "aerosols_ancil_path", "daily", std::move(f));
+  }
+  // The UKCA emissions (create_fd_ancils, in its order): glomap_mode ukca with ancil_option updating. The axes with
+  // axis_ref monthly_climatology are yearly; those of emiss_axis (the BC, OC and SO2 series) are time series of real dates.
+  const auto emission_axis = [&](const char* name, const char* file_id, const char* field, const char* variable, const bool yearly) {
+    if (!has(field)) throw std::runtime_error(std::string("ancillaries: the emission field ") + field + " is not allocated");
+    const std::string key = std::string(file_id) + "_path";
+    add_axis(name, file_id, key.c_str(), "daily", {{field, variable, false}}, yearly);
+  };
+  if (ukca_emissions) {
+    emission_axis("em_bc_bf_time", "emiss_bc_biofuel_ancil", "emiss_bc_biofuel", "emissions_BC_biofuel", false);
+    emission_axis("em_bc_ff_time", "emiss_bc_fossil_ancil", "emiss_bc_fossil", "emissions_BC_fossil", false);
+    emission_axis("em_dms_lnd_time", "emiss_dms_land_ancil", "emiss_dms_land", "emissions_DMS", true);
+    emission_axis("dms_ocn_time", "dms_conc_ocean_ancil", "dms_conc_ocean", "mole_concentration_of_dimethyl_sulfide_in_sea_water", true);
+    emission_axis("em_mterp_time", "emiss_monoterp_ancil", "emiss_monoterp", "emissions_Monoterp", true);
+    emission_axis("em_om_bf_time", "emiss_om_biofuel_ancil", "emiss_om_biofuel", "emissions_OC_biofuel", false);
+    emission_axis("em_om_ff_time", "emiss_om_fossil_ancil", "emiss_om_fossil", "emissions_OC_fossil", false);
+    emission_axis("em_so2_lo_time", "emiss_so2_low_ancil", "emiss_so2_low", "emissions_SO2_all_low_kgSO2", false);
+    // emissions == GC5
+    emission_axis("em_bc_bb_hi_time", "emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_high", "emissions_BC_biomass_high", false);
+    emission_axis("em_bc_bb_lo_time", "emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_low", "emissions_BC_biomass_low", false);
+    emission_axis("em_om_bb_hi_time", "emiss_om_biomass_hi_ancil", "emiss_om_biomass_high", "emissions_OC_biomass_high", false);
+    emission_axis("em_om_bb_lo_time", "emiss_om_biomass_lo_ancil", "emiss_om_biomass_low", "emissions_OC_biomass_low", false);
+    // (a start dump: the natural SO2, one 3D record, read once with the static ancillaries below)
+  }
+  // StratTrop (chem_scheme strattrop or strat_test with ancil_option updating): the 12 emissions, all monthly climatologies
+  if (s.ancil.updating && (chem_scheme == "strattrop" || chem_scheme == "strat_test")) {
+    static const char* const em[][3] = {
+        {"c2h6", "emissions_C2H6", ""}, {"c3h8", "emissions_C3H8", ""}, {"c5h8", "emissions_C5H8", ""},
+        {"ch4", "emissions_CH4", ""}, {"co", "emissions_CO", ""}, {"hcho", "emissions_HCHO", ""},
+        {"me2co", "emissions_Me2CO", ""}, {"mecho", "emissions_MeCHO", ""}, {"nh3", "emissions_NH3", ""},
+        {"no", "emissions_NO", ""}, {"meoh", "emissions_MeOH", ""}, {"no_aircrft", "emissions_NO_aircrft", ""}};
+    for (const auto& e : em) {
+      const std::string id = std::string("emiss_") + e[0] + "_ancil", time = std::string("em_") + e[0] + "_time",
+                        field = std::string("emiss_") + e[0];
+      emission_axis(time.c_str(), id.c_str(), field.c_str(), e[1], true);
+    }
   }
   for (std::size_t i = 0; i < axes.size(); ++i) {
     Axis& a = axes[i];

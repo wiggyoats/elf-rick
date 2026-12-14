@@ -4,9 +4,13 @@
 #include <netcdf.h>
 
 #include <cmath>
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 
+#include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/si_operators_kernels.hpp"
@@ -61,8 +65,8 @@ const std::string& dump_path(const Model& model) {
 }
 
 // Gets a dump field's value for a (level, global cell).
-Field filled_field(const Model& model, const std::string& variable, const std::shared_ptr<const FunctionSpace>& fs) {
-  const DumpVariable v = read_variable(dump_path(model), variable);
+Field filled_field(const std::string& path, const std::string& variable, const std::shared_ptr<const FunctionSpace>& fs) {
+  const DumpVariable v = read_variable(path, variable);
   const Mesh& mesh = fs->mesh();
   const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
   const int nlayers = mesh.nlayers();
@@ -158,7 +162,47 @@ void hydrostatic_balance(Model& model, const int init_eos_height) {
 
 Field read_start_dump_field(const Model& model, const std::string& variable,
                             const std::shared_ptr<const FunctionSpace>& fs) {
-  return filled_field(model, variable, fs);
+  return filled_field(dump_path(model), variable, fs);
+}
+
+Field read_start_dump_field(const std::string& path, const std::string& variable,
+                            const std::shared_ptr<const FunctionSpace>& fs) {
+  return filled_field(path, variable, fs);
+}
+
+namespace {
+// The file the chemistry tracers are read from: the case's iodef.xml (next to the configuration) puts them in the file
+// 'read_chem_start' when they are not in the dump; its name is the path without '.nc'. Else the dump (the suite's iodef
+// has them in the dump's own field group).
+std::string chemistry_file(const std::string& config_path, const std::string& dump) {
+  const auto slash = config_path.find_last_of('/');
+  const std::string dir = slash == std::string::npos ? "" : config_path.substr(0, slash + 1);
+  std::ifstream in(dir + "iodef.xml");
+  if (!in) return dump;
+  std::stringstream ss;
+  ss << in.rdbuf();
+  const std::string text = ss.str();
+  static const std::regex file_re(R"re(<file\b([^>]*)>)re");
+  static const std::regex id_re(R"re(\bid="read_chem_start")re");
+  static const std::regex name_re(R"re(\bname="([^"]+)")re");
+  for (std::sregex_iterator it(text.begin(), text.end(), file_re), end; it != end; ++it) {
+    const std::string attrs = (*it)[1];
+    std::smatch m;
+    if (std::regex_search(attrs, id_re) && std::regex_search(attrs, m, name_re)) return dir + m[1].str() + ".nc";
+  }
+  return dump;
+}
+}  // namespace
+
+// create_fd_prognostics_mod's chemistry fields (chem_scheme strattrop): read in place over init_chemistry_fields_alg's values.
+void start_dump_chemistry_fields(const Model& model, atm::Store& store, const std::string& config_path) {
+  const std::string path = chemistry_file(config_path, dump_path(model));
+  log_event("Reading the StratTrop chemistry tracers from " + path, LogLevel::Debug);
+  for (const std::string& name : strattrop_dump_tracers()) {
+    atm::Fld& f = store[name];
+    if (f.empty || !f.fs) throw std::runtime_error("start dump: the chemistry field " + name + " is not allocated");
+    atm::import_field(f, read_start_dump_field(path, name, f.fs), store.ncells);
+  }
 }
 
 void start_dump_prognostics(Model& model) {
@@ -208,6 +252,8 @@ void start_dump_physics_fields(const Model& model, atm::Store& store) {
     if (f.empty || !f.fs) continue;
     atm::import_field(f, read_start_dump_field(model, e.variable, f.fs), store.ncells);
   }
+  if (store.config->get_string("chemistry", "chem_scheme", "none") == "strattrop")
+    start_dump_chemistry_fields(model, store, store.config->path());
   // dust_transform_kernel: GLOMAP-mode dust from the two dust divisions of the dump
   {
     const auto& nml = *store.config;
