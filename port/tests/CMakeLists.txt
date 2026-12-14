@@ -347,6 +347,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # nwp_gal10-C12 started from the suite's real C12 L70 start dump (fd_start_dump; reached through the case's `dump` link), no ancillaries
       "gungho_model|atm_glob_gal10_dump|atm/glob-gal10-dump|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"
+      # the same with ancil_option 'updating' (8 steps from 2021-04-15 21:00, calendar origin 2021-03-16): the time axes populate at midnight
+      # (step 6, also a record boundary) and re-read their records on their update frequency (aerosols 2 h, ozone 3 h)
+      "gungho_model|atm_glob_gal10_dump_ancil_upd|atm/glob-gal10-dump-ancil-upd|1|1|--program-name=lfric_atm --reference-order"
       # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
       "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)

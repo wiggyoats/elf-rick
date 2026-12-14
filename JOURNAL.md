@@ -5675,3 +5675,16 @@ int_multi_insert, process_snow, set_topography), with process_soil after them.
 - `ukca_check_md_nd` only prints (and stops) at operational print status, as the Fortran.
 The hand edits to generated UKCA files are in `ukca/hand/reapply.py`, whose `sub()` now skips a patch that is
 already applied (one entry had added an include again on every run).
+
+## 2026-12-14 — Ancillaries, step 3: ancil_option 'updating', bit for bit
+
+New case `glob-gal10-dump-ancil-upd` (`make_glob_cases.sh gal10-dump-ancil-upd`): the dump-ancil case with `ancil_option='updating'`,
+8 steps from 2021-04-15 21:00 and calendar origin 2021-03-16, so the daily and monthly population dates fall at midnight (step 6),
+which is also the stand-in files' April record boundary. The case's iodef sets the update frequency of the aerosol file to 2 h
+(and makes it cyclic: with the suite's `1ts`, `cyclic=false`, operation `once` the Fortran aborts in XIOS on the second read of a field)
+and of the ozone file to 3 h, so records are re-read at steps 4, 6 and 8. The Fortran logs the updates ("Updating ..." at step 6, "Reading ..."
+at steps 4, 6, 8); the port matches all 431 numeric log lines and every checksum (test `atm_glob_gal10_dump_ancil_upd`), and with
+`fixed` on the same case it differs from step 7. Port: `ancil::Updater` (time axes with their windows, populate and update dates, the XIOS
+month arithmetic, `output_freq` read from iodef.xml), `process_ssi` and `multi_insert` shared with the start-up, `AtmPhysics::update_ancils`
+at the end of the step. The model date (illuminate, jules_exp, UKCA, gas_calc_all offset) now comes from `calendar_start`, not the origin,
+as a run whose start is after its origin needs. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.

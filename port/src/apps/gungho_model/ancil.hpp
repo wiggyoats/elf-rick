@@ -41,12 +41,29 @@ SurfaceAltitude read_surface_altitude(Model& model);
 // assign_orography_field for ancil orography (ancil_orography_spherical_sph): chi_3 from the surface altitude.
 void assign_orography(const Settings& s, const lfric::Config& config, const lfric::Coordinates& coords, const SurfaceAltitude& sa);
 
+// ancil_option 'updating': the time axes of the ancillaries stay after the start-up reads and step with the model clock.
+// update() is gungho_driver's end of a step: update_variable_fields (a time axis re-reads its window of records when its
+// update frequency has passed, shifts the window when the model date reaches the next record, and populates its fields
+// when the date reaches its population date) and update_ancils_alg (a new sea ice fraction into the tile fractions, a
+// new sea surface temperature into the tile temperatures).
+class Updater {
+ public:
+  struct Impl;
+  explicit Updater(std::unique_ptr<Impl> impl);
+  ~Updater();
+  void update(atm::Store& store, int timestep);
+
+ private:
+  std::unique_ptr<Impl> impl_;
+};
+
 // The physics fields of ancil_option 'fixed' with a start dump (ancil_fill.cpp): the extra dump reads of
 // init_fd_prognostics_dump, the static and time-varying ancillaries (init_variable_fields, read_state), then
 // process_inputs_alg (process_land, process_ssi, multi_insert, process_soil, process_snow, set_topography).
 // Runs after the store holds the defaults of init_physics_prognostics_alg and the dump's own fields.
 // `process_soil` calls the process_soil kernel on the store (its place is between the surface and snow kernels).
-void init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
-                         const std::function<void()>& process_soil);
+// With ancil_option 'updating' it returns the Updater (the time axes), else null.
+std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
+                                             const std::function<void()>& process_soil);
 
 }  // namespace gungho_model::ancil
