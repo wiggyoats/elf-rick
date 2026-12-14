@@ -22,6 +22,6 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V2<double> dtrdz_charney_grid_1, V3<double> rhokh_sice, V2<double> fqw_1,
                            V2<double> ftl_1, V3<double> dtstar_sice, V1<int> ssi_index, V1<int> sice_index,
                            V2<int> sice_index_ncat, V2<double> fssi_ij, V1<double> sice_frac,
-                           V2<double> sice_frac_ncat);
+                           V2<double> sice_frac_ncat, V2<double> dtstar_sea);
 
 }  // namespace lfric::physics

@@ -334,7 +334,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   }
   cderived_mod::init(nml, r.i4s("undf_wtheta"));
   tuning_segments_mod::init_precip_segment_size(nml, seg_len);
-  jules_hydrology_l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac");
+  jules_hydrology_l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac", false);
 
   // The optional diagnostic fields are the empty field (one element) unless a diagnostic is requested.
   auto opt = [&](const char* name) -> double* {

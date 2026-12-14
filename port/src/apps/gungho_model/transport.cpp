@@ -1476,7 +1476,9 @@ void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, con
       if (t.equation_form[i] != 3 && t.equation_form[i] != 2)
         throw std::runtime_error("gungho_model port: conservative split theta transport is not ported");
       const Field theta_np1(advected_fields[igh_t].fs_ptr(), "theta_np1");
-      if (t.theta_variable == "virtual_dry") {
+      // (a dry atmosphere has no vapour: the factor is exactly 1, so virtual_dry is plain dry transport; the
+      // mixing ratios are not passed then)
+      if (moist && t.theta_variable == "virtual_dry") {
         // theta_transport_alg, theta_variable_virtual_dry: transport theta * (1 + mr_v / epsilon)
         const r_def recip_epsilon = gas_constant_h2o / model.settings.rd;
         const Field mfi(advected_fields[igh_t].fs_ptr(), "moist_factor_in"), mfo(advected_fields[igh_t].fs_ptr(), "moist_factor_out");

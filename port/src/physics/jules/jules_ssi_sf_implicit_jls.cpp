@@ -29,7 +29,7 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V3<double> alpha1_sice, V3<double> ashtf_prime, V2<double> dtrdz_charney_grid_1,
                            V3<double> rhokh_sice, V2<double> fqw_1, V2<double> ftl_1, V3<double> dtstar_sice,
                            V1<int> ssi_index, V1<int> sice_index, V2<int> sice_index_ncat, V2<double> fssi_ij,
-                           V1<double> sice_frac, V2<double> sice_frac_ncat) {
+                           V1<double> sice_frac, V2<double> sice_frac_ncat, V2<double> dtstar_sea) {
   using planet_constants_mod::cp;
   using water_constants_mod::tfs;
   using csigma::sbcon;
@@ -50,8 +50,11 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
         for (int i = 1; i <= ni; ++i) ftl_ice(i, j, n) = cp * ftl_ice(i, j, n);
 
     // Allow tstar_sea to be modified by dtstar_sea
-    if (jules_sea_seaice_mod::l_use_dtstar_sea)
-      throw std::runtime_error("jules_ssi_sf_implicit: l_use_dtstar_sea not ported");
+    if (jules_sea_seaice_mod::l_use_dtstar_sea) {
+      for (int j = 1; j <= nj; ++j)
+        for (int i = 1; i <= ni; ++i)
+          if (flandg(i, j) < 1.0) tstar_sea(i, j) = tstar_sea(i, j) + dtstar_sea(i, j);  // (via tstar_sea_old)
+    }
 
     // Control logical l_sice_new_code: nice_use == nice == 1 follows l_tstar_sice_new (.true. when not coupled
     // to a sea-ice model), nice_use /= nice is the old code, several categories used fully the new code.

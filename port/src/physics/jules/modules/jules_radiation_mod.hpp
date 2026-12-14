@@ -26,7 +26,7 @@ inline void init(const lfric::NamelistFile& nml) {
   else throw std::runtime_error("jules_radiation_mod: i_sea_alb_method " + m + " not ported");
   if (nml.raw("jules_radiation", "fixed_sea_albedo")) fixed_sea_albedo = nml.get_real("jules_radiation", "fixed_sea_albedo");
   l_albedo_obs = nml.get_logical("jules_radiation", "l_albedo_obs");
-  l_sea_alb_var_chl = nml.get_logical("jules_radiation", "l_sea_alb_var_chl");
+  l_sea_alb_var_chl = nml.get_logical("jules_radiation", "l_sea_alb_var_chl", false);  // Fortran default; absent when i_sea_alb_method is fixed (thai opt)
   l_spec_sea_alb = true;
   l_spec_albedo = nml.get_logical("jules_radiation", "l_spec_albedo", false);
   l_spec_alb_bs = nml.get_logical("jules_radiation", "l_spec_alb_bs", false);

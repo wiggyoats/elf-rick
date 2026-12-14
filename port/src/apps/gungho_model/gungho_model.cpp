@@ -524,8 +524,12 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.scaled_radius = s.planet_radius / scaling_factor;
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
-  s.gw.isothermal = s.test == "isot_atm";
+  // isot_dry_atm is isot_atm's spherical reference profile (reference_profile_mod: case(test_isot_atm, test_isot_dry_atm)),
+  // with no vapour (analytic_moisture, initial_mr_kernel's cloud top-level reduction skipped); its planar branch is
+  // reference_profile's default, which is not ported.
+  s.gw.isothermal = s.test == "isot_atm" || s.test == "isot_dry_atm";
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
+  if (s.test == "isot_dry_atm" && s.gw.planar) throw std::runtime_error("gungho_model port: isot_dry_atm is ported on spherical meshes only");
   // f_lat and f_lon: the planar mesh's nominal latitude and longitude
   // (radians, from the namelist's degrees).
   if (nml.raw("base_mesh", "f_lat_deg")) s.f_lat = nml.get_real("base_mesh", "f_lat_deg") * PI / 180.0;
@@ -646,7 +650,7 @@ namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
-      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
+      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "isot_dry_atm" && s.test != "specified_profiles" &&
       s.test != "isot_cold_atm" && s.test != "cold_bubble_x" && s.test != "bryan_fritsch" &&
       s.test != "grabowski_clark" && s.test != "warm_bubble" && s.test != "warm_bubble_3d")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
