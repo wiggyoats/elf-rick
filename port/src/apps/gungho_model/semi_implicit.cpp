@@ -961,6 +961,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       model.atm->cloud_update(state_[igh_t], state_[igh_p], state_n_[igh_t], dtheta_cld_, false, &state_[igh_d]);
       builtins::inc_X_plus_Y(state_[igh_t], dtheta_cld_);
     }
+    ageofair_update(model);
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], s.dt);
     else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, s.dt);
@@ -1170,6 +1171,7 @@ class SemiImplicitTimestep : public TimestepMethod {
     }
 
     if (trace_enabled()) for (int i = 0; i < bundle_size; ++i) xh("fin_" + std::to_string(i + 1), state_[i]);
+    ageofair_update(model);
     // mixing_alg: Smagorinsky mixing, then viscosity.
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);
     else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
@@ -1436,6 +1438,7 @@ class TrBdf2Timestep : public TimestepMethod {
         moisture_conservation(model, state_[igh_d], model.mr, "After BDF solve");
     }
 
+    ageofair_update(model);
     if (s.smagorinsky.on) smagorinsky_mixing(model, state_[igh_t], state_[igh_u], state_[igh_d], dt);  // mixing_alg
     else if (s.smagorinsky.end_um) model.atm->smagorinsky_end(state_[igh_t], state_[igh_u], state_[igh_d]);
     if (s.viscosity) apply_viscosity(model, state_[igh_t], state_[igh_u], s.viscosity_mu, dt);
