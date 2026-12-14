@@ -360,6 +360,8 @@ Settings Settings::from_file(const std::string& path) {
     t.enforce_min_value = logicals("enforce_min_value");
     t.oned_reconstruction = nml.get_logical("transport", "oned_reconstruction", false);
     t.cheap_update = nml.get_logical("transport", "cheap_update", false);
+    t.transport_ageofair = nml.get_logical("transport", "transport_ageofair", false);
+    if (t.transport_ageofair) t.ageofair_reset_level = nml.get_int("transport", "ageofair_reset_level");
     t.use_density_predictor = nml.get_logical("transport", "use_density_predictor", false);
     if (t.use_density_predictor) t.cap_density_predictor = nml.get_real("transport", "cap_density_predictor");
     t.consistent_metric = nml.get_logical("transport", "consistent_metric", false);

@@ -8,12 +8,40 @@
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "infrastructure/kernel.hpp"
+#include "science/builtins.hpp"
 
 namespace gungho_model {
 
 using lfric::Field;
+namespace psy = lfric::psy;
 
 namespace {
+
+const char* const age_name = "ageofair";
+
+// ageofair_kernel: zeros the lowest reset_level levels of the age-of-air tracer.
+struct ageofair_kernel {
+  static constexpr const char* name = "ageofair";
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),
+                                              psy::scalar(psy::GH_INTEGER, psy::GH_READ));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& /*col*/, const psy::out<>& age, const int& reset_level) const {
+    for (int k = 0; k < reset_level; ++k)
+      for (int df = 0; df < age.ndf(); ++df) age(df, k) = 0.0;
+  }
+};
+
+// The age-of-air field, in the model's W3 space (the 'ageofair' of pos_tracer_last_outer); init_ageofair zeros it.
+Field& age_field(Model& model) {
+  // (never destroyed: the field would be freed after Kokkos::finalize)
+  static Field* f = nullptr;
+  if (!f) {
+    f = new Field(model.fs(lfric::FsKind::W3), age_name);
+    lfric::builtins::setval_c(*f, 0.0);
+  }
+  return *f;
+}
 
 struct Tracers {
   std::vector<std::string> all_pos, all_gen, last_pos, last_gen;
@@ -24,6 +52,9 @@ struct Tracers {
 // the store holds).
 Tracers collections(Model& model) {
   Tracers t;
+  // ageofair (create_gungho_prognostics) is a last-outer positive tracer, independent of the physics
+  if (model.settings.transport.transport_ageofair) t.last_pos.push_back(age_name);
+  if (!model.atm || model.settings.moisture_formulation == "dry") return t;
   const atm::Store& store = model.atm->store;
   const lfric::NamelistFile& nml = *store.config;
   const auto add = [&](std::vector<std::string>& to, const char* name) {
@@ -118,7 +149,6 @@ void transport_collection(Model& model, FfslTransport& ftc, const std::vector<st
     throw std::runtime_error("gungho_model port: tracer transport is ported for split FFSL and 3D method of lines only");
   if (t.equation_form[i] != 2 && t.equation_form[i] != 3)
     throw std::runtime_error("gungho_model port: conservative tracer transport is not ported");
-  atm::Store& store = model.atm->store;
   for (const std::string& name : names) {
     lfric::log_event("Advecting " + name, lfric::LogLevel::Debug);
     const Field& before = after_slow().at(name);
@@ -127,24 +157,34 @@ void transport_collection(Model& model, FfslTransport& ftc, const std::vector<st
       ftc.mol_transport(after, before, i);
     else
       ffsl_split_transport_field(ftc, after, before, i);
-    atm::import_field(store[name], after, store.ncells);
+    if (name == age_name)
+      lfric::builtins::setval_X(age_field(model), after);
+    else {
+      atm::Store& store = model.atm->store;
+      atm::import_field(store[name], after, store.ncells);
+    }
   }
 }
 
 }  // namespace
 
 std::function<void(FfslTransport&)> make_tracer_hook(Model& model, const int outer, const Stepper stepper) {
-  if (!model.atm || model.settings.moisture_formulation == "dry") return {};
   if (!collections(model).any()) return {};
   if (stepper == Stepper::tr) return {};  // not transported in the TR stage of TR-BDF2
   return [&model, outer](FfslTransport& ftc) {
     const Tracers t = collections(model);
-    atm::Store& store = model.atm->store;
     if (outer == 1) {
       // the fields are still as slow physics left them: the _after_slow copies
       for (const auto* list : {&t.all_pos, &t.all_gen, &t.last_pos, &t.last_gen})
         for (const std::string& name : *list) {
           auto it = after_slow().find(name);
+          if (name == age_name) {
+            if (it == after_slow().end())
+              it = after_slow().emplace(name, Field(model.fs(lfric::FsKind::W3), name + "_after_slow")).first;
+            lfric::builtins::setval_X(it->second, age_field(model));
+            continue;
+          }
+          atm::Store& store = model.atm->store;
           if (it == after_slow().end())
             it = after_slow().emplace(name, Field(model.theta.fs_ptr(), name + "_after_slow")).first;
           atm::export_field(store[name], it->second, store.ncells);
@@ -157,6 +197,15 @@ std::function<void(FfslTransport&)> make_tracer_hook(Model& model, const int out
       transport_collection(model, ftc, t.last_pos, "pos_tracer");
     }
   };
+}
+
+void ageofair_update(Model& model) {
+  const NamelistTransport& t = model.settings.transport;
+  if (!t.transport_ageofair) return;
+  Field& age = age_field(model);
+  // ones = 1; age = age + dt * ones; the lowest levels zeroed
+  lfric::builtins::inc_a_plus_X(model.settings.dt, age);
+  psy::invoke(ageofair_kernel{}, age, t.ageofair_reset_level);
 }
 
 }  // namespace gungho_model
