@@ -185,7 +185,9 @@ void call(const std::string& key, Record& rec, const NamelistFile& config) {
   if (it == registry().end()) throw std::runtime_error("kcap: no ported kernel " + kernel);
   const int n = ++call_counts()[key];
   const char* dir = std::getenv("LFRIC_KCAP_DIR");
-  const bool cap = dir && wanted(n);
+  // LFRIC_KCAP_KERNELS (comma-separated kernel names, default every kernel) limits which kernels are captured
+  const char* kl = std::getenv("LFRIC_KCAP_KERNELS");
+  const bool cap = dir && wanted(n) && (!kl || (std::string(",") + kl + ",").find("," + kernel + ",") != std::string::npos);
   const std::string base = cap ? std::string(dir) + "/" + key + "_" + std::to_string(n) + rank_tag() : "";
   if (cap) {
     write(base + "_in.bin", rec);

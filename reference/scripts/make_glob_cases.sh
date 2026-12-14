@@ -135,13 +135,25 @@ PY
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-ukca)   # as gal10-glomap but with the full GLOMAP-mode aerosol (ukca opt: glomap_mode ukca, offline oxidants) and RADAER on, as the suite
-      ATM_EXTRA_OPTS=l70_40km,ukca mk gal10-ukca nwp_gal10-C12 4
-      $P "$R/atm/glob-gal10-ukca/configuration.nml" \
+    gal10-ukca|gal10-ukca-long)   # as gal10-glomap but with the full GLOMAP-mode aerosol (ukca opt: glomap_mode ukca, offline oxidants) and RADAER on, as the suite
+                   # gal10-ukca-long: the same for 24 steps, past step 12 where the Vehkamaki and boundary-layer nucleation branches of
+                   # ukca_calcnucrate first run
+      n=4; [ $t = gal10-ukca-long ] && n=24
+      ATM_EXTRA_OPTS=l70_40km,ukca mk $t nwp_gal10-C12 $n
+      $P "$R/atm/glob-$t/configuration.nml" \
         orography.orog_init_option="'none'" aerosol.l_radaer=.true. \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 
-      radaer_data glob-gal10-ukca ;;
+      radaer_data glob-$t ;;
+    gal10-ukca-12-mpi6)   # gal10-ukca-long on 6 ranks (one cubed-sphere panel each), cut at 12 steps: the same mesh and configuration.nml with
+                   # timestep_end 12. Step 12 is the first to run the nucleation branches; from step 13 the port's 6-rank run differs from
+                   # the Fortran's in the last bits (1-ulp differences in the 10 m wind speed of partition-edge columns, which feed the
+                   # sea-salt emission), so the 24 steps of gal10-ukca-long are checked on 1 rank only.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
+      for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
+      $P "$d/configuration.nml" time.timestep_end="'12'"
+      echo "glob-gal10-ukca-long cut at 12 steps, on 6 processes (one cubed-sphere panel each)." > "$d/case_info.txt" ;;
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries
@@ -172,13 +184,13 @@ PY
         cosp.l_cosp=.true. energy_correction.reset_hours=1 \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-clim-cosp|gal10-clim-cosp-hi)   # gal10-clim with the 16 cosp__* diagnostics (the suite's file_def_diags_gal_clim_chem.xml COSP group:
+    gal10-clim-cosp|gal10-clim-cosp-hi|gal10-clim-cosp-long)   # gal10-clim with the 16 cosp__* diagnostics (the suite's file_def_diags_gal_clim_chem.xml COSP group:
                        # average, freq_op 1ts) in an XIOS file written at the end of the 4 steps, so that cosp_diags_this_tstep is
                        # true at every step and the Fortran runs cosp_alg (and rad_cloud_alg on its radiation-free steps 2 and 4).
                        # gal10-clim-cosp-hi: the same with 11 steps instead of 4, for the CALIPSO branches that the first 4 steps
                        # never reach (cloud and ice aloft, ice below 273.15 K, the phase of levels 1-23): from step 5 on there is mid/high cloud
                        # and ice. 11 is the longest the port runs (step 12 meets an unported UKCA boundary-layer nucleation branch).
-      n=4; [ $t = gal10-clim-cosp-hi ] && n=11
+      n=4; [ $t = gal10-clim-cosp-hi ] && n=11; [ $t = gal10-clim-cosp-long ] && n=24   # -long: 24 steps, past step 12 (the UKCA nucleation branches)
       ATM_EXTRA_OPTS=l70_40km mk $t clim_gal10-C12 $n
       $P "$R/atm/glob-$t/configuration.nml" \
         orography.orog_init_option="'none'" aerosol.l_radaer=.false. aerosol.easyaerosol_lw=.false. aerosol.easyaerosol_sw=.false. \

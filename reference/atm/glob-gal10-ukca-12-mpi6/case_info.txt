@@ -1,0 +1,1 @@
+glob-gal10-ukca-long cut at 12 steps, on 6 processes (one cubed-sphere panel each).
