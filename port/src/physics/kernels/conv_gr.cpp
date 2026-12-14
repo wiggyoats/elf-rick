@@ -1344,8 +1344,12 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
   aerosol_config_mod::init(nml);
   ukca_option_mod::init(nml);
   // full UKCA: the model runs um_ukca_init after um_physics_init (here: the conv_gr cells; once)
-  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca)
-    uk::um_ukca_init(nml, ncells, nml.get_real("timestepping", "dt"));
+  if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca) {
+    if (nml.get_string("chemistry", "chem_scheme", "none") == "strattrop")
+      uk::um_ukca_init_strattrop_tracers(nml);  // UKCA's StratTrop set-up is not ported (aerosol_ukca stops there)
+    else
+      uk::um_ukca_init(nml, ncells, nml.get_real("timestepping", "dt"));
+  }
   timestep_mod::init(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);
   nlsizes_namelist_mod::init_n_cca_lev(nml);
