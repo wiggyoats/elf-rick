@@ -154,3 +154,61 @@ Phase 2 starts from the loop `do k = 0, nlayers ... call cosp(...)` after the `L
 liq/ice_part_frac, liq_subcol_scaling, cloud_thermal_absorptivity, cloud_solar_extinction), `d_mass`, `t_surf`, `p_surf`,
 `hgt_surf`, the `p_`/`hgt_`/`t_`/`q_full_levels` views and `cosp_crain`/`cosp_csnow` are already built; the `CospDiag`
 pointers into the diagnostics (cosp_kernel_mod 460-520 of the Fortran) and the 40 / 15 / 7x7 sizes are not.
+
+## Phase 2 status: done (ISCCP bit for bit)
+
+Port: `physics/kernels/cosp_mod.{hpp,cpp}` (new: `cosp_mod::cosp`, the part of the COSP driver ISCCP reaches),
+`physics/kernels/cosp.cpp` (the `CospDiag` pointers, the `do k = 0, nlayers` loop calling `cosp()`; `cosp_code` gained the
+`ndf/undf/map` triples of the four diagnostic function spaces `ads2_isccp_ctp_tau`, `a3_co_cf_40_ls_lq`, `a4_co_tl_br`,
+`a5_co_cd_sr_40_ls`, from which the `ptau_1`/`c40_1`/`subcol_0`/`atb40_1` offsets come).
+
+What is ported, all hand-written (nothing machine-translated: icarus is 190 lines, and its whole-array `where`/`merge`/`sum`
+expressions are per-profile independent, so they became per-profile loops in the same order): cosp_mod's input
+population (`l_profile_last = .true.` branch only, the only one LFRic uses), `cosp_isccp_init`, `icarus_subcolumn` (top
+height method 1, the one that runs; others throw), `icarus_column` (joint histogram part), `hist2D`, the pressure-bin
+reversal and the `0.01 * isccp_fq` fill of `cosp_ctp_tau_histogram` (r_undef -> 0). Not ported because nothing can read them
+(cosp_mod sets every other ISCCP flag false and they go to dummy arrays): mean albedo / cloud-top pressure / tau / total cloud
+area / mean TB, `boxttop`, `levmatch`. `cosp_errorCheck` (validation only), the setup of types for instruments that are off
+and `cosp_microphys_init`/`quickbeam_optics_init`/`cosp_hydroclass_init` (CloudSat, not run) are left out.
+
+COSP is single precision: `cosp_kinds` has `wp = sp`, so everything inside `cosp()` and `icarus` is `float`, with `RealExt`
+(double) only at the interface. Mixed expressions follow gfortran's typing: `tau_067 = (float)(clw_sub_full (double) *
+cosp_temp (float, promoted))`, `emiss_11 = (float)(1.0f - exp(-((double)(1.666f*cosp_temp1) * clw)))` (double `exp`),
+`0.01 (double) * (double)isccp_fq` for the output. `tauchk = -log(0.9999999f)` is a compile-time constant in the Fortran
+(computed here as the float rounding of the double log). All constants are `f` literals (`isccp_histTau`, `pres_binBounds`
+are default-real literals in a `wp` array: float 0.3, 1.3, ...). `-ffp-contract=off` applies, as elsewhere in the port.
+
+CALIPSO gate: the Fortran's `cosp()` always runs CALIPSO here (`latb532` etc. are set from the associated diagnostics), so
+the port's `cosp()` throws "the CALIPSO simulator is not ported (phase 3)" when any CALIPSO diagnostic is requested, unless
+`LFRIC_COSP_PHASE2_ONLY=1`, which fills ISCCP and leaves the CALIPSO diagnostics untouched. The default therefore still
+refuses. `LFRIC_COSP_PHASE1_ONLY=1` still returns before the library call (input captures).
+
+Check (calls 1-4 of `glob-gal10-clim-cosp`; port run as in phase 1 but with `LFRIC_COSP_PHASE2_ONLY=1`, scratch copy of the
+case with `using_server` false in `iodef.xml` as `capture_atm.sh` does; `compare_captures.py <port cap> reference/atm/.../kcap
+--all`): all inputs identical; `isccp_ctp_tau` (non-zero entries 0 / 2111 / 1978 / 1775), `sunlit_mask`,
+`cloud_thermal_absorptivity`, `cloud_solar_extinction` identical bit for bit on all four calls. The CALIPSO outputs
+(`calipso_*`) differ (NaN unset fill against the Fortran's values), as expected. Run time of the 4 steps with COSP ISCCP: 22 s.
+
+## Phase 3 (CALIPSO) starts from
+
+`cosp_mod.cpp` already builds, when a CALIPSO diagnostic is requested (`lcalipso`): `cosp_column_in` (`pfull`, `phalf`,
+`hgt_matrix`, `hgt_matrix_half`, `at`, `qv`, `skt`, `surfelev`; float, (np, nlevels[+1]), level 1 = top) and the host-model
+arrays `lidar_optics` reads: `mr_hydro` (lscliq, lscice; the other classes are zero), `reff_gbx` (lscliq, lscice), `tca_gbx`
+(unverified until the lidar path exists). What is missing, in call order (coverage in the table above):
+1. `cosp_radiative_properties` -> `lidar_optics` (cosp_optics.f90, 92% of the routine runs; inputs `cosp_lidar_ice_type` = 0,
+   frequency 532, `cvcliq`/`cvcice` are zero) filling `beta_mol_calipso`, `betatot_*`, `tau_mol_calipso`, `tautot_*`,
+   `tautot_s_liq/ice`; needs `cosp_optical_in%` CALIPSO arrays (allocated zero in `construct_cosp_optical_inputs`).
+2. `cosp_init` CALIPSO part: `use_vgrid`, `Nlvgrid = 40`, `vgrid_zl/zu` (zstep 480 m, CloudSat grid; `cosp_nlr` = 40) and
+   `cosp_calipso_init` (`cosp_use_vgrid = lcloudsat .or. lcalipso`).
+3. `cosp_simulator`: `lidar_subcolumn` (100%) -> `calipso_beta_tot` (and `cospOUT%calipso_beta_tot(ij:ik,:,nlevels:1:-1)`),
+   then `lidar_column` (82%) with `cosp_change_vertical_grid` (cosp_stats, 89%) -> `calipso_cfad_sr`,
+   `calipso_lidarcldphase`, `calipso_cldlayer`; `cosp_cldfrac`, `cosp_opaq` (inside lidar_simulator.f90).
+4. The `cosp_mod` fill (lines ~625-870 of cosp_mod.f90): masks via `create_mask(r_undef, ...)`, low/mid/high cloud x 0.01,
+   `calipso_beta_tot` to `cosp_calipso_tot_backscatter` with `ubound(...,2)` zero fill of the uncalculated subcolumns (note
+   k=0 groups have 1 subcolumn), CFAD SR (15 x 40), cf_40 liq/ice/undet x 0.01, and the cf_40 mask logic (called for all
+   three phases in turn; the last call, liquid, wins).
+`CospDiag` already carries the output pointers (`calipso_*`, with the leading dimensions in the header comment). Everything
+is float inside; `lidar_simulator` has the same whole-array style as icarus (per-profile independent). Remove the
+`LFRIC_COSP_PHASE2_ONLY` gate in `cosp()` when CALIPSO is done. Likely Fortran defect, not triggered here: none found
+in the ISCCP path (in `icarus_subcolumn` the `fluxtopinit` variable is read only where it was set; `levmatch` is real-zero
+assigned to an integer, harmless).

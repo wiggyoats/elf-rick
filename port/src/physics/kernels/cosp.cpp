@@ -1,6 +1,7 @@
-// cosp_kernel_mod (COSP), phase 1: the Socrates cloud generator and cloud diagnostics, and the sunlit mask.
-// The call of the COSP library (cosp in cosp_mod) is not ported yet.
+// cosp_kernel_mod (COSP), phases 1-2: the Socrates cloud generator and cloud diagnostics, the sunlit mask, and the
+// call of the COSP library (cosp_mod.cpp: the ISCCP simulator; CALIPSO is phase 3).
 #include "physics/kernels/cosp.hpp"
+#include "physics/kernels/cosp_mod.hpp"
 #include "physics/kcap.hpp"
 #include "physics/socrates/socrates_setup.hpp"
 
@@ -27,17 +28,18 @@ void cosp_code(int nlayers, int n_profile, double* pressure_in_wth_p, double* te
                double* conv_liquid_mmr_p, double* conv_frozen_mmr_p, double* conv_frozen_number_p, double* sigma_ml_p,
                double* sigma_mi_p, double* cloud_drop_no_conc_p, double* ls_rain_3d_p, double* conv_rain_3d_p,
                double* conv_snow_3d_p, double* lit_fraction_p, int* rand_seed_p, int* n_cloud_layer_p, int n_subcol_gen,
-               [[maybe_unused]] double x1r, [[maybe_unused]] double x2r, [[maybe_unused]] double x1g,
-               [[maybe_unused]] double x2g, [[maybe_unused]] double x4g, double* sunlit_mask_p,
-               [[maybe_unused]] double* isccp_ctp_tau_p, [[maybe_unused]] double* calipso_low_cloud_p,
-               [[maybe_unused]] double* calipso_low_cloud_mask_p, [[maybe_unused]] double* calipso_mid_cloud_p,
-               [[maybe_unused]] double* calipso_mid_cloud_mask_p, [[maybe_unused]] double* calipso_high_cloud_p,
-               [[maybe_unused]] double* calipso_high_cloud_mask_p, [[maybe_unused]] double* calipso_cf_40_lvls_liq_p,
-               [[maybe_unused]] double* calipso_cf_40_lvls_ice_p, [[maybe_unused]] double* calipso_cf_40_lvls_undet_p,
-               [[maybe_unused]] double* calipso_cf_40_lvls_mask_p, [[maybe_unused]] double* calipso_total_backscatter_p,
-               [[maybe_unused]] double* calipso_cfad_sr_40_lvls_p, double* cloud_thermal_absorptivity_p,
+               double x1r, double x2r, double x1g, double x2g, double x4g, double* sunlit_mask_p,
+               double* isccp_ctp_tau_p, double* calipso_low_cloud_p,
+               double* calipso_low_cloud_mask_p, double* calipso_mid_cloud_p,
+               double* calipso_mid_cloud_mask_p, double* calipso_high_cloud_p,
+               double* calipso_high_cloud_mask_p, double* calipso_cf_40_lvls_liq_p,
+               double* calipso_cf_40_lvls_ice_p, double* calipso_cf_40_lvls_undet_p,
+               double* calipso_cf_40_lvls_mask_p, double* calipso_total_backscatter_p,
+               double* calipso_cfad_sr_40_lvls_p, double* cloud_thermal_absorptivity_p,
                double* cloud_solar_extinction_p, int ndf_wtheta, int undf_wtheta, int* map_wtheta_p, int ndf_w3, int undf_w3,
-               int* map_w3_p, int ndf_2d, int undf_2d, int* map_2d_p) {
+               int* map_w3_p, int ndf_2d, int undf_2d, int* map_2d_p, int ndf_ptau, int undf_ptau, int* map_ptau_p, int ndf_40,
+               int undf_40, int* map_40_p, int ndf_subcol, int undf_subcol, int* map_subcol_p, int ndf_atb40, int undf_atb40,
+               int* map_atb40_p) {
   using radiation_config_mod_all::i_cloud_ice_type_lw;
   using radiation_config_mod_all::i_cloud_liq_type_lw;
   using radiation_config_mod_all::i_cloud_ice_type_sw;
@@ -82,6 +84,11 @@ void cosp_code(int nlayers, int n_profile, double* pressure_in_wth_p, double* te
   Fa<int, 2> map_wtheta(map_wtheta_p, 1, ndf_wtheta, 1, n_profile);
   Fa<int, 2> map_w3(map_w3_p, 1, ndf_w3, 1, n_profile);
   Fa<int, 2> map_2d(map_2d_p, 1, ndf_2d, 1, n_profile);
+  Fa<int, 2> map_ptau(map_ptau_p, 1, ndf_ptau, 1, n_profile);
+  Fa<int, 2> map_40(map_40_p, 1, ndf_40, 1, n_profile);
+  Fa<int, 2> map_subcol(map_subcol_p, 1, ndf_subcol, 1, n_profile);
+  Fa<int, 2> map_atb40(map_atb40_p, 1, ndf_atb40, 1, n_profile);
+  (void)undf_ptau; (void)undf_40; (void)undf_subcol; (void)undf_atb40;
   (void)ls_rain_3d;
   (void)conv_rain_3d;
   (void)conv_snow_3d;
@@ -94,6 +101,10 @@ void cosp_code(int nlayers, int n_profile, double* pressure_in_wth_p, double* te
   const int w3_last = map_w3(1, 1) + n_profile * nlayers - 1;
   const int twod_1 = map_2d(1, 1);
   const int twod_last = map_2d(1, 1) + n_profile - 1;
+  const int ptau_1 = map_ptau(1, 1);
+  const int c40_1 = map_40(1, 1);
+  const int subcol_0 = map_subcol(1, 1);
+  const int atb40_1 = map_atb40(1, 1);
   (void)w3_last;
 
   // The LW diagnostic output of runes
@@ -156,8 +167,7 @@ void cosp_code(int nlayers, int n_profile, double* pressure_in_wth_p, double* te
   // Set COSP inputs: element (level, profile) of a Wtheta field (levels 0..nlayers) or a W3 field (levels 1..nlayers)
   auto wth = [&](const Fa<double, 1>& f, int lev, int l) { return f(wth_0 + lev + (l - 1) * (nlayers + 1)); };
   auto w3 = [&](const Fa<double, 1>& f, int lev, int l) { return f(w3_1 + (lev - 1) + (l - 1) * nlayers); };
-  // (d_mass and the surface values go to the COSP library call: phase 2)
-  [[maybe_unused]] std::vector<double> d_mass(std::size_t(nlayers) * n_profile), t_surf(n_profile), p_surf(n_profile),
+  std::vector<double> d_mass(std::size_t(nlayers) * n_profile), t_surf(n_profile), p_surf(n_profile),
       hgt_surf(n_profile);
   std::vector<double> sunlit_local;
   double* cosp_sunlit = sunlit_mask_p ? sunlit_mask_p + (twod_1 - 1) : (sunlit_local.assign(n_profile, 0.0), sunlit_local.data());
@@ -175,8 +185,52 @@ void cosp_code(int nlayers, int n_profile, double* pressure_in_wth_p, double* te
     else cosp_sunlit[l - 1] = 0.0;
   }
 
-  // Run COSP: not ported (phase 2). The integration's input captures run on without it.
-  if (!std::getenv("LFRIC_COSP_PHASE1_ONLY")) throw std::runtime_error("cosp: the COSP simulators are not ported (phase 2)");
+  // Set COSP diagnostics (the cospdiag pointers); a diagnostic that is not sampled stays null
+  cosp_mod::CospDiag cosp_diag;
+  cosp_diag.n_subcol_gen = n_subcol_gen;
+  if (calipso_low_cloud_p) cosp_diag.calipso_low_level_cl = calipso_low_cloud_p + (twod_1 - 1);
+  if (calipso_low_cloud_mask_p) cosp_diag.calipso_low_level_cl_mask = calipso_low_cloud_mask_p + (twod_1 - 1);
+  if (calipso_mid_cloud_p) cosp_diag.calipso_mid_level_cl = calipso_mid_cloud_p + (twod_1 - 1);
+  if (calipso_mid_cloud_mask_p) cosp_diag.calipso_mid_level_cl_mask = calipso_mid_cloud_mask_p + (twod_1 - 1);
+  if (calipso_high_cloud_p) cosp_diag.calipso_high_level_cl = calipso_high_cloud_p + (twod_1 - 1);
+  if (calipso_high_cloud_mask_p) cosp_diag.calipso_high_level_cl_mask = calipso_high_cloud_mask_p + (twod_1 - 1);
+  if (isccp_ctp_tau_p) cosp_diag.ctp_tau_histogram = isccp_ctp_tau_p + (ptau_1 - 1);
+  if (calipso_cf_40_lvls_liq_p) cosp_diag.calipso_cf_40_liq = calipso_cf_40_lvls_liq_p + (c40_1 - 1);
+  if (calipso_cf_40_lvls_ice_p) cosp_diag.calipso_cf_40_ice = calipso_cf_40_lvls_ice_p + (c40_1 - 1);
+  if (calipso_cf_40_lvls_undet_p) cosp_diag.calipso_cf_40_undet = calipso_cf_40_lvls_undet_p + (c40_1 - 1);
+  if (calipso_cf_40_lvls_mask_p) cosp_diag.calipso_cf_40_mask = calipso_cf_40_lvls_mask_p + (c40_1 - 1);
+  if (calipso_cfad_sr_40_lvls_p) cosp_diag.calipso_cfad_sr_40 = calipso_cfad_sr_40_lvls_p + (atb40_1 - 1);
+  if (calipso_total_backscatter_p) cosp_diag.calipso_tot_backscatter = calipso_total_backscatter_p + (subcol_0 - 1);
+
+  // The integration's input captures (LFRIC_COSP_PHASE1_ONLY) stop here
+  if (std::getenv("LFRIC_COSP_PHASE1_ONLY")) return;
+
+  // COSP inputs as (level, profile) views
+  const Fa<double, 2> p_full_levels(pressure_in_wth_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> p_half_levels(pressure_in_w3_p + (w3_1 - 1), 1, nlayers, 1, n_profile);
+  const Fa<double, 2> hgt_full_levels(height_wth_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> hgt_half_levels(height_w3_p + (w3_1 - 1), 1, nlayers, 1, n_profile);
+  const Fa<double, 2> t_full_levels(temperature_in_wth_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> q_full_levels(mv_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> cosp_crain(conv_rain_3d_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> cosp_csnow(conv_snow_3d_p + (wth_0 - 1), 0, nlayers, 1, n_profile);
+  const Fa<double, 2> d_mass_v(d_mass.data(), 1, nlayers, 1, n_profile);
+  const Fa<double, 1> t_surf_v(t_surf.data(), 1, n_profile), p_surf_v(p_surf.data(), 1, n_profile),
+      hgt_surf_v(hgt_surf.data(), 1, n_profile), cosp_sunlit_v(cosp_sunlit, 1, n_profile);
+
+  // Run COSP
+  for (k = 0; k <= nlayers; ++k) {
+    n_profile_list = pack_profiles(k);
+    const int n_subcol_cosp = (k == 0) ? 1 : n_subcol_gen;
+    if (n_profile_list > 0) {
+      cosp_mod::cosp(nlayers, n_profile_list, n_subcol_cosp, k, lw_diag.n_subcol_cloud, p_full_levels, p_half_levels,
+                     hgt_full_levels, hgt_half_levels, d_mass_v, t_full_levels, q_full_levels, lw_diag.total_cloud_fraction,
+                     lw_diag.liq_incloud_mmr, lw_diag.ice_incloud_mmr, cosp_crain, cosp_csnow, lw_diag.liq_dim,
+                     lw_diag.ice_re, sw_diag.cloud_solar_extinction, lw_diag.cloud_thermal_absorptivity,
+                     lw_diag.liq_part_frac, lw_diag.ice_part_frac, lw_diag.liq_subcol_scaling, t_surf_v, p_surf_v,
+                     hgt_surf_v, cosp_sunlit_v, x1r, x1g, x2r, x2g, x4g, cosp_diag, profile_list);
+    }
+  }
 }
 
 namespace {
@@ -203,7 +257,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
             diag("calipso_cfad_sr_40_lvls_data"), diag("cloud_thermal_absorptivity_data"),
             diag("cloud_solar_extinction_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
             r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_a1_lt_fn_cp"), r.i4s("undf_a1_lt_fn_cp"),
-            r.i4("map_a1_lt_fn_cp"));
+            r.i4("map_a1_lt_fn_cp"), r.i4s("ndf_ads2_isccp_ctp_tau"), r.i4s("undf_ads2_isccp_ctp_tau"),
+            r.i4("map_ads2_isccp_ctp_tau"), r.i4s("ndf_a3_co_cf_40_ls_lq"), r.i4s("undf_a3_co_cf_40_ls_lq"),
+            r.i4("map_a3_co_cf_40_ls_lq"), r.i4s("ndf_a4_co_tl_br"), r.i4s("undf_a4_co_tl_br"), r.i4("map_a4_co_tl_br"),
+            r.i4s("ndf_a5_co_cd_sr_40_ls"), r.i4s("undf_a5_co_cd_sr_40_ls"), r.i4("map_a5_co_cd_sr_40_ls"));
 }
 
 }  // namespace
