@@ -72,6 +72,8 @@ class Store {
   // Creates a field as the Fortran did for BOMEX (layout_table), filled with
   // the reference build's unset values.
   Fld& create(const std::string& name);
+  // Puts a field made by hand into the store (named by its name).
+  Fld& add(Fld f);
   // A new field with another's layout (copy_field_properties), unset.
   Fld& create_like(const std::string& name, const Fld& like);
   // A new real field on the 2D mesh with ndata values per cell (rad_tile_alg's albedos).

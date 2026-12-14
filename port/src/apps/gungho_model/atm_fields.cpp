@@ -37,6 +37,54 @@ namespace {
 // manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
 // surf_interp to W2); the port binds the other fields by alias and the switch and level count as scalars.
 static const std::vector<SiteInfo> hand_site_table = {
+ // cosp_alg's one invoke (cosp_alg_mod.x90): the diagnostics are cosp_alg's local fields, held in the store as cosp__<name>
+ // (an empty field when the diagnostic is not sampled); the layouts are the Fortran's (cosp.args of the capture).
+ {"cosp", {
+  {"pressure_in_wth", "pressure_in_wth", "pressure_in_wth", 1, 61344, 2, "wtheta"},
+  {"temperature_in_wth", "temperature_in_wth", "temperature_in_wth", 1, 61344, 2, "wtheta"},
+  {"rho_in_wth", "rho_in_wth", "rho_in_wth", 1, 61344, 2, "wtheta"},
+  {"height_wth", "height_wth", "height_wth", 1, 61344, 2, "wtheta"},
+  {"pressure_in_w3", "pressure_in_w3", "pressure_in_w3", 1, 60480, 1, "w3"},
+  {"height_w3", "height_w3", "height_w3", 1, 60480, 1, "w3"},
+  {"mr", "mr", "mr_n(imr_v)", 1, 61344, 2, "wtheta"},
+  {"mr_1", "mr_1", "mr_n(imr_cl)", 1, 61344, 2, "wtheta"},
+  {"mr_ice", "mr_ice", "mr_ice", 1, 61344, 2, "wtheta"},
+  {"n_ice", "n_ice", "n_ice", 1, 61344, 2, "wtheta"},
+  {"radiative_cloud_fraction", "radiative_cloud_fraction", "radiative_cloud_fraction", 1, 61344, 2, "wtheta"},
+  {"liquid_fraction", "liquid_fraction", "liquid_fraction", 1, 61344, 2, "wtheta"},
+  {"frozen_fraction", "frozen_fraction", "frozen_fraction", 1, 61344, 2, "wtheta"},
+  {"radiative_conv_fraction", "radiative_conv_fraction", "radiative_conv_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_liquid_fraction", "conv_liquid_fraction", "conv_liquid_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_fraction", "conv_frozen_fraction", "conv_frozen_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_liquid_mmr", "conv_liquid_mmr", "conv_liquid_mmr", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_mmr", "conv_frozen_mmr", "conv_frozen_mmr", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_number", "conv_frozen_number", "conv_frozen_number", 1, 61344, 2, "wtheta"},
+  {"sigma_ml", "sigma_ml", "sigma_ml", 1, 61344, 2, "wtheta"},
+  {"sigma_mi", "sigma_mi", "sigma_mi", 1, 61344, 2, "wtheta"},
+  {"cloud_drop_no_conc", "cloud_drop_no_conc", "cloud_drop_no_conc", 1, 61344, 2, "wtheta"},
+  {"ls_rain_3d", "ls_rain_3d", "ls_rain_3d", 1, 61344, 2, "wtheta"},
+  {"conv_rain_3d", "conv_rain_3d", "conv_rain_3d", 1, 61344, 2, "wtheta"},
+  {"conv_snow_3d", "conv_snow_3d", "conv_snow_3d", 1, 61344, 2, "wtheta"},
+  {"lit_fraction_cosp", "lit_fraction_cosp", "lit_fraction_cosp", 1, 864, 1, "any_discontinuous_space_1"},
+  {"rand_seed", "rand_seed", "rand_seed", 3, 864, 1, "any_discontinuous_space_1"},
+  {"n_cloud_layer", "n_cloud_layer", "n_cloud_layer", 3, 864, 1, "any_discontinuous_space_1"},
+  {"sunlit_mask", "sunlit_mask", "cosp__sunlit_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"isccp_ctp_tau", "isccp_ctp_tau", "cosp__isccp_ctp_tau", 1, 42336, 1, "any_discontinuous_space_2"},
+  {"calipso_low_cloud", "calipso_low_cloud", "cosp__calipso_low_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_low_cloud_mask", "calipso_low_cloud_mask", "cosp__calipso_low_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_mid_cloud", "calipso_mid_cloud", "cosp__calipso_mid_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_mid_cloud_mask", "calipso_mid_cloud_mask", "cosp__calipso_mid_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_high_cloud", "calipso_high_cloud", "cosp__calipso_high_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_high_cloud_mask", "calipso_high_cloud_mask", "cosp__calipso_high_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_cf_40_lvls_liq", "calipso_cf_40_lvls_liq", "cosp__calipso_cf_40_lvls_liq", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_ice", "calipso_cf_40_lvls_ice", "cosp__calipso_cf_40_lvls_ice", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_undet", "calipso_cf_40_lvls_undet", "cosp__calipso_cf_40_lvls_undet", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_mask", "calipso_cf_40_lvls_mask", "cosp__calipso_cf_40_lvls_mask", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_total_backscatter", "calipso_total_backscatter", "cosp__calipso_total_backscatter", 1, 3926016, 2, "any_discontinuous_space_4"},
+  {"calipso_cfad_sr_40_lvls", "calipso_cfad_sr_40_lvls", "cosp__calipso_cfad_sr_40_lvls", 1, 518400, 1, "any_discontinuous_space_5"},
+  {"cloud_thermal_absorptivity", "cloud_thermal_absorptivity", "cosp__cloud_thermal_absorptivity", 1, 61344, 2, "wtheta"},
+  {"cloud_solar_extinction", "cloud_solar_extinction", "cosp__cloud_solar_extinction", 1, 61344, 2, "wtheta"},
+ }},
  {"interp_edge.1", {
   {"sw_on", "sw_on", "", 0, 0, 0, ""},
   {"n_surf_interp", "n_surf_interp", "", 0, 0, 0, ""},
@@ -151,6 +199,11 @@ Fld& Store::create_2d(const std::string& name, int ndata) {
   f.ndf = f.fs->ndf();
   f.nlay = f.fs->nlayers();
   f.r.assign(std::size_t(f.fs->undf()) * ndata, real_unset());
+  return f_[name] = std::move(f);
+}
+
+Fld& Store::add(Fld f) {
+  const std::string name = f.name;
   return f_[name] = std::move(f);
 }
 

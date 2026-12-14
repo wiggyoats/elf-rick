@@ -26,6 +26,8 @@
 #include "physics/socrates/modules/um_physics_init_mod.hpp"
 #include "physics/socrates/socrates_setup.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/mphys_psd_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "infrastructure/fortran_format.hpp"
@@ -152,7 +154,12 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
 struct DiagFile {
   double period;
   std::vector<std::string> fields;
+  std::vector<double> field_period;  // how often each field is sampled: the file's output period, or a time-averaging group's freq_op
 };
+static const std::regex& freq_re_op() {
+  static const std::regex r(R"re(freq_op="(\d+)(h|ts|s|d)")re");
+  return r;
+}
 static std::vector<DiagFile> read_iodef(const std::string& config_path, double dt) {
   std::vector<DiagFile> files;
   const auto slash = config_path.find_last_of('/');
@@ -172,9 +179,30 @@ static std::vector<DiagFile> read_iodef(const std::string& config_path, double d
     DiagFile f;
     const double n = std::stod(m[1]);
     f.period = m[2] == "h" ? n * 3600.0 : m[2] == "d" ? n * 86400.0 : m[2] == "ts" ? n * dt : n;
-    const std::regex ref_re(R"re(field_ref="([^"]+)")re");
-    for (std::sregex_iterator fi(body.begin(), body.end(), ref_re), fe; fi != fe; ++fi)
-      f.fields.push_back((*fi)[1]);
+    // (a field group that averages, takes the maximum etc. over output_freq samples every freq_op; "once" and "instant"
+    // sample at the output times)
+    const std::regex tok_re(R"re(<field_group\b([^>]*)>|</field_group>|field_ref="([^"]+)")re");
+    std::vector<double> group_period;
+    for (std::sregex_iterator fi(body.begin(), body.end(), tok_re), fe; fi != fe; ++fi) {
+      const std::string whole = (*fi)[0];
+      if (whole.rfind("<field_group", 0) == 0) {
+        if (!(*fi)[1].str().empty() && (*fi)[1].str().back() == '/') continue;  // (an empty group)
+        double gp = group_period.empty() ? f.period : group_period.back();
+        const std::string ga = (*fi)[1];
+        std::smatch gm;
+        static const std::regex op_re(R"re(operation="(average|maximum|minimum|accumulate)")re");
+        if (std::regex_search(ga, op_re) && std::regex_search(ga, gm, freq_re_op())) {
+          const double n = std::stod(gm[1]);
+          gp = gm[2] == "h" ? n * 3600.0 : gm[2] == "d" ? n * 86400.0 : gm[2] == "ts" ? n * dt : n;
+        }
+        group_period.push_back(gp);
+      } else if (whole == "</field_group>") {
+        if (!group_period.empty()) group_period.pop_back();
+      } else {
+        f.fields.push_back((*fi)[2]);
+        f.field_period.push_back(group_period.empty() ? f.period : group_period.back());
+      }
+    }
     files.push_back(std::move(f));
   }
   return files;
@@ -184,7 +212,8 @@ static std::vector<DiagFile> diag_files;
 bool AtmPhysics::sampled(const std::string& id) const {
   const double t = double(model_.timestep) * model_.settings.dt;
   for (const auto& f : diag_files)
-    if (std::fmod(t, f.period) == 0.0 && std::find(f.fields.begin(), f.fields.end(), id) != f.fields.end()) return true;
+    for (std::size_t i = 0; i < f.fields.size(); ++i)
+      if (f.fields[i] == id && std::fmod(t, f.field_period[i]) == 0.0) return true;
   return false;
 }
 
@@ -253,8 +282,7 @@ atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& lik
 }
 // Port of get_multidata_field_dimension (multidata_field_dimensions_mod) for the items lfric_atm's
 // sync_multidata_field_dimensions sets. Left out, so XIOS keeps the XML's size and names the axis if a file
-// needs it: the COSP axes (cloud_subcols, isccp_ctp_tau_bins, cloudsat_levels, csat_lvls_atb_bins; COSP is not
-// ported), stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
+// needs it: stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
 // code not ported. sync_time_dimensions sets nothing: its four axes are sized only from ancillary or LBC files,
 // which the port does not read.
 std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions() const {
@@ -275,7 +303,7 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
   if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop")
     throw std::runtime_error("lfric_atm port: chem_scheme = strattrop (photol_species axis) not ported");
   // um_physics_init_mod::init throws for l_radaer, so aod_wavel is 1.
-  return {
+  std::vector<std::pair<std::string, int>> dims = {
       {"plant_func_types", lfric::physics::jules_surface_types_mod::npft},
       {"sea_ice_categories", jci::n_sea_ice_tile},
       {"land_tiles", n_land_tile},
@@ -306,6 +334,15 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"random_seed_size", 8},  // gfortran's random_seed(size=): 8 default integers
       {"photol_species", 1},
   };
+  if (nml_.get_logical("cosp", "l_cosp", false)) {
+    // cosp_mod's sizes: 7 ISCCP optical depth bins and 7 pressure bins, 40 CloudSat levels, 15 backscatter bins
+    // (left out without COSP: no file of such a run outputs a COSP field)
+    dims.push_back({"cloud_subcols", nml_.get_int("cosp", "n_subcol_gen")});
+    dims.push_back({"isccp_ctp_tau_bins", 7 * 7});
+    dims.push_back({"cloudsat_levels", 40});
+    dims.push_back({"csat_lvls_atb_bins", 40 * 15});
+  }
+  return dims;
 }
 
 // The zoom axes of sync_multidata_field_dimensions (tile numbers are 1-based in the namelist, XIOS begins at 0).
@@ -881,11 +918,11 @@ void AtmPhysics::rad_pressure_temperature() {
   X_times_Y(t, store["theta"], store["exner_in_wth"]);
 }
 
-// rad_cloud_alg: the cloud fields the radiation sees (only on a radiation time step)
-void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc) {
+// rad_cloud_alg: the cloud fields the radiation and COSP see (only on a radiation or COSP time step)
+void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this) {
   using namespace atm;
   const Sections sc = sections();
-  if (!rad_this && !rad_inc) return;  // (the fields are empty then: no kernel needs them)
+  if (!rad_this && !rad_inc && !cosp_this) return;  // (the fields are empty then: no kernel needs them)
   const std::string rep = nml_.get_string("radiation", "cloud_representation");
   const bool conv_cloud = rep == "combined" || rep == "conv_strat_liq_ice" || rep == "split";
   for (const char* n : {"rand_seed", "n_cloud_layer", "radiative_cloud_fraction", "radiative_conv_fraction", "conv_liquid_fraction",
@@ -923,6 +960,79 @@ void AtmPhysics::illuminate_alg() {
   date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
   illuminate_sod_ = double(sod);
   illuminate_first_call_ = false;
+}
+
+// cosp_alg: the cosp kernel on the step's atmosphere (after the PC2 response to the radiation)
+void AtmPhysics::cosp_alg(bool diag_always_on) {
+  using namespace atm;
+  const Settings& s = model_.settings;
+  // pressure on W3 levels
+  Fld& p_w3 = fresh_like("pressure_in_w3", "exner");
+  setval_X(p_w3, store["exner"]);
+  const double inv_kappa = 1.0 / s.kappa;
+  for (double& x : p_w3.r) x = std::pow(x, inv_kappa);
+  inc_a_times_X(s.p_zero, p_w3);
+  // total ice mass and number fields
+  Fld& mr_ice = fresh_like("mr_ice", "theta");
+  setval_X(mr_ice, store[mrn_n(imr_s)]);
+  fresh_like("n_ice", "theta");
+  if (nml_.get_logical("microphysics", "microphysics_casim", false)) {
+    inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
+    setval_X(store["n_ice"], store["ni_mphys"]);
+    inc_X_plus_Y(store["n_ice"], store["ns_mphys"]);
+  }
+  // initialise_diags_for_cosp: a diagnostic that is not sampled is an empty field
+  struct DiagSpec {
+    const char* id;
+    int ndata;      // values per dof
+    bool wtheta;    // else the 2D mesh
+    bool wtheta_multi;
+  };
+  const int nlev = store.nlayers;
+  const int n_subcol = nml_.get_int("cosp", "n_subcol_gen");
+  static const DiagSpec specs[] = {
+      {"cosp__sunlit_mask", 1, false, false},
+      {"cosp__isccp_ctp_tau", 7 * 7, false, false},
+      {"cosp__calipso_total_backscatter", 0, true, true},
+      {"cosp__calipso_low_cloud", 1, false, false},
+      {"cosp__calipso_low_cloud_mask", 1, false, false},
+      {"cosp__calipso_mid_cloud", 1, false, false},
+      {"cosp__calipso_mid_cloud_mask", 1, false, false},
+      {"cosp__calipso_high_cloud", 1, false, false},
+      {"cosp__calipso_high_cloud_mask", 1, false, false},
+      {"cosp__calipso_cfad_sr_40_lvls", 15 * 40, false, false},
+      {"cosp__calipso_cf_40_lvls_liq", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_ice", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_undet", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_mask", 40, false, false},
+      {"cosp__cloud_thermal_absorptivity", 1, true, false},
+      {"cosp__cloud_solar_extinction", 1, true, false}};
+  for (const DiagSpec& d : specs) {
+    if (!(diag_always_on || sampled(d.id))) {
+      Fld e;
+      e.name = d.id;
+      e.empty = true;
+      e.r.assign(1, 0.0);
+      store.add(std::move(e));
+    } else if (d.wtheta) {
+      Fld& f = store.create_like(d.id, store["theta"]);
+      if (d.wtheta_multi) {
+        // (the subcolumn axis of the backscatter: n_subcol_gen values at each Wtheta dof)
+        f.ndata = n_subcol;
+        f.r.assign(f.r.size() * std::size_t(n_subcol), real_unset());
+      }
+    } else {
+      store.create_2d(d.id, d.ndata);
+    }
+  }
+  (void)nlev;
+  namespace mi = lfric::physics::mphys_inputs_mod;
+  namespace mp = lfric::physics::mphys_psd_mod;
+  // (the diagnostics are cosp_alg's local fields: the kernel's outputs; nothing reads them in this phase)
+  store.call("cosp", {{"n_subcol_gen", n_subcol}, {"cosp_x1r", mi::x1r}, {"cosp_x2r", mi::x2r}, {"cosp_x1g", mp::x1g},
+                      {"cosp_x2g", mp::x2g}, {"cosp_x4g", mp::x4g}});
+  // (output_diags_for_cosp only with write_diag and XIOS: not ported)
+  for (const DiagSpec& d : specs) store.erase(d.id);
 }
 
 // rad_tile_alg: the surface albedos for the radiation
@@ -1235,22 +1345,23 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   }
 
   // the radiation: the cloud for it, the sun, the albedos, then the fluxes
-  bool rad_this = false, rad_inc = false;
+  bool rad_this = false, rad_inc = false, cosp_this = false, cosp_always = false;
   if (sc.rad) {
     if (nml_.get_string("physics", "radiation_placement") != "slow") throw std::runtime_error("atm physics: radiation_placement other than slow is not ported");
     if (nml_.get_logical("cosp", "l_cosp", false)) {
       // cosp_diags_this_tstep: l_cosp and any COSP diagnostic sampled (diagnostic_to_be_sampled: always when
       // diag_always_on_sampling or not use_xios_io, else when an enabled XIOS file outputs it this step).
-      // COSP feeds nothing else; with none sampled, cosp_alg and rad_cloud's COSP branch do not run.
       static const char* const cosp_diags[] = {
           "cosp__sunlit_mask", "cosp__isccp_ctp_tau", "cosp__calipso_total_backscatter", "cosp__calipso_low_cloud",
           "cosp__calipso_low_cloud_mask", "cosp__calipso_mid_cloud", "cosp__calipso_mid_cloud_mask",
           "cosp__calipso_high_cloud", "cosp__calipso_high_cloud_mask", "cosp__calipso_cfad_sr_40_lvls",
           "cosp__calipso_cf_40_lvls_liq", "cosp__calipso_cf_40_lvls_ice", "cosp__calipso_cf_40_lvls_undet",
           "cosp__calipso_cf_40_lvls_mask", "cosp__cloud_thermal_absorptivity", "cosp__cloud_solar_extinction"};
-      bool any = nml_.get_logical("io", "diag_always_on_sampling", false) || !nml_.get_logical("io", "use_xios_io", false);
-      for (const char* d : cosp_diags) any = any || sampled(d);
-      if (any) throw std::runtime_error("atm physics: cosp with a COSP diagnostic sampled is not ported");
+      cosp_always = nml_.get_logical("io", "diag_always_on_sampling", false) || !nml_.get_logical("io", "use_xios_io", false);
+      cosp_this = cosp_always;
+      for (const char* d : cosp_diags) cosp_this = cosp_this || sampled(d);
+      // (n_cosp_step other than 1 integrates the lit fraction over several steps: illuminate does not)
+      if (cosp_this && nml_.get_int("cosp", "n_cosp_step") != 1) throw std::runtime_error("atm physics: n_cosp_step other than 1 is not ported");
     }
     rad_this = ((m.timestep - 1) % nml_.get_int("radiation", "n_radstep")) == 0;
     // (gungho_driver's step ended the last step with gas_calc_all, at that step's date)
@@ -1260,7 +1371,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     rad_pressure_temperature();
     rad_inc = nml_.get_logical("radiation", "l_inc_radstep", false) &&
               (rad_this || ((m.timestep - 1) % nml_.get_int("radiation", "n_inc_radstep")) == 0);
-    rad_cloud_alg(rad_this, rad_inc);
+    rad_cloud_alg(rad_this, rad_inc, cosp_this);
     illuminate_alg();
   }
   rad_tile_alg(sc, rad_this, rad_inc);
@@ -1274,6 +1385,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
                 {"dtheta_pc2_inc", "dtheta_pc2_rad"}, {"dmv_pc2_inc", "dmv_pc2_rad"}, {"dmcl_pc2_inc", "dmcl_pc2_rad"},
                 {"dcfl_pc2_inc", "dcfl_pc2_rad"}, {"dbcf_pc2_inc", "dbcf_pc2_rad"}});
   }
+
+  // CFMIP Observation Simulator Package (COSP), after the PC2 response to the radiation
+  if (sc.rad && cosp_this) cosp_alg(cosp_always);
 
   // jules_exp_alg
   if (sc.bl) {
