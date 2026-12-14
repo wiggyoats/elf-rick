@@ -42,7 +42,7 @@ dynamics and physics options but not the data paths.
 | scm_gal10_constrain | yes (test `regression_atm_scm_gal10_constrain`) | passes, bit-for-bit |
 | scm_ral4_comp_tran_ref | yes (test `regression_atm_scm_ral4_comp_tran_ref`) | passes, bit-for-bit |
 | scm_ral4_dice2 | yes (test `regression_atm_scm_ral4_dice2`) | passes, bit-for-bit |
-| scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | done 2026-12-14 with RADAER off: all 432 steps bit for bit (`atm_scm_ukca_land`, `atm_scm_ukca_sea`) |
+| scm_ukca_land, scm_ukca_sea | yes (tests; RADAER tables supplied 2026-12-14) | as the suite runs them, RADAER on: all 432 steps bit for bit (`atm_scm_ukca_land`, `atm_scm_ukca_sea`, 2026-12-14) |
 | scm_hd209458b | no | `chemistry='um'` not ported |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
@@ -109,7 +109,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
-   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); strattrop chemistry (blocked: the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21) and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks; the global cases still run it off). StratTrop chemistry remains (its FastJX data is now here, but the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21). ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally

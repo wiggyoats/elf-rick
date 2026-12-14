@@ -9,15 +9,14 @@
 
 namespace lfric::physics::um_physics_init_mod {
 
+inline int n_radaer_mode = 0;
 inline int n_aer_mode_sw = 0, n_aer_mode_lw = 0, mode_dimen = 1, sw_band_mode = 1, lw_band_mode = 1;
 
 // n_sw_band, n_lw_band: from socrates_init (the spectral files)
 inline void init(const lfric::NamelistFile& nml, int n_sw_band, int n_lw_band) {
   aerosol_config_mod_soc::init(nml);
-  // aerosol = um without l_radaer (GLOMAP not seen by radiation) has no RADAER modes either
-  if (aerosol_config_mod_soc::l_radaer && nml.get_string("section_choice", "aerosol", "none") == "um")
-    throw std::runtime_error("um_physics_init_mod: l_radaer (RADAER modes) not ported");
-  const int n_radaer_mode = 0;
+  // RADAER's six modes (n_radaer_mode = 6) with aerosol = um and l_radaer; none otherwise
+  n_radaer_mode = (aerosol_config_mod_soc::l_radaer && nml.get_string("section_choice", "aerosol", "none") == "um") ? 6 : 0;
   n_aer_mode_sw = aerosol_config_mod_soc::easyaerosol_sw ? n_radaer_mode + 1 : n_radaer_mode;
   n_aer_mode_lw = aerosol_config_mod_soc::easyaerosol_lw ? n_radaer_mode + 1 : n_radaer_mode;
   mode_dimen = std::max({n_aer_mode_sw, n_aer_mode_lw, 1});
