@@ -15,6 +15,7 @@ rm -rf "$T"; mkdir -p "$T/kcap"
 cp "$C/configuration.nml" "$C"/*.nc "$T/"
 [ -e "$C/spec" ] && cp -P "$C/spec" "$T/"   # SOCRATES spectral files (radiation cases)
 cp "$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml" "$T/"
+grep -q lfric_cosp "$C/iodef.xml" && cp "$C/iodef.xml" "$T/"   # the COSP case (make_glob_cases.sh gal10-clim-cosp) samples its COSP diagnostics through its own iodef
 sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' "$T/iodef.xml"
 ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
 cd "$T" || exit 1

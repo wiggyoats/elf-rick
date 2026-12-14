@@ -19,6 +19,7 @@ for c in $first $COV_ALSO; do
   C=$R/atm/$c; T=$R/atm/.cov-$c
   rm -rf "${T:?}"; mkdir -p $T; cp $C/configuration.nml $C/*.nc $T/; [ -e $C/spec ] && cp -P $C/spec $T/
   cp $R/src/lfric_apps/applications/lfric_atm/example/iodef.xml $T/
+  grep -q lfric_cosp $C/iodef.xml && cp $C/iodef.xml $T/   # the COSP case samples its COSP diagnostics through its own iodef
   sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' $T/iodef.xml
   (cd $T && $R/install/lfric_atm.coverage configuration.nml > run.log 2>&1)
   rm -rf "${T:?}"
