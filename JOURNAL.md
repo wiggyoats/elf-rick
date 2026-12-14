@@ -5514,3 +5514,16 @@ diagnostic sampled, its only other effect is `lit_fraction_cosp` in the illumina
 or the radiation step) and fills `lit_fraction_cosp`. glob-gal10-clim now sets `l_cosp=.true.` like the climate opt;
 the Fortran's checksums and log are unchanged by it. A full COSP port is roadmap item 10.
 
+## 2026-12-14 — The UKCA single-column tasks, bit for bit with RADAER off
+
+`atm_scm_ukca_land` and `atm_scm_ukca_sea` run the suite's two UKCA SCM tasks (7-mode GLOMAP, offline oxidants, GC5
+emissions; dice2 on 70 levels and TOGA on 85) for their full 432 steps, every log line and checksum identical. The
+only difference from the tasks is `l_radaer=.false.`: RADAER's look-up tables are Met Office data.
+
+The physics-only step the SCMs use (`step_physics_only`) did not call the UKCA aerosol step, so the UKCA tracers
+stayed zero. Short runs matched anyway: the land case diverged only at step 422. The lesson: a short run of an SCM
+with slow tracers proves little. The other fixes were stubs in the translated Fortran on branches the BOMEX coverage
+never reached (`ukca_rainout`, `ukca_remode`, the surface-wetness update in `aerosol_ukca_kernel_mod`, and the
+progn_tnuc copies in shallow convection), regenerated from these cases' coverage and merged with `splice_stubs.py`.
+Kernel captures of calls 420–423 on the land case also matched, `aerosol_ukca` included.
+
