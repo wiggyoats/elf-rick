@@ -41,7 +41,7 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd|gal10-dump-strattrop)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
                   # the main checkout's reference/data-incoming (never copied). 4 steps.
                   # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
@@ -54,8 +54,15 @@ for t in ${@:-aqua}; do
                   # the daily population (pft, sst, sea ice, aerosols) and the monthly one (ozone, origin + 1 month) fall at midnight,
                   # step 6, the same date as the stand-in files' record boundary (April 16 00:00), so a record is crossed; the aerosol
                   # file's 1ts update frequency re-reads its records every step.
+                  # gal10-dump-strattrop: gal10-dump-ancil-upd with the suite's `chemistry` opt (StratTrop chemistry, FastJX photolysis
+                  # through the fastj link, ancil_option 'updating') but the NWP start dump (the suite's chemistry dump is missing, so the
+                  # StratTrop tracers keep their fixed start values) and stand-in UKCA emission ancillaries (make_standin_ancils.py
+                  # --ukca-emissions), which the Fortran reads only with ancil_option 'updating' (the emission fields are otherwise unset,
+                  # UPSTREAM_ISSUES N21). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
+                  # initialised for dust_and_clim.
       d=$R/atm/glob-$t; mkdir -p "$d"
-      python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ $t = gal10-dump-ancil-upd ] && echo 8 || echo 4) > "$d/case_info.txt"
+      upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop) upd=1 ;; esac
+      ATM_EXTRA_OPTS=$([ $t = gal10-dump-strattrop ] && echo ukca,chemistry) python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ -n "$upd" ] && echo 8 || echo 4) > "$d/case_info.txt"
       cp "$R/mesh-C12/mesh_C12.nc" "$d/"
       cp "$R/atm/scm-bomex/iodef.xml" "$d/"
       sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
@@ -93,8 +100,37 @@ s = s.replace(fd, fd + "".join('\n    <file_definition src="%s%s"/>' % (f, n) fo
 open(p, "w").write(s)
 PY
         $P "$d/configuration.nml" files.start_dump_directory="'dump'" files.ancil_directory="'ancil'"
-        python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
-        if [ $t = gal10-dump-ancil-upd ]; then
+        if [ $t = gal10-dump-strattrop ]; then
+          $P "$d/configuration.nml" files.start_dump_filename="'nwp-gal9_N320L70_C12L70'" initialization.sst_source="'ancillary'"
+          # GLOMAP-mode aerosol (ukca opt) with the GC5 emission ancillaries of the suite's climate opt: UKCA is initialised only for
+          # glomap_mode 'ukca' (um_ukca_init: dust_and_clim takes the dust-only branch, and n_phot_spc stays unset, so photol_rates
+          # is allocated with garbage ndata, 15 GB), and 'updating' then reads every emission ancillary of the GC5 set
+          $P "$d/configuration.nml" \
+            files.emiss_bc_biomass_hi_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_high_1849_2015_time_series'" \
+            files.emiss_bc_biomass_lo_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_low_1849_2015_time_series'" \
+            files.emiss_om_biomass_hi_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_high_1849_2015_time_series'" \
+            files.emiss_om_biomass_lo_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_low_1849_2015_time_series'"
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" --ukca-emissions --glomap-emissions --chem-start
+          # The StratTrop tracers are read from the start dump (init_fd_prognostics_dump reads every field of the FD collection, and XIOS
+          # aborts on a variable missing from the file), and the NWP dump has none. The suite's chemistry fields of the read group go in a
+          # file of their own, the stand-in chemistry start (the XIOS field ids are the same, so the Fortran reads them unchanged).
+          python3 -I - "$d/iodef.xml" "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/iodef_gal_clim_chem.xml" <<'PY'
+import re, sys
+p, suite = sys.argv[1:3]
+s = open(p).read()
+t = open(suite).read()
+t = t[t.index("<!-- Chemistry fields -->"):]
+t = t[:t.index("</field_group>")]
+m = re.search(r'(<file id="read_lfric_fd_dump".*?</file>)', s, re.S)
+new = ('\n      <file id="read_chem_start" name="ancil/chem_start/chem_start" mode="read" output_freq="1ts" convention="UGRID" cyclic="false" enabled=".TRUE.">\n'
+       '       <field_group id="read_chem_start_field_group" >\n' + t + '       </field_group>\n      </file>\n')
+open(p, "w").write(s[:m.end()] + new + s[m.end():])
+PY
+          ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/fastj "$d/fastj"
+        else
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
+        fi
+        if [ -n "$upd" ]; then
           $P "$d/configuration.nml" initialization.ancil_option="'updating'" \
             time.calendar_origin="'2021-03-16 00:00:00'" time.calendar_start="'2021-04-15 21:00:00'"
           # update frequencies (the file's output_freq, which the time axis reads): the suite's are 1mo, and 1ts for the aerosol file, which
