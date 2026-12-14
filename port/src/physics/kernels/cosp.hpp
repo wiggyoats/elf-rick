@@ -4,9 +4,8 @@ namespace lfric::physics {
 
 // cosp_kernel_mod: cosp_code (arguments as the Fortran). A diagnostic that is not sampled is a null pointer (the
 // Fortran's empty_real_data). The two Socrates cloud-generator calls and the kernel's own outputs (sunlit_mask,
-// cloud_thermal_absorptivity, cloud_solar_extinction), then the COSP library call (cosp_mod.cpp): ISCCP is ported
-// (phase 2); with a CALIPSO diagnostic requested it throws unless LFRIC_COSP_PHASE2_ONLY is set (CALIPSO outputs are
-// then left unfilled; phase 3). LFRIC_COSP_PHASE1_ONLY returns before the library call (input captures).
+// cloud_thermal_absorptivity, cloud_solar_extinction), then the COSP library call (cosp_mod.cpp): ISCCP and
+// CALIPSO are ported (phases 2 and 3). LFRIC_COSP_PHASE1_ONLY returns before the library call (input captures).
 void cosp_code(int nlayers, int n_profile, double* pressure_in_wth, double* temperature_in_wth, double* rho_in_wth,
                double* height_wth, double* pressure_in_w3, double* height_w3, double* mv, double* mcl, double* mcf,
                double* n_ice, double* radiative_cloud_fraction, double* liquid_fraction, double* frozen_fraction,

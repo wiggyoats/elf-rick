@@ -13,6 +13,7 @@ regression_atm_glob_gal10_80km 669
 regression_atm_glob_gal10_casim_ukca 1011
 regression_atm_glob_gal10_chebyshev 673
 regression_atm_glob_gal10_clim 1250
+regression_atm_glob_gal10_clim_cosp 2445
 regression_atm_glob_gal10_cons 668
 regression_atm_glob_gal10_cons_mpi6 2639
 regression_atm_glob_gal10_dyn 322

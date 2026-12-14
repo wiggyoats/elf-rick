@@ -1,9 +1,7 @@
 // cosp_mod (socrates/cosp_control/cosp_mod.f90): the interface to COSP2 that the LFRic cosp kernel calls.
-// Phase 2 of the COSP port: the ISCCP simulator (icarus) and the ctp-tau histogram. COSP itself works in
-// single precision (cosp_kinds: wp = sp); the arguments and the diagnostics are double (RealExt).
-// The CALIPSO simulator (lidar_optics, lidar_subcolumn/column, cosp_stats vertical regrid) is phase 3: cosp()
-// throws when a CALIPSO diagnostic is requested, unless LFRIC_COSP_PHASE2_ONLY is set, in which case the CALIPSO
-// diagnostics are left unfilled.
+// The ISCCP simulator (icarus, phase 2) and the CALIPSO simulator (lidar_optics, lidar_subcolumn/column, cosp_stats
+// vertical regrid, phase 3) with the ctp-tau histogram and the CALIPSO diagnostics. COSP itself works in single
+// precision (cosp_kinds: wp = sp); the arguments and the diagnostics are double (RealExt).
 #pragma once
 
 #include "physics/socrates/frt.hpp"

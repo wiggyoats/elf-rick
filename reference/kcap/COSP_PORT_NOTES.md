@@ -208,7 +208,47 @@ arrays `lidar_optics` reads: `mr_hydro` (lscliq, lscice; the other classes are z
    k=0 groups have 1 subcolumn), CFAD SR (15 x 40), cf_40 liq/ice/undet x 0.01, and the cf_40 mask logic (called for all
    three phases in turn; the last call, liquid, wins).
 `CospDiag` already carries the output pointers (`calipso_*`, with the leading dimensions in the header comment). Everything
-is float inside; `lidar_simulator` has the same whole-array style as icarus (per-profile independent). Remove the
-`LFRIC_COSP_PHASE2_ONLY` gate in `cosp()` when CALIPSO is done. Likely Fortran defect, not triggered here: none found
+is float inside; `lidar_simulator` has the same whole-array style as icarus (per-profile independent). (The `LFRIC_COSP_PHASE2_ONLY` gate was removed in phase 3.) Likely Fortran defect, not triggered here: none found
 in the ISCCP path (in `icarus_subcolumn` the `fluxtopinit` variable is read only where it was set; `levmatch` is real-zero
 assigned to an integer, harmless).
+
+## Phase 3 status: done (CALIPSO bit for bit; COSP no longer refused)
+
+Port: `physics/kernels/cosp_mod.cpp` (hand-ported, float throughout like phase 2): the vertical grid of `cosp_init` (40 levels,
+480 m, stored top first) and `cosp_calipso_init` (alpha/beta/gamma), `lidar_optics` (532 nm, `cosp_lidar_ice_type` 0; ice type 1
+throws), `lidar_subcolumn` (with the phase optics: `cmp_backsignal`, `cmp_beta`, the perpendicular signal),
+`cosp_change_vertical_grid` (no log units), `hist1D`, `lidar_column` (regrid to the 40 levels, SR, `cosp_cldfrac`'s cloud detection,
+layered fractions and phase, CFAD, x100), and the `cosp_mod` fill of the diagnostics in the Fortran's order (masks through
+`create_mask`, which also zeroes the undefined value in the field it reads: low/mid/high, then the cf_40 mask called for ice, undet,
+liquid, the last winning, then low/mid/high x0.01, total backscatter with the zero fill of uncalculated subcolumns and element 0 of
+the `(0:nlayers, n_subcol_gen, n_profile)` array left alone, the 15 x 40 CFAD, cf_40 liq/ice/undet x0.01). `lidar_column` runs only
+when a diagnostic other than the total backscatter is requested (the Fortran's `Lcalipso_column`). The `LFRIC_COSP_PHASE2_ONLY` gate
+is removed (`cosp()` no longer throws; with any COSP diagnostic sampled the model now runs COSP); `LFRIC_COSP_PHASE1_ONLY` stays,
+it is how the kernel's inputs are captured.
+
+Not ported because nothing reads the result: `cosp_opaq` (OPAQ cloud types; it has intent(out) outputs only), the cloud-temperature
+and low/mid/high phase outputs of `cosp_cldfrac` (`lidarcldtemp`, `cldlayerphase`, phases 4-6 of `lidarcldphase`; this also skips the
+`print *` consistency check on `cldlayerphase` (line 1130), which prints nothing in this case's log), `lidarcld`, `tautot_S_liq/ice`
+(PARASOL inputs), `cosp_beta_mol`. The `lidar_optics` convective hydrometeors are zero in LFRic, so they are carried as zero arrays and
+their terms add +0.
+
+Check (calls 1-4 of `glob-gal10-clim-cosp`, run as in phase 2 without `LFRIC_COSP_PHASE2_ONLY`): `compare_captures.py --all`: every
+input and output of `cosp` identical bit for bit on all four calls, the 12 `calipso_*` arrays, `isccp_ctp_tau`, `sunlit_mask`, the
+two cloud diagnostics. Non-zero entries (calls 1/2/3/4): `calipso_low_cloud` 0/864/864/863, `calipso_cf_40_lvls_liq` 0/1728/1717/1531,
+`_undet` 0/178/362/247, `calipso_cfad_sr_40_lvls` 34560/44131/45093/42050, `calipso_total_backscatter` 115776/3926016 (x2 more),
+`calipso_*_mask` all set. Full run: log (221 numeric lines) and checksums identical to the Fortran's; run time of the 4 steps about 23 s.
+The test `atm_glob_gal10_clim_cosp` (1 rank) uses the case's own `iodef.xml` (`run_regression.cmake` copies `*.xml` from the case dir).
+
+What this case does NOT exercise (written from the Fortran, untested): mid and high CALIPSO cloud are zero on all four calls and the
+ice and the "ice below 273.15 K" / "liquid below 231.15 K" phase branches (`calipso_cf_40_lvls_ice` is zero; only the liquid-above-231 K,
+false-ice-above-273 K and undefined phases occur), and the phase classification for levels 1-23 (above 8.16 km; `cldy` and
+`ATBperp > 0` is never true there). A run with ice cloud or high cloud would test them.
+
+Likely Fortran defect (not triggered, evidence): `lidar_simulator.f90` line 806 (`cosp_cldfrac`, section 4.1) reads `p1 = pplay(1,nlev)`,
+the pressure of the first point, where the 4.2 loop reads `pplay(i,nlev)` (line 918). It only feeds the `cldlayphase` low/mid/high
+split, which LFRic never reads, and the loop body never runs here. Also `lidar_column` passes `hgt_matrix_half` (np x (nlevels+1)) to the
+`zlev_half(npoints, nlevels)` dummy, so by sequence association the last (surface) half level is dropped; the port reproduces this (the
+captures match). Probably intended as the first `nlevels` half levels, so not a defect to fix.
+
+Phase 4 (still to do): the XIOS output of the COSP fields. `write_diag = .false.` in the case, so `output_diags_for_cosp` (cosp_diags_mod
+204-290) never runs; it needs a case variant with `write_diag = .true.` and the port's XIOS writer for the 16 `cosp__*` fields.

@@ -117,7 +117,8 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    LBCs from file (Met Office data, item 11).
-10. **COSP** (`l_cosp`, the climate opt): diagnostics only. The Fortran runs it only on steps when a COSP
+10. **COSP** (`l_cosp`, the climate opt): done 2026-12-14, ISCCP and CALIPSO bit for bit (`atm_glob_gal10_clim_cosp`; the
+   COSP fields' XIOS output with `write_diag` is not ported). Diagnostics only. The Fortran runs it only on steps when a COSP
    diagnostic is sampled for XIOS output, and nothing it computes feeds back. Only the ISCCP and CALIPSO simulators
    are on. Assessed 2026-12-14 at roughly 8–12 days: (0) a Fortran coverage run and kcap capture of the `cosp` site
    with the climate opt and the COSP diagnostics on; (1) plumbing: `cosp_this_tstep`, `rad_cloud_alg` on COSP steps,
