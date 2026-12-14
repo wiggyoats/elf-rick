@@ -42,13 +42,13 @@ dynamics and physics options but not the data paths.
 | scm_gal10_constrain | yes (test `regression_atm_scm_gal10_constrain`) | passes, bit-for-bit |
 | scm_ral4_comp_tran_ref | yes (test `regression_atm_scm_ral4_comp_tran_ref`) | passes, bit-for-bit |
 | scm_ral4_dice2 | yes (test `regression_atm_scm_ral4_dice2`) | passes, bit-for-bit |
-| scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | `aerosol='um'` (UKCA/GLOMAP) not ported |
+| scm_ukca_land, scm_ukca_sea | no (needs radaer tables) | done 2026-12-14 with RADAER off: all 432 steps bit for bit (`atm_scm_ukca_land`, `atm_scm_ukca_sea`) |
 | scm_hd209458b | no | `chemistry='um'` not ported |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
 | hd209458b-C24 | no (needs socrates-spectral) | `chemistry='um'` not ported |
-| thai_ben1-C48_MG | no (needs socrates-spectral) | idealised test `isot_dry_atm` not ported |
+| thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
 
 ## Tier B: global, from Met Office data (run here with an analytic start)
 
