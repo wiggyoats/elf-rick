@@ -155,6 +155,19 @@ for t in ${@:-aqua}; do
       ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
       $P "$d/configuration.nml" stochastic_physics.blpert_noncumulus_points=.true. \
         ideal_surface.surf_tile_temps=306.0,306.0,306.0,306.0,306.0,306.0,306.0,306.0,306.0,308.0,265.0 ;;
+    thai-isot)   # rose-stem thai_ben1-C48_MG (l38_40km, thai, dry_atm opts; the isot_dry_atm test, TRAPPIST-1e constants and orbit),
+                 # 4 steps. Differs from the task only in the spectral files: the TRAPPIST-1e ones (socrates-spectral thai) are not
+                 # available here, so the radiation uses the ga9 files, and in running 4 steps rather than 72. Mesh: the task's C48_MG.
+      d=$R/atm/glob-thai-isot; mkdir -p "$d"
+      python3 -I "$R/scripts/make_rose_stem_atm_case.py" thai_ben1-C48_MG "$d" 4 > "$d/case_info.txt"
+      mesh=$(grep -o "file_prefix='[^']*'" "$d/configuration.nml" | head -1 | cut -d"'" -f2)
+      [ -f "$R/mesh-${mesh#mesh_}/$mesh.nc" ] || bash "$R/scripts/make_rose_stem_mesh.sh" "${mesh#mesh_}" > /dev/null
+      cp "$R/mesh-${mesh#mesh_}/$mesh.nc" "$d/"
+      cp "$R/atm/scm-bomex/iodef.xml" "$d/"
+      sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" radiation.spectral_file_lw="'spec/sp_lw_ga9'" radiation.spectral_file_sw="'spec/sp_sw_ga9'"
+      echo "thai-isot: $(head -1 $d/case_info.txt)" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

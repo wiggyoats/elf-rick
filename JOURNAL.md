@@ -5491,3 +5491,16 @@ Fortran captures of `ageofair_code` (patched into the transport capture build), 
 reset: identical. The field is in no checksum or log line, so the regression does not cover it; its checkpointing
 and XIOS output are not ported.
 
+## 2026-12-14 — isot_dry_atm (the thai task): glob-thai-isot bit for bit
+
+`atm_glob_thai_isot` (1 rank, 4 steps) runs the rose-stem `thai_ben1-C48_MG` task's configuration (C48_MG, l38_40km,
+thai and dry_atm opts: the TRAPPIST-1e planet, orbit and star, a dry atmosphere, `bl_levels=37`) and matches the
+Fortran in the checksums and every numeric log line. The one difference from the task: the thai spectral files
+(`socrates-spectral`) are not here, so radiation uses the ga9 spectra.
+
+Ported for it: the `isot_dry_atm` initial state (the isothermal reference profile of isot_atm with no vapour, and no
+top-level humidity reduction; refused on planar meshes); `solang` with a user-set hour-angle increment and the
+tidally locked case (`hour_angle_inc=0`); JULES `l_use_dtstar_sea`; namelist defaults for `l_sea_alb_var_chl` and
+`l_var_rainfrac` when the opts remove them; and the split transport no longer applies the `virtual_dry` factor
+to theta in a dry run (it is exactly 1 there; the old code read the absent mixing ratios).
+

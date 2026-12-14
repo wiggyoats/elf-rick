@@ -112,7 +112,8 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); strattrop chemistry (blocked: the Fortran's StratTrop emission fields are unset on an analytic start, UPSTREAM_ISSUES N21) and RADAER remain. ~~The Smagorinsky Leonard term (rce)~~
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
-8. **Exoplanets**, if socrates-spectral can be obtained.
+8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
+   locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    LBCs from file (Met Office data, item 10).

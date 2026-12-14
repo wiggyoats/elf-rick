@@ -25,7 +25,7 @@ inline double ti_max = -32768.0 * 32768.0;  // rmdi until init_hydrology
 inline void init_hydrology(const lfric::NamelistFile& nml) {
   l_hydrology = nml.get_logical("jules_hydrology", "l_hydrology");
   l_inland = nml.get_logical("jules_hydrology", "l_inland");
-  l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac");
+  l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac", false);
   l_top = true;
   nfita = 30;
   ti_max = 10.0;
