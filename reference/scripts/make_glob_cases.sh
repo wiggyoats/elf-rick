@@ -308,6 +308,28 @@ assert fd in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
+    gal10-iau|gal10-iau-inst)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
+                  # stand-in increment file (make_standin_iau.py: the suite's file_def_iau.xml layout, synthetic values; iau_path 'iau/iau_inc').
+                  # gal10-iau: iau_mode 'time_window', the increments added at steps 1 to 4 (iau_ts_start 1, iau_window_length 5400 s: four
+                  # steps, weight 1/4) as the suite's eda opt does, with PC2 assimilation (iau_pc2) and wet-density increments
+                  # (iau_wet_density), the increments dropped at step 5 (iau_ts_start must be 1: UPSTREAM_ISSUES N27). gal10-iau-inst: iau_mode 'instantaneous' (the suite's da opt): the
+                  # increments (weight 1) are added once, to the initial state, without PC2.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      sed -i 's/steps=24/steps=8/' "$d/case_info.txt"
+      $P "$d/configuration.nml" time.timestep_end="'8'" section_choice.iau=.true. files.iau_path="'iau/iau_inc'" iau.iau_wet_density=.true. \
+        $([ $t = gal10-iau ] && echo "iau.iau_mode='time_window' iau.iau_ts_start=1 iau.iau_window_length=5400 iau.iau_pc2=.true." || echo "iau.iau_mode='instantaneous' iau.iau_pc2=.false.")
+      cp "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_iau.xml" "$d/file_def_iau.xml"
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
+assert fd in s and "file_def_iau" not in s
+open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_iau.xml"/>'))
+PY
+      python3 -I "$R/scripts/make_standin_iau.py" "$d" "$d/mesh_C12.nc" ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

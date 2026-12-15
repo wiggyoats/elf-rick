@@ -7,6 +7,7 @@
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/lbc_file.hpp"
+#include "apps/gungho_model/iau.hpp"
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/start_dump.hpp"
 
@@ -183,9 +184,35 @@ Settings Settings::from_file(const std::string& path) {
       }
     }
     for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
-             {"section_choice", "iau"}, {"section_choice", "iau_sst"},
-             {"section_choice", "iau_surf"}})
+             {"section_choice", "iau_sst"}, {"section_choice", "iau_surf"}})
       if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
+    if (nml.get_logical("section_choice", "iau", false)) {
+      // The incremental analysis update (iau.cpp): the analysis increments of a single file. Everything else the &iau namelist
+      // offers is refused.
+      Settings::Iau& iau = s.iau;
+      iau.on = true;
+      iau.mode = nml.get_string("iau", "iau_mode", "instantaneous");
+      iau.path = nml.get_string("files", "iau_path");
+      iau.pc2 = nml.get_logical("iau", "iau_pc2", false);
+      iau.wet_density = nml.get_logical("iau", "iau_wet_density", false);
+      iau.tendency_ainc = nml.get_logical("iau", "iau_tendency_ainc", false);
+      iau.ts_start = nml.raw("iau", "iau_ts_start") ? nml.get_int("iau", "iau_ts_start") : 1;
+      iau.window_length = nml.raw("iau", "iau_window_length") ? nml.get_int("iau", "iau_window_length") : 0;
+      const auto refuse = [&](const std::string& what) {
+        if (ph.unported.empty()) ph.unported = "iau: " + what;
+      };
+      if (iau.mode != "instantaneous" && iau.mode != "time_window") refuse("iau_mode='" + iau.mode + "'");
+      if (nml.get_logical("iau", "iau_ainc_multifile", false)) refuse("iau_ainc_multifile=.true. (the increments read in several files)");
+      if (nml.get_logical("iau", "iau_outerloop", false)) refuse("iau_outerloop=.true.");
+      if (nml.get_logical("iau", "iau_use_addinf", false)) refuse("iau_use_addinf=.true. (additive inflation)");
+      if (nml.get_logical("iau", "iau_use_bcorr", false)) refuse("iau_use_bcorr=.true. (bias correction)");
+      if (nml.get_logical("iau", "iau_use_pertinc", false)) refuse("iau_use_pertinc=.true. (control-pert increments)");
+      if (nml.get_logical("iau", "iau_use_level_one_temp", false)) refuse("iau_use_level_one_temp=.true.");
+      if (!iau.wet_density) refuse("iau_wet_density=.false. (dry density increments: the suite's file definition has no such field)");
+      if (iau.mode == "time_window" && iau.ts_start != 1)
+        refuse("iau_ts_start > 1 (the Fortran stops: UPSTREAM_ISSUES N27)");
+      if (parallel::size() > 1) refuse("several processes (XIOS here has no parallel netCDF)");
+    }
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
     // conservation.cpp and moisture_conservation: the budgets and the water species.
     ph.external_forcing = nml.get_logical("section_choice", "external_forcing", false);
@@ -1641,6 +1668,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
   if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
+  // gungho_init_fields reads the IAU increments; gungho_driver adds them to the initial state when they are instantaneous
+  iau_initialise(model);
+  iau_initial_update(model);
   initialise_output(model);
   if (s.use_physics && s.physics.write_conservation_diag) {
     conservation_algorithm(model);
@@ -1652,6 +1682,7 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   advance_output(model, timestep);
   // gungho_driver's step: the LBCs read from a file are updated for the date the clock ticked to, before the step's start
   if (model.lam && model.lam->file) lbc_file_update(model, timestep);
+  iau_step(model, timestep);  // iau_main_alg
   log_event("Start of timestep " + std::to_string(timestep));
   model.timestep = timestep;
   // gungho_driver: the random-parameter scheme before the step
