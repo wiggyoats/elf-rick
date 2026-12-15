@@ -38,6 +38,11 @@ inline void init_albedo(const lfric::NamelistFile& nml) {
       if (name == k) i = nml.get_int("jules_surface_types", k);
     if (i < 1 || i > npft) throw std::runtime_error("pftparm: pft name " + name + " not recognised");
     if (g.raw("jules_pftparm", "lai_alb_lim_io")) lai_alb_lim[i - 1] = g.get_real("jules_pftparm", "lai_alb_lim_io");
+    for (std::size_t q = 0; q < 8; ++q) {
+      static const char* const keys[8] = {"omegal_io", "omnirl_io", "alparl_io", "alnirl_io", "omegau_io", "omniru_io", "alparu_io", "alniru_io"};
+      std::vector<double>* const vs[8] = {&omegal, &omnirl, &alparl, &alnirl, &omegau, &omniru, &alparu, &alniru};
+      if (g.raw("jules_pftparm", keys[q])) (*vs[q])[i - 1] = g.get_real("jules_pftparm", keys[q]);
+    }
   }
 }
 }  // namespace pftparm
@@ -49,6 +54,8 @@ inline void init_albedo(const lfric::NamelistFile& nml) {
   albsnc_nvg = nml.get_real_list("jules_nvegparm", "albsnc_nvg_io");
   albsnf_nvgl.assign(albsnf_nvg.size(), jules_albedo_mod::rmdi);
   albsnf_nvgu.assign(albsnf_nvg.size(), jules_albedo_mod::rmdi);
+  if (nml.raw("jules_nvegparm", "albsnf_nvgl_io")) albsnf_nvgl = nml.get_real_list("jules_nvegparm", "albsnf_nvgl_io");
+  if (nml.raw("jules_nvegparm", "albsnf_nvgu_io")) albsnf_nvgu = nml.get_real_list("jules_nvegparm", "albsnf_nvgu_io");
 }
 }  // namespace nvegparm
 

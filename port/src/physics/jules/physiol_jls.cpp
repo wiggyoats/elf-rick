@@ -8,9 +8,11 @@
 
 #include "physics/fortran.hpp"
 #include "physics/jules/albpft.hpp"
+#include "physics/jules/albpft_jls_mod.hpp"
 #include "physics/jules/cancap.hpp"
 #include "physics/jules/leaf_lit.hpp"
 #include "physics/jules/microbe.hpp"
+#include "physics/jules/modules/jules_albedo_mod.hpp"
 #include "physics/jules/modules/jules_hydrology_mod.hpp"
 #include "physics/jules/modules/jules_irrig_mod.hpp"
 #include "physics/jules/modules/jules_radiation_mod.hpp"
@@ -42,6 +44,7 @@ void physiol_init(const lfric::NamelistFile& nml) {
   jules_surface_mod::init_veg(nml);
   jules_radiation_mod::init(nml);
   jules_urban_mod::init(nml);
+  pftparm::init_albedo(nml);  // (the observed-albedo limits of albpft)
 }
 
 void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int nsoilt, int dim_cslayer,
@@ -65,7 +68,7 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
              V2<double> terpene_pft, V1<double> methanol_gb, V2<double> methanol_pft, V1<double> acetone_gb,
              V2<double> acetone_pft, V2<double> fapar_diag_pft, V2<double> apar_diag_pft, V1<double> apar_diag_gb,
              V2<double> smc_irr_soilt, V3<double> bexp_soilt, V3<double> sathh_soilt, V1<bool> l_soil_point,
-             V1<double> diff_frac) {
+             V1<double> diff_frac, V3<double> albobs_scaling_surft) {
   using namespace jules_vegetation_mod;
   using jules_surface_types_mod::lake;
   using jules_surface_types_mod::soil;
@@ -84,7 +87,6 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   if (l_triffid) throw std::runtime_error("physiol: l_triffid not ported");
   if (l_crop) throw std::runtime_error("physiol: l_crop not ported");
   if (l_use_pft_psi) throw std::runtime_error("physiol: l_use_pft_psi not ported");
-  if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("physiol: l_albedo_obs not ported");
   if (l_co2_interactive) throw std::runtime_error("physiol: l_co2_interactive not ported");
   if (can_rad_mod != 5 && can_rad_mod != 6) throw std::runtime_error("physiol: can_rad_mod 1 and 4 not ported");
   // l_moruses_emissivity only acts where l_emis_surft_set(urban_canyon) is false (checked at the emissivity block)
@@ -244,15 +246,30 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   // Canopy radiation profiles (can_rad_mod /= 1)
   //-----------------------------------------------------------------------
   {
-    const int albpft_call = 0;  // l_albedo_obs is .FALSE.
-    for (int n = 1; n <= npft; ++n) {
-      set_soil_alb_components(land_pts, col(albsoil_soilt, m), cosz_gb.view(), slab(albudir.view(), n),
-                              slab(albudif.view(), n));
-    }
+    // l_albedo_obs: scale the input PFT scattering and reflectivity parameters to match the albedo obs, using the
+    // pre-corrected scalings (albpft_call 2); else do not
+    const int albpft_call =
+        (jules_radiation_mod::l_albedo_obs && jules_radiation_mod::l_spec_albedo && !jules_radiation_mod::l_spec_alb_bs) ? 2 : 0;
     const bool l_getprofile = true;
-    albpft(l_getprofile, land_pts, ilayers, albpft_call, can_rad_mod, surft_pts, surft_index, cosz_gb.view(),
-           lai_pft, albudir.view(), albudif.view(), alb_type_dummy.view(), fapar_dir.view(), fapar_dif.view(),
-           fapar_dir2dif.view(), fapar_dif2dif.view(), fapar_dir2dir.view(), fsun.view());
+    if (albpft_call > 0) {
+      // all underlying albedos are that of bare soil, scaled (albobs scaling is not soil tile-aware)
+      for (int n = 1; n <= npft; ++n) {
+        set_soil_alb_components(land_pts, col(albsoil_soilt, m), cosz_gb.view(), slab(albudir.view(), n),
+                                slab(albudif.view(), n), &albobs_scaling_surft(1, soil, 1), &albobs_scaling_surft(1, soil, 2));
+      }
+      albpft(l_getprofile, land_pts, ilayers, albpft_call, &surft_pts(1), &surft_index(1, 1), &cosz_gb(1), &lai_pft(1, 1),
+             albudir.v.data(), albudif.v.data(), alb_type_dummy.v.data(), fapar_dir.v.data(), fapar_dif.v.data(),
+             fapar_dir2dif.v.data(), fapar_dif2dif.v.data(), fapar_dir2dir.v.data(), fsun.v.data(),
+             &albobs_scaling_surft(1, 1, 1));
+    } else {
+      for (int n = 1; n <= npft; ++n) {
+        set_soil_alb_components(land_pts, col(albsoil_soilt, m), cosz_gb.view(), slab(albudir.view(), n),
+                                slab(albudif.view(), n));
+      }
+      albpft(l_getprofile, land_pts, ilayers, albpft_call, can_rad_mod, surft_pts, surft_index, cosz_gb.view(),
+             lai_pft, albudir.view(), albudif.view(), alb_type_dummy.view(), fapar_dir.view(), fapar_dif.view(),
+             fapar_dir2dif.view(), fapar_dif2dif.view(), fapar_dir2dir.view(), fsun.view());
+    }
   }
 
   //-----------------------------------------------------------------------

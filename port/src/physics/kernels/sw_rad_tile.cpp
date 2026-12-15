@@ -36,8 +36,8 @@ bool l_urban2t_cfg = false;
 void sw_rad_tile_code(int32_t /*nlayers*/, int32_t seg_len, double* tile_sw_direct_albedo,
                       double* tile_sw_diffuse_albedo, const double* tile_fraction, const double* leaf_area_index,
                       const double* canopy_height, const double* sd_orog_2d, const double* soil_albedo,
-                      const double* /*soil_roughness*/, const double* /*albedo_obs_vis*/,
-                      const double* /*albedo_obs_nir*/, double* /*albedo_obs_scaling*/,
+                      const double* /*soil_roughness*/, const double* albedo_obs_vis,
+                      const double* albedo_obs_nir, double* albedo_obs_scaling,
                       const double* tile_temperature, const double* tile_snow_mass,
                       const double* tile_snow_rgrain, const double* snow_depth,
                       const double* snowpack_density, const double* snow_soot, const double* chloro_sea,
@@ -49,8 +49,8 @@ void sw_rad_tile_code(int32_t /*nlayers*/, int32_t seg_len, double* tile_sw_dire
                       const double* urbalbrd, int32_t n_band, int32_t ndf_sw_tile, int32_t /*undf_sw_tile*/,
                       const int32_t* map_sw_tile, int32_t ndf_tile, int32_t /*undf_tile*/, const int32_t* map_tile,
                       int32_t ndf_pft, int32_t /*undf_pft*/, const int32_t* map_pft, int32_t ndf_2d,
-                      int32_t /*undf_2d*/, const int32_t* map_2d, int32_t /*ndf_scal*/, int32_t /*undf_scal*/,
-                      const int32_t* /*map_scal*/, int32_t ndf_sice, int32_t /*undf_sice*/,
+                      int32_t /*undf_2d*/, const int32_t* map_2d, int32_t ndf_scal, int32_t /*undf_scal*/,
+                      const int32_t* map_scal, int32_t ndf_sice, int32_t /*undf_sice*/,
                       const int32_t* map_sice, int32_t ndf_w3, int32_t /*undf_w3*/, const int32_t* map_w3,
                       int32_t ndf_wth, int32_t /*undf_wth*/, const int32_t* map_wth,
                       const std::vector<double>& wavelength_short, const std::vector<double>& wavelength_long,
@@ -60,13 +60,14 @@ void sw_rad_tile_code(int32_t /*nlayers*/, int32_t seg_len, double* tile_sw_dire
   const int nice = jules_sea_seaice_mod::nice;
   const int nice_use = nice;
   const int npft = st::npft, ntype = st::ntype, ice = st::ice;
-  if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("sw_rad_tile: l_albedo_obs not ported");
+  const bool l_albedo_obs = jules_radiation_mod::l_albedo_obs;
 
   // Fortran 2-D map(ndf, seg_len): map(1, i)
   auto m_tile = [&](int i) { return map_tile[std::size_t(i - 1) * ndf_tile]; };
   auto m_pft = [&](int i) { return map_pft[std::size_t(i - 1) * ndf_pft]; };
   auto m_sw = [&](int i) { return map_sw_tile[std::size_t(i - 1) * ndf_sw_tile]; };
   auto m_2d = [&](int i) { return map_2d[std::size_t(i - 1) * ndf_2d]; };
+  auto m_scal = [&](int i) { return map_scal[std::size_t(i - 1) * ndf_scal]; };
   auto m_sice = [&](int i) { return map_sice[std::size_t(i - 1) * ndf_sice]; };
   auto m_w3 = [&](int i) { return map_w3[std::size_t(i - 1) * ndf_w3]; };
   auto m_wth = [&](int i) { return map_wth[std::size_t(i - 1) * ndf_wth]; };
@@ -197,13 +198,21 @@ void sw_rad_tile_code(int32_t /*nlayers*/, int32_t seg_len, double* tile_sw_dire
     soot_gb(l) = soot_ij(i);
     cosz_gb(l) = cosz_ij(i);
   }
+  // Observed albedo
+  A1<double> albobs_vis_gb(1, lf, 0.0), albobs_nir_gb(1, lf, 0.0);
+  A3<double> albobs_scaling_surft(1, lf, 1, ntype, 1, 2, 0.0);
+  if (l_albedo_obs)
+    for (l = 1; l <= land_field; ++l) {
+      albobs_vis_gb(l) = albedo_obs_vis[m_2d(land_index(l)) - 1];
+      albobs_nir_gb(l) = albedo_obs_nir[m_2d(land_index(l)) - 1];
+    }
   A3<double> alb_surft(1, lf, 1, n_land_tile, 1, 4, 0.0);
   A2<double> land_albedo_ij(1, seg_len, 1, 4, 0.0), snowdep_surft(1, lf, 1, n_land_tile, 0.0);
   if (land_field > 0)
     jules_land_albedo(seg_len, land_field, n_land_tile, land_index, surft_pts, surft_index, albsoil_soilt, cosz_gb,
                       soot_gb, ho2r2_orog_gb, lai_pft, canht_pft, rgrain_surft, snow_surft, frac_surft, alb_surft,
                       land_albedo_ij, snowdep_surft, albwl_gb, albrd_gb, hwr_gb, l_lice_point, snowdepth_surft,
-                      rho_snow_grnd_surft);
+                      rho_snow_grnd_surft, albobs_vis_gb, albobs_nir_gb, albobs_scaling_surft);
 
   jules_ssi_albedo(flandg.v.data(), ice_fract_ij.v.data(), tstar_ij.v.data(), tstar_sice_sicat.v.data(),
                    cosz_ij.v.data(), ws_10m_sea.v.data(), chloro.v.data(), seg_len, n_band, n_band, nice, nice_use,
@@ -268,7 +277,16 @@ void sw_rad_tile_code(int32_t /*nlayers*/, int32_t seg_len, double* tile_sw_dire
       }
     }
   }
-  // l_albedo_obs (false): the observed-albedo scaling is not written.
+  // Scaling factors needed for use in surface exchange code
+  if (l_albedo_obs) {
+    // (rad_nband = 2 with l_spec_albedo)
+    for (int i_band = 1; i_band <= 2; ++i_band)
+      for (int n = 1; n <= n_land_tile; ++n) {
+        const int df_rtile = n_land_tile * (i_band - 1) + n - 1;
+        for (l = 1; l <= land_field; ++l)
+          if (fland(l) > 0.0) albedo_obs_scaling[m_scal(land_index(l)) + df_rtile - 1] = albobs_scaling_surft(l, n, i_band);
+      }
+  }
 }
 
 namespace {

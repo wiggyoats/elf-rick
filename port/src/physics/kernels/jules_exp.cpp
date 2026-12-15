@@ -309,6 +309,7 @@ void jules_exp_code(
   auto msmtile = [&](int d, int i) { return map1(map_smtile, ndf_smtile, d, c0 + i); };
   auto msice = [&](int d, int i) { return map1(map_sice, ndf_sice, d, c0 + i); };
   auto msurf = [&](int d, int i) { return map1(map_surf, ndf_surf, d, c0 + i); };
+  auto mscal = [&](int d, int i) { return map1(map_scal, ndf_scal, d, c0 + i); };
   auto mdust = [&](int d, int i) { return map1(map_dust, ndf_dust, d, c0 + i); };
   auto tile_st = [&](int d, int m, int i) { return tile_st_g(d, m, c0 + i); };
   auto u_st = [&](int d, int m, int i) { return u_st_g(d, m, c0 + i); };
@@ -494,6 +495,7 @@ void jules_exp_code(
     LS.ho2r2_orog_gb = Z1(lf);
     LS.sil_orog_land_gb = Z1(lf);
     LS.diff_frac = Z1(n);  // (per column, indexed by land_index in physiol)
+    LS.albobs_scaling_surft = Z3(lf, jules_surface_types_mod::ntype, jules_radiation_mod::l_spec_albedo ? 2 : 1);
     LS.surf_hgt_surft = Z2(lf, n_land_tile);
     LS.lw_down_elevcorr_surft = Z2(lf, n_land_tile);
     LS.snowdep_surft = Z2(lf, n_land_tile);
@@ -623,7 +625,17 @@ void jules_exp_code(
       }
       if (LS.smvcst_soilt(l, 1, 1) > 0.0) LS.l_soil_point(l) = true;
     }
-    if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("jules_exp: l_albedo_obs not ported");
+    // Scaling factors needed for use in surface exchange code
+    if (jules_radiation_mod::l_albedo_obs) {
+      const int rad_nband = jules_radiation_mod::l_spec_albedo ? 2 : 1;
+      for (l = 1; l <= lf; ++l) {
+        const int i = LS.land_index(l);
+        if (flandg(i, 1) > 0.0)
+          for (int nb = 1; nb <= rad_nband; ++nb)
+            for (int ii = 1; ii <= n_land_tile; ++ii)
+              LS.albobs_scaling_surft(l, ii, nb) = at(albedo_obs_scaling, mscal(1, i) + n_land_tile * (nb - 1) + ii - 1);
+      }
+    }
     for (int i = 1; i <= n; ++i) LS.cosz_ij(i, 1) = at(cos_zen_angle, m2d(1, i));
     for (l = 1; l <= lf; ++l) {
       const int i = LS.land_index(l);

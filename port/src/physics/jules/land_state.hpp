@@ -47,6 +47,7 @@ struct LandState {
   B1 l_emis_surft_set;
   // jules_vars
   A1<double> ho2r2_orog_gb, sil_orog_land_gb, diff_frac;
+  A3<double> albobs_scaling_surft;  // (land, ntype, rad_nband): the observed-albedo scaling of l_albedo_obs
   A2<double> surf_hgt_surft, lw_down_elevcorr_surft, snowdep_surft, unload_backgrnd_pft;
   // chemvars / trifctl / urban / lake
   A1<double> urban_ztm_gb, o3_gb, gpp_gb, npp_gb, resp_p_gb, urban_hwr_gb, urban_hgt_gb, urban_disp_gb, urban_wrr_gb,

@@ -97,10 +97,47 @@ them last in the step):
   jules_exp and UKCA dates are start + n dt.
 Port: `ancil::Updater` (ancil.hpp, ancil_fill.cpp) holds the Axis state (time_data, index_data, window, next dates) and is
 stepped by `AtmPhysics::update_ancils` at the end of `step` (gungho_model.cpp); the start-up reads use the same axes. The update
-frequency is read from the case's iodef.xml (includes expanded, last definition wins). Not ported with 'updating': the other
-axes (albedo, snow analysis, murk, UKCA emissions, easy aerosol), a window moving past its 3 records between re-reads.
+frequency is read from the case's iodef.xml (includes expanded, last definition wins). Not ported with 'updating': a window moving past its 3 records between re-reads (the other axes: the section on glob-gal10-dump-ancil-clim).
 Result: all 431 numeric log lines and every checksum identical over the 8 steps (ctest atm_glob_gal10_dump_ancil_upd); with
 `fixed` on the same case the run first differs at step 7, so the update is exercised.
+
+## The other updating paths (case glob-gal10-dump-ancil-clim): albedo, oxidants, easy aerosol match; snow analysis, murk, cdnc, GC3 not
+
+Case (`make_glob_cases.sh gal10-dump-ancil-clim`): glob-gal10-dump-ancil with `glomap_mode='ukca'` (7-mode GLOMAP, RADAER, GC5 emissions,
+`chem_scheme='offline_ox'`), `l_albedo_obs`, `easyaerosol_sw` and `_lw`, `ancil_option='updating'`, `sst_source='ancillary'`. 8 steps from 2021-04-15 21:00
+with `calendar_origin` 2021-01-16, so that the five-day, the monthly and the daily populations all fall at midnight (step 6) with the April record
+boundary. Stand-ins (`make_standin_ancils.py --glomap-emissions --albedo --oxidants --easy-aerosol --calendar-start=...`, synthetic values) in `ancil/`
+(40 files, 353 MB, git-ignored). Fortran run 78 s, 6.8 GB peak (GNU time). The iodef gives the oxidant, easy and albedo files `output_freq` 3h so they are re-read at step 6.
+Where the Fortran does these (init_ancils_mod.f90; time axes in the order: pft, sea, sst, sea_ice, [snow], albedo_vis, albedo_nir, ozone, [murk],
+aerosols, emissions, oxidants, easy aerosol):
+- **Albedo** (`l_albedo_obs`, :308-326): axes `albedo_vis_time`/`albedo_nir_time` (file ids `albedo_vis_ancil`/`albedo_nir_ancil`, monthly climatology,
+  pop daily), fields `albedo_obs_vis/nir` (2D, one value). Variables `surface_diffuse_albedo_of_photosynthetically_active_radiation_assuming_no_snow` and
+  `..._of_near_infra_red_radiation_assuming_no_snow`. Also needs per-PFT `alnirl alparl omegal omnirl alniru alparu omegau omniru` and `albsnf_nvgl/u_io`
+  (CHECK_JULES_PFTPARM and CHECK_COMPATIBLE_OPTIONS abort without; the case takes the suite's version31_32 values). Use: sw_rad_tile (reads the obs albedos
+  at land points, `jules_land_albedo` scales the model snow-free albedo to them, writes `albedo_obs_scaling`, :592-596, :723-733) and jules_exp (:1207-1218, hands
+  the scaling to `physiol`: albpft_call 2). In `jules_land_albedo` the embedded-snow `albpft` call is albpft_call 2 (not 0) with l_albedo_obs (:817).
+- **Offline oxidants** (:636-690; only with glomap ukca, ancil updating, chem_scheme offline_ox): five yearly axes `h2o2_limit_time`... `oh_time` (files
+  `<name>_ancil`, pop daily), 3D wtheta fields `h2o2_limit ho2 no3 o3 oh`, variables `H2O2 HO2 NO3 O3 OH` (time, levels, face).
+- **EasyAerosol** (`easyaerosol_sw/lw` with updating, :693-760): axes `easy_{asymmetry,absorption,extinction}_{sw,lw}_time`, pop `five_days` (5 d from the
+  origin), files `easy_*_ancil` in `ea_ancil_directory`, fields with `ndata` = n_sw_band / n_lw_band, ndata_first (file dims (bands, time, levels, face); a cell's
+  value of level k and band i at k*ndata + i). Read by `easyaerosol_alg` (slow_physics_alg, after radaer_alg, every n_radaer_step*n_radstep steps): the aer kernel sets
+  aer_mix_ratio of the last mode (0 at k=0, 1 above), sw/lw put absorption = easy_abs/rho, scattering = (ext-abs)/rho, asymmetry = easy_asym into mode n_radaer_mode+1 of
+  each band (sw: zero at unlit points when n_radaer_step is 1). `mode_dimen` = n_radaer_mode + 1 (um_physics_init), so the aer_* radiation fields grow by a mode.
+- Port: `ancil_fill.cpp` (axes, `fill_time_ndata_first`, `five_days`), `time_axis.hpp` (`AxisField::ndata_first`), `kernels/easyaerosol.cpp` (three kernels),
+  `AtmPhysics::easyaerosol_alg`, the allocated list for albedo_obs_* and easy_*, `jules_land_albedo`/`set_soil_alb_components`/`physiol`/`sw_rad_tile`/`jules_exp`
+  for l_albedo_obs. `atm_sites.inc` gained the easyaerosol sites and layouts from a capture of this case (`ATM_SITES_CASES=glob:gal10-dump-ancil-clim
+  tools/gen_atm_sites.py`; only those rows merged: the generator reports layout CONFLICTs for the aer_* fields, whose sizes the mode axes override).
+- **Result**: bit for bit over the 8 steps (431 numeric log lines and every checksum identical; `atm_glob_gal10_dump_ancil_clim`, 1635 MB peak). First run differed
+  at sw_rad_tile (vegetation tiles) until the embedded-snow `albpft_call = 2` was added; every kernel call of calls 1,2,3,6,7 then identical.
+- **Not done**:
+  - **Snow analysis** (`snow_source='surf'`, axis `snow_time`, file `snow_analysis_ancil`, window 1, single record, yearly false): blocked in the Fortran. With
+    `init_option='fd_start_dump'` `read_state(ancil_fields)` (gungho_init_fields_mod.X90:986) reads the `*_in` snow fields by their own names, which have no XIOS
+    field ids ("object tile_snow_mass_in not found"); with ids supplied it next fails in `remove_field` of the `_in` fields from the depository (:1054-1056).
+    The suite uses `surf` only with `init_option='checkpoint_dump'` (it skips that read), which the port cannot read. UPSTREAM_ISSUES N31, N32.
+  - **Murk** (`murk`, `murk_prognostic`): not attempted. The murk prognostic reaches the semi-implicit tracer advection, `murk_alg`, boundary-layer tracer mixing
+    with scavenging, the visibility diagnostics, CASIM and the SOCRATES aerosol set-up (`socrates_set_aer`): several kernels and algorithms, no suite configuration of the case set uses it.
+  - **easyaerosol_cdnc** (`cloud_drop_no_conc`, 3D, five_days) and **GC3 emissions** (so2_high and the 3D biomass fields): the port still refuses them (`ancil_fill.cpp`).
+  - 6 ranks (the Fortran needs per-rank files from this XIOS, as for every ancillary case).
 
 ## StratTrop (case glob-gal10-dump-strattrop): the Fortran runs, the port does not yet
 

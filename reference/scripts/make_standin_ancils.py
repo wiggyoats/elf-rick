@@ -15,6 +15,10 @@ With --glomap-emissions it writes the thirteen GLOMAP-mode emission files that t
 glomap_mode 'ukca' and ancil_option 'updating' (BC, OC and SO2 time series 2020-2022, DMS, monoterpene, ocean DMS and
 natural SO2); the time-series files hold 36 monthly records so that a run in 2021 falls inside them.
 
+With --albedo, --oxidants, --easy-aerosol, --cdnc and --murk it writes the stand-ins of the other 'updating' paths
+(l_albedo_obs: albedo_vis/albedo_nir; the offline oxidants h2o2_limit, ho2, no3, o3, oh; easyaerosol_sw/lw: six band-resolved
+climatologies; easyaerosol_cdnc; murk_prognostic: the murk emission).
+
 With --ukca-emissions it also writes the twelve StratTrop emission files that the suite's `chemistry` opt reads
 (emiss_c2h6_ancil ... emiss_no_aircrft_ancil, at the opt's paths, which end in .nc.ugrid; XIOS adds .nc).
 
@@ -119,11 +123,27 @@ CHEM_TRACERS = {
     "csul": (1.5e-9, 1.0e-10), "cs2": (1.0e-11, 1.0e-13), "h2s": (1.0e-11, 1.0e-13), "msa": (1.0e-12, 1.0e-13),
     "passive_o3": (5.0e-8, 6.0e-6), "age_of_air": (0.0, 1.0e7),
 }
+# the other updating paths (flags --albedo --oxidants --easy-aerosol --cdnc --murk): XIOS file id -> path under ancil_directory
+# (the easy aerosol files sit under ea_ancil_directory in the Fortran; the stand-ins keep them under ancil_directory)
+EXTRA_PATHS = {
+    "albedo": {"albedo_vis_ancil": "albedo/standin/qrclim.albedo_vis", "albedo_nir_ancil": "albedo/standin/qrclim.albedo_nir"},
+    "oxidants": {"h2o2_limit_ancil": "oxidants/standin/ukca_oxid_clim_H2O2", "ho2_ancil": "oxidants/standin/ukca_oxid_clim_HO2",
+                 "no3_ancil": "oxidants/standin/ukca_oxid_clim_NO3", "o3_ancil": "oxidants/standin/ukca_oxid_clim_O3",
+                 "oh_ancil": "oxidants/standin/ukca_oxid_clim_OH"},
+    "easy-aerosol": {"easy_asymmetry_sw_ancil": "easy/standin/volc_aer_asymmetry_sw", "easy_absorption_sw_ancil": "easy/standin/volc_aer_absorption_sw",
+                     "easy_extinction_sw_ancil": "easy/standin/volc_aer_extinction_sw", "easy_asymmetry_lw_ancil": "easy/standin/volc_aer_asymmetry_lw",
+                     "easy_absorption_lw_ancil": "easy/standin/volc_aer_absorption_lw", "easy_extinction_lw_ancil": "easy/standin/volc_aer_extinction_lw"},
+    "cdnc": {"cloud_drop_no_conc_ancil": "easy/standin/n96e_PI_clim_easy_cdnc"},
+    "murk": {"emiss_murk_ancil": "aerosol_clims/murk/qrclim.murk_L70_O70.ugrid"},
+}
+# the time axis of these files is in days (the others' in hours)
+DAYS_TIME_FILES = {"albedo_vis_ancil", "albedo_nir_ancil"}
 # which file_def_ancil_*.xml defines each file
 DEF_FILES = ["file_def_ancil_main.xml", "file_def_ancil_gal.xml", "file_def_ancil_hadisst.xml"]
 
+SW_BANDS, LW_BANDS = 6, 9     # the GA9 spectral files
 AXIS_LEN = {"land_tiles": 9, "plant_func_types": 5, "dust_divisions": 6, "full_levels": 71, "time": 12,
-            "sea_ice_categories": 1}
+            "sea_ice_categories": 1, "sw_bands": SW_BANDS, "lw_bands": LW_BANDS}
 NLEV = 71
 REF_DATE_HOURS = "hours since 2000-01-01 00:00:00"
 REF_DATE_DAYS = "days since 2000-01-01 00:00:00"
@@ -434,6 +454,68 @@ class Fields:
         return self.each(lambda i, lon, lat, lf: 0.0 if lf == 0.0 else
                          max(0.1, base * (1.0 + amp * season(month, math.copysign(1.0, lat)) + 0.1 * math.sin(lon - tile))))
 
+    # --- the other updating paths ------------------------------------------------------------------------------
+    def albedo(self, month, visible):
+        """Observed snow-free surface albedo (the file's name: surface_diffuse_albedo ... assuming_no_snow), visible or near infrared."""
+        def f(i, lon, lat, lf):
+            wet = 0.5 + 0.5 * math.cos(2.5 * lat + 0.8 * math.sin(2.0 * lon))
+            if lf == 0.0:
+                return 0.04 if visible else 0.03
+            if visible:
+                return 0.06 + 0.12 * (1.0 - wet) * (0.7 + 0.3 * math.cos(lon)) + 0.015 * season(month, math.sin(lat))
+            return 0.20 + 0.22 * (1.0 - wet) * (0.7 + 0.3 * math.cos(lon)) + 0.03 * season(month, math.sin(lat))
+        return self.each(f)
+
+    def easy_aerosol(self, kind, which, band, month, k):
+        """EasyAerosol stratospheric (volcanic-like) aerosol: absorption or extinction (m-1) and asymmetry, per band, month and level."""
+        z = level_height(k)
+        g = math.exp(-((z - 21000.0) / 4500.0) ** 2)
+        tr = math.exp(-z / 2500.0)
+        bf = 0.6 + 0.12 * band
+        out = []
+        for lo, la in zip(self.lon, self.lat):
+            pat = 1.0 + 0.4 * math.sin(lo + 0.3 * month) * math.cos(la) + 0.2 * math.cos(2.0 * la)
+            ext = (3.0e-7 * g * pat * (1.0 + 0.2 * season(month, math.sin(la))) + 4.0e-9 * tr * (0.5 + 0.5 * math.cos(la))) * bf
+            if kind == "lw":
+                ext *= 0.2
+            if which == "extinction":
+                out.append(ext)
+            elif which == "absorption":
+                out.append(ext * (0.02 + 0.015 * band + 0.01 * math.cos(la)))
+            else:
+                out.append(0.62 + 0.025 * band + 0.06 * g - 0.03 * (1.0 if kind == "lw" else 0.0) * band)
+        return out
+
+    def oxidant(self, name, month, k):
+        """Offline oxidant mass mixing ratios (H2O2 as the limit): smooth, positive, our own."""
+        z = level_height(k)
+        out = []
+        for lo, la in zip(self.lon, self.lat):
+            sea = season(month, math.sin(la))
+            pat = 1.0 + 0.3 * math.sin(lo + 0.5 * month) * math.cos(la) + 0.2 * sea
+            if name == "H2O2":
+                v = 4.0e-10 * math.exp(-z / 6000.0) * pat + 1.0e-12
+            elif name == "HO2":
+                v = 6.0e-13 * math.exp(-((z - 4000.0) / 9000.0) ** 2) * pat + 1.0e-15
+            elif name == "NO3":
+                v = 2.0e-13 * math.exp(-z / 4000.0) * (1.2 + math.sin(2.0 * lo)) * pat + 1.0e-16
+            elif name == "O3":
+                v = ozone_profile(k, month, la) * (1.0 + 0.1 * math.sin(lo)) * 0.9
+            else:  # OH
+                v = 8.0e-14 * math.exp(-((z - 3000.0) / 8000.0) ** 2) * pat + 1.0e-16
+            out.append(v)
+        return out
+
+    def cdnc(self, month, k):
+        z = level_height(k)
+        return [1.0e6 + 2.0e8 * math.exp(-z / 2000.0) * (0.6 + 0.4 * math.cos(la)) * (1.0 + 0.2 * math.sin(lo + 0.4 * month))
+                * (1.0 if lf == 0.0 else 0.6) for lo, la, lf in zip(self.lon, self.lat, self.land)]
+
+    def murk_source(self, month, k):
+        z = level_height(k)
+        return [4.0e-12 * (0.15 + lf) * math.exp(-z / 1200.0) * (0.7 + 0.3 * math.sin(2.0 * lo + la)) * (1.0 + 0.2 * season(month, math.sin(la)))
+                for lo, la, lf in zip(self.lon, self.lat, self.land)]
+
 
 # 3D (levels 1..71): height (m) of full level k from the surface up to the 80 km model top
 def level_height(k):
@@ -491,6 +573,9 @@ def dims_of(field):
         return ("plant_func_types", "time", "nMesh2d_face")
     if grid in ("variable_3D_monthly_grid", "3D_monthly_grid"):
         return ("time", "full_levels", "nMesh2d_face")
+    if grid in ("full_level_face_grid_sw_bands_monthly", "full_level_face_grid_lw_bands_monthly"):
+        b = "sw_bands" if "_sw_" in grid else "lw_bands"
+        return (b, "time", "full_levels", "nMesh2d_face")
     if grid == "full_level_face_grid":
         return ("full_levels", "nMesh2d_face")
     if axis == "monthly_climatology":
@@ -577,6 +662,9 @@ def main():
         paths.update(EMISSION_PATHS)
     if glomap:
         paths.update({k: v[0] for k, v in GLOMAP_EMISSION_PATHS.items()})
+    for flag, extra in EXTRA_PATHS.items():
+        if "--" + flag in sys.argv:
+            paths.update(extra)
     for fid, rel in paths.items():
         if rel in written:
             continue
@@ -604,7 +692,7 @@ def main():
                      ("location", "face")]
             if fid_.endswith("_time"):
                 # the time axis: values in the file's units (read_time_data), mid-month of a year
-                days = fid == "aerosols_ancil" or series
+                days = fid == "aerosols_ancil" or series or fid in DAYS_TIME_FILES
                 vals = [float(x) for x in (MONTH_DAYS if days else MONTH_HOURS)]
                 if days:
                     vals = [float(d) for d in (SERIES_DAYS if series else MONTH_DAYS)]
@@ -672,6 +760,28 @@ def field_data(F, fileid, fid, dims, kind):
         for m in range(12):
             for k in range(NLEV):
                 extend([ozone_profile(k, m, la) for la in F.lat])
+    elif fileid in ("albedo_vis_ancil", "albedo_nir_ancil"):
+        for m in range(12):
+            extend(F.albedo(m, fileid == "albedo_vis_ancil"))
+    elif fileid in ("h2o2_limit_ancil", "ho2_ancil", "no3_ancil", "o3_ancil", "oh_ancil"):
+        name = {"h2o2_limit_ancil": "H2O2", "ho2_ancil": "HO2", "no3_ancil": "NO3", "o3_ancil": "O3", "oh_ancil": "OH"}[fileid]
+        for m in range(12):
+            for k in range(NLEV):
+                extend(F.oxidant(name, m, k))
+    elif fileid.startswith("easy_"):
+        which, kind = fileid.split("_")[1], fileid.split("_")[2]
+        for b in range(SW_BANDS if kind == "sw" else LW_BANDS):
+            for m in range(12):
+                for k in range(NLEV):
+                    extend(F.easy_aerosol(kind, which, b, m, k))
+    elif fileid == "cloud_drop_no_conc_ancil":
+        for m in range(12):
+            for k in range(NLEV):
+                extend(F.cdnc(m, k))
+    elif fileid == "emiss_murk_ancil":
+        for m in range(12):
+            for k in range(NLEV):
+                extend(F.murk_source(m, k))
     elif fileid in GLOMAP_EMISSION_PATHS:
         _, peak, kind_ = GLOMAP_EMISSION_PATHS[fileid]
         pat_phase = 0.7 * (list(GLOMAP_EMISSION_PATHS).index(fileid) + 1)

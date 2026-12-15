@@ -171,7 +171,7 @@ bool jules_land_sf_explicit_land(
           L.urban_emisr_gb, L.urban_emisw_gb, L.urban_hwr_gb, L.isoprene_gb, L.isoprene_pft, L.terpene_gb,
           L.terpene_pft, L.methanol_gb, L.methanol_pft, L.acetone_gb, L.acetone_pft, L.fapar_diag_pft,
           L.apar_diag_pft, L.apar_diag_gb, L.smc_irr_soilt, L.bexp_soilt, L.sathh_soilt, L.l_soil_point.view(),
-          L.diff_frac);
+          L.diff_frac, L.albobs_scaling_surft);
 
   // i_fix_neg_snow none: canopy snow conductance
   if (jules_vegetation_mod::can_model == 4) {

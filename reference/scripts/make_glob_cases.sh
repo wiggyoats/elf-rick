@@ -64,7 +64,7 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd|gal10-dump-strattrop)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
                   # the main checkout's reference/data-incoming (never copied). 4 steps.
                   # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
@@ -84,8 +84,8 @@ for t in ${@:-aqua}; do
                   # UPSTREAM_ISSUES N21). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
                   # initialised for dust_and_clim.
       d=$R/atm/glob-$t; mkdir -p "$d"
-      upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop) upd=1 ;; esac
-      ATM_EXTRA_OPTS=$([ $t = gal10-dump-strattrop ] && echo ukca,chemistry) python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ -n "$upd" ] && echo 8 || echo 4) > "$d/case_info.txt"
+      upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim) upd=1 ;; esac
+      ATM_EXTRA_OPTS=$([ $t = gal10-dump-strattrop ] && echo ukca,chemistry; [ $t = gal10-dump-ancil-clim ] && echo ukca) python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ -n "$upd" ] && echo 8 || echo 4) > "$d/case_info.txt"
       cp "$R/mesh-C12/mesh_C12.nc" "$d/"
       cp "$R/atm/scm-bomex/iodef.xml" "$d/"
       sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
@@ -150,23 +150,81 @@ new = ('\n      <file id="read_chem_start" name="ancil/chem_start/chem_start" mo
 open(p, "w").write(s[:m.end()] + new + s[m.end():])
 PY
           ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/fastj "$d/fastj"
+        elif [ $t = gal10-dump-ancil-clim ]; then
+          # The other 'updating' ancillary paths of the suite: the climate opt's GLOMAP-mode aerosol with GC5 emission ancillaries, offline
+          # oxidants (h2o2_limit, ho2, no3, o3, oh) and the EasyAerosol shortwave and longwave climatologies (updated every five days);
+          # the observed-albedo ancillaries (l_albedo_obs). (The snow analysis, snow_source 'surf', cannot run from a start dump: UPSTREAM_ISSUES N31.)
+          # Synthetic stand-ins (make_standin_ancils.py), one case for the paths that do not interact.
+          $P "$d/configuration.nml" files.start_dump_filename="'nwp-gal9_N320L70_C12L70'" initialization.sst_source="'ancillary'" \
+            jules_radiation.l_albedo_obs=.true. \
+            aerosol.easyaerosol_sw=.true. aerosol.easyaerosol_lw=.true. \
+            files.emiss_bc_biomass_hi_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_high_1849_2015_time_series'" \
+            files.emiss_bc_biomass_lo_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_biomass_low_1849_2015_time_series'" \
+            files.emiss_om_biomass_hi_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_high_1849_2015_time_series'" \
+            files.emiss_om_biomass_lo_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_biomass_low_1849_2015_time_series'" \
+            files.dms_conc_ocean_ancil_path="'classic_aerosol/lana/qrclim.sulpdms'" files.emiss_dms_land_ancil_path="'ukca_emiss/biogenic/DMS_land_spiro1992'" \
+            files.emiss_monoterp_ancil_path="'ukca_emiss/biogenic/ukca_emiss_Monoterp'" files.emiss_so2_nat_ancil_path="'ukca_emiss/aerocom/ukca_emiss_SO2_nat'" \
+            files.emiss_bc_biofuel_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_biofuel_anthropogenic_1849_2015_time_series'" \
+            files.emiss_bc_fossil_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/BC_fossil_anthropogenic_1849_2015_time_series'" \
+            files.emiss_om_biofuel_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_biofuel_anthropogenic_1849_2015_time_series'" \
+            files.emiss_om_fossil_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/OC_fossil_anthropogenic_1849_2015_time_series'" \
+            files.emiss_so2_low_ancil_path="'ukca_emiss/cmip6/timeseries_1849-2015/SO2_all_low_anthropogenic_1849_2015_time_series'" \
+            files.albedo_vis_ancil_path="'albedo/standin/qrclim.albedo_vis'" files.albedo_nir_ancil_path="'albedo/standin/qrclim.albedo_nir'" \
+            files.h2o2_limit_ancil_path="'oxidants/standin/ukca_oxid_clim_H2O2'" files.ho2_ancil_path="'oxidants/standin/ukca_oxid_clim_HO2'" \
+            files.no3_ancil_path="'oxidants/standin/ukca_oxid_clim_NO3'" files.o3_ancil_path="'oxidants/standin/ukca_oxid_clim_O3'" \
+            files.oh_ancil_path="'oxidants/standin/ukca_oxid_clim_OH'" files.ea_ancil_directory="'ancil'" \
+            files.easy_asymmetry_sw_ancil_path="'easy/standin/volc_aer_asymmetry_sw'" files.easy_absorption_sw_ancil_path="'easy/standin/volc_aer_absorption_sw'" \
+            files.easy_extinction_sw_ancil_path="'easy/standin/volc_aer_extinction_sw'" files.easy_asymmetry_lw_ancil_path="'easy/standin/volc_aer_asymmetry_lw'" \
+            files.easy_absorption_lw_ancil_path="'easy/standin/volc_aer_absorption_lw'" files.easy_extinction_lw_ancil_path="'easy/standin/volc_aer_extinction_lw'"
+          # l_albedo_obs needs the leaf albedo bounds of the five plant functional types (the Fortran stops in check_jules_pftparm without them):
+          # JULES's own, as the suite's version31_32 migration macro lists them
+          python3 -I - "$d/configuration.nml" <<'PY'
+import sys
+p = sys.argv[1]
+t = open(p).read()
+new = {"alnirl_io": ["0.30", "0.23", "0.39", "0.39", "0.39"], "alniru_io": ["0.75", "0.65", "0.95", "0.95", "0.87"],
+       "alparl_io": ["0.06", "0.04", "0.06", "0.06", "0.06"], "alparu_io": ["0.15", "0.11", "0.25", "0.25", "0.25"],
+       "omegal_io": ["0.10", "0.10", "0.10", "0.12", "0.10"], "omegau_io": ["0.23", "0.23", "0.35", "0.35", "0.35"],
+       "omnirl_io": ["0.50", "0.30", "0.53", "0.53", "0.53"], "omniru_io": ["0.90", "0.65", "0.98", "0.98", "0.98"]}
+parts = t.split("&jules_pftparm\n")
+assert len(parts) == 6 and "alnirl_io" not in t
+out = [parts[0]]
+for i, body in enumerate(parts[1:]):
+    body = body.replace("alnir_io=", "".join("%s=%s,\n" % (k, v[i]) for k, v in new.items()) + "alnir_io=", 1)
+    out.append(body)
+t = "&jules_pftparm\n".join(out)
+# (and the bounds of the non-vegetated tiles' snow-free albedo, which l_albedo_obs clamps the observed albedo to: urban, lake, soil, ice; ours)
+assert "albsnf_nvg_io=0.18,0.12,-1.0,0.75,\n" in t
+t = t.replace("albsnf_nvg_io=0.18,0.12,-1.0,0.75,\n", "albsnf_nvg_io=0.18,0.12,-1.0,0.75,\nalbsnf_nvgl_io=0.10,0.06,0.05,0.60,\nalbsnf_nvgu_io=0.40,0.20,0.50,0.90,\n", 1)
+open(p, "w").write(t)
+PY
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" --glomap-emissions --albedo --oxidants --easy-aerosol --calendar-start=2021-04-15T21:00:00
         else
           python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
         fi
         if [ -n "$upd" ]; then
+          # (gal10-dump-ancil-clim: origin 2021-01-16, so that the five-day population of the easy aerosol files also falls at midnight of
+          # step 6, 2021-04-16, with the daily and monthly ones: 90 days = 18 x 5 and 3 months)
+          origin=$([ $t = gal10-dump-ancil-clim ] && echo 2021-01-16 || echo 2021-03-16)
           $P "$d/configuration.nml" initialization.ancil_option="'updating'" \
-            time.calendar_origin="'2021-03-16 00:00:00'" time.calendar_start="'2021-04-15 21:00:00'"
+            time.calendar_origin="'$origin 00:00:00'" time.calendar_start="'2021-04-15 21:00:00'"
           # update frequencies (the file's output_freq, which the time axis reads): the suite's are 1mo, and 1ts for the aerosol file, which
           # XIOS cannot read twice (cyclic false, operation once: "all the records of the field have been already read"), so the aerosol
           # file is made cyclic and, with the ozone file, given a short update frequency so that the records are re-read within the run
           # (aerosols every 2 h; ozone every 3 h, which falls on the step that crosses the record boundary)
-          python3 -I - "$d/iodef.xml" <<'PY'
+          python3 -I - "$d/iodef.xml" $([ $t = gal10-dump-ancil-clim ] && echo clim) <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
 k = 'file_def_ancil_hadisst.xml"/>'
 assert k in s
-s = s.replace(k, k + '\n    <file_definition><file id="aerosols_ancil" output_freq="2h" cyclic="true"/><file id="ozone_ancil" output_freq="3h"/></file_definition>')
+more = ""
+if "clim" in sys.argv[2:]:
+    # the monthly climatologies (the oxidants, easy aerosol, observed albedo) re-read every 3 h, at the record boundary of step 6
+    for f in ("h2o2_limit", "ho2", "no3", "o3", "oh", "easy_asymmetry_sw", "easy_absorption_sw", "easy_extinction_sw", "easy_asymmetry_lw",
+              "easy_absorption_lw", "easy_extinction_lw", "albedo_vis", "albedo_nir"):
+        more += '<file id="%s_ancil" output_freq="3h"/>' % f
+s = s.replace(k, k + '\n    <file_definition><file id="aerosols_ancil" output_freq="2h" cyclic="true"/><file id="ozone_ancil" output_freq="3h"/>' + more + '</file_definition>')
 open(p, "w").write(s)
 PY
         fi
