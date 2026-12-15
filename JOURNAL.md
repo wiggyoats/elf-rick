@@ -5781,3 +5781,13 @@ kernel's output (photol_rates, surf_albedo) is the Fortran's (read from its capt
 port stops, on purpose, at step 2: `photol_kernel (FastJX photolysis) is not ported`. A lesson on merging translations: difflib splices mis-align inside the long case
 chains of `aerosol_ukca_kernel_mod` (a context-based version moved copy-out loops into the copy-in chain); key blocks by their case label, and check every filled file
 compiles. FastJX (item 5) is next; its data files are not read yet (`fastjx_inphot` is a no-op).
+
+## 2026-12-15 — StratTrop: FastJX photolysis ported; glob-gal10-dump-strattrop matches the Fortran bit for bit (8 steps, no injection)
+
+`photol_kernel` (with `calc_albedo` and `msat` by hand, and the invoke_7/8 builtins in `AtmPhysics::aerosol_ukca`) now runs on the chemistry steps (2, 4, 6, 8): FastJX proper
+(set_arrays, solar2, photoj, opmie, miesct, jratet, sphere, extral) and the stratospheric photolysis (inijtab, calcjs, fill_spectra) above the 20 hPa cut-off, from the translation
+(56 new gen files) plus hand edits in `ukca/hand/reapply.py`; `fastjx_inphot` now reads FJX_spec_Nov11.dat and FJX_scat.dat. Captures `photol` 1-4, `calc_albedo` 1-4 and
+`aerosol_ukca` 1-8 are identical; the whole run's log and checksums match, and `atm_glob_gal10_dump_strattrop` is a regression test. Two faults cost the time: `chem_timestep` was never read into
+the chemistry_config mirror (photol_setup stored garbage, the stratospheric zenith angle was wrong), and the translator passed rows of 2-D arrays (`rz_block(ix,:)`, stride kpcx) to explicit-shape
+dummies as the address of the first element, where the Fortran passes a contiguous copy (hand fixes in reapply.py; a general f2c hazard). Found by running the Fortran fast-debug binary under
+gdb and comparing module arrays of one column. Not ported (thrown): prescribed photolysis, solar cycle, fastjx_numwavel /= 18, convective cloud without PC2. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.

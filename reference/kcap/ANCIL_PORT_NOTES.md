@@ -167,20 +167,31 @@ Ported (2026-12-15, items 4 and part of 5's set-up): UKCA's StratTrop set-up and
   and module headers are new files. (The block-wise splice of aerosol_ukca_kernel_mod's case chains must be keyed by case label: a context-based
   splice moved the copy-out loops into the copy-in chain; difflib splices mis-align there.) Hand edits: ukca/hand/reapply.py (asad_flux_dat 9347 / 9502,
   photol_setup's copy_config_value, asad_spimpmjp:574 DOT_PRODUCT, the fastjx_inphot include), hand/copy_config_value.hpp, hand/fastjx_inphot.hpp.
-- The FastJX data is not read: ukca_init's fastjx_inphot is a no-op (hand/fastjx_inphot.hpp), so photol_setup stores empty spectral arrays.
+- (At that stage the FastJX data was not read: fastjx_inphot was a no-op; see the FastJX section below, which supersedes this.)
 Result: **aerosol_ukca calls 1 to 8 (in and out, every argument) are bit for bit identical to the Fortran** when the output of the photolysis
 kernel (photol_rates and surf_albedo, which photol_kernel also writes) of each chemistry step (2, 4, 6, 8) is the Fortran's (checked with a
 temporary read of the captured arrays into the fields, since removed; the whole 8-step run's log and checksums were then IDENTICAL). So the ASAD
 sparse (quasi-Newton) solver, the tropospheric / stratospheric chemistry as the case runs it, the heterogeneous chemistry and the top-boundary
 overwrite match; step 1 (not a chemistry step: l_chem_timestep = step mod (3600/1800)) matches without any help. ukca_trop_hetchem, ukca_stratf, ukca_top_boundary,
 ukca_hetero_mod and ukca_deriv have no executed lines in this case's coverage (the port's translation of the lines that did run matches).
-Where it stops: aerosol_ukca, chemistry step 2: "photol_kernel (FastJX photolysis) is not ported" (atm_physics.cpp AtmPhysics::aerosol_ukca). The Fortran's
-aerosol_ukca_alg runs invoke_9 (photol_kernel: needs the sw_down_surf, sw_up_tile, tile_fraction and sulphate fields, the FastJX data) before the UKCA kernel
-on every chemistry step; step 1 and all odd steps run no photolysis.
+### FastJX photolysis (item 5, 2026-12-15): done, glob-gal10-dump-strattrop matches bit for bit
 
-What the port still needs:
-5. FastJX: ukca/science/photolysis/fastjx/*.f90 (~4000 lines: data, read_ascii (fastjx_inphot reads FJX_spec/FJX_scat from fastjx_dir), photoj, miesct, opmie, jratet, sphere, extral, set_aer,
-   solar2, ukca_fastjx), photol_solflux_mod, the photolysis interface (~3000 lines: photol_setup_mod/photol_environment_mod are translated; photol_step_control, photol_ctl_mod, photol_check_environment_mod are not) and photol_kernel_mod (876 lines), photol_diags.
-   The Fortran's photol captures (reference/atm/glob-gal10-dump-strattrop/kcap/photol_{1..4}_{in,out}.bin and aerosol_ukca_1..8) exist (gitignored; KCAP_KERNELS=aerosol_ukca,photol KCAP_CALLS=1,2,3,4).
-   To test the chemistry again without FastJX, feed photol_rates and surf_albedo of aerosol_ukca_<n>_in.bin into the fields on the chemistry steps.
-Compare with the kernel captures (capture_atm.sh KCAP_KERNELS) from the first kernel on: aerosol_ukca_kernel_mod, photol_kernel_mod.
+The whole 8-step run's log and checksums are identical to the Fortran's with no injection (regression test `atm_glob_gal10_dump_strattrop`, about 65 s, 2.1 GB);
+the kernel captures `photol` 1 to 4, `calc_albedo` 1 to 4 and `aerosol_ukca` 1 to 8 (in and out, every argument) are identical (`compare_captures.py`).
+What was added:
+- Translated (f2c, case coverage `glob-gal10-dump-strattrop`): photol_kernel_mod, photol_step_control, photol_ctl_mod, photol_check_environment_mod, ukca_fastjx,
+  fastjx_{photoj,opmie,miesct,jratet,sphere,extral,set_aer,solar2}, the stratospheric photolysis (ukca_um_strat_photol_mod, calcjs, inijtab, fill_spectra, the acs*
+  cross sections, ukca_um_dissoc_mod and the photolib tables), photol_calc_ozonecol. 56 new gen files; fastjx_data regenerated (set_limits, allocate_memory).
+- f2c.py/f2c_parse.py/f2c_ext.py: implied-do array constructors with a constant value, RESHAPE parameter arrays of rank 2 and above, `[...] * scalar` into an array section.
+- Hand: hand/fastjx_inphot.hpp (reads FJX_spec_Nov11.dat and FJX_scat.dat by Fortran formatted-read rules; fastjx_dir/fjx_spec_file/fjx_scat_file/fjx_solar_file are read into
+  the chemistry_config_mod mirror, and chem_timestep, which was never read: photol_setup's chem_timestep was garbage, so the stratospheric zenith angle was wrong),
+  hand/fastjx_set_arrays.hpp (fastjx_set_arrays is CONTAINed in ukca_fastjx and uses its host's arguments), hand/ukca_stdto3_table.hpp (inijtab's list-directed READs).
+  Other hand edits (all in reapply.py): photol_solang => ukca_solang rename, check_environ_group generic, the fastjx_solar2 `pi_over_180*longitude` actual, and
+  fastjx_photoj's row actuals `rz_block(ix,:)`, `od600(ix,:)`, `pz_block(ix,:)`, `tz_block(ix,:)`: stride kpcx, which the Fortran passes as contiguous copies and the
+  translation passed as the address of the first element (a general f2c hazard: a section with a non-unit stride passed to an explicit-shape dummy; the other cases so far were contiguous).
+- Port: kernels/photol.cpp (photol runner; calc_albedo and msat by hand), atm_physics.cpp (invoke_7 builtins, msat and rel_humid_frac, calc_albedo, photol on the chemistry steps),
+  atm_sites.inc (photol and calc_albedo sites, from the glob capture) and a hand site for msat.1 (atm_fields.cpp).
+- Not ported (thrown): the prescribed photolysis (pseudo_photol), fjx_solcyc_type > 0 (solar cycle), fastjx_numwavel /= 18, convective cloud without PC2, Blocking_Mode /= 2.
+Debugging recipe that found the last two faults: the Fortran fast-debug binary (reference/install/lfric_atm.fast-debug) under gdb in a scratch copy of the case at reference/atm/.<name>
+(its iodef.xml's relative includes need that depth), break at fastjx_photoj and print the module arrays of one column (locals of OpenMP outlined functions are optimized out; module
+variables are not), then print the same from the port.

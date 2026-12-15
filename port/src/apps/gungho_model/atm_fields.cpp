@@ -37,6 +37,13 @@ namespace {
 // manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
 // surf_interp to W2); the port binds the other fields by alias and the switch and level count as scalars.
 static const std::vector<SiteInfo> hand_site_table = {
+ // aerosol_ukca_alg's invoke_8 (the glob captures have none of msat: the call site of the manifest, in the layout of invoke_9's fields)
+ {"msat.1", {
+  {"msat", "msat", "msat", 1, 344, 2, "wtheta"},
+  {"exner_in_wth", "exner_in_wth", "exner_in_wth", 1, 344, 2, "wtheta"},
+  {"state", "state(igh_t)", "state(igh_t)", 1, 344, 2, "wtheta"},
+  {"water_only", "water_only", "", 0, 0, 0, ""},
+ }},
  // cosp_alg's one invoke (cosp_alg_mod.x90): the diagnostics are cosp_alg's local fields, held in the store as cosp__<name>
  // (an empty field when the diagnostic is not sampled); the layouts are the Fortran's (cosp.args of the capture).
  {"cosp", {

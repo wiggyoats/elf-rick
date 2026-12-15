@@ -13,6 +13,9 @@ inline constexpr int i_scheme_nophot = 0;
 inline constexpr int i_scheme_photol_strat = 1;
 inline constexpr int i_scheme_phot2d = 2;
 inline constexpr int i_scheme_fastjx = 3;
+inline constexpr int fjx_mode_2donly = 1;
+inline constexpr int fjx_mode_merged = 2;
+inline constexpr int fjx_mode_fastjx = 3;
 
 inline photol_config_spec_type photol_config;
 inline bool l_photol_config_available = false;
