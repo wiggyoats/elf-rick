@@ -153,12 +153,34 @@ StratTrop set-up is ported. Checked with kernel captures (um_ukca_init's photoly
 conv_gr calls 1 and 2 in and out, bl_imp calls 1 and 2 in and out, and aerosol_ukca call 1 in (all 80 tracers, iso2, macro2, emissions, photol_rates)
 are bit for bit identical to the Fortran, so tracer transport (ffsl/mol, group, options) and tr_mix were right. aerosol_ukca call 1 out and later
 differ because UKCA is bypassed in that check, as expected.
-Where it stops: um_ukca_init (conv_gr step 1) "photolysis / top boundary options (strattrop) not ported".
+Ported (2026-12-15, items 4 and part of 5's set-up): UKCA's StratTrop set-up and chemistry.
+- um_ukca_init.cpp reads photol_scheme, top_bdy_opt, fastjx_mode/numwavel/prescutoff, fjx_solcyc_type/months into the chemistry_config_mod mirror;
+  ukca_init (um_ukca_init_ukca_init) now runs the StratTrop branch (top-boundary option, ukca_setup, ukca_get_photol_reaction_data, photol_setup,
+  photol_get_environ_varlist). conv_gr uses ukca_get_tracer_varlist and the generated ukca_plume_scav (the stand-in tracer list and the
+  tracers-only scavenging are gone); the tracer H2O (fldname_ch2o: a tracer of the list that is not transported) is copied in as zero and not copied out, as in
+  conv_gr_kernel_mod.f90:1534 / 2947.
+- `case_coverage.sh` now links fastj and ancil as well as spec lut precalc dump. Coverage: `reference/coverage/glob-gal10-dump-strattrop` (5.5 min).
+  Translation: `COVCASE=glob-gal10-dump-strattrop python3 port/src/physics/ukca/f2c/f2c.py <scratch dir> <all routines declared in ukca/gen/*.hpp>`
+  (30 s), then, per file: where the old file's non-stub lines are all in the fresh one (125 of 173 files) the fresh file replaces it; otherwise
+  `port/tools/splice_stubs.py` fills the stub blocks, new routines are added, and the new gen files (photol_setup_mod, photol_config_specification_mod,
+  photol_environment_mod, fastjx_data, ukca_light, ukca_light_ctl, ukca_scenario_*, ukca_conserve_mod, ukca_transform_halogen, ukca_chem_defs_mod, asad_fyfixr)
+  and module headers are new files. (The block-wise splice of aerosol_ukca_kernel_mod's case chains must be keyed by case label: a context-based
+  splice moved the copy-out loops into the copy-in chain; difflib splices mis-align there.) Hand edits: ukca/hand/reapply.py (asad_flux_dat 9347 / 9502,
+  photol_setup's copy_config_value, asad_spimpmjp:574 DOT_PRODUCT, the fastjx_inphot include), hand/copy_config_value.hpp, hand/fastjx_inphot.hpp.
+- The FastJX data is not read: ukca_init's fastjx_inphot is a no-op (hand/fastjx_inphot.hpp), so photol_setup stores empty spectral arrays.
+Result: **aerosol_ukca calls 1 to 8 (in and out, every argument) are bit for bit identical to the Fortran** when the output of the photolysis
+kernel (photol_rates and surf_albedo, which photol_kernel also writes) of each chemistry step (2, 4, 6, 8) is the Fortran's (checked with a
+temporary read of the captured arrays into the fields, since removed; the whole 8-step run's log and checksums were then IDENTICAL). So the ASAD
+sparse (quasi-Newton) solver, the tropospheric / stratospheric chemistry as the case runs it, the heterogeneous chemistry and the top-boundary
+overwrite match; step 1 (not a chemistry step: l_chem_timestep = step mod (3600/1800)) matches without any help. ukca_trop_hetchem, ukca_stratf, ukca_top_boundary,
+ukca_hetero_mod and ukca_deriv have no executed lines in this case's coverage (the port's translation of the lines that did run matches).
+Where it stops: aerosol_ukca, chemistry step 2: "photol_kernel (FastJX photolysis) is not ported" (atm_physics.cpp AtmPhysics::aerosol_ukca). The Fortran's
+aerosol_ukca_alg runs invoke_9 (photol_kernel: needs the sw_down_surf, sw_up_tile, tile_fraction and sulphate fields, the FastJX data) before the UKCA kernel
+on every chemistry step; step 1 and all odd steps run no photolysis.
 
-What the port still needs, in the order it will fail:
-4. UKCA: um_ukca_init.cpp:66 refuses photol_scheme/top_bdy_opt; `strattrop` chemistry (ASAD sparse solver path, ukca_trop_hetchem,
-   stratospheric heterogeneous chemistry, ukca_photol, top boundary overwrite). Regenerate with f2c.py using COVCASE coverage of
-   this case (case_coverage.sh glob-gal10-dump-strattrop; it copies only `spec lut precalc dump` links: add `fastj` and `ancil`; capture_atm.sh now links `fastj`).
-5. FastJX: ukca/science/photolysis/fastjx/*.f90 (~4000 lines: data, read_ascii, photoj, miesct, opmie, jratet, sphere, extral, set_aer,
-   solar2, ukca_fastjx), photol_solflux_mod, the photolysis interface (~3000 lines) and photol_kernel_mod (876 lines), photol_diags.
+What the port still needs:
+5. FastJX: ukca/science/photolysis/fastjx/*.f90 (~4000 lines: data, read_ascii (fastjx_inphot reads FJX_spec/FJX_scat from fastjx_dir), photoj, miesct, opmie, jratet, sphere, extral, set_aer,
+   solar2, ukca_fastjx), photol_solflux_mod, the photolysis interface (~3000 lines: photol_setup_mod/photol_environment_mod are translated; photol_step_control, photol_ctl_mod, photol_check_environment_mod are not) and photol_kernel_mod (876 lines), photol_diags.
+   The Fortran's photol captures (reference/atm/glob-gal10-dump-strattrop/kcap/photol_{1..4}_{in,out}.bin and aerosol_ukca_1..8) exist (gitignored; KCAP_KERNELS=aerosol_ukca,photol KCAP_CALLS=1,2,3,4).
+   To test the chemistry again without FastJX, feed photol_rates and surf_albedo of aerosol_ukca_<n>_in.bin into the fields on the chemistry steps.
 Compare with the kernel captures (capture_atm.sh KCAP_KERNELS) from the first kernel on: aerosol_ukca_kernel_mod, photol_kernel_mod.

@@ -81,7 +81,16 @@ void ukca_setup_chem() {
     throw std::runtime_error("ukca_setup_chem: lines 204-222 not ported (not run in the BOMEX reference)");
   }
   else if (_c1 == i_ukca_chem_strattrop) {
-    throw std::runtime_error("ukca_setup_chem: lines 225-244 not ported (not run in the BOMEX reference)");
+    ukca_config.l_ukca_chem = true;
+    ukca_config.l_ukca_strattrop = true;
+    ukca_config.l_ukca_advh2o = true;
+    ukca_config.ukca_int_method = int_method_nr;
+    if (ukca_config.l_ukca_chem_aero) {
+      ukca_config.l_ukca_achem = true;
+      ukca_config.l_ukca_nr_aqchem = true;
+    } else {
+      throw std::runtime_error("ukca_setup_chem: lines 237-243 not ported (not run in the BOMEX reference)");
+    }
   }
   else if (_c1 == i_ukca_chem_strat) {
     throw std::runtime_error("ukca_setup_chem: lines 247-264 not ported (not run in the BOMEX reference)");

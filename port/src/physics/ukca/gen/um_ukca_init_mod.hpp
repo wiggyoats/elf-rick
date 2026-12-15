@@ -13,4 +13,6 @@ void um_ukca_init_ukca_init(int row_length, int rows, int model_levels, int bl_l
 void set_ukca_field_lists();
 void ukca_emiss_init();
 
+void allocate_fastjx_filevars();
+void deallocate_fastjx_filevars();
 }  // namespace lfric::physics::uk

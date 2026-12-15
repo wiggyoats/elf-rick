@@ -100,4 +100,15 @@ void asad_psc_diagnostic(int row_length, int rows, int model_levels, int chunk_s
   throw std::runtime_error("asad_psc_diagnostic: lines 2175-2279 not ported (not run in the BOMEX reference)");
 }
 
+// asad_lightning_diagnostics (asad_chem_flux_diags.f90 lines 2354-2400)
+void asad_lightning_diagnostics(int row_length, int rows, std::string which_diagnostic, double* diagnostic_field_p, int& ierr) {
+  V2<double> diagnostic_field{diagnostic_field_p, 1, (row_length) - (1) + 1, 1, (rows) - (1) + 1};
+  const int zhook_in = 0;
+  const int zhook_out = 1;
+  const std::string routinename = "ASAD_LIGHTNING_DIAGNOSTICS";
+  [[maybe_unused]] int l = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  throw std::runtime_error("asad_lightning_diagnostics: lines 2374-2399 not ported (not run in the BOMEX reference)");
+}
+
 }  // namespace lfric::physics::uk

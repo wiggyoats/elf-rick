@@ -51,6 +51,8 @@
 #include "physics/ukca/gen/ukca_ntp_mod.hpp"
 #include "physics/ukca/gen/ukca_diags_output_ctl_mod.hpp"
 #include "physics/ukca/gen/ukca_environment_mod.hpp"
+#include "physics/ukca/gen/ukca_transform_halogen.hpp"
+#include "physics/ukca/gen/ukca_scenario_ctl_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -350,6 +352,13 @@ void ukca_main1(int* error_code_ptr, int timestep_number, int* current_time_p, V
   [[maybe_unused]] static A3<lg> have_nat3d;
   [[maybe_unused]] lg level_above_ht = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] double h_atmos = uninit_value<double>();
+  using ukca_cspecies::n_bro;
+  using ukca_cspecies::n_hcl;
+  using ukca_cspecies::n_no2;
+  using ukca_config_defs_mod::n_boundary_vals;
+  using ukca_config_defs_mod::lbc_mmr;
+  using ukca_config_defs_mod::lbc_spec;
+  using ukca_tracers_mod::n_tracers;
   std::string emiss_input;
   [[maybe_unused]] double factor = uninit_value<double>();
   static int errcode = 0;
@@ -1111,7 +1120,7 @@ void ukca_main1(int* error_code_ptr, int timestep_number, int* current_time_p, V
   }
   if (ukca_config.l_ukca_chem) {
     if (ukca_config.l_tracer_lumping) {
-      throw std::runtime_error("ukca_main1: lines 1692-1693 not ported (not run in the BOMEX reference)");
+      ukca_transform_halogen(rows, row_length, model_levels, n_tracers, unlump_species, ptr(all_tracers));
     }
     if (ukca_config.l_fix_tropopause_level) {
       k = ukca_config.fixed_tropopause_level;
@@ -1172,7 +1181,7 @@ void ukca_main1(int* error_code_ptr, int timestep_number, int* current_time_p, V
     }
     if ((!ukca_config.l_ukca_emissions_off)) {
       if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_cristrat)) {
-        throw std::runtime_error("ukca_main1: lines 1854-1856 not ported (not run in the BOMEX reference)");
+        ukca_scenario_ctl(n_boundary_vals, ptr(lbc_spec), i_year, i_day_number, ptr(lbc_mmr), (!ukca_config.l_ukca_stratcfc));
       }
     }
     if (((ukca_config.l_ukca_offline || ukca_config.l_ukca_offline_be) || ((ukca_config.l_diurnal_isopems && (!ukca_config.l_ukca_emissions_off))))) {
@@ -1342,7 +1351,22 @@ void ukca_main1(int* error_code_ptr, int timestep_number, int* current_time_p, V
     l_store_value = false;
     if ((do_chemistry && ((l_asad_use_chem_diags && l_asad_use_tendency)))) asad_tendency_ste(row_length, rows, model_levels, n_chem_tracers, &all_tracers(all_tracers.lb(1), all_tracers.lb(2), all_tracers.lb(3), 1), ptr(totnodens), ptr(grid_volume), ukca_config.timestep, std::string(calculate_tendency), l_store_value, ierr);
     if (ukca_config.l_tracer_lumping) {
-      throw std::runtime_error("ukca_main1: lines 2491-2505 not ported (not run in the BOMEX reference)");
+      i = name2ntpindex(std::string("NO2       "));
+      for (int _i192 = all_ntp(i).data_3d.lb(3); _i192 <= all_ntp(i).data_3d.ub(3); ++_i192)
+        for (int _i191 = all_ntp(i).data_3d.lb(2); _i191 <= all_ntp(i).data_3d.ub(2); ++_i191)
+          for (int _i190 = all_ntp(i).data_3d.lb(1); _i190 <= all_ntp(i).data_3d.ub(1); ++_i190)
+            all_ntp(i).data_3d(_i190, _i191, _i192) = all_tracers((_i190 - (all_ntp(i).data_3d.lb(1)) + (all_tracers.lb(1))), (_i191 - (all_ntp(i).data_3d.lb(2)) + (all_tracers.lb(2))), (_i192 - (all_ntp(i).data_3d.lb(3)) + (all_tracers.lb(3))), n_no2);
+      i = name2ntpindex(std::string("BrO       "));
+      for (int _i195 = all_ntp(i).data_3d.lb(3); _i195 <= all_ntp(i).data_3d.ub(3); ++_i195)
+        for (int _i194 = all_ntp(i).data_3d.lb(2); _i194 <= all_ntp(i).data_3d.ub(2); ++_i194)
+          for (int _i193 = all_ntp(i).data_3d.lb(1); _i193 <= all_ntp(i).data_3d.ub(1); ++_i193)
+            all_ntp(i).data_3d(_i193, _i194, _i195) = all_tracers((_i193 - (all_ntp(i).data_3d.lb(1)) + (all_tracers.lb(1))), (_i194 - (all_ntp(i).data_3d.lb(2)) + (all_tracers.lb(2))), (_i195 - (all_ntp(i).data_3d.lb(3)) + (all_tracers.lb(3))), n_bro);
+      i = name2ntpindex(std::string("HCl       "));
+      for (int _i198 = all_ntp(i).data_3d.lb(3); _i198 <= all_ntp(i).data_3d.ub(3); ++_i198)
+        for (int _i197 = all_ntp(i).data_3d.lb(2); _i197 <= all_ntp(i).data_3d.ub(2); ++_i197)
+          for (int _i196 = all_ntp(i).data_3d.lb(1); _i196 <= all_ntp(i).data_3d.ub(1); ++_i196)
+            all_ntp(i).data_3d(_i196, _i197, _i198) = all_tracers((_i196 - (all_ntp(i).data_3d.lb(1)) + (all_tracers.lb(1))), (_i197 - (all_ntp(i).data_3d.lb(2)) + (all_tracers.lb(2))), (_i198 - (all_ntp(i).data_3d.lb(3)) + (all_tracers.lb(3))), n_hcl);
+      ukca_transform_halogen(rows, row_length, model_levels, n_tracers, lump_species, ptr(all_tracers));
     }
   }
   if (do_aerosol) {

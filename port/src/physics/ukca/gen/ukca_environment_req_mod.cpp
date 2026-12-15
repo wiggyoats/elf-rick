@@ -15,6 +15,7 @@
 #include "physics/ukca/modules/ukca_fieldname_mod.hpp"
 #include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
 #include "physics/ukca/modules/ukca_environment_req_mod.hpp"
+#include "physics/ukca/modules/ukca_chem_defs_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -149,6 +150,46 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   [[maybe_unused]] int i = uninit_value<int>();
   static A1<std::string> fld_names(1, n_max, std::string(""));
   [[maybe_unused]] A1<env_field_info_type> fld_info(1, n_max);
+  using ukca_chem_defs_mod::ratj_defs;
+  using ukca_fieldname_mod::fldname_atmospheric_ch4;
+  using ukca_fieldname_mod::fldname_atmospheric_co2;
+  using ukca_fieldname_mod::fldname_atmospheric_h2;
+  using ukca_fieldname_mod::fldname_atmospheric_n2;
+  using ukca_fieldname_mod::fldname_atmospheric_o2;
+  using ukca_fieldname_mod::fldname_atmospheric_n2o;
+  using ukca_fieldname_mod::fldname_atmospheric_cfc11;
+  using ukca_fieldname_mod::fldname_atmospheric_cfc12;
+  using ukca_fieldname_mod::fldname_atmospheric_cfc113;
+  using ukca_fieldname_mod::fldname_atmospheric_hcfc22;
+  using ukca_fieldname_mod::fldname_atmospheric_mebr;
+  using ukca_fieldname_mod::fldname_atmospheric_mecl;
+  using ukca_fieldname_mod::fldname_atmospheric_cfc114;
+  using ukca_fieldname_mod::fldname_atmospheric_cfc115;
+  using ukca_fieldname_mod::fldname_atmospheric_ccl4;
+  using ukca_fieldname_mod::fldname_atmospheric_meccl3;
+  using ukca_fieldname_mod::fldname_atmospheric_hcfc141b;
+  using ukca_fieldname_mod::fldname_atmospheric_hcfc142b;
+  using ukca_fieldname_mod::fldname_atmospheric_h1211;
+  using ukca_fieldname_mod::fldname_atmospheric_h1202;
+  using ukca_fieldname_mod::fldname_atmospheric_h1301;
+  using ukca_fieldname_mod::fldname_atmospheric_h2402;
+  using ukca_fieldname_mod::fldname_atmospheric_cos;
+  using ukca_fieldname_mod::fldname_grid_surf_area;
+  using ukca_fieldname_mod::fldname_photol_rates;
+  using ukca_fieldname_mod::fldname_ibvoc_isoprene;
+  using ukca_fieldname_mod::fldname_ibvoc_methanol;
+  using ukca_fieldname_mod::fldname_ibvoc_acetone;
+  using ukca_fieldname_mod::fldname_inferno_ch4;
+  using ukca_fieldname_mod::fldname_inferno_co;
+  using ukca_fieldname_mod::fldname_inferno_nox;
+  using ukca_fieldname_mod::fldname_inferno_c2h6;
+  using ukca_fieldname_mod::fldname_inferno_c3h8;
+  using ukca_fieldname_mod::fldname_inferno_hcho;
+  using ukca_fieldname_mod::fldname_inferno_mecho;
+  using ukca_fieldname_mod::fldname_inferno_nh3;
+  using ukca_fieldname_mod::fldname_grid_volume;
+  using ukca_fieldname_mod::fldname_grid_airmass;
+  using ukca_environment_req_mod::group_fullhtphot_real;
   env_field_info_type fld_info_default;
   [[maybe_unused]] lg l_solang = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] lg l_req_strat_lbc = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
@@ -190,22 +231,179 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
   }
   l_req_strat_lbc = ((ukca_config.i_strat_lbc_source == i_strat_lbc_env));
   if (((((l_req_strat_lbc && [&]() { for (int _i2 = lbc_spec.lb(1); _i2 <= lbc_spec.ub(1); ++_i2) if ((fstreq(std::string(lbc_spec(_i2)), std::string("CH4       ")))) return true; return false; }())) || ukca_config.l_chem_environ_ch4_scalar) || ((ukca_config.l_ukca_prescribech4 && [&]() { for (int _i3 = advt.lb(1); _i3 <= advt.ub(1); ++_i3) if ((fstreq(std::string(advt(_i3)), std::string("CH4       ")))) return true; return false; }())))) {
-    throw std::runtime_error("init_environment_req: lines 553-557 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_atmospheric_ch4;
+      fld_info(n).group = group_scalar_real;
+    }
   }
   if ((((l_req_strat_lbc && [&]() { for (int _i4 = lbc_spec.lb(1); _i4 <= lbc_spec.ub(1); ++_i4) if ((fstreq(std::string(lbc_spec(_i4)), std::string("CO2       ")))) return true; return false; }())) || ukca_config.l_chem_environ_co2_scalar)) {
-    throw std::runtime_error("init_environment_req: lines 562-566 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_atmospheric_co2;
+      fld_info(n).group = group_scalar_real;
+    }
   }
   if ((((l_req_strat_lbc && [&]() { for (int _i5 = lbc_spec.lb(1); _i5 <= lbc_spec.ub(1); ++_i5) if ((fstreq(std::string(lbc_spec(_i5)), std::string("H2        ")))) return true; return false; }())) || ukca_config.l_chem_environ_h2_scalar)) {
-    throw std::runtime_error("init_environment_req: lines 571-575 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_atmospheric_h2;
+      fld_info(n).group = group_scalar_real;
+    }
   }
   if ((((l_req_strat_lbc && [&]() { for (int _i6 = lbc_spec.lb(1); _i6 <= lbc_spec.ub(1); ++_i6) if ((fstreq(std::string(lbc_spec(_i6)), std::string("N2        ")))) return true; return false; }())) || ukca_config.l_chem_environ_n2_scalar)) {
-    throw std::runtime_error("init_environment_req: lines 580-584 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_atmospheric_n2;
+      fld_info(n).group = group_scalar_real;
+    }
   }
   if ((((l_req_strat_lbc && [&]() { for (int _i7 = lbc_spec.lb(1); _i7 <= lbc_spec.ub(1); ++_i7) if ((fstreq(std::string(lbc_spec(_i7)), std::string("O2        ")))) return true; return false; }())) || ukca_config.l_chem_environ_o2_scalar)) {
-    throw std::runtime_error("init_environment_req: lines 589-593 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_atmospheric_o2;
+      fld_info(n).group = group_scalar_real;
+    }
   }
   if (l_req_strat_lbc) {
-    throw std::runtime_error("init_environment_req: lines 599-752 not ported (not run in the BOMEX reference)");
+    if ([&]() { for (int _i8 = lbc_spec.lb(1); _i8 <= lbc_spec.ub(1); ++_i8) if ((fstreq(std::string(lbc_spec(_i8)), std::string("N2O       ")))) return true; return false; }()) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_n2o;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i9 = lbc_spec.lb(1); _i9 <= lbc_spec.ub(1); ++_i9) if ((fstreq(std::string(lbc_spec(_i9)), std::string("CFCl3     ")))) return true; return false; }() || [&]() { for (int _i10 = cfc_lumped.lb(1); _i10 <= cfc_lumped.ub(1); ++_i10) if ((fstreq(std::string(cfc_lumped(_i10)), std::string("CFCl3     ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cfc11;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i11 = lbc_spec.lb(1); _i11 <= lbc_spec.ub(1); ++_i11) if ((fstreq(std::string(lbc_spec(_i11)), std::string("CF2Cl2    ")))) return true; return false; }() || [&]() { for (int _i12 = cfc_lumped.lb(1); _i12 <= cfc_lumped.ub(1); ++_i12) if ((fstreq(std::string(cfc_lumped(_i12)), std::string("CF2Cl2    ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cfc12;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i13 = lbc_spec.lb(1); _i13 <= lbc_spec.ub(1); ++_i13) if ((fstreq(std::string(lbc_spec(_i13)), std::string("CF2ClCFCl2")))) return true; return false; }() || [&]() { for (int _i14 = cfc_lumped.lb(1); _i14 <= cfc_lumped.ub(1); ++_i14) if ((fstreq(std::string(cfc_lumped(_i14)), std::string("CF2ClCFCl2")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cfc113;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i15 = lbc_spec.lb(1); _i15 <= lbc_spec.ub(1); ++_i15) if ((fstreq(std::string(lbc_spec(_i15)), std::string("CHF2Cl    ")))) return true; return false; }() || [&]() { for (int _i16 = cfc_lumped.lb(1); _i16 <= cfc_lumped.ub(1); ++_i16) if ((fstreq(std::string(cfc_lumped(_i16)), std::string("CHF2Cl    ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_hcfc22;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i17 = lbc_spec.lb(1); _i17 <= lbc_spec.ub(1); ++_i17) if ((fstreq(std::string(lbc_spec(_i17)), std::string("CF3CHF2   ")))) return true; return false; }() || [&]() { for (int _i18 = cfc_lumped.lb(1); _i18 <= cfc_lumped.ub(1); ++_i18) if ((fstreq(std::string(cfc_lumped(_i18)), std::string("CF3CHF2   ")))) return true; return false; }())) {
+      throw std::runtime_error("init_environment_req: lines 635-639 not ported (not run in the BOMEX reference)");
+    }
+    if (([&]() { for (int _i19 = lbc_spec.lb(1); _i19 <= lbc_spec.ub(1); ++_i19) if ((fstreq(std::string(lbc_spec(_i19)), std::string("CHF2FCF3  ")))) return true; return false; }() || [&]() { for (int _i20 = cfc_lumped.lb(1); _i20 <= cfc_lumped.ub(1); ++_i20) if ((fstreq(std::string(cfc_lumped(_i20)), std::string("CHF2FCF3  ")))) return true; return false; }())) {
+      throw std::runtime_error("init_environment_req: lines 642-646 not ported (not run in the BOMEX reference)");
+    }
+    if (([&]() { for (int _i21 = lbc_spec.lb(1); _i21 <= lbc_spec.ub(1); ++_i21) if ((fstreq(std::string(lbc_spec(_i21)), std::string("MeBr      ")))) return true; return false; }() || [&]() { for (int _i22 = cfc_lumped.lb(1); _i22 <= cfc_lumped.ub(1); ++_i22) if ((fstreq(std::string(cfc_lumped(_i22)), std::string("MeBr      ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_mebr;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i23 = lbc_spec.lb(1); _i23 <= lbc_spec.ub(1); ++_i23) if ((fstreq(std::string(lbc_spec(_i23)), std::string("CF2Cl2    ")))) return true; return false; }() || [&]() { for (int _i24 = cfc_lumped.lb(1); _i24 <= cfc_lumped.ub(1); ++_i24) if ((fstreq(std::string(cfc_lumped(_i24)), std::string("CF2Cl2    ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_mecl;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i25 = lbc_spec.lb(1); _i25 <= lbc_spec.ub(1); ++_i25) if ((fstreq(std::string(lbc_spec(_i25)), std::string("CH2Br2    ")))) return true; return false; }() || [&]() { for (int _i26 = cfc_lumped.lb(1); _i26 <= cfc_lumped.ub(1); ++_i26) if ((fstreq(std::string(cfc_lumped(_i26)), std::string("CH2Br2    ")))) return true; return false; }())) {
+      throw std::runtime_error("init_environment_req: lines 663-667 not ported (not run in the BOMEX reference)");
+    }
+    if (([&]() { for (int _i27 = lbc_spec.lb(1); _i27 <= lbc_spec.ub(1); ++_i27) if ((fstreq(std::string(lbc_spec(_i27)), std::string("CHBr3     ")))) return true; return false; }() || [&]() { for (int _i28 = cfc_lumped.lb(1); _i28 <= cfc_lumped.ub(1); ++_i28) if ((fstreq(std::string(cfc_lumped(_i28)), std::string("CHBr3     ")))) return true; return false; }())) {
+      throw std::runtime_error("init_environment_req: lines 670-674 not ported (not run in the BOMEX reference)");
+    }
+    if (([&]() { for (int _i29 = lbc_spec.lb(1); _i29 <= lbc_spec.ub(1); ++_i29) if ((fstreq(std::string(lbc_spec(_i29)), std::string("CF2ClCF2Cl")))) return true; return false; }() || [&]() { for (int _i30 = cfc_lumped.lb(1); _i30 <= cfc_lumped.ub(1); ++_i30) if ((fstreq(std::string(cfc_lumped(_i30)), std::string("CF2ClCF2Cl")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cfc114;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i31 = lbc_spec.lb(1); _i31 <= lbc_spec.ub(1); ++_i31) if ((fstreq(std::string(lbc_spec(_i31)), std::string("CF2ClCF3  ")))) return true; return false; }() || [&]() { for (int _i32 = cfc_lumped.lb(1); _i32 <= cfc_lumped.ub(1); ++_i32) if ((fstreq(std::string(cfc_lumped(_i32)), std::string("CF2ClCF3  ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cfc115;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i33 = lbc_spec.lb(1); _i33 <= lbc_spec.ub(1); ++_i33) if ((fstreq(std::string(lbc_spec(_i33)), std::string("CCl4      ")))) return true; return false; }() || [&]() { for (int _i34 = cfc_lumped.lb(1); _i34 <= cfc_lumped.ub(1); ++_i34) if ((fstreq(std::string(cfc_lumped(_i34)), std::string("CCl4      ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_ccl4;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i35 = lbc_spec.lb(1); _i35 <= lbc_spec.ub(1); ++_i35) if ((fstreq(std::string(lbc_spec(_i35)), std::string("MeCCl3    ")))) return true; return false; }() || [&]() { for (int _i36 = cfc_lumped.lb(1); _i36 <= cfc_lumped.ub(1); ++_i36) if ((fstreq(std::string(cfc_lumped(_i36)), std::string("MeCCl3    ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_meccl3;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i37 = lbc_spec.lb(1); _i37 <= lbc_spec.ub(1); ++_i37) if ((fstreq(std::string(lbc_spec(_i37)), std::string("MeCFCl2   ")))) return true; return false; }() || [&]() { for (int _i38 = cfc_lumped.lb(1); _i38 <= cfc_lumped.ub(1); ++_i38) if ((fstreq(std::string(cfc_lumped(_i38)), std::string("MeCFCl2   ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_hcfc141b;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i39 = lbc_spec.lb(1); _i39 <= lbc_spec.ub(1); ++_i39) if ((fstreq(std::string(lbc_spec(_i39)), std::string("MeCF2Cl   ")))) return true; return false; }() || [&]() { for (int _i40 = cfc_lumped.lb(1); _i40 <= cfc_lumped.ub(1); ++_i40) if ((fstreq(std::string(cfc_lumped(_i40)), std::string("MeCF2Cl   ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_hcfc142b;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i41 = lbc_spec.lb(1); _i41 <= lbc_spec.ub(1); ++_i41) if ((fstreq(std::string(lbc_spec(_i41)), std::string("CF2ClBr   ")))) return true; return false; }() || [&]() { for (int _i42 = cfc_lumped.lb(1); _i42 <= cfc_lumped.ub(1); ++_i42) if ((fstreq(std::string(cfc_lumped(_i42)), std::string("CF2ClBr   ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_h1211;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i43 = lbc_spec.lb(1); _i43 <= lbc_spec.ub(1); ++_i43) if ((fstreq(std::string(lbc_spec(_i43)), std::string("CF2Br2    ")))) return true; return false; }() || [&]() { for (int _i44 = cfc_lumped.lb(1); _i44 <= cfc_lumped.ub(1); ++_i44) if ((fstreq(std::string(cfc_lumped(_i44)), std::string("CF2Br2    ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_h1202;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i45 = lbc_spec.lb(1); _i45 <= lbc_spec.ub(1); ++_i45) if ((fstreq(std::string(lbc_spec(_i45)), std::string("CF3Br     ")))) return true; return false; }() || [&]() { for (int _i46 = cfc_lumped.lb(1); _i46 <= cfc_lumped.ub(1); ++_i46) if ((fstreq(std::string(cfc_lumped(_i46)), std::string("CF3Br     ")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_h1301;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if (([&]() { for (int _i47 = lbc_spec.lb(1); _i47 <= lbc_spec.ub(1); ++_i47) if ((fstreq(std::string(lbc_spec(_i47)), std::string("CF2BrCF2Br")))) return true; return false; }() || [&]() { for (int _i48 = cfc_lumped.lb(1); _i48 <= cfc_lumped.ub(1); ++_i48) if ((fstreq(std::string(cfc_lumped(_i48)), std::string("CF2BrCF2Br")))) return true; return false; }())) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_h2402;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
+    if ([&]() { for (int _i49 = lbc_spec.lb(1); _i49 <= lbc_spec.ub(1); ++_i49) if ((fstreq(std::string(lbc_spec(_i49)), std::string("COS       ")))) return true; return false; }()) {
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_atmospheric_cos;
+        fld_info(n).group = group_scalar_real;
+      }
+    }
   }
   if ((!((ukca_config.l_ukca_emissions_off || ukca_config.l_suppress_ems)))) {
     n = (n + 1);
@@ -349,7 +547,11 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
       }
     }
     if (((((ukca_config.i_ukca_light_param != i_light_param_off) || (((ukca_config.i_strat_lbc_source != imdi) && (ukca_config.i_strat_lbc_source != i_strat_lbc_off)))) || ukca_config.l_enable_diag_um) || ukca_config.l_support_ems_gridbox_units)) {
-      throw std::runtime_error("init_environment_req: lines 1001-1005 not ported (not run in the BOMEX reference)");
+      n = (n + 1);
+      if ((n <= n_max)) {
+        fld_names(n) = fldname_grid_surf_area;
+        fld_info(n).group = group_flat_real;
+      }
     }
     if (ukca_config.l_ukca_qch4inter) {
       throw std::runtime_error("init_environment_req: lines 1010-1014 not ported (not run in the BOMEX reference)");
@@ -545,10 +747,16 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     throw std::runtime_error("init_environment_req: lines 1359-1362 not ported (not run in the BOMEX reference)");
   }
   if ((ukca_config.l_asad_chem_diags_support || ukca_config.l_enable_diag_um)) {
-    throw std::runtime_error("init_environment_req: lines 1371-1374 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_grid_volume;
+    }
   }
   if (ukca_config.l_use_gridbox_mass) {
-    throw std::runtime_error("init_environment_req: lines 1382-1385 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_grid_airmass;
+    }
   }
   if ((ukca_config.l_support_ems_vertprof || ((ukca_config.l_enable_diag_um && ukca_config.l_ukca_mode)))) {
     n = (n + 1);
@@ -654,7 +862,10 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
       use_fldname = "";
       { const auto _c14 = ftrim(std::string(fadjustl(std::string(em_chem_spec(i)))));
       if (fstreq(std::string(_c14), std::string("C5H8"))) {
-        throw std::runtime_error("init_environment_req: lines 1535-1538 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_ibvoc) {
+          l_req_emiss = true;
+          use_fldname = fldname_ibvoc_isoprene;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("Monoterp"))) {
         if (ukca_config.l_ukca_ibvoc) {
@@ -663,10 +874,16 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
         }
       }
       else if (fstreq(std::string(_c14), std::string("MeOH")) || fstreq(std::string(_c14), std::string("CH3OH"))) {
-        throw std::runtime_error("init_environment_req: lines 1547-1550 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_ibvoc) {
+          l_req_emiss = true;
+          use_fldname = fldname_ibvoc_methanol;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("Me2CO"))) {
-        throw std::runtime_error("init_environment_req: lines 1553-1556 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_ibvoc) {
+          l_req_emiss = true;
+          use_fldname = fldname_ibvoc_acetone;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("BC_biomass"))) {
         if (ukca_config.l_ukca_inferno) {
@@ -675,13 +892,22 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
         }
       }
       else if (fstreq(std::string(_c14), std::string("CH4"))) {
-        throw std::runtime_error("init_environment_req: lines 1566-1570 not ported (not run in the BOMEX reference)");
+        if (((ukca_config.l_ukca_inferno && ukca_config.l_ukca_inferno_ch4) && (!ukca_config.l_ukca_prescribech4))) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_ch4;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("CO"))) {
-        throw std::runtime_error("init_environment_req: lines 1573-1576 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_co;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("NO"))) {
-        throw std::runtime_error("init_environment_req: lines 1579-1582 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_nox;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("OM_biomass"))) {
         if (ukca_config.l_ukca_inferno) {
@@ -699,19 +925,34 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
         throw std::runtime_error("init_environment_req: lines 1597-1600 not ported (not run in the BOMEX reference)");
       }
       else if (fstreq(std::string(_c14), std::string("C2H6"))) {
-        throw std::runtime_error("init_environment_req: lines 1603-1606 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_c2h6;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("C3H8"))) {
-        throw std::runtime_error("init_environment_req: lines 1609-1612 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_c3h8;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("HCHO"))) {
-        throw std::runtime_error("init_environment_req: lines 1615-1618 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_hcho;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("MeCHO"))) {
-        throw std::runtime_error("init_environment_req: lines 1621-1624 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_mecho;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("NH3"))) {
-        throw std::runtime_error("init_environment_req: lines 1627-1630 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_ukca_inferno) {
+          l_req_emiss = true;
+          use_fldname = fldname_inferno_nh3;
+        }
       }
       else if (fstreq(std::string(_c14), std::string("DMS"))) {
         if (ukca_config.l_ukca_inferno) {
@@ -780,7 +1021,15 @@ void init_environment_req(ukca_config_spec_type& ukca_config, glomap_config_spec
     }
   }
   if (ukca_config.l_use_photolysis) {
-    throw std::runtime_error("init_environment_req: lines 1725-1733 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) {
+      fld_names(n) = fldname_photol_rates;
+      fld_info(n).group = group_fullhtphot_real;
+      fld_info(n).ubound_dim1 = ukca_config.row_length;
+      fld_info(n).ubound_dim2 = ukca_config.rows;
+      fld_info(n).ubound_dim3 = ukca_config.model_levels;
+      fld_info(n).ubound_dim4 = ratj_defs.size();
+    }
   }
   if ((n > n_max)) {
     throw std::runtime_error("init_environment_req: lines 1738-1744 not ported (not run in the BOMEX reference)");

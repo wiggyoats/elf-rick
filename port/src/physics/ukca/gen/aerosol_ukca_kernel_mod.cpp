@@ -657,6 +657,9 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
   [[maybe_unused]] lg l_req_grid_vol = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] lg l_land_any = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] A2<lg> land_sea_mask(1, seg_len, 1, 1);
+  using um_ukca_init_mod::env_names_fullhtphot_real;
+  using um_ukca_init_mod::fldname_photol_rates;
+  using um_ukca_init_mod::n_phot_spc;
   ainfo_data_type ainfo_data;
   ainfo_type ainfo;
   urban_param_data_type urban_param_data;
@@ -671,31 +674,85 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
   for (m = 1; m <= _e1; ++m) {
     { const auto _c2 = tracer_names(m);
     if (fstreq(std::string(_c2), std::string(fldname_o3p))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1771-1776 not ported (not run in the BOMEX reference)");
+      { const int _e3f = seg_len;
+      for (i = 1; i <= _e3f; ++i) {
+        { const int _e4f = nlayers;
+        for (k = 1; k <= _e4f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(o3p((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_o3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1778-1783 not ported (not run in the BOMEX reference)");
+      { const int _e5f = seg_len;
+      for (i = 1; i <= _e5f; ++i) {
+        { const int _e6f = nlayers;
+        for (k = 1; k <= _e6f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(o3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_n))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1785-1790 not ported (not run in the BOMEX reference)");
+      { const int _e7f = seg_len;
+      for (i = 1; i <= _e7f; ++i) {
+        { const int _e8f = nlayers;
+        for (k = 1; k <= _e8f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(n((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_no))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1792-1797 not ported (not run in the BOMEX reference)");
+      { const int _e9f = seg_len;
+      for (i = 1; i <= _e9f; ++i) {
+        { const int _e10f = nlayers;
+        for (k = 1; k <= _e10f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(no((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_no3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1799-1804 not ported (not run in the BOMEX reference)");
+      { const int _e11f = seg_len;
+      for (i = 1; i <= _e11f; ++i) {
+        { const int _e12f = nlayers;
+        for (k = 1; k <= _e12f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(no3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_lumped_n))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1806-1811 not ported (not run in the BOMEX reference)");
+      { const int _e13f = seg_len;
+      for (i = 1; i <= _e13f; ++i) {
+        { const int _e14f = nlayers;
+        for (k = 1; k <= _e14f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(lumped_n((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_n2o5))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1813-1818 not ported (not run in the BOMEX reference)");
+      { const int _e15f = seg_len;
+      for (i = 1; i <= _e15f; ++i) {
+        { const int _e16f = nlayers;
+        for (k = 1; k <= _e16f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(n2o5((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ho2no2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1820-1825 not ported (not run in the BOMEX reference)");
+      { const int _e17f = seg_len;
+      for (i = 1; i <= _e17f; ++i) {
+        { const int _e18f = nlayers;
+        for (k = 1; k <= _e18f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(ho2no2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1827-1832 not ported (not run in the BOMEX reference)");
+      { const int _e19f = seg_len;
+      for (i = 1; i <= _e19f; ++i) {
+        { const int _e20f = nlayers;
+        for (k = 1; k <= _e20f; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hono2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_h2o2))) {
       { const int _e3 = seg_len;
@@ -707,208 +764,616 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ch4))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1841-1846 not ported (not run in the BOMEX reference)");
+      { const int _e23 = seg_len;
+      for (i = 1; i <= _e23; ++i) {
+        { const int _e24 = nlayers;
+        for (k = 1; k <= _e24; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(ch4((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_co))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1848-1853 not ported (not run in the BOMEX reference)");
+      { const int _e25 = seg_len;
+      for (i = 1; i <= _e25; ++i) {
+        { const int _e26 = nlayers;
+        for (k = 1; k <= _e26; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(co((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hcho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1855-1860 not ported (not run in the BOMEX reference)");
+      { const int _e27 = seg_len;
+      for (i = 1; i <= _e27; ++i) {
+        { const int _e28 = nlayers;
+        for (k = 1; k <= _e28; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hcho((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meoo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1862-1867 not ported (not run in the BOMEX reference)");
+      { const int _e29 = seg_len;
+      for (i = 1; i <= _e29; ++i) {
+        { const int _e30 = nlayers;
+        for (k = 1; k <= _e30; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meoo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1869-1874 not ported (not run in the BOMEX reference)");
+      { const int _e31 = seg_len;
+      for (i = 1; i <= _e31; ++i) {
+        { const int _e32 = nlayers;
+        for (k = 1; k <= _e32; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1876-1881 not ported (not run in the BOMEX reference)");
+      { const int _e33 = seg_len;
+      for (i = 1; i <= _e33; ++i) {
+        { const int _e34 = nlayers;
+        for (k = 1; k <= _e34; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(h((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ch2o))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1884-1889 not ported (not run in the BOMEX reference)");
+      { const int _e35 = seg_len;
+      for (i = 1; i <= _e35; ++i) {
+        { const int _e36 = nlayers;
+        for (k = 1; k <= _e36; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(m_v_n((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_oh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1891-1896 not ported (not run in the BOMEX reference)");
+      { const int _e37 = seg_len;
+      for (i = 1; i <= _e37; ++i) {
+        { const int _e38 = nlayers;
+        for (k = 1; k <= _e38; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(oh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ho2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1898-1903 not ported (not run in the BOMEX reference)");
+      { const int _e39 = seg_len;
+      for (i = 1; i <= _e39; ++i) {
+        { const int _e40 = nlayers;
+        for (k = 1; k <= _e40; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(ho2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_cl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1905-1910 not ported (not run in the BOMEX reference)");
+      { const int _e41 = seg_len;
+      for (i = 1; i <= _e41; ++i) {
+        { const int _e42 = nlayers;
+        for (k = 1; k <= _e42; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(cl((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_cl2o2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1912-1917 not ported (not run in the BOMEX reference)");
+      { const int _e43 = seg_len;
+      for (i = 1; i <= _e43; ++i) {
+        { const int _e44 = nlayers;
+        for (k = 1; k <= _e44; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(cl2o2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_clo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1919-1924 not ported (not run in the BOMEX reference)");
+      { const int _e45 = seg_len;
+      for (i = 1; i <= _e45; ++i) {
+        { const int _e46 = nlayers;
+        for (k = 1; k <= _e46; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(clo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_oclo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1926-1931 not ported (not run in the BOMEX reference)");
+      { const int _e47 = seg_len;
+      for (i = 1; i <= _e47; ++i) {
+        { const int _e48 = nlayers;
+        for (k = 1; k <= _e48; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(oclo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_br))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1933-1938 not ported (not run in the BOMEX reference)");
+      { const int _e49 = seg_len;
+      for (i = 1; i <= _e49; ++i) {
+        { const int _e50 = nlayers;
+        for (k = 1; k <= _e50; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(br((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_lumped_br))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1940-1945 not ported (not run in the BOMEX reference)");
+      { const int _e51 = seg_len;
+      for (i = 1; i <= _e51; ++i) {
+        { const int _e52 = nlayers;
+        for (k = 1; k <= _e52; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(lumped_br((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_brcl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1947-1952 not ported (not run in the BOMEX reference)");
+      { const int _e53 = seg_len;
+      for (i = 1; i <= _e53; ++i) {
+        { const int _e54 = nlayers;
+        for (k = 1; k <= _e54; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(brcl((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_brono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1954-1959 not ported (not run in the BOMEX reference)");
+      { const int _e55 = seg_len;
+      for (i = 1; i <= _e55; ++i) {
+        { const int _e56 = nlayers;
+        for (k = 1; k <= _e56; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(brono2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_n2o))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1961-1966 not ported (not run in the BOMEX reference)");
+      { const int _e57 = seg_len;
+      for (i = 1; i <= _e57; ++i) {
+        { const int _e58 = nlayers;
+        for (k = 1; k <= _e58; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(n2o((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_lumped_cl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1968-1973 not ported (not run in the BOMEX reference)");
+      { const int _e59 = seg_len;
+      for (i = 1; i <= _e59; ++i) {
+        { const int _e60 = nlayers;
+        for (k = 1; k <= _e60; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(lumped_cl((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hocl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1975-1980 not ported (not run in the BOMEX reference)");
+      { const int _e61 = seg_len;
+      for (i = 1; i <= _e61; ++i) {
+        { const int _e62 = nlayers;
+        for (k = 1; k <= _e62; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hocl((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hbr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1982-1987 not ported (not run in the BOMEX reference)");
+      { const int _e63 = seg_len;
+      for (i = 1; i <= _e63; ++i) {
+        { const int _e64 = nlayers;
+        for (k = 1; k <= _e64; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hbr((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hobr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1989-1994 not ported (not run in the BOMEX reference)");
+      { const int _e65 = seg_len;
+      for (i = 1; i <= _e65; ++i) {
+        { const int _e66 = nlayers;
+        for (k = 1; k <= _e66; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hobr((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_clono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 1996-2001 not ported (not run in the BOMEX reference)");
+      { const int _e67 = seg_len;
+      for (i = 1; i <= _e67; ++i) {
+        { const int _e68 = nlayers;
+        for (k = 1; k <= _e68; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(clono2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_cfcl3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2003-2008 not ported (not run in the BOMEX reference)");
+      { const int _e69 = seg_len;
+      for (i = 1; i <= _e69; ++i) {
+        { const int _e70 = nlayers;
+        for (k = 1; k <= _e70; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(cfcl3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_cf2cl2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2010-2015 not ported (not run in the BOMEX reference)");
+      { const int _e71 = seg_len;
+      for (i = 1; i <= _e71; ++i) {
+        { const int _e72 = nlayers;
+        for (k = 1; k <= _e72; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(cf2cl2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mebr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2017-2022 not ported (not run in the BOMEX reference)");
+      { const int _e73 = seg_len;
+      for (i = 1; i <= _e73; ++i) {
+        { const int _e74 = nlayers;
+        for (k = 1; k <= _e74; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mebr((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hono))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2024-2029 not ported (not run in the BOMEX reference)");
+      { const int _e75 = seg_len;
+      for (i = 1; i <= _e75; ++i) {
+        { const int _e76 = nlayers;
+        for (k = 1; k <= _e76; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hono((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_c2h6))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2031-2036 not ported (not run in the BOMEX reference)");
+      { const int _e77 = seg_len;
+      for (i = 1; i <= _e77; ++i) {
+        { const int _e78 = nlayers;
+        for (k = 1; k <= _e78; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(c2h6((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_etoo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2038-2043 not ported (not run in the BOMEX reference)");
+      { const int _e79 = seg_len;
+      for (i = 1; i <= _e79; ++i) {
+        { const int _e80 = nlayers;
+        for (k = 1; k <= _e80; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(etoo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_etooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2045-2050 not ported (not run in the BOMEX reference)");
+      { const int _e81 = seg_len;
+      for (i = 1; i <= _e81; ++i) {
+        { const int _e82 = nlayers;
+        for (k = 1; k <= _e82; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(etooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mecho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2052-2057 not ported (not run in the BOMEX reference)");
+      { const int _e83 = seg_len;
+      for (i = 1; i <= _e83; ++i) {
+        { const int _e84 = nlayers;
+        for (k = 1; k <= _e84; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mecho((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meco3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2059-2064 not ported (not run in the BOMEX reference)");
+      { const int _e85 = seg_len;
+      for (i = 1; i <= _e85; ++i) {
+        { const int _e86 = nlayers;
+        for (k = 1; k <= _e86; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meco3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_pan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2066-2071 not ported (not run in the BOMEX reference)");
+      { const int _e87 = seg_len;
+      for (i = 1; i <= _e87; ++i) {
+        { const int _e88 = nlayers;
+        for (k = 1; k <= _e88; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(pan((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_c3h8))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2073-2078 not ported (not run in the BOMEX reference)");
+      { const int _e89 = seg_len;
+      for (i = 1; i <= _e89; ++i) {
+        { const int _e90 = nlayers;
+        for (k = 1; k <= _e90; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(c3h8((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_n_proo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2080-2085 not ported (not run in the BOMEX reference)");
+      { const int _e91 = seg_len;
+      for (i = 1; i <= _e91; ++i) {
+        { const int _e92 = nlayers;
+        for (k = 1; k <= _e92; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(n_proo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_i_proo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2087-2092 not ported (not run in the BOMEX reference)");
+      { const int _e93 = seg_len;
+      for (i = 1; i <= _e93; ++i) {
+        { const int _e94 = nlayers;
+        for (k = 1; k <= _e94; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(i_proo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_n_prooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2094-2099 not ported (not run in the BOMEX reference)");
+      { const int _e95 = seg_len;
+      for (i = 1; i <= _e95; ++i) {
+        { const int _e96 = nlayers;
+        for (k = 1; k <= _e96; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(n_prooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_i_prooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2101-2106 not ported (not run in the BOMEX reference)");
+      { const int _e97 = seg_len;
+      for (i = 1; i <= _e97; ++i) {
+        { const int _e98 = nlayers;
+        for (k = 1; k <= _e98; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(i_prooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_etcho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2108-2113 not ported (not run in the BOMEX reference)");
+      { const int _e99 = seg_len;
+      for (i = 1; i <= _e99; ++i) {
+        { const int _e100 = nlayers;
+        for (k = 1; k <= _e100; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(etcho((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_etco3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2115-2120 not ported (not run in the BOMEX reference)");
+      { const int _e101 = seg_len;
+      for (i = 1; i <= _e101; ++i) {
+        { const int _e102 = nlayers;
+        for (k = 1; k <= _e102; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(etco3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_me2co))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2122-2127 not ported (not run in the BOMEX reference)");
+      { const int _e103 = seg_len;
+      for (i = 1; i <= _e103; ++i) {
+        { const int _e104 = nlayers;
+        for (k = 1; k <= _e104; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(me2co((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mecoch2oo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2129-2134 not ported (not run in the BOMEX reference)");
+      { const int _e105 = seg_len;
+      for (i = 1; i <= _e105; ++i) {
+        { const int _e106 = nlayers;
+        for (k = 1; k <= _e106; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mecoch2oo((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mecoch2ooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2136-2141 not ported (not run in the BOMEX reference)");
+      { const int _e107 = seg_len;
+      for (i = 1; i <= _e107; ++i) {
+        { const int _e108 = nlayers;
+        for (k = 1; k <= _e108; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mecoch2ooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ppan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2143-2148 not ported (not run in the BOMEX reference)");
+      { const int _e109 = seg_len;
+      for (i = 1; i <= _e109; ++i) {
+        { const int _e110 = nlayers;
+        for (k = 1; k <= _e110; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(ppan((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2150-2155 not ported (not run in the BOMEX reference)");
+      { const int _e111 = seg_len;
+      for (i = 1; i <= _e111; ++i) {
+        { const int _e112 = nlayers;
+        for (k = 1; k <= _e112; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meono2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_c5h8))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2157-2162 not ported (not run in the BOMEX reference)");
+      { const int _e113 = seg_len;
+      for (i = 1; i <= _e113; ++i) {
+        { const int _e114 = nlayers;
+        for (k = 1; k <= _e114; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(c5h8((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_iso2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2164-2169 not ported (not run in the BOMEX reference)");
+      { const int _e115 = seg_len;
+      for (i = 1; i <= _e115; ++i) {
+        { const int _e116 = nlayers;
+        for (k = 1; k <= _e116; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(iso2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_isooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2171-2176 not ported (not run in the BOMEX reference)");
+      { const int _e117 = seg_len;
+      for (i = 1; i <= _e117; ++i) {
+        { const int _e118 = nlayers;
+        for (k = 1; k <= _e118; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(isooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_ison))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2178-2183 not ported (not run in the BOMEX reference)");
+      { const int _e119 = seg_len;
+      for (i = 1; i <= _e119; ++i) {
+        { const int _e120 = nlayers;
+        for (k = 1; k <= _e120; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(ison((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_macr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2185-2190 not ported (not run in the BOMEX reference)");
+      { const int _e121 = seg_len;
+      for (i = 1; i <= _e121; ++i) {
+        { const int _e122 = nlayers;
+        for (k = 1; k <= _e122; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(macr((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_macrooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2192-2197 not ported (not run in the BOMEX reference)");
+      { const int _e123 = seg_len;
+      for (i = 1; i <= _e123; ++i) {
+        { const int _e124 = nlayers;
+        for (k = 1; k <= _e124; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(macrooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_macro2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2199-2204 not ported (not run in the BOMEX reference)");
+      { const int _e125 = seg_len;
+      for (i = 1; i <= _e125; ++i) {
+        { const int _e126 = nlayers;
+        for (k = 1; k <= _e126; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(macro2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mpan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2206-2211 not ported (not run in the BOMEX reference)");
+      { const int _e127 = seg_len;
+      for (i = 1; i <= _e127; ++i) {
+        { const int _e128 = nlayers;
+        for (k = 1; k <= _e128; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mpan((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hacet))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2213-2218 not ported (not run in the BOMEX reference)");
+      { const int _e129 = seg_len;
+      for (i = 1; i <= _e129; ++i) {
+        { const int _e130 = nlayers;
+        for (k = 1; k <= _e130; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hacet((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_mgly))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2220-2225 not ported (not run in the BOMEX reference)");
+      { const int _e131 = seg_len;
+      for (i = 1; i <= _e131; ++i) {
+        { const int _e132 = nlayers;
+        for (k = 1; k <= _e132; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(mgly((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_nald))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2227-2232 not ported (not run in the BOMEX reference)");
+      { const int _e133 = seg_len;
+      for (i = 1; i <= _e133; ++i) {
+        { const int _e134 = nlayers;
+        for (k = 1; k <= _e134; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(nald((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_hcooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2234-2239 not ported (not run in the BOMEX reference)");
+      { const int _e135 = seg_len;
+      for (i = 1; i <= _e135; ++i) {
+        { const int _e136 = nlayers;
+        for (k = 1; k <= _e136; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(hcooh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meco3h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2241-2246 not ported (not run in the BOMEX reference)");
+      { const int _e137 = seg_len;
+      for (i = 1; i <= _e137; ++i) {
+        { const int _e138 = nlayers;
+        for (k = 1; k <= _e138; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meco3h((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meco2h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2248-2253 not ported (not run in the BOMEX reference)");
+      { const int _e139 = seg_len;
+      for (i = 1; i <= _e139; ++i) {
+        { const int _e140 = nlayers;
+        for (k = 1; k <= _e140; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meco2h((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_h2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2255-2260 not ported (not run in the BOMEX reference)");
+      { const int _e141 = seg_len;
+      for (i = 1; i <= _e141; ++i) {
+        { const int _e142 = nlayers;
+        for (k = 1; k <= _e142; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(h2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_meoh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2262-2267 not ported (not run in the BOMEX reference)");
+      { const int _e143 = seg_len;
+      for (i = 1; i <= _e143; ++i) {
+        { const int _e144 = nlayers;
+        for (k = 1; k <= _e144; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(meoh((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_msa))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2269-2274 not ported (not run in the BOMEX reference)");
+      { const int _e145 = seg_len;
+      for (i = 1; i <= _e145; ++i) {
+        { const int _e146 = nlayers;
+        for (k = 1; k <= _e146; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(msa((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_nh3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2276-2281 not ported (not run in the BOMEX reference)");
+      { const int _e147 = seg_len;
+      for (i = 1; i <= _e147; ++i) {
+        { const int _e148 = nlayers;
+        for (k = 1; k <= _e148; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(nh3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_cs2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2283-2288 not ported (not run in the BOMEX reference)");
+      { const int _e149 = seg_len;
+      for (i = 1; i <= _e149; ++i) {
+        { const int _e150 = nlayers;
+        for (k = 1; k <= _e150; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(cs2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_csul))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2290-2295 not ported (not run in the BOMEX reference)");
+      { const int _e151 = seg_len;
+      for (i = 1; i <= _e151; ++i) {
+        { const int _e152 = nlayers;
+        for (k = 1; k <= _e152; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(csul((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_h2s))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2297-2302 not ported (not run in the BOMEX reference)");
+      { const int _e153 = seg_len;
+      for (i = 1; i <= _e153; ++i) {
+        { const int _e154 = nlayers;
+        for (k = 1; k <= _e154; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(h2s((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_so3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2304-2309 not ported (not run in the BOMEX reference)");
+      { const int _e155 = seg_len;
+      for (i = 1; i <= _e155; ++i) {
+        { const int _e156 = nlayers;
+        for (k = 1; k <= _e156; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(so3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_passive_o3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2311-2316 not ported (not run in the BOMEX reference)");
+      { const int _e157 = seg_len;
+      for (i = 1; i <= _e157; ++i) {
+        { const int _e158 = nlayers;
+        for (k = 1; k <= _e158; ++k) {
+          tracer(i, 1, k, m) = static_cast<double>(passive_o3((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c2), std::string(fldname_age_of_air))) {
       throw std::runtime_error("aerosol_ukca_code: lines 2318-2323 not ported (not run in the BOMEX reference)");
@@ -1537,16 +2002,40 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c70), std::string(fldname_no2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2814-2819 not ported (not run in the BOMEX reference)");
+      { const int _e297f = seg_len;
+      for (i = 1; i <= _e297f; ++i) {
+        { const int _e298f = nlayers;
+        for (k = 1; k <= _e298f; ++k) {
+          ntp(i, 1, k, m) = static_cast<double>(no2((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c70), std::string(fldname_hcl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2821-2826 not ported (not run in the BOMEX reference)");
+      { const int _e299f = seg_len;
+      for (i = 1; i <= _e299f; ++i) {
+        { const int _e300f = nlayers;
+        for (k = 1; k <= _e300f; ++k) {
+          ntp(i, 1, k, m) = static_cast<double>(hcl((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c70), std::string(fldname_bro))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2828-2833 not ported (not run in the BOMEX reference)");
+      { const int _e301f = seg_len;
+      for (i = 1; i <= _e301f; ++i) {
+        { const int _e302f = nlayers;
+        for (k = 1; k <= _e302f; ++k) {
+          ntp(i, 1, k, m) = static_cast<double>(bro((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c70), std::string(fldname_o1d))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 2835-2840 not ported (not run in the BOMEX reference)");
+      { const int _e303f = seg_len;
+      for (i = 1; i <= _e303f; ++i) {
+        { const int _e304f = nlayers;
+        for (k = 1; k <= _e304f; ++k) {
+          ntp(i, 1, k, m) = static_cast<double>(o1d((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c70), std::string(fldname_meoo))) {
       throw std::runtime_error("aerosol_ukca_code: lines 2843-2848 not ported (not run in the BOMEX reference)");
@@ -1619,7 +2108,14 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
     }
   } }
   if (l_req_grid_vol) {
-    throw std::runtime_error("aerosol_ukca_code: lines 2960-2966 not ported (not run in the BOMEX reference)");
+    { const int _e311 = seg_len;
+    for (i = 1; i <= _e311; ++i) {
+      grid_volume(i, 1, 1) = static_cast<double>((detj_shifted((map_wth(1, i) + 1)) + detj_shifted((map_wth(1, i) + 0))));
+      { const int _e312 = nlayers;
+      for (k = 2; k <= _e312; ++k) {
+        grid_volume(i, 1, k) = static_cast<double>(detj_shifted((map_wth(1, i) + k)));
+      } }
+    } }
   }
   if ((((l_req_p_theta_lev || l_req_rel_humid) || l_req_rel_humid_clear_sky) || l_req_svp)) {
     p_theta_lev = A3<double>(1, seg_len, 1, 1, 1, nlayers);
@@ -2101,7 +2597,10 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c181), std::string(fldname_grid_surf_area))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 3499-3501 not ported (not run in the BOMEX reference)");
+      { const int _e381f = seg_len;
+      for (i = 1; i <= _e381f; ++i) {
+        environ_flat_real(i, 1, m) = static_cast<double>(grid_surf_area(map_2d(1, i)));
+      } }
     }
     else {
     }
@@ -2409,10 +2908,22 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c227), std::string(fldname_grid_volume))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 3789-3793 not ported (not run in the BOMEX reference)");
+      { const int _e435f = nlayers;
+      for (k = 1; k <= _e435f; ++k) {
+        { const int _e436f = seg_len;
+        for (i = 1; i <= _e436f; ++i) {
+          environ_fullht_real(i, 1, k, m) = grid_volume(i, 1, k);
+        } }
+      } }
     }
     else if (fstreq(std::string(_c227), std::string(fldname_grid_airmass))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 3797-3802 not ported (not run in the BOMEX reference)");
+      { const int _e437f = seg_len;
+      for (i = 1; i <= _e437f; ++i) {
+        { const int _e438f = nlayers;
+        for (k = 1; k <= _e438f; ++k) {
+          environ_fullht_real(i, 1, k, m) = (grid_volume(i, 1, k) * static_cast<double>(wetrho_in_wth((map_wth(1, i) + k))));
+        } }
+      } }
     }
     else {
     }
@@ -2701,37 +3212,70 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
   for (m = 1; m <= _e345; ++m) {
     { const auto _c346 = emiss_names_flat(m);
     if (fstreq(std::string(_c346), std::string("emissions_C2H6"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4146-4148 not ported (not run in the BOMEX reference)");
+      { const int _e500f = seg_len;
+      for (i = 1; i <= _e500f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_c2h6(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_C3H8"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4150-4152 not ported (not run in the BOMEX reference)");
+      { const int _e501f = seg_len;
+      for (i = 1; i <= _e501f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_c3h8(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_C5H8"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4154-4156 not ported (not run in the BOMEX reference)");
+      { const int _e502f = seg_len;
+      for (i = 1; i <= _e502f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_c5h8(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_CH4"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4158-4160 not ported (not run in the BOMEX reference)");
+      { const int _e503f = seg_len;
+      for (i = 1; i <= _e503f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_ch4(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_CO"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4162-4164 not ported (not run in the BOMEX reference)");
+      { const int _e504f = seg_len;
+      for (i = 1; i <= _e504f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_co(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_HCHO"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4166-4168 not ported (not run in the BOMEX reference)");
+      { const int _e505f = seg_len;
+      for (i = 1; i <= _e505f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_hcho(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_Me2CO"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4170-4172 not ported (not run in the BOMEX reference)");
+      { const int _e506f = seg_len;
+      for (i = 1; i <= _e506f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_me2co(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_MeCHO"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4174-4176 not ported (not run in the BOMEX reference)");
+      { const int _e507f = seg_len;
+      for (i = 1; i <= _e507f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_mecho(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_MeOH"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4178-4180 not ported (not run in the BOMEX reference)");
+      { const int _e508f = seg_len;
+      for (i = 1; i <= _e508f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_meoh(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_NH3"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4182-4184 not ported (not run in the BOMEX reference)");
+      { const int _e509f = seg_len;
+      for (i = 1; i <= _e509f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_nh3(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_NO"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4186-4188 not ported (not run in the BOMEX reference)");
+      { const int _e510f = seg_len;
+      for (i = 1; i <= _e510f; ++i) {
+        emissions_flat(i, 1, m) = static_cast<double>(emiss_no(map_2d(1, i)));
+      } }
     }
     else if (fstreq(std::string(_c346), std::string("emissions_BC_biofuel"))) {
       { const int _e347 = seg_len;
@@ -2815,7 +3359,13 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
   for (m = 1; m <= _e359; ++m) {
     { const auto _c360 = emiss_names_fullht(m);
     if (fstreq(std::string(_c360), std::string("emissions_NO_aircrft"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4252-4257 not ported (not run in the BOMEX reference)");
+      { const int _e525f = seg_len;
+      for (i = 1; i <= _e525f; ++i) {
+        { const int _e526f = nlayers;
+        for (k = 1; k <= _e526f; ++k) {
+          emissions_fullht(i, 1, k, m) = static_cast<double>(emiss_no_aircrft((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c360), std::string("emissions_BC_biomass"))) {
       throw std::runtime_error("aerosol_ukca_code: lines 4259-4264 not ported (not run in the BOMEX reference)");
@@ -2837,7 +3387,25 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
     }
   } }
   if ((chem_scheme == chem_scheme_strattrop)) {
-    throw std::runtime_error("aerosol_ukca_code: lines 4289-4309 not ported (not run in the BOMEX reference)");
+    m_fields = env_names_fullhtphot_real.size();
+    environ_fullhtphot_real = A5<double>(1, seg_len, 1, 1, 1, nlayers, 1, n_phot_spc, 1, m_fields);
+    { const int _e529 = m_fields;
+    for (m = 1; m <= _e529; ++m) {
+      if ((fstreq(std::string(env_names_fullhtphot_real(m)), std::string(fldname_photol_rates)))) {
+        { const int _e530 = n_phot_spc;
+        for (jp1 = 1; jp1 <= _e530; ++jp1) {
+          { const int _e531 = nlayers;
+          for (k = 1; k <= _e531; ++k) {
+            { const int _e532 = seg_len;
+            for (i = 1; i <= _e532; ++i) {
+              environ_fullhtphot_real(i, 1, k, jp1, m) = photol_rates(((map_nphot(1, i) + ((((jp1 - 1)) * ((nlayers + 1))))) + k));
+            } }
+          } }
+        } }
+      } else {
+        throw std::runtime_error("aerosol_ukca_code: lines 4304-4307 not ported (not run in the BOMEX reference)");
+      }
+    } }
   } else {
     environ_fullhtphot_real = A5<double>(1, 1, 1, 1, 1, 1, 1, 1, 1, 0);
   }
@@ -2895,31 +3463,94 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
   for (m = 1; m <= _e364; ++m) {
     { const auto _c365 = tracer_names(m);
     if (fstreq(std::string(_c365), std::string(fldname_o3p))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4431-4438 not ported (not run in the BOMEX reference)");
+      { const int _e536f = seg_len;
+      for (i = 1; i <= _e536f; ++i) {
+        { const int _e537f = nlayers;
+        for (k = 1; k <= _e537f; ++k) {
+          o3p((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        o3p((map_wth(1, i) + 0)) = o3p((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_o3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4440-4447 not ported (not run in the BOMEX reference)");
+      { const int _e538f = seg_len;
+      for (i = 1; i <= _e538f; ++i) {
+        { const int _e539f = nlayers;
+        for (k = 1; k <= _e539f; ++k) {
+          o3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        o3((map_wth(1, i) + 0)) = o3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_n))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4449-4456 not ported (not run in the BOMEX reference)");
+      { const int _e540f = seg_len;
+      for (i = 1; i <= _e540f; ++i) {
+        { const int _e541f = nlayers;
+        for (k = 1; k <= _e541f; ++k) {
+          n((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        n((map_wth(1, i) + 0)) = n((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_no))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4458-4465 not ported (not run in the BOMEX reference)");
+      { const int _e542f = seg_len;
+      for (i = 1; i <= _e542f; ++i) {
+        { const int _e543f = nlayers;
+        for (k = 1; k <= _e543f; ++k) {
+          no((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        no((map_wth(1, i) + 0)) = no((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_no3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4467-4474 not ported (not run in the BOMEX reference)");
+      { const int _e544f = seg_len;
+      for (i = 1; i <= _e544f; ++i) {
+        { const int _e545f = nlayers;
+        for (k = 1; k <= _e545f; ++k) {
+          no3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        no3((map_wth(1, i) + 0)) = no3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_lumped_n))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4476-4483 not ported (not run in the BOMEX reference)");
+      { const int _e546f = seg_len;
+      for (i = 1; i <= _e546f; ++i) {
+        { const int _e547f = nlayers;
+        for (k = 1; k <= _e547f; ++k) {
+          lumped_n((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        lumped_n((map_wth(1, i) + 0)) = lumped_n((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_n2o5))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4485-4492 not ported (not run in the BOMEX reference)");
+      { const int _e548f = seg_len;
+      for (i = 1; i <= _e548f; ++i) {
+        { const int _e549f = nlayers;
+        for (k = 1; k <= _e549f; ++k) {
+          n2o5((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        n2o5((map_wth(1, i) + 0)) = n2o5((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ho2no2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4494-4501 not ported (not run in the BOMEX reference)");
+      { const int _e550f = seg_len;
+      for (i = 1; i <= _e550f; ++i) {
+        { const int _e551f = nlayers;
+        for (k = 1; k <= _e551f; ++k) {
+          ho2no2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        ho2no2((map_wth(1, i) + 0)) = ho2no2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4503-4510 not ported (not run in the BOMEX reference)");
+      { const int _e552f = seg_len;
+      for (i = 1; i <= _e552f; ++i) {
+        { const int _e553f = nlayers;
+        for (k = 1; k <= _e553f; ++k) {
+          hono2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hono2((map_wth(1, i) + 0)) = hono2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_h2o2))) {
       { const int _e366 = seg_len;
@@ -2932,207 +3563,676 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ch4))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4521-4528 not ported (not run in the BOMEX reference)");
+      { const int _e556f = seg_len;
+      for (i = 1; i <= _e556f; ++i) {
+        { const int _e557f = nlayers;
+        for (k = 1; k <= _e557f; ++k) {
+          ch4((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        ch4((map_wth(1, i) + 0)) = ch4((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_co))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4530-4537 not ported (not run in the BOMEX reference)");
+      { const int _e558f = seg_len;
+      for (i = 1; i <= _e558f; ++i) {
+        { const int _e559f = nlayers;
+        for (k = 1; k <= _e559f; ++k) {
+          co((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        co((map_wth(1, i) + 0)) = co((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hcho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4539-4546 not ported (not run in the BOMEX reference)");
+      { const int _e560f = seg_len;
+      for (i = 1; i <= _e560f; ++i) {
+        { const int _e561f = nlayers;
+        for (k = 1; k <= _e561f; ++k) {
+          hcho((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hcho((map_wth(1, i) + 0)) = hcho((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meoo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4548-4555 not ported (not run in the BOMEX reference)");
+      { const int _e562f = seg_len;
+      for (i = 1; i <= _e562f; ++i) {
+        { const int _e563f = nlayers;
+        for (k = 1; k <= _e563f; ++k) {
+          meoo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meoo((map_wth(1, i) + 0)) = meoo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4557-4564 not ported (not run in the BOMEX reference)");
+      { const int _e564f = seg_len;
+      for (i = 1; i <= _e564f; ++i) {
+        { const int _e565f = nlayers;
+        for (k = 1; k <= _e565f; ++k) {
+          meooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meooh((map_wth(1, i) + 0)) = meooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4566-4573 not ported (not run in the BOMEX reference)");
+      { const int _e566f = seg_len;
+      for (i = 1; i <= _e566f; ++i) {
+        { const int _e567f = nlayers;
+        for (k = 1; k <= _e567f; ++k) {
+          h((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        h((map_wth(1, i) + 0)) = h((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ch2o))) {
     }
     else if (fstreq(std::string(_c365), std::string(fldname_oh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4577-4584 not ported (not run in the BOMEX reference)");
+      { const int _e568f = seg_len;
+      for (i = 1; i <= _e568f; ++i) {
+        { const int _e569f = nlayers;
+        for (k = 1; k <= _e569f; ++k) {
+          oh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        oh((map_wth(1, i) + 0)) = oh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ho2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4586-4593 not ported (not run in the BOMEX reference)");
+      { const int _e570f = seg_len;
+      for (i = 1; i <= _e570f; ++i) {
+        { const int _e571f = nlayers;
+        for (k = 1; k <= _e571f; ++k) {
+          ho2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        ho2((map_wth(1, i) + 0)) = ho2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_cl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4595-4602 not ported (not run in the BOMEX reference)");
+      { const int _e572f = seg_len;
+      for (i = 1; i <= _e572f; ++i) {
+        { const int _e573f = nlayers;
+        for (k = 1; k <= _e573f; ++k) {
+          cl((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        cl((map_wth(1, i) + 0)) = cl((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_cl2o2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4604-4611 not ported (not run in the BOMEX reference)");
+      { const int _e574f = seg_len;
+      for (i = 1; i <= _e574f; ++i) {
+        { const int _e575f = nlayers;
+        for (k = 1; k <= _e575f; ++k) {
+          cl2o2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        cl2o2((map_wth(1, i) + 0)) = cl2o2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_clo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4613-4620 not ported (not run in the BOMEX reference)");
+      { const int _e576f = seg_len;
+      for (i = 1; i <= _e576f; ++i) {
+        { const int _e577f = nlayers;
+        for (k = 1; k <= _e577f; ++k) {
+          clo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        clo((map_wth(1, i) + 0)) = clo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_oclo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4622-4629 not ported (not run in the BOMEX reference)");
+      { const int _e578f = seg_len;
+      for (i = 1; i <= _e578f; ++i) {
+        { const int _e579f = nlayers;
+        for (k = 1; k <= _e579f; ++k) {
+          oclo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        oclo((map_wth(1, i) + 0)) = oclo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_br))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4631-4638 not ported (not run in the BOMEX reference)");
+      { const int _e580f = seg_len;
+      for (i = 1; i <= _e580f; ++i) {
+        { const int _e581f = nlayers;
+        for (k = 1; k <= _e581f; ++k) {
+          br((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        br((map_wth(1, i) + 0)) = br((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_lumped_br))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4640-4647 not ported (not run in the BOMEX reference)");
+      { const int _e582f = seg_len;
+      for (i = 1; i <= _e582f; ++i) {
+        { const int _e583f = nlayers;
+        for (k = 1; k <= _e583f; ++k) {
+          lumped_br((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        lumped_br((map_wth(1, i) + 0)) = lumped_br((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_brcl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4649-4656 not ported (not run in the BOMEX reference)");
+      { const int _e584f = seg_len;
+      for (i = 1; i <= _e584f; ++i) {
+        { const int _e585f = nlayers;
+        for (k = 1; k <= _e585f; ++k) {
+          brcl((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        brcl((map_wth(1, i) + 0)) = brcl((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_brono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4658-4665 not ported (not run in the BOMEX reference)");
+      { const int _e586f = seg_len;
+      for (i = 1; i <= _e586f; ++i) {
+        { const int _e587f = nlayers;
+        for (k = 1; k <= _e587f; ++k) {
+          brono2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        brono2((map_wth(1, i) + 0)) = brono2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_n2o))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4667-4674 not ported (not run in the BOMEX reference)");
+      { const int _e588f = seg_len;
+      for (i = 1; i <= _e588f; ++i) {
+        { const int _e589f = nlayers;
+        for (k = 1; k <= _e589f; ++k) {
+          n2o((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        n2o((map_wth(1, i) + 0)) = n2o((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_lumped_cl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4676-4683 not ported (not run in the BOMEX reference)");
+      { const int _e590f = seg_len;
+      for (i = 1; i <= _e590f; ++i) {
+        { const int _e591f = nlayers;
+        for (k = 1; k <= _e591f; ++k) {
+          lumped_cl((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        lumped_cl((map_wth(1, i) + 0)) = lumped_cl((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hocl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4685-4692 not ported (not run in the BOMEX reference)");
+      { const int _e592f = seg_len;
+      for (i = 1; i <= _e592f; ++i) {
+        { const int _e593f = nlayers;
+        for (k = 1; k <= _e593f; ++k) {
+          hocl((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hocl((map_wth(1, i) + 0)) = hocl((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hbr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4694-4701 not ported (not run in the BOMEX reference)");
+      { const int _e594f = seg_len;
+      for (i = 1; i <= _e594f; ++i) {
+        { const int _e595f = nlayers;
+        for (k = 1; k <= _e595f; ++k) {
+          hbr((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hbr((map_wth(1, i) + 0)) = hbr((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hobr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4703-4710 not ported (not run in the BOMEX reference)");
+      { const int _e596f = seg_len;
+      for (i = 1; i <= _e596f; ++i) {
+        { const int _e597f = nlayers;
+        for (k = 1; k <= _e597f; ++k) {
+          hobr((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hobr((map_wth(1, i) + 0)) = hobr((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_clono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4712-4719 not ported (not run in the BOMEX reference)");
+      { const int _e598f = seg_len;
+      for (i = 1; i <= _e598f; ++i) {
+        { const int _e599f = nlayers;
+        for (k = 1; k <= _e599f; ++k) {
+          clono2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        clono2((map_wth(1, i) + 0)) = clono2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_cfcl3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4721-4728 not ported (not run in the BOMEX reference)");
+      { const int _e600f = seg_len;
+      for (i = 1; i <= _e600f; ++i) {
+        { const int _e601f = nlayers;
+        for (k = 1; k <= _e601f; ++k) {
+          cfcl3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        cfcl3((map_wth(1, i) + 0)) = cfcl3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_cf2cl2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4730-4737 not ported (not run in the BOMEX reference)");
+      { const int _e602f = seg_len;
+      for (i = 1; i <= _e602f; ++i) {
+        { const int _e603f = nlayers;
+        for (k = 1; k <= _e603f; ++k) {
+          cf2cl2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        cf2cl2((map_wth(1, i) + 0)) = cf2cl2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mebr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4739-4746 not ported (not run in the BOMEX reference)");
+      { const int _e604f = seg_len;
+      for (i = 1; i <= _e604f; ++i) {
+        { const int _e605f = nlayers;
+        for (k = 1; k <= _e605f; ++k) {
+          mebr((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mebr((map_wth(1, i) + 0)) = mebr((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hono))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4748-4755 not ported (not run in the BOMEX reference)");
+      { const int _e606f = seg_len;
+      for (i = 1; i <= _e606f; ++i) {
+        { const int _e607f = nlayers;
+        for (k = 1; k <= _e607f; ++k) {
+          hono((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hono((map_wth(1, i) + 0)) = hono((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_c2h6))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4757-4764 not ported (not run in the BOMEX reference)");
+      { const int _e608f = seg_len;
+      for (i = 1; i <= _e608f; ++i) {
+        { const int _e609f = nlayers;
+        for (k = 1; k <= _e609f; ++k) {
+          c2h6((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        c2h6((map_wth(1, i) + 0)) = c2h6((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_etoo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4766-4773 not ported (not run in the BOMEX reference)");
+      { const int _e610f = seg_len;
+      for (i = 1; i <= _e610f; ++i) {
+        { const int _e611f = nlayers;
+        for (k = 1; k <= _e611f; ++k) {
+          etoo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        etoo((map_wth(1, i) + 0)) = etoo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_etooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4775-4782 not ported (not run in the BOMEX reference)");
+      { const int _e612f = seg_len;
+      for (i = 1; i <= _e612f; ++i) {
+        { const int _e613f = nlayers;
+        for (k = 1; k <= _e613f; ++k) {
+          etooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        etooh((map_wth(1, i) + 0)) = etooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mecho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4784-4791 not ported (not run in the BOMEX reference)");
+      { const int _e614f = seg_len;
+      for (i = 1; i <= _e614f; ++i) {
+        { const int _e615f = nlayers;
+        for (k = 1; k <= _e615f; ++k) {
+          mecho((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mecho((map_wth(1, i) + 0)) = mecho((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meco3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4793-4800 not ported (not run in the BOMEX reference)");
+      { const int _e616f = seg_len;
+      for (i = 1; i <= _e616f; ++i) {
+        { const int _e617f = nlayers;
+        for (k = 1; k <= _e617f; ++k) {
+          meco3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meco3((map_wth(1, i) + 0)) = meco3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_pan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4802-4809 not ported (not run in the BOMEX reference)");
+      { const int _e618f = seg_len;
+      for (i = 1; i <= _e618f; ++i) {
+        { const int _e619f = nlayers;
+        for (k = 1; k <= _e619f; ++k) {
+          pan((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        pan((map_wth(1, i) + 0)) = pan((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_c3h8))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4811-4818 not ported (not run in the BOMEX reference)");
+      { const int _e620f = seg_len;
+      for (i = 1; i <= _e620f; ++i) {
+        { const int _e621f = nlayers;
+        for (k = 1; k <= _e621f; ++k) {
+          c3h8((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        c3h8((map_wth(1, i) + 0)) = c3h8((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_n_proo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4820-4827 not ported (not run in the BOMEX reference)");
+      { const int _e622f = seg_len;
+      for (i = 1; i <= _e622f; ++i) {
+        { const int _e623f = nlayers;
+        for (k = 1; k <= _e623f; ++k) {
+          n_proo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        n_proo((map_wth(1, i) + 0)) = n_proo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_i_proo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4829-4836 not ported (not run in the BOMEX reference)");
+      { const int _e624f = seg_len;
+      for (i = 1; i <= _e624f; ++i) {
+        { const int _e625f = nlayers;
+        for (k = 1; k <= _e625f; ++k) {
+          i_proo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        i_proo((map_wth(1, i) + 0)) = i_proo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_n_prooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4838-4845 not ported (not run in the BOMEX reference)");
+      { const int _e626f = seg_len;
+      for (i = 1; i <= _e626f; ++i) {
+        { const int _e627f = nlayers;
+        for (k = 1; k <= _e627f; ++k) {
+          n_prooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        n_prooh((map_wth(1, i) + 0)) = n_prooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_i_prooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4847-4854 not ported (not run in the BOMEX reference)");
+      { const int _e628f = seg_len;
+      for (i = 1; i <= _e628f; ++i) {
+        { const int _e629f = nlayers;
+        for (k = 1; k <= _e629f; ++k) {
+          i_prooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        i_prooh((map_wth(1, i) + 0)) = i_prooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_etcho))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4856-4863 not ported (not run in the BOMEX reference)");
+      { const int _e630f = seg_len;
+      for (i = 1; i <= _e630f; ++i) {
+        { const int _e631f = nlayers;
+        for (k = 1; k <= _e631f; ++k) {
+          etcho((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        etcho((map_wth(1, i) + 0)) = etcho((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_etco3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4865-4872 not ported (not run in the BOMEX reference)");
+      { const int _e632f = seg_len;
+      for (i = 1; i <= _e632f; ++i) {
+        { const int _e633f = nlayers;
+        for (k = 1; k <= _e633f; ++k) {
+          etco3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        etco3((map_wth(1, i) + 0)) = etco3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_me2co))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4874-4881 not ported (not run in the BOMEX reference)");
+      { const int _e634f = seg_len;
+      for (i = 1; i <= _e634f; ++i) {
+        { const int _e635f = nlayers;
+        for (k = 1; k <= _e635f; ++k) {
+          me2co((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        me2co((map_wth(1, i) + 0)) = me2co((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mecoch2oo))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4883-4890 not ported (not run in the BOMEX reference)");
+      { const int _e636f = seg_len;
+      for (i = 1; i <= _e636f; ++i) {
+        { const int _e637f = nlayers;
+        for (k = 1; k <= _e637f; ++k) {
+          mecoch2oo((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mecoch2oo((map_wth(1, i) + 0)) = mecoch2oo((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mecoch2ooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4892-4899 not ported (not run in the BOMEX reference)");
+      { const int _e638f = seg_len;
+      for (i = 1; i <= _e638f; ++i) {
+        { const int _e639f = nlayers;
+        for (k = 1; k <= _e639f; ++k) {
+          mecoch2ooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mecoch2ooh((map_wth(1, i) + 0)) = mecoch2ooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ppan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4901-4908 not ported (not run in the BOMEX reference)");
+      { const int _e640f = seg_len;
+      for (i = 1; i <= _e640f; ++i) {
+        { const int _e641f = nlayers;
+        for (k = 1; k <= _e641f; ++k) {
+          ppan((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        ppan((map_wth(1, i) + 0)) = ppan((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meono2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4910-4917 not ported (not run in the BOMEX reference)");
+      { const int _e642f = seg_len;
+      for (i = 1; i <= _e642f; ++i) {
+        { const int _e643f = nlayers;
+        for (k = 1; k <= _e643f; ++k) {
+          meono2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meono2((map_wth(1, i) + 0)) = meono2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_c5h8))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4919-4926 not ported (not run in the BOMEX reference)");
+      { const int _e644f = seg_len;
+      for (i = 1; i <= _e644f; ++i) {
+        { const int _e645f = nlayers;
+        for (k = 1; k <= _e645f; ++k) {
+          c5h8((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        c5h8((map_wth(1, i) + 0)) = c5h8((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_iso2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4928-4935 not ported (not run in the BOMEX reference)");
+      { const int _e646f = seg_len;
+      for (i = 1; i <= _e646f; ++i) {
+        { const int _e647f = nlayers;
+        for (k = 1; k <= _e647f; ++k) {
+          iso2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        iso2((map_wth(1, i) + 0)) = iso2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_isooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4937-4944 not ported (not run in the BOMEX reference)");
+      { const int _e648f = seg_len;
+      for (i = 1; i <= _e648f; ++i) {
+        { const int _e649f = nlayers;
+        for (k = 1; k <= _e649f; ++k) {
+          isooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        isooh((map_wth(1, i) + 0)) = isooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_ison))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4946-4953 not ported (not run in the BOMEX reference)");
+      { const int _e650f = seg_len;
+      for (i = 1; i <= _e650f; ++i) {
+        { const int _e651f = nlayers;
+        for (k = 1; k <= _e651f; ++k) {
+          ison((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        ison((map_wth(1, i) + 0)) = ison((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_macr))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4955-4962 not ported (not run in the BOMEX reference)");
+      { const int _e652f = seg_len;
+      for (i = 1; i <= _e652f; ++i) {
+        { const int _e653f = nlayers;
+        for (k = 1; k <= _e653f; ++k) {
+          macr((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        macr((map_wth(1, i) + 0)) = macr((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_macrooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4964-4971 not ported (not run in the BOMEX reference)");
+      { const int _e654f = seg_len;
+      for (i = 1; i <= _e654f; ++i) {
+        { const int _e655f = nlayers;
+        for (k = 1; k <= _e655f; ++k) {
+          macrooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        macrooh((map_wth(1, i) + 0)) = macrooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_macro2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4973-4980 not ported (not run in the BOMEX reference)");
+      { const int _e656f = seg_len;
+      for (i = 1; i <= _e656f; ++i) {
+        { const int _e657f = nlayers;
+        for (k = 1; k <= _e657f; ++k) {
+          macro2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        macro2((map_wth(1, i) + 0)) = macro2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mpan))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4982-4989 not ported (not run in the BOMEX reference)");
+      { const int _e658f = seg_len;
+      for (i = 1; i <= _e658f; ++i) {
+        { const int _e659f = nlayers;
+        for (k = 1; k <= _e659f; ++k) {
+          mpan((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mpan((map_wth(1, i) + 0)) = mpan((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hacet))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4991-4998 not ported (not run in the BOMEX reference)");
+      { const int _e660f = seg_len;
+      for (i = 1; i <= _e660f; ++i) {
+        { const int _e661f = nlayers;
+        for (k = 1; k <= _e661f; ++k) {
+          hacet((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hacet((map_wth(1, i) + 0)) = hacet((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_mgly))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5000-5007 not ported (not run in the BOMEX reference)");
+      { const int _e662f = seg_len;
+      for (i = 1; i <= _e662f; ++i) {
+        { const int _e663f = nlayers;
+        for (k = 1; k <= _e663f; ++k) {
+          mgly((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        mgly((map_wth(1, i) + 0)) = mgly((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_nald))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5009-5016 not ported (not run in the BOMEX reference)");
+      { const int _e664f = seg_len;
+      for (i = 1; i <= _e664f; ++i) {
+        { const int _e665f = nlayers;
+        for (k = 1; k <= _e665f; ++k) {
+          nald((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        nald((map_wth(1, i) + 0)) = nald((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_hcooh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5018-5025 not ported (not run in the BOMEX reference)");
+      { const int _e666f = seg_len;
+      for (i = 1; i <= _e666f; ++i) {
+        { const int _e667f = nlayers;
+        for (k = 1; k <= _e667f; ++k) {
+          hcooh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        hcooh((map_wth(1, i) + 0)) = hcooh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meco3h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5027-5034 not ported (not run in the BOMEX reference)");
+      { const int _e668f = seg_len;
+      for (i = 1; i <= _e668f; ++i) {
+        { const int _e669f = nlayers;
+        for (k = 1; k <= _e669f; ++k) {
+          meco3h((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meco3h((map_wth(1, i) + 0)) = meco3h((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meco2h))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5036-5043 not ported (not run in the BOMEX reference)");
+      { const int _e670f = seg_len;
+      for (i = 1; i <= _e670f; ++i) {
+        { const int _e671f = nlayers;
+        for (k = 1; k <= _e671f; ++k) {
+          meco2h((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meco2h((map_wth(1, i) + 0)) = meco2h((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_h2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5045-5052 not ported (not run in the BOMEX reference)");
+      { const int _e672f = seg_len;
+      for (i = 1; i <= _e672f; ++i) {
+        { const int _e673f = nlayers;
+        for (k = 1; k <= _e673f; ++k) {
+          h2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        h2((map_wth(1, i) + 0)) = h2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_meoh))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5054-5061 not ported (not run in the BOMEX reference)");
+      { const int _e674f = seg_len;
+      for (i = 1; i <= _e674f; ++i) {
+        { const int _e675f = nlayers;
+        for (k = 1; k <= _e675f; ++k) {
+          meoh((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        meoh((map_wth(1, i) + 0)) = meoh((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_msa))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5063-5070 not ported (not run in the BOMEX reference)");
+      { const int _e676f = seg_len;
+      for (i = 1; i <= _e676f; ++i) {
+        { const int _e677f = nlayers;
+        for (k = 1; k <= _e677f; ++k) {
+          msa((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        msa((map_wth(1, i) + 0)) = msa((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_nh3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5072-5079 not ported (not run in the BOMEX reference)");
+      { const int _e678f = seg_len;
+      for (i = 1; i <= _e678f; ++i) {
+        { const int _e679f = nlayers;
+        for (k = 1; k <= _e679f; ++k) {
+          nh3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        nh3((map_wth(1, i) + 0)) = nh3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_cs2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5081-5088 not ported (not run in the BOMEX reference)");
+      { const int _e680f = seg_len;
+      for (i = 1; i <= _e680f; ++i) {
+        { const int _e681f = nlayers;
+        for (k = 1; k <= _e681f; ++k) {
+          cs2((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        cs2((map_wth(1, i) + 0)) = cs2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_csul))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5090-5097 not ported (not run in the BOMEX reference)");
+      { const int _e682f = seg_len;
+      for (i = 1; i <= _e682f; ++i) {
+        { const int _e683f = nlayers;
+        for (k = 1; k <= _e683f; ++k) {
+          csul((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        csul((map_wth(1, i) + 0)) = csul((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_h2s))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5099-5106 not ported (not run in the BOMEX reference)");
+      { const int _e684f = seg_len;
+      for (i = 1; i <= _e684f; ++i) {
+        { const int _e685f = nlayers;
+        for (k = 1; k <= _e685f; ++k) {
+          h2s((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        h2s((map_wth(1, i) + 0)) = h2s((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_so3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5108-5115 not ported (not run in the BOMEX reference)");
+      { const int _e686f = seg_len;
+      for (i = 1; i <= _e686f; ++i) {
+        { const int _e687f = nlayers;
+        for (k = 1; k <= _e687f; ++k) {
+          so3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        so3((map_wth(1, i) + 0)) = so3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_passive_o3))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5117-5124 not ported (not run in the BOMEX reference)");
+      { const int _e688f = seg_len;
+      for (i = 1; i <= _e688f; ++i) {
+        { const int _e689f = nlayers;
+        for (k = 1; k <= _e689f; ++k) {
+          passive_o3((map_wth(1, i) + k)) = static_cast<double>(tracer(i, 1, k, m));
+        } }
+        passive_o3((map_wth(1, i) + 0)) = passive_o3((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c365), std::string(fldname_age_of_air))) {
       throw std::runtime_error("aerosol_ukca_code: lines 5126-5133 not ported (not run in the BOMEX reference)");
@@ -3793,16 +4893,44 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c429), std::string(fldname_no2))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5723-5729 not ported (not run in the BOMEX reference)");
+      { const int _e820f = seg_len;
+      for (i = 1; i <= _e820f; ++i) {
+        { const int _e821f = nlayers;
+        for (k = 1; k <= _e821f; ++k) {
+          no2((map_wth(1, i) + k)) = static_cast<double>(ntp(i, 1, k, m));
+        } }
+        no2((map_wth(1, i) + 0)) = no2((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c429), std::string(fldname_bro))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5731-5737 not ported (not run in the BOMEX reference)");
+      { const int _e822f = seg_len;
+      for (i = 1; i <= _e822f; ++i) {
+        { const int _e823f = nlayers;
+        for (k = 1; k <= _e823f; ++k) {
+          bro((map_wth(1, i) + k)) = static_cast<double>(ntp(i, 1, k, m));
+        } }
+        bro((map_wth(1, i) + 0)) = bro((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c429), std::string(fldname_hcl))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5739-5745 not ported (not run in the BOMEX reference)");
+      { const int _e824f = seg_len;
+      for (i = 1; i <= _e824f; ++i) {
+        { const int _e825f = nlayers;
+        for (k = 1; k <= _e825f; ++k) {
+          hcl((map_wth(1, i) + k)) = static_cast<double>(ntp(i, 1, k, m));
+        } }
+        hcl((map_wth(1, i) + 0)) = hcl((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c429), std::string(fldname_o1d))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 5747-5753 not ported (not run in the BOMEX reference)");
+      { const int _e826f = seg_len;
+      for (i = 1; i <= _e826f; ++i) {
+        { const int _e827f = nlayers;
+        for (k = 1; k <= _e827f; ++k) {
+          o1d((map_wth(1, i) + k)) = static_cast<double>(ntp(i, 1, k, m));
+        } }
+        o1d((map_wth(1, i) + 0)) = o1d((map_wth(1, i) + 1));
+      } }
     }
     else if (fstreq(std::string(_c429), std::string(fldname_meoo))) {
       throw std::runtime_error("aerosol_ukca_code: lines 5756-5762 not ported (not run in the BOMEX reference)");

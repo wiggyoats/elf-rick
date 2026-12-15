@@ -19,11 +19,13 @@ namespace lfric::physics::uk {
 void asad_setsteady() {
   using asad_mod::ctype;
   using asad_mod::h_in_ss;
+  using asad_mod::jpmsp;
   using asad_mod::jpnr;
   using asad_mod::jpspec;
   using asad_mod::jpss;
   using asad_mod::jpssr;
   using asad_mod::n_in_ss;
+  using asad_mod::nspi;
   using asad_mod::nssi;
   using asad_mod::nsspi;
   using asad_mod::nsspt;
@@ -94,7 +96,10 @@ void asad_setsteady() {
   { const int _e12 = jpss;
   for (i = 1; i <= _e12; ++i) {
     if ((indss(i) != 0)) {
-      throw std::runtime_error("asad_setsteady: lines 173-176 not ported (not run in the BOMEX reference)");
+      if ((fstreq(std::string(ctype(indss(i))), std::string("SS")))) {
+        nsst = (nsst + 1);
+        nssi(nsst) = indss(i);
+      }
     }
   } }
   if ((nsst == 0)) goto lbl_9999;
@@ -103,18 +108,49 @@ void asad_setsteady() {
   }
   { const int _e13 = jpnr;
   for (jr = 1; jr <= _e13; ++jr) {
-    throw std::runtime_error("asad_setsteady: lines 193-206 not ported (not run in the BOMEX reference)");
-  } }
-  { const int _e14 = nsst;
-  for (ix = 1; ix <= _e14; ++ix) {
-    throw std::runtime_error("asad_setsteady: lines 211-220 not ported (not run in the BOMEX reference)");
-  } }
-  { const int _e15 = nsst;
-  for (ix = 1; ix <= _e15; ++ix) {
-    throw std::runtime_error("asad_setsteady: lines 225-253 not ported (not run in the BOMEX reference)");
+    { const int _e14 = jpmsp;
+    for (jp = 1; jp <= _e14; ++jp) {
+      { const int _e15 = nsst;
+      for (ix = 1; ix <= _e15; ++ix) {
+        if ((nspi(jr, jp) == nssi(ix))) {
+          if ((jp <= 2)) {
+            nssrt(ix) = (nssrt(ix) + 1);
+            nssri(ix, nssrt(ix)) = jr;
+            nssrx(ix, nssrt(ix)) = (3 - jp);
+          } else {
+            nsspt(ix) = (nsspt(ix) + 1);
+            nsspi(ix, nsspt(ix)) = jr;
+          }
+        }
+      } }
+    } }
   } }
   { const int _e16 = nsst;
   for (ix = 1; ix <= _e16; ++ix) {
+    i = std::max<int>(nssrt(ix), nsspt(ix));
+    if ((i > jpssr)) {
+      throw std::runtime_error("asad_setsteady: lines 213-219 not ported (not run in the BOMEX reference)");
+    }
+  } }
+  { const int _e17 = nsst;
+  for (ix = 1; ix <= _e17; ++ix) {
+    issr = 0;
+    { const int _e18 = jpssr;
+    for (i = 1; i <= _e18; ++i) {
+      issx(i) = 0;
+    } }
+    { const int _e19 = nssrt(ix);
+    for (i = 1; i <= _e19; ++i) {
+      if ((nspi(nssri(ix, i), nssrx(ix, i)) == nssi(ix))) {
+        throw std::runtime_error("asad_setsteady: lines 231-239 not ported (not run in the BOMEX reference)");
+      }
+    } }
+    if ((issr != 0)) {
+      throw std::runtime_error("asad_setsteady: lines 244-252 not ported (not run in the BOMEX reference)");
+    }
+  } }
+  { const int _e20 = nsst;
+  for (ix = 1; ix <= _e20; ++ix) {
     if (((mype == 0) && (printstatus >= prstatus_oper))) {
       throw std::runtime_error("asad_setsteady: lines 259-260 not ported (not run in the BOMEX reference)");
     }

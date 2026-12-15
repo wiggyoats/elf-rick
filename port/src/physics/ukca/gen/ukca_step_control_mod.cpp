@@ -334,7 +334,17 @@ void ukca_step_control_3d_domain(int timestep_number, int* current_time_p, A4<do
       if ((n != varnames.size())) {
         throw std::runtime_error("ukca_step_control_3d_domain: lines 1616-1621 not ported (not run in the BOMEX reference)");
       } else if ((n > 0)) {
-        throw std::runtime_error("ukca_step_control_3d_domain: lines 1624-1642 not ported (not run in the BOMEX reference)");
+        tmp_4d_real = A4<double>(envgroup_fullhtphot_real.lb(1), envgroup_fullhtphot_real.ub(1), envgroup_fullhtphot_real.lb(2), envgroup_fullhtphot_real.ub(2), envgroup_fullhtphot_real.lb(3), envgroup_fullhtphot_real.ub(3), envgroup_fullhtphot_real.lb(4), envgroup_fullhtphot_real.ub(4));
+        { const int _e46 = n;
+        for (i = 1; i <= _e46; ++i) {
+          for (int _i50 = tmp_4d_real.lb(4); _i50 <= tmp_4d_real.ub(4); ++_i50)
+            for (int _i49 = tmp_4d_real.lb(3); _i49 <= tmp_4d_real.ub(3); ++_i49)
+              for (int _i48 = tmp_4d_real.lb(2); _i48 <= tmp_4d_real.ub(2); ++_i48)
+                for (int _i47 = tmp_4d_real.lb(1); _i47 <= tmp_4d_real.ub(1); ++_i47)
+                  tmp_4d_real(_i47, _i48, _i49, _i50) = envgroup_fullhtphot_real((_i47 - (tmp_4d_real.lb(1)) + (envgroup_fullhtphot_real.lb(1))), (_i48 - (tmp_4d_real.lb(2)) + (envgroup_fullhtphot_real.lb(2))), (_i49 - (tmp_4d_real.lb(3)) + (envgroup_fullhtphot_real.lb(3))), (_i50 - (tmp_4d_real.lb(4)) + (envgroup_fullhtphot_real.lb(4))), i);
+          ukca_set_environment_4d_real(std::string(varnames(i)), tmp_4d_real, error_code, &(*error_message_p), &(*error_routine_p), nullptr);
+        } }
+        tmp_4d_real = decltype(tmp_4d_real)();
       }
     }
   }
@@ -355,11 +365,11 @@ void ukca_step_control_3d_domain(int timestep_number, int* current_time_p, A4<do
       throw std::runtime_error("ukca_step_control_3d_domain: lines 1680-1685 not ported (not run in the BOMEX reference)");
     } else {
       tmp_3d_real = A3<double>(1, emissions_flat.size(1), 1, 1, 1, 1);
-      { const int _e46 = n;
-      for (i = 1; i <= _e46; ++i) {
+      { const int _e51 = n;
+      for (i = 1; i <= _e51; ++i) {
         emiss_id = (emiss_id + 1);
-        for (int _i47 = tmp_3d_real.lb(1); _i47 <= tmp_3d_real.ub(1); ++_i47)
-          tmp_3d_real(_i47, 1, 1) = emissions_flat((_i47 - (tmp_3d_real.lb(1)) + (emissions_flat.lb(1))), 1, i);
+        for (int _i52 = tmp_3d_real.lb(1); _i52 <= tmp_3d_real.ub(1); ++_i52)
+          tmp_3d_real(_i52, 1, 1) = emissions_flat((_i52 - (tmp_3d_real.lb(1)) + (emissions_flat.lb(1))), 1, i);
         ukca_set_emission(emiss_id, tmp_3d_real.view(), nullptr);
       } }
       tmp_3d_real = decltype(tmp_3d_real)();
@@ -374,8 +384,8 @@ void ukca_step_control_3d_domain(int timestep_number, int* current_time_p, A4<do
     if ((n != n_fullht_ems)) {
       throw std::runtime_error("ukca_step_control_3d_domain: lines 1715-1720 not ported (not run in the BOMEX reference)");
     } else {
-      { const int _e48 = n;
-      for (i = 1; i <= _e48; ++i) {
+      { const int _e53 = n;
+      for (i = 1; i <= _e53; ++i) {
         emiss_id = (emiss_id + 1);
         ukca_set_emission(emiss_id, V3<double>{&emissions_fullht(emissions_fullht.lb(1), emissions_fullht.lb(2), emissions_fullht.lb(3), i), 1, (emissions_fullht.ub(1)) - (emissions_fullht.lb(1)) + 1, 1, (emissions_fullht.ub(2)) - (emissions_fullht.lb(2)) + 1, 1, (emissions_fullht.ub(3)) - (emissions_fullht.lb(3)) + 1}, nullptr);
       } }

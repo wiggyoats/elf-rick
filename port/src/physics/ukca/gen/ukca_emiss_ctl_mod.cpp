@@ -28,6 +28,8 @@
 #include "physics/ukca/gen/ukca_prim_moc.hpp"
 #include "physics/ukca/gen/ukca_prim_du_mod.hpp"
 #include "physics/ukca/gen/ukca_add_emiss_mod.hpp"
+#include "physics/ukca/modules/asad_chem_flux_diags.hpp"
+#include "physics/ukca/gen/ukca_light_ctl.hpp"
 
 namespace lfric::physics::uk {
 
@@ -165,6 +167,11 @@ void ukca_emiss_ctl(int row_length, int rows, int bl_levels, int model_levels, i
   [[maybe_unused]] double mm_da = uninit_value<double>();
   [[maybe_unused]] int this_cp_cl = uninit_value<int>();
   [[maybe_unused]] int errcode = uninit_value<int>();
+  using ukca_emiss_mod::inox_light;
+  using ukca_constants::m_n;
+  using ukca_constants::m_no;
+  using asad_chem_flux_diags::l_asad_use_chem_diags;
+  using asad_chem_flux_diags::l_asad_use_light_ems;
   std::string cmessage;
   [[maybe_unused]] int ierr = uninit_value<int>();
   [[maybe_unused]] static int inox = uninit_value<int>();
@@ -253,7 +260,38 @@ void ukca_emiss_ctl(int row_length, int rows, int bl_levels, int model_levels, i
       ncdf_emissions(_i17).l_update = false;
   }
   if ((ukca_config.i_ukca_light_param != i_light_param_off)) {
-    throw std::runtime_error("ukca_emiss_ctl: lines 553-608 not ported (not run in the BOMEX reference)");
+    for (int _i20 = 1; _i20 <= model_levels; ++_i20)
+      for (int _i19 = 1; _i19 <= rows; ++_i19)
+        for (int _i18 = 1; _i18 <= row_length; ++_i18)
+          lightningem_n_gridbox(_i18, _i19, _i20) = 0.0;
+    for (int _i23 = 1; _i23 <= model_levels; ++_i23)
+      for (int _i22 = 1; _i22 <= rows; ++_i22)
+        for (int _i21 = 1; _i21 <= row_length; ++_i21)
+          lightningem_no2_to_air(_i21, _i22, _i23) = 0.0;
+    { const int _e24 = rows;
+    for (j = 1; j <= _e24; ++j) {
+      { const int _e25 = row_length;
+      for (i = 1; i <= _e25; ++i) {
+        if (ls_mask(i, j)) {
+          ils_mask(i, j) = 1;
+        } else {
+          ils_mask(i, j) = 0;
+        }
+      } }
+    } }
+    ukca_light_ctl(rows, row_length, delta_lambda, delta_phi, model_levels, ptr(conv_cloud_base), ptr(conv_cloud_top), ptr(ils_mask), ptr(latitude), ptr(surf_area), ptr(r_theta_levels), ptr(r_rho_levels), ptr(p_theta_levels), ptr(p_layer_boundaries), ptr(ext_cg_flash), ptr(ext_ic_flash), ptr(lightningem_n_gridbox), ptr(lightningem_no2_to_air));
+    if ((l_asad_use_chem_diags && l_asad_use_light_ems)) {
+      throw std::runtime_error("ukca_emiss_ctl: lines 587-598 not ported (not run in the BOMEX reference)");
+    }
+    { const int _e26 = model_levels;
+    for (ilev = 1; ilev <= _e26; ++ilev) {
+      for (int _i28 = emissions(inox_light).values.lb(2); _i28 <= emissions(inox_light).values.ub(2); ++_i28)
+        for (int _i27 = emissions(inox_light).values.lb(1); _i27 <= emissions(inox_light).values.ub(1); ++_i27)
+          emissions(inox_light).values(_i27, _i28, ilev) = (lightningem_n_gridbox((_i27 - (emissions(inox_light).values.lb(1)) + (1)), (_i28 - (emissions(inox_light).values.lb(2)) + (1)), ilev) * ((m_no / m_n)));
+      for (int _i30 = emissions(inox_light).values.lb(2); _i30 <= emissions(inox_light).values.ub(2); ++_i30)
+        for (int _i29 = emissions(inox_light).values.lb(1); _i29 <= emissions(inox_light).values.ub(1); ++_i29)
+          emissions(inox_light).values(_i29, _i30, ilev) = (emissions(inox_light).values(_i29, _i30, ilev) / surf_area((_i29 - (emissions(inox_light).values.lb(1)) + (1)), (_i30 - (emissions(inox_light).values.lb(2)) + (1))));
+    } }
   }
   std::vector<char> _mask18(std::size_t(((row_length) - (1) + 1) * ((rows) - (1) + 1)));
   for (int _i20 = 1; _i20 <= rows; ++_i20)

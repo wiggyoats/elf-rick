@@ -34,6 +34,15 @@
 #include "physics/ukca/gen/ukca_ntp_mod.hpp"
 #include "physics/ukca/gen/ukca_environment_req_mod.hpp"
 #include "physics/ukca/gen/ukca_emiss_api_mod.hpp"
+#include "physics/um/modules/cloud_config_mod.hpp"
+#include "physics/um/modules/extrusion_config_mod.hpp"
+#include "physics/ukca/modules/photol_fieldname_mod.hpp"
+#include "physics/ukca/modules/fastjx_data.hpp"
+#include "physics/ukca/modules/ukca_parpho_mod.hpp"
+#include "physics/ukca/gen/ukca_chem_defs_mod.hpp"
+#include "physics/ukca/hand/fastjx_inphot.hpp"  // hand
+#include "physics/ukca/gen/photol_setup_mod.hpp"
+#include "physics/ukca/gen/photol_environment_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -246,12 +255,107 @@ void um_ukca_init_ukca_init(int row_length, int rows, int model_levels, int bl_l
   static int i_ukca_scenario = ukca_strat_lbc_env;
   [[maybe_unused]] int i_ukca_mode_seg_size = uninit_value<int>();
   [[maybe_unused]] double linox_scale_in = uninit_value<double>();
+  const auto& cloud_scheme = cloud_config_mod::scheme;
+  using cloud_config_mod::scheme_pc2;
+  using extrusion_config_mod::number_of_layers;
+  using chemistry_config_mod::chem_timestep;
+  using chemistry_config_mod::top_bdy_opt;
+  using chemistry_config_mod::top_bdy_opt_no_overwrt;
+  using chemistry_config_mod::top_bdy_opt_overwrt_top_two_lev;
+  using chemistry_config_mod::top_bdy_opt_overwrt_only_top_lev;
+  using chemistry_config_mod::top_bdy_opt_overwrt_co_no_o3_top;
+  using chemistry_config_mod::top_bdy_opt_overwrt_co_no_o3_h2o_top;
+  using chemistry_config_mod::photol_scheme;
+  using chemistry_config_mod::photol_scheme_fastjx;
+  using chemistry_config_mod::photol_scheme_prescribed;
+  using chemistry_config_mod::fastjx_mode;
+  using chemistry_config_mod::fastjx_numwavel;
+  using chemistry_config_mod::fastjx_prescutoff;
+  const auto& ukca_chem_strattrop = ukca_config_specification_mod::i_ukca_chem_strattrop;
+  using photol_fieldname_mod::photol_jlabel_len;
+  const auto& photol_max_miesets = fastjx_data::a_;
+  const auto& photol_n_solcyc_av = fastjx_data::n_solcyc_av;
+  const auto& photol_sw_band_aer = fastjx_data::sw_band_aer;
+  const auto& photol_sw_phases = fastjx_data::sw_phases;
+  const auto& photol_max_wvl = fastjx_data::wx_;
+  const auto& photol_max_crossec = fastjx_data::x_;
+  const auto& photol_wvl_intervals = ukca_parpho_mod::jpwav;
+  const auto& photol_num_tvals = ukca_parpho_mod::jptem;
+  using um_ukca_init_mod::i_overwrt_top_two_lev;
+  using um_ukca_init_mod::i_overwrt_only_top_lev;
+  using um_ukca_init_mod::i_overwrt_co_no_o3_top;
+  using um_ukca_init_mod::i_overwrt_co_no_o3_h2o_top;
+  using um_ukca_init_mod::ratj_varnames;
+  using um_ukca_init_mod::n_phot_spc;
+  using um_ukca_init_mod::ratj_data;
+  using um_ukca_init_mod::njval;
+  using um_ukca_init_mod::nw1;
+  using um_ukca_init_mod::nw2;
+  using um_ukca_init_mod::fl;
+  using um_ukca_init_mod::q1d;
+  using um_ukca_init_mod::qo2;
+  using um_ukca_init_mod::qo3;
+  using um_ukca_init_mod::qqq;
+  using um_ukca_init_mod::qrayl;
+  using um_ukca_init_mod::tqq;
+  using um_ukca_init_mod::wl;
+  using um_ukca_init_mod::jtaumx;
+  using um_ukca_init_mod::naa;
+  using um_ukca_init_mod::atau;
+  using um_ukca_init_mod::atau0;
+  using um_ukca_init_mod::daa;
+  using um_ukca_init_mod::paa;
+  using um_ukca_init_mod::qaa;
+  using um_ukca_init_mod::raa;
+  using um_ukca_init_mod::saa;
+  using um_ukca_init_mod::waa;
+  using um_ukca_init_mod::n_solcyc_ts;
+  using um_ukca_init_mod::solcyc_av;
+  using um_ukca_init_mod::solcyc_quanta;
+  using um_ukca_init_mod::solcyc_ts;
+  using um_ukca_init_mod::solcyc_spec;
+  using um_ukca_init_mod::jind;
+  using um_ukca_init_mod::jlabel;
+  using um_ukca_init_mod::ratj_jfacta;
+  using um_ukca_init_mod::jfacta;
+  using um_ukca_init_mod::titlej;
+  using um_ukca_init_mod::photol_fldnames_scalar_real;
+  using um_ukca_init_mod::photol_fldnames_flat_integer;
+  using um_ukca_init_mod::photol_fldnames_flat_real;
+  using um_ukca_init_mod::photol_fldnames_fullht_real;
+  using um_ukca_init_mod::photol_fldnames_fullht0_real;
+  using um_ukca_init_mod::photol_fldnames_fullhtphot_real;
+  using um_ukca_init_mod::n_phot_flds_req;
   std::string adjusted_fname;
   [[maybe_unused]] int ukca_errcode = uninit_value<int>();
   std::string ukca_errmsg;
   std::string ukca_errproc;
   if ((chem_scheme == chem_scheme_strattrop)) {
-    throw std::runtime_error("um_ukca_init_ukca_init: lines 913-936 not ported (not run in the BOMEX reference)");
+    l_ukca_photolysis = true;
+    i_tmp_ukca_chem = ukca_chem_strattrop;
+    l_ukca_set_trace_gases = true;
+    l_chem_environ_gas_scalars = true;
+    l_ukca_prescribech4 = true;
+    l_ukca_ro2_perm = l_ukca_ro2_ntp;
+    { const auto _c1 = top_bdy_opt;
+    if (_c1 == top_bdy_opt_no_overwrt) {
+      i_ukca_top_boundary_opt = i_no_overwrt;
+    }
+    else if (_c1 == top_bdy_opt_overwrt_top_two_lev) {
+      i_ukca_top_boundary_opt = i_overwrt_top_two_lev;
+    }
+    else if (_c1 == top_bdy_opt_overwrt_only_top_lev) {
+      i_ukca_top_boundary_opt = i_overwrt_only_top_lev;
+    }
+    else if (_c1 == top_bdy_opt_overwrt_co_no_o3_top) {
+      i_ukca_top_boundary_opt = i_overwrt_co_no_o3_top;
+    }
+    else if (_c1 == top_bdy_opt_overwrt_co_no_o3_h2o_top) {
+      i_ukca_top_boundary_opt = i_overwrt_co_no_o3_h2o_top;
+    }
+    else {
+    }
+    }
   } else if (((chem_scheme == chem_scheme_offline_ox) || (chem_scheme == chem_scheme_strat_test))) {
     i_tmp_ukca_chem = ukca_chem_offline;
   } else {
@@ -307,7 +411,51 @@ void um_ukca_init_ukca_init(int row_length, int rows, int model_levels, int bl_l
   }
   ukca_emiss_init();
   if ((l_ukca_photolysis && (((chem_scheme == chem_scheme_strattrop) || (chem_scheme == chem_scheme_strat_test))))) {
-    throw std::runtime_error("um_ukca_init_ukca_init: lines 1162-1311 not ported (not run in the BOMEX reference)");
+    ukca_get_photol_reaction_data(ratj_data, ratj_varnames, &ratj_jfacta);
+    n_phot_spc = ratj_varnames.size();
+    if ((photol_scheme == photol_scheme_prescribed)) {
+      throw std::runtime_error("um_ukca_init_ukca_init: lines 1167-1172 not ported (not run in the BOMEX reference)");
+    } else if ((photol_scheme == photol_scheme_fastjx)) {
+      allocate_fastjx_filevars();
+      adjusted_fname = " ";
+      if ((!jlabel.allocated())) jlabel = A1<std::string>(1, n_phot_spc);
+      for (int _i4 = jlabel.lb(1); _i4 <= jlabel.ub(1); ++_i4)
+        jlabel(_i4) = "";
+      if ((!jfacta.allocated())) jfacta = A1<double>(1, n_phot_spc);
+      for (int _i5 = jfacta.lb(1); _i5 <= jfacta.ub(1); ++_i5)
+        jfacta(_i5) = 0.0;
+      if ((!jind.allocated())) jind = A1<int>(1, n_phot_spc);
+      for (int _i6 = jind.lb(1); _i6 <= jind.ub(1); ++_i6)
+        jind(_i6) = 0;
+      { const int _e7 = n_phot_spc;
+      for (i = 1; i <= _e7; ++i) {
+        jfacta(i) = (ratj_jfacta(i) / 100.0e0);
+        adjusted_fname = ftrim(std::string(fadjustl(std::string(ratj_varnames(i)))));
+        jlabel(i) = fsubstr(adjusted_fname, 1, photol_jlabel_len);
+      } }
+      fastjx_inphot(photol_max_miesets, photol_n_solcyc_av, photol_sw_band_aer, photol_sw_phases, photol_max_wvl, photol_wvl_intervals, photol_max_crossec, photol_num_tvals, n_phot_spc, njval, nw1, nw2, ptr(fl), ptr(q1d), ptr(qo2), ptr(qo3), ptr(qqq), ptr(qrayl), ptr(tqq), ptr(wl), ptr(titlej), ptr(jlabel), ptr(jfacta), ptr(jind), jtaumx, naa, atau, atau0, ptr(daa), ptr(paa), ptr(qaa), ptr(raa), ptr(saa), ptr(waa), n_solcyc_ts, ptr(solcyc_av), ptr(solcyc_quanta), ptr(solcyc_ts), ptr(solcyc_spec));
+    }
+    { const auto _c8 = photol_scheme;
+    if (_c8 == photol_scheme_fastjx) {
+      i_photol_scheme = photol_fastjx;
+    }
+    else {
+      i_photol_scheme = photol_off;
+    }
+    }
+    if ((photol_scheme != photol_scheme_off)) {
+      photol_setup(i_photol_scheme, ukca_errcode, cm_tmp(static_cast<int>(chem_timestep)), &fastjx_mode, &fastjx_numwavel, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &number_of_layers, nullptr, cm_tmp(photol_err_return), &n_phot_spc, &njval, &nw1, &nw2, &jtaumx, &naa, &n_solcyc_ts, &jind, cm_tmp(lg(false)), cm_tmp(lg(((cloud_scheme == scheme_pc2)))), cm_tmp(lg(true)), nullptr, nullptr, nullptr, cm_tmp(lg(false)), cm_tmp(lg(((chem_scheme == chem_scheme_strattrop)))), cm_tmp(static_cast<double>(fastjx_prescutoff)), &timestep, &atau, &atau0, &fl, &q1d, &qo2, &qo3, &qqq, &qrayl, &tqq, &wl, &jfacta, &daa, &paa, &qaa, &raa, &saa, &waa, &solcyc_av, &solcyc_quanta, &solcyc_ts, &solcyc_spec, &jlabel, &titlej, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &ukca_errmsg, &ukca_errproc);
+      if ((ukca_errcode != 0)) {
+        throw std::runtime_error("um_ukca_init_ukca_init: lines 1278-1280 not ported (not run in the BOMEX reference)");
+      }
+      n_phot_flds_req = 0;
+      photol_get_environ_varlist(ukca_errcode, &photol_fldnames_scalar_real, &photol_fldnames_flat_integer, &photol_fldnames_flat_real, &photol_fldnames_fullht_real, &photol_fldnames_fullht0_real, &photol_fldnames_fullhtphot_real, &ukca_errmsg, &ukca_errproc);
+      if ((ukca_errcode > 0)) {
+        throw std::runtime_error("um_ukca_init_ukca_init: lines 1294-1296 not ported (not run in the BOMEX reference)");
+      }
+      n_phot_flds_req = (((((photol_fldnames_scalar_real.size() + photol_fldnames_flat_integer.size()) + photol_fldnames_flat_real.size()) + photol_fldnames_fullht_real.size()) + photol_fldnames_fullht0_real.size()) + photol_fldnames_fullhtphot_real.size());
+    }
+    if ((photol_scheme == photol_scheme_fastjx)) deallocate_fastjx_filevars();
   }
   if ([&]() { for (int _i3 = env_names_fullht_real.lb(1); _i3 <= env_names_fullht_real.ub(1); ++_i3) if ((fstreq(std::string(env_names_fullht_real(_i3)), std::string(fldname_autoconv)))) return true; return false; }()) l_praut_diag = true;
   if ([&]() { for (int _i4 = env_names_fullht_real.lb(1); _i4 <= env_names_fullht_real.ub(1); ++_i4) if ((fstreq(std::string(env_names_fullht_real(_i4)), std::string(fldname_accretion)))) return true; return false; }()) l_pracw_diag = true;
@@ -591,6 +739,108 @@ void ukca_emiss_init() {
     emiss_names_fullht(i) = tmp_names(i);
   } }
   tmp_names = decltype(tmp_names)();
+}
+
+// allocate_fastjx_filevars (um_ukca_init_mod.f90 lines 2130-2166)
+void allocate_fastjx_filevars() {
+  const auto& photol_max_miesets = fastjx_data::a_;
+  const auto& photol_n_solcyc_av = fastjx_data::n_solcyc_av;
+  const auto& photol_sw_band_aer = fastjx_data::sw_band_aer;
+  const auto& photol_sw_phases = fastjx_data::sw_phases;
+  const auto& photol_max_wvl = fastjx_data::wx_;
+  const auto& photol_max_crossec = fastjx_data::x_;
+  const auto& photol_wvl_intervals = ukca_parpho_mod::jpwav;
+  const auto& photol_num_tvals = ukca_parpho_mod::jptem;
+  using um_ukca_init_mod::fl;
+  using um_ukca_init_mod::q1d;
+  using um_ukca_init_mod::qo2;
+  using um_ukca_init_mod::qo3;
+  using um_ukca_init_mod::qqq;
+  using um_ukca_init_mod::qrayl;
+  using um_ukca_init_mod::tqq;
+  using um_ukca_init_mod::wl;
+  using um_ukca_init_mod::daa;
+  using um_ukca_init_mod::paa;
+  using um_ukca_init_mod::qaa;
+  using um_ukca_init_mod::raa;
+  using um_ukca_init_mod::saa;
+  using um_ukca_init_mod::waa;
+  using um_ukca_init_mod::n_solcyc_ts;
+  using um_ukca_init_mod::solcyc_av;
+  using um_ukca_init_mod::solcyc_quanta;
+  using um_ukca_init_mod::solcyc_ts;
+  using um_ukca_init_mod::solcyc_spec;
+  using um_ukca_init_mod::titlej;
+  deallocate_fastjx_filevars();
+  fl = A1<double>(1, photol_max_wvl);
+  q1d = A2<double>(1, photol_max_wvl, 1, photol_num_tvals);
+  qo2 = A2<double>(1, photol_max_wvl, 1, photol_num_tvals);
+  qo3 = A2<double>(1, photol_max_wvl, 1, photol_num_tvals);
+  qqq = A3<double>(1, photol_max_wvl, 1, 2, 1, photol_max_crossec);
+  qrayl = A1<double>(1, (photol_max_wvl + 1));
+  tqq = A2<double>(1, photol_num_tvals, 1, photol_max_crossec);
+  wl = A1<double>(1, photol_max_wvl);
+  daa = A1<double>(1, photol_max_miesets);
+  paa = A3<double>(1, photol_sw_phases, 1, photol_sw_band_aer, 1, photol_max_miesets);
+  qaa = A2<double>(1, photol_sw_band_aer, 1, photol_max_miesets);
+  raa = A1<double>(1, photol_max_miesets);
+  saa = A2<double>(1, photol_sw_band_aer, 1, photol_max_miesets);
+  waa = A2<double>(1, photol_sw_band_aer, 1, photol_max_miesets);
+  solcyc_av = A1<double>(1, photol_n_solcyc_av);
+  solcyc_quanta = A1<double>(1, photol_wvl_intervals);
+  solcyc_spec = A1<double>(1, photol_max_wvl);
+  solcyc_ts = A1<double>(1, n_solcyc_ts);
+  titlej = A1<std::string>(1, photol_max_crossec);
+  return;
+}
+
+// deallocate_fastjx_filevars (um_ukca_init_mod.f90 lines 2168-2204)
+void deallocate_fastjx_filevars() {
+  using um_ukca_init_mod::fl;
+  using um_ukca_init_mod::q1d;
+  using um_ukca_init_mod::qo2;
+  using um_ukca_init_mod::qo3;
+  using um_ukca_init_mod::qqq;
+  using um_ukca_init_mod::qrayl;
+  using um_ukca_init_mod::tqq;
+  using um_ukca_init_mod::wl;
+  using um_ukca_init_mod::daa;
+  using um_ukca_init_mod::paa;
+  using um_ukca_init_mod::qaa;
+  using um_ukca_init_mod::raa;
+  using um_ukca_init_mod::saa;
+  using um_ukca_init_mod::waa;
+  using um_ukca_init_mod::solcyc_av;
+  using um_ukca_init_mod::solcyc_quanta;
+  using um_ukca_init_mod::solcyc_ts;
+  using um_ukca_init_mod::solcyc_spec;
+  using um_ukca_init_mod::jind;
+  using um_ukca_init_mod::jlabel;
+  using um_ukca_init_mod::jfacta;
+  using um_ukca_init_mod::titlej;
+  if (titlej.allocated()) titlej = decltype(titlej)();
+  if (solcyc_ts.allocated()) solcyc_ts = decltype(solcyc_ts)();
+  if (solcyc_spec.allocated()) solcyc_spec = decltype(solcyc_spec)();
+  if (solcyc_quanta.allocated()) solcyc_quanta = decltype(solcyc_quanta)();
+  if (solcyc_av.allocated()) solcyc_av = decltype(solcyc_av)();
+  if (waa.allocated()) waa = decltype(waa)();
+  if (saa.allocated()) saa = decltype(saa)();
+  if (raa.allocated()) raa = decltype(raa)();
+  if (qaa.allocated()) qaa = decltype(qaa)();
+  if (paa.allocated()) paa = decltype(paa)();
+  if (daa.allocated()) daa = decltype(daa)();
+  if (jlabel.allocated()) jlabel = decltype(jlabel)();
+  if (jind.allocated()) jind = decltype(jind)();
+  if (jfacta.allocated()) jfacta = decltype(jfacta)();
+  if (wl.allocated()) wl = decltype(wl)();
+  if (tqq.allocated()) tqq = decltype(tqq)();
+  if (qrayl.allocated()) qrayl = decltype(qrayl)();
+  if (qqq.allocated()) qqq = decltype(qqq)();
+  if (qo3.allocated()) qo3 = decltype(qo3)();
+  if (qo2.allocated()) qo2 = decltype(qo2)();
+  if (q1d.allocated()) q1d = decltype(q1d)();
+  if (fl.allocated()) fl = decltype(fl)();
+  return;
 }
 
 }  // namespace lfric::physics::uk

@@ -100,7 +100,12 @@ void asad_inix() {
             iprd = (iprd + 1);
             igrp(iprd) = jr;
             if ((iprd == 3)) {
-              throw std::runtime_error("asad_inix: lines 153-157 not ported (not run in the BOMEX reference)");
+              iprd = 0;
+              igrp3 = (igrp3 + 1);
+              { const int _e5 = 3;
+              for (j = 1; j <= _e5; ++j) {
+                nprdx3(j, igrp3, js) = igrp(j);
+              } }
             }
           }
         } }
@@ -117,18 +122,18 @@ void asad_inix() {
     }
     iloss = 0;
     igrp3 = 0;
-    { const int _e5 = jpnr;
-    for (jr = 1; jr <= _e5; ++jr) {
-      { const int _e6 = 2;
-      for (jp = 1; jp <= _e6; ++jp) {
+    { const int _e6 = jpnr;
+    for (jr = 1; jr <= _e6; ++jr) {
+      { const int _e7 = 2;
+      for (jp = 1; jp <= _e7; ++jp) {
         if ((nspi(jr, jp) == js)) {
           iloss = (iloss + 1);
           igrp(iloss) = jr;
           if ((iloss == 3)) {
             iloss = 0;
             igrp3 = (igrp3 + 1);
-            { const int _e7 = 3;
-            for (j = 1; j <= _e7; ++j) {
+            { const int _e8 = 3;
+            for (j = 1; j <= _e8; ++j) {
               nprdx3(j, igrp3, (jpspec + js)) = igrp(j);
             } }
           }
@@ -146,22 +151,22 @@ void asad_inix() {
     }
   } }
   ngmax = ngrp(1, 3);
-  { const int _e8 = jpspec;
-  for (js = 2; js <= _e8; ++js) {
+  { const int _e9 = jpspec;
+  for (js = 2; js <= _e9; ++js) {
     ngmax = std::max<int>(ngmax, ngrp(js, 3));
   } }
   if ((ngmax > jpnpx3)) {
     throw std::runtime_error("asad_inix: lines 210-215 not ported (not run in the BOMEX reference)");
   }
-  for (int _i10 = 1; _i10 <= jpmsp; ++_i10)
-    for (int _i9 = 1; _i9 <= jpnr; ++_i9)
-      errcodes(_i9, _i10) = false;
+  for (int _i11 = 1; _i11 <= jpmsp; ++_i11)
+    for (int _i10 = 1; _i10 <= jpnr; ++_i10)
+      errcodes(_i10, _i11) = false;
   nnfrp = 0;
-  { const int _e11 = jpnr;
-  for (jr = 1; jr <= _e11; ++jr) {
+  { const int _e12 = jpnr;
+  for (jr = 1; jr <= _e12; ++jr) {
     if ((nfrpx(jr) != 0)) {
-      { const int _e12 = jpspb;
-      for (jp = 3; jp <= _e12; ++jp) {
+      { const int _e13 = jpspb;
+      for (jp = 3; jp <= _e13; ++jp) {
         iss = nspi(jr, jp);
         if ((iss != 0)) {
           nnfrp = (nnfrp + 1);
@@ -176,13 +181,13 @@ void asad_inix() {
       } }
     }
   } }
-  if ([&]() { for (int _i13 = 1; _i13 <= jpnr; ++_i13) for (int _i14 = 1; _i14 <= jpmsp; ++_i14) if (errcodes(_i13, _i14)) return true; return false; }()) {
+  if ([&]() { for (int _i14 = 1; _i14 <= jpnr; ++_i14) for (int _i15 = 1; _i15 <= jpmsp; ++_i15) if (errcodes(_i14, _i15)) return true; return false; }()) {
     throw std::runtime_error("asad_inix: lines 242-246 not ported (not run in the BOMEX reference)");
   }
   ndepd = 0;
   ndepw = 0;
-  { const int _e15 = jpspec;
-  for (js = 1; js <= _e15; ++js) {
+  { const int _e16 = jpspec;
+  for (js = 1; js <= _e16; ++js) {
     if (ldepd(js)) {
       ndepd = (ndepd + 1);
       nldepd(ndepd) = js;
@@ -192,19 +197,19 @@ void asad_inix() {
       nldepw(ndepw) = js;
     }
   } }
-  { const int _e16 = jpspec;
-  for (js = 1; js <= _e16; ++js) {
+  { const int _e17 = jpspec;
+  for (js = 1; js <= _e17; ++js) {
     idepd(js) = nldepd(js);
     idepw(js) = nldepw(js);
   } }
   nldepx(1) = 7;
   nldepx(2) = (nldepx(1) - 1);
-  { const int _e17 = jpspec;
-  for (ispec = 1; ispec <= _e17; ++ispec) {
+  { const int _e18 = jpspec;
+  for (ispec = 1; ispec <= _e18; ++ispec) {
     gdry = false;
     gwet = false;
-    { const int _e18 = jpspec;
-    for (j = 1; j <= _e18; ++j) {
+    { const int _e19 = jpspec;
+    for (j = 1; j <= _e19; ++j) {
       if ((idepd(j) == ispec)) {
         gdry = true;
         jdry = j;
@@ -223,8 +228,8 @@ void asad_inix() {
   } }
   nldepx(3) = (nldepx(2) + 1);
   nldepx(4) = (nldepx(3) - 1);
-  { const int _e19 = jpspec;
-  for (j = 1; j <= _e19; ++j) {
+  { const int _e20 = jpspec;
+  for (j = 1; j <= _e20; ++j) {
     if ((idepd(j) != 0)) {
       nldepx(4) = (nldepx(4) + 1);
       nldepx(nldepx(4)) = idepd(j);
@@ -232,8 +237,8 @@ void asad_inix() {
   } }
   nldepx(5) = (nldepx(4) + 1);
   nldepx(6) = (nldepx(5) - 1);
-  { const int _e20 = jpspec;
-  for (j = 1; j <= _e20; ++j) {
+  { const int _e21 = jpspec;
+  for (j = 1; j <= _e21; ++j) {
     if ((idepw(j) != 0)) {
       nldepx(6) = (nldepx(6) + 1);
       nldepx(nldepx(6)) = idepw(j);

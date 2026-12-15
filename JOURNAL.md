@@ -5766,3 +5766,18 @@ zero mode tracers, until the StratTrop UKCA set-up is ported). With UKCA bypasse
 aerosol_ukca call 1 (every tracer after step 1) are bit for bit identical to the Fortran; the transport itself and tr_mix were already right. The
 port still stops at the first UKCA call (`um_ukca_init`). Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
 
+
+## 2026-12-15 — StratTrop: UKCA's set-up and chemistry; aerosol_ukca matches on all 8 steps given FastJX's output
+
+The port sets UKCA up for `chem_scheme='strattrop'` (photolysis and top-boundary options, the species and ASAD set-up, the tracer list from
+`ukca_get_tracer_varlist`, the generated plume scavenging in place of the stand-in) and runs the chemistry. The coverage of
+`glob-gal10-dump-strattrop` (`case_coverage.sh`, now linking fastj and ancil) regenerated the UKCA translation: 125 of the 173 generated files are
+the fresh ones (the old file's lines all appear in them), the rest were merged with `splice_stubs.py`, label-keyed block fills and added routines, and 13 new
+files (the photolysis interface's set-up, lightning, scenario, halogen) came in. Hand edits in `ukca/hand/reapply.py`. `ctest -R 'glob_gal10|scm'`: 71 of 71 pass (the UKCA
+cases included).
+
+Kernel captures: `aerosol_ukca` calls 1 to 8, in and out, are identical to the Fortran; step 1 as it is, the chemistry steps (2, 4, 6, 8) when the photolysis
+kernel's output (photol_rates, surf_albedo) is the Fortran's (read from its capture, temporarily): the whole run's log and checksums were then identical. Without it the
+port stops, on purpose, at step 2: `photol_kernel (FastJX photolysis) is not ported`. A lesson on merging translations: difflib splices mis-align inside the long case
+chains of `aerosol_ukca_kernel_mod` (a context-based version moved copy-out loops into the copy-in chain); key blocks by their case label, and check every filled file
+compiles. FastJX (item 5) is next; its data files are not read yet (`fastjx_inphot` is a no-op).
