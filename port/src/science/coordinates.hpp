@@ -215,8 +215,8 @@ KOKKOS_INLINE_FUNCTION void inverse_schmidt_transform_xyz(const r_def p[3], cons
   const r_def one = 1.0, s2 = stretch * stretch;
   const r_def radius = Kokkos::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
   native[2] = radius * ((one + s2) * p[2] / radius - (one - s2)) / (one + s2 - (one - s2) * p[2] / radius);
-  const r_def top = Kokkos::max(radius * radius - p[2] * p[2], EPS);
-  const r_def bottom = Kokkos::max(radius * radius - native[2] * native[2], EPS);
+  const r_def top = Kokkos::max(radius * radius - p[2] * p[2], r_def(EPS));
+  const r_def bottom = Kokkos::max(radius * radius - native[2] * native[2], r_def(EPS));
   const r_def psi = Kokkos::sqrt(top / bottom);
   native[0] = p[0] / psi;
   native[1] = p[1] / psi;

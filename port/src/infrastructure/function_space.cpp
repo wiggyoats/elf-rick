@@ -432,10 +432,10 @@ std::vector<r_def> FunctionSpace::evaluate_diff_basis(int df, const std::array<r
   return out;
 }
 
-Kokkos::View<r_def***> FunctionSpace::basis_at(const std::vector<std::array<r_def, 3>>& points,
+lfric::View<r_def***> FunctionSpace::basis_at(const std::vector<std::array<r_def, 3>>& points,
                                                const bool derivative) const {
   const int dim = derivative ? dim_space_diff_ : dim_space_;
-  Kokkos::View<r_def***> out(derivative ? "diff_basis" : "basis", dim, ndof_cell_, points.size());
+  lfric::View<r_def***> out(derivative ? "diff_basis" : "basis", dim, ndof_cell_, points.size());
   auto host = Kokkos::create_mirror_view(out);
   for (std::size_t p = 0; p < points.size(); ++p)
     for (int df = 0; df < ndof_cell_; ++df) {
@@ -632,7 +632,7 @@ void FunctionSpace::dofmap_setup() {
     if (dof_idx != ndof_cell_) throw std::logic_error("dofmap_setup: cell dof count mismatch");
   }
 
-  dofmap_ = Kokkos::View<int**>("dofmap", ncells, ndof_cell_);
+  dofmap_ = lfric::View<int**>("dofmap", ncells, ndof_cell_);
   auto host = Kokkos::create_mirror_view(dofmap_);
   for (int icell = 0; icell < ncells; ++icell)
     for (int df = 0; df < ndof_cell_; ++df) host(icell, df) = dofmap_host(icell, df);
@@ -674,8 +674,8 @@ const StencilDofmap& FunctionSpace::stencil_cross(int depth) const {
   const int ncells = mesh_->last_halo_cell(mesh_->halo_depth());
   StencilDofmap st;
   st.size = 4 * depth + 1;
-  st.dofmap = Kokkos::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
-  st.local_size = Kokkos::View<int*>("stencil_size", ncells);
+  st.dofmap = lfric::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
+  st.local_size = lfric::View<int*>("stencil_size", ncells);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.local_size);
 
@@ -732,8 +732,8 @@ const Stencil2D& FunctionSpace::stencil_cross2d(int depth) const {
   const int ncells = mesh.last_halo_cell(mesh.halo_depth());
   Stencil2D st;
   st.depth = depth;
-  st.dofmap = Kokkos::View<int****>("stencil_2d_dofmap", ncells, 4, depth + 1, ndof_cell_);
-  st.size = Kokkos::View<int**>("stencil_2d_size", ncells, 4);
+  st.dofmap = lfric::View<int****>("stencil_2d_dofmap", ncells, 4, depth + 1, ndof_cell_);
+  st.size = lfric::View<int**>("stencil_2d_size", ncells, 4);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.size);
   for (int origin = 0; origin < ncells; ++origin)
@@ -773,8 +773,8 @@ const StencilDofmap& FunctionSpace::stencil_region(int depth) const {
   const int ncells = mesh.last_halo_cell(mesh.halo_depth());
   StencilDofmap st;
   st.size = (2 * depth + 1) * (2 * depth + 1);
-  st.dofmap = Kokkos::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
-  st.local_size = Kokkos::View<int*>("stencil_size", ncells);
+  st.dofmap = lfric::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
+  st.local_size = lfric::View<int*>("stencil_size", ncells);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.local_size);
 

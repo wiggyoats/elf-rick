@@ -87,6 +87,7 @@ struct compute_geopotential_kernel {
 // (lfric_apps gungho core_dynamics/compute_coriolis_matrix_kernel_mod.F90)
 struct compute_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_coriolis_matrix";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W2),                      // matrix
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -302,6 +303,7 @@ struct hydrostatic_kernel {
 // (lfric_apps gungho core_dynamics/project_eos_pressure_kernel_mod.F90)
 struct project_eos_pressure_kernel {
   static constexpr const char* name = "project_eos_pressure";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                          // exner
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W3),                           // rho

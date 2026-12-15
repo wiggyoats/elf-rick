@@ -209,7 +209,7 @@ struct columnwise_op_appinv_kernel {
                 psy::field(psy::GH_REAL, psy::GH_READ, as1),                             // x
                 psy::columnwise_operator(psy::GH_REAL, psy::GH_READ, as1, as1));       // columnwise_matrix
   static constexpr auto operates_on = psy::CELL_COLUMN;
-  Kokkos::View<r_solver**> c_prime, d_prime;
+  lfric::View<r_solver**> c_prime, d_prime;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<r_solver>& lhs, const psy::in<r_solver>& x,
                                const psy::in_columnwise_operator<>& a) const {
     const int cell = col.cell, nrow = a.nrow;
@@ -279,7 +279,7 @@ inline void columnwise_op_scaledadd(const ColumnwiseOperator& a, const Columnwis
 
 // Work space for columnwise_op_appinv, kept between calls.
 struct ColumnwiseSolveWork {
-  Kokkos::View<r_solver**> c_prime, d_prime;  // (cell, row)
+  lfric::View<r_solver**> c_prime, d_prime;  // (cell, row)
 };
 
 // lhs = a^-1 x for a tridiagonal a (three stored bands). The algorithm's setval_c(lhs, 0) comes first in the
@@ -289,8 +289,8 @@ inline void columnwise_op_appinv(const SolverField& lhs, const SolverField& x, c
   if (a.view().bandwidth != 3) throw std::runtime_error("columnwise_op_appinv: the operator must be tridiagonal");
   const int ncell = lhs.fs().mesh().last_halo_cell(1), nrow = a.view().nrow;
   if (static_cast<int>(work.c_prime.extent(0)) != ncell || static_cast<int>(work.c_prime.extent(1)) != nrow) {
-    work.c_prime = Kokkos::View<r_solver**>("c_prime", ncell, nrow);
-    work.d_prime = Kokkos::View<r_solver**>("d_prime", ncell, nrow);
+    work.c_prime = lfric::View<r_solver**>("c_prime", ncell, nrow);
+    work.d_prime = lfric::View<r_solver**>("d_prime", ncell, nrow);
   }
   psy::invoke(kernels::columnwise_op_appinv_kernel{work.c_prime, work.d_prime}, lhs, x, a);
 }

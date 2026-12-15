@@ -288,6 +288,7 @@ struct vert_dep_dist_ffsl_kernel {
 // reconstruction (fourth-order edge values).
 struct ffsl_flux_z_ppm_kernel {
   static constexpr const char* name = "ffsl_flux_z_ppm";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -310,7 +311,7 @@ struct ffsl_flux_z_ppm_kernel {
     // fourth_order_vertical_edge
     r_def mass[max_layers], edge[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     // cmass(k, j): cumulative sums of four masses starting at first(k)
@@ -364,6 +365,7 @@ struct ffsl_flux_z_ppm_kernel {
 // alone and the reconstruction is unlimited (wind_mono_top).
 struct ffsl_flux_z_nirvana_kernel {
   static constexpr const char* name = "ffsl_flux_z_nirvana";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -388,7 +390,7 @@ struct ffsl_flux_z_nirvana_kernel {
     const r_def inv_dt = 1.0 / dt;
     r_def mass[max_layers], above[max_layers], below[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     for (int k = 0; k < nlayers; ++k) {
@@ -800,7 +802,7 @@ struct flux_limiter_kernel {
     for (int k = 0; k < col.nlayers; ++k) {
       r_def total_outgoing = 0.0;
       for (int df = 0; df < ndf_w2; ++df) total_outgoing = total_outgoing + psy::max(0.0, sign_div[df] * flux(df, k));
-      const r_def a_scaling = psy::min(1.0, field(0, k) * volume(0, k) / psy::max(total_outgoing, EPS_R_TRAN));
+      const r_def a_scaling = psy::min(1.0, field(0, k) * volume(0, k) / psy::max(total_outgoing, r_def(EPS_R_TRAN)));
       for (int df = 0; df < ndf_w2; ++df) {
         const r_def outgoing_switch = 0.5 * (1.0 - psy::copysign(1.0, sign_div[df] * flux(df, k)));
         const r_def outgoing_scaling = 1.0 - outgoing_switch + a_scaling * outgoing_switch;
@@ -902,6 +904,7 @@ struct inject_sh_w3_to_wt_kernel {
 // theta_dispersion_factor_kernel.
 struct theta_dispersion_factor_kernel {
   static constexpr const char* name = "theta_dispersion_factor";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),   // theta
                                               field(GH_REAL, GH_READ, Wtheta),   // height_wt
@@ -1192,6 +1195,7 @@ struct compute_vertical_cubic_coef_kernel {
 // if asked), then made monotone (monotone 4 or 5, at order 1, 2 or 3) with the linear ones.
 struct vertical_cubic_sl_kernel {
   static constexpr const char* name = "vertical_cubic_sl";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, psy::GH_READWRITE, ANY_DISCONTINUOUS_SPACE(1)),       // field
                 field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                 // cubic_coef_1..4

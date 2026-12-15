@@ -227,7 +227,7 @@ void Mesh::build_colouring() {
 
   cells_in_colour_.clear();
   for (std::size_t c = 0; c < by_colour.size(); ++c) {
-    Kokkos::View<int*> cells("cells_in_colour", by_colour[c].size());
+    lfric::View<int*> cells("cells_in_colour", by_colour[c].size());
     auto host = Kokkos::create_mirror_view(cells);
     for (std::size_t i = 0; i < by_colour[c].size(); ++i) host(i) = by_colour[c][i];
     Kokkos::deep_copy(cells, host);
