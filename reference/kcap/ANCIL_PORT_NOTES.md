@@ -195,3 +195,12 @@ What was added:
 Debugging recipe that found the last two faults: the Fortran fast-debug binary (reference/install/lfric_atm.fast-debug) under gdb in a scratch copy of the case at reference/atm/.<name>
 (its iodef.xml's relative includes need that depth), break at fastjx_photoj and print the module arrays of one column (locals of OpenMP outlined functions are optimized out; module
 variables are not), then print the same from the port.
+
+## LBCs read from file (lbc_option 'um2lfric_file')
+
+- Options: `initialization.lbc_option`, `files.lbc_directory` and `lbc_filename` (file `<dir>/<name>.nc`), `boundaries.lbc_bal_meth` (only `keep_exner_eos_lev` works with the suite's file_def: it comments out `rho_r2`), `lbc_eos_height`, `lbc_sort_theta`, `aerosol.murk_lbc` (must exist: the step reads it).
+- XIOS file id `lbc` (rose-stem `file_def_lbcs.xml`, `output_freq` the update frequency): theta (full levels), exner (half levels), h_wind (half-level edges, W2H), upward_wind, q, qcl, qcf, qrain, on the `*_time_grid` grids; dims (time, level, face or edge). Needs a `time` variable with a "seconds|hours|days since" unit.
+- Time axis `lbc_time` (gungho_time_axes_mod `make_lbc_time_axis`): not yearly, interpolating, window of 3 records, population every second; interpolation f1 + t*(dt_recip*(f2-f1)) as the ancillary axes. The update is at the start of `gungho_driver` step n, after the clock tick, for the date start + n*dt (init uses the start date).
+- Processing (`init_lbcs_file_alg`, then every step `update_lbcs_file_alg`): lbc_v_u = 0; `combine_lbc_winds` (combine_w2_field kernel, then times dA); `map_lbc_inputs`: qsum = 1-q-qcl-qcf-qrain, m_x = q_x/qsum; moist_dyn gas_law from m_v, total_mass = 1+m_v, water = 1; lbc_rho = 0.2 then `hydrostatic_balance` (recompute_rho, exner kept, masked by the W3 LBC mask, at `lbc_eos_height`); `define_boundary_u` (boundary_u_driving = lbc_u * w2_boundary_mask).
+- Blending (`lam_blend_lbc`, um2lfric case): u, exner, rho, theta, and only m_v, m_cl, m_s, m_r; with CASIM the number fields nr, ns, ni, ng get 1e4 in the blending zone (overwrite_blending_zone, depth rim_width). `overwrite_blending_zone` in the transport and physics predictors uses lbc_u and lbc_theta unchanged.
+- Port: `port/src/apps/gungho_model/lbc_file.cpp`. Case `lam-ral4-lbcfile-seuk` with the stand-in file from `reference/scripts/make_standin_lbcs.py`.

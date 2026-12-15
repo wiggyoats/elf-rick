@@ -389,6 +389,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_2T_seuk|atm/lam-ral4-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
       # ral4 on seuk_MG with transport_overwrite_freq 'all' (the half-step fields and x/y reference masses overwritten too)
       "gungho_model|atm_lam_ral4_ovall_seuk|atm/lam-ral4-seuk-ovall|1|1|--program-name=lfric_atm --reference-order"
+      # ral4 on seuk_MG with the LBCs read from a stand-in file (lbc_option 'um2lfric_file'; reference/scripts/make_standin_lbcs.py:
+      # 5 records 150 s apart, 8 steps of 60 s, the file's window of records re-read every 4 minutes): time interpolation between
+      # records, the winds combined, the mixing ratios and the hydrostatic balance of the boundary region
+      "gungho_model|atm_lam_ral4_lbcfile_seuk|atm/lam-ral4-lbcfile-seuk|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D

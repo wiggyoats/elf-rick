@@ -6,6 +6,7 @@
 #include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
+#include "apps/gungho_model/lbc_file.hpp"
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/start_dump.hpp"
 
@@ -307,8 +308,23 @@ Settings Settings::from_file(const std::string& path) {
     if (!l.normal_only) throw std::runtime_error("gungho_model port: normal_only = .false. is not ported");
     l.blend_frequency = nml.get_string("boundaries", "blend_frequency", "inner");
     l.lbc_option = nml.get_string("initialization", "lbc_option", "none");
-    if (l.lbc_option != "analytic")
-      throw std::runtime_error("gungho_model port: only analytic lateral boundary conditions are ported");
+    if (l.lbc_option == "um2lfric_file") {
+      // (lbc_bal_meth 'keep_rho' needs the file's rho_r2, which file_def_lbcs.xml leaves out)
+      if (nml.get_string("boundaries", "lbc_bal_meth", "keep_rho") != "keep_exner_eos_lev")
+        throw std::runtime_error("gungho_model port: LBCs from file are ported for lbc_bal_meth 'keep_exner_eos_lev' only");
+      if (nml.get_logical("boundaries", "lbc_sort_theta", false))
+        throw std::runtime_error("gungho_model port: lbc_sort_theta is not ported");
+      if (nml.get_logical("aerosol", "murk_lbc", false)) throw std::runtime_error("gungho_model port: murk_lbc is not ported");
+      l.casim_lbc = nml.get_logical("microphysics", "microphysics_casim", false);
+      if (nml.get_logical("initialization", "regrav_interp", false))
+        throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+      if (parallel::size() > 1) throw std::runtime_error("gungho_model port: LBCs from file are ported for one process");
+      l.lbc_directory = nml.get_string("files", "lbc_directory");
+      l.lbc_filename = nml.get_string("files", "lbc_filename");
+      l.lbc_eos_height = nml.get_int("boundaries", "lbc_eos_height");
+    } else if (l.lbc_option != "analytic") {
+      throw std::runtime_error("gungho_model port: only analytic and um2lfric_file lateral boundary conditions are ported");
+    }
     if (s.method == "semi_implicit") l.tau_r = nml.get_real("timestepping", "tau_r");
   }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
@@ -1634,6 +1650,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
   advance_output(model, timestep);
+  // gungho_driver's step: the LBCs read from a file are updated for the date the clock ticked to, before the step's start
+  if (model.lam && model.lam->file) lbc_file_update(model, timestep);
   log_event("Start of timestep " + std::to_string(timestep));
   model.timestep = timestep;
   // gungho_driver: the random-parameter scheme before the step

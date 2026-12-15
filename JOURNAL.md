@@ -5807,3 +5807,16 @@ ukca_add_emiss:1062, vertical_emiss_factors:362 (the last four are `not run` stu
 `k_esft_layer_mix(i_profile,i_layer,1:n)`, stride nd_profile*nd_layer; never executed in any coverage tree, hand-patched in the .cpp). Regenerated with the glob-gal10-dump-strattrop coverage:
 fastjx_photoj.cpp and ukca_chemistry_ctl_col_mod.cpp (the fresh files differ from the old ones only at these calls), so the fastjx_photoj hand edit in `reapply.py` is gone.
 HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
+
+## 2026-12-15 - LBCs read from file (lbc_option 'um2lfric_file')
+
+- **Case `lam-ral4-lbcfile-seuk`** (`make_glob_cases.sh ral4-lbcfile-seuk`): lam-ral4-seuk with 8 steps of 60 s and the LBCs from a synthetic stand-in file
+  (`reference/scripts/make_standin_lbcs.py`, 5 records 150 s apart, values from the case's own profiles plus smooth perturbations, a hydrostatically integrated exner;
+  never derived from reference/data-incoming; 52 MB, git-ignored via `reference/atm/*/lbc/`). The case's file_def_lbcs.xml has `output_freq="4mi"`, so the window of records is
+  re-read at steps 4 and 8 and shifted at 3, 5 and 8, and every step interpolates in time. Needs `aerosol.murk_lbc=.false.` (UPSTREAM_ISSUES N26).
+- **Port**: `lbc_file.cpp` (init_lbcs_file_alg / update_lbcs_file_alg: read theta, exner, h_wind, q, qcl, qcf, qrain by global cell/edge id, time-interpolate, combine winds
+  times dA, mixing ratios, `hydrostatic_balance` of the LBC region with `keep_exner_eos_lev`, boundary_u_driving); the ancillary time-axis code moved to `time_axis.cpp`
+  so both use it; `hydrostatic_balance` in start_dump.cpp generalised; `lam_blend_lbc` blends only v, cl, s, r in this mode and, with CASIM, sets the number fields' blending zone to 1e4.
+  The LBC update runs at the start of each step (the date the clock ticked to). Refused: `keep_rho`, `lbc_sort_theta`, `murk_lbc`, `regrav_interp`, several processes.
+- **Result**: `atm_lam_ral4_lbcfile_seuk` matches the Fortran bit for bit on the first full run (all log lines and checksums).
+- Not done: gungho_file and several-rank runs with file LBCs; Met Office LBC data (the real file may differ in layout).

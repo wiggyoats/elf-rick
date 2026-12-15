@@ -42,6 +42,7 @@ regression_atm_glob_thai_isot 4959
 regression_atm_lam_3dte_seuk 3191
 regression_atm_lam_ral4_2T_seuk 7890
 regression_atm_lam_ral4_ens_seuk 2980
+regression_atm_lam_ral4_lbcfile_seuk 3042
 regression_atm_lam_ral4_mixmol_seuk 2949
 regression_atm_lam_ral4_ovall_seuk 2984
 regression_atm_lam_ral4_seuk 2986
