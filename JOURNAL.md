@@ -5840,3 +5840,17 @@ HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
   the convolution weights and kernel (Legendre series with a Gaussian envelope on a REGION stencil; the mesh stencil depth is raised to the spectral extent). Called from `external_forcing` for theta and wind.
   Both cases match bit for bit (`atm_glob_gal10_nudge_newtonian`, `atm_glob_gal10_nudge_spectral`).
 - **Not ported**: coarse_nudging (needs `map_scalar_intermesh`, `prolong_scalar_simple` with an MG mesh), the 'ecmwf' source with other than 137/88 levels, other sources, several ranks untested.
+
+## 2026-12-15 - Coarse nudging (newtonian and spectral)
+
+- **Cases** `glob-gal10-nudge-newtonian-coarse` and `-spectral-coarse` (`make_glob_cases.sh gal10-nudge-newtonian-coarse|gal10-nudge-spectral-coarse`): the nudging cases with `coarse_nudging`,
+  `nudging_mesh_name='multigrid_l2'`, `multires_coupling_mesh_tags='dynamics','multigrid_l2'`, the coarse grid definition (`grid_def_nudging_coarse.xml`) and a stand-in file on the coarse mesh
+  (`make_standin_nudging.py --prefix multigrid_l2`, 54 faces). Mesh `reference/mesh-C12_MG_l2` (C12, C6, C3: the suite's ratio of 4 from dynamics to multigrid_l2), made by the cubed-sphere generator.
+  The suite's C12_MG opt has no direct dynamics:multigrid_l2 map (the suite's C48_MG does) and the Fortran needs one (a missing map crashes `create_map_list`, UPSTREAM_ISSUES N30); the generator reads
+  (n_meshes-1)! map entries, so the file lists dynamics:l1 and dynamics:l2. Spectral extent 4 as the suite's. The Fortran runs in about a minute each, 676 MB.
+- **Port**: `nudging.cpp` takes the nudging mesh from the state (`init_mesh` by name, `init_fem`, `init_mesh_map`, made in `nudging_initialise`): the file is read onto it, exner (W3 and Wtheta), theta and the
+  field to be nudged are restricted with the existing `restrict_scalar_unweighted`, the tropopause uses the nudging mesh's heights, the kernels and convolution weights run on it, and the increment
+  is prolonged back by a host port of `prolong_scalar_linear_kernel_code` (cross stencil of depth 1; where the stencil has fewer than five cells the coarse value). No inter-grid code needed writing
+  beyond that kernel: the multigrid solver's restriction was reused. Refused: coarse nudging with several ranks, with orography, with the prime mesh as nudging mesh.
+- **Result**: both cases match the Fortran bit for bit on the first full run (`atm_glob_gal10_nudge_newtonian_coarse`, `atm_glob_gal10_nudge_spectral_coarse`), peak 687 and 685 MB (hand-measured with GNU time, in test_memory.txt).
+- Not done: several ranks, orography on the nudging mesh, a ratio other than 4 or an odd one (the Fortran's central-row test, see the not-a-defect note in UPSTREAM_ISSUES), the suite's own C48_MG.
