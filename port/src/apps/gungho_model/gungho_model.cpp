@@ -261,11 +261,12 @@ Settings Settings::from_file(const std::string& path) {
         if (nd.method != "newtonian" && nd.method != "convolution") refuse("nudging_method='" + nd.method + "'");
         if (nd.source != "ecmwf") refuse("nudging_source='" + nd.source + "'");
         if (nd.num_ref_data_levels != 137 && nd.num_ref_data_levels != 88) refuse("num_ref_data_levels");
-        if (nml.get_logical("formulation", "use_multires_coupling", false) && nml.get_logical("multires_coupling", "coarse_nudging", false))
-          refuse("coarse_nudging=.true. (the reference fields on the coarse mesh)");
-        if (nml.get_logical("formulation", "use_multires_coupling", false) &&
-            nml.get_string("multires_coupling", "nudging_mesh_name", "dynamics") != "dynamics")
-          refuse("a nudging mesh other than the dynamics mesh");
+        const bool multires = nml.get_logical("formulation", "use_multires_coupling", false);
+        nd.coarse = multires && nml.get_logical("multires_coupling", "coarse_nudging", false);
+        nd.mesh_name = multires ? nml.get_string("multires_coupling", "nudging_mesh_name", "dynamics") : "dynamics";
+        if (nd.coarse && nd.mesh_name == nml.get_string("base_mesh", "prime_mesh_name", "dynamics"))
+          refuse("coarse_nudging with the prime mesh as the nudging mesh");
+        if (!nd.coarse && nd.mesh_name != "dynamics") refuse("a nudging mesh other than the dynamics mesh");
       }
       ph.vapour_forcing_kind = nml.get_string("external_forcing", "vapour_forcing", "none");
       if (ph.vapour_forcing_kind != "none" && ph.vapour_forcing_kind != "profile" && ph.unported.empty())
@@ -1549,8 +1550,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       stencil_depth = std::max(stencil_depth, sl_depth);
     }
   }
-  // get_required_stencil_depth: spectral nudging's stencil on the nudging mesh (the prime mesh without coarse nudging)
-  if (s.nudging.on && s.nudging.method == "convolution") stencil_depth = std::max(stencil_depth, s.nudging.spectral_stencil_extent);
+  // get_required_stencil_depth: spectral nudging's stencil on the nudging mesh (the prime mesh without coarse nudging; a coarse
+  // nudging mesh gets it when nudging_initialise creates it)
+  if (s.nudging.on && s.nudging.method == "convolution" && !s.nudging.coarse) stencil_depth = std::max(stencil_depth, s.nudging.spectral_stencil_extent);
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
   // The coarser meshes of the multigrid chain.
