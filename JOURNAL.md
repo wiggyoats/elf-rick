@@ -5854,3 +5854,18 @@ HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
   beyond that kernel: the multigrid solver's restriction was reused. Refused: coarse nudging with several ranks, with orography, with the prime mesh as nudging mesh.
 - **Result**: both cases match the Fortran bit for bit on the first full run (`atm_glob_gal10_nudge_newtonian_coarse`, `atm_glob_gal10_nudge_spectral_coarse`), peak 687 and 685 MB (hand-measured with GNU time, in test_memory.txt).
 - Not done: several ranks, orography on the nudging mesh, a ratio other than 4 or an odd one (the Fortran's central-row test, see the not-a-defect note in UPSTREAM_ISSUES), the suite's own C48_MG.
+
+## 2026-12-15 - The other updating ancillary paths: observed albedo, offline oxidants, easy aerosol
+
+- **Case** `glob-gal10-dump-ancil-clim` (`make_glob_cases.sh gal10-dump-ancil-clim`, stand-ins from `make_standin_ancils.py --glomap-emissions --albedo --oxidants --easy-aerosol`, 40
+  synthetic files, git-ignored): glob-gal10-dump-ancil with `glomap_mode='ukca'` (RADAER, GC5 emissions, offline oxidants), `l_albedo_obs`, `easyaerosol_sw/lw`, `ancil_option='updating'`,
+  8 steps from 2021-04-15 21:00 with origin 2021-01-16 so the five-day, monthly and daily populations and the April record boundary meet at step 6. Fortran 78 s, 6.8 GB.
+  `l_albedo_obs` needs the per-PFT leaf-albedo bounds and `albsnf_nvgl/u` in the namelist (the Fortran aborts without).
+- **Port**: `five_days` population and the offline-oxidant, albedo and easy-aerosol axes in `ancil_fill.cpp` (easy fields are `ndata_first`: file (bands, time, levels, face), a cell's value k*ndata+i);
+  `easyaerosol_{aer,sw,lw}` kernels and `AtmPhysics::easyaerosol_alg`; `l_albedo_obs` in `jules_land_albedo` (scaling of the snow-free albedos, `albpft_call` 1 then 2 with embedded snow),
+  `set_soil_alb_components` (the scaling), `physiol` (`albpft_call` 2, through the generated `albpft`), `sw_rad_tile` and `jules_exp` (the `albedo_obs_scaling` field). The first run differed at
+  `sw_rad_tile` for the vegetation tiles: the embedded-snow `albpft` call must be `albpft_call = 2` with `l_albedo_obs` (the port had 0). `atm_sites.inc` merged the easyaerosol sites and layouts
+  from a capture of this case.
+- **Result**: bit for bit over the 8 steps (`atm_glob_gal10_dump_ancil_clim`, 1635 MB, hand-measured).
+- **Not done**: the snow analysis cannot run in the Fortran from a start dump (UPSTREAM_ISSUES N31, N32; the suite uses `checkpoint_dump`, which the port cannot read); murk (not attempted: tracer advection,
+  `murk_alg`, boundary-layer mixing, visibility, CASIM, SOCRATES aerosol); `easyaerosol_cdnc` and the GC3 emissions are still refused. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.

@@ -42,6 +42,7 @@ namespace {
 Dur population_frequency(const std::string& f) {
   Dur u;
   if (f == "daily") u.seconds = 86400.0;
+  else if (f == "five_days") u.seconds = 5 * 86400.0;
   else if (f == "monthly") u.months = 1;
   else throw std::runtime_error("ancillary: population frequency '" + f + "' is not ported");
   return u;
@@ -116,6 +117,28 @@ void fill_time(Fld& f, const Variable& v, const Window& w, const bool values_fir
 }
 
 
+// A time-varying variable (ndata, time, levels, cells) into a field of ndata values per dof and levels, ndata-first (a
+// cell's value of level k and data i at k * ndata + i), at the window's two records, interpolated in time
+void fill_time_ndata_first(Fld& f, const Variable& v, const Window& w, const std::string& what) {
+  const std::size_t ndata = static_cast<std::size_t>(f.ndata), nface = nface_of(f);
+  if (f.nlay <= 1 || v.dims.size() != 4 || v.dims[0] != ndata || v.dims[3] != nface)
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  const std::size_t nt = v.dims[1], nl = v.dims[2];
+  const std::size_t nlev = f.fs->kind() == lfric::FsKind::Wtheta ? static_cast<std::size_t>(f.nlay) + 1 : static_cast<std::size_t>(f.nlay);
+  if (nl != nlev || v.values.size() != ndata * nt * nl * nface)
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  const lfric::Mesh& mesh = f.fs->mesh();
+  for (int c = 0; c < mesh.ncells_2d(); ++c) {
+    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(c));
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * ndata;
+    for (std::size_t k = 0; k < nl; ++k)
+      for (std::size_t i = 0; i < ndata; ++i) {
+        const auto at = [&](const int rec) { return v.values[((i * nt + static_cast<std::size_t>(rec)) * nl + k) * nface + gid]; };
+        f.r[base + k * ndata + i] = interpolate(w, at(w.rec1), at(w.rec2));
+      }
+  }
+}
+
 // the index of the first value of cell c of a field of one dof per cell (ndata values)
 std::size_t cell_base(const Fld& f, const int c) {
   return static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata);
@@ -167,7 +190,8 @@ void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Dat
   const Window w = window_of(a, date, time_origin);
   for (const AxisField& f : a.fields) {
     if (log) log_event("Updating " + f.field);
-    fill_time(store[f.field], read_variable(a.path, f.variable), w, f.values_first, f.field);
+    if (f.ndata_first) fill_time_ndata_first(store[f.field], read_variable(a.path, f.variable), w, f.field);
+    else fill_time(store[f.field], read_variable(a.path, f.variable), w, f.values_first, f.field);
   }
 }
 
@@ -221,7 +245,6 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
 
   // The configuration this port covers (the Fortran's other branches are not ported)
   if (nml.get_logical("jules_surface", "l_urban2t", false)) throw std::runtime_error("ancillaries: l_urban2t is not ported");
-  if (nml.get_logical("jules_radiation", "l_albedo_obs", false)) throw std::runtime_error("ancillaries: l_albedo_obs is not ported");
   if (nml.get_string("initialization", "snow_source", "start_dump") != "start_dump")
     throw std::runtime_error("ancillaries: snow_source other than the start dump is not ported");
   if (nml.get_string("initialization", "sst_source", "ancillary") != "ancillary" ||
@@ -237,11 +260,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   const bool ukca_emissions = glomap == "ukca" && s.ancil.updating;
   if (ukca_emissions && nml.get_string("aerosol", "emissions", "GC3") != "GC5")
     throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
-  if (ukca_emissions && chem_scheme == "offline_ox")
-    throw std::runtime_error("ancillaries: the offline oxidant time axes (updating) are not ported");
-  for (const char* k : {"easyaerosol_cdnc", "easyaerosol_sw", "easyaerosol_lw"})
-    if (s.ancil.updating && nml.get_logical("aerosol", k, false))
-      throw std::runtime_error(std::string("ancillaries: ") + k + " (the easy aerosol time axes) is not ported");
+  if (s.ancil.updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false))
+    throw std::runtime_error("ancillaries: easyaerosol_cdnc (the cloud droplet number time axis) is not ported");
   if (nml.get_logical("aerosol", "murk", false)) throw std::runtime_error("ancillaries: murk is not ported");
   const std::string topography = nml.get_string("radiation", "topography", "flat");
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
@@ -370,6 +390,13 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     f.push_back({"sea_ice_fraction", "sea_ice_area_fraction", false});
     add_axis("sea_ice_time", "sea_ice_ancil", "sea_ice_ancil_path", "daily", std::move(f));
   }
+  // the observed snow-free surface albedos (visible, near infrared)
+  if (nml.get_logical("jules_radiation", "l_albedo_obs", false)) {
+    add_axis("albedo_vis_time", "albedo_vis_ancil", "albedo_vis_ancil_path", "daily",
+             {{"albedo_obs_vis", "surface_diffuse_albedo_of_photosynthetically_active_radiation_assuming_no_snow", false}});
+    add_axis("albedo_nir_time", "albedo_nir_ancil", "albedo_nir_ancil_path", "daily",
+             {{"albedo_obs_nir", "surface_diffuse_albedo_of_near_infra_red_radiation_assuming_no_snow", false}});
+  }
   if (has("ozone")) add_axis("ozone_time", "ozone_ancil", "ozone_ancil_path", "monthly", {{"ozone", "mass_fraction_of_ozone_in_air", false}});
   if (glomap == "dust_and_clim" || glomap == "climatology") {
     static const std::pair<const char*, const char*> aerosols[] = {
@@ -405,6 +432,27 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     emission_axis("em_om_bb_hi_time", "emiss_om_biomass_hi_ancil", "emiss_om_biomass_high", "emissions_OC_biomass_high", false);
     emission_axis("em_om_bb_lo_time", "emiss_om_biomass_lo_ancil", "emiss_om_biomass_low", "emissions_OC_biomass_low", false);
     // (a start dump: the natural SO2, one 3D record, read once with the static ancillaries below)
+  }
+  // The offline oxidants (GLOMAP-mode UKCA with ancil_option updating and chem_scheme offline_ox): five monthly climatologies
+  if (ukca_emissions && chem_scheme == "offline_ox") {
+    static const char* const ox[][3] = {{"h2o2_limit", "H2O2", "h2o2_limit"}, {"ho2", "HO2", "ho2"}, {"no3", "NO3", "no3"},
+                                        {"o3", "O3", "o3"}, {"oh", "OH", "oh"}};
+    for (const auto& o : ox) {
+      if (!has(o[0])) throw std::runtime_error(std::string("ancillaries: the oxidant field ") + o[0] + " is not allocated");
+      const std::string id = std::string(o[2]) + "_ancil", key = id + "_path", name = std::string(o[2]) + "_time";
+      add_axis(name.c_str(), id.c_str(), key.c_str(), "daily", {{o[0], o[1], false}});
+    }
+  }
+  // EasyAerosol (easyaerosol_sw and _lw with ancil_option updating): the band-resolved climatologies, five-daily
+  for (const char* sw_lw : {"sw", "lw"}) {
+    if (!(updating && nml.get_logical("aerosol", (std::string("easyaerosol_") + sw_lw).c_str(), false))) continue;
+    for (const char* q : {"asymmetry", "absorption", "extinction"}) {
+      const std::string field = std::string("easy_") + q + "_" + sw_lw, id = field + "_ancil", key = id + "_path";
+      if (!has(field.c_str())) throw std::runtime_error("ancillaries: the easy aerosol field " + field + " is not allocated");
+      AxisField af{field, field, false};
+      af.ndata_first = true;
+      add_axis((field + "_time").c_str(), id.c_str(), key.c_str(), "five_days", {af});
+    }
   }
   // StratTrop (chem_scheme strattrop or strat_test with ancil_option updating): the 12 emissions, all monthly climatologies
   if (s.ancil.updating && (chem_scheme == "strattrop" || chem_scheme == "strat_test")) {

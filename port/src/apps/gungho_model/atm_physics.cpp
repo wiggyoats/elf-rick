@@ -293,6 +293,14 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
       if (strattrop_tracers().count(n)) return 1;
       if (strattrop_emissions().count(n)) return nml_.get_string("section_choice", "aerosol", "none") == "um";
     }
+    // (l_albedo_obs: the observed albedos and their scaling; empty otherwise)
+    if (n == "albedo_obs_vis" || n == "albedo_obs_nir" || n == "albedo_obs_scaling")
+      return nml_.get_logical("jules_radiation", "l_albedo_obs", false);
+    // (EasyAerosol: the climatologies the radiation reads as an extra aerosol mode)
+    if (n == "easy_absorption_sw" || n == "easy_extinction_sw" || n == "easy_asymmetry_sw")
+      return nml_.get_logical("aerosol", "easyaerosol_sw", false);
+    if (n == "easy_absorption_lw" || n == "easy_extinction_lw" || n == "easy_asymmetry_lw")
+      return nml_.get_logical("aerosol", "easyaerosol_lw", false);
     if (n == "o3") return ukca_chem || nml_.get_string("radiation", "o3_rad_opt", "off") == "prognostic";
     if (n == "h2o2" || n == "no3" || n == "oh" || n == "ho2") return ukca_chem;
     if (n == "so2") {
@@ -1050,6 +1058,23 @@ void AtmPhysics::radaer_alg() {
   store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
 }
 
+// easyaerosol_alg: the EasyAerosol climatologies as the last aerosol mode of the radiation, every n_radaer_step * n_radstep steps
+// (slow_physics_alg calls it after radaer_alg, with easyaerosol_sw or easyaerosol_lw)
+void AtmPhysics::easyaerosol_alg() {
+  using namespace atm;
+  const bool sw = nml_.get_logical("aerosol", "easyaerosol_sw", false), lw = nml_.get_logical("aerosol", "easyaerosol_lw", false);
+  if (!sw && !lw) return;
+  namespace upi = lfric::physics::um_physics_init_mod;
+  namespace soc = lfric::physics::socrates_init_mod;
+  const int n_radstep = nml_.get_int("radiation", "n_radstep");
+  const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+  if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
+  store.call("easyaerosol_aer", {{"mode_dimen", upi::mode_dimen}});
+  if (sw)
+    store.call("easyaerosol_sw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_radaer_step", n_radaer_step}, {"n_sw_band", soc::n_sw_band}});
+  if (lw) store.call("easyaerosol_lw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_lw_band", soc::n_lw_band}});
+}
+
 // illuminate_alg: the kernel is not run the first time, and sees the date saved by the call before
 void AtmPhysics::illuminate_alg() {
   using namespace atm;
@@ -1484,6 +1509,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     rad_cloud_alg(rad_this, rad_inc, cosp_this);
     illuminate_alg();
     radaer_alg();
+    easyaerosol_alg();
   }
   rad_tile_alg(sc, rad_this, rad_inc);
   if (sc.rad) radiation_alg(rad_this, rad_inc);

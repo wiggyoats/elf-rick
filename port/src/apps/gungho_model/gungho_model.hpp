@@ -168,6 +168,7 @@ struct Settings {
     bool on = false;
     bool updating = false;  // ancil_option 'updating': the time-varying ancillaries follow the clock (ancil.hpp Updater)
     std::string directory;
+    std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
     std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
   } ancil;
   struct Dcmip200 {

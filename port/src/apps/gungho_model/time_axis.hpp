@@ -43,6 +43,9 @@ Dur file_update_frequency(const std::string& config_path, const std::string& fil
 struct AxisField {
   std::string field, variable;
   bool values_first = false;
+  // the field has several values per dof and levels, ndata-first (the easy aerosol bands): the variable's dimensions are
+  // (ndata, time, levels, cells) and a cell's values k * ndata + i
+  bool ndata_first = false;
 };
 
 struct Axis {

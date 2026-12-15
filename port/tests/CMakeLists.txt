@@ -358,6 +358,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the same with ancil_option 'updating' (8 steps from 2021-04-15 21:00, calendar origin 2021-03-16): the time axes populate at midnight
       # (step 6, also a record boundary) and re-read their records on their update frequency (aerosols 2 h, ozone 3 h)
       "gungho_model|atm_glob_gal10_dump_ancil_upd|atm/glob-gal10-dump-ancil-upd|1|1|--program-name=lfric_atm --reference-order"
+      # the same with the other updating ancillary paths (make_glob_cases.sh gal10-dump-ancil-clim; synthetic ancillaries): the
+      # observed albedos (l_albedo_obs), the offline oxidants, the EasyAerosol climatologies (extra radiation aerosol mode, five-day
+      # population) and the GC5 UKCA emissions, with the monthly records re-read at the step-6 boundary (origin 2021-01-16)
+      "gungho_model|atm_glob_gal10_dump_ancil_clim|atm/glob-gal10-dump-ancil-clim|1|1|--program-name=lfric_atm --reference-order"
       # the same ancillary set with the StratTrop chemistry (UKCA photolysis by FastJX on the chemistry steps 2, 4, 6, 8)
       "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
       # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions

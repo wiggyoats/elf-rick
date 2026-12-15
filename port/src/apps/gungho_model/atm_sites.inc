@@ -2691,6 +2691,34 @@ static const std::vector<SiteInfo> site_table = {
   {"cv_base", "cv_base", "cv_base", 1, 4, 1, "any_discontinuous_space_4"},
   {"cv_top", "cv_top", "cv_top", 1, 4, 1, "any_discontinuous_space_4"},
  }},
+ {"easyaerosol_aer", {
+  {"mode_dimen", "mode_dimen", "", 0, 0, 0, ""},
+  {"aer_mix_ratio", "aer_mix_ratio", "aer_mix_ratio", 1, 2408, 2, "any_discontinuous_space_1"},
+ }},
+ {"easyaerosol_lw", {
+  {"n_radaer_mode", "n_radaer_mode", "", 0, 0, 0, ""},
+  {"n_lw_band", "n_lw_band", "", 0, 0, 0, ""},
+  {"aer_lw_absorption", "aer_lw_absorption", "aer_lw_absorption", 1, 21672, 2, "any_discontinuous_space_1"},
+  {"aer_lw_scattering", "aer_lw_scattering", "aer_lw_scattering", 1, 21672, 2, "any_discontinuous_space_1"},
+  {"aer_lw_asymmetry", "aer_lw_asymmetry", "aer_lw_asymmetry", 1, 21672, 2, "any_discontinuous_space_1"},
+  {"easy_absorption_lw", "easy_absorption_lw", "easy_absorption_lw", 1, 3096, 2, "any_discontinuous_space_2"},
+  {"easy_extinction_lw", "easy_extinction_lw", "easy_extinction_lw", 1, 3096, 2, "any_discontinuous_space_2"},
+  {"easy_asymmetry_lw", "easy_asymmetry_lw", "easy_asymmetry_lw", 1, 3096, 2, "any_discontinuous_space_2"},
+  {"rho_in_wth", "rho_in_wth", "rho_in_wth", 1, 344, 2, "any_discontinuous_space_3"},
+ }},
+ {"easyaerosol_sw", {
+  {"n_radaer_mode", "n_radaer_mode", "", 0, 0, 0, ""},
+  {"n_radaer_step", "n_radaer_step", "", 0, 0, 0, ""},
+  {"n_sw_band", "n_sw_band", "", 0, 0, 0, ""},
+  {"aer_sw_absorption", "aer_sw_absorption", "aer_sw_absorption", 1, 14448, 2, "any_discontinuous_space_1"},
+  {"aer_sw_scattering", "aer_sw_scattering", "aer_sw_scattering", 1, 14448, 2, "any_discontinuous_space_1"},
+  {"aer_sw_asymmetry", "aer_sw_asymmetry", "aer_sw_asymmetry", 1, 14448, 2, "any_discontinuous_space_1"},
+  {"easy_absorption_sw", "easy_absorption_sw", "easy_absorption_sw", 1, 2064, 2, "any_discontinuous_space_2"},
+  {"easy_extinction_sw", "easy_extinction_sw", "easy_extinction_sw", 1, 2064, 2, "any_discontinuous_space_2"},
+  {"easy_asymmetry_sw", "easy_asymmetry_sw", "easy_asymmetry_sw", 1, 2064, 2, "any_discontinuous_space_2"},
+  {"rho_in_wth", "rho_in_wth", "rho_in_wth", 1, 344, 2, "any_discontinuous_space_3"},
+  {"lit_fraction_rts", "lit_fraction_rts", "lit_fraction_rts", 1, 4, 1, "any_discontinuous_space_4"},
+ }},
 };
 struct LayoutInfo { const char* field; int type; int count; int ndf; int space_count; int nst; };  // nst: surface tiles of the capture
 static const std::vector<LayoutInfo> layout_table = {
@@ -5009,6 +5037,12 @@ static const std::vector<LayoutInfo> layout_table = {
  {"rel_humid_frac", 1, 344, 2, 344, 11},
  {"sulp_accum", 1, 344, 2, 344, 11},
  {"sulp_aitken", 1, 344, 2, 344, 11},
+ {"easy_absorption_lw", 1, 3096, 2, 3096, 1011},
+ {"easy_absorption_sw", 1, 2064, 2, 2064, 1011},
+ {"easy_asymmetry_lw", 1, 3096, 2, 3096, 1011},
+ {"easy_asymmetry_sw", 1, 2064, 2, 2064, 1011},
+ {"easy_extinction_lw", 1, 3096, 2, 3096, 1011},
+ {"easy_extinction_sw", 1, 2064, 2, 2064, 1011},
 };
 // The setval_c / int_setval_c calls of the init_*_fields algorithms, in order: {algorithm, field, value, enclosing condition}.
 struct InitSet { const char* alg; const char* field; const char* value; const char* cond; bool is_int; };

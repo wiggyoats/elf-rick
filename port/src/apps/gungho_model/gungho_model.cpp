@@ -559,6 +559,7 @@ Settings Settings::from_file(const std::string& path) {
       a.on = true;
       a.updating = ancil == "updating";
       a.directory = nml.get_string("files", "ancil_directory");
+      a.easy_directory = nml.get_string("files", "ea_ancil_directory", "");
       for (const char* key : {"aerosols_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
@@ -571,7 +572,10 @@ Settings Settings::from_file(const std::string& path) {
                               "emiss_c3h8_ancil_path", "emiss_c5h8_ancil_path", "emiss_ch4_ancil_path", "emiss_co_ancil_path",
                               "emiss_hcho_ancil_path", "emiss_me2co_ancil_path", "emiss_mecho_ancil_path",
                               "emiss_meoh_ancil_path", "emiss_nh3_ancil_path", "emiss_no_ancil_path",
-                              "emiss_no_aircrft_ancil_path"})
+                              "emiss_no_aircrft_ancil_path", "albedo_vis_ancil_path", "albedo_nir_ancil_path",
+                              "h2o2_limit_ancil_path", "ho2_ancil_path", "no3_ancil_path", "o3_ancil_path", "oh_ancil_path",
+                              "easy_asymmetry_sw_ancil_path", "easy_absorption_sw_ancil_path", "easy_extinction_sw_ancil_path",
+                              "easy_asymmetry_lw_ancil_path", "easy_absorption_lw_ancil_path", "easy_extinction_lw_ancil_path"})
         a.path[key] = nml.get_string("files", key, "");
     }
     if (nml.get_logical("initialization", "read_w2h_wind", false))
