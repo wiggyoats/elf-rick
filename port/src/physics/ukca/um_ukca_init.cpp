@@ -82,11 +82,16 @@ void init_config(const lfric::NamelistFile& nml) {
     else if (k == "overwrt_co_no_o3_h2o_top") cc::top_bdy_opt = cc::top_bdy_opt_overwrt_co_no_o3_h2o_top;
     else throw std::runtime_error("um_ukca_init: unknown top_bdy_opt " + k);
   }
+  if (nml.raw(g, "chem_timestep")) cc::chem_timestep = nml.get_int(g, "chem_timestep");
   if (nml.raw(g, "fastjx_mode")) cc::fastjx_mode = nml.get_int(g, "fastjx_mode");
   if (nml.raw(g, "fastjx_numwavel")) cc::fastjx_numwavel = nml.get_int(g, "fastjx_numwavel");
   if (nml.raw(g, "fastjx_prescutoff")) cc::fastjx_prescutoff = nml.get_real(g, "fastjx_prescutoff");
   if (nml.raw(g, "fjx_solcyc_type")) cc::fjx_solcyc_type = nml.get_int(g, "fjx_solcyc_type");
   if (nml.raw(g, "fjx_solcyc_months")) cc::fjx_solcyc_months = nml.get_int(g, "fjx_solcyc_months");
+  if (nml.raw(g, "fastjx_dir")) cc::fastjx_dir = nml.get_string(g, "fastjx_dir", "");
+  if (nml.raw(g, "fjx_spec_file")) cc::fjx_spec_file = nml.get_string(g, "fjx_spec_file", "");
+  if (nml.raw(g, "fjx_scat_file")) cc::fjx_scat_file = nml.get_string(g, "fjx_scat_file", "");
+  if (nml.raw(g, "fjx_solar_file")) cc::fjx_solar_file = nml.get_string(g, "fjx_solar_file", "");
 }
 
 }  // namespace

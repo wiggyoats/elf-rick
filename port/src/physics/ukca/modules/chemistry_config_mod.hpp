@@ -42,4 +42,5 @@ inline int photol_scheme = emdi;
 inline int top_bdy_opt = emdi;
 inline int fjx_solcyc_type = imdi;
 inline int fjx_solcyc_months = imdi;
+inline std::string fastjx_dir, fjx_spec_file, fjx_scat_file, fjx_solar_file;
 }  // namespace lfric::physics::uk::chemistry_config_mod

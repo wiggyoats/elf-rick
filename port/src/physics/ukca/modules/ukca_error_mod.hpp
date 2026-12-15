@@ -10,6 +10,8 @@
 namespace lfric::physics::uk::ukca_error_mod {
 
 inline constexpr int errcode_env_field_unknown = 7;
+inline constexpr int errcode_env_field_mismatch = 8;
+inline constexpr int errcode_value_unknown = 15;
 inline constexpr int errcode_value_missing = 17;
 inline constexpr int i_error_method_abort = 1;
 

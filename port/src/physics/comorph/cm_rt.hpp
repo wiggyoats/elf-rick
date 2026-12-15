@@ -44,6 +44,7 @@ template <class T> inline V1<T> rebase(V1<T> a, int l1) { a.lo = l1; return a; }
 template <class T> inline V2<T> rebase(V2<T> a, int l1, int l2) { a.lo1 = l1; a.lo2 = l2; return a; }
 template <class T> inline V3<T> rebase(V3<T> a, int l1, int l2, int l3) { a.lo1 = l1; a.lo2 = l2; a.lo3 = l3; return a; }
 template <class T> inline V4<T> rebase(V4<T> a, int l1, int l2, int l3, int l4) { a.lo1 = l1; a.lo2 = l2; a.lo3 = l3; a.lo4 = l4; return a; }
+template <class T> inline V5<T> rebase(V5<T> a, int l1, int l2, int l3, int l4, int l5) { a.lo[0] = l1; a.lo[1] = l2; a.lo[2] = l3; a.lo[3] = l4; a.lo[4] = l5; return a; }
 
 // s(lo:hi) of a blank-padded Fortran string (std::string holds it without the padding).
 inline std::string fsubstr(const std::string& s, int lo, int hi) {

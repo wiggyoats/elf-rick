@@ -1497,6 +1497,14 @@ class Gen:
             lo = self.ex(s.dims[0][0])[0] if s.dims[0][0] is not None else '1'
             items = ', '.join(self.ex(x)[0] for x in e[1])
             return 'A1<%s> %s = mk1<%s>(%s, {%s});' % (ct, nm, ct, lo, items)
+        if (e[0] == 'call' and e[1] == ('name', 'reshape') and len(e[2]) == 2 and e[2][0][0] == 'ctor'
+                and e[2][1][0] == 'ctor' and len(e[2][1][1]) == rk and all(d[2] == 'e' for d in s.dims)):
+            # reshape([x1, x2, ...], [n1, n2, ...]): the values in column-major order (a SAVEd constant table)
+            parts = ', '.join('%s, %s' % (self.ex(d[0])[0] if d[0] is not None else '1', self.ex(d[1])[0]) for d in s.dims)
+            items = ', '.join(self.ex(x)[0] for x in e[2][0][1])
+            return ('static A%d<%s> %s = []() { A%d<%s> a(%s); const %s xs[] = {%s}; '
+                    'for (std::size_t i = 0; i < a.v.size() && i < sizeof(xs) / sizeof(xs[0]); ++i) a.v[i] = xs[i]; '
+                    'return a; }();' % (rk, ct, nm, rk, ct, parts, ct, items))
         raise Unsupported('parameter array ' + s.name)
 
     def dump_stmts(self, ind):

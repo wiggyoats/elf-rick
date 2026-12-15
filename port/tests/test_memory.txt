@@ -21,6 +21,7 @@ regression_atm_glob_gal10_cons_mpi6 2653
 regression_atm_glob_gal10_dump 936
 regression_atm_glob_gal10_dump_ancil 939
 regression_atm_glob_gal10_dump_ancil_upd 961
+regression_atm_glob_gal10_dump_strattrop 2093
 regression_atm_glob_gal10_dyn 322
 regression_atm_glob_gal10_glomap 710
 regression_atm_glob_gal10_mol 1553
