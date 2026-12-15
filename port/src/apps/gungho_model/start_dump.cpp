@@ -12,6 +12,7 @@
 
 #include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/si_operators_kernels.hpp"
 #include "apps/gungho_model/start_dump_kernels.hpp"
@@ -119,12 +120,16 @@ int nearest_level(const Mesh& mesh, const int height) {
   return best + 1;
 }
 
-// hydrostatic_balance of map_fd_to_prognostics_alg_mod for exner_from_rho and no density recomputation (the call
-// map_fd_to_prognostics makes): the Exner pressure from the equation of state at the level eos_height names, then
-// hydrostatic balance with the vertical Coriolis term from there.
-void hydrostatic_balance(Model& model, const int init_eos_height) {
+}  // namespace
+
+// hydrostatic_balance of map_fd_to_prognostics_alg_mod: with exner_from_rho, the Exner pressure from the equation of state at
+// the level eos_height names; then hydrostatic balance with the vertical Coriolis term from there (and, with recompute_rho, the
+// density from the equation of state), in the columns the mask (W3, null for every column) is on.
+void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, const Field& theta, const Field& u,
+                         const std::array<Field, num_moist_factors>& moist_dyn, const int eos_height, const bool recompute_rho,
+                         const bool exner_from_rho, const Field* lbc_mask) {
   const Settings& s = model.settings;
-  if (!s.shallow) throw std::runtime_error("gungho_model port: the start dump's hydrostatic balance is ported for shallow atmospheres only");
+  if (!s.shallow) throw std::runtime_error("gungho_model port: the hydrostatic balance is ported for shallow atmospheres only");
   const Coordinates& c = model.coordinates;
   const Field& phi = get_geopotential(model);
   const bool planar = !model.u.fs().mesh().is_spherical();
@@ -139,26 +144,32 @@ void hydrostatic_balance(Model& model, const int init_eos_height) {
   const Field c_vert_term(model.fs(FsKind::Wtheta), "c_vert_term"), r_c(model.fs(FsKind::Wtheta), "r_c");
   builtins::setval_c(c_vert_term, 0.0);
   builtins::setval_c(r_c, 0.0);
-  psy::invoke(sik::dg_inc_matrix_vector_kernel<r_def>{}, r_c, model.u, vert_coriolis);
+  psy::invoke(sik::dg_inc_matrix_vector_kernel<r_def>{}, r_c, u, vert_coriolis);
   ops::enforce_bc(r_c);
   mass_matrix_solver_alg(*model.constants, s.solver, c_vert_term, r_c, true);
   ops::enforce_bc(c_vert_term);
 
-  int eos_level = nearest_level(*model.meshes.prime, init_eos_height);
+  int eos_level = nearest_level(*model.meshes.prime, eos_height);
   if (eos_level == model.meshes.prime->nlayers() + 1) eos_level = eos_level - 1;
 
-  // exner_from_rho: sample_eos_pressure at level eos_level - 1 (the kernel's levels start at zero)
-  const int eos_lev_m1 = eos_level - 1;
-  psy::invoke(sik::sample_eos_pressure_kernel{s.rd, s.p_zero, s.kappa}, model.exner, model.rho, model.theta,
-              model.moist_dyn[gas_law], eos_lev_m1, eos_lev_m1);
+  if (exner_from_rho) {
+    // sample_eos_pressure at level eos_level - 1 (the kernel's levels start at zero)
+    const int eos_lev_m1 = eos_level - 1;
+    psy::invoke(sik::sample_eos_pressure_kernel{s.rd, s.p_zero, s.kappa}, exner, rho, theta, moist_dyn[gas_law], eos_lev_m1,
+                eos_lev_m1);
+  }
 
-  const Field mask(model.exner.fs_ptr(), "mask");
-  builtins::setval_c(mask, 1.0);
-  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, model.exner, model.theta, c_vert_term, model.moist_dyn, phi,
-              model.height_w3, mask, s.cp, eos_level);
+  Field ones;
+  if (lbc_mask == nullptr) {
+    ones = Field(exner.fs_ptr(), "mask");
+    builtins::setval_c(ones, 1.0);
+    lbc_mask = &ones;
+  }
+  psy::invoke(dumpk::hydrostatic_coriolis_kernel{}, exner, theta, c_vert_term, moist_dyn, phi, model.height_w3, *lbc_mask, s.cp,
+              eos_level);
+  if (recompute_rho)
+    psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
 }
-
-}  // namespace
 
 Field read_start_dump_field(const Model& model, const std::string& variable,
                             const std::shared_ptr<const FunctionSpace>& fs) {
@@ -237,7 +248,8 @@ void start_dump_prognostics(Model& model) {
   if (s.start_dump.sort_theta) psy::invoke(siop::sort_ref_kernel<r_def>{}, model.theta);
   if (s.start_dump.exner_method != "hydrostatic")
     throw std::runtime_error("gungho_model port: init_exner_method '" + s.start_dump.exner_method + "' is not ported");
-  hydrostatic_balance(model, s.start_dump.eos_height);
+  hydrostatic_balance(model, model.exner, model.rho, model.theta, model.u, model.moist_dyn, s.start_dump.eos_height, false, true,
+                      nullptr);
   log_event("Gungho: Set prognostic fields from FD fields");
 }
 
