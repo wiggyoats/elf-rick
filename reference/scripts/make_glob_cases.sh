@@ -330,6 +330,47 @@ assert fd in s and "file_def_iau" not in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_iau.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_iau.py" "$d" "$d/mesh_C12.nc" ;;
+    gal10-nudge-newtonian|gal10-nudge-spectral)  # glob-gal10 (analytic start, 8 steps of 1800 s) with nudging of theta and the wind towards a reference
+                  # file (section_choice external_forcing; theta_forcing and wind_forcing 'nudging'; the suite's nudging-newtonian and
+                  # nudging-spectral opts, use_multires_coupling on with the one mesh, nudging_mesh 'dynamics') reading a stand-in
+                  # reference file (make_standin_nudging.py: the suite's file_def_nudging.xml layout, synthetic values; files
+                  # nudging_directory 'nudging'). The reference file has hourly records and file_def_nudging.xml's output_freq is 1h
+                  # (the suite's 6-hourly records and 6h), so the window of records is re-read and shifted every second step, and the
+                  # model date is between two records on the steps in between. (The window holds three records: with a longer update
+                  # frequency than twice the record spacing the Fortran's interpolation reads the wrong slots of its data.)
+                  # The spin-up (1 h to 2 h, the suite's) makes the nudging start at step 3 (weight 0.5 of the full) and reach full
+                  # strength at step 4.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      sed -i 's/steps=24/steps=8/' "$d/case_info.txt"
+      $P "$d/configuration.nml" time.timestep_end="'8'" section_choice.external_forcing=.true. formulation.use_multires_coupling=.true. \
+        external_forcing.geostrophic_forcing=.false. external_forcing.pc2_force_response=.false. external_forcing.theta_forcing="'nudging'" \
+        external_forcing.theta_relaxation=.false. external_forcing.vapour_forcing="'none'" external_forcing.vapour_relaxation=.false. \
+        external_forcing.vertadvect_forcing=.false. external_forcing.wind_forcing="'nudging'" external_forcing.wind_relaxation=.false. \
+        files.nudging_directory="'nudging'" files.nudging_filename="'nudging'" \
+        multires_coupling.aerosol_mesh_name="'dynamics'" multires_coupling.coarse_aerosol_transport=.false. multires_coupling.coarse_nudging=.false. \
+        multires_coupling.coarse_rad_aerosol=.false. multires_coupling.dynamics_mesh_name="'dynamics'" multires_coupling.lowest_order_aero_flag=.false. \
+        multires_coupling.multires_coupling_mesh_tags="'dynamics'" multires_coupling.multires_coupling_mode="'test'" \
+        multires_coupling.negative_correction="'none'" multires_coupling.nudging_mesh_name="'dynamics'" multires_coupling.physics_mesh_name="'dynamics'" \
+        multires_coupling.reconstruction="'simple'" multires_coupling.recovery_order="'linear'" multires_coupling.orography_mesh_name="'dynamics'" \
+        nudging.nudging_level_bottom=6 nudging.nudging_level_taper_bottom=5 nudging.nudging_level_taper_top=52 nudging.nudging_level_top=52 \
+        nudging.nudging_min_tropopause_level=48 nudging.nudging_relax_time_theta=1.0 nudging.nudging_relax_time_u=1.0 nudging.nudging_relax_time_v=1.0 \
+        nudging.nudging_source="'ecmwf'" nudging.nudging_spinup_end=2.0 nudging.nudging_spinup_start=1.0 nudging.nudging_stop_time=10000.0 \
+        nudging.num_ref_data_levels=137 \
+        $([ $t = gal10-nudge-newtonian ] && echo "nudging.nudging_method='newtonian'" || echo "nudging.nudging_method='convolution' nudging.spectral_envelope_width=0.1 nudging.spectral_kmax=20 nudging.spectral_kmin=2 nudging.spectral_stencil_extent=6")
+      sed 's/output_freq="6h"/output_freq="1h"/' "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_nudging.xml" > "$d/file_def_nudging.xml"
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+gd = '<grid_definition src="../metadata/grid_def_main.xml"/>'
+fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
+assert gd in s and fd in s and "file_def_nudging" not in s
+s = s.replace(gd, gd + '\n    <grid_definition src="../metadata/grid_def_nudging.xml"/>')
+open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_nudging.xml"/>'))
+PY
+      python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12.nc" ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

@@ -8,6 +8,7 @@
 #include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/lbc_file.hpp"
 #include "apps/gungho_model/iau.hpp"
+#include "apps/gungho_model/nudging.hpp"
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/start_dump.hpp"
 
@@ -221,12 +222,51 @@ Settings Settings::from_file(const std::string& path) {
       ph.wind_forcing = nml.get_string("external_forcing", "wind_forcing", "none");
       if (ph.theta_forcing != "none" && ph.theta_forcing != "held_suarez" && ph.theta_forcing != "earth_like" &&
           ph.theta_forcing != "tidally_locked_earth" && ph.theta_forcing != "shallow_hot_jupiter" &&
-          ph.theta_forcing != "deep_hot_jupiter" && ph.theta_forcing != "temp_tend" &&
+          ph.theta_forcing != "deep_hot_jupiter" && ph.theta_forcing != "temp_tend" && ph.theta_forcing != "nudging" &&
           ph.unported.empty())
         ph.unported = "theta_forcing='" + ph.theta_forcing + "'";
       if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.wind_forcing != "profile" &&
-          ph.unported.empty())
+          ph.wind_forcing != "nudging" && ph.unported.empty())
         ph.unported = "wind_forcing='" + ph.wind_forcing + "'";
+      if (ph.theta_forcing == "nudging" || ph.wind_forcing == "nudging") {
+        // Nudging towards a reference file (nudging.cpp): theta and the wind together, as the Fortran requires
+        Settings::Nudging& nd = s.nudging;
+        const auto refuse = [&](const std::string& what) {
+          if (ph.unported.empty()) ph.unported = "nudging: " + what;
+        };
+        nd.on = true;
+        if (ph.theta_forcing != "nudging" || ph.wind_forcing != "nudging") refuse("only theta and the wind together");
+        nd.method = nml.get_string("nudging", "nudging_method", "convolution");
+        nd.source = nml.get_string("nudging", "nudging_source", "ecmwf");
+        nd.relax_time_theta = nml.get_real("nudging", "nudging_relax_time_theta");
+        nd.relax_time_u = nml.get_real("nudging", "nudging_relax_time_u");
+        nd.relax_time_v = nml.get_real("nudging", "nudging_relax_time_v");
+        nd.spinup_start = nml.get_real("nudging", "nudging_spinup_start");
+        nd.spinup_end = nml.get_real("nudging", "nudging_spinup_end");
+        nd.stop_time = nml.get_real("nudging", "nudging_stop_time");
+        nd.level_bottom = nml.get_int("nudging", "nudging_level_bottom");
+        nd.level_taper_bottom = nml.get_int("nudging", "nudging_level_taper_bottom");
+        nd.level_taper_top = nml.get_int("nudging", "nudging_level_taper_top");
+        nd.level_top = nml.get_int("nudging", "nudging_level_top");
+        nd.min_tropopause_level = nml.get_int("nudging", "nudging_min_tropopause_level");
+        nd.num_ref_data_levels = nml.get_int("nudging", "num_ref_data_levels");
+        nd.directory = nml.get_string("files", "nudging_directory");
+        nd.filename = nml.get_string("files", "nudging_filename");
+        if (nd.method == "convolution") {
+          nd.spectral_kmax = nml.get_int("nudging", "spectral_kmax");
+          nd.spectral_kmin = nml.get_int("nudging", "spectral_kmin");
+          nd.spectral_stencil_extent = nml.get_int("nudging", "spectral_stencil_extent");
+          nd.spectral_envelope_width = nml.get_real("nudging", "spectral_envelope_width");
+        }
+        if (nd.method != "newtonian" && nd.method != "convolution") refuse("nudging_method='" + nd.method + "'");
+        if (nd.source != "ecmwf") refuse("nudging_source='" + nd.source + "'");
+        if (nd.num_ref_data_levels != 137 && nd.num_ref_data_levels != 88) refuse("num_ref_data_levels");
+        if (nml.get_logical("formulation", "use_multires_coupling", false) && nml.get_logical("multires_coupling", "coarse_nudging", false))
+          refuse("coarse_nudging=.true. (the reference fields on the coarse mesh)");
+        if (nml.get_logical("formulation", "use_multires_coupling", false) &&
+            nml.get_string("multires_coupling", "nudging_mesh_name", "dynamics") != "dynamics")
+          refuse("a nudging mesh other than the dynamics mesh");
+      }
       ph.vapour_forcing_kind = nml.get_string("external_forcing", "vapour_forcing", "none");
       if (ph.vapour_forcing_kind != "none" && ph.vapour_forcing_kind != "profile" && ph.unported.empty())
         ph.unported = "vapour_forcing='" + ph.vapour_forcing_kind + "'";
@@ -1509,6 +1549,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       stencil_depth = std::max(stencil_depth, sl_depth);
     }
   }
+  // get_required_stencil_depth: spectral nudging's stencil on the nudging mesh (the prime mesh without coarse nudging)
+  if (s.nudging.on && s.nudging.method == "convolution") stencil_depth = std::max(stencil_depth, s.nudging.spectral_stencil_extent);
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
   // The coarser meshes of the multigrid chain.
@@ -1671,6 +1713,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // gungho_init_fields reads the IAU increments; gungho_driver adds them to the initial state when they are instantaneous
   iau_initialise(model);
   iau_initial_update(model);
+  nudging_initialise(model);
   initialise_output(model);
   if (s.use_physics && s.physics.write_conservation_diag) {
     conservation_algorithm(model);
@@ -1682,6 +1725,7 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   advance_output(model, timestep);
   // gungho_driver's step: the LBCs read from a file are updated for the date the clock ticked to, before the step's start
   if (model.lam && model.lam->file) lbc_file_update(model, timestep);
+  nudging_update(model, timestep);  // update_variable_fields of the nudging time axis
   iau_step(model, timestep);  // iau_main_alg
   log_event("Start of timestep " + std::to_string(timestep));
   model.timestep = timestep;

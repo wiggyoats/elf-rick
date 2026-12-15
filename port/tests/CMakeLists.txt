@@ -400,6 +400,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the initial state (iau_mode 'instantaneous'); 1 process, as XIOS here has no parallel netCDF
       "gungho_model|atm_glob_gal10_iau|atm/glob-gal10-iau|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_iau_inst|atm/glob-gal10-iau-inst|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with nudging of theta and the wind towards a reference file (reference/scripts/make_standin_nudging.py): the
+      # newtonian method (theta_forcing and wind_forcing 'nudging', relaxation time 1 h, spin-up 1 h to 2 h), 1 process
+      "gungho_model|atm_glob_gal10_nudge_newtonian|atm/glob-gal10-nudge-newtonian|1|1|--program-name=lfric_atm --reference-order"
+      # the same with the spectral method (nudging_method 'convolution': the difference to the reference filtered by a Legendre
+      # series with a Gaussian envelope over a 13 x 13 region stencil, wavenumbers 2 to 20)
+      "gungho_model|atm_glob_gal10_nudge_spectral|atm/glob-gal10-nudge-spectral|1|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"

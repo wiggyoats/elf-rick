@@ -67,7 +67,7 @@ dynamics and physics options but not the data paths.
 | nwp_casim | **matches the Fortran**: test `regression_atm_glob_casim` (24 steps) |
 | nwp_gal10-tr_bdf2 | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_trbdf2` (C12, 12 steps; XIOS diagnostics off) |
 | nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
-| nwp_gal10_nudging (newtonian, spectral, coarse) | `theta_forcing='nudging'`, relaxing to ERA5 files on Met Office storage: a data path (Tier B) |
+| nwp_gal10_nudging (newtonian, spectral, coarse) | newtonian and spectral ported, tested on a stand-in ERA5 file (`glob-gal10-nudge-newtonian`, `-spectral`); the coarse variants (multigrid_l2 nudging mesh) are not ported |
 | nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
 | nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
 | nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps, and `regression_atm_glob_gal10_ukca_mpi6` on 6 ranks): bit for bit with RADAER on; a 24-step run matches to step 11 and stops at step 12 in the unported `ukca_calcnucrate`. Earlier, with RADAER off, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
@@ -106,8 +106,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
    tests, every log line and checksum identical).
 6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
-   done: gal10 with the conservation diagnostics and the climate opt's energy correction (2026-12-13; with age of air; COSP and RADAER not ported), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging needs
-   ERA5 files (Tier B); the rest of the global set needs UKCA (item 7).
+   done: gal10 with the conservation diagnostics and the climate opt's energy correction (2026-12-13; with age of air; COSP and RADAER not ported), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging (newtonian and spectral, 2026-12-15, stand-in file) is done; coarse nudging needs the multigrid intermesh maps. The rest of the global set needs UKCA (item 7).
 7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
    unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
    offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with

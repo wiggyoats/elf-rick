@@ -122,6 +122,7 @@ add_executable(gungho_model
   src/apps/gungho_model/ancil_fill.cpp
   src/apps/gungho_model/time_axis.cpp
   src/apps/gungho_model/lbc_file.cpp
+  src/apps/gungho_model/nudging.cpp
   src/apps/gungho_model/iau.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
