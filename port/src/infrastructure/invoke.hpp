@@ -102,20 +102,20 @@ StencilArg<F> stencil(const F& field, const int extent) {
 // exchange would be needed.
 template <class Real>
 struct ReadOnlyField {
-  Kokkos::View<const Real*> view;
+  lfric::View<const Real*> view;
   const FunctionSpace* space;
   int clean_depth = 0;  // the halo depth to which the view holds valid values
-  Kokkos::View<const Real*> data() const { return view; }
+  lfric::View<const Real*> data() const { return view; }
   const FunctionSpace& fs() const { return *space; }
 };
 template <class Real>
-ReadOnlyField<Real> read_only(const Kokkos::View<Real*>& view, const FunctionSpace& fs) {
+ReadOnlyField<Real> read_only(const lfric::View<Real*>& view, const FunctionSpace& fs) {
   return {view, &fs};
 }
 // The same for data whose halo cells were filled by whoever made it, out to `clean_depth` (set-up data computed for
 // the halo cells themselves, never exchanged): a loop may read it that far into the halo.
 template <class Real>
-ReadOnlyField<Real> read_only(const Kokkos::View<Real*>& view, const FunctionSpace& fs, const int clean_depth) {
+ReadOnlyField<Real> read_only(const lfric::View<Real*>& view, const FunctionSpace& fs, const int clean_depth) {
   return {view, &fs, clean_depth};
 }
 
@@ -260,8 +260,8 @@ void exchange_one(const F& f, const int depth, const char* kernel) {
 
 template <class Real>
 struct FieldBinder {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int**> map;
+  lfric::View<Real*> data;
+  lfric::View<const int**> map;
   KOKKOS_INLINE_FUNCTION ColumnField<Real> at(const int cell) const { return {data, map, cell}; }
   KOKKOS_INLINE_FUNCTION Real& dof(const int df) const { return data(df); }
   template <class F>
@@ -272,8 +272,8 @@ struct FieldBinder {
 
 template <class Real, int N>
 struct VectorBinder {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int**> map;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int**> map;
   KOKKOS_INLINE_FUNCTION ColumnFieldVector<Real, N> at(const int cell) const { return {data, map, cell}; }
   // A DOF kernel is given the dof of each component in turn, as PSyclone's
   // generated loop passes proxy_1_data(df), proxy_2_data(df), proxy_3_data(df).
@@ -288,49 +288,49 @@ struct VectorBinder {
 };
 template <class Real>
 struct WholeFieldBinder {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int**> map;
+  lfric::View<Real*> data;
+  lfric::View<const int**> map;
   KOKKOS_INLINE_FUNCTION WholeField<Real> at(const int) const { return {data, map}; }
 };
 template <class Real>
 struct StencilBinder {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int***> map;
-  Kokkos::View<const int*> sizes;
+  lfric::View<Real*> data;
+  lfric::View<const int***> map;
+  lfric::View<const int*> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencil<Real> at(const int cell) const { return {data, map, cell, sizes(cell)}; }
 };
 
 template <class Real>
 struct Stencil2DBinder {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int****> map;
-  Kokkos::View<const int**> sizes;
+  lfric::View<Real*> data;
+  lfric::View<const int****> map;
+  lfric::View<const int**> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencil2D<Real> at(const int cell) const { return {data, map, sizes, cell}; }
 };
 
 template <class Real, int N>
 struct StencilVectorBinder {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int***> map;
-  Kokkos::View<const int*> sizes;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int***> map;
+  lfric::View<const int*> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencilVector<Real, N> at(const int cell) const { return {data, map, cell, sizes(cell)}; }
 };
 
 template <class Real, int N>
 struct Stencil2DVectorBinder {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int****> map;
-  Kokkos::View<const int**> sizes;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int****> map;
+  lfric::View<const int**> sizes;
   KOKKOS_INLINE_FUNCTION ColumnStencil2DVector<Real, N> at(const int cell) const { return {data, map, sizes, cell}; }
 };
 
 // A CMA operator: the banded matrices of all columns, with the band and the dofmaps a kernel needs.
 template <class Real>
 struct ColumnwiseBinder {
-  Kokkos::View<Real***> matrix;
+  lfric::View<Real***> matrix;
   int nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p;
-  Kokkos::View<const int**> banded_to, banded_from;
-  Kokkos::View<const int*> indirection_to, indirection_from;
+  lfric::View<const int**> banded_to, banded_from;
+  lfric::View<const int*> indirection_to, indirection_from;
   KOKKOS_INLINE_FUNCTION ColumnColumnwiseOperator<Real> at(const int cell) const {
     return {matrix, cell, nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p,
             banded_to, banded_from, indirection_to, indirection_from};
@@ -340,7 +340,7 @@ struct ColumnwiseBinder {
 // An LMA operator: the matrices of all cells; at(cell) is that cell's column.
 template <class Real>
 struct OperatorBinder {
-  Kokkos::View<Real***> data;
+  lfric::View<Real***> data;
   int nlayers;
   KOKKOS_INLINE_FUNCTION ColumnOperator<Real> at(const int cell) const { return {data, cell, nlayers}; }
 };
@@ -599,8 +599,8 @@ template <class Q>
 concept QuadratureRule = requires(const Q& q) {
   { q.nqp_h } -> std::convertible_to<int>;
   { q.nqp_v } -> std::convertible_to<int>;
-  { q.wqp_h } -> std::convertible_to<Kokkos::View<const r_def*>>;
-  { q.wqp_v } -> std::convertible_to<Kokkos::View<const r_def*>>;
+  { q.wqp_h } -> std::convertible_to<lfric::View<const r_def*>>;
+  { q.wqp_v } -> std::convertible_to<lfric::View<const r_def*>>;
   q.points;
 };
 
@@ -647,8 +647,8 @@ struct BasisKey {
   auto operator<=>(const BasisKey&) const = default;
 };
 
-inline Kokkos::View<r_def***> cached_basis(const BasisKey& key, const std::function<Kokkos::View<r_def***>()>& make) {
-  static std::map<BasisKey, Kokkos::View<r_def***>> cache;
+inline lfric::View<r_def***> cached_basis(const BasisKey& key, const std::function<lfric::View<r_def***>()>& make) {
+  static std::map<BasisKey, lfric::View<r_def***>> cache;
   static std::mutex mutex;
   static bool hooked = false;
   const std::lock_guard<std::mutex> lock(mutex);
@@ -666,12 +666,12 @@ inline Kokkos::View<r_def***> cached_basis(const BasisKey& key, const std::funct
 
 // The basis (or its derivative) of `src` at the nodal points of `target`,
 // as PSyclone's generated code evaluates it for GH_EVALUATOR.
-inline Kokkos::View<r_def***> evaluator_basis(const FunctionSpace& src, const FunctionSpace& target, const bool diff) {
+inline lfric::View<r_def***> evaluator_basis(const FunctionSpace& src, const FunctionSpace& target, const bool diff) {
   const BasisKey key{static_cast<int>(src.kind()), src.element_order_h(), src.element_order_v(),
                      static_cast<int>(target.kind()), target.element_order_h(), target.element_order_v(), diff, {}};
   return cached_basis(key, [&] {
     const int dim = diff ? src.dim_space_diff() : src.dim_space();
-    Kokkos::View<r_def***> b(diff ? "diff_basis" : "basis", dim, src.ndf(), target.ndf());
+    lfric::View<r_def***> b(diff ? "diff_basis" : "basis", dim, src.ndf(), target.ndf());
     auto h = Kokkos::create_mirror_view(b);
     for (int df_nodal = 0; df_nodal < target.ndf(); ++df_nodal)
       for (int df = 0; df < src.ndf(); ++df) {
@@ -687,7 +687,7 @@ inline Kokkos::View<r_def***> evaluator_basis(const FunctionSpace& src, const Fu
 // The basis (or its derivative) of `src` at the points of a quadrature rule,
 // (component, df, point), as FunctionSpace::basis_at lays it out.
 template <class Q>
-Kokkos::View<r_def***> quadrature_basis(const FunctionSpace& src, const Q& q, const bool diff) {
+lfric::View<r_def***> quadrature_basis(const FunctionSpace& src, const Q& q, const bool diff) {
   const BasisKey key{static_cast<int>(src.kind()), src.element_order_h(), src.element_order_v(), -1, 0, 0, diff,
                      std::vector<std::array<r_def, 3>>(q.points.begin(), q.points.end())};
   return cached_basis(key, [&] { return src.basis_at(q.points, diff); });
@@ -697,7 +697,7 @@ Kokkos::View<r_def***> quadrature_basis(const FunctionSpace& src, const Q& q, co
 // as PSyclone's quadrature_face/edge compute_function lays it out. Cached like the other basis arrays.
 template <class Q>
 FaceBasis face_quadrature_basis(const FunctionSpace& src, const Q& q, const bool diff, const int rule) {
-  static std::map<BasisKey, Kokkos::View<r_def****>> cache;
+  static std::map<BasisKey, lfric::View<r_def****>> cache;
   static std::mutex mutex;
   static bool hooked = false;
   BasisKey key{static_cast<int>(src.kind()), src.element_order_h(), src.element_order_v(), -1, static_cast<int>(q.np),
@@ -715,7 +715,7 @@ FaceBasis face_quadrature_basis(const FunctionSpace& src, const Q& q, const bool
   if (it != cache.end()) return it->second;
   const int n = static_cast<int>(q.points.size());
   const int dim = diff ? src.dim_space_diff() : src.dim_space();
-  Kokkos::View<r_def****> out("basis_face", dim, src.ndf(), q.np, n);
+  lfric::View<r_def****> out("basis_face", dim, src.ndf(), q.np, n);
   const auto host = Kokkos::create_mirror_view(out);
   for (int f = 0; f < n; ++f) {
     const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), src.basis_at(q.points[f], diff));
@@ -862,7 +862,7 @@ constexpr int bc_arg() {
 }
 
 inline BoundaryDofs boundary_dofs_of(const FunctionSpace& fs) {
-  Kokkos::View<int**> bv("boundary_dofs", fs.ndf(), 2);
+  lfric::View<int**> bv("boundary_dofs", fs.ndf(), 2);
   auto host = Kokkos::create_mirror_view(bv);
   for (int df = 0; df < fs.ndf(); ++df)
     for (int side = 0; side < 2; ++side) host(df, side) = fs.dof_on_vert_boundary(df, side);
@@ -959,9 +959,9 @@ struct ExtraData {
   EdgeQuadrature edge_quadrature;
   int nfaces_h = 4, nfaces_v = 2, nfaces = 6;  // the reference cube
   Kokkos::Array<ReferenceNormals, 6> normals;  // in ExtraKind order from NormalsH
-  Kokkos::View<const int**> adjacent_face;
-  Kokkos::View<const int**> lite_cell_stencil;
-  Kokkos::View<const int***> cell_map;  // inter-grid kernels
+  lfric::View<const int**> adjacent_face;
+  lfric::View<const int**> lite_cell_stencil;
+  lfric::View<const int***> cell_map;  // inter-grid kernels
   int ncpc_x = 0, ncpc_y = 0, ncell_fine = 0;
 };
 
@@ -995,7 +995,7 @@ inline constexpr r_def outward_normals_to_faces_table[6][3] = {{-1.0, 0.0, 0.0},
 
 // (component, face) for the faces first..first+n-1 of a table.
 inline ReferenceNormals reference_normals(const bool outward, const int first, const int n) {
-  Kokkos::View<r_def**> v("reference_normals", 3, n);
+  lfric::View<r_def**> v("reference_normals", 3, n);
   auto h = Kokkos::create_mirror_view(v);
   for (int f = 0; f < n; ++f)
     for (int d = 0; d < 3; ++d)
@@ -1006,8 +1006,8 @@ inline ReferenceNormals reference_normals(const bool outward, const int first, c
 
 // For each cell and horizontal face, which face of the neighbouring cell it is (calc_face_id_in_adjacent_cell,
 // zero-based); a face with no neighbour held here gets the opposite face. Kept per mesh.
-inline Kokkos::View<const int**> adjacent_face_of(const Mesh& mesh) {
-  static std::map<int, Kokkos::View<const int**>> cache;
+inline lfric::View<const int**> adjacent_face_of(const Mesh& mesh) {
+  static std::map<int, lfric::View<const int**>> cache;
   static std::mutex mutex;
   static bool hooked = false;
   const std::lock_guard<std::mutex> lock(mutex);
@@ -1021,7 +1021,7 @@ inline Kokkos::View<const int**> adjacent_face_of(const Mesh& mesh) {
   const auto it = cache.find(mesh.id());
   if (it != cache.end() && static_cast<int>(it->second.extent(0)) == mesh.ncells_2d_with_ghost()) return it->second;
   const int ncells = mesh.ncells_2d_with_ghost();
-  Kokkos::View<int**> out("adjacent_face", ncells, 4);
+  lfric::View<int**> out("adjacent_face", ncells, 4);
   const auto host = Kokkos::create_mirror_view(out);
   for (int cell = 0; cell < ncells; ++cell)
     for (int face = 0; face < 4; ++face) {
@@ -1032,15 +1032,15 @@ inline Kokkos::View<const int**> adjacent_face_of(const Mesh& mesh) {
           if (mesh.cell_next(next_face, next_cell) == cell) host(cell, face) = next_face;
     }
   Kokkos::deep_copy(out, host);
-  const Kokkos::View<const int**> result = out;
+  const lfric::View<const int**> result = out;
   cache[mesh.id()] = result;
   return result;
 }
 
 // psykal_lite's cell_stencil for every cell (see LITE_CELL_STENCIL): the cell, then each neighbour with
 // get_cell_next /= 0, packed, -1 past them. Kept per mesh.
-inline Kokkos::View<const int**> lite_cell_stencil_of(const Mesh& mesh) {
-  static std::map<int, Kokkos::View<const int**>> cache;
+inline lfric::View<const int**> lite_cell_stencil_of(const Mesh& mesh) {
+  static std::map<int, lfric::View<const int**>> cache;
   static std::mutex mutex;
   static bool hooked = false;
   const std::lock_guard<std::mutex> lock(mutex);
@@ -1054,7 +1054,7 @@ inline Kokkos::View<const int**> lite_cell_stencil_of(const Mesh& mesh) {
   const auto it = cache.find(mesh.id());
   if (it != cache.end() && static_cast<int>(it->second.extent(0)) == mesh.ncells_2d_with_ghost()) return it->second;
   const int ncells = mesh.ncells_2d_with_ghost();
-  Kokkos::View<int**> out("lite_cell_stencil", ncells, 5);  // stencil_size = 1 + nfaces_h * depth, depth 1
+  lfric::View<int**> out("lite_cell_stencil", ncells, 5);  // stencil_size = 1 + nfaces_h * depth, depth 1
   const auto host = Kokkos::create_mirror_view(out);
   for (int cell = 0; cell < ncells; ++cell) {
     for (int e = 0; e < 5; ++e) host(cell, e) = -1;
@@ -1064,7 +1064,7 @@ inline Kokkos::View<const int**> lite_cell_stencil_of(const Mesh& mesh) {
       if (mesh.cell_next(face, cell) >= 0) host(cell, ++j) = mesh.cell_next(face, cell);
   }
   Kokkos::deep_copy(out, host);
-  const Kokkos::View<const int**> result = out;
+  const lfric::View<const int**> result = out;
   cache[mesh.id()] = result;
   return result;
 }
@@ -1092,9 +1092,9 @@ constexpr int n_rule_args() {
 
 // A face or edge rule's weights as the kernel receives them, (point, face or edge).
 template <class Q>
-Kokkos::View<r_def**> face_rule_weights(const Q& q) {
+lfric::View<r_def**> face_rule_weights(const Q& q) {
   const int n = static_cast<int>(q.weights.size());
-  Kokkos::View<r_def**> w("wqp", q.np, n);
+  lfric::View<r_def**> w("wqp", q.np, n);
   const auto host = Kokkos::create_mirror_view(w);
   for (int f = 0; f < n; ++f)
     for (int p = 0; p < q.np; ++p) host(p, f) = q.weights[f][p];
@@ -1672,6 +1672,44 @@ void check_arguments(const int given_depth, std::index_sequence<I...>, const A&.
   }
 }
 
+// The loop bodies are named functors rather than lambdas: nvcc's extended device lambdas need the enclosing function
+// template to have at most one trailing parameter pack, which invoke_cells / invoke_dofs (index pack + argument pack)
+// do not.
+template <class K, class P, class B, class X, class Seq>
+struct CellBody;
+template <class K, class P, class B, class X, std::size_t... I>
+struct CellBody<K, P, B, X, std::index_sequence<I...>> {
+  K k;
+  P pack;
+  B basis;
+  X extras;
+  int nlayers;
+  KOKKOS_FUNCTION void operator()(const int cell) const {
+    call_column(k, Column{cell, nlayers}, pack, basis, extras, std::index_sequence<I...>{},
+                std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
+  }
+};
+
+template <class K, class P, class Seq>
+struct DofBody;
+template <class K, class P, std::size_t... I>
+struct DofBody<K, P, std::index_sequence<I...>> {
+  K k;
+  P pack;
+  KOKKOS_FUNCTION void operator()(const int df) const { call_dof(k, df, pack, std::index_sequence<I...>{}); }
+};
+
+template <class K, class P, class Seq>
+struct DofReduceBody;
+template <class K, class P, std::size_t... I>
+struct DofReduceBody<K, P, std::index_sequence<I...>> {
+  K k;
+  P pack;
+  KOKKOS_FUNCTION void operator()(const int df, r_def& local) const {
+    call_dof_reduce(k, df, local, pack, std::index_sequence<I...>{});
+  }
+};
+
 template <class K, class Q, std::size_t... I, class... A>
 void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequence<I...> seq, const A&... a) {
   constexpr int it = iteration_arg<K>();
@@ -1696,16 +1734,16 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
       make_binder<K::meta_args[I]>(a, kernel_name<K>())...);
   // PSyclone: nlayers_<first field or operator> = <it>_proxy%vspace (fs_from) %get_nlayers().
   const int nlayers = arg_fs(nth<first>(a...)).nlayers();
-  const auto body = KOKKOS_LAMBDA(const int cell) {
-    call_column(k, Column{cell, nlayers}, pack, basis, extras, std::index_sequence<I...>{},
-                std::make_index_sequence<n_basis_args<K>()>{}, std::make_index_sequence<n_extras<K>()>{});
-  };
+  const CellBody<K, std::remove_cv_t<decltype(pack)>, std::remove_cv_t<decltype(basis)>, ExtraData,
+                 std::index_sequence<I...>>
+      body{k, pack, basis, extras, nlayers};
   if constexpr (writes_shared_dofs<K>())
-    for_each_cell_coloured(kernel_name<K>(), mesh, ncells, body);
+    for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
-    for_each_cell(kernel_name<K>(), ncells, body);
+    for_each_cell<KernelSpace<K>>(kernel_name<K>(), ncells, body);
   else
-    Kokkos::parallel_for(kernel_name<K>(), Kokkos::RangePolicy<>(first_cell, std::max(first_cell, ncells)), body);
+    Kokkos::parallel_for(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(first_cell, std::max(first_cell, ncells)), body);
+  fence_after_loop<KernelSpace<K>>();
 
   (mark_after<K, I>(a, depth), ...);
   (void)seq;
@@ -1738,24 +1776,20 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
       require_host("Ordered reduction");
       for (int df = 0; df < n; ++df) call_dof_reduce(k, df, result, pack, std::index_sequence<I...>{});
     } else {
-      const auto body = KOKKOS_LAMBDA(const int df, r_def& local) {
-        call_dof_reduce(k, df, local, pack, std::index_sequence<I...>{});
-      };
+      const DofReduceBody<K, std::remove_cv_t<decltype(pack)>, std::index_sequence<I...>> body{k, pack};
       if constexpr (acc == Access::Sum)
-        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<>(0, n), body, result);
+        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(0, n), body, result);
       else if constexpr (acc == Access::Min)
-        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<>(0, n), body, Kokkos::Min<r_def>(result));
+        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(0, n), body, Kokkos::Min<r_def>(result));
       else
-        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<>(0, n), body, Kokkos::Max<r_def>(result));
+        Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(0, n), body, Kokkos::Max<r_def>(result));
     }
     red.result = acc == Access::Sum ? parallel::global_sum(result)
                                     : (acc == Access::Min ? parallel::global_min(result) : parallel::global_max(result));
   } else {
     constexpr int depth = kernel_dof_halo_depth<K>();
     const int n = depth == 0 ? fs.last_dof_annexed() : fs.last_dof_halo(depth);
-    for_each_dof(kernel_name<K>(), n, KOKKOS_LAMBDA(const int df) {
-      call_dof(k, df, pack, std::index_sequence<I...>{});
-    });
+    for_each_dof<KernelSpace<K>>(kernel_name<K>(), n, DofBody<K, std::remove_cv_t<decltype(pack)>, std::index_sequence<I...>>{k, pack});
     (mark_after<K, I>(a, depth), ...);
   }
 }

@@ -46,8 +46,8 @@ inline kernels::Geometry make_geometry(const Coordinates& c) {
   return g;
 }
 
-inline Kokkos::View<const int**> boundary_values(const FunctionSpace& fs) {
-  Kokkos::View<int**> bv("dof_on_vert_boundary", fs.ndf(), 2);
+inline lfric::View<const int**> boundary_values(const FunctionSpace& fs) {
+  lfric::View<int**> bv("dof_on_vert_boundary", fs.ndf(), 2);
   auto host = Kokkos::create_mirror_view(bv);
   for (int df = 0; df < fs.ndf(); ++df)
     for (int side = 0; side < 2; ++side) host(df, side) = fs.dof_on_vert_boundary(df, side);

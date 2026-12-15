@@ -179,7 +179,7 @@ void set_cld_dim(strcld& cld, strctrl& control, strdim& dimen, strspecdata& spec
     constexpr double t_switch = 216.208;
     constexpr double t0_agg = 279.5;
     constexpr double s0_agg = 0.05;
-    constexpr double dge2de = (((3.0 / 2.0)) * ((3.0 / ((2.0 * std::sqrt(3.0))))));
+    constexpr double dge2de = (((3.0 / 2.0)) * ((3.0 / ((2.0 * 1.7320508075688772 /* sqrt(3.0) */)))));
     constexpr double m_ice_baran = 1.868e-6;
     constexpr double n_ice_baran = 353.613e-6;
     constexpr double rho_ice = 9.17e+02;

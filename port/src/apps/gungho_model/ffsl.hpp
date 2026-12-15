@@ -30,7 +30,7 @@ struct FfslMeshConstants {
   std::shared_ptr<const lfric::FunctionSpace> w3_2d, w2h_2d;
   // Which of a cell's faces it computes shared values on: 2 both, 1 the
   // first (W or S), -1 the second (E or N), 0 none (get_face_selector_ew/ns).
-  Kokkos::View<int*> face_selector_ew, face_selector_ns;
+  lfric::View<int*> face_selector_ew, face_selector_ns;
 };
 
 const FfslMeshConstants& get_ffsl_mesh_constants(Model& model);

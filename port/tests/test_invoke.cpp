@@ -1125,8 +1125,8 @@ TEST_CASE("invoke: a halo depth the mesh does not have throws before anything ru
 TEST_CASE("Kernels called directly on one column with hand-built accessors") {
   // Two columns of four layers, the second one's values twice the first's.
   const int nl = 4, nlev = nl + 1;
-  Kokkos::View<r_def*> visc("visc", 2 * nlev), cap("cap", 2 * nlev), wt("wt", 2 * nlev), w3("w3", 2 * nl);
-  Kokkos::View<int**> map_wt("map_wt", 2, 2), map_w3("map_w3", 2, 1);
+  lfric::View<r_def*> visc("visc", 2 * nlev), cap("cap", 2 * nlev), wt("wt", 2 * nlev), w3("w3", 2 * nl);
+  lfric::View<int**> map_wt("map_wt", 2, 2), map_w3("map_w3", 2, 1);
   auto visc_h = Kokkos::create_mirror_view(visc);
   auto cap_h = Kokkos::create_mirror_view(cap);
   auto wt_h = Kokkos::create_mirror_view(wt);
@@ -1147,7 +1147,7 @@ TEST_CASE("Kernels called directly on one column with hand-built accessors") {
   Kokkos::deep_copy(wt, wt_h);
   Kokkos::deep_copy(map_wt, mw);
   Kokkos::deep_copy(map_w3, m3);
-  const Kokkos::View<const int**> cmap_wt = map_wt, cmap_w3 = map_w3;
+  const lfric::View<const int**> cmap_wt = map_wt, cmap_w3 = map_w3;
 
   // cap_diffusion_coeff on cell 1 only: visc = min(visc, cap) at every level of that column.
   smag::cap_diffusion_coeff_kernel{}(psy::Column{1, nl}, psy::inout<>{visc, cmap_wt, 1}, psy::in<>{cap, cmap_wt, 1});
@@ -1524,7 +1524,7 @@ std::size_t nonzeros(const OperatorT<Real>& a) {
 struct ByHand {
   const Coordinates& c;
   const QuadratureViews& q;
-  Kokkos::View<const r_def***> basis_chi, diff_basis_chi;
+  lfric::View<const r_def***> basis_chi, diff_basis_chi;
   ByHand(const Coordinates& coords, const QuadratureViews& qr)
       : c(coords),
         q(qr),
@@ -1782,7 +1782,7 @@ TEST_CASE("invoke: the boundary-condition kernel is given boundary_dofs") {
   CHECK(f.is_dirty(1));
 
   // By hand: the space's own boundary dofs, (df, bottom/top), 0 on the boundary.
-  Kokkos::View<int**> bd("bd", w2->ndf(), 2);
+  lfric::View<int**> bd("bd", w2->ndf(), 2);
   auto bdh = Kokkos::create_mirror_view(bd);
   int on_boundary = 0;
   for (int df = 0; df < w2->ndf(); ++df)
@@ -2222,7 +2222,7 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
   MeshMap map;
   map.ncpc_x = 2;
   map.ncpc_y = 2;
-  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
+  lfric::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
   auto cmh = Kokkos::create_mirror_view(cm);
   for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c)
     for (int x = 0; x < 2; ++x)
@@ -2233,7 +2233,7 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
   MeshMap map1;
   map1.ncpc_x = 1;
   map1.ncpc_y = 1;
-  Kokkos::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
+  lfric::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
   auto cm1h = Kokkos::create_mirror_view(cm1);
   for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cm1h(c, 0, 0) = c;
   Kokkos::deep_copy(cm1, cm1h);
@@ -2600,7 +2600,7 @@ TEST_CASE("invoke: a HALO_CELL_COLUMN kernel loops over the halo cells to the de
   const Mesh& mesh = w3->mesh();
   const int nl = nlayers;
   // one integer per cell, valid in the halo by construction (never exchanged)
-  Kokkos::View<int*> tag("tag", w3->undf());
+  lfric::View<int*> tag("tag", w3->undf());
   {
     auto h = Kokkos::create_mirror_view(tag);
     for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell) h(w3->dofmap_host(cell, 0)) = 1000;
@@ -2855,7 +2855,7 @@ TEST_CASE("invoke: restrict_masked_w2 writes a W2 field under its W2broken label
   MeshMap map;
   map.ncpc_x = 1;
   map.ncpc_y = 1;
-  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 1, 1);
+  lfric::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 1, 1);
   auto cmh = Kokkos::create_mirror_view(cm);
   for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cmh(c, 0, 0) = c;
   Kokkos::deep_copy(cm, cmh);

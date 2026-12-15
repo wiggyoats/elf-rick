@@ -22,6 +22,7 @@ using lfric::r_def;
 // cell's local x direction, times a viscosity, for one column.
 struct tracer_tutorial_diff_kernel {
   static constexpr const char* name = "tracer_tutorial_diff";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       lfric::psy::args(lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_WRITE, lfric::psy::Wtheta),  // theta_inc
                        lfric::psy::field(lfric::psy::GH_REAL, lfric::psy::GH_READ, lfric::psy::Wtheta,

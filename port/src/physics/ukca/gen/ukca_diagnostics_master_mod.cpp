@@ -61,7 +61,6 @@ void create_master_diagnostics_list(int* error_code_ptr, std::string* error_mess
 // set_diagnostic_availabilities (ukca_diagnostics_master_mod.f90 lines 213-341)
 void set_diagnostic_availabilities(int* error_code_ptr, ukca_config_spec_type& ukca_config, V1<std::string> advt_v, int& n, std::string* error_message_p, std::string* error_routine_p) {
   using ukca_config_specification_mod::calc_ozonecol;
-  using ukca_config_specification_mod::ukca_config;
   using ukca_chem_defs_mod::ratj_defs;
   using asad_flux_dat::asad_chemical_fluxes;
   using asad_flux_dat::stashcode_ukca_chem_diag;

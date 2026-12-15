@@ -34,6 +34,7 @@ using psy::scalar;
 // (the vertical Coriolis term, k . (2 Omega x J u_hat), without the 1/detJ that cancels).
 struct compute_vert_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_vert_coriolis_matrix";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(GH_REAL, GH_WRITE, Wtheta, W2),                         // matrix
                 psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),                  // chi

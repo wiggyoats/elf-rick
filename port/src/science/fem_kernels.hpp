@@ -24,9 +24,9 @@
 
 namespace lfric::kernels {
 
-using Matrix = Kokkos::View<r_def***>;
-using ConstMatrix = Kokkos::View<const r_def***>;
-using Weights = Kokkos::View<const r_def*>;
+using Matrix = lfric::View<r_def***>;
+using ConstMatrix = lfric::View<const r_def***>;
+using Weights = lfric::View<const r_def*>;
 
 inline constexpr int max_nqp = 64;       // quadrature points per cell
 inline constexpr int max_ndf_vector = 36; // W2 at element order 1
@@ -43,7 +43,7 @@ struct QuadratureViews {
   QuadratureViews() = default;
   explicit QuadratureViews(const QuadratureXYoZ& q)
       : nqp_h(q.np_xy), nqp_v(q.np_z), wqp_h_host(q.weights_xy), wqp_v_host(q.weights_z) {
-    Kokkos::View<r_def*> wh("wqp_h", nqp_h), wv("wqp_v", nqp_v);
+    lfric::View<r_def*> wh("wqp_h", nqp_h), wv("wqp_v", nqp_v);
     auto wh_host = Kokkos::create_mirror_view(wh);
     auto wv_host = Kokkos::create_mirror_view(wv);
     for (int i = 0; i < nqp_h; ++i) wh_host(i) = q.weights_xy[i];
@@ -80,6 +80,7 @@ KOKKOS_INLINE_FUNCTION void gather_chi(const Geometry& g, const int cell, const 
 // (sci_compute_mass_matrix_kernel_w2_mod.F90, compute_mass_matrix_kernel_w2_type)
 struct compute_mass_matrix_w2_kernel {
   static constexpr const char* name = "compute_mass_matrix_w2";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_W2, psy::ANY_W2),               // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -145,6 +146,7 @@ struct compute_mass_matrix_w2_kernel {
 template <class Real>
 struct compute_mass_matrix_w_scalar_kernel {
   static constexpr const char* name = "compute_mass_matrix_w_scalar";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(2), psy::ANY_SPACE(2)),   // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -197,6 +199,7 @@ struct compute_mass_matrix_w_scalar_kernel {
 // (sci_compute_mass_matrix_kernel_w1_mod.F90, compute_mass_matrix_kernel_w1_type)
 struct compute_mass_matrix_w1_kernel {
   static constexpr const char* name = "compute_mass_matrix_w1";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::W1),                       // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -257,6 +260,7 @@ struct compute_mass_matrix_w1_kernel {
 // (sci_compute_curl_operator_kernel_mod.F90, compute_curl_operator_kernel_type)
 struct compute_curl_operator_kernel {
   static constexpr const char* name = "compute_curl_operator";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W1),                       // curl
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi

@@ -524,6 +524,7 @@ struct schur_backsub_kernel {
 // scaled_radius.
 struct rhs_project_eos_kernel {
   static constexpr const char* name = "rhs_project_eos";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                            // rhs_eos
                                               field(GH_REAL, GH_READ, W3),                             // exner
                                               field(GH_REAL, GH_READ, W3),                             // rho
@@ -609,6 +610,7 @@ struct dg_inc_matrix_vector_kernel {
 // of state, at the W3 nodes.
 struct rhs_sample_eos_kernel {
   static constexpr const char* name = "rhs_sample_eos";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),   // rhs_eos
                                               field(GH_REAL, GH_READ, W3),    // exner
                                               field(GH_REAL, GH_READ, W3),    // rho
@@ -650,6 +652,7 @@ struct rhs_sample_eos_kernel {
 // planet_config_mod, are members.
 struct sample_eos_pressure_kernel {
   static constexpr const char* name = "sample_eos_pressure";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),     // exner
                                               field(GH_REAL, GH_READ, W3),      // rho
                                               field(GH_REAL, GH_READ, Wtheta),  // theta

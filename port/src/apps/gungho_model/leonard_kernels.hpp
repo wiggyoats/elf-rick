@@ -58,7 +58,7 @@ struct leonard_term_kl_kernel {
       m = psy::max(m, psy::abs(w(2, 0, k) - w(0, 0, k)));
       m = psy::max(m, psy::abs(w(3, 0, k) - w(0, 0, k)));
       m = psy::max(m, psy::abs(w(4, 0, k) - w(0, 0, k)));
-      m = psy::max(m, EPS);
+      m = psy::max(m, r_def(EPS));
       kl(0, k) = psy::min(kl(0, k), 6.0 * (height_wth(0, kp) - height_wth(0, k)) / (dt * m));
     }
     kl(0, bl_levels) = 0.0;
@@ -248,7 +248,7 @@ struct leonard_term_u_kernel {
         m = psy::max(m, psy::abs(vw(twt[df2] + k) - vw(twt[df2m1] + k)));
         m = psy::max(m, psy::abs(vw(twt[df2p2] + k) - vw(twt[1] + k)));
         m = psy::max(m, psy::abs(vw(twt[df2p1] + k) - vw(twt[df2] + k)));
-        m = psy::max(m, EPS);
+        m = psy::max(m, r_def(EPS));
         kl_fd1[k] = psy::min(klm_sh_w2h(c, k), 6.0 * (height_w2(c, k) - height_w2(c, k - 1)) / (dt * m));
       }
       for (int k = 1; k <= bl_levels; ++k) {

@@ -26,7 +26,7 @@ class HaloRouting {
 
   // Overwrites halo values of `data` with the owning processes' values.
   template <class Real>
-  void exchange(const Kokkos::View<Real*>& data) const {
+  void exchange(const lfric::View<Real*>& data) const {
     if (neighbours_.empty()) return;
     const MPI_Datatype type = std::is_integral<Real>::value ? MPI_INT : sizeof(Real) == sizeof(float) ? MPI_FLOAT : MPI_DOUBLE;
     static_assert(!std::is_integral<Real>::value || sizeof(Real) == sizeof(int), "halo exchange of integers: int only");

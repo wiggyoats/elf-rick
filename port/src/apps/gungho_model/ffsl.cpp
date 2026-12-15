@@ -88,8 +88,8 @@ void compute_face_selector(const int cell, std::vector<int>& ew, std::vector<int
   }
 }
 
-Kokkos::View<int*> to_view(const std::vector<int>& v, const char* name) {
-  Kokkos::View<int*> out(name, v.size());
+lfric::View<int*> to_view(const std::vector<int>& v, const char* name) {
+  lfric::View<int*> out(name, v.size());
   auto h = Kokkos::create_mirror_view(out);
   for (std::size_t i = 0; i < v.size(); ++i) h(i) = v[i];
   Kokkos::deep_copy(out, h);

@@ -27,16 +27,16 @@ enum class FsKind { W0, W1, W2, W2V, W2H, W3, Wtheta, Wchi, W2Broken, W2HBroken 
 
 struct StencilDofmap {
   int size = 0;                       // cells in the stencil (5 for a depth-1 cross)
-  Kokkos::View<int***> dofmap;        // (cell, stencil cell, df), zero-based dof index
-  Kokkos::View<int*> local_size;      // per cell
+  lfric::View<int***> dofmap;        // (cell, stencil cell, df), zero-based dof index
+  lfric::View<int*> local_size;      // per cell
 };
 
 // LFRic's STENCIL(CROSS2D): from each cell, the cells along each of the four
 // directions W, S, E, N separately (branch 0..3), the cell itself first.
 struct Stencil2D {
   int depth = 0;
-  Kokkos::View<int****> dofmap;  // (cell, branch, i = 0..depth, df), zero-based dof index
-  Kokkos::View<int**> size;      // (cell, branch): cells found, the cell itself included
+  lfric::View<int****> dofmap;  // (cell, branch, i = 0..depth, df), zero-based dof index
+  lfric::View<int**> size;      // (cell, branch): cells found, the cell itself included
 };
 
 class FunctionSpace {
@@ -73,7 +73,7 @@ class FunctionSpace {
   int last_dof_halo(int depth) const { return depth == 0 ? last_dof_annexed_ : last_dof_halo_[depth - 1]; }
 
   // Index of the bottom-layer value of dof `df` of `cell` (zero-based).
-  const Kokkos::View<int**>& dofmap() const { return dofmap_; }
+  const lfric::View<int**>& dofmap() const { return dofmap_; }
   int dofmap_host(int cell, int df) const { return dofmap_host_[static_cast<std::size_t>(cell) * ndof_cell_ + df]; }
 
   const std::array<r_def, 3>& nodal_coords(int df) const { return nodal_coords_[df]; }
@@ -84,7 +84,7 @@ class FunctionSpace {
 
   // Basis functions (or their derivatives) of every dof at a set of points:
   // a view indexed (component, df, point).
-  Kokkos::View<r_def***> basis_at(const std::vector<std::array<r_def, 3>>& points, bool derivative) const;
+  lfric::View<r_def***> basis_at(const std::vector<std::array<r_def, 3>>& points, bool derivative) const;
 
   // Basis function `df` and its derivative, evaluated at reference point xi.
   std::vector<r_def> evaluate_basis(int df, const std::array<r_def, 3>& xi) const;
@@ -120,7 +120,7 @@ class FunctionSpace {
   std::vector<int> last_dof_halo_;
 
   std::vector<int> dofmap_host_;
-  Kokkos::View<int**> dofmap_;
+  lfric::View<int**> dofmap_;
 
   // Per dof: polynomial order and node index along each axis, the node sets,
   // the vector the basis points along, and the nodal point.

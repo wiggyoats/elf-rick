@@ -46,8 +46,8 @@ namespace {
 
 using S = r_solver;
 using SVector = FieldVectorT<S>;
-using SConst = Kokkos::View<const S*>;
-using SConstMatrix = Kokkos::View<const S***>;
+using SConst = lfric::View<const S*>;
+using SConstMatrix = lfric::View<const S***>;
 
 // Dofs of a lowest-order W2 cell: the faces W, S, E, N, bottom, top.
 enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };

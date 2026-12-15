@@ -23,8 +23,8 @@ TEST_CASE("matrix_invert_3x3 inverts a matrix") {
 
 TEST_CASE("multiplicity_code counts the cells that touch each dof") {
   // Two cells, one layer, sharing dof 1.
-  Kokkos::View<int**> map("map", 2, 2);
-  Kokkos::View<r_def*> field("field", 3);
+  lfric::View<int**> map("map", 2, 2);
+  lfric::View<r_def*> field("field", 3);
   auto map_h = Kokkos::create_mirror_view(map);
   map_h(0, 0) = 0; map_h(0, 1) = 1; map_h(1, 0) = 1; map_h(1, 1) = 2;
   Kokkos::deep_copy(map, map_h);
@@ -42,10 +42,10 @@ TEST_CASE("tracer_tutorial_diff_kernel takes a second difference in x") {
   // cell's west and east faces.
   const int nlayers = 4, nlev = nlayers + 1;
   const r_def dx = 50.0, visc = 3.0;
-  Kokkos::View<r_def*> theta("theta", 3 * nlev), inc("inc", 3 * nlev), visc_h("visc", 3 * nlev);
-  Kokkos::View<r_def*> dx_w2("dx", 6 * nlayers);
-  Kokkos::View<int**> map_wt("map_wt", 3, 2), map_w2("map_w2", 3, 6);
-  Kokkos::View<int***> stencil("stencil", 3, 5, 2);
+  lfric::View<r_def*> theta("theta", 3 * nlev), inc("inc", 3 * nlev), visc_h("visc", 3 * nlev);
+  lfric::View<r_def*> dx_w2("dx", 6 * nlayers);
+  lfric::View<int**> map_wt("map_wt", 3, 2), map_w2("map_w2", 3, 6);
+  lfric::View<int***> stencil("stencil", 3, 5, 2);
 
   auto theta_h = Kokkos::create_mirror_view(theta);
   auto wt_h = Kokkos::create_mirror_view(map_wt);
@@ -70,7 +70,7 @@ TEST_CASE("tracer_tutorial_diff_kernel takes a second difference in x") {
   Kokkos::deep_copy(dx_w2, dx);
   Kokkos::deep_copy(inc, -99.0);
 
-  const Kokkos::View<const int***> cstencil = stencil;
+  const lfric::View<const int***> cstencil = stencil;
   const lfric::kernels::Dofmap cwt = map_wt, cw2 = map_w2;
   namespace psy = lfric::psy;
   const simple_diffusion::tracer_tutorial_diff_kernel kernel;

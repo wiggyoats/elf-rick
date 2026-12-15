@@ -62,7 +62,7 @@ struct GravityWaveTest {
 
 // Port of analytic_temperature for test_solid_body_rotation_alt: potential
 // temperature at longitude lon, latitude lat and radius r.
-inline r_def sbr_alt_temperature(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius) {
+KOKKOS_INLINE_FUNCTION r_def sbr_alt_temperature(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius) {
   const r_def t0 = 280.0;
   const r_def r_on_a = t.shallow ? 1.0 : radius / t.scaled_radius;
   const r_def s = r_on_a * (std::cos(lat) * std::cos(t.sbr_angle_lat * PI) +
@@ -75,7 +75,7 @@ inline r_def sbr_alt_temperature(const GravityWaveTest& t, const r_def lon, cons
 // Port of analytic_wind for profile_solid_body_rotation_alt (and, with
 // unit_scale, profile_dcmip301): the eastward and northward wind of a
 // rotated-pole solid-body rotation (Staniforth and White 2007).
-inline void sbr_alt_wind(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius, r_def& u,
+KOKKOS_INLINE_FUNCTION void sbr_alt_wind(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def radius, r_def& u,
                          r_def& v, const bool unit_scale = false) {
   const r_def r_on_a = (unit_scale || t.shallow) ? 1.0 : radius / t.scaled_radius;
   const r_def lat_pole = PI / 2.0 - t.sbr_angle_lat * PI;
@@ -104,7 +104,7 @@ struct BaroclinicState {
 // real powers through pow.
 // Port of evaluate_streamfunction (deep_baroclinic_wave_mod): the stream
 // function of the wind perturbation.
-inline r_def baroclinic_streamfunction(const r_def lon, const r_def lat, const r_def z) {
+KOKKOS_INLINE_FUNCTION r_def baroclinic_streamfunction(const r_def lon, const r_def lat, const r_def z) {
   const r_def pertu0 = 0.5, pertr = 1.0 / 6.0, pertlon = PI / 9.0, pertlat = 2.0 * PI / 9.0, pertz = 15000.0;
   const r_def greatcircler =
       1.0 / pertr * std::acos(std::sin(pertlat) * std::sin(lat) + std::cos(pertlat) * std::cos(lat) * std::cos(lon - pertlon));
@@ -119,7 +119,7 @@ inline r_def baroclinic_streamfunction(const r_def lon, const r_def lat, const r
   return -pertu0 * pertr * perttaper * (c2 * c2);
 }
 
-inline BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
+KOKKOS_INLINE_FUNCTION BaroclinicState deep_baroclinic_wave(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
   constexpr r_def T0E = 310.0, T0P = 240.0, B = 2.0, KK = 3.0, lapse = 0.005;
   const r_def T0 = 0.5 * (T0E + T0P);
   const r_def constA = 1.0 / lapse;
@@ -174,7 +174,7 @@ struct ReferenceState {
 
 // Port of generate_global_gw_fields: the balanced background state at
 // latitude lat (radians) and height z (m).
-inline ReferenceState generate_global_gw_fields(const GravityWaveTest& t, const r_def lat, const r_def z) {
+KOKKOS_INLINE_FUNCTION ReferenceState generate_global_gw_fields(const GravityWaveTest& t, const r_def lat, const r_def z) {
   const r_def T_EQUATOR = 300.0;
   const r_def p_equator = t.surface_pressure;
   const r_def bigG = t.gravity * t.gravity / (t.bvf_square * t.cp);
@@ -197,7 +197,7 @@ inline ReferenceState generate_global_gw_fields(const GravityWaveTest& t, const 
 }
 
 // Port of generate_global_gw_pert: the potential-temperature perturbation.
-inline r_def generate_global_gw_pert(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
+KOKKOS_INLINE_FUNCTION r_def generate_global_gw_pert(const GravityWaveTest& t, const r_def lon, const r_def lat, const r_def z) {
   const r_def D = 625000.0, PHIC = 0.0, DELTA_THETA = 1.0, LZ = 10000.0;
   const r_def sin_tmp = std::sin(lat) * std::sin(PHIC);
   const r_def cos_tmp = std::cos(lat) * std::cos(PHIC);
@@ -210,11 +210,14 @@ inline r_def generate_global_gw_pert(const GravityWaveTest& t, const r_def lon, 
 
 // Port of reference_profile on the sphere: the gravity-wave or the
 // constant-lapse-rate test.
-inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xyz[3]) {
+KOKKOS_INLINE_FUNCTION ReferenceState reference_profile(const GravityWaveTest& t, const r_def xyz[3]) {
   if (t.planar) {
     // The planar branch for the gravity-wave (and isot_atm) tests: constant
     // buoyancy frequency from theta_surf at z = 0.
-    if (t.const_lapse_rate) throw std::runtime_error("planar const_lapse_rate is not ported");
+    if (t.const_lapse_rate) {
+      KOKKOS_IF_ON_HOST(throw std::runtime_error("planar const_lapse_rate is not ported");)
+      KOKKOS_IF_ON_DEVICE(Kokkos::abort("planar const_lapse_rate is not ported");)
+    }
     const r_def z = xyz[2];
     const r_def exner_surf = std::pow(t.surface_pressure / t.p_zero, t.kappa);
     ReferenceState s;
@@ -262,7 +265,7 @@ inline ReferenceState reference_profile(const GravityWaveTest& t, const r_def xy
 
 // Port of analytic_temperature for the gravity-wave test on the sphere:
 // potential temperature at a point.
-inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) {
+KOKKOS_INLINE_FUNCTION r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) {
   if (t.sbr_alt) {
     r_def lon, lat, radius;
     xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
@@ -347,7 +350,7 @@ inline r_def analytic_temperature(const GravityWaveTest& t, const r_def xyz[3]) 
 }
 
 // Port of analytic_pressure for the gravity-wave test: Exner pressure.
-inline r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) {
+KOKKOS_INLINE_FUNCTION r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) {
   if (t.sbr_alt) return 280.0 / analytic_temperature(t, xyz);  // isothermal: exner = t0 / theta
   if (t.deep_baroclinic) {
     r_def lon, lat, radius;
@@ -358,7 +361,7 @@ inline r_def analytic_pressure(const GravityWaveTest& t, const r_def xyz[3]) {
 }
 
 // Port of analytic_moisture for the deep baroclinic wave: the vapour mixing ratio.
-inline r_def analytic_moisture(const GravityWaveTest& t, const r_def xyz[3]) {
+KOKKOS_INLINE_FUNCTION r_def analytic_moisture(const GravityWaveTest& t, const r_def xyz[3]) {
   r_def lon, lat, radius;
   xyz2llr(xyz[0], xyz[1], xyz[2], lon, lat, radius);
   return deep_baroclinic_wave(t, lon, lat, radius - t.scaled_radius).mr_v;
@@ -367,7 +370,7 @@ inline r_def analytic_moisture(const GravityWaveTest& t, const r_def xyz[3]) {
 // analytic_moisture for the Grabowski-Clark test: the vapour mixing ratio for
 // a relative humidity of 1 within 200 m of (0, 800 m), 0.2 beyond 300 m and a
 // cos^2 ramp between; mr_sat is the saturation mixing ratio.
-inline r_def grabowski_clark_moisture(const r_def xyz[3], const r_def mr_sat, const r_def recip_epsilon) {
+KOKKOS_INLINE_FUNCTION r_def grabowski_clark_moisture(const r_def xyz[3], const r_def mr_sat, const r_def recip_epsilon) {
   const r_def xc = 0.0, zc = 800.0, r1 = 300.0, r2 = 200.0, h0 = 0.2;
   const r_def r = std::sqrt(fortran_real_pow(xyz[0] - xc, 2.0) + fortran_real_pow(xyz[2] - zc, 2.0));
   r_def rel_hum;

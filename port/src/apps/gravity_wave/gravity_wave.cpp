@@ -99,7 +99,7 @@ OperatorT<Real> compute_q_operator(FemConstants& c, const FsKind b_space) {
   OperatorT<Real> Q(w2, wb, "Q");
   const kernels::QuadratureViews qr(QuadratureXYoZ(2, 2, 2));
   const int nlayers = w2->nlayers();
-  Kokkos::View<r_def*> dz("delta_z", nlayers);
+  lfric::View<r_def*> dz("delta_z", nlayers);
   auto dz_host = Kokkos::create_mirror_view(dz);
   for (int k = 0; k < nlayers; ++k) dz_host(k) = w2->mesh().dz()[k];
   Kokkos::deep_copy(dz, dz_host);

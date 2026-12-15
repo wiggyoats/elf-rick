@@ -33,7 +33,7 @@ struct compute_q_operator_kernel {
       psy::funcs(psy::func(psy::W2, psy::GH_BASIS), psy::func(psy::ANY_SPACE(1), psy::GH_BASIS));
   static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
   static constexpr auto operates_on = psy::CELL_COLUMN;
-  Kokkos::View<const r_def*> delta_z;
+  lfric::View<const r_def*> delta_z;
 
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<Real>& q, const psy::Basis& basis_w2,
                                const psy::Basis& basis_wt, const psy::Quadrature& qr) const {
@@ -133,6 +133,7 @@ LFRIC_KERNEL r_def analytic_buoyancy(const GravityWaveBuoyancy& s, const r_def s
 // (lfric_apps gravity_wave/source/kernel/initial_buoyancy_kernel_mod.F90)
 struct initial_buoyancy_kernel {
   static constexpr const char* name = "initial_buoyancy";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)),                    // buoyancy
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),         // chi

@@ -26,7 +26,7 @@ namespace lfric {
 // The part of a columnwise operator that kernels need; cheap to copy into a
 // parallel loop.
 struct ColumnwiseView {
-  Kokkos::View<r_solver***> matrix;  // (cell, row, band)
+  lfric::View<r_solver***> matrix;  // (cell, row, band)
   int alpha = 0, beta = 0, gamma_m = 0, gamma_p = 0;
   int bandwidth = 0, nrow = 0, ncol = 0;
 
@@ -96,12 +96,12 @@ class ColumnwiseOperator {
 
   // (df, layer): the one-based row (or column) of the banded matrix for a
   // cell's dof on a layer.
-  const Kokkos::View<const int**>& column_banded_dofmap_to() const { return banded_to_; }
-  const Kokkos::View<const int**>& column_banded_dofmap_from() const { return banded_from_; }
+  const lfric::View<const int**>& column_banded_dofmap_to() const { return banded_to_; }
+  const lfric::View<const int**>& column_banded_dofmap_from() const { return banded_from_; }
   // (row - 1): where that row's value sits in a field, as a one-based offset
   // from the column's first dof.
-  const Kokkos::View<const int*>& indirection_dofmap_to() const { return indirection_to_; }
-  const Kokkos::View<const int*>& indirection_dofmap_from() const { return indirection_from_; }
+  const lfric::View<const int*>& indirection_dofmap_to() const { return indirection_to_; }
+  const lfric::View<const int*>& indirection_dofmap_from() const { return indirection_from_; }
 
  private:
   void extract_mesh_fs_info() {
@@ -139,17 +139,17 @@ class ColumnwiseOperator {
     }
     view_.bandwidth = 1 + static_cast<int>(std::ceil(static_cast<r_solver>(view_.gamma_m + view_.gamma_p) /
                                                      static_cast<r_solver>(view_.beta)));
-    view_.matrix = Kokkos::View<r_solver***>(name, fs_from_->mesh().ncells_2d(), view_.nrow, view_.bandwidth);
+    view_.matrix = lfric::View<r_solver***>(name, fs_from_->mesh().ncells_2d(), view_.nrow, view_.bandwidth);
     build_dofmap(*fs_to_, ndof_interior_to_ + ndof_face_to_, view_.nrow, banded_to_, indirection_to_);
     build_dofmap(*fs_from_, ndof_interior_from_ + ndof_face_from_, view_.ncol, banded_from_, indirection_from_);
   }
 
   // Port of build_dofmaps for one of the two spaces.
   static void build_dofmap(const FunctionSpace& fs, const int dofs_per_layer, const int nrow,
-                           Kokkos::View<const int**>& banded_out, Kokkos::View<const int*>& indirection_out) {
+                           lfric::View<const int**>& banded_out, lfric::View<const int*>& indirection_out) {
     const int nlayers = fs.nlayers(), ndf = fs.ndf();
-    Kokkos::View<int**> banded("column_banded_dofmap", ndf, nlayers);
-    Kokkos::View<int*> indirection("indirection_dofmap", nrow);
+    lfric::View<int**> banded("column_banded_dofmap", ndf, nlayers);
+    lfric::View<int*> indirection("indirection_dofmap", nrow);
     const auto banded_h = Kokkos::create_mirror_view(banded);
     const auto indirection_h = Kokkos::create_mirror_view(indirection);
     for (int df = 1; df < ndf; ++df)
@@ -170,8 +170,8 @@ class ColumnwiseOperator {
   std::shared_ptr<const FunctionSpace> fs_to_, fs_from_;
   ColumnwiseView view_;
   int ndof_face_to_ = 0, ndof_face_from_ = 0, ndof_interior_to_ = 0, ndof_interior_from_ = 0;
-  Kokkos::View<const int**> banded_to_, banded_from_;
-  Kokkos::View<const int*> indirection_to_, indirection_from_;
+  lfric::View<const int**> banded_to_, banded_from_;
+  lfric::View<const int*> indirection_to_, indirection_from_;
 };
 
 }  // namespace lfric

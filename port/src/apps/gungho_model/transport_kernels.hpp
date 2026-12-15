@@ -60,6 +60,7 @@ enum { W = 0, S = 1, E = 2, N = 3, B = 4, T = 5 };
 // topology, coord_system and scaled_radius scalars.
 struct calc_directional_detj_at_w2_kernel {
   static constexpr const char* name = "calc_directional_detj_at_w2";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_INC, W2),                                   // detj_w2
                 field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)),              // chi
@@ -98,6 +99,7 @@ struct calc_directional_detj_at_w2_kernel {
 // Owned cells and the halo out to the depth the algorithm gives.
 struct extend_chi_field_kernel {
   static constexpr const char* name = "extend_chi_field";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field_vector<3>(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(5)),  // alpha_ext, beta_ext, radius_ext
                 field_vector<3>(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(5)),   // chi
@@ -143,6 +145,7 @@ struct extend_chi_field_kernel {
 // `transform` stands in for the kernel's geometry, topology, coord_system and scaled_radius scalars.
 struct calc_detj_at_w3_kernel {
   static constexpr const char* name = "calc_detj_at_w3";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, W3),                                 // detj_w3
                 field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)),              // chi
@@ -342,6 +345,7 @@ LFRIC_KERNEL void hdiv_to_cartesian(const r_def jac[3][3], const r_def dj, const
 // scaled_radius scalars.
 struct dg_convert_hdiv_native_kernel {
   static constexpr const char* name = "dg_convert_hdiv_native";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_READWRITE, W3),              // physical
                                               field(GH_REAL, GH_READ, W2),                             // hdiv
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),         // chi
@@ -372,6 +376,7 @@ struct dg_convert_hdiv_native_kernel {
 // rmultiplicity). Members as dg_convert_hdiv_native_kernel's.
 struct convert_hdiv_native_kernel {
   static constexpr const char* name = "convert_hdiv_native";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_INC, W2),                    // physical
                                               field(GH_REAL, GH_READ, W2),                             // hdiv
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),         // chi
@@ -403,6 +408,7 @@ struct convert_hdiv_native_kernel {
 // (lfric_core components/science/source/kernel/inter_function_space/sci_project_ws_to_w2_operator_kernel_mod.F90)
 struct project_ws_to_w2_operator_kernel {
   static constexpr const char* name = "project_ws_to_w2_operator";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, ANY_DISCONTINUOUS_SPACE(1)),  // projection_operator
                 field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),                      // chi
@@ -788,6 +794,7 @@ inline constexpr int koren_max_levels = 512;
 // the cell centres between them (reversible: the centred, distance-weighted values).
 struct polyv_wtheta_koren_kernel {
   static constexpr const char* name = "polyv_wtheta_koren";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),  // advective
                                               field(GH_REAL, GH_READ, W2V),          // wind
                                               field(GH_REAL, GH_READ, Wtheta),       // tracer
@@ -883,6 +890,7 @@ struct polyh_w3_koren_kernel {
 // the two faces in a field that holds more, as for poly1d_vert_w3_reconstruction_kernel.
 struct polyv_w3_koren_kernel {
   static constexpr const char* name = "polyv_w3_koren";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
                                               field(GH_REAL, GH_READ, W3),                           // tracer
                                               field(GH_REAL, GH_READ, Wtheta),                       // theta_height
@@ -954,6 +962,7 @@ struct polyv_w3_koren_kernel {
 // combine_multidata_field_kernel then copies behind the horizontal ones), so the port passes 4.
 struct poly1d_vert_w3_reconstruction_kernel {
   static constexpr const char* name = "poly1d_vert_w3_reconstruction";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // reconstruction
                                               field(GH_REAL, GH_READ, W3),                           // tracer
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),  // coeff
@@ -1049,6 +1058,7 @@ struct vertical_mass_flux_kernel {
 // number of weights per level.
 struct poly1d_vert_adv_kernel {
   static constexpr const char* name = "poly1d_vert_adv";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                       // advective
                                               field(GH_REAL, GH_READ, W2V),                               // wind
                                               field(GH_REAL, GH_READ, Wtheta),                            // tracer
@@ -1398,6 +1408,7 @@ struct poly1d_vert_adv_coeffs_kernel {
 // With linear_remap false (panel_edge_high_order) the four nearest cells and the cubic weights (ndata 4).
 struct init_remap_on_extended_mesh_kernel {
   static constexpr const char* name = "init_remap_on_extended_mesh";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr int max_line = 64;  // cells in the 1D stencil
   static constexpr r_def large_real_positive = 1.7976931348623157e308;  // huge(1.0_r_def)
   static constexpr auto meta_args =
@@ -1798,6 +1809,7 @@ LFRIC_KERNEL void poly1d_face_weights(const psy::out<>& coeff, const int face, c
 // the top layer), from a polynomial of degree `order` in the distance along the line fitted to the cell means.
 struct poly1d_flux_coeffs_kernel {
   static constexpr const char* name = "poly1d_flux_coeffs";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
                 field(GH_REAL, GH_READ, W3, STENCIL(CROSS)),                           // mdw3
@@ -1893,6 +1905,7 @@ struct poly1d_flux_coeffs_kernel {
 // diagonal as the cell areas.
 struct poly1d_advective_coeffs_kernel {
   static constexpr const char* name = "poly1d_advective_coeffs";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
                 field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)),                       // mdwt
@@ -1992,6 +2005,7 @@ struct poly1d_advective_coeffs_kernel {
 // itself) to the cell means, integrated over the face with its Gaussian points.
 struct poly2d_flux_coeffs_kernel {
   static constexpr const char* name = "poly2d_flux_coeffs";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
                 field(GH_REAL, GH_READ, W3, STENCIL(REGION)),                          // mdw3
@@ -2084,6 +2098,7 @@ struct poly2d_flux_coeffs_kernel {
 // over the cells, the Wtheta mass-matrix diagonal as the cell areas, and the top edges' Gaussian points.
 struct poly2d_advective_coeffs_kernel {
   static constexpr const char* name = "poly2d_advective_coeffs";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                  // coeff
                 field(GH_REAL, GH_READ, Wtheta, STENCIL(REGION)),                      // mdwt

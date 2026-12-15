@@ -24,7 +24,7 @@
 
 namespace lfric::kernels {
 
-using FaceBasis = Kokkos::View<const r_def****>;  // (component, df, point, face)
+using FaceBasis = lfric::View<const r_def****>;  // (component, df, point, face)
 
 }  // namespace lfric::kernels
 
@@ -33,7 +33,7 @@ namespace lfric::ops {
 // A function space's basis at the points of a face quadrature rule.
 inline kernels::FaceBasis face_basis(const FunctionSpace& fs, const QuadratureFace& q) {
   const kernels::Basis first = fs.basis_at(q.points[0], false);
-  Kokkos::View<r_def****> out("basis_face", first.extent(0), first.extent(1), q.np, 4);
+  lfric::View<r_def****> out("basis_face", first.extent(0), first.extent(1), q.np, 4);
   const auto host = Kokkos::create_mirror_view(out);
   for (int face = 0; face < 4; ++face) {
     const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.basis_at(q.points[face], false));

@@ -64,8 +64,8 @@ struct Column {
 // index(df) the position of its bottom-layer value in the field's data.
 template <class Real>
 struct ColumnField {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int**> map;
+  lfric::View<Real*> data;
+  lfric::View<const int**> map;
   int cell;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int df, const int k) const { return data(map(cell, df) + k); }
   KOKKOS_INLINE_FUNCTION int index(const int df) const { return map(cell, df); }
@@ -79,8 +79,8 @@ struct ColumnField {
 // GH_FIELD*N: a(i, df, k) is component i.
 template <class Real, int N>
 struct ColumnFieldVector {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int**> map;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int**> map;
   int cell;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int i, const int df, const int k) const {
     return data[i](map(cell, df) + k);
@@ -93,8 +93,8 @@ struct ColumnFieldVector {
 // (0 is the cell itself; for CROSS then W, S, E, N), dof df, layer k.
 template <class Real>
 struct ColumnStencil {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int***> map;
+  lfric::View<Real*> data;
+  lfric::View<const int***> map;
   int cell;
   int size_;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int s, const int df, const int k) const {
@@ -109,8 +109,8 @@ struct ColumnStencil {
 // stencil's dofmap.
 template <class Real, int N>
 struct ColumnStencilVector {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int***> map;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int***> map;
   int cell;
   int size_;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int c, const int s, const int df, const int k) const {
@@ -125,9 +125,9 @@ struct ColumnStencilVector {
 // is W, S, E, N; i = 0 is the cell itself.
 template <class Real>
 struct ColumnStencil2D {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int****> map;
-  Kokkos::View<const int**> sizes;
+  lfric::View<Real*> data;
+  lfric::View<const int****> map;
+  lfric::View<const int**> sizes;
   int cell;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int branch, const int i, const int df, const int k) const {
     return data(map(cell, branch, i, df) + k);
@@ -142,9 +142,9 @@ struct ColumnStencil2D {
 // stencil's dofmap.
 template <class Real, int N>
 struct ColumnStencil2DVector {
-  Kokkos::Array<Kokkos::View<Real*>, N> data;
-  Kokkos::View<const int****> map;
-  Kokkos::View<const int**> sizes;
+  Kokkos::Array<lfric::View<Real*>, N> data;
+  lfric::View<const int****> map;
+  lfric::View<const int**> sizes;
   int cell;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int c, const int branch, const int i, const int df,
                                           const int k) const {
@@ -160,8 +160,8 @@ struct ColumnStencil2DVector {
 // cells of the cell map. a(fine_cell, df, k) is dof df of layer k of that cell.
 template <class Real>
 struct WholeField {
-  Kokkos::View<Real*> data;
-  Kokkos::View<const int**> map;
+  lfric::View<Real*> data;
+  lfric::View<const int**> map;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int fine_cell, const int df, const int k) const {
     return data(map(fine_cell, df) + k);
   }
@@ -171,7 +171,7 @@ struct WholeField {
 // What an inter-grid kernel is given first (the Fortran's cell_map(:,:,cell), ncell_fine_per_coarse_x / _y and
 // ncell_fine): cell_map(x, y) is the fine cell at (x, y) under the coarse cell.
 struct CellMap {
-  Kokkos::View<const int***> map;
+  lfric::View<const int***> map;
   int cell;
   int ncpc_x_, ncpc_y_, ncell_fine_;
   KOKKOS_INLINE_FUNCTION int operator()(const int x, const int y) const { return map(cell, x, y); }
@@ -211,7 +211,7 @@ using in_stencil_vector = ColumnStencilVector<const Real, N>;
 // the "to" space; ndf_to() / ndf_from() are the Fortran's ndf for each.
 template <class Real>
 struct ColumnOperator {
-  Kokkos::View<Real***> data;
+  lfric::View<Real***> data;
   int cell;
   int nlayers;
   KOKKOS_INLINE_FUNCTION Real& operator()(const int k, const int df_to, const int df_from) const {
@@ -233,7 +233,7 @@ using out_operator = ColumnOperator<Real>;  // GH_WRITE
 template <class Real = r_def>
 using inout_operator = ColumnOperator<Real>;  // GH_READWRITE
 
-using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point)
+using Basis = lfric::View<const r_def***>;  // (component, df, evaluation point)
 
 // What a GH_QUADRATURE_XYoZ kernel receives after its basis functions (the
 // Fortran's nqp_h, nqp_v, wqp_h, wqp_v): the number of horizontal and vertical
@@ -241,33 +241,33 @@ using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point
 // with point = qp_h + qp_v * nqp_h, horizontal points fastest.
 struct Quadrature {
   int nqp_h = 0, nqp_v = 0;
-  Kokkos::View<const r_def*> wqp_h, wqp_v;
+  lfric::View<const r_def*> wqp_h, wqp_v;
 };
 
 // Basis functions at the points of a face or edge quadrature rule: (component, df, point, face or edge).
-using FaceBasis = Kokkos::View<const r_def****>;
+using FaceBasis = lfric::View<const r_def****>;
 
 // What a GH_QUADRATURE_FACE kernel receives after its basis functions (the Fortran's nfaces_qr, nqp_f, wqp_f): the
 // number of faces of the rule, the points on each, and the weights (point, face).
 struct FaceQuadrature {
   int nfaces = 0, nqp_f = 0;
-  Kokkos::View<const r_def**> wqp_f;
+  lfric::View<const r_def**> wqp_f;
 };
 
 // The same for GH_QUADRATURE_EDGE (nedges_qr, nqp_e, wqp_e).
 struct EdgeQuadrature {
   int nedges = 0, nqp_e = 0;
-  Kokkos::View<const r_def**> wqp_e;
+  lfric::View<const r_def**> wqp_e;
 };
 
 // A reference-element property that is a set of vectors: (component, face), the Fortran's
 // outward_normals_to_horizontal_faces(:, face) and its siblings.
-using ReferenceNormals = Kokkos::View<const r_def**>;
+using ReferenceNormals = lfric::View<const r_def**>;
 
 // meta_mesh adjacent_face, for one cell: a(face) is the face of the neighbouring cell that the cell's horizontal face
 // `face` is, zero-based.
 struct AdjacentFaces {
-  Kokkos::View<const int**> map;
+  lfric::View<const int**> map;
   int cell;
   KOKKOS_INLINE_FUNCTION int operator()(const int face) const { return map(cell, face); }
 };
@@ -280,11 +280,11 @@ struct AdjacentFaces {
 template <class Real>
 struct ColumnColumnwiseOperator {
   using R = std::remove_const_t<Real>;
-  Kokkos::View<Real***> matrix;  // (cell, row, band)
+  lfric::View<Real***> matrix;  // (cell, row, band)
   int cell;
   int nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p;
-  Kokkos::View<const int**> banded_to, banded_from;           // (df, layer): one-based row / column
-  Kokkos::View<const int*> indirection_to, indirection_from;  // (row - 1): one-based offset from the column's dof 0
+  lfric::View<const int**> banded_to, banded_from;           // (df, layer): one-based row / column
+  lfric::View<const int*> indirection_to, indirection_from;  // (row - 1): one-based offset from the column's dof 0
   KOKKOS_INLINE_FUNCTION Real& operator()(const int i, const int b) const { return matrix(cell, i, b); }
   KOKKOS_INLINE_FUNCTION int j_minus(const int i) const {
     return static_cast<int>(Kokkos::ceil(static_cast<R>(alpha * i - gamma_p) / (R(1) * beta)));
@@ -302,7 +302,7 @@ using out_columnwise_operator = ColumnColumnwiseOperator<Real>;  // GH_WRITE, GH
 // LITE_CELL_STENCIL for one cell: a(e) is the e-th cell of psykal_lite's cell_stencil (0 the cell itself, then the
 // neighbours that exist, W, S, E, N, packed to the front), -1 past them; size() is the Fortran's stencil_size.
 struct LiteCellStencil {
-  Kokkos::View<const int**> map;
+  lfric::View<const int**> map;
   int cell;
   KOKKOS_INLINE_FUNCTION int operator()(const int e) const { return map(cell, e); }
   KOKKOS_INLINE_FUNCTION int size() const { return static_cast<int>(map.extent(1)); }
@@ -311,6 +311,6 @@ struct LiteCellStencil {
 // What the boundary-condition kernel (enforce_bc) receives, as PSyclone passes
 // boundary_dofs: (df, side) is 0 where dof df lies on the bottom (side 0) or
 // top (side 1) boundary of the domain and 1 elsewhere.
-using BoundaryDofs = Kokkos::View<const int**>;
+using BoundaryDofs = lfric::View<const int**>;
 
 }  // namespace lfric::psy
