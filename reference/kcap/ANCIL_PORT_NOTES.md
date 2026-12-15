@@ -232,3 +232,20 @@ Source: `physics_schemes_interface/source/algorithm/iau/` (iau_main_alg, update_
   dry density, time_mixed, pertinc, addinf, bcorr, `iau_ainc_multifile`, `iau_outerloop`, `iau_use_level_one_temp`, `iau_sst`, `iau_surf`, several processes (XIOS here has no parallel netCDF), and
   `iau_ts_start > 1` (the Fortran segfaults: UPSTREAM_ISSUES N27). Cases `glob-gal10-iau` (window of 4 steps, weight 0.25, PC2) and `glob-gal10-iau-inst` from the stand-in file
   `reference/scripts/make_standin_iau.py` (synthetic values, git-ignored under `reference/atm/*/iau/`): both match the Fortran bit for bit. The iau kernels have no kcap capture sites.
+
+## Nudging (theta_forcing / wind_forcing = 'nudging')
+
+- **Where**: `external_forcing_alg` (from `slow_physics_alg`, `time_now` = step * dt). Spin-up factor: 0 before `nudging_spinup_start` hours, linear to `spinup_end`, 1 until `nudging_stop_time`, then 0.
+  If it is above 0: `set_nudging_reference_fields` (`nudging_ecmwf_vert_interp_kernel`), `set_nudging_trop_level` (`locate_tropopause_alg`; `max(min_tropopause_level, trop)` when it is below `taper_top`),
+  then theta (Wtheta, weight `dt * factor / (3600 * relax_time_theta)`) and u, v (W3, in `u_in_w3`/`v_in_w3`) are relaxed and `set_wind` turns the increments into `du_forcing`.
+- **Newtonian kernel**: `inc[k] = ((ref - in) * time_weight) * vert_weights[k]`, k from `max(taper_bottom,0)` to `max(min(taper_top, trop-2+ndf, nl),0)`. Vertical weights (`get_nudging_weights`): 0 below
+  taper_bottom, ramp to level_bottom, 1 to level_top, ramp to taper_top (W3 offset 0.5).
+- **Spectral ('convolution')**: `convolution_2d_weights_kernel` gives each cell the weights of its REGION stencil (depth `spectral_stencil_extent`, (2d+1)^2 values; shorter at cube corners):
+  Legendre sum from kmin to kmax of the central angle of the cell centres times `exp(-0.5 (dist/sigma)^2)`, normalised. `convolution_2d_kernel`: `filtered += (ref-in)(stencil i) * w(i)`, then times time and vertical weights.
+  The mesh stencil depth is `max(depth, spectral_stencil_extent)` (check_configuration_mod.F90 ~838).
+- **File** (`nudging`, time axis `nudging_time`, interpolating, window of 3 records): `surface_pressure_nudging_ext_ref` (LNSP), `temperature_...` (T), `u_...` (U), `v_...` (V); W3 multidata, 137 values a cell
+  (file dims reversed: levels, time, face; LNSP time, face). Level 0 of the file is ECMWF level 137. Pressure from the hybrid A/B half levels; theta = T (p0/p)**kappa; interpolation linear in ln p, clamped to [-1, 2];
+  the first search loops use level 1 not 0 (replicated). Updated every step (log "Updating"), re-read every `output_freq`.
+- **Hazard**: update frequency over twice the record spacing reads wrong slots with no error (UPSTREAM_ISSUES N29). The cases use `output_freq` equal to the record spacing; the port throws.
+- **Port**: `nudging.cpp/hpp`, `ecmwf_levels.hpp`; settings in gungho_model.cpp. Refused: coarse_nudging, a nudging mesh other than dynamics, sources other than ecmwf, other level counts than 137/88.
+  Not ported: the coarse variants (multigrid_l2 nudging mesh with `map_scalar_intermesh`/`prolong_scalar_simple`, mesh_C12_MG).

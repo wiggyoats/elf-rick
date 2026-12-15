@@ -5830,3 +5830,13 @@ HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
 - **Port**: `iau.cpp` (settings parsed in gungho_model.cpp; increments read at initialise; `iau_step` after the LBC update; 'instantaneous' added after the timestepper is built): calc_total_inc,
   add_iau_inc, iau_humidity_inc, iau_pc2_assimilation (pc2_homog_iau, iau_pc2_cff, the existing pc2_checks), saturation and tropopause limits, dry_rho with N28's index. Both cases match bit for bit
   on the first run (`atm_glob_gal10_iau`, `atm_glob_gal10_iau_inst`). Refused: dry density, time_mixed, pertinc, addinf, bcorr, multifile, outerloop, level_one_temp, iau_sst, iau_surf, several ranks.
+
+## 2026-12-15 - Nudging (newtonian and spectral)
+
+- **Cases** `glob-gal10-nudge-newtonian` and `glob-gal10-nudge-spectral` (C12, 8 steps, 1 rank; `make_glob_cases.sh gal10-nudge-newtonian|gal10-nudge-spectral`), with a synthetic ERA5-like file from
+  `reference/scripts/make_standin_nudging.py` (137 levels, hourly records, git-ignored under `reference/atm/*/nudging/`). `use_multires_coupling` is on as in the suite. The case updates every hour
+  (`output_freq="1h"`): a longer update frequency over-shifts the 3-record window and the Fortran silently reads the wrong slots (N29).
+- **Port**: `nudging.cpp` (`ecmwf_levels.hpp` for the hybrid coefficients): time axis through `time_axis.cpp`, `nudging_ecmwf_vert_interp`, tropopause level, vertical weights, spin-up factor, newtonian kernel, and
+  the convolution weights and kernel (Legendre series with a Gaussian envelope on a REGION stencil; the mesh stencil depth is raised to the spectral extent). Called from `external_forcing` for theta and wind.
+  Both cases match bit for bit (`atm_glob_gal10_nudge_newtonian`, `atm_glob_gal10_nudge_spectral`).
+- **Not ported**: coarse_nudging (needs `map_scalar_intermesh`, `prolong_scalar_simple` with an MG mesh), the 'ecmwf' source with other than 137/88 levels, other sources, several ranks untested.

@@ -1,5 +1,6 @@
 #include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/nudging.hpp"
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/energy_correction.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
@@ -1329,9 +1330,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   (void)du;
   if (m.timestep == 1 && nml_.get_logical("microphysics", "microphysics_casim", false)) casim_activate_alg(true, "theta");
   const Sections sc = sections();
-  if (p.external_forcing && (p.theta_forcing != "temp_tend" && p.theta_forcing != "none"))
+  if (p.external_forcing && (p.theta_forcing != "temp_tend" && p.theta_forcing != "none" && p.theta_forcing != "nudging"))
     throw std::runtime_error("atm physics: this theta forcing is not ported");
-  if (p.external_forcing && (p.wind_forcing != "none" || p.wind_relaxation || p.vapour_relaxation || p.vapour_forcing_kind != "none"))
+  if (p.external_forcing && ((p.wind_forcing != "none" && p.wind_forcing != "nudging") || p.wind_relaxation || p.vapour_relaxation || p.vapour_forcing_kind != "none"))
     throw std::runtime_error("atm physics: this external forcing is not ported");
   if (sc.cloud_um && !sc.pc2 && nml_.get_string("cloud", "scheme") != "bimodal" && nml_.get_string("cloud", "scheme") != "smith")
     throw std::runtime_error("atm physics: cloud schemes other than pc2, bimodal and smith are not ported");
@@ -1362,11 +1363,13 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     // the forcings are computed on the model's fields: dtheta_forcing_p_ holds the theta increment
     if (!dtheta_forcing_p_.is_initialised()) dtheta_forcing_p_ = lfric::Field(m.fs(lfric::FsKind::Wtheta), "dtheta_forcing");
     lfric::builtins::setval_c(dtheta_forcing_p_, 0.0);
-    if (p.theta_forcing == "temp_tend") temp_tend_profile(m, dtheta_forcing_p_, f.exner_in_wth, time_now);
-    if (p.theta_relaxation) theta_relax(m, dtheta_forcing_p_, m.theta, time_now);
-    const bool wind_done = p.geostrophic_forcing || p.vertadvect_forcing;
     lfric::Field du_forcing(du.fs_ptr(), "du_forcing");
-    lfric::builtins::setval_c(du_forcing, 0.0);
+    if (p.theta_forcing == "temp_tend") temp_tend_profile(m, dtheta_forcing_p_, f.exner_in_wth, time_now);
+    // external_forcing_alg's nudging: the reference fields, the tropopause, and the theta and wind increments
+    if (p.theta_forcing == "nudging") nudging_forcing(m, dtheta_forcing_p_, du_forcing, time_now);
+    if (p.theta_relaxation) theta_relax(m, dtheta_forcing_p_, m.theta, time_now);
+    const bool wind_done = p.geostrophic_forcing || p.vertadvect_forcing || p.wind_forcing == "nudging";
+    if (p.wind_forcing != "nudging") lfric::builtins::setval_c(du_forcing, 0.0);
     if (p.geostrophic_forcing) geostrophic_forcing(m, du_forcing, time_now);
     if (p.vertadvect_forcing) {
       lfric::Field dmv_p(m.fs(lfric::FsKind::Wtheta), "dmv_forcing"), dmcl_p(m.fs(lfric::FsKind::Wtheta), "dmcl_forcing");

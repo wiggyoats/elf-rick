@@ -250,6 +250,17 @@ PwLinearWind pw_linear;
     bool pc2 = false, wet_density = false, tendency_ainc = false;
     int ts_start = 1, window_length = 0;
   } iau;
+  // &nudging, &files nudging_directory and nudging_filename (nudging.cpp): theta and the wind relaxed towards a reference
+  // file when &external_forcing theta_forcing and wind_forcing are 'nudging'
+  struct Nudging {
+    bool on = false;
+    std::string method = "convolution", source = "ecmwf", directory, filename;
+    double relax_time_theta = 0, relax_time_u = 0, relax_time_v = 0;  // hours
+    double spinup_start = 0, spinup_end = 0, stop_time = 0;           // hours
+    int level_bottom = 0, level_taper_bottom = 0, level_taper_top = 0, level_top = 0, min_tropopause_level = 0, num_ref_data_levels = 137;
+    int spectral_kmax = 0, spectral_kmin = 0, spectral_stencil_extent = 0;
+    double spectral_envelope_width = 0;
+  } nudging;
   // &initial_temperature perturb='random': Gaussian-free uniform noise of +-size on theta between start and end (m)
   bool theta_perturb_random = false;
   r_def theta_pert_size = 0, theta_pert_start = 0, theta_pert_end = 0;
@@ -377,6 +388,7 @@ class AtmPhysics;      // atm_physics.hpp
 struct LamFields;      // lam.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
 struct IauState;   // iau.cpp: the analysis increments
+struct NudgingState;  // nudging.cpp: the reference file's fields and time axis
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
 const lfric::Field& get_detj_at_w3(Model& model);
@@ -415,6 +427,7 @@ struct Model {
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
   std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
+  std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
