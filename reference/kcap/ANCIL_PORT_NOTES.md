@@ -204,3 +204,31 @@ variables are not), then print the same from the port.
 - Processing (`init_lbcs_file_alg`, then every step `update_lbcs_file_alg`): lbc_v_u = 0; `combine_lbc_winds` (combine_w2_field kernel, then times dA); `map_lbc_inputs`: qsum = 1-q-qcl-qcf-qrain, m_x = q_x/qsum; moist_dyn gas_law from m_v, total_mass = 1+m_v, water = 1; lbc_rho = 0.2 then `hydrostatic_balance` (recompute_rho, exner kept, masked by the W3 LBC mask, at `lbc_eos_height`); `define_boundary_u` (boundary_u_driving = lbc_u * w2_boundary_mask).
 - Blending (`lam_blend_lbc`, um2lfric case): u, exner, rho, theta, and only m_v, m_cl, m_s, m_r; with CASIM the number fields nr, ns, ni, ng get 1e4 in the blending zone (overwrite_blending_zone, depth rim_width). `overwrite_blending_zone` in the transport and physics predictors uses lbc_u and lbc_theta unchanged.
 - Port: `port/src/apps/gungho_model/lbc_file.cpp`. Case `lam-ral4-lbcfile-seuk` with the stand-in file from `reference/scripts/make_standin_lbcs.py`.
+
+## Incremental analysis update (IAU, section_choice iau)
+
+Source: `physics_schemes_interface/source/algorithm/iau/` (iau_main_alg, update_iau_inc_alg, iau_humidity_inc_alg, iau_pc2_assimilation_alg, dry_rho_alg), `kernel/iau/`,
+`gungho/source/driver/gungho_driver_mod.F90` (~280-330, ~486), `gungho_init_fields_mod.X90` (~1188), `iau_time_control_mod.F90`, `create_iau_fields_mod.F90`, `iau_multifile_io_mod.F90`.
+
+- **Namelists**: `&section_choice` `iau`, `iau_sst`, `iau_surf`; `&iau` `iau_mode` (`instantaneous`, `time_window`, `time_mixed`), `iau_ts_start`, `iau_window_length` (s), `iau_tendency_ainc`
+  (weight dt instead of 1/ts_num), `iau_wet_density`, `iau_pc2`, `iau_use_pertinc`, `iau_use_addinf`, `iau_use_bcorr`, `iau_use_level_one_temp`, `iau_outerloop`, `iau_ainc_multifile`;
+  `&files` `iau_path` (`<path>.nc`, XIOS file id `iau`; also `iau_pert`, `iau_surf`, `iau_sst` in the suite's `file_def_iau.xml`).
+- **Files and fields**: the `iau` file holds u_in_w3, v_in_w3, exner, rho_r2 (half levels), q, qcf, qcl, theta (full levels) and dust1_mmr, dust2_mmr (full levels; XIOS reads every field of the
+  file definition, so a file without them stops the run at `close_context_definition`). Read at `initialise_model_data` into `iau_fields` as `u_in_w3_inc` ... `rho_r2_inc`
+  (log "IAU: read file in initialise", "Reading X_inc"). There is no `rho_inc` field in any file definition, so dry density increments cannot be read.
+- **Window**: `ts_num = nint(window_length / dt) + 1`, `ts_end = ts_start + ts_num - 1`; `iau_main_alg` (start of each step, after the LBC update, before `stph_rp_main_alg`) activates ainc
+  for `ts_start <= step <= ts_end`; the weight is 1/ts_num (dt with `iau_tendency_ainc`; 1 for 'instantaneous'). 'instantaneous' and 'time_mixed' add the increments once, in the driver's
+  initialise (after `initialise_model`; not with `checkpoint_read` or `iau_outerloop`), then remove `iau_fields`. addinf and bcorr (multifile io, their own XIOS contexts) are active all run.
+- **update_iau_alg**: log "IAU: calling iau on timestep N" (I10); INFO "Min/max X = " lines in the order theta, exner, u_in_w3, v_in_w3, q, qcl, qcf, rho_r2 (`_inc`); mean/rms lines;
+  `calc_total_inc_alg` (tot = 0, then tot += weight * inc; log "IAU: weight used for analysis increments = " F16.8); `add_iau_inc`; `moist_dyn_factors_alg`; `map_physics_fields_alg`.
+- **add_iau_inc**: save theta and the six m_X; theta += inc, exner += inc, exner_wth = sample to Wtheta; wind: `set_wind(u_inc, u_tot, v_tot, 0)`, dof 6 of every cell zeroed, u += u_inc;
+  `iau_humidity_inc` (q = m / total_mass, q_v += q_tot, q_cl += qcl_tot, q_s += qcf_tot (the file's qcf goes to snow), `q_limit_test` (floor 1e-8, zero fractions with zero condensate),
+  one_minus_qs = 1 - sum q, m = q / one_minus_qs); `iau_pc2_assimilation` if `iau_pc2` (`pc2_homog_iau` with the earlier T and p, `iau_pc2_cff`, `pc2_checks`, lower and upper bounds, acf = bcf);
+  T = exner_wth * theta, p = p_zero * (T/theta)**(1/kappa); `locate_tropopause`; `iau_humidity_checks` (saturation limit with qsat_wat_mix; tropopause limits: RH floor 0.01 below, reset to the
+  earlier m_v and zero condensate above); `dry_rho` (wet: rho_r2 inc / (R+z)^2 times one_minus_qs, rho += that). In dry_rho the multiplication mixes W3 and Wtheta layouts (UPSTREAM_ISSUES N28).
+- **Suite DA configs** (`rose-app-da.conf`, `-eda`, `-eda_jada`; tasks nwp_gal10_da, _eda, _eda_jada, C12, 144 steps of 1800 s, 6 ranks): all `iau_wet_density` and `iau_pc2`; da: instantaneous with
+  addinf and bcorr; eda: time_window (ts_start 1, 21600 s) with multifile, pertinc, level_one_temp, iau_sst and iau_surf; eda_jada: time_mixed. All start from `checkpoint_dump` Met Office data.
+- **Port** (`port/src/apps/gungho_model/iau.cpp`): ainc of one file, wet density, 'instantaneous' and 'time_window' (ts_start 1), `iau_pc2` on or off, tendency weights. Refused ("not ported"):
+  dry density, time_mixed, pertinc, addinf, bcorr, `iau_ainc_multifile`, `iau_outerloop`, `iau_use_level_one_temp`, `iau_sst`, `iau_surf`, several processes (XIOS here has no parallel netCDF), and
+  `iau_ts_start > 1` (the Fortran segfaults: UPSTREAM_ISSUES N27). Cases `glob-gal10-iau` (window of 4 steps, weight 0.25, PC2) and `glob-gal10-iau-inst` from the stand-in file
+  `reference/scripts/make_standin_iau.py` (synthetic values, git-ignored under `reference/atm/*/iau/`): both match the Fortran bit for bit. The iau kernels have no kcap capture sites.
