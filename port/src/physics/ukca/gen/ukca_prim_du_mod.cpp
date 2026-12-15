@@ -15,6 +15,7 @@
 #include "physics/ukca/modules/ukca_mode_setup.hpp"
 #include "physics/ukca/modules/ukca_constants.hpp"
 #include "physics/fortran.hpp"
+#include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -43,6 +44,8 @@ void ukca_prim_du(int row_length, int rows, int model_levels, int ndiv, int verb
   [[maybe_unused]] double mm_da = uninit_value<double>();
   [[maybe_unused]] A2<double> fracduem(1, ndiv, 1, nmodes);
   [[maybe_unused]] int errcode = uninit_value<int>();
+  using ukca_constants::pi;
+  using ukca_environment_fields_mod::drep;
   std::string cmessage;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   mm_da = ((avogadro * boltzmann) / rgas);

@@ -134,6 +134,9 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
   [[maybe_unused]] A3<double> conv_aircraftems(1, row_length, 1, rows, 1, model_levels);
   [[maybe_unused]] A3<double> tmp3dems;
   static lg firstcall = true;
+  using ukca_config_defs_mod::n_boundary_vals;
+  using ukca_config_defs_mod::lbc_mmr;
+  using ukca_config_defs_mod::lbc_spec;
   std::string cmessage;
   std::string mapped_tracer;
   [[maybe_unused]] static A1<std::string> nm_tracer;
@@ -192,7 +195,7 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     }
     if ((ukca_config.l_ukca_chem && (method == int_method_nr))) {
       if ([&]() { for (int _i13 = em_chem_spec.lb(1); _i13 <= em_chem_spec.ub(1); ++_i13) if ((fstreq(std::string(em_chem_spec(_i13)), std::string("NO_aircrft")))) return true; return false; }()) {
-        throw std::runtime_error("ukca_add_emiss: lines 358-358 not ported (not run in the BOMEX reference)");
+        molmass = A1<double>(1, (n_use_emissions - 1));
       } else {
         molmass = A1<double>(1, n_use_emissions);
       }
@@ -206,7 +209,23 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
         throw std::runtime_error("ukca_add_emiss: lines 371-385 not ported (not run in the BOMEX reference)");
       }
       if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_cristrat)) {
-        throw std::runtime_error("ukca_add_emiss: lines 399-422 not ported (not run in the BOMEX reference)");
+        lbc_molmass = A1<double>(1, n_boundary_vals);
+        for (int _i17 = lbc_molmass.lb(1); _i17 <= lbc_molmass.ub(1); ++_i17)
+          lbc_molmass(_i17) = 0.0;
+        { const int _e18 = n_boundary_vals;
+        for (k = 1; k <= _e18; ++k) {
+          lbc_molmass(k) = get_molmass(std::string(lbc_spec(k)));
+        } }
+        n = 0;
+        { const int _e19 = n_boundary_vals;
+        for (k = 1; k <= _e19; ++k) {
+          if ((lbc_molmass(k) < small_number)) {
+            throw std::runtime_error("ukca_add_emiss: lines 410-414 not ported (not run in the BOMEX reference)");
+          }
+        } }
+        if ((n > 0)) {
+          throw std::runtime_error("ukca_add_emiss: lines 418-421 not ported (not run in the BOMEX reference)");
+        }
       }
     }
     if ((printstatus > prstatus_normal)) {
@@ -398,7 +417,22 @@ void ukca_add_emiss(int row_length, int rows, int model_levels, int bl_levels, i
     { const int _e61 = jpctr;
     for (k = 1; k <= _e61; ++k) {
       if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_cristrat)) {
-        throw std::runtime_error("ukca_add_emiss: lines 777-918 not ported (not run in the BOMEX reference)");
+        { const int _e65 = n_boundary_vals;
+        for (l = 1; l <= _e65; ++l) {
+          if (ukca_config.l_ukca_emsdrvn_ch4) {
+            throw std::runtime_error("ukca_add_emiss: lines 781-907 not ported (not run in the BOMEX reference)");
+          } else {
+            if ((fstreq(std::string(advt(k)), std::string(lbc_spec(l))))) {
+              for (int _i68 = 1; _i68 <= model_levels; ++_i68)
+                for (int _i67 = 1; _i67 <= rows; ++_i67)
+                  for (int _i66 = 1; _i66 <= row_length; ++_i66)
+                    em_field(_i66, _i67, _i68, k) = 0;
+              for (int _i70 = 1; _i70 <= rows; ++_i70)
+                for (int _i69 = 1; _i69 <= row_length; ++_i69)
+                  em_field(_i69, _i70, surface_level, k) = (((((lbc_mmr(l) - tracers(_i69, _i70, surface_level, k))) * mass(_i69, _i70, surface_level)) / surf_area(_i69, _i70)) / timestep);
+            }
+          }
+        } }
       }
     } }
   }

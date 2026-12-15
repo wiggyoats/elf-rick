@@ -169,3 +169,39 @@ sub('gen/ukca_calcnucrate.cpp',
           }
         }
 ''')
+
+
+# fastjx_inphot reads the FastJX data files (FastJX, roadmap item 5, not ported): ukca_init calls the hand stub, which reads nothing
+sub('gen/um_ukca_init_mod.cpp', '#include "physics/ukca/gen/fastjx_inphot_mod.hpp"', '#include "physics/ukca/hand/fastjx_inphot.hpp"  // hand')
+
+# asad_flux_dat.f90:9347 asad_chemical_fluxes(:)%reactants(1) = initstring (component section), :9502 ANY(...%reactants(1) == initstring)
+sub('gen/asad_flux_dat.cpp',
+    '''  /* F2C-UNSUPPORTED (line 9347): section used as element */
+  throw std::runtime_error("asad_load_default_fluxes: line 9347 not ported (section used as element)");''',
+    '''  for (int i_ = asad_chemical_fluxes.lb(1); i_ <= asad_chemical_fluxes.ub(1); ++i_) asad_chemical_fluxes(i_).reactants(1) = initstring;  // hand: 9347''')
+sub('gen/asad_flux_dat.cpp',
+    '''  /* F2C-UNSUPPORTED (line 9502): any without arrays */
+  throw std::runtime_error("asad_load_default_fluxes: line 9502 not ported (any without arrays)");''',
+    '''  for (int i_ = asad_chemical_fluxes.lb(1); i_ <= asad_chemical_fluxes.ub(1); ++i_)  // hand: 9502 ANY(%reactants(1) == initstring)
+    if (asad_chemical_fluxes(i_).reactants(1) == initstring)
+      throw std::runtime_error("asad_flux_dat: Updating asad_chemical_fluxes failed - array not completely filled");''')
+
+# photol_setup (photol_setup_mod.f90:532-550): CALL copy_config_value(x, photol_config%x), a generic interface the translator does not resolve
+for _ln, _nm in zip([532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 547, 548, 549, 550],
+                    'fl q1d qo2 qo3 qqq qrayl tqq wl daa paa qaa raa saa waa jind jfacta jlabel titlej'.split()):
+    sub('gen/photol_setup_mod.cpp',
+        '    /* F2C-UNSUPPORTED (line %d): unknown routine copy_config_value */\n'
+        '    throw std::runtime_error("photol_setup: line %d not ported (unknown routine copy_config_value)");' % (_ln, _ln),
+        '    copy_config_value(%s_p, photol_config.%s);  // hand: %d' % (_nm, _nm, _ln))
+sub('gen/photol_setup_mod.cpp', '#include "physics/ukca/types.hpp"', '#include "physics/ukca/types.hpp"\n#include "physics/ukca/hand/copy_config_value.hpp"')
+
+# asad_spimpmjp.f90:574 coeff = DOT_PRODUCT(G_f(jl,:), delta_G(jl,:)) / DOT_PRODUCT(delta_G(jl,:), delta_G(jl,:)) (sequential sums, as the inline loop)
+sub('gen/asad_spimpmjp.cpp',
+    '''          /* F2C-UNSUPPORTED (line 574): intrinsic dot_product */
+          throw std::runtime_error("asad_spimpmjp: line 574 not ported (intrinsic dot_product)");''',
+    '''          {  // hand: 574
+            double dp1_ = 0.0, dp2_ = 0.0;
+            for (int k_ = g_f.lb(2); k_ <= g_f.ub(2); ++k_) dp1_ += g_f(jl, k_) * delta_g(jl, k_);
+            for (int k_ = delta_g.lb(2); k_ <= delta_g.ub(2); ++k_) dp2_ += delta_g(jl, k_) * delta_g(jl, k_);
+            coeff = dp1_ / dp2_;
+          }''')

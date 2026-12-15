@@ -360,4 +360,5 @@ inline const std::string diagname_p_tropopause = "tropopause_air_pressure";
 inline const std::string diagname_o3_column_du = "equivalent_thickness_at_stp_of_atmosphere_ozone_content";
 inline const std::string diagname_plumeria_height = "plumeria_height_of_explosive_eruptions";
 
+inline const std::string fldname_passive_o3 = "PASSIVE O3";
 }  // namespace lfric::physics::uk::ukca_fieldname_mod

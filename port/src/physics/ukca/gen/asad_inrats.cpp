@@ -159,6 +159,7 @@ void asad_inrats() {
   using asad_mod::nhrkx;
   using asad_mod::nlmajmin;
   using asad_mod::nuni;
+  using asad_mod::nprkx;
   using asad_mod::nspi;
   using asad_mod::ntrf;
   using asad_mod::ntrkx;
@@ -399,11 +400,14 @@ void asad_inrats() {
   for (jj = 1; jj <= _e31; ++jj) {
     { const int _e32 = jpspec;
     for (js = 1; js <= _e32; ++js) {
-      throw std::runtime_error("asad_inrats: lines 701-703 not ported (not run in the BOMEX reference)");
+      { const int _e33 = jpspj;
+      for (jspj = 1; jspj <= _e33; ++jspj) {
+        if ((fstreq(std::string(speci(js)), std::string(spj(jj, jspj))))) ispj(jj, jspj) = js;
+      } }
     } }
   } }
-  { const int _e33 = jpfrpj;
-  for (jf = 1; jf <= _e33; ++jf) {
+  { const int _e34 = jpfrpj;
+  for (jf = 1; jf <= _e34; ++jf) {
     ind = ((jf + jpfrpb) + jpfrpt);
     frpx(ind) = frpj(jf);
   } }
@@ -412,8 +416,8 @@ void asad_inrats() {
       throw std::runtime_error("asad_inrats: lines 721-724 not ported (not run in the BOMEX reference)");
     }
     icount = 1;
-    { const int _e34 = jphk;
-    for (k = 1; k <= _e34; ++k) {
+    { const int _e35 = jphk;
+    for (k = 1; k <= _e35; ++k) {
       sph(k, 1) = rath_defs(k).react1;
       sph(k, 2) = rath_defs(k).react2;
       sph(k, 3) = rath_defs(k).prod1;
@@ -424,88 +428,100 @@ void asad_inrats() {
         throw std::runtime_error("asad_inrats: lines 735-740 not ported (not run in the BOMEX reference)");
       }
     } }
-    { const int _e35 = jphk;
-    for (jh = 1; jh <= _e35; ++jh) {
-      { const int _e36 = jpspec;
-      for (js = 1; js <= _e36; ++js) {
-        { const int _e37 = jpsph;
-        for (jsph = 1; jsph <= _e37; ++jsph) {
+    { const int _e36 = jphk;
+    for (jh = 1; jh <= _e36; ++jh) {
+      { const int _e37 = jpspec;
+      for (js = 1; js <= _e37; ++js) {
+        { const int _e38 = jpsph;
+        for (jsph = 1; jsph <= _e38; ++jsph) {
           if ((fstreq(std::string(speci(js)), std::string(sph(jh, jsph))))) isph(jh, jsph) = js;
         } }
       } }
     } }
-    { const int _e38 = jpfrph;
-    for (jf = 1; jf <= _e38; ++jf) {
+    { const int _e39 = jpfrph;
+    for (jf = 1; jf <= _e39; ++jf) {
       ind = (((jf + jpfrpb) + jpfrpt) + jpfrpj);
       frpx(ind) = frph(jf);
     } }
   }
   nuni = 0;
-  { const int _e39 = jpbk;
-  for (jr = 1; jr <= _e39; ++jr) {
+  { const int _e40 = jpbk;
+  for (jr = 1; jr <= _e40; ++jr) {
     if ((ispb(jr, 2) == 0)) {
       throw std::runtime_error("asad_inrats: lines 770-775 not ported (not run in the BOMEX reference)");
     }
   } }
-  { const int _e40 = jptk;
-  for (jr = 1; jr <= _e40; ++jr) {
+  { const int _e41 = jptk;
+  for (jr = 1; jr <= _e41; ++jr) {
     if ((ispt(jr, 2) == 0)) {
-      throw std::runtime_error("asad_inrats: lines 781-786 not ported (not run in the BOMEX reference)");
+      nuni = (nuni + 1);
+      ntrkx(jr) = nuni;
+      { const int _e42 = jpspt;
+      for (jp = 1; jp <= _e42; ++jp) {
+        nspi(nuni, jp) = ispt(jr, jp);
+      } }
+      if ((ifrptx(jr) != 0)) nfrpx(nuni) = (ifrptx(jr) + jpfrpb);
     }
   } }
-  { const int _e41 = jppj;
-  for (jr = 1; jr <= _e41; ++jr) {
+  { const int _e43 = jppj;
+  for (jr = 1; jr <= _e43; ++jr) {
     if ((ispj(jr, 2) == 0)) {
-      throw std::runtime_error("asad_inrats: lines 792-797 not ported (not run in the BOMEX reference)");
+      nuni = (nuni + 1);
+      nprkx(jr) = nuni;
+      { const int _e44 = jpspj;
+      for (jp = 1; jp <= _e44; ++jp) {
+        nspi(nuni, jp) = ispj(jr, jp);
+      } }
+      if ((ifrpjx(jr) != 0)) nfrpx(nuni) = ((ifrpjx(jr) + jpfrpb) + jpfrpt);
     }
   } }
   if ((jphk > 0)) {
-    { const int _e42 = jphk;
-    for (jr = 1; jr <= _e42; ++jr) {
+    { const int _e45 = jphk;
+    for (jr = 1; jr <= _e45; ++jr) {
       if ((isph(jr, 2) == 0)) {
         throw std::runtime_error("asad_inrats: lines 804-810 not ported (not run in the BOMEX reference)");
       }
     } }
   }
   ix = nuni;
-  { const int _e43 = jpbk;
-  for (jr = 1; jr <= _e43; ++jr) {
+  { const int _e46 = jpbk;
+  for (jr = 1; jr <= _e46; ++jr) {
     if ((ispb(jr, 2) != 0)) {
       ix = (ix + 1);
       nbrkx(jr) = ix;
-      { const int _e44 = jpspb;
-      for (jp = 1; jp <= _e44; ++jp) {
+      { const int _e47 = jpspb;
+      for (jp = 1; jp <= _e47; ++jp) {
         nspi(ix, jp) = ispb(jr, jp);
       } }
       if ((ifrpbx(jr) != 0)) nfrpx(ix) = ifrpbx(jr);
     }
   } }
-  { const int _e45 = jptk;
-  for (jr = 1; jr <= _e45; ++jr) {
+  { const int _e48 = jptk;
+  for (jr = 1; jr <= _e48; ++jr) {
     if ((ispt(jr, 2) != 0)) {
       ix = (ix + 1);
       ntrkx(jr) = ix;
-      { const int _e46 = jpspt;
-      for (jp = 1; jp <= _e46; ++jp) {
+      { const int _e49 = jpspt;
+      for (jp = 1; jp <= _e49; ++jp) {
         nspi(ix, jp) = ispt(jr, jp);
       } }
       if ((ifrptx(jr) != 0)) nfrpx(ix) = (ifrptx(jr) + jpfrpb);
     }
   } }
-  { const int _e47 = jppj;
-  for (jr = 1; jr <= _e47; ++jr) {
+  { const int _e50 = jppj;
+  for (jr = 1; jr <= _e50; ++jr) {
     if ((ispj(jr, 2) != 0)) {
       throw std::runtime_error("asad_inrats: lines 843-848 not ported (not run in the BOMEX reference)");
     }
   } }
   if ((jphk > 0)) {
-    { const int _e48 = jphk;
-    for (jr = 1; jr <= _e48; ++jr) {
+    { const int _e51 = jphk;
+    for (jr = 1; jr <= _e51; ++jr) {
       if ((isph(jr, 2) != 0)) {
         ix = (ix + 1);
         nhrkx(jr) = ix;
-        { const int _e49 = jpsph;
-        for (jp = 1; jp <= _e49; ++jp) {
+        { const int _e52 = jpsph;
+        for (jp = 1; jp <= _e52; ++jp) {
           nspi(ix, jp) = isph(jr, jp);
         } }
         if ((ifrphx(jr) != 0)) nfrpx(ix) = (((ifrphx(jr) + jpfrpb) + jpfrpt) + jpfrpj);

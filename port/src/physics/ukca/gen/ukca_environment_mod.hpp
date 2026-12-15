@@ -23,4 +23,6 @@ void set_field_2d_real_k(int i_field, int i1, int i2, int j1, int j2, int k1, in
 void set_field_3d_real(int i_field, int i1, int i2, int j1, int j2, int k1, int k2, A3<double>& field_data, A3<double>& env_field);
 void set_field_1d_real(int i_field, int i1, int i2, A1<double>& field_data, A1<double>& env_field);
 
+void ukca_set_environment_4d_real(std::string varname, A4<double>& field_data, int& error_code, std::string* error_message_p, std::string* error_routine_p, int* field_index_p);
+void set_field_4d_real(int i_field, int i1, int i2, int j1, int j2, int k1, int k2, int n1, int n2, A4<double>& field_data, A4<double>& env_field);
 }  // namespace lfric::physics::uk

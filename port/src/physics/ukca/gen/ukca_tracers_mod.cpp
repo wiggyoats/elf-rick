@@ -90,6 +90,7 @@ void init_tracer_req(ukca_config_spec_type& config, std::string* advt_p, int& er
   using ukca_fieldname_mod::fldname_acc_ins_mp;
   using ukca_fieldname_mod::fldname_cor_ins_mp;
   using ukca_fieldname_mod::fldname_sup_ins_mp;
+  using ukca_fieldname_mod::fldname_passive_o3;
   using ukca_tracers_mod::all_tracers_names;
   using ukca_tracers_mod::n_tracers;
   using ukca_tracers_mod::l_tracer_req_available;
@@ -188,7 +189,8 @@ void init_tracer_req(ukca_config_spec_type& config, std::string* advt_p, int& er
     }
   } }
   if ((config.l_ukca_strattrop || config.l_ukca_strat)) {
-    throw std::runtime_error("init_tracer_req: lines 331-332 not ported (not run in the BOMEX reference)");
+    n = (n + 1);
+    if ((n <= n_max)) fld_names(n) = fldname_passive_o3;
   }
   if (config.l_ukca_ageair) {
     throw std::runtime_error("init_tracer_req: lines 337-338 not ported (not run in the BOMEX reference)");

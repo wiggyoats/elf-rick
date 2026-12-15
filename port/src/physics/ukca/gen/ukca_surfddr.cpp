@@ -466,25 +466,137 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
       for (n = 1; n <= _e31; ++n) {
         { const auto _c32 = speci(nldepd(n));
         if (fstreq(std::string(_c32), std::string("O3        ")) || fstreq(std::string(_c32), std::string("O3S       "))) {
-          throw std::runtime_error("ukca_surfddr: lines 629-635 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 219.3;
+            rsurf((rsurf.lb(1) + 1), n) = 233.0;
+            rsurf((rsurf.lb(1) + 2), n) = 355.0;
+            rsurf((rsurf.lb(1) + 3), n) = 309.3;
+            rsurf((rsurf.lb(1) + 4), n) = 358.2;
+            rsurf((rsurf.lb(1) + 5), n) = 444.4;
+            rsurf((rsurf.lb(1) + 6), n) = 2000.0;
+            rsurf((rsurf.lb(1) + 7), n) = 645.2;
+            rsurf((rsurf.lb(1) + 8), n) = 2000.0;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 200.0;
+            rsurf((rsurf.lb(1) + 1), n) = 200.0;
+            rsurf((rsurf.lb(1) + 2), n) = 200.0;
+            rsurf((rsurf.lb(1) + 3), n) = 200.0;
+            rsurf((rsurf.lb(1) + 4), n) = 400.0;
+            rsurf((rsurf.lb(1) + 5), n) = 800.0;
+            rsurf((rsurf.lb(1) + 6), n) = 2200.0;
+            rsurf((rsurf.lb(1) + 7), n) = 800.0;
+            rsurf((rsurf.lb(1) + 8), n) = 2500.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("NO2       ")) || fstreq(std::string(_c32), std::string("NO3       "))) {
-          throw std::runtime_error("ukca_surfddr: lines 638-644 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 364.1;
+            rsurf((rsurf.lb(1) + 1), n) = 291.3;
+            rsurf((rsurf.lb(1) + 2), n) = 443.8;
+            rsurf((rsurf.lb(1) + 3), n) = 386.6;
+            rsurf((rsurf.lb(1) + 4), n) = 447.8;
+            rsurf((rsurf.lb(1) + 5), n) = 555.6;
+            rsurf((rsurf.lb(1) + 6), n) = 2500.0;
+            rsurf((rsurf.lb(1) + 7), n) = 806.5;
+            rsurf((rsurf.lb(1) + 8), n) = 2500.0;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 225.0;
+            rsurf((rsurf.lb(1) + 1), n) = 225.0;
+            rsurf((rsurf.lb(1) + 2), n) = 400.0;
+            rsurf((rsurf.lb(1) + 3), n) = 400.0;
+            rsurf((rsurf.lb(1) + 4), n) = 600.0;
+            rsurf((rsurf.lb(1) + 5), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 6), n) = 2600.0;
+            rsurf((rsurf.lb(1) + 7), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 8), n) = 3500.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("NO        "))) {
-          throw std::runtime_error("ukca_surfddr: lines 646-652 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 2184.5;
+            rsurf((rsurf.lb(1) + 1), n) = 1747.6;
+            rsurf((rsurf.lb(1) + 2), n) = 3662.7;
+            rsurf((rsurf.lb(1) + 3), n) = 2319.6;
+            rsurf((rsurf.lb(1) + 4), n) = 2686.8;
+            rsurf((rsurf.lb(1) + 5), n) = 3333.3;
+            rsurf((rsurf.lb(1) + 6), n) = 15000.0;
+            rsurf((rsurf.lb(1) + 7), n) = 4838.7;
+            rsurf((rsurf.lb(1) + 8), n) = 15000.0;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 1350.0;
+            rsurf((rsurf.lb(1) + 1), n) = 1350.0;
+            rsurf((rsurf.lb(1) + 2), n) = 2400.0;
+            rsurf((rsurf.lb(1) + 3), n) = 2400.0;
+            rsurf((rsurf.lb(1) + 4), n) = 3600.0;
+            rsurf((rsurf.lb(1) + 5), n) = 72000.0;
+            rsurf((rsurf.lb(1) + 6), n) = r_null;
+            rsurf((rsurf.lb(1) + 7), n) = 72000.0;
+            rsurf((rsurf.lb(1) + 8), n) = 21000.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("HNO3      ")) || fstreq(std::string(_c32), std::string("HONO2     ")) || fstreq(std::string(_c32), std::string("B2ndry    ")) || fstreq(std::string(_c32), std::string("A2ndry    ")) || fstreq(std::string(_c32), std::string("N2O5      "))) {
-          throw std::runtime_error("ukca_surfddr: lines 654-658 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 8.5;
+            rsurf((rsurf.lb(1) + 1), n) = 8.4;
+            rsurf((rsurf.lb(1) + 2), n) = 13.2;
+            rsurf((rsurf.lb(1) + 3), n) = 12.0;
+            rsurf((rsurf.lb(1) + 4), n) = 62.3;
+            rsurf((rsurf.lb(1) + 5), n) = 12.8;
+            rsurf((rsurf.lb(1) + 6), n) = 13.9;
+            rsurf((rsurf.lb(1) + 7), n) = 16.0;
+            rsurf((rsurf.lb(1) + 8), n) = 19.4;
+          } else {
+            for (int _i40 = rsurf.lb(1); _i40 <= rsurf.ub(1); ++_i40)
+              rsurf(_i40, n) = tenpointzero((_i40 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("HNO4      ")) || fstreq(std::string(_c32), std::string("HO2NO2    "))) {
-          throw std::runtime_error("ukca_surfddr: lines 660-664 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 17.0;
+            rsurf((rsurf.lb(1) + 1), n) = 16.8;
+            rsurf((rsurf.lb(1) + 2), n) = 26.4;
+            rsurf((rsurf.lb(1) + 3), n) = 24.0;
+            rsurf((rsurf.lb(1) + 4), n) = 24.9;
+            rsurf((rsurf.lb(1) + 5), n) = 25.7;
+            rsurf((rsurf.lb(1) + 6), n) = 27.7;
+            rsurf((rsurf.lb(1) + 7), n) = 32.1;
+            rsurf((rsurf.lb(1) + 8), n) = 38.8;
+          } else {
+            for (int _i42 = rsurf.lb(1); _i42 <= rsurf.ub(1); ++_i42)
+              rsurf(_i42, n) = tenpointzero((_i42 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("ISON      ")) || fstreq(std::string(_c32), std::string("HOC2H4NO3 ")) || fstreq(std::string(_c32), std::string("RTX24NO3  ")) || fstreq(std::string(_c32), std::string("RN9NO3    ")) || fstreq(std::string(_c32), std::string("RN12NO3   ")) || fstreq(std::string(_c32), std::string("RN15NO3   ")) || fstreq(std::string(_c32), std::string("RN18NO3   ")) || fstreq(std::string(_c32), std::string("RU14NO3   ")) || fstreq(std::string(_c32), std::string("RTN28NO3  ")) || fstreq(std::string(_c32), std::string("RTN25NO3  ")) || fstreq(std::string(_c32), std::string("RTX28NO3  ")) || fstreq(std::string(_c32), std::string("RTX22NO3  ")) || fstreq(std::string(_c32), std::string("RA22NO3   ")) || fstreq(std::string(_c32), std::string("RA25NO3   ")) || fstreq(std::string(_c32), std::string("RTN23NO3  ")) || fstreq(std::string(_c32), std::string("RU12NO3   ")) || fstreq(std::string(_c32), std::string("RU10NO3   ")) || fstreq(std::string(_c32), std::string("RA13NO3   ")) || fstreq(std::string(_c32), std::string("RA16NO3   ")) || fstreq(std::string(_c32), std::string("RA19NO3   "))) {
-          throw std::runtime_error("ukca_surfddr: lines 672-677 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 582.5;
+            rsurf((rsurf.lb(1) + 1), n) = 466.0;
+            rsurf((rsurf.lb(1) + 2), n) = 710.1;
+            rsurf((rsurf.lb(1) + 3), n) = 618.6;
+            rsurf((rsurf.lb(1) + 4), n) = 716.5;
+            rsurf((rsurf.lb(1) + 5), n) = 888.9;
+            rsurf((rsurf.lb(1) + 6), n) = 4000.0;
+            rsurf((rsurf.lb(1) + 7), n) = 1290.3;
+            rsurf((rsurf.lb(1) + 8), n) = 4000.0;
+          } else {
+            for (int _i44 = rsurf.lb(1); _i44 <= rsurf.ub(1); ++_i44)
+              rsurf(_i44, n) = tenpointzero((_i44 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("HCl       ")) || fstreq(std::string(_c32), std::string("HOCl      ")) || fstreq(std::string(_c32), std::string("HBr       ")) || fstreq(std::string(_c32), std::string("HOBr      "))) {
-          throw std::runtime_error("ukca_surfddr: lines 679-683 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 8.5;
+            rsurf((rsurf.lb(1) + 1), n) = 8.4;
+            rsurf((rsurf.lb(1) + 2), n) = 13.2;
+            rsurf((rsurf.lb(1) + 3), n) = 12.0;
+            rsurf((rsurf.lb(1) + 4), n) = 62.3;
+            rsurf((rsurf.lb(1) + 5), n) = 12.8;
+            rsurf((rsurf.lb(1) + 6), n) = 13.9;
+            rsurf((rsurf.lb(1) + 7), n) = 16.0;
+            rsurf((rsurf.lb(1) + 8), n) = 19.4;
+          } else {
+            for (int _i46 = rsurf.lb(1); _i46 <= rsurf.ub(1); ++_i46)
+              rsurf(_i46, n) = r_null_tile((_i46 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("H2SO4     "))) {
           if (l_fix_improve_drydep) {
@@ -498,8 +610,8 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
             rsurf((rsurf.lb(1) + 7), n) = 160.4;
             rsurf((rsurf.lb(1) + 8), n) = 194.2;
           } else {
-            for (int _i34 = rsurf.lb(1); _i34 <= rsurf.ub(1); ++_i34)
-              rsurf(_i34, n) = r_null_tile((_i34 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+            for (int _i48 = rsurf.lb(1); _i48 <= rsurf.ub(1); ++_i48)
+              rsurf(_i48, n) = r_null_tile((_i48 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
           }
         }
         else if (fstreq(std::string(_c32), std::string("H2O2      ")) || fstreq(std::string(_c32), std::string("HOOH      "))) {
@@ -514,39 +626,112 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
             rsurf((rsurf.lb(1) + 7), n) = 160.4;
             rsurf((rsurf.lb(1) + 8), n) = 194.2;
           } else {
-            for (int _i36 = rsurf.lb(1); _i36 <= rsurf.ub(1); ++_i36)
-              rsurf(_i36, n) = tenpointzero((_i36 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
+            for (int _i50 = rsurf.lb(1); _i50 <= rsurf.ub(1); ++_i50)
+              rsurf(_i50, n) = tenpointzero((_i50 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
           }
         }
         else if (fstreq(std::string(_c32), std::string("CH3OOH    ")) || fstreq(std::string(_c32), std::string("MeOOH     ")) || fstreq(std::string(_c32), std::string("C2H5OOH   ")) || fstreq(std::string(_c32), std::string("EtOOH     ")) || fstreq(std::string(_c32), std::string("n_C3H7OOH ")) || fstreq(std::string(_c32), std::string("i_C3H7OOH ")) || fstreq(std::string(_c32), std::string("n-PrOOH   ")) || fstreq(std::string(_c32), std::string("i-PrOOH   ")) || fstreq(std::string(_c32), std::string("MeCOCH2OOH")) || fstreq(std::string(_c32), std::string("ISOOH     ")) || fstreq(std::string(_c32), std::string("MACROOH   ")) || fstreq(std::string(_c32), std::string("MeCO3H    ")) || fstreq(std::string(_c32), std::string("MeCO2H    ")) || fstreq(std::string(_c32), std::string("HCOOH     ")) || fstreq(std::string(_c32), std::string("PropeOOH  ")) || fstreq(std::string(_c32), std::string("MEKOOH    ")) || fstreq(std::string(_c32), std::string("ALKAOOH   ")) || fstreq(std::string(_c32), std::string("AROMOOH   ")) || fstreq(std::string(_c32), std::string("BSVOC1    ")) || fstreq(std::string(_c32), std::string("BSVOC2    ")) || fstreq(std::string(_c32), std::string("ASVOC1    ")) || fstreq(std::string(_c32), std::string("ASVOC2    ")) || fstreq(std::string(_c32), std::string("ISOSVOC1  ")) || fstreq(std::string(_c32), std::string("ISOSVOC2  ")) || fstreq(std::string(_c32), std::string("s-BuOOH   ")) || fstreq(std::string(_c32), std::string("MVKOOH    ")) || fstreq(std::string(_c32), std::string("HACET     ")) || fstreq(std::string(_c32), std::string("EtCO3H    ")) || fstreq(std::string(_c32), std::string("HOCH2CO3H ")) || fstreq(std::string(_c32), std::string("RCOOH25   ")) || fstreq(std::string(_c32), std::string("HOC2H4OOH ")) || fstreq(std::string(_c32), std::string("RN10OOH   ")) || fstreq(std::string(_c32), std::string("RN13OOH   ")) || fstreq(std::string(_c32), std::string("RN16OOH   ")) || fstreq(std::string(_c32), std::string("RN19OOH   ")) || fstreq(std::string(_c32), std::string("RN8OOH    ")) || fstreq(std::string(_c32), std::string("RN11OOH   ")) || fstreq(std::string(_c32), std::string("RN14OOH   ")) || fstreq(std::string(_c32), std::string("RN17OOH   ")) || fstreq(std::string(_c32), std::string("RU14OOH   ")) || fstreq(std::string(_c32), std::string("RU12OOH   ")) || fstreq(std::string(_c32), std::string("RU10OOH   ")) || fstreq(std::string(_c32), std::string("NRU14OOH  ")) || fstreq(std::string(_c32), std::string("NRU12OOH  ")) || fstreq(std::string(_c32), std::string("RN9OOH    ")) || fstreq(std::string(_c32), std::string("RN12OOH   ")) || fstreq(std::string(_c32), std::string("RN15OOH   ")) || fstreq(std::string(_c32), std::string("RN18OOH   ")) || fstreq(std::string(_c32), std::string("NRN6OOH   ")) || fstreq(std::string(_c32), std::string("NRN9OOH   ")) || fstreq(std::string(_c32), std::string("NRN12OOH  ")) || fstreq(std::string(_c32), std::string("RA13OOH   ")) || fstreq(std::string(_c32), std::string("RA16OOH   ")) || fstreq(std::string(_c32), std::string("RA19OOH   ")) || fstreq(std::string(_c32), std::string("RTN28OOH  ")) || fstreq(std::string(_c32), std::string("NRTN28OOH ")) || fstreq(std::string(_c32), std::string("RTN26OOH  ")) || fstreq(std::string(_c32), std::string("RTN25OOH  ")) || fstreq(std::string(_c32), std::string("RTN24OOH  ")) || fstreq(std::string(_c32), std::string("RTN23OOH  ")) || fstreq(std::string(_c32), std::string("RTN14OOH  ")) || fstreq(std::string(_c32), std::string("RTN10OOH  ")) || fstreq(std::string(_c32), std::string("RTX28OOH  ")) || fstreq(std::string(_c32), std::string("RTX24OOH  ")) || fstreq(std::string(_c32), std::string("RTX22OOH  ")) || fstreq(std::string(_c32), std::string("NRTX28OOH ")) || fstreq(std::string(_c32), std::string("CARB7     ")) || fstreq(std::string(_c32), std::string("CARB10    ")) || fstreq(std::string(_c32), std::string("CARB13    ")) || fstreq(std::string(_c32), std::string("CARB16    ")) || fstreq(std::string(_c32), std::string("RA22OOH   ")) || fstreq(std::string(_c32), std::string("RA25OOH   ")) || fstreq(std::string(_c32), std::string("HPUCARB12 ")) || fstreq(std::string(_c32), std::string("DHPCARB9  ")) || fstreq(std::string(_c32), std::string("DHPR12OOH"))) {
-          for (int _i37 = rsurf.lb(1); _i37 <= rsurf.ub(1); ++_i37)
-            rsurf(_i37, n) = rooh((_i37 - (rsurf.lb(1)) + (rooh.lb(1))));
+          for (int _i51 = rsurf.lb(1); _i51 <= rsurf.ub(1); ++_i51)
+            rsurf(_i51, n) = rooh((_i51 - (rsurf.lb(1)) + (rooh.lb(1))));
         }
         else if (fstreq(std::string(_c32), std::string("PAN       ")) || fstreq(std::string(_c32), std::string("PPAN      ")) || fstreq(std::string(_c32), std::string("PHAN      ")) || fstreq(std::string(_c32), std::string("RU12PAN   ")) || fstreq(std::string(_c32), std::string("RTN26PAN  "))) {
-          throw std::runtime_error("ukca_surfddr: lines 723-729 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 485.4;
+            rsurf((rsurf.lb(1) + 1), n) = 388.4;
+            rsurf((rsurf.lb(1) + 2), n) = 591.7;
+            rsurf((rsurf.lb(1) + 3), n) = 515.5;
+            rsurf((rsurf.lb(1) + 4), n) = 597.1;
+            rsurf((rsurf.lb(1) + 5), n) = 740.7;
+            rsurf((rsurf.lb(1) + 6), n) = 3333.3;
+            rsurf((rsurf.lb(1) + 7), n) = 1075.3;
+            rsurf((rsurf.lb(1) + 8), n) = 3333.3;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 500.0;
+            rsurf((rsurf.lb(1) + 1), n) = 500.0;
+            rsurf((rsurf.lb(1) + 2), n) = 500.0;
+            rsurf((rsurf.lb(1) + 3), n) = 500.0;
+            rsurf((rsurf.lb(1) + 4), n) = 500.0;
+            rsurf((rsurf.lb(1) + 5), n) = r_null;
+            rsurf((rsurf.lb(1) + 6), n) = 12500.0;
+            rsurf((rsurf.lb(1) + 7), n) = 500.0;
+            rsurf((rsurf.lb(1) + 8), n) = 12500.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("MPAN      "))) {
-          throw std::runtime_error("ukca_surfddr: lines 731-737 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 970.9;
+            rsurf((rsurf.lb(1) + 1), n) = 776.7;
+            rsurf((rsurf.lb(1) + 2), n) = 1183.4;
+            rsurf((rsurf.lb(1) + 3), n) = 1030.9;
+            rsurf((rsurf.lb(1) + 4), n) = 1194.2;
+            rsurf((rsurf.lb(1) + 5), n) = 1481.5;
+            rsurf((rsurf.lb(1) + 6), n) = 6666.7;
+            rsurf((rsurf.lb(1) + 7), n) = 2150.5;
+            rsurf((rsurf.lb(1) + 8), n) = 6666.7;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 500.0;
+            rsurf((rsurf.lb(1) + 1), n) = 500.0;
+            rsurf((rsurf.lb(1) + 2), n) = 500.0;
+            rsurf((rsurf.lb(1) + 3), n) = 500.0;
+            rsurf((rsurf.lb(1) + 4), n) = 500.0;
+            rsurf((rsurf.lb(1) + 5), n) = r_null;
+            rsurf((rsurf.lb(1) + 6), n) = 12500.0;
+            rsurf((rsurf.lb(1) + 7), n) = 500.0;
+            rsurf((rsurf.lb(1) + 8), n) = 12500.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("OnitU     "))) {
           throw std::runtime_error("ukca_surfddr: lines 739-745 not ported (not run in the BOMEX reference)");
         }
         else if (fstreq(std::string(_c32), std::string("NH3       "))) {
-          throw std::runtime_error("ukca_surfddr: lines 747-752 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 120.0;
+            rsurf((rsurf.lb(1) + 1), n) = 130.9;
+            rsurf((rsurf.lb(1) + 2), n) = 209.8;
+            rsurf((rsurf.lb(1) + 3), n) = 196.1;
+            rsurf((rsurf.lb(1) + 4), n) = 191.0;
+            rsurf((rsurf.lb(1) + 5), n) = 180.7;
+            rsurf((rsurf.lb(1) + 6), n) = 148.9;
+            rsurf((rsurf.lb(1) + 7), n) = 213.5;
+            rsurf((rsurf.lb(1) + 8), n) = 215.1;
+          } else {
+            for (int _i57 = rsurf.lb(1); _i57 <= rsurf.ub(1); ++_i57)
+              rsurf(_i57, n) = tenpointzero((_i57 - (rsurf.lb(1)) + (tenpointzero.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("CO        "))) {
-          throw std::runtime_error("ukca_surfddr: lines 754-760 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 3700.0;
+            rsurf((rsurf.lb(1) + 1), n) = 7300.0;
+            rsurf((rsurf.lb(1) + 2), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 3), n) = 1960.0;
+            rsurf((rsurf.lb(1) + 4), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 5), n) = r_null;
+            rsurf((rsurf.lb(1) + 6), n) = r_null;
+            rsurf((rsurf.lb(1) + 7), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 8), n) = r_null;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 3700.0;
+            rsurf((rsurf.lb(1) + 1), n) = 7300.0;
+            rsurf((rsurf.lb(1) + 2), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 3), n) = 1960.0;
+            rsurf((rsurf.lb(1) + 4), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 5), n) = r_null;
+            rsurf((rsurf.lb(1) + 6), n) = r_null;
+            rsurf((rsurf.lb(1) + 7), n) = 4550.0;
+            rsurf((rsurf.lb(1) + 8), n) = r_null;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("CH4       "))) {
           throw std::runtime_error("ukca_surfddr: lines 763-767 not ported (not run in the BOMEX reference)");
         }
         else if (fstreq(std::string(_c32), std::string("HONO      "))) {
-          for (int _i38 = rsurf.lb(1); _i38 <= rsurf.ub(1); ++_i38)
-            rsurf(_i38, n) = r_null_tile((_i38 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+          for (int _i60 = rsurf.lb(1); _i60 <= rsurf.ub(1); ++_i60)
+            rsurf(_i60, n) = r_null_tile((_i60 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
         }
         else if (fstreq(std::string(_c32), std::string("H2        "))) {
-          for (int _i39 = rsurf.lb(1); _i39 <= rsurf.ub(1); ++_i39)
-            rsurf(_i39, n) = r_null_tile((_i39 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+          for (int _i61 = rsurf.lb(1); _i61 <= rsurf.ub(1); ++_i61)
+            rsurf(_i61, n) = r_null_tile((_i61 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
         }
         else if (fstreq(std::string(_c32), std::string("SO2       "))) {
           if (ukca_config.l_ukca_dry_dep_so2wet) {
@@ -564,36 +749,109 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
           }
         }
         else if (fstreq(std::string(_c32), std::string("BSOA      ")) || fstreq(std::string(_c32), std::string("ASOA      ")) || fstreq(std::string(_c32), std::string("ISOSOA    "))) {
-          for (int _i41 = rsurf.lb(1); _i41 <= rsurf.ub(1); ++_i41)
-            rsurf(_i41, n) = aerosol((_i41 - (rsurf.lb(1)) + (aerosol.lb(1))));
+          for (int _i63 = rsurf.lb(1); _i63 <= rsurf.ub(1); ++_i63)
+            rsurf(_i63, n) = aerosol((_i63 - (rsurf.lb(1)) + (aerosol.lb(1))));
         }
         else if (fstreq(std::string(_c32), std::string("ORGNIT    "))) {
           throw std::runtime_error("ukca_surfddr: lines 791-796 not ported (not run in the BOMEX reference)");
         }
         else if (fstreq(std::string(_c32), std::string("Sec_Org   ")) || fstreq(std::string(_c32), std::string("SEC_ORG_I "))) {
           if (l_fix_improve_drydep) {
-            for (int _i42 = rsurf.lb(1); _i42 <= rsurf.ub(1); ++_i42)
-              rsurf(_i42, n) = aerosol((_i42 - (rsurf.lb(1)) + (aerosol.lb(1))));
+            for (int _i64 = rsurf.lb(1); _i64 <= rsurf.ub(1); ++_i64)
+              rsurf(_i64, n) = aerosol((_i64 - (rsurf.lb(1)) + (aerosol.lb(1))));
           } else {
-            for (int _i43 = rsurf.lb(1); _i43 <= rsurf.ub(1); ++_i43)
-              rsurf(_i43, n) = r_null_tile((_i43 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+            for (int _i65 = rsurf.lb(1); _i65 <= rsurf.ub(1); ++_i65)
+              rsurf(_i65, n) = r_null_tile((_i65 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
           }
         }
         else if (fstreq(std::string(_c32), std::string("HCHO      "))) {
-          throw std::runtime_error("ukca_surfddr: lines 804-810 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 136.0;
+            rsurf((rsurf.lb(1) + 1), n) = 143.5;
+            rsurf((rsurf.lb(1) + 2), n) = 228.5;
+            rsurf((rsurf.lb(1) + 3), n) = 211.6;
+            rsurf((rsurf.lb(1) + 4), n) = 210.5;
+            rsurf((rsurf.lb(1) + 5), n) = 205.1;
+            rsurf((rsurf.lb(1) + 6), n) = 182.7;
+            rsurf((rsurf.lb(1) + 7), n) = 246.5;
+            rsurf((rsurf.lb(1) + 8), n) = 261.8;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 100.0;
+            rsurf((rsurf.lb(1) + 1), n) = 100.0;
+            rsurf((rsurf.lb(1) + 2), n) = 150.0;
+            rsurf((rsurf.lb(1) + 3), n) = 350.0;
+            rsurf((rsurf.lb(1) + 4), n) = 600.0;
+            rsurf((rsurf.lb(1) + 5), n) = 400.0;
+            rsurf((rsurf.lb(1) + 6), n) = 200.0;
+            rsurf((rsurf.lb(1) + 7), n) = 700.0;
+            rsurf((rsurf.lb(1) + 8), n) = 700.0;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("MeOH      ")) || fstreq(std::string(_c32), std::string("EtOH      ")) || fstreq(std::string(_c32), std::string("i-PrOH    ")) || fstreq(std::string(_c32), std::string("n-PrOH    ")) || fstreq(std::string(_c32), std::string("AROH14    ")) || fstreq(std::string(_c32), std::string("ARNOH14   ")) || fstreq(std::string(_c32), std::string("AROH17    ")) || fstreq(std::string(_c32), std::string("ARNOH17   ")) || fstreq(std::string(_c32), std::string("IEPOX     ")) || fstreq(std::string(_c32), std::string("HMML      ")) || fstreq(std::string(_c32), std::string("HUCARB9   ")) || fstreq(std::string(_c32), std::string("DHCARB9   "))) {
-          throw std::runtime_error("ukca_surfddr: lines 815-820 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 187.1;
+            rsurf((rsurf.lb(1) + 1), n) = 199.4;
+            rsurf((rsurf.lb(1) + 2), n) = 318.3;
+            rsurf((rsurf.lb(1) + 3), n) = 295.6;
+            rsurf((rsurf.lb(1) + 4), n) = 292.2;
+            rsurf((rsurf.lb(1) + 5), n) = 282.1;
+            rsurf((rsurf.lb(1) + 6), n) = 245.1;
+            rsurf((rsurf.lb(1) + 7), n) = 337.2;
+            rsurf((rsurf.lb(1) + 8), n) = 352.2;
+          } else {
+            for (int _i69 = rsurf.lb(1); _i69 <= rsurf.ub(1); ++_i69)
+              rsurf(_i69, n) = r_null_tile((_i69 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+          }
         }
         else if (fstreq(std::string(_c32), std::string("MeCHO     ")) || fstreq(std::string(_c32), std::string("EtCHO     ")) || fstreq(std::string(_c32), std::string("MACR      ")) || fstreq(std::string(_c32), std::string("NALD      ")) || fstreq(std::string(_c32), std::string("HOCH2CHO  ")) || fstreq(std::string(_c32), std::string("CARB14    ")) || fstreq(std::string(_c32), std::string("CARB17    ")) || fstreq(std::string(_c32), std::string("CARB11A   ")) || fstreq(std::string(_c32), std::string("UCARB10   ")) || fstreq(std::string(_c32), std::string("CARB15    ")) || fstreq(std::string(_c32), std::string("UCARB12   ")) || fstreq(std::string(_c32), std::string("UDCARB8   ")) || fstreq(std::string(_c32), std::string("UDCARB11  ")) || fstreq(std::string(_c32), std::string("UDCARB14  ")) || fstreq(std::string(_c32), std::string("TNCARB26  ")) || fstreq(std::string(_c32), std::string("TNCARB10  ")) || fstreq(std::string(_c32), std::string("TNCARB12  ")) || fstreq(std::string(_c32), std::string("TNCARB11  ")) || fstreq(std::string(_c32), std::string("CCARB12   ")) || fstreq(std::string(_c32), std::string("TNCARB15  ")) || fstreq(std::string(_c32), std::string("TXCARB24  ")) || fstreq(std::string(_c32), std::string("TXCARB22  ")) || fstreq(std::string(_c32), std::string("UDCARB17  ")) || fstreq(std::string(_c32), std::string("NOA       ")) || fstreq(std::string(_c32), std::string("NUCARB12  ")) || fstreq(std::string(_c32), std::string("ANHY      "))) {
-          throw std::runtime_error("ukca_surfddr: lines 832-838 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 5825.2;
+            rsurf((rsurf.lb(1) + 1), n) = 4660.3;
+            rsurf((rsurf.lb(1) + 2), n) = 7100.6;
+            rsurf((rsurf.lb(1) + 3), n) = 6185.6;
+            rsurf((rsurf.lb(1) + 4), n) = 7164.8;
+            rsurf((rsurf.lb(1) + 5), n) = 8888.9;
+            rsurf((rsurf.lb(1) + 6), n) = 40000.0;
+            rsurf((rsurf.lb(1) + 7), n) = 12903.2;
+            rsurf((rsurf.lb(1) + 8), n) = 40000.0;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 1), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 2), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 3), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 4), n) = 1000.0;
+            rsurf((rsurf.lb(1) + 5), n) = 2400.0;
+            rsurf((rsurf.lb(1) + 6), n) = r_null;
+            rsurf((rsurf.lb(1) + 7), n) = r_null;
+            rsurf((rsurf.lb(1) + 8), n) = r_null;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("MGLY      ")) || fstreq(std::string(_c32), std::string("CARB3     ")) || fstreq(std::string(_c32), std::string("CARB6     ")) || fstreq(std::string(_c32), std::string("CARB9     ")) || fstreq(std::string(_c32), std::string("CARB12    "))) {
-          throw std::runtime_error("ukca_surfddr: lines 841-847 not ported (not run in the BOMEX reference)");
+          if (l_fix_improve_drydep) {
+            rsurf((rsurf.lb(1) + 0), n) = 12001.2;
+            rsurf((rsurf.lb(1) + 1), n) = 13086.3;
+            rsurf((rsurf.lb(1) + 2), n) = 20979.0;
+            rsurf((rsurf.lb(1) + 3), n) = 19607.8;
+            rsurf((rsurf.lb(1) + 4), n) = 19091.9;
+            rsurf((rsurf.lb(1) + 5), n) = 18072.3;
+            rsurf((rsurf.lb(1) + 6), n) = 14888.3;
+            rsurf((rsurf.lb(1) + 7), n) = 21352.3;
+            rsurf((rsurf.lb(1) + 8), n) = 21505.4;
+          } else {
+            rsurf((rsurf.lb(1) + 0), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 1), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 2), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 3), n) = 1200.0;
+            rsurf((rsurf.lb(1) + 4), n) = 1000.0;
+            rsurf((rsurf.lb(1) + 5), n) = 2400.0;
+            rsurf((rsurf.lb(1) + 6), n) = r_null;
+            rsurf((rsurf.lb(1) + 7), n) = r_null;
+            rsurf((rsurf.lb(1) + 8), n) = r_null;
+          }
         }
         else if (fstreq(std::string(_c32), std::string("DMSO      ")) || fstreq(std::string(_c32), std::string("Monoterp  ")) || fstreq(std::string(_c32), std::string("APINENE   ")) || fstreq(std::string(_c32), std::string("BPINENE   "))) {
-          for (int _i44 = rsurf.lb(1); _i44 <= rsurf.ub(1); ++_i44)
-            rsurf(_i44, n) = r_null_tile((_i44 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
+          for (int _i74 = rsurf.lb(1); _i74 <= rsurf.ub(1); ++_i74)
+            rsurf(_i74, n) = r_null_tile((_i74 - (rsurf.lb(1)) + (r_null_tile.lb(1))));
         }
         else {
           n_nosurf = (n_nosurf + 1);
@@ -615,13 +873,13 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
       throw std::runtime_error("ukca_surfddr: error exit (ereport)");
     }
     }
-    { const auto _c45 = ntype;
-    if (_c45 == 13) {
+    { const auto _c75 = ntype;
+    if (_c75 == 13) {
       throw std::runtime_error("ukca_surfddr: lines 1022-1112 not ported (not run in the BOMEX reference)");
     }
-    else if (_c45 == 17 || _c45 == 27) {
-      { const int _e46 = ndepd;
-      for (n = 1; n <= _e46; ++n) {
+    else if (_c75 == 17 || _c75 == 27) {
+      { const int _e76 = ndepd;
+      for (n = 1; n <= _e76; ++n) {
         throw std::runtime_error("ukca_surfddr: lines 1118-1228 not ported (not run in the BOMEX reference)");
       } }
     }
@@ -631,55 +889,55 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
     }
     first = false;
   }
-  for (int _i48 = 1; _i48 <= rows; ++_i48)
-    for (int _i47 = 1; _i47 <= row_length; ++_i47)
-      o3_stom_frac(_i47, _i48) = 0.0;
-  { const int _e49 = ntype;
-  for (n = 1; n <= _e49; ++n) {
-    { const int _e50 = rows;
-    for (k = 1; k <= _e50; ++k) {
-      { const int _e51 = row_length;
-      for (i = 1; i <= _e51; ++i) {
+  for (int _i78 = 1; _i78 <= rows; ++_i78)
+    for (int _i77 = 1; _i77 <= row_length; ++_i77)
+      o3_stom_frac(_i77, _i78) = 0.0;
+  { const int _e79 = ntype;
+  for (n = 1; n <= _e79; ++n) {
+    { const int _e80 = rows;
+    for (k = 1; k <= _e80; ++k) {
+      { const int _e81 = row_length;
+      for (i = 1; i <= _e81; ++i) {
         todo(i, k, n) = ((gsf(i, k, n) > min_tile_frac));
       } }
     } }
   } }
-  for (int _i53 = 1; _i53 <= rows; ++_i53)
-    for (int _i52 = 1; _i52 <= row_length; ++_i52)
-      microb(_i52, _i53) = (((rh(_i52, _i53) > 0.4) && (t0(_i52, _i53) > 278.0)));
-  { const int _e54 = ntype;
-  for (n = 1; n <= _e54; ++n) {
-    { const int _e55 = rows;
-    for (k = 1; k <= _e55; ++k) {
-      { const int _e56 = row_length;
-      for (i = 1; i <= _e56; ++i) {
+  for (int _i83 = 1; _i83 <= rows; ++_i83)
+    for (int _i82 = 1; _i82 <= row_length; ++_i82)
+      microb(_i82, _i83) = (((rh(_i82, _i83) > 0.4) && (t0(_i82, _i83) > 278.0)));
+  { const int _e84 = ntype;
+  for (n = 1; n <= _e84; ++n) {
+    { const int _e85 = rows;
+    for (k = 1; k <= _e85; ++k) {
+      { const int _e86 = row_length;
+      for (i = 1; i <= _e86; ++i) {
         p_surf1 = p0(i, k);
         t_surf1 = t0(i, k);
         ustar = u_s(i, k);
         sst = t0(i, k);
         if (todo(i, k, n)) {
-          { const int _e57 = ndepd;
-          for (j = 1; j <= _e57; ++j) {
+          { const int _e87 = ndepd;
+          for (j = 1; j <= _e87; ++j) {
             rc(i, k, n, j) = rsurf(n, j);
             if (ukca_config.l_ukca_ddepo3_ocean) {
               throw std::runtime_error("ukca_surfddr: lines 1374-1396 not ported (not run in the BOMEX reference)");
             }
           } }
         } else {
-          { const int _e58 = ndepd;
-          for (j = 1; j <= _e58; ++j) {
+          { const int _e88 = ndepd;
+          for (j = 1; j <= _e88; ++j) {
             rc(i, k, n, j) = r_null;
           } }
         }
       } }
     } }
   } }
-  { const int _e59 = npft;
-  for (n = 1; n <= _e59; ++n) {
-    { const int _e60 = rows;
-    for (k = 1; k <= _e60; ++k) {
-      { const int _e61 = row_length;
-      for (i = 1; i <= _e61; ++i) {
+  { const int _e89 = npft;
+  for (n = 1; n <= _e89; ++n) {
+    { const int _e90 = rows;
+    for (k = 1; k <= _e90; ++k) {
+      { const int _e91 = row_length;
+      for (i = 1; i <= _e91; ++i) {
         if ((todo(i, k, n) && (stcon(i, k, n) > glmin))) {
           r_stom(i, k, n, r_stom_no2) = ((1.5 * dif(r_stom_no2)) / stcon(i, k, n));
           r_stom(i, k, n, r_stom_o3) = (dif(r_stom_o3) / stcon(i, k, n));
@@ -696,17 +954,74 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
       } }
     } }
   } }
-  { const int _e62 = ndepd;
-  for (j = 1; j <= _e62; ++j) {
+  { const int _e92 = ndepd;
+  for (j = 1; j <= _e92; ++j) {
     if ((fstreq(std::string(speci(nldepd(j))), std::string("O3        ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 1438-1512 not ported (not run in the BOMEX reference)");
+      { const int _e93 = rows;
+      for (k = 1; k <= _e93; ++k) {
+        { const int _e94 = row_length;
+        for (i = 1; i <= _e94; ++i) {
+          if ((smr(i, k) > soil_moist_thresh)) {
+            { const int _e95 = npft;
+            for (n = 1; n <= _e95; ++n) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_wet_o3;
+            } }
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_wet_o3;
+          }
+        } }
+        if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+          if (l_fix_ukca_h2dd_x) {
+            n = shrub;
+          } else {
+            n = npft;
+          }
+          { const int _e96 = row_length;
+          for (i = 1; i <= _e96; ++i) {
+            if ((sinlat(i, k) > tundra_s_limit)) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_o3);
+            }
+          } }
+        } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+          throw std::runtime_error("ukca_surfddr: lines 1463-1469 not ported (not run in the BOMEX reference)");
+        } else {
+          throw std::runtime_error("ukca_surfddr: lines 1472-1477 not ported (not run in the BOMEX reference)");
+        }
+        { const int _e97 = row_length;
+        for (i = 1; i <= _e97; ++i) {
+          if ((sinlat(i, k) > tundra_s_limit)) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_o3);
+          }
+        } }
+        { const int _e98 = npft;
+        for (n = 1; n <= _e98; ++n) {
+          { const int _e99 = row_length;
+          for (i = 1; i <= _e99; ++i) {
+            if ((todo(i, k, n) && (lai_ft(i, k, n) > 0.0))) {
+              r_cut_o3(i, n) = (cuticle_o3 / lai_ft(i, k, n));
+            } else {
+              r_cut_o3(i, n) = r_null;
+            }
+          } }
+        } }
+        { const int _e100 = npft;
+        for (n = 1; n <= _e100; ++n) {
+          { const int _e101 = row_length;
+          for (i = 1; i <= _e101; ++i) {
+            if (todo(i, k, n)) {
+              rr = ((((1.0 / r_stom(i, k, n, r_stom_o3))) + ((1.0 / r_cut_o3(i, n)))) + ((1.0 / rc(i, k, n, j))));
+              rc(i, k, n, j) = (1.0 / rr);
+              o3_stom_frac(i, k) = (o3_stom_frac(i, k) + (gsf(i, k, n) / ((rr * r_stom(i, k, n, r_stom_o3)))));
+            }
+          } }
+        } }
+      } }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("SO2       ")))) {
       if (ukca_config.l_ukca_dry_dep_so2wet) {
         if ((soil > 0)) {
-          { const int _e63 = rows;
-          for (k = 1; k <= _e63; ++k) {
-            { const int _e64 = row_length;
-            for (i = 1; i <= _e64; ++i) {
+          { const int _e102 = rows;
+          for (k = 1; k <= _e102; ++k) {
+            { const int _e103 = row_length;
+            for (i = 1; i <= _e103; ++i) {
               if (((smr(i, k) > soil_moist_thresh) || (surf_wetness(i, k) > tol))) {
                 if ((t0tile(i, k, soil) > minus1degc)) {
                   if (todo(i, k, soil)) {
@@ -717,12 +1032,12 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
             } }
           } }
         }
-        { const int _e65 = npft;
-        for (n = 1; n <= _e65; ++n) {
-          { const int _e66 = rows;
-          for (k = 1; k <= _e66; ++k) {
-            { const int _e67 = row_length;
-            for (i = 1; i <= _e67; ++i) {
+        { const int _e104 = npft;
+        for (n = 1; n <= _e104; ++n) {
+          { const int _e105 = rows;
+          for (k = 1; k <= _e105; ++k) {
+            { const int _e106 = row_length;
+            for (i = 1; i <= _e106; ++i) {
               if (todo(i, k, n)) {
                 if (((smr(i, k) > soil_moist_thresh) || (surf_wetness(i, k) > tol))) {
                   if ((t0tile(i, k, n) > minus1degc)) {
@@ -761,13 +1076,153 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
         } }
       }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("NO2       ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 1614-1665 not ported (not run in the BOMEX reference)");
+      { const int _e107 = rows;
+      for (k = 1; k <= _e107; ++k) {
+        if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+          if (l_fix_ukca_h2dd_x) {
+            n = shrub;
+          } else {
+            n = npft;
+          }
+          { const int _e108 = row_length;
+          for (i = 1; i <= _e108; ++i) {
+            if ((sinlat(i, k) > tundra_s_limit)) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_no2);
+            }
+          } }
+        } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+          throw std::runtime_error("ukca_surfddr: lines 1632-1638 not ported (not run in the BOMEX reference)");
+        } else {
+          throw std::runtime_error("ukca_surfddr: lines 1641-1646 not ported (not run in the BOMEX reference)");
+        }
+        { const int _e109 = row_length;
+        for (i = 1; i <= _e109; ++i) {
+          if ((sinlat(i, k) > tundra_s_limit)) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_no2);
+          }
+        } }
+        { const int _e110 = npft;
+        for (n = 1; n <= _e110; ++n) {
+          { const int _e111 = row_length;
+          for (i = 1; i <= _e111; ++i) {
+            if (todo(i, k, n)) {
+              rr = (((1.0 / r_stom(i, k, n, r_stom_no2))) + ((1.0 / rc(i, k, n, j))));
+              rc(i, k, n, j) = (1.0 / rr);
+            }
+          } }
+        } }
+      } }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("PAN       ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 1671-1723 not ported (not run in the BOMEX reference)");
+      { const int _e112 = rows;
+      for (k = 1; k <= _e112; ++k) {
+        if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+          if (l_fix_ukca_h2dd_x) {
+            n = shrub;
+          } else {
+            n = npft;
+          }
+          { const int _e113 = row_length;
+          for (i = 1; i <= _e113; ++i) {
+            if ((sinlat(i, k) > tundra_s_limit)) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_pan);
+            }
+          } }
+        } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+          throw std::runtime_error("ukca_surfddr: lines 1689-1695 not ported (not run in the BOMEX reference)");
+        } else {
+          throw std::runtime_error("ukca_surfddr: lines 1698-1703 not ported (not run in the BOMEX reference)");
+        }
+        { const int _e114 = row_length;
+        for (i = 1; i <= _e114; ++i) {
+          if ((sinlat(i, k) > tundra_s_limit)) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_pan);
+          }
+        } }
+        { const int _e115 = npft;
+        for (n = 1; n <= _e115; ++n) {
+          { const int _e116 = row_length;
+          for (i = 1; i <= _e116; ++i) {
+            if (todo(i, k, n)) {
+              rr = (((1.0 / r_stom(i, k, n, r_stom_pan))) + ((1.0 / rc(i, k, n, j))));
+              rc(i, k, n, j) = (1.0 / rr);
+            }
+          } }
+        } }
+      } }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("PPAN      ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 1729-1780 not ported (not run in the BOMEX reference)");
+      { const int _e117 = rows;
+      for (k = 1; k <= _e117; ++k) {
+        if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+          if (l_fix_ukca_h2dd_x) {
+            n = shrub;
+          } else {
+            n = npft;
+          }
+          { const int _e118 = row_length;
+          for (i = 1; i <= _e118; ++i) {
+            if ((sinlat(i, k) > tundra_s_limit)) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_pan);
+            }
+          } }
+        } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+          throw std::runtime_error("ukca_surfddr: lines 1746-1752 not ported (not run in the BOMEX reference)");
+        } else {
+          throw std::runtime_error("ukca_surfddr: lines 1755-1760 not ported (not run in the BOMEX reference)");
+        }
+        { const int _e119 = row_length;
+        for (i = 1; i <= _e119; ++i) {
+          if ((sinlat(i, k) > tundra_s_limit)) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_pan);
+          }
+        } }
+        { const int _e120 = npft;
+        for (n = 1; n <= _e120; ++n) {
+          { const int _e121 = row_length;
+          for (i = 1; i <= _e121; ++i) {
+            if (todo(i, k, n)) {
+              rr = (((1.0 / r_stom(i, k, n, r_stom_pan))) + ((1.0 / rc(i, k, n, j))));
+              rc(i, k, n, j) = (1.0 / rr);
+            }
+          } }
+        } }
+      } }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("MPAN      ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 1786-1838 not ported (not run in the BOMEX reference)");
+      { const int _e122 = rows;
+      for (k = 1; k <= _e122; ++k) {
+        if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+          if (l_fix_ukca_h2dd_x) {
+            n = shrub;
+          } else {
+            n = npft;
+          }
+          { const int _e123 = row_length;
+          for (i = 1; i <= _e123; ++i) {
+            if ((sinlat(i, k) > tundra_s_limit)) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_pan);
+            }
+          } }
+        } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+          throw std::runtime_error("ukca_surfddr: lines 1804-1810 not ported (not run in the BOMEX reference)");
+        } else {
+          throw std::runtime_error("ukca_surfddr: lines 1813-1818 not ported (not run in the BOMEX reference)");
+        }
+        { const int _e124 = row_length;
+        for (i = 1; i <= _e124; ++i) {
+          if ((sinlat(i, k) > tundra_s_limit)) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_pan);
+          }
+        } }
+        { const int _e125 = npft;
+        for (n = 1; n <= _e125; ++n) {
+          { const int _e126 = row_length;
+          for (i = 1; i <= _e126; ++i) {
+            if (todo(i, k, n)) {
+              rr = (((1.0 / r_stom(i, k, n, r_stom_pan))) + ((1.0 / rc(i, k, n, j))));
+              rc(i, k, n, j) = (1.0 / rr);
+            }
+          } }
+        } }
+      } }
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("ONITU     ")))) {
       throw std::runtime_error("ukca_surfddr: lines 1844-1896 not ported (not run in the BOMEX reference)");
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("H2        ")))) {
@@ -775,16 +1230,65 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("CH4       ")))) {
       throw std::runtime_error("ukca_surfddr: lines 2207-2525 not ported (not run in the BOMEX reference)");
     } else if ((fstreq(std::string(speci(nldepd(j))), std::string("CO        ")))) {
-      throw std::runtime_error("ukca_surfddr: lines 2532-2574 not ported (not run in the BOMEX reference)");
+      if ((((!l_fix_ukca_h2dd_x)) || ((ntype == 9)))) {
+        if (l_fix_ukca_h2dd_x) {
+          n = shrub;
+        } else {
+          n = npft;
+        }
+        { const int _e127 = rows;
+        for (k = 1; k <= _e127; ++k) {
+          { const int _e128 = row_length;
+          for (i = 1; i <= _e128; ++i) {
+            if (((sinlat(i, k) > tundra_s_limit) && microb(i, k))) {
+              if (todo(i, k, n)) rc(i, k, n, j) = r_tundra(r_tundra_co);
+            }
+          } }
+        } }
+      } else if (((((ntype == 13)) || ((ntype == 17))) || ((ntype == 27)))) {
+        throw std::runtime_error("ukca_surfddr: lines 2548-2556 not ported (not run in the BOMEX reference)");
+      } else {
+        throw std::runtime_error("ukca_surfddr: lines 2559-2564 not ported (not run in the BOMEX reference)");
+      }
+      { const int _e129 = rows;
+      for (k = 1; k <= _e129; ++k) {
+        { const int _e130 = row_length;
+        for (i = 1; i <= _e130; ++i) {
+          if (((sinlat(i, k) > tundra_s_limit) && microb(i, k))) {
+            if (todo(i, k, soil)) rc(i, k, soil, j) = r_tundra(r_tundra_co);
+          }
+        } }
+      } }
     } else if ((((((fstreq(std::string(speci(nldepd(j))), std::string("HNO3      "))) || (fstreq(std::string(speci(nldepd(j))), std::string("HONO2     ")))) || (fstreq(std::string(speci(nldepd(j))), std::string("ISON      "))))) || (((((((fstreq(std::string(speci(nldepd(j))), std::string("HCl       "))) || (fstreq(std::string(speci(nldepd(j))), std::string("HOCl      ")))) || (fstreq(std::string(speci(nldepd(j))), std::string("HBr       ")))) || (fstreq(std::string(speci(nldepd(j))), std::string("HOBr      "))))) && (l_fix_improve_drydep))))) {
-      throw std::runtime_error("ukca_surfddr: lines 2590-2639 not ported (not run in the BOMEX reference)");
+      if ((((!l_fix_ukca_h2dd_x)) || (((((ntype == 9)) || ((ntype == 13))) || ((ntype == 17)))))) {
+        if (l_fix_ukca_h2dd_x) {
+          n = ice;
+        } else {
+          n = ntype;
+        }
+        { const int _e131 = rows;
+        for (k = 1; k <= _e131; ++k) {
+          { const int _e132 = row_length;
+          for (i = 1; i <= _e132; ++i) {
+            if (todo(i, k, n)) {
+              ts = fmax2(t0tile(i, k, n), 252.0);
+              rr = (hno3dd_ice(third_term) + ((ts * ((hno3dd_ice(second_term) + ((ts * hno3dd_ice(first_term))))))));
+              rc(i, k, n, j) = fmax2(rr, 10.0);
+            }
+          } }
+        } }
+      } else if ((ntype == 27)) {
+        throw std::runtime_error("ukca_surfddr: lines 2614-2630 not ported (not run in the BOMEX reference)");
+      } else {
+        throw std::runtime_error("ukca_surfddr: lines 2633-2638 not ported (not run in the BOMEX reference)");
+      }
     } else if ((((((((fstreq(std::string(speci(nldepd(j))), std::string("ORGNIT    "))) || (fstreq(std::string(speci(nldepd(j))), std::string("BSOA      ")))) || (fstreq(std::string(speci(nldepd(j))), std::string("ASOA      ")))) || (fstreq(std::string(speci(nldepd(j))), std::string("ISOSOA    "))))) || (((fstreq(std::string(speci(nldepd(j))), std::string("Sec_Org   "))) && (l_fix_improve_drydep)))) || (((fstreq(std::string(speci(nldepd(j))), std::string("SEC_ORG_I "))) && (l_fix_improve_drydep))))) {
-      { const int _e68 = urban;
-      for (n = 1; n <= _e68; ++n) {
-        { const int _e69 = rows;
-        for (k = 1; k <= _e69; ++k) {
-          { const int _e70 = row_length;
-          for (i = 1; i <= _e70; ++i) {
+      { const int _e133 = urban;
+      for (n = 1; n <= _e133; ++n) {
+        { const int _e134 = rows;
+        for (k = 1; k <= _e134; ++k) {
+          { const int _e135 = row_length;
+          for (i = 1; i <= _e135; ++i) {
             if (((so4_vd(i, k) > 0.0) && (gsf(i, k, n) > 0.0))) {
               rr = (1.0 / so4_vd(i, k));
               rc(i, k, n, j) = rr;
@@ -793,10 +1297,10 @@ void ukca_surfddr(int row_length, int rows, int ntype, int npft, double* sinlat_
         } }
       } }
       n = soil;
-      { const int _e71 = rows;
-      for (k = 1; k <= _e71; ++k) {
-        { const int _e72 = row_length;
-        for (i = 1; i <= _e72; ++i) {
+      { const int _e136 = rows;
+      for (k = 1; k <= _e136; ++k) {
+        { const int _e137 = row_length;
+        for (i = 1; i <= _e137; ++i) {
           if (((so4_vd(i, k) > 0.0) && (gsf(i, k, n) > 0.0))) {
             rr = (1.0 / so4_vd(i, k));
             rc(i, k, n, j) = rr;

@@ -65,4 +65,8 @@ inline int* diag3d_copy_out = nullptr;
 inline bool l_ukca_config_available = false;
 
 inline glomap_variables_type glomap_variables_radaer;
+inline constexpr int i_strat_lbc_wmoa1 = 1;
+inline constexpr int i_top_none = 0;
+inline constexpr int i_top_2levh2o = 1;
+inline constexpr int i_top_1lev = 2;
 }  // namespace lfric::physics::uk::ukca_config_specification_mod
