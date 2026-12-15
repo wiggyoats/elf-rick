@@ -27,4 +27,19 @@ inline bool l_ukca_ro2_ntp = false;
 inline double lightnox_scale_fac = rmdi;
 inline A1<int> ukca_chem_full_chunk_size(1, 3, imdi);
 
+inline constexpr int photol_scheme_fastjx = 1057955171;
+inline constexpr int photol_scheme_prescribed = 1607392020;
+inline constexpr int top_bdy_opt_no_overwrt = 1364328642;
+inline constexpr int top_bdy_opt_overwrt_co_no_o3_h2o_top = 494127079;
+inline constexpr int top_bdy_opt_overwrt_co_no_o3_top = 1585313344;
+inline constexpr int top_bdy_opt_overwrt_only_top_lev = 117559671;
+inline constexpr int top_bdy_opt_overwrt_top_two_lev = 1372464698;
+inline int chem_timestep = imdi;
+inline int fastjx_mode = imdi;
+inline int fastjx_numwavel = imdi;
+inline double fastjx_prescutoff = rmdi;
+inline int photol_scheme = emdi;
+inline int top_bdy_opt = emdi;
+inline int fjx_solcyc_type = imdi;
+inline int fjx_solcyc_months = imdi;
 }  // namespace lfric::physics::uk::chemistry_config_mod

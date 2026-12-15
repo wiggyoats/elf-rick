@@ -12,6 +12,7 @@
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_missing_data_mod.hpp"
 #include "physics/ukca/modules/ukca_config_defs_mod.hpp"
+#include "physics/ukca/modules/asad_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -43,6 +44,7 @@ void ukca_set_config_defs() {
   const std::string routinename = "UKCA_SET_CONFIG_DEFS";
   [[maybe_unused]] int n_mode_emissions = uninit_value<int>();
   [[maybe_unused]] int errcode = uninit_value<int>();
+  using asad_mod::jpro2;
   std::string cmessage;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   nmax_strat_fluxdiags = 0;
@@ -87,7 +89,68 @@ void ukca_set_config_defs() {
   } else if (ukca_config.l_ukca_offline_be) {
     throw std::runtime_error("ukca_set_config_defs: lines 297-322 not ported (not run in the BOMEX reference)");
   } else if (((ukca_config.l_ukca_strat || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_stratcfc)) {
-    throw std::runtime_error("ukca_set_config_defs: lines 329-430 not ported (not run in the BOMEX reference)");
+    n_nonchem_tracers = 1;
+    if (ukca_config.l_ukca_strat) {
+      throw std::runtime_error("ukca_set_config_defs: lines 332-362 not ported (not run in the BOMEX reference)");
+    } else if (ukca_config.l_ukca_strattrop) {
+      if ((!ukca_config.l_ukca_achem)) {
+        throw std::runtime_error("ukca_set_config_defs: lines 368-378 not ported (not run in the BOMEX reference)");
+      } else {
+        n_chem_emissions = 19;
+        n_3d_emissions = 4;
+        if ((ukca_config.l_ukca_mode && (glomap_config.i_mode_setup == 13))) {
+          n_chem_emissions = (n_chem_emissions + 2);
+        }
+        em_chem_spec = A1<std::string>(1, (n_chem_emissions + n_3d_emissions));
+        em_chem_spec((1 + 0)) = "NO        ";
+        em_chem_spec((1 + 1)) = "CH4       ";
+        em_chem_spec((1 + 2)) = "CO        ";
+        em_chem_spec((1 + 3)) = "HCHO      ";
+        em_chem_spec((1 + 4)) = "C2H6      ";
+        em_chem_spec((1 + 5)) = "C3H8      ";
+        em_chem_spec((1 + 6)) = "Me2CO     ";
+        em_chem_spec((1 + 7)) = "MeCHO     ";
+        em_chem_spec((1 + 8)) = "C5H8      ";
+        em_chem_spec((1 + 9)) = "BC_fossil ";
+        em_chem_spec((1 + 10)) = "BC_biofuel";
+        em_chem_spec((1 + 11)) = "OM_fossil ";
+        em_chem_spec((1 + 12)) = "OM_biofuel";
+        em_chem_spec((1 + 13)) = "Monoterp  ";
+        em_chem_spec((1 + 14)) = "MeOH      ";
+        em_chem_spec((1 + 15)) = "SO2_low   ";
+        em_chem_spec((1 + 16)) = "SO2_high  ";
+        em_chem_spec((1 + 17)) = "NH3       ";
+        em_chem_spec((1 + 18)) = "DMS       ";
+        em_chem_spec((1 + 19)) = "SO2_nat   ";
+        em_chem_spec((1 + 20)) = "BC_biomass";
+        em_chem_spec((1 + 21)) = "OM_biomass";
+        em_chem_spec((1 + 22)) = "NO_aircrft";
+        if ((ukca_config.i_ukca_chem_version >= ichem_ver132)) {
+          n_aero_tracers = 13;
+        } else {
+          n_aero_tracers = 12;
+        }
+        n_chem_tracers = 71;
+        if (ukca_config.l_ukca_trophet) {
+          nr_therm = 241;
+        } else {
+          nr_therm = 239;
+        }
+        nr_phot = 59;
+        if ((ukca_config.l_ukca_mode && (glomap_config.i_mode_setup == 13))) {
+          em_chem_spec(24) = microplastic_spec(1);
+          em_chem_spec(25) = microplastic_spec(2);
+        }
+      }
+      if (ukca_config.l_ukca_ro2_ntp) {
+        n_chem_tracers = (n_chem_tracers - jpro2);
+      }
+    } else if (ukca_config.l_ukca_stratcfc) {
+      n_chem_tracers = 43;
+    }
+    nr_therm = 102;
+    nr_phot = 27;
+    nmax_strat_fluxdiags = n_chem_tracers;
   } else if (ukca_config.l_ukca_offline) {
     n_chem_emissions = 8;
     n_3d_emissions = 3;

@@ -332,7 +332,10 @@ void ukca_abdulrazzak_ghan(int kbdim, int klev, glomap_variables_type& glomap_va
       for (jmod = 1; jmod <= _e62; ++jmod) {
         if ((mode(jmod) && (((modesol(jmod) == 1) || (!l_fix_ukca_hygroscopicities_local))))) {
           if ((zndbotm(jl, jk, jmod, 1) < zeps)) {
-            throw std::runtime_error("ukca_abdulrazzak_ghan: lines 639-646 not ported (not run in the BOMEX reference)");
+            if ((printstatus == prstatus_diag)) {
+              throw std::runtime_error("ukca_abdulrazzak_ghan: lines 640-644 not ported (not run in the BOMEX reference)");
+            }
+            pcdncactm(jl, jk, jmod) = 0.0;
           } else {
             pcdncactm(jl, jk, jmod) = (zndtopm(jl, jk, jmod, 1) / zndbotm(jl, jk, jmod, 1));
           }
@@ -341,7 +344,9 @@ void ukca_abdulrazzak_ghan(int kbdim, int klev, glomap_variables_type& glomap_va
       if ((zndbot(jl, jk, 1) > zeps)) {
         pcdncact(jl, jk) = (zndtop(jl, jk, 1) / zndbot(jl, jk, 1));
       } else {
-        throw std::runtime_error("ukca_abdulrazzak_ghan: lines 658-662 not ported (not run in the BOMEX reference)");
+        if ((printstatus == prstatus_diag)) {
+          throw std::runtime_error("ukca_abdulrazzak_ghan: lines 659-661 not ported (not run in the BOMEX reference)");
+        }
       }
     } }
   } }

@@ -905,6 +905,16 @@ void AtmPhysics::aerosol_ukca() {
   Store::setval(fresh_like("conv_cloud_lwp", "zh"), 0.0);
   Store::setval(fresh_like("surf_albedo", "zh"), 0.0);
   Store::setval(store.has("photol_rates") ? fresh("photol_rates") : store.create("photol_rates"), 0.0);
+  // aerosol_ukca_alg runs the photolysis kernels (photol_kernel: FastJX, or the prescribed pseudo_photol_kernel) on a
+  // chemistry time step before the UKCA kernel; neither is ported (roadmap item 5), so the photolysis rates stay zero
+  // on the steps where they are not run (step 1 is not a chemistry step: the rates are the zeros of the field's start)
+  if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" &&
+      nml_.get_string("chemistry", "photol_scheme", "off") != "off") {
+    const int chem_ts = nml_.get_int("chemistry", "chem_timestep") / int(nml_.get_real("timestepping", "dt"));
+    if (int(m.timestep) % chem_ts == 0)
+      throw std::runtime_error("aerosol_ukca: photol_kernel (FastJX photolysis) is not ported (chemistry step " +
+                               std::to_string(int(m.timestep)) + ")");
+  }
   // the XIOS date of the step: year, month, day, hour, minute, second, and the (one-based) day of the year
   const std::string origin = calendar_start(nml_);
   const long secs = long(m.timestep) * long(m.settings.dt);

@@ -24,4 +24,7 @@ inline A1<ratt_t1> ratt_defs_new;
 inline A3<double> depvel_defs_new;
 inline A2<double> henry_defs_new;
 
+inline A1<std::string> ratj_varnames;
+inline A2<std::string> ratj_data;
+inline A1<double> ratj_jfacta;
 }  // namespace lfric::physics::uk::ukca_chem_defs_mod

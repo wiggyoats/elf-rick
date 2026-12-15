@@ -82,6 +82,8 @@ void setup_spfuljac() {
   [[maybe_unused]] A1<int> activity(1, jpcspf);
   [[maybe_unused]] A2<int> permute;
   [[maybe_unused]] A2<int> map;
+  using asad_mod::nsjac1;
+  using asad_mod::ntro3;
   std::string cmessage;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   if ((!map.allocated())) map = A2<int>(1, jpcspf, 1, jpcspf);
@@ -112,7 +114,12 @@ void setup_spfuljac() {
   for (jc = 1; jc <= _e7; ++jc) {
     { const int _e8 = nmsjac(jc);
     for (j3 = 1; j3 <= _e8; ++j3) {
-      throw std::runtime_error("setup_spfuljac: lines 215-219 not ported (not run in the BOMEX reference)");
+      irj = nsjac1(j3, jc);
+      { const int _e9 = jpmsp;
+      for (jn = 1; jn <= _e9; ++jn) {
+        ij = njcoth(irj, jn);
+        if ((ij != 0)) map(ij, ntro3) = 1;
+      } }
     } }
   } }
   if ((((ndepw != 0)) || ((ndepd != 0)))) {
@@ -341,6 +348,11 @@ void spfuljac(int n_points, double cdt, double min_pivot, int* nonzero_map_p, do
   const int zhook_out = 1;
   const std::string routinename = "SPFULJAC";
   [[maybe_unused]] double deltt = uninit_value<double>();
+  using asad_mod::deriv;
+  using asad_mod::jpmsp;
+  using asad_mod::njcoth;
+  using asad_mod::nsjac1;
+  using asad_mod::ntro3;
   std::string ityped;
   [[maybe_unused]] int p = uninit_value<int>();
   [[maybe_unused]] int irj = uninit_value<int>();
@@ -394,7 +406,21 @@ void spfuljac(int n_points, double cdt, double min_pivot, int* nonzero_map_p, do
   for (jc = 1; jc <= _e17; ++jc) {
     { const int _e18 = nmsjac(jc);
     for (j3 = 1; j3 <= _e18; ++j3) {
-      throw std::runtime_error("spfuljac: lines 552-563 not ported (not run in the BOMEX reference)");
+      irj = nsjac1(j3, jc);
+      { const int _e19 = jpmsp;
+      for (jn = 1; jn <= _e19; ++jn) {
+        ij = njcoth(irj, jn);
+        if ((ij != 0)) {
+          p = nonzero_map(ij, ntro3);
+          if ((jn < 3)) {
+            for (int _i20 = 1; _i20 <= n_points; ++_i20)
+              spfj(_i20, p) = (spfj(_i20, p) - (prk((_i20 - (1) + (prk.lb(1))), irj) * deriv((_i20 - (1) + (deriv.lb(1))), jc, 1)));
+          } else {
+            for (int _i21 = 1; _i21 <= n_points; ++_i21)
+              spfj(_i21, p) = (spfj(_i21, p) + (prk((_i21 - (1) + (prk.lb(1))), irj) * deriv((_i21 - (1) + (deriv.lb(1))), jc, 1)));
+          }
+        }
+      } }
     } }
   } }
   if ((((ndepw != 0)) || ((ndepd != 0)))) {

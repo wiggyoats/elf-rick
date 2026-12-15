@@ -24,6 +24,7 @@ void asad_trimol(int n_points) {
   using asad_mod::t;
   using asad_mod::peps;
   using asad_mod::tnd;
+  using asad_mod::f;
   using asad_mod::specf;
   using asad_mod::jpcspf;
   using asad_mod::jptk;
@@ -135,7 +136,13 @@ void asad_trimol(int n_points) {
     } }
   } }
   if (((ih2o != 0) && (iho2 != 0))) {
-    throw std::runtime_error("asad_trimol: lines 239-244 not ported (not run in the BOMEX reference)");
+    for (int _i8 = 1; _i8 <= n_points; ++_i8)
+      tmp(_i8) = (2200.0 * inv_t(_i8));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    { const int _e9 = n_points;
+    for (jl = 1; jl <= _e9; ++jl) {
+      rk(jl, iho2) = (rk(jl, iho2) * ((1.0 + ((1.4e-21 * f(jl, ih2o)) * tmp_out(jl)))));
+    } }
   } else if (((ih2o == 0) && (iho2 != 0))) {
     throw std::runtime_error("asad_trimol: lines 247-252 not ported (not run in the BOMEX reference)");
   }

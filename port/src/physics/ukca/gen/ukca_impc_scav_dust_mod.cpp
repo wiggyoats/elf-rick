@@ -4891,16 +4891,16 @@ void ukca_impc_scav_dust_dealloc() {
 
 // ukca_impc_scav_dust (ukca_impc_scav_dust_mod.f90 lines 83-450)
 void ukca_impc_scav_dust(int nbox, int nbudaer, double* nd_p, double* md_p, double* mdt_p, double* crain_p, double* drain_p, double* wetdp_p, double dtc, double* bud_aer_mas_p, int iextra_checks) {
+  using ukca_config_specification_mod::glomap_variables;
   using ukca_mode_setup::cp_du;
+  using ukca_mode_setup::nmodes;
+  using ukca_mode_setup::mode_acc_insol;
   using ukca_mode_setup::mode_cor_insol;
+  using ukca_mode_setup::mode_sup_insol;
   using ukca_mode_setup::cp_mp;
   using ukca_setup_indices::nmasimscduaccins;
   using ukca_setup_indices::nmasimscducorins;
   using ukca_setup_indices::nmasimscdusupins;
-  using ukca_config_specification_mod::glomap_variables;
-  using ukca_mode_setup::nmodes;
-  using ukca_mode_setup::mode_acc_insol;
-  using ukca_mode_setup::mode_sup_insol;
   using ukca_impc_scav_dust_mod::ncol;
   using ukca_impc_scav_dust_mod::nrow;
   using ukca_impc_scav_dust_mod::nlev;
@@ -5129,10 +5129,19 @@ void ukca_impc_scav_dust(int nbox, int nbudaer, double* nd_p, double* md_p, doub
               } }
               nd(jl, imode) = ndnew;
             } else {
-              throw std::runtime_error("ukca_impc_scav_dust: lines 393-401 not ported (not run in the BOMEX reference)");
+              deln = nd(jl, imode);
+              { const int _e21 = (*ncp);
+              for (icp = 1; icp <= _e21; ++icp) {
+                if (component(imode, icp)) {
+                  dm(icp) = (nd(jl, imode) * md(jl, imode, icp));
+                  md(jl, imode, icp) = (mmid(imode) * mfrac_0(imode, icp));
+                }
+              } }
+              nd(jl, imode) = 0.0;
+              mdt(jl, imode) = mmid(imode);
             }
-            { const int _e21 = (*ncp);
-            for (icp = 1; icp <= _e21; ++icp) {
+            { const int _e22 = (*ncp);
+            for (icp = 1; icp <= _e22; ++icp) {
               if (component(imode, icp)) {
                 if ((icp == cp_du)) {
                   if ((((imode == mode_acc_insol)) && ((nmasimscduaccins > 0)))) bud_aer_mas(jl, nmasimscduaccins) = (bud_aer_mas(jl, nmasimscduaccins) + dm(icp));
@@ -5150,11 +5159,11 @@ void ukca_impc_scav_dust(int nbox, int nbudaer, double* nd_p, double* md_p, doub
     }
   } }
   if ((iextra_checks > 1)) {
-    { const int _e16 = mode_sup_insol;
-    for (imode = mode_acc_insol; imode <= _e16; ++imode) {
+    { const int _e23 = mode_sup_insol;
+    for (imode = mode_acc_insol; imode <= _e23; ++imode) {
       if (mode(imode)) {
-        for (int _i17 = 1; _i17 <= nbox; ++_i17)
-          mask(_i17) = true;
+        for (int _i24 = 1; _i24 <= nbox; ++_i24)
+          mask(_i24) = true;
         ukca_mode_check_mdt(nbox, imode, ptr(mdt), ptr(md), ptr(nd), ptr(mask));
       }
     } }

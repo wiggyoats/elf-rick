@@ -8,10 +8,6 @@
 
 namespace lfric::physics::uk {
 
-struct ukca_radaer_lfric_struct;
-struct ukca_radaer_tlut;
-struct ukca_radaer_tprecalc;
-
 struct ainfo_data_type;
 struct ainfo_type;
 }  // namespace lfric::physics::uk
@@ -34,6 +30,8 @@ struct glomap_config_spec_type;
 struct glomap_variables_type;
 struct mode_tr_entry;
 struct ntp_type;
+struct photol_config_spec_type;
+struct photol_envfld_type;
 struct ratb_t;
 struct ratb_t1;
 struct rath_t;
@@ -46,6 +44,9 @@ struct strnewbldiag;
 struct tr_scav_struct;
 struct ukca_config_spec_type;
 struct ukca_em_struct;
+struct ukca_radaer_lfric_struct;
+struct ukca_radaer_tlut;
+struct ukca_radaer_tprecalc;
 struct urban_param_data_type;
 struct urban_param_type;
 struct wetdep;
@@ -353,6 +354,65 @@ struct ntp_type {
   A3<double> data_3d;
   lg l_required = 1;
   std::string varname;
+};
+
+struct photol_config_spec_type {
+  int chem_timestep = uninit_value<int>();
+  int fastjx_mode = uninit_value<int>();
+  int fastjx_numwl = uninit_value<int>();
+  int global_row_length = uninit_value<int>();
+  int i_photol_scheme = uninit_value<int>();
+  int i_solcylc_type = uninit_value<int>();
+  int model_levels = uninit_value<int>();
+  int n_cca_lev = uninit_value<int>();
+  int solcylc_start_year = uninit_value<int>();
+  int i_error_method = uninit_value<int>();
+  int n_phot_spc = uninit_value<int>();
+  int njval = uninit_value<int>();
+  int nw1 = uninit_value<int>();
+  int nw2 = uninit_value<int>();
+  int jtaumx = uninit_value<int>();
+  int naa = uninit_value<int>();
+  int n_solcyc_ts = uninit_value<int>();
+  A1<int> jind;
+  lg l_cal360 = 1;
+  lg l_cloud_pc2 = 1;
+  lg l_3d_cca = 1;
+  lg l_environ_jo2 = 1;
+  lg l_environ_jo2b = 1;
+  lg l_environ_ztop = 1;
+  lg l_enable_diag_um = 1;
+  lg l_strat_chem = 1;
+  double fastjx_prescutoff = uninit_value<double>();
+  double timestep = uninit_value<double>();
+  double atau = uninit_value<double>();
+  double atau0 = uninit_value<double>();
+  A1<double> fl;
+  A2<double> q1d;
+  A2<double> qo2;
+  A2<double> qo3;
+  A3<double> qqq;
+  A1<double> qrayl;
+  A2<double> tqq;
+  A1<double> wl;
+  A1<double> daa;
+  A3<double> paa;
+  A2<double> qaa;
+  A1<double> raa;
+  A2<double> saa;
+  A2<double> waa;
+  A1<double> solcyc_av;
+  A1<double> solcyc_quanta;
+  A1<double> solcyc_ts;
+  A1<double> solcyc_spec;
+  A1<double> jfacta;
+  A1<std::string> jlabel;
+  A1<std::string> titlej;
+};
+
+struct photol_envfld_type {
+  std::string env_fieldname;
+  int fld_group_type = uninit_value<int>();
 };
 
 struct ratb_t {
@@ -847,40 +907,6 @@ struct ukca_em_struct {
   V3<double> vert_scaling_3d;
 };
 
-struct urban_param_data_type {
-  A1<double> hgt_gb;
-  A1<double> hwr_gb;
-  A1<double> wrr_gb;
-  A1<double> disp_gb;
-  A1<double> ztm_gb;
-  A1<double> albwl_gb;
-  A1<double> albrd_gb;
-  A1<double> emisw_gb;
-  A1<double> emisr_gb;
-};
-
-struct urban_param_type {
-  V1<double> hgt_gb;
-  V1<double> hwr_gb;
-  V1<double> wrr_gb;
-  V1<double> disp_gb;
-  V1<double> ztm_gb;
-  V1<double> albwl_gb;
-  V1<double> albrd_gb;
-  V1<double> emisw_gb;
-  V1<double> emisr_gb;
-};
-
-struct wetdep {
-  int item_no = uninit_value<int>();
-  std::string speci;
-  A1<double> params = A1<double>(1, 6);
-  int scheme = uninit_value<int>();
-  int qual = uninit_value<int>();
-  int disqual = uninit_value<int>();
-  int version = uninit_value<int>();
-};
-
 struct ukca_radaer_lfric_struct {
   int n_mode = 1;
   A1<int> i_mode_type;
@@ -943,6 +969,40 @@ struct ukca_radaer_tprecalc {
   A1<double> aod_wavel = A1<double>(1, (6));
   A2<double> aod_realrefr = A2<double>(1, (11), 1, (6));
   A2<double> aod_imagrefr = A2<double>(1, (11), 1, (6));
+};
+
+struct urban_param_data_type {
+  A1<double> hgt_gb;
+  A1<double> hwr_gb;
+  A1<double> wrr_gb;
+  A1<double> disp_gb;
+  A1<double> ztm_gb;
+  A1<double> albwl_gb;
+  A1<double> albrd_gb;
+  A1<double> emisw_gb;
+  A1<double> emisr_gb;
+};
+
+struct urban_param_type {
+  V1<double> hgt_gb;
+  V1<double> hwr_gb;
+  V1<double> wrr_gb;
+  V1<double> disp_gb;
+  V1<double> ztm_gb;
+  V1<double> albwl_gb;
+  V1<double> albrd_gb;
+  V1<double> emisw_gb;
+  V1<double> emisr_gb;
+};
+
+struct wetdep {
+  int item_no = uninit_value<int>();
+  std::string speci;
+  A1<double> params = A1<double>(1, 6);
+  int scheme = uninit_value<int>();
+  int qual = uninit_value<int>();
+  int disqual = uninit_value<int>();
+  int version = uninit_value<int>();
 };
 
 }  // namespace lfric::physics::uk

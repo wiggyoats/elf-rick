@@ -584,8 +584,8 @@ void conv_gr_code(int nlayers, int ncells, int outer, double* rho_in_w3_p, doubl
       while (!k.empty() && k.back() == ' ') k.pop_back();
       if (k == nm) return e.second;
     }
-    // acc_sol_du, cor_sol_du: no prognostic field (copied in as zero, not copied out)
-    for (const std::string& z : {uk::um_ukca_init_mod::fldname_acc_sol_du, uk::um_ukca_init_mod::fldname_cor_sol_du}) {
+    // acc_sol_du, cor_sol_du: no prognostic field; ch2o (H2O, from the chemistry: not transported): copied in as zero, not copied out
+    for (const std::string& z : {uk::um_ukca_init_mod::fldname_acc_sol_du, uk::um_ukca_init_mod::fldname_cor_sol_du, uk::um_ukca_init_mod::fldname_ch2o}) {
       std::string k = z;
       while (!k.empty() && k.back() == ' ') k.pop_back();
       if (k == nm) return nullptr;
@@ -1345,10 +1345,7 @@ void init_conv_gr(const lfric::NamelistFile& nml, int ncells) {
   ukca_option_mod::init(nml);
   // full UKCA: the model runs um_ukca_init after um_physics_init (here: the conv_gr cells; once)
   if (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca) {
-    if (nml.get_string("chemistry", "chem_scheme", "none") == "strattrop")
-      uk::um_ukca_init_strattrop_tracers(nml);  // UKCA's StratTrop set-up is not ported (aerosol_ukca stops there)
-    else
-      uk::um_ukca_init(nml, ncells, nml.get_real("timestepping", "dt"));
+    uk::um_ukca_init(nml, ncells, nml.get_real("timestepping", "dt"));
   }
   timestep_mod::init(nml);
   nlsizes_namelist_mod::init_bl_levels(nml);

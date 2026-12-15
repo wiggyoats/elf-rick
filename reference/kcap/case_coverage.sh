@@ -17,7 +17,7 @@ export LD_LIBRARY_PATH=$R/install/yaxt/lib:$R/install/shumlib/lib:$LD_LIBRARY_PA
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1 GCOV_PREFIX=$G GCOV_PREFIX_STRIP=0
 for c in $first $COV_ALSO; do
   C=$R/atm/$c; T=$R/atm/.cov-$c
-  rm -rf "${T:?}"; mkdir -p $T; cp $C/configuration.nml $C/*.nc $T/; for l in spec lut precalc dump; do [ -e $C/$l ] && cp -P $C/$l $T/; done
+  rm -rf "${T:?}"; mkdir -p $T; cp $C/configuration.nml $C/*.nc $T/; for l in spec lut precalc dump fastj; do [ -e $C/$l ] && cp -P $C/$l $T/; done; [ -d $C/ancil ] && ln -s $C/ancil $T/ancil; true
   cp $R/src/lfric_apps/applications/lfric_atm/example/iodef.xml $T/
   grep -q 'lfric_cosp\|read_lfric_fd_dump_field_group' $C/iodef.xml && cp $C/iodef.xml $T/   # the COSP case samples its COSP diagnostics through its own iodef; the start-dump case reads the dump's fields through its
   sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' $T/iodef.xml

@@ -199,6 +199,7 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
   const std::string routinename = "CHECK_SETTINGS";
   const int zhook_in = 0;
   const int zhook_out = 1;
+  using ukca_config_specification_mod::i_ukca_chem_offline_be;
   std::string cmessage;
   [[maybe_unused]] int errcode = uninit_value<int>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
@@ -228,7 +229,15 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
     throw std::runtime_error("check_settings: lines 480-482 not ported (not run in the BOMEX reference)");
   }
   if ((((ukca_config.i_ukca_chem != i_ukca_chem_off) && ((!ukca_config.l_ukca_emissions_off))) && (ukca_config.i_ukca_light_param != i_light_param_off))) {
-    throw std::runtime_error("check_settings: lines 491-509 not ported (not run in the BOMEX reference)");
+    if (((ukca_config.i_ukca_chem == i_ukca_chem_offline) || (ukca_config.i_ukca_chem == i_ukca_chem_offline_be))) {
+      throw std::runtime_error("check_settings: lines 493-495 not ported (not run in the BOMEX reference)");
+    }
+    if (((ukca_config.lightnox_scale_fac < 0.0) || (ukca_config.lightnox_scale_fac > 10.0))) {
+      throw std::runtime_error("check_settings: lines 500-502 not ported (not run in the BOMEX reference)");
+    }
+    if (((ukca_config.i_ukca_light_param < 1) || (ukca_config.i_ukca_light_param > 3))) {
+      throw std::runtime_error("check_settings: lines 506-508 not ported (not run in the BOMEX reference)");
+    }
   }
   if ((((!ukca_config.l_param_conv)) && ((ukca_config.i_ukca_chem != i_ukca_chem_off)))) {
     throw std::runtime_error("check_settings: lines 515-519 not ported (not run in the BOMEX reference)");
@@ -241,7 +250,15 @@ void check_settings(ukca_config_spec_type& ukca_config, glomap_config_spec_type&
       throw std::runtime_error("check_settings: lines 555-558 not ported (not run in the BOMEX reference)");
     }
     if (ukca_config.l_ukca_quasinewton) {
-      throw std::runtime_error("check_settings: lines 562-586 not ported (not run in the BOMEX reference)");
+      if ((ukca_config.i_ukca_quasinewton_end < ukca_config.i_ukca_quasinewton_start)) {
+        throw std::runtime_error("check_settings: lines 564-569 not ported (not run in the BOMEX reference)");
+      }
+      if ((((ukca_config.i_ukca_quasinewton_start < 2)) || ((ukca_config.i_ukca_quasinewton_start > 50)))) {
+        throw std::runtime_error("check_settings: lines 573-577 not ported (not run in the BOMEX reference)");
+      }
+      if ((((ukca_config.i_ukca_quasinewton_end < 2)) || ((ukca_config.i_ukca_quasinewton_end > 50)))) {
+        throw std::runtime_error("check_settings: lines 581-585 not ported (not run in the BOMEX reference)");
+      }
     }
     if ((ukca_config.i_chem_timestep_halvings < 0)) {
       throw std::runtime_error("check_settings: lines 591-593 not ported (not run in the BOMEX reference)");

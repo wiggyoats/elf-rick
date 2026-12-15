@@ -75,7 +75,9 @@ void asad_hetero(int n_points, double* cld_f_p, double* cld_l_p, double* rc_het_
   if (first_pass) {
     if (first) {
       if (ukca_config.l_ukca_achem) {
-        throw std::runtime_error("asad_hetero: lines 133-148 not ported (not run in the BOMEX reference)");
+        if (((((ih_o3 == 0) || (ih_h2o2 == 0)) || (ih_so2 == 0)) || (ih_hno3 == 0))) {
+          throw std::runtime_error("asad_hetero: lines 135-147 not ported (not run in the BOMEX reference)");
+        }
       }
       if ((ukca_config.l_ukca_offline || ukca_config.l_ukca_offline_be)) {
         if (((ih_h2o2 == 0) || (ih_so2 == 0))) {

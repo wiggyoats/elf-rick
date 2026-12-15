@@ -22,6 +22,7 @@ void asad_inijac() {
   using asad_mod::jpna;
   using asad_mod::madvtr;
   using asad_mod::moffam;
+  using asad_mod::n_in_ss;
   using asad_mod::njacx1;
   using asad_mod::njacx2;
   using asad_mod::njacx3;
@@ -48,6 +49,7 @@ void asad_inijac() {
   using asad_mod::ntro3;
   using asad_mod::ntroh;
   using asad_mod::nzjac1;
+  using asad_mod::o3p_in_ss;
   using asad_mod::speci;
   using asad_mod::jpspec;
   using asad_mod::jpcspf;
@@ -168,7 +170,14 @@ void asad_inijac() {
           ifneg(ifn(itr(1)), itr(1)) = jr;
         } }
       } else if ((iss > 0)) {
-        throw std::runtime_error("asad_inijac: lines 315-326 not ported (not run in the BOMEX reference)");
+        { const int _e12 = iss;
+        for (je = 1; je <= _e12; ++je) {
+          ifp(itr(1)) = (ifp(itr(1)) + 1);
+          if ((ifp(itr(1)) > jppjac)) {
+            throw std::runtime_error("asad_inijac: lines 318-323 not ported (not run in the BOMEX reference)");
+          }
+          ifpos(ifp(itr(1)), itr(1)) = jr;
+        } }
       }
     }
     if ((itr(2) != 0)) {
@@ -186,8 +195,8 @@ void asad_inijac() {
         iss = (iss + 1);
       }
       if ((iss < 0)) {
-        { const int _e12 = std::abs(iss);
-        for (je = 1; je <= _e12; ++je) {
+        { const int _e13 = std::abs(iss);
+        for (je = 1; je <= _e13; ++je) {
           ifn(itr(2)) = (ifn(itr(2)) + 1);
           if ((ifn(itr(2)) > (2 * jpnr))) {
             throw std::runtime_error("asad_inijac: lines 349-354 not ported (not run in the BOMEX reference)");
@@ -198,35 +207,45 @@ void asad_inijac() {
         throw std::runtime_error("asad_inijac: lines 359-370 not ported (not run in the BOMEX reference)");
       }
     }
-    { const int _e13 = jpmsp;
-    for (j = 1; j <= _e13; ++j) {
+    { const int _e14 = jpmsp;
+    for (j = 1; j <= _e14; ++j) {
       njcoth(jr, j) = itr(j);
     } }
-    { const int _e14 = 2;
-    for (j = 1; j <= _e14; ++j) {
+    { const int _e15 = 2;
+    for (j = 1; j <= _e15; ++j) {
       if ((itr(j) != 0)) {
         ifz(itr(j)) = (ifz(itr(j)) + 1);
         ifzer(ifz(itr(j)), itr(j)) = jr;
       }
     } }
-    { const int _e15 = jpmsp;
-    for (j = 1; j <= _e15; ++j) {
+    { const int _e16 = jpmsp;
+    for (j = 1; j <= _e16; ++j) {
       njcoss(jr, j) = 0;
       if ((fstreq(std::string(itype(j)), std::string(jpna)))) {
-        throw std::runtime_error("asad_inijac: lines 389-409 not ported (not run in the BOMEX reference)");
+        if ((fstreq(std::string(speci(nspi(jr, j))), std::string("O(1D)")))) {
+          if ((j <= 2)) {
+            ifs(1) = (ifs(1) + 1);
+            ifsss(ifs(1), 1) = jr;
+          }
+          njcoss(jr, j) = 1;
+        } else if (((o3p_in_ss) && ((fstreq(std::string(speci(nspi(jr, j))), std::string("O(3P)     ")))))) {
+          throw std::runtime_error("asad_inijac: lines 397-401 not ported (not run in the BOMEX reference)");
+        } else if (((n_in_ss) && ((fstreq(std::string(speci(nspi(jr, j))), std::string("N         ")))))) {
+          throw std::runtime_error("asad_inijac: lines 404-408 not ported (not run in the BOMEX reference)");
+        }
       }
     } }
   } }
-  { const int _e16 = jpcspf;
-  for (jc = 1; jc <= _e16; ++jc) {
+  { const int _e17 = jpcspf;
+  for (jc = 1; jc <= _e17; ++jc) {
     njx = (ifn(jc) / 3);
     if ((njx > jpnjcx3)) {
       throw std::runtime_error("asad_inijac: lines 423-429 not ported (not run in the BOMEX reference)");
     }
     i = 1;
     njcgrp(jc, 3) = njx;
-    { const int _e17 = njcgrp(jc, 3);
-    for (jg = 1; jg <= _e17; ++jg) {
+    { const int _e18 = njcgrp(jc, 3);
+    for (jg = 1; jg <= _e18; ++jg) {
       njacx3(1, jg, jc) = ifneg(i, jc);
       njacx3(2, jg, jc) = ifneg((i + 1), jc);
       njacx3(3, jg, jc) = ifneg((i + 2), jc);
@@ -243,30 +262,30 @@ void asad_inijac() {
       njacx1(jc) = ifneg(i, jc);
     }
   } }
-  { const int _e18 = jpcspf;
-  for (jc = 1; jc <= _e18; ++jc) {
+  { const int _e19 = jpcspf;
+  for (jc = 1; jc <= _e19; ++jc) {
     nmpjac(jc) = ifp(jc);
     if ((ifp(jc) > jppjac)) {
       throw std::runtime_error("asad_inijac: lines 464-470 not ported (not run in the BOMEX reference)");
     }
-    { const int _e19 = ifp(jc);
-    for (jr = 1; jr <= _e19; ++jr) {
+    { const int _e20 = ifp(jc);
+    for (jr = 1; jr <= _e20; ++jr) {
       npjac1(jr, jc) = ifpos(jr, jc);
     } }
   } }
-  { const int _e20 = jpcspf;
-  for (jc = 1; jc <= _e20; ++jc) {
+  { const int _e21 = jpcspf;
+  for (jc = 1; jc <= _e21; ++jc) {
     nmzjac(jc) = ifz(jc);
-    { const int _e21 = ifz(jc);
-    for (jr = 1; jr <= _e21; ++jr) {
+    { const int _e22 = ifz(jc);
+    for (jr = 1; jr <= _e22; ++jr) {
       nzjac1(jr, jc) = ifzer(jr, jc);
     } }
   } }
-  { const int _e22 = nstst;
-  for (jc = 1; jc <= _e22; ++jc) {
+  { const int _e23 = nstst;
+  for (jc = 1; jc <= _e23; ++jc) {
     nmsjac(jc) = ifs(jc);
-    { const int _e23 = ifs(jc);
-    for (jr = 1; jr <= _e23; ++jr) {
+    { const int _e24 = ifs(jc);
+    for (jr = 1; jr <= _e24; ++jr) {
       nsjac1(jr, jc) = ifsss(jr, jc);
     } }
   } }
@@ -281,15 +300,15 @@ void asad_inijac() {
   nspno = 0;
   nspn = 0;
   nsph = 0;
-  { const int _e24 = jpcspf;
-  for (jtr = 1; jtr <= _e24; ++jtr) {
+  { const int _e25 = jpcspf;
+  for (jtr = 1; jtr <= _e25; ++jtr) {
     if ((fstreq(std::string(specf(jtr)), std::string("O3        ")))) ntro3 = jtr;
     if ((fstreq(std::string(specf(jtr)), std::string("OH        ")))) ntroh = jtr;
     if ((fstreq(std::string(specf(jtr)), std::string("HO2       ")))) ntrho2 = jtr;
     if ((fstreq(std::string(specf(jtr)), std::string("NO        ")))) ntrno = jtr;
   } }
-  { const int _e25 = jpspec;
-  for (jtr = 1; jtr <= _e25; ++jtr) {
+  { const int _e26 = jpspec;
+  for (jtr = 1; jtr <= _e26; ++jtr) {
     if ((fstreq(std::string(speci(jtr)), std::string("O3        ")))) nspo3 = jtr;
     if ((fstreq(std::string(speci(jtr)), std::string("O(1D)     ")))) nspo1d = jtr;
     if ((fstreq(std::string(speci(jtr)), std::string("O(3P)     ")))) nspo3p = jtr;

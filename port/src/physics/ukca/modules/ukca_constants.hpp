@@ -441,4 +441,13 @@ inline constexpr double m_cri = 150.0;
 inline constexpr double zsten = 75.0e-3;
 inline constexpr double zosm = 1.0;
 
+inline constexpr double recip_pi_over_180 = (180.0 / pi);
+inline constexpr double c_mecf2cl = 3.4673;
+inline constexpr double c_cf2br2 = 7.2489;
+inline constexpr double c_cf2brcf2br = 8.9748;
+inline constexpr double c_cf2clcf3 = 5.3314;
+inline constexpr double c_cf2clcf2cl = 5.8992;
+inline constexpr double c_mecfcl2 = 4.0352;
+inline constexpr double m_n = 14.0;
+inline constexpr double m_pan = 121.0;
 }  // namespace lfric::physics::uk::ukca_constants

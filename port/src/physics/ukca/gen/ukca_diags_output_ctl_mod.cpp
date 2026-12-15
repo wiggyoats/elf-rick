@@ -20,6 +20,8 @@ namespace lfric::physics::uk {
 // ukca_diags_output_ctl (ukca_diags_output_ctl_mod.f90 lines 50-266)
 void ukca_diags_output_ctl(int* error_code_ptr, int row_length, int rows, int model_levels, int n_use_tracers, double z_top_of_model, lg do_chemistry, double* p_tropopause_p, double* p_layer_boundaries_p, double* p_theta_levels_p, double* plumeria_height_p, double* all_tracers_p, A4<double>& photol_rates, diagnostics_type& diagnostics, std::string* error_message_p, std::string* error_routine_p) {
   using ukca_diagnostics_type_mod::n_diag_group;
+  using ukca_diagnostics_type_mod::dgroup_flat_real;
+  using ukca_diagnostics_type_mod::dgroup_fullht_real;
   using ukca_diagnostics_init_mod::available_diag_varnames;
   using ukca_diagnostics_init_mod::l_available_diag_chem_timestep;
   using ukca_diagnostics_init_mod::available_diag_asad_ids;
@@ -63,13 +65,23 @@ void ukca_diags_output_ctl(int* error_code_ptr, int row_length, int rows, int mo
       diagname = available_diag_varnames(i);
       { const auto _c3 = diagname;
       if (fstreq(std::string(_c3), std::string(diagname_jrate_no2)) || fstreq(std::string(_c3), std::string(diagname_jrate_o3a)) || fstreq(std::string(_c3), std::string(diagname_jrate_o3b)) || fstreq(std::string(_c3), std::string(diagname_jrate_o2b))) {
-        throw std::runtime_error("ukca_diags_output_ctl: lines 192-202 not ported (not run in the BOMEX reference)");
+        l_check_group(dgroup_flat_real) = true;
+        l_check_group(dgroup_fullht_real) = true;
+        seek_active_requests(std::string(diagname), diagnostics, ptr(l_check_group), ptr(i_diag_req), l_active_requests);
+        if (l_active_requests) {
+          throw std::runtime_error("ukca_diags_output_ctl: lines 198-201 not ported (not run in the BOMEX reference)");
+        }
       }
       else if (fstreq(std::string(_c3), std::string(diagname_p_tropopause))) {
         update_diagnostics_2d_real(error_code_ptr, std::string(diagname), p_tropopause.view(), diagnostics, nullptr, &(*error_message_p), &(*error_routine_p));
       }
       else if (fstreq(std::string(_c3), std::string(diagname_o3_column_du))) {
-        throw std::runtime_error("ukca_diags_output_ctl: lines 221-248 not ported (not run in the BOMEX reference)");
+        l_check_group(dgroup_flat_real) = true;
+        l_check_group(dgroup_fullht_real) = true;
+        seek_active_requests(std::string(diagname), diagnostics, ptr(l_check_group), ptr(i_diag_req), l_active_requests);
+        if (l_active_requests) {
+          throw std::runtime_error("ukca_diags_output_ctl: lines 231-246 not ported (not run in the BOMEX reference)");
+        }
       }
       else if (fstreq(std::string(_c3), std::string(diagname_plumeria_height))) {
         update_diagnostics_2d_real(error_code_ptr, std::string(diagname), plumeria_height.view(), diagnostics, nullptr, &(*error_message_p), &(*error_routine_p));

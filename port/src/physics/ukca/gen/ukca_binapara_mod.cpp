@@ -102,7 +102,10 @@ void ukca_binapara(int nbox, double* t_in_p, double* rh_in_p, double* h2so4_in_p
   { const int _e19 = nbox;
   for (jl = 1; jl <= _e19; ++jl) {
     if ((ntot_out(jl) < 4.0)) {
-      throw std::runtime_error("ukca_binapara: lines 267-275 not ported (not run in the BOMEX reference)");
+      if ((t(jl) < 195.15)) {
+        jveh(jl) = 1.0e5;
+      } else {
+      }
     }
     if ((jveh(jl) < 1.0e-7)) {
       jveh(jl) = 0.0;

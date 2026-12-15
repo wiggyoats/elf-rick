@@ -100,4 +100,24 @@ void update_diagnostics_2d_real(int* error_code_ptr, std::string diag_name, V2<d
   return;
 }
 
+// seek_active_requests (ukca_diagnostics_output_mod.f90 lines 140-209)
+void seek_active_requests(std::string diag_name, diagnostics_type& diagnostics, lg* l_check_group_p, int* i_diag_req_p, lg& l_active_requests) {
+  using ukca_diagnostics_type_mod::n_diag_group;
+  V1<lg> l_check_group{l_check_group_p, 1};
+  V1<int> i_diag_req{i_diag_req_p, 1};
+  const std::string routinename = "SEEK_ACTIVE_REQUESTS";
+  [[maybe_unused]] int group = uninit_value<int>();
+  [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  for (int _i1 = 1; _i1 <= n_diag_group; ++_i1)
+    i_diag_req(_i1) = 0;
+  l_active_requests = false;
+  { const int _e2 = n_diag_group;
+  for (group = 1; group <= _e2; ++group) {
+    if ((l_check_group(group) && (diagnostics.n_request(group) > 0))) {
+      throw std::runtime_error("seek_active_requests: lines 195-201 not ported (not run in the BOMEX reference)");
+    }
+  } }
+  return;
+}
+
 }  // namespace lfric::physics::uk

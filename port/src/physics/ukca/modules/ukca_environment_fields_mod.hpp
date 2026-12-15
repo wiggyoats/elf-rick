@@ -169,4 +169,5 @@ inline A1<lg> l_environ_field_available;
 inline A1<env_field_info_type> environ_field_info;
 inline A1<env_field_ptrs_type> environ_field_ptrs;
 
+inline A1<double> drep = mk1<double>(k1_dust_flux, {0.112468e-06, 0.355656e-06, 0.112468e-05, 0.355656e-05, 0.112468e-04, 0.355656e-04});
 }  // namespace lfric::physics::uk::ukca_environment_fields_mod

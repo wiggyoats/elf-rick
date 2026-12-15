@@ -16,6 +16,7 @@
 #include "physics/ukca/gen/asad_findreaction.hpp"
 #include "physics/ukca/gen/ukca_ddepctl.hpp"
 #include "physics/ukca/gen/ukca_wdeprt.hpp"
+#include "physics/ukca/gen/ukca_conserve_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -80,6 +81,11 @@ void ukca_chemistry_setup(int row_length, int rows, int model_levels, int theta_
   [[maybe_unused]] int jspf = uninit_value<int>();
   [[maybe_unused]] lg tropraq = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] int errcode = uninit_value<int>();
+  using asad_mod::jppj;
+  using asad_mod::jpspj;
+  using asad_mod::nprkx;
+  using asad_mod::spj;
+  using ukca_cspecies::nn_cl;
   std::string cmessage;
   [[maybe_unused]] A1<std::string> prods(1, 2, std::string());
   [[maybe_unused]] A1<std::string> prods3(1, 3, std::string());
@@ -109,7 +115,19 @@ void ukca_chemistry_setup(int row_length, int rows, int model_levels, int theta_
         }
         iso2_oh = asad_findreaction(std::string("SO2       "), std::string("OH        "), ptr(prods), 2, ptr(spt), ptr(ntrkx), (jptk + 1), jpspt);
         if ((iso2_oh == 0)) {
-          throw std::runtime_error("ukca_chemistry_setup: lines 209-221 not ported (not run in the BOMEX reference)");
+          prods((1 + 0)) = "SO3       ";
+          prods((1 + 1)) = "HO2       ";
+          iso2_oh = asad_findreaction(std::string("SO2       "), std::string("OH        "), ptr(prods), 2, ptr(spt), ptr(ntrkx), (jptk + 1), jpspt);
+          if ((ukca_config.i_ukca_chem_version >= 121)) {
+            prods3((1 + 0)) = "SO3       ";
+            prods3((1 + 1)) = "OH        ";
+            prods3((1 + 2)) = "H         ";
+            ih2so4_hv = asad_findreaction(std::string("H2SO4     "), std::string("PHOTON    "), ptr(prods3), 3, ptr(spj), ptr(nprkx), (jppj + 1), jpspj);
+          } else {
+            prods((1 + 0)) = "SO3       ";
+            prods((1 + 1)) = "OH        ";
+            ih2so4_hv = asad_findreaction(std::string("H2SO4     "), std::string("PHOTON    "), ptr(prods), 2, ptr(spj), ptr(nprkx), (jppj + 1), jpspj);
+          }
         }
         if (((iso2_oh == 0) && (ih2so4_hv == 0))) {
           throw std::runtime_error("ukca_chemistry_setup: lines 226-233 not ported (not run in the BOMEX reference)");
@@ -144,7 +162,9 @@ void ukca_chemistry_setup(int row_length, int rows, int model_levels, int theta_
   }
   if (ukca_config.l_ukca_offline_be) return;
   if ((((ukca_config.l_ukca_strat || ukca_config.l_ukca_stratcfc) || ukca_config.l_ukca_strattrop) || ukca_config.l_ukca_cristrat)) {
-    throw std::runtime_error("ukca_chemistry_setup: lines 303-306 not ported (not run in the BOMEX reference)");
+    if ((nn_cl > 0)) {
+      ukca_conserve(row_length, rows, model_levels, ntracers, ptr(tracer), ptr(pres), ptr(drain), ptr(crain), before_chem);
+    }
   }
   if (ukca_config.l_ukca_offline) {
     std::vector<char> _mask11(std::size_t(((row_length) - (1) + 1) * ((rows) - (1) + 1) * ((model_levels) - (1) + 1)));

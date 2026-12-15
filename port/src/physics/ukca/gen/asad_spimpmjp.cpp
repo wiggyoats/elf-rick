@@ -185,7 +185,38 @@ void asad_spimpmjp(int& exit_code, int ix, int jy, int nlev, int n_points, int l
       goto lbl_9999;
     }
     if ((ukca_config.l_ukca_quasinewton && ((error_norm >= reltol_error)))) {
-      throw std::runtime_error("asad_spimpmjp: lines 562-586 not ported (not run in the BOMEX reference)");
+      if ((((iter >= ukca_config.i_ukca_quasinewton_start)) && ((iter <= ukca_config.i_ukca_quasinewton_end)))) {
+        asad_ftoy(not_first_call, ifi, iter, n_points, ix, jy, nlev);
+        asad_steady(n_points);
+        asad_diffun(n_points);
+        for (int _i20 = 1; _i20 <= jpcspf; ++_i20)
+          for (int _i19 = 1; _i19 <= n_points; ++_i19)
+            g_f_old(_i19, _i20) = g_f(_i19, _i20);
+        for (int _i22 = 1; _i22 <= jpcspf; ++_i22)
+          for (int _i21 = 1; _i21 <= n_points; ++_i21)
+            g_f(_i21, _i22) = ((((f((_i21 - (1) + (f.lb(1))), (_i22 - (1) + (f.lb(2)))) - f_initial(_i21, _i22))) * deltt) - fdot((_i21 - (1) + (fdot.lb(1))), (_i22 - (1) + (fdot.lb(2)))));
+        for (int _i24 = 1; _i24 <= jpcspf; ++_i24)
+          for (int _i23 = 1; _i23 <= n_points; ++_i23)
+            delta_g(_i23, _i24) = (g_f(_i23, _i24) - g_f_old(_i23, _i24));
+        { const int _e25 = n_points;
+        for (jl = 1; jl <= _e25; ++jl) {
+          {  // hand: 574
+            double dp1_ = 0.0, dp2_ = 0.0;
+            for (int k_ = g_f.lb(2); k_ <= g_f.ub(2); ++k_) dp1_ += g_f(jl, k_) * delta_g(jl, k_);
+            for (int k_ = delta_g.lb(2); k_ <= delta_g.ub(2); ++k_) dp2_ += delta_g(jl, k_) * delta_g(jl, k_);
+            coeff = dp1_ / dp2_;
+          }
+          for (int _i26 = 1; _i26 <= jpcspf; ++_i26)
+            g_ftmp(jl, _i26) = (g_f(jl, _i26) * ((1.0 - coeff)));
+        } }
+        spresolv2(n_points, ptr(g_ftmp), ptr(f_incr), f_min, ptr(modified_map), ptr(spfj), max_val);
+        for (int _i28 = f.lb(2); _i28 <= f.ub(2); ++_i28)
+          for (int _i27 = f.lb(1); _i27 <= f.ub(1); ++_i27)
+            f(_i27, _i28) = (f(_i27, _i28) + f_incr((_i27 - (f.lb(1)) + (1)), (_i28 - (f.lb(2)) + (1))));
+        for (int _i30 = f.lb(2); _i30 <= f.ub(2); ++_i30)
+          for (int _i29 = f.lb(1); _i29 <= f.ub(1); ++_i29)
+            f(_i29, _i30) = std::abs(f(_i29, _i30));
+      }
     }
   } }
   lbl_9999:;

@@ -253,4 +253,9 @@ inline int jsro2 = 0;
 inline bool ljacx = false;
 inline bool ltrig = false;
 
+inline constexpr double ftol = 1.0e-3;
+inline constexpr int nss_o1d = 1;
+inline constexpr int nss_o3p = 2;
+inline constexpr int nss_n = 3;
+inline constexpr int nss_h = 4;
 }  // namespace lfric::physics::uk::asad_mod

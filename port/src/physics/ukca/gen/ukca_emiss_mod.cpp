@@ -201,7 +201,27 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
   emissions = A1<ukca_em_struct>(1, num_em_flds);
   ukca_em_struct_init(emissions.view());
   if ((ukca_config.i_ukca_light_param != i_light_param_off)) {
-    throw std::runtime_error("ukca_onl_emiss_init: lines 586-613 not ported (not run in the BOMEX reference)");
+    emissions(inox_light).var_name = "NOx_lightning_emissions";
+    emissions(inox_light).tracer_name = "NO_lightng";
+    emissions(inox_light).l_online = true;
+    emissions(inox_light).units = "kg gridbox-1 s-1";
+    emissions(inox_light).lng_name = (std::string("tendency of atmosphere mass content") + std::string(" of nitrogen monoxide expressed as nitrogen due to emission from lightning"));
+    emissions(inox_light).hourly_fact = "none";
+    emissions(inox_light).daily_fact = "none";
+    emissions(inox_light).vert_fact = "all_levels";
+    emissions(inox_light).three_dim = true;
+    emissions(inox_light).lowest_lev = 1;
+    emissions(inox_light).highest_lev = model_levels;
+    emissions(inox_light).values = palloc(A3<double>(1, row_length, 1, rows, 1, model_levels));
+    emissions(inox_light).diags = palloc(A3<double>(1, row_length, 1, rows, 1, model_levels));
+    for (int _i11 = emissions(inox_light).values.lb(3); _i11 <= emissions(inox_light).values.ub(3); ++_i11)
+      for (int _i10 = emissions(inox_light).values.lb(2); _i10 <= emissions(inox_light).values.ub(2); ++_i10)
+        for (int _i9 = emissions(inox_light).values.lb(1); _i9 <= emissions(inox_light).values.ub(1); ++_i9)
+          emissions(inox_light).values(_i9, _i10, _i11) = 0.0;
+    for (int _i14 = emissions(inox_light).diags.lb(3); _i14 <= emissions(inox_light).diags.ub(3); ++_i14)
+      for (int _i13 = emissions(inox_light).diags.lb(2); _i13 <= emissions(inox_light).diags.ub(2); ++_i13)
+        for (int _i12 = emissions(inox_light).diags.lb(1); _i12 <= emissions(inox_light).diags.ub(1); ++_i12)
+          emissions(inox_light).diags(_i12, _i13, _i14) = 0.0;
   }
   if ((ukca_config.l_ukca_qch4inter && ((!ukca_config.l_ukca_prescribech4)))) {
     throw std::runtime_error("ukca_onl_emiss_init: lines 621-644 not ported (not run in the BOMEX reference)");
@@ -226,21 +246,21 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
     emissions(idms_seaflux).highest_lev = 1;
     emissions(idms_seaflux).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
     emissions(idms_seaflux).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-    for (int _i11 = emissions(idms_seaflux).values.lb(3); _i11 <= emissions(idms_seaflux).values.ub(3); ++_i11)
-      for (int _i10 = emissions(idms_seaflux).values.lb(2); _i10 <= emissions(idms_seaflux).values.ub(2); ++_i10)
-        for (int _i9 = emissions(idms_seaflux).values.lb(1); _i9 <= emissions(idms_seaflux).values.ub(1); ++_i9)
-          emissions(idms_seaflux).values(_i9, _i10, _i11) = 0.0;
-    for (int _i14 = emissions(idms_seaflux).diags.lb(3); _i14 <= emissions(idms_seaflux).diags.ub(3); ++_i14)
-      for (int _i13 = emissions(idms_seaflux).diags.lb(2); _i13 <= emissions(idms_seaflux).diags.ub(2); ++_i13)
-        for (int _i12 = emissions(idms_seaflux).diags.lb(1); _i12 <= emissions(idms_seaflux).diags.ub(1); ++_i12)
-          emissions(idms_seaflux).diags(_i12, _i13, _i14) = 0.0;
+    for (int _i17 = emissions(idms_seaflux).values.lb(3); _i17 <= emissions(idms_seaflux).values.ub(3); ++_i17)
+      for (int _i16 = emissions(idms_seaflux).values.lb(2); _i16 <= emissions(idms_seaflux).values.ub(2); ++_i16)
+        for (int _i15 = emissions(idms_seaflux).values.lb(1); _i15 <= emissions(idms_seaflux).values.ub(1); ++_i15)
+          emissions(idms_seaflux).values(_i15, _i16, _i17) = 0.0;
+    for (int _i20 = emissions(idms_seaflux).diags.lb(3); _i20 <= emissions(idms_seaflux).diags.ub(3); ++_i20)
+      for (int _i19 = emissions(idms_seaflux).diags.lb(2); _i19 <= emissions(idms_seaflux).diags.ub(2); ++_i19)
+        for (int _i18 = emissions(idms_seaflux).diags.lb(1); _i18 <= emissions(idms_seaflux).diags.ub(1); ++_i18)
+          emissions(idms_seaflux).diags(_i18, _i19, _i20) = 0.0;
   }
   if (glomap_config.l_ukca_primss) {
     ecount = (iseasalt_first - 1);
-    { const int _e15 = nmodes;
-    for (imode = 1; imode <= _e15; ++imode) {
-      { const int _e16 = moment_mass; const int _s17 = moment_step;
-      for (imoment = moment_number; _s17 > 0 ? imoment <= _e16 : imoment >= _e16; imoment += _s17) {
+    { const int _e21 = nmodes;
+    for (imode = 1; imode <= _e21; ++imode) {
+      { const int _e22 = moment_mass; const int _s23 = moment_step;
+      for (imoment = moment_number; _s23 > 0 ? imoment <= _e22 : imoment >= _e22; imoment += _s23) {
         if ((mode(imode) && component(imode, this_cp_cl))) {
           ecount = (ecount + 1);
           emissions(ecount).var_name = "seasalt_online_emissions";
@@ -265,24 +285,24 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
           emissions(ecount).highest_lev = 1;
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i20 = emissions(ecount).values.lb(3); _i20 <= emissions(ecount).values.ub(3); ++_i20)
-            for (int _i19 = emissions(ecount).values.lb(2); _i19 <= emissions(ecount).values.ub(2); ++_i19)
-              for (int _i18 = emissions(ecount).values.lb(1); _i18 <= emissions(ecount).values.ub(1); ++_i18)
-                emissions(ecount).values(_i18, _i19, _i20) = 0.0;
-          for (int _i23 = emissions(ecount).diags.lb(3); _i23 <= emissions(ecount).diags.ub(3); ++_i23)
-            for (int _i22 = emissions(ecount).diags.lb(2); _i22 <= emissions(ecount).diags.ub(2); ++_i22)
-              for (int _i21 = emissions(ecount).diags.lb(1); _i21 <= emissions(ecount).diags.ub(1); ++_i21)
-                emissions(ecount).diags(_i21, _i22, _i23) = 0.0;
+          for (int _i26 = emissions(ecount).values.lb(3); _i26 <= emissions(ecount).values.ub(3); ++_i26)
+            for (int _i25 = emissions(ecount).values.lb(2); _i25 <= emissions(ecount).values.ub(2); ++_i25)
+              for (int _i24 = emissions(ecount).values.lb(1); _i24 <= emissions(ecount).values.ub(1); ++_i24)
+                emissions(ecount).values(_i24, _i25, _i26) = 0.0;
+          for (int _i29 = emissions(ecount).diags.lb(3); _i29 <= emissions(ecount).diags.ub(3); ++_i29)
+            for (int _i28 = emissions(ecount).diags.lb(2); _i28 <= emissions(ecount).diags.ub(2); ++_i28)
+              for (int _i27 = emissions(ecount).diags.lb(1); _i27 <= emissions(ecount).diags.ub(1); ++_i27)
+                emissions(ecount).diags(_i27, _i28, _i29) = 0.0;
         }
       } }
     } }
   }
   if (glomap_config.l_ukca_prim_moc) {
     ecount = (ipmoc_first - 1);
-    { const int _e24 = nmodes;
-    for (imode = 1; imode <= _e24; ++imode) {
-      { const int _e25 = moment_mass; const int _s26 = moment_step;
-      for (imoment = moment_number; _s26 > 0 ? imoment <= _e25 : imoment >= _e25; imoment += _s26) {
+    { const int _e30 = nmodes;
+    for (imode = 1; imode <= _e30; ++imode) {
+      { const int _e31 = moment_mass; const int _s32 = moment_step;
+      for (imoment = moment_number; _s32 > 0 ? imoment <= _e31 : imoment >= _e31; imoment += _s32) {
         if ((mode(imode) && component(imode, this_cp_oc))) {
           ecount = (ecount + 1);
           emissions(ecount).var_name = marine_oc_online;
@@ -307,24 +327,24 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
           emissions(ecount).highest_lev = 1;
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i29 = emissions(ecount).values.lb(3); _i29 <= emissions(ecount).values.ub(3); ++_i29)
-            for (int _i28 = emissions(ecount).values.lb(2); _i28 <= emissions(ecount).values.ub(2); ++_i28)
-              for (int _i27 = emissions(ecount).values.lb(1); _i27 <= emissions(ecount).values.ub(1); ++_i27)
-                emissions(ecount).values(_i27, _i28, _i29) = 0.0;
-          for (int _i32 = emissions(ecount).diags.lb(3); _i32 <= emissions(ecount).diags.ub(3); ++_i32)
-            for (int _i31 = emissions(ecount).diags.lb(2); _i31 <= emissions(ecount).diags.ub(2); ++_i31)
-              for (int _i30 = emissions(ecount).diags.lb(1); _i30 <= emissions(ecount).diags.ub(1); ++_i30)
-                emissions(ecount).diags(_i30, _i31, _i32) = 0.0;
+          for (int _i35 = emissions(ecount).values.lb(3); _i35 <= emissions(ecount).values.ub(3); ++_i35)
+            for (int _i34 = emissions(ecount).values.lb(2); _i34 <= emissions(ecount).values.ub(2); ++_i34)
+              for (int _i33 = emissions(ecount).values.lb(1); _i33 <= emissions(ecount).values.ub(1); ++_i33)
+                emissions(ecount).values(_i33, _i34, _i35) = 0.0;
+          for (int _i38 = emissions(ecount).diags.lb(3); _i38 <= emissions(ecount).diags.ub(3); ++_i38)
+            for (int _i37 = emissions(ecount).diags.lb(2); _i37 <= emissions(ecount).diags.ub(2); ++_i37)
+              for (int _i36 = emissions(ecount).diags.lb(1); _i36 <= emissions(ecount).diags.ub(1); ++_i36)
+                emissions(ecount).diags(_i36, _i37, _i38) = 0.0;
         }
       } }
     } }
   }
   if (glomap_config.l_ukca_primdu) {
     ecount = (idust_first - 1);
-    { const int _e33 = nmodes;
-    for (imode = 1; imode <= _e33; ++imode) {
-      { const int _e34 = moment_mass; const int _s35 = moment_step;
-      for (imoment = moment_number; _s35 > 0 ? imoment <= _e34 : imoment >= _e34; imoment += _s35) {
+    { const int _e39 = nmodes;
+    for (imode = 1; imode <= _e39; ++imode) {
+      { const int _e40 = moment_mass; const int _s41 = moment_step;
+      for (imoment = moment_number; _s41 > 0 ? imoment <= _e40 : imoment >= _e40; imoment += _s41) {
         if ((mode(imode) && component(imode, cp_du))) {
           ecount = (ecount + 1);
           emissions(ecount).var_name = "dust_online_emissions";
@@ -349,14 +369,14 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
           emissions(ecount).highest_lev = 1;
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i38 = emissions(ecount).values.lb(3); _i38 <= emissions(ecount).values.ub(3); ++_i38)
-            for (int _i37 = emissions(ecount).values.lb(2); _i37 <= emissions(ecount).values.ub(2); ++_i37)
-              for (int _i36 = emissions(ecount).values.lb(1); _i36 <= emissions(ecount).values.ub(1); ++_i36)
-                emissions(ecount).values(_i36, _i37, _i38) = 0.0;
-          for (int _i41 = emissions(ecount).diags.lb(3); _i41 <= emissions(ecount).diags.ub(3); ++_i41)
-            for (int _i40 = emissions(ecount).diags.lb(2); _i40 <= emissions(ecount).diags.ub(2); ++_i40)
-              for (int _i39 = emissions(ecount).diags.lb(1); _i39 <= emissions(ecount).diags.ub(1); ++_i39)
-                emissions(ecount).diags(_i39, _i40, _i41) = 0.0;
+          for (int _i44 = emissions(ecount).values.lb(3); _i44 <= emissions(ecount).values.ub(3); ++_i44)
+            for (int _i43 = emissions(ecount).values.lb(2); _i43 <= emissions(ecount).values.ub(2); ++_i43)
+              for (int _i42 = emissions(ecount).values.lb(1); _i42 <= emissions(ecount).values.ub(1); ++_i42)
+                emissions(ecount).values(_i42, _i43, _i44) = 0.0;
+          for (int _i47 = emissions(ecount).diags.lb(3); _i47 <= emissions(ecount).diags.ub(3); ++_i47)
+            for (int _i46 = emissions(ecount).diags.lb(2); _i46 <= emissions(ecount).diags.ub(2); ++_i46)
+              for (int _i45 = emissions(ecount).diags.lb(1); _i45 <= emissions(ecount).diags.ub(1); ++_i45)
+                emissions(ecount).diags(_i45, _i46, _i47) = 0.0;
         }
       } }
     } }
@@ -370,8 +390,8 @@ void ukca_onl_emiss_init(int row_length, int rows, int model_levels) {
   if ((((glomap_config.l_ukca_coarse_no3_prod) && (glomap_config.l_ukca_primdu)) && ((!glomap_config.l_no3_prod_in_aero_step)))) {
     throw std::runtime_error("ukca_onl_emiss_init: lines 1471-1511 not ported (not run in the BOMEX reference)");
   }
-  for (int _i42 = (num_cdf_em_flds + 1); _i42 <= num_em_flds; ++_i42)
-    emissions(_i42).l_update = false;
+  for (int _i48 = (num_cdf_em_flds + 1); _i48 <= num_em_flds; ++_i48)
+    emissions(_i48).l_update = false;
   return;
 }
 
@@ -392,6 +412,7 @@ void ukca_emiss_spatial_vars_init(int row_length, int rows, int model_levels) {
   using ukca_mode_setup::moment_mass;
   using ukca_emiss_mod::num_em_flds;
   using ukca_emiss_mod::num_cdf_em_flds;
+  using ukca_emiss_mod::inox_light;
   using ukca_emiss_mod::idms_seaflux;
   using ukca_emiss_mod::iseasalt_first;
   using ukca_emiss_mod::ipmoc_first;
@@ -422,7 +443,16 @@ void ukca_emiss_spatial_vars_init(int row_length, int rows, int model_levels) {
     this_cp_oc = cp_oc;
   }
   if ((ukca_config.i_ukca_light_param != i_light_param_off)) {
-    throw std::runtime_error("ukca_emiss_spatial_vars_init: lines 1585-1588 not ported (not run in the BOMEX reference)");
+    emissions(inox_light).values = palloc(A3<double>(1, row_length, 1, rows, 1, model_levels));
+    emissions(inox_light).diags = palloc(A3<double>(1, row_length, 1, rows, 1, model_levels));
+    for (int _i3 = emissions(inox_light).values.lb(3); _i3 <= emissions(inox_light).values.ub(3); ++_i3)
+      for (int _i2 = emissions(inox_light).values.lb(2); _i2 <= emissions(inox_light).values.ub(2); ++_i2)
+        for (int _i1 = emissions(inox_light).values.lb(1); _i1 <= emissions(inox_light).values.ub(1); ++_i1)
+          emissions(inox_light).values(_i1, _i2, _i3) = 0.0;
+    for (int _i6 = emissions(inox_light).diags.lb(3); _i6 <= emissions(inox_light).diags.ub(3); ++_i6)
+      for (int _i5 = emissions(inox_light).diags.lb(2); _i5 <= emissions(inox_light).diags.ub(2); ++_i5)
+        for (int _i4 = emissions(inox_light).diags.lb(1); _i4 <= emissions(inox_light).diags.ub(1); ++_i4)
+          emissions(inox_light).diags(_i4, _i5, _i6) = 0.0;
   }
   if ((ukca_config.l_ukca_qch4inter && ((!ukca_config.l_ukca_prescribech4)))) {
     throw std::runtime_error("ukca_emiss_spatial_vars_init: lines 1596-1599 not ported (not run in the BOMEX reference)");
@@ -436,77 +466,77 @@ void ukca_emiss_spatial_vars_init(int row_length, int rows, int model_levels) {
   if (ukca_config.l_seawater_dms) {
     emissions(idms_seaflux).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
     emissions(idms_seaflux).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-    for (int _i3 = emissions(idms_seaflux).values.lb(3); _i3 <= emissions(idms_seaflux).values.ub(3); ++_i3)
-      for (int _i2 = emissions(idms_seaflux).values.lb(2); _i2 <= emissions(idms_seaflux).values.ub(2); ++_i2)
-        for (int _i1 = emissions(idms_seaflux).values.lb(1); _i1 <= emissions(idms_seaflux).values.ub(1); ++_i1)
-          emissions(idms_seaflux).values(_i1, _i2, _i3) = 0.0;
-    for (int _i6 = emissions(idms_seaflux).diags.lb(3); _i6 <= emissions(idms_seaflux).diags.ub(3); ++_i6)
-      for (int _i5 = emissions(idms_seaflux).diags.lb(2); _i5 <= emissions(idms_seaflux).diags.ub(2); ++_i5)
-        for (int _i4 = emissions(idms_seaflux).diags.lb(1); _i4 <= emissions(idms_seaflux).diags.ub(1); ++_i4)
-          emissions(idms_seaflux).diags(_i4, _i5, _i6) = 0.0;
+    for (int _i9 = emissions(idms_seaflux).values.lb(3); _i9 <= emissions(idms_seaflux).values.ub(3); ++_i9)
+      for (int _i8 = emissions(idms_seaflux).values.lb(2); _i8 <= emissions(idms_seaflux).values.ub(2); ++_i8)
+        for (int _i7 = emissions(idms_seaflux).values.lb(1); _i7 <= emissions(idms_seaflux).values.ub(1); ++_i7)
+          emissions(idms_seaflux).values(_i7, _i8, _i9) = 0.0;
+    for (int _i12 = emissions(idms_seaflux).diags.lb(3); _i12 <= emissions(idms_seaflux).diags.ub(3); ++_i12)
+      for (int _i11 = emissions(idms_seaflux).diags.lb(2); _i11 <= emissions(idms_seaflux).diags.ub(2); ++_i11)
+        for (int _i10 = emissions(idms_seaflux).diags.lb(1); _i10 <= emissions(idms_seaflux).diags.ub(1); ++_i10)
+          emissions(idms_seaflux).diags(_i10, _i11, _i12) = 0.0;
   }
   if (glomap_config.l_ukca_primss) {
     ecount = (iseasalt_first - 1);
-    { const int _e7 = nmodes;
-    for (imode = 1; imode <= _e7; ++imode) {
-      { const int _e8 = moment_mass; const int _s9 = moment_step;
-      for (imoment = moment_number; _s9 > 0 ? imoment <= _e8 : imoment >= _e8; imoment += _s9) {
+    { const int _e13 = nmodes;
+    for (imode = 1; imode <= _e13; ++imode) {
+      { const int _e14 = moment_mass; const int _s15 = moment_step;
+      for (imoment = moment_number; _s15 > 0 ? imoment <= _e14 : imoment >= _e14; imoment += _s15) {
         if ((mode(imode) && component(imode, this_cp_cl))) {
           ecount = (ecount + 1);
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i12 = emissions(ecount).values.lb(3); _i12 <= emissions(ecount).values.ub(3); ++_i12)
-            for (int _i11 = emissions(ecount).values.lb(2); _i11 <= emissions(ecount).values.ub(2); ++_i11)
-              for (int _i10 = emissions(ecount).values.lb(1); _i10 <= emissions(ecount).values.ub(1); ++_i10)
-                emissions(ecount).values(_i10, _i11, _i12) = 0.0;
-          for (int _i15 = emissions(ecount).diags.lb(3); _i15 <= emissions(ecount).diags.ub(3); ++_i15)
-            for (int _i14 = emissions(ecount).diags.lb(2); _i14 <= emissions(ecount).diags.ub(2); ++_i14)
-              for (int _i13 = emissions(ecount).diags.lb(1); _i13 <= emissions(ecount).diags.ub(1); ++_i13)
-                emissions(ecount).diags(_i13, _i14, _i15) = 0.0;
+          for (int _i18 = emissions(ecount).values.lb(3); _i18 <= emissions(ecount).values.ub(3); ++_i18)
+            for (int _i17 = emissions(ecount).values.lb(2); _i17 <= emissions(ecount).values.ub(2); ++_i17)
+              for (int _i16 = emissions(ecount).values.lb(1); _i16 <= emissions(ecount).values.ub(1); ++_i16)
+                emissions(ecount).values(_i16, _i17, _i18) = 0.0;
+          for (int _i21 = emissions(ecount).diags.lb(3); _i21 <= emissions(ecount).diags.ub(3); ++_i21)
+            for (int _i20 = emissions(ecount).diags.lb(2); _i20 <= emissions(ecount).diags.ub(2); ++_i20)
+              for (int _i19 = emissions(ecount).diags.lb(1); _i19 <= emissions(ecount).diags.ub(1); ++_i19)
+                emissions(ecount).diags(_i19, _i20, _i21) = 0.0;
         }
       } }
     } }
   }
   if (glomap_config.l_ukca_prim_moc) {
     ecount = (ipmoc_first - 1);
-    { const int _e16 = nmodes;
-    for (imode = 1; imode <= _e16; ++imode) {
-      { const int _e17 = moment_mass; const int _s18 = moment_step;
-      for (imoment = moment_number; _s18 > 0 ? imoment <= _e17 : imoment >= _e17; imoment += _s18) {
+    { const int _e22 = nmodes;
+    for (imode = 1; imode <= _e22; ++imode) {
+      { const int _e23 = moment_mass; const int _s24 = moment_step;
+      for (imoment = moment_number; _s24 > 0 ? imoment <= _e23 : imoment >= _e23; imoment += _s24) {
         if ((mode(imode) && component(imode, this_cp_oc))) {
           ecount = (ecount + 1);
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i21 = emissions(ecount).values.lb(3); _i21 <= emissions(ecount).values.ub(3); ++_i21)
-            for (int _i20 = emissions(ecount).values.lb(2); _i20 <= emissions(ecount).values.ub(2); ++_i20)
-              for (int _i19 = emissions(ecount).values.lb(1); _i19 <= emissions(ecount).values.ub(1); ++_i19)
-                emissions(ecount).values(_i19, _i20, _i21) = 0.0;
-          for (int _i24 = emissions(ecount).diags.lb(3); _i24 <= emissions(ecount).diags.ub(3); ++_i24)
-            for (int _i23 = emissions(ecount).diags.lb(2); _i23 <= emissions(ecount).diags.ub(2); ++_i23)
-              for (int _i22 = emissions(ecount).diags.lb(1); _i22 <= emissions(ecount).diags.ub(1); ++_i22)
-                emissions(ecount).diags(_i22, _i23, _i24) = 0.0;
+          for (int _i27 = emissions(ecount).values.lb(3); _i27 <= emissions(ecount).values.ub(3); ++_i27)
+            for (int _i26 = emissions(ecount).values.lb(2); _i26 <= emissions(ecount).values.ub(2); ++_i26)
+              for (int _i25 = emissions(ecount).values.lb(1); _i25 <= emissions(ecount).values.ub(1); ++_i25)
+                emissions(ecount).values(_i25, _i26, _i27) = 0.0;
+          for (int _i30 = emissions(ecount).diags.lb(3); _i30 <= emissions(ecount).diags.ub(3); ++_i30)
+            for (int _i29 = emissions(ecount).diags.lb(2); _i29 <= emissions(ecount).diags.ub(2); ++_i29)
+              for (int _i28 = emissions(ecount).diags.lb(1); _i28 <= emissions(ecount).diags.ub(1); ++_i28)
+                emissions(ecount).diags(_i28, _i29, _i30) = 0.0;
         }
       } }
     } }
   }
   if (glomap_config.l_ukca_primdu) {
     ecount = (idust_first - 1);
-    { const int _e25 = nmodes;
-    for (imode = 1; imode <= _e25; ++imode) {
-      { const int _e26 = moment_mass; const int _s27 = moment_step;
-      for (imoment = moment_number; _s27 > 0 ? imoment <= _e26 : imoment >= _e26; imoment += _s27) {
+    { const int _e31 = nmodes;
+    for (imode = 1; imode <= _e31; ++imode) {
+      { const int _e32 = moment_mass; const int _s33 = moment_step;
+      for (imoment = moment_number; _s33 > 0 ? imoment <= _e32 : imoment >= _e32; imoment += _s33) {
         if ((mode(imode) && component(imode, cp_du))) {
           ecount = (ecount + 1);
           emissions(ecount).values = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
           emissions(ecount).diags = palloc(A3<double>(1, row_length, 1, rows, 1, 1));
-          for (int _i30 = emissions(ecount).values.lb(3); _i30 <= emissions(ecount).values.ub(3); ++_i30)
-            for (int _i29 = emissions(ecount).values.lb(2); _i29 <= emissions(ecount).values.ub(2); ++_i29)
-              for (int _i28 = emissions(ecount).values.lb(1); _i28 <= emissions(ecount).values.ub(1); ++_i28)
-                emissions(ecount).values(_i28, _i29, _i30) = 0.0;
-          for (int _i33 = emissions(ecount).diags.lb(3); _i33 <= emissions(ecount).diags.ub(3); ++_i33)
-            for (int _i32 = emissions(ecount).diags.lb(2); _i32 <= emissions(ecount).diags.ub(2); ++_i32)
-              for (int _i31 = emissions(ecount).diags.lb(1); _i31 <= emissions(ecount).diags.ub(1); ++_i31)
-                emissions(ecount).diags(_i31, _i32, _i33) = 0.0;
+          for (int _i36 = emissions(ecount).values.lb(3); _i36 <= emissions(ecount).values.ub(3); ++_i36)
+            for (int _i35 = emissions(ecount).values.lb(2); _i35 <= emissions(ecount).values.ub(2); ++_i35)
+              for (int _i34 = emissions(ecount).values.lb(1); _i34 <= emissions(ecount).values.ub(1); ++_i34)
+                emissions(ecount).values(_i34, _i35, _i36) = 0.0;
+          for (int _i39 = emissions(ecount).diags.lb(3); _i39 <= emissions(ecount).diags.ub(3); ++_i39)
+            for (int _i38 = emissions(ecount).diags.lb(2); _i38 <= emissions(ecount).diags.ub(2); ++_i38)
+              for (int _i37 = emissions(ecount).diags.lb(1); _i37 <= emissions(ecount).diags.ub(1); ++_i37)
+                emissions(ecount).diags(_i37, _i38, _i39) = 0.0;
         }
       } }
     } }
@@ -520,8 +550,8 @@ void ukca_emiss_spatial_vars_init(int row_length, int rows, int model_levels) {
   if ((((glomap_config.l_ukca_coarse_no3_prod) && (glomap_config.l_ukca_primdu)) && ((!glomap_config.l_no3_prod_in_aero_step)))) {
     throw std::runtime_error("ukca_emiss_spatial_vars_init: lines 1890-1901 not ported (not run in the BOMEX reference)");
   }
-  for (int _i34 = (num_cdf_em_flds + 1); _i34 <= num_em_flds; ++_i34)
-    emissions(_i34).l_update = false;
+  for (int _i40 = (num_cdf_em_flds + 1); _i40 <= num_em_flds; ++_i40)
+    emissions(_i40).l_update = false;
   return;
 }
 

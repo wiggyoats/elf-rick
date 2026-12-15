@@ -13,20 +13,36 @@
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/gen/asad_fyinit.hpp"
 #include "physics/ukca/gen/asad_fyself.hpp"
+#include "physics/ukca/gen/asad_fyfixr.hpp"
+#include "physics/ukca/gen/asad_prls.hpp"
 
 namespace lfric::physics::uk {
 
 // asad_ftoy (asad_ftoy.f90 lines 147-559)
 void asad_ftoy(lg ofirst, int& iter, int num_iter, int n_points, int ix, int jy, int nlev) {
+  using asad_mod::f;
+  using asad_mod::y;
+  using asad_mod::prod;
+  using asad_mod::slos;
+  using asad_mod::ratio;
+  using asad_mod::qa;
+  using asad_mod::peps;
   using asad_mod::cdt;
+  using asad_mod::pmintnd;
   using asad_mod::nstst;
   using asad_mod::jpfm;
   using asad_mod::jpif;
   using asad_mod::jpna;
+  using asad_mod::moffam;
+  using asad_mod::majors;
   using asad_mod::ilstmin;
   using asad_mod::ilft;
+  using asad_mod::nodd;
+  using asad_mod::nlmajmin;
+  using asad_mod::madvtr;
   using asad_mod::nlstst;
   using asad_mod::ctype;
+  using asad_mod::ftol;
   using asad_mod::jpspec;
   using ukca_config_specification_mod::ukca_config;
   const int zhook_in = 0;
@@ -123,11 +139,125 @@ void asad_ftoy(lg ofirst, int& iter, int num_iter, int n_points, int ix, int jy,
   }
   if (ofirst) asad_fyself(n_points);
   if ((iter == 0)) {
-    throw std::runtime_error("asad_ftoy: lines 365-367 not ported (not run in the BOMEX reference)");
+    asad_fyfixr(n_points);
+    return;
   }
   { const int _e10 = iter;
   for (jit = 1; jit <= _e10; ++jit) {
-    throw std::runtime_error("asad_ftoy: lines 380-551 not ported (not run in the BOMEX reference)");
+    if ((jit > 1)) {
+      { const int _e11 = nstst;
+      for (j = 1; j <= _e11; ++j) {
+        js = nlstst(j);
+        { const int _e12 = n_points;
+        for (jl = 1; jl <= _e12; ++jl) {
+          if (((std::abs(y(jl, js)) < peps) && (prod(jl, js) > peps))) y(jl, js) = peps;
+        } }
+      } }
+    }
+    asad_prls(n_points, istmin, ptr(ilstmin), gdepem);
+    { const int _e13 = nstst;
+    for (j = 1; j <= _e13; ++j) {
+      js = nlstst(j);
+      { const int _e14 = n_points;
+      for (jl = 1; jl <= _e14; ++jl) {
+        ratio(jl, js) = 0.0;
+      } }
+    } }
+    { const int _e15 = istmin;
+    for (j = 1; j <= _e15; ++j) {
+      js = ilstmin(j);
+      { const int _e16 = n_points;
+      for (jl = 1; jl <= _e16; ++jl) {
+        if ((y(jl, js) < peps)) {
+          sl = 0.0;
+        } else {
+          sl = (slos(jl, js) / y(jl, js));
+        }
+        if ((qa(jl, js) > peps)) {
+          throw std::runtime_error("asad_ftoy: lines 423-431 not ported (not run in the BOMEX reference)");
+        } else if (((qa(jl, js) <= peps) && (sl > peps))) {
+          y(jl, js) = (prod(jl, js) / sl);
+        } else {
+          y(jl, js) = 0.0;
+        }
+      } }
+    } }
+    istart = nlmajmin(3);
+    iend = nlmajmin(4);
+    { const int _e17 = nlmajmin(4);
+    for (j = nlmajmin(3); j <= _e17; ++j) {
+      js = nlmajmin(j);
+      iodd = nodd(js);
+      ifam = moffam(js);
+      imaj = 0;
+      if ((ifam != 0)) imaj = majors(ifam);
+      { const int _e18 = n_points;
+      for (jl = 1; jl <= _e18; ++jl) {
+        throw std::runtime_error("asad_ftoy: lines 452-457 not ported (not run in the BOMEX reference)");
+      } }
+    } }
+    { const int _e19 = ift;
+    for (j = 1; j <= _e19; ++j) {
+      js = ilft(j);
+      iodd = nodd(js);
+      ifam = moffam(js);
+      itr = madvtr(js);
+      imaj = majors(ifam);
+      if ((ofirst && (jit == 1))) {
+        throw std::runtime_error("asad_ftoy: lines 472-480 not ported (not run in the BOMEX reference)");
+      }
+      { const int _e20 = n_points;
+      for (jl = 1; jl <= _e20; ++jl) {
+        throw std::runtime_error("asad_ftoy: lines 484-493 not ported (not run in the BOMEX reference)");
+      } }
+    } }
+    istart = nlmajmin(1);
+    iend = nlmajmin(2);
+    { const int _e21 = iend;
+    for (j = istart; j <= _e21; ++j) {
+      js = nlmajmin(j);
+      iodd = nodd(js);
+      ifam = moffam(js);
+      { const int _e22 = n_points;
+      for (jl = 1; jl <= _e22; ++jl) {
+        ratio(jl, js) = (1.0 / ((iodd + ratio(jl, js))));
+        y(jl, js) = (f(jl, ifam) * ratio(jl, js));
+      } }
+    } }
+    istart = nlmajmin(3);
+    iend = nlmajmin(4);
+    { const int _e23 = iend;
+    for (j = istart; j <= _e23; ++j) {
+      js = nlmajmin(j);
+      ifam = moffam(js);
+      imaj = majors(ifam);
+      if ((!fstreq(std::string(ctype(js)), std::string(jpif)))) {
+        throw std::runtime_error("asad_ftoy: lines 519-521 not ported (not run in the BOMEX reference)");
+      } else {
+        throw std::runtime_error("asad_ftoy: lines 523-526 not ported (not run in the BOMEX reference)");
+      }
+    } }
+    gconv = true;
+    { const int _e24 = nstst;
+    for (j = 1; j <= _e24; ++j) {
+      js = nlstst(j);
+      { const int _e25 = n_points;
+      for (jl = 1; jl <= _e25; ++jl) {
+        if (((std::abs((y(jl, js) - zy(jl, js))) > (ftol * y(jl, js))) && (y(jl, js) > pmintnd(jl)))) gconv = false;
+      } }
+      if ((!gconv)) break;
+    } }
+    if (gconv) {
+      return;
+    }
+    { const int _e26 = nstst;
+    for (j = 1; j <= _e26; ++j) {
+      js = nlstst(j);
+      { const int _e27 = n_points;
+      for (jl = 1; jl <= _e27; ++jl) {
+        zy(jl, js) = y(jl, js);
+      } }
+    } }
   } }
   return;
 }

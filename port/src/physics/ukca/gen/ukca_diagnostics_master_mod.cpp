@@ -14,6 +14,7 @@
 #include "physics/ukca/modules/ukca_diagnostics_master_mod.hpp"
 #include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_chem_defs_mod.hpp"
+#include "physics/ukca/modules/asad_flux_dat.hpp"
 #include "physics/ukca/modules/ukca_missing_data_mod.hpp"
 
 namespace lfric::physics::uk {
@@ -62,6 +63,8 @@ void set_diagnostic_availabilities(int* error_code_ptr, ukca_config_spec_type& u
   using ukca_config_specification_mod::calc_ozonecol;
   using ukca_config_specification_mod::ukca_config;
   using ukca_chem_defs_mod::ratj_defs;
+  using asad_flux_dat::asad_chemical_fluxes;
+  using asad_flux_dat::stashcode_ukca_chem_diag;
   using ukca_fieldname_mod::diagname_jrate_no2;
   using ukca_fieldname_mod::diagname_jrate_o3a;
   using ukca_fieldname_mod::diagname_jrate_o3b;
@@ -69,6 +72,7 @@ void set_diagnostic_availabilities(int* error_code_ptr, ukca_config_spec_type& u
   using ukca_fieldname_mod::diagname_p_tropopause;
   using ukca_fieldname_mod::diagname_o3_column_du;
   using ukca_fieldname_mod::diagname_plumeria_height;
+  using ukca_missing_data_mod::imdi;
   using ukca_diagnostics_master_mod::master_diag_list;
   V1<std::string> advt = rebase(advt_v, 1);
   const int zhook_in = 0;
@@ -110,7 +114,14 @@ void set_diagnostic_availabilities(int* error_code_ptr, ukca_config_spec_type& u
     else {
       master_diag_list(i).l_available = false;
       if (ukca_config.l_asad_chem_diags_support) {
-        throw std::runtime_error("set_diagnostic_availabilities: lines 312-328 not ported (not run in the BOMEX reference)");
+        item = stash_item_code(std::string(master_diag_list(i).varname));
+        if ((item != imdi)) {
+          stash_value = ((stashcode_ukca_chem_diag * 1000) + item);
+          if ([&]() { for (int _i8 = asad_chemical_fluxes.lb(1); _i8 <= asad_chemical_fluxes.ub(1); ++_i8) if ((asad_chemical_fluxes(_i8).stash_number == stash_value)) return true; return false; }()) master_diag_list(i).l_available = true;
+          master_diag_list(i).asad_id = stash_value;
+        } else {
+          throw std::runtime_error("set_diagnostic_availabilities: lines 319-327 not ported (not run in the BOMEX reference)");
+        }
       }
     }
     }
@@ -138,6 +149,24 @@ void create_diagnostic(std::string varname, int group, lg l_chem_timestep, int& 
   n_diag = (n_diag + 1);
   if ((n_diag <= n_diag_tot)) master_diag_list(n_diag) = diag_entry_type{std::string(varname), group, group_alt, bound_info(group), l_available, l_chem_timestep, asad_id};
   return;
+}
+
+// stash_item_code (ukca_diagnostics_master_mod.f90 lines 344-369)
+int stash_item_code(std::string diagname) {
+  using ukca_fieldname_mod::diagname_rxnflux_oh_ch4_trop;
+  using ukca_missing_data_mod::imdi;
+  const std::string routinename = "STASH_ITEM_CODE";
+  int stash_item_code = uninit_value<int>();
+  { const auto _c1 = diagname;
+  if (fstreq(std::string(_c1), std::string(diagname_rxnflux_oh_ch4_trop))) {
+    stash_item_code = 41;
+  }
+  else {
+    stash_item_code = imdi;
+  }
+  }
+  return stash_item_code;
+  return stash_item_code;
 }
 
 }  // namespace lfric::physics::uk

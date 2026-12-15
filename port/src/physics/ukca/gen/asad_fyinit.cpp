@@ -79,6 +79,8 @@ void asad_fyinit(lg ofirst, int n_points, int ix, int jy, int nlev) {
   [[maybe_unused]] double zcnst = uninit_value<double>();
   static lg gonce = true;
   static lg first_pass = true;
+  using ukca_environment_fields_mod::atmospheric_co2;
+  using ukca_constants::c_co2;
   std::string cmessage;
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
   if (first_pass) {
@@ -148,7 +150,8 @@ void asad_fyinit(lg ofirst, int n_points, int ix, int jy, int nlev) {
     fo2 = fo2_default;
     fn2 = fn2_default;
     if (ukca_config.l_chem_environ_co2_scalar) {
-      throw std::runtime_error("asad_fyinit: lines 244-247 not ported (not run in the BOMEX reference)");
+      fco2 = (atmospheric_co2 / c_co2);
+      if (ukca_config.l_chem_environ_co2_fld) fco2 = 0.0;
     }
     if (ukca_config.l_chem_environ_h2_scalar) fh2 = (atmospheric_h2 / c_h2);
     if (ukca_config.l_chem_environ_n2_scalar) fn2 = (atmospheric_n2 / c_n2);

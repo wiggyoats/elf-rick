@@ -27,4 +27,17 @@ inline const std::string cdste = "STE";
 inline const std::string calculate_tendency = cdnet;
 inline const std::string calculate_ste = cdste;
 
+inline bool l_asad_use_light_ems = false;
+inline bool l_asad_use_light_diags_tot = false;
+inline bool l_asad_use_light_diags_c2g = false;
+inline bool l_asad_use_light_diags_c2c = false;
+inline bool l_asad_use_light_diags_n = false;
+inline const std::string cdlgttot = "T";
+inline const std::string cdlgtc2g = "G";
+inline const std::string cdlgtc2c = "C";
+inline const std::string cdlgtn = "N";
+inline const std::string total_lightning_flashes = cdlgttot;
+inline const std::string lightning_flashes_cloud2ground = cdlgtc2g;
+inline const std::string lightning_flashes_cloud2cloud = cdlgtc2c;
+inline const std::string total_n_2d = cdlgtn;
 }  // namespace lfric::physics::uk::asad_chem_flux_diags

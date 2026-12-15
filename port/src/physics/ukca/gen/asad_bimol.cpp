@@ -181,7 +181,14 @@ void asad_bimol(int n_points, lg* stratflag_opt_p) {
           prods(2) = "MSA       ";
           idmsoh = asad_findreaction(std::string(r1), std::string(r2), ptr(prods), 2, ptr(spb), ptr(nbrkx), (jpbk + 1), jpspb);
         } else if ((ukca_config.l_ukca_strattrop && ((ukca_config.i_ukca_chem_version < i_chem_version_121)))) {
-          throw std::runtime_error("asad_bimol: lines 309-320 not ported (not run in the BOMEX reference)");
+          if ((ukca_config.i_ukca_chem_version >= i_chem_version_117)) {
+            prods(2) = "DMSO      ";
+            prods(3) = "MeOO      ";
+            idmsoh = asad_findreaction(std::string(r1), std::string(r2), ptr(prods), 3, ptr(spb), ptr(nbrkx), (jpbk + 1), jpspb);
+          } else {
+            prods(2) = "MSA       ";
+            idmsoh = asad_findreaction(std::string(r1), std::string(r2), ptr(prods), 2, ptr(spb), ptr(nbrkx), (jpbk + 1), jpspb);
+          }
         } else if (ukca_config.l_ukca_tropisop) {
           prods(2) = "DMSO      ";
           prods(3) = "MeOO      ";
@@ -222,7 +229,12 @@ void asad_bimol(int n_points, lg* stratflag_opt_p) {
     } else if ((std::abs(ab(j, 3)) < peps)) {
       throw std::runtime_error("asad_bimol: lines 381-382 not ported (not run in the BOMEX reference)");
     } else {
-      throw std::runtime_error("asad_bimol: lines 384-387 not ported (not run in the BOMEX reference)");
+      for (int _i18 = 1; _i18 <= n_points; ++_i18)
+        tmp(_i18) = (-(ab(j, 3) * inv_t(_i18)));
+      exp_v(n_points, ptr(tmp), ptr(tmp_out));
+      powr_v(n_points, ptr(t300), ab(j, 2), ptr(tmp1));
+      for (int _i19 = 1; _i19 <= n_points; ++_i19)
+        rk(_i19, jr) = ((ab(j, 1) * tmp1(_i19)) * tmp_out(_i19));
     }
   } }
   if ((iohco != 0)) {
@@ -230,10 +242,30 @@ void asad_bimol(int n_points, lg* stratflag_opt_p) {
       rk(_i18, iohco) = (rk(_i18, iohco) * ((1.0 + (tnd(_i18) / 4.2e19))));
   }
   if ((iohhno3 != 0)) {
-    throw std::runtime_error("asad_bimol: lines 407-416 not ported (not run in the BOMEX reference)");
+    for (int _i21 = 1; _i21 <= n_points; ++_i21)
+      tmp(_i21) = (460.0 * inv_t(_i21));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i22 = z1.lb(1); _i22 <= z1.ub(1); ++_i22)
+      z1(_i22) = (2.4e-14 * tmp_out((_i22 - (z1.lb(1)) + (1))));
+    for (int _i23 = 1; _i23 <= n_points; ++_i23)
+      tmp(_i23) = (1335.0 * inv_t(_i23));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i24 = z3.lb(1); _i24 <= z3.ub(1); ++_i24)
+      z3(_i24) = (((6.5e-34 * tmp_out((_i24 - (z3.lb(1)) + (1))))) * tnd((_i24 - (z3.lb(1)) + (1))));
+    for (int _i25 = 1; _i25 <= n_points; ++_i25)
+      tmp(_i25) = (2199.0 * inv_t(_i25));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i26 = z4.lb(1); _i26 <= z4.ub(1); ++_i26)
+      z4(_i26) = (2.7e-17 * tmp_out((_i26 - (z4.lb(1)) + (1))));
+    for (int _i27 = 1; _i27 <= n_points; ++_i27)
+      rk(_i27, iohhno3) = (z1((_i27 - (1) + (z1.lb(1)))) + (z3((_i27 - (1) + (z3.lb(1)))) / ((1.0 + (z3((_i27 - (1) + (z3.lb(1)))) / z4((_i27 - (1) + (z4.lb(1)))))))));
   }
   if (((ih2o != 0) && (iho2 != 0))) {
-    throw std::runtime_error("asad_bimol: lines 422-425 not ported (not run in the BOMEX reference)");
+    for (int _i28 = 1; _i28 <= n_points; ++_i28)
+      tmp(_i28) = (2200.0 * inv_t(_i28));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i29 = 1; _i29 <= n_points; ++_i29)
+      rk(_i29, iho2) = (rk(_i29, iho2) * ((1.0 + ((1.4e-21 * f(_i29, ih2o)) * tmp_out(_i29)))));
   } else if (((ih2o == 0) && (iho2 != 0))) {
     for (int _i19 = 1; _i19 <= n_points; ++_i19)
       tmp(_i19) = (2200.0 * inv_t(_i19));
@@ -257,7 +289,13 @@ void asad_bimol(int n_points, lg* stratflag_opt_p) {
       rk(_i24, iso3h2o) = ((rk(_i24, iso3h2o) * wp(_i24)) * tnd(_i24));
   }
   if ((ics2oh != 0)) {
-    throw std::runtime_error("asad_bimol: lines 464-468 not ported (not run in the BOMEX reference)");
+    for (int _i34 = 1; _i34 <= n_points; ++_i34)
+      tmp(_i34) = (3400.0 * inv_t(_i34));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i35 = z6.lb(1); _i35 <= z6.ub(1); ++_i35)
+      z6(_i35) = (1.81e-3 * tmp_out((_i35 - (z6.lb(1)) + (1))));
+    for (int _i36 = 1; _i36 <= n_points; ++_i36)
+      rk(_i36, ics2oh) = (rk(_i36, ics2oh) / ((t(_i36) + z6((_i36 - (1) + (z6.lb(1)))))));
   }
   if ((idmsoh != 0)) {
     alpha = A1<double>(1, n_points);
@@ -270,13 +308,38 @@ void asad_bimol(int n_points, lg* stratflag_opt_p) {
       rk(_i27, idmsoh) = ((rk(_i27, idmsoh) * alpha((_i27 - (1) + (alpha.lb(1))))) / ((1.0 + alpha((_i27 - (1) + (alpha.lb(1)))))));
   }
   if (((iohc3h8a != 0) && (iohc3h8b != 0))) {
-    throw std::runtime_error("asad_bimol: lines 490-497 not ported (not run in the BOMEX reference)");
+    for (int _i40 = 1; _i40 <= n_points; ++_i40)
+      tmp(_i40) = (-(816.0 * inv_t(_i40)));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    powr_v(n_points, ptr(t), (*cm_tmp(((-0.64)))), ptr(tmp1));
+    for (int _i41 = 1; _i41 <= n_points; ++_i41)
+      ratioa2b(_i41) = ((226.0 * tmp1(_i41)) * tmp_out(_i41));
+    for (int _i42 = 1; _i42 <= n_points; ++_i42)
+      rk(_i42, iohc3h8a) = (rk(_i42, iohc3h8a) * ((ratioa2b(_i42) / ((ratioa2b(_i42) + 1.0)))));
+    for (int _i43 = 1; _i43 <= n_points; ++_i43)
+      rk(_i43, iohc3h8b) = (rk(_i43, iohc3h8b) / ((ratioa2b(_i43) + 1.0)));
   }
   if (((((imeoo2a != 0) && (imeoo2b != 0))) && ((!ukca_config.l_ukca_cristrat)))) {
-    throw std::runtime_error("asad_bimol: lines 510-517 not ported (not run in the BOMEX reference)");
+    for (int _i44 = 1; _i44 <= n_points; ++_i44)
+      tmp(_i44) = (1300.0 * inv_t(_i44));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i45 = 1; _i45 <= n_points; ++_i45)
+      ratiob2total(_i45) = (1.0 / ((1.0 + (tmp_out(_i45) / 33.0))));
+    for (int _i46 = 1; _i46 <= n_points; ++_i46)
+      rk(_i46, imeoo2a) = (rk(_i46, imeoo2a) * ((1.0 - ratiob2total(_i46))));
+    for (int _i47 = 1; _i47 <= n_points; ++_i47)
+      rk(_i47, imeoo2b) = (rk(_i47, imeoo2b) * (ratiob2total(_i47)));
   }
   if (((imeooho2a != 0) && (imeooho2b != 0))) {
-    throw std::runtime_error("asad_bimol: lines 525-531 not ported (not run in the BOMEX reference)");
+    for (int _i48 = 1; _i48 <= n_points; ++_i48)
+      tmp(_i48) = (-(1160.0 * inv_t(_i48)));
+    exp_v(n_points, ptr(tmp), ptr(tmp_out));
+    for (int _i49 = 1; _i49 <= n_points; ++_i49)
+      ratiob2total(_i49) = (1.0 / ((1.0 + (498.0 * tmp_out(_i49)))));
+    for (int _i50 = 1; _i50 <= n_points; ++_i50)
+      rk(_i50, imeooho2a) = (rk(_i50, imeooho2a) * ((1.0 - ratiob2total(_i50))));
+    for (int _i51 = 1; _i51 <= n_points; ++_i51)
+      rk(_i51, imeooho2b) = (rk(_i51, imeooho2b) * (ratiob2total(_i51)));
   }
   if (z1.allocated()) z1 = decltype(z1)();
   if (z3.allocated()) z3 = decltype(z3)();

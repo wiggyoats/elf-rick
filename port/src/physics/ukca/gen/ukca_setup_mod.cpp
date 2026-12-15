@@ -82,6 +82,9 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
   [[maybe_unused]] lg l_strat_scheme_selected = 1;  // uninitialised logicals are .true. in the reference build (-finit-logical=true)
   [[maybe_unused]] double sum_solinsol_hygro_ratio = uninit_value<double>();
   [[maybe_unused]] double zhook_handle = uninit_value<double>();
+  using ukca_config_specification_mod::i_strat_lbc_off;
+  using ukca_config_specification_mod::i_light_param_pr;
+  using ukca_config_specification_mod::i_top_none;
   error_code_ptr = &error_code;
   (*error_code_ptr) = 0;
   if ((error_message_p != nullptr)) (*error_message_p) = "";
@@ -125,7 +128,7 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
     if (((ukca_config.i_ukca_chem == i_ukca_chem_offline) || (ukca_config.i_ukca_chem == i_ukca_chem_offline_be))) {
       ukca_config.l_ukca_chem_aero = true;
     } else {
-      throw std::runtime_error("ukca_setup: lines 731-732 not ported (not run in the BOMEX reference)");
+      if ((l_ukca_chem_aero_p != nullptr)) ukca_config.l_ukca_chem_aero = (*l_ukca_chem_aero_p);
     }
     if ((l_fix_tropopause_level_p != nullptr)) ukca_config.l_fix_tropopause_level = (*l_fix_tropopause_level_p);
     if (ukca_config.l_fix_tropopause_level) {
@@ -169,7 +172,8 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
       if ((nrsteps_p != nullptr)) ukca_config.nrsteps = (*nrsteps_p);
       if ((l_ukca_quasinewton_p != nullptr)) ukca_config.l_ukca_quasinewton = (*l_ukca_quasinewton_p);
       if (ukca_config.l_ukca_quasinewton) {
-        throw std::runtime_error("ukca_setup: lines 831-834 not ported (not run in the BOMEX reference)");
+        if ((i_ukca_quasinewton_start_p != nullptr)) ukca_config.i_ukca_quasinewton_start = (*i_ukca_quasinewton_start_p);
+        if ((i_ukca_quasinewton_end_p != nullptr)) ukca_config.i_ukca_quasinewton_end = (*i_ukca_quasinewton_end_p);
       }
       ukca_config.i_chem_timestep_halvings = 0;
       if ((i_chem_timestep_halvings_p != nullptr)) ukca_config.i_chem_timestep_halvings = (*i_chem_timestep_halvings_p);
@@ -188,7 +192,12 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
       throw std::runtime_error("ukca_setup: lines 883-891 not ported (not run in the BOMEX reference)");
     }
     if (l_strat_scheme_selected) {
-      throw std::runtime_error("ukca_setup: lines 899-907 not ported (not run in the BOMEX reference)");
+      ukca_config.l_tracer_lumping = true;
+      ukca_config.i_ukca_topboundary = i_top_none;
+      if ((l_tracer_lumping_p != nullptr)) ukca_config.l_tracer_lumping = (*l_tracer_lumping_p);
+      if ((i_ukca_topboundary_p != nullptr)) ukca_config.i_ukca_topboundary = (*i_ukca_topboundary_p);
+      if ((l_ukca_ro2_ntp_p != nullptr)) ukca_config.l_ukca_ro2_ntp = (*l_ukca_ro2_ntp_p);
+      if ((l_ukca_ro2_perm_p != nullptr)) ukca_config.l_ukca_ro2_perm = (*l_ukca_ro2_perm_p);
     }
     if (ukca_config.l_ukca_intdd) {
       if ((ntype_p != nullptr)) ukca_config.ntype = (*ntype_p);
@@ -264,10 +273,11 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
     if (((ukca_config.i_ukca_chem == i_ukca_chem_offline) || (ukca_config.i_ukca_chem == i_ukca_chem_offline_be))) {
       ukca_config.i_ukca_light_param = i_light_param_off;
     } else {
-      throw std::runtime_error("ukca_setup: lines 1054-1056 not ported (not run in the BOMEX reference)");
+      ukca_config.i_ukca_light_param = i_light_param_pr;
+      if ((i_ukca_light_param_p != nullptr)) ukca_config.i_ukca_light_param = (*i_ukca_light_param_p);
     }
     if ((ukca_config.i_ukca_light_param != i_light_param_off)) {
-      throw std::runtime_error("ukca_setup: lines 1059-1060 not ported (not run in the BOMEX reference)");
+      if ((l_ukca_linox_scaling_p != nullptr)) ukca_config.l_ukca_linox_scaling = (*l_ukca_linox_scaling_p);
     }
     if (ukca_config.l_ukca_inferno) {
       throw std::runtime_error("ukca_setup: lines 1065-1067 not ported (not run in the BOMEX reference)");
@@ -290,7 +300,7 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
       throw std::runtime_error("ukca_setup: lines 1096-1097 not ported (not run in the BOMEX reference)");
     }
     if ((ukca_config.i_ukca_light_param != i_light_param_off)) {
-      throw std::runtime_error("ukca_setup: lines 1101-1102 not ported (not run in the BOMEX reference)");
+      if ((lightnox_scale_fac_p != nullptr)) ukca_config.lightnox_scale_fac = (*lightnox_scale_fac_p);
     }
     if (((!ukca_config.l_suppress_ems) && (nlev_ent_tr_mix_p != nullptr))) ukca_config.nlev_ent_tr_mix = (*nlev_ent_tr_mix_p);
     if (ukca_config.l_ukca_scale_ppe) {
@@ -333,7 +343,8 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
     throw std::runtime_error("ukca_setup: lines 1200-1200 not ported (not run in the BOMEX reference)");
   }
   if ((l_strat_scheme_selected && (!ukca_config.l_ukca_emissions_off))) {
-    throw std::runtime_error("ukca_setup: lines 1207-1210 not ported (not run in the BOMEX reference)");
+    ukca_config.i_strat_lbc_source = i_strat_lbc_off;
+    if ((i_strat_lbc_source_p != nullptr)) ukca_config.i_strat_lbc_source = (*i_strat_lbc_source_p);
   }
   if ((ukca_config.i_ukca_chem != i_ukca_chem_off)) {
     ukca_config.l_fix_ukca_cloud_frac = true;
@@ -356,7 +367,8 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
     if ((l_fix_ukca_h2so4_ystore_p != nullptr)) ukca_config.l_fix_ukca_h2so4_ystore = (*l_fix_ukca_h2so4_ystore_p);
   }
   if (((ukca_config.i_ukca_chem == i_ukca_chem_strattrop) || (ukca_config.i_ukca_chem == i_ukca_chem_cristrat))) {
-    throw std::runtime_error("ukca_setup: lines 1264-1266 not ported (not run in the BOMEX reference)");
+    ukca_config.l_fix_ukca_n2o5_h2o = true;
+    if ((l_fix_ukca_n2o5_h2o_p != nullptr)) ukca_config.l_fix_ukca_n2o5_h2o = (*l_fix_ukca_n2o5_h2o_p);
   }
   if ((ukca_config.i_ukca_chem != i_ukca_chem_off)) {
     ukca_config.i_photol_scheme = 0;
@@ -618,7 +630,26 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
   asad_mod_pre_setup_init();
   asad_inrats_set_sp_lists();
   if (ukca_config.l_chem_environ_gas_scalars) {
-    throw std::runtime_error("ukca_setup: lines 1787-1800 not ported (not run in the BOMEX reference)");
+    { const int _e2 = speci.size();
+    for (i = 1; i <= _e2; ++i) {
+      { const auto _c3 = speci(i);
+      if (fstreq(std::string(_c3), std::string("CH4"))) {
+        ukca_config.l_chem_environ_ch4_scalar = ((fstreq(std::string(ctype(i)), std::string("CT"))));
+      }
+      else if (fstreq(std::string(_c3), std::string("CO2"))) {
+        ukca_config.l_chem_environ_co2_scalar = ((fstreq(std::string(ctype(i)), std::string("CT"))));
+      }
+      else if (fstreq(std::string(_c3), std::string("H2"))) {
+        ukca_config.l_chem_environ_h2_scalar = ((fstreq(std::string(ctype(i)), std::string("CT"))));
+      }
+      else if (fstreq(std::string(_c3), std::string("N2"))) {
+        ukca_config.l_chem_environ_n2_scalar = ((fstreq(std::string(ctype(i)), std::string("CT"))));
+      }
+      else if (fstreq(std::string(_c3), std::string("O2"))) {
+        ukca_config.l_chem_environ_o2_scalar = ((fstreq(std::string(ctype(i)), std::string("CT"))));
+      }
+      }
+    } }
   }
   init_tracer_req(ukca_config, ptr(advt), (*error_code_ptr), &(*error_message_p), &(*error_routine_p));
   if (((*error_code_ptr) > 0)) {

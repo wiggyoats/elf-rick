@@ -2495,7 +2495,22 @@ void ukca_chem_master() {
   { const int _e40 = n_ratj_master;
   for (i = 1; i <= _e40; ++i) {
     if (((ratj_defs_master(i).scheme & chem_scheme) > 0)) {
-      throw std::runtime_error("ukca_chem_master: lines 8574-8594 not ported (not run in the BOMEX reference)");
+      if (match(ratj_defs_master(i).qual, ratj_defs_master(i).disqual, qualifier)) {
+        if ((ratj_defs_master(i).version <= ukca_config.i_ukca_chem_version)) {
+          take_this = false;
+          if ((ratj_defs_master(i).item_no != last_photol.item_no)) {
+            take_this = true;
+          } else if ((ratj_defs_master(i).version == last_photol.version)) {
+            ierr = 4;
+          } else if ((ratj_defs_master(i).version > last_photol.version)) {
+            take_this = true;
+          }
+          if (take_this) {
+            if ((ratj_defs_master(i).item_no != last_photol.item_no)) jppj = (jppj + 1);
+            last_photol = ratj_defs_master(i);
+          }
+        }
+      }
     }
   } }
   last_het = rath_t1{0, std::string(""), std::string(""), std::string(""), std::string(""), std::string(""), std::string(""), 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 0};
@@ -2584,7 +2599,11 @@ void ukca_chem_master() {
   { const int _e47 = n_ratj_master;
   for (i = 1; i <= _e47; ++i) {
     if ((((((ratj_defs_master(i).scheme & chem_scheme) > 0)) && ((ratj_defs_master(i).version <= ukca_config.i_ukca_chem_version))) && (match(ratj_defs_master(i).qual, ratj_defs_master(i).disqual, qualifier)))) {
-      throw std::runtime_error("ukca_chem_master: lines 8722-8727 not ported (not run in the BOMEX reference)");
+      if ((ratj_defs_master(i).item_no != last_photol.item_no)) j = (j + 1);
+      if ((((ratj_defs_master(i).item_no != last_photol.item_no)) || ((ratj_defs_master(i).version > last_photol.version)))) {
+        ratj_defs_new(j) = ratj_defs_master(i);
+        last_photol = ratj_defs_master(i);
+      }
     }
   } }
   j = 0;

@@ -10,6 +10,7 @@
 #include "physics/ukca/types.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/ukca/modules/asad_mod.hpp"
+#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
 #include "physics/ukca/modules/ukca_constants.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/ukca/modules/ukca_config_constants_mod.hpp"
@@ -22,6 +23,7 @@ void ukca_aerod(int row_length, int rows, int ntype, int npft, int nwater, doubl
   using asad_mod::speci;
   using asad_mod::nldepd;
   using asad_mod::jpdd;
+  using ukca_config_specification_mod::ukca_config;
   using ukca_constants::m_alkaooh;
   using ukca_constants::m_aromooh;
   using ukca_constants::m_asoa;
@@ -59,6 +61,7 @@ void ukca_aerod(int row_length, int rows, int ntype, int npft, int nwater, doubl
   using ukca_constants::m_mvkooh;
   using ukca_constants::m_nald;
   using ukca_constants::m_onitu;
+  using ukca_constants::m_pan;
   using ukca_constants::m_ppan;
   using ukca_constants::m_sec_org;
   using ukca_constants::m_sec_org_i;
@@ -209,7 +212,11 @@ void ukca_aerod(int row_length, int rows, int ntype, int npft, int nwater, doubl
         d0(j) = 1.4e-5;
       }
       else if (fstreq(std::string(_c3), std::string("NO        "))) {
-        throw std::runtime_error("ukca_aerod: lines 288-294 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_fix_improve_drydep) {
+          d0(j) = 2.3e-5;
+        } else {
+          d0(j) = 8.4e-5;
+        }
       }
       else if (fstreq(std::string(_c3), std::string("HNO3      ")) || fstreq(std::string(_c3), std::string("HONO2     ")) || fstreq(std::string(_c3), std::string("ISON      ")) || fstreq(std::string(_c3), std::string("B2ndry    ")) || fstreq(std::string(_c3), std::string("A2ndry    ")) || fstreq(std::string(_c3), std::string("N2O5      ")) || fstreq(std::string(_c3), std::string("HO2NO2    ")) || fstreq(std::string(_c3), std::string("HNO4      ")) || fstreq(std::string(_c3), std::string("RU14NO3   "))) {
         d0(j) = 1.2e-5;
@@ -266,7 +273,11 @@ void ukca_aerod(int row_length, int rows, int ntype, int npft, int nwater, doubl
         d0(j) = (d_h2o * std::sqrt((m_h2o / m_isosvoc2)));
       }
       else if (fstreq(std::string(_c3), std::string("PAN       "))) {
-        throw std::runtime_error("ukca_aerod: lines 339-343 not ported (not run in the BOMEX reference)");
+        if (ukca_config.l_fix_improve_drydep) {
+          d0(j) = (d_h2o * std::sqrt((m_h2o / m_pan)));
+        } else {
+          d0(j) = 0.31e-5;
+        }
       }
       else if (fstreq(std::string(_c3), std::string("PPAN      "))) {
         d0(j) = (d_h2o * std::sqrt((m_h2o / m_ppan)));
