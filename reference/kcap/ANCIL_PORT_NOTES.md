@@ -188,7 +188,7 @@ What was added:
   hand/fastjx_set_arrays.hpp (fastjx_set_arrays is CONTAINed in ukca_fastjx and uses its host's arguments), hand/ukca_stdto3_table.hpp (inijtab's list-directed READs).
   Other hand edits (all in reapply.py): photol_solang => ukca_solang rename, check_environ_group generic, the fastjx_solar2 `pi_over_180*longitude` actual, and
   fastjx_photoj's row actuals `rz_block(ix,:)`, `od600(ix,:)`, `pz_block(ix,:)`, `tz_block(ix,:)`: stride kpcx, which the Fortran passes as contiguous copies and the
-  translation passed as the address of the first element (a general f2c hazard: a section with a non-unit stride passed to an explicit-shape dummy; the other cases so far were contiguous).
+  translation passed as the address of the first element (a general f2c hazard: a section with a non-unit stride passed to an explicit-shape dummy; the other cases so far were contiguous). Since fixed in the translator itself (ukca/f2c/f2c_ext.py `pack_section`: a contiguous copy, copied back unless intent(in)); the hand edit is gone, see JOURNAL.md 12-15.
 - Port: kernels/photol.cpp (photol runner; calc_albedo and msat by hand), atm_physics.cpp (invoke_7 builtins, msat and rel_humid_frac, calc_albedo, photol on the chemistry steps),
   atm_sites.inc (photol and calc_albedo sites, from the glob capture) and a hand site for msat.1 (atm_fields.cpp).
 - Not ported (thrown): the prescribed photolysis (pseudo_photol), fjx_solcyc_type > 0 (solar cycle), fastjx_numwavel /= 18, convective cloud without PC2, Blocking_Mode /= 2.

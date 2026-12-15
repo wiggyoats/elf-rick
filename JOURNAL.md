@@ -5791,3 +5791,19 @@ compiles. FastJX (item 5) is next; its data files are not read yet (`fastjx_inph
 the chemistry_config mirror (photol_setup stored garbage, the stratospheric zenith angle was wrong), and the translator passed rows of 2-D arrays (`rz_block(ix,:)`, stride kpcx) to explicit-shape
 dummies as the address of the first element, where the Fortran passes a contiguous copy (hand fixes in reapply.py; a general f2c hazard). Found by running the Fortran fast-debug binary under
 gdb and comparing module arrays of one column. Not ported (thrown): prescribed photolysis, solar cycle, fastjx_numwavel /= 18, convective cloud without PC2. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-15 — f2c: non-contiguous array sections passed to dummy arrays get a contiguous copy (the fastjx_photoj hazard, generally)
+
+Fortran passes a contiguous temporary (copy-in, copy-out unless intent(in)) when the actual is a non-contiguous section, such as `a(ix,:)`, `a(:,k,:)`, `a(kcs:kce,:)`, a strided range or
+`a(i,j,1:n)`; f2c passed the address of the first element (explicit-shape / assumed-size dummies) or a contiguous `V` view of it (assumed-shape dummies, `section_view`).
+`ukca/f2c/f2c_ext.py` now decides contiguity (`sect_contig`: whole-extent ranges, then one unit-stride range, then scalars; a range written with the declared bounds counts as whole) and
+`pack_section` declares an `A<rank>` copy before the statement and writes it back after it (`emit_stmt` wraps the statement in a block; a call in a do/if/select header throws "not ported"
+rather than copying at the wrong time). The socrates translator (`f2c/f2c_soc.py`, copies kept identical) emits `frt_pack(section, copy_out).ptr()` (`Packed` in `socrates/frt.hpp`, copied back at the end of the call).
+Sites found by running every translator over its routines without coverage (scan in the build dir, removed): UKCA 10 calls, SOCRATES 1, HoC 1 (benign: a section spelled with tdims
+bounds of an array declared with pdims_s bounds, equal because all halos are 0), CoMorph 0, UM convection (f2c.py, conv_gr_code) 0, JULES/UM generated files 0.
+UKCA: fastjx_photoj x3 (4 arrays; executed, hand-fixed on 12-15), ukca_chemistry_ctl_col asad_cdrive (zftr, zdryrt2, zwetrt2, rc_het, zprt1d: executed in every chemistry case; wrong only when
+`ukca_chem_seg_size` < model_levels, and it defaults to model_levels, so kcs:kce is the whole column and results are unchanged), ukca_activate:731, ukca_chemistry_cleanup:188,
+ukca_add_emiss:1062, vertical_emiss_factors:362 (the last four are `not run` stubs in gen, throw if reached). SOCRATES: solve_band_random_overlap_resort_rebin:639 (quicksort of
+`k_esft_layer_mix(i_profile,i_layer,1:n)`, stride nd_profile*nd_layer; never executed in any coverage tree, hand-patched in the .cpp). Regenerated with the glob-gal10-dump-strattrop coverage:
+fastjx_photoj.cpp and ukca_chemistry_ctl_col_mod.cpp (the fresh files differ from the old ones only at these calls), so the fastjx_photoj hand edit in `reapply.py` is gone.
+HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.

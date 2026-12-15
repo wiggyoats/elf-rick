@@ -136,10 +136,12 @@ void fastjx_photoj(V4<double> zpj_v) {
       dm_ix(_i7) = dm_block(ix, (_i7 - (1) + (dm_block.lb(2))));
     for (int _i8 = 1; _i8 <= (lpar + 1); ++_i8)
       tz_ix(_i8) = tz_block(ix, (_i8 - (1) + (tz_block.lb(2))));
-    {  // hand: the row rz_block(ix,:) as a contiguous copy
-      std::vector<double> row_(std::size_t(rz_block.ub(2) - rz_block.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = rz_block(ix, rz_block.lb(2) + int(l_));
-      fastjx_sphere(u0(ix), row_.data(), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));
+    {
+      const int _c1l1 = rz_block.lb(2);
+      const int _c1n1 = fext(_c1l1, rz_block.ub(2));
+      A1<double> _c1(1, _c1n1);
+      for (int _c1k1 = 0; _c1k1 < _c1n1; ++_c1k1) _c1(_c1k1 + 1) = rz_block(ix, _c1l1 + _c1k1);  // copy-in
+      fastjx_sphere(u0(ix), _c1.v.data(), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));
     }
     for (int _i11 = 1; _i11 <= w_; ++_i11)
       for (int _i10 = 1; _i10 <= ((lpar + 1)); ++_i10)
@@ -176,10 +178,12 @@ void fastjx_photoj(V4<double> zpj_v) {
     } }
     for (int _i25 = od600.lb(2); _i25 <= od600.ub(2); ++_i25)
       od600(ix, _i25) = od_block(ix, 4, (_i25 - (od600.lb(2)) + (od_block.lb(3))));
-    {  // hand: the row od600(ix,:) as a contiguous copy
-      std::vector<double> row_(std::size_t(od600.ub(2) - od600.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = od600(ix, od600.lb(2) + int(l_));
-      fastjx_extral(row_.data(), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));
+    {
+      const int _c2l1 = od600.lb(2);
+      const int _c2n1 = fext(_c2l1, od600.ub(2));
+      A1<double> _c2(1, _c2n1);
+      for (int _c2k1 = 0; _c2k1 < _c2n1; ++_c2k1) _c2(_c2k1 + 1) = od600(ix, _c2l1 + _c2k1);  // copy-in
+      fastjx_extral(_c2.v.data(), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));
     }
     { const int _e26 = sw_band_aer;
     for (j = 1; j <= _e26; ++j) {
@@ -243,11 +247,16 @@ void fastjx_photoj(V4<double> zpj_v) {
         fff(k, l) = ((solf * ((fl(k) + fl_cyc(k)))) * fjact(l, k));
       } }
     } }
-    {  // hand: the rows pz_block(ix,:), tz_block(ix,:) as contiguous copies
-      std::vector<double> prow_(std::size_t(pz_block.ub(2) - pz_block.lb(2) + 1)), trow_(std::size_t(tz_block.ub(2) - tz_block.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < prow_.size(); ++l_) prow_[l_] = pz_block(ix, pz_block.lb(2) + int(l_));
-      for (std::size_t l_ = 0; l_ < trow_.size(); ++l_) trow_[l_] = tz_block(ix, tz_block.lb(2) + int(l_));
-      fastjx_jratet(prow_.data(), trow_.data(), ptr(fff), ptr(valjl));
+    {
+      const int _c3l1 = pz_block.lb(2);
+      const int _c3n1 = fext(_c3l1, pz_block.ub(2));
+      A1<double> _c3(1, _c3n1);
+      for (int _c3k1 = 0; _c3k1 < _c3n1; ++_c3k1) _c3(_c3k1 + 1) = pz_block(ix, _c3l1 + _c3k1);  // copy-in
+      const int _c4l1 = tz_block.lb(2);
+      const int _c4n1 = fext(_c4l1, tz_block.ub(2));
+      A1<double> _c4(1, _c4n1);
+      for (int _c4k1 = 0; _c4k1 < _c4n1; ++_c4k1) _c4(_c4k1 + 1) = tz_block(ix, _c4l1 + _c4k1);  // copy-in
+      fastjx_jratet(_c3.v.data(), _c4.v.data(), ptr(fff), ptr(valjl));
     }
     { const int _e40 = jpcl;
     for (l = 1; l <= _e40; ++l) {

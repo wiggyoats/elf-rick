@@ -270,28 +270,6 @@ sub('gen/ukca_um_strat_photol_mod.cpp',
   throw std::runtime_error("strat_photol: line 459 not ported (reshape to a shape of another rank than the expression)");''',
     '''  calcjs(1, theta_field_size, cos_zenith_angle_p, pressure_p, temp_p, ozonecol_p, theta_field_size);  // hand: 459''')
 
-# fastjx_photoj: the actual arguments rz_block(ix,:), od600(ix,:), pz_block(ix,:), tz_block(ix,:) are rows of 2-D arrays
-# (stride kpcx): the Fortran passes a contiguous copy to the explicit-shape dummy; the translation passed the address of
-# the first element
-sub('gen/fastjx_photoj.cpp',
-    '    fastjx_sphere(u0(ix), &rz_block(ix, rz_block.lb(2)), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));',
-    '''    {  // hand: the row rz_block(ix,:) as a contiguous copy
-      std::vector<double> row_(std::size_t(rz_block.ub(2) - rz_block.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = rz_block(ix, rz_block.lb(2) + int(l_));
-      fastjx_sphere(u0(ix), row_.data(), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));
-    }''')
-sub('gen/fastjx_photoj.cpp',
-    '    fastjx_extral(&od600(ix, od600.lb(2)), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));',
-    '''    {  // hand: the row od600(ix,:) as a contiguous copy
-      std::vector<double> row_(std::size_t(od600.ub(2) - od600.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = od600(ix, od600.lb(2) + int(l_));
-      fastjx_extral(row_.data(), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));
-    }''')
-sub('gen/fastjx_photoj.cpp',
-    '    fastjx_jratet(&pz_block(ix, pz_block.lb(2)), &tz_block(ix, tz_block.lb(2)), ptr(fff), ptr(valjl));',
-    '''    {  // hand: the rows pz_block(ix,:), tz_block(ix,:) as contiguous copies
-      std::vector<double> prow_(std::size_t(pz_block.ub(2) - pz_block.lb(2) + 1)), trow_(std::size_t(tz_block.ub(2) - tz_block.lb(2) + 1));
-      for (std::size_t l_ = 0; l_ < prow_.size(); ++l_) prow_[l_] = pz_block(ix, pz_block.lb(2) + int(l_));
-      for (std::size_t l_ = 0; l_ < trow_.size(); ++l_) trow_[l_] = tz_block(ix, tz_block.lb(2) + int(l_));
-      fastjx_jratet(prow_.data(), trow_.data(), ptr(fff), ptr(valjl));
-    }''')
+# fastjx_photoj (rz_block(ix,:), od600(ix,:), pz_block(ix,:), tz_block(ix,:): rows of 2-D arrays, stride kpcx, passed to
+# explicit-shape dummies) and ukca_chemistry_ctl_col's asad_cdrive(zftr(kcs:kce,:), ...): f2c now passes a contiguous copy
+# (copy-in, copy-out unless intent(in)) of a non-contiguous section, as Fortran does (f2c_ext.pack_section); no hand edit needed.
