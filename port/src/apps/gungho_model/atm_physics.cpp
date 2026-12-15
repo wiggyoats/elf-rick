@@ -905,15 +905,18 @@ void AtmPhysics::aerosol_ukca() {
   Store::setval(fresh_like("conv_cloud_lwp", "zh"), 0.0);
   Store::setval(fresh_like("surf_albedo", "zh"), 0.0);
   Store::setval(store.has("photol_rates") ? fresh("photol_rates") : store.create("photol_rates"), 0.0);
-  // aerosol_ukca_alg runs the photolysis kernels (photol_kernel: FastJX, or the prescribed pseudo_photol_kernel) on a
-  // chemistry time step before the UKCA kernel; neither is ported (roadmap item 5), so the photolysis rates stay zero
-  // on the steps where they are not run (step 1 is not a chemistry step: the rates are the zeros of the field's start)
+  // aerosol_ukca_alg runs the photolysis kernels on a chemistry time step before the UKCA kernel: FastJX (photol_kernel)
+  // below; the prescribed scheme (pseudo_photol_kernel) is not ported (roadmap item 5). On the steps where neither runs
+  // (step 1 is not a chemistry step) the rates are the zeros of the field's start.
+  bool fastjx_step = false;
   if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" &&
       nml_.get_string("chemistry", "photol_scheme", "off") != "off") {
     const int chem_ts = nml_.get_int("chemistry", "chem_timestep") / int(nml_.get_real("timestepping", "dt"));
-    if (int(m.timestep) % chem_ts == 0)
-      throw std::runtime_error("aerosol_ukca: photol_kernel (FastJX photolysis) is not ported (chemistry step " +
-                               std::to_string(int(m.timestep)) + ")");
+    if (int(m.timestep) % chem_ts == 0) {
+      if (nml_.get_string("chemistry", "photol_scheme", "off") != "fastjx")
+        throw std::runtime_error("aerosol_ukca: the prescribed photolysis (pseudo_photol_kernel) is not ported");
+      fastjx_step = true;
+    }
   }
   // the XIOS date of the step: year, month, day, hour, minute, second, and the (one-based) day of the year
   const std::string origin = calendar_start(nml_);
@@ -961,6 +964,27 @@ void AtmPhysics::aerosol_ukca() {
       ca.r[std::size_t(ca.fs->dofmap_host(c, 0))] = sphere ? top * (ratio * ratio) : top;
     }
     ukca_geometry_ = true;
+  }
+  if (fastjx_step) {
+    // invoke_7: the aerosol and photolysis-rate fields the FastJX kernel reads; invoke_8: saturation mixing ratio of
+    // water (water_only) and the relative humidity fraction, clipped to [0, 1]; invoke_9: the surface albedo from the
+    // shortwave fluxes of the last radiation step, then the photolysis rates
+    const std::pair<const char*, double> zero_flds[] = {{"sulp_accum", 1.0e-25}, {"sulp_aitken", 1.0e-25},
+                                                       {"aod_sulp_accum", 1.0e3}, {"aod_sulp_aitken", 1.0e3},
+                                                       {"photol_rates_rts_jo2", 0.0}, {"photol_rates_rts_jo2b", 0.0}};
+    for (const auto& z : zero_flds) Store::setval(fresh_like(z.first, "theta"), z.second);
+    Fld& msat = fresh_like("msat", "theta");
+    Fld& rhf = fresh_like("rel_humid_frac", "theta");
+    Store::setval(msat, 0.0);
+    Store::setval(rhf, 0.0);
+    store.call("msat.1", {{"water_only", true}}, {{"state(igh_t)", "theta"}});
+    const Fld& mr_v = store[mrn(imr_v)];
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = mr_v.r[i] / msat.r[i];
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::max(0.0, rhf.r[i]);
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::min(1.0, rhf.r[i]);
+    store.call("calc_albedo", {});
+    store.call("photol", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
+                              {"longitude_w3", "longitude"}});
   }
   store.call("aerosol_ukca", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
                                   {"longitude_w3", "longitude"}});

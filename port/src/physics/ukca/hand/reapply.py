@@ -205,3 +205,93 @@ sub('gen/asad_spimpmjp.cpp',
             for (int k_ = delta_g.lb(2); k_ <= delta_g.ub(2); ++k_) dp2_ += delta_g(jl, k_) * delta_g(jl, k_);
             coeff = dp1_ / dp2_;
           }''')
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# FastJX photolysis (glob-gal10-dump-strattrop, 2026-12-15): the photolysis interface (photol_code, photol_step_control,
+# photol_ctl), ukca_fastjx and FastJX's routines, the stratospheric photolysis (ukca_um_strat_photol and photolib)
+
+# ukca_fastjx: fastjx_set_arrays is CONTAINed in ukca_fastjx and uses its dummy arguments (host association, which the
+# translator does not resolve): hand/fastjx_set_arrays.hpp has it, called with the arguments
+sub_re('gen/ukca_fastjx.cpp', r'\n// fastjx_set_arrays \(ukca_fastjx\.f90 lines 487-699\)\nvoid fastjx_set_arrays\(\) \{.*?\n\}\n(?=\n\}  // namespace)', '')
+sub_re('gen/ukca_fastjx.hpp', r'void fastjx_set_arrays\(\);\n', '')
+sub('gen/ukca_fastjx.cpp', '  fastjx_set_arrays();',
+    '  fastjx_set_arrays(row_length, rows, model_levels, p_layer_boundaries, t_theta_levels, r_theta_levels, r_rho_levels, sulph_aitk,\n'
+    '                    sulph_accu, qcl, qcf, area_cloud_fraction, aod_sulph_accum, aod_sulph_aitk, ozone, surf_albedo,\n'
+    '                    land_fraction, conv_cloud_top, conv_cloud_base);  // hand')
+sub('gen/ukca_fastjx.cpp', '#include "physics/ukca/gen/ukca_error_mod.hpp"',
+    '#include "physics/ukca/gen/ukca_error_mod.hpp"\n#include "physics/ukca/hand/fastjx_set_arrays.hpp"')
+# fastjx_solar2(timej, sin_latitude, pi_over_180*longitude, l_cal360): the longitude argument is an expression
+sub('gen/ukca_fastjx.cpp',
+    '''  /* F2C-UNSUPPORTED (line 323): scalar actual for assumed-shape dummy */
+  throw std::runtime_error("ukca_fastjx: line 323 not ported (scalar actual for assumed-shape dummy)");''',
+    '''  {  // hand: 323, the array expression pi_over_180*longitude is a temporary
+    A2<double> lon_(1, row_length, 1, rows);
+    for (int j_ = 1; j_ <= rows; ++j_)
+      for (int i_ = 1; i_ <= row_length; ++i_) lon_(i_, j_) = pi_over_180 * longitude(i_, j_);
+    fastjx_solar2(timej, sin_latitude.view(), lon_.view(), photol_config.l_cal360);
+  }''')
+
+# photol_ctl: USE ukca_solang_mod, ONLY: photol_solang => ukca_solang (a renamed routine)
+sub('gen/photol_ctl_mod.cpp',
+    '''    /* F2C-UNSUPPORTED (line 273): unknown routine photol_solang */
+    throw std::runtime_error("photol_ctl: line 273 not ported (unknown routine photol_solang)");''',
+    '''    ukca_solang(sin_declination, seconds_since_midnight, r_secs_per_step, equation_of_time, ptr(sin_latitude), ptr(cos_latitude), ptr(longitude), theta_field_size, ptr(cos_zenith_angle));  // hand: 273''')
+sub('gen/photol_ctl_mod.cpp', '#include "physics/ukca/gen/ukca_fastjx.hpp"', '#include "physics/ukca/gen/ukca_fastjx.hpp"\n#include "physics/ukca/gen/ukca_solang.hpp"')
+
+# photol_step_control: check_environ_group is a generic interface (one routine per group rank / type)
+for _ln, _call in [
+        (288, 'check_envgroup_scalar_real(envgroup_scalar_real.view(), "scalar_real", error_code_ptr, l_fields_this_group, &(*error_message_p), &(*error_routine_p));'),
+        (313, 'check_envgroup_flat_integer(envgroup_flat_integer.view(), "flat_integer", x_dim, y_dim, error_code_ptr, l_fields_this_group, &(*error_message_p), &(*error_routine_p));'),
+        (336, 'check_envgroup_flat_real(envgroup_flat_real.view(), "flat_real", x_dim, y_dim, error_code_ptr, l_fields_this_group, &(*error_message_p), &(*error_routine_p));'),
+        (374, 'check_envgroup_fullht_real(envgroup_fullht_real.view(), "fullht_real", x_dim, y_dim, z_dim, error_code_ptr, l_fields_this_group, &(*error_message_p), &(*error_routine_p));'),
+        (433, 'check_envgroup_fullht_real(envgroup_fullht0_real.view(), "fullht0_real", x_dim, y_dim, z_dim, error_code_ptr, l_fields_this_group, &(*error_message_p), &(*error_routine_p));')]:
+    sub('gen/photol_step_control.cpp',
+        '    /* F2C-UNSUPPORTED (line %d): unknown routine check_environ_group */\n'
+        '    throw std::runtime_error("photol_step_control: line %d not ported (unknown routine check_environ_group)");' % (_ln, _ln),
+        '    %s  // hand: %d' % (_call, _ln))
+
+# inijtab:242 READ(UNIT=stdto3(l), FMT=*) rdpres(l), rdtemp(l), rdo3v(l): list-directed reads of the standard atmosphere
+sub('gen/inijtab_mod.cpp',
+    '''    /* F2C-UNSUPPORTED (line 242): statement kind read */
+    throw std::runtime_error("inijtab: line 242 not ported (statement kind read)");''',
+    '''    {  // hand: 242, the three reals of the record (strtod is correctly rounded, as the list-directed read)
+      char* e_ = nullptr;
+      rdpres(l) = std::strtod(ukca_stdto3_mod::stdto3[l - 1], &e_);
+      rdtemp(l) = std::strtod(e_, &e_);
+      rdo3v(l) = std::strtod(e_, &e_);
+    }''')
+sub('gen/inijtab_mod.cpp', '#include "physics/ukca/modules/ukca_stdto3_mod.hpp"',
+    '#include "physics/ukca/modules/ukca_stdto3_mod.hpp"\n#include <cstdlib>\n#include "physics/ukca/hand/ukca_stdto3_table.hpp"')
+
+# strat_photol:459 CALL calcjs(1, n, RESHAPE(cos_zenith_angle, [n]), RESHAPE(pressure, [n]), ...): the same memory as a rank-1 array
+sub('gen/ukca_um_strat_photol_mod.cpp',
+    '''  /* F2C-UNSUPPORTED (line 459): reshape to a shape of another rank than the expression */
+  throw std::runtime_error("strat_photol: line 459 not ported (reshape to a shape of another rank than the expression)");''',
+    '''  calcjs(1, theta_field_size, cos_zenith_angle_p, pressure_p, temp_p, ozonecol_p, theta_field_size);  // hand: 459''')
+
+# fastjx_photoj: the actual arguments rz_block(ix,:), od600(ix,:), pz_block(ix,:), tz_block(ix,:) are rows of 2-D arrays
+# (stride kpcx): the Fortran passes a contiguous copy to the explicit-shape dummy; the translation passed the address of
+# the first element
+sub('gen/fastjx_photoj.cpp',
+    '    fastjx_sphere(u0(ix), &rz_block(ix, rz_block.lb(2)), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));',
+    '''    {  // hand: the row rz_block(ix,:) as a contiguous copy
+      std::vector<double> row_(std::size_t(rz_block.ub(2) - rz_block.lb(2) + 1));
+      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = rz_block(ix, rz_block.lb(2) + int(l_));
+      fastjx_sphere(u0(ix), row_.data(), &amf2(amf2.lb(1), amf2.lb(2), ix), ((lpar + 1)));
+    }''')
+sub('gen/fastjx_photoj.cpp',
+    '    fastjx_extral(&od600(ix, od600.lb(2)), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));',
+    '''    {  // hand: the row od600(ix,:) as a contiguous copy
+      std::vector<double> row_(std::size_t(od600.ub(2) - od600.lb(2) + 1));
+      for (std::size_t l_ = 0; l_ < row_.size(); ++l_) row_[l_] = od600(ix, od600.lb(2) + int(l_));
+      fastjx_extral(row_.data(), ((lpar + 1)), (((2 * lpar) + 2)), n_, jtaumx, atau, atau0, ptr(jxtra));
+    }''')
+sub('gen/fastjx_photoj.cpp',
+    '    fastjx_jratet(&pz_block(ix, pz_block.lb(2)), &tz_block(ix, tz_block.lb(2)), ptr(fff), ptr(valjl));',
+    '''    {  // hand: the rows pz_block(ix,:), tz_block(ix,:) as contiguous copies
+      std::vector<double> prow_(std::size_t(pz_block.ub(2) - pz_block.lb(2) + 1)), trow_(std::size_t(tz_block.ub(2) - tz_block.lb(2) + 1));
+      for (std::size_t l_ = 0; l_ < prow_.size(); ++l_) prow_[l_] = pz_block(ix, pz_block.lb(2) + int(l_));
+      for (std::size_t l_ = 0; l_ < trow_.size(); ++l_) trow_[l_] = tz_block(ix, tz_block.lb(2) + int(l_));
+      fastjx_jratet(prow_.data(), trow_.data(), ptr(fff), ptr(valjl));
+    }''')

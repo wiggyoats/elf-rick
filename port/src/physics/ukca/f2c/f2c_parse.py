@@ -143,6 +143,38 @@ def tokenize(s):
     return toks
 
 
+def _mentions(e, var):
+    if isinstance(e, tuple):
+        if len(e) == 2 and e[0] == 'name' and e[1] == var:
+            return True
+        return any(_mentions(x, var) for x in e[1:])
+    if isinstance(e, list):
+        return any(_mentions(x, var) for x in e)
+    return False
+
+
+def _expand_implied(items):
+    """array constructor items: an implied do (value, i=lo, hi[, step]) whose value does not depend on i and whose
+    bounds are integer literals (e.g. (0.0,i=1,54) in a PARAMETER table) becomes the repeated value"""
+    out = []
+    for it in items:
+        if (isinstance(it, tuple) and it[0] == 'implied' and len(it[1]) in (3, 4) and it[1][1][0] == 'kw'
+                and not _mentions(it[1][0], it[1][1][1])):
+            try:
+                assert it[1][1][2][0] == 'num' and it[1][2][0] == 'num'
+                lo = int(it[1][1][2][1])
+                hi = int(it[1][2][1])
+                st = int(it[1][3][1]) if len(it[1]) == 4 else 1
+                assert st != 0
+            except (ValueError, TypeError, AssertionError, IndexError):
+                out.append(it)
+                continue
+            out.extend([it[1][0]] * len(range(lo, hi + (1 if st > 0 else -1), st)))
+        else:
+            out.append(it)
+    return out
+
+
 class Parser:
     def __init__(self, text):
         self.t = tokenize(text)
@@ -293,7 +325,7 @@ class Parser:
                         continue
                     self.expect('op', close)
                     break
-            return ('ctor', items)
+            return ('ctor', _expand_implied(items))
         if k == 'name':
             node = ('name', v)
             while True:

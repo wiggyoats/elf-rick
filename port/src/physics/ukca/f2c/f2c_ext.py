@@ -427,6 +427,17 @@ def install(M):
                 pad += '  '
             out.append(pad + '%s = %s.%s(%s - (%s) + 1);' % (lc, code2, fn, vars_[0], lo_c[0]))
             return out
+        if (rhs[0] == 'bin' and rhs[1] in ('+', '-', '*', '/') and len(rd) == 1
+                and (rhs[2][0] == 'ctor') != (rhs[3][0] == 'ctor')):
+            # a(lo:hi) = [x1, x2, ...] * scalar (or the scalar first): the operator applied to each element
+            left = rhs[2][0] == 'ctor'
+            ct_, sc_ = (rhs[2], rhs[3]) if left else (rhs[3], rhs[2])
+            scc = self.ex(sc_)[0]
+            for n_, it in enumerate(ct_[1]):
+                ic, it_t = self.ex(it)
+                el = re.sub(r'\b%s\b' % re.escape(vars_[0]), '(%s + %d)' % (lo_c[0], n_), lc)
+                out.append(ind + '%s = (%s %s %s);' % (el, ic if left else scc, rhs[1], scc if left else ic))
+            return out
         if rhs[0] == 'ctor':
             # a(lo:hi) = [x1, x2, ...] or a(i, lo:hi) = [...]: one ranged subscript, element n at lo + n
             if len(rd) != 1:
