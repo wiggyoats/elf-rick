@@ -101,6 +101,7 @@ class AtmPhysics {
   void rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this);
   void illuminate_alg();
   void radaer_alg();
+  void easyaerosol_alg();
   // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
   // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)
   void cosp_alg(bool diag_always_on);

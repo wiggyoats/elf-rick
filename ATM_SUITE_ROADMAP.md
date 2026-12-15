@@ -137,7 +137,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    looks for per-rank dump files and aborts), and the dump's soil, snow, tile and sea-ice reads, which need the C12
    ancillaries. Ancillaries: stand-in C12 files (`make_standin_ancils.py`) and a Fortran reference
    (`glob-gal10-dump-ancil`, ancil_option 'fixed') match bit for bit (`atm_glob_gal10_dump_ancil`, 2026-12-14); 'updating' ancillaries match too (`atm_glob_gal10_dump_ancil_upd`, 8 steps across a record boundary,
-   2026-12-14; albedo, snow analysis, murk, UKCA emission and easy-aerosol updates not ported). LBCs from file are done (item 9). DA: the incremental analysis update
+   2026-12-14; the observed albedo, offline oxidant, UKCA emission and easy-aerosol updates match too, `atm_glob_gal10_dump_ancil_clim`, 2026-12-15; not ported: the snow analysis (the Fortran cannot run it from a start dump, UPSTREAM_ISSUES N31), murk, easyaerosol_cdnc, GC3 emissions). LBCs from file are done (item 9). DA: the incremental analysis update
    is ported for the analysis increments of one file (`glob-gal10-iau` time window with PC2, `glob-gal10-iau-inst`, both bit for bit on 1 rank, stand-in increments from `make_standin_iau.py`);
    not ported: dry density, time_mixed, pertinc, addinf, bcorr, multifile, outerloop, level_one_temp, iau_surf, iau_sst, several ranks (see ANCIL_PORT_NOTES.md). The suite's DA tasks need Met Office checkpoint dumps.
 
