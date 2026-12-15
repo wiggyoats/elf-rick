@@ -10,7 +10,10 @@
 #include <string>
 #include <vector>
 
+#include "apps/gungho_model/atm_fields.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/lam_kernels.hpp"
+#include "apps/gungho_model/lbc_file.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "science/builtins.hpp"
@@ -207,6 +210,23 @@ void lam_initialise(Model& model, const Field& u_init) {
     builtins::real_to_real_X(f.mask_w3_rs.back(), f.mask_w3[i]);
   }
 
+  if (l.lbc_option == "um2lfric_file") {
+    // create_lbc_fields: the LBC fields, filled from the file by lbc_file_initialise (init_lbcs_file_alg)
+    f.lbc_u = Field(w2, "lbc_u");
+    f.lbc_rho = Field(w3, "lbc_rho");
+    f.lbc_exner = Field(w3, "lbc_exner");
+    f.lbc_theta = Field(wt, "lbc_theta");
+    f.boundary_u_driving = Field(w2, "boundary_u_driving");
+    f.boundary_u_diff = Field(w2, "boundary_u_diff");
+    builtins::setval_c(f.boundary_u_diff, 0.0);
+    for (int i = 0; i < nummr; ++i) {
+      f.lbc_mr[i] = Field(wt, "lbc_mr");
+      builtins::setval_c(f.lbc_mr[i], 0.0);
+    }
+    lbc_file_initialise(model);
+    return;
+  }
+
   // init_lbcs_analytic_alg: the driving fields are the initial state on the
   // LBC region.
   f.lbc_u = Field(w2, "lbc_u");
@@ -277,11 +297,31 @@ void blend_field(const Field& field, const Field& driving, const Field& lbc_mask
 
 void lam_blend_lbc(Model& model, const Field& u, const Field& exner, const Field& rho, const Field& theta) {
   LamFields& f = lam(model);
-  log_event("Blending analytic LBC data...");
+  const bool from_file = model.settings.lam.lbc_option == "um2lfric_file";
+  log_event(from_file ? "Blending um2lfric LBC data..." : "Blending analytic LBC data...");
   blend_field(u, f.lbc_u, f.lbc_w2, f.blend_w2);
   blend_field(exner, f.lbc_exner, f.lbc_w3, f.blend_w3);
   blend_field(rho, f.lbc_rho, f.lbc_w3, f.blend_w3);
   blend_field(theta, f.lbc_theta, f.lbc_wtheta, f.blend_wtheta);
+  if (from_file) {
+    // only vapour, cloud liquid, snow (the file's qcf) and rain are driven (no CASIM, no murk)
+    for (const int i : {imr_v, imr_cl, imr_s, imr_r}) blend_field(model.mr[i], f.lbc_mr[i], f.lbc_wtheta, f.blend_wtheta);
+    if (model.settings.lam.casim_lbc) {
+      // CASIM's numbers (nr, ns, ni, ng) are set to 1e4 in the blending zone (nx_lbc, invoke_1)
+      const Field nx(model.theta.fs_ptr(), "nx_lbc");
+      builtins::setval_c(nx, 1.0e4);
+      const int rim = static_cast<int>(model.settings.lam.blending_weights.size());
+      for (const char* n : {"nr_mphys", "ns_mphys", "ni_mphys", "ng_mphys"}) {
+        if (!model.atm || !model.atm->store.has(n)) continue;
+        atm::Store& store = model.atm->store;
+        const Field fld(model.theta.fs_ptr(), n);
+        atm::export_field(store[n], fld, store.ncells);
+        overwrite_blending_zone(model, fld, nx, rim);
+        atm::import_field(store[n], fld, store.ncells);
+      }
+    }
+    return;
+  }
   if (model.settings.moisture_formulation != "dry")
     for (int i = 0; i < nummr; ++i) blend_field(model.mr[i], f.lbc_mr[i], f.lbc_wtheta, f.blend_wtheta);
 }

@@ -7,11 +7,14 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <vector>
 
 #include "apps/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
+
+struct LbcFileState;  // lbc_file.cpp
 
 struct LamFields {
   // The solver masks (create_limited_area_mask): W2 and W3 on every
@@ -28,6 +31,7 @@ struct LamFields {
   lfric::Field lbc_u, lbc_rho, lbc_exner, lbc_theta;
   std::array<lfric::Field, nummr> lbc_mr;
   lfric::Field boundary_u_driving, boundary_u_diff;
+  std::shared_ptr<LbcFileState> file;          // lbc_option 'um2lfric_file': the file's time axis and its fields
   std::vector<lfric::Field> onion_layers_on_mesh;  // onion_layers copied to the other extrusions (shifted mesh)
 };
 

@@ -3,6 +3,7 @@
 // fields the dump fills in place (zh, the cloud fractions, z0msea, the dust).
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 
@@ -15,6 +16,13 @@ namespace gungho_model {
 // from a (cells) one. Every local cell (owned and halo) is filled from the file's global cell order.
 lfric::Field read_start_dump_field(const Model& model, const std::string& variable,
                                    const std::shared_ptr<const lfric::FunctionSpace>& fs);
+
+// hydrostatic_balance of map_fd_to_prognostics_alg_mod (shallow atmospheres): with exner_from_rho, the Exner pressure from the
+// equation of state at the level eos_height names; then hydrostatic balance with the vertical Coriolis term from there, and, with
+// recompute_rho, the density from the equation of state; in the columns of the W3 mask (null: every column).
+void hydrostatic_balance(Model& model, const lfric::Field& exner, const lfric::Field& rho, const lfric::Field& theta,
+                         const lfric::Field& u, const std::array<lfric::Field, num_moist_factors>& moist_dyn, int eos_height,
+                         bool recompute_rho, bool exner_from_rho, const lfric::Field* lbc_mask);
 
 // init_fd_prognostics_dump then map_fd_to_prognostics for u, rho, theta, exner and the mixing ratios.
 void start_dump_prognostics(Model& model);

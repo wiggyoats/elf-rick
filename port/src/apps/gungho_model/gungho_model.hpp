@@ -207,6 +207,10 @@ PwLinearWind pw_linear;
     int inner_width_ns = 0, inner_width_ew = 0, edge_cells_ns = 0, edge_cells_ew = 0;
     bool normal_only = true;
     std::string blend_frequency = "inner", lbc_option = "none";
+    // lbc_option 'um2lfric_file': the LBC file (&files lbc_directory, lbc_filename) and &boundaries lbc_eos_height
+    std::string lbc_directory, lbc_filename;
+    int lbc_eos_height = 0;
+    bool casim_lbc = false;  // um2lfric LBCs with CASIM: its number fields' blending zone is set
     r_def tau_r = 1.0;
     // lbc_method 'onion_layer' (on a non-periodic mesh): the blending zone in cells from the mesh's edge
     bool onion = false;

@@ -289,6 +289,25 @@ PY
       ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
       sed -i 's/mesh_seuk_MG/mesh_var_seuk/g; s/opts=seuk_MG/opts=var_seuk/' "$d/case_info.txt"
       $P "$d/configuration.nml" base_mesh.file_prefix="'mesh_var_seuk'" ;;
+    ral4-lbcfile-seuk)  # lam-ral4-seuk with the LBCs read from a file (lbc_option 'um2lfric_file', the rose-stem seuk_MG setting) instead of
+                        # analytic: our stand-in file (make_standin_lbcs.py: the suite's file layout, synthetic values), 5 records 150 s apart
+                        # from the start, 8 steps of 60 s, and the file's output_freq 4mi (the window of records is re-read at 240 and 480 s)
+      d=$R/atm/lam-ral4-lbcfile-seuk; mkdir -p "$d"
+      cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      sed -i 's/steps=4/steps=8/' "$d/case_info.txt"
+      $P "$d/configuration.nml" initialization.lbc_option="'um2lfric_file'" files.lbc_directory="'lbc'" files.lbc_filename="'alabc_lfric'" \
+        time.timestep_end="'8'" aerosol.murk_lbc=.false.   # (the semi-implicit step reads aerosol.murk_lbc with um2lfric LBCs, and the no_aerosol opt leaves out the namelist)
+      sed 's/output_freq="1h"/output_freq="4mi"/' "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_lbcs.xml" > "$d/file_def_lbcs.xml"
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
+assert fd in s
+open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
+PY
+      python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

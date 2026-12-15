@@ -89,7 +89,7 @@ Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines 
 (`lam-ral4_mixmol-seuk`, with rose-stem's block GCR mixed solver) is bit for bit (2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
 bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
 Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
-blpert) is bit for bit (2026-12-12). The port still refuses LBCs from file. The moist conservation diagnostics are bit for bit (`glob-gal10-cons`,
+blpert) is bit for bit (2026-12-12). LBCs read from file (`um2lfric_file`) are bit for bit on the stand-in file of `lam-ral4-lbcfile-seuk` (2026-12-15). The moist conservation diagnostics are bit for bit (`glob-gal10-cons`,
 2026-12-13), also with TR-BDF2. `transport_overwrite_freq='all'` is
 bit for bit (2026-12-13). `lam-ral4-2T-seuk` (8 ranks, 2
 threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk` is bit for bit (2026-12-13).
@@ -120,7 +120,7 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
-   LBCs from file (Met Office data, item 11).
+   ~~LBCs from file~~ (done 2026-12-15 with a synthetic stand-in file; the Met Office data is item 11).
 10. **COSP** (`l_cosp`, the climate opt): done 2026-12-14, ISCCP and CALIPSO bit for bit (`atm_glob_gal10_clim_cosp`; the
    COSP fields' XIOS output with `write_diag` is not ported). Diagnostics only. The Fortran runs it only on steps when a COSP
    diagnostic is sampled for XIOS output, and nothing it computes feeds back. Only the ISCCP and CALIPSO simulators
