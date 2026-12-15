@@ -247,5 +247,13 @@ Source: `physics_schemes_interface/source/algorithm/iau/` (iau_main_alg, update_
   (file dims reversed: levels, time, face; LNSP time, face). Level 0 of the file is ECMWF level 137. Pressure from the hybrid A/B half levels; theta = T (p0/p)**kappa; interpolation linear in ln p, clamped to [-1, 2];
   the first search loops use level 1 not 0 (replicated). Updated every step (log "Updating"), re-read every `output_freq`.
 - **Hazard**: update frequency over twice the record spacing reads wrong slots with no error (UPSTREAM_ISSUES N29). The cases use `output_freq` equal to the record spacing; the port throws.
-- **Port**: `nudging.cpp/hpp`, `ecmwf_levels.hpp`; settings in gungho_model.cpp. Refused: coarse_nudging, a nudging mesh other than dynamics, sources other than ecmwf, other level counts than 137/88.
-  Not ported: the coarse variants (multigrid_l2 nudging mesh with `map_scalar_intermesh`/`prolong_scalar_simple`, mesh_C12_MG).
+- **Port**: `nudging.cpp/hpp`, `ecmwf_levels.hpp`; settings in gungho_model.cpp. Refused: a nudging mesh other than dynamics without coarse_nudging, sources other than ecmwf, other level counts than 137/88.
+- **Coarse nudging** (`coarse_nudging`, `nudging_mesh_name='multigrid_l2'`, `multires_coupling_mesh_tags='dynamics','multigrid_l2'`, iodef_gal_nwp_coarse_nudging.xml with grid_def_nudging_coarse.xml; the suite's
+  nudging-newtonian-coarse / nudging-spectral-coarse on C48_MG, 48,24,12,6, so the nudging mesh is C12; spectral extent 4): the file's fields and the reference fields are on the nudging mesh (a
+  stand-in file with `make_standin_nudging.py --prefix multigrid_l2`). `nudging_alg`: `map_scalar_intermesh` (a restriction, `restrict_scalar_unweighted`) of the field to be nudged, the kernel on the coarse
+  columns (coarse tropopause level, vertical and convolution weights of the nudging mesh), then `prolong_scalar_simple` with `recovery_order_linear` (`prolong_scalar_linear_kernel`, a depth-1 cross stencil,
+  a constant where the stencil has fewer than 5 cells). `set_nudging_reference_fields` restricts exner (W3) and exner_in_wth, `set_nudging_trop_level` restricts theta and exner_in_wth and uses the nudging
+  mesh's `get_height_fv`. The mesh file needs the direct map dynamics:multigrid_l2 (the suite's C48_MG has it, the C12_MG opt does not; `orography` crashes without it, UPSTREAM_ISSUES N30), and the mesh generator
+  takes only (n_meshes-1)! map entries (rose-meta bounds `gamma(n_meshes)`), so the cases' mesh `reference/mesh-C12_MG_l2` (C12, C6, C3) lists dynamics:l1 and dynamics:l2.
+  Port: the nudging mesh is made in `nudging_initialise` (`init_mesh`, `init_fem`, `init_mesh_map`, depth max(2, spectral extent)); refused: several ranks, orography, `coarse_nudging` with the prime mesh.
+  Cases `glob-gal10-nudge-newtonian-coarse` and `-spectral-coarse`: both match bit for bit.

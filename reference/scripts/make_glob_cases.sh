@@ -27,6 +27,29 @@ mk() {  # name task steps
     initial_vapour.profile_data=17.0e-3,13.0e-3,8.5e-3,4.3e-3,1.5e-3,1.0e-4,1.0e-6
   echo "$1: $(head -1 $d/case_info.txt)"
 }
+gen_mesh_c12_mg_l2() {  # reference/mesh-C12_MG_l2: dynamics C12, multigrid_l1 C6, multigrid_l2 C3 and the maps dynamics:l1 and dynamics:l2 (the generator takes (n_meshes-1)! map entries: 2 for 3 meshes)
+  [ -f "$R/mesh-C12_MG_l2/mesh_C12_MG_l2.nc" ] && return
+  mkdir -p "$R/mesh-C12_MG_l2"
+  cat > "$R/mesh-C12_MG_l2/mesh_generation.nml" <<'NML'
+&mesh
+coord_sys='ll',
+geometry='spherical',
+mesh_file_prefix='mesh_C12_MG_l2',
+mesh_maps='dynamics:multigrid_l1','dynamics:multigrid_l2',
+mesh_names='dynamics','multigrid_l1','multigrid_l2',
+n_meshes=3,
+partition_mesh=.false.,
+rotate_mesh=.false.,
+topology='periodic',
+/
+&cubedsphere_mesh
+edge_cells=12,6,3,
+equatorial_latitude=0.0,
+smooth_passes=0,
+/
+NML
+  (cd "$R/mesh-C12_MG_l2" && HWLOC_COMPONENTS=-gl "$R/src/lfric_core/mesh_tools/bin/cubedsphere_mesh_generator" mesh_generation.nml > gen.log 2>&1)
+}
 radaer_data() {  # RADAER's look-up tables (lut) and precalculated data (precalc): Met Office data in the main checkout's
                  # reference/data-incoming, linked and never copied
   ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$R/atm/$1/lut"
@@ -330,7 +353,7 @@ assert fd in s and "file_def_iau" not in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_iau.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_iau.py" "$d" "$d/mesh_C12.nc" ;;
-    gal10-nudge-newtonian|gal10-nudge-spectral)  # glob-gal10 (analytic start, 8 steps of 1800 s) with nudging of theta and the wind towards a reference
+    gal10-nudge-newtonian|gal10-nudge-spectral|gal10-nudge-newtonian-coarse|gal10-nudge-spectral-coarse)  # glob-gal10 (analytic start, 8 steps of 1800 s) with nudging of theta and the wind towards a reference
                   # file (section_choice external_forcing; theta_forcing and wind_forcing 'nudging'; the suite's nudging-newtonian and
                   # nudging-spectral opts, use_multires_coupling on with the one mesh, nudging_mesh 'dynamics') reading a stand-in
                   # reference file (make_standin_nudging.py: the suite's file_def_nudging.xml layout, synthetic values; files
@@ -340,8 +363,19 @@ PY
                   # frequency than twice the record spacing the Fortran's interpolation reads the wrong slots of its data.)
                   # The spin-up (1 h to 2 h, the suite's) makes the nudging start at step 3 (weight 0.5 of the full) and reach full
                   # strength at step 4.
+                  # The -coarse cases are the suite's nudging-newtonian-coarse / nudging-spectral-coarse (coarse_nudging, nudging_mesh
+                  # 'multigrid_l2', multires_coupling_mesh_tags 'dynamics','multigrid_l2', iodef_gal_nwp_coarse_nudging.xml's
+                  # grid_def_nudging_coarse.xml) on a C12 multigrid mesh (12,6,3 cells a panel edge: the nudging mesh is C3, a ratio of 4 as
+                  # the suite's C48_MG to its multigrid_l2), made here by gen_mesh_c12_mg_l2 with the direct dynamics:multigrid_l2 map the
+                  # suite's C48_MG has and its C12_MG lacks. The stand-in file is on the coarse mesh's faces (--prefix multigrid_l2).
+      coarse=; [ "${t%-coarse}" != "$t" ] && coarse=1
       d=$R/atm/glob-$t; mkdir -p "$d"
-      cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+      cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml} "$d/"
+      if [ -n "$coarse" ]; then
+        gen_mesh_c12_mg_l2; cp "$R/mesh-C12_MG_l2/mesh_C12_MG_l2.nc" "$d/"; sed -i 's/mesh_C12/mesh_C12_MG_l2/g' "$d/case_info.txt"
+      else
+        cp "$R/atm/glob-gal10/mesh_C12.nc" "$d/"
+      fi
       ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
       sed -i 's/steps=24/steps=8/' "$d/case_info.txt"
       $P "$d/configuration.nml" time.timestep_end="'8'" section_choice.external_forcing=.true. formulation.use_multires_coupling=.true. \
@@ -358,19 +392,22 @@ PY
         nudging.nudging_min_tropopause_level=48 nudging.nudging_relax_time_theta=1.0 nudging.nudging_relax_time_u=1.0 nudging.nudging_relax_time_v=1.0 \
         nudging.nudging_source="'ecmwf'" nudging.nudging_spinup_end=2.0 nudging.nudging_spinup_start=1.0 nudging.nudging_stop_time=10000.0 \
         nudging.num_ref_data_levels=137 \
-        $([ $t = gal10-nudge-newtonian ] && echo "nudging.nudging_method='newtonian'" || echo "nudging.nudging_method='convolution' nudging.spectral_envelope_width=0.1 nudging.spectral_kmax=20 nudging.spectral_kmin=2 nudging.spectral_stencil_extent=6")
+        $([ ${t%-coarse} = gal10-nudge-newtonian ] && echo "nudging.nudging_method='newtonian'" || echo "nudging.nudging_method='convolution' nudging.spectral_envelope_width=0.1 nudging.spectral_kmax=20 nudging.spectral_kmin=2 nudging.spectral_stencil_extent=$([ -n "$coarse" ] && echo 4 || echo 6)")
+      [ -n "$coarse" ] && $P "$d/configuration.nml" base_mesh.file_prefix="'mesh_C12_MG_l2'" multires_coupling.coarse_nudging=.true. \
+        multires_coupling.nudging_mesh_name="'multigrid_l2'" multires_coupling.multires_coupling_mesh_tags="'dynamics','multigrid_l2'"
       sed 's/output_freq="6h"/output_freq="1h"/' "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_nudging.xml" > "$d/file_def_nudging.xml"
-      python3 -I - "$d/iodef.xml" <<'PY'
+      python3 -I - "$d/iodef.xml" "${coarse:+_coarse}" <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
 gd = '<grid_definition src="../metadata/grid_def_main.xml"/>'
 fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
 assert gd in s and fd in s and "file_def_nudging" not in s
-s = s.replace(gd, gd + '\n    <grid_definition src="../metadata/grid_def_nudging.xml"/>')
+s = s.replace(gd, gd + '\n    <grid_definition src="../metadata/grid_def_nudging%s.xml"/>' % sys.argv[2])
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_nudging.xml"/>'))
 PY
-      python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12.nc" ;;
+      if [ -n "$coarse" ]; then python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12_MG_l2.nc" --prefix multigrid_l2
+      else python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12.nc"; fi ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

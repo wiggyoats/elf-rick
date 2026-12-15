@@ -406,6 +406,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the same with the spectral method (nudging_method 'convolution': the difference to the reference filtered by a Legendre
       # series with a Gaussian envelope over a 13 x 13 region stencil, wavenumbers 2 to 20)
       "gungho_model|atm_glob_gal10_nudge_spectral|atm/glob-gal10-nudge-spectral|1|1|--program-name=lfric_atm --reference-order"
+      # the coarse variants (the suite's nudging-newtonian-coarse and nudging-spectral-coarse: coarse_nudging, nudging mesh
+      # multigrid_l2, a stand-in file on the coarse mesh) on a C12 multigrid mesh whose multigrid_l2 is C3: the fields, Exner,
+      # theta and the tropopause mapped to the nudging mesh (restriction), relaxation there, the increment prolonged back
+      # (prolong_scalar_simple, linear recovery); the spectral stencil extent 4 as the suite's
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse|atm/glob-gal10-nudge-newtonian-coarse|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse|atm/glob-gal10-nudge-spectral-coarse|1|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"

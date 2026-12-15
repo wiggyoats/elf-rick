@@ -254,6 +254,8 @@ PwLinearWind pw_linear;
   // file when &external_forcing theta_forcing and wind_forcing are 'nudging'
   struct Nudging {
     bool on = false;
+    bool coarse = false;      // multires_coupling coarse_nudging: the reference fields and the relaxation on the nudging mesh
+    std::string mesh_name;    // multires_coupling nudging_mesh_name (with coarse_nudging)
     std::string method = "convolution", source = "ecmwf", directory, filename;
     double relax_time_theta = 0, relax_time_u = 0, relax_time_v = 0;  // hours
     double spinup_start = 0, spinup_end = 0, stop_time = 0;           // hours
