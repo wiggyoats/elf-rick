@@ -409,8 +409,8 @@ void init_remap_on_extended_mesh(Model& model) {
   psy::invoke(tk::init_remap_on_extended_mesh_kernel{}, remap_weights, remap_indices, ext,
               psy::stencil(c.chi, ext_mesh_stencil_depth), psy::stencil(c.panel_id, ext_mesh_stencil_depth), linear_remap,
               ndata, psy::halo_depth(mesh.halo_depth()));
-  const Kokkos::View<r_def*> weights = remap_weights.data();
-  const Kokkos::View<int*> indices = remap_indices.data();
+  const lfric::View<r_def*> weights = remap_weights.data();
+  const lfric::View<int*> indices = remap_indices.data();
   tc.ext_remap_weights = weights;
   tc.ext_remap_indices = indices;
   tc.ext_remap_fs = remap_fs;

@@ -835,11 +835,11 @@ void init_theta_field(Model& model) {
       init::vert_balance_kernel k{c.transform, s.gw, s.temp_profile_variable == "absolute",
                                   s.vapour_profile_variable == "rh", s.shallow, s.gravity, s.planet_radius, s.cp,
                                   s.p_zero, s.kappa, gas_constant_h2o / s.rd,
-                                  Kokkos::View<r_def**>("dz", ncols, nlayers + 1),
-                                  Kokkos::View<r_def**>("g_local", ncols, nlayers + 1),
-                                  Kokkos::View<r_def**>("wt", ncols, nlayers + 1),
-                                  Kokkos::View<r_def**>("exner_itn", ncols, nlayers + 1),
-                                  Kokkos::View<int*>("vert_balance_failed", 1)};
+                                  lfric::View<r_def**>("dz", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("g_local", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("wt", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("exner_itn", ncols, nlayers + 1),
+                                  lfric::View<int*>("vert_balance_failed", 1)};
       psy::invoke(k, model.theta, model.mr[imr_v], model.exner, temp_specified_field, vapour_specified_field,
                   model.height_wth, model.height_w3, c.chi, c.panel_id);
       int failed = 0;

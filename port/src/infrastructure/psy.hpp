@@ -15,8 +15,10 @@
 #include <Kokkos_Core.hpp>
 
 #include <stdexcept>
+#include <type_traits>
 #include <string>
 
+#include "infrastructure/constants.hpp"
 #include "infrastructure/mesh.hpp"
 
 namespace lfric::psy {
@@ -31,28 +33,49 @@ inline Options& options() {
 }
 
 inline constexpr bool host_accessible =
-    Kokkos::SpaceAccessibility<Kokkos::HostSpace, Kokkos::DefaultExecutionSpace::memory_space>::accessible;
+    Kokkos::SpaceAccessibility<Kokkos::HostSpace, DataSpace>::accessible;  // field data: managed memory on CUDA
+
+constexpr bool host_accessible_only() { return std::is_same_v<Kokkos::DefaultExecutionSpace, Kokkos::DefaultHostExecutionSpace>; }
 
 inline void require_host(const char* what) {
   if (!host_accessible) throw std::runtime_error(std::string(what) + " needs field data on the host");
 }
 
+// A device loop (CUDA) is asynchronous, and the host code that follows (the translated physics, I/O, the halo
+// exchange, tests) reads the same managed memory, so each loop waits for the device. A no-op on host backends.
+template <class Exec = Kokkos::DefaultExecutionSpace>
+inline void fence_after_loop() {
+  if constexpr (!std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>)
+    Kokkos::fence();
+}
+
+// The execution space of a kernel's loop. A kernel that calls libm functions (exp, log, pow, sin, cos, tan, atan, ...)
+// declares `static constexpr bool host_libm = true`: CUDA's device versions of those differ from glibc's in the last
+// bit, so on a CUDA build the loop runs on the host (the data is in managed memory). On other builds it is the
+// default execution space either way.
+template <class K>
+concept HostLibm = requires { requires K::host_libm; };
+template <class K>
+using KernelSpace = std::conditional_t<HostLibm<K>, Kokkos::DefaultHostExecutionSpace, Kokkos::DefaultExecutionSpace>;
+
 // Loop over dofs [0, n).
-template <class Functor>
+template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_dof(const std::string& label, int n, const Functor& f) {
-  Kokkos::parallel_for(label, Kokkos::RangePolicy<>(0, n), f);
+  Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(0, n), f);
+  fence_after_loop<Exec>();
 }
 
 // Loop over cells [0, ncells) for kernels whose writes never collide.
-template <class Functor>
+template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_cell(const std::string& label, int ncells, const Functor& f) {
-  Kokkos::parallel_for(label, Kokkos::RangePolicy<>(0, ncells), f);
+  Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(0, ncells), f);
+  fence_after_loop<Exec>();
 }
 
 // Loop over cells [0, ncells) for kernels that write to dofs shared between
 // neighbouring cells. Cells of one colour never share a dof, so each colour
 // is a safe parallel loop.
-template <class Functor>
+template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_cell_coloured(const std::string& label, const Mesh& mesh, int ncells, const Functor& f) {
   if (options().reference_order) {
     require_host("Reference-order execution");
@@ -62,11 +85,12 @@ void for_each_cell_coloured(const std::string& label, const Mesh& mesh, int ncel
   for (int colour = 0; colour < mesh.ncolours(); ++colour) {
     const auto cells = mesh.cells_in_colour(colour);
     Kokkos::parallel_for(
-        label, Kokkos::RangePolicy<>(0, static_cast<int>(cells.extent(0))), KOKKOS_LAMBDA(const int i) {
+        label, Kokkos::RangePolicy<Exec>(0, static_cast<int>(cells.extent(0))), KOKKOS_LAMBDA(const int i) {
           const int cell = cells(i);
           if (cell < ncells) f(cell);
         });
   }
+  fence_after_loop<Exec>();
 }
 
 // Strictly sequential loop over cells, for kernels with an inherent order

@@ -18,7 +18,7 @@ class OperatorT {
  public:
   using value_type = Real;
   // matrix(cell * nlayers + layer, df_to, df_from)
-  using Matrix = Kokkos::View<Real***>;
+  using Matrix = lfric::View<Real***>;
 
   OperatorT() = default;
   OperatorT(std::shared_ptr<const FunctionSpace> fs_to, std::shared_ptr<const FunctionSpace> fs_from,
@@ -41,13 +41,14 @@ class OperatorT {
   OperatorT<To> copy_as(const std::string& name = "operator") const {
     OperatorT<To> out(fs_to_, fs_from_, name);
     const auto dst = out.matrix();
-    const Kokkos::View<const Real***> src = matrix_;
+    const lfric::View<const Real***> src = matrix_;
     const int n1 = static_cast<int>(src.extent(1)), n2 = static_cast<int>(src.extent(2));
     Kokkos::parallel_for(
         "operator_setval_x", Kokkos::RangePolicy<>(0, static_cast<int>(src.extent(0))), KOKKOS_LAMBDA(const int ik) {
           for (int i = 0; i < n1; ++i)
             for (int j = 0; j < n2; ++j) dst(ik, i, j) = static_cast<To>(src(ik, i, j));
         });
+    Kokkos::fence();  // host code reads the managed memory next
     return out;
   }
   OperatorT deep_copy(const std::string& name = "operator") const { return copy_as<Real>(name); }

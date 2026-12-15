@@ -95,7 +95,7 @@ class Mesh {
   // of one colour share a vertex. (Own greedy algorithm, not a port of
   // mesh_colouring_mod.)
   int ncolours() const { return static_cast<int>(cells_in_colour_.size()); }
-  const Kokkos::View<int*>& cells_in_colour(int colour) const { return cells_in_colour_[colour]; }
+  const lfric::View<int*>& cells_in_colour(int colour) const { return cells_in_colour_[colour]; }
 
  private:
   void extrude();
@@ -118,7 +118,7 @@ class Mesh {
   std::vector<std::array<r_def, 3>> vertex_coords_;
   std::vector<std::array<int, 4>> vertex_ownership_, edge_ownership_;  // owning rank
   std::vector<std::array<int, 4>> vert_cell_owner_, edge_cell_owner_;  // owning local cell
-  std::vector<Kokkos::View<int*>> cells_in_colour_;
+  std::vector<lfric::View<int*>> cells_in_colour_;
 };
 
 }  // namespace lfric

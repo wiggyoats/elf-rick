@@ -46,6 +46,7 @@ using psy::scalar;
 // coord_system and scaled_radius scalars.
 struct w2_normalisation_kernel {
   static constexpr const char* name = "w2_normalisation";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),                                // normalisation
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),           // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),       // panel_id
@@ -179,6 +180,7 @@ struct BasisAs {
 template <class Real>
 struct sample_eos_operators_kernel {
   static constexpr const char* name = "sample_eos_operators";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -236,6 +238,7 @@ struct sample_eos_operators_kernel {
 template <class Real>
 struct project_eos_operators_kernel {
   static constexpr const char* name = "project_eos_operators";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -781,6 +784,7 @@ struct compound_operator_kernel {
 template <class Real>
 struct eliminated_theta_q22_kernel {
   static constexpr const char* name = "eliminated_theta_q22";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                // q22
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -948,6 +952,7 @@ LFRIC_KERNEL r_def damping_layer_func(const r_def height, const r_def dl_strengt
 // modules.
 struct compute_dl_matrix_kernel {
   static constexpr const char* name = "compute_dl_matrix";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                 // mm
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),           // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),       // panel_id

@@ -16,14 +16,14 @@
 
 namespace lfric {
 
-using FieldData = Kokkos::View<r_def*>;
+using FieldData = lfric::View<r_def*>;
 
 // Copies of a field refer to the same data and halo state, like Kokkos views.
 template <class Real>
 class FieldT {
  public:
   using value_type = Real;
-  using Data = Kokkos::View<Real*>;
+  using Data = lfric::View<Real*>;
 
   FieldT() = default;
   explicit FieldT(std::shared_ptr<const FunctionSpace> fs, std::string name = "none")

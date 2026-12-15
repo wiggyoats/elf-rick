@@ -102,6 +102,7 @@ struct height_discontinuous_kernel {
 // sampled at the Wtheta nodes.
 struct initial_theta_kernel {
   static constexpr const char* name = "initial_theta";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),                       // theta
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),          // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));     // panel_id
@@ -138,6 +139,7 @@ struct initial_theta_kernel {
 // Fortran takes from modules are members.
 struct vert_balance_kernel {
   static constexpr const char* name = "vert_balance";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),                        // theta
                                               field(GH_REAL, GH_WRITE, Wtheta),                        // mr_v
                                               field(GH_REAL, GH_WRITE, W3),                            // exner
@@ -155,8 +157,8 @@ struct vert_balance_kernel {
   lfric::idealised::GravityWaveTest test;
   bool absolute, rh, shallow;  // temp_variable, vapour_variable, shallow
   r_def gravity, planet_radius, cp, p_zero, kappa, recip_epsilon;
-  Kokkos::View<r_def**> dz, g_local, wt, exner_itn;  // (cell, 0..nlayers)
-  Kokkos::View<int*> failed;                         // (0): the layer + 1 where the iteration failed, or 0
+  lfric::View<r_def**> dz, g_local, wt, exner_itn;  // (cell, 0..nlayers)
+  lfric::View<int*> failed;                         // (0): the layer + 1 where the iteration failed, or 0
 
   LFRIC_KERNEL r_def calc_balance(const r_def exner_above, const r_def exner_below, r_def& theta, r_def& mr_v,
                                   const r_def temp_specified, const r_def vapour_specified, const r_def dzk,
@@ -274,6 +276,7 @@ struct vert_balance_kernel {
 // test are held as members.
 struct hydrostatic_exner_kernel {
   static constexpr const char* name = "hydrostatic_exner";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                         // exner
                                               field(GH_REAL, GH_READ, Wtheta),                      // theta
                                               field_vector<3>(GH_REAL, GH_READ, Wtheta),            // moist_dyn_gas, tot, fac
@@ -341,6 +344,7 @@ struct hydrostatic_exner_kernel {
 // sampled at the W3 nodes.
 struct initial_exner_sample_kernel {
   static constexpr const char* name = "initial_exner_sample";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                           // exner
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),          // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),      // panel_id
@@ -375,6 +379,7 @@ struct initial_exner_sample_kernel {
 // Exner pressure and the (virtual dry) potential temperature sampled at the W3 nodes.
 struct sample_eos_rho_kernel {
   static constexpr const char* name = "sample_eos_rho";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),          // rho
                                               field(GH_REAL, GH_READ, W3),           // exner
                                               field(GH_REAL, GH_READ, ANY_SPACE(1)),  // theta
@@ -410,6 +415,7 @@ struct sample_eos_rho_kernel {
 // density onto W3, by quadrature.
 struct project_eos_rho_kernel {
   static constexpr const char* name = "project_eos_rho";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),                       // rhs_rho
                                               field(GH_REAL, GH_READ, W3),                        // exner
                                               field(GH_REAL, GH_READ, Wtheta),                    // theta
@@ -473,6 +479,7 @@ struct project_eos_rho_kernel {
 // used by profiles the port does not have; the wind profile and the test are members here.
 struct initial_u_kernel {
   static constexpr const char* name = "initial_u";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),                          // rhs
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),     // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // panel_id
@@ -591,6 +598,7 @@ struct moist_dyn_mass_kernel {
 // bottom value copied from the one above.
 struct initial_mr_kernel {
   static constexpr const char* name = "initial_mr";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READ, Wtheta),                      // theta
                                               field(GH_REAL, GH_READ, W3),                          // exner
                                               field(GH_REAL, GH_READ, W3),                          // rho
@@ -657,6 +665,7 @@ struct initial_mr_kernel {
 // theta_e_kernel (gungho diagnostics): the wet equivalent potential temperature.
 struct theta_e_kernel {
   static constexpr const char* name = "theta_e";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // theta_e
                                               field(GH_REAL, GH_READ, Wtheta),   // theta
                                               field(GH_REAL, GH_READ, Wtheta),   // exner_at_wt
@@ -687,6 +696,7 @@ struct theta_e_kernel {
 // relative_humidity_kernel (gungho diagnostics).
 struct relative_humidity_kernel {
   static constexpr const char* name = "relative_humidity";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // rel_hum
                                               field(GH_REAL, GH_READ, Wtheta),   // mr_v
                                               field(GH_REAL, GH_READ, Wtheta),   // theta

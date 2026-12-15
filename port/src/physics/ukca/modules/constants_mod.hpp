@@ -10,7 +10,7 @@
 namespace lfric::physics::uk::constants_mod {
 
 // F2C-TODO: r_um: unknown name real64
-inline constexpr double pi = (4.0 * std::atan(1.0));
+inline constexpr double pi = 3.141592653589793  /* == 4 * atan(1.0), spelt out: nvcc cannot fold std::atan */;
 inline constexpr double radians_to_degrees = (180.0 / pi);
 inline constexpr double rmdi = (-(32768.0 * 32768.0));
 inline constexpr int imdi = (-32768);

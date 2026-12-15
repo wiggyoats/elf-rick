@@ -66,8 +66,8 @@ struct panel_edge_dist_kernel {
 inline constexpr int hsl_maxl = 256;  // points in a column
 inline constexpr int hsl_maxs = 33;  // cells in a one-dimensional stencil
 
-using Data = Kokkos::View<r_def*>;
-using ConstData = Kokkos::View<const r_def*>;
+using Data = lfric::View<r_def*>;
+using ConstData = lfric::View<const r_def*>;
 
 // The displacement of each point of a column along one axis, from the W2H
 // departure distances of the cell's two faces along it.
@@ -452,6 +452,7 @@ struct horizontal_cubic_sl_metric_kernel {
 // tracer_viscosity_kernel: mu times the second differences of a Wtheta field.
 struct tracer_viscosity_kernel {
   static constexpr const char* name = "tracer_viscosity";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),                       // dtheta
                                               field(GH_REAL, GH_READ, Wtheta, STENCIL(CROSS)),        // theta
                                               field(GH_REAL, GH_READ, W2),                            // dx_at_w2
@@ -484,6 +485,7 @@ struct tracer_viscosity_kernel {
 // the faces the face selectors give this cell, and at interior vertical faces.
 struct momentum_viscosity_kernel {
   static constexpr const char* name = "momentum_viscosity";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),                // u_inc
                 field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(CROSS)),  // u_n

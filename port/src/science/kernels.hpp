@@ -16,10 +16,10 @@
 
 namespace lfric::kernels {
 
-using Data = Kokkos::View<r_def*>;
-using ConstData = Kokkos::View<const r_def*>;
-using Dofmap = Kokkos::View<const int**>;
-using Basis = Kokkos::View<const r_def***>;  // (component, df, evaluation point)
+using Data = lfric::View<r_def*>;
+using ConstData = lfric::View<const r_def*>;
+using Dofmap = lfric::View<const int**>;
+using Basis = lfric::View<const r_def***>;  // (component, df, evaluation point)
 
 inline constexpr int max_ndf_chi = 36;  // coordinate spaces up to order 2 (Wtheta with xyz: 3 x 3 x 4)
 
@@ -45,6 +45,7 @@ LFRIC_KERNEL void matrix_invert_3x3(const r_def A[3][3], r_def A_inv[3][3]) {
 // kernel's geometry, topology, coord_system and scaled_radius scalars.
 struct calc_dA_at_w2_kernel {
   static constexpr const char* name = "calc_dA_at_w2";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   // The Fortran also takes the scalars geometry, topology, coord_system and scaled_radius; here `transform` stands in.
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                   // dA
@@ -95,6 +96,7 @@ struct calc_dA_at_w2_kernel {
 // node to the field.
 struct calc_detj_at_w2_kernel {
   static constexpr const char* name = "calc_detj_at_w2";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   // The Fortran also takes the scalars geometry, topology, coord_system and scaled_radius; here `transform` stands in.
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                   // detj_w2

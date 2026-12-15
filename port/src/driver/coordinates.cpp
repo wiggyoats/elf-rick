@@ -128,7 +128,7 @@ MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine
     int nx = 0, ny = 0;
     const std::vector<int> local =
         LocalMesh::read_partitioned_map(partitioned_mesh_file(config), source.name, target.name, ncells, nx, ny);
-    Kokkos::View<int***> map("cell_map", ncells, nx, ny);
+    lfric::View<int***> map("cell_map", ncells, nx, ny);
     const auto host = Kokkos::create_mirror_view(map);
     for (int n = 0; n < ncells; ++n)
       for (int y = 0; y < ny; ++y)
@@ -143,7 +143,7 @@ MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine
   const GlobalMeshMap global =
       GlobalMeshMap::read_ugrid(config.base_mesh.file_prefix + ".nc", source.name, target.name);
   const int ncells = static_cast<int>(source.gid_from_lid.size());
-  Kokkos::View<int***> map("cell_map", ncells, global.ntarget_x, global.ntarget_y);
+  lfric::View<int***> map("cell_map", ncells, global.ntarget_x, global.ntarget_y);
   const auto host = Kokkos::create_mirror_view(map);
   for (int n = 0; n < ncells; ++n)
     for (int y = 0; y < global.ntarget_y; ++y)
