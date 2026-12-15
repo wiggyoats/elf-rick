@@ -925,7 +925,7 @@ def install(M):
             if args is not None:
                 if ds.alloc or ds.pointer:
                     raise Unsupported('section actual for allocatable/pointer dummy')
-                v = self.section_view(r)
+                v = self.section_view(r) if self.sect_contig(r) else self.pack_section(r, ds.intent, True)
             elif ds.alloc or ds.pointer:
                 if ds.optional:
                     if a[0] == 'name':
@@ -939,7 +939,7 @@ def install(M):
             return 'cm_tmp(%s)' % v if ds.optional else v
         if ds.ftype == 'type':
             if ds.dims is not None:
-                return self.array_actual(a)
+                return self.array_actual(a, ds)
             code, s = self.resolve(a)
             if ds.optional:
                 return '&' + code if not code.startswith('(*') else code[2:-1]
@@ -947,14 +947,14 @@ def install(M):
                 return '(*%s)' % code
             return code
         if ds.ftype == 'character' and ds.dims is not None and all(d[2] == 'e' for d in ds.dims):
-            return self.array_actual(a)
+            return self.array_actual(a, ds)
         if ds.ftype == 'character':
             if ds.optional and ds.dims is None:
                 c = self.ex(a)[0]
                 return '&' + c if a[0] in ('name', 'comp') and self.is_lvalue(a) else 'cm_tmp(std::string(%s))' % c
             return 'std::string(%s)' % self.ex(a)[0]
         if ds.dims is not None:
-            return self.array_actual(a)
+            return self.array_actual(a, ds)
         if a[0] == 'name' and self.sym(a[1]) is None and M.find_routine(a[1], self.prefer()) is not None \
                 and ds.ftype == 'integer' and ds.optional:
             return '&uk_procedure_token  /* procedure %s */' % a[1]
@@ -988,7 +988,88 @@ def install(M):
             return False
 
     @deco
-    def array_actual(self, a):
+    def sect_contig(self, r):
+        """True when the section r = (code, sym, args) occupies consecutive memory (Fortran then passes its address):
+        whole-extent ranges in the leading dimensions, then one range of unit stride, then scalar subscripts only.
+        (A range spelled with the declared bounds of an explicit-shape dimension counts as whole.)"""
+        code, s, args = r
+        if args is None:
+            return True
+        rng = [i for i, x in enumerate(args) if x is not None and x[0] == 'range']
+        for i, x in enumerate(args):
+            if i not in rng:
+                secs = []
+                self.sections(x, secs)
+                if secs:
+                    raise Unsupported('vector subscript in an actual argument')
+        if not rng:
+            return True
+        if any(len(args[i]) > 3 and args[i][3] is not None for i in rng):
+            return False
+        if rng[0] > 0:
+            return False  # a scalar subscript before the first range: stride > 1
+        for i in range(rng[0], rng[-1] + 1):
+            if i not in rng:
+                return False  # a scalar subscript between ranges
+        for i in rng[:-1]:
+            x = args[i]
+            if x[1] is None and x[2] is None:
+                continue
+            dd = s.dims[i] if i < len(s.dims) else None
+            if dd is not None and dd[2] == 'e' and x[2] == dd[1] and (x[1] == dd[0] or (dd[0] is None and x[1] == ('num', '1'))):
+                continue
+            return False
+        return True
+
+    @deco
+    def pack_section(self, r, intent, want_view):
+        """Fortran passes a contiguous copy of a non-contiguous section to a dummy array (copy-in, and copy-out unless
+        intent(in)): declare the copy before the statement (self.cpre) and write it back after (self.cpost); returns the
+        copy as a view (assumed-shape dummy) or as its address (explicit-shape / assumed-size dummy)."""
+        if not getattr(self, 'in_stmt', 0):
+            raise Unsupported('non-contiguous section actual outside a statement')
+        code, s, args = r
+        if s.ftype not in ('real', 'integer', 'logical'):
+            raise Unsupported('non-contiguous section actual of type ' + str(s.ftype))
+        ct = M.ctype_of(s)
+        self.sectn = getattr(self, 'sectn', 0) + 1  # own counter: the other temporaries keep their numbers
+        tn = '_c%d' % self.sectn
+        pre, idx, dims = [], [], []
+        k = 0
+        for d, x in enumerate(args):
+            if x is not None and x[0] == 'range':
+                k += 1
+                lo = self.ex(x[1])[0] if x[1] is not None else self.dim_lo(code, s, d)
+                hi = self.ex(x[2])[0] if x[2] is not None else self.dim_hi(code, s, d)
+                st = self.ex(x[3])[0] if len(x) > 3 and x[3] is not None else None
+                if st is not None and (x[1] is None or x[2] is None):
+                    raise Unsupported('strided section with a missing bound')
+                pre.append('const int %sl%d = %s;' % (tn, k, lo))
+                if st is None:
+                    pre.append('const int %sn%d = fext(%sl%d, %s);' % (tn, k, tn, k, hi))
+                    idx.append('%sl%d + %sk%d' % (tn, k, tn, k))
+                else:
+                    pre.append('const int %ss%d = %s;' % (tn, k, st))
+                    pre.append('const int %sn%d = std::max(0, ((%s) - %sl%d + %ss%d) / %ss%d);' % (tn, k, hi, tn, k, tn, k, tn, k))
+                    idx.append('%sl%d + %sk%d * %ss%d' % (tn, k, tn, k, tn, k))
+                dims.append(k)
+            else:
+                idx.append(self.ex(x)[0])
+        rk = len(dims)
+        if rk < 1 or rk > 4:
+            raise Unsupported('section temporary of rank %d' % rk)
+        pre.append('A%d<%s> %s(%s);' % (rk, ct, tn, ', '.join('1, %sn%d' % (tn, j) for j in dims)))
+        loops = ''.join('for (int %sk%d = 0; %sk%d < %sn%d; ++%sk%d) ' % (tn, j, tn, j, tn, j, tn, j) for j in reversed(dims))
+        tmp_el = '%s(%s)' % (tn, ', '.join('%sk%d + 1' % (tn, j) for j in dims))
+        el = '%s(%s)' % (code, ', '.join(idx))
+        pre.append('%s%s = %s;  // copy-in' % (loops, tmp_el, el))
+        self.cpre.extend(pre)
+        if intent != 'in':
+            self.cpost.append('%s%s = %s;  // copy-out' % (loops, el, tmp_el))
+        return '%s.view()' % tn if want_view else '%s.v.data()' % tn
+
+    @deco
+    def array_actual(self, a, ds=None):
         # a name of an optional dummy array passes through as the raw pointer
         if a[0] == 'name':
             s = self.sym(a[1])
@@ -1020,6 +1101,8 @@ def install(M):
             return 'ptr(%s)' % code
         if not any(x is not None and x[0] == 'range' for x in args):
             return '&%s(%s)' % (code, ', '.join(self.ex(x)[0] for x in args))
+        if not self.sect_contig(r):
+            return self.pack_section(r, ds.intent if ds is not None else None, False)
         idx = []
         for d, x in enumerate(args):
             if x is not None and x[0] == 'range':

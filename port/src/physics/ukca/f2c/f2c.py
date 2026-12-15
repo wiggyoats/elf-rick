@@ -702,6 +702,33 @@ class Gen:
         return out
 
     def emit_stmt(self, st, ind):
+        """emit_stmt0 plus the copy-in / copy-out temporaries that the statement's calls ask for (non-contiguous array
+        sections passed to explicit-shape / assumed-size / assumed-shape dummies: self.cpre / self.cpost, f2c_ext.pack_section)"""
+        saved = (getattr(self, 'cpre', []), getattr(self, 'cpost', []), getattr(self, 'in_stmt', 0))
+        self.cpre, self.cpost, self.in_stmt = [], [], saved[2] + 1
+        try:
+            lines = self.emit_stmt0(st, ind)
+            cpre, cpost = self.cpre, self.cpost
+        finally:
+            self.cpre, self.cpost, self.in_stmt = saved
+        if not cpre:
+            return lines
+        if st.kind in ('do', 'if', 'select', 'where', 'where1', 'forall'):
+            msg = 'section actual in a %s header' % st.kind
+            self.warn.append('line %d: %s' % (st.line, msg))
+            return [ind + '/* F2C-UNSUPPORTED (line %d): %s */' % (st.line, msg),
+                    ind + 'throw std::runtime_error("%s: line %d not ported (%s)");' % (self.R.name, st.line, msg)]
+        return self.wrap_temps(ind, lines, cpre, cpost)
+
+    def wrap_temps(self, ind, lines, cpre, cpost):
+        """the statement's lines inside a block that holds the temporaries (a GO TO label stays outside the block)"""
+        lead = []
+        if lines and re.match(r'^\s*lbl_\w+:;$', lines[0]):
+            lead, lines = lines[:1], lines[1:]
+        return lead + [ind + '{'] + [ind + '  ' + x for x in cpre] + ['  ' + x for x in lines] + \
+            [ind + '  ' + x for x in cpost] + [ind + '}']
+
+    def emit_stmt0(self, st, ind):
         try:
             pre = []
             if DUMP and (self.R.name, st.line) in PROBES:
@@ -809,7 +836,15 @@ class Gen:
             if s.kind in ('write', 'print'):
                 return []
             c = self.cond(st.cond)
-            inner = self._emit_stmt(s, '')
+            saved = (getattr(self, 'cpre', []), getattr(self, 'cpost', []))
+            self.cpre, self.cpost = [], []
+            try:
+                inner = self._emit_stmt(s, '')
+                ipre, ipost = self.cpre, self.cpost
+            finally:
+                self.cpre, self.cpost = saved
+            if ipre:  # the section temporaries belong inside the condition
+                inner = self.wrap_temps('', inner, ipre, ipost)
             if len(inner) == 1:
                 return [ind + 'if (%s) %s' % (c, inner[0])]
             return [ind + 'if (%s) {' % c] + [ind + '  ' + x for x in inner] + [ind + '}']
