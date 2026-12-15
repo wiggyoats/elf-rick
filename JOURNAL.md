@@ -5820,3 +5820,13 @@ HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
   The LBC update runs at the start of each step (the date the clock ticked to). Refused: `keep_rho`, `lbc_sort_theta`, `murk_lbc`, `regrav_interp`, several processes.
 - **Result**: `atm_lam_ral4_lbcfile_seuk` matches the Fortran bit for bit on the first full run (all log lines and checksums).
 - Not done: gungho_file and several-rank runs with file LBCs; Met Office LBC data (the real file may differ in layout).
+
+## 2026-12-15 - Incremental analysis update (IAU)
+
+- **Cases** `glob-gal10-iau` (`iau_mode='time_window'`, ts_start 1, window 5400 s = 4 steps, weight 0.25, `iau_pc2`) and `glob-gal10-iau-inst` (`instantaneous`, no PC2), 8 steps of
+  nwp_gal10 on 1 rank (`make_glob_cases.sh gal10-iau|gal10-iau-inst`), with a synthetic increment file from `reference/scripts/make_standin_iau.py` (git-ignored: `reference/atm/*/iau/`).
+  The file needs dust1_mmr and dust2_mmr too (XIOS reads every field of `file_def_iau.xml`). Dry density cannot be read (the suite defines no `rho_inc`).
+- **Fortran defects** logged: N27 (`iau_ts_start > 1` segfaults: the pre-window `else` branch clears `iau_tot_inc`), N28 (`dry_rho` multiplies a W3 increment by a Wtheta field at the same flat index).
+- **Port**: `iau.cpp` (settings parsed in gungho_model.cpp; increments read at initialise; `iau_step` after the LBC update; 'instantaneous' added after the timestepper is built): calc_total_inc,
+  add_iau_inc, iau_humidity_inc, iau_pc2_assimilation (pc2_homog_iau, iau_pc2_cff, the existing pc2_checks), saturation and tropopause limits, dry_rho with N28's index. Both cases match bit for bit
+  on the first run (`atm_glob_gal10_iau`, `atm_glob_gal10_iau_inst`). Refused: dry density, time_mixed, pertinc, addinf, bcorr, multifile, outerloop, level_one_temp, iau_sst, iau_surf, several ranks.

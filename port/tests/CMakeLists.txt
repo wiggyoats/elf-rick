@@ -395,6 +395,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_lbcfile_seuk|atm/lam-ral4-lbcfile-seuk|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with the incremental analysis update from a stand-in increment file (reference/scripts/make_standin_iau.py): the
+      # increments weighted over a window of 4 steps (iau_mode 'time_window', with PC2 cloud assimilation), and added at once to
+      # the initial state (iau_mode 'instantaneous'); 1 process, as XIOS here has no parallel netCDF
+      "gungho_model|atm_glob_gal10_iau|atm/glob-gal10-iau|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_inst|atm/glob-gal10-iau-inst|1|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"
