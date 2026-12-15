@@ -320,7 +320,40 @@ void ukca_chemistry_ctl_col(int row_length, int rows, int model_levels, int thet
             for (int _i44 = 1; _i44 <= chunk_size; ++_i44)
               sph2o(_i44) = (qcf(j, i, (_i44 - (1) + (kcs))) / c_h2o);
           }
-          asad_cdrive(&zftr(kcs, 1), &zp(kcs), &zt(kcs), &zq(kcs), &co2_1d(kcs), &zfcloud(kcs), &zclw(kcs), j, i, klevel, &zdryrt2(kcs, 1), &zwetrt2(kcs, 1), &rc_het(kcs, 1), &zprt1d(kcs, 1), chunk_size, &have_nat1d(kcs), &stratflag(kcs), &h_plus_1d_arr(kcs));
+          {
+            const int _c1l1 = kcs;
+            const int _c1n1 = fext(_c1l1, kce);
+            const int _c1l2 = 1;
+            const int _c1n2 = fext(_c1l2, jpcspf);
+            A2<double> _c1(1, _c1n1, 1, _c1n2);
+            for (int _c1k2 = 0; _c1k2 < _c1n2; ++_c1k2) for (int _c1k1 = 0; _c1k1 < _c1n1; ++_c1k1) _c1(_c1k1 + 1, _c1k2 + 1) = zftr(_c1l1 + _c1k1, _c1l2 + _c1k2);  // copy-in
+            const int _c2l1 = kcs;
+            const int _c2n1 = fext(_c2l1, kce);
+            const int _c2l2 = 1;
+            const int _c2n2 = fext(_c2l2, jpdd);
+            A2<double> _c2(1, _c2n1, 1, _c2n2);
+            for (int _c2k2 = 0; _c2k2 < _c2n2; ++_c2k2) for (int _c2k1 = 0; _c2k1 < _c2n1; ++_c2k1) _c2(_c2k1 + 1, _c2k2 + 1) = zdryrt2(_c2l1 + _c2k1, _c2l2 + _c2k2);  // copy-in
+            const int _c3l1 = kcs;
+            const int _c3n1 = fext(_c3l1, kce);
+            const int _c3l2 = 1;
+            const int _c3n2 = fext(_c3l2, jpdw);
+            A2<double> _c3(1, _c3n1, 1, _c3n2);
+            for (int _c3k2 = 0; _c3k2 < _c3n2; ++_c3k2) for (int _c3k1 = 0; _c3k1 < _c3n1; ++_c3k1) _c3(_c3k1 + 1, _c3k2 + 1) = zwetrt2(_c3l1 + _c3k1, _c3l2 + _c3k2);  // copy-in
+            const int _c4l1 = kcs;
+            const int _c4n1 = fext(_c4l1, kce);
+            const int _c4l2 = 1;
+            const int _c4n2 = fext(_c4l2, 2);
+            A2<double> _c4(1, _c4n1, 1, _c4n2);
+            for (int _c4k2 = 0; _c4k2 < _c4n2; ++_c4k2) for (int _c4k1 = 0; _c4k1 < _c4n1; ++_c4k1) _c4(_c4k1 + 1, _c4k2 + 1) = rc_het(_c4l1 + _c4k1, _c4l2 + _c4k2);  // copy-in
+            const int _c5l1 = kcs;
+            const int _c5n1 = fext(_c5l1, kce);
+            const int _c5l2 = 1;
+            const int _c5n2 = fext(_c5l2, jppj);
+            A2<double> _c5(1, _c5n1, 1, _c5n2);
+            for (int _c5k2 = 0; _c5k2 < _c5n2; ++_c5k2) for (int _c5k1 = 0; _c5k1 < _c5n1; ++_c5k1) _c5(_c5k1 + 1, _c5k2 + 1) = zprt1d(_c5l1 + _c5k1, _c5l2 + _c5k2);  // copy-in
+            asad_cdrive(_c1.v.data(), &zp(kcs), &zt(kcs), &zq(kcs), &co2_1d(kcs), &zfcloud(kcs), &zclw(kcs), j, i, klevel, _c2.v.data(), _c3.v.data(), _c4.v.data(), _c5.v.data(), chunk_size, &have_nat1d(kcs), &stratflag(kcs), &h_plus_1d_arr(kcs));
+            for (int _c1k2 = 0; _c1k2 < _c1n2; ++_c1k2) for (int _c1k1 = 0; _c1k1 < _c1n1; ++_c1k1) zftr(_c1l1 + _c1k1, _c1l2 + _c1k2) = _c1(_c1k1 + 1, _c1k2 + 1);  // copy-out
+          }
           for (int _i46 = 1; _i46 <= jpspec; ++_i46)
             for (int _i45 = kcs; _i45 <= kce; ++_i45)
               dpd_full(_i45, _i46) = dpd((_i45 - (kcs) + (1)), (_i46 - (1) + (dpd.lb(2))));
