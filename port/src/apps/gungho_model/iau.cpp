@@ -1,11 +1,13 @@
 // The incremental analysis update: see iau.hpp.
 //
 // A port of iau_main_alg, update_iau_alg (calc_total_inc_alg, add_iau_inc, iau_humidity_inc, iau_pc2_assimilation,
-// iau_humidity_checks and dry_rho) for the analysis increments of one file. The kernels of the iau directory are written
-// here: q_limit_test, iau_pc2_cff, pc2_homog_iau, saturation_limit and tropopause_limits.
+// iau_humidity_checks, dry_rho and level_one_temp_alg), the multifile reads of iau_multifile_io_mod, and add_surf_inc_alg and
+// update_iau_sst_alg. The kernels of the iau directory are written here: q_limit_test, iau_pc2_cff, pc2_homog_iau,
+// saturation_limit, tropopause_limits, level_one_temp_inc, surf_inc_update and limit_soil_moist.
 #include "apps/gungho_model/iau.hpp"
 
 #include <Kokkos_Core.hpp>
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -22,6 +24,10 @@
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/parallel.hpp"
 #include "physics/fortran.hpp"
+#include "physics/jules/modules/jules_control_init_mod.hpp"
+#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "physics/jules/modules/jules_surface_types_mod.hpp"
 #include "physics/kernels/locate_tropopause.hpp"
 #include "physics/kernels/pc2_checks.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
@@ -38,10 +44,21 @@ namespace gungho_model {
 using namespace lfric;
 namespace anc = ancil;
 
-// The fields of the "iau_fields" collection (create_iau_fields_mod): the increments, named for the file's variables.
+// One of the field collections of the IAU (create_iau_fields_mod): the increments of u and v (on W3), q, qcl, qcf and theta
+// (Wtheta), exner and the density (the wet density times r squared, or the dry density: iau_wet_density; W3). A collection
+// the model has removed from its depository (remove_field_collection) is not alive.
+struct IncSet {
+  Field u, v, q, qcl, qcf, theta, exner, rho;
+  bool alive = false;
+};
+
+// The collections: "iau_fields" (the analysis increments), "iau_pert_fields", "iau_addinf_fields" and "iau_bcorr_fields", and the
+// land-surface and SST increments ("iau_surf_fields", "iau_sst_fields": made in the atmosphere's store, of one value per
+// cell of the tiles, soil levels or snow layers they are on)
 struct IauState {
-  Field u, v, q, qcl, qcf, theta, exner, rho_r2;  // u_in_w3_inc, v_in_w3_inc, q_inc, qcl_inc, qcf_inc, theta_inc, exner_inc, rho_r2_inc
-  std::string path;
+  IncSet ainc, pert, addinf, bcorr;
+  atm::Fld soil_temperature, soil_moisture, snow_layer_temp, tile_temperature, tstar_sea;
+  bool surf_alive = false, sst_alive = false;
 };
 
 namespace {
@@ -67,8 +84,56 @@ void fill_cells(const Field& f, const anc::Variable& v, const std::string& what)
   f.set_dirty();
 }
 
+// The names of the increments' variables: the suite's "iau" file names them for the analysis fields (u_in_w3, ..., rho_r2),
+// and the files read through the field collections ("iau_pert", and the multifile reads) by the LFRic field names
+struct VariableNames {
+  std::string u, v, q, qcf, qcl, theta, exner, rho;
+};
+VariableNames file_names(const bool wet) {
+  return {"u_in_w3", "v_in_w3", "q", "qcf", "qcl", "theta", "exner", wet ? "rho_r2" : "rho"};
+}
+VariableNames field_names(const bool wet) {
+  return {"u_in_w3_inc", "v_in_w3_inc", "q_inc", "qcf_inc", "qcl_inc", "theta_inc", "exner_inc", wet ? "rho_r2_inc" : "rho_inc"};
+}
+
+// create_iau_fields: the (unset) fields of a collection, named prefix + "u_in_w3" + suffix ...
+IncSet make_set(Model& model, const std::string& prefix, const std::string& suffix) {
+  const bool wet = model.settings.iau.wet_density;
+  const auto wth = model.fs(FsKind::Wtheta);
+  const auto w3 = model.fs(FsKind::W3);
+  IncSet st;
+  const auto nm = [&](const std::string& n) { return prefix + n + suffix; };
+  st.u = Field(w3, nm("u_in_w3"));
+  st.v = Field(w3, nm("v_in_w3"));
+  st.q = Field(wth, nm("q"));
+  st.qcl = Field(wth, nm("qcl"));
+  st.qcf = Field(wth, nm("qcf"));
+  st.theta = Field(wth, nm("theta"));
+  st.exner = Field(w3, nm("exner"));
+  st.rho = Field(w3, nm(wet ? "rho_r2" : "rho"));
+  st.alive = true;
+  return st;
+}
+
+// The read of a collection's fields from a file: u, v, q, qcf, qcl, theta, exner and the density (read_state; a field the
+// reading overwrites keeps nothing of the earlier file)
+void read_set(IncSet& st, const std::string& path, const VariableNames& v, const bool log_reads) {
+  const auto read = [&](const Field& f, const std::string& variable) {
+    if (log_reads) log_event("Reading " + f.name());
+    fill_cells(f, anc::read_variable(path, variable), variable);
+  };
+  read(st.u, v.u);
+  read(st.v, v.v);
+  read(st.q, v.q);
+  read(st.qcf, v.qcf);
+  read(st.qcl, v.qcl);
+  read(st.theta, v.theta);
+  read(st.exner, v.exner);
+  read(st.rho, v.rho);
+}
+
 // log_field_minmax at INFO for the increments, in print_minmax_iau's order
-void print_minmax_iau(const IauState& st) {
+void print_minmax_iau(const IncSet& st, const bool wet) {
   log_field_minmax(LogLevel::Info, "theta_inc", st.theta);
   log_field_minmax(LogLevel::Info, "exner_inc", st.exner);
   log_field_minmax(LogLevel::Info, "u_in_w3_inc", st.u);
@@ -76,22 +141,25 @@ void print_minmax_iau(const IauState& st) {
   log_field_minmax(LogLevel::Info, "q_inc", st.q);
   log_field_minmax(LogLevel::Info, "qcl_inc", st.qcl);
   log_field_minmax(LogLevel::Info, "qcf_inc", st.qcf);
-  log_field_minmax(LogLevel::Info, "rho_r2_inc", st.rho_r2);
+  log_field_minmax(LogLevel::Info, wet ? "rho_r2_inc" : "rho_inc", st.rho);
 }
 
 // calc_iau_weight
-double iau_weight(const Model& model) {
+double iau_weight(const Model& model, const bool tendency) {
   const Settings::Iau& iau = model.settings.iau;
   const double dt = model.settings.dt;
-  if (iau.mode == "instantaneous" && !iau.tendency_ainc) return 1.0;
-  if (iau.tendency_ainc) return dt;
+  if (iau.mode == "instantaneous" && !tendency) return 1.0;
+  if (tendency) return dt;
   return 1.0 / double(physics::fnint(iau.window_length / dt) + 1);
 }
+
+// calc_iau_ts_num: the step a time (seconds from the start of the run) falls on
+int iau_ts_num(const Model& model, const int time) { return physics::fnint(time / model.settings.dt) + 1; }
 
 // calc_iau_ts_end
 int iau_ts_end(const Model& model) {
   const Settings::Iau& iau = model.settings.iau;
-  return iau.ts_start + (physics::fnint(iau.window_length / model.settings.dt) + 1) - 1;
+  return iau.ts_start + iau_ts_num(model, iau.window_length) - 1;
 }
 
 // q_limit_test_kernel
@@ -209,8 +277,87 @@ Cloud cloud_fields(Model& model) {
   return {&s["area_fraction"], &s["bulk_fraction"], &s["frozen_fraction"], &s["liquid_fraction"]};
 }
 
-// add_iau_inc, with the total weighted increments in tot (the same fields as IauState)
-void add_iau_inc(Model& model, const IauState& tot) {
+// level_one_temp_inc_kernel: the land temperatures follow the increment of the lowest air temperature (the second Wtheta level)
+void level_one_temp_inc(Model& model, const Field& temperature_inc) {
+  namespace jc = lfric::physics::jules_control_init_mod;
+  namespace js = lfric::physics::jules_snow_mod;
+  atm::Store& store = model.atm->store;
+  const auto wth = model.fs(FsKind::Wtheta);
+  atm::Fld& soil_temperature = store["soil_temperature"];
+  const atm::Fld& tile_fraction = store["tile_fraction"];
+  const atm::Fld& snow_depth = store["snow_depth"];
+  const atm::Fld& n_snow_layers = store["n_snow_layers"];
+  atm::Fld& tile_temperature = store["tile_temperature"];
+  atm::Fld& snow_layer_temp = store["snow_layer_temp"];
+  const int n_land_tile = jc::n_land_tile, nsmax = js::nsmax;
+  const int snow_lev_tile = n_land_tile * nsmax;
+  // jules_physics_init has set the layer thicknesses by the initial update (the physics' own call comes later in the port)
+  const lfric::NamelistFile nml(model.config_path);
+  js::init_snow(nml);
+  lfric::physics::jules_surface_types_mod::init_albedo(nml);  // lake
+  const int lake = lfric::physics::jules_surface_types_mod::lake;
+  if (snow_layer_temp.ndata != snow_lev_tile) throw std::runtime_error("iau: the snow layers per cell differ from the tiles' layers");
+  constexpr double rmdi = -32768.0 * 32768.0, snow_response_depth = 0.3, thin_snow_thresh = 0.04, T_freeze_h2o = 273.15;
+  const double* inc = P(temperature_inc);
+  for (int c = 0; c < store.nowned; ++c) {
+    const double t_level1_inc = inc[wth->dofmap_host(c, 0) + 1];
+    const std::size_t tile = static_cast<std::size_t>(tile_fraction.fs->dofmap_host(c, 0)) * tile_fraction.ndata;
+    const std::size_t depth = static_cast<std::size_t>(snow_depth.fs->dofmap_host(c, 0)) * snow_depth.ndata;
+    const std::size_t nlay = static_cast<std::size_t>(n_snow_layers.fs->dofmap_host(c, 0)) * n_snow_layers.ndata;
+    const std::size_t ttemp = static_cast<std::size_t>(tile_temperature.fs->dofmap_host(c, 0)) * tile_temperature.ndata;
+    const std::size_t soil = static_cast<std::size_t>(soil_temperature.fs->dofmap_host(c, 0)) * soil_temperature.ndata;
+    const std::size_t snow = static_cast<std::size_t>(snow_layer_temp.fs->dofmap_host(c, 0)) * snow_layer_temp.ndata;
+    double total_land_frac = 0.0;
+    std::vector<double> land_tile_frac(n_land_tile), weight_soil_snow(n_land_tile), weight_snow_layer(nsmax);
+    std::vector<char> l_update_soil_temperature(n_land_tile, 0), l_update_tile_temperature(n_land_tile, 0), no_snow(n_land_tile, 1),
+        valid_tile(n_land_tile, 0), l_update_snow_layer_temp(snow_lev_tile, 0);
+    for (int n = 1; n <= n_land_tile; ++n) total_land_frac = total_land_frac + tile_fraction.r[tile + n - 1];
+    for (int n = 1; n <= n_land_tile; ++n)
+      land_tile_frac[n - 1] = total_land_frac > 0.0 ? tile_fraction.r[tile + n - 1] / total_land_frac : 0.0;
+    for (int n = 1; n <= n_land_tile; ++n) {
+      if (n_snow_layers.i[nlay + n - 1] > 0) no_snow[n - 1] = 0;
+      if (land_tile_frac[n - 1] > 0.0 && n != lake) valid_tile[n - 1] = 1;
+      if (valid_tile[n - 1] && tile_temperature.r[ttemp + n - 1] > rmdi) l_update_tile_temperature[n - 1] = 1;
+      if (valid_tile[n - 1] && soil_temperature.r[soil] > rmdi) l_update_soil_temperature[n - 1] = 1;
+      for (int i = 1; i <= nsmax; ++i) {
+        const int i_snow = (n - 1) * nsmax + i - 1;
+        if (valid_tile[n - 1] && snow_layer_temp.r[snow + i_snow] > rmdi) l_update_snow_layer_temp[i_snow] = 1;
+      }
+    }
+    for (int n = 1; n <= n_land_tile; ++n)
+      weight_soil_snow[n - 1] = std::max(0.0, 1.0 - snow_depth.r[depth + n - 1] / thin_snow_thresh);
+    weight_snow_layer[0] = 1.0;
+    double z_snow = 0.5 * js::dzsnow[0];
+    for (int i = 2; i <= nsmax; ++i) {
+      z_snow = z_snow + 0.5 * (js::dzsnow[i - 2] + js::dzsnow[i - 1]);
+      weight_snow_layer[i - 1] = (snow_response_depth - z_snow) / (0.5 * snow_response_depth);
+      weight_snow_layer[i - 1] = std::min(1.0, weight_snow_layer[i - 1]);
+      weight_snow_layer[i - 1] = std::max(0.0, weight_snow_layer[i - 1]);
+    }
+    for (int n = 1; n <= n_land_tile; ++n) {
+      double& tt = tile_temperature.r[ttemp + n - 1];
+      double& st = soil_temperature.r[soil];
+      if (no_snow[n - 1]) {
+        if (l_update_tile_temperature[n - 1]) tt = tt + t_level1_inc;
+        if (l_update_soil_temperature[n - 1]) st = st + land_tile_frac[n - 1] * t_level1_inc;
+      } else {
+        if (l_update_tile_temperature[n - 1] && tt < T_freeze_h2o) tt = std::min(tt + t_level1_inc, T_freeze_h2o);
+        if (l_update_soil_temperature[n - 1] && st < T_freeze_h2o)
+          st = std::min(st + weight_soil_snow[n - 1] * land_tile_frac[n - 1] * t_level1_inc, T_freeze_h2o);
+        for (int i = 1; i <= nsmax; ++i) {
+          const int i_snow = (n - 1) * nsmax + i - 1;
+          if (l_update_snow_layer_temp[i_snow]) {
+            double& sl = snow_layer_temp.r[snow + i_snow];
+            sl = std::min(sl + weight_snow_layer[i - 1] * t_level1_inc, T_freeze_h2o);
+          }
+        }
+      }
+    }
+  }
+}
+
+// add_iau_inc, with the total weighted increments in tot
+void add_iau_inc(Model& model, const IncSet& tot) {
   const Settings& s = model.settings;
   const Settings::Iau& iau = s.iau;
   const auto wth = model.fs(FsKind::Wtheta);
@@ -232,6 +379,8 @@ void add_iau_inc(Model& model, const IauState& tot) {
   (void)mr_earlier;
   (void)mg_earlier;
   const Field& exner_earlier_wth = model.physics->exner_in_wth;
+  const Field temperature_earlier(wth, "temperature_earlier");
+  builtins::X_times_Y(temperature_earlier, exner_earlier_wth, theta_earlier);
 
   // theta and exner
   builtins::inc_X_plus_Y(model.theta, tot.theta);
@@ -376,6 +525,13 @@ void add_iau_inc(Model& model, const IauState& tot) {
     for (std::size_t i = 0; i < N(pressure); ++i) p[i] = s.p_zero * p[i];
   }
 
+  // level_one_temp_alg
+  if (iau.use_level_one_temp) {
+    const Field temperature_inc(wth, "temperature_inc");
+    builtins::X_minus_Y(temperature_inc, temperature, temperature_earlier);
+    level_one_temp_inc(model, temperature_inc);
+  }
+
   // locate_tropopause_alg
   std::vector<int32_t> trop_level(nc, 0);
   for (int c = 0; c < nc; ++c) {
@@ -434,13 +590,15 @@ void add_iau_inc(Model& model, const IauState& tot) {
     }
   }
 
-  // dry_rho: the wet density increment (times r^2) to the dry density
-  {
+  // dry_rho: the wet density increment (times r^2) to the dry density, or the dry density increment
+  if (!iau.wet_density) {
+    builtins::inc_X_plus_Y(model.rho, tot.rho);
+  } else {
     const Field radius_w3(w3, "radius_w3"), wetrho_inc(w3, "wetrho_inc"), rho_inc(w3, "rho_inc");
     double* r = P(radius_w3);
     const double* h = P(model.height_w3);
     for (std::size_t i = 0; i < N(radius_w3); ++i) r[i] = s.planet_radius + h[i];
-    builtins::X_divideby_Y(wetrho_inc, tot.rho_r2, radius_w3);
+    builtins::X_divideby_Y(wetrho_inc, tot.rho, radius_w3);
     builtins::inc_X_divideby_Y(wetrho_inc, radius_w3);
     // X_times_Y(rho_inc, wetrho_inc, one_minus_qs) in the Fortran runs over the dofs of rho_inc (W3) and reads
     // one_minus_qs (Wtheta) at the same index: the layouts differ (UPSTREAM_ISSUES N28)
@@ -457,22 +615,24 @@ void add_iau_inc(Model& model, const IauState& tot) {
   for (const Field& m : model.mr) m.set_dirty();
 }
 
-// update_iau_alg for the analysis increments
-void update_iau(Model& model, int timestep) {
+// update_iau_alg and calc_total_inc_alg: the increments of the collections that are active, weighted and added
+void update_iau(Model& model, const int timestep, const bool ainc_active, const bool addinf_active, const bool bcorr_active,
+                const bool pertinc_active) {
   const Settings::Iau& iau = model.settings.iau;
   IauState& st = *model.iau;
   log_event("IAU: calling iau on timestep " + [&] {
     std::string n = std::to_string(timestep);
     return std::string(n.size() < 10 ? 10 - n.size() : 0, ' ') + n;
   }());
-  log_event("- Minmax and mean/rms IAU increment fields -");
-  print_minmax_iau(st);
+  if (ainc_active) {
+    log_event("- Minmax and mean/rms IAU increment fields -");
+    print_minmax_iau(st.ainc, iau.wet_density);
+  }
 
   // calc_total_inc_alg
-  const double weight = iau_weight(model);
-  IauState tot;
   const auto wth = model.fs(FsKind::Wtheta);
   const auto w3 = model.fs(FsKind::W3);
+  IncSet tot;
   tot.u = Field(w3, "u_in_w3_tot_inc");
   tot.v = Field(w3, "v_in_w3_tot_inc");
   tot.q = Field(wth, "q_tot_inc");
@@ -480,28 +640,164 @@ void update_iau(Model& model, int timestep) {
   tot.qcf = Field(wth, "qcf_tot_inc");
   tot.theta = Field(wth, "theta_tot_inc");
   tot.exner = Field(w3, "exner_tot_inc");
-  tot.rho_r2 = Field(w3, "rho_r2_tot_inc");
-  const auto accumulate = [&](const Field& total, const Field& inc) {
-    builtins::setval_c(total, 0.0);
-    double* t = P(total);
-    const double* d = P(inc);
-    for (std::size_t i = 0; i < N(total); ++i) t[i] = t[i] + weight * d[i];
+  tot.rho = Field(w3, iau.wet_density ? "rho_r2_tot_inc" : "rho_tot_inc");
+  for (const Field* f : {&tot.u, &tot.v, &tot.q, &tot.qcl, &tot.qcf, &tot.theta, &tot.exner, &tot.rho}) builtins::setval_c(*f, 0.0);
+  // update_total_inc: inc_X_plus_bY of every field
+  const auto update_total_inc = [&](const double weight, const IncSet& inc) {
+    const auto add = [&](const Field& total, const Field& d) {
+      double* t = P(total);
+      const double* x = P(d);
+      for (std::size_t i = 0; i < N(total); ++i) t[i] = t[i] + weight * x[i];
+    };
+    add(tot.u, inc.u);
+    add(tot.v, inc.v);
+    add(tot.q, inc.q);
+    add(tot.qcl, inc.qcl);
+    add(tot.qcf, inc.qcf);
+    add(tot.theta, inc.theta);
+    add(tot.exner, inc.exner);
+    add(tot.rho, inc.rho);
   };
-  accumulate(tot.u, st.u);
-  accumulate(tot.v, st.v);
-  accumulate(tot.q, st.q);
-  accumulate(tot.qcl, st.qcl);
-  accumulate(tot.qcf, st.qcf);
-  accumulate(tot.theta, st.theta);
-  accumulate(tot.exner, st.exner);
-  accumulate(tot.rho_r2, st.rho_r2);
-  log_event("IAU: weight used for analysis increments = " + fortran_f(weight, 16, 8));
-  (void)iau;
+  const auto active = [&](const bool tendency, const bool use_mixed_weight, const char* what, const IncSet& inc) {
+    if (!inc.alive) throw std::runtime_error(std::string("iau: the ") + what + " increments were removed before their step");
+    const double weight = use_mixed_weight ? 1.0 : iau_weight(model, tendency);
+    log_event(std::string("IAU: weight used for ") + what + " = " + fortran_f(weight, 16, 8));
+    update_total_inc(weight, inc);
+  };
+  if (ainc_active) active(iau.tendency_ainc, iau.mode == "time_mixed", "analysis increments", st.ainc);
+  if (addinf_active) active(iau.tendency_addinf, false, "additive inflation", st.addinf);
+  if (bcorr_active) active(iau.tendency_bcorr, false, "bias correction", st.bcorr);
+  if (pertinc_active) active(iau.tendency_pertinc, false, "pert inc", st.pert);
 
   add_iau_inc(model, tot);
 
   moist_dyn_factors(model);
   map_physics_fields(model);
+}
+
+// A surface-increment variable (ndata values, then the cells) of a file into a field of ndata values per cell
+atm::Fld read_surf_variable(Model& model, const std::string& path, const std::string& variable, const std::string& name, const int ndata) {
+  atm::Store& store = model.atm->store;
+  atm::Fld f = store.create_2d(name, ndata);
+  store.erase(name);
+  const anc::Variable v = anc::read_variable(path, variable);
+  const Mesh& mesh = f.fs->mesh();
+  const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
+  if ((ndata > 1 && (v.dims.size() != 2 || v.dims[0] != static_cast<std::size_t>(ndata))) || (ndata == 1 && v.dims.size() != 1) ||
+      v.dims.back() != nface)
+    throw std::runtime_error("iau file: " + variable + " is not (" + std::to_string(ndata) + " values, " + std::to_string(nface) + " cells)");
+  for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
+    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(cell, 0)) * static_cast<std::size_t>(ndata);
+    for (int k = 0; k < ndata; ++k) f.r[base + static_cast<std::size_t>(k)] = v.values[static_cast<std::size_t>(k) * nface + gid];
+  }
+  return f;
+}
+
+// log_field_minmax of a field of several values per cell, at INFO
+void log_minmax(const std::string& label, const atm::Fld& f, const int nowned) {
+  double lo = 0.0, hi = 0.0;
+  bool first = true;
+  for (int c = 0; c < nowned; ++c) {
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata);
+    for (int k = 0; k < f.ndata; ++k) {
+      const double x = f.r[base + static_cast<std::size_t>(k)];
+      if (first || x < lo) lo = x;
+      if (first || x > hi) hi = x;
+      first = false;
+    }
+  }
+  log_event("Min/max " + label + " = " + fortran_e(parallel::global_min(lo), 16, 8) + fortran_e(parallel::global_max(hi), 16, 8));
+}
+
+// add_surf_inc_alg: surf_inc_update_kernel and limit_soil_moist_kernel, with the grid-box snow mass (weighted_ave_kernel)
+void add_surf_inc(Model& model, IauState& st) {
+  namespace jc = lfric::physics::jules_control_init_mod;
+  namespace js = lfric::physics::jules_snow_mod;
+  atm::Store& store = model.atm->store;
+  log_event("- Minmax IAU surface increment fields -");
+  log_minmax("soil_moisture_inc", st.soil_moisture, store.nowned);
+  log_minmax("soil_temperature_inc", st.soil_temperature, store.nowned);
+  log_minmax("tile_temperature_inc", st.tile_temperature, store.nowned);
+  log_minmax("snow_layer_temp_inc", st.snow_layer_temp, store.nowned);
+  const atm::Fld& soil_moist_wilt = store["soil_moist_wilt"];
+  const atm::Fld& soil_moist_sat = store["soil_moist_sat"];
+  atm::Fld& soil_temperature = store["soil_temperature"];
+  atm::Fld& soil_moisture = store["soil_moisture"];
+  atm::Fld& snow_layer_temp = store["snow_layer_temp"];
+  atm::Fld& tile_temperature = store["tile_temperature"];
+  const atm::Fld& tile_snow_mass = store["tile_snow_mass"];
+  const atm::Fld& tile_fraction = store["tile_fraction"];
+  const int n_land_tile = jc::n_land_tile, nsmax = js::nsmax, sm_levels = soil_temperature.ndata;
+  const auto base = [](const atm::Fld& f, const int c) { return static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata); };
+  const int snow_lev_tile = n_land_tile * nsmax;
+  if (snow_layer_temp.ndata != snow_lev_tile || st.snow_layer_temp.ndata != snow_lev_tile)
+    throw std::runtime_error("iau: the snow layers per cell differ from the tiles' layers");
+  constexpr double um_rmdi = -1073741824.0, T_freeze_h2o = 273.15, density_h2o = 1000.0;
+  for (int c = 0; c < store.nowned; ++c) {
+    // weighted_ave_code
+    double grid_snow_mass = 0.0;
+    {
+      const std::size_t t = base(tile_snow_mass, c), w = base(tile_fraction, c);
+      double total_weight = 0.0;
+      for (int i = 0; i < n_land_tile; ++i) total_weight = total_weight + tile_fraction.r[w + i];
+      for (int i = 0; i < n_land_tile; ++i)
+        if (tile_fraction.r[w + i] > 0.0) grid_snow_mass = grid_snow_mass + tile_snow_mass.r[t + i] * tile_fraction.r[w + i] / total_weight;
+    }
+    // surf_inc_update_code
+    const std::size_t soil = base(soil_temperature, c), ti = base(st.tile_temperature, c), tt = base(tile_temperature, c),
+                      sn = base(snow_layer_temp, c), sat = base(soil_moist_sat, c);
+    std::vector<char> l_soil_t(sm_levels, 0), l_soil_m(sm_levels, 0), l_tile(n_land_tile, 0), l_snow(snow_lev_tile, 0);
+    if (soil_moist_sat.r[sat] > 0.0) {
+      for (int n = 0; n < nsmax; ++n) {  // as above: the kernel's sm_levels is nsmax
+        if (st.soil_temperature.r[soil + n] > um_rmdi) l_soil_t[n] = 1;
+        if (st.soil_moisture.r[soil + n] > um_rmdi && grid_snow_mass <= 0.05) l_soil_m[n] = 1;
+      }
+    }
+    for (int n = 0; n < n_land_tile; ++n)
+      if (st.tile_temperature.r[ti + n] > um_rmdi && tile_temperature.r[tt + n] > um_rmdi) l_tile[n] = 1;
+    if (nsmax > 0)
+      for (int n = 0; n < snow_lev_tile; ++n)
+        if (st.snow_layer_temp.r[sn + n] > um_rmdi && snow_layer_temp.r[sn + n] > um_rmdi) l_snow[n] = 1;
+    for (int n = 0; n < nsmax; ++n) {  // the kernel's sm_levels is nsmax (UPSTREAM_ISSUES N34)
+      if (l_soil_t[n]) soil_temperature.r[soil + n] = soil_temperature.r[soil + n] + st.soil_temperature.r[soil + n];
+      if (l_soil_m[n]) soil_moisture.r[soil + n] = soil_moisture.r[soil + n] + st.soil_moisture.r[soil + n];
+    }
+    for (int n = 0; n < n_land_tile; ++n)
+      if (l_tile[n]) tile_temperature.r[tt + n] = tile_temperature.r[tt + n] + st.tile_temperature.r[ti + n];
+    if (nsmax > 0)
+      for (int n = 0; n < snow_lev_tile; ++n)
+        if (l_snow[n]) {
+          snow_layer_temp.r[sn + n] = snow_layer_temp.r[sn + n] + st.snow_layer_temp.r[sn + n];
+          snow_layer_temp.r[sn + n] = std::min(snow_layer_temp.r[sn + n], T_freeze_h2o);
+        }
+    // limit_soil_moist_code
+    if (soil_moist_sat.r[sat] > 0.0) {
+      const std::size_t wilt = base(soil_moist_wilt, c);
+      for (int n = 0; n < sm_levels; ++n) {
+        const double dz = lfric::physics::jules_soil_mod::dzsoil[n];
+        const double smc_min = 0.1 * soil_moist_wilt.r[wilt] * dz * density_h2o;
+        const double smc_max = soil_moist_sat.r[sat] * dz * density_h2o;
+        if (soil_moisture.r[soil + n] < smc_min) soil_moisture.r[soil + n] = smc_min;
+        else if (soil_moisture.r[soil + n] > smc_max) soil_moisture.r[soil + n] = smc_max;
+      }
+    }
+  }
+}
+
+// update_iau_sst_alg: the sea surface temperature increment added to the sea tile's temperature (multi_insert_kernel)
+void update_iau_sst(Model& model, IauState& st) {
+  namespace jc = lfric::physics::jules_control_init_mod;
+  atm::Store& store = model.atm->store;
+  atm::Fld& tile_temperature = store["tile_temperature"];
+  for (int c = 0; c < store.nowned; ++c) {
+    const std::size_t tt = static_cast<std::size_t>(tile_temperature.fs->dofmap_host(c, 0)) * tile_temperature.ndata;
+    const std::size_t ts = static_cast<std::size_t>(st.tstar_sea.fs->dofmap_host(c, 0)) * st.tstar_sea.ndata;
+    for (int i = 0; i < jc::n_sea_tile; ++i) {
+      double& sea = tile_temperature.r[tt + jc::first_sea_tile - 1 + i];
+      sea = sea + st.tstar_sea.r[ts + i];
+    }
+  }
 }
 
 }  // namespace
@@ -511,49 +807,114 @@ void iau_initialise(Model& model) {
   if (!s.iau.on) return;
   if (!model.atm || !model.physics) throw std::runtime_error("iau: the increments need the UM physics (section_choice iau)");
   auto st = std::make_shared<IauState>();
-  const auto wth = model.fs(FsKind::Wtheta);
-  const auto w3 = model.fs(FsKind::W3);
-  st->u = Field(w3, "u_in_w3_inc");
-  st->v = Field(w3, "v_in_w3_inc");
-  st->q = Field(wth, "q_inc");
-  st->qcl = Field(wth, "qcl_inc");
-  st->qcf = Field(wth, "qcf_inc");
-  st->theta = Field(wth, "theta_inc");
-  st->exner = Field(w3, "exner_inc");
-  st->rho_r2 = Field(w3, "rho_r2_inc");
-  st->path = s.iau.path + ".nc";
+  const Settings::Iau& iau = s.iau;
   log_event("Create IAU fields");
+  st->ainc = make_set(model, "", "_inc");
+  if (iau.use_pertinc) {
+    log_event("Create IAU pert fields");
+    st->pert = make_set(model, "", "_pert_inc");
+  }
+  if (iau.surf) log_event("Create IAU land surface fields");
+  if (iau.sst) log_event("Create IAU sst fields");
+  if (iau.use_addinf) {
+    log_event("Create IAU additive inflation fields");
+    st->addinf = make_set(model, "", "_inc");
+  }
+  if (iau.use_bcorr) {
+    log_event("Create IAU bias correction fields");
+    st->bcorr = make_set(model, "", "_inc");
+  }
+  log_event("Create IAU total weighted increment fields");
+  // init_multifile_io: the first files of the additive inflation and the bias correction
+  if (iau.use_addinf) read_set(st->addinf, iau.addinf_path + ".nc", field_names(iau.wet_density), false);
+  if (iau.use_bcorr) read_set(st->bcorr, iau.bcorr_path + ".nc", field_names(iau.wet_density), false);
+  // initialise_model_data
   log_event("IAU: read file in initialise");
-  const auto read = [&](const Field& f, const char* variable, const char* field) {
-    log_event(std::string("Reading ") + field);
-    fill_cells(f, anc::read_variable(st->path, variable), variable);
-  };
-  read(st->u, "u_in_w3", "u_in_w3_inc");
-  read(st->v, "v_in_w3", "v_in_w3_inc");
-  read(st->q, "q", "q_inc");
-  read(st->qcf, "qcf", "qcf_inc");
-  read(st->qcl, "qcl", "qcl_inc");
-  read(st->theta, "theta", "theta_inc");
-  read(st->exner, "exner", "exner_inc");
-  read(st->rho_r2, "rho_r2", "rho_r2_inc");
+  read_set(st->ainc, iau.path + ".nc", file_names(iau.wet_density), true);
+  if (iau.use_pertinc) {
+    log_event("IAU: read pertinc file in initialise");
+    read_set(st->pert, iau.pert_path + ".nc", field_names(iau.wet_density), true);
+  }
+  atm::Store& store = model.atm->store;
+  namespace jc = lfric::physics::jules_control_init_mod;
+  if (iau.surf) {
+    log_event("IAU: read surf inc file in initialise");
+    const std::string path = iau.surf_path + ".nc";
+    const int nsoil = store["soil_temperature"].ndata, nsnow = store["snow_layer_temp"].ndata;
+    st->soil_temperature = read_surf_variable(model, path, "soil_temperature", "soil_temperature_inc", nsoil);
+    st->soil_moisture = read_surf_variable(model, path, "soil_moisture", "soil_moisture_inc", nsoil);
+    st->snow_layer_temp = read_surf_variable(model, path, "tile_snow_layer_temp", "snow_layer_temp_inc", nsnow);
+    st->tile_temperature = read_surf_variable(model, path, "tile_temperature", "tile_temperature_inc", jc::n_land_tile);
+    st->surf_alive = true;
+  }
+  if (iau.sst) {
+    log_event("IAU: read sst inc file in initialise");
+    st->tstar_sea = read_surf_variable(model, iau.sst_path + ".nc", "tstar", "tstar_sea_inc", 1);
+    st->sst_alive = true;
+  }
   model.iau = st;
 }
 
 void iau_initial_update(Model& model) {
   const Settings& s = model.settings;
-  if (!s.iau.on || s.iau.mode != "instantaneous") return;
-  update_iau(model, model.config.time.timestep_start);
-  model.iau.reset();  // remove_field_collection("iau_fields")
+  if (!s.iau.on || !model.iau) return;
+  IauState& st = *model.iau;
+  // gungho_driver's initialise: the analysis increments of the modes 'instantaneous' and 'time_mixed' are added to the initial state
+  // (the weight 1 of the instantaneous mode, or of time_mixed), then the land-surface and SST increments; each collection is then removed
+  if (s.iau.mode == "instantaneous" || s.iau.mode == "time_mixed") {
+    update_iau(model, model.config.time.timestep_start, true, false, false, false);
+    st.ainc = IncSet{};  // remove_field_collection("iau_fields")
+  }
+  if (s.iau.surf) {
+    add_surf_inc(model, st);
+    st.surf_alive = false;
+  }
+  if (s.iau.sst) {
+    update_iau_sst(model, st);
+    st.sst_alive = false;
+  }
 }
 
 void iau_step(Model& model, int timestep) {
   const Settings& s = model.settings;
-  if (!s.iau.on || s.iau.mode != "time_window" || !model.iau) return;
-  if (timestep >= s.iau.ts_start && timestep <= iau_ts_end(model)) {
-    update_iau(model, timestep);
-  } else if (timestep > iau_ts_end(model)) {
-    model.iau.reset();
+  const Settings::Iau& iau = s.iau;
+  if (!iau.on || !model.iau) return;
+  IauState& st = *model.iau;
+  // setup_step_multifile_io: the contexts that start at this step read their files into the collections (the additive inflation,
+  // analysis increments and bias correction, in this order); a file's increments take the place of the earlier file's
+  const auto multifile = [&](const std::vector<Settings::Iau::File>& files, IncSet& set, const char* what) {
+    for (const Settings::Iau::File& f : files) {
+      if (timestep != iau_ts_num(model, f.start_time)) continue;
+      if (!set.alive) throw std::runtime_error(std::string("iau: a file of the ") + what + " increments starts after the collection was removed");
+      read_set(set, f.filename + ".nc", field_names(iau.wet_density), false);
+    }
+  };
+  if (iau.use_addinf) multifile(iau.addinf_io, st.addinf, "additive inflation");
+  if (iau.ainc_multifile) multifile(iau.ainc_io, st.ainc, "analysis");
+  if (iau.use_bcorr) multifile(iau.bcorr_io, st.bcorr, "bias correction");
+
+  // iau_main_alg
+  bool ainc_active = false, addinf_active = false, bcorr_active = false, pertinc_active = false;
+  const int ts_end = iau_ts_end(model);
+  if (iau.mode == "time_window") {
+    if (timestep >= iau.ts_start && timestep <= ts_end) {
+      ainc_active = true;
+      if (iau.use_pertinc) pertinc_active = true;
+    } else if (timestep > ts_end) {
+      st.ainc = IncSet{};
+      if (iau.use_pertinc) st.pert = IncSet{};
+    }
+  } else if (iau.mode == "time_mixed" && iau.use_pertinc) {
+    if (timestep >= iau.ts_start && timestep <= ts_end) {
+      pertinc_active = true;
+    } else if (timestep > ts_end) {
+      st.pert = IncSet{};
+    }
   }
+  if (iau.use_addinf) addinf_active = true;
+  if (iau.use_bcorr) bcorr_active = true;
+  if (ainc_active || addinf_active || bcorr_active || pertinc_active)
+    update_iau(model, timestep, ainc_active, addinf_active, bcorr_active, pertinc_active);
 }
 
 }  // namespace gungho_model
