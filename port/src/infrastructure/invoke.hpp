@@ -1710,6 +1710,18 @@ struct DofReduceBody<K, P, std::index_sequence<I...>> {
   }
 };
 
+// A kernel whose metadata says a written field is discontinuous but which is used on a space whose dofs cells share
+// (split/combine_w2_field above lowest order) declares `static constexpr bool coloured = true`: its cells run colour by
+// colour (in cell order under --reference-order), as for a kernel writing a continuous space, so the cell that writes a
+// shared dof last is the same on every backend.
+template <class K>
+constexpr bool loop_coloured() {
+  if constexpr (requires { requires K::coloured; })
+    return true;
+  else
+    return writes_shared_dofs<K>();
+}
+
 template <class K, class Q, std::size_t... I, class... A>
 void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequence<I...> seq, const A&... a) {
   constexpr int it = iteration_arg<K>();
@@ -1737,7 +1749,7 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
   const CellBody<K, std::remove_cv_t<decltype(pack)>, std::remove_cv_t<decltype(basis)>, ExtraData,
                  std::index_sequence<I...>>
       body{k, pack, basis, extras, nlayers};
-  if constexpr (writes_shared_dofs<K>())
+  if constexpr (loop_coloured<K>())
     for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
     for_each_cell<KernelSpace<K>>(kernel_name<K>(), ncells, body);

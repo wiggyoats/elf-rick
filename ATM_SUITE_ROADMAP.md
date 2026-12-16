@@ -142,3 +142,20 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    not ported: dry density, time_mixed, pertinc, addinf, bcorr, multifile, outerloop, level_one_temp, iau_surf, iau_sst, several ranks (see ANCIL_PORT_NOTES.md). The suite's DA tasks need Met Office checkpoint dumps.
 
 Each step ends with the configuration's next refusal recorded here.
+
+## GPU (CUDA) backend
+
+The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fmad=false`). Fields live in managed memory
+(`lfric::View` = `Kokkos::SharedSpace`).
+
+Done (2026-12-16):
+- On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
+- Kernels that call libm (`host_libm = true`) run on the host, because CUDA's exp, pow, sin and so on differ from glibc in the
+  last bits.
+
+Not done:
+- **Multi-rank tests on the GPU**: one GPU, several ranks; needs device-aware MPI or host staging, checked.
+- **Tests over about 4 GB**: an 8 GB card, shared with other jobs.
+- **Speed.** The C12 cases are 2 to 7 times slower than the CPU. Launch and fence overhead dominate, and the libm kernels and
+  the physics run on the host.
+- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the libm kernels move to the GPU.
