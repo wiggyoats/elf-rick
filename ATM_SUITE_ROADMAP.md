@@ -137,8 +137,8 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    with the same formats.
    Start dump: done on 1 rank (2026-12-14): `glob-gal10-dump` starts nwp_gal10 at C12 L70 from the suite's
    `nwp-gal9_N320L70_C12L70.nc` with `ancil_option='none'` and flat orography, and matches bit for bit
-   (`regression_atm_glob_gal10_dump`). Not checked: 6 ranks (this XIOS has no parallel netCDF, so the Fortran
-   looks for per-rank dump files and aborts), and the dump's soil, snow, tile and sea-ice reads, which need the C12
+   (`regression_atm_glob_gal10_dump`). Not checked: 6 ranks. The serial XIOS aborts there, but since 2026-12-16 the Fortran
+   `install/lfric_atm.xios-par`, linked against the parallel-NetCDF XIOS, runs the dump case on 6 ranks, so it can now be done, and the dump's soil, snow, tile and sea-ice reads, which need the C12
    ancillaries. Ancillaries: stand-in C12 files (`make_standin_ancils.py`) and a Fortran reference
    (`glob-gal10-dump-ancil`, ancil_option 'fixed') match bit for bit (`atm_glob_gal10_dump_ancil`, 2026-12-14); 'updating' ancillaries match too (`atm_glob_gal10_dump_ancil_upd`, 8 steps across a record boundary,
    2026-12-14; the observed albedo, offline oxidant, UKCA emission and easy-aerosol updates match too, `atm_glob_gal10_dump_ancil_clim`, 2026-12-15; not ported: the snow analysis (the Fortran cannot run it from a start dump, UPSTREAM_ISSUES N31), murk, easyaerosol_cdnc, GC3 emissions). LBCs from file are done (item 9). DA: the incremental analysis update

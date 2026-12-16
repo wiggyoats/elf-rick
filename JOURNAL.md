@@ -6011,3 +6011,24 @@ Nothing in the port changed for this part: with an XIOS file that has COSP field
 `output_diags_for_cosp` is still not called (no reference to compare against). A port of the write is small (`out->write` of the 16
 `cosp__*` fields in `cosp_diags_mod` order, guarded by `write_diag`, with the axes already defined in `multidata_axis_dimensions`) once there is a reference file.
 
+
+## 2026-12-16 - The Fortran lfric_atm linked against the parallel-NetCDF XIOS
+
+Chris agreed (2026-12-16) to relink the Fortran lfric_atm against `reference/src/xios-par`. The Fortran source was not changed.
+
+- **Why.** `install/lfric_atm.fast-debug` uses the serial-NetCDF XIOS (`reference/src/xios`). When several ranks read a file, that XIOS
+  switches to per-rank `multiple_file` mode. So start dumps and IAU increments could not be read on more than one rank, and the
+  run aborted at `close_context_definition`. UGRID diagnostic output aborted even on one rank ("[ type = multiple_file ] is not
+  yet implemented for UGRID files"), which is one of the two blockers to comparing COSP output (the other is N35).
+- **How.** The new script `reference/scripts/build_lfric_atm_xios_par.sh` uses the flags of `build_lfric_atm.sh`, with the xios-par
+  headers and library and the MPI NetCDF/HDF5 placed first, as `build_gungho_model_xios_par.sh` does for gungho_model (see the
+  xios-par entry above). It saves the source tree's `bin/lfric_atm`, builds, copies the result to `install/lfric_atm.xios-par`,
+  and puts the saved binary back. The build was a relink: no source changed. `ldd` shows `libnetcdf_mpi` and `libhdf5_openmpi`.
+- **Checks.**
+  - On 1 rank, a copy of `glob-gal10-dump` (C12 L70 from the suite's start dump, 4 steps) gives checksums identical to the
+    `lfric_atm.fast-debug` reference.
+  - On 6 ranks the same case now runs to the end; before, it aborted. Its checksums differ from the 1-rank ones in about the 8th
+    significant figure (rho `40DB45539D0AFF48` on 6 ranks against `40DB4553691B855E` on 1), as other cases do across rank counts.
+    The port has to match the 6-rank Fortran run.
+- **Use.** Use `lfric_atm.xios-par` for references that read a dump, IAU or other XIOS input on several ranks, or that write UGRID
+  output. Existing references stay on `lfric_atm.fast-debug`.
