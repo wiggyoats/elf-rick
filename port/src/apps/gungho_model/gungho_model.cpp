@@ -172,6 +172,10 @@ Settings Settings::from_file(const std::string& path) {
                  nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca") {
         // (UKCA offline-oxidant or StratTrop chemistry, run inside the UKCA step: atm_physics.cpp aerosol_ukca. StratTrop is set
         // up (tracers, ancillaries) but its chemistry and photolysis are not ported: um_ukca_init stops at the first UKCA call)
+      } else if (k == "chemistry" && v == "um" && nml.get_string("chemistry", "chem_scheme", "none") == "flexchem" &&
+                 (nml.get_string("chemistry", "flexchem_opt", "none") == "bs1999" ||
+                  nml.get_string("chemistry", "flexchem_opt", "none") == "none")) {
+        // (the flexible chemistry scheme of the exoplanet configurations, Burrows and Sharp (1999) gas abundances: atm_physics.cpp flexchem_alg)
       } else if (k == "electric" && v == "um") {
         // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {

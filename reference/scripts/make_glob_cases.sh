@@ -497,6 +497,22 @@ PY
       ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
       $P "$d/configuration.nml" radiation.spectral_file_lw="'spec/sp_lw_ga9'" radiation.spectral_file_sw="'spec/sp_sw_ga9'"
       echo "thai-isot: $(head -1 $d/case_info.txt)" ;;
+    hd209458b)   # rose-stem hd209458b-C24 (l66_9000km, hd209458b opts: HD 209458b, a dry hot Jupiter 9000 km deep, flexchem Burrows and Sharp
+                 # gas abundances read by the radiation), 1 rank and 10 steps of the task's 120 (dt 30) on 6. Differs from the task in the
+                 # spectral files (socrates-spectral hd209458b is not available here: the ga9 files, as thai-isot does) and the output
+                 # (see scm-hd209458b in make_scm_survey_cases.sh: write_diag stays on and no diagnostic file is active; the initial output
+                 # is off too, as the reference's XIOS cannot write its UGRID file)
+      d=$R/atm/glob-hd209458b; mkdir -p "$d"
+      python3 -I "$R/scripts/make_rose_stem_atm_case.py" hd209458b-C24 "$d" 10 > "$d/case_info.txt"
+      mesh=$(grep -o "file_prefix='[^']*'" "$d/configuration.nml" | head -1 | cut -d"'" -f2)
+      [ -f "$R/mesh-${mesh#mesh_}/$mesh.nc" ] || bash "$R/scripts/make_rose_stem_mesh.sh" "${mesh#mesh_}" > /dev/null
+      cp "$R/mesh-${mesh#mesh_}/$mesh.nc" "$d/"
+      rm -f "$d/iodef.xml"
+      sed -E 's#(<file id="lfric_(diag|averages|initial)" .*)enabled=".TRUE."#\1enabled=".FALSE."#' "$R/atm/scm-bomex/iodef.xml" > "$d/iodef.xml"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      $P "$d/configuration.nml" radiation.spectral_file_lw="'spec/sp_lw_ga9'" radiation.spectral_file_sw="'spec/sp_sw_ga9'" io.diag_active_files= io.write_initial=.false.
+      printf '%s\n' "note: the task's spectral files (socrates-spectral hd209458b) are not available: radiation uses the ga9 spectra (sp_lw_ga9, sp_sw_ga9), in the Fortran reference and the port alike" "note: write_diag stays on (the flexchem write_field calls need it) with no diagnostic file active and no initial output, because the reference's XIOS cannot write UGRID files" "note: 10 of the task's 120 steps, 1 rank (the task uses 6)" >> "$d/case_info.txt"
+      echo "hd209458b: $(head -1 $d/case_info.txt)" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

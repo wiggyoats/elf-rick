@@ -294,6 +294,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_ukca_land|atm/scm-ukca_land|1|1|--program-name=lfric_atm"
       # scm_ukca_sea: the same chemistry and aerosol on 85 levels with the TOGA forcing and a 1200 s step, RADAER on
       "gungho_model|atm_scm_ukca_sea|atm/scm-ukca_sea|1|1|--program-name=lfric_atm"
+      # the suite's scm_hd209458b (the hot Jupiter HD 209458b: 66 levels to 9000 km, a dry atmosphere, flexchem Burrows and Sharp gas
+      # abundances read by the radiation), 120 steps, with the ga9 spectra in place of socrates-spectral hd209458b
+      "gungho_model|atm_scm_hd209458b|atm/scm-hd209458b|1|1|--program-name=lfric_atm"
       # global C12 aquaplanet, dynamics only, 24 steps: horizontal transport predictor, SL outer transport
       "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dyn|atm/glob-gal10-dyn|1|1|--program-name=lfric_atm --reference-order"
@@ -342,6 +345,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order"
       # thai_ben1-C48_MG's isot_dry_atm start (TRAPPIST-1e constants, tidally locked orbit, dry, L38 40 km) with the ga9 spectra, 4 steps
       "gungho_model|atm_glob_thai_isot|atm/glob-thai-isot|1|1|--program-name=lfric_atm --reference-order"
+      # hd209458b-C24 (the hot Jupiter HD 209458b on C24, 66 levels to 9000 km, flexchem) on 1 rank, 10 of its 120 steps, with the ga9 spectra
+      "gungho_model|atm_glob_hd209458b|atm/glob-hd209458b|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with GLOMAP-mode dust (aerosol um, glomap_mode dust_and_clim): the UKCA aerosol step
       "gungho_model|atm_glob_gal10_glomap|atm/glob-gal10-glomap|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox) and RADAER on: chemistry and aerosol
