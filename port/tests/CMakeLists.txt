@@ -345,8 +345,8 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order"
       # thai_ben1-C48_MG's isot_dry_atm start (TRAPPIST-1e constants, tidally locked orbit, dry, L38 40 km) with the ga9 spectra, 4 steps
       "gungho_model|atm_glob_thai_isot|atm/glob-thai-isot|1|1|--program-name=lfric_atm --reference-order"
-      # hd209458b-C24 (the hot Jupiter HD 209458b on C24, 66 levels to 9000 km, flexchem) on 1 rank, 10 of its 120 steps, with the ga9 spectra
-      "gungho_model|atm_glob_hd209458b|atm/glob-hd209458b|1|1|--program-name=lfric_atm --reference-order"
+      # hd209458b-C24 (the hot Jupiter HD 209458b on C24, 66 levels to 9000 km, flexchem) as the suite runs it: 6 ranks, all 120 steps, with the ga9 spectra
+      "gungho_model|atm_glob_hd209458b|atm/glob-hd209458b|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with GLOMAP-mode dust (aerosol um, glomap_mode dust_and_clim): the UKCA aerosol step
       "gungho_model|atm_glob_gal10_glomap|atm/glob-gal10-glomap|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox) and RADAER on: chemistry and aerosol

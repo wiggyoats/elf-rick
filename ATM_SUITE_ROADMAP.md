@@ -49,7 +49,7 @@ dynamics and physics options but not the data paths.
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
-| hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 1 rank) | with the ga9 spectra, 10 of its 120 steps bit for bit on 1 rank (2026-12-16); the task's 6 ranks not run |
+| hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 6 ranks, all 120 steps, ~115 s) | with the ga9 spectra, all 120 steps on 6 ranks as the task runs it, bit for bit (2026-12-16) |
 | thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
 
 ## Tier B: global, from Met Office data (run here with an analytic start)
@@ -118,14 +118,14 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
    locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14). The two hd209458b tasks
    (`chemistry='um'`, `chem_scheme='flexchem'`, `flexchem_opt='bs1999'`, a dry 9000 km deep hot Jupiter) are bit for
-   bit with the ga9 spectra (2026-12-16: `scm-hd209458b`, 120 steps; `glob-hd209458b`, C24, 10 steps). Not ported:
+   bit with the ga9 spectra (2026-12-16: `scm-hd209458b`, 120 steps; `glob-hd209458b`, C24, 6 ranks, 120 steps). Not ported:
    `flexchem_opt` other than `bs1999`/`none`, `h2o_rad_opt='prognostic'`; and the suite's own spectra
    (socrates-spectral hd209458b, camembert_case3_gj1214b still stops on its missing spectral file).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    ~~LBCs from file~~ (done 2026-12-15 with a synthetic stand-in file; the Met Office data is item 11).
 10. **COSP** (`l_cosp`, the climate opt): done 2026-12-14, ISCCP and CALIPSO bit for bit (`atm_glob_gal10_clim_cosp`; the
-   COSP fields' XIOS output with `write_diag` is not ported). Diagnostics only. The Fortran runs it only on steps when a COSP
+   COSP fields' XIOS output with `write_diag` is not ported: the Fortran reference cannot write it, see JOURNAL 2026-12-16 and UPSTREAM_ISSUES N35 (serial XIOS has no UGRID output; `calipso_total_backscatter` hits SIGFPE in XIOS's average, from a never-set level 0 and the snan init). Needs an `lfric_atm` link against `xios-par` and a build without the FPE trap). Diagnostics only. The Fortran runs it only on steps when a COSP
    diagnostic is sampled for XIOS output, and nothing it computes feeds back. Only the ISCCP and CALIPSO simulators
    are on. Assessed 2026-12-14 at roughly 8–12 days: (0) a Fortran coverage run and kcap capture of the `cosp` site
    with the climate opt and the COSP diagnostics on; (1) plumbing: `cosp_this_tstep`, `rad_cloud_alg` on COSP steps,
