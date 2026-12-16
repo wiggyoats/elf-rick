@@ -238,7 +238,6 @@ Settings Settings::from_file(const std::string& path) {
         refuse("additive inflation or bias correction without a first file (iau_addinf_path, iau_bcorr_path)");
       if ((iau.surf && iau.surf_path.empty()) || (iau.sst && iau.sst_path.empty())) refuse("iau_surf or iau_sst without its file");
       if (iau.mode != "instantaneous" && iau.ts_start != 1) refuse("iau_ts_start > 1 (the Fortran stops: UPSTREAM_ISSUES N27)");
-      if (parallel::size() > 1) refuse("several processes (XIOS here has no parallel netCDF)");
     } else {
       for (const char* key : {"iau_sst", "iau_surf"})
         if (nml.get_logical("section_choice", key, false) && ph.unported.empty()) ph.unported = std::string(key) + "=.true. without iau";
