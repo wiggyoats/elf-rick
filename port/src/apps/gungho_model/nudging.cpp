@@ -228,7 +228,8 @@ void prolong_scalar_linear(const Field& fine, const Field& coarse, const MeshMap
   const int top_df = cfs.nlayers() - 2 + cfs.ndf();
   const double* c = P(coarse);
   double* f = P(fine);
-  for (int cell = 0; cell < cfs.ncell(); ++cell) {
+  // the owned coarse cells (the Fortran's intergrid loop; a halo cell's fine cells need not be on this process); the fine halos are left dirty
+  for (int cell = 0; cell < cfs.mesh().last_edge_cell(); ++cell) {
     const int base = cfs.dofmap_host(cell, 0);
     const bool full = size_h(cell) == 5;
     for (int y_idx = 1; y_idx <= ny_i; ++y_idx)
@@ -382,7 +383,7 @@ std::vector<double> convolution_weights(Model& model, const NudgingState& st) {
   for (int c = 0; c < nc; ++c) cell_of_dof[static_cast<std::size_t>(w3.dofmap_host(c, 0))] = c;
   const auto map_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sten.dofmap);
   const double kmax = n.spectral_kmax, kmin = n.spectral_kmin, sigma = n.spectral_envelope_width;
-  const int ncell = w3.ncell();
+  const int ncell = mesh.last_edge_cell();  // the owned cells: the convolution is done on those (the halos of its increment are then dirty)
   std::vector<double> weights(static_cast<std::size_t>(ncell) * static_cast<std::size_t>(ndata), 0.0);
   for (int cell = 0; cell < ncell; ++cell) {
     const std::size_t lc = static_cast<std::size_t>(cell);
@@ -436,7 +437,7 @@ void convolution_nudging(Model& model, NudgingState& st, const Field& increment,
   if (st.conv_weights.empty()) st.conv_weights = convolution_weights(model, st);
   const FunctionSpace& fs = increment.fs();
   const bool wtheta = fs.kind() == FsKind::Wtheta;
-  const int nlayers = fs.nlayers(), nc = fs.ncell();
+  const int nlayers = fs.nlayers(), nc = fs.mesh().last_edge_cell();  // owned cells (as the Fortran's loop over a discontinuous field's cells)
   const int ndf_3d = wtheta ? 2 : 1;
   const int nl = nlayers - 2 + ndf_3d;
   const int depth = n.spectral_stencil_extent;
@@ -445,7 +446,7 @@ void convolution_nudging(Model& model, NudgingState& st, const Field& increment,
   const auto size_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.local_size);
   const auto map_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.dofmap);
   builtins::setval_c(increment, 0.0);
-  ops::exchange_if_dirty(field_diff);
+  if (field_diff.is_dirty(depth)) field_diff.halo_exchange(depth);  // psykal_lite's invoke_convolution_2d_kernel_type: to the stencil's depth
   for (int c = 0; c < nc; ++c) {
     const int min_level_loc = std::max(n.level_taper_bottom, 0);
     const int max_level_loc = std::max(std::min(std::min(n.level_taper_top, trop[static_cast<std::size_t>(c)] - 2 + ndf_3d), nl), 0);
@@ -498,7 +499,6 @@ void nudging_initialise(Model& model) {
   // extent for the spectral method), with its coordinates and the map to the prime mesh
   st->coarse = s.nudging.coarse;
   if (st->coarse) {
-    if (parallel::size() > 1) throw std::runtime_error("nudging: coarse_nudging is ported for one process only");
     if (s.orog_init_option != "none") throw std::runtime_error("nudging: coarse_nudging is ported without orography only (the nudging mesh's heights)");
     st->level = std::make_unique<MeshLevel>();
     st->level->meshes =

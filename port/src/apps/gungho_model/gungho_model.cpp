@@ -414,7 +414,6 @@ Settings Settings::from_file(const std::string& path) {
       l.casim_lbc = nml.get_logical("microphysics", "microphysics_casim", false);
       if (nml.get_logical("initialization", "regrav_interp", false))
         throw std::runtime_error("gungho_model port: regrav_interp is not ported");
-      if (parallel::size() > 1) throw std::runtime_error("gungho_model port: LBCs from file are ported for one process");
       l.lbc_directory = nml.get_string("files", "lbc_directory");
       l.lbc_filename = nml.get_string("files", "lbc_filename");
       l.lbc_eos_height = nml.get_int("boundaries", "lbc_eos_height");
