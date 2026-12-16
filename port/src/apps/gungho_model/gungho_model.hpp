@@ -243,12 +243,24 @@ PwLinearWind pw_linear;
     int encorr_reset_hours = 0;
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
-  // &section_choice iau and &iau: the incremental analysis update (iau.cpp). Only the analysis increments of a single file
-  // are ported: the modes 'instantaneous' (added once, to the initial state) and 'time_window' (added over the window)
+  // &section_choice iau, iau_surf and iau_sst, and &iau: the incremental analysis update (iau.cpp): the modes 'instantaneous' (added
+  // once, to the initial state), 'time_window' (added over the window) and 'time_mixed' (the analysis increments instantaneous, the
+  // control-pert increments over the window), with analysis, control-pert (pertinc), additive inflation (addinf) and bias
+  // correction (bcorr) increments, the last three also as tendencies, the multifile reads of analysis, addinf and bcorr increments,
+  // the level-one temperature, and the land-surface and SST increments
   struct Iau {
+    struct File {  // a &iau_ainc_io, &iau_addinf_io or &iau_bcorr_io instance: a file read from a step on (start_time seconds)
+      std::string name, filename;
+      int start_time = 0;
+    };
     bool on = false;
     std::string mode = "instantaneous", path;  // &iau iau_mode; &files iau_path
-    bool pc2 = false, wet_density = false, tendency_ainc = false;
+    bool pc2 = false, wet_density = false;
+    bool tendency_ainc = false, tendency_pertinc = false, tendency_addinf = false, tendency_bcorr = false;
+    bool use_pertinc = false, use_addinf = false, use_bcorr = false, use_level_one_temp = false, ainc_multifile = false;
+    bool surf = false, sst = false;  // section_choice iau_surf, iau_sst
+    std::string pert_path, addinf_path, bcorr_path, surf_path, sst_path;  // &files iau_pert_path, ...
+    std::vector<File> ainc_io, addinf_io, bcorr_io;
     int ts_start = 1, window_length = 0;
   } iau;
   // &nudging, &files nudging_directory and nudging_filename (nudging.cpp): theta and the wind relaxed towards a reference

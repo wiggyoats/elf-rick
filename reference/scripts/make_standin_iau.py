@@ -5,11 +5,21 @@ sizes, and nothing of the Met Office's data (reference/data-incoming is never re
 dimensions lfric_atm reads through the suite's file_def_iau.xml (file id "iau": u_in_w3, v_in_w3, exner, q, qcf, qcl,
 rho_r2 or rho, theta; one record, no time axis: operation "once"), on the prime mesh's faces.
 
-    make_standin_iau.py CASE_DIR [--pert] [MESH.nc]
+    make_standin_iau.py CASE_DIR [MESH.nc] [--pert] [--dry-rho] [--addinf] [--bcorr] [--ainc-multi] [--surf] [--sst]
 
-writes CASE_DIR/iau/iau_inc.nc (and, with --pert, CASE_DIR/iau/iau_pert.nc: the control-pert increments, named
-<field>_inc as the suite's file_def_iau.xml "iau_pert" file reads them). The density increment is the wet density times r
-squared, `rho_r2` (iau_wet_density; the suite's file definition has no dry-density field).
+writes CASE_DIR/iau/iau_inc.nc and, with the options, the other increment files the suite's da, eda and eda_jada opts read:
+  --pert        iau_pert.nc: the control-pert increments, named <field>_inc as the suite's file_def_iau.xml "iau_pert" file reads them
+  --addinf      iau_addinf_start.nc (read at initialisation) and iau_addinf_01.nc, iau_addinf_02.nc (the multifile reads)
+  --bcorr       iau_bcorr_start.nc and iau_bcorr_01.nc
+  --ainc-multi  iau_ainc_01.nc and iau_ainc_02.nc (the multifile analysis increments)
+  --surf        iau_surf.nc: land-surface increments (tile and soil temperature, soil moisture, snow layer temperature)
+  --sst         iau_sst.nc: the sea surface temperature increment
+The multifile files (addinf, bcorr, ainc) are read through files that lfric_atm registers itself, so their variables carry the
+LFRic field names (u_in_w3_inc, ..., rho_r2_inc), which are the names of the "iau_pert" file as well. They are tendencies
+(per second) for the options the suite sets iau_tendency_* for, so they are made small (see TENDENCY).
+The density increment is the wet density times r squared, `rho_r2` (iau_wet_density). With --dry-rho the files also hold the
+dry density increment `rho` (named rho_inc in the multifile files and the pert file): the suite's file definition has no such
+field, so a case that reads dry-density increments carries a file_def_iau.xml with `rho_inc` and `rho_pert_inc` added.
 The suite's file definition also lists dust1_mmr and dust2_mmr, which XIOS reads with the rest (lfric_atm does not use them).
 
 The patterns are chosen to exercise the increment's limiters: a patch where the vapour increment is more negative than
@@ -29,11 +39,13 @@ from make_standin_ancils import NcFile  # noqa: E402
 from make_standin_lbcs import ncdump_var, read_nml_list, eta_levels  # noqa: E402
 
 PLANET_RADIUS = 6371229.0
+TENDENCY = 1.0 / 3600.0   # the size of a tendency increment (per second) against an increment of the same pattern
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     pert = "--pert" in sys.argv
+    dry_rho = "--dry-rho" in sys.argv
     case = args[0]
     nml = os.path.join(case, "configuration.nml")
     mesh = args[1] if len(args) > 1 else os.path.join(case, re.search(r"file_prefix='([^']*)'", open(nml).read()).group(1) + ".nc")
@@ -62,7 +74,7 @@ def main():
     def exner_ref(z):
         return max(0.02, 1.0 - 9.80665 * z / (1005.0 * 300.0))
 
-    def make(seed, scale):
+    def make(seed, scale, dust=True):
         """(name, dims, values, long_name, unit) of every increment; `seed` shifts the patterns and `scale` their size."""
         def u(i, z):
             return scale * (2.0 * pat(i, 2.0, 1.0, seed + 0.3) * gauss(z, 10000.0, 7000.0) + 0.3 * pat(i, 5.0, 2.0, seed))
@@ -110,6 +122,10 @@ def main():
         def rho_r2(i, z):
             return rho(i, z) * (PLANET_RADIUS + z) ** 2
         fields.append(("rho_r2", rho_r2, z_half, "half_levels", "density_times_r_squared_inc", "kg m-1"))
+        if dry_rho:   # (a different pattern from the wet density's: the dry density has its own field)
+            fields.append(("rho", lambda i, z: 0.8 * rho(i, z) * math.cos(0.7 * lon[i]), z_half, "half_levels", "density_inc", "kg m-3"))
+        if not dust:
+            fields = [f for f in fields if not f[0].startswith("dust")]
         out = []
         for name, fn, zs, dim, long_name, unit in fields:
             vals = array.array("d")
@@ -119,10 +135,8 @@ def main():
             out.append((name, (dim, "nMesh2d_face"), vals, long_name, unit))
         return out
 
-    def write(path, fields, suffix, title):
+    def base_nc(title):
         nc = NcFile()
-        nc.dim("half_levels", nl)
-        nc.dim("full_levels", nl + 1)
         nc.dim("nMesh2d_face", nface)
         nc.atts = [("Conventions", "UGRID-1.0"), ("title", title)]
         nc.var("Mesh2d", [], "i", [0], [("cf_role", "mesh_topology"), ("topology_dimension", 2),
@@ -130,18 +144,84 @@ def main():
         for nm, vals, std, un in (("Mesh2d_face_x", [math.degrees(x) for x in lon], "longitude", "degrees_east"),
                                   ("Mesh2d_face_y", [math.degrees(x) for x in lat], "latitude", "degrees_north")):
             nc.var(nm, ["nMesh2d_face"], "d", vals, [("standard_name", std), ("units", un)])
+        return nc
+
+    def save(nc, path, what):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        nc.write(path)
+        print("stand-in IAU %s: %s (%.1f MB)" % (what, path, os.path.getsize(path) / 1e6))
+
+    def write(path, fields, suffix, title):
+        nc = base_nc(title)
+        nc.dim("half_levels", nl)
+        nc.dim("full_levels", nl + 1)
         for name, dims, vals, long_name, unit in fields:
             nc.var(name + suffix, dims, "d", vals, [("long_name", long_name), ("units", unit), ("mesh", "Mesh2d"),
                                                     ("location", "face"), ("online_operation", "once")])
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        nc.write(path)
-        print("stand-in IAU increments: %s (%d fields, %.1f MB)" % (path, len(fields), os.path.getsize(path) / 1e6))
+        save(nc, path, "increments")
 
-    write(os.path.join(case, "iau", "iau_inc.nc"), make(0.0, 1.0), "",
-          "Stand-in IAU increments: synthetic data, not from any real source")
+    def land(i):   # a smooth stand-in land mask: the land-surface increments are the missing-data value elsewhere
+        return pat(i, 1.0, 1.0, 0.3) > -0.35
+
+    def write_surf(path):
+        nc = base_nc("Stand-in IAU land-surface increments: synthetic data, not from any real source")
+        n_tiles, n_soil, n_snow = 9, 4, 27
+        nc.dim("land_tiles", n_tiles)
+        nc.dim("soil_levels", n_soil)
+        nc.dim("snow_layers_and_tiles", n_snow)
+        rmdi = -1073741824.0
+
+        def block(axis, n, fn, name, long_name, unit):
+            vals = array.array("d")
+            for k in range(n):
+                for i in range(nface):
+                    vals.append(fn(i, k) if land(i) else rmdi)
+            nc.var(name, (axis, "nMesh2d_face"), "d", vals, [("long_name", long_name), ("units", unit), ("mesh", "Mesh2d"),
+                                                             ("location", "face"), ("online_operation", "once")])
+        block("land_tiles", n_tiles, lambda i, k: 1.2 * pat(i, 2.0, 1.0, 0.4 + 0.3 * k), "tile_temperature",
+              "land_tile_temperature_inc", "K")
+        block("snow_layers_and_tiles", n_snow, lambda i, k: 1.5 * pat(i, 3.0, 1.0, 0.9 + 0.2 * k), "tile_snow_layer_temp",
+              "snow_layer_temperature_on_tiles_inc", "K")
+
+        def soil_moist(i, k):   # kg m-2: small both ways, and patches that reach the limits (wilting point's tenth, saturation)
+            dz = (0.1, 0.25, 0.65, 2.0)[k]
+            g = pat(i, 1.0, 1.0, 1.1)
+            if g > 0.9:
+                return 3000.0 * dz
+            if g < -0.9:
+                return -3000.0 * dz
+            return 40.0 * dz * pat(i, 2.4, 1.3, 0.2 + 0.5 * k)
+        block("soil_levels", n_soil, soil_moist, "soil_moisture", "soil_moisture_inc", "kg m-2")
+        block("soil_levels", n_soil, lambda i, k: (1.0 - 0.15 * k) * pat(i, 1.8, 1.4, 0.6 + 0.4 * k), "soil_temperature",
+              "soil_temperature_inc", "K")
+        save(nc, path, "land-surface increments")
+
+    def write_sst(path):
+        nc = base_nc("Stand-in IAU sea surface temperature increment: synthetic data, not from any real source")
+        vals = array.array("d", [1.5 * pat(i, 2.0, 1.5, 0.8) + 0.4 * pat(i, 5.0, 2.0, 0.1) for i in range(nface)])
+        nc.var("tstar", ("nMesh2d_face",), "d", vals, [("long_name", "Sea surface temperature"), ("units", "K"), ("mesh", "Mesh2d"),
+                                                         ("location", "face"), ("online_operation", "once")])
+        save(nc, path, "sea surface temperature increment")
+
+    d = os.path.join(case, "iau")
+    title = "Stand-in IAU %s: synthetic data, not from any real source"
+    write(os.path.join(d, "iau_inc.nc"), make(0.0, 1.0, True), "", title % "increments")
     if pert:
-        write(os.path.join(case, "iau", "iau_pert.nc"), make(1.7, 0.6), "_inc",
-              "Stand-in IAU perturbation increments: synthetic data, not from any real source")
+        write(os.path.join(d, "iau_pert.nc"), make(1.7, 0.6 * (TENDENCY if "--tendency-pert" in sys.argv else 1.0), True), "_inc",
+              title % "perturbation increments")
+    # the files the multifile reads (names of the LFRic fields); tendencies (per second) are made small: the suite applies
+    # them with the weight dt
+    for opt, seeds in (("--addinf", ("start", 2.3, "01", 3.1, "02", 4.4)), ("--bcorr", ("start", 5.2, "01", 6.1)),
+                       ("--ainc-multi", ("01", 7.3, "02", 8.2))):
+        if opt in sys.argv:
+            kind = opt[2:].replace("-multi", "")
+            for tag, seed in zip(seeds[0::2], seeds[1::2]):
+                scale = 0.8 if kind == "ainc" else TENDENCY
+                write(os.path.join(d, "iau_%s_%s.nc" % (kind, tag)), make(seed, scale, False), "_inc", title % (kind + " increments"))
+    if "--surf" in sys.argv:
+        write_surf(os.path.join(d, "iau_surf.nc"))
+    if "--sst" in sys.argv:
+        write_sst(os.path.join(d, "iau_sst.nc"))
 
 
 if __name__ == "__main__":

@@ -389,19 +389,91 @@ assert fd in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
-    gal10-iau|gal10-iau-inst)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
+    gal10-iau|gal10-iau-inst|gal10-iau-da|gal10-iau-mixed|gal10-iau-eda)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
                   # stand-in increment file (make_standin_iau.py: the suite's file_def_iau.xml layout, synthetic values; iau_path 'iau/iau_inc').
                   # gal10-iau: iau_mode 'time_window', the increments added at steps 1 to 4 (iau_ts_start 1, iau_window_length 5400 s: four
                   # steps, weight 1/4) as the suite's eda opt does, with PC2 assimilation (iau_pc2) and wet-density increments
                   # (iau_wet_density), the increments dropped at step 5 (iau_ts_start must be 1: UPSTREAM_ISSUES N27). gal10-iau-inst: iau_mode 'instantaneous' (the suite's da opt): the
                   # increments (weight 1) are added once, to the initial state, without PC2.
+                  # The other three are the suite's cycling opts (rose-app-da.conf, -eda.conf and -eda_jada.conf) with the windows and file times
+                  # scaled to the 8 steps (the suite's are 6 h windows with the files at 2 h, 5 h, 6.5 h and 12.5 h):
+                  # gal10-iau-da: 'instantaneous' with additive inflation and bias correction (tendencies, weight dt, applied every step; multifile_io: the
+                  # start files read at the initialisation, the others by contexts opened at steps 3 and 5 (addinf) and 4 (bcorr)) and PC2
+                  # gal10-iau-mixed: 'time_mixed' (the analysis increments instantaneous, the control-pert increments over the window as tendencies),
+                  # level-one temperature (the land temperatures follow the lowest air temperature's increment, with snow on four tiles; the snow arrays of the namelist are layer by layer, the nine land tiles fastest) and dry-density increments
+                  # gal10-iau-eda: 'time_window' with the analysis increments in several files (iau_ainc_multifile: the file read at the start replaced at steps 2 and 3),
+                  # pert increments, additive inflation and bias correction, level-one temperature, land-surface and SST increments
       d=$R/atm/glob-$t; mkdir -p "$d"
-      cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
-      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
-      sed -i 's/steps=24/steps=8/' "$d/case_info.txt"
+      if [ $t = gal10-iau-eda ]; then   # the land-surface and soil-moisture increments need a land surface: the start dump with the stand-in ancillaries (glob-gal10-dump-ancil, made first)
+        b=$R/atm/glob-gal10-dump-ancil
+        cp -a "$b"/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc,spec,dump,lut,precalc} "$d/"
+        ln -sfn ../glob-gal10-dump-ancil/ancil "$d/ancil"
+        sed -i 's/steps=4/steps=8/' "$d/case_info.txt"
+      else
+        cp "$R"/atm/glob-gal10/{case_info.txt,configuration.nml,iodef.xml,mesh_C12.nc} "$d/"
+        ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+        sed -i 's/steps=24/steps=8/' "$d/case_info.txt"
+      fi
       $P "$d/configuration.nml" time.timestep_end="'8'" section_choice.iau=.true. files.iau_path="'iau/iau_inc'" iau.iau_wet_density=.true. \
-        $([ $t = gal10-iau ] && echo "iau.iau_mode='time_window' iau.iau_ts_start=1 iau.iau_window_length=5400 iau.iau_pc2=.true." || echo "iau.iau_mode='instantaneous' iau.iau_pc2=.false.")
+        $([ $t = gal10-iau ] && echo "iau.iau_mode='time_window' iau.iau_ts_start=1 iau.iau_window_length=5400 iau.iau_pc2=.true.") \
+        $([ $t = gal10-iau-inst ] && echo "iau.iau_mode='instantaneous' iau.iau_pc2=.false.")
+      iau_extra=
+      case $t in
+        gal10-iau-da)
+          $P "$d/configuration.nml" iau.iau_mode="'instantaneous'" iau.iau_pc2=.true. io.multifile_io=.true. \
+            iau.iau_use_addinf=.true. iau.iau_tendency_addinf=.true. iau.iau_use_bcorr=.true. iau.iau_tendency_bcorr=.true. iau.iau_use_level_one_temp=.false. \
+            files.iau_addinf_path="'iau/iau_addinf_start'" files.iau_bcorr_path="'iau/iau_bcorr_start'"
+          iau_extra="--addinf --bcorr" ;;
+        gal10-iau-mixed)
+          $P "$d/configuration.nml" iau.iau_mode="'time_mixed'" iau.iau_ts_start=1 iau.iau_window_length=5400 iau.iau_pc2=.true. iau.iau_wet_density=.false. \
+            iau.iau_use_pertinc=.true. iau.iau_tendency_pertinc=.true. iau.iau_use_level_one_temp=.true. files.iau_pert_path="'iau/iau_pert'" \
+            ideal_surface.n_snow_layers=0,1,2,0,3,0,0,1,0,0,0 ideal_surface.snow_depth=0.0,0.02,0.2,0.0,0.6,0.0,0.0,0.01,0.0,0.0,0.0 \
+            ideal_surface.surf_tile_temps=290.0,271.0,272.0,290.0,270.0,290.0,290.0,273.0,290.0,300.0,265.0 \
+            ideal_surface.snow_layer_temp=273.0,270.5,271.0,273.0,270.0,273.0,273.0,273.0,273.0,273.0,273.0,272.0,273.0,271.5,273.0,273.0,273.0,273.0,273.0,273.0,273.0,273.0,272.5,273.0,273.0,273.0,273.0 \
+            ideal_surface.snow_layer_thickness=0.0,0.02,0.05,0.0,0.1,0.0,0.0,0.01,0.0,0.0,0.0,0.15,0.0,0.2,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.3,0.0,0.0,0.0,0.0 \
+            ideal_surface.snow_layer_ice_mass=0.0,10.0,25.0,0.0,30.0,0.0,0.0,4.5,0.0,0.0,0.0,75.0,0.0,60.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,90.0,0.0,0.0,0.0,0.0 \
+            ideal_surface.tile_snow_mass=0.0,10.0,100.0,0.0,180.0,0.0,0.0,4.5,0.0,0.0,0.0
+          iau_extra="--pert --tendency-pert --dry-rho" ;;
+        gal10-iau-eda)
+          $P "$d/configuration.nml" iau.iau_mode="'time_window'" iau.iau_ts_start=1 iau.iau_window_length=5400 iau.iau_pc2=.true. io.multifile_io=.true. \
+            iau.iau_ainc_multifile=.true. iau.iau_use_pertinc=.true. iau.iau_tendency_pertinc=.true. \
+            iau.iau_use_addinf=.true. iau.iau_tendency_addinf=.true. iau.iau_use_bcorr=.true. iau.iau_tendency_bcorr=.true. iau.iau_use_level_one_temp=.true. \
+            section_choice.iau_surf=.true. section_choice.iau_sst=.true. \
+            files.iau_pert_path="'iau/iau_pert'" files.iau_surf_path="'iau/iau_surf'" files.iau_sst_path="'iau/iau_sst'" \
+            files.iau_addinf_path="'iau/iau_addinf_start'" files.iau_bcorr_path="'iau/iau_bcorr_start'"
+          iau_extra="--pert --tendency-pert --addinf --bcorr --ainc-multi --surf --sst" ;;
+      esac
+      # the multifile namelists: the instances (iau_addinf_io, iau_ainc_io, iau_bcorr_io: name, file and the start time, in seconds from the run's start)
+      python3 -I - "$d/configuration.nml" $t <<'PY'
+import re, sys
+p, t = sys.argv[1:3]
+s = open(p).read()
+inst = {"iau_addinf_io": [("iau_addinf_01", 3600), ("iau_addinf_02", 7200)], "iau_bcorr_io": [("iau_bcorr_01", 5400)],
+        "iau_ainc_io": [("iau_ainc_01", 1800), ("iau_ainc_02", 3600)]}
+use = {"gal10-iau-da": ("iau_addinf_io", "iau_bcorr_io"), "gal10-iau-eda": ("iau_addinf_io", "iau_bcorr_io", "iau_ainc_io")}.get(t, ())
+for g, items in inst.items():
+    blocks = re.findall(r"&%s\n/\n" % g, s)
+    assert g in use or True
+    if g not in use:
+        continue
+    assert len(blocks) >= len(items), g
+    for name, start in items:
+        s = s.replace("&%s\n/\n" % g, "&%s\nfilename='iau/%s'\nname='%s'\nstart_time=%d\n/\n" % (g, name, name, start), 1)
+open(p, "w").write(s)
+PY
       cp "$R/src/lfric_apps/rose-stem/app/lfric_atm/file/file_def_iau.xml" "$d/file_def_iau.xml"
+      if [ $t = gal10-iau-mixed ]; then   # dry-density increments: the suite's file definition has no such field, so the case's copy gets one
+        python3 -I - "$d/file_def_iau.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+for ref, new in (('<field id="theta_inc" ', '<field id="rho_inc" name="rho" long_name="density_inc" unit="kg m-3" grid_ref="half_level_face_grid" operation="once"/>\n      '),
+                 ('<field id="theta_pert_inc" ', '<field id="rho_pert_inc" name="rho_inc" long_name="density_inc" unit="kg m-3" grid_ref="half_level_face_grid" operation="once"/>\n      ')):
+    assert s.count(ref) == 1
+    s = s.replace(ref, new + ref)
+open(p, "w").write(s)
+PY
+      fi
       python3 -I - "$d/iodef.xml" <<'PY'
 import sys
 p = sys.argv[1]
@@ -410,7 +482,7 @@ fd = '<field_definition src="../metadata/field_def_lbc_diags.xml"/>'
 assert fd in s and "file_def_iau" not in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_iau.xml"/>'))
 PY
-      python3 -I "$R/scripts/make_standin_iau.py" "$d" "$d/mesh_C12.nc" ;;
+      python3 -I "$R/scripts/make_standin_iau.py" "$d" "$d/mesh_C12.nc" $iau_extra ;;
     gal10-nudge-newtonian|gal10-nudge-spectral|gal10-nudge-newtonian-coarse|gal10-nudge-spectral-coarse)  # glob-gal10 (analytic start, 8 steps of 1800 s) with nudging of theta and the wind towards a reference
                   # file (section_choice external_forcing; theta_forcing and wind_forcing 'nudging'; the suite's nudging-newtonian and
                   # nudging-spectral opts, use_multires_coupling on with the one mesh, nudging_mesh 'dynamics') reading a stand-in
