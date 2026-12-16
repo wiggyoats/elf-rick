@@ -1,0 +1,4 @@
+# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+# Mesh2d: XIOS never writes its value. Level 0 of calipso_total_backscatter is never set by the Fortran (UPSTREAM_ISSUES N35):
+# the notrap reference build writes heap leftovers there, so it is not compared; the port's must be NaN (the unset snan, averaged).
+lfric_cosp.nc --skip Mesh2d --port-nan calipso_total_backscatter:full_levels=0
