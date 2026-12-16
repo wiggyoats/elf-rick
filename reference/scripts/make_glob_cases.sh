@@ -415,6 +415,28 @@ assert fd in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
+    ral4-lbcfile-2T-seuk)  # ral4-lbcfile-seuk on 8 ranks (as lam-ral4-2T-seuk: 8 ranks, 2 threads; the same partitioning namelist): the 1-rank case's
+                           # configuration.nml, iodef.xml, file_def_lbcs.xml and mesh, its LBC file converted to NetCDF-4 (nccopy -k 4: the parallel-NetCDF
+                           # XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
+                           # reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-lbcfile-2T-seuk "" 8 (OMP_NUM_THREADS=2).
+      b=$R/atm/lam-ral4-lbcfile-seuk; d=$R/atm/lam-ral4-lbcfile-2T-seuk; mkdir -p "$d/lbc"
+      cp "$b"/{case_info.txt,configuration.nml,iodef.xml,file_def_lbcs.xml,mesh_seuk_MG.nc} "$d/"
+      cp -P "$b/spec" "$d/"
+      nccopy -k 4 "$b/lbc/alabc_lfric.nc" "$d/lbc/alabc_lfric.nc" || exit 1
+      printf '%s\n' "ral4-lbcfile-2T-seuk: lam-ral4-lbcfile-seuk (same configuration.nml, iodef.xml, file_def_lbcs.xml, mesh) on 8 ranks with 2 threads, 8 steps of 60 s" \
+        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh lam-ral4-lbcfile-2T-seuk \"\" 8, OMP_NUM_THREADS=2)" \
+        "change from the 1-rank case: lbc/alabc_lfric.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
+    gal10-nudge-newtonian-mpi6|gal10-nudge-spectral-mpi6|gal10-nudge-newtonian-coarse-mpi6|gal10-nudge-spectral-coarse-mpi6)   # a nudging case on 6 ranks (one cubed-sphere
+                   # panel each): the 1-rank case's configuration.nml, iodef.xml, file_def_nudging.xml and mesh, its reference file converted to NetCDF-4
+                   # (nccopy -k 4: the parallel-NetCDF XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
+                   # reference/install/lfric_atm.xios-par: run_atm.sh glob-<case> "" 6.
+      b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d/nudging"
+      for f in configuration.nml iodef.xml file_def_nudging.xml case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      cp "$R"/atm/glob-$b/mesh_*.nc "$d/"; cp -P "$R/atm/glob-$b/spec" "$d/"
+      nccopy -k 4 "$R/atm/glob-$b/nudging/nudging.nc" "$d/nudging/nudging.nc" || exit 1
+      printf '%s\n' "$t: glob-$b (same configuration.nml, iodef.xml, file_def_nudging.xml, mesh) on 6 ranks (one cubed-sphere panel each), 8 steps of 1800 s" \
+        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-$t \"\" 6)" \
+        "change from the 1-rank case: nudging/nudging.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
     gal10-iau|gal10-iau-inst|gal10-iau-da|gal10-iau-mixed|gal10-iau-eda)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
                   # stand-in increment file (make_standin_iau.py: the suite's file_def_iau.xml layout, synthetic values; iau_path 'iau/iau_inc').
                   # gal10-iau: iau_mode 'time_window', the increments added at steps 1 to 4 (iau_ts_start 1, iau_window_length 5400 s: four

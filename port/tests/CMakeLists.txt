@@ -411,6 +411,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # 5 records 150 s apart, 8 steps of 60 s, the file's window of records re-read every 4 minutes): time interpolation between
       # records, the winds combined, the mixing ratios and the hydrostatic balance of the boundary region
       "gungho_model|atm_lam_ral4_lbcfile_seuk|atm/lam-ral4-lbcfile-seuk|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 8 ranks with 2 threads as lam-ral4-2T-seuk (the Fortran: lfric_atm.xios-par, whose parallel-NetCDF XIOS reads the LBC file
+      # on several ranks; the file is the NetCDF-4 copy of the stand-in)
+      "gungho_model|atm_lam_ral4_lbcfile_2T_seuk|atm/lam-ral4-lbcfile-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the incremental analysis update from a stand-in increment file (reference/scripts/make_standin_iau.py): the
@@ -447,6 +450,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # (prolong_scalar_simple, linear recovery); the spectral stencil extent 4 as the suite's
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse|atm/glob-gal10-nudge-newtonian-coarse|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse|atm/glob-gal10-nudge-spectral-coarse|1|1|--program-name=lfric_atm --reference-order"
+      # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
+      "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_mpi6|atm/glob-gal10-nudge-newtonian-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_mpi6|atm/glob-gal10-nudge-spectral-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"
