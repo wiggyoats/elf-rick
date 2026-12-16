@@ -30,6 +30,12 @@ The local `dependencies.yaml` has its `git@github.com:` sources changed to
   `lfric_atm.fast-debug` falls back to per-rank `multiple_file` mode there and aborts. On 1 rank its
   checksums equal `lfric_atm.fast-debug`'s (glob-gal10-dump, 4 steps). It restores the source tree's
   `bin/lfric_atm` after building.
+- `reference/scripts/build_lfric_atm_xios_par_notrap.sh` → `install/lfric_atm.xios-par-notrap` (2026-12-16,
+  Chris's decision): `lfric_atm.xios-par` with only the main program (`working/lfric_atm.f90`) recompiled
+  without `-ffpe-trap` (gfortran's trap is set by the main program at start-up) and relinked against the
+  existing `working/lib/liblfric_atm.a`; nothing in the source tree changes. Only for the COSP output cases
+  (`glob-gal10-clim-cosp-out[-mpi6]`), where UPSTREAM_ISSUES N35 stops the trapping build. Same checksums
+  and log as `xios-par` on glob-gal10-clim-cosp.
 - `reference/scripts/build_lfric_atm_coverage.sh` → `install/lfric_atm.coverage`,
   gcov-instrumented, in its own working directory; it gives the same checksums.
   `reference/scripts/atm_coverage.py` lists which source lines a run executed.
