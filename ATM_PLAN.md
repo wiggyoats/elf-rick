@@ -24,6 +24,12 @@ The local `dependencies.yaml` has its `git@github.com:` sources changed to
   files) into `reference/install/shumlib`.
 - `reference/scripts/build_lfric_atm.sh` → `install/lfric_atm.fast-debug`
   (about 5 minutes, first time, no source changes).
+- `reference/scripts/build_lfric_atm_xios_par.sh` → `install/lfric_atm.xios-par` (2026-12-16): the same
+  Fortran linked against `reference/src/xios-par` (parallel NetCDF), as `gungho_model.xios-par` is. Needed
+  to read start dumps and IAU files on several ranks and for UGRID diagnostic output; the serial XIOS of
+  `lfric_atm.fast-debug` falls back to per-rank `multiple_file` mode there and aborts. On 1 rank its
+  checksums equal `lfric_atm.fast-debug`'s (glob-gal10-dump, 4 steps). It restores the source tree's
+  `bin/lfric_atm` after building.
 - `reference/scripts/build_lfric_atm_coverage.sh` → `install/lfric_atm.coverage`,
   gcov-instrumented, in its own working directory; it gives the same checksums.
   `reference/scripts/atm_coverage.py` lists which source lines a run executed.
