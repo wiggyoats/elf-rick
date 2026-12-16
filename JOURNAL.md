@@ -5923,3 +5923,38 @@ for bit, including glob_aqua, glob_gal10 (C12), gm planar, the atm physics cases
 run on the GPU: tests with more than one MPI rank, and those over about 4 GB. The small C12 cases are slower on the GPU than on
 the CPU (launch and fence overhead, much of the physics and all libm kernels on the host): glob_aqua 86 s against 25 s,
 glob_gal10 132 s against 45 s, gw_diagonal 69 s against 9 s.
+
+## 2026-12-16 — Flexible chemistry (flexchem, Burrows and Sharp 1999): the hd209458b tasks bit for bit
+
+`scm_hd209458b-BiP2x2-50000x50000` (opts l66_9000km, hd209458b, scm_45N) and `hd209458b-C24` (l66_9000km, hd209458b): a dry
+hot Jupiter (HD 209458b: gravity 10.79, 66 levels to a 9000 km lid, a 1700 K to 129 kK specified temperature profile, the
+surface pressure 200 bar, no surface, boundary layer or microphysics) with `chemistry='um'`, `chem_scheme='flexchem'`,
+`flexchem_opt='bs1999'`. The chemistry is an equilibrium gas abundance of 13 species from pressure and temperature, set each
+step before the radiation, which reads them (`h2o_rad_opt` and the other metal and molecule opts are `ancil`, so the gases are
+the chemistry fields, and `h2o` is the chemistry field in place of the vapour mixing ratio). Cases: `reference/atm/scm-hd209458b`
+(`make_scm_survey_cases.sh hd209458b`) and `reference/atm/glob-hd209458b` (`make_glob_cases.sh hd209458b`).
+
+Changes to the cases, none to the Fortran source:
+- **Spectral files.** socrates-spectral hd209458b is not here, so both the reference and the port use the ga9 spectra
+  (`sp_lw_ga9`, `sp_sw_ga9`), as `glob-thai-isot` does. The hot, 9000 km profile ran in the Fortran with them unchanged (dtheta
+  from the radiation reaches 59000 K in step 1 at the top level: nonsense physically, but both runs agree on it).
+- **Output.** The suite's iodef (`iodef_idealised_flexchem.xml`) adds a diagnostics file of the 13 gases. The Fortran stops at
+  its first step with `write_diag` off (the chemistry fields have no write behaviour then: UPSTREAM_ISSUES N33), so the cases keep
+  `write_diag=.true.`. The reference's XIOS is built without parallel netCDF and stops on any UGRID output file ("multiple_file
+  is not yet implemented for UGRID files"), so the cases use the survey iodef with its output files disabled and
+  `diag_active_files` empty (and `write_initial=.false.` on C24). Nothing is written; the checksums and logged numbers are the check.
+- **C24 length.** 10 of the task's 120 steps, on 1 rank (the task uses 6): the Fortran takes 2.5 minutes.
+
+Ported: the refusal of `chemistry='um'` is lifted for `flexchem` (`bs1999` or `none`); `init_condition` takes the flexchem branch
+of `init_chemistry_fields`; the chemistry gas fields are allocated when their `*_rad_opt` is `ancil` or `prognostic` (else empty,
+as `create_physics_prognostics` does); no chemistry tracer is transported for flexchem; the new kernel
+`physics/kernels/flexchem_bs1999.cpp` and `AtmPhysics::flexchem_alg` (before the radiation, on the pressure and temperature
+`rad_pressure_temperature` makes); and the radiation reads the chemistry `h2o` when `h2o_rad_opt='ancil'`. The kernel keeps
+the Fortran's operation order; its eleven `10**(log_eps-12)` parameters (which gfortran folds correctly rounded) were checked
+against exact arithmetic and equal libm's pow. With XIOS on, `write_diag` on and no diagnostic file active, the planar-mesh
+output refusal no longer fires (there is nothing to write), and the divergence diagnostic is then not sampled, as in the Fortran.
+
+Results (thr): `atm_scm_hd209458b` passes, all 120 steps, rho, theta and u checksums and every numeric log line equal
+(1325 lines); `atm_glob_hd209458b` (C24, 10 steps, 1 rank, `--reference-order`) passes. Without the chemistry (flexchem_opt
+'none') the theta checksum changes, so the test does see the gases. Not ported: `flexchem_opt` other than `bs1999`/`none`,
+`h2o_rad_opt='prognostic'`, the suite's own spectra, and the C24 task's 6 ranks and later steps.

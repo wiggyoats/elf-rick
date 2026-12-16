@@ -41,6 +41,9 @@ class AtmPhysics {
   // dtheta and du are set and the mixing ratios the model holds updated.
   void fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star, const lfric::Field& u_star,
                     int outer);
+  // flexchem_alg (chem_scheme 'flexchem'): the gas abundances of the Burrows and Sharp (1999) scheme from the pressure and
+  // temperature of the level, set in the chemistry fields the radiation reads.
+  void flexchem_alg();
   // electric_main_alg: the lightning scheme (its flash potential, read by nothing else).
   void electric_main(double dt);
   // smagorinsky_alg with placement 'outer': the mixing of the current state, whose increments are added to the

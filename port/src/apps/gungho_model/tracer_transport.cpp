@@ -96,6 +96,8 @@ Tracers collections(Model& model) {
     const bool ro2_ntp = nml.get_logical("chemistry", "l_ukca_ro2_ntp", false);
     for (const std::string& n : strattrop_dump_tracers())
       if (!strattrop_never_advected(n) && !(ro2_ntp && strattrop_ro2(n))) add(t.last_pos, n.c_str());
+  } else if (chem == "flexchem") {
+    // the flexible chemistry's gas abundances are never advected (create_physics_prognostics: an 'ancil' gas has no advection collection)
   } else if (chem != "none") {
     throw std::runtime_error("gungho_model port: transport of the chemistry tracers of chem_scheme " + chem + " is not ported");
   }
