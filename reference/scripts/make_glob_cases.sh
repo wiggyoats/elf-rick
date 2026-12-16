@@ -269,6 +269,32 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
+    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+                   # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
+                   # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
+      b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in lut precalc spec dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      for f in "$R"/atm/glob-$b/file_def_*.xml; do [ -f "$f" ] && cp "$f" "$d/"; done
+      # the stand-in ancillaries, converted to NetCDF-4 (nccopy -k 4): the parallel-NetCDF XIOS opens a file on several ranks with
+      # nc_open_par, which a NetCDF classic file (as make_standin_ancils.py writes) cannot be opened with ("Attempt to use feature
+      # that was not turned on"). Same names and values; the case's ancil/ is git-ignored.
+      if [ -L "$R/atm/glob-$b/ancil" ]; then   # (gal10-iau-eda: the start-dump case's ancillaries, here its 6-rank copy)
+        ln -sfn ../glob-gal10-dump-ancil-mpi6/ancil "$d/ancil"
+      elif [ -d "$R/atm/glob-$b/ancil" ]; then
+        rm -rf "${d:?}/ancil"
+        (cd "$R/atm/glob-$b/ancil" && find . -type f) | while read -r f; do
+          mkdir -p "$d/ancil/$(dirname "$f")"; nccopy -k 4 "$R/atm/glob-$b/ancil/$f" "$d/ancil/$f" || exit 1
+        done
+      fi
+      # the stand-in IAU increments, converted likewise (git-ignored iau/)
+      if [ -d "$R/atm/glob-$b/iau" ]; then
+        rm -rf "${d:?}/iau"; mkdir -p "$d/iau"
+        for f in "$R"/atm/glob-$b/iau/*.nc; do nccopy -k 4 "$f" "$d/iau/$(basename "$f")" || exit 1; done
+      fi
+      { echo "glob-$b on 6 processes (one cubed-sphere panel each): the same configuration, mesh and iodef.xml, $(grep -o 'steps=[0-9]*' "$R/atm/glob-$b/case_info.txt" | head -1)."
+        echo "reference made with install/lfric_atm.xios-par (parallel-NetCDF XIOS), 6 ranks: run_atm.sh glob-$t reference/install/lfric_atm.xios-par 6"
+        echo "change from the 1-rank case: none in the configuration (the stand-in ancil/ and iau/ files, if any, are the 1-rank case's converted to NetCDF-4 so that the parallel XIOS can open them); the checksums differ from it in about the 8th figure, as across rank counts."; } > "$d/case_info.txt" ;;
     gal10-strattrop)   # as gal10-ukca with the StratTrop chemistry (the chemistry opt's i_ukca_chem_version 117) and the
                        # data-free prescribed photolysis profile in place of FastJX (its spectral data files are Met Office data)
                        # The Fortran stops on it with SIGFPE: its StratTrop emission fields are never set without ancillaries

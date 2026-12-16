@@ -359,7 +359,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ukca_long_mpi6|atm/glob-gal10-ukca-long-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10-C12 started from the suite's real C12 L70 start dump (fd_start_dump; reached through the case's `dump` link), no ancillaries
       "gungho_model|atm_glob_gal10_dump|atm/glob-gal10-dump|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks, against the Fortran lfric_atm.xios-par on 6 ranks (the parallel-NetCDF XIOS reads the dump on several ranks)
+      "gungho_model|atm_glob_gal10_dump_mpi6|atm/glob-gal10-dump-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (the stand-in ancillaries converted to NetCDF-4 for the parallel XIOS), against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_ancil_mpi6|atm/glob-gal10-dump-ancil-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same with ancil_option 'updating' (8 steps from 2021-04-15 21:00, calendar origin 2021-03-16): the time axes populate at midnight
       # (step 6, also a record boundary) and re-read their records on their update frequency (aerosols 2 h, ozone 3 h)
       "gungho_model|atm_glob_gal10_dump_ancil_upd|atm/glob-gal10-dump-ancil-upd|1|1|--program-name=lfric_atm --reference-order"
@@ -367,8 +371,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # observed albedos (l_albedo_obs), the offline oxidants, the EasyAerosol climatologies (extra radiation aerosol mode, five-day
       # population) and the GC5 UKCA emissions, with the monthly records re-read at the step-6 boundary (origin 2021-01-16)
       "gungho_model|atm_glob_gal10_dump_ancil_clim|atm/glob-gal10-dump-ancil-clim|1|1|--program-name=lfric_atm --reference-order"
+      # the two on 6 ranks (8 steps; the monthly records re-read at the step-6 boundary): against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_ancil_upd_mpi6|atm/glob-gal10-dump-ancil-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_mpi6|atm/glob-gal10-dump-ancil-clim-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same ancillary set with the StratTrop chemistry (UKCA photolysis by FastJX on the chemistry steps 2, 4, 6, 8)
       "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (UKCA StratTrop chemistry and FastJX across partitions), against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_strattrop_mpi6|atm/glob-gal10-dump-strattrop-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
       "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)
@@ -406,7 +415,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with the incremental analysis update from a stand-in increment file (reference/scripts/make_standin_iau.py): the
       # increments weighted over a window of 4 steps (iau_mode 'time_window', with PC2 cloud assimilation), and added at once to
-      # the initial state (iau_mode 'instantaneous'); 1 process, as XIOS here has no parallel netCDF
+      # the initial state (iau_mode 'instantaneous'); 1 process (the 6-rank cases are below)
       "gungho_model|atm_glob_gal10_iau|atm/glob-gal10-iau|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_iau_inst|atm/glob-gal10-iau-inst|1|1|--program-name=lfric_atm --reference-order"
       # the suite's cycling opts (rose-app-da.conf, -eda.conf, -eda_jada.conf) on stand-in increment files, scaled to 8 steps:
@@ -420,6 +429,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # additive inflation, bias correction, level-one temperature and the land-surface and SST increments, on the C12 start dump
       # with stand-in ancillaries
       "gungho_model|atm_glob_gal10_iau_eda|atm/glob-gal10-iau-eda|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-iau and glob-gal10-iau-eda on 6 ranks (the parallel-NetCDF XIOS reads the increment files; the stand-in files converted to NetCDF-4)
+      "gungho_model|atm_glob_gal10_iau_mpi6|atm/glob-gal10-iau-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_eda_mpi6|atm/glob-gal10-iau-eda-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_inst_mpi6|atm/glob-gal10-iau-inst-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_da_mpi6|atm/glob-gal10-iau-da-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_mixed_mpi6|atm/glob-gal10-iau-mixed-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with nudging of theta and the wind towards a reference file (reference/scripts/make_standin_nudging.py): the
       # newtonian method (theta_forcing and wind_forcing 'nudging', relaxation time 1 h, spin-up 1 h to 2 h), 1 process
       "gungho_model|atm_glob_gal10_nudge_newtonian|atm/glob-gal10-nudge-newtonian|1|1|--program-name=lfric_atm --reference-order"

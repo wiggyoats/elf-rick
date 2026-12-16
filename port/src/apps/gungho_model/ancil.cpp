@@ -71,8 +71,6 @@ Field read_cells(const Model& model, const std::string& path, const std::string&
 
 SurfaceAltitude read_surface_altitude(Model& model) {
   const Settings& s = model.settings;
-  if (parallel::size() > 1)
-    throw std::runtime_error("gungho_model port: orography from the ancillary is ported for one process");
   if (model.config.finite_element.coord_order != 2 || model.settings.orography_order != 2)
     throw std::runtime_error("gungho_model port: orography from the ancillary is ported for coord_order 2 and orography_order 2");
   if (!model.coarse_levels.empty())
@@ -103,7 +101,6 @@ SurfaceAltitude read_surface_altitude(Model& model) {
       ++edge_mult[mesh.edge_on_cell(i, c)];
     }
   std::vector<double> vert_val(max_vert + 1, 0.0), edge_val(max_edge + 1, 0.0);
-  sa.w0_nodes.assign(static_cast<std::size_t>(ncells) * 9, 0.0);
   std::vector<double> interior(ncells, 0.0);
   for (int c = 0; c < last; ++c) {
     const double f = w3(fs->dofmap_host(c, 0));
@@ -115,7 +112,7 @@ SurfaceAltitude read_surface_altitude(Model& model) {
     interior[c] = interior[c] + f / 1.0;
   }
   // The nodes of W0 of order 1 in a cell: corners are the vertices SWB SEB NEB NWB, mid-sides the edges WB SB EB NB.
-  double lo = 1.0e300, hi = -1.0e300;
+  sa.w0_nodes.assign(static_cast<std::size_t>(ncells) * 9, 0.0);
   for (int c = 0; c < ncells; ++c) {
     double* n = &sa.w0_nodes[static_cast<std::size_t>(c) * 9];
     n[0] = vert_val[mesh.vert_on_cell(0, c)];  // (x lo, y lo)
@@ -127,16 +124,45 @@ SurfaceAltitude read_surface_altitude(Model& model) {
     n[5] = edge_val[mesh.edge_on_cell(2, c)];  // EB: x hi, y mid
     n[7] = edge_val[mesh.edge_on_cell(3, c)];  // NB: y hi, x mid
     n[4] = interior[c];
-    for (int i = 0; i < 9; ++i) {
-      lo = std::min(lo, n[i]);
-      hi = std::max(hi, n[i]);
-    }
   }
-  double w3lo = 1.0e300, w3hi = -1.0e300;
-  for (int c = 0; c < ncells; ++c) {
+  // assign_orography_field: "Ensure halo is clean": surf_alt_w0 is halo-exchanged to the mesh's full halo depth, so that the
+  // nodes of every local cell (not just those the kernels reached, whose outer vertices and edges are summed over only part of
+  // their cells) hold the owning process's values. The field is W0 of order 1 on the 2D mesh; its dofs per cell in the
+  // dofmap's order are: the bottom and top faces' dof (the cell's own node), the bottom and top horizontal edges (W, S, E, N),
+  // then the bottom and top vertices (SW, SE, NE, NW); the values are those of the bottom level.
+  if (parallel::size() > 1) {
+    const auto w0_fs = model.spaces.get_fs(model.meshes.twod, 1, 0, FsKind::W0);
+    if (w0_fs->ndf() != 18) throw std::runtime_error("gungho_model port: unexpected dofs of W0 of order 1 on the 2D mesh");
+    static constexpr int node_of[18] = {4, -1, 3, 1, 5, 7, -1, -1, -1, -1, 0, 2, 8, 6, -1, -1, -1, -1};
+    Field w0(w0_fs, "surface_altitude_w0");
+    Kokkos::View<r_def*, Kokkos::HostSpace> h("w0", w0.data().extent(0));
+    Kokkos::deep_copy(h, 0.0);
+    for (int c = 0; c < last; ++c)
+      for (int df = 0; df < 18; ++df)
+        if (node_of[df] >= 0) h(w0_fs->dofmap_host(c, df)) = sa.w0_nodes[static_cast<std::size_t>(c) * 9 + node_of[df]];
+    Kokkos::deep_copy(w0.data(), h);
+    w0.halo_exchange(mesh.halo_depth());
+    Kokkos::deep_copy(h, w0.data());
+    for (int c = 0; c < ncells; ++c)
+      for (int df = 0; df < 18; ++df)
+        if (node_of[df] >= 0) sa.w0_nodes[static_cast<std::size_t>(c) * 9 + node_of[df]] = h(w0_fs->dofmap_host(c, df));
+  }
+  // log_field_minmax: the global minimum and maximum over the dofs of the owned cells (W3: one per cell; W0: the nodes, which
+  // are complete there: every cell of an owned cell's vertices lies within the halo of depth 1; a dof shared by cells of several
+  // ranks is counted more than once, which a minimum and maximum do not mind).
+  double lo = 1.0e300, hi = -1.0e300, w3lo = 1.0e300, w3hi = -1.0e300;
+  for (int c = 0; c < fs->last_dof_owned(); ++c) {
     w3lo = std::min(w3lo, w3(fs->dofmap_host(c, 0)));
     w3hi = std::max(w3hi, w3(fs->dofmap_host(c, 0)));
+    for (int i = 0; i < 9; ++i) {
+      lo = std::min(lo, sa.w0_nodes[static_cast<std::size_t>(c) * 9 + i]);
+      hi = std::max(hi, sa.w0_nodes[static_cast<std::size_t>(c) * 9 + i]);
+    }
   }
+  lo = parallel::global_min(lo);
+  hi = parallel::global_max(hi);
+  w3lo = parallel::global_min(w3lo);
+  w3hi = parallel::global_max(w3hi);
   log_event("Min/max srf_alt_w3 = " + fortran_e(w3lo, 16, 8) + fortran_e(w3hi, 16, 8));
   log_event("Min/max srf_alt_w0 = " + fortran_e(lo, 16, 8) + fortran_e(hi, 16, 8));
   return sa;
