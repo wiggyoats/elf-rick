@@ -5869,3 +5869,57 @@ HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
 - **Result**: bit for bit over the 8 steps (`atm_glob_gal10_dump_ancil_clim`, 1635 MB, hand-measured).
 - **Not done**: the snow analysis cannot run in the Fortran from a start dump (UPSTREAM_ISSUES N31, N32; the suite uses `checkpoint_dump`, which the port cannot read); murk (not attempted: tracer advection,
   `murk_alg`, boundary-layer mixing, visibility, CASIM, SOCRATES aerosol); `easyaerosol_cdnc` and the GC3 emissions are still refused. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-16 - CUDA backend: the port builds and runs on the RTX 3070, bit for bit
+
+### What was done
+
+- **Build** (`port/build/cuda`: Kokkos 5.3 CUDA + OpenMP + Serial, AMPERE86, CUDA 13.1 unpacked without root, nvcc_wrapper with
+  g++ 15, `CMAKE_CXX_FLAGS="--fmad=false --expt-relaxed-constexpr"`, `CMAKE_BUILD_RPATH` to the CUDA lib). The whole tree builds: library,
+  physics, gungho_model and the other apps, unit tests, mpi_tests, kcap tests.
+- **Extended lambdas -> functors.** nvcc's `__device__` lambdas need the enclosing function template to have at most one
+  trailing pack; `invoke_cells`/`invoke_dofs` have two. Their loop bodies are now the named functors `CellBody`, `DofBody`,
+  `DofReduceBody` (invoke.hpp).
+- **Memory.** `lfric::View<...>` (infrastructure/constants.hpp) replaces `Kokkos::View<...>` everywhere except the explicit
+  `HostSpace` views. On CUDA it is `Kokkos::SharedSpace` (managed memory), so the translated physics, I/O, halo exchange and tests
+  read the same data on the host; on host backends it is the plain `Kokkos::View`. Every `psy` loop fences after the device
+  loop (`fence_after_loop`), so host code never sees data a kernel is still writing. `psy::host_accessible` is true on CUDA,
+  so ordered (reference-order) reductions are host loops over managed memory and are deterministic.
+- **Constants in device code**: `EPS`, `EPS_R_TRAN` taken by value (`r_def(EPS)`), because `Kokkos::max` takes references and a
+  reference to a host `constexpr` variable is not device code; `idealised.hpp` functions are `KOKKOS_INLINE_FUNCTION`
+  (a throw there is host-only, `Kokkos::abort` on the device). nvcc cannot fold `std::sqrt`/`std::atan` in constant
+  expressions: the pi, sqrt(3), sqrt(eps), sqrtf(FLT_MIN) and sqrtf(2**-23) constants in the physics headers are spelt out
+  (checked equal to glibc's); the `using ukca_config` that clashed with a parameter of the same name was removed.
+
+### Device maths: results differ from glibc
+
+A probe (1M random arguments each, glibc against CUDA 13.1 device functions, `--fmad=false`, default precision flags) counted
+results that differ in the last bits: exp 6.3 %, log 0.03 %, pow 18.7 %, sin 15.4 %, cos 15.8 %, tan 19.2 %, atan 26.8 %, atan2
+26.6 %, asin 37.7 %, acos 14.2 %, cbrt 46 %, log10 23 %, tanh 11.6 % (up to 1 to 3 ulp). sqrt and division are exact (0 differences).
+Bit-for-bit needs glibc's algorithms and tables on the device, which is not a small job, so instead a kernel that reaches a libm
+function (73 kernels, found by a transitive scan of the kernel sources, build/cuda/audit/audit.py) declares
+`static constexpr bool host_libm = true`; `psy::invoke` then runs its loop in the default host execution space (`psy::KernelSpace`),
+on the managed memory. On host-only builds that is the same space, so the CPU is unchanged. A new kernel that calls exp, log,
+pow, sin, cos, tan, atan, ... must set the flag (the unit test "evaluator kernels with scalar arguments" failed on pow before it).
+Mass matrices, Jacobians (chi2xyz, tan/atan2), equation-of-state samplers and the initial conditions therefore run on the host.
+
+### A race the CPU hid
+
+`split_w2_field_kernel` and `combine_w2_field_kernel` are declared on discontinuous spaces, but above lowest order a W2H dof is shared
+by two cells that each write it (with values that differ by cell: Courant number over each cell's own detJ). The Fortran, and the
+CPU in reference order, keep the last cell's value; the GPU kept an arbitrary one. A kernel can now declare
+`static constexpr bool coloured = true` (invoke.hpp `loop_coloured`) to be looped colour by colour (cell order in reference
+order); both set it. Fields were not affected, only the logged max Courant numbers (3 tests).
+
+### Reductions
+
+Sums are ordered (host) under `--reference-order`; otherwise `parallel_reduce` on the device (order unspecified, as on threads).
+Min/max are order independent. The regression tests all use reference order or tolerate it, as on the CPU.
+
+### Results on the GPU (regression, gpu_run.py, one MPI rank)
+
+All 79 unit tests and `mpi_tests_1_ranks` pass; every regression and kcap test with one rank (and under 4.5 GB) passes bit
+for bit, including glob_aqua, glob_gal10 (C12), gm planar, the atm physics cases and the UKCA / GLOMAP / CASIM / COSP cases. Not
+run on the GPU: tests with more than one MPI rank, and those over about 4 GB. The small C12 cases are slower on the GPU than on
+the CPU (launch and fence overhead, much of the physics and all libm kernels on the host): glob_aqua 86 s against 25 s,
+glob_gal10 132 s against 45 s, gw_diagonal 69 s against 9 s.
