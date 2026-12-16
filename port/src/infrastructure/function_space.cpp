@@ -183,8 +183,8 @@ void FunctionSpace::ndof_setup() {
 // Port of basis_setup for W0 (lowest order), W1, W2, W2V, W2H, W3, Wtheta and Wchi.
 void FunctionSpace::basis_setup() {
   const int k_h = k_h_, k_v = k_v_;
-  if (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0))
-    throw std::runtime_error(std::string("Pilot port has no basis functions for ") + kind_name(kind_));
+  // Higher-order W0 has its dofs (dofmap, ownership, halo routing: the surface altitude's halo exchange) but no basis functions.
+  if (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0)) return;
 
   // Node sets: x1* for continuous directions, x2* for discontinuous ones.
   std::vector<r_def> x1h(k_h + 2), x1v(k_v + 2), x2h(k_h + 2), x2v(k_v + 2);
