@@ -46,3 +46,4 @@ files: sst_ancil_path = 'sstice/reynolds/1981_2019_gregorian/qrclim.sstice_sst'
 files: start_dump_directory = '$BIG_DATA_DIR/start_dumps/basic-gal/yak'
 files: start_dump_filename = 'basic-gal_N96L70_C12L70'
 files: surface_frac_ancil_path = 'vegetation/fractions_cci/qrparm.veg.frac.fixed'
+note: write_diag is off, so the COSP fields are sampled but never written. The Fortran reference cannot write them here: serial XIOS stops on UGRID files ("multiple_file is not yet implemented for UGRID files"), and calipso_total_backscatter stops with SIGFPE in XIOS's average (element 0 of each level run is never set and holds the snan init; UPSTREAM_ISSUES N35). See JOURNAL 2026-12-16.

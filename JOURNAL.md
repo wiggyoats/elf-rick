@@ -5977,3 +5977,37 @@ Results (thr): `atm_scm_hd209458b` passes, all 120 steps, rho, theta and u check
 ### Not ported
 
 `iau_outerloop`, several ranks, `iau_ts_start > 1` (N27), the coupled-only part of iau_sst, the snow analysis (N31).
+
+## 2026-12-16 - hd209458b-C24 as the suite runs it (6 ranks, all 120 steps); COSP XIOS output blocked in the Fortran
+
+### hd209458b-C24: 6 ranks, 120 steps, bit for bit
+
+- `make_glob_cases.sh hd209458b` now makes the task's full length (120 steps of 30 s); the Fortran reference was made on 6 ranks
+  (`run_atm.sh glob-hd209458b "" 6`, 2.5 minutes, diagnostics off as before: the write_diag-on, no active file iodef).
+- The port matched on the first run: `regression_atm_glob_hd209458b` is now 6 ranks and all 120 steps, 6818 numeric log lines
+  and the rho, theta and u checksums identical. About 115 s and 5.2 GB (6 x 0.9 GB), so the whole task is in the suite
+  and no by-hand check is needed. The 1-rank 10-step version it replaces is gone.
+
+### COSP XIOS output: not ported, the Fortran reference cannot write it (two separate causes)
+
+Tried on a variant of `glob-gal10-clim-cosp` (`write_diag=.true.`, `diag_active_files='lfric_cosp'`, no initial output, 1 rank,
+4 steps; the case directory was removed afterwards). The fields are written by `output_diags_for_cosp` (cosp_diags_mod.f90).
+
+1. **`calipso_total_backscatter` stops the Fortran with SIGFPE at step 1** (a different cause from the next one, and it hits
+   first). The kernel views the field as `(0:nlayers, subcol, profile)` but the COSP driver fills levels 1 to `nlayers`, so
+   element 0 of every 71 is never set. The Fortran's own kernel capture shows all 55296 of them (864 columns x 64 sub-columns)
+   as `0x7ff4000000000000`, the `-finit-real=snan` pattern of the build, on all four calls. XIOS's `average` adds the field into its
+   buffer (`xios::func::CAverage::apply`) and the fast-debug build's `-ffpe-trap=invalid,zero,overflow` raises SIGFPE
+   (addresses mapped to symbols through `nm`). UPSTREAM_ISSUES N35.
+2. **With that field left out of the file, the other 15 stop at the first UGRID write:** `nc4_data_output.cpp` 905,
+   `writeUnstructuredDomainUgrid`: "[ type = multiple_file ] is not yet implemented for UGRID files". That is the build's `reference/src/xios`, serial NetCDF; it
+   happens with 1 rank, not only with several. `reference/src/xios-par` (parallel NetCDF) exists and links with `gungho_model`
+   (`build_gungho_model_xios_par.sh`), but there is no `lfric_atm` link against it. A script for it was written (a fab build
+   with the xios-par include and library paths, expected to be about 5 minutes) but the permission system refused running it, so it was not.
+   Even with it, cause 1 still stops that one field unless the reference is built without the FPE trap, which is a change to the reference's
+   build flags and so Chris's decision.
+
+Nothing in the port changed for this part: with an XIOS file that has COSP fields active the port's `cosp_alg` still runs and
+`output_diags_for_cosp` is still not called (no reference to compare against). A port of the write is small (`out->write` of the 16
+`cosp__*` fields in `cosp_diags_mod` order, guarded by `write_diag`, with the axes already defined in `multidata_axis_dimensions`) once there is a reference file.
+
