@@ -400,6 +400,15 @@ class XiosOutput final : public Output {
     cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
   }
 
+  // write_field_generic for a field the physics store holds: format_field's transpose of the (vdim, hdim) matrix, then the send.
+  void write_columns(const std::string& id, const double* values, const int vdim, const int hdim) override {
+    if (!is_active(id)) return;
+    std::vector<double> data(static_cast<std::size_t>(vdim) * hdim);
+    for (int i = 0; i < vdim; ++i)
+      for (int j = 0; j < hdim; ++j) data[static_cast<std::size_t>(i) * hdim + j] = values[static_cast<std::size_t>(j) * vdim + i];
+    cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
+  }
+
   void finalise() override {
     if (finalised_) return;
     finalised_ = true;

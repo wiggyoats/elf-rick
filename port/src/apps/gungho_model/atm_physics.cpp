@@ -1166,7 +1166,24 @@ void AtmPhysics::cosp_alg(bool diag_always_on) {
   // (the diagnostics are cosp_alg's local fields: the kernel's outputs; nothing reads them in this phase)
   store.call("cosp", {{"n_subcol_gen", n_subcol}, {"cosp_x1r", mi::x1r}, {"cosp_x2r", mi::x2r}, {"cosp_x1g", mp::x1g},
                       {"cosp_x2g", mp::x2g}, {"cosp_x4g", mp::x4g}});
-  // (output_diags_for_cosp only with write_diag and XIOS: not ported)
+  // output_diags_for_cosp (cosp_diags_mod.x90), called by cosp_alg when write_diag and use_xios_io: each diagnostic that
+  // init_diag made a field of (sampled, or always on) is written in the order of the module, by write_field_generic
+  // (a column per owned cell: ndata times the levels values, as the Fortran field holds them).
+  // UPSTREAM_ISSUES N35: level 0 of calipso_total_backscatter is never set by the Fortran (cosp_mod fills levels 1 to nlayers of
+  // a field dimensioned from level 0). LFRic's field initialiser gives a field that signalling value only when IEEE invalid
+  // halting is on (field_real64_mod.F90 322-336), and then XIOS's average stops the Fortran with SIGFPE. The build without the
+  // trap that makes the reference file (install/lfric_atm.xios-par-notrap) leaves it uninitialised, so the file holds the heap's
+  // leftovers there: not reproducible. The port keeps the signalling NaN it gives every unset value (real_unset), which XIOS
+  // averages to NaN; the regression test leaves that one level out of the comparison.
+  if (nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output) {
+    for (const DiagSpec& d : specs) {
+      const atm::Fld& f = store[d.id];
+      if (f.empty) continue;
+      const std::size_t ncell = std::size_t(store.ncells);
+      if (ncell == 0 || f.r.size() % ncell != 0) throw std::runtime_error("cosp: output of " + std::string(d.id) + ": size is not a multiple of the cells");
+      model_.output->write_columns(d.id, f.r.data(), int(f.r.size() / ncell), store.nowned);
+    }
+  }
   for (const DiagSpec& d : specs) store.erase(d.id);
 }
 

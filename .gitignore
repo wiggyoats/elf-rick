@@ -19,6 +19,7 @@ reference/**/iodef*.xml
 reference/**/f.txt
 test_*.nml
 reference/**/lfric_diag.nc
+reference/**/lfric_cosp.nc
 reference/**/diagGungho_*
 reference/build_*.log
 reference/**/coverage-*.txt.gz

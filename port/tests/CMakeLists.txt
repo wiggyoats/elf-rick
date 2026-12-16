@@ -319,6 +319,12 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # glob-gal10-clim with COSP (l_cosp, 64 subcolumns) sampled through the case's own iodef.xml (the lfric_cosp file;
       # make_glob_cases.sh gal10-clim-cosp regenerates it): cosp_alg runs on every step, ISCCP and CALIPSO included
       "gungho_model|atm_glob_gal10_clim_cosp|atm/glob-gal10-clim-cosp|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim-cosp with write_diag on and the lfric_cosp file the only active one (make_glob_cases.sh gal10-clim-cosp-out): the 16
+      # cosp__* fields are written by output_diags_for_cosp and the port's lfric_cosp.nc is compared with the Fortran's value for value
+      # (bitwise; UPSTREAM_ISSUES N35 for level 0 of calipso_total_backscatter, left out). The Fortran: install/lfric_atm.xios-par-notrap
+      "gungho_model|atm_glob_gal10_clim_cosp_out|atm/glob-gal10-clim-cosp-out|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (one cubed-sphere panel each), against lfric_atm.xios-par-notrap on 6 ranks: XIOS writes one lfric_cosp.nc from the six
+      "gungho_model|atm_glob_gal10_clim_cosp_out_mpi6|atm/glob-gal10-clim-cosp-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same for 11 steps (make_glob_cases.sh gal10-clim-cosp-hi): mid and high CALIPSO cloud, ice, ice below 273.15 K and the
       # phase of levels 1-23, which the first 4 steps never reach; also the UKCA snow scavenging and mode-merging budget branches
       "gungho_model|atm_glob_gal10_clim_cosp_hi|atm/glob-gal10-clim-cosp-hi|1|1|--program-name=lfric_atm --reference-order"
@@ -500,6 +506,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DPYTHON=${Python3_EXECUTABLE}
         -DCOMPARE=${CMAKE_SOURCE_DIR}/../compare.py
+        -DCOMPARE_NC_BITS=$<TARGET_FILE:compare_nc_bits>
         -DMEMORY_CAP_MB=${lfric_memory_cap_mb}
         -DSYSTEMD_RUN=${LFRIC_SYSTEMD_RUN}
         -DGNU_TIME=${LFRIC_GNU_TIME}
@@ -519,6 +526,9 @@ set(LFRIC_KCAP_ROOT "${CMAKE_SOURCE_DIR}/../reference/atm"
     CACHE PATH "Directory of the lfric_atm reference runs with kcap/ captures")
 set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas
     CACHE STRING "lfric_atm cases whose captures the kernel tests use (a case joins once all its kernels pass)" FORCE)
+# Bit-for-bit comparison of the data of two NetCDF files (run_regression.cmake, for the COSP output file)
+add_executable(compare_nc_bits compare_nc_bits.cpp)
+target_link_libraries(compare_nc_bits PRIVATE lfric_netcdf)
 add_executable(kcap_tests kcap_main.cpp)
 target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
 file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)

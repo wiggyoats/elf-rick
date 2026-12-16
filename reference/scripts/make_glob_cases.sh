@@ -352,6 +352,21 @@ assert m in s and "lfric_cosp" not in s
 open(p, "w").write(s.replace(m, blk + m, 1))
 PY
       ;;
+    gal10-clim-cosp-out|gal10-clim-cosp-out-mpi6)   # gal10-clim-cosp with write_diag on and the lfric_cosp file the only active one: the 16 cosp__* fields are
+                       # written by output_diags_for_cosp (cosp_diags_mod.f90) to lfric_cosp.nc at the end of the 4 steps (an average of the 4 steps' values), no initial output.
+                       # The Fortran is install/lfric_atm.xios-par-notrap, ONLY for this case: the parallel-NetCDF XIOS writes the UGRID file (the serial one stops
+                       # on it), and the build without -ffpe-trap lets XIOS average calipso_total_backscatter, whose level 0 is never set and then holds
+                       # heap leftovers (UPSTREAM_ISSUES N35). -mpi6: the same on 6 ranks (one panel each). nc_bits_args.txt (committed) says how the
+                       # test compares lfric_cosp.nc; it is not written here.
+      d=$R/atm/glob-$t; b=gal10-clim-cosp; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      cp -P "$R/atm/glob-$b/spec" "$d/"
+      $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_cosp'" io.write_initial=.false.
+      r=1; [ "$t" = gal10-clim-cosp-out-mpi6 ] && r=6
+      { echo "glob-$b with the COSP fields written: $(head -1 "$R/atm/glob-$b/case_info.txt")"
+        echo "reference made with install/lfric_atm.xios-par-notrap, $r rank(s): run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap $r"
+        echo "changes from glob-$b: io.write_diag=.true. (the 16 cosp__* fields are written by output_diags_for_cosp), io.diag_active_files='lfric_cosp' (the iodef.xml's lfric_cosp file: average, freq_op 1ts, written at the end of the 4 steps, so COSP runs on all 4), io.write_initial=.false."
+        echo "note: calipso_total_backscatter's level 0 is never set in the Fortran (UPSTREAM_ISSUES N35). The -ffpe-trap build stops on it in XIOS's average (LFRic gives the field the snan only with IEEE halting on); the notrap build leaves the field uninitialised, so level 0 of the file is heap leftovers (zeros, small values and some NaN, depending on the rank count), not reproducible. nc_bits_args.txt leaves that one level out of the bitwise comparison and requires NaN there in the port's file; the other 15 fields and levels 1-70 are compared bit for bit."; } > "$d/case_info.txt" ;;
     gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
       ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-stph/configuration.nml" \

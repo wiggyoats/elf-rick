@@ -127,3 +127,37 @@ if(EXISTS "${REFERENCE_DIR}/lfric_diag.nc")
     message(FATAL_ERROR "Port diagnostics file differs from the Fortran reference")
   endif()
 endif()
+
+# Output files compared bitwise (nc_bits_args.txt of the reference: a line "FILE.nc ARGS" for each, the arguments of
+# compare_nc_bits): the header by compare_nc.sh -h, the data bit for bit (NaN patterns included, which ncdump's text hides).
+if(EXISTS "${REFERENCE_DIR}/nc_bits_args.txt")
+  get_filename_component(tools_dir "${COMPARE}" DIRECTORY)
+  file(STRINGS "${REFERENCE_DIR}/nc_bits_args.txt" bits_lines REGEX "^[^#]")
+  foreach(line IN LISTS bits_lines)
+    separate_arguments(bits_args UNIX_COMMAND "${line}")
+    list(POP_FRONT bits_args bits_file)
+    if(NOT EXISTS "${REFERENCE_DIR}/${bits_file}")
+      message(STATUS "No Fortran ${bits_file} in ${REFERENCE_DIR}: its comparison is skipped")
+      continue()
+    endif()
+    if(NOT EXISTS "${WORK_DIR}/${bits_file}")
+      message(FATAL_ERROR "The port wrote no ${bits_file}")
+    endif()
+    execute_process(
+      COMMAND "${tools_dir}/compare_nc.sh" -h "${REFERENCE_DIR}/${bits_file}" "${WORK_DIR}/${bits_file}"
+      RESULT_VARIABLE nc_result
+      OUTPUT_VARIABLE nc_output)
+    message("${bits_file} ${nc_output}")
+    if(NOT nc_result EQUAL 0)
+      message(FATAL_ERROR "Port ${bits_file} header differs from the Fortran reference")
+    endif()
+    execute_process(
+      COMMAND "${COMPARE_NC_BITS}" "${REFERENCE_DIR}/${bits_file}" "${WORK_DIR}/${bits_file}" ${bits_args}
+      RESULT_VARIABLE nc_result
+      OUTPUT_VARIABLE nc_output)
+    message("${bits_file} ${nc_output}")
+    if(NOT nc_result EQUAL 0)
+      message(FATAL_ERROR "Port ${bits_file} differs from the Fortran reference")
+    endif()
+  endforeach()
+endif()

@@ -25,6 +25,9 @@ class Output {
   virtual bool is_active(const std::string& id) = 0;
   // Writes the owned values of a field, level by level.
   virtual void write(const std::string& id, const Field& field) = 0;
+  // Writes a field of the physics store that has no lfric::Field: `values` holds hdim owned columns of vdim values each (the
+  // column's block as the Fortran field holds it: ndata times the levels), as write_field_generic sends them.
+  virtual void write_columns(const std::string& id, const double* values, int vdim, int hdim) = 0;
   // Flushes and closes everything.
   virtual void finalise() = 0;
 };
