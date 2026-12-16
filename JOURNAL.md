@@ -5958,3 +5958,22 @@ Results (thr): `atm_scm_hd209458b` passes, all 120 steps, rho, theta and u check
 (1325 lines); `atm_glob_hd209458b` (C24, 10 steps, 1 rank, `--reference-order`) passes. Without the chemistry (flexchem_opt
 'none') the theta checksum changes, so the test does see the gases. Not ported: `flexchem_opt` other than `bs1999`/`none`,
 `h2o_rad_opt='prognostic'`, the suite's own spectra, and the C24 task's 6 ranks and later steps.
+
+## 2026-12-16 - IAU: the rest of the options (time_mixed, pertinc, addinf, bcorr, multifile, level_one_temp, dry density, iau_surf, iau_sst)
+
+### What was done
+
+- **Stand-in data** (`make_standin_iau.py`, new flags `--pert --tendency-pert --dry-rho --addinf --bcorr --ainc-multi --surf --sst`): the iau and pert files, first and multifile files of addinf, bcorr and ainc, land-surface (tile, snow-layer, soil temperature and moisture increments, missing-data value off the stand-in land mask, patches that reach the soil moisture limits) and SST increments. All synthetic, git-ignored.
+- **Cases** (`make_glob_cases.sh`): `glob-gal10-iau-da`, `-mixed`, `-eda` (the eda case is built on the dump-ancil case so the soil is real). Fortran run on each (about 50 s for 8 steps).
+- **Port** (`iau.cpp`, settings in `gungho_model.cpp/hpp`): a generic increment set per collection (ainc, pert, addinf, bcorr), the multifile reads at the start of the step, the four-source total with the Fortran's weights, the iau_main_alg window logic for time_window and time_mixed, level_one_temp (kernel and the temperature before/after add_iau_inc), dry density, the surface kernels (surf_inc_update, limit_soil_moist, weighted_ave) and the SST update.
+- **Result**: the three new cases match the Fortran bit for bit over 8 steps (all numeric log lines, all checksums); the two earlier IAU cases still do.
+
+### Found on the way
+
+- The port's physics sets `dzsnow` and `lake` only at its first physics call, after the initial IAU update; the Fortran has them already. `level_one_temp_inc` now initialises them (with snow on a tile the first update used rmdi layer thicknesses).
+- Fortran defect, UPSTREAM_ISSUES N34: `surf_inc_update_kernel` takes `sm_levels` and `nsmax` in the other order than the metadata and the algorithm pass them, so the fourth soil level never gets its temperature or moisture increment. Found because the after-IAU soil moisture maximum did not change in the Fortran with an increment of 6000 kg m-2 everywhere; reproduced in the port.
+- Several ranks: the Fortran aborts (6 ranks, `glob-gal10-iau` copy): "Using non parallel version of netcdf, switching in multiple_file mode for file : iau/iau_inc". Same cause as the start dump; not worked around.
+
+### Not ported
+
+`iau_outerloop`, several ranks, `iau_ts_start > 1` (N27), the coupled-only part of iau_sst, the snow analysis (N31).

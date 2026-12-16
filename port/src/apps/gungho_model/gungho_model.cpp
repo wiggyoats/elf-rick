@@ -188,12 +188,8 @@ Settings Settings::from_file(const std::string& path) {
         ph.unported = std::string(key) + "='" + v + "'";
       }
     }
-    for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
-             {"section_choice", "iau_sst"}, {"section_choice", "iau_surf"}})
-      if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
     if (nml.get_logical("section_choice", "iau", false)) {
-      // The incremental analysis update (iau.cpp): the analysis increments of a single file. Everything else the &iau namelist
-      // offers is refused.
+      // The incremental analysis update (iau.cpp)
       Settings::Iau& iau = s.iau;
       iau.on = true;
       iau.mode = nml.get_string("iau", "iau_mode", "instantaneous");
@@ -201,22 +197,51 @@ Settings Settings::from_file(const std::string& path) {
       iau.pc2 = nml.get_logical("iau", "iau_pc2", false);
       iau.wet_density = nml.get_logical("iau", "iau_wet_density", false);
       iau.tendency_ainc = nml.get_logical("iau", "iau_tendency_ainc", false);
+      iau.tendency_pertinc = nml.get_logical("iau", "iau_tendency_pertinc", false);
+      iau.tendency_addinf = nml.get_logical("iau", "iau_tendency_addinf", false);
+      iau.tendency_bcorr = nml.get_logical("iau", "iau_tendency_bcorr", false);
+      iau.use_pertinc = nml.get_logical("iau", "iau_use_pertinc", false);
+      iau.use_addinf = nml.get_logical("iau", "iau_use_addinf", false);
+      iau.use_bcorr = nml.get_logical("iau", "iau_use_bcorr", false);
+      iau.use_level_one_temp = nml.get_logical("iau", "iau_use_level_one_temp", false);
+      iau.ainc_multifile = nml.get_logical("iau", "iau_ainc_multifile", false);
+      iau.surf = nml.get_logical("section_choice", "iau_surf", false);
+      iau.sst = nml.get_logical("section_choice", "iau_sst", false);
+      const auto path = [&](const char* key) { return nml.raw("files", key) ? nml.get_string("files", key) : std::string(); };
+      iau.pert_path = path("iau_pert_path");
+      iau.addinf_path = path("iau_addinf_path");
+      iau.bcorr_path = path("iau_bcorr_path");
+      iau.surf_path = path("iau_surf_path");
+      iau.sst_path = path("iau_sst_path");
+      // (the instances of the multifile namelists; the Fortran ignores one with no profile name)
+      const auto files = [&](const std::string& group, std::vector<Settings::Iau::File>& out) {
+        for (int n = 0; n < nml.group_count(group); ++n) {
+          const lfric::NamelistFile inst = nml.instance(group, n);
+          if (!inst.raw(group, "name")) continue;
+          out.push_back({inst.get_string(group, "name"), inst.get_string(group, "filename"), inst.get_int(group, "start_time")});
+        }
+      };
+      files("iau_ainc_io", iau.ainc_io);
+      files("iau_addinf_io", iau.addinf_io);
+      files("iau_bcorr_io", iau.bcorr_io);
       iau.ts_start = nml.raw("iau", "iau_ts_start") ? nml.get_int("iau", "iau_ts_start") : 1;
       iau.window_length = nml.raw("iau", "iau_window_length") ? nml.get_int("iau", "iau_window_length") : 0;
       const auto refuse = [&](const std::string& what) {
         if (ph.unported.empty()) ph.unported = "iau: " + what;
       };
-      if (iau.mode != "instantaneous" && iau.mode != "time_window") refuse("iau_mode='" + iau.mode + "'");
-      if (nml.get_logical("iau", "iau_ainc_multifile", false)) refuse("iau_ainc_multifile=.true. (the increments read in several files)");
+      if (iau.mode != "instantaneous" && iau.mode != "time_window" && iau.mode != "time_mixed") refuse("iau_mode='" + iau.mode + "'");
       if (nml.get_logical("iau", "iau_outerloop", false)) refuse("iau_outerloop=.true.");
-      if (nml.get_logical("iau", "iau_use_addinf", false)) refuse("iau_use_addinf=.true. (additive inflation)");
-      if (nml.get_logical("iau", "iau_use_bcorr", false)) refuse("iau_use_bcorr=.true. (bias correction)");
-      if (nml.get_logical("iau", "iau_use_pertinc", false)) refuse("iau_use_pertinc=.true. (control-pert increments)");
-      if (nml.get_logical("iau", "iau_use_level_one_temp", false)) refuse("iau_use_level_one_temp=.true.");
-      if (!iau.wet_density) refuse("iau_wet_density=.false. (dry density increments: the suite's file definition has no such field)");
-      if (iau.mode == "time_window" && iau.ts_start != 1)
-        refuse("iau_ts_start > 1 (the Fortran stops: UPSTREAM_ISSUES N27)");
+      if ((iau.ainc_multifile || iau.use_addinf || iau.use_bcorr) && !nml.get_logical("io", "multifile_io", false))
+        refuse("increments read in several files without io multifile_io (the Fortran never reads them)");
+      if (iau.use_pertinc && iau.pert_path.empty()) refuse("iau_use_pertinc without iau_pert_path");
+      if ((iau.use_addinf && iau.addinf_path.empty()) || (iau.use_bcorr && iau.bcorr_path.empty()))
+        refuse("additive inflation or bias correction without a first file (iau_addinf_path, iau_bcorr_path)");
+      if ((iau.surf && iau.surf_path.empty()) || (iau.sst && iau.sst_path.empty())) refuse("iau_surf or iau_sst without its file");
+      if (iau.mode != "instantaneous" && iau.ts_start != 1) refuse("iau_ts_start > 1 (the Fortran stops: UPSTREAM_ISSUES N27)");
       if (parallel::size() > 1) refuse("several processes (XIOS here has no parallel netCDF)");
+    } else {
+      for (const char* key : {"iau_sst", "iau_surf"})
+        if (nml.get_logical("section_choice", key, false) && ph.unported.empty()) ph.unported = std::string(key) + "=.true. without iau";
     }
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
     // conservation.cpp and moisture_conservation: the budgets and the water species.

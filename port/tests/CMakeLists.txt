@@ -409,6 +409,17 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the initial state (iau_mode 'instantaneous'); 1 process, as XIOS here has no parallel netCDF
       "gungho_model|atm_glob_gal10_iau|atm/glob-gal10-iau|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_iau_inst|atm/glob-gal10-iau-inst|1|1|--program-name=lfric_atm --reference-order"
+      # the suite's cycling opts (rose-app-da.conf, -eda.conf, -eda_jada.conf) on stand-in increment files, scaled to 8 steps:
+      # 'instantaneous' with additive inflation and bias correction applied as tendencies every step, their files (multifile_io)
+      # read at the initialisation and replaced at steps 3, 4 and 5
+      "gungho_model|atm_glob_gal10_iau_da|atm/glob-gal10-iau-da|1|1|--program-name=lfric_atm --reference-order"
+      # 'time_mixed' (analysis increments at the initialisation, control-pert increments over the window, as tendencies), the
+      # level-one temperature with snow on four tiles, and dry-density increments
+      "gungho_model|atm_glob_gal10_iau_mixed|atm/glob-gal10-iau-mixed|1|1|--program-name=lfric_atm --reference-order"
+      # 'time_window' with the analysis increments in three files (the second and third read at steps 2 and 3), pert increments,
+      # additive inflation, bias correction, level-one temperature and the land-surface and SST increments, on the C12 start dump
+      # with stand-in ancillaries
+      "gungho_model|atm_glob_gal10_iau_eda|atm/glob-gal10-iau-eda|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with nudging of theta and the wind towards a reference file (reference/scripts/make_standin_nudging.py): the
       # newtonian method (theta_forcing and wind_forcing 'nudging', relaxation time 1 h, spin-up 1 h to 2 h), 1 process
       "gungho_model|atm_glob_gal10_nudge_newtonian|atm/glob-gal10-nudge-newtonian|1|1|--program-name=lfric_atm --reference-order"
