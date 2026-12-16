@@ -45,11 +45,11 @@ dynamics and physics options but not the data paths.
 | scm_ral4_comp_tran_ref | yes (test `regression_atm_scm_ral4_comp_tran_ref`) | passes, bit-for-bit |
 | scm_ral4_dice2 | yes (test `regression_atm_scm_ral4_dice2`) | passes, bit-for-bit |
 | scm_ukca_land, scm_ukca_sea | yes (tests; RADAER tables supplied 2026-12-14) | as the suite runs them, RADAER on: all 432 steps bit for bit (`atm_scm_ukca_land`, `atm_scm_ukca_sea`, 2026-12-14) |
-| scm_hd209458b | no | `chemistry='um'` not ported |
+| scm_hd209458b | yes (test `regression_atm_scm_hd209458b`; ga9 spectra in place of socrates-spectral hd209458b, no diagnostic file) | with the ga9 spectra, all 120 steps bit for bit (2026-12-16) |
 | rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
 | camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
-| hd209458b-C24 | no (needs socrates-spectral) | `chemistry='um'` not ported |
+| hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 1 rank) | with the ga9 spectra, 10 of its 120 steps bit for bit on 1 rank (2026-12-16); the task's 6 ranks not run |
 | thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
 
 ## Tier B: global, from Met Office data (run here with an analytic start)
@@ -116,7 +116,11 @@ threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk
    (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
    comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
 8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
-   locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14).
+   locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14). The two hd209458b tasks
+   (`chemistry='um'`, `chem_scheme='flexchem'`, `flexchem_opt='bs1999'`, a dry 9000 km deep hot Jupiter) are bit for
+   bit with the ga9 spectra (2026-12-16: `scm-hd209458b`, 120 steps; `glob-hd209458b`, C24, 10 steps). Not ported:
+   `flexchem_opt` other than `bs1999`/`none`, `h2o_rad_opt='prognostic'`; and the suite's own spectra
+   (socrates-spectral hd209458b, camembert_case3_gj1214b still stops on its missing spectral file).
 9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
    ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
    ~~LBCs from file~~ (done 2026-12-15 with a synthetic stand-in file; the Met Office data is item 11).

@@ -1,4 +1,5 @@
 #include "apps/gungho_model/chemistry_fields.hpp"
+#include "physics/kernels/flexchem_bs1999.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/nudging.hpp"
 #include "apps/gungho_model/ancil.hpp"
@@ -128,7 +129,7 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   // init_chemistry_fields: "chem_scheme == chem_scheme_<a> .or. chem_scheme == chem_scheme_<b> ..."
   if (c.find("chem_scheme == chem_scheme_") != std::string::npos) {
     const std::string cs = nml.get_string("chemistry", "chem_scheme", "none");
-    if (cs != "none" && cs != "offline_ox" && cs != "strattrop" && cs != "strat_test")
+    if (cs != "none" && cs != "offline_ox" && cs != "strattrop" && cs != "strat_test" && cs != "flexchem")
       throw std::runtime_error("atm init: chem_scheme '" + cs + "' is not ported");
     std::size_t at = 0;
     while ((at = c.find("chem_scheme == chem_scheme_", at)) != std::string::npos) {
@@ -292,6 +293,14 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (chem == "strattrop" || chem == "strat_test") {
       if (strattrop_tracers().count(n)) return 1;
       if (strattrop_emissions().count(n)) return nml_.get_string("section_choice", "aerosol", "none") == "um";
+    }
+    // The gases the radiation can read from the chemistry fields (create_physics_prognostics: allocated with an 'ancil' or
+    // 'prognostic' gas, else empty; the chemistry schemes above are checked first)
+    static const std::set<std::string> rad_gases = {"ch4", "co", "co2", "h2o", "hcn", "n2o", "nh3", "he", "n2", "o2", "cs", "k", "li",
+                                                    "na", "rb", "tio", "vo", "h2", "so2"};
+    if (rad_gases.count(n)) {
+      const std::string opt = nml_.get_string("radiative_gases", n + "_rad_opt", "off");
+      if (opt == "ancil" || opt == "prognostic") return 1;
     }
     // (l_albedo_obs: the observed albedos and their scaling; empty otherwise)
     if (n == "albedo_obs_vis" || n == "albedo_obs_nir" || n == "albedo_obs_scaling")
@@ -1287,9 +1296,9 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   const Settings& s = m.settings;
   const int nc = store.ncells;
   const double dt = s.dt;
-  // (h2o is mr_n(imr_v) here: h2o_rad_opt other than the mixing ratio is not ported)
-  if (nml_.get_string("radiative_gases", "h2o_rad_opt", "") == "ancil") throw std::runtime_error("atm physics: h2o_rad_opt ancil is not ported");
-  const Alias alias = {{"h2o", mrn_n(imr_v)}, {"o3", "ozone"}, {"mr(imr_cl)", mrn_n(imr_cl)}, {"dz_in_wth", "dz_wth"}};
+  // (h2o_rad_opt 'ancil': the gas is the chemistry field h2o, which the store holds under that name)
+  Alias alias = {{"h2o", mrn_n(imr_v)}, {"o3", "ozone"}, {"mr(imr_cl)", mrn_n(imr_cl)}, {"dz_in_wth", "dz_wth"}};
+  if (nml_.get_string("radiative_gases", "h2o_rad_opt", "") == "ancil") alias.erase("h2o");
   const bool rad_any = rad_this || rad_inc;
   if (rad_any) {
     fresh("d_mass");
@@ -1478,6 +1487,10 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     if (nml_.get_logical("microphysics", "turb_gen_mixph", false)) store.call("mphys_turb_gen.2", {}, {{"dz_in_wth", "dz_wth"}});
     if (store.has("dmv_mphys")) setval_X(store["dmv_mphys"], store[dmrn("dmr_mphys", imr_v)]);
   }
+
+  // flexchem_alg: before the radiation, which reads the abundances
+  if (nml_.get_string("section_choice", "chemistry", "none") == "um" && nml_.get_string("chemistry", "chem_scheme", "none") == "flexchem")
+    flexchem_alg();
 
   // the radiation: the cloud for it, the sun, the albedos, then the fluxes
   bool rad_this = false, rad_inc = false, cosp_this = false, cosp_always = false;
@@ -2177,6 +2190,27 @@ void AtmPhysics::electric_main(const double dt) {
       flash_pot = 0.0;
     }
     fp.r[m2] = flash_pot >= flashmin ? flash_pot : 0.0;
+  }
+}
+
+// flexchem_alg_mod: flexchem_bs1999_kernel_type over the owned columns, then the diagnostics (written to no file here).
+void AtmPhysics::flexchem_alg() {
+  using namespace atm;
+  const std::string opt = nml_.get_string("chemistry", "flexchem_opt", "none");
+  if (opt == "none") return;
+  if (opt != "bs1999") throw std::runtime_error("atm physics: flexchem_opt '" + opt + "' is not ported");
+  rad_pressure_temperature();
+  const Fld &p = store["pressure_in_wth"], &t = store["temperature_in_wth"];
+  Fld &h2o = store["h2o"], &co = store["co"], &ch4 = store["ch4"], &nh3 = store["nh3"], &h2 = store["h2"], &he = store["he"],
+      &cs = store["cs"], &k = store["k"], &li = store["li"], &na = store["na"], &rb = store["rb"], &tio = store["tio"],
+      &vo = store["vo"];
+  for (const Fld* f : {&h2o, &co, &ch4, &nh3, &h2, &he, &cs, &k, &li, &na, &rb, &tio, &vo})
+    if (f->empty) throw std::runtime_error("atm physics: flexchem needs the gas " + f->name + " set to 'ancil' in radiative_gases");
+  for (int c = 0; c < store.nowned; ++c) {
+    const int32_t map_wth = p.fs->dofmap_host(c, 0) + 1;
+    lfric::physics::flexchem_bs1999_code(store.nlayers, p.r.data(), t.r.data(), h2o.r.data(), co.r.data(), ch4.r.data(),
+                                         nh3.r.data(), h2.r.data(), he.r.data(), tio.r.data(), vo.r.data(), na.r.data(),
+                                         k.r.data(), li.r.data(), rb.r.data(), cs.r.data(), 2, int32_t(p.r.size()), &map_wth);
   }
 }
 

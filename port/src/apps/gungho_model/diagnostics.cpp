@@ -86,8 +86,9 @@ r_def l2_norm(Model& model, const Field& f) {
 void initialise_output(Model& model) {
   const Config::Io& io = model.config.io;
   // XIOS output of planar meshes is not ported; with no diagnostic output
-  // requested there is nothing for it to write (the port writes no checkpoints).
-  if (io.use_xios_io && (io.write_diag || model.u.fs().mesh().is_spherical())) {
+  // requested (write_diag off, or on with no diagnostic file active, as the flexchem case needs: its chemistry fields write
+  // only when write_diag is on) there is nothing for it to write (the port writes no checkpoints).
+  if (io.use_xios_io && ((io.write_diag && !io.diag_active_files.empty()) || model.u.fs().mesh().is_spherical())) {
     io::XiosSetup s;
     s.client_id = "gungho_model";
     s.context_id = "gungho_atm";
@@ -129,8 +130,8 @@ void write_diagnostics(Model& model, const int timestep) {
   if (!init && timestep % io.diagnostic_frequency != 0) return;
   io::Output* out = model.output.get();
   const std::string prefix = init ? "init_" : "";
-  // diagnostic_to_be_sampled: always true without XIOS.
-  const auto sampled = [&](const std::string& id) { return out == nullptr || out->is_active(id); };
+  // diagnostic_to_be_sampled: always true without XIOS; with XIOS but no output made (no diagnostic file active), never.
+  const auto sampled = [&](const std::string& id) { return out == nullptr ? !io.use_xios_io : out->is_active(id); };
   const auto write = [&](const std::string& id, const Field& f) {
     if (out && out->is_active(prefix + id)) out->write(prefix + id, f);
   };
