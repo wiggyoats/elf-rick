@@ -6106,3 +6106,17 @@ The two features that the port still refused on several processes now match the 
 
   glob_aqua after: time steps 36 s, of which the loops (`LFRIC_PROFILE`) are about 13 s, the prefetches 2 s, device compute 2 s; the rest is host code (translated physics, field allocation, which Kokkos fences on, and the host_libm kernels).
 - **Left**: (1) host code between loops (physics, host_libm kernels) still reads managed memory by page fault; prefetching to the host before the physics calls, or running more of it on the device, is the next lever. (2) Reference-order coloured loops stay on the host: device colouring sums shared dofs in colour order, not cell order, so they would not be bit for bit. (3) Ordered reductions need a serial sum (about 80 us each now). (4) Halo exchange on several ranks still copies through whole-field page faults. (5) Device libm: 74 kernels are `host_libm` (transport 15, gungho_model 10, physics 9, si_operators 5, ...); a bit-exact device libm would let them, and the field migrations they cause, leave the host. Not started, no change to results.
+
+## 2026-12-17 - GPU speed: pool the managed field allocations
+
+- **Host-side physics prefetch tried, no gain.** The translated physics works on host copies (`import_field` / `export_field` in atm_fields.cpp copy a field's values out and back), so prefetching the fields to the host before the copy changed nothing (glob_aqua 36.1 s -> 35.7 s, gal10 51.2 -> 51.3); not kept. The physics kernels themselves are 7.1 s of the 36 s (`LFRIC_PHYS_TIMING=1`: lw 2.1, mphys 1.4, sw 1.0, conv_gr 0.9).
+- **Real cause of the rest: field allocation.** gdb stack samples showed a quarter of the run inside `make_shared_allocation_record` (Kokkos fences around every managed allocation). A timer in the `FieldT` constructor (`alloc:field` in the profile) showed 31621 allocations taking 10.8 s in glob_aqua (0.34 ms each), before counting the frees.
+- **Fix** (field.hpp): on a CUDA build a field's data goes back to a pool of same-sized views when the last copy of the field dies, and is zeroed (`deep_copy`) when handed out again, so a new field is still all zeros. The pool is emptied by a Kokkos finalize hook. `LFRIC_NO_FIELD_POOL=1` turns it off. Allocation time is now 1.1 s for the same 31621 fields. No change on host builds.
+- **Times** (1 rank, ctest wall seconds, shared machine):
+
+| case | CPU thr (loaded) | before this commit | after |
+|---|---|---|---|
+| glob_aqua | 43 | 38 | 29 |
+| glob_gal10 | 77 | 54 | 47 |
+
+- **Checks:** thr 342 of 342; on the GPU the 72 single-rank glob and scm atm cases and the 20 mpi6 atm cases pass (run as five ctest groups of at most 24 cases, each one gpu_run.py call).
