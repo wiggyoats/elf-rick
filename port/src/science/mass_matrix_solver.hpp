@@ -62,7 +62,7 @@ struct MassMatrixSolverSettings {
 // arrays (0:nlayers) are fixed-size here, up to max_tri.
 struct operator_tri_solve_kernel {
   static constexpr const char* name = "operator_tri_solve";
-  static constexpr int max_tri = 512;  // largest column (levels + 1)
+  static constexpr int max_tri = lfric::max_column_layers;  // largest column (levels + 1)
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),  // y
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1)),   // x

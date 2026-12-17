@@ -88,7 +88,7 @@ struct leonard_term_th_kernel {
       for (int k = 0; k <= nlayers; ++k) field_inc(0, k) = 0.0;
       return;
     }
-    constexpr int max_levels = 512;
+    constexpr int max_levels = lfric::max_column_layers;
     r_def flux[max_levels + 1], rho_rsq[max_levels + 1];
     for (int k = 1; k <= bl_levels; ++k)
       rho_rsq[k] = rho(0, k) * (height_w3(0, k) + planet_radius) * (height_w3(0, k) + planet_radius);
@@ -187,7 +187,7 @@ struct leonard_term_u_kernel {
       }
     }
     const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
-    constexpr int max_levels = 512;
+    constexpr int max_levels = lfric::max_column_layers;
     r_def kl_fd1[max_levels + 1], flux[max_levels + 1], rho_rsq_fd1[max_levels + 1], dtrdzrho_fd2[max_levels + 1];
     for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
       const int df = face_from_face_selector(j, ew, ns) + 1;

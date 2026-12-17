@@ -301,7 +301,7 @@ struct ffsl_flux_z_ppm_kernel {
                                               scalar(GH_REAL, GH_READ),                // min_val
                                               scalar(GH_LOGICAL, GH_READ));            // log_space
   static constexpr auto operates_on = CELL_COLUMN;
-  static constexpr int max_layers = 512;
+  static constexpr int max_layers = lfric::max_column_layers;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<4>& dl_dz,
                                const psy::in<>& dz, const psy::in<>& detj, const r_def dt, const int monotone,
@@ -380,7 +380,7 @@ struct ffsl_flux_z_nirvana_kernel {
                                               scalar(GH_LOGICAL, GH_READ),             // log_space
                                               scalar(GH_INTEGER, GH_READ));            // monotone_above
   static constexpr auto operates_on = CELL_COLUMN;
-  static constexpr int max_layers = 512;
+  static constexpr int max_layers = lfric::max_column_layers;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<3>& dla_dz,
                                const psy::in_vector<3>& dlb_dz, const psy::in<>& dz, const psy::in<>& detj,
@@ -982,7 +982,7 @@ struct watkins_kernel {
 // are fields on the transported field's space, one value per level.
 // ---------------------------------------------------------------------------------------------------------------
 
-inline constexpr int vsl_max_levels = 512;  // the longest column (levels + 2)
+inline constexpr int vsl_max_levels = lfric::max_column_layers;  // the longest column (levels + 2)
 
 KOKKOS_INLINE_FUNCTION r_def vsl_sign(const r_def a, const r_def b) { return Kokkos::copysign(Kokkos::fabs(a), b); }
 
