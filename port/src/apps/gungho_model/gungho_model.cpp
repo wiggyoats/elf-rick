@@ -1752,7 +1752,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
 
   // gungho_init_fields: the energy correction's starting energy and mass (after the ancillaries, with the derived fields set)
-  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_initialise(model);
+  if (s.use_physics && s.physics.encorr_usage != "none") {
+    energy_correction_initialise(model);
+    if (model.config.io.checkpoint_read) read_checkpoint_encorr(model);
+  }
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);

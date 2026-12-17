@@ -48,3 +48,6 @@ reference/atm/*/nudging/
 
 # Checkpoints of the checkpoint/restart cases (large; made by run_atm.sh)
 reference/atm/glob-gal10-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-stph-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-clim-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-ageenc-ckpt-*/restart_*.nc

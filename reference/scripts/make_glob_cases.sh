@@ -465,6 +465,31 @@ PY
                        echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
       esac
       echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+    gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
+                   # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
+                   # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
+                   # as gal10-ckpt-*, but the checkpoint (stem restart_gal10_stph) is written at the end of step 2 / 3 and holds the random seed
+                   # and the SPT and SKEB spectral arrays; -r2 / -r3 restart from the Fortran's file to step 4. (reference_reset_time is two steps,
+                   # so step 3 also carries the reference-state fields.)
+      b=${t%%-ckpt*}; bb=$b; [ "$b" = gal10-ageenc ] && bb=gal10; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$bb/$f" "$d/"; done
+      for l in spec lut precalc; do [ -L "$R/atm/glob-$bb/$l" ] && cp -P "$R/atm/glob-$bb/$l" "$d/"; done
+      [ "$b" = gal10-ageenc ] && $P "$d/configuration.nml" transport.transport_ageofair=.true. energy_correction.encorr_usage="'apply'" energy_correction.reset_hours=1
+      if [ "$b" = gal10-clim ]; then
+        # the climate suites' iodef includes grid_def_radaer_ctl.xml, which defines the "_cf" grids of the aerosol fields (var_full_face_grid_cf) the
+        # checkpoint needs; the shared glob-gal10-clim/iodef.xml (the nwp one) lacks it. COSP is off (its fields are not checkpointed by the port).
+        cp -L "$R/atm/glob-gal10-clim/iodef.xml" "$d/iodef.xml"
+        sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+        $P "$d/configuration.nml" cosp.l_cosp=.false.
+      fi
+      n=${t: -1}; stem=restart_${b//-/_}; w=${stem}_$(printf %010d $n).nc
+      case $t in
+        *-w*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true. time.timestep_end="'$n'"
+              echo "$w" > "$d/nc_bits_args.txt" ;;
+        *-r*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_read=.true. time.timestep_start="'$((n+1))'" time.timestep_end="'4'"
+              echo "$w" > "$d/restart_in.txt" ;;
+      esac
+      echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
     gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
                    # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
                    # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.

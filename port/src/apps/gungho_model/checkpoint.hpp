@@ -43,5 +43,7 @@ bool restart_needs_reference_operators(const Model& model);
 std::string checkpoint_read_path(const Model& model);
 void read_checkpoint_prognostics(Model& model);
 void read_checkpoint_physics(Model& model);
+// gungho_init_fields: the energy correction's temperature_correction_rate (after energy_correction_initialise zeroes it).
+void read_checkpoint_encorr(Model& model);
 
 }  // namespace gungho_model
