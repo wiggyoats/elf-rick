@@ -25,8 +25,12 @@
 
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/ffsl_kernels.hpp"
 #include "apps/gungho_model/lam_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/physics_kernels.hpp"
+#include "apps/gungho_model/skeb_kernels.hpp"
 #include "infrastructure/gfortran_random.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/parallel.hpp"
@@ -41,6 +45,7 @@
 #include "science/idealised.hpp"
 #include "science/intergrid.hpp"
 #include "science/kernels.hpp"
+#include "science/mass_matrix_solver.hpp"
 #include "science/operators.hpp"
 
 namespace gungho_model {
@@ -64,6 +69,7 @@ struct StphState {
   std::vector<double> lat_w2;           // ... and on its W2
   std::shared_ptr<const lfric::FunctionSpace> w3_2d, w2_2d;
   std::vector<double> rmult_w0, rmult_w1;  // get_rmultiplicity_fv
+  std::optional<lfric::Operator> div_h, project_w3_to_w1;  // the finite-element SKEB options' operators, built on first use
   Fld dx_at_w2, da_at_w2, panel_id;     // panel_id laid out as a W3 field (its value in every layer)
   int level2km = 0, model_wavenumber_max = 0;
   std::vector<std::int32_t> blpert_area;  // blpert: 1 in the owned columns that may be perturbed
@@ -731,6 +737,77 @@ void AtmPhysics::spt_main(Fld& dtheta_stph, Fld& dmv_stph) {
   }
 }
 
+// skeb_ndisp_alg (skeb_numerical_dissipation 'fe'): the biharmonic dissipation from the gradients of the horizontal
+// divergence and of the vertical vorticity of the wind at the start of the step, worked out with the finite-element
+// operators, written to the W3 field ndisp.
+void AtmPhysics::skeb_ndisp_fe(const lfric::Field& u, Fld& ndisp_fld) {
+  namespace sk = skeb_kernels;
+  using lfric::Field;
+  Model& m = model_;
+  StphState& st = *stph_;
+  lfric::FemConstants& cst = *m.constants;
+  const lfric::Coordinates& coords = m.coordinates;
+  const auto w1 = m.fs(FsKind::W1), w2h = m.fs(FsKind::W2H), w2 = m.fs(FsKind::W2), w3 = m.fs(FsKind::W3);
+  const double dt = m.settings.dt;
+  if (!st.div_h) {
+    st.div_h.emplace(w3, w2h, "div_h");
+    lfric::ops::compute_div_operator(*st.div_h, coords, cst.quadrature());
+  }
+  const lfric::Operator& div_h = *st.div_h;
+  const lfric::Operator& m3_inv = cst.inverse_mass_matrix_w3();
+  const lfric::Operator& curl = cst.curl();
+  const FfslMeshConstants& fc = get_ffsl_mesh_constants(m);
+  const auto selector_ew = lfric::psy::read_only(fc.face_selector_ew, *fc.w3_2d),
+             selector_ns = lfric::psy::read_only(fc.face_selector_ns, *fc.w3_2d);
+
+  Field u_h(w2h, "u_h"), r_div_u(w3, "r_div_u"), div_u_h(w3, "div_u_h"), xi(w1, "xi"), r_xi(w1, "r_xi"),
+      r_u(w2h, "r_u"), grad_div_u(w2h, "grad_div_u"), grad_perp_xi(w2, "grad_perp_xi"), norm_gu(w3, "norm_gu"),
+      norm_xi(w3, "norm_xi"), ndisp(w3, "ndisp");
+  std::array<Field, 3> physical_grad_div, physical_grad_xi;
+  for (int i = 0; i < 3; ++i) {
+    physical_grad_div[i] = Field(w3, "physical_grad_div");
+    physical_grad_xi[i] = Field(w3, "physical_grad_xi");
+    lfric::builtins::setval_c(physical_grad_div[i], 0.0);
+    lfric::builtins::setval_c(physical_grad_xi[i], 0.0);
+  }
+  using lfric::psy::invoke;
+  // the horizontal divergence at cell centres, the vertical vorticity in W1
+  lfric::builtins::setval_c(u_h, 0.0);
+  invoke(ffsl_k::extract_uv_kernel{}, u_h, u, selector_ew, selector_ns);
+  lfric::ops::dg_matrix_vector(r_div_u, u_h, div_h);
+  lfric::ops::dg_matrix_vector(div_u_h, r_div_u, m3_inv);
+  lfric::builtins::setval_c(r_xi, 0.0);
+  lfric::ops::transpose_matrix_vector(r_xi, u, curl);
+  lfric::ops::enforce_bc(r_xi);
+  lfric::builtins::setval_c(xi, 0.0);
+  lfric::mass_matrix_solver_alg(cst, m.settings.solver, xi, r_xi);
+  invoke(sk::set_w1h_dofs_kernel{}, xi, 0.0);
+  // the gradients: the strong curl of xi, the weak gradient of the divergence
+  invoke(sk::strong_curl_kernel{}, grad_perp_xi, xi);
+  lfric::builtins::inc_a_times_X(0.5, grad_perp_xi);
+  lfric::builtins::setval_c(r_u, 0.0);
+  lfric::ops::transpose_matrix_vector(r_u, div_u_h, div_h);
+  lfric::builtins::inc_a_times_X(-1.0, r_u);
+  lfric::ops::enforce_bc(r_u);
+  lfric::builtins::setval_c(grad_div_u, 0.0);
+  lfric::mass_matrix_solver_alg(cst, m.settings.solver, grad_div_u, r_u);
+  // their norms
+  lfric::builtins::setval_c(norm_gu, 0.0);
+  lfric::builtins::setval_c(norm_xi, 0.0);
+  invoke(sk::dg_convert_hdiv_field_kernel{coords.transform}, physical_grad_xi, grad_perp_xi, coords.chi, coords.panel_id);
+  invoke(sk::dg_convert_hdiv_field_kernel{coords.transform}, physical_grad_div, grad_div_u, coords.chi, coords.panel_id);
+  invoke(sk::dot_product_of_components_kernel{}, norm_gu, physical_grad_div);
+  invoke(sk::dot_product_of_components_kernel{}, norm_xi, physical_grad_xi);
+  lfric::builtins::X_plus_Y(ndisp, norm_gu, norm_xi);
+  // delta_x = planet_radius sin(360 / (2 n_max) degrees), k_amp = 3 delta_x^4 / (128 dt)
+  const double delta_x = lfric::physics::planet_constants_mod::planet_radius *
+                         std::sin(360.0 / double(2 * st.model_wavenumber_max) * lfric::degrees_to_radians);
+  const double dx2 = delta_x * delta_x;
+  const double k_amp = 3.0 * (dx2 * dx2) / (128.0 * dt);
+  lfric::builtins::inc_a_times_X(k_amp, ndisp);
+  import_field(ndisp_fld, ndisp, store.ncells);
+}
+
 void AtmPhysics::skeb_main(Fld& du_stph) {
   Model& m = model_;
   const lfric::NamelistFile& n = nml_;
@@ -739,8 +816,10 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
   auto gi = [&](const char* k) { return n.get_int("stochastic_physics", k); };
   auto gl = [&](const char* k) { return n.get_logical("stochastic_physics", k, false); };
   auto gs = [&](const char* k) { return n.get_string("stochastic_physics", k, ""); };
-  if (gs("skeb_numerical_dissipation") != "fd" || gs("skeb_rot_du") != "fd" || gs("skeb_div_du") != "fd")
-    throw std::runtime_error("stochastic physics: SKEB is ported with the 'fd' options only");
+  for (const char* o : {"skeb_numerical_dissipation", "skeb_rot_du", "skeb_div_du"})
+    if (gs(o) != "fd" && gs(o) != "fe") throw std::runtime_error(std::string("stochastic physics: ") + o + " must be 'fd' or 'fe'");
+  const bool fe_ndisp = gs("skeb_numerical_dissipation") == "fe", fe_rot = gs("skeb_rot_du") == "fe",
+             fe_div = gs("skeb_div_du") == "fe";
   const int nl = store.nlayers;
   const double dt = m.settings.dt;
   const int bottom = gi("skeb_level_bottom"), top = gi("skeb_level_top");
@@ -775,7 +854,10 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
       inc_a_times_X(std::sqrt(216.0 / double(st.model_wavenumber_max)), cdisp);
     inc_X_plus_bY(total_disp, g("skeb_convective_dissipation_factor"), cdisp);
   }
-  {
+  if (fe_ndisp) {
+    if (!u_n_) throw std::runtime_error("stochastic physics: the finite-element numerical dissipation needs the wind at the start of the step");
+    skeb_ndisp_fe(*u_n_, ndisp);
+  } else {
     // the finite-difference numerical dissipation: vorticity and divergence, then their biharmonic
     Fld divergence = make_field("divergence", w3), vorticity = make_field("vorticity", w1);
     Fld u_phys = store["u_physics"];
@@ -847,25 +929,79 @@ void AtmPhysics::skeb_main(Fld& du_stph) {
 
   Fld du_skeb = make_field("du_skeb", w2), du_rot = make_field("du_rot_w2", w2), du_div = make_field("du_div_w2", w2),
       field_w2 = make_field("field_w2", w2);
-  // rotational: psif_hat averaged to the vertical edges, its curl
-  w3_to_w1(psif_hat);
-  each_owned([&](int c) {
-    const auto m2 = cmap(*w2, c), m1 = cmap(*w1, c);
-    stph::skeb_durot_code(du_rot.r.data(), field_w1.r.data(), dx.r.data(), bottom, top, m2.data(), m1.data());
-  });
-  inc_X_times_Y(du_rot, st.da_at_w2);
-  // divergent: the gradient of psif_hat, signed by the hemisphere
-  {
-    exchange(store, psif_hat);
-    const auto& cross_w3 = w3->stencil_cross(1);
-    each_owned([&](int c) {
-      const CellStencil s = stencil(cross_w3, 1, c);
-      const auto m2 = cmap(*w2, c), mlat = cmap(*st.w2_2d, c);
-      stph::skeb_dudiv_code(du_div.r.data(), psif_hat.r.data(), s.map.data(), dx.r.data(), st.lat_w2.data(), bottom,
-                            top, m2.data(), mlat.data());
-    });
+  // the finite-element options work on the model's own fields
+  std::optional<lfric::Field> psif_f;
+  if (fe_rot || fe_div) {
+    psif_f.emplace(w3, "psif_hat");
+    export_field(psif_hat, *psif_f, store.ncells);
   }
-  inc_X_times_Y(du_div, st.da_at_w2);
+  const lfric::Coordinates& coords = m.coordinates;
+  if (fe_rot) {
+    // psif_hat projected to W1V (the vertical component of the local vector, integrated), the mass matrix inverted,
+    // then the strong curl, times -1 (the sign of a streamfunction)
+    if (!st.project_w3_to_w1) {
+      st.project_w3_to_w1.emplace(w1, w3, "project_r_dot_to_w1");
+      lfric::psy::invoke(skeb_kernels::project_ws_to_w1_operator_kernel{coords.transform, m.meshes.prime->is_spherical()},
+                         *st.project_w3_to_w1, coords.chi, coords.panel_id, 3, m.constants->quadrature());
+    }
+    lfric::Field psif_hat_w1(w1, "psif_hat_w1"), r_psif_hat(w1, "r_psif_hat"), du_rot_f(w2, "du_rot_w2");
+    lfric::builtins::setval_c(psif_hat_w1, 0.0);
+    lfric::builtins::setval_c(r_psif_hat, 0.0);
+    lfric::builtins::setval_c(du_rot_f, 0.0);
+    lfric::ops::matrix_vector(r_psif_hat, *psif_f, *st.project_w3_to_w1);
+    lfric::mass_matrix_solver_alg(*m.constants, m.settings.solver, psif_hat_w1, r_psif_hat);
+    lfric::psy::invoke(skeb_kernels::strong_curl_kernel{}, du_rot_f, psif_hat_w1);
+    lfric::builtins::inc_a_times_X(-1.0, du_rot_f);
+    import_field(du_rot, du_rot_f, store.ncells);
+  } else {
+    // rotational: psif_hat averaged to the vertical edges, its curl
+    w3_to_w1(psif_hat);
+    each_owned([&](int c) {
+      const auto m2 = cmap(*w2, c), m1 = cmap(*w1, c);
+      stph::skeb_durot_code(du_rot.r.data(), field_w1.r.data(), dx.r.data(), bottom, top, m2.data(), m1.data());
+    });
+    inc_X_times_Y(du_rot, st.da_at_w2);
+  }
+  if (fe_div) {
+    // the weak gradient of psif_hat in W2 (no vertical part), the mass matrix inverted, then the sign of the
+    // hemisphere
+    lfric::Field r_du_div(w2, "r_du_div_w2"), du_div_f(w2, "du_div_w2");
+    lfric::builtins::setval_c(r_du_div, 0.0);
+    lfric::builtins::setval_c(du_div_f, 0.0);
+    lfric::ops::transpose_matrix_vector(r_du_div, *psif_f, m.constants->div());
+    lfric::builtins::inc_a_times_X(-1.0, r_du_div);
+    lfric::ops::enforce_bc(r_du_div);
+    lfric::psy::invoke(phys::set_any_dof_kernel{}, r_du_div, 6, 0.0);  // T: the top face of every cell
+    lfric::mass_matrix_solver_alg(*m.constants, m.settings.solver, du_div_f, r_du_div);
+    import_field(du_div, du_div_f, store.ncells);
+    // scale_by_lat_kernel on the owned cells: field_out = field_in * sign(1, latitude(map_2d(df))) * -1, over the
+    // dofs of a W2 cell (the 2D mesh's W2 has the same six dofs as the 3D one, so map_2d covers them all)
+    setval_X(field_w2, du_div);
+    const lfric::FunctionSpace& f2 = *st.w2_2d;
+    if (f2.ndf() != w2->ndf()) throw std::runtime_error("stochastic physics: scale_by_lat needs the 2D W2 to have the 3D W2's dofs");
+    each_owned([&](int c) {
+      for (int df = 0; df < w2->ndf(); ++df) {
+        const double lat = st.lat_w2[std::size_t(f2.dofmap_host(c, df))];
+        for (int k = 0; k < nl; ++k) {
+          const std::size_t i = std::size_t(w2->dofmap_host(c, df)) + k;
+          du_div.r[i] = field_w2.r[i] * std::copysign(1.0, lat) * (-1.0);
+        }
+      }
+    });
+  } else {
+    // divergent: the gradient of psif_hat, signed by the hemisphere
+    {
+      exchange(store, psif_hat);
+      const auto& cross_w3 = w3->stencil_cross(1);
+      each_owned([&](int c) {
+        const CellStencil s = stencil(cross_w3, 1, c);
+        const auto m2 = cmap(*w2, c), mlat = cmap(*st.w2_2d, c);
+        stph::skeb_dudiv_code(du_div.r.data(), psif_hat.r.data(), s.map.data(), dx.r.data(), st.lat_w2.data(), bottom,
+                              top, m2.data(), mlat.data());
+      });
+    }
+    inc_X_times_Y(du_div, st.da_at_w2);
+  }
   inc_a_times_X(dt, du_div);
   inc_a_times_X(dt, du_rot);
   const int bottom_cap = gi("skeb_level_bottom_cap");

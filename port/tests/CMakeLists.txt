@@ -401,6 +401,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
+      # the finite-element SKEB options (skeb_main_alg_mod.x90's 'fe' branches): the numerical dissipation (skeb_ndisp_alg), the
+      # rotational increments (projection to W1V, strong curl), the divergent ones (weak gradient, mass-matrix solve), then all
+      # three, and all three on 6 ranks
+      "gungho_model|atm_glob_gal10_stph_fe_nd|atm/glob-gal10-stph-fe-nd|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_rot|atm/glob-gal10-stph-fe-rot|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_div|atm/glob-gal10-stph-fe-div|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_all|atm/glob-gal10-stph-fe-all|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_all_np6|atm/glob-gal10-stph-fe-all-np6|6|1|--program-name=lfric_atm --reference-order"
       # ral4 on the rotated-pole SE-UK limited area (lon-lat mesh, onion-layer LBCs, analytic boundary data, native
       # W2 wind transport on the sphere), stochastic physics off
       "gungho_model|atm_lam_ral4_seuk_nobl|atm/lam-ral4-seuk-nobl|1|1|--program-name=lfric_atm --reference-order"
@@ -477,6 +485,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_mpi6|atm/glob-gal10-nudge-newtonian-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_mpi6|atm/glob-gal10-nudge-spectral-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the coarse-nudging variants (orography, ratios 3 and 2) on 6 ranks, one panel each
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_orog_mpi6|atm/glob-gal10-nudge-newtonian-coarse-orog-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r3_mpi6|atm/glob-gal10-nudge-newtonian-coarse-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2_mpi6|atm/glob-gal10-nudge-newtonian-coarse-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_orog_mpi6|atm/glob-gal10-nudge-spectral-coarse-orog-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3_mpi6|atm/glob-gal10-nudge-spectral-coarse-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r2_mpi6|atm/glob-gal10-nudge-spectral-coarse-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"

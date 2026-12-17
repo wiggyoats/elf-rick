@@ -947,7 +947,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       if (moist)
         for (int i = 0; i < nummr; ++i) builtins::setval_X(model.mr[i], mr_after_slow_[i]);
       calc_phys_predictors_no_dynamics(model, state_after_slow_);
-      fast_physics(model, du_, dtheta_);
+      fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
       smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
       builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
       builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
@@ -1078,7 +1078,7 @@ class SemiImplicitTimestep : public TimestepMethod {
 
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_n_, state_);
-        fast_physics(model, du_, dtheta_);
+        fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
         smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         // update_rhs_phys_from_fast_physics: the increments in weak form.
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
@@ -1389,7 +1389,7 @@ class TrBdf2Timestep : public TimestepMethod {
       rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, true, mm_vel_bdf2);
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_bdf_, state_);
-        fast_physics(model, du_, dtheta_);
+        fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
         smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
         dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));

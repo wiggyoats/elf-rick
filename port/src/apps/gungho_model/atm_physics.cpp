@@ -1963,7 +1963,8 @@ const char* const ice_names[] = {"imr_s", "imr_ci"};
 }
 
 void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star,
-                              const lfric::Field& u_star, int outer) {
+                              const lfric::Field& u_star, int outer, const lfric::Field* u_n) {
+  u_n_ = u_n;
   using namespace atm;
   using lfric::FsKind;
   Model& m = model_;

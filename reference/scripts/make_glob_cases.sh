@@ -444,6 +444,25 @@ PY
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
+    gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
+                   # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
+                   # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10-stph/$f" "$d/"; done
+      cp -P "$R/atm/glob-gal10-stph/spec" "$d/"
+      case $t in
+        gal10-stph-fe-nd)  fe="numerical_dissipation" ;;
+        gal10-stph-fe-rot) fe="rot_du" ;;
+        gal10-stph-fe-div) fe="div_du" ;;
+        *)                 fe="numerical_dissipation rot_du div_du" ;;
+      esac
+      args=(); for o in $fe; do args+=("stochastic_physics.skeb_$o='fe'"); done
+      $P "$d/configuration.nml" "${args[@]}"
+      echo "glob-gal10-stph with the finite-element SKEB option(s): $fe (skeb_main_alg_mod.x90: skeb_ndisp_alg; the projection to W1V and strong curl; the weak gradient and a mass-matrix solve, in place of the finite-difference ones)" > "$d/case_info.txt"
+      r=1; [ "$t" = gal10-stph-fe-all-np6 ] && r=6
+      { echo "same as glob-gal10-stph (nwp_gal10 C12 L70, analytic start, no aerosol, 4 steps of 1800 s, SPT and SKEB with the climate suites' lowres_stp settings, ensemble member 0) except skeb_$(echo $fe | sed 's/ /, skeb_/g') = 'fe'"
+        echo "reference made with install/lfric_atm.fast-debug on $r rank(s): run_atm.sh glob-$t <reference>/install/lfric_atm.fast-debug $r"
+        [ $r = 6 ] && echo "note: the 1-rank and 6-rank Fortran runs differ from each other (UPSTREAM_ISSUES N14), so this case has its own 6-rank reference (PET0.lfric_atm.Log is committed)"; } >> "$d/case_info.txt" ;;
     ral4-seuk|ral4_ens-seuk|ral4_mixmol-seuk|ral4-tr_bdf2-seuk|ral_dev-seuk|3dte-seuk)
                  # the rose-stem tasks on the seuk_MG rotated spherical LAM (onion-layer boundaries), analytic start and
                  # LBCs, no aerosol, flat orography and radiation (the dump, ancils and horizon angles are Met Office
@@ -486,7 +505,7 @@ PY
     ral4-lbcfile-2T-seuk)  # ral4-lbcfile-seuk on 8 ranks (as lam-ral4-2T-seuk: 8 ranks, 2 threads; the same partitioning namelist): the 1-rank case's
                            # configuration.nml, iodef.xml, file_def_lbcs.xml and mesh, its LBC file converted to NetCDF-4 (nccopy -k 4: the parallel-NetCDF
                            # XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
-                           # reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-lbcfile-2T-seuk "" 8 (OMP_NUM_THREADS=2).
+                           # reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-lbcfile-2T-seuk reference/install/lfric_atm.xios-par 8 (OMP_NUM_THREADS=2).
       b=$R/atm/lam-ral4-lbcfile-seuk; d=$R/atm/lam-ral4-lbcfile-2T-seuk; mkdir -p "$d/lbc"
       cp "$b"/{case_info.txt,configuration.nml,iodef.xml,file_def_lbcs.xml,mesh_seuk_MG.nc} "$d/"
       cp -P "$b/spec" "$d/"
@@ -494,16 +513,16 @@ PY
       printf '%s\n' "ral4-lbcfile-2T-seuk: lam-ral4-lbcfile-seuk (same configuration.nml, iodef.xml, file_def_lbcs.xml, mesh) on 8 ranks with 2 threads, 8 steps of 60 s" \
         "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh lam-ral4-lbcfile-2T-seuk \"\" 8, OMP_NUM_THREADS=2)" \
         "change from the 1-rank case: lbc/alabc_lfric.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
-    gal10-nudge-newtonian-mpi6|gal10-nudge-spectral-mpi6|gal10-nudge-newtonian-coarse-mpi6|gal10-nudge-spectral-coarse-mpi6)   # a nudging case on 6 ranks (one cubed-sphere
+    gal10-nudge-newtonian-mpi6|gal10-nudge-spectral-mpi6|gal10-nudge-newtonian-coarse-mpi6|gal10-nudge-spectral-coarse-mpi6|gal10-nudge-newtonian-coarse-r3-mpi6|gal10-nudge-newtonian-coarse-r2-mpi6|gal10-nudge-newtonian-coarse-orog-mpi6|gal10-nudge-spectral-coarse-r3-mpi6|gal10-nudge-spectral-coarse-r2-mpi6|gal10-nudge-spectral-coarse-orog-mpi6)   # a nudging case on 6 ranks (one cubed-sphere
                    # panel each): the 1-rank case's configuration.nml, iodef.xml, file_def_nudging.xml and mesh, its reference file converted to NetCDF-4
                    # (nccopy -k 4: the parallel-NetCDF XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
-                   # reference/install/lfric_atm.xios-par: run_atm.sh glob-<case> "" 6.
+                   # reference/install/lfric_atm.xios-par: run_atm.sh glob-<case> reference/install/lfric_atm.xios-par 6. (-coarse-{r3,r2,orog}-mpi6: the coarse variants, same on 6 ranks.)
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d/nudging"
       for f in configuration.nml iodef.xml file_def_nudging.xml case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
       cp "$R"/atm/glob-$b/mesh_*.nc "$d/"; cp -P "$R/atm/glob-$b/spec" "$d/"
       nccopy -k 4 "$R/atm/glob-$b/nudging/nudging.nc" "$d/nudging/nudging.nc" || exit 1
       printf '%s\n' "$t: glob-$b (same configuration.nml, iodef.xml, file_def_nudging.xml, mesh) on 6 ranks (one cubed-sphere panel each), 8 steps of 1800 s" \
-        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-$t \"\" 6)" \
+        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-$t <reference>/install/lfric_atm.xios-par 6 with the binary as an absolute path: run_atm.sh changes directory, and an empty binary argument means the serial-XIOS default)" \
         "change from the 1-rank case: nudging/nudging.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
     gal10-iau|gal10-iau-inst|gal10-iau-da|gal10-iau-mixed|gal10-iau-eda)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
                   # stand-in increment file (make_standin_iau.py: the suite's file_def_iau.xml layout, synthetic values; iau_path 'iau/iau_inc').

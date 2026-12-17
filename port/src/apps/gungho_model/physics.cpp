@@ -409,7 +409,7 @@ void smagorinsky_outer(Model& model, const Field& du, const Field& dtheta, const
   if (model.settings.smagorinsky.outer_um) model.atm->smagorinsky_outer(theta, u, rho, dtheta, du);
 }
 
-void fast_physics(Model& model, const Field& du, const Field& dtheta) {
+void fast_physics(Model& model, const Field& du, const Field& dtheta, const Field* u_n) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);
   const bool moist = s.moisture_formulation != "dry";
@@ -417,7 +417,7 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const bool diag = s.physics.write_conservation_diag && moist && fast_physics_outer + 1 == s.outer_iterations;
   if (diag) moisture_conservation(model, model.rho, model.mr, "Before fast");
   if (s.physics.um_physics) {
-    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer);
+    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer, u_n);
     print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
     if (diag) moisture_conservation(model, model.rho, model.mr, "After fast");

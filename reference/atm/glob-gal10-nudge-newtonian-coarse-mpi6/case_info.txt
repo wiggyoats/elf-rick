@@ -23,5 +23,5 @@ files: start_dump_directory = '$BIG_DATA_DIR/start_dumps/nwp-gal9/apps1.1'
 files: start_dump_filename = 'nwp-gal9_N320L70_C12L70'
 files: surface_frac_ancil_path = 'vegetation/fractions_cci/qrparm.veg.frac.fixed'
 gal10-nudge-newtonian-coarse-mpi6: glob-gal10-nudge-newtonian-coarse (same configuration.nml, iodef.xml, file_def_nudging.xml, mesh) on 6 ranks (one cubed-sphere panel each), 8 steps of 1800 s
-Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-gal10-nudge-newtonian-coarse-mpi6 "" 6)
+Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-gal10-nudge-newtonian-coarse-mpi6 reference/install/lfric_atm.xios-par 6)
 change from the 1-rank case: nudging/nudging.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored
