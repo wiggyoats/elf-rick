@@ -325,6 +325,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_clim_cosp_out|atm/glob-gal10-clim-cosp-out|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (one cubed-sphere panel each), against lfric_atm.xios-par-notrap on 6 ranks: XIOS writes one lfric_cosp.nc from the six
       "gungho_model|atm_glob_gal10_clim_cosp_out_mpi6|atm/glob-gal10-clim-cosp-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the ISCCP simulator alone (make_glob_cases.sh gal10-clim-cosp-isccp-out): the lfric_cosp file holds only cosp__sunlit_mask and
+      # cosp__isccp_ctp_tau, so the CALIPSO diagnostics are empty fields and only ISCCP runs; the file is compared bit for bit
+      "gungho_model|atm_glob_gal10_clim_cosp_isccp_out|atm/glob-gal10-clim-cosp-isccp-out|1|1|--program-name=lfric_atm --reference-order"
+      # diag_always_on_sampling on (make_glob_cases.sh gal10-clim-cosp-always-out): every diagnostic is initialised, COSP and its 16 fields
+      # included, though the lfric_cosp file lists two of them
+      "gungho_model|atm_glob_gal10_clim_cosp_always_out|atm/glob-gal10-clim-cosp-always-out|1|1|--program-name=lfric_atm --reference-order"
+      # the 24 steps of glob-gal10-clim-cosp-long with the COSP file written (averaged over all 24 steps)
+      "gungho_model|atm_glob_gal10_clim_cosp_long_out|atm/glob-gal10-clim-cosp-long-out|1|1|--program-name=lfric_atm --reference-order"
       # the same for 11 steps (make_glob_cases.sh gal10-clim-cosp-hi): mid and high CALIPSO cloud, ice, ice below 273.15 K and the
       # phase of levels 1-23, which the first 4 steps never reach; also the UKCA snow scavenging and mode-merging budget branches
       "gungho_model|atm_glob_gal10_clim_cosp_hi|atm/glob-gal10-clim-cosp-hi|1|1|--program-name=lfric_atm --reference-order"
@@ -456,6 +464,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # (prolong_scalar_simple, linear recovery); the spectral stencil extent 4 as the suite's
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse|atm/glob-gal10-nudge-newtonian-coarse|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse|atm/glob-gal10-nudge-spectral-coarse|1|1|--program-name=lfric_atm --reference-order"
+      # coarse nudging variants (make_glob_cases.sh): the nudging mesh with analytic orography (-orog), at ratios 3 and 2 (-r3, -r2: C4 and C6 from C12),
+      # (the prime mesh itself as the nudging mesh, -prime, is a Fortran error 'Identical source and target meshes.'; the port refuses the same)
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_orog|atm/glob-gal10-nudge-newtonian-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_orog|atm/glob-gal10-nudge-spectral-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r3|atm/glob-gal10-nudge-newtonian-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3|atm/glob-gal10-nudge-spectral-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2|atm/glob-gal10-nudge-newtonian-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r2|atm/glob-gal10-nudge-spectral-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"

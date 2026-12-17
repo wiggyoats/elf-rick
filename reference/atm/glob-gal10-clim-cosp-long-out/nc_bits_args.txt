@@ -1,0 +1,3 @@
+# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+# Mesh2d: XIOS never writes its value. The file holds no calipso_total_backscatter, so no level-0 exemption.
+lfric_cosp.nc --skip Mesh2d

@@ -375,6 +375,10 @@ class XiosOutput final : public Output {
 
   bool is_active(const std::string& id) override {
     if (setup_.diag_always_on_sampling) return true;
+    return in_output_file(id);
+  }
+
+  bool in_output_file(const std::string& id) override {
     bool valid = false;
     cxios_field_valid_id(&valid, id.c_str(), len(id));
     if (!valid) throw std::runtime_error("Invalid XIOS field:" + id);
