@@ -1394,6 +1394,30 @@ void exchange_before(const A& a, const int loop_depth) {
   }
 }
 
+// Prefetch what an argument holds to the space the loop runs in (see psy::prefetch_view).
+template <class A>
+void prefetch_arg(const A& a, const bool to_device) {
+  if constexpr (is_operator<A>::value)
+    psy::prefetch_view(a.matrix(), to_device);
+  else if constexpr (is_columnwise<A>::value)
+    psy::prefetch_view(a.view().matrix, to_device);
+  else if constexpr (is_stencil_arg<A>::value)
+    prefetch_arg(a.field, to_device);
+  else if constexpr (is_field_vector<A>::value)
+    for (const auto& f : a) prefetch_arg(f, to_device);
+  else if constexpr (is_field<A>::value)
+    psy::prefetch_view(a.data(), to_device);
+}
+template <class Exec, class... A>
+void prefetch_args(const A&... a) {
+  if constexpr (host_accessible && !std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>)
+    (prefetch_arg(a, true), ...);
+  else if constexpr (host_accessible) {
+    (prefetch_arg(a, false), ...);
+    psy::prefetch_wait();  // the host loop reads the data at once: let the migration finish first
+  }
+}
+
 template <class K, std::size_t I, class A>
 void mark_after(const A& a, const int loop_depth) {
   constexpr Arg M = K::meta_args[I];
@@ -1743,6 +1767,15 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
     (exchange_before<K, I>(a, depth), ...);
   }
 
+  {
+    psy::prof::Timer timer(std::string("prefetch:") + kernel_name<K>());
+    // A coloured loop in reference order runs serially on the host, so what it touches goes there.
+    if (loop_coloured<K>() && options().reference_order)
+      prefetch_args<Kokkos::DefaultHostExecutionSpace>(a...);
+    else
+      prefetch_args<KernelSpace<K>>(a...);
+  }
+  psy::prof::Timer setup_timer(std::string("setup:") + kernel_name<K>());
   const auto basis = basis_args<K>(q, a...);
   const ExtraData extras = make_extras<K>(mesh, q, a...);
   const detail::Pack<decltype(make_binder<K::meta_args[I]>(a, kernel_name<K>()))...> pack(
@@ -1752,6 +1785,7 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
   const CellBody<K, std::remove_cv_t<decltype(pack)>, std::remove_cv_t<decltype(basis)>, ExtraData,
                  std::index_sequence<I...>>
       body{k, pack, basis, extras, nlayers};
+  setup_timer.stop();
   if constexpr (loop_coloured<K>())
     for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
@@ -1786,6 +1820,7 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
       make_binder<K::meta_args[I]>(a, kernel_name<K>())...);
 
   constexpr int r = reduction_arg<K>();
+  if constexpr (r < 0) prefetch_args<KernelSpace<K>>(a...);
   if constexpr (r >= 0) {
     // Reductions run over owned dofs only, and are combined across processes.
     const Reduction& red = nth<r>(a...);
@@ -1796,8 +1831,10 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
                                                                    : -std::numeric_limits<r_def>::max());
     if (red.ordered) {
       require_host("Ordered reduction");
+      prefetch_args<Kokkos::DefaultHostExecutionSpace>(a...);
       for (int df = 0; df < n; ++df) call_dof_reduce(k, df, result, pack, std::index_sequence<I...>{});
     } else {
+      prefetch_args<KernelSpace<K>>(a...);
       const DofReduceBody<K, std::remove_cv_t<decltype(pack)>, std::index_sequence<I...>> body{k, pack};
       if constexpr (acc == Access::Sum)
         Kokkos::parallel_reduce(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(0, n), body, result);
