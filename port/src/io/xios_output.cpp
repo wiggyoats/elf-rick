@@ -10,6 +10,8 @@
 
 #include <array>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -57,6 +59,21 @@ cxios_date parse_date(const std::string& s) {  // parse_date_as_xios: "YYYY-MM-D
   if (std::sscanf(s.c_str(), "%d-%d-%d %d:%d:%d", &d.year, &d.month, &d.day, &d.hour, &d.minute, &d.second) != 6)
     throw std::runtime_error("io: cannot read the date '" + s + "'");
   return d;
+}
+
+// A date plus a number of seconds (the Gregorian calendar).
+cxios_date add_seconds(const cxios_date& d, const double secs) {
+  std::tm t{};
+  t.tm_year = d.year - 1900;
+  t.tm_mon = d.month - 1;
+  t.tm_mday = d.day;
+  t.tm_hour = d.hour;
+  t.tm_min = d.minute;
+  t.tm_sec = d.second;
+  const std::time_t base = timegm(&t) + static_cast<std::time_t>(secs);
+  std::tm r{};
+  gmtime_r(&base, &r);
+  return {r.tm_year + 1900, r.tm_mon + 1, r.tm_mday, r.tm_hour, r.tm_min, r.tm_sec};
 }
 
 cxios_duration seconds(const double s) {
@@ -200,6 +217,7 @@ void init_ugrid_domain(const std::string& id, const FunctionSpace& fs, const Fun
   cxios_set_domain_bounds_lon_1d(domain, bounds_lon.data(), extent2);
   cxios_set_domain_bounds_lat_1d(domain, bounds_lat.data(), extent2);
   cxios_set_domain_name(domain, mesh_name.c_str(), len(mesh_name));
+  cxios_set_domain_dim_i_name(domain, mesh_name.c_str(), len(mesh_name));
   index.resize(local_size);
   cxios_set_domain_i_index(domain, index.data(), extent1);
 }
@@ -217,8 +235,8 @@ void init_axis(const std::string& id, const FunctionSpace& fs) {
 
 // Port of init_xios_mesh for the prime mesh: the UGRID node, edge and face
 // domains, their cell bounds from calc_xios_domain_coords, and their global
-// indices (get_global_{vert,edge,cell}_dof_id_2d). The checkpoint domains
-// are not set up (the port writes no checkpoints).
+// indices (get_global_{vert,edge,cell}_dof_id_2d), and the same three as CF domains (node_cf, edge_cf, face_cf: the
+// checkpoint files', which name the mesh by their own id).
 void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& coordinates) {
   const auto w0p = spaces.get_fs(meshes.prime, 0, 0, FsKind::W0);
   const auto w2hp = spaces.get_fs(meshes.prime, 0, 0, FsKind::W2H);
@@ -294,6 +312,9 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
   init_ugrid_domain("node", w0, w0, sample, bnd_node_lon, bnd_node_lat, "Mesh2d", 1, vert_index);
   init_ugrid_domain("edge", w2h, w0, sample, edge_lon, edge_lat, "Mesh2d", 2, edge_index);
   init_ugrid_domain("face", w3, w0, sample, face_lon, face_lat, "Mesh2d", 4, cell_index);
+  init_ugrid_domain("node_cf", w0, w0, sample, bnd_node_lon, bnd_node_lat, "node_cf", 1, vert_index);
+  init_ugrid_domain("edge_cf", w2h, w0, sample, edge_lon, edge_lat, "edge_cf", 2, edge_index);
+  init_ugrid_domain("face_cf", w3, w0, sample, face_lon, face_lat, "face_cf", 4, cell_index);
 
   // init_xios_dimensions: the vertical axes.
   init_axis("vert_axis_full_levels", w0);
@@ -329,7 +350,11 @@ class XiosOutput final : public Output {
     cxios_create_calendar(calendar);
     cxios_set_calendar_wrapper_date_start_date(calendar, start);
     cxios_set_calendar_wrapper_date_time_origin(calendar, origin);
-    if (s.first_step != 1) throw std::runtime_error("io: runs that do not start at step 1 are not ported");
+    // init_xios_calendar: the start date is moved on by the steps since step zero (a restart starts after its checkpoint's)
+    if (s.first_step != 1) {
+      if (s.calendar_type != "gregorian") throw std::runtime_error("io: runs that do not start at step 1 are ported for the Gregorian calendar only");
+      start = add_seconds(start, s.seconds_per_step * (s.first_step - 1));
+    }
     cxios_set_calendar_wrapper_date_start_date(calendar, start);
     clock_step_ = s.first_step - 1;
 
@@ -344,6 +369,7 @@ class XiosOutput final : public Output {
     cxios_set_filegroup_description(files, description.c_str(), len(description));
     bool first_time = true;
     for (const std::string& id : s.diag_files) register_diagnostics_file(id, first_time);
+    for (const XiosSetup::CheckpointFile& f : s.checkpoint_files) register_checkpoint_file(f);
 
     // before_context_close: set_axis_dimension and set_zoom_axis_attr, tolerant of missing ids
     for (const auto& [id, dim] : s.axis_dimensions) {
@@ -424,6 +450,91 @@ class XiosOutput final : public Output {
   ~XiosOutput() override { finalise(); }
 
  private:
+  // Ports of lfric_xios_file_type's register_with_context for a checkpoint file (CF convention, written once) and of
+  // add_field (lfric_xios_metafile_mod) for each field the persistor puts in it.
+  void register_checkpoint_file(const XiosSetup::CheckpointFile& f) {
+    Ptr definition, file;
+    cxios_filegroup_handle_create(&definition, "file_definition", len("file_definition"));
+    bool valid = false;
+    cxios_file_valid_id(&valid, f.id.c_str(), len(f.id));
+    if (valid) {
+      cxios_file_handle_create(&file, f.id.c_str(), len(f.id));
+    } else {
+      cxios_xml_tree_add_file(definition, &file, f.id.c_str(), len(f.id));
+    }
+    cxios_set_file_name(file, f.path.c_str(), len(f.path));
+    cxios_set_file_type(file, "one_file", 8);
+    cxios_set_file_mode(file, "write", 5);
+    if (!cxios_is_defined_file_convention(file)) {
+      cxios_set_file_convention(file, "CF", 2);
+      cxios_set_file_convention_str(file, "CF-1.12", 7);
+    }
+    cxios_set_file_time_counter(file, "none", 4);
+    if (cxios_is_defined_file_output_freq(file)) {
+      log_event("Frequency for file [" + f.id + "] defined in both LFRic and XIOS, defaulting to XIOS iodef.xml value", LogLevel::Warning);
+    } else {
+      cxios_set_file_output_freq(file, seconds(f.step * setup_.seconds_per_step));
+    }
+    // the field group "checkpoint_fields": the iodef's, else a new one under the file
+    const std::string group_id = "checkpoint_fields";
+    Ptr group;
+    bool group_valid = false;
+    cxios_fieldgroup_valid_id(&group_valid, group_id.c_str(), len(group_id));
+    if (group_valid) {
+      cxios_fieldgroup_handle_create(&group, group_id.c_str(), len(group_id));
+    } else {
+      cxios_xml_tree_add_fieldgrouptofile(file, &group, group_id.c_str(), len(group_id));
+    }
+
+    for (const std::string& name : f.fields) {
+      const std::string field_id = f.id + "_" + name;
+      bool field_valid = false;
+      cxios_field_valid_id(&field_valid, field_id.c_str(), len(field_id));
+      if (field_valid) {  // (old style checkpoint configuration: enable the field)
+        Ptr field;
+        cxios_field_handle_create(&field, field_id.c_str(), len(field_id));
+        cxios_set_field_enabled(field, true);
+        continue;
+      }
+      bool dict_valid = false;
+      cxios_field_valid_id(&dict_valid, name.c_str(), len(name));
+      if (!dict_valid) throw std::runtime_error("io: no XIOS field '" + name + "' in the dictionary for the checkpoint");
+      Ptr dict, field;
+      cxios_field_handle_create(&dict, name.c_str(), len(name));
+      cxios_xml_tree_add_fieldtofile(file, &field, field_id.c_str(), len(field_id));
+      // the precision of the dictionary field (else the group's, else the model's 8 bytes)
+      int prec = 8;
+      if (cxios_is_defined_field_prec(dict)) cxios_get_field_prec(dict, &prec);
+      cxios_set_field_name(field, name.c_str(), len(name));
+      cxios_set_field_prec(field, prec);
+      cxios_set_field_operation(field, "once", 4);
+      const auto get = [&](bool (*defined)(Ptr), void (*get_attr)(Ptr, char*, int)) {
+        if (!defined(dict)) return std::string();
+        char buf[256];
+        std::memset(buf, 0, sizeof buf);
+        get_attr(dict, buf, sizeof buf - 1);
+        std::string v(buf);
+        while (!v.empty() && (v.back() == ' ' || v.back() == '\0')) v.pop_back();
+        return v;
+      };
+      const std::string grid = get(cxios_is_defined_field_grid_ref, cxios_get_field_grid_ref);
+      if (!grid.empty()) {
+        const std::string g = grid + "_cf";
+        cxios_set_field_grid_ref(field, g.c_str(), len(g));
+      } else {
+        const std::string domain = get(cxios_is_defined_field_domain_ref, cxios_get_field_domain_ref);
+        const std::string axis = get(cxios_is_defined_field_axis_ref, cxios_get_field_axis_ref);
+        if (!domain.empty()) {
+          const std::string d = domain + "_cf";
+          cxios_set_field_domain_ref(field, d.c_str(), len(d));
+        }
+        if (!axis.empty()) cxios_set_field_axis_ref(field, axis.c_str(), len(axis));
+      }
+    }
+    cxios_set_fieldgroup_enabled(group, true);
+    cxios_set_file_enabled(file, true);
+  }
+
   // Port of register_diagnostics_file.
   void register_diagnostics_file(const std::string& id, bool& first_time) {
     bool valid = false;
