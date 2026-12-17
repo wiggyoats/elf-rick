@@ -439,6 +439,12 @@ class XiosOutput final : public Output {
     cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
   }
 
+  void write_values(const std::string& id, const double* values, const int n) override {
+    if (!is_active(id)) return;
+    std::vector<double> data(values, values + n);
+    cxios_write_data_k82(id.c_str(), len(id), data.data(), 1, n, -1);
+  }
+
   void finalise() override {
     if (finalised_) return;
     finalised_ = true;
