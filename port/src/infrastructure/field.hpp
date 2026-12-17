@@ -6,13 +6,17 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <cstdlib>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/function_space.hpp"
+#include "infrastructure/psy.hpp"
 
 namespace lfric {
 
@@ -29,8 +33,64 @@ class FieldT {
   explicit FieldT(std::shared_ptr<const FunctionSpace> fs, std::string name = "none")
       : name_(std::move(name)),
         fs_(std::move(fs)),
-        data_(name_, fs_->undf()),
+        data_(allocate(name_, fs_->undf())),
         halo_dirty_(std::make_shared<std::vector<bool>>(fs_->mesh().halo_depth(), true)) {}
+
+  // On a CUDA build, allocating a managed view costs about 0.3 ms (cudaMallocManaged, the fences Kokkos puts around
+  // it, the free), and a time step makes thousands of temporary fields. A field's data goes back to a pool of
+  // same-sized views when its last copy is destroyed, and is zeroed when handed out again (a new field is zero).
+  // The pool is emptied at Kokkos::finalize.
+  struct Pool {
+    std::mutex mutex;
+    std::map<std::size_t, std::vector<Data>> free;
+  };
+  static Pool& pool() {
+    static Pool* p = [] {
+      Pool* q = new Pool;
+      Kokkos::push_finalize_hook([q] {
+        std::lock_guard<std::mutex> lock(q->mutex);
+        q->free.clear();
+      });
+      return q;
+    }();
+    return *p;
+  }
+  static bool pooling() {
+#ifdef KOKKOS_ENABLE_CUDA
+    static const bool on = std::getenv("LFRIC_NO_FIELD_POOL") == nullptr;
+    return on;
+#else
+    return false;
+#endif
+  }
+  Data allocate(const std::string& name, const std::size_t n) {
+    psy::prof::Timer timer("alloc:field");
+    if (!pooling()) return Data(name, n);
+    Pool& p = pool();
+    Data d;
+    {
+      std::lock_guard<std::mutex> lock(p.mutex);
+      auto& v = p.free[n];
+      if (!v.empty()) {
+        d = std::move(v.back());
+        v.pop_back();
+      }
+    }
+    if (d.is_allocated()) {
+      Kokkos::deep_copy(d, Real(0));
+    } else {
+      d = Data(name, n);
+    }
+    lease_ = std::shared_ptr<Data>(new Data(d), [n](Data* q) {
+      Pool& pp = pool();
+      {
+        std::lock_guard<std::mutex> lock(pp.mutex);
+        pp.free[n].push_back(*q);
+      }
+      delete q;
+    });
+    return d;
+  }
 
   bool is_initialised() const { return static_cast<bool>(fs_); }
   const std::string& name() const { return name_; }
@@ -62,6 +122,7 @@ class FieldT {
  private:
   std::string name_;
   std::shared_ptr<const FunctionSpace> fs_;
+  std::shared_ptr<Data> lease_;  // returns data_ to the pool (declared before data_: set while data_ is built)
   Data data_;
   std::shared_ptr<std::vector<bool>> halo_dirty_;
 };
