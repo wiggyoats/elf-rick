@@ -398,6 +398,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with stochastic physics (SPT with MSE conservation, SKEB with the finite-difference options, the
       # climate configurations' lowres_stp settings) at the fast placement
+      "gungho_model|atm_glob_gal10_ckpt_w4|atm/glob-gal10-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_w5|atm/glob-gal10-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r4|atm/glob-gal10-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r5|atm/glob-gal10-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
@@ -543,6 +547,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+    if(EXISTS "${case_reference}/restart_in.txt")
+      set_tests_properties(regression_${case_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED")
+    endif()
     lfric_test_memory(regression_${case_name})
   endforeach()
 else()

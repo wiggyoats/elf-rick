@@ -446,6 +446,13 @@ struct Model {
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
+  // The reference state of the semi-implicit operators (theta_ref, rho_ref, exner_ref and the moist_dyn_*_ref): copied from
+  // the state when the operators are rebuilt, checkpointed when the run starts or ends off a rebuild step, and read back
+  // by a restart that starts off one (checkpoint.cpp).
+  struct ReferenceState {
+    lfric::Field theta, rho, exner;
+    std::array<lfric::Field, num_moist_factors> moist_dyn;
+  } ref;
 
   int k_h = 0, k_v = 0;  // element orders (finite_element namelist)
   std::shared_ptr<const lfric::FunctionSpace> fs(lfric::FsKind kind) {

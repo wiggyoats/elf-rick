@@ -56,6 +56,15 @@ struct XiosSetup {
   // the multidata axes, and the begin and size of the surface-tile zoom axes.
   // Ids not in the XML are skipped, as the Fortran tolerates missing axes.
   std::vector<std::pair<std::string, int>> axis_dimensions;
+  // The checkpoint files written (gungho_setup_io's files and the persistor's fields): each is an XIOS file `id` (the
+  // checkpoint's stem name's last part and its step) named `path` (.nc), output every `step` steps, and holds a copy of
+  // the dictionary field of each name in `fields`, in order, with the id `id_name`. Written by write().
+  struct CheckpointFile {
+    std::string id, path;
+    int step = 0;
+    std::vector<std::string> fields;
+  };
+  std::vector<CheckpointFile> checkpoint_files;
   struct ZoomAxis {
     std::string id;
     int begin = 0, n = 0;

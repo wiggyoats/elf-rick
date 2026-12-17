@@ -288,3 +288,7 @@ regression_native_shipped_mesh 47
 regression_native_wchi_8_threads 53
 regression_native_wtheta 47
 regression_reference_order 53
+regression_atm_glob_gal10_ckpt_w4 866
+regression_atm_glob_gal10_ckpt_w5 871
+regression_atm_glob_gal10_ckpt_r4 778
+regression_atm_glob_gal10_ckpt_r5 781

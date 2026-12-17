@@ -1,9 +1,23 @@
 # Runs an app (PROGRAM) in a scratch directory and compares it with the
 # Fortran reference run on the same number of MPI processes. Invoked by CTest.
+# Restart cases list the checkpoint files they read (restart_in.txt, one per line) from the reference directory; the
+# checkpoints are large and git-ignored, so a case without them is skipped.
+if(EXISTS "${REFERENCE_DIR}/restart_in.txt")
+  file(STRINGS "${REFERENCE_DIR}/restart_in.txt" restart_inputs REGEX "^[^#]")
+  foreach(f IN LISTS restart_inputs)
+    if(NOT EXISTS "${REFERENCE_DIR}/${f}")
+      message("SKIPPED: the checkpoint ${f} is not in ${REFERENCE_DIR}")
+      return()
+    endif()
+  endforeach()
+endif()
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 file(GLOB mesh_files "${REFERENCE_DIR}/mesh_*.nc")
 file(COPY "${REFERENCE_DIR}/configuration.nml" ${mesh_files} DESTINATION "${WORK_DIR}")
+foreach(f IN LISTS restart_inputs)
+  file(COPY "${REFERENCE_DIR}/${f}" DESTINATION "${WORK_DIR}")
+endforeach()
 # Runs with XIOS output need LFRic's XML (iodef.xml, file_def_*.xml, metadata/).
 file(GLOB xml_files "${REFERENCE_DIR}/*.xml")
 if(xml_files)
