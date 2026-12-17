@@ -70,7 +70,7 @@ namespace {
 
 void require_inactive(io::Output& out, const std::vector<std::string>& ids, const std::string& what) {
   for (const std::string& id : ids)
-    if (out.is_active(id)) throw std::runtime_error("gungho_model port: the " + what + " diagnostic is not ported");
+    if (out.in_output_file(id)) throw std::runtime_error("gungho_model port: the " + what + " diagnostic is not ported");
 }
 
 // l2_norm_alg: sqrt(f . M f) with the space's lowest-order mass matrix.

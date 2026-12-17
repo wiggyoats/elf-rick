@@ -1547,6 +1547,11 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
 
 }  // namespace
 
+// nudging.cpp: the analytic orography on the nudging mesh (setup_orography_alg gives every mesh of the file its own)
+void assign_analytic_orography_to(const Model& model, const Coordinates& coords) {
+  assign_analytic_orography(model.settings, model.config, coords);
+}
+
 void initialise(const std::string& /*program_name*/, Model& model) {
   const Settings& s = model.settings;
   model.k_h = model.config.finite_element.element_order_h;

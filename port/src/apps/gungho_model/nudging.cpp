@@ -499,11 +499,20 @@ void nudging_initialise(Model& model) {
   // extent for the spectral method), with its coordinates and the map to the prime mesh
   st->coarse = s.nudging.coarse;
   if (st->coarse) {
-    if (s.orog_init_option != "none") throw std::runtime_error("nudging: coarse_nudging is ported without orography only (the nudging mesh's heights)");
+    // The Fortran's map_scalar_intermesh (mesh_mod.F90 2475) stops with "Identical source and target meshes." when the nudging mesh is the prime
+    // mesh itself: coarse_nudging needs a coarser mesh (it is not an option; the prime mesh as the nudging mesh is coarse_nudging off)
+    if (s.nudging.mesh_name == model.config.base_mesh.prime_mesh_name)
+      throw std::runtime_error("nudging: coarse_nudging with the prime mesh as the nudging mesh: Identical source and target meshes. (as the Fortran stops)");
+    // The nudging mesh's heights (which the tropopause search reads) follow the surface: the Fortran's setup_orography_alg gives every
+    // mesh of the file its own orography. The analytic one is evaluated on the nudging mesh's own coordinates (matched, glob-gal10-nudge-*-coarse-orog);
+    // the ancillary one (surface altitude mapped down from the prime mesh) has no Fortran case to check it against, so it stays refused.
+    if (s.orog_init_option != "none" && s.orog_init_option != "analytic")
+      throw std::runtime_error("nudging: coarse_nudging with orography option '" + s.orog_init_option + "' is not ported (the nudging mesh's heights; only none and analytic are checked)");
     st->level = std::make_unique<MeshLevel>();
     st->level->meshes =
         init_mesh(model.config, std::max(2, s.nudging.method == "convolution" ? s.nudging.spectral_stencil_extent : 0), s.nudging.mesh_name);
     st->level->coordinates = init_fem(model.config, st->level->meshes, model.spaces, false);
+    if (s.orog_init_option == "analytic") assign_analytic_orography_to(model, st->level->coordinates);
     st->level->map_to_finer = init_mesh_map(model.config, *st->level->meshes.prime, *model.meshes.prime);
     st->meshes = &st->level->meshes;
     st->coords = &st->level->coordinates;

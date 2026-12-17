@@ -23,6 +23,9 @@ class Output {
   // Whether a field with this id is written at the current step
   // (diagnostic_to_be_sampled).
   virtual bool is_active(const std::string& id) = 0;
+  // Whether an enabled output file takes this field at the current step, whatever diag_always_on_sampling says (a field that
+  // the model computes and writes but no file lists is dropped by XIOS).
+  virtual bool in_output_file(const std::string& id) { return is_active(id); }
   // Writes the owned values of a field, level by level.
   virtual void write(const std::string& id, const Field& field) = 0;
   // Writes a field of the physics store that has no lfric::Field: `values` holds hdim owned columns of vdim values each (the

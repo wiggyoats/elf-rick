@@ -476,6 +476,9 @@ void write_diagnostics(Model& model, int timestep);
 void finalise_output(Model& model);
 
 void initialise(const std::string& program_name, Model& model);
+
+// The analytic orography (orog_init_option 'analytic') assigned to the heights of another mesh's coordinates (the nudging mesh).
+void assign_analytic_orography_to(const Model& model, const lfric::Coordinates& coords);
 void step(const std::string& program_name, Model& model, int timestep);
 void finalise(const std::string& program_name, Model& model);
 
