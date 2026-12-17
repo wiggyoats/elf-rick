@@ -1738,7 +1738,10 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
   const int ncells = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
   const int first_cell = K::operates_on == OperatesOn::HaloCellColumn ? mesh.last_edge_cell() : 0;
 
-  (exchange_before<K, I>(a, depth), ...);
+  {
+    psy::prof::Timer timer("halo+mark");
+    (exchange_before<K, I>(a, depth), ...);
+  }
 
   const auto basis = basis_args<K>(q, a...);
   const ExtraData extras = make_extras<K>(mesh, q, a...);
@@ -1753,11 +1756,17 @@ void invoke_cells(const K& k, const Q& q, const int given_depth, std::index_sequ
     for_each_cell_coloured<KernelSpace<K>>(kernel_name<K>(), mesh, ncells, body);
   else if (first_cell == 0)
     for_each_cell<KernelSpace<K>>(kernel_name<K>(), ncells, body);
+  else if (host_accessible && !std::is_same_v<KernelSpace<K>, Kokkos::DefaultHostExecutionSpace> &&
+           serial_kernel(kernel_name<K>()))
+    for (int cell = first_cell; cell < ncells; ++cell) body(cell);  // LFRIC_SERIAL_KERNELS debug aid
   else
     Kokkos::parallel_for(kernel_name<K>(), Kokkos::RangePolicy<KernelSpace<K>>(first_cell, std::max(first_cell, ncells)), body);
   fence_after_loop<KernelSpace<K>>();
 
-  (mark_after<K, I>(a, depth), ...);
+  {
+    psy::prof::Timer timer("halo+mark");
+    (mark_after<K, I>(a, depth), ...);
+  }
   (void)seq;
 }
 
@@ -1782,6 +1791,7 @@ void invoke_dofs(const K& k, std::index_sequence<I...>, const A&... a) {
     const Reduction& red = nth<r>(a...);
     constexpr Access acc = K::meta_args[r].access;
     const int n = fs.last_dof_owned();
+    psy::prof::Timer timer(std::string("reduce:") + kernel_name<K>());
     r_def result = acc == Access::Sum ? 0.0 : (acc == Access::Min ? std::numeric_limits<r_def>::max()
                                                                    : -std::numeric_limits<r_def>::max());
     if (red.ordered) {

@@ -39,7 +39,7 @@ using psy::field;
 using psy::field_vector;
 using psy::scalar;
 
-inline constexpr int max_layers = 512;  // the longest column tri_solve_kernel can solve
+inline constexpr int max_layers = lfric::max_column_layers;  // the longest column tri_solve_kernel can solve
 
 // tri_solve_kernel: the tridiagonal solver (Thomas algorithm) of the
 // pressure preconditioner, column by column.
