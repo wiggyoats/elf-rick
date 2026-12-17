@@ -412,6 +412,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ageenc_ckpt_w3|atm/glob-gal10-ageenc-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ageenc_ckpt_r2|atm/glob-gal10-ageenc-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ageenc_ckpt_r3|atm/glob-gal10-ageenc-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim (climate physics: offline oxidants, aerosol precursors, GLOMAP-UKCA, emissions, RADAER diagnostics) checkpoint and restart
+      "gungho_model|atm_glob_gal10_clim_ckpt_w2|atm/glob-gal10-clim-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_w3|atm/glob-gal10-clim-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_r2|atm/glob-gal10-clim-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_r3|atm/glob-gal10-clim-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
