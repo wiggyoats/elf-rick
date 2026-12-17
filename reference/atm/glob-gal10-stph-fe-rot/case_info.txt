@@ -1,0 +1,3 @@
+glob-gal10-stph with the finite-element SKEB option(s): rot_du (skeb_main_alg_mod.x90: skeb_ndisp_alg; the projection to W1V and strong curl; the weak gradient and a mass-matrix solve, in place of the finite-difference ones)
+same as glob-gal10-stph (nwp_gal10 C12 L70, analytic start, no aerosol, 4 steps of 1800 s, SPT and SKEB with the climate suites' lowres_stp settings, ensemble member 0) except skeb_rot_du = 'fe'
+reference made with install/lfric_atm.fast-debug on 1 rank(s): run_atm.sh glob-gal10-stph-fe-rot <reference>/install/lfric_atm.fast-debug 1
