@@ -1,0 +1,21 @@
+20261216222024.870+0000:INFO : ====================================================================
+20261216222024.870+0000:INFO : Mesh geometry: spherical
+20261216222024.870+0000:INFO : Mesh topology: periodic
+20261216222024.870+0000:INFO : Co-ordinate system: ll
+20261216222024.870+0000:INFO : ====================================================================
+20261216222024.870+0000:INFO : Additional transformations
+20261216222024.870+0000:INFO :   Smoothing passes: 0
+20261216222024.870+0000:INFO :   Equatorial latitude: 0.00
+20261216222024.871+0000:INFO : ====================================================================
+20261216222024.871+0000:INFO : Generating mesh(es):
+20261216222024.871+0000:INFO :   Creating Mesh: dynamics(12,12)
+20261216222024.871+0000:INFO :     Maps to: multigrid_l2(4,4)
+20261216222024.872+0000:INFO :   Creating Mesh: multigrid_l2(4,4)
+20261216222024.872+0000:INFO :     Maps to: dynamics(12,12)
+20261216222024.872+0000:INFO : ...generation complete.
+20261216222024.872+0000:INFO : ====================================================================
+20261216222024.876+0000:INFO : Adding mesh (dynamics) to mesh_C12_n4.nc - 89752 bytes written.
+20261216222024.877+0000:INFO : Adding mesh (multigrid_l2) to mesh_C12_n4.nc - 105792 bytes written.
+20261216222024.877+0000:INFO : ||=           Routine            =||    =   time(s)     =||=     No. calls     =||= time per call(s)  =||
+20261216222024.877+0000:INFO : ||                    setup-checks||                 0.00||                    1||               0.0014||
+20261216222024.877+0000:INFO : ||          global mesh generation||                 0.00||                    1||               0.0010||
