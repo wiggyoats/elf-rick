@@ -6092,3 +6092,17 @@ The two features that the port still refused on several processes now match the 
 - **Not working on the GPU:** three 10-rank planar tests (bryan_fritsch dry and moist, grabowski_clark) run out of memory on the 8 GB card; agnesi_mountain and the 300-level robert_moist_smagorinsky case need more layers than the builds allow. Not run: the LAM and BiP atm cases and the other kcap tests.
 - **Speed: not started** beyond the profile timers; device libm untouched.
 - **CPU:** thr 342 of 342 pass in this worktree (`ctest -j4 --timeout 1500`, 2608 s).
+
+## 2026-12-17 - GPU speed: prefetch managed memory to where each loop runs
+
+- **Where the time went** (glob_aqua, 1 rank, GPU, `LFRIC_PROFILE`, 100 s of loop time of 130 s): not device compute (the device time of every loop is under 1 s in total) but managed-memory page migration. (1) The ordered (reference-order) reductions run on the host and read vectors the device had just written: `X_innerproduct_Y` 19.4 s in 15923 calls. (2) Coloured loops in reference order (`--reference-order`, which the tests use, so shared dofs sum in the Fortran's cell order) run serially on the host over managed memory: `combine_w2_field` 11.7 s, `matrix_vector` 7.8 s, `assemble_w2h_from_w2hb` 6.3 s, `schur_backsub` 5.6 s, `split_w2_field` 4.8 s, `pressure_gradient_p0` 3.2 s. Each such loop faulted every page back one fault batch at a time (about 17 ms for a 1 MB field), then the next device loop faulted them to the device again. Halo exchange is not involved on one rank; setup (basis, extras) is 0.3 s.
+- **Fix** (`psy::prefetch_view`, `detail::prefetch_args` in invoke.hpp): before each loop, `cudaMemPrefetchAsync` of every field, operator and CMA matrix argument to the space the loop runs in: the device, or the host for host_libm kernels, ordered reductions and coloured reference-order loops (followed by a fence, so the host does not fault while the copy runs). Results are unchanged (the same arithmetic in the same order; only where the pages sit). `LFRIC_NO_PREFETCH=1` turns it off. New profile labels: `prefetch:<kernel>`, `setup:<kernel>`, `gpu:<kernel>` (CUDA-event device time of cell loops); the table now lists all labels.
+- **Times** (1 rank, `ctest`, wall seconds of the test; the machine was shared with another agent's CPU runs, so CPU times are noisy):
+
+| case | CPU thr (loaded) | GPU before | GPU after |
+|---|---|---|---|
+| glob_aqua | 43 | 86 (130 with the profile on) | 38 |
+| glob_gal10 | 77 | 132 | 54 |
+
+  glob_aqua after: time steps 36 s, of which the loops (`LFRIC_PROFILE`) are about 13 s, the prefetches 2 s, device compute 2 s; the rest is host code (translated physics, field allocation, which Kokkos fences on, and the host_libm kernels).
+- **Left**: (1) host code between loops (physics, host_libm kernels) still reads managed memory by page fault; prefetching to the host before the physics calls, or running more of it on the device, is the next lever. (2) Reference-order coloured loops stay on the host: device colouring sums shared dofs in colour order, not cell order, so they would not be bit for bit. (3) Ordered reductions need a serial sum (about 80 us each now). (4) Halo exchange on several ranks still copies through whole-field page faults. (5) Device libm: 74 kernels are `host_libm` (transport 15, gungho_model 10, physics 9, si_operators 5, ...); a bit-exact device libm would let them, and the field migrations they cause, leave the host. Not started, no change to results.

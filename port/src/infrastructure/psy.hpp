@@ -58,7 +58,7 @@ inline void report() {
   std::fprintf(stderr, "LFRIC_PROFILE total %.3f s in %zu labels\n", total, rows.size());
   int n = 0;
   for (auto& [t, k] : rows) {
-    if (++n > 60) break;
+    if (++n > 400) break;
     std::fprintf(stderr, "LFRIC_PROFILE %9.3f s %9ld  %s\n", t, table()[k].count, k.c_str());
   }
 }
@@ -73,8 +73,10 @@ class Timer {
       (void)reg;
     }
   }
-  ~Timer() {
+  ~Timer() { stop(); }
+  void stop() {
     if (active_) {
+      active_ = false;
       Entry& e = table()[label_];
       e.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
       ++e.count;
@@ -85,6 +87,43 @@ class Timer {
   bool active_;
   std::string label_;
   std::chrono::steady_clock::time_point start_;
+};
+
+// Device time of a loop (CUDA events on the default stream), recorded under "gpu:<label>" when profiling.
+class DeviceTimer {
+ public:
+  explicit DeviceTimer(const std::string& label) : label_(label) {
+#ifdef KOKKOS_ENABLE_CUDA
+    if (enabled()) {
+      cudaEventCreate(&a_);
+      cudaEventCreate(&b_);
+      cudaEventRecord(a_, Kokkos::DefaultExecutionSpace().cuda_stream());
+      on_ = true;
+    }
+#endif
+  }
+  void finish() {
+#ifdef KOKKOS_ENABLE_CUDA
+    if (!on_) return;
+    on_ = false;
+    cudaEventRecord(b_, Kokkos::DefaultExecutionSpace().cuda_stream());
+    cudaEventSynchronize(b_);
+    float ms = 0;
+    cudaEventElapsedTime(&ms, a_, b_);
+    Entry& e = table()["gpu:" + label_];
+    e.seconds += ms * 1e-3;
+    ++e.count;
+    cudaEventDestroy(a_);
+    cudaEventDestroy(b_);
+#endif
+  }
+
+ private:
+  std::string label_;
+#ifdef KOKKOS_ENABLE_CUDA
+  cudaEvent_t a_, b_;
+  bool on_ = false;
+#endif
 };
 }  // namespace prof
 
@@ -119,6 +158,33 @@ inline void fence_after_loop() {
     if (err != cudaSuccess) throw std::runtime_error(std::string("CUDA kernel launch failed: ") + cudaGetErrorString(err));
 #endif
   }
+}
+
+// Managed memory moves between the host and the device by page faults, which is slow (about 1-3 GB/s, one fault batch
+// at a time). Before a loop, the data it touches is prefetched in bulk to the space the loop runs in. A no-op on
+// host-only builds, and when the data is already there. LFRIC_NO_PREFETCH=1 turns it off.
+inline bool prefetch_enabled() {
+  static const bool on = std::getenv("LFRIC_NO_PREFETCH") == nullptr;
+  return on;
+}
+template <class V>
+void prefetch_view(const V& v, [[maybe_unused]] const bool to_device) {
+#ifdef KOKKOS_ENABLE_CUDA
+  if (!prefetch_enabled() || v.span() == 0) return;
+  cudaMemLocation loc;
+  loc.type = to_device ? cudaMemLocationTypeDevice : cudaMemLocationTypeHost;
+  loc.id = 0;
+  cudaMemPrefetchAsync(reinterpret_cast<const void*>(v.data()), v.span() * sizeof(typename V::value_type), loc, 0,
+                       Kokkos::DefaultExecutionSpace().cuda_stream());
+#else
+  (void)v;
+#endif
+}
+
+inline void prefetch_wait() {
+#ifdef KOKKOS_ENABLE_CUDA
+  if (prefetch_enabled()) Kokkos::DefaultExecutionSpace().fence();
+#endif
 }
 
 // The execution space of a kernel's loop. A kernel that calls libm functions (exp, log, pow, sin, cos, tan, atan, ...)
@@ -172,7 +238,9 @@ void for_each_cell(const std::string& label, int ncells, const Functor& f) {
       return;
     }
   }
+  prof::DeviceTimer dt(label);
   Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(0, ncells), f);
+  if constexpr (!std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>) dt.finish();
   fence_after_loop<Exec>();
 }
 
@@ -187,6 +255,7 @@ void for_each_cell_coloured(const std::string& label, const Mesh& mesh, int ncel
     for (int cell = 0; cell < ncells; ++cell) f(cell);
     return;
   }
+  prof::DeviceTimer dt(label);
   for (int colour = 0; colour < mesh.ncolours(); ++colour) {
     const auto cells = mesh.cells_in_colour(colour);
     Kokkos::parallel_for(
@@ -195,6 +264,7 @@ void for_each_cell_coloured(const std::string& label, const Mesh& mesh, int ncel
           if (cell < ncells) f(cell);
         });
   }
+  if constexpr (!std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>) dt.finish();
   fence_after_loop<Exec>();
 }
 
