@@ -444,6 +444,27 @@ PY
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
+    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
+                   # spectra): -w4 and -w5 write a checkpoint at the end of step 4 / 5 (checkpoint_write, stem restart_gal10; step 5 also carries the
+                   # reference-state and *_rts fields, which depend on the run's first/last step), compared bit for bit with the Fortran's file
+                   # (nc_bits_args.txt). -r4 and -r5 restart from the Fortran's checkpoint of step 4 / 5 (checkpoint_read, timestep_start 5 / 6,
+                   # timestep_end 8): the log and checksums must equal the Fortran restart's (which equals the Fortran straight run's: verified
+                   # to 8 steps). The checkpoint (restart_gal10_*.nc, git-ignored) is the Fortran's -w file, listed in restart_in.txt; a test whose
+                   # checkpoint is absent is skipped. Fortran: run_atm.sh glob-<case>, then copy the -w4 / -w5 checkpoint into -r4 / -r5 and run those.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10/$f" "$d/"; done
+      cp -P "$R/atm/glob-gal10/spec" "$d/"
+      case $t in
+        gal10-ckpt-w4) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
+                       echo "restart_gal10_0000000004.nc" > "$d/nc_bits_args.txt" ;;
+        gal10-ckpt-w5) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
+                       echo "restart_gal10_0000000005.nc" > "$d/nc_bits_args.txt" ;;
+        gal10-ckpt-r4) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
+                       echo "restart_gal10_0000000004.nc" > "$d/restart_in.txt" ;;
+        gal10-ckpt-r5) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
+                       echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
+      esac
+      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
     gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
                    # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
                    # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.

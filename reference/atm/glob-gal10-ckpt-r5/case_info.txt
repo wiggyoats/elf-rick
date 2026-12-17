@@ -1,0 +1,1 @@
+glob-gal10 with checkpoint/restart (see make_glob_cases.sh gal10-ckpt-r5)

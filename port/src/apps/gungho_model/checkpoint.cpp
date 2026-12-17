@@ -1,0 +1,467 @@
+// Checkpoint and restart (see checkpoint.hpp).
+#include "apps/gungho_model/checkpoint.hpp"
+
+#include <netcdf.h>
+
+#include <Kokkos_Core.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "apps/gungho_model/atm_fields.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
+#include "infrastructure/invoke.hpp"
+#include "infrastructure/log.hpp"
+#include "infrastructure/namelist.hpp"
+#include "science/builtins.hpp"
+
+namespace gungho_model {
+
+using namespace lfric;
+
+namespace {
+
+[[noreturn]] void not_ported(const std::string& what) {
+  throw std::runtime_error("checkpoint: " + what + " is not ported");
+}
+
+void check(const int status, const std::string& what) {
+  if (status != NC_NOERR) throw std::runtime_error("checkpoint: NetCDF error (" + what + "): " + nc_strerror(status));
+}
+
+// A variable of a checkpoint file: its dimensions and values.
+struct Variable {
+  std::vector<std::size_t> dims;
+  std::vector<double> values;
+};
+
+Variable read_variable(const std::string& path, const std::string& name) {
+  int ncid = 0, varid = 0, ndims = 0;
+  check(nc_open(path.c_str(), NC_NOWRITE, &ncid), "open " + path);
+  check(nc_inq_varid(ncid, name.c_str(), &varid), "variable " + name + " of " + path);
+  check(nc_inq_varndims(ncid, varid, &ndims), name);
+  int dimids[NC_MAX_VAR_DIMS];
+  check(nc_inq_vardimid(ncid, varid, dimids), name);
+  Variable v;
+  std::size_t n = 1;
+  for (int d = 0; d < ndims; ++d) {
+    std::size_t len = 0;
+    check(nc_inq_dimlen(ncid, dimids[d], &len), name);
+    v.dims.push_back(len);
+    n *= len;
+  }
+  v.values.resize(n);
+  check(nc_get_var_double(ncid, varid, v.values.data()), name);
+  check(nc_close(ncid), "close");
+  return v;
+}
+
+// The settings of the namelist the list of fields depends on.
+struct Cfg {
+  NamelistFile nml;
+  explicit Cfg(const std::string& path) : nml(path) {}
+  std::string s(const char* g, const char* k, const char* d) const { return nml.get_string(g, k, d); }
+  bool b(const char* g, const char* k, bool d = false) const { return nml.get_logical(g, k, d); }
+  int i(const char* g, const char* k, int d) const { return nml.raw(g, k) ? nml.get_int(g, k) : d; }
+};
+
+}  // namespace
+
+std::vector<int> checkpoint_steps(const Model& model) {
+  const Config::Io& io = model.config.io;
+  const double dt = model.settings.dt;
+  std::vector<int> steps;
+  for (const double t : io.checkpoint_times) steps.push_back(static_cast<int>(std::lround(t / dt)));
+  const int last = model.config.time.timestep_end;
+  if (io.end_of_run_checkpoint) {
+    bool present = false;
+    for (const double t : io.checkpoint_times) present = present || std::abs(t - last * dt) <= 1.0e-10 * std::max(1.0, last * dt);
+    if (!present) steps.push_back(last);
+  }
+  return steps;
+}
+
+std::string checkpoint_path(const Model& model, const int step) {
+  char suffix[32];
+  std::snprintf(suffix, sizeof suffix, "_%010d", step);
+  return model.config.io.checkpoint_stem_name + suffix;
+}
+
+std::string checkpoint_id(const Model& model, const int step) {
+  const std::string p = checkpoint_path(model, step);
+  const std::size_t slash = p.rfind('/');
+  return slash == std::string::npos ? p : p.substr(slash + 1);
+}
+
+std::string checkpoint_read_path(const Model& model) {
+  return checkpoint_path(model, model.config.time.timestep_start - 1) + ".nc";
+}
+
+namespace {
+
+// Whether theta_ref, rho_ref, exner_ref and the moist_dyn_*_ref are checkpoint fields (process_gungho_prognostics).
+bool reference_flag(const Model& model) {
+  const Config& c = model.config;
+  const int freq = static_cast<int>(std::lround(model.settings.si.reference_reset_time / model.settings.dt));
+  const int first = c.time.timestep_start, last = c.time.timestep_end;
+  bool flag = (first - 1) % freq != 0 || last % freq != 0;
+  if (c.io.checkpoint_read && (first - 1) % freq == 0 && last % freq != 0) flag = false;
+  return flag;
+}
+
+// The flag of a radiation-type field that is only calculated every n steps (the "_rts" fields, radaer, cosp): the run's
+// first step starts, or its last ends, off a calculation step.
+bool cadence_flag(const Model& model, const int n) {
+  const Config& c = model.config;
+  const int first = c.time.timestep_start, last = c.time.timestep_end;
+  bool flag = (first - 1) % n != 0 || last % n != 0;
+  if (c.io.checkpoint_read && (first - 1) % n == 0 && last % n != 0) flag = false;
+  return flag;
+}
+
+}  // namespace
+
+std::vector<std::string> checkpoint_field_names(const Model& model) {
+  const Settings& st = model.settings;
+  const Cfg cfg(model.config_path);
+  const auto sec = [&](const char* k) { return cfg.s("section_choice", k, "none"); };
+  std::vector<std::string> n;
+  const auto add = [&](std::initializer_list<const char*> names) {
+    for (const char* x : names) n.push_back(x);
+  };
+
+  // ---- process_gungho_prognostics ----
+  if (st.transport.transport_ageofair) not_ported("the age-of-air tracer");
+  if (st.lam.on) not_ported("the limited-area fields");
+  const bool refs = reference_flag(model);
+  add({"theta", "h_u", "v_u", "rho", "exner"});
+  if (refs) add({"theta_ref", "rho_ref", "exner_ref"});
+  add({"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"});
+  if (refs) add({"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"});
+
+  // ---- the persistor's values (gungho_model_mod) ----
+  if (cfg.s("energy_correction", "encorr_usage", "none") != "none") not_ported("the energy correction's temperature_correction_rate");
+  if (sec("stochastic_physics") == "um") not_ported("the stochastic physics' random seed and spectral arrays");
+  if (cfg.b("esm_couple", "l_esm_couple")) not_ported("the coupling fields");
+
+  if (!st.use_physics || !st.physics.um_physics) return n;
+
+  // ---- process_physics_prognostics ----
+  const bool jules = sec("surface") == "jules", socrates = sec("radiation") == "socrates";
+  const bool bl_um = sec("boundary_layer") == "um", conv_um = sec("convection") == "um", cloud_um = sec("cloud") == "um";
+  const bool orog_um = sec("orographic_drag") == "um";
+  const bool any_phys = sec("surface") != "none" || sec("radiation") != "none" || sec("orographic_drag") != "none" ||
+                        sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
+  if (!any_phys) return n;
+  if (sec("electric") != "none") not_ported("the lightning scheme's flash_potential");
+  if (cfg.b("microphysics", "microphysics_casim")) not_ported("the CASIM fields");
+  if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
+  if (cfg.b("aerosol", "l_radaer")) not_ported("the RADAER fields");
+  if (cfg.b("cosp", "l_cosp")) not_ported("the COSP fields");
+  if (cfg.b("aerosol", "murk") || cfg.b("aerosol", "murk_prognostic")) not_ported("the murk aerosol");
+  if (cfg.b("aerosol", "easyaerosol_sw") || cfg.b("aerosol", "easyaerosol_lw")) not_ported("EasyAerosol");
+  if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
+  if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
+  if (cfg.b("jules_surface", "l_urban2t")) not_ported("the two-tile urban fields");
+  const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
+  const bool glomap_um = sec("aerosol") == "um";
+  const std::string glomap = cfg.s("aerosol", "glomap_mode", "climatology");
+  if (chem == "strattrop" || chem == "strat_test" || chem == "offline_ox") not_ported("the UKCA chemistry's fields");
+  if (glomap_um && glomap == "ukca") not_ported("GLOMAP-mode UKCA's fields");
+  for (const char* g : {"ch4", "co", "co2", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "h2", "nh3", "n2o", "so2"}) {
+    const std::string opt = cfg.s("radiative_gases", (std::string(g) + "_rad_opt").c_str(), "off");
+    if (opt == "ancil" || opt == "prognostic") not_ported(std::string("the radiatively active gas ") + g);
+  }
+  {
+    const std::string h2o = cfg.s("radiative_gases", "h2o_rad_opt", "off");
+    if (h2o == "ancil" || (h2o == "prognostic" && st.moisture_formulation == "dry")) not_ported("the radiatively active gas h2o");
+    if (cfg.s("radiative_gases", "o3_rad_opt", "off") == "prognostic") not_ported("the radiatively active gas o3");
+  }
+
+  const bool albedo_obs = cfg.b("jules_radiation", "l_albedo_obs");
+  if (jules && albedo_obs) add({"albedo_obs_vis", "albedo_obs_nir"});
+  add({"ozone"});
+  const std::string topography = cfg.s("radiation", "topography", "flat");
+  if (socrates && topography != "flat") add({"slope_angle", "slope_aspect", "skyview"});
+  if (socrates && topography == "horizon") add({"horizon_angle", "horizon_aspect"});
+  if (socrates && cadence_flag(model, cfg.i("radiation", "n_radstep", 1)))
+    add({"lw_down_surf_rts", "sw_down_surf_rts", "sw_direct_surf_rts", "sw_down_blue_surf_rts", "sw_direct_blue_surf_rts",
+         "lw_up_surf_rts", "sw_up_surf_rts", "lw_up_toa_rts", "sw_up_toa_rts", "sw_direct_toa_rts", "cos_zenith_angle_rts",
+         "lit_fraction_rts", "stellar_irradiance_rts", "sin_stellar_declination_rts", "stellar_eqn_of_time_rts",
+         "orographic_correction_rts", "sw_heating_rate_rts", "lw_heating_rate_rts", "lw_up_tile_rts", "sw_up_tile_rts",
+         "sw_up_blue_tile_rts"});
+  if (socrates && cadence_flag(model, cfg.i("radiation", "n_radstep", 1)) && cfg.b("radiation", "l_inc_radstep"))
+    add({"lw_down_surf_rtsi", "sw_down_surf_rtsi", "sw_direct_surf_rtsi", "sw_down_blue_surf_rtsi", "sw_direct_blue_surf_rtsi",
+         "lw_up_surf_rtsi", "sw_up_surf_rtsi", "lw_up_toa_rtsi", "sw_up_toa_rtsi", "sw_direct_toa_rtsi", "sw_heating_rate_rtsi",
+         "lw_heating_rate_rtsi", "lw_up_tile_rtsi", "sw_up_tile_rtsi", "sw_up_blue_tile_rtsi"});
+  if (cfg.b("microphysics", "l_mcr_precfrac")) add({"precfrac"});
+  if (bl_um || jules || orog_um) add({"sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog", "peak_to_trough_orog", "silhouette_area_orog"});
+  if (bl_um) add({"zh"});
+  if (cfg.b("microphysics", "turb_gen_mixph")) add({"wvar"});
+  const std::string cv = cfg.s("convection", "cv_scheme", "gregory_rowntree");
+  if (conv_um && cfg.b("spectral_gwd", "add_cgw")) add({"conv_rain", "conv_snow"});
+  if (conv_um && cfg.b("jules_surface", "srf_ex_cnv_gust")) add({"dd_mf_cb"});
+  if (conv_um) {
+    const std::string rep = cfg.s("radiation", "cloud_representation", "combined");
+    if (rep == "combined" || rep == "conv_strat_liq_ice" || rep == "split") add({"cca", "ccw"});
+  }
+  if (cfg.b("convection", "l_conv_prog_dtheta")) add({"conv_prog_dtheta"});
+  if (cfg.b("convection", "l_conv_prog_dq")) add({"conv_prog_dmv"});
+  if (conv_um && cv == "gregory_rowntree") add({"conv_prog_precip"});
+  if (cloud_um) {
+    if (socrates) add({"area_fraction"});
+    add({"liquid_fraction", "frozen_fraction", "bulk_fraction"});
+  }
+  if (jules) {
+    add({"z0msea", "surface_conductance"});
+    if (cfg.b("jules_radiation", "l_sea_alb_var_chl")) add({"chloro_sea"});
+    add({"tile_fraction", "tile_temperature", "screen_temperature", "time_since_transition", "canopy_water", "tile_lw_grey_albedo"});
+    if (albedo_obs) add({"albedo_obs_scaling"});
+    add({"leaf_area_index", "canopy_height", "sea_ice_thickness", "sea_ice_temperature"});
+    if (cfg.b("section_choice", "iau_sst")) not_ported("sea_surf_temp_pert");
+    add({"soil_albedo"});
+    if (cfg.b("jules_surface", "l_vary_z0m_soil")) add({"soil_roughness"});
+    add({"soil_thermal_cond", "mean_topog_index", "a_sat_frac", "c_sat_frac", "a_wet_frac", "c_wet_frac", "soil_sat_frac",
+         "water_table", "wetness_under_soil", "soil_moist_wilt", "soil_moist_crit", "soil_moist_sat", "soil_cond_sat",
+         "soil_thermal_cap", "soil_suction_sat", "clapp_horn_b", "soil_temperature", "soil_moisture", "unfrozen_soil_moisture",
+         "frozen_soil_moisture", "tile_snow_mass", "tile_snow_rgrain", "n_snow_layers", "snow_depth", "snowpack_density",
+         "snow_under_canopy", "snow_layer_thickness", "snow_layer_ice_mass", "snow_layer_liq_mass", "snow_layer_temp",
+         "snow_layer_rgrain", "snow_soot"});
+  }
+  // the GLOMAP-mode climatology and dust fields
+  if (glomap_um && (glomap == "climatology" || glomap == "dust_and_clim")) {
+    if (glomap == "dust_and_clim") add({"soil_clay", "soil_sand"});
+    add({"n_ait_sol", "ait_sol_su", "ait_sol_bc", "ait_sol_om", "n_acc_sol", "acc_sol_su", "acc_sol_bc", "acc_sol_om",
+         "acc_sol_ss", "n_cor_sol", "cor_sol_su", "cor_sol_bc", "cor_sol_om", "cor_sol_ss", "n_ait_ins", "ait_ins_bc",
+         "ait_ins_om", "n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"});
+    if (glomap == "dust_and_clim") add({"dust_mrel"});
+  }
+  return n;
+}
+
+void checkpoint_setup_output(const Model& model, io::XiosSetup& setup) {
+  const Config::Io& io = model.config.io;
+  if (!io.checkpoint_write) return;
+  const std::vector<int> steps = checkpoint_steps(model);
+  if (steps.empty()) throw std::runtime_error("Checkpointing has been turned on but no checkpoint times have been specified.");
+  const std::vector<std::string> names = checkpoint_field_names(model);
+  for (const int step : steps) {
+    lfric::io::XiosSetup::CheckpointFile f;
+    f.id = checkpoint_id(model, step);
+    f.path = checkpoint_path(model, step);
+    f.step = step;
+    f.fields = names;
+    setup.checkpoint_files.push_back(std::move(f));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+void write_checkpoint(Model& model, const int timestep) {
+  const Config::Io& io = model.config.io;
+  if (!io.checkpoint_write) return;
+  const std::vector<int> steps = checkpoint_steps(model);
+  if (std::find(steps.begin(), steps.end(), timestep) == steps.end()) return;
+  if (!model.output) throw std::runtime_error("checkpoint: writing needs use_xios_io");
+  const std::string prefix = checkpoint_id(model, timestep) + "_";
+  log_event("Writing checkpoint " + checkpoint_path(model, timestep));
+  io::Output& out = *model.output;
+
+  // split_complex_prognostics: the wind's horizontal and vertical parts
+  const Field h_u(model.fs(FsKind::W2H), "h_u"), v_u(model.fs(FsKind::W2V), "v_u");
+  split_w2_field(model, h_u, v_u, model.u);
+
+  const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
+  const char* factor_names[num_moist_factors] = {"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
+  for (const std::string& name : checkpoint_field_names(model)) {
+    const std::string id = prefix + name;
+    if (name == "theta") out.write(id, model.theta);
+    else if (name == "rho") out.write(id, model.rho);
+    else if (name == "exner") out.write(id, model.exner);
+    else if (name == "h_u") out.write(id, h_u);
+    else if (name == "v_u") out.write(id, v_u);
+    else if (name == "theta_ref") out.write(id, model.ref.theta);
+    else if (name == "rho_ref") out.write(id, model.ref.rho);
+    else if (name == "exner_ref") out.write(id, model.ref.exner);
+    else {
+      bool done = false;
+      for (int i = 0; i < nummr && !done; ++i)
+        if (name == mr_names[i]) {
+          out.write(id, model.mr[i]);
+          done = true;
+        }
+      for (int i = 0; i < num_moist_factors && !done; ++i)
+        if (name == factor_names[i]) {
+          out.write(id, model.ref.moist_dyn[i]);
+          done = true;
+        }
+      if (done) continue;
+      if (!model.atm || !model.atm->store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
+      const atm::Fld& f = model.atm->store[name];
+      const atm::Store& store = model.atm->store;
+      if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");
+      const std::size_t ncell = static_cast<std::size_t>(store.ncells);
+      const std::size_t count = f.count();
+      if (ncell == 0 || count % ncell != 0) throw std::runtime_error("checkpoint: the size of " + name + " is not a multiple of the cells");
+      const int vdim = static_cast<int>(count / ncell);
+      if (f.is_int) {
+        std::vector<double> values(count);
+        for (std::size_t j = 0; j < count; ++j) values[j] = static_cast<double>(f.i[j]);
+        out.write_columns(id, values.data(), vdim, store.nowned);
+      } else {
+        out.write_columns(id, f.r.data(), vdim, store.nowned);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The reference state
+// ---------------------------------------------------------------------------
+
+void save_reference_state(Model& model, const Field& theta, const Field& rho, const Field& exner) {
+  if (!model.config.io.checkpoint_write) return;
+  const bool flag = reference_flag(model);
+  if (!flag) return;
+  if (!model.ref.theta.is_initialised()) {
+    model.ref.theta = Field(theta.fs_ptr(), "theta_ref");
+    model.ref.rho = Field(rho.fs_ptr(), "rho_ref");
+    model.ref.exner = Field(exner.fs_ptr(), "exner_ref");
+    for (Field& f : model.ref.moist_dyn) f = Field(model.moist_dyn[0].fs_ptr(), "moist_dyn_ref");
+  }
+  for (int i = 0; i < num_moist_factors; ++i) builtins::setval_X(model.ref.moist_dyn[i], model.moist_dyn[i]);
+  builtins::setval_X(model.ref.theta, theta);
+  builtins::setval_X(model.ref.rho, rho);
+  builtins::setval_X(model.ref.exner, exner);
+}
+
+bool restart_needs_reference_operators(const Model& model) {
+  if (!model.config.io.checkpoint_read) return false;
+  const int freq = static_cast<int>(std::lround(model.settings.si.reference_reset_time / model.settings.dt));
+  return (model.config.time.timestep_start - 1) % freq != 0;
+}
+
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A field of the model's spaces from a variable of the file: (levels, cells) for W3, Wtheta and W2V, (levels, edges) for W2H.
+Field field_from_file(const Model& model, const std::string& path, const std::string& name, const FsKind kind) {
+  const Variable v = read_variable(path, name);
+  const std::shared_ptr<const FunctionSpace> fs = const_cast<Model&>(model).fs(kind);
+  const Mesh& mesh = fs->mesh();
+  const LocalMesh& lm = mesh.local_mesh();
+  const int nlayers = mesh.nlayers();
+  const int expected = (kind == FsKind::Wtheta || kind == FsKind::W2V) ? nlayers + 1 : nlayers;
+  if (v.dims.size() != 2 || static_cast<int>(v.dims[0]) != expected)
+    throw std::runtime_error("checkpoint: " + name + " has not the levels of its space");
+  const std::size_t nglobal = v.dims[1];
+  const int nlev = expected;
+  Field f(fs, name);
+  Kokkos::View<r_def*, Kokkos::HostSpace> h("checkpoint", f.data().extent(0));
+  Kokkos::deep_copy(h, 0.0);
+  if (kind == FsKind::W2H) {
+    for (int cell = 0; cell < mesh.ncells_2d(); ++cell)
+      for (int e = 0; e < 4; ++e) {
+        const std::size_t gid = static_cast<std::size_t>(lm.edge_gid[lm.edge_on_cell[cell][e]]);
+        const int base = fs->dofmap_host(cell, e);
+        if (gid >= nglobal) throw std::runtime_error("checkpoint: " + name + " has too few edges");
+        for (int k = 0; k < nlev; ++k) h(base + k) = v.values[static_cast<std::size_t>(k) * nglobal + gid];
+      }
+  } else {
+    if (nglobal != static_cast<std::size_t>(lm.ncells_global))
+      throw std::runtime_error("checkpoint: " + name + " has " + std::to_string(nglobal) + " cells, the mesh " +
+                               std::to_string(lm.ncells_global));
+    for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
+      const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
+      const int base = fs->dofmap_host(cell, 0);
+      for (int k = 0; k < nlev; ++k) h(base + k) = v.values[static_cast<std::size_t>(k) * nglobal + gid];
+    }
+  }
+  Kokkos::deep_copy(f.data(), h);
+  f.set_dirty();
+  return f;
+}
+
+void copy_into(const Field& dst, const Field& src) {
+  builtins::setval_X(dst, src);
+  dst.set_dirty();
+}
+
+}  // namespace
+
+void read_checkpoint_prognostics(Model& model) {
+  const std::string path = checkpoint_read_path(model);
+  log_event("Reading checkpoint " + path);
+  const std::vector<std::string> names = checkpoint_field_names(model);
+  const auto listed = [&](const std::string& n) { return std::find(names.begin(), names.end(), n) != names.end(); };
+  copy_into(model.theta, field_from_file(model, path, "theta", FsKind::Wtheta));
+  copy_into(model.rho, field_from_file(model, path, "rho", FsKind::W3));
+  copy_into(model.exner, field_from_file(model, path, "exner", FsKind::W3));
+  const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
+  for (int i = 0; i < nummr; ++i) copy_into(model.mr[i], field_from_file(model, path, mr_names[i], FsKind::Wtheta));
+  // combine_complex_prognostics: the wind from its horizontal and vertical parts
+  {
+    const Field h_u = field_from_file(model, path, "h_u", FsKind::W2H);
+    const Field v_u = field_from_file(model, path, "v_u", FsKind::W2V);
+    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+    psy::invoke(sci_k::combine_w2_field_kernel<>{}, model.u, h_u, v_u, psy::read_only(c.face_selector_ew, *c.w3_2d),
+                psy::read_only(c.face_selector_ns, *c.w3_2d));
+    model.u.set_dirty();
+  }
+  // moist_dyn_factors_alg
+  moist_dyn_factors(model);
+  if (listed("theta_ref")) {
+    const char* factor_names[num_moist_factors] = {"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
+    model.ref.theta = field_from_file(model, path, "theta_ref", FsKind::Wtheta);
+    model.ref.rho = field_from_file(model, path, "rho_ref", FsKind::W3);
+    model.ref.exner = field_from_file(model, path, "exner_ref", FsKind::W3);
+    for (int i = 0; i < num_moist_factors; ++i) model.ref.moist_dyn[i] = field_from_file(model, path, factor_names[i], FsKind::Wtheta);
+  }
+}
+
+void read_checkpoint_physics(Model& model) {
+  if (!model.atm) return;
+  const std::string path = checkpoint_read_path(model);
+  atm::Store& store = model.atm->store;
+  const std::vector<std::string> names = checkpoint_field_names(model);
+  static const std::vector<std::string> prognostic = {"theta", "h_u", "v_u", "rho", "exner", "theta_ref", "rho_ref", "exner_ref",
+                                                      "m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci", "moist_dyn_gas_law_ref",
+                                                      "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
+  const Mesh& mesh = model.fs(FsKind::W3)->mesh();
+  const std::size_t nglobal = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
+  for (const std::string& name : names) {
+    if (std::find(prognostic.begin(), prognostic.end(), name) != prognostic.end()) continue;
+    if (!store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
+    atm::Fld& f = store[name];
+    if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");
+    const Variable v = read_variable(path, name);
+    if (v.dims.empty() || v.dims.back() != nglobal) throw std::runtime_error("checkpoint: " + name + " has not the cells of the mesh");
+    const std::size_t ncell = static_cast<std::size_t>(store.ncells);
+    const std::size_t block = f.count() / ncell;
+    std::size_t vdim = 1;
+    for (std::size_t d = 0; d + 1 < v.dims.size(); ++d) vdim *= v.dims[d];
+    if (vdim != block) throw std::runtime_error("checkpoint: " + name + " has " + std::to_string(vdim) + " values per cell, the port's field " + std::to_string(block));
+    for (int cell = 0; cell < store.ncells; ++cell) {
+      const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
+      for (std::size_t i = 0; i < block; ++i) {
+        const double x = v.values[i * nglobal + gid];
+        if (f.is_int) f.i[static_cast<std::size_t>(cell) * block + i] = static_cast<std::int32_t>(std::lround(x));
+        else f.r[static_cast<std::size_t>(cell) * block + i] = x;
+      }
+    }
+  }
+}
+
+}  // namespace gungho_model
