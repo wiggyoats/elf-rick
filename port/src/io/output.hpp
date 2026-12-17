@@ -31,6 +31,8 @@ class Output {
   // Writes a field of the physics store that has no lfric::Field: `values` holds hdim owned columns of vdim values each (the
   // column's block as the Fortran field holds it: ndata times the levels), as write_field_generic sends them.
   virtual void write_columns(const std::string& id, const double* values, int vdim, int hdim) = 0;
+  // An io_value (checkpoint_write_r_def_value / _integer_value): `n` values of a field on an axis, sent as a (1, n) array.
+  virtual void write_values(const std::string& id, const double* values, int n) = 0;
   // Flushes and closes everything.
   virtual void finalise() = 0;
 };

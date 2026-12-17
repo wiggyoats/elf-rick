@@ -508,6 +508,47 @@ void AtmPhysics::stochastic_physics_init() {
   stph_ = st;
 }
 
+// The values the persistor checkpoints (gungho_model_mod): the seed array, and the spectral arrays of SPT and SKEB.
+namespace {
+std::vector<double>* stph_array(StphState& st, const std::string& name) {
+  if (name == "spt_spectral_coeffc") return &st.spt_c;
+  if (name == "spt_spectral_coeffs") return &st.spt_s;
+  if (name == "spt_power_law") return &st.spt_pl;
+  if (name == "skeb_spectral_coeffc") return &st.skeb_c;
+  if (name == "skeb_spectral_coeffs") return &st.skeb_s;
+  if (name == "skeb_power_law") return &st.skeb_pl;
+  return nullptr;
+}
+}  // namespace
+
+std::vector<double> AtmPhysics::stph_value(const std::string& name) const {
+  if (!stph_) throw std::runtime_error("checkpoint: the stochastic physics is not set up for " + name);
+  if (name == "random_seed") {
+    const std::array<int32_t, 8> seed = stph_->rng->get();
+    return std::vector<double>(seed.begin(), seed.end());
+  }
+  const std::vector<double>* a = stph_array(*stph_, name);
+  if (!a) throw std::runtime_error("checkpoint: no stochastic physics value " + name);
+  return *a;
+}
+
+void AtmPhysics::stph_set_value(const std::string& name, const std::vector<double>& values) {
+  if (!stph_) throw std::runtime_error("checkpoint: the stochastic physics is not set up for " + name);
+  if (name == "random_seed") {
+    if (values.size() != 8) throw std::runtime_error("checkpoint: random_seed has not 8 values");
+    std::array<int32_t, 8> seed{};
+    for (int i = 0; i < 8; ++i) seed[i] = static_cast<int32_t>(std::lround(values[i]));  // (int() of the double: exact)
+    stph_->rng->put(seed);
+    return;
+  }
+  std::vector<double>* a = stph_array(*stph_, name);
+  if (!a) throw std::runtime_error("checkpoint: no stochastic physics value " + name);
+  if (values.size() != a->size())
+    throw std::runtime_error("checkpoint: " + name + " has " + std::to_string(values.size()) + " values, expected " +
+                             std::to_string(a->size()));
+  *a = values;
+}
+
 // The constants the schemes read, made on first use.
 void AtmPhysics::stochastic_physics_geometry() {
   Model& m = model_;

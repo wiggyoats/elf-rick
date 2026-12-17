@@ -210,6 +210,8 @@ std::function<void(FfslTransport&)> make_tracer_hook(Model& model, const int out
   };
 }
 
+lfric::Field& ageofair_field(Model& model) { return age_field(model); }
+
 void ageofair_update(Model& model) {
   const NamelistTransport& t = model.settings.transport;
   if (!t.transport_ageofair) return;

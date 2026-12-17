@@ -35,6 +35,10 @@ class AtmPhysics {
   void update_ancils(int timestep);
   // stph_rp_main_alg: the random parameters, before the time step's dynamics (gungho_driver)
   void random_parameters(int timestep);
+  // The stochastic physics' checkpointed values (the io_values of the persistor): "random_seed" (the generator's seed array, as
+  // random_seed(get=)) and spt_/skeb_ spectral_coeffc, spectral_coeffs and power_law. Empty/ignored when the scheme is not on.
+  std::vector<double> stph_value(const std::string& name) const;
+  void stph_set_value(const std::string& name, const std::vector<double>& values);
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
   void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
   // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments

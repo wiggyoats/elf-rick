@@ -14,6 +14,8 @@
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/energy_correction.hpp"
+#include "apps/gungho_model/tracer_transport.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
 #include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
@@ -106,6 +108,11 @@ std::string checkpoint_read_path(const Model& model) {
 
 namespace {
 
+// The values the persistor adds that are not fields (io_values, written as a (1, n) array on an axis).
+bool is_persistor_value(const std::string& name) {
+  return name == "random_seed" || name.rfind("spt_", 0) == 0 || name.rfind("skeb_", 0) == 0;
+}
+
 // Whether theta_ref, rho_ref, exner_ref and the moist_dyn_*_ref are checkpoint fields (process_gungho_prognostics).
 bool reference_flag(const Model& model) {
   const Config& c = model.config;
@@ -136,19 +143,28 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const auto add = [&](std::initializer_list<const char*> names) {
     for (const char* x : names) n.push_back(x);
   };
+  const auto add_s = [&](const std::string& x) { n.push_back(x); };
 
   // ---- process_gungho_prognostics ----
-  if (st.transport.transport_ageofair) not_ported("the age-of-air tracer");
   if (st.lam.on) not_ported("the limited-area fields");
   const bool refs = reference_flag(model);
   add({"theta", "h_u", "v_u", "rho", "exner"});
   if (refs) add({"theta_ref", "rho_ref", "exner_ref"});
   add({"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"});
   if (refs) add({"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"});
+  if (st.transport.transport_ageofair) add({"ageofair"});
 
   // ---- the persistor's values (gungho_model_mod) ----
-  if (cfg.s("energy_correction", "encorr_usage", "none") != "none") not_ported("the energy correction's temperature_correction_rate");
-  if (sec("stochastic_physics") == "um") not_ported("the stochastic physics' random seed and spectral arrays");
+  if (cfg.s("energy_correction", "encorr_usage", "none") != "none") add({"temperature_correction_rate"});
+  if (sec("stochastic_physics") == "um") {
+    if (cfg.b("stochastic_physics", "use_random_parameters")) not_ported("the random parameters' state");
+    if (cfg.s("stochastic_physics", "blpert_type", "off") != "off") not_ported("the boundary-layer perturbations' blpert_rand_fld and blpert_flag");
+    const bool spt = cfg.b("stochastic_physics", "use_spt"), skeb = cfg.b("stochastic_physics", "use_skeb");
+    if (!spt && !skeb) not_ported("the random seed of a run with neither SPT nor SKEB");
+    add({"random_seed"});
+    if (spt) add({"spt_spectral_coeffc", "spt_spectral_coeffs", "spt_power_law"});
+    if (skeb) add({"skeb_spectral_coeffc", "skeb_spectral_coeffs", "skeb_power_law"});
+  }
   if (cfg.b("esm_couple", "l_esm_couple")) not_ported("the coupling fields");
 
   if (!st.use_physics || !st.physics.um_physics) return n;
@@ -173,8 +189,12 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
   const bool glomap_um = sec("aerosol") == "um";
   const std::string glomap = cfg.s("aerosol", "glomap_mode", "climatology");
-  if (chem == "strattrop" || chem == "strat_test" || chem == "offline_ox") not_ported("the UKCA chemistry's fields");
-  if (glomap_um && glomap == "ukca") not_ported("GLOMAP-mode UKCA's fields");
+  if (chem == "strattrop" || chem == "strat_test") not_ported("the UKCA StratTrop chemistry's fields");
+  const bool ukca = glomap_um && glomap == "ukca";
+  // offline oxidants are checkpointed (with empty fields otherwise) when GLOMAP-mode runs with UKCA; with another aerosol scheme the
+  // Fortran's empty h2o2_limit would be a field to check
+  if (chem == "offline_ox" && !ukca) not_ported("offline oxidants without glomap_mode 'ukca'");
+  if (ukca && cfg.s("aerosol", "emissions", "GC3") == "GC3") not_ported("the GC3 emissions' fields");
   for (const char* g : {"ch4", "co", "co2", "hcn", "he", "n2", "o2", "cs", "k", "li", "na", "rb", "tio", "vo", "h2", "nh3", "n2o", "so2"}) {
     const std::string opt = cfg.s("radiative_gases", (std::string(g) + "_rad_opt").c_str(), "off");
     if (opt == "ancil" || opt == "prognostic") not_ported(std::string("the radiatively active gas ") + g);
@@ -235,14 +255,32 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
          "snow_under_canopy", "snow_layer_thickness", "snow_layer_ice_mass", "snow_layer_liq_mass", "snow_layer_temp",
          "snow_layer_rgrain", "snow_soot"});
   }
+  // the chemistry scheme's fields (offline oxidants and the aerosol precursors, checkpointed with GLOMAP-mode UKCA)
+  if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic", "h2o2_limit"});
+  // the aerosol scheme's 2D and 3D fields
+  if (ukca)
+    add({"dms_conc_ocean", "emiss_bc_biofuel", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp", "emiss_om_biofuel", "emiss_om_fossil",
+         "emiss_so2_low", "emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_om_biomass_high", "emiss_om_biomass_low", "surf_wetness",
+         "emiss_so2_nat"});
+  if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"soil_clay", "soil_sand"});
+  if (ukca) add({"n_nuc_sol", "nuc_sol_su", "nuc_sol_om"});
   // the GLOMAP-mode climatology and dust fields
-  if (glomap_um && (glomap == "climatology" || glomap == "dust_and_clim")) {
-    if (glomap == "dust_and_clim") add({"soil_clay", "soil_sand"});
+  if (glomap_um && (glomap == "climatology" || glomap == "dust_and_clim" || ukca)) {
     add({"n_ait_sol", "ait_sol_su", "ait_sol_bc", "ait_sol_om", "n_acc_sol", "acc_sol_su", "acc_sol_bc", "acc_sol_om",
          "acc_sol_ss", "n_cor_sol", "cor_sol_su", "cor_sol_bc", "cor_sol_om", "cor_sol_ss", "n_ait_ins", "ait_ins_bc",
          "ait_ins_om", "n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"});
-    if (glomap == "dust_and_clim") add({"dust_mrel"});
+    if (ukca) {
+      add({"cloud_drop_no_conc"});
+      for (const char* k : {"drydp", "wetdp", "rhopar"})
+        for (const char* m : {"ait_sol", "acc_sol", "cor_sol", "ait_ins", "acc_ins", "cor_ins"})
+          if (std::string(k) != "wetdp" || std::string(m).find("_sol") != std::string::npos) add_s(std::string(k) + "_" + m);
+      for (const char* x : {"wat_ait_sol", "wat_acc_sol", "wat_cor_sol", "su_ait_sol", "bc_ait_sol", "om_ait_sol", "su_acc_sol", "bc_acc_sol",
+                            "om_acc_sol", "ss_acc_sol", "su_cor_sol", "bc_cor_sol", "om_cor_sol", "ss_cor_sol", "bc_ait_ins", "om_ait_ins",
+                            "du_acc_ins", "du_cor_ins"})
+        add_s(std::string("pvol_") + x);
+    }
   }
+  if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"dust_mrel"});
   return n;
 }
 
@@ -292,7 +330,12 @@ void write_checkpoint(Model& model, const int timestep) {
     else if (name == "theta_ref") out.write(id, model.ref.theta);
     else if (name == "rho_ref") out.write(id, model.ref.rho);
     else if (name == "exner_ref") out.write(id, model.ref.exner);
-    else {
+    else if (name == "ageofair") out.write(id, ageofair_field(model));
+    else if (name == "temperature_correction_rate") {
+      if (!model.encorr) throw std::runtime_error("checkpoint: no energy correction state");
+      const double rate = model.encorr->temperature_correction_rate;
+      out.write_values(id, &rate, 1);
+    } else {
       bool done = false;
       for (int i = 0; i < nummr && !done; ++i)
         if (name == mr_names[i]) {
@@ -305,6 +348,12 @@ void write_checkpoint(Model& model, const int timestep) {
           done = true;
         }
       if (done) continue;
+      if (is_persistor_value(name)) {
+        if (!model.atm) throw std::runtime_error("checkpoint: no physics for " + name);
+        const std::vector<double> values = model.atm->stph_value(name);
+        out.write_values(id, values.data(), static_cast<int>(values.size()));
+        continue;
+      }
       if (!model.atm || !model.atm->store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
       const atm::Fld& f = model.atm->store[name];
       const atm::Store& store = model.atm->store;
@@ -420,6 +469,8 @@ void read_checkpoint_prognostics(Model& model) {
                 psy::read_only(c.face_selector_ns, *c.w3_2d));
     model.u.set_dirty();
   }
+  // the age of air (init_ageofair zeroes it, the checkpoint overwrites)
+  if (listed("ageofair")) copy_into(ageofair_field(model), field_from_file(model, path, "ageofair", FsKind::W3));
   // moist_dyn_factors_alg
   moist_dyn_factors(model);
   if (listed("theta_ref")) {
@@ -431,6 +482,13 @@ void read_checkpoint_prognostics(Model& model) {
   }
 }
 
+void read_checkpoint_encorr(Model& model) {
+  if (!model.encorr) return;
+  const Variable v = read_variable(checkpoint_read_path(model), "temperature_correction_rate");
+  if (v.values.size() != 1) throw std::runtime_error("checkpoint: temperature_correction_rate has not one value");
+  model.encorr->temperature_correction_rate = v.values[0];
+}
+
 void read_checkpoint_physics(Model& model) {
   if (!model.atm) return;
   const std::string path = checkpoint_read_path(model);
@@ -438,11 +496,15 @@ void read_checkpoint_physics(Model& model) {
   const std::vector<std::string> names = checkpoint_field_names(model);
   static const std::vector<std::string> prognostic = {"theta", "h_u", "v_u", "rho", "exner", "theta_ref", "rho_ref", "exner_ref",
                                                       "m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci", "moist_dyn_gas_law_ref",
-                                                      "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
+                                                      "moist_dyn_total_mass_ref", "moist_dyn_water_ref", "ageofair", "temperature_correction_rate"};
   const Mesh& mesh = model.fs(FsKind::W3)->mesh();
   const std::size_t nglobal = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
   for (const std::string& name : names) {
     if (std::find(prognostic.begin(), prognostic.end(), name) != prognostic.end()) continue;
+    if (is_persistor_value(name)) {  // gungho_init_fields: the random seed and the SPT and SKEB arrays
+      model.atm->stph_set_value(name, read_variable(path, name).values);
+      continue;
+    }
     if (!store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
     atm::Fld& f = store[name];
     if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");

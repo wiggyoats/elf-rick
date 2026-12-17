@@ -402,6 +402,16 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ckpt_w5|atm/glob-gal10-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r4|atm/glob-gal10-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r5|atm/glob-gal10-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same with stochastic physics (SPT and SKEB): the checkpoint also holds the random seed and the spectral arrays
+      "gungho_model|atm_glob_gal10_stph_ckpt_w2|atm/glob-gal10-stph-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_w3|atm/glob-gal10-stph-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_r2|atm/glob-gal10-stph-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_r3|atm/glob-gal10-stph-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 with the age-of-air tracer and the energy correction: the checkpoint holds ageofair and temperature_correction_rate
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_w2|atm/glob-gal10-ageenc-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_w3|atm/glob-gal10-ageenc-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_r2|atm/glob-gal10-ageenc-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_r3|atm/glob-gal10-ageenc-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"

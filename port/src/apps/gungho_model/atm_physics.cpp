@@ -338,7 +338,7 @@ atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& lik
 }
 // Port of get_multidata_field_dimension (multidata_field_dimensions_mod) for the items lfric_atm's
 // sync_multidata_field_dimensions sets. Left out, so XIOS keeps the XML's size and names the axis if a file
-// needs it: stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
+// needs it: nudging_levels (nudging), whose size comes from
 // code not ported. sync_time_dimensions sets nothing: its four axes are sized only from ancillary or LBC files,
 // which the port does not read.
 std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions() const {
@@ -393,6 +393,11 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"random_seed_size", 8},  // gfortran's random_seed(size=): 8 default integers
       {"photol_species", n_phot_spc},
   };
+  if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") {
+    // stph_spectral_dim: the number of (n, m) pairs of the spectral pattern up to stph_n_max, without (0, 0)
+    const int nmax = nml_.get_int("stochastic_physics", "stph_n_max");
+    dims.push_back({"stph_spectral_dimensions", (nmax + 1) * (nmax + 2) / 2 - 1});
+  }
   if (nml_.get_logical("cosp", "l_cosp", false)) {
     // cosp_mod's sizes: 7 ISCCP optical depth bins and 7 pressure bins, 40 CloudSat levels, 15 backscatter bins
     // (left out without COSP: no file of such a run outputs a COSP field)
