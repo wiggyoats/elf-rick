@@ -4,6 +4,7 @@
 // and lfric_xios_write_mod's write_field_generic), calling XIOS through its
 // C interface. The XML (iodef.xml and the files it includes) is LFRic's own,
 // so the files, fields and grids are defined exactly as for the Fortran.
+#include <exception>
 #include "io/output.hpp"
 
 #include <Kokkos_Core.hpp>
@@ -417,7 +418,11 @@ class XiosOutput final : public Output {
     cxios_finalize();
   }
 
-  ~XiosOutput() override { finalise(); }
+  // Not while an exception unwinds: XIOS finalisation is collective, and the process that threw (a CUDA allocation
+  // failure, say) would wait for the others, which are still in the model; the catch in main then calls MPI_Abort.
+  ~XiosOutput() override {
+    if (std::uncaught_exceptions() == 0) finalise();
+  }
 
  private:
   // Port of register_diagnostics_file.

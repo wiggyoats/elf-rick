@@ -55,7 +55,7 @@ enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
 // vertical wind.
 enum { isol_u = 0, isol_uv = 0, isol_p = 1, isol_w = 2 };
 
-inline constexpr int max_layers = 512;
+inline constexpr int max_layers = lfric::max_column_layers;
 
 void require_layers(const int nlayers) {
   if (nlayers + 1 > max_layers) throw std::runtime_error("semi-implicit solver: too many layers for the kernels");

@@ -34,6 +34,20 @@ template <class D, class... P>
 using View = Kokkos::View<D, P...>;
 #endif
 
+// The longest column (in layers) the kernels with per-thread column arrays handle. On the GPU every thread of every
+// resident warp needs its own local memory for such arrays, and the CUDA runtime reserves the largest kernel's worth
+// for the whole device (about 3.5 GB at 49 kB per thread on an RTX 3070, per process, and a kernel launched when that
+// reservation fails does not run). 128 layers covers the atm and most gungho cases (the planar tall-column cases have up to 300).
+// Configure with -DLFRIC_MAX_COLUMN_LAYERS=n to change it; the regression columns of up to 300 layers (the
+// "robert_moist_smagorinsky_300_levels" case) need a separate CUDA build with 320.
+#if defined(LFRIC_MAX_COLUMN_LAYERS)
+inline constexpr int max_column_layers = LFRIC_MAX_COLUMN_LAYERS;
+#elif defined(KOKKOS_ENABLE_CUDA)
+inline constexpr int max_column_layers = 128;
+#else
+inline constexpr int max_column_layers = 512;
+#endif
+
 // LFRic's "real missing data indicator": the value a real namelist variable
 // keeps when the namelist does not set it.
 inline constexpr r_def RMDI = -32768.0 * 32768.0;

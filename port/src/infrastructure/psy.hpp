@@ -13,15 +13,80 @@
 #pragma once
 
 #include <Kokkos_Core.hpp>
+#ifdef KOKKOS_ENABLE_CUDA
+#include <cuda_runtime.h>
+#endif
 
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
 #include <stdexcept>
 #include <type_traits>
+#include <vector>
 #include <string>
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/mesh.hpp"
 
 namespace lfric::psy {
+
+// Optional loop profile (environment LFRIC_PROFILE set): wall time, including the fence, and call count per loop label,
+// printed to stderr at exit, sorted by time. "halo+mark" is the halo exchanges and dirty marking around the loops.
+namespace prof {
+struct Entry {
+  double seconds = 0.0;
+  long count = 0;
+};
+inline bool enabled() {
+  static const bool on = std::getenv("LFRIC_PROFILE") != nullptr;
+  return on;
+}
+inline std::map<std::string, Entry>& table() {
+  static std::map<std::string, Entry> t;
+  return t;
+}
+inline void report() {
+  std::vector<std::pair<double, std::string>> rows;
+  double total = 0.0;
+  for (auto& [k, e] : table()) {
+    rows.emplace_back(e.seconds, k);
+    total += e.seconds;
+  }
+  std::sort(rows.rbegin(), rows.rend());
+  std::fprintf(stderr, "LFRIC_PROFILE total %.3f s in %zu labels\n", total, rows.size());
+  int n = 0;
+  for (auto& [t, k] : rows) {
+    if (++n > 60) break;
+    std::fprintf(stderr, "LFRIC_PROFILE %9.3f s %9ld  %s\n", t, table()[k].count, k.c_str());
+  }
+}
+class Timer {
+ public:
+  explicit Timer(const std::string& label) : active_(enabled()) {
+    if (active_) {
+      label_ = label;
+      start_ = std::chrono::steady_clock::now();
+      (void)table();  // built first, so it is destroyed after the report has run
+      static const int reg = std::atexit(report);
+      (void)reg;
+    }
+  }
+  ~Timer() {
+    if (active_) {
+      Entry& e = table()[label_];
+      e.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start_).count();
+      ++e.count;
+    }
+  }
+
+ private:
+  bool active_;
+  std::string label_;
+  std::chrono::steady_clock::time_point start_;
+};
+}  // namespace prof
 
 struct Options {
   bool reference_order = false;
@@ -45,8 +110,15 @@ inline void require_host(const char* what) {
 // exchange, tests) reads the same managed memory, so each loop waits for the device. A no-op on host backends.
 template <class Exec = Kokkos::DefaultExecutionSpace>
 inline void fence_after_loop() {
-  if constexpr (!std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>)
+  if constexpr (!std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>) {
     Kokkos::fence();
+#ifdef KOKKOS_ENABLE_CUDA
+    // Kokkos does not check kernel launches in a release build; a launch that failed (no memory for its local
+    // arrays, say) would otherwise leave its outputs unwritten without a word.
+    const cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) throw std::runtime_error(std::string("CUDA kernel launch failed: ") + cudaGetErrorString(err));
+#endif
+  }
 }
 
 // The execution space of a kernel's loop. A kernel that calls libm functions (exp, log, pow, sin, cos, tan, atan, ...)
@@ -58,9 +130,22 @@ concept HostLibm = requires { requires K::host_libm; };
 template <class K>
 using KernelSpace = std::conditional_t<HostLibm<K>, Kokkos::DefaultHostExecutionSpace, Kokkos::DefaultExecutionSpace>;
 
+inline bool& debug_force_serial() {  // set by a debugging wrapper that runs a loop twice, device then host
+  static bool on = false;
+  return on;
+}
+inline bool serial_kernel(const std::string& label) {
+  if (debug_force_serial()) return true;
+  static const char* env = std::getenv("LFRIC_SERIAL_KERNELS");
+  if (!env) return false;
+  const std::string list = std::string(",") + env + ",";
+  return list == ",*," || list.find("," + label + ",") != std::string::npos;
+}
+
 // Loop over dofs [0, n).
 template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_dof(const std::string& label, int n, const Functor& f) {
+  prof::Timer timer(label);
   Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(0, n), f);
   fence_after_loop<Exec>();
 }
@@ -68,6 +153,25 @@ void for_each_dof(const std::string& label, int n, const Functor& f) {
 // Loop over cells [0, ncells) for kernels whose writes never collide.
 template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_cell(const std::string& label, int ncells, const Functor& f) {
+  prof::Timer timer(label);
+  // Debug aid for finding kernels that race on a device: LFRIC_SERIAL_KERNELS=* (or a comma-separated list of kernel
+  // names) runs those cell loops one cell at a time on the host, in cell order, as the CPU does with one thread.
+  if constexpr (host_accessible && !std::is_same_v<Exec, Kokkos::DefaultHostExecutionSpace>) {
+    if (serial_kernel(label)) {
+      for (int cell = 0; cell < ncells; ++cell) f(cell);
+      return;
+    }
+    // LFRIC_SINGLE_CELL_LAUNCHES=name: the device loop, but one launch per cell (tells a race between cells from a
+    // device-code difference).
+    static const char* single = std::getenv("LFRIC_SINGLE_CELL_LAUNCHES");
+    if (single && label == single) {
+      for (int cell = 0; cell < ncells; ++cell) {
+        Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(cell, cell + 1), f);
+        Kokkos::fence();
+      }
+      return;
+    }
+  }
   Kokkos::parallel_for(label, Kokkos::RangePolicy<Exec>(0, ncells), f);
   fence_after_loop<Exec>();
 }
@@ -77,6 +181,7 @@ void for_each_cell(const std::string& label, int ncells, const Functor& f) {
 // is a safe parallel loop.
 template <class Exec = Kokkos::DefaultExecutionSpace, class Functor>
 void for_each_cell_coloured(const std::string& label, const Mesh& mesh, int ncells, const Functor& f) {
+  prof::Timer timer(label);
   if (options().reference_order) {
     require_host("Reference-order execution");
     for (int cell = 0; cell < ncells; ++cell) f(cell);

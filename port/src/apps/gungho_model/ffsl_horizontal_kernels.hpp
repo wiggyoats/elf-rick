@@ -556,7 +556,7 @@ struct consistent_wind_kernel {
   static constexpr auto meta_funcs = psy::funcs(psy::func(W2, GH_BASIS), psy::func(ANY_SPACE(9), GH_DIFF_BASIS));
   static constexpr auto gh_shape = GH_EVALUATOR;
   static constexpr auto operates_on = CELL_COLUMN;
-  static constexpr int max_layers = 512;
+  static constexpr int max_layers = lfric::max_column_layers;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& wind_v, const psy::in<>& wind,
                                const psy::in<>& theta_metrics, const psy::in<>& height, const psy::Basis& basis_w2,
                                const psy::Basis& diff_basis_wx) const {
@@ -591,7 +591,7 @@ struct consistent_wind_kernel {
 // Horizontal FFSL departure distances (hori_dep_dist_ffsl_sphere_kernel_mod)
 // ============================================================================
 
-inline constexpr int ffsl_xy_maxl = 512;                 // layers of a column
+inline constexpr int ffsl_xy_maxl = lfric::max_column_layers;                 // layers of a column
 inline constexpr int ffsl_xy_me = (hsl_maxs - 1) / 2;    // the centre of a one-dimensional stencil map
 
 // One direction of hori_dep_dist_ffsl_sphere_code (or, with `spherical`

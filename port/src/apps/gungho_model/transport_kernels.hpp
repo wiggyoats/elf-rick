@@ -788,7 +788,7 @@ LFRIC_KERNEL void interpolate_to_regular_grid(const r_def tracer1, const r_def t
   tracer3i = psy::max(fmin, psy::min(tracer3i, fmax));
 }
 
-inline constexpr int koren_max_levels = 512;
+inline constexpr int koren_max_levels = lfric::max_column_layers;
 
 // polyv_wtheta_koren_kernel: adds w d(tracer)/dz at the interior Wtheta levels, from upwind Koren-limited values at
 // the cell centres between them (reversible: the centred, distance-weighted values).

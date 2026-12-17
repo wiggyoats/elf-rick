@@ -9,7 +9,7 @@
 
 namespace lfric::kernels {
 
-inline constexpr int max_restrict_layers = 512;
+inline constexpr int max_restrict_layers = lfric::max_column_layers;
 
 // Each coarse value is the mean of the fine values in the cells it covers. As in the Fortran, each fine value is
 // multiplied by 1/n before it is added.
