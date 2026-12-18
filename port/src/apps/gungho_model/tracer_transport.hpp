@@ -25,5 +25,7 @@ std::function<void(FfslTransport&)> make_tracer_hook(Model& model, int outer, St
 // (transport_ageofair) gets dt added, and its ageofair_reset_level levels nearest the surface are zeroed. A no-op
 // without the tracer.
 void ageofair_update(Model& model);
+// The age-of-air field (W3), made on first use; the checkpoint writes and reads it.
+lfric::Field& ageofair_field(Model& model);
 
 }  // namespace gungho_model

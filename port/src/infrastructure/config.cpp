@@ -75,6 +75,11 @@ Config Config::from_file(const std::string& path) {
   c.io.diagnostic_frequency = (nml.raw("io", "diagnostic_frequency") ? nml.get_int("io", "diagnostic_frequency") : 1);
   c.io.file_convention = nml.get_string("io", "file_convention", "UGRID");
   if (nml.raw("io", "diag_active_files")) c.io.diag_active_files = nml.get_string_list("io", "diag_active_files");
+  c.io.checkpoint_read = nml.get_logical("io", "checkpoint_read", false);
+  c.io.checkpoint_write = nml.get_logical("io", "checkpoint_write", false);
+  c.io.end_of_run_checkpoint = nml.get_logical("io", "end_of_run_checkpoint", false);
+  if (nml.raw("io", "checkpoint_times")) c.io.checkpoint_times = nml.get_real_list("io", "checkpoint_times");
+  c.io.checkpoint_stem_name = nml.get_string("files", "checkpoint_stem_name", "");
   c.logging.run_log_level = nml.get_string("logging", "run_log_level", "info");
   c.partitioning.partitioner = nml.get_string("partitioning", "partitioner", "cubedsphere");
   c.partitioning.panel_decomposition = nml.get_string("partitioning", "panel_decomposition", "auto");

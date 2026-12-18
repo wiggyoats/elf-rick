@@ -21,5 +21,5 @@ files: start_dump_directory = '$BIG_DATA_DIR/Ian_764_regional_ancils/ral4b1/seuk
 files: start_dump_filename = 'astart_lfric'
 files: surface_frac_ancil_path = 'vegetation/fractions_cci/qrparm.veg.frac.ugrid'
 ral4-lbcfile-2T-seuk: lam-ral4-lbcfile-seuk (same configuration.nml, iodef.xml, file_def_lbcs.xml, mesh) on 8 ranks with 2 threads, 8 steps of 60 s
-Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh lam-ral4-lbcfile-2T-seuk "" 8, OMP_NUM_THREADS=2)
+Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh lam-ral4-lbcfile-2T-seuk reference/install/lfric_atm.xios-par 8, OMP_NUM_THREADS=2)
 change from the 1-rank case: lbc/alabc_lfric.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored

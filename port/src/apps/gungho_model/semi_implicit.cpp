@@ -25,6 +25,7 @@
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/checkpoint.hpp"
 #include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
@@ -893,6 +894,17 @@ void density_predictor(Model& model, const Field& rho, const Field& wind, const 
   builtins::inc_X_times_Y(rho, div_factor);
 }
 
+// The operators of a restart from the checkpointed reference state (theta_ref, rho_ref, exner_ref and the moist_dyn_*_ref): the
+// moisture factors the operators read are swapped for the reference ones while they are built.
+void compute_reference_operators(Model& model, const std::vector<SiStage*>& stages) {
+  std::swap(model.moist_dyn, model.ref.moist_dyn);
+  for (SiStage* st : stages) {
+    compute_si_operators_common(model, st->levels, model.ref.theta, model.ref.rho, model.ref.exner);
+    compute_helmholtz_operators(model, st->levels);
+  }
+  std::swap(model.moist_dyn, model.ref.moist_dyn);
+}
+
 class SemiImplicitTimestep : public TimestepMethod {
  public:
   explicit SemiImplicitTimestep(Model& model) {
@@ -919,6 +931,9 @@ class SemiImplicitTimestep : public TimestepMethod {
     builtins::setval_c(du_, 0.0);
     for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
     if (s.use_wavedynamics) stage_ = std::make_unique<SiStage>(model, SiStepper::siqn);
+    // a restart that starts off an operator rebuild step: the operators about the checkpointed reference state
+    if (s.use_wavedynamics && restart_needs_reference_operators(model))
+      compute_reference_operators(model, {stage_.get()});
     log_event("semi_implicit_timestep: initialised timestepping algorithm");
   }
 
@@ -947,7 +962,7 @@ class SemiImplicitTimestep : public TimestepMethod {
       if (moist)
         for (int i = 0; i < nummr; ++i) builtins::setval_X(model.mr[i], mr_after_slow_[i]);
       calc_phys_predictors_no_dynamics(model, state_after_slow_);
-      fast_physics(model, du_, dtheta_);
+      fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
       smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
       builtins::X_plus_Y(state_[igh_t], state_after_slow_[igh_t], dtheta_);
       builtins::X_plus_Y(state_[igh_u], state_after_slow_[igh_u], du_);
@@ -992,9 +1007,10 @@ class SemiImplicitTimestep : public TimestepMethod {
     // The reference state the linear system is built about is refreshed
     // every reference_reset_time.
     const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
-    if ((timestep_ - 1) % reference_reset_freq == 0) {
+    if ((model.timestep - 1) % reference_reset_freq == 0) {
       compute_si_operators_common(model, stage_->levels, state_[igh_t], state_[igh_d], state_[igh_p]);
       compute_helmholtz_operators(model, stage_->levels);
+      save_reference_state(model, state_[igh_t], state_[igh_d], state_[igh_p]);
     }
     const r_def varalpha = s.alpha, varbeta = 1.0 - varalpha;
 
@@ -1078,7 +1094,7 @@ class SemiImplicitTimestep : public TimestepMethod {
 
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_n_, state_);
-        fast_physics(model, du_, dtheta_);
+        fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
         smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         // update_rhs_phys_from_fast_physics: the increments in weak form.
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
@@ -1242,6 +1258,7 @@ class TrBdf2Timestep : public TimestepMethod {
     if (s.lam.on) rhs_lbc_ = clone_bundle(state_);
     tr_ = std::make_unique<SiStage>(model, SiStepper::tr);
     bdf2_ = std::make_unique<SiStage>(model, SiStepper::bdf2);
+    if (restart_needs_reference_operators(model)) compute_reference_operators(model, {tr_.get(), bdf2_.get()});
     log_event("tr_bdf2_timestep: initialised timestepping algorithm");
   }
 
@@ -1286,11 +1303,12 @@ class TrBdf2Timestep : public TimestepMethod {
     }
     const std::array<Field, nummr>* mr_out = moist ? &model.mr : nullptr;
     const int reference_reset_freq = static_cast<int>(std::lround(s.si.reference_reset_time / dt));
-    if ((timestep_ - 1) % reference_reset_freq == 0) {
+    if ((model.timestep - 1) % reference_reset_freq == 0) {
       for (SiStage* st : {tr_.get(), bdf2_.get()}) {
         compute_si_operators_common(model, st->levels, state_[igh_t], state_[igh_d], state_[igh_p]);
         compute_helmholtz_operators(model, st->levels);
       }
+      save_reference_state(model, state_[igh_t], state_[igh_d], state_[igh_p]);
     }
     const Field no_dry_flux;
     const Field& dry_flux = moist_correction ? dry_flux_ : no_dry_flux;  // accumulated by the solver
@@ -1389,7 +1407,7 @@ class TrBdf2Timestep : public TimestepMethod {
       rhs_alg(model, rhs_np1_, -tr_gamma2 * dt, state_, state_, true, true, mm_vel_bdf2);
       if (s.use_physics) {
         calc_phys_predictors(model, rhs_np1_, rhs_adv_, rhs_bdf_, state_);
-        fast_physics(model, du_, dtheta_);
+        fast_physics(model, du_, dtheta_, &state_n_[igh_u]);
         smagorinsky_outer(model, du_, dtheta_, state_[igh_t], state_[igh_u], state_[igh_d]);
         for (const Field& f : rhs_phys_) builtins::setval_c(f, 0.0);
         dg_inc_matrix_vector(rhs_phys_[igh_t], dtheta_, c.mass_matrix(FsKind::Wtheta));

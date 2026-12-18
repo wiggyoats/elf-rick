@@ -50,6 +50,30 @@ smooth_passes=0,
 NML
   (cd "$R/mesh-C12_MG_l2" && HWLOC_COMPONENTS=-gl "$R/src/lfric_core/mesh_tools/bin/cubedsphere_mesh_generator" mesh_generation.nml > gen.log 2>&1)
 }
+gen_mesh_mg2() {  # reference/mesh-<name>: two meshes, dynamics (C12) and multigrid_l2 (C<$2>), with the direct map dynamics:multigrid_l2 (name file prefix mesh_<name>)
+  local n=$1 e=$2
+  [ -f "$R/mesh-$n/mesh_$n.nc" ] && return
+  mkdir -p "$R/mesh-$n"
+  cat > "$R/mesh-$n/mesh_generation.nml" <<NML
+&mesh
+coord_sys='ll',
+geometry='spherical',
+mesh_file_prefix='mesh_$n',
+mesh_maps='dynamics:multigrid_l2',
+mesh_names='dynamics','multigrid_l2',
+n_meshes=2,
+partition_mesh=.false.,
+rotate_mesh=.false.,
+topology='periodic',
+/
+&cubedsphere_mesh
+edge_cells=12,$e,
+equatorial_latitude=0.0,
+smooth_passes=0,
+/
+NML
+  (cd "$R/mesh-$n" && HWLOC_COMPONENTS=-gl "$R/src/lfric_core/mesh_tools/bin/cubedsphere_mesh_generator" mesh_generation.nml > gen.log 2>&1)
+}
 radaer_data() {  # RADAER's look-up tables (lut) and precalculated data (precalc): Met Office data in the main checkout's
                  # reference/data-incoming, linked and never copied
   ln -sfn ../../../../lfric-kokkos/reference/data-incoming/um_aux/um_aux/UKCA/radaer/ga7_1 "$R/atm/$1/lut"
@@ -352,21 +376,50 @@ assert m in s and "lfric_cosp" not in s
 open(p, "w").write(s.replace(m, blk + m, 1))
 PY
       ;;
-    gal10-clim-cosp-out|gal10-clim-cosp-out-mpi6)   # gal10-clim-cosp with write_diag on and the lfric_cosp file the only active one: the 16 cosp__* fields are
+    gal10-clim-cosp-out|gal10-clim-cosp-out-mpi6|gal10-clim-cosp-isccp-out|gal10-clim-cosp-always-out|gal10-clim-cosp-long-out)   # gal10-clim-cosp with write_diag on and the lfric_cosp file the only active one: the 16 cosp__* fields are
                        # written by output_diags_for_cosp (cosp_diags_mod.f90) to lfric_cosp.nc at the end of the 4 steps (an average of the 4 steps' values), no initial output.
                        # The Fortran is install/lfric_atm.xios-par-notrap, ONLY for this case: the parallel-NetCDF XIOS writes the UGRID file (the serial one stops
                        # on it), and the build without -ffpe-trap lets XIOS average calipso_total_backscatter, whose level 0 is never set and then holds
                        # heap leftovers (UPSTREAM_ISSUES N35). -mpi6: the same on 6 ranks (one panel each). nc_bits_args.txt (committed) says how the
                        # test compares lfric_cosp.nc; it is not written here.
-      d=$R/atm/glob-$t; b=gal10-clim-cosp; mkdir -p "$d"
+                       # -long-out: the 24 steps, without cosp__calipso_total_backscatter in the file (the Fortran cannot write it for 24 steps, N35). -isccp-out: the lfric_cosp file holds only the ISCCP simulator's two fields (sunlit_mask, isccp_ctp_tau), so the CALIPSO diagnostics are empty
+                       # fields and the kernel runs the ISCCP simulator alone. -always-out: diag_always_on_sampling on, with the lfric_cosp file holding only
+                       # isccp_ctp_tau and calipso_low_cloud, so all 16 fields are made and written (output_diags_for_cosp writes each non-empty field, the
+                       # ones the file does not list reach XIOS with no field to receive them). -long-out: the 24 steps of gal10-clim-cosp-long.
+      d=$R/atm/glob-$t; b=gal10-clim-cosp; [ "$t" = gal10-clim-cosp-long-out ] && b=gal10-clim-cosp-long; mkdir -p "$d"
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-$b/$f" "$d/"; done
       cp -P "$R/atm/glob-$b/spec" "$d/"
       $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_cosp'" io.write_initial=.false.
+      chg=""
+      case $t in
+        gal10-clim-cosp-isccp-out) keep="sunlit_mask isccp_ctp_tau"; chg="; the lfric_cosp file holds only cosp__sunlit_mask and cosp__isccp_ctp_tau (ISCCP simulator only)" ;;
+        gal10-clim-cosp-always-out) keep="isccp_ctp_tau calipso_low_cloud"; chg="; io.diag_always_on_sampling=.true. with the lfric_cosp file holding only cosp__isccp_ctp_tau and cosp__calipso_low_cloud"
+          $P "$d/configuration.nml" io.diag_always_on_sampling=.true.
+          # every diagnostic is then initialised, including processed__pv_on_theta_levs, which asks XIOS for the user-defined axis theta_levels
+          # (pv_surface_diags_alg_mod.x90 get_axis_dimension; like pressure_levels it is defined in the iodef, not in the metadata): without it the Fortran aborts
+          sed -i 's|^      <axis id="pressure_levels_xi3"|      <axis id="theta_levels" name="theta_levels" n_glo="5" value="(0,4)[280 300 320 340 360]"/>\n&|' "$d/iodef.xml"
+          chg="$chg; iodef.xml defines the axis theta_levels (5 values), which the always-on pv_on_theta_levs diagnostic needs" ;;
+        gal10-clim-cosp-long-out) keep="sunlit_mask isccp_ctp_tau calipso_low_cloud calipso_low_cloud_mask calipso_mid_cloud calipso_mid_cloud_mask calipso_high_cloud calipso_high_cloud_mask calipso_cfad_sr_40_lvls calipso_cf_40_lvls_liq calipso_cf_40_lvls_ice calipso_cf_40_lvls_undet calipso_cf_40_lvls_mask cloud_thermal_absorptivity cloud_solar_extinction"
+          sed -i -E 's/(<file id="lfric_(diag|averages)" [^>]*enabled=)".TRUE."/\1".FALSE."/' "$d/iodef.xml"
+          chg="; lfric_diag and lfric_averages are disabled in the iodef (their 6 h and 12 h outputs, reached in 24 steps, hold physics diagnostics the port does not write); the lfric_cosp file lacks cosp__calipso_total_backscatter (the Fortran stops with 'NetCDF: Numeric conversion not representable' writing it after 23 steps: its never-set level 0 averages heap leftovers, UPSTREAM_ISSUES N35)" ;;
+        *) keep="" ;;
+      esac
+      if [ -n "$keep" ]; then python3 -I - "$d/iodef.xml" $keep <<'PY'
+import re, sys
+p = sys.argv[1]; keep = set(sys.argv[2:])
+s = open(p).read()
+i = s.index('<file id="lfric_cosp"'); j = s.index('</file>', i)
+blk = s[i:j]
+blk = re.sub(r'\n\s*<field field_ref="cosp__(\w+)" />', lambda m: m.group(0) if m.group(1) in keep else '', blk)
+open(p, 'w').write(s[:i] + blk + s[j:])
+PY
+      fi
       r=1; [ "$t" = gal10-clim-cosp-out-mpi6 ] && r=6
       { echo "glob-$b with the COSP fields written: $(head -1 "$R/atm/glob-$b/case_info.txt")"
         echo "reference made with install/lfric_atm.xios-par-notrap, $r rank(s): run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap $r"
-        echo "changes from glob-$b: io.write_diag=.true. (the 16 cosp__* fields are written by output_diags_for_cosp), io.diag_active_files='lfric_cosp' (the iodef.xml's lfric_cosp file: average, freq_op 1ts, written at the end of the 4 steps, so COSP runs on all 4), io.write_initial=.false."
-        echo "note: calipso_total_backscatter's level 0 is never set in the Fortran (UPSTREAM_ISSUES N35). The -ffpe-trap build stops on it in XIOS's average (LFRic gives the field the snan only with IEEE halting on); the notrap build leaves the field uninitialised, so level 0 of the file is heap leftovers (zeros, small values and some NaN, depending on the rank count), not reproducible. nc_bits_args.txt leaves that one level out of the bitwise comparison and requires NaN there in the port's file; the other 15 fields and levels 1-70 are compared bit for bit."; } > "$d/case_info.txt" ;;
+        echo "changes from glob-$b: io.write_diag=.true. (the 16 cosp__* fields are written by output_diags_for_cosp), io.diag_active_files='lfric_cosp' (the iodef.xml's lfric_cosp file: average, freq_op 1ts, written at the end of the 4 steps, so COSP runs on all 4), io.write_initial=.false.$chg"
+        if [ -n "$keep" ]; then echo "note: the file holds no calipso_total_backscatter, so the level-0 exemption of the other -out cases is not needed (nc_bits_args.txt: --skip Mesh2d only); every value is compared bit for bit."
+        else echo "note: calipso_total_backscatter's level 0 is never set in the Fortran (UPSTREAM_ISSUES N35). The -ffpe-trap build stops on it in XIOS's average (LFRic gives the field the snan only with IEEE halting on); the notrap build leaves the field uninitialised, so level 0 of the file is heap leftovers (zeros, small values and some NaN, depending on the rank count), not reproducible. nc_bits_args.txt leaves that one level out of the bitwise comparison and requires NaN there in the port's file; the other 15 fields and levels 1-70 are compared bit for bit."; fi; } > "$d/case_info.txt" ;;
     gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
       ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-stph/configuration.nml" \
@@ -391,6 +444,71 @@ PY
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
+    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
+                   # spectra): -w4 and -w5 write a checkpoint at the end of step 4 / 5 (checkpoint_write, stem restart_gal10; step 5 also carries the
+                   # reference-state and *_rts fields, which depend on the run's first/last step), compared bit for bit with the Fortran's file
+                   # (nc_bits_args.txt). -r4 and -r5 restart from the Fortran's checkpoint of step 4 / 5 (checkpoint_read, timestep_start 5 / 6,
+                   # timestep_end 8): the log and checksums must equal the Fortran restart's (which equals the Fortran straight run's: verified
+                   # to 8 steps). The checkpoint (restart_gal10_*.nc, git-ignored) is the Fortran's -w file, listed in restart_in.txt; a test whose
+                   # checkpoint is absent is skipped. Fortran: run_atm.sh glob-<case>, then copy the -w4 / -w5 checkpoint into -r4 / -r5 and run those.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10/$f" "$d/"; done
+      cp -P "$R/atm/glob-gal10/spec" "$d/"
+      case $t in
+        gal10-ckpt-w4) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
+                       echo "restart_gal10_0000000004.nc" > "$d/nc_bits_args.txt" ;;
+        gal10-ckpt-w5) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
+                       echo "restart_gal10_0000000005.nc" > "$d/nc_bits_args.txt" ;;
+        gal10-ckpt-r4) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
+                       echo "restart_gal10_0000000004.nc" > "$d/restart_in.txt" ;;
+        gal10-ckpt-r5) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
+                       echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
+      esac
+      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+    gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
+                   # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
+                   # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
+                   # as gal10-ckpt-*, but the checkpoint (stem restart_gal10_stph) is written at the end of step 2 / 3 and holds the random seed
+                   # and the SPT and SKEB spectral arrays; -r2 / -r3 restart from the Fortran's file to step 4. (reference_reset_time is two steps,
+                   # so step 3 also carries the reference-state fields.)
+      b=${t%%-ckpt*}; bb=$b; [ "$b" = gal10-ageenc ] && bb=gal10; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$bb/$f" "$d/"; done
+      for l in spec lut precalc; do [ -L "$R/atm/glob-$bb/$l" ] && cp -P "$R/atm/glob-$bb/$l" "$d/"; done
+      [ "$b" = gal10-ageenc ] && $P "$d/configuration.nml" transport.transport_ageofair=.true. energy_correction.encorr_usage="'apply'" energy_correction.reset_hours=1
+      if [ "$b" = gal10-clim ]; then
+        # the climate suites' iodef includes grid_def_radaer_ctl.xml, which defines the "_cf" grids of the aerosol fields (var_full_face_grid_cf) the
+        # checkpoint needs; the shared glob-gal10-clim/iodef.xml (the nwp one) lacks it. COSP is off (its fields are not checkpointed by the port).
+        cp -L "$R/atm/glob-gal10-clim/iodef.xml" "$d/iodef.xml"
+        sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+        $P "$d/configuration.nml" cosp.l_cosp=.false.
+      fi
+      n=${t: -1}; stem=restart_${b//-/_}; w=${stem}_$(printf %010d $n).nc
+      case $t in
+        *-w*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true. time.timestep_end="'$n'"
+              echo "$w" > "$d/nc_bits_args.txt" ;;
+        *-r*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_read=.true. time.timestep_start="'$((n+1))'" time.timestep_end="'4'"
+              echo "$w" > "$d/restart_in.txt" ;;
+      esac
+      echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
+    gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
+                   # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
+                   # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.
+      d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10-stph/$f" "$d/"; done
+      cp -P "$R/atm/glob-gal10-stph/spec" "$d/"
+      case $t in
+        gal10-stph-fe-nd)  fe="numerical_dissipation" ;;
+        gal10-stph-fe-rot) fe="rot_du" ;;
+        gal10-stph-fe-div) fe="div_du" ;;
+        *)                 fe="numerical_dissipation rot_du div_du" ;;
+      esac
+      args=(); for o in $fe; do args+=("stochastic_physics.skeb_$o='fe'"); done
+      $P "$d/configuration.nml" "${args[@]}"
+      echo "glob-gal10-stph with the finite-element SKEB option(s): $fe (skeb_main_alg_mod.x90: skeb_ndisp_alg; the projection to W1V and strong curl; the weak gradient and a mass-matrix solve, in place of the finite-difference ones)" > "$d/case_info.txt"
+      r=1; [ "$t" = gal10-stph-fe-all-np6 ] && r=6
+      { echo "same as glob-gal10-stph (nwp_gal10 C12 L70, analytic start, no aerosol, 4 steps of 1800 s, SPT and SKEB with the climate suites' lowres_stp settings, ensemble member 0) except skeb_$(echo $fe | sed 's/ /, skeb_/g') = 'fe'"
+        echo "reference made with install/lfric_atm.fast-debug on $r rank(s): run_atm.sh glob-$t <reference>/install/lfric_atm.fast-debug $r"
+        [ $r = 6 ] && echo "note: the 1-rank and 6-rank Fortran runs differ from each other (UPSTREAM_ISSUES N14), so this case has its own 6-rank reference (PET0.lfric_atm.Log is committed)"; } >> "$d/case_info.txt" ;;
     ral4-seuk|ral4_ens-seuk|ral4_mixmol-seuk|ral4-tr_bdf2-seuk|ral_dev-seuk|3dte-seuk)
                  # the rose-stem tasks on the seuk_MG rotated spherical LAM (onion-layer boundaries), analytic start and
                  # LBCs, no aerosol, flat orography and radiation (the dump, ancils and horizon angles are Met Office
@@ -433,7 +551,7 @@ PY
     ral4-lbcfile-2T-seuk)  # ral4-lbcfile-seuk on 8 ranks (as lam-ral4-2T-seuk: 8 ranks, 2 threads; the same partitioning namelist): the 1-rank case's
                            # configuration.nml, iodef.xml, file_def_lbcs.xml and mesh, its LBC file converted to NetCDF-4 (nccopy -k 4: the parallel-NetCDF
                            # XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
-                           # reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-lbcfile-2T-seuk "" 8 (OMP_NUM_THREADS=2).
+                           # reference/install/lfric_atm.xios-par: run_atm.sh lam-ral4-lbcfile-2T-seuk reference/install/lfric_atm.xios-par 8 (OMP_NUM_THREADS=2).
       b=$R/atm/lam-ral4-lbcfile-seuk; d=$R/atm/lam-ral4-lbcfile-2T-seuk; mkdir -p "$d/lbc"
       cp "$b"/{case_info.txt,configuration.nml,iodef.xml,file_def_lbcs.xml,mesh_seuk_MG.nc} "$d/"
       cp -P "$b/spec" "$d/"
@@ -441,16 +559,16 @@ PY
       printf '%s\n' "ral4-lbcfile-2T-seuk: lam-ral4-lbcfile-seuk (same configuration.nml, iodef.xml, file_def_lbcs.xml, mesh) on 8 ranks with 2 threads, 8 steps of 60 s" \
         "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh lam-ral4-lbcfile-2T-seuk \"\" 8, OMP_NUM_THREADS=2)" \
         "change from the 1-rank case: lbc/alabc_lfric.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
-    gal10-nudge-newtonian-mpi6|gal10-nudge-spectral-mpi6|gal10-nudge-newtonian-coarse-mpi6|gal10-nudge-spectral-coarse-mpi6)   # a nudging case on 6 ranks (one cubed-sphere
+    gal10-nudge-newtonian-mpi6|gal10-nudge-spectral-mpi6|gal10-nudge-newtonian-coarse-mpi6|gal10-nudge-spectral-coarse-mpi6|gal10-nudge-newtonian-coarse-r3-mpi6|gal10-nudge-newtonian-coarse-r2-mpi6|gal10-nudge-newtonian-coarse-orog-mpi6|gal10-nudge-spectral-coarse-r3-mpi6|gal10-nudge-spectral-coarse-r2-mpi6|gal10-nudge-spectral-coarse-orog-mpi6)   # a nudging case on 6 ranks (one cubed-sphere
                    # panel each): the 1-rank case's configuration.nml, iodef.xml, file_def_nudging.xml and mesh, its reference file converted to NetCDF-4
                    # (nccopy -k 4: the parallel-NetCDF XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be
-                   # reference/install/lfric_atm.xios-par: run_atm.sh glob-<case> "" 6.
+                   # reference/install/lfric_atm.xios-par: run_atm.sh glob-<case> reference/install/lfric_atm.xios-par 6. (-coarse-{r3,r2,orog}-mpi6: the coarse variants, same on 6 ranks.)
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d/nudging"
       for f in configuration.nml iodef.xml file_def_nudging.xml case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
       cp "$R"/atm/glob-$b/mesh_*.nc "$d/"; cp -P "$R/atm/glob-$b/spec" "$d/"
       nccopy -k 4 "$R/atm/glob-$b/nudging/nudging.nc" "$d/nudging/nudging.nc" || exit 1
       printf '%s\n' "$t: glob-$b (same configuration.nml, iodef.xml, file_def_nudging.xml, mesh) on 6 ranks (one cubed-sphere panel each), 8 steps of 1800 s" \
-        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-$t \"\" 6)" \
+        "Fortran binary: reference/install/lfric_atm.xios-par (parallel-NetCDF XIOS; run_atm.sh glob-$t <reference>/install/lfric_atm.xios-par 6 with the binary as an absolute path: run_atm.sh changes directory, and an empty binary argument means the serial-XIOS default)" \
         "change from the 1-rank case: nudging/nudging.nc is the same stand-in file converted with nccopy -k 4 (NetCDF-4: nc_open_par refuses classic); git-ignored" >> "$d/case_info.txt" ;;
     gal10-iau|gal10-iau-inst|gal10-iau-da|gal10-iau-mixed|gal10-iau-eda)  # glob-gal10 (analytic start, 8 steps of 1800 s) with the incremental analysis update (section_choice iau) reading a
                   # stand-in increment file (make_standin_iau.py: the suite's file_def_iau.xml layout, synthetic values; iau_path 'iau/iau_inc').
@@ -601,6 +719,42 @@ open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_nudg
 PY
       if [ -n "$coarse" ]; then python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12_MG_l2.nc" --prefix multigrid_l2
       else python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/mesh_C12.nc"; fi ;;
+    gal10-nudge-newtonian-coarse-orog|gal10-nudge-spectral-coarse-orog|gal10-nudge-newtonian-coarse-r3|gal10-nudge-spectral-coarse-r3|gal10-nudge-newtonian-coarse-r2|gal10-nudge-spectral-coarse-r2|gal10-nudge-newtonian-coarse-prime|gal10-nudge-spectral-coarse-prime)
+                  # variants of the coarse nudging cases (copies of glob-gal10-nudge-{newtonian,spectral}-coarse; case_info.txt says what changes):
+                  # -orog: analytic orography (dcmip200 mountain), so the nudging mesh has heights of its own (tropopause search);
+                  # -r3 / -r2: the nudging mesh is C4 / C6 (a ratio of 3, odd, or 2, with C12 fine cells), the mesh made by gen_mesh_mg2;
+                  # -prime: coarse_nudging on with the nudging mesh the prime mesh itself ('dynamics', ratio 1).
+      base=${t%-*}; var=${t##*-}; m=${base%-coarse}; m=${m#gal10-nudge-}
+      src=$R/atm/glob-$base; d=$R/atm/glob-$t; mkdir -p "$d"
+      cp "$src"/{case_info.txt,configuration.nml,iodef.xml,file_def_nudging.xml} "$d/"
+      ln -sfn ../../src/socrates/data/spectra/ga9 "$d/spec"
+      mesh=mesh_C12_MG_l2; chg=""
+      case $var in
+        r3) gen_mesh_mg2 C12_n4 4; mesh=mesh_C12_n4; chg="nudging mesh C4 (ratio 3) from a two-mesh C12 file (gen_mesh_mg2)" ;;
+        r2) gen_mesh_mg2 C12_n6 6; mesh=mesh_C12_n6; chg="nudging mesh C6 (ratio 2) from a two-mesh C12 file (gen_mesh_mg2)" ;;
+        prime) chg="coarse_nudging with nudging_mesh_name 'dynamics' (the prime mesh itself) and multires_coupling_mesh_tags 'dynamics'" ;;
+        orog) chg="orography.orog_init_option 'analytic', profile 'dcmip200' (the gungho_model tests' mountain, 2000 m), orography_mesh_name 'dynamics'; nudging_min_tropopause_level 20 (the cases' 48 is above the tropopause the search finds, so the nudging mesh's heights would not matter)" ;;
+      esac
+      if [ $mesh != mesh_C12_MG_l2 ]; then
+        cp "$R/mesh-${mesh#mesh_}/$mesh.nc" "$d/"
+        $P "$d/configuration.nml" base_mesh.file_prefix="'$mesh'"
+      else
+        cp "$R/mesh-C12_MG_l2/mesh_C12_MG_l2.nc" "$d/"
+      fi
+      sed -i "s/mesh_C12_MG_l2/$mesh/g" "$d/case_info.txt"
+      [ $var = prime ] && sed -i 's/grid_def_nudging_coarse.xml/grid_def_nudging.xml/' "$d/iodef.xml"
+      [ $var = prime ] && $P "$d/configuration.nml" multires_coupling.nudging_mesh_name="'dynamics'" multires_coupling.multires_coupling_mesh_tags="'dynamics'"
+      [ $var = orog ] && $P "$d/configuration.nml" orography.orog_init_option="'analytic'" orography.profile="'dcmip200'" \
+        orography_dcmip200_spherical.lambda_centre_dec=1.5 orography_dcmip200_spherical.mountain_height=2000.0 orography_dcmip200_spherical.osc_half_width_dec=0.0625 \
+        orography_dcmip200_spherical.phi_centre_dec=0.0 orography_dcmip200_spherical.radius_dec=0.75 nudging.nudging_min_tropopause_level=20
+      if [ $var = r3 ] || [ $var = r2 ]; then
+        python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/$mesh.nc" --prefix multigrid_l2
+      elif [ $var = prime ]; then
+        python3 -I "$R/scripts/make_standin_nudging.py" "$d" "$d/$mesh.nc"
+      else
+        cp -r "$src/nudging" "$d/"
+      fi
+      echo "changes from glob-$base: $chg" >> "$d/case_info.txt" ;;
     ral4-seuk-nobl)  # lam-ral4-seuk without stochastic physics (so without the boundary-layer perturbations)
       d=$R/atm/lam-ral4-seuk-nobl; mkdir -p "$d"
       cp "$R"/atm/lam-ral4-seuk/{case_info.txt,configuration.nml,iodef.xml,mesh_seuk_MG.nc} "$d/"

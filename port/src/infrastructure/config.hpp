@@ -47,6 +47,11 @@ struct Config {
     int diagnostic_frequency = 1;
     std::string file_convention = "UGRID";
     std::vector<std::string> diag_active_files;
+    // Checkpoints (&io and &files): the model writes one file at each checkpoint time (and at the end of the run with
+    // end_of_run_checkpoint) and, with checkpoint_read, starts from the file of the step before its first one.
+    bool checkpoint_read = false, checkpoint_write = false, end_of_run_checkpoint = true;
+    std::vector<double> checkpoint_times;  // seconds
+    std::string checkpoint_stem_name;      // &files
   } io;
 
   struct Logging {
