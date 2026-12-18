@@ -6397,3 +6397,25 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   (20.9 million) is identical between the two readers; both tests pass.
 - Time and memory (XIOS / NetCDF): lbcfile_seuk 104.8 / 110.3 s, 5458 / 3149 MB; lbcfile_2T_seuk 54.8 / 81.8 s,
   10682 / 8301 MB (1335 / 1038 MB per process). Each update receives the whole series per field, as the Fortran does.
+
+## 2026-12-18 - Reading through XIOS, 6: the IAU increments
+
+- `iau` (iau_path), `iau_pert` (iau_use_pertinc), `iau_surf` and `iau_sst` are registered in the main context as
+  gungho_setup_io does, before `lbc`. initialise_model_data's read_state reads each collection's fields with their
+  names as the XIOS ids (read_field_generic: the owned dofs; the halos are left as they were); the surface and SST
+  increments are read into the owned columns of their store fields. A field with no XIOS id in lfric_atm's XML (the
+  dry density `rho_inc`: the XML has only `rho_r2_inc`) stops the run.
+- The multifile reads are ported as iau_multifile_io does them: each file in an XIOS context of its own,
+  `multifile_context_<name>` (the first files of the additive inflation and bias correction named after the file),
+  initialised with a step calendar starting at the model clock's step (start_at_zero: the clock reads the first step at
+  initialisation and step t during step t), the prime mesh's domains and axes, the file registered with its collection's
+  fields made in code (lfric_xios_field register: the space's grid, operation once, UGRID); the definition is closed,
+  which reads the fields, then the context is finalised and the main context made current again. The Fortran keeps a
+  per-file context open until the following step and advances its calendar there; it reads nothing more, so finalising
+  it at once reads the same values.
+- Value for value: iau_eda (1 and 6 ranks: the analysis, perturbation, land-surface, SST, both first files and every
+  multifile read) and iau_da_mpi6 are identical between the two readers; the ten IAU tests pass.
+- LFRIC_READ_DUMP dumps must go to disk, not a tmpfs: tmpfs pages are charged to the run's memory cap, and the writes
+  then fail silently (empty dump files compared "equal"). The earlier readers' dumps were checked complete.
+- Time and memory before and after were not measured yet (the measurement was stopped when the work was paused).
+
