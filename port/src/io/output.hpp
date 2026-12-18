@@ -52,6 +52,18 @@ class Output {
   virtual int domain_ni(const std::string& id) = 0;
   virtual int axis_n_glo(const std::string& id) = 0;
   virtual std::string field_axis_ref(const std::string& id) = 0;
+
+  // A file read in an XIOS context of its own, as iau_multifile_io does: the context `context_id` is initialised (a step
+  // calendar starting at zero at the model clock's step `clock_step`, the prime mesh's domains and vertical axes), the
+  // file `file_id` registered at `path` with the given fields (each made in code on its space's grid, operation once),
+  // the definition closed (which reads every field into its Field, read_field_generic), the context finalised, and the
+  // main context made current again.
+  struct ContextField {
+    std::string id;
+    const Field* field;
+  };
+  virtual void read_in_context(const std::string& context_id, const std::string& file_id, const std::string& path,
+                               int clock_step, const std::vector<ContextField>& fields) = 0;
 };
 
 // What the XIOS backend needs to set itself up: a port of the arguments of

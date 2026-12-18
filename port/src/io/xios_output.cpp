@@ -326,7 +326,7 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
 class XiosOutput final : public Output {
  public:
   XiosOutput(const XiosSetup& s, const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& c)
-      : setup_(s) {
+      : setup_(s), meshes_(&meshes), spaces_(&spaces), coordinates_(&c) {
     // lfric_xios_initialise (communicator not split): XIOS makes the
     // model's communicator; it holds the same ranks in the same order.
     MPI_Fint local = MPI_Comm_c2f(MPI_COMM_NULL), returned = 0;
@@ -336,9 +336,8 @@ class XiosOutput final : public Output {
     // initialise_xios_context
     log_event("Initialising XIOS context: " + s.context_id, LogLevel::Debug);
     cxios_context_initialize(s.context_id.c_str(), len(s.context_id), &returned);
-    Ptr context;
-    cxios_context_handle_create(&context, s.context_id.c_str(), len(s.context_id));
-    cxios_context_set_current(context, false);
+    cxios_context_handle_create(&context_, s.context_id.c_str(), len(s.context_id));
+    cxios_context_set_current(context_, false);
 
     // init_xios_calendar (a step calendar; start_at_zero false)
     Ptr calendar;
@@ -495,6 +494,70 @@ class XiosOutput final : public Output {
     std::string v(buf);
     while (!v.empty() && (v.back() == ' ' || v.back() == '\0')) v.pop_back();
     return v;
+  }
+
+  void read_in_context(const std::string& context_id, const std::string& file_id, const std::string& path, const int clock_step,
+                       const std::vector<ContextField>& fields) override {
+    // initialise_xios_context
+    log_event("Initialising XIOS context: " + context_id, LogLevel::Debug);
+    MPI_Fint fcomm = MPI_Comm_c2f(comm_);
+    cxios_context_initialize(context_id.c_str(), len(context_id), &fcomm);
+    Ptr context;
+    cxios_context_handle_create(&context, context_id.c_str(), len(context_id));
+    cxios_context_set_current(context, false);
+    // init_xios_calendar with start_at_zero: the start date moved on by the model clock's steps, the context's clock at zero
+    Ptr calendar;
+    cxios_get_current_calendar_wrapper(&calendar);
+    cxios_set_calendar_wrapper_timestep(calendar, seconds(setup_.seconds_per_step));
+    cxios_update_calendar_timestep(calendar);
+    const cxios_date origin = parse_date(setup_.calendar_origin);
+    cxios_date start = parse_date(setup_.calendar_start);
+    cxios_set_calendar_wrapper_type(calendar, setup_.calendar_type.c_str(), len(setup_.calendar_type));
+    cxios_create_calendar(calendar);
+    cxios_set_calendar_wrapper_date_start_date(calendar, start);
+    cxios_set_calendar_wrapper_date_time_origin(calendar, origin);
+    if (clock_step != 0) {
+      if (setup_.calendar_type != "gregorian") throw std::runtime_error("io: a context started after step zero is ported for the Gregorian calendar only");
+      start = add_seconds(start, setup_.seconds_per_step * clock_step);
+    }
+    cxios_set_calendar_wrapper_date_start_date(calendar, start);
+    // init_xios_dimensions
+    init_mesh_domains(*meshes_, *spaces_, *coordinates_);
+    // setup_xios_files: the file, with its fields (register_with_context, operation once; each field's register)
+    Ptr definition, file;
+    cxios_filegroup_handle_create(&definition, "file_definition", len("file_definition"));
+    const std::string description = "LFRic file format " + setup_.file_version;
+    cxios_set_filegroup_description(definition, description.c_str(), len(description));
+    cxios_xml_tree_add_file(definition, &file, file_id.c_str(), len(file_id));
+    cxios_set_file_name(file, path.c_str(), len(path));
+    cxios_set_file_type(file, "one_file", 8);
+    cxios_set_file_mode(file, "read", 4);
+    cxios_set_file_convention(file, "UGRID", 5);
+    cxios_set_file_convention_str(file, "CF-1.12 UGRID-1.0", 17);
+    cxios_set_file_time_counter(file, "none", 4);
+    cxios_set_file_output_freq(file, seconds(setup_.seconds_per_step));
+    const std::string group_id = file_id + "_field_group";
+    Ptr group;
+    cxios_xml_tree_add_fieldgrouptofile(file, &group, group_id.c_str(), len(group_id));
+    cxios_set_file_read_metadata_par(file, true);
+    cxios_set_fieldgroup_read_access(group, true);
+    cxios_set_fieldgroup_operation(group, "once", 4);
+    for (const ContextField& cf : fields) register_code_field(group, cf.id, *cf.field);
+    cxios_set_fieldgroup_enabled(group, true);
+    cxios_set_file_enabled(file, true);
+    // close_context_definition, then recv_fields (the context's first read)
+    log_event("XIOS context definition closing", LogLevel::Debug);
+    MPI_Barrier(comm_);
+    cxios_context_close_definition();
+    log_event("XIOS context definition closed", LogLevel::Debug);
+    for (const ContextField& cf : fields) {
+      log_event("Recieving data from XIOS field [" + cf.id + "] to model field [" + cf.field->name() + "]", LogLevel::Trace);
+      read_field(cf.id, *cf.field);
+    }
+    // finalise_xios_context, and the main context current again
+    log_event("Finalising XIOS context: " + context_id, LogLevel::Debug);
+    cxios_context_finalize();
+    cxios_context_set_current(context_, false);
   }
 
   void finalise() override {
@@ -665,6 +728,42 @@ class XiosOutput final : public Output {
     cxios_set_file_enabled(file, true);
   }
 
+  // Port of lfric_xios_field_type's register for a field made in code (in a context with no XML): named by its id, on its
+  // space's grid (a new grid of the face or edge domain and the vertical axis, made once), 8-byte precision.
+  void register_code_field(Ptr group, const std::string& id, const Field& f) {
+    const FunctionSpace& fs = f.fs();
+    if (fs.ndata() != 1) throw std::runtime_error("io: a multidata field made in code (" + id + ") is not ported");
+    std::string domain_id, axis_id, grid_id;
+    switch (fs.kind()) {
+      case FsKind::W0: domain_id = "node"; axis_id = "vert_axis_full_levels"; grid_id = "w0_grid"; break;
+      case FsKind::W2H: domain_id = "edge"; axis_id = "vert_axis_half_levels"; grid_id = "w2h_grid"; break;
+      case FsKind::W2V: domain_id = "face"; axis_id = "vert_axis_full_levels"; grid_id = "w2v_grid"; break;
+      case FsKind::Wtheta: domain_id = "face"; axis_id = "vert_axis_full_levels"; grid_id = "wtheta_grid"; break;
+      case FsKind::W3: domain_id = "face"; axis_id = "vert_axis_half_levels"; grid_id = "w3_grid"; break;
+      default: throw std::runtime_error("io: a field made in code on this space (" + id + ") is not ported");
+    }
+    Ptr field;
+    cxios_xml_tree_add_field(group, &field, id.c_str(), len(id));
+    cxios_set_field_name(field, id.c_str(), len(id));
+    if (fs.mesh().nlayers() == 1) {
+      cxios_set_field_domain_ref(field, domain_id.c_str(), len(domain_id));
+    } else {
+      bool valid = false;
+      cxios_grid_valid_id(&valid, grid_id.c_str(), len(grid_id));
+      if (!valid) {
+        Ptr grids, grid, domain, axis;
+        cxios_gridgroup_handle_create(&grids, "grid_definition", len("grid_definition"));
+        cxios_xml_tree_add_grid(grids, &grid, grid_id.c_str(), len(grid_id));
+        cxios_xml_tree_add_domaintogrid(grid, &domain, "NONE", -1);
+        cxios_set_domain_domain_ref(domain, domain_id.c_str(), len(domain_id));
+        cxios_xml_tree_add_axistogrid(grid, &axis, "NONE", -1);
+        cxios_set_axis_axis_ref(axis, axis_id.c_str(), len(axis_id));
+      }
+      cxios_set_field_grid_ref(field, grid_id.c_str(), len(grid_id));
+    }
+    cxios_set_field_prec(field, 8);
+  }
+
   // Port of register_diagnostics_file.
   void register_diagnostics_file(const std::string& id, bool& first_time) {
     bool valid = false;
@@ -693,6 +792,10 @@ class XiosOutput final : public Output {
   }
 
   XiosSetup setup_;
+  const Meshes* meshes_;
+  FunctionSpaceCollection* spaces_;
+  const Coordinates* coordinates_;
+  Ptr context_ = nullptr;  // the main context
   MPI_Comm comm_ = MPI_COMM_NULL;
   int clock_step_ = 0;
   bool finalised_ = false;

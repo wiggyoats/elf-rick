@@ -120,6 +120,14 @@ void initialise_io(Model& model) {
     }
     if (model.settings.use_physics && model.settings.physics.um_physics)
       ancil::add_ancil_read_files(model, NamelistFile(model.config_path), s.read_files);
+    // the IAU files: the analysis increments, the perturbation increments (iau_use_pertinc), the land-surface and SST increments
+    const auto& iau = model.settings.iau;
+    if (iau.on) {
+      s.read_files.push_back({"iau", iau.path, -999, "", false});
+      if (iau.use_pertinc) s.read_files.push_back({"iau_pert", iau.pert_path, -999, "", false});
+    }
+    if (iau.surf) s.read_files.push_back({"iau_surf", iau.surf_path, -999, "", false});
+    if (iau.sst) s.read_files.push_back({"iau_sst", iau.sst_path, -999, "", false});
     // the LBC file (lbc_option um2lfric_file; gungho_file is not ported)
     if (model.settings.lam.lbc_option == "um2lfric_file")
       s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});

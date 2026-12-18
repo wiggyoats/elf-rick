@@ -9,6 +9,7 @@
 #include <Kokkos_Core.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/physics_kernels.hpp"
 #include "infrastructure/fortran_format.hpp"
+#include "io/output.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
@@ -130,6 +132,29 @@ void read_set(IncSet& st, const std::string& path, const VariableNames& v, const
   read(st.theta, v.theta);
   read(st.exner, v.exner);
   read(st.rho, v.rho);
+}
+
+// read_state of a collection through XIOS (read_field_generic, each field's XIOS id its name): the owned dofs of each field, in
+// the collection's order; the halos are left as they were
+void read_set_xios(Model& model, IncSet& st, const bool log_reads) {
+  lfric::io::Output& out = *model.output;
+  for (const Field* f : {&st.u, &st.v, &st.q, &st.qcf, &st.qcl, &st.theta, &st.exner, &st.rho}) {
+    if (log_reads) log_event("Reading " + f->name());
+    if (!out.field_valid(f->name())) throw std::runtime_error("iau: no XIOS field '" + f->name() + "' to read the increments into (not in lfric_atm's XML)");
+    out.read_field(f->name(), *f);
+  }
+}
+
+// The multifile reads (iau_firstfile_io, step_multifile_io): the collection's fields read from `path` in an XIOS context of
+// their own, "multifile_context_<name>", made with the step calendar starting at the model clock's step
+void read_set_context(Model& model, IncSet& st, const std::string& name, const std::string& xios_id, const std::string& path, const int step) {
+  std::vector<lfric::io::Output::ContextField> fields;
+  for (const Field* f : {&st.u, &st.v, &st.q, &st.qcf, &st.qcl, &st.theta, &st.exner, &st.rho}) fields.push_back({f->name(), f});
+  model.output->read_in_context("multifile_context_" + name, xios_id, path, step, fields);
+}
+
+void dump_set(const char* tag, const IncSet& st) {
+  for (const Field* f : {&st.u, &st.v, &st.q, &st.qcf, &st.qcl, &st.theta, &st.exner, &st.rho}) lfric::io::dump_read_field(tag, f->name(), *f);
 }
 
 // log_field_minmax at INFO for the increments, in print_minmax_iau's order
@@ -694,6 +719,31 @@ atm::Fld read_surf_variable(Model& model, const std::string& path, const std::st
   return f;
 }
 
+// The same through XIOS: read_field_generic of the field `id` of the file iau_surf or iau_sst into the owned cells
+atm::Fld read_surf_xios(Model& model, const std::string& id, const int ndata) {
+  atm::Store& store = model.atm->store;
+  atm::Fld f = store.create_2d(id, ndata);
+  store.erase(id);
+  const int nowned = store.nowned;
+  std::vector<double> v(static_cast<std::size_t>(nowned) * static_cast<std::size_t>(ndata));
+  model.output->read_columns(id, v.data(), ndata, nowned);
+  for (int cell = 0; cell < nowned; ++cell) {
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(cell, 0)) * static_cast<std::size_t>(ndata);
+    for (int k = 0; k < ndata; ++k) f.r[base + static_cast<std::size_t>(k)] = v[static_cast<std::size_t>(cell) * static_cast<std::size_t>(ndata) + static_cast<std::size_t>(k)];
+  }
+  return f;
+}
+
+void dump_surf(const std::string& name, const atm::Fld& f, const int nowned) {
+  if (!std::getenv("LFRIC_READ_DUMP")) return;
+  std::vector<double> v;
+  for (int cell = 0; cell < nowned; ++cell) {
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(cell, 0)) * static_cast<std::size_t>(f.ndata);
+    for (int k = 0; k < f.ndata; ++k) v.push_back(f.r[base + static_cast<std::size_t>(k)]);
+  }
+  lfric::io::dump_read_values("iau_surf", name, v.data(), v.size());
+}
+
 // log_field_minmax of a field of several values per cell, at INFO
 void log_minmax(const std::string& label, const atm::Fld& f, const int nowned) {
   double lo = 0.0, hi = 0.0;
@@ -825,15 +875,32 @@ void iau_initialise(Model& model) {
     st->bcorr = make_set(model, "", "_inc");
   }
   log_event("Create IAU total weighted increment fields");
-  // init_multifile_io: the first files of the additive inflation and the bias correction
-  if (iau.use_addinf) read_set(st->addinf, iau.addinf_path + ".nc", field_names(iau.wet_density), false);
-  if (iau.use_bcorr) read_set(st->bcorr, iau.bcorr_path + ".nc", field_names(iau.wet_density), false);
+  const bool xios = !read_with_netcdf();
+  if (xios && !model.output) throw std::runtime_error("iau: reading the increments needs XIOS (use_xios_io)");
+  // init_multifile_io: the first files of the additive inflation and the bias correction (iau_incs_firstfile_io: each in a
+  // context named after the file)
+  const auto basename = [](const std::string& p) { const auto k = p.rfind('/'); return k == std::string::npos ? p : p.substr(k + 1); };
+  const int step0 = model.config.time.timestep_start;  // (the model clock's step at initialisation: its first step)
+  if (iau.use_addinf) {
+    if (xios) read_set_context(model, st->addinf, basename(iau.addinf_path), "iau_addinf_fields", iau.addinf_path, step0);
+    else read_set(st->addinf, iau.addinf_path + ".nc", field_names(iau.wet_density), false);
+    dump_set("iau_addinf", st->addinf);
+  }
+  if (iau.use_bcorr) {
+    if (xios) read_set_context(model, st->bcorr, basename(iau.bcorr_path), "iau_bcorr_fields", iau.bcorr_path, step0);
+    else read_set(st->bcorr, iau.bcorr_path + ".nc", field_names(iau.wet_density), false);
+    dump_set("iau_bcorr", st->bcorr);
+  }
   // initialise_model_data
   log_event("IAU: read file in initialise");
-  read_set(st->ainc, iau.path + ".nc", file_names(iau.wet_density), true);
+  if (xios) read_set_xios(model, st->ainc, true);
+  else read_set(st->ainc, iau.path + ".nc", file_names(iau.wet_density), true);
+  dump_set("iau", st->ainc);
   if (iau.use_pertinc) {
     log_event("IAU: read pertinc file in initialise");
-    read_set(st->pert, iau.pert_path + ".nc", field_names(iau.wet_density), true);
+    if (xios) read_set_xios(model, st->pert, true);
+    else read_set(st->pert, iau.pert_path + ".nc", field_names(iau.wet_density), true);
+    dump_set("iau_pert", st->pert);
   }
   atm::Store& store = model.atm->store;
   namespace jc = lfric::physics::jules_control_init_mod;
@@ -841,15 +908,29 @@ void iau_initialise(Model& model) {
     log_event("IAU: read surf inc file in initialise");
     const std::string path = iau.surf_path + ".nc";
     const int nsoil = store["soil_temperature"].ndata, nsnow = store["snow_layer_temp"].ndata;
-    st->soil_temperature = read_surf_variable(model, path, "soil_temperature", "soil_temperature_inc", nsoil);
-    st->soil_moisture = read_surf_variable(model, path, "soil_moisture", "soil_moisture_inc", nsoil);
-    st->snow_layer_temp = read_surf_variable(model, path, "tile_snow_layer_temp", "snow_layer_temp_inc", nsnow);
-    st->tile_temperature = read_surf_variable(model, path, "tile_temperature", "tile_temperature_inc", jc::n_land_tile);
+    // (read_state of iau_surf_fields: the collection's order)
+    if (xios) {
+      st->soil_temperature = read_surf_xios(model, "soil_temperature_inc", nsoil);
+      st->soil_moisture = read_surf_xios(model, "soil_moisture_inc", nsoil);
+      st->snow_layer_temp = read_surf_xios(model, "snow_layer_temp_inc", nsnow);
+      st->tile_temperature = read_surf_xios(model, "tile_temperature_inc", jc::n_land_tile);
+    } else {
+      st->soil_temperature = read_surf_variable(model, path, "soil_temperature", "soil_temperature_inc", nsoil);
+      st->soil_moisture = read_surf_variable(model, path, "soil_moisture", "soil_moisture_inc", nsoil);
+      st->snow_layer_temp = read_surf_variable(model, path, "tile_snow_layer_temp", "snow_layer_temp_inc", nsnow);
+      st->tile_temperature = read_surf_variable(model, path, "tile_temperature", "tile_temperature_inc", jc::n_land_tile);
+    }
+    dump_surf("soil_temperature_inc", st->soil_temperature, store.nowned);
+    dump_surf("soil_moisture_inc", st->soil_moisture, store.nowned);
+    dump_surf("snow_layer_temp_inc", st->snow_layer_temp, store.nowned);
+    dump_surf("tile_temperature_inc", st->tile_temperature, store.nowned);
     st->surf_alive = true;
   }
   if (iau.sst) {
     log_event("IAU: read sst inc file in initialise");
-    st->tstar_sea = read_surf_variable(model, iau.sst_path + ".nc", "tstar", "tstar_sea_inc", 1);
+    if (xios) st->tstar_sea = read_surf_xios(model, "tstar_sea_inc", 1);
+    else st->tstar_sea = read_surf_variable(model, iau.sst_path + ".nc", "tstar", "tstar_sea_inc", 1);
+    dump_surf("tstar_sea_inc", st->tstar_sea, store.nowned);
     st->sst_alive = true;
   }
   model.iau = st;
@@ -882,16 +963,20 @@ void iau_step(Model& model, int timestep) {
   IauState& st = *model.iau;
   // setup_step_multifile_io: the contexts that start at this step read their files into the collections (the additive inflation,
   // analysis increments and bias correction, in this order); a file's increments take the place of the earlier file's
-  const auto multifile = [&](const std::vector<Settings::Iau::File>& files, IncSet& set, const char* what) {
+  // (through XIOS: each file in its context, "multifile_context_<name>", made at the step it starts on: the model clock's step
+  // is then timestep, and the context reads its file as its definition closes)
+  const auto multifile = [&](const std::vector<Settings::Iau::File>& files, IncSet& set, const char* what, const char* xios_id) {
     for (const Settings::Iau::File& f : files) {
       if (timestep != iau_ts_num(model, f.start_time)) continue;
       if (!set.alive) throw std::runtime_error(std::string("iau: a file of the ") + what + " increments starts after the collection was removed");
-      read_set(set, f.filename + ".nc", field_names(iau.wet_density), false);
+      if (!read_with_netcdf()) read_set_context(model, set, f.name, xios_id, f.filename, timestep);
+      else read_set(set, f.filename + ".nc", field_names(iau.wet_density), false);
+      dump_set(xios_id, set);
     }
   };
-  if (iau.use_addinf) multifile(iau.addinf_io, st.addinf, "additive inflation");
-  if (iau.ainc_multifile) multifile(iau.ainc_io, st.ainc, "analysis");
-  if (iau.use_bcorr) multifile(iau.bcorr_io, st.bcorr, "bias correction");
+  if (iau.use_addinf) multifile(iau.addinf_io, st.addinf, "additive inflation", "iau_addinf_fields");
+  if (iau.ainc_multifile) multifile(iau.ainc_io, st.ainc, "analysis", "iau_fields");
+  if (iau.use_bcorr) multifile(iau.bcorr_io, st.bcorr, "bias correction", "iau_bcorr_fields");
 
   // iau_main_alg
   bool ainc_active = false, addinf_active = false, bcorr_active = false, pertinc_active = false;
