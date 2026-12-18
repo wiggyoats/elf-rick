@@ -153,8 +153,9 @@ The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fma
 
 Done (2026-12-16):
 - On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
-- Kernels that call libm (`host_libm = true`) run on the host, because CUDA's exp, pow, sin and so on differ from glibc in the
-  last bits.
+- Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
+  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Only kernels that use single-precision libm (`Real = float`),
+  other libm functions, or have huge device stacks (`compute_mass_matrix_w1/w2`) keep `host_libm`.
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
@@ -170,6 +171,5 @@ Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and witho
 Not done:
 - **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
   `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the 74 libm kernels, and the field migrations
-  they cause, move to the GPU. The remaining one-rank time is mostly host physics and these kernels.
+- **Device libm beyond double**: float exp, log, pow, tan (glibc's flt-32 routines) so the mixed-precision kernels leave the host; cbrt, sinh, cosh, tanh, erf are unported. The two mass-matrix kernels need less stack before they can move.
 - Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.
