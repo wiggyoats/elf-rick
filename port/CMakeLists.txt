@@ -75,6 +75,7 @@ add_library(lfric
   src/science/algorithms.cpp
   src/science/fem_constants.cpp
   src/driver/coordinates.cpp
+  src/io/input.cpp
   ${LFRIC_IO_SOURCE})
 target_include_directories(lfric PUBLIC src)
 target_link_libraries(lfric PUBLIC Kokkos::kokkos MPI::MPI_CXX lfric_netcdf)

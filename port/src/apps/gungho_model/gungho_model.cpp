@@ -1611,6 +1611,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     }
   }
 
+  // init_io: the I/O context, closed before any input is read.
+  initialise_io(model);
+
   // Orography: a flat surface or an analytic mountain. The surface altitude
   // field is only read from ancillary files, so here it is zero.
   const bool orography = s.orog_init_option == "analytic";
