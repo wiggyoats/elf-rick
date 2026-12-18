@@ -402,6 +402,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ckpt_w5|atm/glob-gal10-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r4|atm/glob-gal10-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r5|atm/glob-gal10-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (Fortran lfric_atm.xios-par-notrap)
+      "gungho_model|atm_glob_gal10_ckpt_w4_mpi6|atm/glob-gal10-ckpt-w4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_w5_mpi6|atm/glob-gal10-ckpt-w5-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r4_mpi6|atm/glob-gal10-ckpt-r4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r5_mpi6|atm/glob-gal10-ckpt-r5-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same with stochastic physics (SPT and SKEB): the checkpoint also holds the random seed and the spectral arrays
       "gungho_model|atm_glob_gal10_stph_ckpt_w2|atm/glob-gal10-stph-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph_ckpt_w3|atm/glob-gal10-stph-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"

@@ -444,7 +444,7 @@ PY
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
-    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
+    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5|gal10-ckpt-w4-mpi6|gal10-ckpt-w5-mpi6|gal10-ckpt-r4-mpi6|gal10-ckpt-r5-mpi6)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
                    # spectra): -w4 and -w5 write a checkpoint at the end of step 4 / 5 (checkpoint_write, stem restart_gal10; step 5 also carries the
                    # reference-state and *_rts fields, which depend on the run's first/last step), compared bit for bit with the Fortran's file
                    # (nc_bits_args.txt). -r4 and -r5 restart from the Fortran's checkpoint of step 4 / 5 (checkpoint_read, timestep_start 5 / 6,
@@ -454,17 +454,23 @@ PY
       d=$R/atm/glob-$t; mkdir -p "$d"
       for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10/$f" "$d/"; done
       cp -P "$R/atm/glob-gal10/spec" "$d/"
+      # -mpi6: the same on 6 ranks (one panel each), Fortran lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS; the trapping build
+      # dies writing an axis in a read-then-write run): run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6. The
+      # checkpoint is one file, as on 1 rank; its comparison is the same. -r*-mpi6 restart from the Fortran's -w*-mpi6 file.
       case $t in
-        gal10-ckpt-w4) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
+        gal10-ckpt-w4*) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
                        echo "restart_gal10_0000000004.nc" > "$d/nc_bits_args.txt" ;;
-        gal10-ckpt-w5) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
+        gal10-ckpt-w5*) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
                        echo "restart_gal10_0000000005.nc" > "$d/nc_bits_args.txt" ;;
-        gal10-ckpt-r4) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
+        gal10-ckpt-r4*) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
                        echo "restart_gal10_0000000004.nc" > "$d/restart_in.txt" ;;
-        gal10-ckpt-r5) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
+        gal10-ckpt-r5*) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
                        echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
       esac
-      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+      case $t in
+        *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
+        *)      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+      esac ;;
     gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
                    # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
                    # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
