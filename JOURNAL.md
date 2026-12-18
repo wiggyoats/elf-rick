@@ -6361,3 +6361,26 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   halo depth 1, so its halo is exchanged first, as the PSy layer does (the NetCDF path had filled the halo from the file).
 - Value for value: dump_ancil (1 and 6 ranks), dump_ancil_upd, dump_ancil_clim_mpi6 and iau_eda_mpi6: every owned value
   of the static fields and the orography is identical between the two readers; the ten ancillary/orography tests pass.
+
+## 2026-12-18 - Reading through XIOS, 4: the updating ancillaries
+
+- gungho_setup_io's time-varying ancillary files (sst, sea_ice, plant_func, sea with l_sea_alb_var_chl, the observed
+  albedos, ozone, aerosols with GLOMAP climatologies, StratTrop's 12 emissions, the UKCA emissions and offline oxidants,
+  EasyAerosol) are registered in its order; options it registers that the port does not run (snow_source surf,
+  murk_prognostic, the coarse ozone and aerosol files, easyaerosol_cdnc, emissions GC3) stop the run.
+- `sync_time_dimensions` is ported (`ancil::add_time_dimensions`): `lbc_axis`, `reynolds_timeseries`, `emiss_axis` and
+  `nudging_time_axis` take the length of their file's time variable before the context closes, tolerant of missing axes.
+- `read_field_time_var`: at each update (start-up and whenever the axis's update frequency has passed) every field of
+  the axis receives `<field>_data`, the whole series of the owned cells (face domain, then the field space's vertical
+  axis on a 3D mesh, the time axis, the ndata axis), -huge to RMDI, and keeps the window's records. `populate` then
+  interpolates the owned cells from that window, where the NetCDF path re-read the file at each population. The date
+  logic (`time_axis.cpp`) is unchanged: it stays, as in the Fortran, where `read_time_data` reads the time variable
+  with NetCDF.
+- Value for value: dump_ancil_upd (1 and 6 ranks), dump_ancil_clim_mpi6 and dump_strattrop (1 and 6 ranks): every
+  populated value, at start-up and at the re-reads during the run (steps 4 and 6 of dump_ancil_upd), is identical
+  between the two readers (2.2 to 6.3 million values). The 40 ancillary, LBC, nudging and IAU tests pass.
+- Time and memory (XIOS / NetCDF): dump_ancil_upd 39.4 / 41.1 s, 1840 / 983 MB; dump_ancil_clim 64.8 / 55.1 s,
+  7029 / 1636 MB; dump_ancil_clim_mpi6 29.6 / 34.9 s, 10492 / 4766 MB (1749 / 794 MB per process). The memory is the
+  Fortran's way of reading: each `<field>_data` is the whole series of its file (12 months of 3D aerosol and ozone for
+  clim), and XIOS keeps each field's last read; the NetCDF path read one variable at a time and freed it. Per process
+  it falls with the number of processes, as the NetCDF path's did not.
