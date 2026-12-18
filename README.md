@@ -164,6 +164,44 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
 
 `JOURNAL.md` records how this was reached, including what went wrong.
 
+### On the GPU (CUDA)
+
+Since 2026-12-16 the port also builds with Kokkos's CUDA backend (CUDA 13.1, Ampere,
+`--fmad=false`) and runs on one NVIDIA RTX 3070 (8 GB), with the same results as the
+CPU and the Fortran, bit for bit:
+
+- every unit test, and every one-rank regression and captured-kernel test that fits in
+  about 4 GB, including the `lfric_atm` single-column and C12 global cases;
+- every 6-rank `lfric_atm` case (20 of them), and the limited-area, biperiodic and
+  planar multi-rank cases that fit on the card.
+
+How results stay identical on the GPU:
+
+- **Maths library.** CUDA's `exp`, `log`, `pow`, `sin`, `cos` and the like differ from
+  glibc's in the last bits for between 0.03 % and 46 % of arguments (measured on a
+  million random arguments each); `sqrt` and division agree exactly. So the 74 kernels
+  that reach one of those functions declare `host_libm` and run on the host. Writing
+  glibc's algorithms for the device would move them to the GPU; it is not started.
+- **Memory.** Fields live in CUDA managed memory, so the translated physics, I/O and
+  halo exchange read them on the host. Before each loop the port prefetches its fields
+  to where the loop runs.
+- **Order.** Sums in the Fortran's order (`--reference-order`) and loops where two cells
+  write the same value run in cell order on the host, as on the CPU.
+
+Not run on the GPU: three 10-rank planar tests and the 300-level planar cases, which
+need more memory or more levels than the 8 GB card allows; the two 8-rank limited-area
+cases need a build with `-DLFRIC_MAX_COLUMN_LAYERS=80` (the CUDA default is 128).
+
+Timings on this one card are given for orientation only; they are not a performance
+result (the cases are C12, small enough that launch and synchronisation costs
+dominate, and the CPU comparisons were made on a shared, loaded machine). One process:
+C12 aquaplanet 29 s, `glob-gal10` 47 s. Six processes need NVIDIA MPS
+(`port/tests/gpu_mps_run.sh`) to share the card efficiently: with it the aquaplanet
+takes 31 s instead of 82 s, and the 20 six-rank cases 409 s instead of 967 s.
+
+There is no CUDA preset in `CMakePresets.json` yet; `JOURNAL.md` (2026-12-16) gives the
+configure line used for `port/build/cuda`.
+
 ## What is not established
 
 - **The Met Office's published checksums are not reproduced.** For `simple_diffusion`
@@ -176,8 +214,8 @@ for rho and theta and 11 for wind, as close as their two platforms are to each o
   gfortran 12.2, this one is 15.2. The port matches the Fortran *as built here*.
 - **Threaded `gravity_wave` is not verified.** It differs from the serial order at
   about 1e-7, which is expected, but it was not compared with a threaded Fortran run.
-- **No GPU run.** Only the Kokkos OpenMP and Serial backends were built. There is no
-  CUDA compiler on this machine.
+- **Only one GPU.** The CUDA results (above) come from one consumer card, an RTX 3070.
+  No other GPU, and no AMD or Intel GPU backend, has been tried.
 - **No scaling result.** Everything ran on one 16-core machine; the 24-process run was
   oversubscribed. The MPI set-up code is simple and would not scale to large meshes.
 - **No performance result.** The test problems are tens of thousands of values, too
