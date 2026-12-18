@@ -358,10 +358,13 @@ cross, custom panel decompositions, higher-order operators, the other Krylov sol
 checkpointing, the clock and calendar. Mesh colouring is a simple greedy scheme, not a
 port of LFRic's.
 
-The port is about 11,800 lines of C++ plus 990 lines of tests. The `gravity_wave` app
-itself is 1,240 lines against 4,000 lines of Fortran algorithm and driver source
-(before PSyclone generates the loop layer from it); the `gungho_model` app is 3,870
-lines, of which the semi-implicit step is 1,640.
+The port is about 292,000 lines of C++ plus 4,500 lines of tests (December 2026).
+Most of it is the `lfric_atm` physics, about 240,000 lines, of which about 111,000
+were translated from the Fortran by `f2c` (the `gen/` and `f2c/` directories under
+`port/src/physics`). The `gungho_model` app is about 37,000 lines, of which the
+semi-implicit step is 1,520. The `gravity_wave` app is 1,130 lines against 4,000
+lines of Fortran algorithm and driver source (before PSyclone generates the loop
+layer from it).
 
 ## Layout
 
