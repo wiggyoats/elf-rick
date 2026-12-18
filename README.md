@@ -325,7 +325,8 @@ number instead of being rejected.
 | Basis functions, nodal points | W1, W2, W2V, W2H, W3, Wtheta, Wchi; element orders 0 and 1 |
 | Stencil dofmaps | Depth-1 cross |
 | Fields | `Field` over a `Kokkos::View` |
-| PSyclone-generated loop layer and built-ins | `psy.hpp` loop templates, `builtins.hpp` |
+| Kernel metadata (`meta_args`, `meta_funcs`, `gh_shape`, `operates_on`) | `kernel_metadata.hpp`: kernels are functors that declare it as constexpr data |
+| PSyclone-generated loop layer and built-ins | `invoke.hpp`: `psy::invoke(kernel, args...)` derives loop bounds, colouring, halo exchanges, dirty/clean marks, dofmaps, stencils and evaluator basis functions from the metadata, by PSyclone 3.3's rules; built-ins are DOF kernels (`builtins.hpp`). Covers fields, operators, XYoZ/face/edge quadrature, evaluators, mesh and reference-element properties and inter-grid kernels. Most of the dynamics now goes through it (about 200 invokes); what still uses hand-written loops, and why, is listed in `PSY_REMAINING.md` (columnwise operators, multidata fields, broken W2, some boundary kernels) |
 | Coordinate fields, panel ids | Cartesian and native coordinates; Schmidt-stretched meshes |
 | Coordinate transforms and Jacobians | `science/coordinates.hpp` |
 | Kernels: face area, Jacobian determinant, multiplicity, random fill, diffusion | Ported |
