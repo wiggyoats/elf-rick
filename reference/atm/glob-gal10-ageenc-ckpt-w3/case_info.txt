@@ -1,0 +1,1 @@
+glob-gal10-ageenc with checkpoint/restart (step 3): see make_glob_cases.sh. 1 rank, run_atm.sh glob-gal10-ageenc-ckpt-w3 (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)

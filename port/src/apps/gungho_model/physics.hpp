@@ -50,7 +50,8 @@ void calc_phys_predictors_no_dynamics(Model& model, const Bundle& state_after_sl
 
 // fast_physics: evaporation and condensation, updating mr; du and dtheta are
 // the increments to u_star and theta_star.
-void fast_physics(Model& model, const lfric::Field& du, const lfric::Field& dtheta);
+// u_n: the wind at the start of the step (state_n of the stepper), for the finite-element SKEB options.
+void fast_physics(Model& model, const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field* u_n = nullptr);
 // smagorinsky_alg with placement 'outer' (UM boundary layer), after fast_physics: the mixing of the state's
 // theta, u and rho, added to dtheta, du and the mixing ratios. Does nothing for other placements.
 void smagorinsky_outer(Model& model, const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta,

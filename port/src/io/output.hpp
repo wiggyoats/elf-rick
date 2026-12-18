@@ -23,11 +23,16 @@ class Output {
   // Whether a field with this id is written at the current step
   // (diagnostic_to_be_sampled).
   virtual bool is_active(const std::string& id) = 0;
+  // Whether an enabled output file takes this field at the current step, whatever diag_always_on_sampling says (a field that
+  // the model computes and writes but no file lists is dropped by XIOS).
+  virtual bool in_output_file(const std::string& id) { return is_active(id); }
   // Writes the owned values of a field, level by level.
   virtual void write(const std::string& id, const Field& field) = 0;
   // Writes a field of the physics store that has no lfric::Field: `values` holds hdim owned columns of vdim values each (the
   // column's block as the Fortran field holds it: ndata times the levels), as write_field_generic sends them.
   virtual void write_columns(const std::string& id, const double* values, int vdim, int hdim) = 0;
+  // An io_value (checkpoint_write_r_def_value / _integer_value): `n` values of a field on an axis, sent as a (1, n) array.
+  virtual void write_values(const std::string& id, const double* values, int n) = 0;
   // Flushes and closes everything.
   virtual void finalise() = 0;
 };
@@ -53,6 +58,15 @@ struct XiosSetup {
   // the multidata axes, and the begin and size of the surface-tile zoom axes.
   // Ids not in the XML are skipped, as the Fortran tolerates missing axes.
   std::vector<std::pair<std::string, int>> axis_dimensions;
+  // The checkpoint files written (gungho_setup_io's files and the persistor's fields): each is an XIOS file `id` (the
+  // checkpoint's stem name's last part and its step) named `path` (.nc), output every `step` steps, and holds a copy of
+  // the dictionary field of each name in `fields`, in order, with the id `id_name`. Written by write().
+  struct CheckpointFile {
+    std::string id, path;
+    int step = 0;
+    std::vector<std::string> fields;
+  };
+  std::vector<CheckpointFile> checkpoint_files;
   struct ZoomAxis {
     std::string id;
     int begin = 0, n = 0;

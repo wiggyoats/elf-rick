@@ -325,6 +325,14 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_clim_cosp_out|atm/glob-gal10-clim-cosp-out|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (one cubed-sphere panel each), against lfric_atm.xios-par-notrap on 6 ranks: XIOS writes one lfric_cosp.nc from the six
       "gungho_model|atm_glob_gal10_clim_cosp_out_mpi6|atm/glob-gal10-clim-cosp-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the ISCCP simulator alone (make_glob_cases.sh gal10-clim-cosp-isccp-out): the lfric_cosp file holds only cosp__sunlit_mask and
+      # cosp__isccp_ctp_tau, so the CALIPSO diagnostics are empty fields and only ISCCP runs; the file is compared bit for bit
+      "gungho_model|atm_glob_gal10_clim_cosp_isccp_out|atm/glob-gal10-clim-cosp-isccp-out|1|1|--program-name=lfric_atm --reference-order"
+      # diag_always_on_sampling on (make_glob_cases.sh gal10-clim-cosp-always-out): every diagnostic is initialised, COSP and its 16 fields
+      # included, though the lfric_cosp file lists two of them
+      "gungho_model|atm_glob_gal10_clim_cosp_always_out|atm/glob-gal10-clim-cosp-always-out|1|1|--program-name=lfric_atm --reference-order"
+      # the 24 steps of glob-gal10-clim-cosp-long with the COSP file written (averaged over all 24 steps)
+      "gungho_model|atm_glob_gal10_clim_cosp_long_out|atm/glob-gal10-clim-cosp-long-out|1|1|--program-name=lfric_atm --reference-order"
       # the same for 11 steps (make_glob_cases.sh gal10-clim-cosp-hi): mid and high CALIPSO cloud, ice, ice below 273.15 K and the
       # phase of levels 1-23, which the first 4 steps never reach; also the UKCA snow scavenging and mode-merging budget branches
       "gungho_model|atm_glob_gal10_clim_cosp_hi|atm/glob-gal10-clim-cosp-hi|1|1|--program-name=lfric_atm --reference-order"
@@ -390,9 +398,36 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
       # nwp_gal10 with stochastic physics (SPT with MSE conservation, SKEB with the finite-difference options, the
       # climate configurations' lowres_stp settings) at the fast placement
+      "gungho_model|atm_glob_gal10_ckpt_w4|atm/glob-gal10-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_w5|atm/glob-gal10-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r4|atm/glob-gal10-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r5|atm/glob-gal10-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same with stochastic physics (SPT and SKEB): the checkpoint also holds the random seed and the spectral arrays
+      "gungho_model|atm_glob_gal10_stph_ckpt_w2|atm/glob-gal10-stph-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_w3|atm/glob-gal10-stph-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_r2|atm/glob-gal10-stph-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_ckpt_r3|atm/glob-gal10-stph-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 with the age-of-air tracer and the energy correction: the checkpoint holds ageofair and temperature_correction_rate
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_w2|atm/glob-gal10-ageenc-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_w3|atm/glob-gal10-ageenc-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_r2|atm/glob-gal10-ageenc-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ageenc_ckpt_r3|atm/glob-gal10-ageenc-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim (climate physics: offline oxidants, aerosol precursors, GLOMAP-UKCA, emissions, RADAER diagnostics) checkpoint and restart
+      "gungho_model|atm_glob_gal10_clim_ckpt_w2|atm/glob-gal10-clim-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_w3|atm/glob-gal10-clim-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_r2|atm/glob-gal10-clim-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_ckpt_r3|atm/glob-gal10-clim-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
+      # the finite-element SKEB options (skeb_main_alg_mod.x90's 'fe' branches): the numerical dissipation (skeb_ndisp_alg), the
+      # rotational increments (projection to W1V, strong curl), the divergent ones (weak gradient, mass-matrix solve), then all
+      # three, and all three on 6 ranks
+      "gungho_model|atm_glob_gal10_stph_fe_nd|atm/glob-gal10-stph-fe-nd|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_rot|atm/glob-gal10-stph-fe-rot|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_div|atm/glob-gal10-stph-fe-div|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_all|atm/glob-gal10-stph-fe-all|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_stph_fe_all_np6|atm/glob-gal10-stph-fe-all-np6|6|1|--program-name=lfric_atm --reference-order"
       # ral4 on the rotated-pole SE-UK limited area (lon-lat mesh, onion-layer LBCs, analytic boundary data, native
       # W2 wind transport on the sphere), stochastic physics off
       "gungho_model|atm_lam_ral4_seuk_nobl|atm/lam-ral4-seuk-nobl|1|1|--program-name=lfric_atm --reference-order"
@@ -456,11 +491,26 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # (prolong_scalar_simple, linear recovery); the spectral stencil extent 4 as the suite's
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse|atm/glob-gal10-nudge-newtonian-coarse|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse|atm/glob-gal10-nudge-spectral-coarse|1|1|--program-name=lfric_atm --reference-order"
+      # coarse nudging variants (make_glob_cases.sh): the nudging mesh with analytic orography (-orog), at ratios 3 and 2 (-r3, -r2: C4 and C6 from C12),
+      # (the prime mesh itself as the nudging mesh, -prime, is a Fortran error 'Identical source and target meshes.'; the port refuses the same)
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_orog|atm/glob-gal10-nudge-newtonian-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_orog|atm/glob-gal10-nudge-spectral-coarse-orog|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r3|atm/glob-gal10-nudge-newtonian-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3|atm/glob-gal10-nudge-spectral-coarse-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2|atm/glob-gal10-nudge-newtonian-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r2|atm/glob-gal10-nudge-spectral-coarse-r2|1|1|--program-name=lfric_atm --reference-order"
       # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
       "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_mpi6|atm/glob-gal10-nudge-newtonian-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_nudge_spectral_coarse_mpi6|atm/glob-gal10-nudge-spectral-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the coarse-nudging variants (orography, ratios 3 and 2) on 6 ranks, one panel each
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_orog_mpi6|atm/glob-gal10-nudge-newtonian-coarse-orog-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r3_mpi6|atm/glob-gal10-nudge-newtonian-coarse-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_r2_mpi6|atm/glob-gal10-nudge-newtonian-coarse-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_orog_mpi6|atm/glob-gal10-nudge-spectral-coarse-orog-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r3_mpi6|atm/glob-gal10-nudge-spectral-coarse-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_r2_mpi6|atm/glob-gal10-nudge-spectral-coarse-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
       # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
       "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"
@@ -512,6 +562,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+    if(EXISTS "${case_reference}/restart_in.txt")
+      set_tests_properties(regression_${case_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED")
+    endif()
     lfric_test_memory(regression_${case_name})
   endforeach()
 else()
