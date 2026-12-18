@@ -106,12 +106,17 @@ void fill_xios(Fld& f, lfric::io::Output& out, const std::string& id, const int 
 
 // LFRIC_READ_DUMP: the owned values of a field of the store a reader filled
 void dump_owned(const char* tag, const std::string& name, const Fld& f, const int nowned) {
-  const int nk = nvalues(f);
+  static const bool on = std::getenv("LFRIC_READ_DUMP") != nullptr;
+  if (!on) return;
+  // (a field of several values per dof and levels is ndata-first: value i of level k at dof * ndata + k * ndata + i)
+  const bool multi_levels = f.nlay != 1 && f.ndata != 1;
+  const int levels = f.fs->kind() == lfric::FsKind::Wtheta ? f.nlay + 1 : f.nlay;
+  const int nk = multi_levels ? levels * f.ndata : nvalues(f);
   std::vector<double> v;
   v.reserve(static_cast<std::size_t>(nowned) * static_cast<std::size_t>(nk));
   for (int c = 0; c < nowned; ++c)
     for (int k = 0; k < nk; ++k) {
-      const std::size_t i = index_of(f, c, k);
+      const std::size_t i = multi_levels ? static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * f.ndata + k : index_of(f, c, k);
       v.push_back(f.is_int ? static_cast<double>(f.i[i]) : f.r[i]);
     }
   lfric::io::dump_read_values(tag, name, v.data(), v.size());
@@ -343,13 +348,19 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
 
   // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------
   const auto path = [&](const char* key) { return file_path(s, key); };
+  // (through XIOS: the field of the XML's file definition whose id is the field's name, read_field_generic)
+  const auto read_static = [&](Fld& f, const char* key, const char* variable) {
+    if (read_with_netcdf()) fill_static(f, read_variable(path(key), variable), f.name + " from " + variable);
+    else fill_xios(f, *model.output, f.name, store.nowned);
+    dump_owned("ancil", f.name, f, store.nowned);
+  };
   const auto static_field = [&](const char* field, const char* key, const char* variable) {
     if (!has(field)) return;
-    fill_static(store[field], read_variable(path(key), variable), std::string(field) + " from " + variable);
+    read_static(store[field], key, variable);
   };
   const auto static_local = [&](const char* field, const int ndata, const char* key, const char* variable) -> Fld& {
     Fld& f = local(field, ndata);
-    fill_static(f, read_variable(path(key), variable), std::string(field) + " from " + variable);
+    read_static(f, key, variable);
     return f;
   };
   Fld& land_area_fraction = static_local("land_area_fraction", 1, "land_area_ancil_path", "land_area_fraction");
