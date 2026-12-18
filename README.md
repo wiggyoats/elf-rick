@@ -139,4 +139,3 @@ Documents:
 - `UPSTREAM_ISSUES.md`: problems found in the Fortran.
 - `HPC_BENCHMARK_PROMPT.md`: instructions for benchmarking against the Fortran on an
   HPC system.
-- `docs/`: finished plans and working notes, kept for the record.
