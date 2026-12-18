@@ -1,8 +1,10 @@
-This repository is a C++/Kokkos translation of parts of LFRic (lfric_core and
-lfric_apps, Met Office), so it is a derived work of LFRic and is distributed
-under LFRic's licence, below.
+This repository is a C++/Kokkos translation of parts of LFRic and the Met Office
+codes it uses: lfric_core and lfric_apps (including the UM physics schemes and
+CoMorph in lfric_apps), JULES, SOCRATES, CASIM and UKCA. It is a derived work
+of those codes and is distributed under their licence, below.
 
-The LFRic code it is derived from:
+The Met Office code it is derived from (lfric_core, lfric_apps, JULES,
+SOCRATES, CASIM, UKCA):
   Crown Copyright (c) Met Office
 
 The C++/Kokkos port, scripts and documentation in this repository:
