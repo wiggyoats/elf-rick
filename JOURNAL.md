@@ -6238,3 +6238,97 @@ The two features that the port still refused on several processes now match the 
   Groups took 391/228/176/173 s without MPS and 153/100/80/76 s with. No MPS daemon was left running. **MPS is now the documented way to run multi-rank GPU tests** (ATM_SUITE_ROADMAP.md).
 - **Device libm survey** (static count over the 74 `host_libm` kernels, no code change). Functions the kernels reach (directly or through `science/idealised.hpp`, `science/coordinates.hpp`): `cos` (28 sites, 9 kernels), `sin` (23, 7), `log` (20, 12), `exp` (13, 8), `pow` (11, 10, including `fortran_real_pow`), `acos` (1). `sqrt` (14 sites) is correctly rounded on the device and needs nothing. About 40 of the 74 kernels show no direct call: they reach libm through the coordinate transform (`ChiTransform`) or idealised profiles. Quadrature setup also calls `cos` (host, once).
 - **Device libm: not started.** glibc's source is not on this machine (the only `e_exp.c`/`s_sin.c` found are SDL's fdlibm, a different library), and glibc here is Ubuntu 2.43. Needs Chris's permission to download. Two further points for the plan: (1) on this CPU glibc selects its FMA ifunc variants (`__exp_fma`, `__sin_fma`, ...), so the device version has to reproduce what GCC's contraction made of the source, not just the algorithm: explicit `fma()` calls where the host variant fuses; (2) glibc's `acos` is the IBM routine with large tables, the hardest of the six.
+
+## 2026-12-18 - Reading the input files through XIOS: the Fortran's read path (map, before any code moves)
+
+Goal: the port reads its start dump, ancillaries, LBC, IAU, nudging and checkpoint files through XIOS as lfric_atm does (each
+process receives only its own cells), instead of every process reading whole files with NetCDF. Branch `xios-read`.
+Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mod`, `_metafile_mod`, `_utils_mod`,
+`driver_io_mod` (core); `gungho_setup_io_mod`, `gungho_model_mod` (before_context_close, persistor),
+`gungho_init_fields_mod`, `init_ancils_mod`, `init_altitude_mod`, `create_fd_prognostics_mod`, `create_lbcs_mod`,
+`init_gungho_lbcs_alg_mod`, `create_nudging_fields_mod`, `gungho_time_axes_mod`, `time_dimensions_mod`,
+`multidata_field_dimensions_mod`, `variable_fields_mod`, the IAU readers (`create_iau_fields_mod`, `iau_firstfile_io_mod`,
+`iau_multifile_io_mod`, `iau_time_control_mod`) and the rose-stem XML (`file_def_*.xml`, the cases' `iodef.xml`).
+
+### Common machinery
+
+- **When.** `init_io` (driver_io_mod) runs right after `init_fem`, before the orography: it initialises the context (calendar,
+  UGRID domains and vertical axes of the prime mesh and of any `multires_coupling_mesh_tags` mesh, as `<mesh>_node/_edge/_face`),
+  registers every file of `init_gungho_files`, runs `before_context_close` (persistor fields, `sync_multidata_field_dimensions`,
+  `sync_time_dimensions`) and closes the definition. Every input read comes after. The port closes its context last in
+  `initialise` (after all its NetCDF reads), so the context has to move to where the Fortran makes it.
+- **Registration of a read file** (`register_with_context`, none of the input files is given a field list): set `name` (the
+  path, no `.nc`), `type="one_file"`, `mode="read"`, the convention (the XML's, else CF if the model says so, else UGRID),
+  `time_counter="none"`, `output_freq` (the model's `freq` if any and the XML has none; else the XML's; else an error),
+  the field group `<id>_field_group` (or `checkpoint_fields`) found or added, `read_metadata_par=.true.` on the file and
+  `read_access=.true.` on the group, then group and file `enabled`. The fields themselves are the XML's. With no field list,
+  `close_context_definition`'s `recv_fields` does nothing: every read is an explicit `xios_recv_field` (rank-1 real64 array).
+- **read_field_generic** (most reads): receive `last_dof_owned` values; `inverse_format_field` (XIOS's (levels x ndata, columns)
+  matrix to column order; real64: `LARGE_REAL_NEGATIVE` (-huge) to RMDI after the copy); `post_read`: halos dirty, and a
+  depth-1 halo exchange for horizontally continuous spaces only (W2H here). W3 and Wtheta halos are left dirty. Integer
+  fields truncate (`int()`).
+- **read_field_time_var** (time axes): receive `<name>_data`, the whole time series (domain `ni` x vertical levels x the
+  file's time length x ndata) in one call; `LARGE_DP_NEGATIVE` to RMDI; pick the records `index_data(1:window)`; within a
+  column the order is level, ndata, window (window fastest); W2H halo-exchanged. The time windows, alignment, update and
+  population dates and the linear interpolation (`time_axis_type`) are LFRic's, not XIOS's; the record dates come from
+  `read_time_data`, which reads the file's `time` (or `month_number`) **with NetCDF directly**, on rank 0 and broadcast.
+  `sync_time_dimensions` sizes `lbc_axis`, `reynolds_timeseries`, `emiss_axis` and `nudging_time_axis` from those time
+  lengths before the context closes; `monthly_climatology` is a fixed 12 (`sync_multidata`); `nudging_levels` is
+  `num_ref_data_levels`.
+- **Dates.** Init reads happen at the XIOS start date (calendar_start plus `(timestep_start-1)*dt`). `clock%tick` updates the
+  XIOS calendar to the step before the step runs, so reads during step N (LBC, nudging, ancils) see `start + N*dt`.
+
+### Per input
+
+| Input | XIOS file id (XML) | Fields received | Routine and time |
+|---|---|---|---|
+| Checkpoint restart | `lfric_checkpoint_read` (iodef: read, 1ts, cyclic; model: CF, freq ts_start-1 (the XML wins), group `checkpoint_fields`) | `restart_<name>` for every checkpointed prognostic (gungho, then the persistor's extras, then physics), each added by `add_field(RESTARTING)`: dictionary name and precision, `grid_ref`+`_cf` (else `domain_ref`+`_cf`, `axis_ref`), operation `once`, `read_access` | `read_checkpoint(prognostic_fields)` in hash order, each `read_field_generic` (not `checkpoint_read_xios`, which lfric_atm never uses); log "Reading UGRID checkpoint for <name>"; then `combine_complex_prognostics`, `moist_dyn_factors`. Later `temperature_correction_rate` (r_def io_value), `random_seed` (`int()` of reals) and the SPT/SKEB arrays (io_values, size of the array) |
+| Start dump | `read_lfric_fd_dump` (iodef: UGRID, read, 1ts) | `read_` + name: `ew_wind_in_w3`, `ns_wind_in_w3`, `dry_rho_in_w3`, `upward_wind_in_wtheta`, `theta_in_wtheta`, `mv/mcl/mcf/mr_in_wtheta`, `area/bulk/liquid/frozen_fraction`, `zh`, `z0msea`, `dust1/2_mmr`; with ancils also the surface, soil, tile and snow fields (`land_tiles`, `soil_levels`, `snow_layers_and_tiles` axes) | `read_state(fd_fields, prefix='read_')`, read_field_generic, hash order, log "Reading <name>"; then `map_fd_to_prognostics`. With ancils, `read_state(ancil_fields)` reads the dump's surface fields |
+| Fixed ancils | `orography_mean_ancil` (`surface_altitude`, face, once) first, in `init_altitude`; then `land_area_ancil`, `surface_frac_ancil`, `soil_ancil`, `soil_rough_ancil`, `hydtop_ancil`, `orography_subgrid_ancil`, `soil_dust_ancil`, `urban_ancil`, `emiss_so2_nat_ancil` | names as the XML ids (`land_area_fraction`, `land_tile_fraction` on `land_tiles`, ...) | read_field_generic via `read_state(ancil_fields)` (no prefix); time-varying fields log "Read method for X not set up" there |
+| Updating ancils | `plant_func_ancil`, `sea_ancil`, `sst_ancil`, `sea_ice_ancil`, `ozone_ancil`, `aerosols_ancil`, `albedo_*`, UKCA emissions and oxidants, `easy_*` (output_freq: XML or the case's override) | `<field>_data` on grids face x `monthly_climatology` / `emiss_axis` / pft / 3D monthly / bands monthly | time_axis_type per file: setup, align, `update_fields` (read_field_time_var) and populate at init; each step (end of step) `step`, re-read when `next_update <= now`, shift, populate |
+| LBC file | `lbc` (file_def_lbcs.xml; case output_freq 4mi, cyclic) | `lbc_theta_data`, `lbc_exner_data`, `lbc_h_u_data` (edge), `lbc_v_u_data`, `lbc_q/qcl/qcf/qrain_data` on `*_time_grid` (`lbc_axis`) | time axis `lbc_time`, interpolating, window 3; `init_lbcs_file_alg` then `update_lbcs_file_alg` at the start of each step |
+| IAU | `iau`, `iau_pert`, `iau_surf`, `iau_sst` (file_def_iau.xml, 1ts) | `u_in_w3_inc`, `v_in_w3_inc`, `exner_inc`, `rho_r2_inc`/`rho_inc`, `theta_inc`, `q_inc`, `qcl_inc`, `qcf_inc` (+ `_pert`), the surf and sst increments | `read_state` at init, read_field_generic. Multifile (addinf, bcorr, ainc): **separate XIOS contexts** `multifile_context_<name>`, each with its own step calendar, a file `iau_addinf_fields` / `iau_bcorr_fields` / ... registered with a field list (fields made in code on `w3_grid`/`wtheta_grid`), read at its `close_context_definition` (`recv_fields`), at step `nint(start/dt)+1`, finalised a step later |
+| Nudging | `nudging` (file_def_nudging.xml; case 1h, cyclic) | `u_`, `v_`, `temperature_`, `surface_pressure_nudging_ext_ref_data` on `nudging_input_full_grid` / `_2D_grid` (face, or `multigrid_l2_face` for coarse nudging, with `nudging_time_axis`, `nudging_levels`) | time axis `nudging_time`, interpolating, window 3; init after `map_physics_fields`, then each step after the LBCs |
+
+### What the port does today, and where it differs
+
+- All values are read with `nc_get_var_double` of whole variables on every rank and placed by global cell/edge id into every
+  local cell, halos included. The Fortran's halos come from XIOS's owned values (W2H by exchange, others dirty until used);
+  the values are the same, so this cannot change a result.
+- No `-huge` to RMDI replacement (no case file has missing values, so no result depends on it).
+- Integers from a checkpoint are rounded (`lround`), the Fortran truncates (`int()`): the same for the integral values stored.
+- The time-axis bookkeeping (`time_axis.cpp`) is already the Fortran's, except that the port re-reads the records from NetCDF
+  at each population where the Fortran keeps the window from the last update: the values are the same records.
+  `read_time_data` stays NetCDF in the Fortran too, so `time_axis.cpp` keeps its NetCDF time read; what moves to XIOS is the
+  data. `time_axis.cpp` does not become redundant.
+- The XIOS context is created last; `sync_time_dimensions` and `nudging_levels` are not ported; there are no domains for a
+  second (coarse nudging) mesh; there is one context only.
+
+## 2026-12-18 - Reading through XIOS, 1: the checkpoint restart
+
+- **The context moves to `init_io`'s place.** `initialise_io` (diagnostics.cpp) now builds and closes the XIOS context right
+  after the function spaces and the multigrid chain, before the orography, as driver_io_mod's `init_io` does; every read
+  comes after it. `initialise_output` keeps only the output clock's first step and the initial diagnostics. The multidata
+  axis sizes need `jules_control_init` (and SOCRATES's set-up) that early, so `AtmPhysics::basic_initialisations` runs them
+  from the namelist first (both are idempotent; the physics set-up runs them again later, as before).
+- **Machinery** (`io/input.cpp`, `xios_output.cpp`): `register_read_file` is `register_with_context` for a read file;
+  `Output::recv` is `xios_recv_field` (`cxios_read_data_k81`); `Output::read_field` is read_field_generic (owned dofs, XIOS's
+  (levels x ndata, columns) order to columns, -huge to RMDI, halos dirty, a depth-1 exchange for W0/W1/W2/W2H/Wchi only);
+  `read_columns` the same into a plain array (the physics store). The XIOS calls are added to `xios_api.hpp`.
+- **The checkpoint.** `lfric_checkpoint_read` is registered as gungho_setup_io does (path, freq `ts_start-1`, which the
+  XML's 1ts overrides with the Fortran's warning; CF; group `checkpoint_fields`), and each checkpointed name gets its
+  `restart_<name>` field (the persistor's `add_field(RESTARTING)`: the dictionary entry, `read_access`). The prognostics,
+  then the energy correction rate, the stochastic physics values and the physics store's fields are received in the
+  Fortran's order, each logging "Reading UGRID checkpoint for <name>" (82 for glob-gal10-ckpt-r4, as the Fortran).
+  Integers truncate as the Fortran's `int()` (the NetCDF path rounded; the stored values are integral, so the same).
+  The physics store's halo columns are left as they are (the Fortran's halos are dirty after the read).
+- **The switch.** `LFRIC_READ_NETCDF=1` selects the NetCDF readers (every reader moved so far), for bisection.
+  `LFRIC_READ_DUMP=<dir>` writes, per rank, the bit patterns of every owned value a reader filled, so two runs can be
+  compared with `cmp`.
+- **Value for value.** glob-gal10-ckpt-r4 on 1 rank (1.68 million values) and on 6 ranks (the 1-rank checkpoint read on 6
+  ranks: each rank's owned values, and the run's checksums) are identical between the XIOS and NetCDF readers. All 16
+  `ckpt` tests pass.
+- **Time and memory** (1 rank, threaded build, XIOS / NetCDF): the time is the same within noise (ckpt_r4 13.8 / 13.5 s,
+  clim_ckpt_r2 14.8 / 14.7 s). The peak memory rises: 896 / 709 MB for ckpt_r4, 1653 / 1203 MB for clim_ckpt_r2 (the
+  read buffers XIOS sizes for the 82 to 200 restart fields, which every process holds; on one process it also still holds
+  every cell). The Fortran pays the same.
