@@ -137,6 +137,8 @@ void initialise_io(Model& model) {
     s.axis_dimensions = AtmPhysics::multidata_axis_dimensions(nml, model.meshes.prime->nlayers());
     for (const AtmPhysics::ZoomAxis& z : AtmPhysics::multidata_zoom_axes(nml)) s.zoom_axes.push_back({z.id, z.begin, z.n});
   }
+  // sync_time_dimensions
+  if (!read_with_netcdf()) ancil::add_time_dimensions(model, NamelistFile(model.config_path), s.axis_dimensions);
   model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
 }
 
