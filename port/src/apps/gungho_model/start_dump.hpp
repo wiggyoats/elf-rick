@@ -12,9 +12,10 @@
 
 namespace gungho_model {
 
-// A variable of the dump on a function space: a W3 or Wtheta field from a (levels, cells) variable, a 2D field
-// from a (cells) one. Every local cell (owned and halo) is filled from the file's global cell order.
-lfric::Field read_start_dump_field(const Model& model, const std::string& variable,
+// A field of the dump on a function space (a W3 or Wtheta field, or a 2D one). Through XIOS (as lfric_atm's read_state,
+// read_field_generic): the field `id` of the file read_lfric_fd_dump, the owned dofs only, halos dirty. With
+// LFRIC_READ_NETCDF, the NetCDF variable `variable` into every local cell (owned and halo).
+lfric::Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
                                    const std::shared_ptr<const lfric::FunctionSpace>& fs);
 
 // hydrostatic_balance of map_fd_to_prognostics_alg_mod (shallow atmospheres): with exner_from_rho, the Exner pressure from the
@@ -27,9 +28,9 @@ void hydrostatic_balance(Model& model, const lfric::Field& exner, const lfric::F
 // init_fd_prognostics_dump then map_fd_to_prognostics for u, rho, theta, exner and the mixing ratios.
 void start_dump_prognostics(Model& model);
 
-// The same from another file of the same layout (the case's chemistry start file).
-lfric::Field read_start_dump_field(const std::string& path, const std::string& variable,
-                                   const std::shared_ptr<const lfric::FunctionSpace>& fs);
+// The same from another file of the same layout (the case's chemistry start file; through XIOS the field id says the file).
+lfric::Field read_start_dump_field(const Model& model, const std::string& path, const std::string& id,
+                                   const std::string& variable, const std::shared_ptr<const lfric::FunctionSpace>& fs);
 
 // StratTrop's chemistry tracers (create_fd_prognostics_mod), read from the file iodef.xml names ('read_chem_start') or else
 // the dump, over init_chemistry_fields_alg's values. Part of start_dump_physics_fields.

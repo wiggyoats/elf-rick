@@ -22,6 +22,7 @@
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/time_axis.hpp"
 #include "infrastructure/log.hpp"
+#include "io/output.hpp"
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/jules/modules/jules_snow_mod.hpp"
 #include "physics/jules/modules/jules_surface_types_mod.hpp"
@@ -86,6 +87,34 @@ void fill(Fld& f, const std::function<double(std::size_t k, std::size_t gid)>& v
         f.r[i] = value(static_cast<std::size_t>(k), gid);
     }
   }
+}
+
+// The owned values of a field of the store from the XIOS field `id` (read_field_generic: nvalues per column, integers
+// truncated); halo columns are left as they are, as the Fortran leaves them dirty.
+void fill_xios(Fld& f, lfric::io::Output& out, const std::string& id, const int nowned) {
+  const int nk = nvalues(f);
+  std::vector<double> v(static_cast<std::size_t>(nowned) * static_cast<std::size_t>(nk));
+  out.read_columns(id, v.data(), nk, nowned);
+  for (int c = 0; c < nowned; ++c)
+    for (int k = 0; k < nk; ++k) {
+      const std::size_t i = index_of(f, c, k);
+      const double x = v[static_cast<std::size_t>(c) * static_cast<std::size_t>(nk) + static_cast<std::size_t>(k)];
+      if (f.is_int) f.i[i] = static_cast<std::int32_t>(x);
+      else f.r[i] = x;
+    }
+}
+
+// LFRIC_READ_DUMP: the owned values of a field of the store a reader filled
+void dump_owned(const char* tag, const std::string& name, const Fld& f, const int nowned) {
+  const int nk = nvalues(f);
+  std::vector<double> v;
+  v.reserve(static_cast<std::size_t>(nowned) * static_cast<std::size_t>(nk));
+  for (int c = 0; c < nowned; ++c)
+    for (int k = 0; k < nk; ++k) {
+      const std::size_t i = index_of(f, c, k);
+      v.push_back(f.is_int ? static_cast<double>(f.i[i]) : f.r[i]);
+    }
+  lfric::io::dump_read_values(tag, name, v.data(), v.size());
 }
 
 std::size_t nface_of(const Fld& f) { return static_cast<std::size_t>(f.fs->mesh().local_mesh().ncells_global); }
@@ -293,8 +322,15 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
         {"tile_snow_layer_thickness", "snow_layer_thickness"}, {"tile_snow_layer_ice_mass", "snow_layer_ice_mass"},
         {"tile_snow_layer_liq_mass", "snow_layer_liq_mass"}, {"tile_snow_layer_temp", "snow_layer_temp"},
         {"tile_snow_layer_rgrain", "snow_layer_rgrain"}};
+    // (through XIOS: the field read_<field> of read_lfric_fd_dump)
+    const auto from_dump = [&](Fld& f, const char* var) {
+      const std::string id = std::string("read_") + f.name;
+      if (read_with_netcdf()) fill_static(f, read_variable(dump, var), std::string("dump variable ") + var);
+      else fill_xios(f, *model.output, id, store.nowned);
+      dump_owned("start_dump", id, f, store.nowned);
+    };
     for (const auto& e : in_place)
-      if (has(e.field)) fill_static(store[e.field], read_variable(dump, e.var), std::string("dump variable ") + e.var);
+      if (has(e.field)) from_dump(store[e.field], e.var);
     // the fields only process_inputs reads
     const struct { const char* var; const char* field; int ndata; } extra[] = {
         {"tile_canopy_water", "can_water_in", 0}, {"tile_temperature", "land_tile_temp", 0},
@@ -302,7 +338,7 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
         {"tile_n_snow_layers", "n_snow_layers_in", 0}, {"tile_snow_depth", "snow_depth_in", 0},
         {"tile_snow_rgrain", "tile_snow_rgrain_in", 0}, {"tile_snow_under_canopy", "snow_under_canopy_in", 0},
         {"tile_snowpack_density", "snowpack_density_in", 0}};
-    for (const auto& e : extra) fill_static(local(e.field, e.ndata ? e.ndata : n_land), read_variable(dump, e.var), std::string("dump variable ") + e.var);
+    for (const auto& e : extra) from_dump(local(e.field, e.ndata ? e.ndata : n_land), e.var);
   }
 
   // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------

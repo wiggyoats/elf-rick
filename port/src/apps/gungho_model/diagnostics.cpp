@@ -107,7 +107,17 @@ void initialise_io(Model& model) {
   s.diagnostic_frequency = io.diagnostic_frequency;
   s.diag_always_on_sampling = io.diag_always_on_sampling;
   checkpoint_setup_output(model, s);
-  if (!read_with_netcdf()) checkpoint_setup_input(model, s);
+  if (!read_with_netcdf()) {
+    checkpoint_setup_input(model, s);
+    // gungho_setup_io's dump-reading context information: the start dump (init_option fd_start_dump) unless restarting
+    // from a checkpoint; its fields are those of the XML's read_lfric_fd_dump. (ancil_option and orog_init_option
+    // start_dump are not ported: the settings stop the run.)
+    if (model.settings.start_dump.on && !io.checkpoint_read) {
+      std::string path = model.settings.start_dump.path;
+      if (path.size() > 3 && path.compare(path.size() - 3, 3, ".nc") == 0) path.resize(path.size() - 3);
+      s.read_files.push_back({"read_lfric_fd_dump", path, -999, "", false});
+    }
+  }
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
   // checkpoint to write and no file to read, there is nothing for it to do.
