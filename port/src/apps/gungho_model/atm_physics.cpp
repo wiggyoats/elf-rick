@@ -16,6 +16,7 @@
 #include "physics/fortran.hpp"
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/socrates/modules/socrates_init_mod.hpp"
+#include "physics/socrates/modules/um_physics_init_mod.hpp"
 #include "physics/socrates/socrates_setup.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
@@ -166,6 +167,79 @@ atm::Fld& AtmPhysics::fresh(const std::string& name) { return store.create_like(
 atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& like) {
   return store.create_like(name, store[like]);
 }
+// Port of get_multidata_field_dimension (multidata_field_dimensions_mod) for the items lfric_atm's
+// sync_multidata_field_dimensions sets. Left out, so XIOS keeps the XML's size and names the axis if a file
+// needs it: the COSP axes (cloud_subcols, isccp_ctp_tau_bins, cloudsat_levels, csat_lvls_atb_bins; COSP is not
+// ported), stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
+// code not ported. sync_time_dimensions sets nothing: its four axes are sized only from ancillary or LBC files,
+// which the port does not read.
+std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions() const {
+  namespace jci = lfric::physics::jules_control_init_mod;
+  namespace soc = lfric::physics::socrates_init_mod;
+  namespace upi = lfric::physics::um_physics_init_mod;
+  const int n_land_tile = jci::n_land_tile, n_surf_tile = jci::n_surf_tile;
+  const int number_of_layers = store.nlayers;
+  const bool rad_none = nml_.get_string("section_choice", "radiation", "none") == "none";
+  const int n_sw_band = soc::n_sw_band, n_lw_band = soc::n_lw_band;
+  const auto rad = [rad_none](int dim) { return rad_none ? 1 : dim; };
+  constexpr int sm_levels = 4, nsmax = 3;  // jules_control_init_mod, jules_physics_init_mod
+  constexpr int n_surf_interp = 11;        // jules_control_init_mod
+  constexpr int ndiv = 6;                  // dust_parameters_mod: LFRic always sets l_twobin_dust false
+  const int rad_nband = nml_.get_logical("jules_radiation", "l_spec_albedo", false) ? 2 : 1;  // check_jules_radiation
+  const bool horizon = !rad_none && nml_.get_string("radiation", "topography", "flat") == "horizon";
+  if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
+  if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop")
+    throw std::runtime_error("lfric_atm port: chem_scheme = strattrop (photol_species axis) not ported");
+  // um_physics_init_mod::init throws for l_radaer, so aod_wavel is 1.
+  return {
+      {"plant_func_types", lfric::physics::jules_surface_types_mod::npft},
+      {"sea_ice_categories", jci::n_sea_ice_tile},
+      {"land_tiles", n_land_tile},
+      {"surface_tiles", n_surf_tile},
+      {"surface_regrid_vars", n_surf_interp},
+      {"snow_layers_and_tiles", nsmax * n_land_tile},
+      {"soil_levels", sm_levels},
+      {"soil_levels_and_tiles", sm_levels * n_land_tile},
+      {"land_tile_rad_band", n_land_tile * rad_nband},
+      {"monthly_climatology", 12},
+      {"boundary_layer_types", 7},
+      {"entrainment_levels", 3},
+      {"dust_divisions", ndiv},
+      {"radiation_levels", number_of_layers + 1},
+      {"aero_modes", upi::mode_dimen},
+      {"sw_bands_aero_modes", rad(upi::sw_band_mode)},
+      {"lw_bands_aero_modes", rad(upi::lw_band_mode)},
+      {"horizon_angles", 1},
+      {"horizon_aspects", 1},
+      {"aod_wavel", 1},
+      {"sw_bands", rad(n_sw_band)},
+      {"lw_bands", rad(n_lw_band)},
+      {"sw_bands_surface_tiles", rad(n_sw_band * n_surf_tile)},
+      {"lw_bands_surface_tiles", rad(n_lw_band * n_surf_tile)},
+      {"sw_bands_radiation_levels", rad(n_sw_band * (number_of_layers + 1))},
+      {"lw_bands_radiation_levels", rad(n_lw_band * (number_of_layers + 1))},
+      {"photolysis_pathways", rad(soc::n_pathway)},
+      {"random_seed_size", 8},  // gfortran's random_seed(size=): 8 default integers
+      {"photol_species", 1},
+  };
+}
+
+// The zoom axes of sync_multidata_field_dimensions (tile numbers are 1-based in the namelist, XIOS begins at 0).
+std::vector<AtmPhysics::ZoomAxis> AtmPhysics::multidata_zoom_axes() const {
+  namespace jci = lfric::physics::jules_control_init_mod;
+  constexpr int imdi = -32768;
+  const char* g = "jules_surface_types";
+  const auto tile = [&](const char* k) { return nml_.raw(g, k) ? nml_.get_int(g, k) : imdi; };
+  const bool urban2t = nml_.get_logical("jules_surface", "l_urban2t", false);
+  return {
+      {"surface_tiles_sea_zoom_axis", jci::n_land_tile, 1},
+      {"surface_tiles_sea_ice_zoom_axis", jci::n_land_tile + 1, jci::n_sea_ice_tile},
+      {"surface_tiles_c3_grass_zoom_axis", tile("c3_grass") - 1, 1},
+      {"surface_tiles_land_ice_zoom_axis", tile("ice") - 1, 1},
+      {"surface_tiles_urban_zoom_axis", (urban2t ? tile("urban_canyon") : tile("urban")) - 1, 1},
+  };
+}
+
 AtmPhysics::Sections AtmPhysics::sections() const {
   Sections s;
   const auto sec = [&](const char* k) { return nml_.get_string("section_choice", k, "none"); };

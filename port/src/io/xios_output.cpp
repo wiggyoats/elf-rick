@@ -351,6 +351,25 @@ class XiosOutput final : public Output {
     bool first_time = true;
     for (const std::string& id : s.diag_files) register_diagnostics_file(id, first_time);
 
+    // before_context_close: set_axis_dimension and set_zoom_axis_attr, tolerant of missing ids
+    for (const auto& [id, dim] : s.axis_dimensions) {
+      bool valid = false;
+      cxios_axis_valid_id(&valid, id.c_str(), len(id));
+      if (!valid) continue;
+      Ptr axis;
+      cxios_axis_handle_create(&axis, id.c_str(), len(id));
+      cxios_set_axis_n_glo(axis, dim);
+    }
+    for (const XiosSetup::ZoomAxis& z : s.zoom_axes) {
+      bool valid = false;
+      cxios_zoom_axis_valid_id(&valid, z.id.c_str(), len(z.id));
+      if (!valid) continue;
+      Ptr zoom;
+      cxios_zoom_axis_handle_create(&zoom, z.id.c_str(), len(z.id));
+      cxios_set_zoom_axis_begin(zoom, z.begin);
+      cxios_set_zoom_axis_n(zoom, z.n);
+    }
+
     // close_context_definition
     cxios_context_close_definition();
   }
