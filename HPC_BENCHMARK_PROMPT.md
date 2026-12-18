@@ -17,9 +17,10 @@ The port lives in the public GitHub repo `wiggyoats/elf-rick`
 or use the copy at `<PATH>` if this system cannot reach GitHub. Before writing anything,
 read these files in the repo:
 
-- `README.md`: what is ported, what isn't, how results are checked, and how to run.
-  Its "What is not established" and "Not ported" lists are authoritative. Don't
-  benchmark anything it says is unported.
+- `README.md`: what is ported, what isn't, and how to run. Its "What is not
+  established" section is authoritative. Don't benchmark anything it says is unported.
+- `ATM_SUITE_ROADMAP.md`: each `lfric_atm` configuration and whether it matches.
+- `TESTING.md`: how results are checked, and which tests depend on the machine.
 - `JOURNAL.md`: the running log. Read the newest entries, and skim the findings
   about LFRic itself.
 - `port/CMakeLists.txt`, `port/CMakePresets.json`: the build and its options.
@@ -137,7 +138,7 @@ The PC used `reference/scripts/build_gungho_model.sh` (`make build
 PSYCLONE_TRANSFORMATION=minimum`, the fast-debug profile). Use it as a guide to the
 build. Its dependencies (YAXT, XIOS, PSyclone in a venv) are listed in
 `reference/scripts/build_reference.sh`. Don't use fast-debug for timing: it is
-`-Og` with full runtime checks and no OpenMP. The run times in the README were
+`-Og` with full runtime checks and no OpenMP. Any Fortran run times in the repo's notes were
 measured against fast-debug, so they **overstate** the port's advantage. Saying
 that is part of the job.
 
@@ -159,7 +160,7 @@ Cases, smallest first:
    `cubedsphere_mesh_generator`, including the multigrid levels the
    configuration needs. The rank count must divide the cell count of every
    multigrid level; the JOURNAL explains this. Check the port's compile-time
-   limits (e.g. 512 levels) and the README's list of what isn't ported before
+   limits (e.g. 512 levels) and the README's and roadmap's lists of what isn't ported before
    choosing settings. Keep the physics settings identical between the codes.
 3. A planar case, e.g. `gm-robert-moist-smag-l300-bip200x8-mpi10` (300 levels),
    to show column-heavy behaviour.
