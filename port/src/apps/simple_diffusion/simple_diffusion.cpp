@@ -2,7 +2,7 @@
 
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
-#include "infrastructure/psy.hpp"
+#include "infrastructure/invoke.hpp"
 #include "science/algorithms.hpp"
 #include "science/builtins.hpp"
 
@@ -12,79 +12,27 @@ using namespace lfric;
 
 namespace {
 
-// Port of simple_diffusion_constants_mod::add_dx_at_w2 and its generated
-// invoke_create_dx_at_w2: dx = (cell volume measure) / (face area).
+// Port of simple_diffusion_constants_mod::add_dx_at_w2 and its invoke
+// (invoke_create_dx_at_w2): dx = (cell volume measure) / (face area).
 Field create_dx_at_w2(Model& model) {
   log_event("simple_diffusion: creating runtime constants", LogLevel::Trace);
   const Mesh& mesh = *model.meshes.prime;
   const auto w2 = model.spaces.get_fs(model.meshes.prime, 0, 0, FsKind::W2);
   const Field dA_at_w2(w2), detj_at_w2(w2), nodal_multiplicity_w2(w2);
   const Field dx_at_w2(w2, "dx_at_w2_" + std::to_string(mesh.id()));
-
-  const auto& chi = model.coordinates.chi;
-  const FunctionSpace& chi_fs = chi[0].fs();
-  const int ndf_w2 = w2->ndf();
-  const int ndf_chi = chi_fs.ndf();
-  if (ndf_chi > kernels::max_ndf_chi) log_event("Coordinate space order is too high for the kernels", LogLevel::Error);
-
-  // The coordinate basis and its derivatives at the W2 nodal points.
-  Kokkos::View<r_def***> basis("basis_chi_on_w2", chi_fs.dim_space(), ndf_chi, ndf_w2);
-  Kokkos::View<r_def***> diff_basis("diff_basis_chi_on_w2", chi_fs.dim_space_diff(), ndf_chi, ndf_w2);
-  {
-    auto basis_host = Kokkos::create_mirror_view(basis);
-    auto diff_host = Kokkos::create_mirror_view(diff_basis);
-    for (int df_nodal = 0; df_nodal < ndf_w2; ++df_nodal)
-      for (int df_chi = 0; df_chi < ndf_chi; ++df_chi) {
-        const auto value = chi_fs.evaluate_basis(df_chi, w2->nodal_coords(df_nodal));
-        for (int d = 0; d < chi_fs.dim_space(); ++d) basis_host(d, df_chi, df_nodal) = value[d];
-        const auto diff = chi_fs.evaluate_diff_basis(df_chi, w2->nodal_coords(df_nodal));
-        for (int d = 0; d < chi_fs.dim_space_diff(); ++d) diff_host(d, df_chi, df_nodal) = diff[d];
-      }
-    Kokkos::deep_copy(basis, basis_host);
-    Kokkos::deep_copy(diff_basis, diff_host);
-  }
-
-  const int nlayers = w2->nlayers();
-  const kernels::Dofmap map_w2 = w2->dofmap();
-  const kernels::Dofmap map_chi = chi_fs.dofmap();
-  const kernels::Dofmap map_pid = model.coordinates.panel_id.fs().dofmap();
-  const kernels::Basis basis_c = basis, diff_basis_c = diff_basis;
-  const kernels::ConstData chi1 = chi[0].data(), chi2 = chi[1].data(), chi3 = chi[2].data();
-  const kernels::ConstData panel_id = model.coordinates.panel_id.data();
-  const coords::ChiTransform transform = model.coordinates.transform;
-  const kernels::Data dA = dA_at_w2.data(), detj = detj_at_w2.data(), mult = nodal_multiplicity_w2.data();
+  const Coordinates& c = model.coordinates;
+  if (c.chi[0].fs().ndf() > kernels::max_ndf_chi)
+    log_event("Coordinate space order is too high for the kernels", LogLevel::Error);
 
   builtins::setval_c(dA_at_w2, 0.0);
   builtins::setval_c(detj_at_w2, 0.0);
   builtins::setval_c(nodal_multiplicity_w2, 0.0);
-
-  // The kernels run over the depth-1 halo cells as well, so their inputs
-  // must be current there.
-  for (const Field& c : chi)
-    if (c.is_dirty(1)) c.halo_exchange(1);
-  if (model.coordinates.panel_id.is_dirty(1)) model.coordinates.panel_id.halo_exchange(1);
-
-  // All three kernels write to W2 dofs, which neighbouring cells share.
-  const int ncells = mesh.last_halo_cell(1);
-  psy::for_each_cell_coloured(
-      "calc_dA_at_w2", mesh, ncells, KOKKOS_LAMBDA(const int cell) {
-        kernels::calc_dA_at_w2_code(cell, nlayers, dA, chi1, chi2, chi3, panel_id, transform, map_w2, ndf_chi, map_chi,
-                                    basis_c, diff_basis_c, map_pid);
-      });
-  dA_at_w2.set_dirty();
-  psy::for_each_cell_coloured(
-      "calc_detj_at_w2", mesh, ncells, KOKKOS_LAMBDA(const int cell) {
-        kernels::calc_detj_at_w2_code(cell, nlayers, detj, chi1, chi2, chi3, panel_id, transform, ndf_w2, map_w2,
-                                      ndf_chi, map_chi, basis_c, diff_basis_c, map_pid);
-      });
-  detj_at_w2.set_dirty();
-  psy::for_each_cell_coloured(
-      "multiplicity", mesh, ncells,
-      KOKKOS_LAMBDA(const int cell) { kernels::multiplicity_code(cell, nlayers, mult, ndf_w2, map_w2); });
-  nodal_multiplicity_w2.set_dirty();
-
+  psy::invoke(kernels::calc_dA_at_w2_kernel{c.transform}, dA_at_w2, c.chi, c.panel_id);
+  psy::invoke(kernels::calc_detj_at_w2_kernel{c.transform}, detj_at_w2, c.chi, c.panel_id);
+  psy::invoke(kernels::multiplicity_kernel{}, nodal_multiplicity_w2);
   builtins::inc_X_divideby_Y(detj_at_w2, nodal_multiplicity_w2);
   builtins::X_divideby_Y(dx_at_w2, detj_at_w2, dA_at_w2);
+
   if (Logger::instance().at_level(LogLevel::Debug)) {
     // Fingerprints of the geometry, for comparing builds and configurations.
     log_event("dA_at_w2 sum of squares = " + fortran_z16(builtins::X_innerproduct_X(dA_at_w2, psy::host_accessible)), LogLevel::Debug);
@@ -94,39 +42,16 @@ Field create_dx_at_w2(Model& model) {
   return dx_at_w2;
 }
 
-// Port of simple_diffusion_alg and its generated invoke_compute_diffusion.
+// Port of simple_diffusion_alg and its invoke (invoke_compute_diffusion).
 void simple_diffusion_alg(Model& model, Field& field_in) {
   log_event("simple_diffusion: Running algorithm", LogLevel::Trace);
   const r_def visc_val = 100000.0;
   const int stencil_depth = 1;
-
-  const auto wtheta = field_in.fs_ptr();
-  const Mesh& mesh = wtheta->mesh();
-  const Field dfield_in(wtheta), visc(wtheta);
+  const Field dfield_in(field_in.fs_ptr()), visc(field_in.fs_ptr());
 
   builtins::setval_c(visc, visc_val);
   builtins::setval_c(dfield_in, 0.0);
-
-  // The stencil reads neighbouring columns, which may belong to another process.
-  if (field_in.is_dirty(stencil_depth)) field_in.halo_exchange(stencil_depth);
-
-  const int nlayers = wtheta->nlayers();
-  const StencilDofmap& st = wtheta->stencil_cross(stencil_depth);
-  const Kokkos::View<const int***> stencil = st.dofmap;
-  const Kokkos::View<const int*> stencil_size = st.local_size;
-  const kernels::Dofmap map_wt = wtheta->dofmap();
-  const kernels::Dofmap map_w2 = model.dx_at_w2.fs().dofmap();
-  const kernels::Data theta_inc = dfield_in.data();
-  const kernels::ConstData theta_n = field_in.data(), visc_h = visc.data(), dx = model.dx_at_w2.data();
-
-  // The kernel writes only to its own column of Wtheta, so every cell can
-  // run at once.
-  psy::for_each_cell(
-      "tracer_tutorial_diff", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        tracer_tutorial_diff_code(cell, nlayers, theta_inc, theta_n, stencil_size(cell), stencil, visc_h, dx, map_wt,
-                                  map_w2);
-      });
-  dfield_in.set_dirty();
+  psy::invoke(tracer_tutorial_diff_kernel{}, dfield_in, psy::stencil(field_in, stencil_depth), visc, model.dx_at_w2);
 
   log_field_minmax(LogLevel::Info, "dfield_in", dfield_in);
   log_field_minmax(LogLevel::Info, "field_in", field_in);

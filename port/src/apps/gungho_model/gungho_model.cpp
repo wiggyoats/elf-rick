@@ -1,4 +1,5 @@
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "physics/kcap.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
@@ -609,57 +610,30 @@ void bring_coordinates_up_to_date(const Coordinates& c) {
 Field compute_height(Model& model, const FsKind kind) { return compute_height(model.coordinates, model.fs(kind)); }
 
 Field compute_height(const Coordinates& c, const std::shared_ptr<const FunctionSpace>& fs) {
-  bring_coordinates_up_to_date(c);
   const Field height(fs, "height");
-  const NodalCoordinates nodes(c, *fs);
-  const HostData h = host_copy(height);
-  const int nlayers = fs->nlayers();
-  for (int cell = 0; cell < fs->mesh().last_halo_cell(1); ++cell)
-    for (int df = 0; df < fs->ndf(); ++df)
-      for (int k = 0; k < nlayers; ++k) {
-        r_def coords[3];
-        nodes.chi(cell, k, df, coords);
-        if (c.transform.xyz && fs->mesh().is_spherical()) {  // (on a plane the height is chi_3)
-          h(fs->dofmap_host(cell, df) + k) =
-              std::sqrt(coords[0] * coords[0] + coords[1] * coords[1] + coords[2] * coords[2]) -
-              c.transform.scaled_radius;
-        } else {
-          h(fs->dofmap_host(cell, df) + k) = coords[2];
-        }
-      }
-  store(height, h);
+  psy::invoke(init::height_discontinuous_kernel{}, height, c.chi,
+              fs->mesh().is_spherical() ? init::geometry_spherical : init::geometry_planar,
+              c.transform.xyz ? init::coord_system_xyz : init::coord_system_native, c.transform.scaled_radius);
   return height;
 }
 
-// Port of get_height_fv for the continuous spaces W1 and W2 (height_continuous_kernel): each cell adds, dof by dof of
-// the chi space, rmultiplicity * chi_3 * basis; planar (the height is chi_3).
+// Port of get_height_fv for the continuous spaces W1 and W2 (get_height_fe's
+// default case: multiplicity_kernel, height_continuous_kernel); planar (the
+// height is chi_3).
 Field compute_height_continuous(Model& model, const FsKind kind) {
   const Coordinates& c = model.coordinates;
   const auto fs = model.fs(kind);
-  bring_coordinates_up_to_date(c);
-  const Field height(fs, "height");
-  const NodalCoordinates nodes(c, *fs);
   if (c.transform.xyz && fs->mesh().is_spherical()) throw std::runtime_error("gungho_model port: spherical continuous heights are not ported");
-  const FunctionSpace& wx = c.chi[0].fs();
-  const HostData chi3 = host_copy(c.chi[2]);
-  const int nlayers = fs->nlayers(), ncells = fs->ncell();
-  HostData h = host_copy(height);
-  std::vector<r_def> mult(h.extent(0), 0.0), rm(h.extent(0));
-  for (int cell = 0; cell < ncells; ++cell)
-    for (int df = 0; df < fs->ndf(); ++df)
-      for (int k = 0; k < nlayers; ++k) mult[fs->dofmap_host(cell, df) + k] += 1.0;
-  for (std::size_t i = 0; i < mult.size(); ++i) rm[i] = 1.0 / mult[i];
-  for (std::size_t i = 0; i < h.extent(0); ++i) h(i) = 0.0;
-  for (int cell = 0; cell < ncells; ++cell)
-    for (int df = 0; df < fs->ndf(); ++df)
-      for (int dfc = 0; dfc < wx.ndf(); ++dfc) {
-        const r_def b = nodes.basis(dfc, df);
-        for (int k = 0; k < nlayers; ++k) {
-          const int hi = fs->dofmap_host(cell, df) + k;
-          h(hi) = h(hi) + rm[hi] * chi3(wx.dofmap_host(cell, dfc) + k) * b;
-        }
-      }
-  store(height, h);
+  const Field height(fs, "height"), ones(fs, "ones"), nodal_multiplicity(fs, "nodal_multiplicity"),
+      rmultiplicity(fs, "rmultiplicity");
+  builtins::setval_c(ones, 1.0);
+  builtins::setval_c(nodal_multiplicity, 0.0);
+  psy::invoke(kernels::multiplicity_kernel{}, nodal_multiplicity);
+  builtins::X_divideby_Y(rmultiplicity, ones, nodal_multiplicity);
+  builtins::setval_c(height, 0.0);
+  psy::invoke(init::height_continuous_kernel{}, height, c.chi, rmultiplicity,
+              fs->mesh().is_spherical() ? init::geometry_spherical : init::geometry_planar,
+              c.transform.xyz ? init::coord_system_xyz : init::coord_system_native, c.transform.scaled_radius);
   return height;
 }
 
@@ -684,6 +658,7 @@ void vert_balance(Model& model, const NodalCoordinates& nodes, const HostData th
   const Settings& s = model.settings;
   const FunctionSpace& wt = model.theta.fs();
   const FunctionSpace& w3 = model.exner.fs();
+  ops::exchange_if_dirty(model.height_w3);  // (the loop below runs into the halo)
   const HostData height_w3 = host_copy(model.height_w3);
   const int nlayers = wt.nlayers();
   const bool absolute = s.temp_profile_variable == "absolute";
@@ -793,49 +768,42 @@ void vert_balance(Model& model, const NodalCoordinates& nodes, const HostData th
 void init_theta_field(Model& model) {
   const Settings& s = model.settings;
   require_gravity_wave_test(s);
-  bring_coordinates_up_to_date(model.coordinates);
   const FunctionSpace& wt = model.theta.fs();
+  if (s.test != "specified_profiles") {
+    const Coordinates& c = model.coordinates;
+    psy::invoke(init::initial_theta_kernel{c.transform, s.gw}, model.theta, c.chi, c.panel_id);
+    return;
+  }
+  bring_coordinates_up_to_date(model.coordinates);
   const NodalCoordinates nodes(model.coordinates, wt);
-  const HostData theta = host_copy(model.theta);
-  if (s.test == "specified_profiles") {
+  {
     // init_thermo_profile_alg: theta (and, moist, the vapour) interpolated
     // from the namelist profiles in height (profile_interp_code, extrapolating
     // with the end values); then, for an absolute-temperature or a relative-
     // humidity profile, vert_balance_code. Its Exner pressure is discarded
     // (init_exner_field follows), so only theta and the vapour are kept.
-    const HostData height = host_copy(model.height_wth);
     const int top_df = wt.nlayers() + wt.ndf() - 2;
     const int ncells = wt.mesh().last_halo_cell(1);
-    const auto interpolate = [&](const std::vector<r_def>& pd, const std::vector<r_def>& ph, HostData& out) {
-      const int n = static_cast<int>(pd.size());
-      const bool reversed = ph[n - 1] < ph[0];
-      const r_def coord_lowest = reversed ? ph[n - 1] : ph[0], data_at_lowest = reversed ? pd[n - 1] : pd[0];
-      const r_def coord_highest = reversed ? ph[0] : ph[n - 1], data_at_highest = reversed ? pd[0] : pd[n - 1];
-      for (int cell = 0; cell < ncells; ++cell)
-        for (int k = 0; k <= top_df; ++k) {
-          const int kp = wt.dofmap_host(cell, 0) + k;
-          if (n == 1) {
-            out(kp) = pd[0];
-          } else if (top_df + 1 == n) {
-            out(kp) = pd[k];
-          } else if (height(kp) <= coord_lowest) {
-            out(kp) = data_at_lowest;
-          } else if (height(kp) >= coord_highest) {
-            out(kp) = data_at_highest;
-          } else {
-            int i = 0;
-            for (; i < n - 1; ++i)
-              if ((ph[i + 1] - height(kp)) * (height(kp) - ph[i]) >= 0.0) break;
-            const r_def w = (height(kp) - ph[i]) / (ph[i + 1] - ph[i]);
-            out(kp) = (1.0 - w) * pd[i] + w * pd[i + 1];
-          }
-        }
+    const Field temp_specified_field(model.theta.fs_ptr(), "temp_specified"),
+        vapour_specified_field(model.theta.fs_ptr(), "vapour_specified");
+    const auto interpolate = [&](const std::vector<r_def>& pd, const std::vector<r_def>& ph, const Field& out) {
+      if (pd.size() == 1) {
+        builtins::setval_c(out, pd[0]);
+      } else {
+        builtins::setval_c(out, RMDI);
+        psy::invoke(init::profile_interp_kernel{pd, ph}, out, model.height_wth, true);
+      }
+      // (the host loops below also read the halo)
+      ops::exchange_if_dirty(out);
     };
     const bool moist = s.moisture_formulation != "dry";
-    HostData temp_specified("temp_specified", theta.extent(0));
-    HostData vapour_specified("vapour_specified", theta.extent(0));
-    interpolate(s.profile_data, s.profile_heights, temp_specified);
-    if (moist) interpolate(s.vapour_profile_data, s.vapour_profile_heights, vapour_specified);
+    interpolate(s.profile_data, s.profile_heights, temp_specified_field);
+    if (moist) interpolate(s.vapour_profile_data, s.vapour_profile_heights, vapour_specified_field);
+    else builtins::setval_c(vapour_specified_field, 0.0);
+    ops::exchange_if_dirty(model.height_wth);
+    const HostData height = host_copy(model.height_wth);
+    const HostData theta = host_copy(model.theta);
+    const HostData temp_specified = host_copy(temp_specified_field), vapour_specified = host_copy(vapour_specified_field);
     HostData mr_v = host_copy(model.mr[imr_v]);
     for (int cell = 0; cell < ncells; ++cell)
       for (int k = 0; k <= top_df; ++k) {
@@ -848,7 +816,8 @@ void init_theta_field(Model& model) {
     if (s.theta_perturb_random) {
       // random_perturb_kernel: pert(0:nlayers-1) from RANDOM_NUMBER, scaled to +-theta_pert_size, added where the
       // height lies in [start, end]. gungho_model_mod seeds RANDOM_NUMBER with perturb_seed_in + rank * 1234567,
-      // where perturb_seed_in is perturb_seed with perturb_init on and 0 otherwise.
+      // where perturb_seed_in is perturb_seed with perturb_init on and 0 otherwise. The draws come in strict cell
+      // order from one generator, so this stays a serial host loop.
       {
         GfortranRandom rng((s.perturb_init ? s.perturb_seed : 0) + parallel::rank() * 1234567);
         const int nl = wt.nlayers();
@@ -865,16 +834,7 @@ void init_theta_field(Model& model) {
     }
     store(model.theta, theta);
     store(model.mr[imr_v], mr_v);
-    return;
   }
-  for (int cell = 0; cell < wt.mesh().last_halo_cell(1); ++cell)
-    for (int k = 0; k < wt.nlayers(); ++k)
-      for (int df = 0; df < wt.ndf(); ++df) {
-        r_def xyz[3];
-        nodes.xyz(cell, k, df, xyz);
-        theta(wt.dofmap_host(cell, df) + k) = idealised::analytic_temperature(s.gw, xyz);
-      }
-  store(model.theta, theta);
 }
 
 // Port of hydrostatic_exner_code: integrate hydrostatic balance up (or down)
@@ -885,67 +845,17 @@ void init_exner_field(Model& model, const Field& exner_out) {
   const Settings& s = model.settings;
   require_gravity_wave_test(s);
   if (s.pressure_method == "sampled") {
-    // initial_exner_sample_code: the analytic Exner pressure at each W3 node.
-    bring_coordinates_up_to_date(model.coordinates);
-    const FunctionSpace& w3 = model.exner.fs();
-    const NodalCoordinates nodes(model.coordinates, w3);
-    HostData exner = host_copy(exner_out);
-    for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell)
-      for (int k = 0; k < w3.nlayers(); ++k)
-        for (int df = 0; df < w3.ndf(); ++df) {
-          r_def xyz[3];
-          nodes.xyz(cell, k, df, xyz);
-          exner(w3.dofmap_host(cell, df) + k) = idealised::analytic_pressure(s.gw, xyz);
-        }
-    store(exner_out, exner);
+    // initial_exner_sample_kernel: the analytic Exner pressure at each W3 node.
+    const Coordinates& c = model.coordinates;
+    psy::invoke(init::initial_exner_sample_kernel{c.transform, s.gw}, exner_out, c.chi, c.panel_id, 0.0);
     return;
   }
   if (s.pressure_method != "balanced")
     throw std::runtime_error("gungho_model port: only the 'balanced' and 'sampled' initial pressures are ported");
-  bring_coordinates_up_to_date(model.coordinates);
-  const FunctionSpace& w3 = model.exner.fs();
-  const FunctionSpace& wt = model.theta.fs();
-  const NodalCoordinates nodes(model.coordinates, wt);
-  const HostData exner = host_copy(exner_out), theta = host_copy(model.theta);
-  const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
-  const HostData height_wt = host_copy(model.height_wth), height_w3 = host_copy(model.height_w3);
-  const int nlayers = w3.nlayers();
-  std::vector<r_def> g_local(nlayers);
-
-  for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell) {
-    const int m3 = w3.dofmap_host(cell, 0), mt = wt.dofmap_host(cell, 0);
-    const int layers_offset = s.init_exner_bt ? 0 : nlayers - 1;
-    const int wt_dof = s.init_exner_bt ? 0 : 1;
-    r_def xyz[3];
-    nodes.xyz(cell, layers_offset, wt_dof, xyz);
-    const r_def exner_start = idealised::analytic_pressure(s.gw, xyz);
-
-    for (int k = 0; k < nlayers; ++k) {
-      if (s.shallow) {
-        g_local[k] = s.gravity;
-      } else {
-        const r_def ratio = s.planet_radius / (s.planet_radius + height_wt(mt + k));
-        g_local[k] = s.gravity * (ratio * ratio);
-      }
-    }
-    const auto theta_moist = [&](const int k) { return gas(mt + k) * theta(mt + k) / tot(mt + k); };
-    if (s.init_exner_bt) {
-      r_def dz = height_w3(m3) - height_wt(mt);
-      exner(m3) = exner_start - g_local[0] * dz / (s.cp * theta_moist(0));
-      for (int k = 1; k < nlayers; ++k) {
-        dz = height_w3(m3 + k) - height_w3(m3 + k - 1);
-        exner(m3 + k) = exner(m3 + k - 1) - g_local[k] * dz / (s.cp * theta_moist(k));
-      }
-    } else {
-      r_def dz = height_wt(mt + nlayers) - height_w3(m3 + nlayers - 1);
-      exner(m3 + nlayers - 1) = exner_start + g_local[nlayers - 1] * dz / (s.cp * theta_moist(nlayers));
-      for (int k = nlayers - 1; k >= 1; --k) {
-        dz = height_w3(m3 + k) - height_w3(m3 + k - 1);
-        exner(m3 + k - 1) = exner(m3 + k) + g_local[k - 1] * dz / (s.cp * theta_moist(k));
-      }
-    }
-  }
-  store(exner_out, exner);
+  const Coordinates& c = model.coordinates;
+  psy::invoke(init::hydrostatic_exner_kernel{c.transform, s.gw, s.init_exner_bt, s.shallow}, exner_out, model.theta,
+              model.moist_dyn, model.height_wth, model.height_w3, c.chi, c.panel_id, s.gravity, s.p_zero, s.rd, s.cp,
+              s.planet_radius);
 }
 
 // Port of sample_eos_rho_code: density from the equation of state, with
@@ -954,56 +864,13 @@ void init_exner_field(Model& model, const Field& exner_out) {
 // density from the equation of state projected onto W3 with quadrature.
 void init_rho_projected(Model& model) {
   const Settings& s = model.settings;
-  for (const Field* f : {&model.exner, &model.theta, &model.moist_dyn[gas_law]}) ops::exchange_if_dirty(*f);
   const Coordinates& c = model.coordinates;
-  const auto g = ops::make_geometry(c);
   const kernels::QuadratureViews& q = model.constants->quadrature();
-  const FunctionSpace &w3 = model.rho.fs(), &wt = model.theta.fs();
-  const kernels::Basis basis_w3 = w3.basis_at(q.points, false), basis_wt = wt.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
   const Field r_rho(model.rho.fs_ptr(), "r_rho");
   builtins::setval_c(r_rho, 0.0);
-  const auto rhs = r_rho.data();
-  const kernels::ConstData ex = model.exner.data(), th = model.theta.data(), gas = model.moist_dyn[gas_law].data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  const r_def kappa = s.kappa, rd = s.rd, p_zero = s.p_zero;
-  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
-    throw std::runtime_error("gungho_model port: project_eos_rho: space too large");
-  psy::for_each_cell(
-      "project_eos_rho", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          r_def exner_e[kernels::max_ndf_local], theta_vd_e[kernels::max_ndf_local];
-          for (int df3 = 0; df3 < ndf_w3; ++df3) exner_e[df3] = ex(map_w3(cell, df3) + k);
-          for (int dft = 0; dft < ndf_wt; ++dft)
-            theta_vd_e[dft] = th(map_wt(cell, dft) + k) * gas(map_wt(cell, dft) + k);
-          for (int df = 0; df < ndf_w3; ++df) {
-            r_def rhs_e = 0.0;
-            for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-              for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-                const int p = qp1 + qp2 * nqp_h;
-                r_def jac[3][3], dj;
-                coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel,
-                                                      basis_chi, diff_basis_chi, p, jac, dj);
-                r_def exner_at_quad = 0.0;
-                for (int df3 = 0; df3 < ndf_w3; ++df3) exner_at_quad = exner_at_quad + exner_e[df3] * basis_w3(0, df3, p);
-                r_def theta_vd_at_quad = 0.0;
-                for (int dft = 0; dft < ndf_wt; ++dft)
-                  theta_vd_at_quad = theta_vd_at_quad + theta_vd_e[dft] * basis_wt(0, dft, p);
-                const r_def integrand = basis_w3(0, df, p) * (p_zero * Kokkos::pow(exner_at_quad, (1.0 - kappa) / kappa)) /
-                                        (rd * theta_vd_at_quad) * dj;
-                rhs_e = rhs_e + wh(qp1) * wv(qp2) * integrand;
-              }
-            rhs(map_w3(cell, df) + k) = rhs_e;
-          }
-        }
-      });
-  r_rho.set_dirty();
+  ops::check_coordinates(c);
+  psy::invoke(init::project_eos_rho_kernel{c.transform}, r_rho, model.exner, model.theta, model.moist_dyn[gas_law], c.chi,
+              c.panel_id, s.kappa, s.rd, s.p_zero, q);
   ops::dg_matrix_vector(model.rho, r_rho, model.constants->inverse_mass_matrix_w3());
 }
 
@@ -1015,31 +882,11 @@ void init_rho_field(Model& model) {
   }
   if (s.eos_method != "sampled")
     throw std::runtime_error("gungho_model port: unrecognised equation-of-state method '" + s.eos_method + "'");
-  ops::exchange_if_dirty(model.theta);
-  const FunctionSpace& w3 = model.rho.fs();
-  const FunctionSpace& wt = model.theta.fs();
-  std::vector<std::array<r_def, 3>> nodes;
-  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
-  const auto basis_3 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3.basis_at(nodes, false));
-  const auto basis_t = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wt.basis_at(nodes, false));
-  const HostData rho = host_copy(model.rho), exner = host_copy(model.exner), theta = host_copy(model.theta);
-  const HostData gas = host_copy(model.moist_dyn[gas_law]);
-  const r_def exponent = (1.0 - s.kappa) / s.kappa;
-
-  for (int cell = 0; cell < w3.mesh().last_edge_cell(); ++cell)
-    for (int k = 0; k < w3.nlayers(); ++k)
-      for (int df = 0; df < w3.ndf(); ++df) {
-        r_def exner_cell = 0.0;
-        for (int df3 = 0; df3 < w3.ndf(); ++df3)
-          exner_cell = exner_cell + exner(w3.dofmap_host(cell, df3) + k) * basis_3(0, df3, df);
-        r_def theta_vd_cell = 0.0;
-        for (int dft = 0; dft < wt.ndf(); ++dft) {
-          const int i = wt.dofmap_host(cell, dft) + k;
-          theta_vd_cell = theta_vd_cell + (theta(i) * gas(i)) * basis_t(0, dft, df);
-        }
-        rho(w3.dofmap_host(cell, df) + k) = (s.p_zero * std::pow(exner_cell, exponent)) / (s.rd * theta_vd_cell);
-      }
-  store(model.rho, rho);
+  // sample_eos_rho_kernel, with a mask that is one everywhere (init_rho_field).
+  const Field mask(model.rho.fs_ptr(), "mask");
+  builtins::setval_c(mask, 1.0);
+  psy::invoke(init::sample_eos_rho_kernel{}, model.rho, model.exner, model.theta, model.moist_dyn[gas_law], mask,
+              s.kappa, s.rd, s.p_zero);
 }
 
 }  // namespace
@@ -1054,21 +901,9 @@ void moist_dyn_factors(Model& model, const std::array<Field, nummr>& mr_in) {
     for (const Field& f : model.moist_dyn) builtins::setval_c(f, 1.0);
     return;
   }
-  const FunctionSpace& wt = model.theta.fs();
-  const HostData gas = host_copy(model.moist_dyn[gas_law]), tot = host_copy(model.moist_dyn[total_mass]);
-  std::array<HostData, nummr> mr;
-  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(mr_in[i]);
   const r_def recip_epsilon = gas_constant_h2o / s.rd;
-  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell)
-    for (int k = 0; k < wt.nlayers(); ++k)
-      for (int df = 0; df < wt.ndf(); ++df) {
-        const int i = wt.dofmap_host(cell, df) + k;
-        gas(i) = 1.0 + recip_epsilon * mr[imr_v](i);  // moist_dyn_gas_code
-        tot(i) = 1.0 + mr[imr_v](i) + mr[imr_cl](i) + mr[imr_r](i) + mr[imr_s](i) + mr[imr_g](i) +
-                 mr[imr_ci](i);  // moist_dyn_mass_code
-      }
-  store(model.moist_dyn[gas_law], gas);
-  store(model.moist_dyn[total_mass], tot);
+  psy::invoke(init::moist_dyn_gas_kernel{recip_epsilon}, model.moist_dyn[gas_law], mr_in[imr_v]);
+  psy::invoke(init::moist_dyn_mass_kernel{}, model.moist_dyn[total_mass], mr_in);
   builtins::setval_c(model.moist_dyn[water], 1.0);
 }
 
@@ -1108,6 +943,17 @@ void random_perturb_field(const Field& field, const int perturb_magnitude, const
 
 void initial_mr_saturated(Model& model, const std::array<Field, nummr>& mr_out);
 
+// initial_mr_kernel: the vapour at the top Wtheta dof of each layer, from the analytic profile of the deep baroclinic
+// wave or, for the bubbles, as a fraction of saturation (Bryan-Fritsch, Robert) or from the relative-humidity bubble
+// (Grabowski-Clark), with the Exner pressure averaged to the dof; no condensate; the bottom value copied from the one
+// above.
+void initial_mr(Model& model, const std::array<Field, nummr>& mr_out) {
+  const Settings& s = model.settings;
+  const Coordinates& c = model.coordinates;
+  psy::invoke(init::initial_mr_kernel{c.transform, s.gw, s.physics.cloud == "um"}, model.theta, model.exner, model.rho,
+              mr_out, c.chi, c.panel_id, s.p_zero, s.rd, s.kappa);
+}
+
 void init_mr_fields(Model& model) {
   const Settings& s = model.settings;
   if (s.moisture_formulation == "dry") {
@@ -1128,27 +974,12 @@ void init_mr_fields(Model& model) {
     return;
   }
   if (!s.gw.deep_baroclinic) throw std::runtime_error("gungho_model port: moist initial states are ported for the deep baroclinic wave and the warm bubble only");
-  bring_coordinates_up_to_date(model.coordinates);
-  const FunctionSpace& wt = model.theta.fs();
-  const NodalCoordinates nodes(model.coordinates, wt);
-  std::array<HostData, nummr> mr;
-  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(model.mr[i]);
-  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell) {
-    const int m = wt.dofmap_host(cell, 0);
-    for (int k = 0; k < wt.nlayers(); ++k) {
-      r_def xyz[3];
-      nodes.xyz(cell, k, 1, xyz);
-      const int top = wt.dofmap_host(cell, 1) + k;
-      for (int i = 0; i < nummr; ++i) mr[i](top) = 0.0;
-      mr[imr_v](top) = idealised::analytic_moisture(s.gw, xyz);
-    }
-    mr[imr_v](m) = mr[imr_v](m + 1);
-    for (int i = 1; i < nummr; ++i) mr[i](m) = 0.0;
-  }
-  for (int i = 0; i < nummr; ++i) store(model.mr[i], mr[i]);
+  initial_mr(model, model.mr);
   if (std::getenv("LFRIC_DUMP_NP1")) {
+    ops::exchange_if_dirty(model.mr[imr_v]);
+    const HostData mr_v = host_copy(model.mr[imr_v]);
     std::FILE* out = std::fopen("port_mr_init.bin", "wb");
-    std::fwrite(mr[imr_v].data(), sizeof(r_def), wt.last_dof_owned(), out);
+    std::fwrite(mr_v.data(), sizeof(r_def), model.theta.fs().last_dof_owned(), out);
     std::fclose(out);
   }
   moist_dyn_factors(model);
@@ -1161,64 +992,13 @@ void init_mr_fields(Model& model) {
 // relative-humidity bubble), at the top Wtheta dof of each cell, with
 // pressure from Exner averaged to the dof (extrapolated at the model top), no
 // condensate, and the bottom value copied from the one above.
-void initial_mr_saturated(Model& model, const std::array<Field, nummr>& mr_out) {
-  const Settings& s = model.settings;
-  bring_coordinates_up_to_date(model.coordinates);
-  const FunctionSpace& wt = model.theta.fs();
-  const NodalCoordinates nodes(model.coordinates, wt);
-  const r_def recip_epsilon = gas_constant_h2o / s.rd;
-  const FunctionSpace& w3 = model.exner.fs();
-  const HostData theta = host_copy(model.theta), exner = host_copy(model.exner);
-  std::array<HostData, nummr> mr;
-  for (int i = 0; i < nummr; ++i) mr[i] = host_copy(mr_out[i]);
-  const int nlayers = wt.nlayers();
-  for (int cell = 0; cell < wt.mesh().last_edge_cell(); ++cell) {
-    const int m3 = w3.dofmap_host(cell, 0);
-    for (int k = 0; k < nlayers; ++k) {
-      r_def exner_at_dof;
-      if (k == nlayers - 1)
-        exner_at_dof = exner(m3 + k) * std::sqrt(exner(m3 + k) / exner(m3 + k - 1));
-      else
-        exner_at_dof = 0.5 * (exner(m3 + k) + exner(m3 + k + 1));
-      const int top = wt.dofmap_host(cell, 1) + k;
-      const r_def temperature = theta(top) * exner_at_dof;
-      const r_def pressure = s.p_zero * idealised::fortran_real_pow(exner_at_dof, 1.0 / s.kappa);
-      for (int i = 0; i < nummr; ++i) mr[i](top) = 0.0;
-      const r_def mr_sat = qsaturation(temperature, 0.01 * pressure);
-      if (s.gw.grabowski_clark) {
-        r_def xyz[3];
-        nodes.xyz(cell, k, 1, xyz);
-        mr[imr_v](top) = idealised::grabowski_clark_moisture(xyz, mr_sat, recip_epsilon);
-      } else {
-        mr[imr_v](top) = 0.99 * mr_sat;  // just under saturation
-      }
-    }
-    const int m = wt.dofmap_host(cell, 0);
-    mr[imr_v](m) = mr[imr_v](m + 1);
-    for (int i = 1; i < nummr; ++i) mr[i](m) = 0.0;
-  }
-  for (int i = 0; i < nummr; ++i) store(mr_out[i], mr[i]);
-}
+void initial_mr_saturated(Model& model, const std::array<Field, nummr>& mr_out) { initial_mr(model, mr_out); }
 
 // Port of theta_e_kernel: the wet equivalent potential temperature.
 void theta_e(Model& model, const Field& theta_e_out, const Field& exner_at_wt, const r_def cpv, const r_def cpl) {
   const Settings& s = model.settings;
-  const auto te = theta_e_out.data();
-  const kernels::ConstData th = model.theta.data(), ex = exner_at_wt.data(), mv = model.mr[imr_v].data(),
-                           mcl = model.mr[imr_cl].data();
-  const r_def cpd = s.cp, rd = s.rd, p_zero = s.p_zero, recip_epsilon = gas_constant_h2o / s.rd;
-  psy::for_each_dof(
-      "theta_e", theta_e_out.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) {
-        const r_def ref_temperature = 273.15, latent_heat_h2o_condensation = 2.501e6;
-        const r_def temperature = th(df) * ex(df);
-        const r_def pressure = p_zero * idealised::fortran_real_pow(ex(df), cpd / rd);
-        const r_def dry_pressure = pressure / (1.0 + recip_epsilon * mv(df));
-        const r_def lv = latent_heat_h2o_condensation - (cpl - cpv) * (temperature - ref_temperature);
-        const r_def kappa = rd / (cpd + cpl * (mv(df) + mcl(df)));
-        te(df) = temperature * idealised::fortran_real_pow(dry_pressure / p_zero, -kappa) *
-                 Kokkos::exp((lv * mv(df)) / (temperature * (cpd + cpl * (mv(df) + mcl(df)))));
-      });
-  theta_e_out.set_dirty();
+  psy::invoke(init::theta_e_kernel{}, theta_e_out, model.theta, exner_at_wt, model.mr[imr_v], model.mr[imr_cl], s.cp,
+              cpv, cpl, s.rd, s.p_zero, gas_constant_h2o / s.rd);
 }
 
 // Port of rel_l2_error_alg (its final invoke; the two calls before it only
@@ -1245,17 +1025,8 @@ r_def rel_l2_error(Model& model, const Field& field, const Field& true_field) {
 // Port of relative_humidity_kernel.
 void relative_humidity(Model& model, const Field& rel_hum, const Field& exner_at_wt) {
   const Settings& s = model.settings;
-  const auto rh = rel_hum.data();
-  const kernels::ConstData th = model.theta.data(), ex = exner_at_wt.data(), mv = model.mr[imr_v].data();
-  const r_def kappa = s.kappa, p_zero = s.p_zero, recip_epsilon = gas_constant_h2o / s.rd;
-  psy::for_each_dof(
-      "relative_humidity", rel_hum.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) {
-        const r_def temperature = th(df) * ex(df);
-        const r_def pressure = p_zero * idealised::fortran_real_pow(ex(df), 1.0 / kappa);
-        const r_def mr_sat = qsaturation(temperature, 0.01 * pressure);
-        rh(df) = mv(df) / mr_sat * (1.0 + mr_sat * recip_epsilon) / (1.0 + mv(df) * recip_epsilon);
-      });
-  rel_hum.set_dirty();
+  psy::invoke(init::relative_humidity_kernel{}, rel_hum, model.mr[imr_v], model.theta, exner_at_wt,
+              gas_constant_h2o / s.rd, s.kappa, s.p_zero);
 }
 
 void log_iteration(const char* what, const int count, const r_def err) {
@@ -1408,76 +1179,22 @@ void init_u_by_projection(Model& model) {
   const Settings& s = model.settings;
   const Field r_u(model.fs(FsKind::W2), "r_u");
   builtins::setval_c(r_u, 0.0);
-  const auto g = ops::make_geometry(model.coordinates);
   const kernels::QuadratureViews& q = model.constants->quadrature();
   const FunctionSpace& fs = r_u.fs();
-  const kernels::Basis basis = fs.basis_at(q.points, false);
-  const kernels::Basis basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = model.coordinates.chi[0].fs().basis_at(q.points, true);
-  const auto rhs = r_u.data();
-  const kernels::Dofmap map = fs.dofmap();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  const r_def u_east = s.wind_u, u_north = s.wind_v;
-  const bool baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
-  const bool sbr_alt = s.wind_profile == "solid_body_rotation_alt";
-  const bool dcmip301 = s.wind_profile == "dcmip301";
   const bool planar = !fs.mesh().is_spherical();
   if (planar && s.wind_profile != "constant_uv" && s.wind_profile != "none")
     throw std::runtime_error("gungho_model port: on a plane only the constant_uv wind is ported");
-  const idealised::GravityWaveTest gw = s.gw;
-  psy::for_each_cell_coloured(
-      "initial_u", fs.mesh(), fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
-              r_def jac[3][3], dj;
-              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                    diff_basis_chi, p, jac, dj);
-              r_def c[3] = {0.0, 0.0, 0.0};
-              for (int df = 0; df < g.ndf_chi; ++df) {
-                c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
-                c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
-                c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
-              }
-              r_def lon, lat, r;
-              kernels::chi2llr(g.transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-              // analytic_wind: 'constant_uv' or 'deep_baroclinic_steady'
-              r_def u_spherical[3] = {u_east, u_north, 0.0};
-              if (sbr_alt) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1]);
-              if (dcmip301) idealised::sbr_alt_wind(gw, lon, lat, r, u_spherical[0], u_spherical[1], true);
-              if (baroclinic) {
-                const idealised::BaroclinicState b = idealised::deep_baroclinic_wave(gw, lon, lat, r - gw.scaled_radius);
-                u_spherical[0] = b.u;
-                u_spherical[1] = b.v;
-                u_spherical[2] = b.w;
-              }
-              r_def u_physical[3];
-              if (planar) {  // the wind is Cartesian already
-                u_physical[0] = u_east;
-                u_physical[1] = u_north;
-                u_physical[2] = 0.0;
-              } else {
-                kernels::sphere2cart_vector(u_spherical, lon, lat, u_physical);
-              }
-              for (int df = 0; df < ndf; ++df) {
-                r_def integrand = 0.0;
-                for (int i = 0; i < 3; ++i) {
-                  r_def ju = 0.0;
-                  for (int j = 0; j < 3; ++j) ju = coords::matmul_step(ju, jac[i][j], basis(j, df, p));
-                  integrand = integrand + ju * u_physical[i];
-                }
-                const int i = map(cell, df) + k;
-                rhs(i) = rhs(i) + wh(qp1) * wv(qp2) * integrand;
-              }
-            }
-        }
-      });
-  r_u.set_dirty();
+  init::initial_u_kernel kernel;
+  kernel.transform = model.coordinates.transform;
+  kernel.u_east = s.wind_u;
+  kernel.u_north = s.wind_v;
+  kernel.baroclinic = s.wind_profile == "deep_baroclinic_steady" || s.wind_profile == "deep_baroclinic_perturbed";
+  kernel.sbr_alt = s.wind_profile == "solid_body_rotation_alt";
+  kernel.dcmip301 = s.wind_profile == "dcmip301";
+  kernel.planar = planar;
+  kernel.gw = s.gw;
+  ops::check_coordinates(model.coordinates);
+  psy::invoke(kernel, r_u, model.coordinates.chi, model.coordinates.panel_id, 0.0, 0.0, 0.0, q);
   ops::enforce_bc(r_u);
   mass_matrix_solver_alg(*model.constants, s.solver, model.u, r_u);
 }
@@ -1918,24 +1635,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   } else if (s.smp_init_wind) {
     // sample_initial_u_kernel: u0 dA on the x faces, -v0 dA on the y faces.
     const Field da = compute_da_at_w2(model);
-    ops::exchange_if_dirty(da);
-    const auto u = model.u.data();
-    const kernels::ConstData a = da.data();
-    const kernels::Dofmap map = model.u.fs().dofmap();
-    const int nlayers = model.u.fs().nlayers();
-    const r_def u0 = s.wind_u, v0 = s.wind_v;
-    psy::for_each_cell_coloured(
-        "sample_initial_u", model.u.fs().mesh(), model.u.fs().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlayers; ++k) {
-            u(map(cell, 0) + k) = u0 * a(map(cell, 0) + k);
-            u(map(cell, 2) + k) = u0 * a(map(cell, 2) + k);
-            u(map(cell, 1) + k) = -v0 * a(map(cell, 1) + k);
-            u(map(cell, 3) + k) = -v0 * a(map(cell, 3) + k);
-            u(map(cell, 4) + k) = 0.0;
-            u(map(cell, 5) + k) = 0.0;
-          }
-        });
-    model.u.set_dirty();
+    psy::invoke(init::sample_initial_u_kernel{}, model.u, da, s.wind_u, s.wind_v);
   } else {
   log_event("Initialise u with projection");
   if (s.wind_profile == "constant_uv" || s.wind_profile == "deep_baroclinic_steady" ||

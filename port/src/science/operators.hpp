@@ -1,6 +1,7 @@
 // Algorithm-level operations on assembled operators and fields. Each function
-// stands for one kernel call inside a PSyclone invoke(), and carries the loop
-// bounds and halo handling PSyclone generates for it:
+// stands for one kernel call inside a PSyclone invoke(): the kernel is a
+// functor in science/fem_kernels.hpp and psy::invoke supplies the loop bounds,
+// colouring, halo exchanges and dirty marks PSyclone generates for it:
 //   * kernels that add into dofs shared between cells loop over owned cells
 //     and the depth-1 halo, after bringing the fields they read up to date
 //     there, and run coloured when threaded;
@@ -15,6 +16,7 @@
 
 #include "driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
@@ -55,113 +57,60 @@ inline Kokkos::View<const int**> boundary_values(const FunctionSpace& fs) {
 
 // --- building operators -------------------------------------------------------
 
+// The mesh kernels take chi on a space the geometry code has room for. (The
+// coordinate fields' halos are brought up to date by psy::invoke, which reads
+// chi and panel_id to depth 1 in an operator loop.)
+inline void check_coordinates(const Coordinates& c) {
+  if (c.chi[0].fs().ndf() > kernels::max_ndf_chi) throw std::runtime_error("Coordinate space order is too high for the kernels");
+}
+
 // Mass matrix of a vector (W2-like) space.
 inline void compute_mass_matrix_w2(const Operator& mm, const Coordinates& c, const kernels::QuadratureViews& q) {
-  const auto g = make_geometry(c);
-  const FunctionSpace& fs = mm.fs_from();
-  if (fs.ndf() > kernels::max_ndf_vector || q.nqp_h * q.nqp_v > kernels::max_nqp)
+  check_coordinates(c);
+  if (mm.fs_from().ndf() > kernels::max_ndf_vector || q.nqp_h * q.nqp_v > kernels::max_nqp)
     throw std::runtime_error("compute_mass_matrix_w2: space or quadrature too large for the kernel");
-  const kernels::Basis basis = fs.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
-  const auto m = mm.matrix();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_mass_matrix_w2", fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::compute_mass_matrix_w2_code(cell, nlayers, m, g, ndf, basis, basis_chi, diff_basis_chi, nqp_h, nqp_v,
-                                             wh, wv);
-      });
+  psy::invoke(kernels::compute_mass_matrix_w2_kernel{c.transform}, mm, c.chi, c.panel_id, q);
 }
 
 // Mass matrix of W1.
 inline void compute_mass_matrix_w1(const Operator& mm, const Coordinates& c, const kernels::QuadratureViews& q) {
-  const auto g = make_geometry(c);
-  const FunctionSpace& fs = mm.fs_from();
-  if (fs.ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
+  check_coordinates(c);
+  if (mm.fs_from().ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
     throw std::runtime_error("compute_mass_matrix_w1: space or quadrature too large for the kernel");
-  const kernels::Basis basis = fs.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
-  const auto m = mm.matrix();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_mass_matrix_w1", fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::compute_mass_matrix_w1_code(cell, nlayers, m, g, ndf, basis, basis_chi, diff_basis_chi, nqp_h, nqp_v,
-                                             wh, wv);
-      });
+  psy::invoke(kernels::compute_mass_matrix_w1_kernel{c.transform}, mm, c.chi, c.panel_id, q);
 }
 
 // Weak curl operator from W1 to W2.
 inline void compute_curl_operator(const Operator& curl, const Coordinates& c, const kernels::QuadratureViews& q) {
-  const auto g = make_geometry(c);
-  const FunctionSpace& w2 = curl.fs_to();
-  const FunctionSpace& w1 = curl.fs_from();
-  if (w1.ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
+  check_coordinates(c);
+  if (curl.fs_from().ndf() > kernels::max_ndf_w1 || q.nqp_h * q.nqp_v > kernels::max_nqp)
     throw std::runtime_error("compute_curl_operator: space or quadrature too large for the kernel");
-  const kernels::Basis basis_w2 = w2.basis_at(q.points, false);
-  const kernels::Basis diff_basis_w1 = w1.basis_at(q.points, true);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
-  const auto m = curl.matrix();
-  const int nlayers = w2.nlayers(), ndf_w2 = w2.ndf(), ndf_w1 = w1.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_curl_operator", w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::compute_curl_operator_code(cell, nlayers, m, g, ndf_w2, basis_w2, ndf_w1, diff_basis_w1, basis_chi,
-                                            diff_basis_chi, nqp_h, nqp_v, wh, wv);
-      });
+  psy::invoke(kernels::compute_curl_operator_kernel{c.transform}, curl, c.chi, c.panel_id, q);
 }
 
 // Mass matrix of a scalar space (W3, Wtheta).
 template <class Real>
 void compute_mass_matrix_w_scalar(const OperatorT<Real>& mm, const Coordinates& c, const kernels::QuadratureViews& q,
                                   const bool extended_mesh = false) {
-  const auto g = make_geometry(c);
-  const FunctionSpace& fs = mm.fs_from();
-  if (fs.ndf() > kernels::max_ndf_local || q.nqp_h * q.nqp_v > kernels::max_nqp)
+  check_coordinates(c);
+  if (mm.fs_from().ndf() > kernels::max_ndf_local || q.nqp_h * q.nqp_v > kernels::max_nqp)
     throw std::runtime_error("compute_mass_matrix_w_scalar: space or quadrature too large for the kernel");
-  const kernels::Basis basis = fs.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
-  const auto m = mm.matrix();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_mass_matrix_w_scalar", fs.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::compute_mass_matrix_w_scalar_code(cell, nlayers, m, g, extended_mesh, ndf, basis, basis_chi,
-                                                   diff_basis_chi, nqp_h, nqp_v, wh, wv);
-      });
+  psy::invoke(kernels::compute_mass_matrix_w_scalar_kernel<Real>{c.transform}, mm, c.chi, c.panel_id, extended_mesh, q);
 }
 
 // Divergence operator from a W2-like space to W3 (rehabilitated form only).
 inline void compute_div_operator(const Operator& div, const Coordinates& c, const kernels::QuadratureViews& q) {
-  make_geometry(c);  // brings the coordinate halos up to date, as the Fortran does
-  const FunctionSpace& w3 = div.fs_to();
-  const FunctionSpace& w2 = div.fs_from();
-  const kernels::Basis basis_w3 = w3.basis_at(q.points, false);
-  const kernels::Basis diff_basis_w2 = w2.basis_at(q.points, true);
-  const auto m = div.matrix();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_w2 = w2.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  psy::for_each_cell(
-      "compute_div_operator", w3.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::compute_div_operator_code(cell, nlayers, m, ndf_w3, basis_w3, ndf_w2, diff_basis_w2, nqp_h, nqp_v, wh,
-                                           wv);
-      });
+  // The kernel's metadata names W2; the Fortran algorithms also call it with W2H and W2V operators.
+  if (div.fs_from().kind() == FsKind::W2)
+    psy::invoke(kernels::compute_div_operator_kernel{}, div, c.chi, c.panel_id, q);
+  else
+    psy::invoke(kernels::compute_div_operator_w2_family_kernel{}, div, c.chi, c.panel_id, q);
 }
 
 // inverse = each cell's matrix inverted.
 inline void invert_local_operator(const Operator& inverse, const Operator& op) {
-  const FunctionSpace& fs = op.fs_to();
-  if (fs.ndf() > kernels::max_ndf_local) throw std::runtime_error("invert_local_operator: matrix too large");
-  const auto mi = inverse.matrix();
-  const kernels::ConstMatrix m = op.matrix();
-  const int nlayers = fs.nlayers(), ndf = fs.ndf();
-  psy::for_each_cell(
-      "invert_local_operator", fs.mesh().last_halo_cell(1),
-      KOKKOS_LAMBDA(const int cell) { kernels::invert_local_operator_code(cell, nlayers, mi, m, ndf); });
+  if (op.fs_to().ndf() > kernels::max_ndf_local) throw std::runtime_error("invert_local_operator: matrix too large");
+  psy::invoke(kernels::invert_local_operator_kernel{}, inverse, op);
 }
 
 // The functions below work in whichever precision their arguments hold; all
@@ -170,13 +119,7 @@ inline void invert_local_operator(const Operator& inverse, const Operator& op) {
 // xy = x y, cell by cell.
 template <class Real>
 void operator_x_times_y(const OperatorT<Real>& xy, const OperatorT<Real>& x, const OperatorT<Real>& y) {
-  const auto out = xy.matrix();
-  const Kokkos::View<const Real***> xm = x.matrix(), ym = y.matrix();
-  const int nlayers = x.fs_to().nlayers(), ndf1 = x.fs_to().ndf(), ndf2 = x.fs_from().ndf(), ndf3 = y.fs_from().ndf();
-  psy::for_each_cell(
-      "operator_x_times_y", x.fs_to().mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::operator_x_times_y_kernel_code(cell, nlayers, out, xm, ym, ndf1, ndf2, ndf3);
-      });
+  psy::invoke(kernels::operator_x_times_y_kernel<Real>{}, xy, x, y);
 }
 
 // --- applying operators -------------------------------------------------------
@@ -184,78 +127,32 @@ void operator_x_times_y(const OperatorT<Real>& xy, const OperatorT<Real>& x, con
 // lhs += op x, where lhs has dofs shared between cells.
 template <class Real>
 void matrix_vector(const FieldT<Real>& lhs, const FieldT<Real>& x, const OperatorT<Real>& op) {
-  exchange_if_dirty(x);
-  const auto l = lhs.data();
-  const Kokkos::View<const Real*> xd = x.data();
-  const Kokkos::View<const Real***> m = op.matrix();
-  const kernels::Dofmap map1 = lhs.fs().dofmap(), map2 = x.fs().dofmap();
-  const int nlayers = lhs.fs().nlayers(), ndf1 = lhs.fs().ndf(), ndf2 = x.fs().ndf();
-  const Mesh& mesh = lhs.fs().mesh();
-  psy::for_each_cell_coloured(
-      "matrix_vector", mesh, mesh.last_halo_cell(1),
-      KOKKOS_LAMBDA(const int cell) { kernels::matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2); });
-  lhs.set_dirty();
+  psy::invoke(kernels::matrix_vector_kernel<Real>{}, lhs, x, op);
 }
 
 // lhs += op^T x, where op maps lhs's space to x's space.
 template <class Real>
 void transpose_matrix_vector(const FieldT<Real>& lhs, const FieldT<Real>& x, const OperatorT<Real>& op) {
-  exchange_if_dirty(x);
   if (lhs.fs().ndf() > kernels::max_ndf_w1) throw std::runtime_error("transpose_matrix_vector: space too large");
-  const auto l = lhs.data();
-  const Kokkos::View<const Real*> xd = x.data();
-  const Kokkos::View<const Real***> m = op.matrix();
-  const kernels::Dofmap map1 = lhs.fs().dofmap(), map2 = x.fs().dofmap();
-  const int nlayers = lhs.fs().nlayers(), ndf1 = lhs.fs().ndf(), ndf2 = x.fs().ndf();
-  const Mesh& mesh = lhs.fs().mesh();
-  psy::for_each_cell_coloured(
-      "transpose_matrix_vector", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        kernels::transpose_matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2);
-      });
-  lhs.set_dirty();
+  psy::invoke(kernels::transpose_matrix_vector_kernel<Real>{}, lhs, x, op);
 }
 
 // lhs = op x, where lhs is discontinuous between cells.
 template <class Real>
 void dg_matrix_vector(const FieldT<Real>& lhs, const FieldT<Real>& x, const OperatorT<Real>& op) {
-  const auto l = lhs.data();
-  const Kokkos::View<const Real*> xd = x.data();
-  const Kokkos::View<const Real***> m = op.matrix();
-  const kernels::Dofmap map1 = lhs.fs().dofmap(), map2 = x.fs().dofmap();
-  const int nlayers = lhs.fs().nlayers(), ndf1 = lhs.fs().ndf(), ndf2 = x.fs().ndf();
-  psy::for_each_cell(
-      "dg_matrix_vector", lhs.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        kernels::dg_matrix_vector_code(cell, nlayers, l, xd, m, ndf1, map1, ndf2, map2);
-      });
-  lhs.set_dirty();
+  psy::invoke(kernels::dg_matrix_vector_kernel<Real>{}, lhs, x, op);
 }
 
 // Zeroes the field on the bottom and top boundaries of the domain.
 template <class Real>
 void enforce_bc(const FieldT<Real>& field) {
-  const auto f = field.data();
-  const kernels::Dofmap map = field.fs().dofmap();
-  const auto bv = boundary_values(field.fs());
-  const int nlayers = field.fs().nlayers(), ndf = field.fs().ndf();
-  const Mesh& mesh = field.fs().mesh();
-  psy::for_each_cell_coloured(
-      "enforce_bc", mesh, mesh.last_halo_cell(1),
-      KOKKOS_LAMBDA(const int cell) { kernels::enforce_bc_code(cell, nlayers, f, ndf, map, bv); });
-  field.set_dirty();
+  psy::invoke(kernels::enforce_bc_kernel<Real>{}, field);
 }
 
 // field += the diagonal of op, cell by cell.
 template <class Real>
 void mm_diagonal(const FieldT<Real>& field, const OperatorT<Real>& op) {
-  const auto f = field.data();
-  const Kokkos::View<const Real***> m = op.matrix();
-  const kernels::Dofmap map = field.fs().dofmap();
-  const int nlayers = field.fs().nlayers(), ndf = field.fs().ndf();
-  const Mesh& mesh = field.fs().mesh();
-  psy::for_each_cell_coloured(
-      "mm_diagonal", mesh, mesh.last_halo_cell(1),
-      KOKKOS_LAMBDA(const int cell) { kernels::mm_diagonal_kernel_code(cell, nlayers, f, m, ndf, map); });
-  field.set_dirty();
+  psy::invoke(kernels::mm_diagonal_kernel<Real>{}, field, op);
 }
 
 }  // namespace lfric::ops

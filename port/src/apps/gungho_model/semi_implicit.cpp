@@ -19,11 +19,13 @@
 
 #include "apps/gungho_model/tracer_transport.hpp"
 #include "apps/gungho_model/semi_implicit.hpp"
+#include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
 #include "apps/gungho_model/momentum.hpp"
 #include "apps/gungho_model/ffsl.hpp"
+#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
@@ -63,40 +65,20 @@ void require_layers(const int nlayers) {
 // Splitting the wind into its horizontal (W2H) and vertical (W2V) parts
 // ---------------------------------------------------------------------------
 
-// Port of split_w2_field_kernel. (LFRic picks one cell to write each shared
-// face from; writing it from both gives the same values.)
+// Ports of split_w2_field_alg and combine_w2_field_alg (sci_split_combine_w2_alg_mod): the kernels run with the
+// mesh's face selectors, so each shared face is written from one cell.
 template <class Real>
-void split_w2_field(const FieldT<Real>& uv, const FieldT<Real>& w, const FieldT<Real>& uvw) {
-  const auto h = uv.data(), v = w.data();
-  const Kokkos::View<const Real*> full = uvw.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "split_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) h(map_w2h(cell, df) + k) = full(map_w2(cell, df) + k);
-        for (int k = 0; k <= nlayers; ++k) v(map_w2v(cell, 0) + k) = full(map_w2(cell, W2_B) + k);
-      });
-  uv.set_dirty();
-  w.set_dirty();
+void split_w2_field(Model& model, const FieldT<Real>& uv, const FieldT<Real>& w, const FieldT<Real>& uvw) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  psy::invoke(sci_k::split_w2_field_kernel<Real>{}, uv, w, uvw, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
-// Port of combine_w2_field_kernel.
 template <class Real>
-void combine_w2_field(const FieldT<Real>& uvw, const FieldT<Real>& uv, const FieldT<Real>& w) {
-  const auto full = uvw.data();
-  const Kokkos::View<const Real*> h = uv.data(), v = w.data();
-  const kernels::Dofmap map_w2 = uvw.fs().dofmap(), map_w2h = uv.fs().dofmap(), map_w2v = w.fs().dofmap();
-  const int nlayers = uvw.fs().nlayers();
-  const Mesh& mesh = uvw.fs().mesh();
-  psy::for_each_cell_coloured(
-      "combine_w2_field", mesh, mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < 4; ++df)
-          for (int k = 0; k < nlayers; ++k) full(map_w2(cell, df) + k) = h(map_w2h(cell, df) + k);
-        for (int k = 0; k <= nlayers; ++k) full(map_w2(cell, W2_B) + k) = v(map_w2v(cell, 0) + k);
-      });
-  uvw.set_dirty();
+void combine_w2_field(Model& model, const FieldT<Real>& uvw, const FieldT<Real>& uv, const FieldT<Real>& w) {
+  const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+  psy::invoke(sci_k::combine_w2_field_kernel<Real>{}, uvw, uv, w, psy::read_only(c.face_selector_ew, *c.w3_2d),
+              psy::read_only(c.face_selector_ns, *c.w3_2d));
 }
 
 // ---------------------------------------------------------------------------
@@ -105,81 +87,21 @@ void combine_w2_field(const FieldT<Real>& uvw, const FieldT<Real>& uv, const Fie
 
 // Port of scaled_matrix_vector_code: lhs += scalar M x y z, a column at a
 // time (y and z live on lhs's space).
-void scaled_matrix_vector(const SolverField& lhs_f, const SolverField& x, const SolverOperator& matrix,
+void scaled_matrix_vector(const SolverField& lhs, const SolverField& x, const SolverOperator& matrix,
                           const SolverField& y, const SolverField& z, const S scalar) {
-  for (const SolverField* f : std::initializer_list<const SolverField*>{&x, &y, &z}) ops::exchange_if_dirty(*f);
-  const FunctionSpace &w2 = lhs_f.fs(), &w3 = x.fs();
-  const auto lhs = lhs_f.data();
-  const SConst xd = x.data(), yd = y.data(), zd = z.data();
-  const SConstMatrix m = matrix.matrix();
-  const kernels::Dofmap map1 = w2.dofmap(), map2 = w3.dofmap();
-  const int nlayers = w2.nlayers(), ndf1 = w2.ndf(), ndf2 = w3.ndf();
-  psy::for_each_cell_coloured(
-      "scaled_matrix_vector", w2.mesh(), w2.mesh().last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        for (int df = 0; df < ndf1; ++df) {
-          const int i1 = map1(cell, df);
-          for (int df2 = 0; df2 < ndf2; ++df2) {
-            const int i2 = map2(cell, df2);
-            for (int k = 0; k < nlayers; ++k)
-              lhs(i1 + k) = lhs(i1 + k) + scalar * m(cell * nlayers + k, df, df2) * xd(i2 + k) * yd(i1 + k) * zd(i1 + k);
-          }
-        }
-      });
-  lhs_f.set_dirty();
+  psy::invoke(sik::scaled_matrix_vector_kernel<S>{}, lhs, x, matrix, y, z, scalar);
 }
 
 // Port of apply_variable_hx_code (32-bit): the pressure equation's rows for a
-// wind x and pressure p,
-// lhs = M3 p + const_div div x + const_theta P3t (Mt^-1 Pt2 x),
-// with the theta increment Pt2 x summed over the column first. Each MATMUL
-// with a vector is a sequence of fused multiply-adds.
-void apply_variable_hx(const SolverField& lhs_f, const SolverField& x, const SolverField& mt_inv_f,
-                       const SolverField& pressure, const SolverOperator& div, const SolverOperator& p3t_op,
-                       const SolverOperator& pt2_op, const SolverOperator& m3_op, const S const_div,
-                       const S const_theta) {
-  // No halo exchanges: the generated code makes none here (the pressure was
-  // exchanged before scaled_matrix_vector, and an exchange of the wind would
-  // replace this process's annexed values).
-  const FunctionSpace &w3 = lhs_f.fs(), &w2 = x.fs(), &wt = mt_inv_f.fs();
-  const auto lhs = lhs_f.data();
-  const SConst xd = x.data(), mt_inv = mt_inv_f.data(), p = pressure.data();
-  const SConstMatrix dv = div.matrix(), p3t = p3t_op.matrix(), pt2 = pt2_op.matrix(), m3 = m3_op.matrix();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_w2 = w2.ndf(), ndf_wt = wt.ndf();
-  constexpr int max_col = 2 * max_layers * kernels::max_ndf_local;
-  if ((nlayers + 1) * ndf_wt > max_col) throw std::runtime_error("apply_variable_hx: column too long");
-  psy::for_each_cell(
-      "apply_variable_hx", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        // t is indexed from the column's smallest Wtheta dof.
-        int is = map_wt(cell, 0);
-        for (int df = 1; df < ndf_wt; ++df) is = map_wt(cell, df) < is ? map_wt(cell, df) : is;
-        int ie = map_wt(cell, 0);
-        for (int df = 1; df < ndf_wt; ++df) ie = map_wt(cell, df) > ie ? map_wt(cell, df) : ie;
-        ie = ie + nlayers - 1;
-        S t[max_col];
-        for (int i = 0; i <= ie - is; ++i) t[i] = 0;
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          for (int df = 0; df < ndf_wt; ++df) {
-            S te = 0;
-            for (int j = 0; j < ndf_w2; ++j) te = coords::matmul_step(te, pt2(ik, df, j), xd(map_w2(cell, j) + k));
-            t[map_wt(cell, df) + k - is] = t[map_wt(cell, df) + k - is] + te;
-          }
-        }
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          S t_e[kernels::max_ndf_local];
-          for (int df = 0; df < ndf_wt; ++df) t_e[df] = t[map_wt(cell, df) + k - is] * mt_inv(map_wt(cell, df) + k);
-          for (int df = 0; df < ndf_w3; ++df) {
-            S a = 0, b = 0, c = 0;
-            for (int j = 0; j < ndf_w3; ++j) a = coords::matmul_step(a, m3(ik, df, j), p(map_w3(cell, j) + k));
-            for (int j = 0; j < ndf_w2; ++j) b = coords::matmul_step(b, dv(ik, df, j), xd(map_w2(cell, j) + k));
-            for (int j = 0; j < ndf_wt; ++j) c = coords::matmul_step(c, p3t(ik, df, j), t_e[j]);
-            lhs(map_w3(cell, df) + k) = a + const_div * b + const_theta * c;
-          }
-        }
-      });
-  lhs_f.set_dirty();
+// wind x and pressure p (the kernel's comment has the formula). The generated
+// code makes no halo exchange here (the pressure was exchanged before
+// scaled_matrix_vector, and an exchange of the wind would replace this
+// process's annexed values).
+void apply_variable_hx(const SolverField& lhs, const SolverField& x, const SolverField& mt_inv,
+                       const SolverField& pressure, const SolverOperator& div, const SolverOperator& p3t,
+                       const SolverOperator& pt2, const SolverOperator& m3, const S const_div, const S const_theta) {
+  require_layers(lhs.fs().nlayers());
+  psy::invoke(sik::apply_variable_hx_kernel<S>{}, lhs, x, mt_inv, pressure, div, p3t, pt2, m3, const_div, const_theta);
 }
 
 // Port of pressure_operator_type: y = H x (apply_helmholtz_operator_code).
@@ -196,34 +118,9 @@ class PressureOperator : public LinearOperatorT<S> {
       return;
     }
     const SolverField &xf = x[0], &yf = y[0];
-    ops::exchange_if_dirty(xf);
-    const FunctionSpace& w3 = xf.fs();
-    const auto yd = yf.data();
-    const SConst xd = xf.data();
-    const SConst c = o_.helmholtz[helm_c_i].data(), n = o_.helmholtz[helm_n_i].data(),
-                 e = o_.helmholtz[helm_e_i].data(), s = o_.helmholtz[helm_s_i].data(),
-                 w = o_.helmholtz[helm_w_i].data(), u = o_.helmholtz[helm_u_i].data(),
-                 uu = o_.helmholtz[helm_uu_i].data(), d = o_.helmholtz[helm_d_i].data(),
-                 dd = o_.helmholtz[helm_dd_i].data();
-    const StencilDofmap& st = w3.stencil_cross(1);
-    const Kokkos::View<const int***> smap = st.dofmap;  // (cell, self W S E N, df)
-    const kernels::Dofmap map = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    psy::for_each_cell(
-        "apply_helmholtz_operator", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int m = map(cell, 0);
-          for (int k = 0; k < nlayers; ++k)
-            yd(m + k) = c(m + k) * xd(smap(cell, 0, 0) + k) + w(m + k) * xd(smap(cell, 1, 0) + k) +
-                        s(m + k) * xd(smap(cell, 2, 0) + k) + e(m + k) * xd(smap(cell, 3, 0) + k) +
-                        n(m + k) * xd(smap(cell, 4, 0) + k);
-          for (int k = 0; k <= nlayers - 3; ++k) yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1) + uu(m + k) * xd(m + k + 2);
-          int k = nlayers - 2;
-          yd(m + k) = yd(m + k) + u(m + k) * xd(m + k + 1);
-          k = 1;
-          yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1);
-          for (k = 2; k <= nlayers - 1; ++k) yd(m + k) = yd(m + k) + d(m + k) * xd(m + k - 1) + dd(m + k) * xd(m + k - 2);
-        });
-    yf.set_dirty();
+    // The kernel's limited-area branch is for non-periodic limited-area meshes.
+    const bool lam_mesh = model_.settings.lam.on && model_.config.base_mesh.topology == Topology::NonPeriodic;
+    psy::invoke(sik::apply_helmholtz_operator_kernel<S>{}, yf, psy::stencil(xf, 1), o_.helmholtz, lam_mesh);
     if (model_.lam) builtins::inc_X_times_Y(yf, model_.lam->mask_w3_rs.at(o_.level));
   }
 
@@ -270,30 +167,9 @@ class PressurePreconditioner : public PreconditionerT<S> {
   }
 
   void apply(const SVector& x, const SVector& y) override {
-    const SolverField &xf = x[0], &yf = y[0];
-    const FunctionSpace& w3 = xf.fs();
-    const auto yd = yf.data();
-    const SConst xd = xf.data(), tri_0 = o_.tri_precon[tri_k].data(), tri_plus = o_.tri_precon[tri_kp1].data(),
-                 tri_minus = o_.tri_precon[tri_km1].data();
-    const kernels::Dofmap map = w3.dofmap();
-    const int nlayers = w3.nlayers();
-    require_layers(nlayers);
-    psy::for_each_cell(
-        "tri_solve", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int ij = map(cell, 0);
-          S x_new[max_layers], tri_plus_new[max_layers];
-          S denom = S(1) / tri_0(ij);
-          tri_plus_new[0] = tri_plus(ij) * denom;
-          x_new[0] = xd(ij) * denom;
-          for (int k = 1; k <= nlayers - 1; ++k) {
-            denom = S(1) / (tri_0(ij + k) - tri_minus(ij + k) * tri_plus_new[k - 1]);
-            tri_plus_new[k] = tri_plus(ij + k) * denom;
-            x_new[k] = (xd(ij + k) - tri_minus(ij + k) * x_new[k - 1]) * denom;
-          }
-          yd(ij + nlayers - 1) = x_new[nlayers - 1];
-          for (int k = nlayers - 2; k >= 0; --k) yd(ij + k) = x_new[k] - tri_plus_new[k] * yd(ij + k + 1);
-        });
-    yf.set_dirty();
+    const FunctionSpace& w3 = x[0].fs();
+    require_layers(w3.nlayers());
+    psy::invoke(sik::tri_solve_kernel<S>{}, y[0], x[0], o_.tri_precon);
   }
 
  private:
@@ -476,54 +352,14 @@ class MixedOperator : public LinearOperatorT<S> {
     y_uv.set_dirty();
 
     // Vertical wind and pressure equations, a column at a time.
-    psy::for_each_cell(
-        "apply_mixed_wp_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int ij = cell * nlayers, iw3 = map_w3(cell, 0), iwt = map_wt(cell, 0);
-          const auto u_e = [&](const int k, const int df) {
-            return df < 4 ? wind_uv(map_w2h(cell, df) + k) : wind_w(map_w2v(cell, df - 4) + k);
-          };
-          // The theta increment the wind implies, at each level of the column.
-          S t_col[max_layers];
-          for (int k = 0; k <= nlayers; ++k) t_col[k] = 0;
-          for (int df = 0; df < 6; ++df) {
-            for (int k = 0; k < nlayers; ++k) t_col[k] = t_col[k] - pt2(ij + k, 0, df) * u_e(k, df);
-            for (int k = 0; k < nlayers; ++k) t_col[k + 1] = t_col[k + 1] - pt2(ij + k, 1, df) * u_e(k, df);
-          }
-          for (int k = 0; k <= nlayers; ++k) t_col[k] = t_col[k] * mt_lumped_inv(iwt + k) * const_t;
-
-          const int base_v = map_w2v(cell, 0);
-          for (int k = 0; k <= nlayers; ++k) lhs_w(base_v + k) = 0;
-          for (int df = 0; df < 2; ++df) {
-            const int iw2v = map_w2v(cell, df), iw2 = map_w2(cell, 4 + df);
-            for (int k = 0; k < nlayers; ++k)
-              lhs_w(iw2v + k) = lhs_w(iw2v + k) +
-                                const_u * norm_u(iw2 + k) *
-                                    (-p2t(ij + k, 4 + df, 0) * t_col[k] - p2t(ij + k, 4 + df, 1) * t_col[k + 1] -
-                                     grad(ij + k, 4 + df, 0) * exner(iw3 + k));
-          }
-          for (int df2 = 0; df2 < 6; ++df2)
-            for (int df = 0; df < 2; ++df) {
-              const int iw2v = map_w2v(cell, df), iw2 = map_w2(cell, 4 + df);
-              for (int k = 0; k < nlayers; ++k)
-                lhs_w(iw2v + k) = lhs_w(iw2v + k) + norm_u(iw2 + k) * mu_cd(ij + k, 4 + df, df2) * u_e(k, df2);
-            }
-          lhs_w(map_w2v(cell, 0)) = 0;
-          lhs_w(map_w2v(cell, 1) + nlayers - 1) = 0;
-
-          for (int k = 0; k < nlayers; ++k)
-            lhs_p(iw3 + k) = m3p(ij + k, 0, 0) * exner(iw3 + k) - p3t(ij + k, 0, 0) * t_col[k] -
-                             p3t(ij + k, 0, 1) * t_col[k + 1];
-          for (int df = 0; df < 6; ++df)
-            for (int k = 0; k < nlayers; ++k)
-              lhs_p(iw3 + k) = lhs_p(iw3 + k) + const_r * q32_rho(ij + k, 0, df) * u_e(k, df);
-        });
-    y_w.set_dirty();
-    y_p.set_dirty();
+    psy::invoke(sik::apply_mixed_wp_operator_kernel<S>{}, y_w, y_p, x_uv, x_w, x_p, o_.ptheta2, mt_lumped_inv_f,
+                mm_vel_op, o_.p2theta, o_.div_star, o_.u_normalisation, o_.m3_exner_star, o_.compound_div, o_.p3theta,
+                const_u, const_t, const_r);
     if (model_.lam) {
       // The LAM masks (split into horizontal and vertical parts).
       const SolverField& w2_mask = model_.lam->mask_w2_rs.at(o_.level);
       const SolverField w2h_mask(y_uv.fs_ptr(), "w2h_mask"), w2v_mask(y_w.fs_ptr(), "w2v_mask");
-      split_w2_field(w2h_mask, w2v_mask, w2_mask);
+      split_w2_field(model_, w2h_mask, w2v_mask, w2_mask);
       builtins::inc_X_times_Y(y_uv, w2h_mask);
       builtins::inc_X_times_Y(y_w, w2v_mask);
       builtins::inc_X_times_Y(y_p, model_.lam->mask_w3_rs.at(o_.level));
@@ -551,7 +387,7 @@ class MixedOperator : public LinearOperatorT<S> {
     const bool analytic = model_.settings.si.eliminate_variables == "analytic";
     const SolverField x_uvw(norm.fs_ptr()), y_uvw(norm.fs_ptr()), x_t(mt_lumped_inv.fs_ptr());
     if (split)
-      combine_w2_field(x_uvw, x_uv, x[isol_w]);
+      combine_w2_field(model_, x_uvw, x_uv, x[isol_w]);
     else
       builtins::setval_X(x_uvw, x_uv);
     builtins::setval_c(x_t, 0.0);
@@ -560,65 +396,13 @@ class MixedOperator : public LinearOperatorT<S> {
     // q32_theta and q22, applied below.
     if (!analytic) {
     dg_inc_matrix_vector(x_t, x_uvw, o_.ptheta2);
-    {
-      const auto xd = x_t.data();
-      const SConst yd = mt_lumped_inv.data();
-      psy::for_each_dof(
-          "inc_aX_times_Y", wt.last_dof_annexed(),
-          KOKKOS_LAMBDA(const int df) { xd(df) = minus_const_t * xd(df) * yd(df); });
-      x_t.set_dirty();
-    }
+    builtins::inc_aX_times_Y(minus_const_t, x_t, mt_lumped_inv);
     }
     builtins::setval_c(y_uvw, 0.0);
-    ops::exchange_if_dirty(x_uvw);
-    x_t.halo_exchange(1);
-    ops::exchange_if_dirty(x_p);
-    ops::exchange_if_dirty(norm);
-
-    const auto lhs_u = y_uvw.data(), lhs_p = y_p.data();
-    const SConst wind = x_uvw.data(), theta = x_t.data(), exner = x_p.data(), norm_u = norm.data();
-    const SConstMatrix mu_cd = mm_vel_op.matrix(), grad = o_.div_star.matrix(), p2t = o_.p2theta.matrix(),
-                       m3p = o_.m3_exner_star.matrix(), q32_rho = o_.compound_div.matrix(), p3t = o_.p3theta.matrix();
-    const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-    const int ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
-    require_layers(nlayers);
-    psy::for_each_cell_coloured(
-        "apply_mixed_lu_operator", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          for (int df1 = 0; df1 < ndf_w2; ++df1) {
-            S lhs_t[max_layers];
-            for (int k = 0; k < nlayers; ++k) lhs_t[k] = 0;
-            for (int df2 = 0; df2 < ndf_w2; ++df2)
-              for (int k = 0; k < nlayers; ++k)
-                lhs_t[k] = lhs_t[k] + mu_cd(cell * nlayers + k, df1, df2) * wind(map_w2(cell, df2) + k);
-            for (int df2 = 0; df2 < ndf_wt; ++df2)
-              for (int k = 0; k < nlayers; ++k)
-                lhs_t[k] = lhs_t[k] - const_u * p2t(cell * nlayers + k, df1, df2) * theta(map_wt(cell, df2) + k);
-            for (int df2 = 0; df2 < ndf_w3; ++df2)
-              for (int k = 0; k < nlayers; ++k)
-                lhs_t[k] = lhs_t[k] - const_u * grad(cell * nlayers + k, df1, df2) * exner(map_w3(cell, df2) + k);
-            for (int k = 0; k < nlayers; ++k) {
-              const int i = map_w2(cell, df1) + k;
-              lhs_u(i) = lhs_u(i) + norm_u(i) * lhs_t[k];
-            }
-          }
-        });
-    y_uvw.set_dirty();
-    psy::for_each_cell(
-        "apply_elim_mixed_lp_operator", mesh.last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          for (int k = 0; k < nlayers; ++k) {
-            const int ik = cell * nlayers + k;
-            for (int df = 0; df < ndf_w3; ++df) {
-              // Three MATMULs of a row of an operator with a vector.
-              S a = 0, b = 0, c = 0;
-              for (int l = 0; l < ndf_w3; ++l) a = coords::matmul_step(a, m3p(ik, df, l), exner(map_w3(cell, l) + k));
-              for (int l = 0; l < ndf_wt; ++l) b = coords::matmul_step(b, p3t(ik, df, l), theta(map_wt(cell, l) + k));
-              for (int l = 0; l < ndf_w2; ++l)
-                c = coords::matmul_step(c, q32_rho(ik, df, l), wind(map_w2(cell, l) + k));
-              lhs_p(map_w3(cell, df) + k) = a - b + const_r * c;
-            }
-          }
-        });
-    y_p.set_dirty();
+    psy::invoke(sik::apply_mixed_lu_operator_kernel<S>{}, y_uvw, x_uvw, x_t, x_p, mm_vel_op, o_.p2theta, o_.div_star,
+                norm, const_u);
+    psy::invoke(sik::apply_elim_mixed_lp_operator_kernel<S>{}, y_p, x_t, x_uvw, x_p, o_.m3_exner_star, o_.compound_div,
+                o_.p3theta, const_r);
     if (analytic) {
       const SolverField q32t_p(y_p.fs_ptr()), q22u(norm.fs_ptr());
       builtins::setval_c(q32t_p, 0.0);
@@ -632,7 +416,7 @@ class MixedOperator : public LinearOperatorT<S> {
     }
     ops::enforce_bc(y_uvw);
     if (split)
-      split_w2_field(y_uv, y[isol_w], y_uvw);
+      split_w2_field(model_, y_uv, y[isol_w], y_uvw);
     else
       builtins::setval_X(y_uv, y_uvw);
   }
@@ -699,7 +483,7 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     const SolverField& rhs_p = rhs0[isol_p];
     const SolverField rhs_uvw(rhs_u_.fs_ptr());
     if (model_.settings.si.split_w)
-      combine_w2_field(rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
+      combine_w2_field(model_, rhs_uvw, rhs0[isol_uv], rhs0[isol_w]);
     else
       builtins::setval_X(rhs_uvw, rhs0[isol_u]);
     builtins::X_times_Y(rhs_u_, rhs_uvw, o_.hb_lumped_inv);
@@ -716,42 +500,8 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     // No halo exchange here: the kernel reads only the cells' own dofs, and
     // the Fortran uses the values computed on this process (see JOURNAL.md).
 
-    const FunctionSpace &w3 = rhs.fs(), &w2 = rhs_u_.fs(), &wt = mt_lumped_inv.fs();
-    const auto lhs = rhs.data();
-    const SConst xd = rhs_u_.data(), mt_inv = mt_lumped_inv.data(), pressure = rhs_d.data(), rp = rhs_p.data();
-    const SConstMatrix div = o_.compound_div.matrix(), p3t = o_.p3theta.matrix(), pt2 = o_.ptheta2v.matrix(),
-                       m3 = o_.m3_rho_star.matrix();
-    const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap(), map_wt = wt.dofmap();
-    const int nlayers = w3.nlayers();
-    const S const_div = -o_.tau_r_dt, const_theta = -o_.tau_t_dt;
-    psy::for_each_cell(
-        "opt_apply_variable_hx", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          const int w25 = map_w2(cell, W2_B), w26 = map_w2(cell, W2_T), w31 = map_w3(cell, 0);
-          const int wt1 = map_wt(cell, 0), wt2 = map_wt(cell, 1);
-          for (int k = 0; k < nlayers; ++k) {
-            const int ik = cell * nlayers + k;
-            // The theta increment at the bottom and top of the cell: each
-            // level takes the vertical wind of the cells below and above it.
-            S t_e1, t_e2;
-            if (k == 0)
-              t_e1 = mt_inv(wt1 + k) * p3t(ik, 0, 0) * (pt2(ik, 0, 4) * xd(w25 + k) + pt2(ik, 0, 5) * xd(w26 + k));
-            else
-              t_e1 = mt_inv(wt1 + k) * p3t(ik, 0, 0) *
-                     (pt2(ik, 0, 4) * xd(w25 + k) + pt2(ik - 1, 1, 4) * xd(w25 + k - 1) + pt2(ik, 0, 5) * xd(w26 + k) +
-                      pt2(ik - 1, 1, 5) * xd(w26 + k - 1));
-            if (k == nlayers - 1)
-              t_e2 = mt_inv(wt2 + k) * p3t(ik, 0, 1) * (pt2(ik, 1, 4) * xd(w25 + k) + pt2(ik, 1, 5) * xd(w26 + k));
-            else
-              t_e2 = mt_inv(wt2 + k) * p3t(ik, 0, 1) *
-                     (pt2(ik, 1, 4) * xd(w25 + k) + pt2(ik + 1, 0, 4) * xd(w25 + k + 1) + pt2(ik, 1, 5) * xd(w26 + k) +
-                      pt2(ik + 1, 0, 5) * xd(w26 + k + 1));
-            const S div_u = div(ik, 0, 0) * xd(map_w2(cell, 0) + k) + div(ik, 0, 1) * xd(map_w2(cell, 1) + k) +
-                            div(ik, 0, 2) * xd(map_w2(cell, 2) + k) + div(ik, 0, 3) * xd(map_w2(cell, 3) + k) +
-                            div(ik, 0, 4) * xd(w25 + k) + div(ik, 0, 5) * xd(w26 + k);
-            lhs(w31 + k) = m3(ik, 0, 0) * pressure(w31 + k) + const_div * div_u + const_theta * (t_e1 + t_e2) + rp(w31 + k);
-          }
-        });
-    rhs.set_dirty();
+    psy::invoke(sik::opt_apply_variable_hx_kernel<S>{}, rhs, rhs_u_, mt_lumped_inv, rhs_d, o_.compound_div, o_.p3theta,
+                o_.ptheta2v, o_.m3_rho_star, -o_.tau_r_dt, -o_.tau_t_dt, rhs_p);
     if (model_.lam) builtins::inc_X_times_Y(rhs, model_.lam->mask_w3_rs.at(o_.level));
     if (model_.settings.si.normalise) builtins::inc_X_times_Y(rhs, o_.helm_diag);
     trace_solver_field("schur_rhs_u", rhs_u_);
@@ -782,28 +532,8 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
   // rhs_p - (tau_r q32_rho + tau_t q32_theta) rhs_u, over owned cells.
   void apply_analytic_q32_rhs(const SolverField& rhs, const SolverField& rhs_p) {
     const SolverField r_p(rhs.fs_ptr());
-    const FunctionSpace &w3 = rhs.fs(), &w2 = rhs_u_.fs();
-    const auto lhs = r_p.data();
-    const SConst ru = rhs_u_.data();
-    const SConstMatrix q_rho = o_.compound_div.matrix(), q_theta = o_.eliminated_q32_theta.matrix();
-    const kernels::Dofmap map_w3 = w3.dofmap(), map_w2 = w2.dofmap();
-    const int nlayers = w3.nlayers(), ndf_w2 = w2.ndf(), ndf_w3 = w3.ndf();
-    const S const_r = o_.tau_r_dt, const_t = o_.tau_t_dt;
-    psy::for_each_cell(
-        "apply_analytic_q32_rhs", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-          for (int df1 = 0; df1 < ndf_w3; ++df1)
-            for (int k = 0; k < nlayers; ++k) lhs(map_w3(cell, df1) + k) = 0;
-          for (int df2 = 0; df2 < ndf_w2; ++df2)
-            for (int df1 = 0; df1 < ndf_w3; ++df1) {
-              const int i1 = map_w3(cell, df1), i2 = map_w2(cell, df2);
-              for (int k = 0; k < nlayers; ++k) {
-                const int ik = cell * nlayers + k;
-                lhs(i1 + k) = lhs(i1 + k) + const_r * q_rho(ik, df1, df2) * ru(i2 + k) +
-                              const_t * q_theta(ik, df1, df2) * ru(i2 + k);
-              }
-            }
-        });
-    r_p.set_dirty();
+    psy::invoke(sik::apply_analytic_q32_rhs_kernel<S>{}, r_p, rhs_u_, o_.compound_div, o_.eliminated_q32_theta,
+                o_.tau_r_dt, o_.tau_t_dt);
     builtins::X_minus_Y(rhs, rhs_p, r_p);
   }
 
@@ -828,50 +558,10 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
     builtins::X_times_Y(uvw_norm, o_.u_normalisation, o_.hb_lumped_inv);
     builtins::inc_a_times_X(o_.tau_u_dt_cp, uvw_norm);
     builtins::setval_c(state_uv, 0.0);
-    for (const SolverField* f : std::initializer_list<const SolverField*>{&rhs_u_, &exner_inc, &uvw_norm})
-      ops::exchange_if_dirty(*f);
-
-    const FunctionSpace &w2 = rhs_u_.fs(), &w2h = state_uv.fs(), &w2v = state_w.fs(), &w3 = exner_inc.fs();
-    const Mesh& mesh = w2.mesh();
-    const auto lhs_h = state_uv.data(), lhs_v = state_w.data();
-    const SConst rhs = rhs_u_.data(), p = exner_inc.data(), norm = uvw_norm.data();
-    const SConstMatrix div = o_.div_star.matrix();
-    const kernels::Dofmap maph = w2h.dofmap(), mapv = w2v.dofmap(), map1 = w2.dofmap(), map2 = w3.dofmap();
-    const int nlayers = w2.nlayers();
+    // The kernel always takes a mask; without limited-area it is not read.
     const bool lam = static_cast<bool>(model_.lam);
-    if (lam) ops::exchange_if_dirty(model_.lam->mask_w2_rs.at(o_.level));
-    const SConst mask = lam ? SConst(model_.lam->mask_w2_rs.at(o_.level).data()) : SConst(norm);
-    psy::for_each_cell_coloured(
-        "schur_backsub", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-          const int ij = cell * nlayers, i2 = map2(cell, 0);
-          for (int df = 0; df < 4; ++df) {
-            const int ih = maph(cell, df), i1 = map1(cell, df);
-            for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) + S(0.5) * rhs(i1 + k);
-            for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) + div(ij + k, df, 0) * p(i2 + k) * norm(i1 + k);
-          }
-          {
-            const int iv = mapv(cell, 0), i1 = map1(cell, W2_B);
-            for (int k = 0; k <= nlayers; ++k) lhs_v(iv + k) = rhs(i1 + k);
-          }
-          for (int df = 0; df < 2; ++df) {
-            const int iv = mapv(cell, df), i1 = map1(cell, 4 + df);
-            for (int k = 0; k < nlayers; ++k) lhs_v(iv + k) = lhs_v(iv + k) + div(ij + k, 4 + df, 0) * p(i2 + k) * norm(i1 + k);
-          }
-          lhs_v(mapv(cell, 0)) = 0;
-          lhs_v(mapv(cell, 1) + nlayers - 1) = 0;
-          if (lam) {
-            for (int df = 0; df < 4; ++df) {
-              const int ih = maph(cell, df), i1 = map1(cell, df);
-              for (int k = 0; k < nlayers; ++k) lhs_h(ih + k) = lhs_h(ih + k) * mask(i1 + k);
-            }
-            for (int df = 0; df < 2; ++df) {
-              const int iv = mapv(cell, df), i1 = map1(cell, 4 + df);
-              for (int k = 0; k < nlayers; ++k) lhs_v(iv + k) = lhs_v(iv + k) * mask(i1 + k);
-            }
-          }
-        });
-    state_uv.set_dirty();
-    state_w.set_dirty();
+    const SolverField& mask = lam ? model_.lam->mask_w2_rs.at(o_.level) : uvw_norm;
+    psy::invoke(sik::schur_backsub_kernel<S>{}, state_uv, state_w, rhs_u_, exner_inc, o_.div_star, uvw_norm, lam, mask);
     builtins::setval_X(state[isol_p], exner_inc);
   }
 
@@ -891,73 +581,14 @@ class MixedSchurPreconditioner : public PreconditionerT<S> {
 // face is the mean of the two cells there.
 void pressure_gradient_p0(const Field& rhs, const Field& exner, const Field& geopotential, const Field& theta_v,
                           const r_def cp) {
-  for (const Field* f : {&exner, &geopotential, &theta_v}) ops::exchange_if_dirty(*f);
-  const FunctionSpace &w2 = rhs.fs(), &w3 = exner.fs(), &wt = theta_v.fs();
-  const Mesh& mesh = w2.mesh();
-  const StencilDofmap& st = wt.stencil_cross(1);
-  const Kokkos::View<const int***> smap = st.dofmap;
-  const Kokkos::View<const int*> stencil_size = st.local_size;
-  const auto r = rhs.data();
-  const kernels::ConstData ex = exner.data(), geo = geopotential.data(), tv = theta_v.data();
-  const kernels::Dofmap map_w2 = w2.dofmap(), map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w2.nlayers();
-  psy::for_each_cell_coloured(
-      "pressure_gradient_p0", mesh, mesh.last_halo_cell(1), KOKKOS_LAMBDA(const int cell) {
-        const r_def div_v[6] = {-1.0, 1.0, 1.0, -1.0, -1.0, 1.0};
-        const int i3 = map_w3(cell, 0);
-        if (stencil_size(cell) == 5)
-          for (int df = 0; df < 4; ++df)
-            for (int k = 0; k < nlayers; ++k) {
-              const r_def theta_v_here = 0.5 * (tv(map_wt(cell, 0) + k) + tv(map_wt(cell, 1) + k));
-              const r_def theta_v_next = 0.5 * (tv(smap(cell, df + 1, 0) + k) + tv(smap(cell, df + 1, 1) + k));
-              const r_def theta_av = 0.5 * (theta_v_here + theta_v_next);
-              const int i = map_w2(cell, df) + k;
-              r(i) = r(i) + cp * theta_av * ex(i3 + k) * div_v[df] + geo(i3 + k) * div_v[df];
-            }
-        for (int df = 0; df < 2; ++df) {
-          const int dfv = df + 4;
-          for (int k = 0; k < nlayers; ++k) {
-            const int i = map_w2(cell, dfv) + k;
-            r(i) = r(i) + cp * tv(map_wt(cell, df) + k) * ex(i3 + k) * div_v[dfv] + geo(i3 + k) * div_v[dfv];
-          }
-        }
-      });
-  rhs.set_dirty();
+  psy::invoke(sik::pressure_gradient_p0_kernel{}, rhs, exner, geopotential, psy::stencil(theta_v, 1), cp);
 }
 
 // Port of rhs_sample_eos_code: how far the state is from satisfying the
 // equation of state, at the W3 nodes.
 void rhs_sample_eos(const Field& rhs_eos, const Field& exner, const Field& rho, const Field& theta,
                     const Field& moist_dyn_gas, const r_def kappa, const r_def rd, const r_def p_zero) {
-  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
-  std::vector<std::array<r_def, 3>> nodes;
-  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
-  const kernels::Basis w3_basis = w3.basis_at(nodes, false), wt_basis = wt.basis_at(nodes, false);
-  const auto out = rhs_eos.data();
-  const kernels::ConstData ex = exner.data(), rh = rho.data(), th = theta.data(), gas = moist_dyn_gas.data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
-  const r_def p0_over_rd = p_zero / rd, onemk_over_k = (1.0 - kappa) / kappa;
-  psy::for_each_cell(
-      "rhs_sample_eos", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int k = 0; k < nlayers; ++k) {
-          for (int df3 = 0; df3 < ndf_w3; ++df3) out(map_w3(cell, df3) + k) = 0.0;
-          for (int df = 0; df < ndf_w3; ++df) {
-            r_def theta_vd_cell = 0.0, exner_cell = 0.0, rho_cell = 0.0;
-            for (int dft = 0; dft < ndf_wt; ++dft) {
-              const int i = map_wt(cell, dft) + k;
-              theta_vd_cell = theta_vd_cell + (th(i) * gas(i)) * wt_basis(0, dft, df);
-            }
-            for (int df3 = 0; df3 < ndf_w3; ++df3) {
-              exner_cell = exner_cell + ex(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
-              rho_cell = rho_cell + rh(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
-            }
-            const int i = map_w3(cell, df) + k;
-            out(i) = out(i) - (1.0 - (p0_over_rd * Kokkos::pow(exner_cell, onemk_over_k)) / (rho_cell * theta_vd_cell));
-          }
-        }
-      });
-  rhs_eos.set_dirty();
+  psy::invoke(sik::rhs_sample_eos_kernel{}, rhs_eos, exner, rho, theta, moist_dyn_gas, kappa, rd, p_zero);
 }
 
 // Debugging aid (LFRIC_TRACE): a bit-exact hash of a field's owned values,
@@ -989,55 +620,12 @@ void xh(const std::string& name, const Field& f) {
 void rhs_project_eos(Model& model, const Field& rhs_eos, const Field& exner, const Field& rho, const Field& theta,
                      const Field& moist_dyn_gas, const kernels::QuadratureViews& q) {
   const Settings& s = model.settings;
-  for (const Field* f : {&exner, &rho, &theta, &moist_dyn_gas}) ops::exchange_if_dirty(*f);
   const Coordinates& c = model.coordinates;
-  const auto g = ops::make_geometry(c);
-  const FunctionSpace &w3 = rhs_eos.fs(), &wt = theta.fs();
-  const kernels::Basis basis_w3 = w3.basis_at(q.points, false), basis_wt = wt.basis_at(q.points, false);
-  const kernels::Basis basis_chi = c.chi[0].fs().basis_at(q.points, false);
-  const kernels::Basis diff_basis_chi = c.chi[0].fs().basis_at(q.points, true);
-  const auto out = rhs_eos.data();
-  const kernels::ConstData ex = exner.data(), rh = rho.data(), th = theta.data(), gas = moist_dyn_gas.data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf(), nqp_h = q.nqp_h, nqp_v = q.nqp_v;
-  const auto wh = q.wqp_h, wv = q.wqp_v;
-  const r_def p0_over_rd = s.p_zero / s.rd, onemk_over_k = (1.0 - s.kappa) / s.kappa;
-  if (ndf_w3 > kernels::max_ndf_local || ndf_wt > kernels::max_ndf_local)
+  ops::check_coordinates(c);
+  if (rhs_eos.fs().ndf() > kernels::max_ndf_local || theta.fs().ndf() > kernels::max_ndf_local)
     throw std::runtime_error("gungho_model port: rhs_project_eos: space too large");
-  psy::for_each_cell(
-      "rhs_project_eos", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        const int ipanel = static_cast<int>(g.panel_id(g.map_pid(cell, 0)));
-        r_def chi1_e[kernels::max_ndf_chi], chi2_e[kernels::max_ndf_chi], chi3_e[kernels::max_ndf_chi];
-        for (int k = 0; k < nlayers; ++k) {
-          kernels::gather_chi(g, cell, k, chi1_e, chi2_e, chi3_e);
-          r_def theta_vd_e[kernels::max_ndf_local], exner_e[kernels::max_ndf_local], rho_e[kernels::max_ndf_local];
-          for (int df = 0; df < ndf_wt; ++df) theta_vd_e[df] = th(map_wt(cell, df) + k) * gas(map_wt(cell, df) + k);
-          for (int df = 0; df < ndf_w3; ++df) {
-            exner_e[df] = ex(map_w3(cell, df) + k);
-            rho_e[df] = rh(map_w3(cell, df) + k);
-            out(map_w3(cell, df) + k) = 0.0;
-          }
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
-              r_def jac[3][3], dj;
-              coords::quadrature_coordinate_jacobian(g.transform, g.ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                                    diff_basis_chi, p, jac, dj);
-              r_def theta_vd_quad = 0.0;
-              for (int df = 0; df < ndf_wt; ++df) theta_vd_quad = theta_vd_quad + theta_vd_e[df] * basis_wt(0, df, p);
-              r_def exner_quad = 0.0, rho_quad = 0.0;
-              for (int df = 0; df < ndf_w3; ++df) {
-                exner_quad = exner_quad + exner_e[df] * basis_w3(0, df, p);
-                rho_quad = rho_quad + rho_e[df] * basis_w3(0, df, p);
-              }
-              r_def eos = 1.0 - (p0_over_rd * Kokkos::pow(exner_quad, onemk_over_k)) / (rho_quad * theta_vd_quad);
-              eos = wh(qp1) * wv(qp2) * dj * eos;
-              for (int df = 0; df < ndf_w3; ++df)
-                out(map_w3(cell, df) + k) = out(map_w3(cell, df) + k) - basis_w3(0, df, p) * eos;
-            }
-        }
-      });
-  rhs_eos.set_dirty();
+  psy::invoke(sik::rhs_project_eos_kernel{c.transform}, rhs_eos, exner, rho, theta, moist_dyn_gas, c.chi, c.panel_id,
+              s.kappa, s.rd, s.p_zero, q);
 }
 
 // Port of rhs_general_alg (lowest order, no damping layer, no momentum
@@ -1138,29 +726,8 @@ void rhs_alg(Model& model, const Bundle& rhs, const r_def alpha_dt, const Bundle
 void derive_exner_from_eos(Model& model, const Bundle& state) {
   const Settings& s = model.settings;
   const Field &exner = state[igh_p], &rho = state[igh_d], &theta = state[igh_t], &moist = model.moist_dyn[gas_law];
-  const FunctionSpace &w3 = exner.fs(), &wt = theta.fs();
-  std::vector<std::array<r_def, 3>> nodes;
-  for (int df = 0; df < w3.ndf(); ++df) nodes.push_back(w3.nodal_coords(df));
-  const kernels::Basis w3_basis = w3.basis_at(nodes, false), wt_basis = wt.basis_at(nodes, false);
-  const auto ex = exner.data();
-  const kernels::ConstData rh = rho.data(), th = theta.data(), gas = moist.data();
-  const kernels::Dofmap map_w3 = w3.dofmap(), map_wt = wt.dofmap();
-  const int nlayers = w3.nlayers(), ndf_w3 = w3.ndf(), ndf_wt = wt.ndf();
-  const r_def rd = s.rd, p_zero = s.p_zero, exponent = s.kappa / (1.0 - s.kappa);
-  psy::for_each_cell(
-      "sample_eos_pressure", w3.mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        for (int k = 0; k < nlayers; ++k)
-          for (int df = 0; df < ndf_w3; ++df) {
-            r_def rho_cell = 0.0, theta_vd_cell = 0.0;
-            for (int df3 = 0; df3 < ndf_w3; ++df3) rho_cell = rho_cell + rh(map_w3(cell, df3) + k) * w3_basis(0, df3, df);
-            for (int dft = 0; dft < ndf_wt; ++dft) {
-              const int i = map_wt(cell, dft) + k;
-              theta_vd_cell = theta_vd_cell + (th(i) * gas(i)) * wt_basis(0, dft, df);
-            }
-            ex(map_w3(cell, df) + k) = Kokkos::pow(rd * rho_cell * theta_vd_cell / p_zero, exponent);
-          }
-      });
-  exner.set_dirty();
+  psy::invoke(sik::sample_eos_pressure_kernel{s.rd, s.p_zero, s.kappa}, exner, rho, theta, moist, 0,
+              exner.fs().nlayers() - 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1291,13 +858,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
     const SolverField rhs_tmp(rhs_rsol[igh_u].fs_ptr());
     builtins::setval_c(rhs_tmp, 0.0);
     ops::matrix_vector(rhs_tmp, rhs_rsol[igh_t], st.ops().p2theta);
-    {
-      const auto xd = rhs_tmp.data();
-      const SConst yd = st.ops().u_normalisation.data();
-      psy::for_each_dof(
-          "inc_aX_times_Y", rhs_tmp.fs().last_dof_annexed(), KOKKOS_LAMBDA(const int df) { xd(df) = const_u * xd(df) * yd(df); });
-      rhs_tmp.set_dirty();
-    }
+    builtins::inc_aX_times_Y(const_u, rhs_tmp, st.ops().u_normalisation);
     builtins::inc_X_plus_Y(rhs_rsol[igh_u], rhs_tmp);
     ops::enforce_bc(rhs_rsol[igh_u]);
     }
@@ -1316,7 +877,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   if (split) {
     builtins::setval_c(vector_rhs[isol_uv], 0.0);
     builtins::setval_c(vector_rhs[isol_w], 0.0);
-    split_w2_field(vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
+    split_w2_field(model, vector_rhs[isol_uv], vector_rhs[isol_w], rhs_rsol[igh_u]);
   } else {
     builtins::setval_X(vector_rhs[isol_u], rhs_rsol[igh_u]);
   }
@@ -1328,7 +889,7 @@ void solver_step(Model& model, SiStage& st, const Bundle& state, const Bundle& r
   log_field_minmax(LogLevel::Debug, "exner_inc", inc_exner);
   const SolverField inc_uvw(rhs_rsol[igh_u].fs_ptr());
   if (split) {
-    combine_w2_field(inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
+    combine_w2_field(model, inc_uvw, vector_inc[isol_uv], vector_inc[isol_w]);
     log_field_minmax(LogLevel::Debug, "uv_inc", vector_inc[isol_uv]);
     log_field_minmax(LogLevel::Debug, "w_inc", vector_inc[isol_w]);
   } else {
