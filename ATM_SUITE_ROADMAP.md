@@ -156,9 +156,18 @@ Done (2026-12-16):
 - Kernels that call libm (`host_libm = true`) run on the host, because CUDA's exp, pow, sin and so on differ from glibc in the
   last bits.
 
+Done since (2026-12-17, see JOURNAL.md):
+- **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
+  for 512 layers (CUDA's local-memory reservation failed and launches silently did nothing); `lfric::max_column_layers` is 128
+  on CUDA builds, and a failed launch now throws. The LAM, BiP and planar multi-rank cases match too, within the card's memory.
+- **Speed** (1 rank): glob_aqua 86 s to 29 s, glob_gal10 132 s to 47 s, by prefetching managed memory to the space each loop
+  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`port/tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
+  glob_gal10_mpi6 102 s to 40 s.
+
 Not done:
-- **Multi-rank tests on the GPU**: one GPU, several ranks; needs device-aware MPI or host staging, checked.
-- **Tests over about 4 GB**: an 8 GB card, shared with other jobs.
-- **Speed.** The C12 cases are 2 to 7 times slower than the CPU. Launch and fence overhead dominate, and the libm kernels and
-  the physics run on the host.
-- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the libm kernels move to the GPU.
+- **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
+  `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
+- **MPS for the whole multi-rank set**: only glob_aqua_mpi6 and glob_gal10_mpi6 measured under it.
+- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the 74 libm kernels, and the field migrations
+  they cause, move to the GPU. The remaining one-rank time is mostly host physics and these kernels.
+- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.
