@@ -8,6 +8,8 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
@@ -35,6 +37,15 @@ class AtmPhysics {
                     bool b4_conv = false);
 
   atm::Store store;
+
+  // sync_multidata_field_dimensions and sync_time_dimensions: the XIOS axis sizes and zoom axes lfric_atm sets
+  // before the I/O context closes (needs initialise() to have run, for the SOCRATES band counts).
+  std::vector<std::pair<std::string, int>> multidata_axis_dimensions() const;
+  struct ZoomAxis {
+    std::string id;
+    int begin, n;
+  };
+  std::vector<ZoomAxis> multidata_zoom_axes() const;
 
  private:
   void geometry();  // the constants: heights, dz, delta, rdz, dtrdz, face selectors ...

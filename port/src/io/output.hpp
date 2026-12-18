@@ -6,6 +6,7 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,16 @@ struct XiosSetup {
   std::string diag_main_file = "lfric_diag";
   int diagnostic_frequency = 1;
   bool diag_always_on_sampling = false;
+  // Set before the context definition closes (lfric_atm's
+  // sync_multidata_field_dimensions and sync_time_dimensions): the sizes of
+  // the multidata axes, and the begin and size of the surface-tile zoom axes.
+  // Ids not in the XML are skipped, as the Fortran tolerates missing axes.
+  std::vector<std::pair<std::string, int>> axis_dimensions;
+  struct ZoomAxis {
+    std::string id;
+    int begin = 0, n = 0;
+  };
+  std::vector<ZoomAxis> zoom_axes;
 };
 
 // True when the port was built with XIOS.

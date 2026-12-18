@@ -56,6 +56,12 @@ void cxios_axisgroup_handle_create(Ptr* ret, const char* id, int len);
 void cxios_xml_tree_add_axis(Ptr parent, Ptr* child, const char* child_id, int len);
 void cxios_set_axis_n_glo(Ptr hdl, int n_glo);
 void cxios_set_axis_value(Ptr hdl, double* values, int* extent);
+void cxios_axis_handle_create(Ptr* ret, const char* id, int len);
+void cxios_axis_valid_id(bool* ret, const char* id, int len);
+void cxios_zoom_axis_handle_create(Ptr* ret, const char* id, int len);
+void cxios_zoom_axis_valid_id(bool* ret, const char* id, int len);
+void cxios_set_zoom_axis_begin(Ptr hdl, int begin);
+void cxios_set_zoom_axis_n(Ptr hdl, int n);
 
 void cxios_filegroup_handle_create(Ptr* ret, const char* id, int len);
 void cxios_set_filegroup_convention(Ptr hdl, const char* value, int len);
