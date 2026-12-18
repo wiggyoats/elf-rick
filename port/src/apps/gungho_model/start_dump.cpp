@@ -17,6 +17,7 @@
 #include "apps/gungho_model/si_operators_kernels.hpp"
 #include "apps/gungho_model/start_dump_kernels.hpp"
 #include "infrastructure/log.hpp"
+#include "io/output.hpp"
 #include "infrastructure/psy.hpp"
 #include "science/builtins.hpp"
 #include "science/coordinates.hpp"
@@ -171,14 +172,23 @@ void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, con
     psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
 }
 
-Field read_start_dump_field(const Model& model, const std::string& variable,
+Field read_start_dump_field(const Model& model, const std::string& path, const std::string& id, const std::string& variable,
                             const std::shared_ptr<const FunctionSpace>& fs) {
-  return filled_field(dump_path(model), variable, fs);
+  if (read_with_netcdf()) {
+    Field f = filled_field(path, variable, fs);
+    io::dump_read_field("start_dump", id, f);
+    return f;
+  }
+  if (!model.output) throw std::runtime_error("start dump: reading " + id + " needs XIOS (use_xios_io)");
+  Field f(fs, variable);
+  model.output->read_field(id, f);
+  io::dump_read_field("start_dump", id, f);
+  return f;
 }
 
-Field read_start_dump_field(const std::string& path, const std::string& variable,
+Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
                             const std::shared_ptr<const FunctionSpace>& fs) {
-  return filled_field(path, variable, fs);
+  return read_start_dump_field(model, dump_path(model), id, variable, fs);
 }
 
 namespace {
@@ -212,7 +222,7 @@ void start_dump_chemistry_fields(const Model& model, atm::Store& store, const st
   for (const std::string& name : strattrop_dump_tracers()) {
     atm::Fld& f = store[name];
     if (f.empty || !f.fs) throw std::runtime_error("start dump: the chemistry field " + name + " is not allocated");
-    atm::import_field(f, read_start_dump_field(path, name, f.fs), store.ncells);
+    atm::import_field(f, read_start_dump_field(model, path, "read_" + name, name, f.fs), store.ncells);
   }
 }
 
@@ -221,16 +231,16 @@ void start_dump_prognostics(Model& model) {
   const auto w3 = model.fs(FsKind::W3), wt = model.fs(FsKind::Wtheta);
   log_event("Physics: Creating Finite Difference prognostics...");
   log_event("Physics: Finite diff prognostics created");
-  const Field ew_wind = read_start_dump_field(model, "ew_wind", w3);
-  const Field ns_wind = read_start_dump_field(model, "ns_wind", w3);
-  const Field dry_rho = read_start_dump_field(model, "rho", w3);
+  const Field ew_wind = read_start_dump_field(model, "read_ew_wind_in_w3", "ew_wind", w3);
+  const Field ns_wind = read_start_dump_field(model, "read_ns_wind_in_w3", "ns_wind", w3);
+  const Field dry_rho = read_start_dump_field(model, "read_dry_rho_in_w3", "rho", w3);
   const Field upward_wind = zero_field(model, FsKind::Wtheta, "upward_wind_in_wtheta");
-  (void)read_start_dump_field(model, "upward_wind", wt);  // read, then set to zero below
-  const Field theta_in = read_start_dump_field(model, "theta", wt);
-  const Field mv = read_start_dump_field(model, "m_v", wt);
-  const Field mcl = read_start_dump_field(model, "m_cl", wt);
-  const Field mcf = read_start_dump_field(model, "m_cf", wt);
-  const Field mrain = read_start_dump_field(model, "m_r", wt);
+  (void)read_start_dump_field(model, "read_upward_wind_in_wtheta", "upward_wind", wt);  // read, then set to zero below
+  const Field theta_in = read_start_dump_field(model, "read_theta_in_wtheta", "theta", wt);
+  const Field mv = read_start_dump_field(model, "read_mv_in_wtheta", "m_v", wt);
+  const Field mcl = read_start_dump_field(model, "read_mcl_in_wtheta", "m_cl", wt);
+  const Field mcf = read_start_dump_field(model, "read_mcf_in_wtheta", "m_cf", wt);
+  const Field mrain = read_start_dump_field(model, "read_mr_in_wtheta", "m_r", wt);
   log_event("Physics: Initialised FD prognostic fields from UM2LFRic dump");
 
   // map_fd_to_prognostics
@@ -262,7 +272,7 @@ void start_dump_physics_fields(const Model& model, atm::Store& store) {
     if (!store.has(e.field)) continue;
     atm::Fld& f = store[e.field];
     if (f.empty || !f.fs) continue;
-    atm::import_field(f, read_start_dump_field(model, e.variable, f.fs), store.ncells);
+    atm::import_field(f, read_start_dump_field(model, std::string("read_") + e.field, e.variable, f.fs), store.ncells);
   }
   if (store.config->get_string("chemistry", "chem_scheme", "none") == "strattrop")
     start_dump_chemistry_fields(model, store, store.config->path());
@@ -276,8 +286,8 @@ void start_dump_physics_fields(const Model& model, atm::Store& store) {
     atm::Fld& acc_du = store["acc_ins_du"];
     atm::Fld& n_cor = store["n_cor_ins"];
     atm::Fld& cor_du = store["cor_ins_du"];
-    const Field dust1 = read_start_dump_field(model, "dust1_mmr", n_acc.fs);
-    const Field dust2 = read_start_dump_field(model, "dust2_mmr", n_acc.fs);
+    const Field dust1 = read_start_dump_field(model, "read_dust1_mmr", "dust1_mmr", n_acc.fs);
+    const Field dust2 = read_start_dump_field(model, "read_dust2_mmr", "dust2_mmr", n_acc.fs);
     const auto d1 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dust1.data());
     const auto d2 = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dust2.data());
     const double rhop = 2.65e+3, rgas = model.settings.rd;

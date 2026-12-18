@@ -6332,3 +6332,20 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   clim_ckpt_r2 14.8 / 14.7 s). The peak memory rises: 896 / 709 MB for ckpt_r4, 1653 / 1203 MB for clim_ckpt_r2 (the
   read buffers XIOS sizes for the 82 to 200 restart fields, which every process holds; on one process it also still holds
   every cell). The Fortran pays the same.
+
+## 2026-12-18 - Reading through XIOS, 2: the start dump
+
+- `read_lfric_fd_dump` is registered as gungho_setup_io does (the dump's path without `.nc`, the XML's 1ts and UGRID)
+  when init_option is fd_start_dump and the run does not restart. The prognostics' FD fields are received by their XML
+  ids (`read_ew_wind_in_w3`, `read_dry_rho_in_w3`, `read_theta_in_wtheta`, `read_mv_in_wtheta`, ...; `upward_wind` is
+  read and then zeroed, as the Fortran), the physics fields as `read_<field>` (zh, the cloud fractions, z0msea, the
+  dust divisions), StratTrop's tracers as `read_<tracer>` (XIOS finds them in `read_chem_start`, which the case's XML
+  enables itself), and, with ancillaries, the dump's surface, soil, sea-ice and snow fields as `read_<field>`. All are
+  read_field_generic: owned dofs, halos dirty (the Field ones), the physics store's halo columns left as they are.
+- Value for value: dump, dump_ancil and dump_strattrop on 1 and 6 ranks: every owned value filled (0.9 to 5.9 million)
+  is identical between the XIOS and NetCDF readers. All 143 lfric_atm regression tests pass (1479 s, -j4) with the
+  checkpoint and dump readers moved.
+- Time and memory (XIOS / NetCDF, peak memory as the harness records it, ranks x the largest process): dump 17.5 / 17.5 s,
+  1007 / 967 MB; dump_mpi6 6.9 / 6.6 s, 4129 / 4076 MB; dump_ancil 18.6 / 18.7 s, 1012 / 972 MB; dump_strattrop 65.4 /
+  65.6 s, 2151 / 2114 MB; dump_strattrop_mpi6 19.7 / 20.1 s, 5653 / 5595 MB. On these C12 meshes every process still
+  holds whole files on either path's other inputs, so the saving per process shows only at scale.
