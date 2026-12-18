@@ -12,9 +12,10 @@ model. I want a fair, like-for-like performance comparison against the Fortran
 LFRic on this HPC system. Correctness comes first. A speed number from a run whose
 answers don't match is worthless.
 
-The port lives in the private GitHub repo `wiggyoats/lfric-kokkos`. I'll get you a
-copy by `<a read-only token / a git bundle at PATH / a tarball at PATH>`. Before
-writing anything, read these files in the repo:
+The port lives in the public GitHub repo `wiggyoats/elf-rick`
+(https://github.com/wiggyoats/elf-rick; it was called `lfric-kokkos` before). Clone it,
+or use the copy at `<PATH>` if this system cannot reach GitHub. Before writing anything,
+read these files in the repo:
 
 - `README.md`: what is ported, what isn't, how results are checked, and how to run.
   Its "What is not established" and "Not ported" lists are authoritative. Don't
