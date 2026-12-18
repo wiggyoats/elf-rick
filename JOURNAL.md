@@ -6349,3 +6349,15 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   1007 / 967 MB; dump_mpi6 6.9 / 6.6 s, 4129 / 4076 MB; dump_ancil 18.6 / 18.7 s, 1012 / 972 MB; dump_strattrop 65.4 /
   65.6 s, 2151 / 2114 MB; dump_strattrop_mpi6 19.7 / 20.1 s, 5653 / 5595 MB. On these C12 meshes every process still
   holds whole files on either path's other inputs, so the saving per process shows only at scale.
+
+## 2026-12-18 - Reading through XIOS, 3: the fixed ancillaries and the orography
+
+- gungho_setup_io's static ancillary files are registered in its order (orography_subgrid, land_area, surface_frac,
+  soil, soil_rough with l_vary_z0m_soil, hydtop, soil_dust with GLOMAP dust, emiss_so2_nat with UKCA updating), on a
+  cold start from a dump, and `orography_mean_ancil` with orog_init_option ancil. Each static field is received by its
+  XML id (the store field's name: `land_area_fraction`, `land_tile_fraction` on `land_tiles`, `dust_mrel` on
+  `dust_divisions`, ...), read_field_generic into the owned columns.
+- init_altitude's `surface_altitude` is read the same way; surface_altitude_alg's kernel then reads the W3 field to
+  halo depth 1, so its halo is exchanged first, as the PSy layer does (the NetCDF path had filled the halo from the file).
+- Value for value: dump_ancil (1 and 6 ranks), dump_ancil_upd, dump_ancil_clim_mpi6 and iau_eda_mpi6: every owned value
+  of the static fields and the orography is identical between the two readers; the ten ancillary/orography tests pass.

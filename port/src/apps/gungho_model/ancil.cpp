@@ -10,6 +10,7 @@
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
+#include "io/output.hpp"
 #include "science/builtins.hpp"
 
 namespace gungho_model::ancil {
@@ -51,6 +52,38 @@ Variable read_variable(const std::string& path, const std::string& variable) {
   return v;
 }
 
+namespace {
+// <ancil_directory>/<path> of a &files key, as gungho_setup_io writes ancil_fname (no .nc)
+std::string file_stem(const Settings& s, const std::string& key) {
+  std::string p = file_path(s, key);
+  return p.substr(0, p.size() - 3);
+}
+}  // namespace
+
+void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vector<io::XiosSetup::ReadFile>& files) {
+  const Settings& s = model.settings;
+  const auto add = [&](const char* id, const char* key) { files.push_back({id, file_stem(s, key), -999, "", false}); };
+  // (ancil_option fixed or updating; the static ancillaries only on a cold start from a dump)
+  if (s.ancil.on && s.start_dump.on && !model.config.io.checkpoint_read) {
+    if (nml.get_logical("jules_surface", "l_urban2t", false)) throw std::runtime_error("ancillaries: l_urban2t is not ported");
+    add("orography_subgrid_ancil", "orography_subgrid_ancil_path");
+    add("land_area_ancil", "land_area_ancil_path");
+    add("surface_frac_ancil", "surface_frac_ancil_path");
+    add("soil_ancil", "soil_ancil_path");
+    if (nml.get_logical("jules_surface", "l_vary_z0m_soil", false)) add("soil_rough_ancil", "soil_rough_ancil_path");
+    add("hydtop_ancil", "hydtop_ancil_path");
+    const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
+    if (glomap == "dust_and_clim" || glomap == "ukca") add("soil_dust_ancil", "soil_dust_ancil_path");
+    // (glomap_mode ukca with ancil_option updating: the single-time natural SO2 file, on a cold start)
+    if (glomap == "ukca" && s.ancil.updating) add("emiss_so2_nat_ancil", "emiss_so2_nat_ancil_path");
+  }
+  if (s.orog_init_option == "ancil") {
+    if (nml.get_logical("initialization", "coarse_orography_ancil", false))
+      throw std::runtime_error("ancillaries: coarse_orography_ancil is not ported");
+    add("orography_mean_ancil", "orography_mean_ancil_path");
+  }
+}
+
 Field read_cells(const Model& model, const std::string& path, const std::string& variable,
                  const std::shared_ptr<const FunctionSpace>& fs) {
   const Variable v = read_variable(path, variable);
@@ -78,7 +111,17 @@ SurfaceAltitude read_surface_altitude(Model& model) {
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
-  sa.w3 = read_cells(model, file_path(s, "orography_mean_ancil_path"), "surface_altitude", fs);
+  if (read_with_netcdf()) {
+    sa.w3 = read_cells(model, file_path(s, "orography_mean_ancil_path"), "surface_altitude", fs);
+  } else {
+    // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
+    if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
+    sa.w3 = Field(fs, "surface_altitude");
+    model.output->read_field("surface_altitude", sa.w3);
+  }
+  io::dump_read_field("ancil", "surface_altitude", sa.w3);
+  // (surface_altitude_alg's kernel reads the W3 field in the cells to halo depth 1: the PSy layer's exchange)
+  sa.w3.halo_exchange(1);
 
   // surface_altitude_alg: W0 (order 1) of the 2D mesh, zero, multiplicity (cells to halo depth 1), then each cell adds
   // its W3 value over the multiplicity to every node of W0 it holds, in cell order.

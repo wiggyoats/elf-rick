@@ -9,6 +9,8 @@
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
+#include "infrastructure/namelist.hpp"
+#include "io/output.hpp"
 
 namespace gungho_model::ancil {
 
@@ -22,6 +24,12 @@ struct Variable {
 std::string file_path(const Settings& s, const std::string& key);
 
 Variable read_variable(const std::string& path, const std::string& variable);
+
+// gungho_setup_io's static ancillary files (UM physics, on a cold start from a dump) and the orography of orog_init_option
+// ancil: the files lfric_atm registers for reading, in its order, with their XIOS ids and paths (<ancil_directory>/<path>,
+// no .nc). The fields are those of the XML's file definitions. (The time-varying ones are still read with NetCDF.)
+void add_ancil_read_files(const Model& model, const lfric::NamelistFile& nml, std::vector<lfric::io::XiosSetup::ReadFile>& files);
+
 
 // Fills a field of a 2D space from a variable of one value per cell (every local cell, by global id).
 lfric::Field read_cells(const Model& model, const std::string& path, const std::string& variable,

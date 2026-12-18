@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/checkpoint.hpp"
 #include "apps/gungho_model/ffsl.hpp"
@@ -117,6 +118,8 @@ void initialise_io(Model& model) {
       if (path.size() > 3 && path.compare(path.size() - 3, 3, ".nc") == 0) path.resize(path.size() - 3);
       s.read_files.push_back({"read_lfric_fd_dump", path, -999, "", false});
     }
+    if (model.settings.use_physics && model.settings.physics.um_physics)
+      ancil::add_ancil_read_files(model, NamelistFile(model.config_path), s.read_files);
   }
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
