@@ -1222,7 +1222,7 @@ four transported fields), and then the test itself: C24, 30 levels, 864 steps of
 Goal: the flux-form semi-Lagrangian (FFSL) transport the Met Office's `dcmip200`
 test uses: Strang V-H-V splitting, FFSL in both directions, SWIFT horizontal
 splitting, "3D unity" reference masses, special panel-edge treatment.
-`FFSL_PLAN.md` holds the detailed plan and notes.
+`docs/plans/FFSL_PLAN.md` holds the detailed plan and notes.
 
 ### Reference
 
@@ -1491,7 +1491,7 @@ each comparing the log, the checksums and `lfric_diag.nc`.
 
 Goal (item 3): moisture in the dynamical core. The Met Office's moist sphere test
 (`moist_baroclinic_orog`) also needs physics; stage M1 is the dynamics without it.
-Reference `reference/gm-mb1-si` (see MOIST_PLAN.md): the dcmip200 configuration
+Reference `reference/gm-mb1-si` (see docs/plans/MOIST_PLAN.md): the dcmip200 configuration
 (C24, 30 levels, multigrid, split FFSL) with the deep baroclinic wave, a deep
 atmosphere, rotation, `traditional` moisture and `moisture_in_solver`; 3 steps.
 
@@ -2131,7 +2131,7 @@ configurations as they are, 3 steps: identical on 6 processes and on 6 x 4 threa
 
 ### Higher-order elements: plan and first steps
 
-`P1_PLAN.md` sets out the stages for the three `p1` Skamarock-Klemp tests (element
+`docs/plans/P1_PLAN.md` sets out the stages for the three `p1` Skamarock-Klemp tests (element
 order 1 in both directions, and 1/0 and 0/1). First steps: the model and the FEM
 constants now take the element orders (the "fe" constants' quadrature has order + 3
 points each way, which is the "fv" rule at order 0), the kernels' size limits cover
@@ -2435,7 +2435,7 @@ rounding.
   threads.
 
 The `alt1` references were remade with the 64-bit Fortran (the full test and two
-stages towards it; `ALT1_PLAN.md`).
+stages towards it; `docs/plans/ALT1_PLAN.md`).
 
 Planar: 20 of the 22 planar tests in the main rose-stem task list are bit for bit
 (still to do: `robert-moist-lam` and `straka_200m-alt1`).
@@ -2529,7 +2529,7 @@ rose-stem list, is `robert-moist-smag`'s bubble with `limited_area` on and
 analytic lateral boundary conditions. Its mesh is the same biperiodic one, so every
 Fortran branch that needs a limited area *and* a non-periodic mesh (blending-zone
 overwrites in transport, the physics predictor, FFSL and SL edges) is off. What is
-left is in the solver and around it (`LAM_PLAN.md`):
+left is in the solver and around it (`docs/plans/LAM_PLAN.md`):
 
 - **Masks and blending weights** from coordinates (`lbc_method =
   'coordinate_based'`): the solver masks for W2, W3 and Wtheta, the W2 boundary
@@ -4028,9 +4028,9 @@ not have (`compute_geopotential`, `project_eos_pressure`, the conservation diagn
 `weighted_div`); `schur_backsub` missing an exchange and the clean mark; `compute_da_at_w2` run sequentially where the
 Fortran has an ordinary INC loop; kernels the port had fused (`weighted_div` + `_bd`, `weighted_proj_*`, the three
 conservation kernels) are separate again; `split_w2_field`/`combine_w2_field` take the face-selector fields; an
-`apply_helmholtz_operator` without its `limited_area` branch. `PSY_RISK_VERDICTS.md` has the per-site verdicts.
+`apply_helmholtz_operator` without its `limited_area` branch. `docs/notes/PSY_RISK_VERDICTS.md` has the per-site verdicts.
 
-**Not converted** (`PSY_REMAINING.md`, about 50 entries, each with its reason): columnwise (CMA) operators
+**Not converted** (`docs/notes/PSY_REMAINING.md`, about 50 entries, each with its reason): columnwise (CMA) operators
 (`science/columnwise.hpp`); multidata fields and stencils up to depth 16 in the FFSL horizontal departure-point code;
 W2H/W2V arguments passed as a whole W2 field; the broken-W2 scratch fields with their hand pack/unpack exchange;
 `helmholtz_operator` (neighbour cells' operator entries); the remaining boundary (`_bd`) kernels in the solver and
@@ -4267,7 +4267,7 @@ shared face (`split_w2_field` at lowest order now runs on every MoL path).
 
 **Not converted:** `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` (transport.cpp): W2H/W2V is no longer
 the blocker (the new flag or proper W2H/W2V fields would do) but they also take the reconstruction as a View
-(MULTIDATA), unchanged in PSY_REMAINING.md.
+(MULTIDATA), unchanged in docs/notes/PSY_REMAINING.md.
 
 ## 2026-12-09 (cloud) — Threading jules_exp (and jules_extra) by column chunks
 
@@ -4315,7 +4315,7 @@ Machine: the reference machine (AMD Ryzen 7 5700X3D, 8 cores / 16 threads), buil
 configuration with XIOS; the cloud calls its build `xios`), `cmake .` re-run and everything rebuilt at `96be50f`.
 
 **Full suite** (`ctest -j4 --timeout 1500`, 347 tests, 785 s): 339 passed, 8 failed. All 95 `kcap_*` tests passed, and so
-did every test listed in `TESTS_PENDING.md`:
+did every test listed in `docs/notes/TESTS_PENDING.md`:
 - the multidata halo exchange unit test in `mpi_tests_2_ranks` and `mpi_tests_6_ranks` (also run by name, `mpi_tests
   "multidata*"`: all assertions pass on every rank of 2 and of 6);
 - `regression_atm_glob_gal10_mpi6` and `regression_atm_glob_aqua_mpi6` (16.5 s and 8.6 s);
@@ -4403,7 +4403,7 @@ dof still gets `(0 + horizontal) + vertical`.
 `poly_adv_update`): 172 of 172. A temporary counter showed the kernels running in the regressions (runge_kutta_1_step:
 4 / 12 / 12 calls of poly_adv / w3h / w3v; schar_alt2: 80 / 40 / 40; semi_implicit_3_steps: 30 / 114 / 114).
 
-**Still hand loops** (`PSY_REMAINING.md`): `remap_on_extended_mesh`, the coefficient builders, FFSL `hori_dep_dist` and
+**Still hand loops** (`docs/notes/PSY_REMAINING.md`): `remap_on_extended_mesh`, the coefficient builders, FFSL `hori_dep_dist` and
 `special_edge`, the broken-W2 sites, the CMA operators.
 
 ## 2026-12-09 (night, local) — Halo-cell kernels in psy::invoke; remap_on_extended_mesh and calc_detj_at_w3 converted
@@ -4450,7 +4450,7 @@ release-rsolver64` 175 of 175. After `calc_detj_at_w3`: `ctest -R "alt2|invoke|m
 56 of 56. The four cases with `panel_edge_treatment = 'extended_mesh'` (`baroclinic_alt2` and `sbr_alt2`, on `C24_MG`
 and the pre-partitioned `C24_MG_op`, 6 ranks, two of them with 4 threads) are the ones that run both kernels.
 
-**Still hand loops** (`PSY_REMAINING.md`): the coefficient builders (host set-up into views), FFSL `hori_dep_dist`
+**Still hand loops** (`docs/notes/PSY_REMAINING.md`): the coefficient builders (host set-up into views), FFSL `hori_dep_dist`
 and `special_edge` (stencils up to 16 deep with per-cell tables), the broken-W2 sites, the CMA operators.
 
 ## 2026-12-09 (late night, local) — The FFSL panel-edge loops through psy::invoke
@@ -4486,7 +4486,7 @@ and `special_edge` (stencils up to 16 deep with per-cell tables), the broken-W2 
 351 of 351, `release-rsolver64` 176 of 176. Per-test run times in the two suite logs (same `-j4`) differ by noise
 only (total 1307 s before, 1315 s after).
 
-**Still hand loops** (`PSY_REMAINING.md`): the reconstruction coefficient builders (host set-up; their Fortran
+**Still hand loops** (`docs/notes/PSY_REMAINING.md`): the reconstruction coefficient builders (host set-up; their Fortran
 kernels need two quadrature rules and a stencil on the coordinate vector, neither in invoke), the face-selector
 set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operator builders, the CMA operators.
 
@@ -4631,7 +4631,7 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 
 - `vert_balance_kernel` (`gungho_model_kernels.hpp`) replaces the host loop: the 9-argument kernel with the
   Fortran's metadata (theta, mr_v and exner written; an evaluator on Wtheta for chi). It now matches the generated
-  PSy where the host loop did not (PSY_RISK_VERDICTS.md): owned cells only, no exchange of height_w3, and Exner is
+  PSy where the host loop did not (docs/notes/PSY_RISK_VERDICTS.md): owned cells only, no exchange of height_w3, and Exner is
   written (init_exner_field overwrites it afterwards, as in the Fortran). The point for the analytic pressure is
   chi at the bottom Wtheta node through the evaluator basis, as the Fortran computes it.
 - The Fortran's automatic arrays (dz, g_local, wt, exner_itn) are work views (cell, 0..nlayers) held by the kernel
@@ -4673,7 +4673,7 @@ set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operat
 ## 2026-12-10 — final sweep; split_wind and extended coordinates through psy::invoke
 
 - A sweep of every hand loop, `dofmap_host` and host mirror in `port/src` (outside infrastructure, I/O and the
-  capture-replay physics) found five host loops with Fortran kernels that PSY_REMAINING.md did not list or listed
+  capture-replay physics) found five host loops with Fortran kernels that docs/notes/PSY_REMAINING.md did not list or listed
   wrongly (it said split_wind's kernels were invoked). They are now rows there.
 - `split_wind` is split_wind_alg's invokes: `nodal_xyz_coordinates_kernel` (now with chi2xyz's Cartesian branch,
   for planar meshes), the new `convert_hdiv_native_kernel` (GH_INC on W2, evaluator), `inc_X_times_Y` by

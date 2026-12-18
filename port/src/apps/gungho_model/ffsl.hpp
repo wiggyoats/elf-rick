@@ -1,7 +1,7 @@
 // Flux-form semi-Lagrangian (FFSL) transport in LFRic's split form: ports of
 // ffsl_control_alg_mod, ffsl_vert_alg_mod, ffsl_hori_alg_mod, the
 // flux_precomputations_type the "3D unity" option uses, and their kernels.
-// Work in progress: see FFSL_PLAN.md at the top of the repository.
+// Design notes: docs/plans/FFSL_PLAN.md.
 #pragma once
 
 #include <functional>
