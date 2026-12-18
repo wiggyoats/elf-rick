@@ -29,7 +29,7 @@ State on 2026-12-08, written before the last merge of that day: since then `pres
 converted, so entries naming only those are done. Line numbers are approximate (`apps/` = `port/src/apps/`,
 `science/` = `port/src/science/`). `atm_*` files (the physics capture-replay layer) are not listed. Entries marked
 (unverified) were classified from the code and its comments, not re-checked against the Fortran metadata.
-`PSY_RISK_VERDICTS.md` holds the checks of suspected differences between hand loops and the generated PSy layer.
+`docs/notes/PSY_RISK_VERDICTS.md` holds the checks of suspected differences between hand loops and the generated PSy layer.
 
 Reasons used below:
 - FACE: face quadrature, `adjacent_face`, outward normals (reference element + mesh properties)

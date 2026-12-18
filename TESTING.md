@@ -1,0 +1,243 @@
+# Testing: how the port is checked, and the results in detail
+
+The README gives the summary. This file has the detail: how to run the tests, what each
+dynamics configuration matched, the GPU runs, and how the Fortran reference is built.
+For `lfric_atm`, configuration by configuration, see `ATM_SUITE_ROADMAP.md`.
+
+## Running the tests
+
+```bash
+cd port && cmake --preset release && cmake --build --preset release && ctest --preset release
+```
+
+The full suite had 489 tests on 2026-12-17, all passing on the reference machine (AMD
+Ryzen 7 5700X3D, 8 cores; `ctest -j4 --timeout 1500`, about 30 minutes). They are:
+
+- unit tests, and the halo-exchange tests on 1, 2 and 6 processes;
+- `kcap_*`: every ported `lfric_atm` physics kernel, checked bit for bit against calls
+  captured from the Fortran (`reference/kcap`). The captures are not committed, so these
+  tests run only where they were made;
+- regressions (`regression_*`, `atm_*`): a whole run of an app, whose log lines and
+  checksums must be identical to the Fortran's run of the same configuration on the same
+  number of processes. A few also compare the diagnostics file (`compare_nc.sh`).
+
+Other presets: `debug` (unoptimised, bounds-checked; too slow for the `gravity_wave`
+regressions), `checked` (optimised, bounds-checked) and `release-rsolver64` (a 64-bit
+solver, as LFRic's `rsolver64` builds; its `ctest` runs the 199 tests whose Fortran
+reference was made with a 64-bit solver, marked by a file `rsolver64` in the reference
+directory).
+
+Not in the suite: the full 864-step `dcmip200` run (about 4 minutes;
+`reference/gm-dcmip200-c24-864-mpi6` holds its Fortran output).
+
+`compare.py` compares a port run with a Fortran run by hand. Two environment variables
+help when hunting a difference: `LFRIC_TRACE=1` logs a fingerprint of chosen fields,
+and `LFRIC_DUMP_GCR=first,last` writes the outer solver's vectors for those iterations
+as raw files.
+
+### On other machines
+
+The references were made on the reference machine. On another CPU or libm a few tests
+differ in the last bits even though both codes are right, because the Fortran's own
+results change: 3 single-column tests through glibc's `erf` (not correctly rounded in
+older glibc), and 5 `gm_moist_metoffice` tests and 4 single-column tests through
+gfortran's CPU-specific `MATMUL`. On another machine, build the Fortran there and
+compare against that (`HPC_BENCHMARK_PROMPT.md` describes how).
+
+## Results in detail: the dynamics apps
+
+Each reproduces the unmodified Fortran, built here, **bit for bit**: every number
+in the logs and every checksum, on the same number of MPI processes.
+
+### simple_diffusion
+
+On the Met Office regression configuration for this app (C24 cubed sphere, 10 layers,
+10 steps):
+
+| MPI processes | Min/max log lines identical | Checksum (both codes) |
+|---|---|---|
+| 1 | 20 of 20 | `41EA61FC1683B987` |
+| 2 | 20 of 20 | `41EA5D878E999C11` |
+| 3 | 20 of 20 | `41EA6228828BC889` |
+| 6 | 20 of 20 | `41EA6837601E2DF7` |
+| 12 | 20 of 20 | `41EA60D8C82C3508` |
+| 24 | 20 of 20 | `41EA5D927B8719D0` |
+
+Also identical: 300-step runs on 1 and 6 processes (600 of 600 lines), Kokkos threads
+on a single process (1, 8, 16 threads), and MPI with threads (6 × 2, 2 × 8).
+
+The same holds in LFRic's native cubed-sphere coordinates, on a freshly generated mesh:
+
+| Configuration | Checksum (both codes) |
+|---|---|
+| Coordinates in Wtheta or Wchi, 10 steps | `41EA61FD968B25BD` |
+| Wtheta, 300 steps, 8 threads | `41EA5A1EDAA8C3E3` |
+| Wtheta, 6 MPI processes | `41EA6839CF358249` |
+
+The app's shipped example is also reproduced exactly (600 of 600 lines and a NaN
+checksum), in the Fortran's loop order. That run is numerically broken in the Fortran
+itself; see "Findings about LFRic" below.
+
+The checksum is the 64-bit pattern of the field's sum of squares, so equal checksums
+mean the two codes agree to the last bit. Checksums differ between process counts
+because each process fills its own cells from the same random stream; the Fortran
+does the same.
+
+### gravity_wave
+
+Compared in the Fortran's loop order on one thread per process (`--reference-order`).
+"Lines" are the numeric log lines: every solver residual and field range.
+
+| Configuration | Processes | Steps | Lines identical |
+|---|---|---|---|
+| Diagonal pressure preconditioner, C24 | 1, 2, 3, 6, 12, 24 | 4 | all (3085–3138 each) |
+| Same | 1, 6 | 36 | 412 of 412 |
+| Met Office `default-C24` test (tridiagonal preconditioner) | 1, 6 | 36 | 412 of 412 |
+| Same, 4 steps with full solver logging | 1, 2, 6 | 4 | all (1533–1547 each) |
+| Same in native coordinates | 1 | 4 | 1572 of 1572 |
+| Shipped example: 4-level multigrid, C16 to C2 | 1, 2, 6 | 36 | 408 of 408 |
+| Met Office `multigrid-C24_MG` test: 4 levels, C24 to C3 | 1, 6 | 36 | 142 of 142 |
+
+The three checksums (wind, buoyancy, pressure) are identical in every row. For the
+Met Office `default-C24` test on one process they are `4332D71A7702851C`,
+`3F969B98A5FDF167`, `41182ED0EEA7F003`.
+
+Without `--reference-order` the port runs its shared-write loops by colour on Kokkos
+threads. For `gravity_wave` that changes the result by about 1e-7 relative (the same
+on 1 and 8 threads), as it does between LFRic's own serial and OpenMP builds; that
+mode was not compared with a threaded Fortran run.
+
+### gungho_model
+
+Fortran loop order. Single process unless stated.
+
+| Configuration | Steps | Lines identical |
+|---|---|---|
+| Met Office `no-timestep-method-C12` (the initial state) | – | all |
+| Met Office `runge-kutta-for-linear-C12` | 30 | 1082 of 1082 |
+| Same, one step; same, not rotating | 1 | all |
+| Same with five-stage transport | 5 | 182 of 182 |
+| Met Office `semi-implicit-for-linear-C12` | 3 | 128 of 128 |
+| Same at debug log level (per-equation residuals) | 1 | all |
+| Same with tolerances tightened so the solvers iterate | 2 | 217 of 217 |
+| Runge-Kutta on 2 and 6 processes | 30 | 1082 of 1082 |
+| Semi-implicit on 2, 3, 6, 12 and 24 processes | 3 | 128 of 128 |
+| Semi-implicit on 8 threads; on 6 processes x 2 threads | 3 | all |
+| With the DCMIP 2.0.0 mountain (2 km): initial state, Runge-Kutta, semi-implicit | –, 30, 3 | all |
+| Mountain with smooth level stretching; with `lagged_orog` off | 3 | 131 of 131 |
+| Mountain, Runge-Kutta on 6 processes; semi-implicit on 6 x 2 threads | 30, 3 | all |
+| Mountain with the DCMIP 2.0.0 constant-lapse-rate state, a projected constant wind and full (not vertical-only) buoyancy terms: initial state, Runge-Kutta, semi-implicit | –, 30, 3 | all |
+| Same, semi-implicit with tightened tolerances; on 6 x 2 threads | 2, 3 | all (258; 134) |
+| Semi-implicit with the 4-level multigrid pressure preconditioner (C24 to C3): under BiCGStab, alone (as the Met Office's `dcmip200`), tightened tolerances | 3, 3, 2 | all (128; 104; 231) |
+| Multigrid with the mountain, lapse-rate state and full buoyancy terms; on 6 x 2 threads | 3 | 104 of 104 |
+| Split FFSL transport of all three fields (V-H-V, SWIFT, special panel edges; theta in consistent form on the shifted mesh); 1, 1 x 8, 6, 6 x 2 | 3 | 122 of 122 |
+| Same with the Met Office's full `dcmip200` transport options (relaxed limiter for theta, Watkins wind adjustment, departure-point Courant numbers); 1, 6 x 2 | 3 | all |
+| **Met Office `dcmip200`** (C24, 30 levels, multigrid, FFSL): 1 process; at debug log level; 6 x 2 threads | 5, 1, 5 | all |
+| **Met Office `dcmip200`, the full run** (6 days), 6 processes | 864 | 27657 of 27657 |
+| Diagnostic output through XIOS (`lfric_diag.nc`, UGRID): semi-implicit C12, every step; 1, 1 x 8, 6, 6 x 2 | 3 | all; the file identical value for value |
+| **Moist dynamics**: the deep baroclinic wave with `traditional` moisture in a deep, rotating atmosphere (dcmip200 grid and transport, no physics): initial state; 1, 1 x 8, 6 x 2 | –, 3 | all, including the six mixing-ratio checksums |
+| The Met Office `moist_baroclinic_orog` options without physics (dcmip levels, bell mountain, projected equation of state, moist theta source, solver moisture conservation), C24; 1, 1 x 8, 6 x 2 | 3 | all |
+| The Met Office `moist_baroclinic_orog` test with its physics (`use_physics`, `cloud='evap_condense'` at the fast placement, `zero_w2v_wind`, sampled physics fields), C24; 1, 1 x 8, 6 x 2 | 3 | all, including the `dtheta` and physics-wind log lines |
+| The same test on its own mesh, C48 (multigrid C48 to C6, generated here with LFRic's mesh generator); 1 x 8, 6; and the full 10-day run on 12 processes | 3; 480; 960 | all (40196 log lines over 10 days) |
+| The Met Office dry `baroclinic` tests (deep baroclinic wave with the perturbed wind; C24 and C48, the `alt3` options, and `baroclinic-pert` with its random initial perturbation drawn with gfortran's generator); 1, 6 | 3 | all |
+| The Met Office `sbr` tests (solid-body rotation, deep atmosphere, the UM 70-level set to 80 km); C24 on 6 processes and the `alt3` options on 1 | 3 | all |
+| Met Office `dcmip301` (semi-implicit and Runge-Kutta) and `held-suarez` (Held-Suarez forcing in slow physics); 1 and 6 | 3 | all |
+| Met Office `earth-like` and `tidally-locked-earth` (isothermal start, planet forcings, the damping layer); 6 | 3 | all |
+| Met Office TR-BDF2 tests (`baroclinic`, `held-suarez`, `sbr` with `method='tr_bdf2'`); 1 and 6 | 3 | all |
+| Met Office `shallow-hot-jupiter` (conservation diagnostics: energy, angular momentum and entropy budgets, compared to 24 digits); 6 | 3 | all |
+| **Planar**: Met Office `skamarock_klemp_gw_p0` (biperiodic 300 x 8 channel, FFSL, multigrid); 1 and 5 | 3 | all |
+| **Planar**: Met Office `schar_cart` and `agnesi_hyd_cart` (analytic mountains, damping layer, sampled initial wind) and the TR-BDF2 variants of Schär and Skamarock-Klemp; 1 | 3 | all |
+| **Planar**: Met Office `straka_200m` (density current, constant viscosity), its `alt3` options and TR-BDF2 variant; 1 | 3 | all |
+| **Planar**: Met Office `schar_cart-consistent` (consistent-metric transport); 1 | 3 | all |
+| **Planar**: Met Office `schar_cart-alt2` (the vector-invariant momentum equation in the semi-implicit solver, vorticity in W1 edge elements, theta eliminated analytically, projected equation of state, method-of-lines transport with 1D reconstruction and clipping, consistent metric); 1, 5, 5 x 3; and with discrete elimination | 10 | all |
+| **Higher-order elements**: Met Office `skamarock_klemp_gw_p1` (element order 1: the momentum formulation, analytic elimination, the pressure operator applied without an assembled stencil, BiCGStab with the diagonal preconditioner, FEM transport) and the mixed orders `_ph1pv0` and `_ph0pv1`; 1, 3 x 2 (p1), 6 x 2 (mixed) | 5 | all (but the Lipschitz lines, Finding 18) |
+| **Planar moist bubbles**: Met Office `bryan_fritsch-dry` and `-moist` (Bryan and Fritsch's bubble, saturated start found by nested Picard iterations on theta_e; the moist one with `evap_condense` physics) and `grabowski-clark` (unsaturated start for a relative-humidity bubble, multigrid); 1 x 4 and 10 (the rose-stem process count, row decomposition) | 10 | all |
+| **Planar**: Met Office `warm3dbubble` (Kelly and Giraldo's 3D bubble, 100 x 100 x 150); 5 and 5 x 3 | 10 | all |
+| **Planar**: Met Office `robert-moist-smag` (Robert's moist bubble: saturated start, horizontal Smagorinsky mixing with conservative, density-weighted fluxes on the shifted mesh); 5 and 5 x 2 over 10 steps, 5 x 2 over 100; `robert-moist-smag-l300` (300 levels) on 10; and with Smagorinsky off | 10, 100 | all |
+| **Planar**: the Met Office single-column tests (4 x 4 cells): `rh_init` (absolute-temperature and relative-humidity profile start), `force_profile` (prescribed tendencies), `geostrophic` (1440 steps), `relax_profile` (relaxation); dynamics off in the last three, Galerkin-projected physics fields; 1 process, and 2 processes or 2 threads for the last three | 90, 1440 | all |
+| **Planar**: Met Office `straka_200m-alt2` (3D method of lines with 1D reconstruction and clipping, consistent metric, the momentum formulation; pre-partitioned mesh); 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
+| **Planar**: Met Office `straka_200m-alt1` (split transport: method-of-lines horizontal steps with the Koren limiter, non-unity vertical FFSL for density, vertical cubic-Hermite semi-Lagrangian steps with the relaxed limiter in log space, the cheap update, the density predictor; 64-bit solver, as the Met Office runs it); 1, 8 and 8 x 2 over 10 steps, 8 over the full 180 | 10, 180 | all |
+| **Planar**: Met Office `robert-moist-lam` (Robert's moist bubble as a limited-area model: coordinate-based masks and blending, analytic LBCs, masked solver and multigrid, on the periodic mesh); 5 and 5 x 2 over 10 steps, 5 over the full 648 | 10, 648 | all |
+| Met Office `baroclinic-alt2-C24_MG_op` and `sbr-alt2-C24_MG_op` (the alt2 options on the sphere: conjugate-gradient mass solves, transport on the extended mesh across panel edges; the mesh read from the generator's pre-partitioned files); 6, 6 x 4; and the same options on `C24_MG` | 3 | all |
+
+Runge-Kutta, 30 steps: rho `40A3EC6B5F76F0CA`, theta `41BEDEE1B8CBB56F`,
+u `43A9CD8E7B0FA0C0`. The first two are also exactly the Met Office's published
+values for this test; their wind checksum agrees to nine digits.
+
+Semi-implicit, 3 steps: rho `40A3EC6A14AC65B7`, theta `41BEDEE1880FB537`,
+u `4316C180C0B73001`. The Met Office's stored values differ from these in the last
+digit for rho and theta and agree to nine digits for wind (their two platforms
+differ from each other by as much). The Met Office test's linear solvers stop
+after one iteration; the tightened run makes block GCR restart up to six times.
+
+`dcmip200`, 864 steps on 6 processes: rho `40E8EBCD2FEB4055`, theta
+`4204E5A9894FB9A8`, u `43F4FE3DAD53DE26`. The Met Office's known-good values are rho
+`40E8EBCD2FEB4065`, theta `4204E5A9894FB99D`, u `43F4FE3DAD48953A`: about 15 digits
+for rho and theta and 11 for wind, as close as their two platforms are to each other.
+
+`JOURNAL.md` records how this was reached, including what went wrong.
+
+## On the GPU (CUDA)
+
+Since 2026-12-16 the port also builds with Kokkos's CUDA backend (CUDA 13.1, Ampere,
+`--fmad=false`) and runs on one NVIDIA RTX 3070 (8 GB), with the same results as the
+CPU and the Fortran, bit for bit:
+
+- every unit test, and every one-rank regression and captured-kernel test that fits in
+  about 4 GB, including the `lfric_atm` single-column and C12 global cases;
+- every 6-rank `lfric_atm` case (20 of them), and the limited-area, biperiodic and
+  planar multi-rank cases that fit on the card.
+
+How results stay identical on the GPU:
+
+- **Maths library.** CUDA's `exp`, `log`, `pow`, `sin`, `cos` and the like differ from
+  glibc's in the last bits for between 0.03 % and 46 % of arguments (measured on a
+  million random arguments each); `sqrt` and division agree exactly. So the 74 kernels
+  that reach one of those functions declare `host_libm` and run on the host. Writing
+  glibc's algorithms for the device would move them to the GPU; it is not started.
+- **Memory.** Fields live in CUDA managed memory, so the translated physics, I/O and
+  halo exchange read them on the host. Before each loop the port prefetches its fields
+  to where the loop runs.
+- **Order.** Sums in the Fortran's order (`--reference-order`) and loops where two cells
+  write the same value run in cell order on the host, as on the CPU.
+
+Not run on the GPU: three 10-rank planar tests and the 300-level planar cases, which
+need more memory or more levels than the 8 GB card allows; the two 8-rank limited-area
+cases need a build with `-DLFRIC_MAX_COLUMN_LAYERS=80` (the CUDA default is 128).
+
+Timings on this one card are given for orientation only; they are not a performance
+result (the cases are C12, small enough that launch and synchronisation costs
+dominate, and the CPU comparisons were made on a shared, loaded machine). One process:
+C12 aquaplanet 29 s, `glob-gal10` 47 s. Six processes need NVIDIA MPS
+(`port/tests/gpu_mps_run.sh`) to share the card efficiently: with it the aquaplanet
+takes 31 s instead of 82 s, and the 20 six-rank cases 409 s instead of 967 s.
+
+There is no CUDA preset in `CMakePresets.json` yet; `JOURNAL.md` (2026-12-16) gives the
+configure line used for `port/build/cuda`.
+
+## The Fortran reference build
+
+Built from source here: XIOS2 (from the IPSL GitLab mirror), YAXT 0.11.5.2, PSyclone 3.3.1
+and rose_picker in `reference/venv`, with the system gfortran 15.2, OpenMPI 5 and serial
+NetCDF. Two changes were made to the run configuration, none to the source:
+
+- `using_server` set to false in `iodef.xml`, as no XIOS server process is started.
+- `write_diag` is false, as in the Met Office test. XIOS built against serial NetCDF
+  cannot write UGRID files, so diagnostic output fails if it is switched on.
+
+Since 2026-11-27 a second XIOS (`reference/src/xios-par`) is built against the system's
+MPI NetCDF and OpenMPI HDF5, and `reference/scripts/build_gungho_model_xios_par.sh`
+links the model against it. That build writes UGRID diagnostics into one file from any
+number of processes (`reference/gm-io-si`, `-mpi6`).
+
+`lfric_atm` (2026-12-03): `reference/scripts/build_lfric_atm.sh`, after shumlib is
+built into `reference/install/shumlib`; the external science repositories are cloned
+over https at the commits in `lfric_apps/dependencies.yaml`. Run directories live in
+`reference/atm` (`make_atm_case.sh`, `run_atm.sh`); a gcov build
+(`build_lfric_atm_coverage.sh`, `atm_coverage.py`) shows what a case executes.
+See `ATM_PLAN.md`.
+
+On a fresh Ubuntu 24.04 machine (such as a cloud session) `reference/scripts/setup_cloud.sh` installs and builds
+what the port's tests need. `build_lfric_atm_cloud.sh` and `build_gungho_model_cloud.sh` build the Fortran
+there. Built so on an Intel Xeon, the Fortran gives the committed glob-gal10, glob-aqua and glob-aqua-mpi6 results
+bit for bit; the 12 tests that depend on the machine are listed under "On other machines" above.
