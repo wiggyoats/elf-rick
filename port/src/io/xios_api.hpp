@@ -129,6 +129,14 @@ void cxios_set_field_read_access(Ptr hdl, bool value);
 void cxios_get_domain_ni(Ptr hdl, int* ni);
 void cxios_get_axis_n_glo(Ptr hdl, int* n_glo);
 void cxios_get_current_date(cxios_date* date);
+void cxios_gridgroup_handle_create(Ptr* ret, const char* id, int len);
+void cxios_grid_valid_id(bool* ret, const char* id, int len);
+void cxios_xml_tree_add_grid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_xml_tree_add_domaintogrid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_xml_tree_add_axistogrid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_set_domain_domain_ref(Ptr hdl, const char* value, int len);
+void cxios_set_axis_axis_ref(Ptr hdl, const char* value, int len);
+void cxios_xml_tree_add_field(Ptr parent, Ptr* child, const char* child_id, int len);
 }
 
 }  // namespace lfric::xios
