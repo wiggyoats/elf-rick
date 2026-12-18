@@ -6384,3 +6384,16 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   Fortran's way of reading: each `<field>_data` is the whole series of its file (12 months of 3D aerosol and ozone for
   clim), and XIOS keeps each field's last read; the NetCDF path read one variable at a time and freed it. Per process
   it falls with the number of processes, as the NetCDF path's did not.
+
+## 2026-12-18 - Reading through XIOS, 5: the LBC file
+
+- `lbc` is registered as gungho_setup_io does (lbc_directory/lbc_filename; the XML's 4mi, cyclic). At start-up and at
+  each update of the `lbc_time` axis the eight fields of the axis receive `lbc_<name>_data` (read_field_time_var: the
+  whole series of the owned columns, `lbc_h_u` on the edge domain, `lbc_v_u` on Wtheta's levels as in the Fortran,
+  though the port's v_u is W2V and is zeroed after the read either way), and the window's records are kept;
+  populate interpolates the owned dofs, and the W2H wind's halo is exchanged (read_field_time_var exchanges the window
+  field; interpolating then exchanging gives the same bits). `lbc_axis` has the file's time length (sync_time_dimensions).
+- Value for value: lbcfile_seuk (1 rank) and lbcfile_2T_seuk (8 ranks, 2 threads): every owned value of every population
+  (20.9 million) is identical between the two readers; both tests pass.
+- Time and memory (XIOS / NetCDF): lbcfile_seuk 104.8 / 110.3 s, 5458 / 3149 MB; lbcfile_2T_seuk 54.8 / 81.8 s,
+  10682 / 8301 MB (1335 / 1038 MB per process). Each update receives the whole series per field, as the Fortran does.
