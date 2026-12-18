@@ -252,7 +252,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dyn|atm/glob-gal10-dyn|1|1|--program-name=lfric_atm --reference-order"
       # global C12 aquaplanet with the full physics (PC2, tracer transport), 24 steps
-      "gungho_model|atm_glob_aqua|atm/glob-aqua|1|1|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_glob_aqua|atm/glob-aqua|1|1|--program-name=lfric_atm --reference-order"
+      # global C12 with the gal10 physics (land tiles, spectral and orographic drag, sloping-surface radiation), 24 steps
+      "gungho_model|atm_glob_gal10|atm/glob-gal10|1|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
