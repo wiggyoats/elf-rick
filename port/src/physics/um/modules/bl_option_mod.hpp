@@ -73,12 +73,17 @@ inline bool l_use_surf_in_ri = false, l_use_sml_dsc_fixes = false, l_reset_dec_t
             cap_blended_ml = false;
 // alpha_cd(1) = 2.0, alpha_cd(2:bl_levels) = 1.5
 inline double alpha_cd(int k) { return k == 1 ? 2.0 : 1.5; }
+// &blayer bl_mix_w (w mixed by tr_mix in bl_exp) and &mixing fullstress (its diagonal terms doubled)
+inline bool bl_mix_w = false, fullstress = false;
 
 // The boundary_layer='um', bl_scheme='Kprof' part of um_physics_init (idempotent).
 // nl_bl_levels comes from um_domain_init (set by the caller from the grid).
 inline void init(const lfric::NamelistFile& nml) {
+  bl_mix_w = nml.get_logical("blayer", "bl_mix_w", false);
+  fullstress = nml.get_logical("mixing", "fullstress", false);
   const std::string bl_scheme = nml.get_string("blayer", "bl_scheme");
-  if (bl_scheme != "Kprof") throw std::runtime_error("bl_option_mod: bl_scheme " + bl_scheme + " not ported");
+  if (bl_scheme != "Kprof" && bl_scheme != "HoC") throw std::runtime_error("bl_option_mod: bl_scheme " + bl_scheme + " not ported");
+  const bool hoc = bl_scheme == "HoC";
   turb_diff_mod::init(nml);  // smagorinsky 2d_smag: blending_option off, sub-filter horizontal only
   const std::string cbl = nml.get_string("blayer", "cbl_opt");
   if (cbl == "conventional") cbl_op = lem_conven;
@@ -107,6 +112,14 @@ inline void init(const lfric::NamelistFile& nml) {
   const std::string sgo = nml.get_string("blayer", "sg_orog_mixing");
   if (sgo == "none") sg_orog_mixing = off;
   else if (sgo == "shear_plus_lambda") sg_orog_mixing = sg_shear_enh_lambda;
+  if (hoc) {
+    // the bl_scheme_HoC case (the Mellor-Yamada options are set by hoc::init_hoc)
+    i_bl_vn = i_bl_vn_1a;
+    ishear_bl = off;
+    non_local_bl = on;
+    blending_option = off;  // (both HoC blendings)
+    return;
+  }
   i_bl_vn = i_bl_vn_9c;
   a_ent_shr_nml = nml.get_real("blayer", "a_ent_shr");
   a_ent_2 = nml.get_real("blayer", "a_ent_2");
@@ -154,7 +167,18 @@ inline void init(const lfric::NamelistFile& nml) {
   l_use_sml_dsc_fixes = nml.get_logical("blayer", "l_use_sml_dsc_fixes");
   l_converge_ga = nml.get_logical("blayer", "l_converge_ga");
   num_sweeps_bflux = nml.get_int("blayer", "num_sweeps_bflux");
-  blending_option = off;  // 2d_smag (others throw in turb_diff_mod::init)
+  // um_physics_init: the Smagorinsky blending of the Kprof scheme (other options throw in turb_diff_mod::init)
+  blending_option = off;
+  if (nml.get_logical("mixing", "smagorinsky", false)) {
+    const std::string blk = nml.get_string("blayer", "blending_kprof", "");
+    if (blk == "blend_smag_fa") blending_option = blend_allpoints;
+    else if (blk == "blend_1dbl_fa") blending_option = blend_gridindep_fa;
+    else if (blk == "blend_cth_shcu_only") {
+      blending_option = blend_cth_shcu_only;
+      shallow_cu_maxtop = nml.get_real("blayer", "shallow_cu_maxtop");
+    }
+    if (blk != "3d_smag") cap_blended_ml = nml.get_logical("blayer", "cap_blended_ml", false);
+  }
   ishear_bl = on;
   non_local_bl = on;
   // cv_scheme lambert_lewis (llcs) in um_physics_init switches the non-local scheme and NG stress off
@@ -164,5 +188,9 @@ inline void init(const lfric::NamelistFile& nml) {
     ng_stress = off;
   }
 }
+
+// (lower-case names, as the translated code spells them)
+constexpr int prandtl = Prandtl, lockmailhot2004 = LockMailhot2004, variable_ric = Variable_RiC;
+constexpr double ricrit_sharp = RiCrit_sharp, weightlouistolong = WeightLouisToLong;
 
 }  // namespace lfric::physics::bl_option_mod

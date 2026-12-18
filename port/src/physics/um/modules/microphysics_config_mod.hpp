@@ -10,7 +10,7 @@
 namespace lfric::physics::microphysics_config_mod {
 
 inline bool prog_tnuc = false;
-inline void init(const lfric::NamelistFile& nml) { prog_tnuc = nml.get_logical("microphysics", "prog_tnuc"); }
+inline void init(const lfric::NamelistFile& nml) { prog_tnuc = nml.get_logical("microphysics", "prog_tnuc", false); }
 
 // (added for CASIM) enumeration values of microphysics_config_mod; casim_activation / casim_cdnc_opt hold the
 // configured enumeration value (the emdi default is not used: init_casim always sets them)
@@ -26,6 +26,8 @@ inline void init_casim(const lfric::NamelistFile& nml) {
   if (a == "arg") casim_activation = casim_activation_arg;
   else if (a == "fixed") casim_activation = casim_activation_fixed;
   else throw std::runtime_error("microphysics_config_mod: unknown casim_activation " + a);
+  // absent from the namelist: emdi, as the Fortran's default
+  if (!nml.raw("microphysics", "casim_cdnc_opt")) { casim_cdnc_opt = -2147483647; return; }
   const std::string c = nml.get_string("microphysics", "casim_cdnc_opt");
   if (c == "external") casim_cdnc_opt = casim_cdnc_opt_external;
   else if (c == "fixed") casim_cdnc_opt = casim_cdnc_opt_fixed;

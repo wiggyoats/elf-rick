@@ -167,6 +167,40 @@ struct Fal : Fa<T, N> {
   }
 };
 
+// A contiguous copy of a non-contiguous section, for an explicit-shape / assumed-size dummy argument: Fortran copies the section in
+// before the call and back out after it (unless the dummy is intent(in)). The copy lives to the end of the call's full-expression.
+template <class T, int N>
+struct Packed {
+  Fa<T, N> src;
+  std::vector<T> buf;
+  bool out;
+  Packed(const Fa<T, N>& s, bool copy_out) : src(s), buf(std::size_t(s.size())), out(copy_out) {
+    each([&](long k, long off) { buf[std::size_t(k)] = src.p[off]; });
+  }
+  Packed(const Packed&) = delete;
+  Packed& operator=(const Packed&) = delete;
+  ~Packed() {
+    if (out) each([&](long k, long off) { src.p[off] = buf[std::size_t(k)]; });
+  }
+  T* ptr() { return buf.empty() ? src.p : buf.data(); }
+  template <class F>
+  void each(F f) const {
+    long n = src.size();
+    int ii[N > 0 ? N : 1] = {};
+    for (long k = 0; k < n; ++k) {
+      long off = 0;
+      for (int d = 0; d < N; ++d) off += long(ii[d]) * src.str[d];
+      f(k, off);
+      for (int d = 0; d < N; ++d) {
+        if (++ii[d] < src.ext[d]) break;
+        ii[d] = 0;
+      }
+    }
+  }
+};
+template <class T, int N>
+inline Packed<T, N> frt_pack(const Fa<T, N>& s, bool copy_out) { return Packed<T, N>(s, copy_out); }
+
 // an array with its own storage, filled with `init` (default member initialiser of a fixed-size component)
 template <class T, int N, class... B>
 inline Fal<T, N> fal_make(T init, B... b) {

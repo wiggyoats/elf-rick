@@ -5,6 +5,7 @@
 
 #include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 
 namespace lfric::physics {
 
@@ -45,12 +46,14 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   const bool droplet_tpr = ctx.config.get_logical("microphysics", "droplet_tpr", false);
-  const double ndrop_surf = ctx.config.get_real("microphysics", "ndrop_surf");
-  const double z_surf = ctx.config.get_real("microphysics", "z_surf");
-  // l_rp2 (stochastic RP scheme) is off in these configurations -> ndrop_surf_local = ndrop_surf
+  // ndrop_surf and z_surf are in the namelist (and used) only with droplet_tpr
+  const double ndrop_surf = droplet_tpr ? ctx.config.get_real("microphysics", "ndrop_surf") : 0.0;
+  const double z_surf = droplet_tpr ? ctx.config.get_real("microphysics", "z_surf") : 0.0;
+  namespace rp = lfric::physics::stochastic_physics_run_mod;
+  const double ndrop_surf_local = rp::l_rp2 ? rp::ndrop_surf_rp[rp::rp_idx - 1] : ndrop_surf;
   casim_activate_code(r.i4s("nlayers_mr"), r.r8("mr_data"), r.r8("cf_liq_data"), r.r8("height_wth_data"),
                       r.r8("nl_mphys_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-                      droplet_tpr, ndrop_surf, z_surf);
+                      droplet_tpr, ndrop_surf_local, z_surf);
 }
 
 }  // namespace

@@ -96,6 +96,7 @@ struct Context {
   const NamelistFile& config;
   std::string key;
   std::vector<Arg> args;
+  std::string dir;  // the directory of the captures (kcap_tests; empty in the model)
 };
 
 using Runner = std::function<void(Record&, const Context&)>;
@@ -104,7 +105,7 @@ std::map<std::string, Runner>& registry();
 
 // Calls the registered runner of a kernel on a record the integration built,
 // as call site <key> (the Fortran capture's key, e.g. "pc2_homogeneous.2").
-// With LFRIC_KCAP_DIR set, calls whose count is in LFRIC_KCAP_CALLS (default
+// With LFRIC_KCAP_DIR set, calls (of the kernels in LFRIC_KCAP_KERNELS, default all) whose count is in LFRIC_KCAP_CALLS (default
 // 1,2,3,36,72) are also written there as <key>_<n>_in.bin / _out.bin, and
 // their order to <dir>/sequence.txt, for reference/kcap/compare_captures.py.
 // args: the call site's argument list; by default the Fortran's, from the

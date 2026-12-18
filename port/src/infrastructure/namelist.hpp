@@ -29,6 +29,8 @@ class NamelistFile {
   // A list of reals, expanding Fortran repeat counts (5*0.1).
   std::vector<double> get_real_list(const std::string& group, const std::string& key) const;
   int get_int(const std::string& group, const std::string& key) const;
+  // A list of integers, expanding Fortran repeat counts (3*2).
+  std::vector<int> get_int_list(const std::string& group, const std::string& key) const;
   bool get_logical(const std::string& group, const std::string& key) const;
 
   std::string get_string(const std::string& group, const std::string& key, const std::string& fallback) const;

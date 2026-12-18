@@ -137,6 +137,19 @@ std::map<std::string, int>& call_counts() {
   static std::map<std::string, int> c;
   return c;
 }
+// '_r<rank>' when the job has more than one rank (Open MPI or PMI environment), as the Fortran capture names its
+// files; else ''
+const std::string& rank_tag() {
+  static const std::string tag = [] {
+    const char* sz = std::getenv("OMPI_COMM_WORLD_SIZE");
+    if (!sz) sz = std::getenv("PMI_SIZE");
+    const char* rk = std::getenv("OMPI_COMM_WORLD_RANK");
+    if (!rk) rk = std::getenv("PMI_RANK");
+    if (!sz || !rk || std::atoi(sz) <= 1) return std::string();
+    return "_r" + std::to_string(std::atoi(rk));
+  }();
+  return tag;
+}
 bool wanted(int n) {
   const char* e = std::getenv("LFRIC_KCAP_CALLS");
   const std::string list = std::string(",") + (e ? e : "1,2,3,36,72") + ",";
@@ -172,11 +185,14 @@ void call(const std::string& key, Record& rec, const NamelistFile& config) {
   if (it == registry().end()) throw std::runtime_error("kcap: no ported kernel " + kernel);
   const int n = ++call_counts()[key];
   const char* dir = std::getenv("LFRIC_KCAP_DIR");
-  const bool cap = dir && wanted(n);
-  const std::string base = cap ? std::string(dir) + "/" + key + "_" + std::to_string(n) : "";
+  // LFRIC_KCAP_KERNELS (comma-separated kernel names, default every kernel) limits which kernels are captured
+  const char* kl = std::getenv("LFRIC_KCAP_KERNELS");
+  const bool cap = dir && wanted(n) && (!kl || (std::string(",") + kl + ",").find("," + kernel + ",") != std::string::npos);
+  const std::string base = cap ? std::string(dir) + "/" + key + "_" + std::to_string(n) + rank_tag() : "";
   if (cap) {
     write(base + "_in.bin", rec);
-    std::ofstream(std::string(dir) + "/sequence.txt", std::ios::app) << key << " " << n << "\n";
+    if (rank_tag().empty() || rank_tag() == "_r0")
+      std::ofstream(std::string(dir) + "/sequence.txt", std::ios::app) << key << " " << n << "\n";
   }
   Context ctx{config, key, args};
   it->second(rec, ctx);

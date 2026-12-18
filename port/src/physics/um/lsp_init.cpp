@@ -1,6 +1,7 @@
 // lsp_init (UM large_scale_precipitation/lsp_init.f90).
 // Ported: the UM microphysics without crystals (l_crystals), with prognostic rain, no second ice
 // prognostic (l_mcr_qcf2), graupel and precfrac, l_mr_physics, the generic ice PSD (l_psd, l_diff_icevt).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_init.hpp"
 
 #include <stdexcept>
@@ -51,7 +52,7 @@ void lsp_init(int points, float /*timestep*/, float timestep_mp, const float* t,
   if (!(l_diff_icevt && l_psd)) throw std::runtime_error("lsp_init: .not. (l_diff_icevt .and. l_psd) not ported");
 
   const float rho1 = one;
-  std::vector<float> corr_in(points), corr2_in(points), rocor_in(points), tcg_in(points), tcgi_in(points),
+  svec<float> corr_in(points), corr2_in(points), rocor_in(points), tcg_in(points), tcgi_in(points),
       m_bic_dic(points), m_bi_di(points), cfice(points), cficei(points), corr_out(points), corr2_out(points),
       rocor_out(points), tcg_out(points), tcgi_out(points);
 

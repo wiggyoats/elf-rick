@@ -1,6 +1,18 @@
+#include "apps/gungho_model/chemistry_fields.hpp"
+#include "physics/kernels/flexchem_bs1999.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/nudging.hpp"
+#include "apps/gungho_model/ancil.hpp"
+#include "apps/gungho_model/energy_correction.hpp"
+#include "physics/um/modules/level_heights_mod.hpp"
+#include "apps/gungho_model/leonard.hpp"
+#include "physics/um/modules/pc2_checks_options_mod.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
 #include "apps/gungho_model/smagorinsky.hpp"
+#include "apps/gungho_model/start_dump.hpp"
+#include "infrastructure/parallel.hpp"
 
+#include <set>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -19,13 +31,19 @@
 #include "physics/socrates/modules/um_physics_init_mod.hpp"
 #include "physics/socrates/socrates_setup.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
+#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/mphys_psd_mod.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "infrastructure/fortran_format.hpp"
 #include "science/builtins.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/idealised.hpp"
 #include "science/operators.hpp"
 
 namespace gungho_model {
+
+lfric::Field compute_detj_at_w3_shifted(Model& model);  // transport.cpp
 
 namespace {
 // seconds into the day of the calendar origin ('YYYY-MM-DD hh:mm:ss')
@@ -33,6 +51,32 @@ long origin_sod(const std::string& origin) {
   int y, mo, d, h = 0, mi = 0, se = 0;
   if (std::sscanf(origin.c_str(), "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &se) < 3) return 0;
   return long(h) * 3600 + long(mi) * 60 + se;
+}
+
+// The date the model clock starts at (XIOS's start date): the dates of a step are this plus the steps' seconds. It is
+// the calendar origin when no start is set (every case but the ones that start later than their origin).
+std::string calendar_start(const lfric::NamelistFile& nml) {
+  return nml.get_string("time", "calendar_start", nml.get_string("time", "calendar_origin"));
+}
+
+// The seconds from the midnight of the calendar origin's date to the start date, the offset of gas_calc_all's model seconds
+// (which count from the origin date) at the first step.
+double gas_start_offset(const lfric::NamelistFile& nml) {
+  const auto parts = [](const std::string& d, int& y, int& mo, int& dd) {
+    if (std::sscanf(d.c_str(), "%d-%d-%d", &y, &mo, &dd) != 3) throw std::runtime_error("atm physics: calendar date " + d);
+  };
+  const auto days = [](int yy, int mm, int dd) {
+    yy -= mm <= 2;
+    const long era = (yy >= 0 ? yy : yy - 399) / 400;
+    const long yoe = yy - era * 400;
+    const long doy = (153 * (mm + (mm > 2 ? -3 : 9)) + 2) / 5 + dd - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  };
+  int y0, m0, d0, y1, m1, d1;
+  parts(nml.get_string("time", "calendar_origin"), y0, m0, d0);
+  const std::string start = calendar_start(nml);
+  parts(start, y1, m1, d1);
+  return double(days(y1, m1, d1) - days(y0, m0, d0)) * 86400.0 + double(origin_sod(start));
 }
 }  // namespace
 
@@ -62,11 +106,46 @@ double init_value(const std::string& v, const lfric::NamelistFile& nml) {
 // held throws).
 bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   if (c.empty()) return true;
-  // init_aerosol_fields: aerosol is 'none', so only the final else branch of its chain of options holds
-  if (c.find("aerosol == aerosol_um") != std::string::npos) return c.rfind("!(!(!(", 0) == 0;
+  // init_aerosol_fields: its chain of options (GLOMAP-mode UKCA, the GLOMAP climatology or dust_and_clim,
+  // RADAER only, else), as gen_atm_sites.py writes the branches: each row's branch is told by its prefix (the
+  // generator's strings for the later branches hold only when the earlier ones are false).
+  if (c.find("aerosol == aerosol_um") != std::string::npos || c == "glomap_mode == glomap_mode_ukca") {
+    const bool um = nml.get_string("section_choice", "aerosol", "none") == "um";
+    const std::string gm = nml.get_string("aerosol", "glomap_mode", "climatology");
+    if (c == "glomap_mode == glomap_mode_ukca") return gm == "ukca";
+    if (c == "aerosol == aerosol_um && murk_prognostic") return um && nml.get_logical("aerosol", "murk_prognostic", false);
+    if (c == "aerosol == aerosol_um && !(murk_prognostic) && murk")
+      return um && !nml.get_logical("aerosol", "murk_prognostic", false) && nml.get_logical("aerosol", "murk", false);
+    // (aerosol 'none': the else branch, as before; its nested aerosol == aerosol_um rows are on empty fields)
+    if (!um) return c.rfind("!(!(!(", 0) == 0;
+    const int branch = gm == "ukca" ? 0 : (gm == "climatology" || gm == "dust_and_clim") ? 1
+                       : nml.get_logical("aerosol", "l_radaer", false) ? 2 : 3;
+    if (c.rfind("aerosol == aerosol_um .and.", 0) == 0) return branch == 0;
+    if (c.rfind("!(!(!(", 0) == 0) return branch == 3;  // (and, nested, aerosol == aerosol_um: true here)
+    if (c.rfind("!(!(", 0) == 0) return branch == 2;
+    if (c.rfind("!(aerosol", 0) == 0) return branch == 1;
+    throw std::runtime_error("atm init: aerosol condition '" + c + "' not ported");
+  }
+  // init_chemistry_fields: "chem_scheme == chem_scheme_<a> .or. chem_scheme == chem_scheme_<b> ..."
+  if (c.find("chem_scheme == chem_scheme_") != std::string::npos) {
+    const std::string cs = nml.get_string("chemistry", "chem_scheme", "none");
+    if (cs != "none" && cs != "offline_ox" && cs != "strattrop" && cs != "strat_test" && cs != "flexchem")
+      throw std::runtime_error("atm init: chem_scheme '" + cs + "' is not ported");
+    std::size_t at = 0;
+    while ((at = c.find("chem_scheme == chem_scheme_", at)) != std::string::npos) {
+      at += std::string("chem_scheme == chem_scheme_").size();
+      std::size_t e = at;
+      while (e < c.size() && (std::isalnum(static_cast<unsigned char>(c[e])) || c[e] == '_')) ++e;
+      if (c.compare(at, e - at, cs) == 0) return true;
+      at = e;
+    }
+    return false;
+  }
   if (c == "l_conv_prog_dtheta") return nml.get_logical("convection", "l_conv_prog_dtheta", false);
   if (c == "l_conv_prog_dq") return nml.get_logical("convection", "l_conv_prog_dq", false);
-  if (c == "l_conv_prog_precip") return true;  // um_physics_init sets it
+  if (c == "l_conv_prog_precip")  // um_physics_init sets it with UM Gregory-Rowntree convection only
+    return nml.get_string("section_choice", "convection", "none") == "um" &&
+           nml.get_string("convection", "cv_scheme", "gregory_rowntree") == "gregory_rowntree";
   if (c == "l_mcr_precfrac") return nml.get_logical("microphysics", "l_mcr_precfrac", false);
   if (c == "microphysics_casim") return nml.get_logical("microphysics", "microphysics_casim", false);
   if (c == "l_urban2t") return nml.get_logical("jules_surface", "l_urban2t", false);
@@ -74,16 +153,25 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
   if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none && l_urban2t")
     return nml.get_logical("jules_surface", "l_urban2t", false) &&
            (nml.get_string("initialization", "init_option") == "analytic" || nml.get_string("initialization", "ancil_option") == "none");
+  if (c.find("method /= method_no_timestepping") == 0) {
+    // (boundary_layer is 'um' here) the bl_scheme select case of init_turbulence_fields_alg and its HoC conditions
+    const std::string bls = nml.get_string("blayer", "bl_scheme", "Kprof");
+    bool on = true;
+    if (c.find("bl_scheme == bl_scheme_Kprof") != std::string::npos) on = on && bls == "Kprof";
+    if (c.find("bl_scheme == bl_scheme_HoC") != std::string::npos) on = on && bls == "HoC";
+    if (c.find("bdy_tke /= bdy_tke_deardorff") != std::string::npos)
+      on = on && nml.get_string("blayer", "bdy_tke", "") != "deardorff";
+    if (c.find("shcu_buoy") != std::string::npos) on = on && nml.get_logical("blayer", "shcu_buoy", false);
+    return on;
+  }
   if (c == "o3_rad_opt == o3_rad_opt_profile && profile_size == 1" ||
       c.find("shcu_buoy") != std::string::npos || c.find("surf_temp_forcing") != std::string::npos)
     return false;
-  if (c.find("method /= method_no_timestepping") == 0) {
-    // (boundary_layer is 'um' and the scheme Kprof here)
-    if (c.find("bl_scheme == bl_scheme_HoC") != std::string::npos) return false;
-    return c.find("bl_scheme == bl_scheme_Kprof") != std::string::npos || c.find("&&") == std::string::npos;
-  }
-  if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return true;
+  const bool analytic_or_no_ancil = nml.get_string("initialization", "init_option", "analytic") == "analytic" ||
+                                    nml.get_string("initialization", "ancil_option", "none") == "none";
+  if (c == "init_option == init_option_analytic .or. ancil_option == ancil_option_none") return analytic_or_no_ancil;
   if (c.find("surf_tile_fracs(ice) > 0.0_r_def") != std::string::npos) {
+    if (!analytic_or_no_ancil) return false;
     // (the land ice tile of jules_surface_types, not a sea ice one)
     const auto f = nml.get_real_list("ideal_surface", "surf_tile_fracs");
     // (without the jules_surface_types namelist, the last tile)
@@ -100,7 +188,12 @@ bool init_condition(const std::string& c, const lfric::NamelistFile& nml) {
 struct DiagFile {
   double period;
   std::vector<std::string> fields;
+  std::vector<double> field_period;  // how often each field is sampled: the file's output period, or a time-averaging group's freq_op
 };
+static const std::regex& freq_re_op() {
+  static const std::regex r(R"re(freq_op="(\d+)(h|ts|s|d)")re");
+  return r;
+}
 static std::vector<DiagFile> read_iodef(const std::string& config_path, double dt) {
   std::vector<DiagFile> files;
   const auto slash = config_path.find_last_of('/');
@@ -120,9 +213,30 @@ static std::vector<DiagFile> read_iodef(const std::string& config_path, double d
     DiagFile f;
     const double n = std::stod(m[1]);
     f.period = m[2] == "h" ? n * 3600.0 : m[2] == "d" ? n * 86400.0 : m[2] == "ts" ? n * dt : n;
-    const std::regex ref_re(R"re(field_ref="([^"]+)")re");
-    for (std::sregex_iterator fi(body.begin(), body.end(), ref_re), fe; fi != fe; ++fi)
-      f.fields.push_back((*fi)[1]);
+    // (a field group that averages, takes the maximum etc. over output_freq samples every freq_op; "once" and "instant"
+    // sample at the output times)
+    const std::regex tok_re(R"re(<field_group\b([^>]*)>|</field_group>|field_ref="([^"]+)")re");
+    std::vector<double> group_period;
+    for (std::sregex_iterator fi(body.begin(), body.end(), tok_re), fe; fi != fe; ++fi) {
+      const std::string whole = (*fi)[0];
+      if (whole.rfind("<field_group", 0) == 0) {
+        if (!(*fi)[1].str().empty() && (*fi)[1].str().back() == '/') continue;  // (an empty group)
+        double gp = group_period.empty() ? f.period : group_period.back();
+        const std::string ga = (*fi)[1];
+        std::smatch gm;
+        static const std::regex op_re(R"re(operation="(average|maximum|minimum|accumulate)")re");
+        if (std::regex_search(ga, op_re) && std::regex_search(ga, gm, freq_re_op())) {
+          const double n = std::stod(gm[1]);
+          gp = gm[2] == "h" ? n * 3600.0 : gm[2] == "d" ? n * 86400.0 : gm[2] == "ts" ? n * dt : n;
+        }
+        group_period.push_back(gp);
+      } else if (whole == "</field_group>") {
+        if (!group_period.empty()) group_period.pop_back();
+      } else {
+        f.fields.push_back((*fi)[2]);
+        f.field_period.push_back(group_period.empty() ? f.period : group_period.back());
+      }
+    }
     files.push_back(std::move(f));
   }
   return files;
@@ -132,7 +246,8 @@ static std::vector<DiagFile> diag_files;
 bool AtmPhysics::sampled(const std::string& id) const {
   const double t = double(model_.timestep) * model_.settings.dt;
   for (const auto& f : diag_files)
-    if (std::fmod(t, f.period) == 0.0 && std::find(f.fields.begin(), f.fields.end(), id) != f.fields.end()) return true;
+    for (std::size_t i = 0; i < f.fields.size(); ++i)
+      if (f.fields[i] == id && std::fmod(t, f.field_period[i]) == 0.0) return true;
   return false;
 }
 
@@ -140,6 +255,8 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
   diag_files = read_iodef(config_path, model.settings.dt);
   const auto w3 = model.fs(lfric::FsKind::W3);
   store.ncells = w3->ncell();
+  store.nowned = w3->mesh().last_edge_cell();
+  store.nhalo1 = w3->mesh().halo_depth() >= 1 ? w3->mesh().last_halo_cell(1) : store.nowned;
   store.nlayers = w3->nlayers();
   store.get_space = [&model](lfric::FsKind k, bool twod) {
     return twod ? model.spaces.get_fs(model.meshes.twod, model.k_h, model.k_v, k) : model.fs(k);
@@ -149,6 +266,13 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
   lfric::physics::jules_control_init_mod::init(nml_);
   store.nst = lfric::physics::jules_control_init_mod::n_surf_tile;
   store.rad = sections().rad;
+  // um_domain_init: the physics' eta_theta_levels are the mesh's eta
+  lfric::physics::level_heights_mod::set_from_mesh(model.fs(lfric::FsKind::W3)->mesh().eta());
+  store.axis_size = [this](const std::string& axis) {
+    for (const auto& [n, size] : multidata_axis_dimensions())
+      if (n == axis) return size;
+    return 0;
+  };
   // the fields create_physics_prognostics_mod allocates only in some configurations
   store.allocated = [this](const std::string& n) -> int {
     const bool casim = nml_.get_logical("microphysics", "microphysics_casim", false);
@@ -159,18 +283,62 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (n == "conv_prog_dtheta") return nml_.get_logical("convection", "l_conv_prog_dtheta", false);
     if (n == "shear" || n == "visc_h" || n == "visc_m") return nml_.get_logical("mixing", "smagorinsky", false);
     if (n == "conv_prog_dmv") return nml_.get_logical("convection", "l_conv_prog_dq", false);
+    // the UKCA chemistry and GLOMAP-mode fields
+    const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
+    const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
+    const bool glomap_ukca = nml_.get_string("section_choice", "aerosol", "none") == "um" &&
+                             nml_.get_string("aerosol", "glomap_mode", "climatology") == "ukca";
+    // StratTrop: the 80 tracers and, with GLOMAP-mode aerosol, the 12 emission fields are allocated (create_physics_prognostics_mod
+    // 1224-1280, 1520-1580: not empty), where the BOMEX layouts hold them empty
+    if (chem == "strattrop" || chem == "strat_test") {
+      if (strattrop_tracers().count(n)) return 1;
+      if (strattrop_emissions().count(n)) return nml_.get_string("section_choice", "aerosol", "none") == "um";
+    }
+    // The gases the radiation can read from the chemistry fields (create_physics_prognostics: allocated with an 'ancil' or
+    // 'prognostic' gas, else empty; the chemistry schemes above are checked first)
+    static const std::set<std::string> rad_gases = {"ch4", "co", "co2", "h2o", "hcn", "n2o", "nh3", "he", "n2", "o2", "cs", "k", "li",
+                                                    "na", "rb", "tio", "vo", "h2", "so2"};
+    if (rad_gases.count(n)) {
+      const std::string opt = nml_.get_string("radiative_gases", n + "_rad_opt", "off");
+      if (opt == "ancil" || opt == "prognostic") return 1;
+    }
+    // (l_albedo_obs: the observed albedos and their scaling; empty otherwise)
+    if (n == "albedo_obs_vis" || n == "albedo_obs_nir" || n == "albedo_obs_scaling")
+      return nml_.get_logical("jules_radiation", "l_albedo_obs", false);
+    // (EasyAerosol: the climatologies the radiation reads as an extra aerosol mode)
+    if (n == "easy_absorption_sw" || n == "easy_extinction_sw" || n == "easy_asymmetry_sw")
+      return nml_.get_logical("aerosol", "easyaerosol_sw", false);
+    if (n == "easy_absorption_lw" || n == "easy_extinction_lw" || n == "easy_asymmetry_lw")
+      return nml_.get_logical("aerosol", "easyaerosol_lw", false);
+    if (n == "o3") return ukca_chem || nml_.get_string("radiation", "o3_rad_opt", "off") == "prognostic";
+    if (n == "h2o2" || n == "no3" || n == "oh" || n == "ho2") return ukca_chem;
+    if (n == "so2") {
+      const std::string so2 = nml_.get_string("radiation", "so2_rad_opt", "off");
+      return glomap_ukca || so2 == "ancil" || so2 == "prognostic";
+    }
+    static const std::set<std::string> glomap_fields = {
+        "dms", "h2so4", "dmso", "monoterpene", "secondary_organic", "h2o2_limit", "n_nuc_sol", "nuc_sol_su",
+        "nuc_sol_om", "dms_conc_ocean", "surf_wetness", "emiss_bc_biofuel", "emiss_bc_biomass",
+        "emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp",
+        "emiss_om_biofuel", "emiss_om_biomass", "emiss_om_biomass_high", "emiss_om_biomass_low", "emiss_om_fossil",
+        "emiss_so2_high", "emiss_so2_low", "emiss_so2_nat"};
+    if (glomap_fields.count(n)) return glomap_ukca;
     return -1;
   };
 }
 
 atm::Fld& AtmPhysics::fresh(const std::string& name) { return store.create_like(name, store[name]); }
+// CASIM's mechanistic (Abdul-Razzak and Ghan) droplet activation: casim_iopt_act > fixed_number
+bool AtmPhysics::casim_arg_activation() const {
+  return nml_.get_logical("microphysics", "microphysics_casim", false) &&
+         nml_.get_string("microphysics", "casim_activation", "fixed") == "arg";
+}
 atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& like) {
   return store.create_like(name, store[like]);
 }
 // Port of get_multidata_field_dimension (multidata_field_dimensions_mod) for the items lfric_atm's
 // sync_multidata_field_dimensions sets. Left out, so XIOS keeps the XML's size and names the axis if a file
-// needs it: the COSP axes (cloud_subcols, isccp_ctp_tau_bins, cloudsat_levels, csat_lvls_atb_bins; COSP is not
-// ported), stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
+// needs it: stph_spectral_dimensions (stochastic physics) and nudging_levels (nudging), whose sizes come from
 // code not ported. sync_time_dimensions sets nothing: its four axes are sized only from ancillary or LBC files,
 // which the port does not read.
 std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions() const {
@@ -188,10 +356,13 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
   const int rad_nband = nml_.get_logical("jules_radiation", "l_spec_albedo", false) ? 2 : 1;  // check_jules_radiation
   const bool horizon = !rad_none && nml_.get_string("radiation", "topography", "flat") == "horizon";
   if (horizon) throw std::runtime_error("lfric_atm port: radiation topography = horizon (horizon axes) not ported");
-  if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop")
-    throw std::runtime_error("lfric_atm port: chem_scheme = strattrop (photol_species axis) not ported");
-  // um_physics_init_mod::init throws for l_radaer, so aod_wavel is 1.
-  return {
+  // photol_species: n_phot_spc with StratTrop, the number of photolysis reactions ukca_get_photol_reaction_data returns (set
+  // by um_ukca_init, which the port runs lazily and does not yet run for StratTrop: the Fortran case's log, i_ukca_chem_version 117,
+  // has 60 FJX_JFACTA lines); else 1
+  const int n_phot_spc = nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" ? 60 : 1;
+  // aod_wavel: npd_ukca_aod_wavel with l_radaer (multidata_field_dimensions_mod), else 1
+  const bool l_radaer_dims = nml_.get_logical("aerosol", "l_radaer", false);
+  std::vector<std::pair<std::string, int>> dims = {
       {"plant_func_types", lfric::physics::jules_surface_types_mod::npft},
       {"sea_ice_categories", jci::n_sea_ice_tile},
       {"land_tiles", n_land_tile},
@@ -211,7 +382,7 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"lw_bands_aero_modes", rad(upi::lw_band_mode)},
       {"horizon_angles", 1},
       {"horizon_aspects", 1},
-      {"aod_wavel", 1},
+      {"aod_wavel", l_radaer_dims ? 6 : 1},  // npd_ukca_aod_wavel
       {"sw_bands", rad(n_sw_band)},
       {"lw_bands", rad(n_lw_band)},
       {"sw_bands_surface_tiles", rad(n_sw_band * n_surf_tile)},
@@ -220,8 +391,17 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
       {"lw_bands_radiation_levels", rad(n_lw_band * (number_of_layers + 1))},
       {"photolysis_pathways", rad(soc::n_pathway)},
       {"random_seed_size", 8},  // gfortran's random_seed(size=): 8 default integers
-      {"photol_species", 1},
+      {"photol_species", n_phot_spc},
   };
+  if (nml_.get_logical("cosp", "l_cosp", false)) {
+    // cosp_mod's sizes: 7 ISCCP optical depth bins and 7 pressure bins, 40 CloudSat levels, 15 backscatter bins
+    // (left out without COSP: no file of such a run outputs a COSP field)
+    dims.push_back({"cloud_subcols", nml_.get_int("cosp", "n_subcol_gen")});
+    dims.push_back({"isccp_ctp_tau_bins", 7 * 7});
+    dims.push_back({"cloudsat_levels", 40});
+    dims.push_back({"csat_lvls_atb_bins", 40 * 15});
+  }
+  return dims;
 }
 
 // The zoom axes of sync_multidata_field_dimensions (tile numbers are 1-based in the namelist, XIOS begins at 0).
@@ -400,8 +580,14 @@ void AtmPhysics::geometry() {
     // um_domain_init: delta_lambda = sum_X(delta) / (sum_X(ones) planet_radius) (set here when the mesh is not planar,
     // where the physics cannot read the mesh name)
     if (m.meshes.prime->is_spherical()) {
+      // (sum_X: the owned dofs, then the sum over the ranks)
       double sum_delta = 0.0, sum_ones = 0.0;
-      for (double v : delta.r) { sum_delta += v; sum_ones += 1.0; }
+      for (int k = 0; k < delta.fs->last_dof_owned(); ++k) {
+        sum_delta += delta.r[std::size_t(k)];
+        sum_ones += 1.0;
+      }
+      sum_delta = lfric::parallel::global_sum(sum_delta);
+      sum_ones = lfric::parallel::global_sum(sum_ones);
       lfric::physics::cderived_mod::delta_lambda = sum_delta / (sum_ones * nml_.get_real("extrusion", "planet_radius"));
       lfric::physics::cderived_mod::delta_phi = lfric::physics::cderived_mod::delta_lambda;
     }
@@ -474,7 +660,6 @@ void AtmPhysics::geometry() {
         const auto fs2d = m.spaces.get_fs(m.meshes.twod, 0, 0, FsKind::W3);
         std::vector<std::array<double, 3>> centre = {fs2d->nodal_coords(0)};
         const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(centre, false));
-        const double rad = cc.transform.scaled_radius;
         for (int c = 0; c < nc; ++c) {
           double a = 0.0, b = 0.0, h = 0.0;
           for (int df = 0; df < wx.ndf(); ++df) {
@@ -483,9 +668,8 @@ void AtmPhysics::geometry() {
             h = h + chi3[wx.dofmap_host(c, df)] * basis(0, df, 0);
           }
           const int ipanel = static_cast<int>(pid[cc.panel_id.fs().dofmap_host(c, 0)]);
-          double x, y, z, lon, lat, r;
-          lfric::coords::alphabetar2xyz(a, b, h + rad, ipanel, x, y, z);
-          lfric::idealised::xyz2llr(x, y, z, lon, lat, r);
+          double lon, lat, r;
+          lfric::kernels::chi2llr(cc.transform, a, b, h, ipanel, lon, lat, r);
           if (store.has("latitude")) { atm::Fld& f = store["latitude"]; f.r[f.fs->dofmap_host(c, 0)] = lat; }
           if (store.has("longitude")) { atm::Fld& f = store["longitude"]; f.r[f.fs->dofmap_host(c, 0)] = lon; }
         }
@@ -528,6 +712,9 @@ void AtmPhysics::geometry() {
 
 void AtmPhysics::initialise() {
   using atm::Store;
+  random_parameters_module_init(nml_);
+  // (RADAER's mode axes of the radiation fields need the spectral files' band counts and n_radaer_mode)
+  if (sections().rad && nml_.get_logical("aerosol", "l_radaer", false)) lfric::physics::socrates_setup::init(nml_, store.ncells);
   for (const auto& l : layout_table) {
     // (fields in the spaces the port lacks, such as W1 and the finite-difference ones, are not created:
     // a kernel call that needs one stops with a message)
@@ -556,7 +743,7 @@ void AtmPhysics::initialise() {
   if (sections().rad) lfric::physics::socrates_setup::init(nml_, store.ncells);
   if (sections().rad) {
     // gungho_model_mod's gas_calc_all at start-up
-    const double t0 = double(origin_sod(nml_.get_string("time", "calendar_origin")));
+    const double t0 = gas_start_offset(nml_);
     lfric::physics::socrates_setup::model_seconds_override() = t0;
     lfric::physics::socrates_setup::gas_now(nml_, t0);
   }
@@ -565,11 +752,18 @@ void AtmPhysics::initialise() {
   if (sections().jules && nml_.get_logical("jules_surface", "l_urban2t", false)) store.call("process_urban.1");
   store.call("initial_surface");
   store.call("initial_soil");
-  store.call("process_soil.1");
+  // (with ancillaries read from file process_soil runs from process_inputs, after the soil fields are filled)
+  if (!model_.settings.ancil.on) store.call("process_soil.1");
   store.call("initial_snow");
   geometry();
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
+  // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
+  if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
+  // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
+  if (model_.settings.ancil.on) ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  // gungho_init_fields: the random seed and the power laws of stochastic physics
+  if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
 }
 
 }  // namespace gungho_model
@@ -606,13 +800,15 @@ void AtmPhysics::map_physics_fields() {
   import_field(store["u_in_w3"], f.u_in_w3, nc);
   import_field(store["v_in_w3"], f.v_in_w3, nc);
   import_field(store["w_in_wth"], f.w_in_wth, nc);
-  import_field(store["u_physics"], f.u_physics, nc);
-  if (m.settings.smagorinsky.fast_um) {
+  if (m.settings.smagorinsky.fast_um || m.settings.smagorinsky.outer_um || m.settings.smagorinsky.end_um) {
     // smagorinsky_shear_kernel (map_physics_fields_alg): the 3D shear the boundary layer's blending reads
     lfric::Field sh(m.fs(lfric::FsKind::Wtheta), "shear");
     smagorinsky_shear(m, sh, f.u_physics);
     import_field(store["shear"], sh, nc);
   }
+  // (after the shear, whose stencil exchanges u_physics: the exchange also gives each annexed face the owning rank's
+  // value, which on several ranks differs from the local one in the last bit)
+  import_field(store["u_physics"], f.u_physics, nc);
   if (!rho_in_wth_p_.is_initialised()) rho_in_wth_p_ = lfric::Field(m.fs(lfric::FsKind::Wtheta), "rho_in_wth");
   sample_w3_to_wtheta(m, rho_in_wth_p_, m.rho);
   import_field(store["rho_in_wth"], rho_in_wth_p_, nc);
@@ -708,6 +904,111 @@ void date_at(const std::string& origin, long seconds, int& year, int& doy, int& 
 }
 }  // namespace
 
+void AtmPhysics::update_ancils(const int timestep) {
+  if (ancil_updater_) ancil_updater_->update(store, timestep);
+}
+
+// aerosol_ukca_alg (the end of a time step, after map_physics_fields): the UKCA step, GLOMAP-mode dust
+// (glomap_mode dust_and_clim) or full UKCA (glomap_mode ukca, chem_scheme offline_ox). The kernel's UKCA set-up
+// (um_ukca_init) runs on its first call.
+void AtmPhysics::aerosol_ukca() {
+  if (nml_.get_string("section_choice", "aerosol", "none") != "um") return;
+  const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
+  if (gm != "dust_and_clim" && gm != "ukca") return;
+  using namespace atm;
+  Model& m = model_;
+  Fld& mr_ice = fresh_like("mr_ice", "theta");
+  setval_X(mr_ice, store[mrn(imr_s)]);
+  if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn(imr_ci)]);
+  Store::setval(fresh_like("conv_cloud_lwp", "zh"), 0.0);
+  Store::setval(fresh_like("surf_albedo", "zh"), 0.0);
+  Store::setval(store.has("photol_rates") ? fresh("photol_rates") : store.create("photol_rates"), 0.0);
+  // aerosol_ukca_alg runs the photolysis kernels on a chemistry time step before the UKCA kernel: FastJX (photol_kernel)
+  // below; the prescribed scheme (pseudo_photol_kernel) is not ported (roadmap item 5). On the steps where neither runs
+  // (step 1 is not a chemistry step) the rates are the zeros of the field's start.
+  bool fastjx_step = false;
+  if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" &&
+      nml_.get_string("chemistry", "photol_scheme", "off") != "off") {
+    const int chem_ts = nml_.get_int("chemistry", "chem_timestep") / int(nml_.get_real("timestepping", "dt"));
+    if (int(m.timestep) % chem_ts == 0) {
+      if (nml_.get_string("chemistry", "photol_scheme", "off") != "fastjx")
+        throw std::runtime_error("aerosol_ukca: the prescribed photolysis (pseudo_photol_kernel) is not ported");
+      fastjx_step = true;
+    }
+  }
+  // the XIOS date of the step: year, month, day, hour, minute, second, and the (one-based) day of the year
+  const std::string origin = calendar_start(nml_);
+  const long secs = long(m.timestep) * long(m.settings.dt);
+  int year, doy, sod;
+  date_at(origin, secs, year, doy, sod);
+  static const int mdays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+  int month = 1, day = doy;
+  while (day > mdays[month - 1] + (month == 2 && leap)) day -= mdays[month - 1] + (month == 2 && leap), ++month;
+  const int now[7] = {year, month, day, sod / 3600, sod / 60 % 60, sod % 60, doy};
+  // ukca_scalar_gas_init_mod's mixing ratios
+  static const std::pair<const char*, double> gases[] = {
+      {"ccl4", 4.442e-10}, {"cfc113", 4.71e-10}, {"cfc114", 9.62e-11}, {"cfc115", 4.49e-11}, {"cfc11", 1.11e-09},
+      {"cfc12", 2.18e-09}, {"ch2br2", 18.0186e-12}, {"chbr3", 6.97904e-12}, {"ch4", 9.697e-07}, {"co2", 5.58e-04},
+      {"csul", 1.000e-09}, {"h1202", 3.788e-13}, {"h1211", 2.14e-11}, {"h1301", 1.70e-11}, {"h2", 3.453e-08},
+      {"h2402", 3.87e-12}, {"hfc125", 6.937e-12}, {"hfc134a", 5.158e-12}, {"hcfc141b", 4.092e-11},
+      {"hcfc142b", 3.637e-11}, {"hcfc22", 2.851e-10}, {"mebr", 3.009e-11}, {"meccl3", 2.775e-10}, {"mecl", 9.378e-10},
+      {"n2", 7.547e-01}, {"n2o", 4.800e-07}, {"o2", 2.314e-01}};
+  std::map<std::string, Sc> sc = {{"n_req_ukca_diags_3d", 0}, {"model_clock_get_step", int(m.timestep)},
+                                  {"timestep_number", int(m.timestep)}};
+  static const char* parts[7] = {"year", "month", "day", "hour", "minute", "second", "daynum"};
+  for (int i = 0; i < 7; ++i) {
+    sc[std::string("current_time_") + parts[i]] = now[i];
+    sc[std::string("previous_time_") + parts[i]] = ukca_previous_[i];
+  }
+  for (const auto& g : gases) sc[std::string("atmospheric_") + g.first] = g.second;
+  if (!ukca_geometry_) {
+    // get_detj_at_w3_fv(shifted mesh): det J of the shifted cells, levels 0..nlayers, as a Wtheta-like column
+    const lfric::Field dj = compute_detj_at_w3_shifted(m);
+    const auto dh = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dj.data());
+    Fld& d = store["detj_shifted"];
+    for (int c = 0; c < store.nowned; ++c)
+      for (int k = 0; k <= store.nlayers; ++k)
+        d.r[std::size_t(d.fs->dofmap_host(c, 0) + k)] = dh(dj.fs().dofmap_host(c, 0) + k);
+    // get_da_msl_proj (calc_da_msl_proj_code): the area of the cell's top face, projected to mean sea level
+    const lfric::Field& da = m.physics->da_at_w2;
+    const auto ah = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), da.data());
+    const bool sphere = m.meshes.prime->is_spherical();
+    const double radius = nml_.get_real("extrusion", "planet_radius");
+    const double ratio = radius / (radius + nml_.get_real("extrusion", "domain_height"));
+    Fld& ca = store["cell_area"];
+    for (int c = 0; c < store.nowned; ++c) {
+      const double top = ah(da.fs().dofmap_host(c, 4) + store.nlayers);
+      ca.r[std::size_t(ca.fs->dofmap_host(c, 0))] = sphere ? top * (ratio * ratio) : top;
+    }
+    ukca_geometry_ = true;
+  }
+  if (fastjx_step) {
+    // invoke_7: the aerosol and photolysis-rate fields the FastJX kernel reads; invoke_8: saturation mixing ratio of
+    // water (water_only) and the relative humidity fraction, clipped to [0, 1]; invoke_9: the surface albedo from the
+    // shortwave fluxes of the last radiation step, then the photolysis rates
+    const std::pair<const char*, double> zero_flds[] = {{"sulp_accum", 1.0e-25}, {"sulp_aitken", 1.0e-25},
+                                                       {"aod_sulp_accum", 1.0e3}, {"aod_sulp_aitken", 1.0e3},
+                                                       {"photol_rates_rts_jo2", 0.0}, {"photol_rates_rts_jo2b", 0.0}};
+    for (const auto& z : zero_flds) Store::setval(fresh_like(z.first, "theta"), z.second);
+    Fld& msat = fresh_like("msat", "theta");
+    Fld& rhf = fresh_like("rel_humid_frac", "theta");
+    Store::setval(msat, 0.0);
+    Store::setval(rhf, 0.0);
+    store.call("msat.1", {{"water_only", true}}, {{"state(igh_t)", "theta"}});
+    const Fld& mr_v = store[mrn(imr_v)];
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = mr_v.r[i] / msat.r[i];
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::max(0.0, rhf.r[i]);
+    for (std::size_t i = 0; i < rhf.r.size(); ++i) rhf.r[i] = std::min(1.0, rhf.r[i]);
+    store.call("calc_albedo", {});
+    store.call("photol", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
+                              {"longitude_w3", "longitude"}});
+  }
+  store.call("aerosol_ukca", sc, {{"state(igh_t)", "theta"}, {"state(igh_p)", "exner"}, {"latitude_w3", "latitude"},
+                                  {"longitude_w3", "longitude"}});
+  for (int i = 0; i < 7; ++i) ukca_previous_[i] = now[i];
+}
+
 // pressure_in_wth and temperature_in_wth (slow_physics: for microphysics or radiation)
 void AtmPhysics::rad_pressure_temperature() {
   using namespace atm;
@@ -721,30 +1022,66 @@ void AtmPhysics::rad_pressure_temperature() {
   X_times_Y(t, store["theta"], store["exner_in_wth"]);
 }
 
-// rad_cloud_alg: the cloud fields the radiation sees (only on a radiation time step)
-void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc) {
+// rad_cloud_alg: the cloud fields the radiation and COSP see (only on a radiation or COSP time step)
+void AtmPhysics::rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this) {
   using namespace atm;
   const Sections sc = sections();
-  if (!rad_this && !rad_inc) return;  // (the fields are empty then: no kernel needs them)
+  if (!rad_this && !rad_inc && !cosp_this) return;  // (the fields are empty then: no kernel needs them)
   const std::string rep = nml_.get_string("radiation", "cloud_representation");
-  if (rep != "combined" && rep != "conv_strat_liq_ice" && rep != "split")
-    throw std::runtime_error("atm physics: cloud_representation " + rep + " is not ported");
+  const bool conv_cloud = rep == "combined" || rep == "conv_strat_liq_ice" || rep == "split";
   for (const char* n : {"rand_seed", "n_cloud_layer", "radiative_cloud_fraction", "radiative_conv_fraction", "conv_liquid_fraction",
                         "conv_frozen_fraction", "conv_liquid_mmr", "conv_frozen_mmr", "conv_frozen_number"})
     fresh(n);
   int year, doy, sod;
-  date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(model_.settings.dt), year, doy, sod);
+  date_at(calendar_start(nml_), long(model_.timestep) * long(model_.settings.dt), year, doy, sod);
   // (the day of the year of the xios date is zero-based)
   store.call("rand_seed", {{"year", year}, {"day_of_year", doy - 1}, {"second_of_day", sod}, {"per_deg_lat", 100}});
-  const double rmdi = -1073741824.0;
-  const double allice = sc.cloud_um ? -20.0 : rmdi, startice = sc.cloud_um ? 263.15 : rmdi;
-  store.call("set_rad_cloud", {{"allicetdegc_def", allice}, {"starticetkelvin_def", startice}, {"zero_degrees_celsius", 273.15}});
-  if (nml_.get_logical("microphysics", "microphysics_casim", false) && sc.conv_um) {
-    // (a new field starts at zero, and the kernel adds to it)
-    Store::setval(store["conv_frozen_number"], 0.0);
-    store.call("casim_ice_act.2");
+  if (conv_cloud) {
+    const double rmdi = -1073741824.0;
+    const double allice = sc.cloud_um ? -20.0 : rmdi, startice = sc.cloud_um ? 263.15 : rmdi;
+    store.call("set_rad_cloud", {{"allicetdegc_def", allice}, {"starticetkelvin_def", startice}, {"zero_degrees_celsius", 273.15}});
+    if (nml_.get_logical("microphysics", "microphysics_casim", false) && sc.conv_um) {
+      // (a new field starts at zero, and the kernel adds to it)
+      Store::setval(store["conv_frozen_number"], 0.0);
+      store.call("casim_ice_act.2");
+    }
+  } else {
+    // (no_cloud, liquid_and_ice: the large-scale cloud only; the convective cloud fields stay unset)
+    setval_X(store["radiative_cloud_fraction"], store["area_fraction"]);
+    Store::setval(store["radiative_conv_fraction"], 0.0);
   }
   store.call("set_n_cloud_layer", {{"cloud_fraction_min", 0.001}});
+}
+
+// radaer_alg: RADAER's modal optical properties for the radiation, every n_radaer_step * n_radstep steps (aerosol = um,
+// a GLOMAP mode with l_radaer; slow_physics_alg calls it after illuminate_alg)
+void AtmPhysics::radaer_alg() {
+  using namespace atm;
+  if (nml_.get_string("section_choice", "aerosol", "none") != "um" || !nml_.get_logical("aerosol", "l_radaer", false)) return;
+  const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
+  if (gm != "climatology" && gm != "dust_and_clim" && gm != "ukca" && gm != "radaer_test") return;
+  const int n_radstep = nml_.get_int("radiation", "n_radstep");
+  const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+  if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
+  // (the optional diagnostics are not requested: write_diag and use_xios_io select output_main_diags_for_radaer)
+  store.call("radaer", {}, {{"dz_in_wth", "dz_wth"}, {"exner_in_w3", "exner"}, {"theta_in_wth", "theta"}});
+}
+
+// easyaerosol_alg: the EasyAerosol climatologies as the last aerosol mode of the radiation, every n_radaer_step * n_radstep steps
+// (slow_physics_alg calls it after radaer_alg, with easyaerosol_sw or easyaerosol_lw)
+void AtmPhysics::easyaerosol_alg() {
+  using namespace atm;
+  const bool sw = nml_.get_logical("aerosol", "easyaerosol_sw", false), lw = nml_.get_logical("aerosol", "easyaerosol_lw", false);
+  if (!sw && !lw) return;
+  namespace upi = lfric::physics::um_physics_init_mod;
+  namespace soc = lfric::physics::socrates_init_mod;
+  const int n_radstep = nml_.get_int("radiation", "n_radstep");
+  const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+  if (((int(model_.timestep) - 1) % (n_radaer_step * n_radstep)) != 0) return;
+  store.call("easyaerosol_aer", {{"mode_dimen", upi::mode_dimen}});
+  if (sw)
+    store.call("easyaerosol_sw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_radaer_step", n_radaer_step}, {"n_sw_band", soc::n_sw_band}});
+  if (lw) store.call("easyaerosol_lw", {{"n_radaer_mode", upi::n_radaer_mode}, {"n_lw_band", soc::n_lw_band}});
 }
 
 // illuminate_alg: the kernel is not run the first time, and sees the date saved by the call before
@@ -755,9 +1092,99 @@ void AtmPhysics::illuminate_alg() {
     store.call("illuminate", {{"timestep", int(model_.timestep)}, {"dt", s.dt}, {"current_year", illuminate_year_},
                               {"day_of_year", illuminate_doy_}, {"second_of_day", illuminate_sod_}});
   int sod;
-  date_at(nml_.get_string("time", "calendar_origin"), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
+  date_at(calendar_start(nml_), long(model_.timestep) * long(s.dt), illuminate_year_, illuminate_doy_, sod);
   illuminate_sod_ = double(sod);
   illuminate_first_call_ = false;
+}
+
+// cosp_alg: the cosp kernel on the step's atmosphere (after the PC2 response to the radiation)
+void AtmPhysics::cosp_alg(bool diag_always_on) {
+  using namespace atm;
+  const Settings& s = model_.settings;
+  // pressure on W3 levels
+  Fld& p_w3 = fresh_like("pressure_in_w3", "exner");
+  setval_X(p_w3, store["exner"]);
+  const double inv_kappa = 1.0 / s.kappa;
+  for (double& x : p_w3.r) x = std::pow(x, inv_kappa);
+  inc_a_times_X(s.p_zero, p_w3);
+  // total ice mass and number fields
+  Fld& mr_ice = fresh_like("mr_ice", "theta");
+  setval_X(mr_ice, store[mrn_n(imr_s)]);
+  fresh_like("n_ice", "theta");
+  if (nml_.get_logical("microphysics", "microphysics_casim", false)) {
+    inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
+    setval_X(store["n_ice"], store["ni_mphys"]);
+    inc_X_plus_Y(store["n_ice"], store["ns_mphys"]);
+  }
+  // initialise_diags_for_cosp: a diagnostic that is not sampled is an empty field
+  struct DiagSpec {
+    const char* id;
+    int ndata;      // values per dof
+    bool wtheta;    // else the 2D mesh
+    bool wtheta_multi;
+  };
+  const int nlev = store.nlayers;
+  const int n_subcol = nml_.get_int("cosp", "n_subcol_gen");
+  static const DiagSpec specs[] = {
+      {"cosp__sunlit_mask", 1, false, false},
+      {"cosp__isccp_ctp_tau", 7 * 7, false, false},
+      {"cosp__calipso_total_backscatter", 0, true, true},
+      {"cosp__calipso_low_cloud", 1, false, false},
+      {"cosp__calipso_low_cloud_mask", 1, false, false},
+      {"cosp__calipso_mid_cloud", 1, false, false},
+      {"cosp__calipso_mid_cloud_mask", 1, false, false},
+      {"cosp__calipso_high_cloud", 1, false, false},
+      {"cosp__calipso_high_cloud_mask", 1, false, false},
+      {"cosp__calipso_cfad_sr_40_lvls", 15 * 40, false, false},
+      {"cosp__calipso_cf_40_lvls_liq", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_ice", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_undet", 40, false, false},
+      {"cosp__calipso_cf_40_lvls_mask", 40, false, false},
+      {"cosp__cloud_thermal_absorptivity", 1, true, false},
+      {"cosp__cloud_solar_extinction", 1, true, false}};
+  for (const DiagSpec& d : specs) {
+    if (!(diag_always_on || sampled(d.id))) {
+      Fld e;
+      e.name = d.id;
+      e.empty = true;
+      e.r.assign(1, 0.0);
+      store.add(std::move(e));
+    } else if (d.wtheta) {
+      Fld& f = store.create_like(d.id, store["theta"]);
+      if (d.wtheta_multi) {
+        // (the subcolumn axis of the backscatter: n_subcol_gen values at each Wtheta dof)
+        f.ndata = n_subcol;
+        f.r.assign(f.r.size() * std::size_t(n_subcol), real_unset());
+      }
+    } else {
+      store.create_2d(d.id, d.ndata);
+    }
+  }
+  (void)nlev;
+  namespace mi = lfric::physics::mphys_inputs_mod;
+  namespace mp = lfric::physics::mphys_psd_mod;
+  // (the diagnostics are cosp_alg's local fields: the kernel's outputs; nothing reads them in this phase)
+  store.call("cosp", {{"n_subcol_gen", n_subcol}, {"cosp_x1r", mi::x1r}, {"cosp_x2r", mi::x2r}, {"cosp_x1g", mp::x1g},
+                      {"cosp_x2g", mp::x2g}, {"cosp_x4g", mp::x4g}});
+  // output_diags_for_cosp (cosp_diags_mod.x90), called by cosp_alg when write_diag and use_xios_io: each diagnostic that
+  // init_diag made a field of (sampled, or always on) is written in the order of the module, by write_field_generic
+  // (a column per owned cell: ndata times the levels values, as the Fortran field holds them).
+  // UPSTREAM_ISSUES N35: level 0 of calipso_total_backscatter is never set by the Fortran (cosp_mod fills levels 1 to nlayers of
+  // a field dimensioned from level 0). LFRic's field initialiser gives a field that signalling value only when IEEE invalid
+  // halting is on (field_real64_mod.F90 322-336), and then XIOS's average stops the Fortran with SIGFPE. The build without the
+  // trap that makes the reference file (install/lfric_atm.xios-par-notrap) leaves it uninitialised, so the file holds the heap's
+  // leftovers there: not reproducible. The port keeps the signalling NaN it gives every unset value (real_unset), which XIOS
+  // averages to NaN; the regression test leaves that one level out of the comparison.
+  if (nml_.get_logical("io", "write_diag", false) && nml_.get_logical("io", "use_xios_io", false) && model_.output) {
+    for (const DiagSpec& d : specs) {
+      const atm::Fld& f = store[d.id];
+      if (f.empty) continue;
+      const std::size_t ncell = std::size_t(store.ncells);
+      if (ncell == 0 || f.r.size() % ncell != 0) throw std::runtime_error("cosp: output of " + std::string(d.id) + ": size is not a multiple of the cells");
+      model_.output->write_columns(d.id, f.r.data(), int(f.r.size() / ncell), store.nowned);
+    }
+  }
+  for (const DiagSpec& d : specs) store.erase(d.id);
 }
 
 // rad_tile_alg: the surface albedos for the radiation
@@ -766,16 +1193,14 @@ void AtmPhysics::rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc) {
   namespace soc = lfric::physics::socrates_init_mod;
   if (!(sc.rad || sc.jules)) return;
   const int n_surf_tile = lfric::physics::jules_control_init_mod::n_surf_tile;
-  // (without radiation n_lw_band is never set: the reference's integer fill)
-  const int n_lw_band = sc.rad ? soc::n_lw_band : 31173;
+  const int n_lw_band = soc::n_lw_band;
   if (sc.rad) {
     store.create_2d("tile_sw_direct_albedo", soc::n_sw_band * n_surf_tile);
     store.create_2d("tile_sw_diffuse_albedo", soc::n_sw_band * n_surf_tile);
   }
-  if (sc.rad)
-    store.create_2d("tile_lw_albedo", n_lw_band * n_surf_tile);
-  else
-    fresh("tile_lw_albedo");
+  // (without radiation n_lw_band is never set and the Fortran sizes this field from an integer fill, 31173 bands:
+  // gigabytes on a large mesh. Only the radiation kernels read it, so one value per column stands in.)
+  store.create_2d("tile_lw_albedo", sc.rad ? n_lw_band * n_surf_tile : 1);
   const bool inc_albedos = sc.rad && nml_.get_logical("radiation", "l_inc_radstep", false);
   if (inc_albedos) {
     store.create_2d("tile_swinc_direct_albedo", soc::n_swinc_band * n_surf_tile);
@@ -888,9 +1313,9 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   const Settings& s = m.settings;
   const int nc = store.ncells;
   const double dt = s.dt;
-  // (h2o is mr_n(imr_v) here: h2o_rad_opt other than the mixing ratio is not ported)
-  if (nml_.get_string("radiative_gases", "h2o_rad_opt", "") == "ancil") throw std::runtime_error("atm physics: h2o_rad_opt ancil is not ported");
-  const Alias alias = {{"h2o", mrn_n(imr_v)}, {"o3", "ozone"}, {"mr(imr_cl)", mrn_n(imr_cl)}, {"dz_in_wth", "dz_wth"}};
+  // (h2o_rad_opt 'ancil': the gas is the chemistry field h2o, which the store holds under that name)
+  Alias alias = {{"h2o", mrn_n(imr_v)}, {"o3", "ozone"}, {"mr(imr_cl)", mrn_n(imr_cl)}, {"dz_in_wth", "dz_wth"}};
+  if (nml_.get_string("radiative_gases", "h2o_rad_opt", "") == "ancil") alias.erase("h2o");
   const bool rad_any = rad_this || rad_inc;
   if (rad_any) {
     fresh("d_mass");
@@ -922,6 +1347,30 @@ void AtmPhysics::radiation_alg(bool rad_this, bool rad_inc) {
   inc_X_divideby_Y(d, store["exner_in_wth"]);
 }
 
+// get_da_at_w2 as a physics kernel sees it. The Fortran's is one cached field; the first loop that reads it into
+// the depth-1 halo (sample_initial_u at the start, else the wind transport of the first step) exchanges it, which
+// also gives each annexed face the owning rank's value (the two cells of a face give values that differ in the last
+// bit). The slow physics of the first step, before that transport, sees the local values.
+// Only three things read dA into the halo: sample_initial_u (smp_init_wind), the native-W2 wind transport
+// (native_w2_wind_transport) and the Smagorinsky stencils. With none of them on (nwp_gal10: dA stays as
+// calc_dA_at_w2 left it) nothing ever exchanges it, and the physics sees the local values for the whole run: a
+// bl_imp_du input that differed at annexed faces of 6-rank runs, hence the 10 m wind and wind speed (Finding 13).
+const lfric::Field& AtmPhysics::da_now(const bool slow) {
+  const lfric::Field& da = model_.physics->da_at_w2;
+  if (!model_.settings.smp_init_wind && !model_.settings.transport.native_w2_wind_transport &&
+      !model_.settings.smagorinsky.on)
+    return da;
+  if (slow && first_slow_step_ < 0) first_slow_step_ = long(model_.timestep);
+  if (slow && long(model_.timestep) == first_slow_step_ && !model_.settings.smp_init_wind) return da;
+  if (da.fs().mesh().halo_depth() < 1) return da;
+  if (!da_exchanged_.is_initialised()) {
+    da_exchanged_ = lfric::Field(da.fs_ptr(), "dA_at_w2_exchanged");
+    lfric::builtins::setval_X(da_exchanged_, da);
+    da_exchanged_.halo_exchange(1);
+  }
+  return da_exchanged_;
+}
+
 void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr) {
   using namespace atm;
   Model& m = model_;
@@ -932,11 +1381,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   (void)du;
   if (m.timestep == 1 && nml_.get_logical("microphysics", "microphysics_casim", false)) casim_activate_alg(true, "theta");
   const Sections sc = sections();
-  if (p.external_forcing && (p.theta_forcing != "temp_tend" && p.theta_forcing != "none"))
+  if (p.external_forcing && (p.theta_forcing != "temp_tend" && p.theta_forcing != "none" && p.theta_forcing != "nudging"))
     throw std::runtime_error("atm physics: this theta forcing is not ported");
-  if (p.external_forcing && (p.wind_forcing != "none" || p.wind_relaxation || p.vapour_relaxation || p.vapour_forcing_kind != "none"))
+  if (p.external_forcing && ((p.wind_forcing != "none" && p.wind_forcing != "nudging") || p.wind_relaxation || p.vapour_relaxation || p.vapour_forcing_kind != "none"))
     throw std::runtime_error("atm physics: this external forcing is not ported");
-  if (sc.cloud_um && !sc.pc2 && nml_.get_string("cloud", "scheme") != "bimodal") throw std::runtime_error("atm physics: cloud schemes other than pc2 and bimodal are not ported");
+  if (sc.cloud_um && !sc.pc2 && nml_.get_string("cloud", "scheme") != "bimodal" && nml_.get_string("cloud", "scheme") != "smith")
+    throw std::runtime_error("atm physics: cloud schemes other than pc2, bimodal and smith are not ported");
   planet_constants_mod_init();
   update_tile_temperature();
 
@@ -964,11 +1414,13 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     // the forcings are computed on the model's fields: dtheta_forcing_p_ holds the theta increment
     if (!dtheta_forcing_p_.is_initialised()) dtheta_forcing_p_ = lfric::Field(m.fs(lfric::FsKind::Wtheta), "dtheta_forcing");
     lfric::builtins::setval_c(dtheta_forcing_p_, 0.0);
-    if (p.theta_forcing == "temp_tend") temp_tend_profile(m, dtheta_forcing_p_, f.exner_in_wth, time_now);
-    if (p.theta_relaxation) theta_relax(m, dtheta_forcing_p_, m.theta, time_now);
-    const bool wind_done = p.geostrophic_forcing || p.vertadvect_forcing;
     lfric::Field du_forcing(du.fs_ptr(), "du_forcing");
-    lfric::builtins::setval_c(du_forcing, 0.0);
+    if (p.theta_forcing == "temp_tend") temp_tend_profile(m, dtheta_forcing_p_, f.exner_in_wth, time_now);
+    // external_forcing_alg's nudging: the reference fields, the tropopause, and the theta and wind increments
+    if (p.theta_forcing == "nudging") nudging_forcing(m, dtheta_forcing_p_, du_forcing, time_now);
+    if (p.theta_relaxation) theta_relax(m, dtheta_forcing_p_, m.theta, time_now);
+    const bool wind_done = p.geostrophic_forcing || p.vertadvect_forcing || p.wind_forcing == "nudging";
+    if (p.wind_forcing != "nudging") lfric::builtins::setval_c(du_forcing, 0.0);
     if (p.geostrophic_forcing) geostrophic_forcing(m, du_forcing, time_now);
     if (p.vertadvect_forcing) {
       lfric::Field dmv_p(m.fs(lfric::FsKind::Wtheta), "dmv_forcing"), dmcl_p(m.fs(lfric::FsKind::Wtheta), "dmcl_forcing");
@@ -1004,6 +1456,31 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     }
   }
 
+  // slow_physics_alg with aerosol = 'um' on the model's mesh: locate_tropopause_alg, glomap_aerosol_alg (the
+  // GLOMAP climatology's particle properties and cloud droplet number) and strat_aerosol_alg
+  if (nml_.get_string("section_choice", "aerosol", "none") == "um") {
+    if (nml_.get_logical("multires_coupling", "coarse_rad_aerosol", false))
+      throw std::runtime_error("atm physics: coarse_rad_aerosol is not ported");
+    const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
+    const bool radaer = nml_.get_logical("aerosol", "l_radaer", false);
+    const bool strat = nml_.get_logical("aerosol", "sulphuric_strat_climatology", false);
+    const bool clim = gm == "climatology" || gm == "dust_and_clim";
+    if (strat || ((clim || gm == "ukca" || gm == "radaer_test") && radaer)) {
+      fresh("trop_level");
+      store.call("locate_tropopause");
+    }
+    if (clim && (nml_.get_string("aerosol", "activation_scheme", "fixed") == "jones" || radaer)) {
+      Fld& mr_ice = fresh_like("mr_ice", "theta");
+      setval_X(mr_ice, store[mrn(imr_s)]);
+      if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn(imr_ci)]);
+      const int n_radstep = nml_.raw("radiation", "n_radstep") ? nml_.get_int("radiation", "n_radstep") : 1;
+      const int n_radaer_step = nml_.raw("aerosol", "n_radaer_step") ? nml_.get_int("aerosol", "n_radaer_step") : 1;
+      const bool rad_this_tstep = (int(m.timestep) - 1) % (n_radaer_step * n_radstep) == 0;
+      store.call("glomap_aerosol", {{"rad_this_tstep", rad_this_tstep}}, {{"theta_in_wth", "theta"}, {"mr_n", mrn(imr_v)}});
+    }
+    if (strat) store.call("strat_aerosol.2");
+  }
+
   // dmr_mphys: the increments of the mixing ratios, zero
   for (int i = 0; i < nummr; ++i) {
     Fld& d = fresh_like(dmrn("dmr_mphys", i), "theta");
@@ -1020,27 +1497,49 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       store.call("casim", {}, {{"dry_rho_in_w3", "rho"}, {"dcfl", "dcfl_mphys"}, {"dcff", "dcff_mphys"}, {"dbcf", "dbcf_mphys"},
                                {"theta_inc", "dtheta_mphys"}});
     } else {
+      // (mphys_alg: the ice nucleation temperature from the GLOMAP dust, before the scheme)
+      if (nml_.get_logical("microphysics", "prog_tnuc", false)) store.call("lsp_prognostic_tnuc");
       store.call("mphys", {}, {{"dry_rho_in_w3", "rho"}});
     }
     if (nml_.get_logical("microphysics", "turb_gen_mixph", false)) store.call("mphys_turb_gen.2", {}, {{"dz_in_wth", "dz_wth"}});
     if (store.has("dmv_mphys")) setval_X(store["dmv_mphys"], store[dmrn("dmr_mphys", imr_v)]);
   }
 
+  // flexchem_alg: before the radiation, which reads the abundances
+  if (nml_.get_string("section_choice", "chemistry", "none") == "um" && nml_.get_string("chemistry", "chem_scheme", "none") == "flexchem")
+    flexchem_alg();
+
   // the radiation: the cloud for it, the sun, the albedos, then the fluxes
-  bool rad_this = false, rad_inc = false;
+  bool rad_this = false, rad_inc = false, cosp_this = false, cosp_always = false;
   if (sc.rad) {
     if (nml_.get_string("physics", "radiation_placement") != "slow") throw std::runtime_error("atm physics: radiation_placement other than slow is not ported");
-    if (nml_.get_logical("cosp", "l_cosp", false)) throw std::runtime_error("atm physics: cosp is not ported");
+    if (nml_.get_logical("cosp", "l_cosp", false)) {
+      // cosp_diags_this_tstep: l_cosp and any COSP diagnostic sampled (diagnostic_to_be_sampled: always when
+      // diag_always_on_sampling or not use_xios_io, else when an enabled XIOS file outputs it this step).
+      static const char* const cosp_diags[] = {
+          "cosp__sunlit_mask", "cosp__isccp_ctp_tau", "cosp__calipso_total_backscatter", "cosp__calipso_low_cloud",
+          "cosp__calipso_low_cloud_mask", "cosp__calipso_mid_cloud", "cosp__calipso_mid_cloud_mask",
+          "cosp__calipso_high_cloud", "cosp__calipso_high_cloud_mask", "cosp__calipso_cfad_sr_40_lvls",
+          "cosp__calipso_cf_40_lvls_liq", "cosp__calipso_cf_40_lvls_ice", "cosp__calipso_cf_40_lvls_undet",
+          "cosp__calipso_cf_40_lvls_mask", "cosp__cloud_thermal_absorptivity", "cosp__cloud_solar_extinction"};
+      cosp_always = nml_.get_logical("io", "diag_always_on_sampling", false) || !nml_.get_logical("io", "use_xios_io", false);
+      cosp_this = cosp_always;
+      for (const char* d : cosp_diags) cosp_this = cosp_this || sampled(d);
+      // (n_cosp_step other than 1 integrates the lit fraction over several steps: illuminate does not)
+      if (cosp_this && nml_.get_int("cosp", "n_cosp_step") != 1) throw std::runtime_error("atm physics: n_cosp_step other than 1 is not ported");
+    }
     rad_this = ((m.timestep - 1) % nml_.get_int("radiation", "n_radstep")) == 0;
     // (gungho_driver's step ended the last step with gas_calc_all, at that step's date)
-    const double t_gas = double(m.timestep - 1) * dt + double(origin_sod(nml_.get_string("time", "calendar_origin")));
+    const double t_gas = double(m.timestep - 1) * dt + gas_start_offset(nml_);
     lfric::physics::socrates_setup::model_seconds_override() = t_gas;
     lfric::physics::socrates_setup::gas_now(nml_, t_gas);
     rad_pressure_temperature();
     rad_inc = nml_.get_logical("radiation", "l_inc_radstep", false) &&
               (rad_this || ((m.timestep - 1) % nml_.get_int("radiation", "n_inc_radstep")) == 0);
-    rad_cloud_alg(rad_this, rad_inc);
+    rad_cloud_alg(rad_this, rad_inc, cosp_this);
     illuminate_alg();
+    radaer_alg();
+    easyaerosol_alg();
   }
   rad_tile_alg(sc, rad_this, rad_inc);
   if (sc.rad) radiation_alg(rad_this, rad_inc);
@@ -1054,10 +1553,13 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
                 {"dcfl_pc2_inc", "dcfl_pc2_rad"}, {"dbcf_pc2_inc", "dbcf_pc2_rad"}});
   }
 
+  // CFMIP Observation Simulator Package (COSP), after the PC2 response to the radiation
+  if (sc.rad && cosp_this) cosp_alg(cosp_always);
+
   // jules_exp_alg
   if (sc.bl) {
     const long seconds = long(m.timestep) * long(dt);
-    const std::string origin = nml_.get_string("time", "calendar_origin");
+    const std::string origin = calendar_start(nml_);
     // (the surface fluxes are the specified ones only with the specified_scalars boundary condition; else rmdi)
     const std::string flux_bc = nml_.get_string("blayer", "flux_bc_opt", "");
     double flux_h = -1073741824.0, flux_e = -1073741824.0;
@@ -1102,11 +1604,72 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
     const int doy = day_of_year_at(origin, seconds) ;
+    // (the PSy-lite's exchanges of the fields jules_exp reads by stencil; buddy_sea on reads depth 1)
+    for (const char* n : {"u_in_w3", "v_in_w3", "tile_fraction", "sea_u_current_ptr", "sea_v_current_ptr"})
+      if (store.has(n) && !store[n].empty) store.halo_exchange(n);
     store.call("jules_exp", {{"day_of_year", doy}, {"second_of_day", int((seconds + origin_sod(origin)) % 86400)}, {"flux_e", flux_e}, {"flux_h", flux_h}});
   }
 
+  // bl_hoc_exp_alg (bl_scheme HoC): the higher-order-closure explicit boundary layer, the W2 copies of rhokm, wetrho
+  // and surf_interp (interp_edge), the counter-gradient stress on W2, then the explicit stress on W2
+  const bool bl_hoc = sc.bl && nml_.get_string("blayer", "bl_scheme", "Kprof") == "HoC";
+  if (bl_hoc) {
+    using lfric::FsKind;
+    if (nml_.get_string("convection", "cv_scheme", "gregory_rowntree") == "comorph" && sc.conv_um)
+      throw std::runtime_error("atm physics: bl_hoc_exp_alg with l_calc_tau_at_p (CoMorph) is not ported");
+    for (const char* n : {"master_length", "rhogamu_bl", "rhogamv_bl", "rhogamt_bl", "rhogamq_bl", "tke_shr_prod",
+                          "tke_boy_prod", "tke_dissp", "sm25", "sh25", "dbdz", "dvdzm", "fd_taux", "fd_tauy",
+                          "rhogamu_w3", "rhogamv_w3", "leonard_klm_tke", "leonard_klh_tke"})
+      if (store.has(n)) fresh(n);
+    Fld& mr_ice = fresh_like("mr_ice", "theta");
+    setval_X(mr_ice, store[mrn_n(imr_s)]);
+    if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
+    store.call("bl_hoc_exp");
+    // (the PSy's exchanges of interp_edge's inputs; its loops run to halo depth 1)
+    for (const char* n : {"rhokm_bl", "wetrho_in_w3", "surf_interp", "w2_rmultiplicity"}) store.halo_exchange(n);
+    const int bl_levels = nml_.get_int("blayer", "bl_levels");
+    Store::setval(store["rhokm_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", false}, {"n_surf_interp", bl_levels}},
+               {{"surf_interp", "rhokm_bl"}, {"surf_interp_w2", "rhokm_w2"}}, store.nhalo1);
+    Store::setval(store["wetrho_in_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", false}, {"n_surf_interp", bl_levels}},
+               {{"surf_interp", "wetrho_in_w3"}, {"surf_interp_w2", "wetrho_in_w2"}}, store.nhalo1);
+    Store::setval(store["surf_interp_w2"], 0.0);
+    store.call("interp_edge.1", {{"sw_on", true}, {"n_surf_interp", 11}}, {}, store.nhalo1);  // (n_surf_interp of jules_control_init_mod)
+    Store::setval(store["tau_w2"], 0.0);
+    // rhogam_w2: set_wind of (rhogamu_w3, rhogamv_w3, 0), divided by the face areas
+    auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
+      auto it = port_tmp_.find(n);
+      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
+      return it->second;
+    };
+    const auto w2_from_w3 = [&](const char* w2name, const char* xname, const char* yname) {
+      Fld& z = fresh_like(std::string(w2name) + "_z", "theta");
+      Store::setval(z, 0.0);
+      lfric::Field& px = pf(xname, FsKind::W3);
+      lfric::Field& py = pf(yname, FsKind::W3);
+      lfric::Field& pz = pf((std::string(w2name) + "_z").c_str(), FsKind::Wtheta);
+      lfric::Field& pw = pf(w2name, FsKind::W2);
+      export_field(store[xname], px, nc);
+      export_field(store[yname], py, nc);
+      export_field(z, pz, nc);
+      set_wind(m, pw, px, py, pz);
+      Fld& w2 = store.has(w2name) ? store[w2name] : store.create_like(w2name, store["u_physics"]);
+      import_field(w2, pw, nc);
+      Fld& dA = store.create_like("dA", w2);
+      import_field(dA, da_now(true), nc);
+      inc_X_divideby_Y(w2, dA);
+      store.erase("dA");
+    };
+    w2_from_w3("rhogam_w2", "rhogamu_w3", "rhogamv_w3");
+    const std::string formdrag = nml_.get_string("jules_surface", "formdrag");
+    if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
+    if (formdrag == "dist_drag") w2_from_w3("fd_tau_w2", "fd_taux", "fd_tauy");
+    store.call("bl_hoc_exp_du.1", {}, {});
+  }
+
   // bl_exp_alg
-  if (sc.bl) {
+  if (sc.bl && !bl_hoc) {
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn_n(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn_n(imr_ci)]);
@@ -1125,7 +1688,9 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       if (store.has(n)) fresh(n);
     store.call("bl_exp");
     for (const char* n : {"rhokm_w2", "surf_interp_w2", "ngstress_w2", "wetrho_in_w2", "tau_w2"}) Store::setval(store[n], 0.0);
-    store.call("interp_bl");
+    // (interp_bl loops to halo depth 1, after the PSy's exchanges of its inputs)
+    for (const char* n : {"rhokm_bl", "surf_interp", "ngstress_bl", "wetrho_in_w3", "w2_rmultiplicity"}) store.halo_exchange(n);
+    store.call("interp_bl", {}, {}, store.nhalo1);
     const std::string formdrag = nml_.get_string("jules_surface", "formdrag");
     if (formdrag != "dist_drag" && formdrag != "none") throw std::runtime_error("atm physics: formdrag other than dist_drag and none is not ported");
     if (formdrag == "dist_drag") {
@@ -1148,7 +1713,7 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
       set_wind(m, pw, px, py, pz);
       import_field(store["fd_tau_w2"], pw, nc);
       Fld& dA = store.create_like("dA", store["fd_tau_w2"]);
-      import_field(dA, f.da_at_w2, nc);
+      import_field(dA, da_now(true), nc);
       inc_X_divideby_Y(store["fd_tau_w2"], dA);
       store.erase("dA");
     }
@@ -1188,27 +1753,12 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     inc_X_plus_Y(totalppn, store["conv_snow"]);
     store.call("spectral_gwd", {}, {{"latitude_w3", "latitude"}});
     X_divideby_Y(store["dtheta_spectral_gwd"], store["dtemp_spectral_gwd"], store["exner_in_wth"]);
-    // map_drag_incs_alg: set_wind of the increments, the vertical one zero
-    auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
-      auto it = port_tmp_.find(n);
-      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
-      return it->second;
-    };
-    lfric::Field& pdu = pf("du_spectral_gwd", FsKind::W3);
-    lfric::Field& pdv = pf("dv_spectral_gwd", FsKind::W3);
-    lfric::Field& pdw = pf("dw_drag_inc", FsKind::Wtheta);
-    lfric::Field& pdrag = pf("du_drag_inc", FsKind::W2);
-    export_field(store["du_spectral_gwd"], pdu, nc);
-    export_field(store["dv_spectral_gwd"], pdv, nc);
-    lfric::builtins::setval_c(pdw, 0.0);
-    set_wind(m, pdrag, pdu, pdv, pdw);
   }
 
   // orographic_drag_alg (slow placement): the UM blocking and wave drag over the columns with sub-grid orography
   const bool orog_drag = nml_.get_string("section_choice", "orographic_drag", "none") == "um";
   if (orog_drag) {
     using lfric::FsKind;
-    if (spectral_gwd) throw std::runtime_error("atm physics: spectral and orographic drag together are not ported");
     if (nml_.get_string("physics", "orographic_drag_placement", "slow") != "slow")
       throw std::runtime_error("atm physics: orographic_drag_placement other than slow is not ported");
     if (nml_.get_logical("physics", "limit_drag_incs", false)) throw std::runtime_error("atm physics: limit_drag_incs is not ported");
@@ -1230,20 +1780,83 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     X_plus_Y(store["dv_orographic_drag"], store["dv_orog_blk"], store["dv_orog_gwd"]);
     X_plus_Y(store["dtemp_orographic_drag"], store["dtemp_orog_blk"], store["dtemp_orog_gwd"]);
     X_divideby_Y(store["dtheta_orographic_drag"], store["dtemp_orographic_drag"], store["exner_in_wth"]);
-    // map_drag_incs_alg: set_wind of the increments, the vertical one zero
+  }
+
+  // slow_physics_alg: the spectral and orographic wind increments mapped to W2 together (map_drag_incs_alg:
+  // set_wind, the vertical increment zero); with both schemes their W3 increments are summed first.
+  if (spectral_gwd || orog_drag) {
+    using lfric::FsKind;
     auto pf = [&](const char* n, FsKind k) -> lfric::Field& {
       auto it = port_tmp_.find(n);
       if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
       return it->second;
     };
-    lfric::Field& pdu = pf("du_orographic_drag", FsKind::W3);
-    lfric::Field& pdv = pf("dv_orographic_drag", FsKind::W3);
+    if (spectral_gwd && orog_drag) {
+      inc_X_plus_Y(store["du_spectral_gwd"], store["du_orographic_drag"]);
+      inc_X_plus_Y(store["dv_spectral_gwd"], store["dv_orographic_drag"]);
+    }
+    const char* su = spectral_gwd ? "du_spectral_gwd" : "du_orographic_drag";
+    const char* sv = spectral_gwd ? "dv_spectral_gwd" : "dv_orographic_drag";
+    lfric::Field& pdu = pf(su, FsKind::W3);
+    lfric::Field& pdv = pf(sv, FsKind::W3);
     lfric::Field& pdw = pf("dw_drag_inc", FsKind::Wtheta);
     lfric::Field& pdrag = pf("du_drag_inc", FsKind::W2);
-    export_field(store["du_orographic_drag"], pdu, nc);
-    export_field(store["dv_orographic_drag"], pdv, nc);
+    export_field(store[su], pdu, nc);
+    export_field(store[sv], pdv, nc);
     lfric::builtins::setval_c(pdw, 0.0);
     set_wind(m, pdrag, pdu, pdv, pdw);
+  }
+
+  // electric_main_alg (electric = 'um', placement 'slow'): the McCaul lightning scheme on the mixing ratios at the
+  // start of the step. It makes only diagnostics and its flash potential, which nothing else reads.
+  if (nml_.get_string("section_choice", "electric", "none") == "um") {
+    if (nml_.get_string("physics", "electric_placement", "slow") != "slow")
+      throw std::runtime_error("atm physics: electric_placement other than 'slow' is not ported");
+    electric_main(dt);
+  }
+
+  // leonard_term_alg (with the UM boundary layer): the Leonard term's increments, from the state at the start of the step
+  const bool leonard = nml_.get_logical("mixing", "leonard_term", false) &&
+                       nml_.get_string("section_choice", "boundary_layer", "none") == "um";
+  if (leonard) {
+    using lfric::FsKind;
+    if (nml_.get_logical("mixing", "leonard_inc_with_bl", false))
+      throw std::runtime_error("atm physics: leonard_inc_with_bl is not ported");
+    auto lf = [&](const char* n, FsKind k) -> lfric::Field& {
+      auto it = port_tmp_.find(n);
+      if (it == port_tmp_.end()) it = port_tmp_.emplace(n, lfric::Field(m.fs(k), n)).first;
+      return it->second;
+    };
+    auto from_store = [&](const std::string& n, FsKind k) -> lfric::Field& {
+      lfric::Field& p = lf(("leonard_in_" + n).c_str(), k);
+      export_field(store[n], p, nc);
+      return p;
+    };
+    LeonardInputs in{};
+    in.mr_v = &from_store(mrn_n(imr_v), FsKind::Wtheta);
+    in.mr_cl = &from_store(mrn_n(imr_cl), FsKind::Wtheta);
+    in.mr_s = &from_store(mrn_n(imr_s), FsKind::Wtheta);
+    in.theta = &m.theta;
+    in.u = &m.u;
+    in.rho = &m.rho;
+    in.exner_in_wth = &from_store("exner_in_wth", FsKind::Wtheta);
+    in.wetrho_in_w2 = &from_store("wetrho_in_w2", FsKind::W2);
+    in.wetrho_in_w3 = &from_store("wetrho_in_w3", FsKind::W3);
+    if (nml_.get_logical("mixing", "leonard_tke", false)) {
+      if (!bl_hoc) throw std::runtime_error("atm physics: leonard_tke needs bl_scheme HoC");
+      in.klm_tke = &from_store("leonard_klm_tke", FsKind::Wtheta);
+      in.klh_tke = &from_store("leonard_klh_tke", FsKind::W3);
+    }
+    in.velocity_w2v = &from_store("velocity_w2v", FsKind::Wtheta);
+    in.dtrdz_tq_bl = &from_store("dtrdz_tq_bl", FsKind::Wtheta);
+    in.dtrdz_fd2 = &from_store("dtrdz_fd2", FsKind::W2);
+    lfric::Field& mt_inc = lf("mt_inc_leonard", FsKind::Wtheta);
+    lfric::Field& thetal_inc = lf("thetal_inc_leonard", FsKind::Wtheta);
+    lfric::Field& u_inc = lf("u_inc_leonard", FsKind::W2);
+    leonard_term(m, in, mt_inc, thetal_inc, u_inc, nml_.get_real("mixing", "leonard_kl"),
+                 nml_.get_logical("mixing", "leonard_inc_ice", false), lfric::physics::nlsizes_namelist_mod::bl_levels, dt);
+    import_field(fresh_like("mt_inc_leonard", "theta"), mt_inc, nc);
+    import_field(fresh_like("thetal_inc_leonard", "theta"), thetal_inc, nc);
   }
 
   // methox_alg: the water vapour increment of methane oxidation, from the vapour at the start of the step
@@ -1263,6 +1876,14 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
     inc_X_plus_Y(store["bulk_fraction"], store["dbcf_forcing"]);
   } else if (theta_forcing_done) {
     inc_X_plus_Y(store[mrn(imr_v)], store["dmv_forcing"]);
+  }
+  if (p.encorr_usage == "apply") {
+    // the energy correction: the temperature increment of the step, as a potential temperature increment
+    // (dtheta_encorr = dtemp_encorr / exner_in_wth)
+    Fld& dtheta_encorr = fresh_like("dtheta_encorr", "theta");
+    Store::setval(dtheta_encorr, dt * m.encorr->temperature_correction_rate);
+    inc_X_divideby_Y(dtheta_encorr, store["exner_in_wth"]);
+    inc_X_plus_Y(dtheta_s, dtheta_encorr);
   }
   if (sc.mphys) {
     // microphysics
@@ -1285,14 +1906,20 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
   }
   if (spectral_gwd) {
     inc_X_plus_Y(dtheta_s, store["dtheta_spectral_gwd"]);
-    // (the wind increment goes straight into du, the W2 increment of the slow physics)
-    lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
+    // (the wind increment goes straight into du, the W2 increment of the slow physics; with orographic drag
+    // too, the summed increment is added below)
+    if (!orog_drag) lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
   }
   if (orog_drag) {
     inc_X_plus_Y(dtheta_s, store["dtheta_orographic_drag"]);
     lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("du_drag_inc"));
   }
   if (methox) inc_X_plus_Y(store[mrn(imr_v)], store["dmv_methox"]);
+  if (leonard && !nml_.get_logical("mixing", "leonard_inc_with_bl", false)) {
+    inc_X_plus_Y(store[mrn(imr_v)], store["mt_inc_leonard"]);
+    inc_X_plus_Y(dtheta_s, store["thetal_inc_leonard"]);
+    lfric::builtins::inc_X_plus_Y(du, port_tmp_.at("u_inc_leonard"));
+  }
   // the end of the slow step: PC2 checks
   if (sc.pc2) setval_X(store["departure_exner_wth"], store["exner_in_wth"]);
   if (sc.pc2 && (sc.mphys || sc.rad)) {
@@ -1356,6 +1983,15 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // The mixing ratios as the stepper holds them
   for (int i = 0; i < nummr; ++i) import_field(store[mrn(i)], m.mr[i], nc);
+  if (casim_arg_activation() && outer == m.settings.outer_iterations) {
+    // The CASIM mechanistic activation works out how much liquid cloud the fast physics has made: the liquid
+    // cloud fraction on entry to the fast physics (cf_liq_pre_fast), and the liquid cloud after transport
+    // (the timestep's mr_after_adv(imr_cl), which mr(imr_cl) still is here)
+    if (!store.has("cf_liq_pre_fast")) fresh_like("cf_liq_pre_fast", "liquid_fraction");
+    if (!store.has("m_cl_pre_fast")) fresh_like("m_cl_pre_fast", mrn(imr_cl));
+    setval_X(store["cf_liq_pre_fast"], store["liquid_fraction"]);
+    setval_X(store["m_cl_pre_fast"], store[mrn(imr_cl)]);
+  }
   Fld& theta_latest = store["theta_latest"];
   if (!store.has("u_latest")) store.create_like("u_latest", store["u_physics"]);
   Fld& u_latest = store["u_latest"];
@@ -1457,6 +2093,9 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     store.call("jules_extra");
   }
 
+  // Stochastic physics (stochastic_physics_placement 'fast')
+  stochastic_physics(outer);
+
   X_minus_Y(dtheta_s, theta_latest, store["theta_star"]);
   X_minus_Y(store["du"], u_latest, store["u_star"]);
   if (m.settings.smagorinsky.fast_um) {
@@ -1495,6 +2134,15 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
     }
     inc_X_plus_Y(store[mrn(imr_v)], store["smag_dmv"]);
     inc_X_plus_Y(store[mrn(imr_cl)], store["smag_dmcl"]);
+    if (m.settings.physics.write_conservation_diag && m.settings.moisture_formulation != "dry") {
+      // smagorinsky_alg's water budget, with the mixing ratios the fast physics holds
+      std::array<lfric::Field, nummr> mr_s;
+      for (int i = 0; i < nummr; ++i) {
+        mr_s[i] = lfric::Field(m.mr[i].fs_ptr(), "mr_smag");
+        export_field(store[mrn(i)], mr_s[i], nc);
+      }
+      moisture_conservation(m, m.rho, mr_s, "After mixing");
+    }
     inc_X_plus_Y(dtheta_s, store["smag_dtheta"]);
     inc_X_plus_Y(store["du"], store["smag_du"]);
   }
@@ -1502,6 +2150,123 @@ void AtmPhysics::fast_physics(const lfric::Field& du, const lfric::Field& dtheta
   export_field(store["du"], du, nc);
   for (int i = 0; i < nummr; ++i) export_field(store[mrn(i)], m.mr[i], nc);
   (void)f;
+}
+
+// electric_main_kernel (with calc_wp, define_storm and flash_rate/fr_mccaul of the UM): electric_method = em_mccaul,
+// storm_definition = graupel_and_ice, as um_physics_init sets them for electric = 'um'.
+void AtmPhysics::electric_main(const double dt) {
+  using namespace atm;
+  const int nl = store.nlayers;
+  if (!store.has("flash_potential")) {
+    Fld& f = store.create_2d("flash_potential", 1);
+    std::fill(f.r.begin(), f.r.end(), 0.0);  // init_electric_fields_alg
+  }
+  Fld& fp = store["flash_potential"];
+  const Fld &mi = store[mrn_n(imr_ci)], &ms = store[mrn_n(imr_s)], &mg = store[mrn_n(imr_g)], &th = store["theta"],
+            &ex = store["exner_in_wth"], &w = store["w_in_wth"], &rho = store["rho_in_wth"], &dz = store["dz_wth"];
+  const bool casim = nml_.get_logical("microphysics", "microphysics_casim", false);
+  const double k1 = casim ? 0.21 : 0.042, k2 = casim ? 0.60 : 0.20;
+  constexpr double gwp_thresh = 0.2, tiwp_thresh = 1.0, flashmin = 1.0e-10;
+  constexpr double min2sec = 1.0 / 60.0, fivemin2sec = min2sec / 5.0, kg_to_g = 1000.0, minus15 = 273.15 - 15.0,
+                   mccaul_r1 = 0.95, mccaul_r2 = 0.05;
+  const bool qcf2 = lfric::physics::pc2_checks_options_mod::l_mcr_qcf2;
+  std::vector<double> t(nl + 1), qg(nl + 1), rhodz(nl + 1), wk(nl + 1);
+  for (int c = 0; c < store.nowned; ++c) {
+    const int mw = th.fs->dofmap_host(c, 0), m2 = fp.fs->dofmap_host(c, 0);
+    double gwp = 0.0, tiwp = 0.0;
+    for (int k = 1; k <= nl; ++k) {
+      t[k] = th.r[mw + k] * ex.r[mw + k];  // X_times_Y(t_local, theta, exner_in_wth)
+      wk[k] = w.r[mw + k];
+      qg[k] = mg.r[mw + k];
+      rhodz[k] = rho.r[mw + k] * dz.r[mw + k];  // X_times_Y(rhodz_dry, rho_in_wth, dz_in_wth)
+    }
+    for (int k = 1; k <= nl; ++k)  // calc_wp
+      if (qg[k] > 0.0) gwp = gwp + rhodz[k] * qg[k];
+    for (int k = 1; k <= nl; ++k) {
+      const double qcf = qcf2 ? ms.r[mw + k] + mi.r[mw + k] : ms.r[mw + k];
+      if (qcf > 0.0) tiwp = tiwp + rhodz[k] * qcf;
+    }
+    const bool storm = gwp > gwp_thresh || tiwp > tiwp_thresh;  // define_storm
+    double total_fr = 0.0;
+    if (storm) {  // fr_mccaul
+      int m15l = -999;
+      for (int k = nl; k >= 1; --k)
+        if (t[k] > minus15) {
+          m15l = k + 1;
+          break;
+        }
+      double flash1 = 0.0;
+      if (!(m15l > nl - 2 || m15l < 2)) flash1 = std::max(0.0, k1 * wk[m15l] * (kg_to_g * qg[m15l]));
+      const double flash2 = std::max(0.0, k2 * (gwp + tiwp));
+      total_fr = fivemin2sec * (mccaul_r1 * flash1 + mccaul_r2 * flash2);
+    }
+    double flash_pot = fp.r[m2] + total_fr * dt;
+    if (storm) {
+      if (flash_pot >= 1.0) flash_pot = flash_pot - std::floor(flash_pot);
+    } else {
+      flash_pot = 0.0;
+    }
+    fp.r[m2] = flash_pot >= flashmin ? flash_pot : 0.0;
+  }
+}
+
+// flexchem_alg_mod: flexchem_bs1999_kernel_type over the owned columns, then the diagnostics (written to no file here).
+void AtmPhysics::flexchem_alg() {
+  using namespace atm;
+  const std::string opt = nml_.get_string("chemistry", "flexchem_opt", "none");
+  if (opt == "none") return;
+  if (opt != "bs1999") throw std::runtime_error("atm physics: flexchem_opt '" + opt + "' is not ported");
+  rad_pressure_temperature();
+  const Fld &p = store["pressure_in_wth"], &t = store["temperature_in_wth"];
+  Fld &h2o = store["h2o"], &co = store["co"], &ch4 = store["ch4"], &nh3 = store["nh3"], &h2 = store["h2"], &he = store["he"],
+      &cs = store["cs"], &k = store["k"], &li = store["li"], &na = store["na"], &rb = store["rb"], &tio = store["tio"],
+      &vo = store["vo"];
+  for (const Fld* f : {&h2o, &co, &ch4, &nh3, &h2, &he, &cs, &k, &li, &na, &rb, &tio, &vo})
+    if (f->empty) throw std::runtime_error("atm physics: flexchem needs the gas " + f->name + " set to 'ancil' in radiative_gases");
+  for (int c = 0; c < store.nowned; ++c) {
+    const int32_t map_wth = p.fs->dofmap_host(c, 0) + 1;
+    lfric::physics::flexchem_bs1999_code(store.nlayers, p.r.data(), t.r.data(), h2o.r.data(), co.r.data(), ch4.r.data(),
+                                         nh3.r.data(), h2.r.data(), he.r.data(), tio.r.data(), vo.r.data(), na.r.data(),
+                                         k.r.data(), li.r.data(), rb.r.data(), cs.r.data(), 2, int32_t(p.r.size()), &map_wth);
+  }
+}
+
+void AtmPhysics::smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho,
+                                   const lfric::Field& dtheta, const lfric::Field& du) {
+  using namespace atm;
+  using lfric::FsKind;
+  Model& m = model_;
+  const int nc = store.ncells;
+  if (nml_.get_logical("cloud", "pc2_turb_horiz", false))
+    throw std::runtime_error("atm physics: pc2_turb_horiz with smagorinsky_placement = 'outer' is not ported");
+  const double dt = m.settings.dt;
+  auto wt = [&](const char* n) { return lfric::Field(m.fs(FsKind::Wtheta), n); };
+  lfric::Field vh_f = wt("smag_visc_h"), vm_f = wt("smag_visc_m"), rw_f = wt("smag_rho_in_wth"), o_th = wt("smag_dtheta"),
+               o_mv = wt("smag_dmv"), o_mc = wt("smag_dmcl");
+  lfric::Field o_u(m.fs(FsKind::W2), "smag_du");
+  export_field(store["visc_h"], vh_f, nc);
+  export_field(store["visc_m"], vm_f, nc);
+  export_field(store["rho_in_wth"], rw_f, nc);
+  smagorinsky_fast(m, theta, u, rho, m.mr[imr_v], m.mr[imr_cl], vh_f, vm_f, rw_f, dt, o_th, o_mv, o_mc, o_u);
+  lfric::builtins::inc_X_plus_Y(m.mr[imr_v], o_mv);
+  lfric::builtins::inc_X_plus_Y(m.mr[imr_cl], o_mc);
+  if (m.settings.physics.write_conservation_diag && m.settings.moisture_formulation != "dry")
+    moisture_conservation(m, rho, m.mr, "After mixing");
+  lfric::builtins::inc_X_plus_Y(dtheta, o_th);
+  lfric::builtins::inc_X_plus_Y(du, o_u);
+}
+
+// mixing_alg with smagorinsky_placement = 'end' and the UM boundary layer: smagorinsky_alg's increments (with the
+// boundary layer's coefficients) added to theta, the wind and, inside, the vapour and cloud liquid.
+void AtmPhysics::smagorinsky_end(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho) {
+  if (nml_.get_logical("cloud", "pc2_turb_horiz", false))
+    throw std::runtime_error("atm physics: pc2_turb_horiz with smagorinsky_placement = 'end' is not ported");
+  const lfric::Field dtheta(theta.fs_ptr(), "dtheta_mixing"), du(u.fs_ptr(), "du_mixing");
+  lfric::builtins::setval_c(dtheta, 0.0);
+  lfric::builtins::setval_c(du, 0.0);
+  smagorinsky_outer(theta, u, rho, dtheta, du);
+  lfric::builtins::inc_X_plus_Y(theta, dtheta);
+  lfric::builtins::inc_X_plus_Y(u, du);
 }
 
 void AtmPhysics::pc2_conv_coupling_alg() {
@@ -1552,6 +2317,7 @@ void AtmPhysics::bl_imp_alg(int outer) {
     for (const char* n : {"wind10m_w2", "wind10m_neut_w2", "pseudotau_w2"}) Store::setval(fresh_like(n, "tau_ssi_w2"), 0.0);
     Fld& ups = store.create_like("u_physics_star", store["u_physics"]);
     atm::Fld& dA = store["da"];
+    import_field(dA, da_now(false), nc);
     X_divideby_Y(ups, u_latest, dA);
     store.call("bl_imp_du", {{"outer", outer}}, {{"rdz", "rdz_fd1"}, {"dtrdz", "dtrdz_fd2"}, {"dA", "da"}, {"du_bl", "du"}});
   }
@@ -1610,16 +2376,163 @@ void AtmPhysics::bl_imp_alg(int outer) {
     }
     store.call("bl_imp2", {{"outer", outer}, {"loop", loop}}, a_bl);
   }
+  // bl_imp_diag_kernel for the boundary-layer perturbations (blpert_type theta_star or theta_and_moist), at every outer
+  // iteration: the surface-layer scales of theta and vapour (the port outputs no diagnostics, so only for them)
+  {
+    const std::string bt = nml_.get_string("stochastic_physics", "blpert_type", "off");
+    if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um" &&
+        (bt == "theta_star" || bt == "theta_and_moist")) {
+      lfric::Field& pt = pf("tau_w2_diag", FsKind::W2);
+      lfric::Field& pu = pf("taux_diag", FsKind::W3);
+      lfric::Field& pv = pf("tauy_diag", FsKind::W3);
+      lfric::Field& pw = pf("tauz_diag", FsKind::W3);
+      export_field(store["tau_w2"], pt, nc);
+      map_physics_winds_of(m, pu, pv, pw, pt);
+      const auto du = pu.data(), dv = pv.data();
+      const auto& fs3 = pu.fs();
+      Fld& tss = store.has("theta_star_surf") ? fresh("theta_star_surf") : store.create_like("theta_star_surf", store["zh"]);
+      Fld& qss = store.has("qv_star_surf") ? fresh("qv_star_surf") : store.create_like("qv_star_surf", store["zh"]);
+      const Fld &bt_bl = store["bt_bl"], &bq_bl = store["bq_bl"], &ftl = store["ftl"], &fqw = store["fqw"],
+                &rho = store["wetrho_in_w3"], &zh = store["zh"];
+      const double cp = nml_.get_real("planet", "cp"), gravity = nml_.get_real("planet", "gravity");
+      const auto at = [](const Fld& f, int c) { return std::size_t(f.fs->dofmap_host(c, 0)); };
+      for (int c = 0; c < store.nowned; ++c) {
+        const double r = rho.r[at(rho, c)];
+        const double taux_surf = du(fs3.dofmap_host(c, 0)) / r, tauy_surf = dv(fs3.dofmap_host(c, 0)) / r;
+        const double ustar = std::pow(taux_surf * taux_surf + tauy_surf * tauy_surf, 1.0 / 4.0);
+        const double ftl_surf = ftl.r[at(ftl, c)] / cp, fqw_surf = fqw.r[at(fqw, c)];
+        const double fb_surf = gravity * (bt_bl.r[at(bt_bl, c)] * ftl_surf + bq_bl.r[at(bq_bl, c)] * fqw_surf) / r;
+        if (ftl_surf > 0.0 && fb_surf > 0.0) {
+          double wm = std::pow(ustar * ustar * ustar + 0.25 * zh.r[at(zh, c)] * fb_surf, 1.0 / 3.0);
+          wm = std::max(0.4, wm);
+          tss.r[at(tss, c)] = ftl_surf / (wm * r);
+          qss.r[at(qss, c)] = std::max(0.0, fqw_surf) / (wm * r);
+        } else {
+          tss.r[at(tss, c)] = 0.0;
+          qss.r[at(qss, c)] = 0.0;
+        }
+      }
+    }
+  }
   if (outer == m.settings.outer_iterations) {
     setval_X(store["heat_flux_bl"], store["ftl"]);
     setval_X(store["moist_flux_bl"], store["fqw"]);
   }
+  // bl_imp_alg on the last outer iteration with XIOS: the 10 m wind speed, which UKCA needs with glomap_mode ukca or
+  // dust_and_clim (it is also made for diagnostics and coupling, which the port does not output). map_physics_winds
+  // on the 2D mesh takes the prime mesh's coordinates (get_coordinates), so it is the 3D mapping of the bottom layer.
+  if (outer == m.settings.outer_iterations && nml_.get_logical("io", "use_xios_io", false)) {
+    const std::string gm = nml_.get_string("aerosol", "glomap_mode", "climatology");
+    if (gm == "ukca" || gm == "dust_and_clim") {
+      const Fld& w10 = store["wind10m_w2"];
+      lfric::Field& pw2 = pf("wind10m_bottom", FsKind::W2);
+      lfric::builtins::setval_c(pw2, 0.0);
+      {
+        auto d = pw2.data();
+        const auto& fs3 = pw2.fs();
+        const int ndf = fs3.ndf();
+        if (w10.fs->ndf() != ndf) throw std::runtime_error("atm physics: wind10m_w2 is not a W2 field");
+        for (int c = 0; c < store.nowned; ++c)
+          for (int df = 0; df < ndf; ++df) d(fs3.dofmap_host(c, df)) = w10.r[std::size_t(w10.fs->dofmap_host(c, df))];
+        pw2.set_dirty();
+      }
+      lfric::Field& pu = pf("u10m_bottom", FsKind::W3);
+      lfric::Field& pv = pf("v10m_bottom", FsKind::W3);
+      lfric::Field& pw = pf("w10m_bottom", FsKind::W3);
+      map_physics_winds_of(m, pu, pv, pw, pw2);
+      Fld& u10 = store.has("u10m") ? fresh("u10m") : store.create_like("u10m", store["zh"]);
+      Fld& v10 = store.has("v10m") ? fresh("v10m") : store.create_like("v10m", store["zh"]);
+      Fld& ws = store["wspd10m"];
+      const auto du = pu.data(), dv = pv.data();
+      const auto& fs3 = pu.fs();
+      for (int c = 0; c < store.nowned; ++c) {
+        const std::size_t k = std::size_t(u10.fs->dofmap_host(c, 0));
+        u10.r[k] = du(fs3.dofmap_host(c, 0));
+        v10.r[k] = dv(fs3.dofmap_host(c, 0));
+        // (setval_X, inc_X_powint_n with n = 2, X_plus_Y, inc_X_powreal_a with a = 0.5)
+        const double u2 = u10.r[k] * u10.r[k], v2 = v10.r[k] * v10.r[k];
+        ws.r[std::size_t(ws.fs->dofmap_host(c, 0))] = std::pow(u2 + v2, 0.5);
+      }
+    }
+  }
   (void)f;
+}
+
+// moisture_fluxes_alg: the mass the surface moisture flux (the first value of moist_flux_bl) adds, and the large-scale
+// and convective rain and snow fluxes take away, over a time step: each flux times the bottom face's area and dt
+// (compute_bottom_mass_from_flux_kernel on the owned columns), summed (sum_X).
+void AtmPhysics::moisture_fluxes() {
+  using namespace atm;
+  using lfric::FsKind;
+  Model& m = model_;
+  const double dt = m.settings.dt;
+  const lfric::Field da = compute_da_at_w2(m);
+  const auto w2 = m.fs(FsKind::W2);
+  const int B = 4;  // the bottom face of a W2 cell (reference_element B, zero-based)
+  const Fld& mf = store["moist_flux_bl"];
+  const lfric::Field mass(store["ls_rain"].fs, "mass"), ones(store["ls_rain"].fs, "ones");
+  lfric::builtins::setval_c(ones, 1.0);
+  const auto total = [&](const Fld& flux) {
+    lfric::builtins::setval_c(mass, 0.0);
+    auto d = mass.data();
+    auto a = da.data();
+    for (int c = 0; c < store.nowned; ++c)
+      d(mass.fs().dofmap_host(c, 0)) = flux.r[flux.fs->dofmap_host(c, 0)] * a(w2->dofmap_host(c, B)) * dt;
+    return lfric::builtins::X_innerproduct_Y(mass, ones);
+  };
+  const double bl_source_mass = total(mf);
+  const double ls_rain_mass = total(store["ls_rain"]), ls_snow_mass = total(store["ls_snow"]);
+  const double conv_rain_mass = total(store["conv_rain"]), conv_snow_mass = total(store["conv_snow"]);
+  lfric::log_event("Conservation: boundary layer moisture flux in " + lfric::fortran_e(bl_source_mass, 32, 12));
+  lfric::log_event("Conservation: microphysics moisture flux out " + lfric::fortran_e(ls_rain_mass + ls_snow_mass, 32, 12));
+  lfric::log_event("Conservation: convective moisture flux out " + lfric::fortran_e(conv_rain_mass + conv_snow_mass, 32, 12));
+}
+
+// sum_fluxes_alg: the energy fluxes into the model over a step, added to accumulated_fluxes: the surface sensible heat
+// flux (the first value of heat_flux_bl, extracted by multi_extract_kernel on the owned columns), the net shortwave at
+// the top of the atmosphere, less the outgoing shortwave and longwave there, less the downward and plus the upward
+// shortwave and longwave at the surface, and the latent heat of the large-scale and convective rain (Lc) and snow (Lc + Lf).
+void AtmPhysics::sum_fluxes(const lfric::Field& accumulated_fluxes) {
+  using namespace atm;
+  const double Lc = 2.501e6, Lf = 0.334e6;  // driver_water_constants_mod
+  const double Lcf = Lc + Lf;
+  const auto twod = [&](const char* name) {
+    const Fld& fld = store[name];
+    lfric::Field p(accumulated_fluxes.fs_ptr(), name);
+    export_field(fld, p, store.ncells);
+    return p;
+  };
+  // heat_flux_surf: ls_rain's layout, set (multi_extract_kernel) on the owned columns only
+  const Fld& hfb = store["heat_flux_bl"];
+  lfric::Field heat_flux_surf(accumulated_fluxes.fs_ptr(), "heat_flux_surf");
+  lfric::builtins::setval_c(heat_flux_surf, 0.0);
+  {
+    auto d = heat_flux_surf.data();
+    for (int c = 0; c < store.nowned; ++c) d(heat_flux_surf.fs().dofmap_host(c, 0)) = hfb.r[hfb.fs->dofmap_host(c, 0)];
+  }
+  const lfric::Field sw_direct_toa = twod("sw_direct_toa_rts"), sw_up_toa = twod("sw_up_toa_rts"), lw_up_toa = twod("lw_up_toa_rts"),
+                     sw_down_surf = twod("sw_down_surf_rts"), sw_up_surf = twod("sw_up_surf_rts"),
+                     lw_down_surf = twod("lw_down_surf_rts"), lw_up_surf = twod("lw_up_surf_rts"), ls_rain = twod("ls_rain"),
+                     ls_snow = twod("ls_snow"), conv_rain = twod("conv_rain"), conv_snow = twod("conv_snow");
+  namespace b = lfric::builtins;
+  b::inc_X_plus_Y(accumulated_fluxes, heat_flux_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, sw_direct_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, sw_up_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, lw_up_toa);
+  b::inc_X_minus_Y(accumulated_fluxes, sw_down_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, sw_up_surf);
+  b::inc_X_minus_Y(accumulated_fluxes, lw_down_surf);
+  b::inc_X_plus_Y(accumulated_fluxes, lw_up_surf);
+  b::inc_X_plus_bY(accumulated_fluxes, Lc, ls_rain);
+  b::inc_X_plus_bY(accumulated_fluxes, Lcf, ls_snow);
+  b::inc_X_plus_bY(accumulated_fluxes, Lc, conv_rain);
+  b::inc_X_plus_bY(accumulated_fluxes, Lcf, conv_snow);
 }
 
 // cld_alg after the step (the PC2 pressure forcing and initiation).
 void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n,
-                              const lfric::Field& dtheta_cld, bool b4_conv) {
+                              const lfric::Field& dtheta_cld, bool b4_conv,
+                              const lfric::Field* rho) {
   using namespace atm;
   using lfric::FsKind;
   Model& m = model_;
@@ -1642,7 +2555,7 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
     import_field(store["exner_wth"], exner_wth_p_, nc);
   }
   if (!sections().pc2) {
-    // the bimodal cloud scheme (bm_kernel): mr_ice = mr_s (+ mr_ci with CASIM), then the kernel
+    // the bimodal (bm_kernel) or Smith (smith_kernel) cloud scheme: mr_ice = mr_s (+ mr_ci with CASIM), then the kernel
     Fld& mr_ice = fresh_like("mr_ice", "theta");
     setval_X(mr_ice, store[mrn(imr_s)]);
     if (nml_.get_logical("microphysics", "microphysics_casim", false)) inc_X_plus_Y(mr_ice, store[mrn(imr_ci)]);
@@ -1650,12 +2563,13 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
       if (store.has(n)) fresh(n);
     const char* const dcld = b4_conv ? "dtheta" : "dtheta_cld";
     if (!store.has("dtheta_cld")) Store::setval(store.create_like("dtheta_cld", store["theta"]), 0.0);
-    Alias al = {{"theta", "theta_state"}, {"theta_inc", dcld}};
+    // (exner_wth: the call site's exner_in_wth, which map_physics_scalars has just set: the port's exner_wth)
+    Alias al = {{"theta", "theta_state"}, {"theta_inc", dcld}, {"exner_wth", "exner_wth"}};
     if (!b4_conv) {
       import_field(store.create_like("exner_final", store["exner"]), exner, nc);
       al["exner"] = "exner_final";
     }
-    store.call("bm", {}, al);
+    store.call(nml_.get_string("cloud", "scheme") == "smith" ? "smith" : "bm", {}, al);
   } else {
   // pc2_pressure_forcing_alg
   {
@@ -1705,10 +2619,24 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
     export_field(store["dtheta_cld"], dtheta_cld, nc);
     for (int i = 0; i < nummr; ++i) export_field(store[mrn(i)], m.mr[i], nc);
   }
+  if (m.settings.physics.write_conservation_diag) {
+    // cld_alg's water budget, after the lower bound on the mixing ratios: before the convection (the fast physics'
+    // own mixing ratios, with the fast physics' density) or at the end of the step
+    if (b4_conv) {
+      std::array<lfric::Field, nummr> mr_b4;
+      for (int i = 0; i < nummr; ++i) {
+        mr_b4[i] = lfric::Field(m.mr[i].fs_ptr(), "mr_b4_conv");
+        export_field(store[mrn(i)], mr_b4[i], nc);
+      }
+      moisture_conservation(m, m.rho, mr_b4, "Before conv");
+    } else {
+      moisture_conservation(m, rho ? *rho : m.rho, m.mr, "After cloud");
+    }
+  }
   if (!b4_conv && nml_.get_logical("microphysics", "l_mcr_precfrac", false)) {
-    // the prognostic precipitation fraction's checks, after the cloud update (with the solver's exner)
-    if (!store.has("exner_final")) import_field(store.create_like("exner_final", store["exner"]), exner, nc);
-    store.call("lsp_precfrac_checks.2", {}, {{"exner", "exner_final"}});
+    // the prognostic precipitation fraction's checks, after the cloud update. The Fortran passes the prognostic
+    // exner, which is updated only at the end of the step: the start-of-step exner, not the solver's
+    store.call("lsp_precfrac_checks.2");
   }
   if (!b4_conv && nml_.get_logical("microphysics", "microphysics_casim", false)) {
     // casim_activate_alg after the cloud update: theta with the cloud increment
@@ -1719,17 +2647,28 @@ void AtmPhysics::cloud_update(const lfric::Field& theta, const lfric::Field& exn
   }
 }
 
-// casim_activate_alg (the fixed droplet number option only): the droplet number from the liquid cloud, the ice number
-// from the convective (or, at the start, the initial) ice
+// casim_activate_alg: the droplet number from the liquid cloud (with a fixed CDNC, or at the start) or, with
+// casim_activation 'arg', from the Abdul-Razzak and Ghan activation of the GLOMAP aerosol for the liquid cloud the
+// fast physics has made; the ice number from the convective (or, at the start, the initial) ice. With
+// casim_cdnc_opt 'external' the casim kernel sets the droplet number from cloud_drop_no_conc.
 void AtmPhysics::casim_activate_alg(bool initialise, const std::string& theta_name) {
   using namespace atm;
-  if (nml_.get_string("microphysics", "casim_activation", "fixed") != "fixed" ||
-      nml_.get_string("microphysics", "casim_cdnc_opt", "fixed") != "fixed")
-    throw std::runtime_error("atm physics: casim_activation other than fixed is not ported");
-  store.call("casim_activate");
+  const bool arg = casim_arg_activation();
+  // (casim_cdnc_opt absent from the namelist: emdi, neither 'fixed' nor 'external')
+  if ((nml_.get_string("microphysics", "casim_cdnc_opt", arg ? "" : "fixed") == "fixed" && !arg) || initialise)
+    store.call("casim_activate");
+  if (arg && !initialise) {
+    Alias al = {{"theta", theta_name}};
+    // the end-of-step exner on Wtheta, as for casim_ice_act below
+    if (store.has("exner_wth")) al["exner_wth"] = "exner_wth";
+    store.call("casim_arg_act", {}, al);
+  }
   if (sections().conv_um || initialise) {
     Alias al = {{"theta", theta_name}};
     if (initialise) al["dms_conv"] = mrn(imr_ci);
+    // at the end of the step the Fortran's exner_in_wth is the one cld_alg's map_physics_scalars wrote (the
+    // solver's exner on Wtheta), which the port keeps as exner_wth
+    if (!initialise && store.has("exner_wth")) al["exner_wth"] = "exner_wth";
     store.call("casim_ice_act.1", {}, al);
   }
 }

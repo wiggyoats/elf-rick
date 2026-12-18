@@ -14,5 +14,5 @@ constexpr int emdi = (-1);
 
 
 // added from the full (all-lines) translation
-constexpr double pi = (4.0 * std::atan(1.0));
+constexpr double pi = 3.141592653589793  /* == 4 * atan(1.0), spelt out: nvcc cannot fold std::atan */;
 }  // namespace lfric::physics::constants_mod

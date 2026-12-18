@@ -4,6 +4,7 @@
 // Work in progress: see FFSL_PLAN.md at the top of the repository.
 #pragma once
 
+#include <functional>
 #include <array>
 #include <memory>
 #include <string>
@@ -29,10 +30,7 @@ struct FfslMeshConstants {
   std::shared_ptr<const lfric::FunctionSpace> w3_2d, w2h_2d;
   // Which of a cell's faces it computes shared values on: 2 both, 1 the
   // first (W or S), -1 the second (E or N), 0 none (get_face_selector_ew/ns).
-  Kokkos::View<int*> face_selector_ew, face_selector_ns;
-  // Cells to the nearest panel edge in each direction, or -FAR_AWAY
-  // (get_panel_edge_dist): W, E, S, N.
-  std::array<Kokkos::View<int*>, 4> panel_edge_dist;
+  lfric::View<int*> face_selector_ew, face_selector_ns;
 };
 
 const FfslMeshConstants& get_ffsl_mesh_constants(Model& model);
@@ -61,9 +59,21 @@ KOKKOS_INLINE_FUNCTION int rotated_panel_neighbour(const int panel_id, const int
 
 // Fields on the prime (m = 0) or shifted (m = 1) mesh (ffsl.cpp).
 std::shared_ptr<const lfric::FunctionSpace> mesh_fs(Model& model, int m, lfric::FsKind kind);
-const lfric::Field& mesh_detj(Model& model, int m);  // get_detj_at_w3_fv
+const lfric::Field& mesh_detj(Model& model, int m);     // get_detj_at_w3_r_tran (transport)
+const lfric::Field& mesh_detj_fv(Model& model, int m);  // get_detj_at_w3_fv (the mass-matrix diagonal)
 // get_rmultiplicity_fv for W2H: one over the number of cells sharing each face.
+struct FfslTransport;
 const lfric::Field& rmultiplicity_w2h(Model& model, int m);
+// Debugging aid: with LFRIC_TRDUMP=<dir>, the owned values of a kernel call's fields, as
+// <dir>/<key>_<call>_r<rank>_<in|out>_<name>.bin (doubles), to compare with Fortran kernel captures.
+int trdump_call(const std::string& key);
+void trdump(const std::string& key, int call, const char* tag, const char* name, const lfric::Field& f);
+// end_of_consistent_step_alg for a Wtheta field after an unsplit method-of-lines step (flux on the shifted mesh).
+void mol_end_of_consistent_step(FfslTransport& tc, const std::string& name, bool log_space, bool enforce_min,
+                                lfric::r_def min_value, const lfric::Field& field_np1, const lfric::Field& mr_start,
+                                const lfric::Field& flux);
+// inject_wt_to_sh_w3_kernel: Wtheta values as the shifted mesh's W3 ones.
+void wt_to_sh_w3(const lfric::Field& sh, const lfric::Field& wt);
 // w3_to_w2_average_kernel for a W2H field (first halo row included).
 void w3_to_w2_average(const lfric::Field& w2, const lfric::Field& w3, const lfric::Field& rmult);
 
@@ -154,6 +164,9 @@ Direction get_splitting_direction(int splitting, int step);  // step 1-based
 int get_splitting_fraction(int splitting, int step);
 lfric::r_def get_splitting_factor(int splitting, int step);
 
+// The horizontal and vertical (W2H, W2V) parts of a W2 field, split with the face selectors (split_w2_field_kernel).
+void split_w2_field(Model& model, const lfric::Field& uv, const lfric::Field& w, const lfric::Field& uvw);
+
 // Port of print_field_stats_alg's first line: "Field Min/max <name> = min max".
 void print_field_min_max(const lfric::Field& f, const std::string& name, lfric::LogLevel level);
 // mixing_alg with viscosity: theta and u += dt * mu * (second differences),
@@ -171,19 +184,17 @@ void print_field_stats(Model& model, const lfric::Field& f, const std::string& n
 // direction and through the split steps of the given splitting.
 struct FfslTransport;
 // Port of theta_transport_alg's moist source term (theta_moist_source).
+// obtain_shifted_rho: a W3 density on the shifted mesh (apply_w3_to_sh_w3_code).
+lfric::Field obtain_shifted_rho(Model& model, const lfric::Field& rho);
 // Port of solver_moist_correction_alg.
 void solver_moist_correction(Model& model, const std::array<lfric::Field, 6>& mr, const lfric::Field& rho_np1,
                              const lfric::Field& rho_star, const lfric::Field& dry_flux);
 void theta_moist_source(FfslTransport& tc, const lfric::Field& theta, const std::array<lfric::Field, 6>& mr);
 void lipschitz_diag(Model& model, int splitting, const lfric::Field& wind, lfric::r_def dt, lfric::LogLevel level);
 
-// Integer data on the faces of the 2D mesh, `ndata` values per face (LFRic's
-// multidata W2H integer fields): index = 2D W2H dof * ndata + j.
-struct DepK {
-  Kokkos::View<int*> data;
-  int ndata = 0;
-  bool is_initialised() const { return ndata > 0; }
-};
+// Integer data on the faces of the 2D mesh, ndata values per face (LFRic's
+// multidata W2H integer fields).
+using DepK = lfric::FieldT<int>;
 
 // Port of flux_precomputations_type: the reference mass and flux of every
 // split step, and the departure distances computed from them, built on
@@ -204,7 +215,14 @@ class FluxPrecomputations {
   void initialise_unity_steps(Model& model, int splitting, int num_substeps, const std::vector<lfric::Field>& fluxes);
   void initialise_tracer(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
                          int max_courant_num);
+  // As initialise_tracer, with the whole step's flux given and split over the
+  // steps (transport_controller%initialise_flux_precomputations).
+  void initialise_tracer_flux(Model& model, int splitting, int num_substeps, const lfric::Field& ref_field,
+                              const lfric::Field& flux);
   void initialise_step(int step, const lfric::Field& ref_flux);
+  // The flux of the whole step: set at the dry field's last split step, or given.
+  void set_total_ref_flux(const lfric::Field& flux);
+  const lfric::Field& total_ref_flux() const { return total_ref_flux_; }
   bool check_all_reference_field();
   const lfric::Field& ref_field(int step, int m = 0);
   const lfric::Field& ref_mass(int step, int m = 0);
@@ -243,6 +261,7 @@ class FluxPrecomputations {
   std::array<std::vector<lfric::Field>, 2> ref_fields_;  // [mesh][num_steps + 1]
   bool max_extent_computed_ = false;
   int max_extent_ = 0;
+  lfric::Field total_ref_flux_;
 };
 
 // State of one call of gungho_transport_control with split FFSL transport
@@ -256,6 +275,8 @@ struct MolCourant {
 
 struct FfslTransport {
   Model& model;
+  // Set for unsplit method-of-lines transport: transports field index i (else split FFSL).
+  std::function<void(const lfric::Field& np1, const lfric::Field& n, int i)> mol_transport;
   lfric::Field transporting_wind;
   lfric::r_def dt_substep = 0.0;
   int num_substeps = 1;
@@ -275,11 +296,12 @@ struct FfslTransport {
   // _index), per space (W3 0, Wtheta 1), order (linear 0, cubic Hermite 1)
   // and fraction of the step, built on first use.
   struct SlWeights {
-    std::array<std::vector<lfric::r_def>, 4> coef;
-    std::array<std::vector<int>, 4> index;  // 1-based levels within the column
+    std::array<lfric::Field, 4> coef;          // on the transported field's space (linear: the first two)
+    std::array<lfric::FieldT<int>, 4> index;   // 1-based levels within the column
   };
-  std::array<std::array<std::array<SlWeights, 5>, 2>, 2> sl_weights;
-  std::array<std::array<std::array<bool, 5>, 2>, 2> sl_weights_built{};
+  // [space: W3, Wtheta, W2H][order: linear, cubic Hermite, cubic][splitting fraction]
+  std::array<std::array<std::array<SlWeights, 5>, 3>, 3> sl_weights;
+  std::array<std::array<std::array<bool, 5>, 3>, 3> sl_weights_built{};
   bool dep_extent_computed = false;
   int max_courant_num = 0;
   explicit FfslTransport(Model& m) : model(m) {}
@@ -288,6 +310,9 @@ struct FfslTransport {
   // (adjust_vhv_wind): builds the unity precomputations from adjusted fluxes.
   void initialise_watkins();
   FluxPrecomputations& get_flux_precomputations();
+  // transport_controller%initialise_flux_precomputations: the tracer
+  // precomputations from the given flux of the whole step.
+  void initialise_flux_precomputations(const lfric::Field& ref_flux);
   lfric::Field ref_field;  // the density at the start of transport (ref_field_rtran)
   int get_dep_stencil_extent();
 };

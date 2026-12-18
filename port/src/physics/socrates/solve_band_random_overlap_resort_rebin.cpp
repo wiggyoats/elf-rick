@@ -220,7 +220,7 @@ void solve_band_random_overlap_resort_rebin(int& ierr, strctrl& control, strdim&
           for (int _i71 = 1; _i71 <= _l79.ext[0]; ++_i71)
             _l79.at(_i71) = _v78.at(_i71);
         }
-        quicksort(i_band_esft_mix, k_esft_layer_mix.sec<1>(IX(i_profile), IX(i_layer), RG(1, i_band_esft_mix, 1)).p, w_esft_mix.sec<1>(RG(1, i_band_esft_mix, 1)).p);
+        quicksort(i_band_esft_mix, frt_pack(k_esft_layer_mix.sec<1>(IX(i_profile), IX(i_layer), RG(1, i_band_esft_mix, 1)), true).ptr(), w_esft_mix.sec<1>(RG(1, i_band_esft_mix, 1)).p);
         rebin_esft_terms(i_band_esft_mix, n_esft_red, i_profile, i_layer, w_esft_target.p, glim_target.p, k_esft_layer_mix.p, w_esft_mix.p, k_esft_layer_mix_red.p, glim_mix_red.p, nd_profile, nd_layer, nd_esft_max);
       } }
     } }

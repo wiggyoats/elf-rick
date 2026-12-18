@@ -10,6 +10,7 @@
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/modules/conversions_mod.hpp"
 #include "physics/um/modules/gen_phys_inputs_mod.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics {
@@ -22,15 +23,12 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
              V1<int> ntml_local, V2<double> elm, V2<double> elh, V2<double> elh_rho, V2<double> rhokm, V2<double> rhokh,
              V2<double> fm_3d, V2<double> fh_3d, V2<double> tke_loc) {
   using namespace bl_option_mod;
-  (void)rmlmax2; (void)rneutml_sq; (void)delta_smag; (void)zhpar; (void)zhsc; (void)zdsc_base; (void)ntdsc; (void)nbdsc;
-  (void)cumulus_cth; (void)weight_1dbl;
+  (void)zhsc; (void)zdsc_base;
   constexpr double vkman = 0.4;
   constexpr double eh = 25.0, em = 4.0, r_c_tke = one / 0.41;
   constexpr double subbmin = 1.43, subcmin = 1.43, subbmax = 40.0, subcmax = 16.0;
-  (void)subbmin; (void)subcmin; (void)subbmax; (void)subcmax;
   (void)k_log_layr;
 
-  if (blending_option != off) throw std::runtime_error("ex_coef: blending_option not ported");
   if (local_fa != to_sharp_across_1km && local_fa != free_trop_layers && local_fa != smooth_to_bdys)
     throw std::runtime_error("ex_coef: local_fa not ported");
   if (sg_orog_mixing != off && sg_orog_mixing != sg_shear && sg_orog_mixing != sg_shear_enh_lambda)
@@ -43,10 +41,19 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   A1<int> topbl(1, n);
   A2<double> turb_length(1, n, 2, bl_levels + 1), BL_weight(1, n, 1, bl_levels);
 
-  // l_rp2 false
-  const double g0 = 10.0;
-  const double a_ri = (one - g0 * ritrans) / frpow(one - g0 * ritrans / 2.0, 2.0);
-  const double b_ri = (g0 / 2.0) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  namespace rp = stochastic_physics_run_mod;
+  double g0, a_ri, b_ri;
+  if (rp::l_rp2) {
+    // (ritrans is the module's: it keeps 1/g0 for the rest of the run)
+    g0 = rp::g0_rp[rp::rp_idx - 1];
+    ritrans = one / g0;
+    a_ri = zero;
+    b_ri = 2.0 * g0;
+  } else {
+    g0 = 10.0;
+    a_ri = (one - g0 * ritrans) / frpow(one - g0 * ritrans / 2.0, 2.0);
+    b_ri = (g0 / 2.0) / frpow(one - g0 * ritrans / 2.0, 2.0);
+  }
   const double dh = g0 / eh;
   const double dm = g0 / em;
   (void)dh; (void)dm;
@@ -56,12 +63,14 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   if (sbl_op == lem_stability || cbl_op == lem_std || cbl_op == lem_conven || cbl_op == lem_adjust) pr_n = 0.7;
   const double r_pr_n = one / pr_n;
 
-  lambda_min = lambda_min_nml;
+  lambda_min = rp::l_rp2 ? rp::lambda_min_rp[rp::rp_idx - 1] : lambda_min_nml;
 
-  // cbl_op == lem_conven
-  const double subb = 1.43;
-  const double subc = 1.43;
-  (void)subb;
+  // cbl_op == lem_conven, or between the conventional and standard models with random parameters (RP2b)
+  double subb = 1.43, subc = 1.43;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    subb = subbmin + (subbmax - subbmin) * rp::cbl_mix_fac_rp[rp::rp_idx - 1];
+    subc = subcmin + (subcmax - subcmin) * rp::cbl_mix_fac_rp[rp::rp_idx - 1];
+  }
   const double rlambda_fac = one / lambda_fac;
 
   for (int i = 1; i <= n; ++i) {
@@ -69,7 +78,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
     prandtl_number(i) = pr_n;
     weight_bltop(i) = one;
   }
-  for (int i = 1; i <= n; ++i) ricrit(i) = one;
+  for (int i = 1; i <= n; ++i) ricrit(i) = rp::l_rp2 ? rp::ricrit_rp[rp::rp_idx - 1] : one;
 
   // Initialise 3D stability functions
   if (turb_diff_mod::l_subfilter_vert || turb_diff_mod::l_subfilter_horiz)
@@ -85,7 +94,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   } else {  // sharp_sea_mes_land
     for (int i = 1; i <= n; ++i) {
       if (flandg(i) < one_half) ricrit(i) = RiCrit_sharp;
-      else ricrit(i) = one;
+      else ricrit(i) = rp::l_rp2 ? rp::ricrit_rp[rp::rp_idx - 1] : one;
     }
   }
 
@@ -160,6 +169,10 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
   } else {
     for (int k = 2; k <= bl_levels; ++k)
       for (int i = 1; i <= n; ++i) turb_length(i, k) = lambda_min * rlambda_fac;
+    if (blending_option == blend_cth_shcu_only)
+      // the Smagorinsky mixing length as the background length where it is the smaller
+      for (int k = 2; k <= bl_levels; ++k)
+        for (int i = 1; i <= n; ++i) turb_length(i, k) = fmin2(turb_length(i, k), std::sqrt(rmlmax2(i, k)));
   }
   if (local_fa != smooth_to_bdys)
   if (local_fa == free_trop_layers) {
@@ -181,6 +194,16 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
       }
     }
   }
+  if (local_fa != smooth_to_bdys && blending_option != off) {
+    // the turbulence length the blending sees: at least the depth of the mixed and decoupled layers
+    for (int k = 2; k <= bl_levels; ++k)
+      for (int i = 1; i <= n; ++i) {
+        if (k - 1 <= std::max(ntml_nl(i), ntml_local(i)))
+          turb_length(i, k) = fmax2(turb_length(i, k), fmax2(z_uv(i, ntml_nl(i) + 1), zh_local(i)));
+        if (k - 1 >= nbdsc(i) && k - 1 <= ntdsc(i))
+          turb_length(i, k) = fmax2(turb_length(i, k), z_uv(i, ntdsc(i) + 1) - z_uv(i, nbdsc(i)));
+      }
+  }
 
   const double lambda_min_use = local_fa == smooth_to_bdys ? 0.0 : lambda_min;
   for (int k = 2; k <= bl_levels; ++k) {
@@ -188,7 +211,7 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
       double z_scale;
       if (local_fa == smooth_to_bdys) z_scale = turb_length(i, k);
       else z_scale = zh_local(i);
-      double lambdam = fmax2(lambda_min_use, lambda_fac * z_scale);
+      double lambdam = fmax2(lambda_min_use, (rp::l_rp2 ? rp::par_mezcla_rp[rp::rp_idx - 1] : lambda_fac) * z_scale);
       if (k >= ntml_local(i) + 2) lambdam = lambda_min_use;
       if (local_fa == free_trop_layers || local_fa == smooth_to_bdys) lambdam = fmax2(lambdam, lambda_fac * turb_length(i, k));
       if (local_fa == smooth_to_bdys) lambdam = fmax2(fmin2(lambdam, lambda_max_nml), lambda_min);
@@ -207,6 +230,59 @@ void ex_coef(int n, int bl_levels, int k_log_layr, BLDiag& BL_diag, V1<double> s
         elh(i, k) = vkz / (one + vkz / lambdah);
         vkz = vkman * (z_uv(i, k) + z0m(i));
         elh_rho(i, k) = vkz / (one + vkz / lambdah);
+      }
+    }
+    if (blending_option != off) {
+      // blending the 1D mixing lengths with the Smagorinsky one by the grid's size against the turbulence's
+      constexpr double pi = conversions_mod::pi;
+      for (int i = 1; i <= n; ++i) {
+        const double zz = z_tq(i, k - 1);  // height of rhokm(k)
+        double z_scale = fmax2(zz, turb_length(i, k));
+        double zht = fmax2(z_uv(i, ntml_nl(i) + 1), zh_local(i));
+        if (cumulus(i) && blending_option != blend_cth_shcu_only) {
+          z_scale = fmax2(z_scale, zhpar(i));
+          zht = fmax2(zht, zhpar(i));
+        } else if (cumulus(i) && blending_option == blend_cth_shcu_only && cumulus_cth(i) < shallow_cu_maxtop) {
+          z_scale = fmax2(z_scale, cumulus_cth(i));
+          zht = fmax2(zht, cumulus_cth(i));
+        }
+        if (ntdsc(i) > 0) zht = fmax2(zht, z_uv(i, ntdsc(i) + 1));
+        if (k - 1 <= ntdsc(i)) z_scale = fmin2(z_scale, fmax2(turb_length(i, k), z_uv(i, ntdsc(i) + 1) - zz));
+        if (blending_option == blend_except_cu && cumulus(i) && ntdsc(i) == 0) {
+          weight_1dbl(i, k) = one;
+        } else if (blending_option == blend_gridindep_fa || blending_option == blend_cth_shcu_only) {
+          if (zz <= zht) {
+            weight_1dbl(i, k) = one - std::tanh(beta_bl * z_scale / delta_smag(i)) *
+                                          fmax2(zero, fmin2(one, (linear0 - delta_smag(i) / z_scale) * rlinfac));
+            weight_bltop(i) = weight_1dbl(i, k);
+          } else {  // above the boundary layer
+            const double zfa = fmin2(2.0 * zht, zht + 1000.0);
+            if (zz <= zfa)
+              weight_1dbl(i, k) = one + one_half * (weight_bltop(i) - one) * (one + std::cos(pi * (zz - zht) / (zfa - zht)));
+            else
+              weight_1dbl(i, k) = one;
+            if ((local_fa == free_trop_layers || local_fa == smooth_to_bdys) && ri(i, k) < ricrit(i)) {
+              z_scale = turb_length(i, k);
+              weight_1dbl(i, k) = one - std::tanh(beta_bl * z_scale / delta_smag(i)) *
+                                            fmax2(zero, fmin2(one, (linear0 - delta_smag(i) / z_scale) * rlinfac));
+            }
+          }
+        } else {
+          const double zfa = zht + 1000.0;
+          double beta;
+          if (zz <= zht) beta = beta_bl;
+          else if (zz <= zfa) beta = beta_bl * (zfa - zz) / (zfa - zht) + beta_fa * (zz - zht) / (zfa - zht);
+          else beta = beta_fa;
+          weight_1dbl(i, k) = one - std::tanh(beta * z_scale / delta_smag(i)) *
+                                        fmax2(zero, fmin2(one, (linear0 - delta_smag(i) / z_scale) * rlinfac));
+        }
+        const double elm_1d = elm(i, k), elh_1d = elh(i, k);
+        elm(i, k) = elm(i, k) * weight_1dbl(i, k) + std::sqrt(rneutml_sq(i, k - 1)) * (one - weight_1dbl(i, k));
+        elh(i, k) = elh(i, k) * weight_1dbl(i, k) + std::sqrt(rneutml_sq(i, k - 1)) * (one - weight_1dbl(i, k));
+        if (cap_blended_ml) {
+          elm(i, k) = fmin2(elm_1d, elm(i, k));
+          elh(i, k) = fmin2(elh_1d, elh(i, k));
+        }
       }
     }
   }

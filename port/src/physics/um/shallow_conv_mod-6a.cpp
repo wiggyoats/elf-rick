@@ -370,7 +370,16 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
     } }
   }
   if (l_tracer) {
-    throw std::runtime_error("shallow_conv_6a: lines 833-839 not ported (not run in the BOMEX reference)");
+    { const int _e9 = ntra;
+    for (ktra = 1; ktra <= _e9; ++ktra) {
+      { const int _e10 = nlev;
+      for (k = 1; k <= _e10; ++k) {
+        { const int _e11 = n_sh;
+        for (i = 1; i <= _e11; ++i) {
+          trap(i, k, ktra) = 0.0;
+        } }
+      } }
+    } }
   }
   if (wtrac_conv_mod::l_wtrac_conv) throw std::runtime_error("shallow_conv_6a: water tracers not ported");
   if (l_wtrac_conv) {
@@ -402,7 +411,16 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
     } }
   }
   if (l_tracer) {
-    throw std::runtime_error("shallow_conv_6a: lines 884-890 not ported (not run in the BOMEX reference)");
+    { const int _e16 = ntra;
+    for (ktra = 1; ktra <= _e16; ++ktra) {
+      { const int _e17 = nlev;
+      for (k = 1; k <= _e17; ++k) {
+        { const int _e18 = n_sh;
+        for (i = 1; i <= _e18; ++i) {
+          dtrabydt(i, k, ktra) = 0.0;
+        } }
+      } }
+    } }
   }
   if (l_wtrac_conv) {
     throw std::runtime_error("shallow_conv_6a: lines 894-902 not ported (not run in the BOMEX reference)");
@@ -663,7 +681,15 @@ void shallow_conv_6a(int nbl, int nlev, int ntra, int n_wtrac, int n_cca_lev, in
       }
     } }
     if (l_tracer) {
-      throw std::runtime_error("shallow_conv_6a: lines 1376-1382 not ported (not run in the BOMEX reference)");
+      { const int _e54 = ntra;
+      for (ktra = 1; ktra <= _e54; ++ktra) {
+        { const int _e55 = n_sh;
+        for (i = 1; i <= _e55; ++i) {
+          if ((!bconv(i))) {
+            trap(i, k, ktra) = tracer(i, k, ktra);
+          }
+        } }
+      } }
     }
     if (l_wtrac_conv) {
       throw std::runtime_error("shallow_conv_6a: lines 1388-1403 not ported (not run in the BOMEX reference)");

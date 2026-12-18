@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/socrates/illumination/socrates_illuminate.hpp"
 #include "physics/um/modules/cosp_config_mod.hpp"
@@ -118,8 +119,11 @@ void illuminate_code(int32_t /*nlayers*/, double* cos_zenith_angle, double* lit_
   }
 
   if (cosp_config_mod::l_cosp) {
-    (void)lit_fraction_cosp;
-    throw std::runtime_error("illuminate: COSP (l_cosp) not ported");
+    // lit_fraction_cosp only feeds cosp_alg, which the port refuses to run; the other n_cosp_step values would
+    // illuminate over n_cosp_step steps into cos_zenith_angle_cosp (not an argument here), so are not ported
+    if (cosp_config_mod::n_cosp_step == 1) lit_fraction_cosp[m] = lit_fraction[m];
+    else if (cosp_config_mod::n_cosp_step == n_radstep) lit_fraction_cosp[m] = lit_fraction_rts[m];
+    else throw std::runtime_error("illuminate: n_cosp_step other than 1 or n_radstep not ported");
   }
 }
 
@@ -132,7 +136,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   cosp_config_mod::init(ctx.config);
   const int32_t ndf = r.i4s("ndf_a1_cs_zh_ae"), nha = r.i4s("ndf_ads2_horizon_angle"),
                 nhs = r.i4s("ndf_ads3_horizon_aspect");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("illuminate_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     illuminate_code(r.i4s("nlayers_cos_zenith_angle"), r.r8("cos_zenith_angle_data"), r.r8("lit_fraction_data"),
                     r.r8("cos_zenith_angle_rts_data"), r.r8("lit_fraction_rts_data"),
                     r.r8("lit_fraction_cosp_data"), r.r8("stellar_irradiance_rts_data"),
@@ -145,6 +150,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                     r.i4s("undf_ads2_horizon_angle"), r.i4("map_ads2_horizon_angle") + std::size_t(cell - 1) * nha,
                     nhs, r.i4s("undf_ads3_horizon_aspect"),
                     r.i4("map_ads3_horizon_aspect") + std::size_t(cell - 1) * nhs);
+  });
 }
 
 }  // namespace

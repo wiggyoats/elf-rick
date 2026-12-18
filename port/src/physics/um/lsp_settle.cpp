@@ -1,5 +1,6 @@
 // lsp_settle (UM large_scale_precipitation/lsp_settle.f90).
 // Ported: i_fix_mphys_drop_settle == second_fix (the LFRic setting).
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_settle.hpp"
 
 #include <stdexcept>
@@ -21,7 +22,7 @@ void lsp_settle(int points, float one_over_tsi, float* q, float* qcl, float* t, 
   if (science_fixes_mod::i_fix_mphys_drop_settle != science_fixes_mod::second_fix)
     throw std::runtime_error("lsp_settle: i_fix_mphys_drop_settle /= second_fix not ported");
   const float two_thirds = 2.0f / 3.0f;
-  std::vector<float> fqirqi(points), flux_into_cloud(points);
+  svec<float> fqirqi(points), flux_into_cloud(points);
   float vt_droplet, flux_into_clear_sky, dqcl, dq;
 
   for (int i = 1; i <= points; ++i) {

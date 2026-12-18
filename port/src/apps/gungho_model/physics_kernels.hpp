@@ -14,6 +14,7 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/idealised.hpp"
 
 namespace gungho_model::phys {
@@ -117,10 +118,11 @@ struct enforce_lower_bound_kernel {
 
 // nodal_xyz_coordinates_kernel: the Cartesian position of each node of the
 // updated space, from the coordinate field's basis functions at that node
-// (native coordinates only). `transform` stands in for the kernel's geometry,
+// (chi2xyz: native coordinates are mapped, Cartesian ones copied). `transform` stands in for the kernel's geometry,
 // topology, coord_system and scaled_radius scalars.
 struct nodal_xyz_coordinates_kernel {
   static constexpr const char* name = "nodal_xyz_coordinates";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_WRITE, ANY_SPACE(1)),             // nodal_x, y, z
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),              // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));         // panel_id
@@ -141,8 +143,8 @@ struct nodal_xyz_coordinates_kernel {
           coords[1] = coords[1] + chi(1, df_chi, k) * basis_chi(0, df_chi, df_x);
           coords[2] = coords[2] + chi(2, df_chi, k) * basis_chi(0, df_chi, df_x);
         }
-        lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel,
-                                      nodal(0, df_x, k), nodal(1, df_x, k), nodal(2, df_x, k));
+        lfric::coords::chi2xyz(transform, coords[0], coords[1], coords[2], ipanel, nodal(0, df_x, k),
+                               nodal(1, df_x, k), nodal(2, df_x, k));
       }
   }
 };
@@ -151,6 +153,7 @@ struct nodal_xyz_coordinates_kernel {
 // zonal, meridional and radial components at the position coord_vec_1..3 (cart2sphere_scalar in coord_transform_mod).
 struct convert_cart2sphere_vector_kernel {
   static constexpr const char* name = "convert_cart2sphere_vector";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field_vector<3>(GH_REAL, GH_READWRITE, ANY_SPACE(1)),
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(1)));
   static constexpr auto operates_on = DOF;
@@ -185,6 +188,7 @@ struct set_any_dof_kernel {
 // scaling_factor, which held_suarez_damping applies.
 struct held_suarez_fv_wind_kernel {
   static constexpr const char* name = "held_suarez_fv_wind";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),      // du
                                               field(GH_REAL, GH_READ, W2),     // u
                                               field(GH_REAL, GH_READ, W2),     // w2_rmultiplicity
@@ -230,6 +234,10 @@ LFRIC_KERNEL ColumnCentre column_centre(const psy::in_vector<3>& chi, const psy:
     coords[2] = coords[2] + chi(2, df, 0) / ndf_chi;
   }
   r_def x, y, z, lon, lat, r;
+  if (transform.lonlat) {
+    lfric::kernels::chi2llr(transform, coords[0], coords[1], coords[2], ipanel, lon, lat, r);
+    return {lon, lat};
+  }
   lfric::coords::alphabetar2xyz(coords[0], coords[1], coords[2] + transform.scaled_radius, ipanel, x, y, z);
   lfric::idealised::xyz2llr(x, y, z, lon, lat, r);
   return {lon, lat};
@@ -248,6 +256,7 @@ LFRIC_KERNEL r_def held_suarez_frequency(const r_def sigma, const r_def cl, cons
 // Held-Suarez equilibrium profile at the column's latitude.
 struct held_suarez_fv_kernel {
   static constexpr const char* name = "held_suarez_fv";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                    // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -280,6 +289,7 @@ struct held_suarez_fv_kernel {
 // tidally_locked_earth_kernel: the same relaxation towards a day-night equilibrium profile.
 struct tidally_locked_earth_kernel {
   static constexpr const char* name = "tidally_locked_earth";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                    // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -332,6 +342,7 @@ LFRIC_KERNEL r_def stratosphere_sigma(const psy::Column& col, const psy::in<>& e
 // (stratosphere at 12 km).
 struct earth_like_kernel {
   static constexpr const char* name = "earth_like";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                    // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -379,6 +390,7 @@ struct earth_like_kernel {
 // day-night profile (stratosphere at 2000 km). `omega` is planet_config_mod's.
 struct shallow_hot_jupiter_kernel {
   static constexpr const char* name = "shallow_hot_jupiter";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                    // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -428,6 +440,7 @@ struct shallow_hot_jupiter_kernel {
 // planet_config_mod's.
 struct deep_hot_jupiter_kernel {
   static constexpr const char* name = "deep_hot_jupiter";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READWRITE, Wtheta),                    // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -468,6 +481,7 @@ struct deep_hot_jupiter_kernel {
 // saturation, with the heat it releases.
 struct evap_condense_kernel {
   static constexpr const char* name = "evap_condense";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),   // theta_inc
                                               field(GH_REAL, GH_READ, Wtheta),    // theta_n
                                               field(GH_REAL, GH_WRITE, Wtheta),   // mr_v_inc

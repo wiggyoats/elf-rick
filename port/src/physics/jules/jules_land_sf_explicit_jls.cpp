@@ -135,12 +135,14 @@ bool jules_land_sf_explicit_land(
       ch_land(i, j) = 0.0;
     }
 
-  A2<double> rib_surft(1, land_pts, 1, nsurft, 0.0), u_s_std_surft(1, land_pts, 1, nsurft, 0.0),
+  A2<double> rib_surft(1, land_pts, 1, nsurft, 0.0),
       radnet_surft(1, land_pts, 1, nsurft, 0.0), scaling_urban(1, land_pts, 1, nsurft, 1.0),
       zdt_surft(1, land_pts, 1, nsurft, 0.0), db_surft(1, land_pts, 1, nsurft, 0.0),
       rhokh_can(1, land_pts, 1, nsurft, 0.0), snowdep_surft(1, land_pts, 1, nsurft);
+  A2<double>& u_s_std_surft = L.u_s_std_surft;
   for (int n = 1; n <= nsurft; ++n)
     for (int l = 1; l <= land_pts; ++l) {
+      u_s_std_surft(l, n) = 0.0;
       L.ftl_surft(l, n) = 0.0;
       L.fqw_surft(l, n) = 0.0;
       L.z0m_surft(l, n) = 0.0;
@@ -169,7 +171,7 @@ bool jules_land_sf_explicit_land(
           L.urban_emisr_gb, L.urban_emisw_gb, L.urban_hwr_gb, L.isoprene_gb, L.isoprene_pft, L.terpene_gb,
           L.terpene_pft, L.methanol_gb, L.methanol_pft, L.acetone_gb, L.acetone_pft, L.fapar_diag_pft,
           L.apar_diag_pft, L.apar_diag_gb, L.smc_irr_soilt, L.bexp_soilt, L.sathh_soilt, L.l_soil_point.view(),
-          L.diff_frac);
+          L.diff_frac, L.albobs_scaling_surft);
 
   // i_fix_neg_snow none: canopy snow conductance
   if (jules_vegetation_mod::can_model == 4) {

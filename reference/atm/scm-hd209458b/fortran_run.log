@@ -1,0 +1,2051 @@
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for photol_scheme enumeration in chemistry namelist.
+Missing key for top_bdy_opt enumeration in chemistry namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for cloud_inhomogeneity enumeration in radiation namelist.
+Missing key for cloud_overlap enumeration in radiation namelist.
+Missing key for droplet_effective_radius enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for aerosol enumeration in section_choice namelist.
+Missing key for cloud enumeration in section_choice namelist.
+Missing key for convection enumeration in section_choice namelist.
+Missing key for electric enumeration in section_choice namelist.
+Missing key for microphysics enumeration in section_choice namelist.
+Missing key for photol_scheme enumeration in chemistry namelist.
+Missing key for top_bdy_opt enumeration in chemistry namelist.
+Missing key for cv_scheme enumeration in convection namelist.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_bcorr_io namelist: missing profile name.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for init_exner_method enumeration in initialization namelist.
+Missing key for sst_source enumeration in initialization namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for blayer_placement enumeration in physics namelist.
+Missing key for convection_placement enumeration in physics namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for lowest_level enumeration in physics namelist.
+Missing key for microphysics_placement enumeration in physics namelist.
+Missing key for orographic_drag_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for spectral_gwd_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for cloud_inhomogeneity enumeration in radiation namelist.
+Missing key for cloud_overlap enumeration in radiation namelist.
+Missing key for droplet_effective_radius enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261216113651.666+0000:INFO : Runtime message logging severity set to log level: INFO
+20261216113651.666+0000:INFO : Initialising gungho
+20261216113651.666+0000:INFO : Checking gungho configuration...
+20261216113651.666+0000:INFO : ...Check gungho config done
+20261216113651.666+0000:INFO : Application built with 64-bit real numbers
+20261216113651.667+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261216113651.667+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261216113651.667+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261216113651.667+0000:INFO : FEM specifics: creating function spaces...
+20261216113651.668+0000:INFO : FEM specifics created
+20261216113651.676+0000:INFO : SW bands:
+20261216113651.676+0000:INFO :   1  0.20000000E-06  0.32000000E-06
+20261216113651.676+0000:INFO :   2  0.32000000E-06  0.50500000E-06
+20261216113651.676+0000:INFO :   3  0.50500000E-06  0.69000000E-06
+20261216113651.676+0000:INFO :   4  0.69000000E-06  0.11900000E-05
+20261216113651.676+0000:INFO :   5  0.11900000E-05  0.23800000E-05
+20261216113651.676+0000:INFO :   6  0.23800000E-05  0.10000000E-04
+20261216113651.690+0000:INFO : LW bands:
+20261216113651.690+0000:INFO :   1  0.25000000E-04  0.10000000E-01
+20261216113651.690+0000:INFO :   2  0.18181818E-04  0.25000000E-04
+20261216113651.690+0000:INFO :   3  0.12500000E-04  0.18181818E-04
+20261216113651.690+0000:INFO :   4  0.13333333E-04  0.16949153E-04
+20261216113651.690+0000:INFO :   5  0.83333333E-05  0.12500000E-04
+20261216113651.690+0000:INFO :   6  0.89285714E-05  0.10101010E-04
+20261216113651.690+0000:INFO :   7  0.75187970E-05  0.83333333E-05
+20261216113651.690+0000:INFO :   8  0.66666667E-05  0.75187970E-05
+20261216113651.690+0000:INFO :   9  0.33388982E-05  0.66666667E-05
+20261216113651.690+0000:INFO : jules_control_init
+20261216113651.690+0000:INFO : No surface scheme is being used.
+20261216113651.690+0000:INFO : Initialising I/O context
+20261216113651.691+0000:INFO : XIOS domain ['node'] is already registered.
+20261216113651.691+0000:INFO : XIOS domain ['edge'] is already registered.
+20261216113651.691+0000:INFO : XIOS domain ['face'] is already registered.
+20261216113651.703+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261216113651.703+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261216113651.703+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261216113651.703+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261216113651.703+0000:INFO : assign_orography_field: Flat surface requested.
+20261216113651.703+0000:INFO : assign_orography_field: Flat surface requested.
+20261216113651.704+0000:INFO : GungHo: Creating prognostics...
+20261216113651.704+0000:INFO : Create physics prognostics
+20261216113651.709+0000:INFO : Physics field collections initialised
+20261216113651.709+0000:INFO : Gungho: Initialising prognostic fields
+20261216113651.709+0000:INFO : Initialise u with projection
+20261216113651.722+0000:INFO : Gungho: Initialised prognostic fields
+20261216113651.723+0000:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.723+0000:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.723+0000:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.723+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261216113651.723+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261216113651.723+0000:S1:INFO : Start of timestep 1
+20261216113651.727+0000:S1:INFO : Running flexible chemistry scheme
+20261216113651.728+0000:S1:INFO : Radiation timestep
+20261216113651.731+0000:S1:INFO : Field Min/max dtheta slow =      -7.26968857   59071.36864327
+20261216113651.731+0000:S1:INFO :    excess count =                0               68
+20261216113651.731+0000:S1:INFO :    degeneracy =                4                4
+20261216113651.731+0000:S1:INFO :      at level =               37               66
+20261216113651.731+0000:S1:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.731+0000:S1:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.731+0000:S1:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.746+0000:S1:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.746+0000:S1:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.746+0000:S1:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.746+0000:S1:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.746+0000:S1:INFO : End of timestep 1
+20261216113651.746+0000:S1:INFO : \****************************************************************************/
+20261216113651.747+0000:S2:INFO : Start of timestep 2
+20261216113651.747+0000:S2:INFO : Running flexible chemistry scheme
+20261216113651.748+0000:S2:INFO : Radiation timestep
+20261216113651.750+0000:S2:INFO : Field Min/max dtheta slow =      -7.23687997   33753.39405801
+20261216113651.750+0000:S2:INFO :    excess count =                0               68
+20261216113651.750+0000:S2:INFO :    degeneracy =                4                4
+20261216113651.750+0000:S2:INFO :      at level =               37               66
+20261216113651.750+0000:S2:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.750+0000:S2:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.750+0000:S2:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.750+0000:S2:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.751+0000:S2:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.751+0000:S2:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.751+0000:S2:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.751+0000:S2:INFO : End of timestep 2
+20261216113651.751+0000:S2:INFO : \****************************************************************************/
+20261216113651.751+0000:S3:INFO : Start of timestep 3
+20261216113651.752+0000:S3:INFO : Running flexible chemistry scheme
+20261216113651.752+0000:S3:INFO : Radiation timestep
+20261216113651.755+0000:S3:INFO : Field Min/max dtheta slow =      -7.20481665   11283.88210878
+20261216113651.755+0000:S3:INFO :    excess count =                0               68
+20261216113651.755+0000:S3:INFO :    degeneracy =                4                4
+20261216113651.755+0000:S3:INFO :      at level =               37               66
+20261216113651.755+0000:S3:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.755+0000:S3:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.755+0000:S3:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.755+0000:S3:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.756+0000:S3:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.756+0000:S3:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.756+0000:S3:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.756+0000:S3:INFO : End of timestep 3
+20261216113651.756+0000:S3:INFO : \****************************************************************************/
+20261216113651.756+0000:S4:INFO : Start of timestep 4
+20261216113651.757+0000:S4:INFO : Running flexible chemistry scheme
+20261216113651.757+0000:S4:INFO : Radiation timestep
+20261216113651.760+0000:S4:INFO : Field Min/max dtheta slow =      -7.17314529   10238.94170069
+20261216113651.760+0000:S4:INFO :    excess count =                0               68
+20261216113651.760+0000:S4:INFO :    degeneracy =                4                4
+20261216113651.760+0000:S4:INFO :      at level =               37               66
+20261216113651.760+0000:S4:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.760+0000:S4:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.760+0000:S4:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.760+0000:S4:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.760+0000:S4:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.760+0000:S4:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.760+0000:S4:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.760+0000:S4:INFO : End of timestep 4
+20261216113651.760+0000:S4:INFO : \****************************************************************************/
+20261216113651.761+0000:S5:INFO : Start of timestep 5
+20261216113651.761+0000:S5:INFO : Running flexible chemistry scheme
+20261216113651.762+0000:S5:INFO : Radiation timestep
+20261216113651.764+0000:S5:INFO : Field Min/max dtheta slow =      -7.14167008    9104.88695292
+20261216113651.764+0000:S5:INFO :    excess count =                0               68
+20261216113651.764+0000:S5:INFO :    degeneracy =                4                4
+20261216113651.764+0000:S5:INFO :      at level =               37               66
+20261216113651.764+0000:S5:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.764+0000:S5:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.764+0000:S5:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.765+0000:S5:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.765+0000:S5:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.765+0000:S5:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.765+0000:S5:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.765+0000:S5:INFO : End of timestep 5
+20261216113651.765+0000:S5:INFO : \****************************************************************************/
+20261216113651.765+0000:S6:INFO : Start of timestep 6
+20261216113651.766+0000:S6:INFO : Running flexible chemistry scheme
+20261216113651.767+0000:S6:INFO : Radiation timestep
+20261216113651.769+0000:S6:INFO : Field Min/max dtheta slow =      -7.11038762    7949.27347562
+20261216113651.769+0000:S6:INFO :    excess count =                0               68
+20261216113651.769+0000:S6:INFO :    degeneracy =                4                4
+20261216113651.769+0000:S6:INFO :      at level =               37               66
+20261216113651.769+0000:S6:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.769+0000:S6:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.769+0000:S6:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.769+0000:S6:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.770+0000:S6:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.770+0000:S6:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.770+0000:S6:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.770+0000:S6:INFO : End of timestep 6
+20261216113651.770+0000:S6:INFO : \****************************************************************************/
+20261216113651.770+0000:S7:INFO : Start of timestep 7
+20261216113651.771+0000:S7:INFO : Running flexible chemistry scheme
+20261216113651.771+0000:S7:INFO : Radiation timestep
+20261216113651.774+0000:S7:INFO : Field Min/max dtheta slow =      -7.07929632    6843.71751303
+20261216113651.774+0000:S7:INFO :    excess count =                0               68
+20261216113651.774+0000:S7:INFO :    degeneracy =                4                4
+20261216113651.774+0000:S7:INFO :      at level =               37               66
+20261216113651.774+0000:S7:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.774+0000:S7:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.774+0000:S7:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.774+0000:S7:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.775+0000:S7:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.775+0000:S7:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.775+0000:S7:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.775+0000:S7:INFO : End of timestep 7
+20261216113651.775+0000:S7:INFO : \****************************************************************************/
+20261216113651.775+0000:S8:INFO : Start of timestep 8
+20261216113651.775+0000:S8:INFO : Running flexible chemistry scheme
+20261216113651.776+0000:S8:INFO : Radiation timestep
+20261216113651.779+0000:S8:INFO : Field Min/max dtheta slow =      -7.04839490    5844.86087083
+20261216113651.779+0000:S8:INFO :    excess count =                0               68
+20261216113651.779+0000:S8:INFO :    degeneracy =                4                4
+20261216113651.779+0000:S8:INFO :      at level =               37               66
+20261216113651.779+0000:S8:INFO :     at height =   5.04545455E+06   9.00000000E+06
+20261216113651.779+0000:S8:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.779+0000:S8:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.779+0000:S8:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.779+0000:S8:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.779+0000:S8:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.779+0000:S8:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.779+0000:S8:INFO : End of timestep 8
+20261216113651.779+0000:S8:INFO : \****************************************************************************/
+20261216113651.780+0000:S9:INFO : Start of timestep 9
+20261216113651.780+0000:S9:INFO : Running flexible chemistry scheme
+20261216113651.781+0000:S9:INFO : Radiation timestep
+20261216113651.783+0000:S9:INFO : Field Min/max dtheta slow =      -7.01768212    5056.48338057
+20261216113651.783+0000:S9:INFO :    excess count =                0               68
+20261216113651.783+0000:S9:INFO :    degeneracy =                4                4
+20261216113651.783+0000:S9:INFO :      at level =               37               65
+20261216113651.783+0000:S9:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.783+0000:S9:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.783+0000:S9:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.784+0000:S9:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.784+0000:S9:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.784+0000:S9:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.784+0000:S9:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.784+0000:S9:INFO : End of timestep 9
+20261216113651.784+0000:S9:INFO : \****************************************************************************/
+20261216113651.784+0000:S10:INFO : Start of timestep 10
+20261216113651.785+0000:S10:INFO : Running flexible chemistry scheme
+20261216113651.785+0000:S10:INFO : Radiation timestep
+20261216113651.788+0000:S10:INFO : Field Min/max dtheta slow =      -6.98715676    4618.02580193
+20261216113651.788+0000:S10:INFO :    excess count =                0               68
+20261216113651.788+0000:S10:INFO :    degeneracy =                4                4
+20261216113651.788+0000:S10:INFO :      at level =               37               65
+20261216113651.788+0000:S10:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.788+0000:S10:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.788+0000:S10:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.788+0000:S10:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.789+0000:S10:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.789+0000:S10:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.789+0000:S10:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.789+0000:S10:INFO : End of timestep 10
+20261216113651.789+0000:S10:INFO : \****************************************************************************/
+20261216113651.789+0000:S11:INFO : Start of timestep 11
+20261216113651.790+0000:S11:INFO : Running flexible chemistry scheme
+20261216113651.790+0000:S11:INFO : Radiation timestep
+20261216113651.793+0000:S11:INFO : Field Min/max dtheta slow =      -6.95681760    4191.59607895
+20261216113651.793+0000:S11:INFO :    excess count =                0               68
+20261216113651.793+0000:S11:INFO :    degeneracy =                4                4
+20261216113651.793+0000:S11:INFO :      at level =               37               65
+20261216113651.793+0000:S11:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.793+0000:S11:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.793+0000:S11:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.793+0000:S11:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.793+0000:S11:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.793+0000:S11:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.793+0000:S11:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.793+0000:S11:INFO : End of timestep 11
+20261216113651.793+0000:S11:INFO : \****************************************************************************/
+20261216113651.794+0000:S12:INFO : Start of timestep 12
+20261216113651.794+0000:S12:INFO : Running flexible chemistry scheme
+20261216113651.795+0000:S12:INFO : Radiation timestep
+20261216113651.797+0000:S12:INFO : Field Min/max dtheta slow =      -6.92666343    3788.46211278
+20261216113651.797+0000:S12:INFO :    excess count =                0               68
+20261216113651.797+0000:S12:INFO :    degeneracy =                4                4
+20261216113651.797+0000:S12:INFO :      at level =               37               65
+20261216113651.797+0000:S12:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.797+0000:S12:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.797+0000:S12:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.798+0000:S12:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.798+0000:S12:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.798+0000:S12:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.798+0000:S12:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.798+0000:S12:INFO : End of timestep 12
+20261216113651.798+0000:S12:INFO : \****************************************************************************/
+20261216113651.798+0000:S13:INFO : Start of timestep 13
+20261216113651.799+0000:S13:INFO : Running flexible chemistry scheme
+20261216113651.800+0000:S13:INFO : Radiation timestep
+20261216113651.802+0000:S13:INFO : Field Min/max dtheta slow =      -6.89669306    3416.14705997
+20261216113651.802+0000:S13:INFO :    excess count =                0               68
+20261216113651.802+0000:S13:INFO :    degeneracy =                4                4
+20261216113651.802+0000:S13:INFO :      at level =               37               65
+20261216113651.802+0000:S13:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.802+0000:S13:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.802+0000:S13:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.802+0000:S13:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.803+0000:S13:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.803+0000:S13:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.803+0000:S13:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.803+0000:S13:INFO : End of timestep 13
+20261216113651.803+0000:S13:INFO : \****************************************************************************/
+20261216113651.803+0000:S14:INFO : Start of timestep 14
+20261216113651.804+0000:S14:INFO : Running flexible chemistry scheme
+20261216113651.804+0000:S14:INFO : Radiation timestep
+20261216113651.807+0000:S14:INFO : Field Min/max dtheta slow =      -6.86690527    3078.39846949
+20261216113651.807+0000:S14:INFO :    excess count =                0               68
+20261216113651.807+0000:S14:INFO :    degeneracy =                4                4
+20261216113651.807+0000:S14:INFO :      at level =               37               65
+20261216113651.807+0000:S14:INFO :     at height =   5.04545455E+06   8.86363636E+06
+20261216113651.807+0000:S14:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.807+0000:S14:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.807+0000:S14:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.808+0000:S14:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.808+0000:S14:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.808+0000:S14:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.808+0000:S14:INFO : End of timestep 14
+20261216113651.808+0000:S14:INFO : \****************************************************************************/
+20261216113651.808+0000:S15:INFO : Start of timestep 15
+20261216113651.808+0000:S15:INFO : Running flexible chemistry scheme
+20261216113651.809+0000:S15:INFO : Radiation timestep
+20261216113651.812+0000:S15:INFO : Field Min/max dtheta slow =      -6.83729887    2818.65070050
+20261216113651.812+0000:S15:INFO :    excess count =                0               68
+20261216113651.812+0000:S15:INFO :    degeneracy =                4                4
+20261216113651.812+0000:S15:INFO :      at level =               37               64
+20261216113651.812+0000:S15:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.812+0000:S15:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.812+0000:S15:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.812+0000:S15:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.812+0000:S15:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.812+0000:S15:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.812+0000:S15:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.812+0000:S15:INFO : End of timestep 15
+20261216113651.812+0000:S15:INFO : \****************************************************************************/
+20261216113651.813+0000:S16:INFO : Start of timestep 16
+20261216113651.813+0000:S16:INFO : Running flexible chemistry scheme
+20261216113651.814+0000:S16:INFO : Radiation timestep
+20261216113651.816+0000:S16:INFO : Field Min/max dtheta slow =      -6.80787265    2576.41465072
+20261216113651.816+0000:S16:INFO :    excess count =                0               68
+20261216113651.816+0000:S16:INFO :    degeneracy =                4                4
+20261216113651.816+0000:S16:INFO :      at level =               37               64
+20261216113651.816+0000:S16:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.816+0000:S16:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.816+0000:S16:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.817+0000:S16:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.817+0000:S16:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.817+0000:S16:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.817+0000:S16:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.817+0000:S16:INFO : End of timestep 16
+20261216113651.817+0000:S16:INFO : \****************************************************************************/
+20261216113651.817+0000:S17:INFO : Start of timestep 17
+20261216113651.818+0000:S17:INFO : Running flexible chemistry scheme
+20261216113651.818+0000:S17:INFO : Radiation timestep
+20261216113651.821+0000:S17:INFO : Field Min/max dtheta slow =      -6.77862544    2350.16897508
+20261216113651.821+0000:S17:INFO :    excess count =                0               68
+20261216113651.821+0000:S17:INFO :    degeneracy =                4                4
+20261216113651.821+0000:S17:INFO :      at level =               37               64
+20261216113651.821+0000:S17:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.821+0000:S17:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.821+0000:S17:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.821+0000:S17:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.822+0000:S17:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.822+0000:S17:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.822+0000:S17:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.822+0000:S17:INFO : End of timestep 17
+20261216113651.822+0000:S17:INFO : \****************************************************************************/
+20261216113651.822+0000:S18:INFO : Start of timestep 18
+20261216113651.823+0000:S18:INFO : Running flexible chemistry scheme
+20261216113651.823+0000:S18:INFO : Radiation timestep
+20261216113651.826+0000:S18:INFO : Field Min/max dtheta slow =      -6.74955604    2142.04604334
+20261216113651.826+0000:S18:INFO :    excess count =                0               68
+20261216113651.826+0000:S18:INFO :    degeneracy =                4                4
+20261216113651.826+0000:S18:INFO :      at level =               37               64
+20261216113651.826+0000:S18:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.826+0000:S18:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.826+0000:S18:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.826+0000:S18:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.826+0000:S18:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.826+0000:S18:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.826+0000:S18:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.827+0000:S18:INFO : End of timestep 18
+20261216113651.827+0000:S18:INFO : \****************************************************************************/
+20261216113651.827+0000:S19:INFO : Start of timestep 19
+20261216113651.827+0000:S19:INFO : Running flexible chemistry scheme
+20261216113651.828+0000:S19:INFO : Radiation timestep
+20261216113651.831+0000:S19:INFO : Field Min/max dtheta slow =      -6.72066327    1952.84377370
+20261216113651.831+0000:S19:INFO :    excess count =                0               68
+20261216113651.831+0000:S19:INFO :    degeneracy =                4                4
+20261216113651.831+0000:S19:INFO :      at level =               37               64
+20261216113651.831+0000:S19:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.831+0000:S19:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.831+0000:S19:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.831+0000:S19:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.831+0000:S19:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.831+0000:S19:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.831+0000:S19:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.831+0000:S19:INFO : End of timestep 19
+20261216113651.831+0000:S19:INFO : \****************************************************************************/
+20261216113651.832+0000:S20:INFO : Start of timestep 20
+20261216113651.832+0000:S20:INFO : Running flexible chemistry scheme
+20261216113651.833+0000:S20:INFO : Radiation timestep
+20261216113651.835+0000:S20:INFO : Field Min/max dtheta slow =      -6.69194595    1782.31765741
+20261216113651.835+0000:S20:INFO :    excess count =                0               68
+20261216113651.835+0000:S20:INFO :    degeneracy =                4                4
+20261216113651.835+0000:S20:INFO :      at level =               37               64
+20261216113651.835+0000:S20:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.835+0000:S20:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.835+0000:S20:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.836+0000:S20:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.836+0000:S20:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.836+0000:S20:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.836+0000:S20:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.836+0000:S20:INFO : End of timestep 20
+20261216113651.836+0000:S20:INFO : \****************************************************************************/
+20261216113651.837+0000:S21:INFO : Start of timestep 21
+20261216113651.837+0000:S21:INFO : Running flexible chemistry scheme
+20261216113651.838+0000:S21:INFO : Radiation timestep
+20261216113651.840+0000:S21:INFO : Field Min/max dtheta slow =      -6.66340290    1629.53013929
+20261216113651.840+0000:S21:INFO :    excess count =                0               68
+20261216113651.840+0000:S21:INFO :    degeneracy =                4                4
+20261216113651.840+0000:S21:INFO :      at level =               37               64
+20261216113651.840+0000:S21:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.840+0000:S21:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.840+0000:S21:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.841+0000:S21:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.841+0000:S21:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.841+0000:S21:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.841+0000:S21:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.841+0000:S21:INFO : End of timestep 21
+20261216113651.841+0000:S21:INFO : \****************************************************************************/
+20261216113651.841+0000:S22:INFO : Start of timestep 22
+20261216113651.842+0000:S22:INFO : Running flexible chemistry scheme
+20261216113651.842+0000:S22:INFO : Radiation timestep
+20261216113651.845+0000:S22:INFO : Field Min/max dtheta slow =      -6.63503296    1493.12822678
+20261216113651.845+0000:S22:INFO :    excess count =                0               68
+20261216113651.845+0000:S22:INFO :    degeneracy =                4                4
+20261216113651.845+0000:S22:INFO :      at level =               37               64
+20261216113651.845+0000:S22:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.845+0000:S22:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.845+0000:S22:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.845+0000:S22:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.846+0000:S22:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.846+0000:S22:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.846+0000:S22:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.846+0000:S22:INFO : End of timestep 22
+20261216113651.846+0000:S22:INFO : \****************************************************************************/
+20261216113651.846+0000:S23:INFO : Start of timestep 23
+20261216113651.847+0000:S23:INFO : Running flexible chemistry scheme
+20261216113651.847+0000:S23:INFO : Radiation timestep
+20261216113651.850+0000:S23:INFO : Field Min/max dtheta slow =      -6.60683496    1371.57806895
+20261216113651.850+0000:S23:INFO :    excess count =                0               68
+20261216113651.850+0000:S23:INFO :    degeneracy =                4                4
+20261216113651.850+0000:S23:INFO :      at level =               37               64
+20261216113651.850+0000:S23:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.850+0000:S23:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.850+0000:S23:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.850+0000:S23:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.851+0000:S23:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.851+0000:S23:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.851+0000:S23:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.851+0000:S23:INFO : End of timestep 23
+20261216113651.851+0000:S23:INFO : \****************************************************************************/
+20261216113651.851+0000:S24:INFO : Start of timestep 24
+20261216113651.852+0000:S24:INFO : Running flexible chemistry scheme
+20261216113651.852+0000:S24:INFO : Radiation timestep
+20261216113651.855+0000:S24:INFO : Field Min/max dtheta slow =      -6.57880774    1263.31244096
+20261216113651.855+0000:S24:INFO :    excess count =                0               68
+20261216113651.855+0000:S24:INFO :    degeneracy =                4                4
+20261216113651.855+0000:S24:INFO :      at level =               37               64
+20261216113651.855+0000:S24:INFO :     at height =   5.04545455E+06   8.72727273E+06
+20261216113651.855+0000:S24:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.855+0000:S24:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.855+0000:S24:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.855+0000:S24:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.855+0000:S24:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.855+0000:S24:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.855+0000:S24:INFO : End of timestep 24
+20261216113651.855+0000:S24:INFO : \****************************************************************************/
+20261216113651.856+0000:S25:INFO : Start of timestep 25
+20261216113651.856+0000:S25:INFO : Running flexible chemistry scheme
+20261216113651.857+0000:S25:INFO : Radiation timestep
+20261216113651.860+0000:S25:INFO : Field Min/max dtheta slow =      -6.55095014    1166.99855218
+20261216113651.860+0000:S25:INFO :    excess count =                0               68
+20261216113651.860+0000:S25:INFO :    degeneracy =                4                4
+20261216113651.860+0000:S25:INFO :      at level =               37               63
+20261216113651.860+0000:S25:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.860+0000:S25:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.860+0000:S25:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.860+0000:S25:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.860+0000:S25:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.860+0000:S25:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.860+0000:S25:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.860+0000:S25:INFO : End of timestep 25
+20261216113651.860+0000:S25:INFO : \****************************************************************************/
+20261216113651.861+0000:S26:INFO : Start of timestep 26
+20261216113651.861+0000:S26:INFO : Running flexible chemistry scheme
+20261216113651.862+0000:S26:INFO : Radiation timestep
+20261216113651.864+0000:S26:INFO : Field Min/max dtheta slow =      -6.52326102    1090.87036117
+20261216113651.864+0000:S26:INFO :    excess count =                0               68
+20261216113651.864+0000:S26:INFO :    degeneracy =                4                4
+20261216113651.864+0000:S26:INFO :      at level =               37               63
+20261216113651.864+0000:S26:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.864+0000:S26:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.864+0000:S26:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.865+0000:S26:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.865+0000:S26:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.865+0000:S26:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.865+0000:S26:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.865+0000:S26:INFO : End of timestep 26
+20261216113651.865+0000:S26:INFO : \****************************************************************************/
+20261216113651.865+0000:S27:INFO : Start of timestep 27
+20261216113651.866+0000:S27:INFO : Running flexible chemistry scheme
+20261216113651.866+0000:S27:INFO : Radiation timestep
+20261216113651.869+0000:S27:INFO : Field Min/max dtheta slow =      -6.49573923    1020.63119146
+20261216113651.869+0000:S27:INFO :    excess count =                0               68
+20261216113651.869+0000:S27:INFO :    degeneracy =                4                4
+20261216113651.869+0000:S27:INFO :      at level =               37               63
+20261216113651.869+0000:S27:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.869+0000:S27:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.869+0000:S27:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.869+0000:S27:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.870+0000:S27:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.870+0000:S27:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.870+0000:S27:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.870+0000:S27:INFO : End of timestep 27
+20261216113651.870+0000:S27:INFO : \****************************************************************************/
+20261216113651.870+0000:S28:INFO : Start of timestep 28
+20261216113651.871+0000:S28:INFO : Running flexible chemistry scheme
+20261216113651.871+0000:S28:INFO : Radiation timestep
+20261216113651.874+0000:S28:INFO : Field Min/max dtheta slow =      -6.46838362     956.07241739
+20261216113651.874+0000:S28:INFO :    excess count =                0               68
+20261216113651.874+0000:S28:INFO :    degeneracy =                4                4
+20261216113651.874+0000:S28:INFO :      at level =               37               63
+20261216113651.874+0000:S28:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.874+0000:S28:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.874+0000:S28:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.874+0000:S28:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.875+0000:S28:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.875+0000:S28:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.875+0000:S28:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.875+0000:S28:INFO : End of timestep 28
+20261216113651.875+0000:S28:INFO : \****************************************************************************/
+20261216113651.875+0000:S29:INFO : Start of timestep 29
+20261216113651.876+0000:S29:INFO : Running flexible chemistry scheme
+20261216113651.876+0000:S29:INFO : Radiation timestep
+20261216113651.879+0000:S29:INFO : Field Min/max dtheta slow =      -6.44119307     896.89871308
+20261216113651.879+0000:S29:INFO :    excess count =                0               68
+20261216113651.879+0000:S29:INFO :    degeneracy =                4                4
+20261216113651.879+0000:S29:INFO :      at level =               37               63
+20261216113651.879+0000:S29:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.879+0000:S29:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.879+0000:S29:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.879+0000:S29:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.879+0000:S29:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.879+0000:S29:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.880+0000:S29:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.880+0000:S29:INFO : End of timestep 29
+20261216113651.880+0000:S29:INFO : \****************************************************************************/
+20261216113651.880+0000:S30:INFO : Start of timestep 30
+20261216113651.880+0000:S30:INFO : Running flexible chemistry scheme
+20261216113651.881+0000:S30:INFO : Radiation timestep
+20261216113651.884+0000:S30:INFO : Field Min/max dtheta slow =      -6.41416645     842.76215557
+20261216113651.884+0000:S30:INFO :    excess count =                0               68
+20261216113651.884+0000:S30:INFO :    degeneracy =                4                4
+20261216113651.884+0000:S30:INFO :      at level =               37               63
+20261216113651.884+0000:S30:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.884+0000:S30:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.884+0000:S30:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.884+0000:S30:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.884+0000:S30:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.884+0000:S30:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.884+0000:S30:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.884+0000:S30:INFO : End of timestep 30
+20261216113651.884+0000:S30:INFO : \****************************************************************************/
+20261216113651.885+0000:S31:INFO : Start of timestep 31
+20261216113651.885+0000:S31:INFO : Running flexible chemistry scheme
+20261216113651.886+0000:S31:INFO : Radiation timestep
+20261216113651.888+0000:S31:INFO : Field Min/max dtheta slow =      -6.38730263     793.28905873
+20261216113651.888+0000:S31:INFO :    excess count =                0               68
+20261216113651.888+0000:S31:INFO :    degeneracy =                4                4
+20261216113651.888+0000:S31:INFO :      at level =               37               63
+20261216113651.888+0000:S31:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.888+0000:S31:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.888+0000:S31:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.889+0000:S31:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.889+0000:S31:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.889+0000:S31:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.889+0000:S31:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.889+0000:S31:INFO : End of timestep 31
+20261216113651.889+0000:S31:INFO : \****************************************************************************/
+20261216113651.890+0000:S32:INFO : Start of timestep 32
+20261216113651.890+0000:S32:INFO : Running flexible chemistry scheme
+20261216113651.891+0000:S32:INFO : Radiation timestep
+20261216113651.893+0000:S32:INFO : Field Min/max dtheta slow =      -6.36060049     748.09922823
+20261216113651.893+0000:S32:INFO :    excess count =                0               68
+20261216113651.893+0000:S32:INFO :    degeneracy =                4                4
+20261216113651.893+0000:S32:INFO :      at level =               37               63
+20261216113651.893+0000:S32:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.893+0000:S32:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.893+0000:S32:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.894+0000:S32:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.894+0000:S32:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.894+0000:S32:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.894+0000:S32:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.894+0000:S32:INFO : End of timestep 32
+20261216113651.894+0000:S32:INFO : \****************************************************************************/
+20261216113651.894+0000:S33:INFO : Start of timestep 33
+20261216113651.895+0000:S33:INFO : Running flexible chemistry scheme
+20261216113651.895+0000:S33:INFO : Radiation timestep
+20261216113651.898+0000:S33:INFO : Field Min/max dtheta slow =      -6.33405893     706.81993103
+20261216113651.898+0000:S33:INFO :    excess count =                0               68
+20261216113651.898+0000:S33:INFO :    degeneracy =                4                4
+20261216113651.898+0000:S33:INFO :      at level =               37               63
+20261216113651.898+0000:S33:INFO :     at height =   5.04545455E+06   8.59090909E+06
+20261216113651.898+0000:S33:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.898+0000:S33:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.898+0000:S33:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.899+0000:S33:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.899+0000:S33:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.899+0000:S33:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.899+0000:S33:INFO : End of timestep 33
+20261216113651.899+0000:S33:INFO : \****************************************************************************/
+20261216113651.899+0000:S34:INFO : Start of timestep 34
+20261216113651.900+0000:S34:INFO : Running flexible chemistry scheme
+20261216113651.900+0000:S34:INFO : Radiation timestep
+20261216113651.903+0000:S34:INFO : Field Min/max dtheta slow =      -6.30767683     670.18868287
+20261216113651.903+0000:S34:INFO :    excess count =                0               68
+20261216113651.903+0000:S34:INFO :    degeneracy =                4                4
+20261216113651.903+0000:S34:INFO :      at level =               37               62
+20261216113651.903+0000:S34:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.903+0000:S34:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.903+0000:S34:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.903+0000:S34:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.903+0000:S34:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.903+0000:S34:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.904+0000:S34:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.904+0000:S34:INFO : End of timestep 34
+20261216113651.904+0000:S34:INFO : \****************************************************************************/
+20261216113651.904+0000:S35:INFO : Start of timestep 35
+20261216113651.904+0000:S35:INFO : Running flexible chemistry scheme
+20261216113651.905+0000:S35:INFO : Radiation timestep
+20261216113651.908+0000:S35:INFO : Field Min/max dtheta slow =      -6.28145310     640.09281198
+20261216113651.908+0000:S35:INFO :    excess count =                0               68
+20261216113651.908+0000:S35:INFO :    degeneracy =                4                4
+20261216113651.908+0000:S35:INFO :      at level =               37               62
+20261216113651.908+0000:S35:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.908+0000:S35:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.908+0000:S35:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.908+0000:S35:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.908+0000:S35:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.908+0000:S35:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.908+0000:S35:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.908+0000:S35:INFO : End of timestep 35
+20261216113651.908+0000:S35:INFO : \****************************************************************************/
+20261216113651.909+0000:S36:INFO : Start of timestep 36
+20261216113651.909+0000:S36:INFO : Running flexible chemistry scheme
+20261216113651.910+0000:S36:INFO : Radiation timestep
+20261216113651.912+0000:S36:INFO : Field Min/max dtheta slow =      -6.25538664     611.78097680
+20261216113651.912+0000:S36:INFO :    excess count =                0               68
+20261216113651.912+0000:S36:INFO :    degeneracy =                4                4
+20261216113651.912+0000:S36:INFO :      at level =               37               62
+20261216113651.912+0000:S36:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.912+0000:S36:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.912+0000:S36:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.913+0000:S36:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.913+0000:S36:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.913+0000:S36:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.913+0000:S36:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.913+0000:S36:INFO : End of timestep 36
+20261216113651.913+0000:S36:INFO : \****************************************************************************/
+20261216113651.913+0000:S37:INFO : Start of timestep 37
+20261216113651.914+0000:S37:INFO : Running flexible chemistry scheme
+20261216113651.915+0000:S37:INFO : Radiation timestep
+20261216113651.917+0000:S37:INFO : Field Min/max dtheta slow =      -6.22947637     585.19730539
+20261216113651.917+0000:S37:INFO :    excess count =                0               68
+20261216113651.917+0000:S37:INFO :    degeneracy =                4                4
+20261216113651.917+0000:S37:INFO :      at level =               37               62
+20261216113651.917+0000:S37:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.917+0000:S37:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.917+0000:S37:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.917+0000:S37:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.918+0000:S37:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.918+0000:S37:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.918+0000:S37:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.918+0000:S37:INFO : End of timestep 37
+20261216113651.918+0000:S37:INFO : \****************************************************************************/
+20261216113651.918+0000:S38:INFO : Start of timestep 38
+20261216113651.919+0000:S38:INFO : Running flexible chemistry scheme
+20261216113651.919+0000:S38:INFO : Radiation timestep
+20261216113651.922+0000:S38:INFO : Field Min/max dtheta slow =      -6.20372119     560.27230608
+20261216113651.922+0000:S38:INFO :    excess count =                0               68
+20261216113651.922+0000:S38:INFO :    degeneracy =                4                4
+20261216113651.922+0000:S38:INFO :      at level =               37               62
+20261216113651.922+0000:S38:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.922+0000:S38:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.922+0000:S38:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.922+0000:S38:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.923+0000:S38:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.923+0000:S38:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.923+0000:S38:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.923+0000:S38:INFO : End of timestep 38
+20261216113651.923+0000:S38:INFO : \****************************************************************************/
+20261216113651.923+0000:S39:INFO : Start of timestep 39
+20261216113651.924+0000:S39:INFO : Running flexible chemistry scheme
+20261216113651.924+0000:S39:INFO : Radiation timestep
+20261216113651.927+0000:S39:INFO : Field Min/max dtheta slow =      -6.17812003     536.92736702
+20261216113651.927+0000:S39:INFO :    excess count =                0               68
+20261216113651.927+0000:S39:INFO :    degeneracy =                4                4
+20261216113651.927+0000:S39:INFO :      at level =               37               62
+20261216113651.927+0000:S39:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.927+0000:S39:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.927+0000:S39:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.927+0000:S39:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.927+0000:S39:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.927+0000:S39:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.928+0000:S39:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.928+0000:S39:INFO : End of timestep 39
+20261216113651.928+0000:S39:INFO : \****************************************************************************/
+20261216113651.928+0000:S40:INFO : Start of timestep 40
+20261216113651.928+0000:S40:INFO : Running flexible chemistry scheme
+20261216113651.929+0000:S40:INFO : Radiation timestep
+20261216113651.932+0000:S40:INFO : Field Min/max dtheta slow =      -6.15267183     515.07800143
+20261216113651.932+0000:S40:INFO :    excess count =                0               68
+20261216113651.932+0000:S40:INFO :    degeneracy =                4                4
+20261216113651.932+0000:S40:INFO :      at level =               37               62
+20261216113651.932+0000:S40:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.932+0000:S40:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.932+0000:S40:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.932+0000:S40:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.932+0000:S40:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.932+0000:S40:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.932+0000:S40:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.932+0000:S40:INFO : End of timestep 40
+20261216113651.932+0000:S40:INFO : \****************************************************************************/
+20261216113651.933+0000:S41:INFO : Start of timestep 41
+20261216113651.933+0000:S41:INFO : Running flexible chemistry scheme
+20261216113651.934+0000:S41:INFO : Radiation timestep
+20261216113651.936+0000:S41:INFO : Field Min/max dtheta slow =      -6.12737552     494.63663840
+20261216113651.936+0000:S41:INFO :    excess count =                0               68
+20261216113651.937+0000:S41:INFO :    degeneracy =                4                4
+20261216113651.937+0000:S41:INFO :      at level =               37               62
+20261216113651.937+0000:S41:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.937+0000:S41:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.937+0000:S41:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.937+0000:S41:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.937+0000:S41:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.937+0000:S41:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.937+0000:S41:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.937+0000:S41:INFO : End of timestep 41
+20261216113651.937+0000:S41:INFO : \****************************************************************************/
+20261216113651.938+0000:S42:INFO : Start of timestep 42
+20261216113651.938+0000:S42:INFO : Running flexible chemistry scheme
+20261216113651.939+0000:S42:INFO : Radiation timestep
+20261216113651.941+0000:S42:INFO : Field Min/max dtheta slow =      -6.10223004     475.51515211
+20261216113651.941+0000:S42:INFO :    excess count =                0               68
+20261216113651.941+0000:S42:INFO :    degeneracy =                4                4
+20261216113651.941+0000:S42:INFO :      at level =               37               62
+20261216113651.941+0000:S42:INFO :     at height =   5.04545455E+06   8.45454545E+06
+20261216113651.941+0000:S42:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.941+0000:S42:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.941+0000:S42:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.942+0000:S42:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.942+0000:S42:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.942+0000:S42:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.942+0000:S42:INFO : End of timestep 42
+20261216113651.942+0000:S42:INFO : \****************************************************************************/
+20261216113651.942+0000:S43:INFO : Start of timestep 43
+20261216113651.943+0000:S43:INFO : Running flexible chemistry scheme
+20261216113651.943+0000:S43:INFO : Radiation timestep
+20261216113651.946+0000:S43:INFO : Field Min/max dtheta slow =      -6.07723434     460.06147346
+20261216113651.946+0000:S43:INFO :    excess count =                0               68
+20261216113651.946+0000:S43:INFO :    degeneracy =                4                4
+20261216113651.946+0000:S43:INFO :      at level =               37               61
+20261216113651.946+0000:S43:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.946+0000:S43:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.946+0000:S43:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.946+0000:S43:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.947+0000:S43:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.947+0000:S43:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.947+0000:S43:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.947+0000:S43:INFO : End of timestep 43
+20261216113651.947+0000:S43:INFO : \****************************************************************************/
+20261216113651.947+0000:S44:INFO : Start of timestep 44
+20261216113651.948+0000:S44:INFO : Running flexible chemistry scheme
+20261216113651.948+0000:S44:INFO : Radiation timestep
+20261216113651.951+0000:S44:INFO : Field Min/max dtheta slow =      -6.05238736     445.43997136
+20261216113651.951+0000:S44:INFO :    excess count =                0               68
+20261216113651.951+0000:S44:INFO :    degeneracy =                4                4
+20261216113651.951+0000:S44:INFO :      at level =               37               61
+20261216113651.951+0000:S44:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.951+0000:S44:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.951+0000:S44:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.951+0000:S44:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.951+0000:S44:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.951+0000:S44:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.951+0000:S44:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.952+0000:S44:INFO : End of timestep 44
+20261216113651.952+0000:S44:INFO : \****************************************************************************/
+20261216113651.952+0000:S45:INFO : Start of timestep 45
+20261216113651.952+0000:S45:INFO : Running flexible chemistry scheme
+20261216113651.953+0000:S45:INFO : Radiation timestep
+20261216113651.956+0000:S45:INFO : Field Min/max dtheta slow =      -6.02768809     431.46875333
+20261216113651.956+0000:S45:INFO :    excess count =                0               68
+20261216113651.956+0000:S45:INFO :    degeneracy =                4                4
+20261216113651.956+0000:S45:INFO :      at level =               37               61
+20261216113651.956+0000:S45:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.956+0000:S45:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.956+0000:S45:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.956+0000:S45:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.956+0000:S45:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.956+0000:S45:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.956+0000:S45:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.956+0000:S45:INFO : End of timestep 45
+20261216113651.956+0000:S45:INFO : \****************************************************************************/
+20261216113651.957+0000:S46:INFO : Start of timestep 46
+20261216113651.957+0000:S46:INFO : Running flexible chemistry scheme
+20261216113651.958+0000:S46:INFO : Radiation timestep
+20261216113651.960+0000:S46:INFO : Field Min/max dtheta slow =      -6.00313547     418.13035860
+20261216113651.960+0000:S46:INFO :    excess count =                0               68
+20261216113651.960+0000:S46:INFO :    degeneracy =                4                4
+20261216113651.960+0000:S46:INFO :      at level =               37               61
+20261216113651.960+0000:S46:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.960+0000:S46:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.960+0000:S46:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.961+0000:S46:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.961+0000:S46:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.961+0000:S46:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.961+0000:S46:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.961+0000:S46:INFO : End of timestep 46
+20261216113651.961+0000:S46:INFO : \****************************************************************************/
+20261216113651.961+0000:S47:INFO : Start of timestep 47
+20261216113651.962+0000:S47:INFO : Running flexible chemistry scheme
+20261216113651.962+0000:S47:INFO : Radiation timestep
+20261216113651.965+0000:S47:INFO : Field Min/max dtheta slow =      -5.97872848     405.40452973
+20261216113651.965+0000:S47:INFO :    excess count =                0               68
+20261216113651.965+0000:S47:INFO :    degeneracy =                4                4
+20261216113651.965+0000:S47:INFO :      at level =               37               61
+20261216113651.965+0000:S47:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.965+0000:S47:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.965+0000:S47:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.965+0000:S47:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.966+0000:S47:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.966+0000:S47:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.966+0000:S47:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.966+0000:S47:INFO : End of timestep 47
+20261216113651.966+0000:S47:INFO : \****************************************************************************/
+20261216113651.966+0000:S48:INFO : Start of timestep 48
+20261216113651.967+0000:S48:INFO : Running flexible chemistry scheme
+20261216113651.967+0000:S48:INFO : Radiation timestep
+20261216113651.970+0000:S48:INFO : Field Min/max dtheta slow =      -5.95446611     393.26955201
+20261216113651.970+0000:S48:INFO :    excess count =                0               68
+20261216113651.970+0000:S48:INFO :    degeneracy =                4                4
+20261216113651.970+0000:S48:INFO :      at level =               37               61
+20261216113651.970+0000:S48:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.970+0000:S48:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.970+0000:S48:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.970+0000:S48:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.971+0000:S48:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.971+0000:S48:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.971+0000:S48:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.971+0000:S48:INFO : End of timestep 48
+20261216113651.971+0000:S48:INFO : \****************************************************************************/
+20261216113651.971+0000:S49:INFO : Start of timestep 49
+20261216113651.971+0000:S49:INFO : Running flexible chemistry scheme
+20261216113651.972+0000:S49:INFO : Radiation timestep
+20261216113651.975+0000:S49:INFO : Field Min/max dtheta slow =      -5.93034734     381.70210147
+20261216113651.975+0000:S49:INFO :    excess count =                0               68
+20261216113651.975+0000:S49:INFO :    degeneracy =                4                4
+20261216113651.975+0000:S49:INFO :      at level =               37               61
+20261216113651.975+0000:S49:INFO :     at height =   5.04545455E+06   8.31818182E+06
+20261216113651.975+0000:S49:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.975+0000:S49:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.975+0000:S49:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.975+0000:S49:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.975+0000:S49:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.975+0000:S49:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.975+0000:S49:INFO : End of timestep 49
+20261216113651.975+0000:S49:INFO : \****************************************************************************/
+20261216113651.976+0000:S50:INFO : Start of timestep 50
+20261216113651.976+0000:S50:INFO : Running flexible chemistry scheme
+20261216113651.977+0000:S50:INFO : Radiation timestep
+20261216113651.979+0000:S50:INFO : Field Min/max dtheta slow =      -5.90637115     372.04719202
+20261216113651.979+0000:S50:INFO :    excess count =                0               68
+20261216113651.979+0000:S50:INFO :    degeneracy =                4                4
+20261216113651.979+0000:S50:INFO :      at level =               37               60
+20261216113651.979+0000:S50:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113651.979+0000:S50:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.979+0000:S50:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.980+0000:S50:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.980+0000:S50:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.980+0000:S50:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.980+0000:S50:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.980+0000:S50:INFO : End of timestep 50
+20261216113651.980+0000:S50:INFO : \****************************************************************************/
+20261216113651.980+0000:S51:INFO : Start of timestep 51
+20261216113651.981+0000:S51:INFO : Running flexible chemistry scheme
+20261216113651.982+0000:S51:INFO : Radiation timestep
+20261216113651.984+0000:S51:INFO : Field Min/max dtheta slow =      -5.88253656     363.03005125
+20261216113651.984+0000:S51:INFO :    excess count =                0               68
+20261216113651.984+0000:S51:INFO :    degeneracy =                4                4
+20261216113651.984+0000:S51:INFO :      at level =               37               60
+20261216113651.984+0000:S51:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113651.984+0000:S51:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.984+0000:S51:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.984+0000:S51:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.985+0000:S51:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.985+0000:S51:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.985+0000:S51:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.985+0000:S51:INFO : End of timestep 51
+20261216113651.985+0000:S51:INFO : \****************************************************************************/
+20261216113651.985+0000:S52:INFO : Start of timestep 52
+20261216113651.986+0000:S52:INFO : Running flexible chemistry scheme
+20261216113651.986+0000:S52:INFO : Radiation timestep
+20261216113651.989+0000:S52:INFO : Field Min/max dtheta slow =      -5.85884256     354.30159035
+20261216113651.989+0000:S52:INFO :    excess count =                0               68
+20261216113651.989+0000:S52:INFO :    degeneracy =                4                4
+20261216113651.989+0000:S52:INFO :      at level =               37               60
+20261216113651.989+0000:S52:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113651.989+0000:S52:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.989+0000:S52:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.989+0000:S52:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.990+0000:S52:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.990+0000:S52:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.990+0000:S52:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.990+0000:S52:INFO : End of timestep 52
+20261216113651.990+0000:S52:INFO : \****************************************************************************/
+20261216113651.990+0000:S53:INFO : Start of timestep 53
+20261216113651.991+0000:S53:INFO : Running flexible chemistry scheme
+20261216113651.991+0000:S53:INFO : Radiation timestep
+20261216113651.994+0000:S53:INFO : Field Min/max dtheta slow =      -5.83528816     345.85783791
+20261216113651.994+0000:S53:INFO :    excess count =                0               68
+20261216113651.994+0000:S53:INFO :    degeneracy =                4                4
+20261216113651.994+0000:S53:INFO :      at level =               37               60
+20261216113651.994+0000:S53:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113651.994+0000:S53:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.994+0000:S53:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.994+0000:S53:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.994+0000:S53:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.994+0000:S53:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.994+0000:S53:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.994+0000:S53:INFO : End of timestep 53
+20261216113651.994+0000:S53:INFO : \****************************************************************************/
+20261216113651.995+0000:S54:INFO : Start of timestep 54
+20261216113651.995+0000:S54:INFO : Running flexible chemistry scheme
+20261216113651.996+0000:S54:INFO : Radiation timestep
+20261216113651.999+0000:S54:INFO : Field Min/max dtheta slow =      -5.81187239     337.69395549
+20261216113651.999+0000:S54:INFO :    excess count =                0               68
+20261216113651.999+0000:S54:INFO :    degeneracy =                4                4
+20261216113651.999+0000:S54:INFO :      at level =               37               60
+20261216113651.999+0000:S54:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113651.999+0000:S54:INFO :   at latitude =      45.00000000      45.00000000
+20261216113651.999+0000:S54:INFO :  at longitude =       0.00000000       0.00000000
+20261216113651.999+0000:S54:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113651.999+0000:S54:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113651.999+0000:S54:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113651.999+0000:S54:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113651.999+0000:S54:INFO : End of timestep 54
+20261216113651.999+0000:S54:INFO : \****************************************************************************/
+20261216113652.000+0000:S55:INFO : Start of timestep 55
+20261216113652.000+0000:S55:INFO : Running flexible chemistry scheme
+20261216113652.001+0000:S55:INFO : Radiation timestep
+20261216113652.003+0000:S55:INFO : Field Min/max dtheta slow =      -5.78859426     329.80423761
+20261216113652.003+0000:S55:INFO :    excess count =                0               68
+20261216113652.003+0000:S55:INFO :    degeneracy =                4                4
+20261216113652.003+0000:S55:INFO :      at level =               37               60
+20261216113652.003+0000:S55:INFO :     at height =   5.04545455E+06   8.18181818E+06
+20261216113652.003+0000:S55:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.003+0000:S55:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.004+0000:S55:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.004+0000:S55:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.004+0000:S55:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.004+0000:S55:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.004+0000:S55:INFO : End of timestep 55
+20261216113652.004+0000:S55:INFO : \****************************************************************************/
+20261216113652.004+0000:S56:INFO : Start of timestep 56
+20261216113652.005+0000:S56:INFO : Running flexible chemistry scheme
+20261216113652.006+0000:S56:INFO : Radiation timestep
+20261216113652.008+0000:S56:INFO : Field Min/max dtheta slow =      -5.76545281     322.92124634
+20261216113652.008+0000:S56:INFO :    excess count =                0               68
+20261216113652.008+0000:S56:INFO :    degeneracy =                4                4
+20261216113652.008+0000:S56:INFO :      at level =               37               59
+20261216113652.008+0000:S56:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.008+0000:S56:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.008+0000:S56:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.008+0000:S56:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.009+0000:S56:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.009+0000:S56:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.009+0000:S56:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.009+0000:S56:INFO : End of timestep 56
+20261216113652.009+0000:S56:INFO : \****************************************************************************/
+20261216113652.009+0000:S57:INFO : Start of timestep 57
+20261216113652.010+0000:S57:INFO : Running flexible chemistry scheme
+20261216113652.010+0000:S57:INFO : Radiation timestep
+20261216113652.013+0000:S57:INFO : Field Min/max dtheta slow =      -5.74244708     316.82316053
+20261216113652.013+0000:S57:INFO :    excess count =                0               68
+20261216113652.013+0000:S57:INFO :    degeneracy =                4                4
+20261216113652.013+0000:S57:INFO :      at level =               37               59
+20261216113652.013+0000:S57:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.013+0000:S57:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.013+0000:S57:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.013+0000:S57:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.014+0000:S57:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.014+0000:S57:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.014+0000:S57:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.014+0000:S57:INFO : End of timestep 57
+20261216113652.014+0000:S57:INFO : \****************************************************************************/
+20261216113652.014+0000:S58:INFO : Start of timestep 58
+20261216113652.015+0000:S58:INFO : Running flexible chemistry scheme
+20261216113652.015+0000:S58:INFO : Radiation timestep
+20261216113652.018+0000:S58:INFO : Field Min/max dtheta slow =      -5.71957610     310.85095045
+20261216113652.018+0000:S58:INFO :    excess count =                0               68
+20261216113652.018+0000:S58:INFO :    degeneracy =                4                4
+20261216113652.018+0000:S58:INFO :      at level =               37               59
+20261216113652.018+0000:S58:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.018+0000:S58:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.018+0000:S58:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.018+0000:S58:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.018+0000:S58:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.018+0000:S58:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.018+0000:S58:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.018+0000:S58:INFO : End of timestep 58
+20261216113652.018+0000:S58:INFO : \****************************************************************************/
+20261216113652.019+0000:S59:INFO : Start of timestep 59
+20261216113652.019+0000:S59:INFO : Running flexible chemistry scheme
+20261216113652.020+0000:S59:INFO : Radiation timestep
+20261216113652.023+0000:S59:INFO : Field Min/max dtheta slow =      -5.69683893     305.00612489
+20261216113652.023+0000:S59:INFO :    excess count =                0               68
+20261216113652.023+0000:S59:INFO :    degeneracy =                4                4
+20261216113652.023+0000:S59:INFO :      at level =               37               59
+20261216113652.023+0000:S59:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.023+0000:S59:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.023+0000:S59:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.023+0000:S59:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.023+0000:S59:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.023+0000:S59:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.023+0000:S59:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.023+0000:S59:INFO : End of timestep 59
+20261216113652.023+0000:S59:INFO : \****************************************************************************/
+20261216113652.024+0000:S60:INFO : Start of timestep 60
+20261216113652.024+0000:S60:INFO : Running flexible chemistry scheme
+20261216113652.025+0000:S60:INFO : Radiation timestep
+20261216113652.027+0000:S60:INFO : Field Min/max dtheta slow =      -5.67423462     299.28960107
+20261216113652.027+0000:S60:INFO :    excess count =                0               68
+20261216113652.027+0000:S60:INFO :    degeneracy =                4                4
+20261216113652.027+0000:S60:INFO :      at level =               37               59
+20261216113652.027+0000:S60:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.027+0000:S60:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.027+0000:S60:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.028+0000:S60:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.028+0000:S60:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.028+0000:S60:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.028+0000:S60:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.028+0000:S60:INFO : End of timestep 60
+20261216113652.028+0000:S60:INFO : \****************************************************************************/
+20261216113652.028+0000:S61:INFO : Start of timestep 61
+20261216113652.029+0000:S61:INFO : Running flexible chemistry scheme
+20261216113652.030+0000:S61:INFO : Radiation timestep
+20261216113652.032+0000:S61:INFO : Field Min/max dtheta slow =      -5.65176223     293.70183172
+20261216113652.032+0000:S61:INFO :    excess count =                0               68
+20261216113652.032+0000:S61:INFO :    degeneracy =                4                4
+20261216113652.032+0000:S61:INFO :      at level =               37               59
+20261216113652.032+0000:S61:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.032+0000:S61:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.032+0000:S61:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.032+0000:S61:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.033+0000:S61:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.033+0000:S61:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.033+0000:S61:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.033+0000:S61:INFO : End of timestep 61
+20261216113652.033+0000:S61:INFO : \****************************************************************************/
+20261216113652.033+0000:S62:INFO : Start of timestep 62
+20261216113652.034+0000:S62:INFO : Running flexible chemistry scheme
+20261216113652.034+0000:S62:INFO : Radiation timestep
+20261216113652.037+0000:S62:INFO : Field Min/max dtheta slow =      -5.62942085     288.24277974
+20261216113652.037+0000:S62:INFO :    excess count =                0               68
+20261216113652.037+0000:S62:INFO :    degeneracy =                4                4
+20261216113652.037+0000:S62:INFO :      at level =               37               59
+20261216113652.037+0000:S62:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.037+0000:S62:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.037+0000:S62:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.037+0000:S62:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.037+0000:S62:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.037+0000:S62:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.037+0000:S62:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.038+0000:S62:INFO : End of timestep 62
+20261216113652.038+0000:S62:INFO : \****************************************************************************/
+20261216113652.038+0000:S63:INFO : Start of timestep 63
+20261216113652.038+0000:S63:INFO : Running flexible chemistry scheme
+20261216113652.039+0000:S63:INFO : Radiation timestep
+20261216113652.042+0000:S63:INFO : Field Min/max dtheta slow =      -5.60720953     282.91199996
+20261216113652.042+0000:S63:INFO :    excess count =                0               68
+20261216113652.042+0000:S63:INFO :    degeneracy =                4                4
+20261216113652.042+0000:S63:INFO :      at level =               37               59
+20261216113652.042+0000:S63:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.042+0000:S63:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.042+0000:S63:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.042+0000:S63:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.042+0000:S63:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.042+0000:S63:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.042+0000:S63:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.042+0000:S63:INFO : End of timestep 63
+20261216113652.042+0000:S63:INFO : \****************************************************************************/
+20261216113652.043+0000:S64:INFO : Start of timestep 64
+20261216113652.043+0000:S64:INFO : Running flexible chemistry scheme
+20261216113652.044+0000:S64:INFO : Radiation timestep
+20261216113652.046+0000:S64:INFO : Field Min/max dtheta slow =      -5.58512736     277.70866790
+20261216113652.046+0000:S64:INFO :    excess count =                0               68
+20261216113652.046+0000:S64:INFO :    degeneracy =                4                4
+20261216113652.046+0000:S64:INFO :      at level =               37               59
+20261216113652.046+0000:S64:INFO :     at height =   5.04545455E+06   8.04545455E+06
+20261216113652.046+0000:S64:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.046+0000:S64:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.047+0000:S64:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.047+0000:S64:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.047+0000:S64:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.047+0000:S64:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.047+0000:S64:INFO : End of timestep 64
+20261216113652.047+0000:S64:INFO : \****************************************************************************/
+20261216113652.047+0000:S65:INFO : Start of timestep 65
+20261216113652.048+0000:S65:INFO : Running flexible chemistry scheme
+20261216113652.049+0000:S65:INFO : Radiation timestep
+20261216113652.051+0000:S65:INFO : Field Min/max dtheta slow =      -5.56317343     272.98532434
+20261216113652.051+0000:S65:INFO :    excess count =                0               68
+20261216113652.051+0000:S65:INFO :    degeneracy =                4                4
+20261216113652.051+0000:S65:INFO :      at level =               37               58
+20261216113652.051+0000:S65:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.051+0000:S65:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.051+0000:S65:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.051+0000:S65:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.052+0000:S65:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.052+0000:S65:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.052+0000:S65:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.052+0000:S65:INFO : End of timestep 65
+20261216113652.052+0000:S65:INFO : \****************************************************************************/
+20261216113652.052+0000:S66:INFO : Start of timestep 66
+20261216113652.053+0000:S66:INFO : Running flexible chemistry scheme
+20261216113652.053+0000:S66:INFO : Radiation timestep
+20261216113652.056+0000:S66:INFO : Field Min/max dtheta slow =      -5.54134684     269.08490752
+20261216113652.056+0000:S66:INFO :    excess count =                0               68
+20261216113652.056+0000:S66:INFO :    degeneracy =                4                4
+20261216113652.056+0000:S66:INFO :      at level =               37               58
+20261216113652.056+0000:S66:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.056+0000:S66:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.056+0000:S66:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.056+0000:S66:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.057+0000:S66:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.057+0000:S66:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.057+0000:S66:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.057+0000:S66:INFO : End of timestep 66
+20261216113652.057+0000:S66:INFO : \****************************************************************************/
+20261216113652.057+0000:S67:INFO : Start of timestep 67
+20261216113652.058+0000:S67:INFO : Running flexible chemistry scheme
+20261216113652.058+0000:S67:INFO : Radiation timestep
+20261216113652.061+0000:S67:INFO : Field Min/max dtheta slow =      -5.51964667     265.22668686
+20261216113652.061+0000:S67:INFO :    excess count =                0               68
+20261216113652.061+0000:S67:INFO :    degeneracy =                4                4
+20261216113652.061+0000:S67:INFO :      at level =               37               58
+20261216113652.061+0000:S67:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.061+0000:S67:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.061+0000:S67:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.061+0000:S67:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.061+0000:S67:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.061+0000:S67:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.061+0000:S67:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.061+0000:S67:INFO : End of timestep 67
+20261216113652.061+0000:S67:INFO : \****************************************************************************/
+20261216113652.062+0000:S68:INFO : Start of timestep 68
+20261216113652.062+0000:S68:INFO : Running flexible chemistry scheme
+20261216113652.063+0000:S68:INFO : Radiation timestep
+20261216113652.066+0000:S68:INFO : Field Min/max dtheta slow =      -5.49807205     261.41292243
+20261216113652.066+0000:S68:INFO :    excess count =                0               64
+20261216113652.066+0000:S68:INFO :    degeneracy =                4                4
+20261216113652.066+0000:S68:INFO :      at level =               37               58
+20261216113652.066+0000:S68:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.066+0000:S68:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.066+0000:S68:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.066+0000:S68:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.066+0000:S68:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.066+0000:S68:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.066+0000:S68:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.066+0000:S68:INFO : End of timestep 68
+20261216113652.066+0000:S68:INFO : \****************************************************************************/
+20261216113652.067+0000:S69:INFO : Start of timestep 69
+20261216113652.067+0000:S69:INFO : Running flexible chemistry scheme
+20261216113652.068+0000:S69:INFO : Radiation timestep
+20261216113652.070+0000:S69:INFO : Field Min/max dtheta slow =      -5.47662208     257.64556564
+20261216113652.070+0000:S69:INFO :    excess count =                0               64
+20261216113652.070+0000:S69:INFO :    degeneracy =                4                4
+20261216113652.070+0000:S69:INFO :      at level =               37               58
+20261216113652.070+0000:S69:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.070+0000:S69:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.070+0000:S69:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.071+0000:S69:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.071+0000:S69:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.071+0000:S69:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.071+0000:S69:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.071+0000:S69:INFO : End of timestep 69
+20261216113652.071+0000:S69:INFO : \****************************************************************************/
+20261216113652.071+0000:S70:INFO : Start of timestep 70
+20261216113652.072+0000:S70:INFO : Running flexible chemistry scheme
+20261216113652.073+0000:S70:INFO : Radiation timestep
+20261216113652.075+0000:S70:INFO : Field Min/max dtheta slow =      -5.45529589     253.92638781
+20261216113652.075+0000:S70:INFO :    excess count =                0               64
+20261216113652.075+0000:S70:INFO :    degeneracy =                4                4
+20261216113652.075+0000:S70:INFO :      at level =               37               58
+20261216113652.075+0000:S70:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.075+0000:S70:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.075+0000:S70:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.075+0000:S70:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.076+0000:S70:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.076+0000:S70:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.076+0000:S70:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.076+0000:S70:INFO : End of timestep 70
+20261216113652.076+0000:S70:INFO : \****************************************************************************/
+20261216113652.076+0000:S71:INFO : Start of timestep 71
+20261216113652.077+0000:S71:INFO : Running flexible chemistry scheme
+20261216113652.077+0000:S71:INFO : Radiation timestep
+20261216113652.080+0000:S71:INFO : Field Min/max dtheta slow =      -5.43409259     250.25690915
+20261216113652.080+0000:S71:INFO :    excess count =                0               64
+20261216113652.080+0000:S71:INFO :    degeneracy =                4                4
+20261216113652.080+0000:S71:INFO :      at level =               37               58
+20261216113652.080+0000:S71:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.080+0000:S71:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.080+0000:S71:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.080+0000:S71:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.081+0000:S71:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.081+0000:S71:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.081+0000:S71:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.081+0000:S71:INFO : End of timestep 71
+20261216113652.081+0000:S71:INFO : \****************************************************************************/
+20261216113652.081+0000:S72:INFO : Start of timestep 72
+20261216113652.081+0000:S72:INFO : Running flexible chemistry scheme
+20261216113652.082+0000:S72:INFO : Radiation timestep
+20261216113652.085+0000:S72:INFO : Field Min/max dtheta slow =      -5.41301132     246.63843241
+20261216113652.085+0000:S72:INFO :    excess count =                0               64
+20261216113652.085+0000:S72:INFO :    degeneracy =                4                4
+20261216113652.085+0000:S72:INFO :      at level =               37               58
+20261216113652.085+0000:S72:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.085+0000:S72:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.085+0000:S72:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.085+0000:S72:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.085+0000:S72:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.085+0000:S72:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.085+0000:S72:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.085+0000:S72:INFO : End of timestep 72
+20261216113652.085+0000:S72:INFO : \****************************************************************************/
+20261216113652.086+0000:S73:INFO : Start of timestep 73
+20261216113652.086+0000:S73:INFO : Running flexible chemistry scheme
+20261216113652.087+0000:S73:INFO : Radiation timestep
+20261216113652.090+0000:S73:INFO : Field Min/max dtheta slow =      -5.39205122     243.07208588
+20261216113652.090+0000:S73:INFO :    excess count =                0               64
+20261216113652.090+0000:S73:INFO :    degeneracy =                4                4
+20261216113652.090+0000:S73:INFO :      at level =               37               58
+20261216113652.090+0000:S73:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.090+0000:S73:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.090+0000:S73:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.090+0000:S73:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.090+0000:S73:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.090+0000:S73:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.090+0000:S73:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.090+0000:S73:INFO : End of timestep 73
+20261216113652.090+0000:S73:INFO : \****************************************************************************/
+20261216113652.091+0000:S74:INFO : Start of timestep 74
+20261216113652.091+0000:S74:INFO : Running flexible chemistry scheme
+20261216113652.092+0000:S74:INFO : Radiation timestep
+20261216113652.094+0000:S74:INFO : Field Min/max dtheta slow =      -5.37121143     239.55873761
+20261216113652.094+0000:S74:INFO :    excess count =                0               64
+20261216113652.094+0000:S74:INFO :    degeneracy =                4                4
+20261216113652.094+0000:S74:INFO :      at level =               37               58
+20261216113652.094+0000:S74:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.094+0000:S74:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.094+0000:S74:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.095+0000:S74:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.095+0000:S74:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.095+0000:S74:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.095+0000:S74:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.095+0000:S74:INFO : End of timestep 74
+20261216113652.095+0000:S74:INFO : \****************************************************************************/
+20261216113652.095+0000:S75:INFO : Start of timestep 75
+20261216113652.096+0000:S75:INFO : Running flexible chemistry scheme
+20261216113652.096+0000:S75:INFO : Radiation timestep
+20261216113652.099+0000:S75:INFO : Field Min/max dtheta slow =      -5.35049111     236.09916016
+20261216113652.099+0000:S75:INFO :    excess count =                0               64
+20261216113652.099+0000:S75:INFO :    degeneracy =                4                4
+20261216113652.099+0000:S75:INFO :      at level =               37               58
+20261216113652.099+0000:S75:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.099+0000:S75:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.099+0000:S75:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.099+0000:S75:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.100+0000:S75:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.100+0000:S75:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.100+0000:S75:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.100+0000:S75:INFO : End of timestep 75
+20261216113652.100+0000:S75:INFO : \****************************************************************************/
+20261216113652.100+0000:S76:INFO : Start of timestep 76
+20261216113652.101+0000:S76:INFO : Running flexible chemistry scheme
+20261216113652.101+0000:S76:INFO : Radiation timestep
+20261216113652.104+0000:S76:INFO : Field Min/max dtheta slow =      -5.32988940     232.69386230
+20261216113652.104+0000:S76:INFO :    excess count =                0               64
+20261216113652.104+0000:S76:INFO :    degeneracy =                4                4
+20261216113652.104+0000:S76:INFO :      at level =               37               58
+20261216113652.104+0000:S76:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.104+0000:S76:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.104+0000:S76:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.104+0000:S76:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.105+0000:S76:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.105+0000:S76:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.105+0000:S76:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.105+0000:S76:INFO : End of timestep 76
+20261216113652.105+0000:S76:INFO : \****************************************************************************/
+20261216113652.105+0000:S77:INFO : Start of timestep 77
+20261216113652.105+0000:S77:INFO : Running flexible chemistry scheme
+20261216113652.106+0000:S77:INFO : Radiation timestep
+20261216113652.109+0000:S77:INFO : Field Min/max dtheta slow =      -5.30940548     229.34339814
+20261216113652.109+0000:S77:INFO :    excess count =                0               64
+20261216113652.109+0000:S77:INFO :    degeneracy =                4                4
+20261216113652.109+0000:S77:INFO :      at level =               37               58
+20261216113652.109+0000:S77:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.109+0000:S77:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.109+0000:S77:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.109+0000:S77:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.109+0000:S77:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.109+0000:S77:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.109+0000:S77:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.109+0000:S77:INFO : End of timestep 77
+20261216113652.109+0000:S77:INFO : \****************************************************************************/
+20261216113652.110+0000:S78:INFO : Start of timestep 78
+20261216113652.110+0000:S78:INFO : Running flexible chemistry scheme
+20261216113652.111+0000:S78:INFO : Radiation timestep
+20261216113652.113+0000:S78:INFO : Field Min/max dtheta slow =      -5.28903850     226.04782633
+20261216113652.113+0000:S78:INFO :    excess count =                0               64
+20261216113652.113+0000:S78:INFO :    degeneracy =                4                4
+20261216113652.113+0000:S78:INFO :      at level =               37               58
+20261216113652.113+0000:S78:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.113+0000:S78:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.113+0000:S78:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.114+0000:S78:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.114+0000:S78:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.114+0000:S78:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.114+0000:S78:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.114+0000:S78:INFO : End of timestep 78
+20261216113652.114+0000:S78:INFO : \****************************************************************************/
+20261216113652.114+0000:S79:INFO : Start of timestep 79
+20261216113652.115+0000:S79:INFO : Running flexible chemistry scheme
+20261216113652.115+0000:S79:INFO : Radiation timestep
+20261216113652.118+0000:S79:INFO : Field Min/max dtheta slow =      -5.26878765     222.80730855
+20261216113652.118+0000:S79:INFO :    excess count =                0               64
+20261216113652.118+0000:S79:INFO :    degeneracy =                4                4
+20261216113652.118+0000:S79:INFO :      at level =               37               58
+20261216113652.118+0000:S79:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.118+0000:S79:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.118+0000:S79:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.118+0000:S79:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.119+0000:S79:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.119+0000:S79:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.119+0000:S79:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.119+0000:S79:INFO : End of timestep 79
+20261216113652.119+0000:S79:INFO : \****************************************************************************/
+20261216113652.119+0000:S80:INFO : Start of timestep 80
+20261216113652.120+0000:S80:INFO : Running flexible chemistry scheme
+20261216113652.120+0000:S80:INFO : Radiation timestep
+20261216113652.123+0000:S80:INFO : Field Min/max dtheta slow =      -5.24865210     219.62195064
+20261216113652.123+0000:S80:INFO :    excess count =                0               64
+20261216113652.123+0000:S80:INFO :    degeneracy =                4                4
+20261216113652.123+0000:S80:INFO :      at level =               37               58
+20261216113652.123+0000:S80:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.123+0000:S80:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.123+0000:S80:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.123+0000:S80:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.123+0000:S80:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.123+0000:S80:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.123+0000:S80:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.123+0000:S80:INFO : End of timestep 80
+20261216113652.123+0000:S80:INFO : \****************************************************************************/
+20261216113652.124+0000:S81:INFO : Start of timestep 81
+20261216113652.124+0000:S81:INFO : Running flexible chemistry scheme
+20261216113652.125+0000:S81:INFO : Radiation timestep
+20261216113652.127+0000:S81:INFO : Field Min/max dtheta slow =      -5.22863105     216.49149597
+20261216113652.127+0000:S81:INFO :    excess count =                0               64
+20261216113652.127+0000:S81:INFO :    degeneracy =                4                4
+20261216113652.128+0000:S81:INFO :      at level =               37               58
+20261216113652.128+0000:S81:INFO :     at height =   5.04545455E+06   7.90909091E+06
+20261216113652.128+0000:S81:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.128+0000:S81:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.128+0000:S81:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.128+0000:S81:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.128+0000:S81:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.128+0000:S81:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.128+0000:S81:INFO : End of timestep 81
+20261216113652.128+0000:S81:INFO : \****************************************************************************/
+20261216113652.128+0000:S82:INFO : Start of timestep 82
+20261216113652.129+0000:S82:INFO : Running flexible chemistry scheme
+20261216113652.130+0000:S82:INFO : Radiation timestep
+20261216113652.132+0000:S82:INFO : Field Min/max dtheta slow =      -5.20872368     213.92784927
+20261216113652.132+0000:S82:INFO :    excess count =                0               64
+20261216113652.132+0000:S82:INFO :    degeneracy =                4                4
+20261216113652.132+0000:S82:INFO :      at level =               37               57
+20261216113652.132+0000:S82:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.132+0000:S82:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.132+0000:S82:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.132+0000:S82:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.133+0000:S82:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.133+0000:S82:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.133+0000:S82:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.133+0000:S82:INFO : End of timestep 82
+20261216113652.133+0000:S82:INFO : \****************************************************************************/
+20261216113652.133+0000:S83:INFO : Start of timestep 83
+20261216113652.134+0000:S83:INFO : Running flexible chemistry scheme
+20261216113652.134+0000:S83:INFO : Radiation timestep
+20261216113652.137+0000:S83:INFO : Field Min/max dtheta slow =      -5.18892920     211.62653244
+20261216113652.137+0000:S83:INFO :    excess count =                0               64
+20261216113652.137+0000:S83:INFO :    degeneracy =                4                4
+20261216113652.137+0000:S83:INFO :      at level =               37               57
+20261216113652.137+0000:S83:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.137+0000:S83:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.137+0000:S83:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.137+0000:S83:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.138+0000:S83:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.138+0000:S83:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.138+0000:S83:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.138+0000:S83:INFO : End of timestep 83
+20261216113652.138+0000:S83:INFO : \****************************************************************************/
+20261216113652.138+0000:S84:INFO : Start of timestep 84
+20261216113652.138+0000:S84:INFO : Running flexible chemistry scheme
+20261216113652.139+0000:S84:INFO : Radiation timestep
+20261216113652.142+0000:S84:INFO : Field Min/max dtheta slow =      -5.16924680     209.33646403
+20261216113652.142+0000:S84:INFO :    excess count =                0               64
+20261216113652.142+0000:S84:INFO :    degeneracy =                4                4
+20261216113652.142+0000:S84:INFO :      at level =               37               57
+20261216113652.142+0000:S84:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.142+0000:S84:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.142+0000:S84:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.142+0000:S84:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.142+0000:S84:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.142+0000:S84:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.142+0000:S84:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.142+0000:S84:INFO : End of timestep 84
+20261216113652.142+0000:S84:INFO : \****************************************************************************/
+20261216113652.143+0000:S85:INFO : Start of timestep 85
+20261216113652.143+0000:S85:INFO : Running flexible chemistry scheme
+20261216113652.144+0000:S85:INFO : Radiation timestep
+20261216113652.146+0000:S85:INFO : Field Min/max dtheta slow =      -5.14967570     207.05872686
+20261216113652.146+0000:S85:INFO :    excess count =                0               64
+20261216113652.146+0000:S85:INFO :    degeneracy =                4                4
+20261216113652.146+0000:S85:INFO :      at level =               37               57
+20261216113652.146+0000:S85:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.146+0000:S85:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.146+0000:S85:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.147+0000:S85:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.147+0000:S85:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.147+0000:S85:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.147+0000:S85:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.147+0000:S85:INFO : End of timestep 85
+20261216113652.147+0000:S85:INFO : \****************************************************************************/
+20261216113652.147+0000:S86:INFO : Start of timestep 86
+20261216113652.148+0000:S86:INFO : Running flexible chemistry scheme
+20261216113652.148+0000:S86:INFO : Radiation timestep
+20261216113652.151+0000:S86:INFO : Field Min/max dtheta slow =      -5.13021512     204.79458422
+20261216113652.151+0000:S86:INFO :    excess count =                0               64
+20261216113652.151+0000:S86:INFO :    degeneracy =                4                4
+20261216113652.151+0000:S86:INFO :      at level =               37               57
+20261216113652.151+0000:S86:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.151+0000:S86:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.151+0000:S86:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.151+0000:S86:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.152+0000:S86:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.152+0000:S86:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.152+0000:S86:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.152+0000:S86:INFO : End of timestep 86
+20261216113652.152+0000:S86:INFO : \****************************************************************************/
+20261216113652.152+0000:S87:INFO : Start of timestep 87
+20261216113652.153+0000:S87:INFO : Running flexible chemistry scheme
+20261216113652.153+0000:S87:INFO : Radiation timestep
+20261216113652.156+0000:S87:INFO : Field Min/max dtheta slow =      -5.11086427     202.54499481
+20261216113652.156+0000:S87:INFO :    excess count =                0               64
+20261216113652.156+0000:S87:INFO :    degeneracy =                4                4
+20261216113652.156+0000:S87:INFO :      at level =               37               57
+20261216113652.156+0000:S87:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.156+0000:S87:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.156+0000:S87:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.156+0000:S87:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.156+0000:S87:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.156+0000:S87:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.156+0000:S87:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.157+0000:S87:INFO : End of timestep 87
+20261216113652.157+0000:S87:INFO : \****************************************************************************/
+20261216113652.157+0000:S88:INFO : Start of timestep 88
+20261216113652.157+0000:S88:INFO : Running flexible chemistry scheme
+20261216113652.158+0000:S88:INFO : Radiation timestep
+20261216113652.161+0000:S88:INFO : Field Min/max dtheta slow =      -5.09162239     200.31097156
+20261216113652.161+0000:S88:INFO :    excess count =                0               64
+20261216113652.161+0000:S88:INFO :    degeneracy =                4                4
+20261216113652.161+0000:S88:INFO :      at level =               37               57
+20261216113652.161+0000:S88:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.161+0000:S88:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.161+0000:S88:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.161+0000:S88:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.161+0000:S88:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.161+0000:S88:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.161+0000:S88:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.161+0000:S88:INFO : End of timestep 88
+20261216113652.161+0000:S88:INFO : \****************************************************************************/
+20261216113652.162+0000:S89:INFO : Start of timestep 89
+20261216113652.162+0000:S89:INFO : Running flexible chemistry scheme
+20261216113652.163+0000:S89:INFO : Radiation timestep
+20261216113652.165+0000:S89:INFO : Field Min/max dtheta slow =      -5.07248870     198.09339119
+20261216113652.165+0000:S89:INFO :    excess count =                0               64
+20261216113652.165+0000:S89:INFO :    degeneracy =                4                4
+20261216113652.165+0000:S89:INFO :      at level =               37               57
+20261216113652.165+0000:S89:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.165+0000:S89:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.165+0000:S89:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.166+0000:S89:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.166+0000:S89:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.166+0000:S89:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.166+0000:S89:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.166+0000:S89:INFO : End of timestep 89
+20261216113652.166+0000:S89:INFO : \****************************************************************************/
+20261216113652.166+0000:S90:INFO : Start of timestep 90
+20261216113652.167+0000:S90:INFO : Running flexible chemistry scheme
+20261216113652.167+0000:S90:INFO : Radiation timestep
+20261216113652.170+0000:S90:INFO : Field Min/max dtheta slow =      -5.05346246     195.89316103
+20261216113652.170+0000:S90:INFO :    excess count =                0               64
+20261216113652.170+0000:S90:INFO :    degeneracy =                4                4
+20261216113652.170+0000:S90:INFO :      at level =               37               57
+20261216113652.170+0000:S90:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.170+0000:S90:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.170+0000:S90:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.170+0000:S90:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.171+0000:S90:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.171+0000:S90:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.171+0000:S90:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.171+0000:S90:INFO : End of timestep 90
+20261216113652.171+0000:S90:INFO : \****************************************************************************/
+20261216113652.171+0000:S91:INFO : Start of timestep 91
+20261216113652.172+0000:S91:INFO : Running flexible chemistry scheme
+20261216113652.172+0000:S91:INFO : Radiation timestep
+20261216113652.175+0000:S91:INFO : Field Min/max dtheta slow =      -5.03454289     193.71091573
+20261216113652.175+0000:S91:INFO :    excess count =                0               64
+20261216113652.175+0000:S91:INFO :    degeneracy =                4                4
+20261216113652.175+0000:S91:INFO :      at level =               37               57
+20261216113652.175+0000:S91:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.175+0000:S91:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.175+0000:S91:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.175+0000:S91:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.175+0000:S91:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.175+0000:S91:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.175+0000:S91:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.175+0000:S91:INFO : End of timestep 91
+20261216113652.175+0000:S91:INFO : \****************************************************************************/
+20261216113652.176+0000:S92:INFO : Start of timestep 92
+20261216113652.176+0000:S92:INFO : Running flexible chemistry scheme
+20261216113652.177+0000:S92:INFO : Radiation timestep
+20261216113652.179+0000:S92:INFO : Field Min/max dtheta slow =      -5.01572926     191.54747329
+20261216113652.180+0000:S92:INFO :    excess count =                0               64
+20261216113652.180+0000:S92:INFO :    degeneracy =                4                4
+20261216113652.180+0000:S92:INFO :      at level =               37               57
+20261216113652.180+0000:S92:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.180+0000:S92:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.180+0000:S92:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.180+0000:S92:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.180+0000:S92:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.180+0000:S92:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.180+0000:S92:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.180+0000:S92:INFO : End of timestep 92
+20261216113652.180+0000:S92:INFO : \****************************************************************************/
+20261216113652.181+0000:S93:INFO : Start of timestep 93
+20261216113652.181+0000:S93:INFO : Running flexible chemistry scheme
+20261216113652.182+0000:S93:INFO : Radiation timestep
+20261216113652.184+0000:S93:INFO : Field Min/max dtheta slow =      -4.99702082     189.40343254
+20261216113652.184+0000:S93:INFO :    excess count =                0               64
+20261216113652.184+0000:S93:INFO :    degeneracy =                4                4
+20261216113652.184+0000:S93:INFO :      at level =               37               57
+20261216113652.184+0000:S93:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.184+0000:S93:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.184+0000:S93:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.184+0000:S93:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.185+0000:S93:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.185+0000:S93:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.185+0000:S93:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.185+0000:S93:INFO : End of timestep 93
+20261216113652.185+0000:S93:INFO : \****************************************************************************/
+20261216113652.185+0000:S94:INFO : Start of timestep 94
+20261216113652.186+0000:S94:INFO : Running flexible chemistry scheme
+20261216113652.186+0000:S94:INFO : Radiation timestep
+20261216113652.189+0000:S94:INFO : Field Min/max dtheta slow =      -4.97841683     187.27938020
+20261216113652.189+0000:S94:INFO :    excess count =                0               64
+20261216113652.189+0000:S94:INFO :    degeneracy =                4                4
+20261216113652.189+0000:S94:INFO :      at level =               37               57
+20261216113652.189+0000:S94:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.189+0000:S94:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.189+0000:S94:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.189+0000:S94:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.190+0000:S94:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.190+0000:S94:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.190+0000:S94:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.190+0000:S94:INFO : End of timestep 94
+20261216113652.190+0000:S94:INFO : \****************************************************************************/
+20261216113652.190+0000:S95:INFO : Start of timestep 95
+20261216113652.191+0000:S95:INFO : Running flexible chemistry scheme
+20261216113652.191+0000:S95:INFO : Radiation timestep
+20261216113652.194+0000:S95:INFO : Field Min/max dtheta slow =      -4.95991656     185.17577429
+20261216113652.194+0000:S95:INFO :    excess count =                0               64
+20261216113652.194+0000:S95:INFO :    degeneracy =                4                4
+20261216113652.194+0000:S95:INFO :      at level =               37               57
+20261216113652.194+0000:S95:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.194+0000:S95:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.194+0000:S95:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.194+0000:S95:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.195+0000:S95:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.195+0000:S95:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.195+0000:S95:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.195+0000:S95:INFO : End of timestep 95
+20261216113652.195+0000:S95:INFO : \****************************************************************************/
+20261216113652.195+0000:S96:INFO : Start of timestep 96
+20261216113652.195+0000:S96:INFO : Running flexible chemistry scheme
+20261216113652.196+0000:S96:INFO : Radiation timestep
+20261216113652.199+0000:S96:INFO : Field Min/max dtheta slow =      -4.94151928     183.09312166
+20261216113652.199+0000:S96:INFO :    excess count =                0               64
+20261216113652.199+0000:S96:INFO :    degeneracy =                4                4
+20261216113652.199+0000:S96:INFO :      at level =               37               57
+20261216113652.199+0000:S96:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.199+0000:S96:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.199+0000:S96:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.199+0000:S96:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.199+0000:S96:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.199+0000:S96:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.199+0000:S96:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.199+0000:S96:INFO : End of timestep 96
+20261216113652.199+0000:S96:INFO : \****************************************************************************/
+20261216113652.200+0000:S97:INFO : Start of timestep 97
+20261216113652.200+0000:S97:INFO : Running flexible chemistry scheme
+20261216113652.201+0000:S97:INFO : Radiation timestep
+20261216113652.203+0000:S97:INFO : Field Min/max dtheta slow =      -4.92322427     181.03177901
+20261216113652.203+0000:S97:INFO :    excess count =                0               64
+20261216113652.203+0000:S97:INFO :    degeneracy =                4                4
+20261216113652.203+0000:S97:INFO :      at level =               37               57
+20261216113652.203+0000:S97:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.203+0000:S97:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.203+0000:S97:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.204+0000:S97:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.204+0000:S97:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.204+0000:S97:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.204+0000:S97:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.204+0000:S97:INFO : End of timestep 97
+20261216113652.204+0000:S97:INFO : \****************************************************************************/
+20261216113652.204+0000:S98:INFO : Start of timestep 98
+20261216113652.205+0000:S98:INFO : Running flexible chemistry scheme
+20261216113652.206+0000:S98:INFO : Radiation timestep
+20261216113652.208+0000:S98:INFO : Field Min/max dtheta slow =      -4.90503082     178.99213604
+20261216113652.208+0000:S98:INFO :    excess count =                0               64
+20261216113652.208+0000:S98:INFO :    degeneracy =                4                4
+20261216113652.208+0000:S98:INFO :      at level =               37               57
+20261216113652.208+0000:S98:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.208+0000:S98:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.208+0000:S98:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.208+0000:S98:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.209+0000:S98:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.209+0000:S98:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.209+0000:S98:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.209+0000:S98:INFO : End of timestep 98
+20261216113652.209+0000:S98:INFO : \****************************************************************************/
+20261216113652.209+0000:S99:INFO : Start of timestep 99
+20261216113652.210+0000:S99:INFO : Running flexible chemistry scheme
+20261216113652.210+0000:S99:INFO : Radiation timestep
+20261216113652.213+0000:S99:INFO : Field Min/max dtheta slow =      -4.88693821     176.97445448
+20261216113652.213+0000:S99:INFO :    excess count =                0               64
+20261216113652.213+0000:S99:INFO :    degeneracy =                4                4
+20261216113652.213+0000:S99:INFO :      at level =               37               57
+20261216113652.213+0000:S99:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.213+0000:S99:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.213+0000:S99:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.213+0000:S99:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.213+0000:S99:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.213+0000:S99:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.213+0000:S99:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.213+0000:S99:INFO : End of timestep 99
+20261216113652.213+0000:S99:INFO : \****************************************************************************/
+20261216113652.214+0000:S100:INFO : Start of timestep 100
+20261216113652.214+0000:S100:INFO : Running flexible chemistry scheme
+20261216113652.215+0000:S100:INFO : Radiation timestep
+20261216113652.217+0000:S100:INFO : Field Min/max dtheta slow =      -4.86894574     174.97899589
+20261216113652.217+0000:S100:INFO :    excess count =                0               64
+20261216113652.217+0000:S100:INFO :    degeneracy =                4                4
+20261216113652.217+0000:S100:INFO :      at level =               37               57
+20261216113652.217+0000:S100:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.217+0000:S100:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.218+0000:S100:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.218+0000:S100:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.218+0000:S100:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.218+0000:S100:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.218+0000:S100:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.218+0000:S100:INFO : End of timestep 100
+20261216113652.218+0000:S100:INFO : \****************************************************************************/
+20261216113652.218+0000:S101:INFO : Start of timestep 101
+20261216113652.219+0000:S101:INFO : Running flexible chemistry scheme
+20261216113652.220+0000:S101:INFO : Radiation timestep
+20261216113652.222+0000:S101:INFO : Field Min/max dtheta slow =      -4.85105271     173.00594175
+20261216113652.222+0000:S101:INFO :    excess count =                0               64
+20261216113652.222+0000:S101:INFO :    degeneracy =                4                4
+20261216113652.222+0000:S101:INFO :      at level =               37               57
+20261216113652.222+0000:S101:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.222+0000:S101:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.222+0000:S101:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.222+0000:S101:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.223+0000:S101:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.223+0000:S101:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.223+0000:S101:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.223+0000:S101:INFO : End of timestep 101
+20261216113652.223+0000:S101:INFO : \****************************************************************************/
+20261216113652.223+0000:S102:INFO : Start of timestep 102
+20261216113652.224+0000:S102:INFO : Running flexible chemistry scheme
+20261216113652.224+0000:S102:INFO : Radiation timestep
+20261216113652.227+0000:S102:INFO : Field Min/max dtheta slow =      -4.83325843     171.05558614
+20261216113652.227+0000:S102:INFO :    excess count =                0               64
+20261216113652.227+0000:S102:INFO :    degeneracy =                4                4
+20261216113652.227+0000:S102:INFO :      at level =               37               57
+20261216113652.227+0000:S102:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.227+0000:S102:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.227+0000:S102:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.227+0000:S102:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.227+0000:S102:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.227+0000:S102:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.227+0000:S102:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.228+0000:S102:INFO : End of timestep 102
+20261216113652.228+0000:S102:INFO : \****************************************************************************/
+20261216113652.228+0000:S103:INFO : Start of timestep 103
+20261216113652.228+0000:S103:INFO : Running flexible chemistry scheme
+20261216113652.229+0000:S103:INFO : Radiation timestep
+20261216113652.232+0000:S103:INFO : Field Min/max dtheta slow =      -4.81556220     169.12789202
+20261216113652.232+0000:S103:INFO :    excess count =                0               64
+20261216113652.232+0000:S103:INFO :    degeneracy =                4                4
+20261216113652.232+0000:S103:INFO :      at level =               37               57
+20261216113652.232+0000:S103:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.232+0000:S103:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.232+0000:S103:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.232+0000:S103:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.232+0000:S103:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.232+0000:S103:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.232+0000:S103:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.232+0000:S103:INFO : End of timestep 103
+20261216113652.232+0000:S103:INFO : \****************************************************************************/
+20261216113652.233+0000:S104:INFO : Start of timestep 104
+20261216113652.233+0000:S104:INFO : Running flexible chemistry scheme
+20261216113652.234+0000:S104:INFO : Radiation timestep
+20261216113652.236+0000:S104:INFO : Field Min/max dtheta slow =      -4.79796334     167.22303535
+20261216113652.236+0000:S104:INFO :    excess count =                0               64
+20261216113652.236+0000:S104:INFO :    degeneracy =                4                4
+20261216113652.236+0000:S104:INFO :      at level =               37               57
+20261216113652.236+0000:S104:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.236+0000:S104:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.236+0000:S104:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.237+0000:S104:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.237+0000:S104:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.237+0000:S104:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.237+0000:S104:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.237+0000:S104:INFO : End of timestep 104
+20261216113652.237+0000:S104:INFO : \****************************************************************************/
+20261216113652.237+0000:S105:INFO : Start of timestep 105
+20261216113652.238+0000:S105:INFO : Running flexible chemistry scheme
+20261216113652.239+0000:S105:INFO : Radiation timestep
+20261216113652.241+0000:S105:INFO : Field Min/max dtheta slow =      -4.78046118     165.34101907
+20261216113652.241+0000:S105:INFO :    excess count =                0               64
+20261216113652.241+0000:S105:INFO :    degeneracy =                4                4
+20261216113652.241+0000:S105:INFO :      at level =               37               57
+20261216113652.241+0000:S105:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.241+0000:S105:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.241+0000:S105:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.241+0000:S105:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.242+0000:S105:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.242+0000:S105:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.242+0000:S105:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.242+0000:S105:INFO : End of timestep 105
+20261216113652.242+0000:S105:INFO : \****************************************************************************/
+20261216113652.242+0000:S106:INFO : Start of timestep 106
+20261216113652.243+0000:S106:INFO : Running flexible chemistry scheme
+20261216113652.243+0000:S106:INFO : Radiation timestep
+20261216113652.246+0000:S106:INFO : Field Min/max dtheta slow =      -4.76305504     163.48194033
+20261216113652.246+0000:S106:INFO :    excess count =                0               64
+20261216113652.246+0000:S106:INFO :    degeneracy =                4                4
+20261216113652.246+0000:S106:INFO :      at level =               37               57
+20261216113652.246+0000:S106:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.246+0000:S106:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.246+0000:S106:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.246+0000:S106:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.247+0000:S106:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.247+0000:S106:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.247+0000:S106:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.247+0000:S106:INFO : End of timestep 106
+20261216113652.247+0000:S106:INFO : \****************************************************************************/
+20261216113652.247+0000:S107:INFO : Start of timestep 107
+20261216113652.248+0000:S107:INFO : Running flexible chemistry scheme
+20261216113652.248+0000:S107:INFO : Radiation timestep
+20261216113652.251+0000:S107:INFO : Field Min/max dtheta slow =      -4.74574425     161.64576162
+20261216113652.251+0000:S107:INFO :    excess count =                0               64
+20261216113652.251+0000:S107:INFO :    degeneracy =                4                4
+20261216113652.251+0000:S107:INFO :      at level =               37               57
+20261216113652.251+0000:S107:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.251+0000:S107:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.251+0000:S107:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.251+0000:S107:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.251+0000:S107:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.251+0000:S107:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.252+0000:S107:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.252+0000:S107:INFO : End of timestep 107
+20261216113652.252+0000:S107:INFO : \****************************************************************************/
+20261216113652.252+0000:S108:INFO : Start of timestep 108
+20261216113652.252+0000:S108:INFO : Running flexible chemistry scheme
+20261216113652.253+0000:S108:INFO : Radiation timestep
+20261216113652.256+0000:S108:INFO : Field Min/max dtheta slow =      -4.72852815     159.83238826
+20261216113652.256+0000:S108:INFO :    excess count =                0               64
+20261216113652.256+0000:S108:INFO :    degeneracy =                4                4
+20261216113652.256+0000:S108:INFO :      at level =               37               57
+20261216113652.256+0000:S108:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.256+0000:S108:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.256+0000:S108:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.256+0000:S108:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.256+0000:S108:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.256+0000:S108:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.256+0000:S108:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.256+0000:S108:INFO : End of timestep 108
+20261216113652.256+0000:S108:INFO : \****************************************************************************/
+20261216113652.257+0000:S109:INFO : Start of timestep 109
+20261216113652.257+0000:S109:INFO : Running flexible chemistry scheme
+20261216113652.258+0000:S109:INFO : Radiation timestep
+20261216113652.260+0000:S109:INFO : Field Min/max dtheta slow =      -4.71140608     158.04174483
+20261216113652.261+0000:S109:INFO :    excess count =                0               64
+20261216113652.261+0000:S109:INFO :    degeneracy =                4                4
+20261216113652.261+0000:S109:INFO :      at level =               37               57
+20261216113652.261+0000:S109:INFO :     at height =   5.04545455E+06   7.77272727E+06
+20261216113652.261+0000:S109:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.261+0000:S109:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.261+0000:S109:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.261+0000:S109:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.261+0000:S109:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.261+0000:S109:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.261+0000:S109:INFO : End of timestep 109
+20261216113652.261+0000:S109:INFO : \****************************************************************************/
+20261216113652.262+0000:S110:INFO : Start of timestep 110
+20261216113652.262+0000:S110:INFO : Running flexible chemistry scheme
+20261216113652.263+0000:S110:INFO : Radiation timestep
+20261216113652.265+0000:S110:INFO : Field Min/max dtheta slow =      -4.69437739     156.33967454
+20261216113652.265+0000:S110:INFO :    excess count =                0               64
+20261216113652.265+0000:S110:INFO :    degeneracy =                4                4
+20261216113652.265+0000:S110:INFO :      at level =               37               56
+20261216113652.265+0000:S110:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.265+0000:S110:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.265+0000:S110:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.266+0000:S110:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.266+0000:S110:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.266+0000:S110:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.266+0000:S110:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.266+0000:S110:INFO : End of timestep 110
+20261216113652.266+0000:S110:INFO : \****************************************************************************/
+20261216113652.266+0000:S111:INFO : Start of timestep 111
+20261216113652.267+0000:S111:INFO : Running flexible chemistry scheme
+20261216113652.267+0000:S111:INFO : Radiation timestep
+20261216113652.270+0000:S111:INFO : Field Min/max dtheta slow =      -4.67744143     155.03717489
+20261216113652.270+0000:S111:INFO :    excess count =                0               64
+20261216113652.270+0000:S111:INFO :    degeneracy =                4                4
+20261216113652.270+0000:S111:INFO :      at level =               37               56
+20261216113652.270+0000:S111:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.270+0000:S111:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.270+0000:S111:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.270+0000:S111:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.271+0000:S111:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.271+0000:S111:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.271+0000:S111:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.271+0000:S111:INFO : End of timestep 111
+20261216113652.271+0000:S111:INFO : \****************************************************************************/
+20261216113652.271+0000:S112:INFO : Start of timestep 112
+20261216113652.272+0000:S112:INFO : Running flexible chemistry scheme
+20261216113652.272+0000:S112:INFO : Radiation timestep
+20261216113652.275+0000:S112:INFO : Field Min/max dtheta slow =      -4.66059755     153.73724336
+20261216113652.275+0000:S112:INFO :    excess count =                0               64
+20261216113652.275+0000:S112:INFO :    degeneracy =                4                4
+20261216113652.275+0000:S112:INFO :      at level =               37               56
+20261216113652.275+0000:S112:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.275+0000:S112:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.275+0000:S112:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.275+0000:S112:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.276+0000:S112:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.276+0000:S112:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.276+0000:S112:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.276+0000:S112:INFO : End of timestep 112
+20261216113652.276+0000:S112:INFO : \****************************************************************************/
+20261216113652.276+0000:S113:INFO : Start of timestep 113
+20261216113652.276+0000:S113:INFO : Running flexible chemistry scheme
+20261216113652.277+0000:S113:INFO : Radiation timestep
+20261216113652.280+0000:S113:INFO : Field Min/max dtheta slow =      -4.64384512     152.44037406
+20261216113652.280+0000:S113:INFO :    excess count =                0               64
+20261216113652.280+0000:S113:INFO :    degeneracy =                4                4
+20261216113652.280+0000:S113:INFO :      at level =               37               56
+20261216113652.280+0000:S113:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.280+0000:S113:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.280+0000:S113:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.280+0000:S113:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.280+0000:S113:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.280+0000:S113:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.280+0000:S113:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.280+0000:S113:INFO : End of timestep 113
+20261216113652.280+0000:S113:INFO : \****************************************************************************/
+20261216113652.281+0000:S114:INFO : Start of timestep 114
+20261216113652.281+0000:S114:INFO : Running flexible chemistry scheme
+20261216113652.282+0000:S114:INFO : Radiation timestep
+20261216113652.285+0000:S114:INFO : Field Min/max dtheta slow =      -4.62718352     151.14698247
+20261216113652.285+0000:S114:INFO :    excess count =                0               64
+20261216113652.285+0000:S114:INFO :    degeneracy =                4                4
+20261216113652.285+0000:S114:INFO :      at level =               37               56
+20261216113652.285+0000:S114:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.285+0000:S114:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.285+0000:S114:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.285+0000:S114:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.285+0000:S114:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.285+0000:S114:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.285+0000:S114:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.285+0000:S114:INFO : End of timestep 114
+20261216113652.285+0000:S114:INFO : \****************************************************************************/
+20261216113652.286+0000:S115:INFO : Start of timestep 115
+20261216113652.286+0000:S115:INFO : Running flexible chemistry scheme
+20261216113652.287+0000:S115:INFO : Radiation timestep
+20261216113652.289+0000:S115:INFO : Field Min/max dtheta slow =      -4.61061210     149.85756544
+20261216113652.289+0000:S115:INFO :    excess count =                0               64
+20261216113652.289+0000:S115:INFO :    degeneracy =                4                4
+20261216113652.289+0000:S115:INFO :      at level =               37               56
+20261216113652.289+0000:S115:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.289+0000:S115:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.289+0000:S115:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.290+0000:S115:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.290+0000:S115:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.290+0000:S115:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.290+0000:S115:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.290+0000:S115:INFO : End of timestep 115
+20261216113652.290+0000:S115:INFO : \****************************************************************************/
+20261216113652.290+0000:S116:INFO : Start of timestep 116
+20261216113652.291+0000:S116:INFO : Running flexible chemistry scheme
+20261216113652.291+0000:S116:INFO : Radiation timestep
+20261216113652.294+0000:S116:INFO : Field Min/max dtheta slow =      -4.59413024     148.57248203
+20261216113652.294+0000:S116:INFO :    excess count =                0               64
+20261216113652.294+0000:S116:INFO :    degeneracy =                4                4
+20261216113652.294+0000:S116:INFO :      at level =               37               56
+20261216113652.294+0000:S116:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.294+0000:S116:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.294+0000:S116:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.294+0000:S116:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.295+0000:S116:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.295+0000:S116:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.295+0000:S116:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.295+0000:S116:INFO : End of timestep 116
+20261216113652.295+0000:S116:INFO : \****************************************************************************/
+20261216113652.295+0000:S117:INFO : Start of timestep 117
+20261216113652.296+0000:S117:INFO : Running flexible chemistry scheme
+20261216113652.296+0000:S117:INFO : Radiation timestep
+20261216113652.299+0000:S117:INFO : Field Min/max dtheta slow =      -4.57773733     147.29214402
+20261216113652.299+0000:S117:INFO :    excess count =                0               64
+20261216113652.299+0000:S117:INFO :    degeneracy =                4                4
+20261216113652.299+0000:S117:INFO :      at level =               37               56
+20261216113652.299+0000:S117:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.299+0000:S117:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.299+0000:S117:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.299+0000:S117:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.299+0000:S117:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.299+0000:S117:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.299+0000:S117:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.299+0000:S117:INFO : End of timestep 117
+20261216113652.299+0000:S117:INFO : \****************************************************************************/
+20261216113652.300+0000:S118:INFO : Start of timestep 118
+20261216113652.300+0000:S118:INFO : Running flexible chemistry scheme
+20261216113652.301+0000:S118:INFO : Radiation timestep
+20261216113652.303+0000:S118:INFO : Field Min/max dtheta slow =      -4.56143275     146.01694847
+20261216113652.303+0000:S118:INFO :    excess count =                0               64
+20261216113652.303+0000:S118:INFO :    degeneracy =                4                4
+20261216113652.303+0000:S118:INFO :      at level =               37               56
+20261216113652.303+0000:S118:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.303+0000:S118:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.303+0000:S118:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.304+0000:S118:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.304+0000:S118:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.304+0000:S118:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.304+0000:S118:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.304+0000:S118:INFO : End of timestep 118
+20261216113652.304+0000:S118:INFO : \****************************************************************************/
+20261216113652.304+0000:S119:INFO : Start of timestep 119
+20261216113652.305+0000:S119:INFO : Running flexible chemistry scheme
+20261216113652.306+0000:S119:INFO : Radiation timestep
+20261216113652.308+0000:S119:INFO : Field Min/max dtheta slow =      -4.54521589     144.74726960
+20261216113652.308+0000:S119:INFO :    excess count =                0               64
+20261216113652.308+0000:S119:INFO :    degeneracy =                4                4
+20261216113652.308+0000:S119:INFO :      at level =               37               56
+20261216113652.308+0000:S119:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113651.666+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261216113652.308+0000:S119:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.308+0000:S119:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.308+0000:S119:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.309+0000:S119:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.309+0000:S119:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.309+0000:S119:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.309+0000:S119:INFO : End of timestep 119
+20261216113652.309+0000:S119:INFO : \****************************************************************************/
+20261216113652.309+0000:S120:INFO : Start of timestep 120
+20261216113652.310+0000:S120:INFO : Running flexible chemistry scheme
+20261216113652.310+0000:S120:INFO : Radiation timestep
+20261216113652.313+0000:S120:INFO : Field Min/max dtheta slow =      -4.52908616     143.48337305
+20261216113652.313+0000:S120:INFO :    excess count =                0               64
+20261216113652.313+0000:S120:INFO :    degeneracy =                4                4
+20261216113652.313+0000:S120:INFO :      at level =               37               56
+20261216113652.313+0000:S120:INFO :     at height =   5.04545455E+06   7.63636364E+06
+20261216113652.313+0000:S120:INFO :   at latitude =      45.00000000      45.00000000
+20261216113652.313+0000:S120:INFO :  at longitude =       0.00000000       0.00000000
+20261216113652.313+0000:S120:INFO : Field Min/max dtheta fast =       0.00000000       0.00000000
+20261216113652.313+0000:S120:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261216113652.313+0000:S120:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261216113652.313+0000:S120:INFO : Field Min/max w_in_wth =       0.00000000       0.00000000
+20261216113652.314+0000:S120:INFO : End of timestep 120
+20261216113652.314+0000:S120:INFO : \****************************************************************************/
+20261216113652.314+0000:INFO : finalise_model_data: all fields have been cleared
+20261216113653.305+0000:INFO : gungho finalised
+20261216113653.305+0000:INFO : lfric_atm application completed.

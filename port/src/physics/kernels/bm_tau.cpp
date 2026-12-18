@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/bm_calc_tau.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
@@ -103,12 +104,16 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   nlsizes_namelist_mod::init_bl_levels(ctx.config);
   gen_phys_inputs_mod::l_mr_physics = true;
 
-  bm_tau_code(r.i4s("nlayers_mr_n"), r.i4s("ncell_2d_no_halos"), r.r8("mr_n_data"), r.r8("theta_data"),
-              r.r8("exner_in_wth_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("ns_mphys_data"),
-              r.r8("ni_mphys_data"), r.r8("cf_fro_data"), r.r8("wvar_data"), r.r8("mix_len_bm_data"),
-              r.r8("lmix_bl_data"), r.r8("rho_in_wth_data"), r.r8("wetrho_in_wth_data"),
-              r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"),
-              r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp).
+  for_column_chunks("bm_tau_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    bm_tau_code(r.i4s("nlayers_mr_n"), n, r.r8("mr_n_data"), r.r8("theta_data"),
+                r.r8("exner_in_wth_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("ns_mphys_data"),
+                r.r8("ni_mphys_data"), r.r8("cf_fro_data"), r.r8("wvar_data"), r.r8("mix_len_bm_data"),
+                r.r8("lmix_bl_data"), r.r8("rho_in_wth_data"), r.r8("wetrho_in_wth_data"),
+                r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"),
+                r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"));
+  });
 }
 
 }  // namespace

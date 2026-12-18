@@ -6,6 +6,7 @@
 namespace lfric::physics::nlsizes_namelist_mod {
 
 inline int bl_levels = 0;
+inline int tr_ukca = 0;  // number of UKCA tracers (um_ukca_init sets it)
 inline int model_levels = 0;  // number_of_layers
 inline constexpr int sm_levels = 4;  // set in jules_control_init_mod
 // Single-column horizon dims for the per-column conv_ll kernel (it only touches (1,1,k)).

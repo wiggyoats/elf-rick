@@ -68,6 +68,18 @@ void setval_c(const FieldT<Real>& x, const Scalar<Real> c) {
   psy::invoke(setval_c_kernel<Real>{}, x, c);
 }
 
+// int_setval_c: x = c for an integer field (computed into the halo like setval_c).
+struct int_setval_c_kernel {
+  static constexpr const char* name = "int_setval_c";
+  static constexpr auto meta_args = psy::args(
+      psy::field(psy::GH_INTEGER, psy::GH_WRITE, psy::ANY_SPACE(1)),
+      psy::scalar(psy::GH_INTEGER, psy::GH_READ));
+  static constexpr auto operates_on = psy::DOF;
+  static constexpr int redundant_halo_depth = 1;
+  LFRIC_KERNEL void operator()(int& x, const int c) const { x = c; }
+};
+inline void int_setval_c(const FieldT<int>& x, const int c) { psy::invoke(int_setval_c_kernel{}, x, c); }
+
 template <class Real>
 struct setval_X_kernel {  // x = y
   static constexpr const char* name = "setval_X";

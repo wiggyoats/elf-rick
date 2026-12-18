@@ -129,10 +129,10 @@ constexpr Arg field(DataType d, Access a, SpaceId s, MeshArg m) {
   r.mesh = m;
   return r;
 }
-// arg_type(GH_FIELD*n, data_type, access, space)
+// arg_type(GH_FIELD*n, data_type, access, space [, STENCIL(...)])
 template <int N>
-constexpr Arg field_vector(DataType d, Access a, SpaceId s) {
-  return {ArgType::Field, d, a, s, s, {}, N};
+constexpr Arg field_vector(DataType d, Access a, SpaceId s, Stencil st = {}) {
+  return {ArgType::Field, d, a, s, s, st, N};
 }
 // arg_type(GH_OPERATOR, data_type, access, to_space, from_space)
 constexpr Arg operator_(DataType d, Access a, SpaceId to, SpaceId from) {
@@ -182,12 +182,30 @@ enum class Shape { None, Evaluator, QuadratureXYoZ, QuadratureFace, QuadratureEd
 inline constexpr Shape GH_EVALUATOR = Shape::Evaluator, GH_QUADRATURE_XYoZ = Shape::QuadratureXYoZ,
                        GH_QUADRATURE_FACE = Shape::QuadratureFace, GH_QUADRATURE_EDGE = Shape::QuadratureEdge;
 
+// gh_shape(2) = (/ GH_QUADRATURE_XYoZ, GH_QUADRATURE_face /): a kernel given basis functions on two quadrature
+// rules, as `static constexpr auto gh_shape = psy::shapes(GH_QUADRATURE_XYoZ, GH_QUADRATURE_FACE);`.
+struct Shapes {
+  int n = 0;
+  Shape s[2]{Shape::None, Shape::None};
+  constexpr bool has(const Shape x) const {
+    for (int i = 0; i < n; ++i)
+      if (s[i] == x) return true;
+    return false;
+  }
+};
+constexpr Shapes shapes(const Shape a, const Shape b) { return Shapes{2, {a, b}}; }
+
 // --- mesh and reference-element properties (LFRic's meta_mesh, meta_reference_element) -------------
 
 // meta_mesh = mesh_data_type(adjacent_face): for each horizontal face of the cell, the face of the
 // neighbouring cell that it is (zero-based here).
-enum class MeshProperty { AdjacentFace };
+//
+// LITE_CELL_STENCIL is not PSyclone's: it is the `cell_stencil` that psykal_lite_mod's hand-written invokes of the
+// Helmholtz operator kernels build (the cell, then each horizontal neighbour that exists, in face order W, S, E, N,
+// packed to the front; zero-based, -1 past the last), for kernels that read operators at their neighbours.
+enum class MeshProperty { AdjacentFace, LiteCellStencil };
 inline constexpr MeshProperty ADJACENT_FACE = MeshProperty::AdjacentFace;
+inline constexpr MeshProperty LITE_CELL_STENCIL = MeshProperty::LiteCellStencil;
 
 template <class... P>
 constexpr auto mesh_properties(P... p) {
@@ -216,8 +234,21 @@ constexpr auto reference_element_properties(P... p) {
 
 // --- what the kernel operates on ---------------------------------------------------------------
 
-enum class OperatesOn { CellColumn, Dof, Domain };
-inline constexpr OperatesOn CELL_COLUMN = OperatesOn::CellColumn, DOF = OperatesOn::Dof, DOMAIN = OperatesOn::Domain;
+// HALO_CELL_COLUMN and OWNED_AND_HALO_CELL_COLUMN kernels loop over the halo cells (or the owned and the halo
+// cells) out to a depth the algorithm gives as the last argument of the invoke, psy::halo_depth(n).
+enum class OperatesOn { CellColumn, Dof, Domain, HaloCellColumn, OwnedAndHaloCellColumn };
+inline constexpr OperatesOn CELL_COLUMN = OperatesOn::CellColumn, DOF = OperatesOn::Dof, DOMAIN = OperatesOn::Domain,
+                            HALO_CELL_COLUMN = OperatesOn::HaloCellColumn,
+                            OWNED_AND_HALO_CELL_COLUMN = OperatesOn::OwnedAndHaloCellColumn;
+
+// Kernels called a column at a time.
+constexpr bool is_cell_kernel(const OperatesOn on) {
+  return on == OperatesOn::CellColumn || on == OperatesOn::HaloCellColumn || on == OperatesOn::OwnedAndHaloCellColumn;
+}
+// Kernels whose loop reaches a halo depth given by the algorithm.
+constexpr bool is_halo_kernel(const OperatesOn on) {
+  return on == OperatesOn::HaloCellColumn || on == OperatesOn::OwnedAndHaloCellColumn;
+}
 
 // --- reading a kernel's metadata ------------------------------------------------------------------
 
@@ -275,12 +306,23 @@ constexpr int intergrid_arg(const MeshArg which) {
   return -1;
 }
 
+// The kernel's shapes, in metadata order: none, one (gh_shape = GH_...) or two (gh_shape = psy::shapes(...)).
+template <class K>
+constexpr Shapes kernel_shapes() {
+  if constexpr (requires { K::gh_shape; }) {
+    if constexpr (std::is_same_v<std::remove_cv_t<decltype(K::gh_shape)>, Shapes>)
+      return K::gh_shape;
+    else
+      return Shapes{1, {K::gh_shape, Shape::None}};
+  } else {
+    return Shapes{};
+  }
+}
+
+// A kernel's only (or first) shape.
 template <class K>
 constexpr Shape kernel_shape() {
-  if constexpr (requires { K::gh_shape; })
-    return K::gh_shape;
-  else
-    return Shape::None;
+  return kernel_shapes<K>().s[0];
 }
 
 // LFRic's own PSyclone script (psyclone_tools.redundant_computation_setval)
@@ -349,7 +391,7 @@ constexpr int read_halo_depth(const Arg& a, int loop_depth, int stencil_extent) 
 // (PSyclone's HaloWriteAccess): a continuous field written in a cell loop
 // into the halo has its outermost level dirty.
 constexpr int written_clean_depth(const Arg& a, OperatesOn on, int loop_depth) {
-  const bool dirty_outer = !is_discontinuous(a.space) && on == OperatesOn::CellColumn && loop_depth > 0;
+  const bool dirty_outer = !is_discontinuous(a.space) && is_cell_kernel(on) && loop_depth > 0;
   return dirty_outer ? loop_depth - 1 : loop_depth;
 }
 

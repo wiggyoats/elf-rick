@@ -1,6 +1,7 @@
 // set_n_cloud_layer_kernel_mod: the number of cloud layers is the highest cloudy layer.
 #include "physics/kernels/set_n_cloud_layer.hpp"
 
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 
 namespace lfric::physics {
@@ -23,13 +24,15 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context&) {
   const int32_t ndf_w = r.i4s("ndf_wtheta"), ndf_n = r.i4s("ndf_ads1_n_cloud_layer");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("set_n_cloud_layer_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     set_n_cloud_layer_code(r.i4s("nlayers_radiative_conv_fraction"), r.r8("radiative_conv_fraction_data"),
                            r.r8("radiative_cloud_fraction_data"), r.i4("n_cloud_layer_data"),
                            r.r8s("cloud_fraction_min"), ndf_w, r.i4s("undf_wtheta"),
                            r.i4("map_wtheta") + std::size_t(cell - 1) * ndf_w, ndf_n,
                            r.i4s("undf_ads1_n_cloud_layer"),
                            r.i4("map_ads1_n_cloud_layer") + std::size_t(cell - 1) * ndf_n);
+  });
 }
 
 }  // namespace

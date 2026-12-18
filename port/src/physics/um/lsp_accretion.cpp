@@ -1,6 +1,7 @@
 // lsp_accretion (UM large_scale_precipitation/lsp_accretion.f90).
 // Ported: l_warm_new with l_inhomog (the LFRic settings), with the prognostic precipitation
 // fraction (l_mcr_precfrac), without water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_accretion.hpp"
 
 #include <cmath>
@@ -36,8 +37,8 @@ void lsp_accretion(int points, float timestep, const float* qgraup, float* qcl, 
   using mphys_inputs_mod::l_subgrid_graupel_frac;
   if (!l_fsd_generator) throw std::runtime_error("lsp_accretion: .not. l_fsd_generator not ported");
   // i_fsd is never set by LFRic (imdi), so it never equals ip_fsd_constant (0)
-  std::vector<float> dpr(points), fsd_qc(points), fsd_qr(points);
-  std::vector<int> ix(points + 1);
+  svec<float> dpr(points), fsd_qc(points), fsd_qr(points);
+  svec<int> ix(points + 1);
   float x_in_km, bias;
   int npts = 0;
 
@@ -95,7 +96,7 @@ void lsp_accretion(int points, float timestep, const float* qgraup, float* qcl, 
         dqprec_mix[j] = dqprec_mix[j] + (one - frac) * dpr[j];
       }
     } else if (i_update_precfrac == i_sg_correl) {
-      std::vector<float> qprec(points), area_inc(points);
+      svec<float> qprec(points), area_inc(points);
       for (int i = 1; i <= points; ++i) {
         const int j = i - 1;
         qprec[j] = fmax2(qrain[j] - dpr[j], zero);

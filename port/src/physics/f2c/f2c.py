@@ -7,7 +7,7 @@
 import re, os, sys, subprocess, collections
 from f2c_parse import *
 
-CAT = os.path.join(ROOT, 'reference/kcap/annotate.sh')
+CAT = os.environ.get('F2C_CAT') or os.path.join(ROOT, 'reference/kcap/annotate.sh')  # per case: F2C_CAT=annotate_case.sh with COVCASE
 CXX_RESERVED = set('''alignas alignof and and_eq asm auto bitand bitor bool break case catch char class compl const
 constexpr continue decltype default delete do double else enum explicit export extern false float for friend goto if
 inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register
@@ -641,7 +641,12 @@ class Gen:
                     kind, ex = sp.split(':', 1)
                     c, t = self.ex(parse_expr(ex.strip()))
                     pre.append(ind + '{ double _pv = double(%s); dbg::d("probe:%s", &_pv, 1); }' % (c, ex.strip().replace('"', '')))
-            return pre + self._emit_stmt(st, ind)
+            try:
+                return pre + self._emit_stmt(st, ind)
+            except (TypeError, KeyError, AttributeError, IndexError, ValueError) as e:
+                if isinstance(e, Unsupported):
+                    raise
+                raise Unsupported('translator error %s' % type(e).__name__)
         except Unsupported as e:
             self.warn.append('line %d: %s' % (st.line, e))
             return [ind + '/* F2C-UNSUPPORTED (line %d): %s */' % (st.line, e),

@@ -1,0 +1,175 @@
+# lfric_atm rose-stem suite: porting roadmap
+
+Goal: the whole of lfric_atm in C++, taking the Met Office rose-stem suite
+(`reference/src/lfric_apps/rose-stem`, task list `site/common/lfric_atm/tasks_lfric_atm.cylc`) as the
+list of configurations to cover. The suite has 102 lfric_atm tasks; many are the same science at other
+resolutions, thread counts or node counts, so they come down to about 45 distinct configurations.
+
+Each configuration needs, in order: (1) inputs that exist locally, (2) a Fortran reference run on this
+machine (the suite's own KGO checksums come from Met Office compilers and machines, so they cannot be
+matched bit-for-bit), (3) the port running it to the end, and (4) the port matching the reference.
+
+Survey of 2026-12-10: each configuration generated with `make_rose_stem_atm_case.py <task> <dir> 1`
+and run for one time step with `reference/scripts/probe_port_case.sh`. The global ones that start from
+Met Office data are switched to an analytic start by `reference/scripts/make_analytic_atm_case.sh`
+(the `no_aerosol` opt, no ancillaries or orography, a US Standard Atmosphere temperature profile up to 90 km;
+the 40 km profile of `make_glob_cases.sh` loses all its pressure below an 80 km top, which the Fortran
+also fails on); that shows what the port refuses beyond the data. "Ran" means one step ran, not that it
+matches anything yet. Runs that need several ranks (the extended mesh of `mol`) are probed with
+`NP=6 probe_port_case.sh`.
+
+## Inputs: what is and is not available here
+
+- Available: the rose-stem apps and opts, the mesh generators (any `BiP*`/`C*` mesh can be made),
+  SOCRATES `ga9` spectra, XIOS metadata.
+- Not available (Met Office `$BIG_DATA_DIR`): start dumps, ancillaries (orography, land, soil,
+  vegetation, ozone, SST/sea ice, aerosol climatologies, UKCA emissions and oxidants, CMIP6 volcanic),
+  the radiation-aerosol tables (`um_aux/UKCA/radaer/ga7_1`, `um_aux/spectral/ga7_1`), LBC files from
+  um2lfric, DA checkpoint dumps. Supplied since (2026-12-14, git-ignored in `reference/data-incoming/`): the
+  radiation-aerosol tables and FastJX data, the suite's C12 L70 start dump `nwp-gal9_N320L70_C12L70.nc`, and two
+  older basic-gagl C12 L38 dumps; the C12 ancillaries (`ancils/basic-gal/yak/C12`) are still missing.
+- Not in the checkout but possibly obtainable: the `socrates-spectral` repository (exoplanet spectra
+  `gj1214b`, `hd209458b`, `thai`).
+
+So only the configurations with an analytic start and no ancillaries can be run exactly as the suite
+runs them. The rest can be run with an analytic start and no ancillaries, which exercises their
+dynamics and physics options but not the data paths.
+
+## Tier A: runnable as the suite runs them (no Met Office data)
+
+| Configuration | Reference here | Port (one step) |
+|---|---|---|
+| SCM gal10 bomex, cbl_dry, comp_tran_ref, dice2, gabls4, sahara, seaice, snow, toga; coma9 bomex/toga; comorph_dev bomex/toga; llcs; rad_gas; ral4 constrain/moruses/urban2t | yes (tests) | passes, bit-for-bit |
+| scm_gal10_cbl | yes (test `regression_atm_scm_gal10_cbl`) | passes, bit-for-bit |
+| scm_gal10_constrain | yes (test `regression_atm_scm_gal10_constrain`) | passes, bit-for-bit |
+| scm_ral4_comp_tran_ref | yes (test `regression_atm_scm_ral4_comp_tran_ref`) | passes, bit-for-bit |
+| scm_ral4_dice2 | yes (test `regression_atm_scm_ral4_dice2`) | passes, bit-for-bit |
+| scm_ukca_land, scm_ukca_sea | yes (tests; RADAER tables supplied 2026-12-14) | as the suite runs them, RADAER on: all 432 steps bit for bit (`atm_scm_ukca_land`, `atm_scm_ukca_sea`, 2026-12-14) |
+| scm_hd209458b | yes (test `regression_atm_scm_hd209458b`; ga9 spectra in place of socrates-spectral hd209458b, no diagnostic file) | with the ga9 spectra, all 120 steps bit for bit (2026-12-16) |
+| rce-BiP64x64 (radiative-convective equilibrium) | yes (test `regression_atm_bip_rce`, 4 ranks, 2 steps) | passes, bit-for-bit |
+| comp_tran_ref_3d_l120-BiP64x64 | yes (test `regression_atm_bip_comp_tran_3d`, 4 ranks, 2 steps) | passes, bit-for-bit |
+| camembert_case3_gj1214b-C12 | no (needs socrates-spectral) | stops on the missing spectral file |
+| hd209458b-C24 | yes (test `regression_atm_glob_hd209458b`; ga9 spectra, no diagnostic file, 6 ranks, all 120 steps, ~115 s) | with the ga9 spectra, all 120 steps on 6 ranks as the task runs it, bit for bit (2026-12-16) |
+| thai_ben1-C48_MG | no (needs socrates-spectral) | with the ga9 spectra, bit for bit (`regression_atm_glob_thai_isot`, 4 steps, 2026-12-14) |
+
+## Tier B: global, from Met Office data (run here with an analytic start)
+
+| Configuration | Port (one step, analytic start) |
+|---|---|
+| aquaplanet-C12 | ran (already a test as glob-aqua) |
+| nwp_gal10 (C12, C48, C224, short, debug, 1T/2T/4T, 3n, oper, ls_and_jedi, vernier) | **matches the Fortran**: test `regression_atm_glob_gal10_80km` (C12, 24 steps, identical checksums) |
+| nwp_gal10_regrav, nwp_gal10-pert (C12) | **match the Fortran**: tests `regression_atm_glob_gal10_regrav`, `regression_atm_glob_gal10_pert` (24 steps) |
+| nwp_gal10_coarse_aero (C48) | **matches the Fortran** over 2 steps |
+| nwp_coma9-C12, nwp_comorph_tb-C12 | **match the Fortran**: tests `regression_atm_glob_coma9`, `regression_atm_glob_comorph_tb` (24 steps) |
+| nwp_comorph_dev-C12 | **matches the Fortran** over 4 steps |
+| nwp_gal10_mol | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_mol` (2 steps). 1 rank: "Invalid panel edge", as the Fortran (the extended mesh needs each rank within one panel) |
+| nwp_gal10_ragged (C48) | **matches the Fortran** over 2 steps (orographic drag in segments of `gw_segment` columns) |
+| nwp_casim | **matches the Fortran**: test `regression_atm_glob_casim` (24 steps) |
+| nwp_gal10-tr_bdf2 | **matches the Fortran on 6 ranks**: test `regression_atm_glob_gal10_trbdf2` (C12, 12 steps; XIOS diagnostics off) |
+| nwp_gal10-chebyshev | **matches the Fortran**: test `regression_atm_glob_gal10_chebyshev` (24 steps). clim_gal10-chebyshev needs UKCA |
+| nwp_gal10_nudging (newtonian, spectral, coarse) | newtonian, spectral and both coarse variants ported, tested on a stand-in ERA5 file (`glob-gal10-nudge-newtonian`, `-spectral`, `-newtonian-coarse`, `-spectral-coarse`: C12 with a C3 multigrid_l2 nudging mesh, 1 rank); also bit for bit on 6 ranks (2026-12-16, `lfric_atm.xios-par`: `glob-gal10-nudge-newtonian-mpi6`, `-spectral-mpi6`, `-newtonian-coarse-mpi6`, `-spectral-coarse-mpi6`, 8 steps); coarse nudging with orography or an odd ratio is untested/refused |
+| nwp_gc6-C48_MG | **matches the Fortran** at C24 with sea ice in all five categories: test `regression_atm_glob_gc6` (12 steps; the lake water correction off, since the analytic start has no wet soil and the Fortran divides by zero) |
+| nwp_gal10 with GLOMAP dust (glob-gal10-glomap: `aerosol='um'`, `glomap_mode='dust_and_clim'`, analytic start, RADAER off) | **matches** (`regression_atm_glob_gal10_glomap`, 4 steps): bit for bit, and all 270 kernel calls in the model run (UKCA's `aerosol_ukca` and `glomap_aerosol` included) identical to the Fortran's captures |
+| nwp_gal10 with full UKCA (glob-gal10-ukca: `glomap_mode='ukca'`, 7-mode GLOMAP, `chem_scheme='offline_ox'`, GC5 emissions, analytic start, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_ukca`, 4 steps, and `regression_atm_glob_gal10_ukca_mpi6` on 6 ranks): bit for bit with RADAER on; a 24-step run matches to step 11 and stops at step 12 in the unported `ukca_calcnucrate`. Earlier, with RADAER off, and all 135 kernel calls the port captures in the model run identical to the Fortran's (orographic_drag and profile_interp run without the capture hook) |
+| CASIM with full UKCA aerosol (glob-gal10-casim-ukca: the ukca opt with `casim`, `casim_activation='arg'`, `casim_aerosol_option` soluble/insoluble modes, `l_ukca_aerosol`, RADAER on since 2026-12-14) | **matches** (`regression_atm_glob_gal10_casim_ukca`, 4 steps): bit for bit with RADAER on; earlier, with RADAER off, all 138 kernel calls the port captures in the model identical to the Fortran's; `kcap_casim`, `kcap_casim_arg_act`, `kcap_casim_conv_inc` 4 of 4 |
+| Stochastic physics (glob-gal10-stph: nwp_gal10 with the climate suites' `lowres_stp` settings, SPT with MSE and moisture conservation, SKEB with the finite-difference options and convective dissipation, at the fast placement) | **matches** on 1 rank (`regression_atm_glob_gal10_stph`, 4 steps) and on 6 ranks against the Fortran on 6 (`regression_atm_glob_gal10_stph_np6`): the two differ from each other (UPSTREAM_ISSUES N14); the 13 stph kernels 4 of 4 on the case's captures. Not ported: the finite-element SKEB options, restarts (the random state is not checkpointed) |
+| clim_gal10 (C12, C48, 1T/2T/4T, short), clim_gal10_chem (and tr_bdf2), clim_gc6, clim_casim_ukca | full UKCA (offline_ox, 7-mode GLOMAP) and CASIM's ARG activation from GLOMAP run in the model; these need their start dumps and ancillaries (Tier B), and strattrop chemistry for clim_gal10_chem |
+| nwp_gal10_da, nwp_gal10_eda, nwp_gal10_eda_jada | need DA checkpoint dumps and JEDI; not probed |
+
+## Tier C: limited-area (RAL), from Met Office data and LBC files
+
+ral4 (seuk, uk, ukv, melbourne, uk_672; 2T, ens, mixmol, tr_bdf2, ls_and_jedi), ral_dev, 3dte: spherical
+rotated LAM meshes with stretching, start dumps, orography from the dump, and LBCs from um2lfric files.
+Without the LBC files these can only be approximated (analytic LBCs on a generated regional mesh). Done
+2026-12-12: ral4 on the rotated-pole seuk_MG mesh with an analytic start and analytic LBCs (`lam-ral4-seuk`,
+`-nobl`, `-blpert`): lon-lat coordinates, onion-layer boundaries, native W2 wind transport on the sphere, the
+blending-zone overwrites of transport and the physics predictors, and the boundary-layer perturbations. Also
+2026-12-12: `lam-ral4-tr_bdf2-seuk` (the TR-BDF2 stepper on a LAM) and `lam-ral_dev-seuk` (`blend_cth_shcu_only`,
+Smagorinsky at the end of the step with the UM boundary layer). Method-of-lines transport on a LAM
+(`lam-ral4_mixmol-seuk`, with rose-stem's block GCR mixed solver) is bit for bit (2026-12-12). `lam-ral4_ens-seuk` (the random-parameters scheme, RP2b) is
+bit for bit. `lam-3dte-seuk` (the HoC boundary layer with Mellor-Yamada level 3 closure, 3D TKE blending with
+Smagorinsky, the TKE-based Leonard term, the Smith cloud scheme, advected turbulence fields, McCaul lightning and
+blpert) is bit for bit (2026-12-12). LBCs read from file (`um2lfric_file`) are bit for bit on the stand-in file of `lam-ral4-lbcfile-seuk` (2026-12-15). The moist conservation diagnostics are bit for bit (`glob-gal10-cons`,
+2026-12-13), also with TR-BDF2. `transport_overwrite_freq='all'` is
+bit for bit (2026-12-13). `lam-ral4-2T-seuk` (8 ranks, 2
+threads) is bit for bit (2026-12-13). The variable-resolution `lam-ral4-var_seuk` is bit for bit (2026-12-13).
+
+## Order of work
+
+1. ~~Fix the gc6 crash~~ (done 2026-12-10: physics fields on surface tiles and sea-ice categories were sized
+   from the captures' tile counts; they now take the run's size of their multidata axis).
+2. ~~Extrusions~~ (done 2026-12-10: every UM level set of gungho_extrusion_mod; the physics takes its eta from
+   the mesh).
+3. ~~`wind_mono_top`~~ (done 2026-12-10: the Nirvana vertical flux takes `monotone_above`; gal10 at 80 km is a test).
+4. ~~coma9 and comorph_tb differences, comorph_dev's `melt_ctl` branch~~ (done 2026-12-11: graupel is
+   transported when `graupel_scheme='modified'`; CoMorph's melting switch-off branches ported).
+5. ~~Tier A SCM cases without references~~ (done 2026-12-11: cbl, constrain, ral4_comp_tran_ref and ral4_dice2 are
+   tests, every log line and checksum identical).
+6. **Global configurations with an analytic start**, each as a glob-* test with a Fortran reference:
+   done: gal10 with the conservation diagnostics and the climate opt's energy correction (2026-12-13; with age of air; COSP and RADAER not ported), gal10 at 80 km, coma9, comorph_tb, regrav, pert, casim, chebyshev, ragged, mol, gc6, tr_bdf2 (2026-12-11). Nudging (newtonian and spectral, coarse and not, 2026-12-15, stand-in file) is done. The rest of the global set needs UKCA (item 7).
+7. **Large schemes**: UKCA chemistry and GLOMAP aerosol (`chemistry='um'`, `aerosol='um'`), which
+   unblock the clim_* set, the UKCA SCMs and the exoplanet chemistry. Done for GLOMAP dust and for full UKCA with
+   offline oxidants (2026-12-11, `glob-gal10-glomap` and `glob-gal10-ukca`), and CASIM fed by the GLOMAP aerosol with
+   Abdul-Razzak and Ghan activation (`glob-gal10-casim-ukca`); RADAER is done (2026-12-14, with the suite's tables, on the UKCA single-column tasks and the global ukca and casim-ukca cases, 1 and 6 ranks). UKCA nucleation (Vehkamaki and boundary layer) is done (2026-12-14): 24 steps bit for bit on 1 rank
+   (`atm_glob_gal10_ukca_long`, `atm_glob_gal10_clim_cosp_long`) and on 6 ranks (`atm_glob_gal10_ukca_long_mpi6`, after Finding 13: the physics
+   now uses the local dA unless the Fortran exchanges it). StratTrop chemistry remains: the Fortran now runs it from the dump with stand-in emission ancillaries (case `glob-gal10-dump-strattrop`, 2026-12-14, so N21 is avoided), and the port now has the 80 chemistry tracers, the emission time axes, UKCA's StratTrop set-up and the chemistry (aerosol_ukca matches on all 8 steps when fed the Fortran's photolysis output, 2026-12-15); FastJX photolysis followed, and the 8-step StratTrop run is bit for bit with no help (test atm_glob_gal10_dump_strattrop, 2026-12-15; the prescribed pseudo_photol scheme, the solar cycle and non-PC2 convective cloud are not ported; see reference/kcap/ANCIL_PORT_NOTES.md). ~~The Smagorinsky Leonard term (rce)~~
+   (done 2026-12-11, with native W2 wind transport, blended mixing, `bl_mix_w` and McCaul lightning;
+   comp_tran_ref_3d followed, with f-plane Coriolis and `liquid_and_ice` radiative cloud).
+8. **Exoplanets**, if socrates-spectral can be obtained. The thai task's configuration (isot_dry_atm, tidally
+   locked TRAPPIST-1e) is bit for bit with the ga9 spectra (`glob-thai-isot`, 2026-12-14). The two hd209458b tasks
+   (`chemistry='um'`, `chem_scheme='flexchem'`, `flexchem_opt='bs1999'`, a dry 9000 km deep hot Jupiter) are bit for
+   bit with the ga9 spectra (2026-12-16: `scm-hd209458b`, 120 steps; `glob-hd209458b`, C24, 6 ranks, 120 steps). Not ported:
+   `flexchem_opt` other than `bs1999`/`none`, `h2o_rad_opt='prognostic'`; and the suite's own spectra
+   (socrates-spectral hd209458b, camembert_case3_gj1214b still stops on its missing spectral file).
+9. **Limited-area**: ~~spherical rotated LAM~~ (done 2026-12-12, analytic LBCs; with blpert, TR-BDF2, ral_dev,
+   ral4_ens with random parameters); ~~3dte~~ (done 2026-12-12); ~~ral4-2T on 8 ranks~~ (done 2026-12-13); ~~mixmol~~ (done 2026-12-12), ~~variable-resolution meshes~~ (done 2026-12-13 on var_seuk; the ukv mesh is too big to run here),
+   ~~LBCs from file~~ (done 2026-12-15 with a synthetic stand-in file; the Met Office data is item 11; on 8 ranks too, 2026-12-16: `lam-ral4-lbcfile-2T-seuk`, 8 steps bit for bit).
+10. **COSP** (`l_cosp`, the climate opt): done 2026-12-14, ISCCP and CALIPSO bit for bit (`atm_glob_gal10_clim_cosp`; the
+   the COSP fields' XIOS output with `write_diag` (`output_diags_for_cosp`) is done 2026-12-16: `lfric_cosp.nc` bit for bit on 1 and 6 ranks (`atm_glob_gal10_clim_cosp_out`, `_mpi6`), against the Fortran `install/lfric_atm.xios-par-notrap` (the parallel-NetCDF XIOS, and no FPE trap, which `calipso_total_backscatter` needs: UPSTREAM_ISSUES N35). Level 0 of that field is never set in the Fortran and the no-trap build writes heap leftovers there, so the test leaves that one level out and requires NaN in the port's file; see JOURNAL 2026-12-16). Diagnostics only. The Fortran runs it only on steps when a COSP
+   diagnostic is sampled for XIOS output, and nothing it computes feeds back. Only the ISCCP and CALIPSO simulators
+   are on. Assessed 2026-12-14 at roughly 8–12 days: (0) a Fortran coverage run and kcap capture of the `cosp` site
+   with the climate opt and the COSP diagnostics on; (1) plumbing: `cosp_this_tstep`, `rad_cloud_alg` on COSP steps,
+   the kernel's two `runes` calls and cloud diagnostics; (2) ISCCP (icarus); (3) CALIPSO (lidar simulator,
+   quickbeam optics, stats); (4) XIOS output comparison. Verifiable only through the captures, since no checksum or
+   log line carries it.
+11. **Data paths** (start dumps, ancillaries, updating ancillaries, DA): ported code can be checked
+   only against the Fortran reading the same files, so these need the Met Office data or files made
+   with the same formats.
+   Start dump: done on 1 rank (2026-12-14): `glob-gal10-dump` starts nwp_gal10 at C12 L70 from the suite's
+   `nwp-gal9_N320L70_C12L70.nc` with `ancil_option='none'` and flat orography, and matches bit for bit
+   (`regression_atm_glob_gal10_dump`). Also on 6 ranks (2026-12-16): the Fortran `install/lfric_atm.xios-par`, linked against the parallel-NetCDF XIOS (the serial one aborts there), made `glob-gal10-dump-mpi6`, and `regression_atm_glob_gal10_dump_mpi6` matches bit for bit over 4 steps. The dump's soil, snow, tile and sea-ice reads, which need the C12
+   ancillaries. Ancillaries: stand-in C12 files (`make_standin_ancils.py`) and a Fortran reference
+   (`glob-gal10-dump-ancil`, ancil_option 'fixed') match bit for bit (`atm_glob_gal10_dump_ancil`, 2026-12-14); 'updating' ancillaries match too (`atm_glob_gal10_dump_ancil_upd`, 8 steps across a record boundary,
+   2026-12-14; the observed albedo, offline oxidant, UKCA emission and easy-aerosol updates match too, `atm_glob_gal10_dump_ancil_clim`, 2026-12-15; not ported: the snow analysis (the Fortran cannot run it from a start dump, UPSTREAM_ISSUES N31), murk, easyaerosol_cdnc, GC3 emissions). The ancillary cases are also bit for bit on 6 ranks (2026-12-16, against `lfric_atm.xios-par`, with the stand-in files converted to NetCDF-4 for the parallel XIOS): `glob-gal10-dump-ancil-mpi6`, `-upd-mpi6`, `-clim-mpi6` and `glob-gal10-dump-strattrop-mpi6` (4 to 8 steps; the orography ancillary needed the halo exchange of the surface altitude's W0 field, see JOURNAL 2026-12-16). LBCs from file are done (item 9; also on 8 ranks). DA: the incremental analysis update
+   is ported (2026-12-16) for the analysis increments (wet and dry density) in the modes instantaneous, time_window and time_mixed, with PC2 or not, the control-pert increments, additive inflation and bias correction (all with tendency forms), the multifile reads, level_one_temp, iau_surf and iau_sst; bit for bit on 1 rank on stand-in increments from `make_standin_iau.py`: `glob-gal10-iau`, `-inst` (4-step window), `-da` (instantaneous + addinf/bcorr multifile), `-mixed` (time_mixed + pertinc + level_one_temp + dry density + snow), `-eda` (time_window + 3-file ainc multifile + pertinc + addinf + bcorr + level_one_temp + iau_surf + iau_sst, on the dump-ancil base; 8 steps each);
+   on 6 ranks too (2026-12-16, `lfric_atm.xios-par`): `-iau-mpi6`, `-iau-inst-mpi6`, `-iau-da-mpi6`, `-iau-mixed-mpi6` and `-iau-eda-mpi6`, 8 steps, bit for bit; not ported: `iau_outerloop`, `iau_ts_start > 1` (UPSTREAM_ISSUES N27), the coupled-only sea_surf_temp_pert part of iau_sst (see ANCIL_PORT_NOTES.md). The suite's DA tasks need Met Office checkpoint dumps.
+
+Each step ends with the configuration's next refusal recorded here.
+
+## GPU (CUDA) backend
+
+The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fmad=false`). Fields live in managed memory
+(`lfric::View` = `Kokkos::SharedSpace`).
+
+Done (2026-12-16):
+- On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
+- Kernels that call libm (`host_libm = true`) run on the host, because CUDA's exp, pow, sin and so on differ from glibc in the
+  last bits.
+
+Done since (2026-12-17, see JOURNAL.md):
+- **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
+  for 512 layers (CUDA's local-memory reservation failed and launches silently did nothing); `lfric::max_column_layers` is 128
+  on CUDA builds, and a failed launch now throws. The LAM, BiP and planar multi-rank cases match too, within the card's memory.
+- **Speed** (1 rank): glob_aqua 86 s to 29 s, glob_gal10 132 s to 47 s, by prefetching managed memory to the space each loop
+  runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`port/tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
+  glob_gal10_mpi6 102 s to 40 s.
+
+Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and without MPS (967 s without, 409 s with; JOURNAL.md).
+**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- port/tests/gpu_mps_run.sh ctest -R <cases>`.
+
+Not done:
+- **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
+  `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
+- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the 74 libm kernels, and the field migrations
+  they cause, move to the GPU. The remaining one-rank time is mostly host physics and these kernels.
+- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.

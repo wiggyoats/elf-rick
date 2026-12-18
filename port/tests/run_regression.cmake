@@ -21,12 +21,29 @@ if(xml_files AND EXISTS "${REFERENCE_DIR}/../metadata" AND NOT EXISTS "${work_pa
   file(CREATE_LINK "${metadata_real}" "${work_parent}/metadata" SYMBOLIC)
 endif()
 
-# SOCRATES spectral files (radiation cases)
-if(EXISTS "${REFERENCE_DIR}/spec")
-  get_filename_component(spec_real "${REFERENCE_DIR}/spec" REALPATH)
-  file(CREATE_LINK "${spec_real}" "${WORK_DIR}/spec" SYMBOLIC)
+# Cases that read ancillaries include the suite's file_def_ancil_*.xml as ../../src/lfric_apps/... (relative to the case
+# directory in reference/atm); from the work directory that is <build>/src.
+get_filename_component(build_dir "${work_parent}" DIRECTORY)
+if(xml_files AND EXISTS "${REFERENCE_DIR}/../../src/lfric_apps" AND NOT EXISTS "${build_dir}/src")
+  get_filename_component(src_real "${REFERENCE_DIR}/../../src" REALPATH)
+  file(CREATE_LINK "${src_real}" "${build_dir}/src" SYMBOLIC)
 endif()
 
+# SOCRATES spectral files (radiation cases), and RADAER's look-up tables (lut) and precalculated data (precalc)
+foreach(data_link spec lut precalc dump ancil fastj lbc iau nudging)
+  if(EXISTS "${REFERENCE_DIR}/${data_link}")
+    get_filename_component(data_real "${REFERENCE_DIR}/${data_link}" REALPATH)
+    file(CREATE_LINK "${data_real}" "${WORK_DIR}/${data_link}" SYMBOLIC)
+  endif()
+endforeach()
+
+
+# --program-name=NAME (lfric_atm cases) names the checksum file and the
+# per-process logs as the Fortran program does.
+set(checksum_name "${PROGRAM}")
+if(FLAG MATCHES "--program-name=([A-Za-z0-9_]+)")
+  set(checksum_name "${CMAKE_MATCH_1}")
+endif()
 
 set(ENV{OMP_NUM_THREADS} "${THREADS}")
 set(ENV{OMP_PROC_BIND} "false")
@@ -43,28 +60,50 @@ else()
   if(RANKS GREATER 8)
     list(APPEND launcher "--oversubscribe")
   endif()
-  set(reference_log "${REFERENCE_DIR}/PET0.${PROGRAM}.Log")
-  set(port_log "${WORK_DIR}/PET0.${PROGRAM}.Log")
+  # Open MPI binds rank r to core r. ctest runs several multi-process tests at once, and each then binds its
+  # ranks to the same first cores, so they share those cores while the rest stay idle (a 5-rank, 2-thread test
+  # took 565 s instead of 40 s beside another one). Unbound, the kernel spreads the processes.
+  list(APPEND launcher "--bind-to" "none")
+  set(reference_log "${REFERENCE_DIR}/PET0.${checksum_name}.Log")
+  set(port_log "${WORK_DIR}/PET0.${checksum_name}.Log")
+endif()
+
+# Memory: GNU time records the peak of the largest process (MEMORY_PEAK_FILE, megabytes for all the
+# processes: that peak times RANKS), which tests/record_test_memory.py gathers into tests/test_memory.txt for
+# ctest's scheduling. A systemd scope caps the run at MEMORY_CAP_MB, so a run whose memory runs away is stopped
+# instead of the kernel's out-of-memory killer taking the desktop.
+set(wrapper "")
+if(MEMORY_CAP_MB AND SYSTEMD_RUN)
+  list(APPEND wrapper "${SYSTEMD_RUN}" --user --scope --quiet -p "MemoryMax=${MEMORY_CAP_MB}M" -p "MemorySwapMax=0")
+endif()
+if(GNU_TIME)
+  list(APPEND wrapper "${GNU_TIME}" -f "%M" -o "${WORK_DIR}/maxrss_kb")
 endif()
 
 separate_arguments(flag_list UNIX_COMMAND "${FLAG}")
 execute_process(
-  COMMAND ${launcher} "${EXE}" configuration.nml ${flag_list}
+  COMMAND ${wrapper} ${launcher} "${EXE}" configuration.nml ${flag_list}
   WORKING_DIRECTORY "${WORK_DIR}"
   OUTPUT_FILE "${WORK_DIR}/run.log"
   ERROR_FILE "${WORK_DIR}/run.err"
   RESULT_VARIABLE run_result)
+if(GNU_TIME AND EXISTS "${WORK_DIR}/maxrss_kb")
+  file(STRINGS "${WORK_DIR}/maxrss_kb" maxrss_lines REGEX "^[0-9]+$")
+  if(maxrss_lines)
+    list(GET maxrss_lines -1 maxrss_kb)
+    math(EXPR peak_mb "(${maxrss_kb} * ${RANKS} + 1023) / 1024")
+    file(WRITE "${WORK_DIR}/peak_memory_mb" "${peak_mb}\n")
+    message("Peak memory: ${peak_mb} MB (${RANKS} x ${maxrss_kb} kB)")
+  endif()
+endif()
 if(NOT run_result EQUAL 0)
+  if(run_result EQUAL 137 OR run_result EQUAL 143 OR run_result MATCHES "Killed|Terminated")
+    message(FATAL_ERROR "${PROGRAM} was killed (${run_result}): over its memory cap of ${MEMORY_CAP_MB} MB?")
+  endif()
   file(READ "${WORK_DIR}/run.err" err)
   message(FATAL_ERROR "${PROGRAM} failed (${run_result}): ${err}")
 endif()
 
-# --program-name=NAME (lfric_atm cases) names the checksum file as the
-# Fortran program does.
-set(checksum_name "${PROGRAM}")
-if(FLAG MATCHES "--program-name=([A-Za-z0-9_]+)")
-  set(checksum_name "${CMAKE_MATCH_1}")
-endif()
 execute_process(
   COMMAND "${PYTHON}" -I "${COMPARE}"
           "${reference_log}" "${REFERENCE_DIR}/${checksum_name}-checksums.txt"
@@ -87,4 +126,38 @@ if(EXISTS "${REFERENCE_DIR}/lfric_diag.nc")
   if(NOT nc_result EQUAL 0)
     message(FATAL_ERROR "Port diagnostics file differs from the Fortran reference")
   endif()
+endif()
+
+# Output files compared bitwise (nc_bits_args.txt of the reference: a line "FILE.nc ARGS" for each, the arguments of
+# compare_nc_bits): the header by compare_nc.sh -h, the data bit for bit (NaN patterns included, which ncdump's text hides).
+if(EXISTS "${REFERENCE_DIR}/nc_bits_args.txt")
+  get_filename_component(tools_dir "${COMPARE}" DIRECTORY)
+  file(STRINGS "${REFERENCE_DIR}/nc_bits_args.txt" bits_lines REGEX "^[^#]")
+  foreach(line IN LISTS bits_lines)
+    separate_arguments(bits_args UNIX_COMMAND "${line}")
+    list(POP_FRONT bits_args bits_file)
+    if(NOT EXISTS "${REFERENCE_DIR}/${bits_file}")
+      message(STATUS "No Fortran ${bits_file} in ${REFERENCE_DIR}: its comparison is skipped")
+      continue()
+    endif()
+    if(NOT EXISTS "${WORK_DIR}/${bits_file}")
+      message(FATAL_ERROR "The port wrote no ${bits_file}")
+    endif()
+    execute_process(
+      COMMAND "${tools_dir}/compare_nc.sh" -h "${REFERENCE_DIR}/${bits_file}" "${WORK_DIR}/${bits_file}"
+      RESULT_VARIABLE nc_result
+      OUTPUT_VARIABLE nc_output)
+    message("${bits_file} ${nc_output}")
+    if(NOT nc_result EQUAL 0)
+      message(FATAL_ERROR "Port ${bits_file} header differs from the Fortran reference")
+    endif()
+    execute_process(
+      COMMAND "${COMPARE_NC_BITS}" "${REFERENCE_DIR}/${bits_file}" "${WORK_DIR}/${bits_file}" ${bits_args}
+      RESULT_VARIABLE nc_result
+      OUTPUT_VARIABLE nc_output)
+    message("${bits_file} ${nc_output}")
+    if(NOT nc_result EQUAL 0)
+      message(FATAL_ERROR "Port ${bits_file} differs from the Fortran reference")
+    endif()
+  endforeach()
 endif()

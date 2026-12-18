@@ -56,12 +56,15 @@ using Alias = std::map<std::string, std::string>;  // the Fortran actual argumen
 
 class Store {
  public:
-  int ncells = 0;    // cells of the column mesh
+  int ncells = 0;    // cells of the column mesh (owned and halo: the kernels' maps cover them all)
+  int nowned = 0;    // the owned cells (last_edge_cell): where the PSy loops of the physics kernels stop
+  int nhalo1 = 0;    // the cells to halo depth 1 (last_halo_cell(1))
   int nlayers = 0;   // layers of the model
   bool rad = false;  // the run has radiation (its band fields are allocated; layouts are a variant)
   // which variant of a field that is empty in some configurations the run has: 1 allocated, 0 empty, -1 as the first row
   std::function<int(const std::string&)> allocated;
   int nst = 11;      // surface tiles of the run (the layouts recorded for another number are not used)
+  std::function<int(const std::string&)> axis_size;  // the run's size of a multidata axis (0: unknown)
   // The model's function space of a kind on its 3D or 2D (surface) mesh.
   std::function<std::shared_ptr<const lfric::FunctionSpace>(lfric::FsKind, bool twod)> get_space;
   const lfric::NamelistFile* config = nullptr;
@@ -69,6 +72,8 @@ class Store {
   // Creates a field as the Fortran did for BOMEX (layout_table), filled with
   // the reference build's unset values.
   Fld& create(const std::string& name);
+  // Puts a field made by hand into the store (named by its name).
+  Fld& add(Fld f);
   // A new field with another's layout (copy_field_properties), unset.
   Fld& create_like(const std::string& name, const Fld& like);
   // A new real field on the 2D mesh with ndata values per cell (rad_tile_alg's albedos).
@@ -76,6 +81,8 @@ class Store {
   bool has(const std::string& name) const { return f_.count(name) > 0; }
   Fld& operator[](const std::string& name);
   void erase(const std::string& name) { f_.erase(name); }
+  // Brings the field's halo cells up to date to depth 1 (halo_exchange; a no-op on one process).
+  void halo_exchange(const std::string& name);
 
   // Sets every value (setval_c).
   static void setval(Fld& f, double v);
@@ -84,7 +91,7 @@ class Store {
   // Calls the kernel at call site `key`. Arguments of the call are the
   // Fortran actual arguments of the invoke (atm_sites.inc), found in the
   // store by their names (or `alias`), plus the scalars `sc` by the recorded
-  // name. Per-cell kernels loop cells loop_start..loop_stop (default all).
+  // name. Per-cell kernels loop cells loop_start..loop_stop (default the owned cells).
   // The UM orographic drag kernel over the columns where sd_orog is above zero, one segment of one column each (the
   // PSy-lite loop of psykal_lite_phys_mod); the fields are named as the kernel's arguments.
   void orographic_drag(const std::map<std::string, std::string>& names, int gw_segment);

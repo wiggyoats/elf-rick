@@ -9,7 +9,7 @@
 
 namespace lfric::physics {
 
-void microbe(int land_pts, int dim_cs1, int dim_cslayer, bool& l_q10, V3<double> cs, V2<double> sthu,
+void microbe(int land_pts, int dim_cs1, int dim_cslayer, bool l_q10, V3<double> cs, V2<double> sthu,
              V2<double> sthf, V2<double> v_sat, V2<double> v_crit, V2<double> v_wilt, V2<double> tsoil,
              V3<double> resp_s, V1<double> veg_frac, V1<bool> l_soil_point) {
   using namespace jules_soil_biogeochem_mod;
@@ -17,8 +17,12 @@ void microbe(int land_pts, int dim_cs1, int dim_cslayer, bool& l_q10, V3<double>
   using jules_soil_mod::sm_levels;
   const double q10 = q10_soil;
 
-  // min_factor = 1.7 and fsth_dry = 0.0 are initialised variables (implicitly SAVEd): min_factor persists
-  static double min_factor = 1.7;
+  // min_factor = 1.7 and fsth_dry = 0.0 are initialised variables (implicitly SAVEd) in the Fortran: min_factor and
+  // l_q10 are set once soil_bgc_model == 1pool is seen and keep that value. soil_bgc_model is fixed after the
+  // namelists are read, so every call sees the same values: they are computed here per call, with no write to the
+  // module variable and no static (the routine runs on several threads).
+  const double min_factor = soil_bgc_model == soil_model_1pool ? 1.0 : 1.7;
+  const bool lq10 = soil_bgc_model == soil_model_1pool ? true : l_q10;
   const double fsth_dry = 0.0;
 
   A2<double> sth_soil(1, land_pts, 1, sm_levels), fsth(1, land_pts, 1, sm_levels), ftemp(1, land_pts, 1, sm_levels);
@@ -27,11 +31,6 @@ void microbe(int land_pts, int dim_cs1, int dim_cslayer, bool& l_q10, V3<double>
   for (int n = 1; n <= dim_cs1; ++n)
     for (int k = 1; k <= dim_cslayer; ++k)
       for (int l = 1; l <= land_pts; ++l) resp_s(l, k, n) = 0.0;
-
-  if (soil_bgc_model == soil_model_1pool) {
-    l_q10 = true;
-    min_factor = 1.0;
-  }
 
   for (int j = 1; j <= sm_levels; ++j)
     for (int l = 1; l <= land_pts; ++l) fsth(l, j) = 0.0;
@@ -75,7 +74,7 @@ void microbe(int land_pts, int dim_cs1, int dim_cslayer, bool& l_q10, V3<double>
   }
 
   // Temperature dependence of the respiration
-  if (l_q10) {
+  if (lq10) {
     for (int j = 1; j <= sm_levels; ++j)
       for (int l = 1; l <= land_pts; ++l) ftemp(l, j) = frpow(q10, 0.1 * (tsoil(l, j) - 282.4));
   } else {

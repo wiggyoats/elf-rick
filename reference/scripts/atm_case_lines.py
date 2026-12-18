@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-W = os.path.join(R, "src/lfric_apps/applications/lfric_atm/working-coverage")
+W = os.path.realpath(os.path.join(R, "src/lfric_apps/applications/lfric_atm/working-coverage"))  # (src may be a link)
 
 
 def run_case(case, tmp):

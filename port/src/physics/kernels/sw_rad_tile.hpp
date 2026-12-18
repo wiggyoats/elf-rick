@@ -6,7 +6,8 @@ namespace lfric::physics {
 
 // sw_rad_tile_kernel_mod: sw_rad_tile_code (arguments as the Fortran; wavelength_short/long and
 // weight_blue are the socrates_init_mod module arrays the Fortran reads). Land albedo: spectral albedo with
-// embedded snow; sea ice: the operational NWP scheme; l_albedo_obs throws.
+// embedded snow; sea ice: the operational NWP scheme; l_albedo_obs
+// scales the land albedos to the observed ones and writes albedo_obs_scaling.
 void sw_rad_tile_code(int32_t nlayers, int32_t seg_len, double* tile_sw_direct_albedo,
                       double* tile_sw_diffuse_albedo, const double* tile_fraction, const double* leaf_area_index,
                       const double* canopy_height, const double* sd_orog_2d, const double* soil_albedo,

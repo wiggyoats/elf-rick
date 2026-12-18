@@ -1,9 +1,16 @@
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/gungho_model_kernels.hpp"
 #include "physics/kcap.hpp"
 #include "apps/gungho_model/physics.hpp"
+#include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/lam.hpp"
+#include "apps/gungho_model/lbc_file.hpp"
+#include "apps/gungho_model/iau.hpp"
+#include "apps/gungho_model/nudging.hpp"
+#include "apps/gungho_model/ancil.hpp"
+#include "apps/gungho_model/start_dump.hpp"
 
 #include <cmath>
 #include <limits>
@@ -39,13 +46,10 @@ Settings Settings::from_file(const std::string& path) {
       s.tau_u = nml.get_real("timestepping", "tau_u");
       s.tau_t = nml.get_real("timestepping", "tau_t");
       s.tau_r = nml.get_real("timestepping", "tau_r");
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_si"))
-        s.inner_iterations_si.push_back(std::stoi(v));
+      s.inner_iterations_si = nml.get_int_list("timestepping", "inner_iterations_si");
     } else {
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_tr"))
-        s.inner_iterations_tr.push_back(std::stoi(v));
-      for (const std::string& v : nml.get_string_list("timestepping", "inner_iterations_bdf2"))
-        s.inner_iterations_bdf2.push_back(std::stoi(v));
+      s.inner_iterations_tr = nml.get_int_list("timestepping", "inner_iterations_tr");
+      s.inner_iterations_bdf2 = nml.get_int_list("timestepping", "inner_iterations_bdf2");
     }
     NamelistSemiImplicitSolver& si = s.si;
     si.si_method = nml.get_string("mixed_solver", "si_method");
@@ -56,6 +60,10 @@ Settings Settings::from_file(const std::string& path) {
     si.reference_reset_time = nml.get_real("mixed_solver", "reference_reset_time");
     si.si_maximum_iterations = nml.get_int("mixed_solver", "si_maximum_iterations");
     si.gcrk = nml.get_int("mixed_solver", "gcrk");
+    if (si.si_method == "chebyshev") {
+      si.chebyshev_lmin = nml.get_real("mixed_solver", "chebyshev_lmin");
+      si.chebyshev_lmax = nml.get_real("mixed_solver", "chebyshev_lmax");
+    }
     si.split_w = nml.get_logical("mixed_solver", "split_w", true);
     si.monitor_convergence = nml.get_logical("mixed_solver", "monitor_convergence", true);
     si.fail_on_non_converged = nml.get_logical("mixed_solver", "fail_on_non_converged", true);
@@ -74,6 +82,7 @@ Settings Settings::from_file(const std::string& path) {
   s.dry_static_adjust = nml.get_logical("formulation", "dry_static_adjust", false);
   s.lagged_orog = nml.get_logical("formulation", "lagged_orog", false);
   s.orog_init_option = nml.get_string("orography", "orog_init_option", "none");
+  s.orography_order = nml.raw("orography", "orography_order") ? nml.get_int("orography", "orography_order") : 2;
   if (s.orog_init_option == "analytic") {
     s.orog_profile = nml.get_string("orography", "profile");
     if (s.orog_profile == "dcmip200") {
@@ -153,30 +162,140 @@ Settings Settings::from_file(const std::string& path) {
         ph.um_physics = true;
       } else if (k == "orographic_drag" && v == "um") {
         ph.um_physics = true;  // (the UM blocking and wave drag kernel, run in the columns with sub-grid orography)
+      } else if (k == "aerosol" && v == "um" &&
+                 (nml.get_string("aerosol", "glomap_mode", "climatology") == "dust_and_clim" ||
+                  nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca")) {
+        // (GLOMAP-mode dust and the GLOMAP climatology, or full UKCA: atm_physics.cpp aerosol_ukca and slow_physics)
+      } else if (k == "chemistry" && v == "um" &&
+                 (nml.get_string("chemistry", "chem_scheme", "none") == "offline_ox" ||
+                  nml.get_string("chemistry", "chem_scheme", "none") == "strattrop") &&
+                 nml.get_string("aerosol", "glomap_mode", "climatology") == "ukca") {
+        // (UKCA offline-oxidant or StratTrop chemistry, run inside the UKCA step: atm_physics.cpp aerosol_ukca. StratTrop is set
+        // up (tracers, ancillaries) but its chemistry and photolysis are not ported: um_ukca_init stops at the first UKCA call)
+      } else if (k == "chemistry" && v == "um" && nml.get_string("chemistry", "chem_scheme", "none") == "flexchem" &&
+                 (nml.get_string("chemistry", "flexchem_opt", "none") == "bs1999" ||
+                  nml.get_string("chemistry", "flexchem_opt", "none") == "none")) {
+        // (the flexible chemistry scheme of the exoplanet configurations, Burrows and Sharp (1999) gas abundances: atm_physics.cpp flexchem_alg)
+      } else if (k == "electric" && v == "um") {
+        // (the UM lightning scheme: atm_physics.cpp electric_main)
       } else if (k == "spectral_gwd" && v == "um") {
         ph.um_physics = true;
+      } else if (k == "stochastic_physics" && v == "um" &&
+                 nml.get_string("physics", "stochastic_physics_placement", "fast") == "fast") {
+        // (SPT, SKEB and the boundary-layer perturbations at the fast placement, and the random parameters:
+        // stochastic_physics.cpp)
       } else if (v != "none" && ph.unported.empty()) {
         ph.unported = std::string(key) + "='" + v + "'";
       }
     }
-    for (const auto& [group, key] : std::vector<std::pair<std::string, std::string>>{
-             {"section_choice", "iau"}, {"section_choice", "iau_sst"},
-             {"section_choice", "iau_surf"}})
-      if (nml.get_logical(group, key, false) && ph.unported.empty()) ph.unported = key + "=.true.";
+    if (nml.get_logical("section_choice", "iau", false)) {
+      // The incremental analysis update (iau.cpp)
+      Settings::Iau& iau = s.iau;
+      iau.on = true;
+      iau.mode = nml.get_string("iau", "iau_mode", "instantaneous");
+      iau.path = nml.get_string("files", "iau_path");
+      iau.pc2 = nml.get_logical("iau", "iau_pc2", false);
+      iau.wet_density = nml.get_logical("iau", "iau_wet_density", false);
+      iau.tendency_ainc = nml.get_logical("iau", "iau_tendency_ainc", false);
+      iau.tendency_pertinc = nml.get_logical("iau", "iau_tendency_pertinc", false);
+      iau.tendency_addinf = nml.get_logical("iau", "iau_tendency_addinf", false);
+      iau.tendency_bcorr = nml.get_logical("iau", "iau_tendency_bcorr", false);
+      iau.use_pertinc = nml.get_logical("iau", "iau_use_pertinc", false);
+      iau.use_addinf = nml.get_logical("iau", "iau_use_addinf", false);
+      iau.use_bcorr = nml.get_logical("iau", "iau_use_bcorr", false);
+      iau.use_level_one_temp = nml.get_logical("iau", "iau_use_level_one_temp", false);
+      iau.ainc_multifile = nml.get_logical("iau", "iau_ainc_multifile", false);
+      iau.surf = nml.get_logical("section_choice", "iau_surf", false);
+      iau.sst = nml.get_logical("section_choice", "iau_sst", false);
+      const auto path = [&](const char* key) { return nml.raw("files", key) ? nml.get_string("files", key) : std::string(); };
+      iau.pert_path = path("iau_pert_path");
+      iau.addinf_path = path("iau_addinf_path");
+      iau.bcorr_path = path("iau_bcorr_path");
+      iau.surf_path = path("iau_surf_path");
+      iau.sst_path = path("iau_sst_path");
+      // (the instances of the multifile namelists; the Fortran ignores one with no profile name)
+      const auto files = [&](const std::string& group, std::vector<Settings::Iau::File>& out) {
+        for (int n = 0; n < nml.group_count(group); ++n) {
+          const lfric::NamelistFile inst = nml.instance(group, n);
+          if (!inst.raw(group, "name")) continue;
+          out.push_back({inst.get_string(group, "name"), inst.get_string(group, "filename"), inst.get_int(group, "start_time")});
+        }
+      };
+      files("iau_ainc_io", iau.ainc_io);
+      files("iau_addinf_io", iau.addinf_io);
+      files("iau_bcorr_io", iau.bcorr_io);
+      iau.ts_start = nml.raw("iau", "iau_ts_start") ? nml.get_int("iau", "iau_ts_start") : 1;
+      iau.window_length = nml.raw("iau", "iau_window_length") ? nml.get_int("iau", "iau_window_length") : 0;
+      const auto refuse = [&](const std::string& what) {
+        if (ph.unported.empty()) ph.unported = "iau: " + what;
+      };
+      if (iau.mode != "instantaneous" && iau.mode != "time_window" && iau.mode != "time_mixed") refuse("iau_mode='" + iau.mode + "'");
+      if (nml.get_logical("iau", "iau_outerloop", false)) refuse("iau_outerloop=.true.");
+      if ((iau.ainc_multifile || iau.use_addinf || iau.use_bcorr) && !nml.get_logical("io", "multifile_io", false))
+        refuse("increments read in several files without io multifile_io (the Fortran never reads them)");
+      if (iau.use_pertinc && iau.pert_path.empty()) refuse("iau_use_pertinc without iau_pert_path");
+      if ((iau.use_addinf && iau.addinf_path.empty()) || (iau.use_bcorr && iau.bcorr_path.empty()))
+        refuse("additive inflation or bias correction without a first file (iau_addinf_path, iau_bcorr_path)");
+      if ((iau.surf && iau.surf_path.empty()) || (iau.sst && iau.sst_path.empty())) refuse("iau_surf or iau_sst without its file");
+      if (iau.mode != "instantaneous" && iau.ts_start != 1) refuse("iau_ts_start > 1 (the Fortran stops: UPSTREAM_ISSUES N27)");
+    } else {
+      for (const char* key : {"iau_sst", "iau_surf"})
+        if (nml.get_logical("section_choice", key, false) && ph.unported.empty()) ph.unported = std::string(key) + "=.true. without iau";
+    }
     ph.write_conservation_diag = nml.get_logical("io", "write_conservation_diag", false);
-    // conservation.cpp and moisture_conservation: dry runs only.
+    // conservation.cpp and moisture_conservation: the budgets and the water species.
     ph.external_forcing = nml.get_logical("section_choice", "external_forcing", false);
     if (ph.external_forcing) {
       ph.theta_forcing = nml.get_string("external_forcing", "theta_forcing", "none");
       ph.wind_forcing = nml.get_string("external_forcing", "wind_forcing", "none");
       if (ph.theta_forcing != "none" && ph.theta_forcing != "held_suarez" && ph.theta_forcing != "earth_like" &&
           ph.theta_forcing != "tidally_locked_earth" && ph.theta_forcing != "shallow_hot_jupiter" &&
-          ph.theta_forcing != "deep_hot_jupiter" && ph.theta_forcing != "temp_tend" &&
+          ph.theta_forcing != "deep_hot_jupiter" && ph.theta_forcing != "temp_tend" && ph.theta_forcing != "nudging" &&
           ph.unported.empty())
         ph.unported = "theta_forcing='" + ph.theta_forcing + "'";
       if (ph.wind_forcing != "none" && ph.wind_forcing != "held_suarez" && ph.wind_forcing != "profile" &&
-          ph.unported.empty())
+          ph.wind_forcing != "nudging" && ph.unported.empty())
         ph.unported = "wind_forcing='" + ph.wind_forcing + "'";
+      if (ph.theta_forcing == "nudging" || ph.wind_forcing == "nudging") {
+        // Nudging towards a reference file (nudging.cpp): theta and the wind together, as the Fortran requires
+        Settings::Nudging& nd = s.nudging;
+        const auto refuse = [&](const std::string& what) {
+          if (ph.unported.empty()) ph.unported = "nudging: " + what;
+        };
+        nd.on = true;
+        if (ph.theta_forcing != "nudging" || ph.wind_forcing != "nudging") refuse("only theta and the wind together");
+        nd.method = nml.get_string("nudging", "nudging_method", "convolution");
+        nd.source = nml.get_string("nudging", "nudging_source", "ecmwf");
+        nd.relax_time_theta = nml.get_real("nudging", "nudging_relax_time_theta");
+        nd.relax_time_u = nml.get_real("nudging", "nudging_relax_time_u");
+        nd.relax_time_v = nml.get_real("nudging", "nudging_relax_time_v");
+        nd.spinup_start = nml.get_real("nudging", "nudging_spinup_start");
+        nd.spinup_end = nml.get_real("nudging", "nudging_spinup_end");
+        nd.stop_time = nml.get_real("nudging", "nudging_stop_time");
+        nd.level_bottom = nml.get_int("nudging", "nudging_level_bottom");
+        nd.level_taper_bottom = nml.get_int("nudging", "nudging_level_taper_bottom");
+        nd.level_taper_top = nml.get_int("nudging", "nudging_level_taper_top");
+        nd.level_top = nml.get_int("nudging", "nudging_level_top");
+        nd.min_tropopause_level = nml.get_int("nudging", "nudging_min_tropopause_level");
+        nd.num_ref_data_levels = nml.get_int("nudging", "num_ref_data_levels");
+        nd.directory = nml.get_string("files", "nudging_directory");
+        nd.filename = nml.get_string("files", "nudging_filename");
+        if (nd.method == "convolution") {
+          nd.spectral_kmax = nml.get_int("nudging", "spectral_kmax");
+          nd.spectral_kmin = nml.get_int("nudging", "spectral_kmin");
+          nd.spectral_stencil_extent = nml.get_int("nudging", "spectral_stencil_extent");
+          nd.spectral_envelope_width = nml.get_real("nudging", "spectral_envelope_width");
+        }
+        if (nd.method != "newtonian" && nd.method != "convolution") refuse("nudging_method='" + nd.method + "'");
+        if (nd.source != "ecmwf") refuse("nudging_source='" + nd.source + "'");
+        if (nd.num_ref_data_levels != 137 && nd.num_ref_data_levels != 88) refuse("num_ref_data_levels");
+        const bool multires = nml.get_logical("formulation", "use_multires_coupling", false);
+        nd.coarse = multires && nml.get_logical("multires_coupling", "coarse_nudging", false);
+        nd.mesh_name = multires ? nml.get_string("multires_coupling", "nudging_mesh_name", "dynamics") : "dynamics";
+        if (nd.coarse && nd.mesh_name == nml.get_string("base_mesh", "prime_mesh_name", "dynamics"))
+          refuse("coarse_nudging with the prime mesh as the nudging mesh");
+        if (!nd.coarse && nd.mesh_name != "dynamics") refuse("a nudging mesh other than the dynamics mesh");
+      }
       ph.vapour_forcing_kind = nml.get_string("external_forcing", "vapour_forcing", "none");
       if (ph.vapour_forcing_kind != "none" && ph.vapour_forcing_kind != "profile" && ph.unported.empty())
         ph.unported = "vapour_forcing='" + ph.vapour_forcing_kind + "'";
@@ -233,35 +352,75 @@ Settings Settings::from_file(const std::string& path) {
           ph.cloud != "evap_condense" && ph.cloud != "um" && ph.unported.empty())
         ph.unported = "pc2_force_response=.true. with cloud='" + ph.cloud + "'";
     }
-    if (nml.get_string("energy_correction", "encorr_usage", "none") != "none" && ph.unported.empty())
-      ph.unported = "encorr_usage";
+    ph.encorr_usage = nml.get_string("energy_correction", "encorr_usage", "none");
+    if (ph.encorr_usage != "none") {
+      ph.encorr_reset_hours = nml.get_int("energy_correction", "reset_hours");
+      // (energy_correction.cpp: the finite-difference integrals, with the UM physics' fluxes and its moist dynamics)
+      if (nml.get_string("energy_correction", "integral_method", "fd") != "fd" && ph.unported.empty())
+        ph.unported = "energy_correction integral_method='fe'";
+      if (!ph.um_physics && ph.unported.empty()) ph.unported = "encorr_usage without the UM physics";
+      if (!ph.sample_physics_scalars && ph.unported.empty()) ph.unported = "encorr_usage with sample_physics_scalars=.false.";
+    }
   }
   s.lam.on = nml.get_logical("boundaries", "limited_area", false);
   if (s.lam.on) {
     Settings::Lam& l = s.lam;
-    if (nml.get_string("boundaries", "lbc_method") != "coordinate_based")
-      throw std::runtime_error("gungho_model port: only coordinate-based limited-area boundaries are ported");
-    if (nml.get_string("base_mesh", "topology", "fully_periodic") != "fully_periodic")
-      throw std::runtime_error("gungho_model port: limited-area models are ported on periodic meshes only");
-    l.boundary_s = nml.get_int("boundaries", "boundary_s");
-    l.boundary_n = nml.get_int("boundaries", "boundary_n");
-    l.boundary_e = nml.get_int("boundaries", "boundary_e");
-    l.boundary_w = nml.get_int("boundaries", "boundary_w");
-    l.rim_width_ns = nml.get_int("boundaries", "rim_width_ns");
-    l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
-    l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
-    l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
-    if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
-    if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
-    l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
-    l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
+    const std::string method = nml.get_string("boundaries", "lbc_method");
+    l.non_periodic = nml.get_string("base_mesh", "topology", "fully_periodic") == "non_periodic";
+    if (method == "onion_layer") {
+      // (the rim is the blending weights' length; the boundary is solver_boundary_depth cells in from its inner edge)
+      if (!l.non_periodic) throw std::runtime_error("gungho_model port: onion-layer boundaries need a non-periodic mesh");
+      l.onion = true;
+      // (get_real_list: the lists may have repeat counts, as 7*1.0)
+      l.blending_weights = nml.get_real_list("boundaries", "blending_weights");
+      l.blending_weights_w2v = nml.get_real_list("boundaries", "blending_weights_w2v");
+      if (l.blending_weights.size() > 32 || l.blending_weights_w2v.size() < l.blending_weights.size())
+        throw std::runtime_error("gungho_model port: blending_weights longer than 32, or blending_weights_w2v shorter");
+      l.solver_boundary_depth = nml.get_int("boundaries", "solver_boundary_depth");
+      l.transport_boundary_depth = nml.get_int("boundaries", "transport_boundary_depth");
+      l.transport_overwrite_freq = nml.get_string("boundaries", "transport_overwrite_freq", "final");
+      if (l.transport_overwrite_freq != "final" && l.transport_overwrite_freq != "split_step" &&
+          l.transport_overwrite_freq != "all")
+        throw std::runtime_error("gungho_model port: unknown transport_overwrite_freq " + l.transport_overwrite_freq);
+    } else if (method == "coordinate_based") {
+      if (l.non_periodic)
+        throw std::runtime_error("gungho_model port: coordinate-based boundaries are ported on periodic meshes only");
+      l.boundary_s = nml.get_int("boundaries", "boundary_s");
+      l.boundary_n = nml.get_int("boundaries", "boundary_n");
+      l.boundary_e = nml.get_int("boundaries", "boundary_e");
+      l.boundary_w = nml.get_int("boundaries", "boundary_w");
+      l.rim_width_ns = nml.get_int("boundaries", "rim_width_ns");
+      l.rim_width_ew = nml.get_int("boundaries", "rim_width_ew");
+      l.outer_width_ew = nml.get_int("boundaries", "outer_width_ew");
+      l.inner_width_ew = nml.get_int("boundaries", "inner_width_ew");
+      if (nml.raw("boundaries", "outer_width_ns")) l.outer_width_ns = nml.get_int("boundaries", "outer_width_ns");
+      if (nml.raw("boundaries", "inner_width_ns")) l.inner_width_ns = nml.get_int("boundaries", "inner_width_ns");
+      l.edge_cells_ns = nml.get_int("boundaries", "edge_cells_ns");
+      l.edge_cells_ew = nml.get_int("boundaries", "edge_cells_ew");
+    } else {
+      throw std::runtime_error("gungho_model port: lbc_method '" + method + "' is not ported");
+    }
     l.normal_only = nml.get_logical("boundaries", "normal_only", true);
     if (!l.normal_only) throw std::runtime_error("gungho_model port: normal_only = .false. is not ported");
     l.blend_frequency = nml.get_string("boundaries", "blend_frequency", "inner");
     l.lbc_option = nml.get_string("initialization", "lbc_option", "none");
-    if (l.lbc_option != "analytic")
-      throw std::runtime_error("gungho_model port: only analytic lateral boundary conditions are ported");
-    l.tau_r = nml.get_real("timestepping", "tau_r");
+    if (l.lbc_option == "um2lfric_file") {
+      // (lbc_bal_meth 'keep_rho' needs the file's rho_r2, which file_def_lbcs.xml leaves out)
+      if (nml.get_string("boundaries", "lbc_bal_meth", "keep_rho") != "keep_exner_eos_lev")
+        throw std::runtime_error("gungho_model port: LBCs from file are ported for lbc_bal_meth 'keep_exner_eos_lev' only");
+      if (nml.get_logical("boundaries", "lbc_sort_theta", false))
+        throw std::runtime_error("gungho_model port: lbc_sort_theta is not ported");
+      if (nml.get_logical("aerosol", "murk_lbc", false)) throw std::runtime_error("gungho_model port: murk_lbc is not ported");
+      l.casim_lbc = nml.get_logical("microphysics", "microphysics_casim", false);
+      if (nml.get_logical("initialization", "regrav_interp", false))
+        throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+      l.lbc_directory = nml.get_string("files", "lbc_directory");
+      l.lbc_filename = nml.get_string("files", "lbc_filename");
+      l.lbc_eos_height = nml.get_int("boundaries", "lbc_eos_height");
+    } else if (l.lbc_option != "analytic") {
+      throw std::runtime_error("gungho_model port: only analytic and um2lfric_file lateral boundary conditions are ported");
+    }
+    if (s.method == "semi_implicit") l.tau_r = nml.get_real("timestepping", "tau_r");
   }
   s.horizontal_transport_predictor = nml.get_logical("formulation", "horizontal_transport_predictor", false);
   s.horizontal_physics_predictor = nml.get_logical("formulation", "horizontal_physics_predictor", false);
@@ -279,6 +438,7 @@ Settings Settings::from_file(const std::string& path) {
   if (nml.raw("transport", "cfl_mol_1d_stab")) s.transport.cfl_mol_1d_stab = nml.get_real("transport", "cfl_mol_1d_stab");
   s.transport.dry_field_name = nml.get_string("transport", "dry_field_name", "density");
   s.transport.si_outer_transport = nml.get_string("transport", "si_outer_transport", "none");
+  s.transport.native_w2_wind_transport = nml.get_logical("transport", "native_w2_wind_transport", false);
   s.transport.vertical_sl_order = nml.get_string("transport", "vertical_sl_order", "cubic");
   s.transport.runge_kutta_method = nml.get_string("transport", "runge_kutta_method", "");
   s.transport.fv_horizontal_order = nml.get_int("transport", "fv_horizontal_order");
@@ -317,6 +477,8 @@ Settings Settings::from_file(const std::string& path) {
     t.enforce_min_value = logicals("enforce_min_value");
     t.oned_reconstruction = nml.get_logical("transport", "oned_reconstruction", false);
     t.cheap_update = nml.get_logical("transport", "cheap_update", false);
+    t.transport_ageofair = nml.get_logical("transport", "transport_ageofair", false);
+    if (t.transport_ageofair) t.ageofair_reset_level = nml.get_int("transport", "ageofair_reset_level");
     t.use_density_predictor = nml.get_logical("transport", "use_density_predictor", false);
     if (t.use_density_predictor) t.cap_density_predictor = nml.get_real("transport", "cap_density_predictor");
     t.consistent_metric = nml.get_logical("transport", "consistent_metric", false);
@@ -331,7 +493,7 @@ Settings Settings::from_file(const std::string& path) {
     t.ffsl_vertical_order = ints("ffsl_vertical_order");
     t.special_edges_monotone = ints("special_edges_monotone");
     t.vertical_monotone_order = ints("vertical_monotone_order");
-    for (const std::string& v : nml.get_string_list("transport", "min_value")) t.min_value.push_back(std::stod(v));
+    t.min_value = nml.get_real_list("transport", "min_value");
     t.ffsl_inner_order = nml.get_int("transport", "ffsl_inner_order");
     t.ffsl_outer_order = nml.get_int("transport", "ffsl_outer_order");
     t.dep_pt_stencil_extent = nml.get_int("transport", "dep_pt_stencil_extent");
@@ -339,6 +501,14 @@ Settings Settings::from_file(const std::string& path) {
     t.panel_edge_high_order = nml.get_logical("transport", "panel_edge_high_order", true);
     t.adjust_vhv_wind = nml.get_logical("transport", "adjust_vhv_wind", false);
     t.wind_mono_top = nml.get_logical("transport", "wind_mono_top", false);
+    if (t.wind_mono_top) t.wind_mono_top_depth = nml.get_int("transport", "wind_mono_top_depth");
+    if (nml.get_logical("formulation", "use_physics", false) &&
+        nml.get_string("section_choice", "microphysics", "none") == "um") {
+      if (nml.get_logical("microphysics", "microphysics_casim", false))
+        t.nummr_to_transport = 6;
+      else if (nml.get_string("microphysics", "graupel_scheme", "none") == "modified")
+        t.nummr_to_transport = 5;
+    }
     t.theta_dispersion_correction = nml.get_logical("transport", "theta_dispersion_correction", false);
     // Transport only runs with wave dynamics (lfric_atm's single-column
     // configurations set theta_variable = 'moist' with use_wavedynamics off).
@@ -354,13 +524,19 @@ Settings Settings::from_file(const std::string& path) {
   s.rotating = nml.get_logical("formulation", "rotating", false);
   s.viscosity = nml.get_logical("mixing", "viscosity", false);
   if (s.viscosity) s.viscosity_mu = nml.get_real("mixing", "viscosity_mu");
-  if (nml.get_logical("mixing", "leonard_term", false))
-    throw std::runtime_error("gungho_model port: the Leonard term is not ported");
+  // (the Leonard term is part of the slow physics, with the UM boundary layer: atm_physics.cpp)
   s.smagorinsky.on = nml.get_logical("mixing", "smagorinsky", false);
-  if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) && nml.get_string("physics", "smagorinsky_placement") == "fast" &&
+  if (s.smagorinsky.on && nml.get_logical("formulation", "use_physics", false) &&
+      (nml.get_string("physics", "smagorinsky_placement") == "fast" ||
+       nml.get_string("physics", "smagorinsky_placement") == "outer" ||
+       nml.get_string("physics", "smagorinsky_placement") == "end") &&
       nml.get_string("section_choice", "boundary_layer", "none") == "um") {
-    // smagorinsky_alg at the end of fast_physics_alg, with the UM boundary layer's diffusion coefficients
-    s.smagorinsky.fast_um = true;
+    // smagorinsky_alg at the end of fast_physics_alg ('fast') or after it in each outer iteration ('outer'), with
+    // the UM boundary layer's diffusion coefficients; or at the end of the step ('end', mixing_alg)
+    const std::string placement = nml.get_string("physics", "smagorinsky_placement");
+    if (placement == "fast") s.smagorinsky.fast_um = true;
+    else if (placement == "outer") s.smagorinsky.outer_um = true;
+    else s.smagorinsky.end_um = true;
     s.smagorinsky.on = false;
     Settings::Smagorinsky& sm = s.smagorinsky;
     sm.mix_factor = nml.get_real("mixing", "mix_factor");
@@ -399,6 +575,49 @@ Settings Settings::from_file(const std::string& path) {
   s.pressure_method = nml.get_string("initial_pressure", "method");
   s.wind_profile = nml.get_string("initial_wind", "profile");
   s.smp_init_wind = nml.get_logical("initial_wind", "smp_init_wind", false);
+  if (nml.get_string("initialization", "init_option", "analytic") == "fd_start_dump") {
+    if (!nml.get_logical("formulation", "use_physics", false))
+      throw std::runtime_error("gungho_model port: init_option 'fd_start_dump' needs use_physics");
+    const std::string ancil = nml.get_string("initialization", "ancil_option", "none");
+    if (ancil != "none" && ancil != "fixed" && ancil != "updating")
+      throw std::runtime_error("gungho_model port: ancil_option '" + ancil + "' is not ported (only 'none', 'fixed' and 'updating')");
+    if (ancil == "fixed" || ancil == "updating") {
+      Settings::Ancil& a = s.ancil;
+      a.on = true;
+      a.updating = ancil == "updating";
+      a.directory = nml.get_string("files", "ancil_directory");
+      a.easy_directory = nml.get_string("files", "ea_ancil_directory", "");
+      for (const char* key : {"aerosols_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
+                              "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
+                              "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
+                              "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",
+                              "surface_frac_ancil_path", "dms_conc_ocean_ancil_path", "emiss_bc_biofuel_ancil_path",
+                              "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path",
+                              "emiss_dms_land_ancil_path", "emiss_monoterp_ancil_path", "emiss_om_biofuel_ancil_path",
+                              "emiss_om_fossil_ancil_path", "emiss_om_biomass_hi_ancil_path", "emiss_om_biomass_lo_ancil_path",
+                              "emiss_so2_low_ancil_path", "emiss_so2_nat_ancil_path", "emiss_c2h6_ancil_path",
+                              "emiss_c3h8_ancil_path", "emiss_c5h8_ancil_path", "emiss_ch4_ancil_path", "emiss_co_ancil_path",
+                              "emiss_hcho_ancil_path", "emiss_me2co_ancil_path", "emiss_mecho_ancil_path",
+                              "emiss_meoh_ancil_path", "emiss_nh3_ancil_path", "emiss_no_ancil_path",
+                              "emiss_no_aircrft_ancil_path", "albedo_vis_ancil_path", "albedo_nir_ancil_path",
+                              "h2o2_limit_ancil_path", "ho2_ancil_path", "no3_ancil_path", "o3_ancil_path", "oh_ancil_path",
+                              "easy_asymmetry_sw_ancil_path", "easy_absorption_sw_ancil_path", "easy_extinction_sw_ancil_path",
+                              "easy_asymmetry_lw_ancil_path", "easy_absorption_lw_ancil_path", "easy_extinction_lw_ancil_path"})
+        a.path[key] = nml.get_string("files", key, "");
+    }
+    if (nml.get_logical("initialization", "read_w2h_wind", false))
+      throw std::runtime_error("gungho_model port: read_w2h_wind is not ported");
+    if (nml.get_logical("initialization", "regrav_interp", false))
+      throw std::runtime_error("gungho_model port: regrav_interp is not ported");
+    Settings::StartDump& d = s.start_dump;
+    d.on = true;
+    const std::string dir = nml.get_string("files", "start_dump_directory");
+    d.path = dir + "/" + nml.get_string("files", "start_dump_filename") + ".nc";
+    d.exner_method = nml.get_string("initialization", "init_exner_method", "hydrostatic");
+    d.eos_height = nml.get_int("initialization", "init_eos_height");
+    d.sort_theta = nml.get_logical("initialization", "init_sort_theta", false);
+    s.smp_init_wind = false;  // (the analytic start's wind is not used)
+  }
   if (s.smp_init_wind) {
     if (nml.get_string("base_mesh", "geometry", "spherical") != "planar")
       throw std::runtime_error("Sampling initial wind only implemented for planar geometry");
@@ -465,8 +684,12 @@ Settings Settings::from_file(const std::string& path) {
   s.gw.scaled_radius = s.planet_radius / scaling_factor;
   s.gw.rotating = s.rotating;
   s.gw.const_lapse_rate = s.test == "const_lapse_rate";
-  s.gw.isothermal = s.test == "isot_atm";
+  // isot_dry_atm is isot_atm's spherical reference profile (reference_profile_mod: case(test_isot_atm, test_isot_dry_atm)),
+  // with no vapour (analytic_moisture, initial_mr_kernel's cloud top-level reduction skipped); its planar branch is
+  // reference_profile's default, which is not ported.
+  s.gw.isothermal = s.test == "isot_atm" || s.test == "isot_dry_atm";
   s.gw.planar = nml.get_string("base_mesh", "geometry", "spherical") == "planar";
+  if (s.test == "isot_dry_atm" && s.gw.planar) throw std::runtime_error("gungho_model port: isot_dry_atm is ported on spherical meshes only");
   // f_lat and f_lon: the planar mesh's nominal latitude and longitude
   // (radians, from the namelist's degrees).
   if (nml.raw("base_mesh", "f_lat_deg")) s.f_lat = nml.get_real("base_mesh", "f_lat_deg") * PI / 180.0;
@@ -537,60 +760,6 @@ namespace {
 // kernels it calls). They run once, on the host.
 // ---------------------------------------------------------------------------
 
-// The mesh coordinates evaluated at the nodal points of a function space:
-// what LFRic kernels do with "chi_basis" evaluated on another space.
-class NodalCoordinates {
- public:
-  NodalCoordinates(const Coordinates& c, const FunctionSpace& target)
-      : c_(c),
-        wx_(c.chi[0].fs()),
-        chi1_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[0].data())),
-        chi2_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[1].data())),
-        chi3_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.chi[2].data())),
-        panel_(Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), c.panel_id.data())) {
-    if (!c.transform.xyz && c.transform.to_stretch)
-      throw std::runtime_error("gungho_model port: stretched meshes are not ported");
-    std::vector<std::array<r_def, 3>> nodes;
-    for (int df = 0; df < target.ndf(); ++df) nodes.push_back(target.nodal_coords(df));
-    basis_ = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx_.basis_at(nodes, false));
-  }
-
-  // The coordinates (chi_1, chi_2, chi_3) at node df of the target space, in
-  // layer k of a cell.
-  void chi(const int cell, const int k, const int df, r_def out[3]) const {
-    out[0] = out[1] = out[2] = 0.0;
-    for (int dfc = 0; dfc < wx_.ndf(); ++dfc) {
-      const int i = wx_.dofmap_host(cell, dfc) + k;
-      out[0] = out[0] + chi1_(i) * basis_(0, dfc, df);
-      out[1] = out[1] + chi2_(i) * basis_(0, dfc, df);
-      out[2] = out[2] + chi3_(i) * basis_(0, dfc, df);
-    }
-  }
-
-  r_def basis(const int dfc, const int df) const { return basis_(0, dfc, df); }
-
-  // The same point in Cartesian coordinates (port of chi2xyz).
-  void xyz(const int cell, const int k, const int df, r_def out[3]) const {
-    r_def coords[3];
-    chi(cell, k, df, coords);
-    if (c_.transform.xyz) {
-      out[0] = coords[0];
-      out[1] = coords[1];
-      out[2] = coords[2];
-    } else {
-      const int ipanel = static_cast<int>(panel_(c_.panel_id.fs().dofmap_host(cell, 0)));
-      coords::alphabetar2xyz(coords[0], coords[1], coords[2] + c_.transform.scaled_radius, ipanel, out[0], out[1],
-                             out[2]);
-    }
-  }
-
- private:
-  const Coordinates& c_;
-  const FunctionSpace& wx_;
-  Kokkos::View<r_def*, Kokkos::HostSpace> chi1_, chi2_, chi3_, panel_;
-  Kokkos::View<r_def***, Kokkos::HostSpace> basis_;
-};
-
 using HostData = Kokkos::View<r_def*, Kokkos::HostSpace>;
 HostData host_copy(const Field& f) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data()); }
 void store(const Field& f, const HostData& values) {
@@ -641,126 +810,11 @@ namespace {
 
 void require_gravity_wave_test(const Settings& s) {
   if (s.test != "gravity_wave" && s.test != "const_lapse_rate" && s.test != "deep_baroclinic_wave" &&
-      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "specified_profiles" &&
+      s.test != "solid_body_rotation_alt" && s.test != "isot_atm" && s.test != "isot_dry_atm" && s.test != "specified_profiles" &&
       s.test != "isot_cold_atm" && s.test != "cold_bubble_x" && s.test != "bryan_fritsch" &&
       s.test != "grabowski_clark" && s.test != "warm_bubble" && s.test != "warm_bubble_3d")
     throw std::runtime_error("gungho_model port: only the 'gravity_wave', 'const_lapse_rate' and 'deep_baroclinic_wave' idealised tests are ported, not '" +
                              s.test + "'");
-}
-
-// Port of vert_balance_code (one column per cell): Newton iterations for the
-// Exner pressure at each W3 level so the column is hydrostatic with the
-// specified absolute temperature and/or relative humidity; theta and the
-// vapour are set from the balanced Exner pressure.
-void vert_balance(Model& model, const NodalCoordinates& nodes, const HostData theta, const HostData mr_v,
-                  const HostData& temp_specified, const HostData& vapour_specified, const HostData& height_wt,
-                  const int ncells) {
-  const Settings& s = model.settings;
-  const FunctionSpace& wt = model.theta.fs();
-  const FunctionSpace& w3 = model.exner.fs();
-  ops::exchange_if_dirty(model.height_w3);  // (the loop below runs into the halo)
-  const HostData height_w3 = host_copy(model.height_w3);
-  const int nlayers = wt.nlayers();
-  const bool absolute = s.temp_profile_variable == "absolute";
-  const bool rh = s.vapour_profile_variable == "rh";
-  const r_def recip_epsilon = gas_constant_h2o / s.rd;
-  const r_def eps = 1.0e-5;
-  const int nitns = 100;
-  const r_def tol = 8.0 * std::numeric_limits<r_def>::epsilon();  // 8 * spacing(1.0)
-  std::vector<r_def> dz(nlayers + 1), g_local(nlayers), wgt(nlayers + 1), exner_itn(nlayers + 1);
-
-  // calc_balance: theta and mr_v (written back) from the specified values at
-  // the interpolated Exner pressure, and the hydrostatic residual.
-  const auto calc_balance = [&](const r_def exner_above, const r_def exner_below, r_def& th, r_def& mv,
-                                const r_def ts, const r_def vs, const r_def dzk, const r_def w, const r_def g) {
-    const r_def exner_theta = (1.0 - w) * exner_below + w * exner_above;
-    r_def temp;
-    if (!absolute) {
-      th = ts;
-      temp = th * exner_theta;
-    } else {
-      temp = ts;
-      th = temp / exner_theta;
-    }
-    if (!rh) {
-      mv = vs;
-    } else {
-      const r_def p = s.p_zero * std::pow(exner_theta, 1.0 / s.kappa);
-      mv = vs * qsaturation(temp, 0.01 * p);
-    }
-    const r_def theta_virtual = (1.0 + recip_epsilon * mv) * th / (1.0 + mv);
-    return g + s.cp * theta_virtual * (exner_above - exner_below) / dzk;
-  };
-
-  for (int cell = 0; cell < ncells; ++cell) {
-    const int mt = wt.dofmap_host(cell, 0), mt2 = wt.dofmap_host(cell, 1), m3 = w3.dofmap_host(cell, 0);
-    r_def xyz[3];
-    nodes.xyz(cell, 0, 0, xyz);
-    exner_itn[0] = idealised::analytic_pressure(s.gw, xyz);
-    for (int k = 0; k < nlayers; ++k) {
-      if (s.shallow) {
-        g_local[k] = s.gravity;
-      } else {
-        const r_def ratio = s.planet_radius / (s.planet_radius + height_wt(mt + k));
-        g_local[k] = s.gravity * (ratio * ratio);
-      }
-    }
-    wgt[0] = 0.0;
-    dz[0] = height_w3(m3) - height_wt(mt);
-    for (int k = 1; k < nlayers; ++k) {
-      dz[k] = height_w3(m3 + k) - height_w3(m3 + k - 1);
-      wgt[k] = (height_wt(mt + k) - height_w3(m3 + k - 1)) / dz[k];
-    }
-    {
-      const int k = nlayers - 1;
-      dz[k + 1] = height_wt(mt2 + k) - height_w3(m3 + k);
-      wgt[k + 1] = (height_wt(mt2 + k) - height_w3(m3 + k - 1)) / dz[k];
-    }
-    if (!absolute) {
-      for (int k = 0; k < nlayers; ++k)
-        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * theta(mt + k));
-    } else {
-      exner_itn[0] = std::log(exner_itn[0]);
-      for (int k = 0; k < nlayers; ++k)
-        exner_itn[k + 1] = exner_itn[k] - g_local[k] * dz[k] / (s.cp * temp_specified(mt + k));
-      for (r_def& e : exner_itn) e = std::exp(e);
-    }
-    for (int k = 0; k < nlayers; ++k) {
-      r_def delta_exner = 0.0;
-      for (int itn = 0; itn < nitns; ++itn) {
-        const auto bal = [&](const r_def above) {
-          return calc_balance(above, exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
-                              vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
-        };
-        const r_def balance_zero = bal(exner_itn[k + 1]);
-        const r_def balance_minus = bal((1.0 - eps) * exner_itn[k + 1]);
-        const r_def balance_plus = bal((1.0 + eps) * exner_itn[k + 1]);
-        const r_def dbalance_dexner = (balance_plus - balance_minus) / (2.0 * exner_itn[k + 1] * eps);
-        delta_exner = -balance_zero / dbalance_dexner;
-        exner_itn[k + 1] = exner_itn[k + 1] + delta_exner;
-        if (std::abs(delta_exner) <= tol) break;
-      }
-      if (std::abs(delta_exner) > tol)
-        throw std::runtime_error("vert_balance: iteration failed at k = " + std::to_string(k));
-    }
-    const r_def exner_top = std::exp((1.0 - wgt[nlayers]) * std::log(exner_itn[nlayers - 1]) +
-                                     wgt[nlayers] * std::log(exner_itn[nlayers]));
-    const int top = mt2 + nlayers - 1;
-    r_def t_abs_top;
-    if (absolute) {
-      t_abs_top = temp_specified(top);
-      theta(top) = t_abs_top / exner_top;
-    } else {
-      t_abs_top = exner_top * theta(top);
-    }
-    if (rh) {
-      const r_def p_top = s.p_zero * std::pow(exner_top, 1.0 / s.kappa);
-      mr_v(top) = vapour_specified(top) * qsaturation(t_abs_top, 0.01 * p_top);
-    }
-    for (int k = 0; k < nlayers; ++k)
-      calc_balance(exner_itn[k + 1], exner_itn[k], theta(mt + k), mr_v(mt + k), temp_specified(mt + k),
-                   vapour_specified(mt + k), dz[k], wgt[k], g_local[k]);
-  }
 }
 
 // Port of initial_theta_code: sample the analytic potential temperature at
@@ -775,14 +829,14 @@ void init_theta_field(Model& model) {
     return;
   }
   bring_coordinates_up_to_date(model.coordinates);
-  const NodalCoordinates nodes(model.coordinates, wt);
+  if (!model.coordinates.transform.xyz && model.coordinates.transform.to_stretch)
+    throw std::runtime_error("gungho_model port: stretched meshes are not ported");
   {
     // init_thermo_profile_alg: theta (and, moist, the vapour) interpolated
     // from the namelist profiles in height (profile_interp_code, extrapolating
     // with the end values); then, for an absolute-temperature or a relative-
-    // humidity profile, vert_balance_code. Its Exner pressure is discarded
-    // (init_exner_field follows), so only theta and the vapour are kept.
-    const int top_df = wt.nlayers() + wt.ndf() - 2;
+    // humidity profile, vert_balance_code. The Exner pressure it writes is
+    // overwritten by init_exner_field, which follows.
     const int ncells = wt.mesh().last_halo_cell(1);
     const Field temp_specified_field(model.theta.fs_ptr(), "temp_specified"),
         vapour_specified_field(model.theta.fs_ptr(), "vapour_specified");
@@ -793,26 +847,36 @@ void init_theta_field(Model& model) {
         builtins::setval_c(out, RMDI);
         psy::invoke(init::profile_interp_kernel{pd, ph}, out, model.height_wth, true);
       }
-      // (the host loops below also read the halo)
-      ops::exchange_if_dirty(out);
     };
     const bool moist = s.moisture_formulation != "dry";
     interpolate(s.profile_data, s.profile_heights, temp_specified_field);
     if (moist) interpolate(s.vapour_profile_data, s.vapour_profile_heights, vapour_specified_field);
     else builtins::setval_c(vapour_specified_field, 0.0);
+    // theta = temp_specified and mr_v = vapour_specified (zero when dry): what the profile_interp invokes
+    // write in the Fortran before vert_balance.
+    builtins::setval_X(model.theta, temp_specified_field);
+    builtins::setval_X(model.mr[imr_v], vapour_specified_field);
+    if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr")) {
+      const Coordinates& c = model.coordinates;
+      const int ncols = wt.mesh().last_edge_cell(), nlayers = wt.nlayers();
+      init::vert_balance_kernel k{c.transform, s.gw, s.temp_profile_variable == "absolute",
+                                  s.vapour_profile_variable == "rh", s.shallow, s.gravity, s.planet_radius, s.cp,
+                                  s.p_zero, s.kappa, gas_constant_h2o / s.rd,
+                                  lfric::View<r_def**>("dz", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("g_local", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("wt", ncols, nlayers + 1),
+                                  lfric::View<r_def**>("exner_itn", ncols, nlayers + 1),
+                                  lfric::View<int*>("vert_balance_failed", 1)};
+      psy::invoke(k, model.theta, model.mr[imr_v], model.exner, temp_specified_field, vapour_specified_field,
+                  model.height_wth, model.height_w3, c.chi, c.panel_id);
+      int failed = 0;
+      Kokkos::deep_copy(failed, Kokkos::subview(k.failed, 0));
+      if (failed > 0)
+        throw std::runtime_error("vert_balance: iteration failed at k = " + std::to_string(failed - 1));
+    }
     ops::exchange_if_dirty(model.height_wth);
     const HostData height = host_copy(model.height_wth);
     const HostData theta = host_copy(model.theta);
-    const HostData temp_specified = host_copy(temp_specified_field), vapour_specified = host_copy(vapour_specified_field);
-    HostData mr_v = host_copy(model.mr[imr_v]);
-    for (int cell = 0; cell < ncells; ++cell)
-      for (int k = 0; k <= top_df; ++k) {
-        const int kp = wt.dofmap_host(cell, 0) + k;
-        theta(kp) = temp_specified(kp);
-        mr_v(kp) = moist ? vapour_specified(kp) : 0.0;
-      }
-    if (s.temp_profile_variable != "potential" || (moist && s.vapour_profile_variable != "mr"))
-      vert_balance(model, nodes, theta, mr_v, temp_specified, vapour_specified, height, ncells);
     if (s.theta_perturb_random) {
       // random_perturb_kernel: pert(0:nlayers-1) from RANDOM_NUMBER, scaled to +-theta_pert_size, added where the
       // height lies in [start, end]. gungho_model_mod seeds RANDOM_NUMBER with perturb_seed_in + rank * 1234567,
@@ -833,7 +897,6 @@ void init_theta_field(Model& model) {
       }
     }
     store(model.theta, theta);
-    store(model.mr[imr_v], mr_v);
   }
 }
 
@@ -1218,7 +1281,7 @@ const Operator& get_coriolis(Model& model) {
   if (!model.coriolis.is_initialised()) {
     const auto w2 = model.fs(FsKind::W2);
     model.coriolis = Operator(w2, w2, "coriolis");
-    ops::compute_coriolis_matrix(model.coriolis, model.coordinates, model.settings.gw.scaled_omega,
+    ops::compute_coriolis_matrix(model.coriolis, model.coordinates, model.settings.gw.scaled_omega, model.settings.f_lat,
                                  model.constants->quadrature());
   }
   return model.coriolis;
@@ -1518,6 +1581,9 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       stencil_depth = std::max(stencil_depth, sl_depth);
     }
   }
+  // get_required_stencil_depth: spectral nudging's stencil on the nudging mesh (the prime mesh without coarse nudging; a coarse
+  // nudging mesh gets it when nudging_initialise creates it)
+  if (s.nudging.on && s.nudging.method == "convolution" && !s.nudging.coarse) stencil_depth = std::max(stencil_depth, s.nudging.spectral_stencil_extent);
   model.meshes = init_mesh(model.config, stencil_depth);
   model.coordinates = init_fem(model.config, model.meshes, model.spaces);
   // The coarser meshes of the multigrid chain.
@@ -1541,7 +1607,8 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   // Orography: a flat surface or an analytic mountain. The surface altitude
   // field is only read from ancillary files, so here it is zero.
   const bool orography = s.orog_init_option == "analytic";
-  if (!orography && s.orog_init_option != "none")
+  const bool ancil_orography = s.orog_init_option == "ancil" && s.ancil.on;
+  if (!orography && !ancil_orography && s.orog_init_option != "none")
     throw std::runtime_error("gungho_model port: orography option '" + s.orog_init_option + "' is not ported");
   log_event("Initialise surface altitude: Create surface altitude.");
   if (orography)
@@ -1549,10 +1616,15 @@ void initialise(const std::string& /*program_name*/, Model& model) {
               : s.orog_profile == "schar"  ? "set_orography_schar_cartesian: Set analytic orography type to Cartesian Schar mountain."
               : s.orog_profile == "agnesi" ? "set_orography_agnesi_cartesian: Set analytic orography type to Cartesian Agnesi mountain."
                                            : "set_orography_dcmip200_spherical: Set analytic orography type to spherical dcmip200 mountain.");
-  else
+  else if (!ancil_orography)
     log_event("Initialise surface altitude: No initialisation option set for orography.");
-  log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
-  log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  ancil::SurfaceAltitude surface_altitude;
+  if (ancil_orography) {
+    surface_altitude = ancil::read_surface_altitude(model);  // (and logs the two min/max lines)
+  } else {
+    log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+    log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
+  }
   // Port of check_any_shifted: transport on the shifted mesh needs it built.
   {
     const NamelistTransport& t = s.transport;
@@ -1576,7 +1648,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   for (auto& level : model.coarse_levels) all_coordinates.push_back(&level->coordinates);
   for (const Coordinates* cp : all_coordinates) {
     const Coordinates& c = *cp;
-    if (orography) {
+    if (ancil_orography) {
+      log_event("assign_orography_field: Assigning orography from surface_altitude field.");
+      ancil::assign_orography(s, model.config, c, surface_altitude);
+    } else if (orography) {
       log_event("assign_orography_field: Assigning analytic orography.");
       assign_analytic_orography(s, model.config, c);
     } else {
@@ -1602,7 +1677,11 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  if (s.gw.bryan_fritsch) {
+  if (s.start_dump.on) {
+    // init_fd_prognostics_dump, map_fd_to_prognostics: theta, rho, the mixing ratios and the wind from the dump,
+    // then Exner pressure from hydrostatic balance (the wind and the physics fields follow below)
+    start_dump_prognostics(model);
+  } else if (s.gw.bryan_fritsch) {
     init_saturated_profile(model);
   } else if (s.test == "specified_profiles") {
     // init_gungho_prognostics: mixing ratios zero, theta and vapour from the
@@ -1629,8 +1708,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
-  builtins::setval_c(model.u, 0.0);
-  if (s.smp_init_wind && s.wind_profile == "pw_linear") {
+  if (!s.start_dump.on) builtins::setval_c(model.u, 0.0);
+  if (s.start_dump.on) {
+    // (the wind came from the dump)
+  } else if (s.smp_init_wind && s.wind_profile == "pw_linear") {
     sample_init_u(model);
   } else if (s.smp_init_wind) {
     // sample_initial_u_kernel: u0 dA on the x faces, -v0 dA on the y faces.
@@ -1643,36 +1724,65 @@ void initialise(const std::string& /*program_name*/, Model& model) {
       s.wind_profile == "dcmip301")
     init_u_by_projection(model);
   }
+  // The Fortran's init_lbcs_analytic_alg multiplies the wind by the LBC masks before the physics' first
+  // map_physics_fields, whose split_wind exchanges u (overwriting the annexed dofs with the owners' values): the
+  // analytic LBC fields keep the annexed dofs of this earlier u.
+  Field u_for_lbc(model.fs(FsKind::W2), "u_for_lbc");
+  Kokkos::deep_copy(u_for_lbc.data(), model.u.data());
   log_event("Gungho: Initialised prognostic fields");
   if (s.use_physics) initialise_physics(model);
   if (s.lam.on) {
-    if (s.method != "semi_implicit")
-      throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit stepper only");
-    lam_initialise(model);
+    if (s.method != "semi_implicit" && s.method != "tr_bdf2")
+      throw std::runtime_error("gungho_model port: limited-area models are ported for the semi-implicit and TR-BDF2 steppers only");
+    lam_initialise(model, u_for_lbc);
   }
+
+  // gungho_init_fields: the energy correction's starting energy and mass (after the ancillaries, with the derived fields set)
+  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_initialise(model);
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
   if (s.method == "tr_bdf2") model.timestep_method = make_tr_bdf2_timestep(model);
+  // gungho_init_fields reads the IAU increments; gungho_driver adds them to the initial state when they are instantaneous
+  iau_initialise(model);
+  iau_initial_update(model);
+  nudging_initialise(model);
   initialise_output(model);
-  if (s.use_physics && s.physics.write_conservation_diag) conservation_algorithm(model);
+  if (s.use_physics && s.physics.write_conservation_diag) {
+    conservation_algorithm(model);
+    if (s.moisture_formulation != "dry") moisture_conservation(model, model.rho, model.mr, "Before timestep");
+  }
 }
 
 void step(const std::string& /*program_name*/, Model& model, const int timestep) {
   advance_output(model, timestep);
+  // gungho_driver's step: the LBCs read from a file are updated for the date the clock ticked to, before the step's start
+  if (model.lam && model.lam->file) lbc_file_update(model, timestep);
+  nudging_update(model, timestep);  // update_variable_fields of the nudging time axis
+  iau_step(model, timestep);  // iau_main_alg
   log_event("Start of timestep " + std::to_string(timestep));
   model.timestep = timestep;
+  // gungho_driver: the random-parameter scheme before the step
+  if (model.atm) model.atm->random_parameters(timestep);
   // With no_timestepping the prognostic fields are not evolved.
   if (model.timestep_method) model.timestep_method->step(model);
   const Settings& s = model.settings;
+  // gungho_step: the energy correction's fluxes, and its update every reset_hours hours
+  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_step(model);
   if (s.use_physics && s.physics.write_conservation_diag) {
     // gungho_step: the budgets after the step, and the wind and theta ranges.
     conservation_algorithm(model);
+    if (s.moisture_formulation != "dry") {
+      moisture_conservation(model, model.rho, model.mr, "After timestep");
+      if (model.atm && s.physics.cloud == "um") model.atm->moisture_fluxes();
+    }
     log_field_minmax(LogLevel::Info, " u", model.u);
     log_field_minmax(LogLevel::Info, "theta", model.theta);
   }
   log_event("End of timestep " + std::to_string(timestep));
   write_diagnostics(model, timestep);
+  // gungho_driver: the time-varying ancillaries are updated last in the step (ancil_option 'updating')
+  if (model.atm) model.atm->update_ancils(timestep);
 }
 
 void finalise(const std::string& program_name, Model& model) {

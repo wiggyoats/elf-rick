@@ -2,6 +2,7 @@
 #include "physics/kernels/set_rad_cloud.hpp"
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 
 namespace lfric::physics {
@@ -39,7 +40,8 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context&) {
   const int32_t ndf = r.i4s("ndf_wtheta");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("set_rad_cloud_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     set_rad_cloud_code(r.i4s("nlayers_radiative_cloud_fraction"), r.r8("radiative_cloud_fraction_data"),
                        r.r8("radiative_conv_fraction_data"), r.r8("conv_liquid_fraction_data"),
                        r.r8("conv_frozen_fraction_data"), r.r8("conv_liquid_mmr_data"),
@@ -47,6 +49,7 @@ void run(kcap::Record& r, const kcap::Context&) {
                        r.r8("ccw_data"), r.r8("temperature_in_wth_data"), r.r8s("allicetdegc_def"),
                        r.r8s("starticetkelvin_def"), r.r8s("zero_degrees_celsius"), ndf, r.i4s("undf_wtheta"),
                        r.i4("map_wtheta") + std::size_t(cell - 1) * ndf);
+  });
 }
 
 }  // namespace

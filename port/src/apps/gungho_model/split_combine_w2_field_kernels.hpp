@@ -32,6 +32,7 @@ using psy::field;
 template <class Real = r_def>
 struct split_w2_field_kernel {
   static constexpr const char* name = "split_w2_field";
+  static constexpr bool coloured = true;  // above lowest order a W2H dof is written by each cell that has it
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uv
                                               field(GH_REAL, GH_WRITE, W2V),                          // w
                                               field(GH_REAL, GH_READ, W2),                            // uvw
@@ -64,6 +65,7 @@ struct split_w2_field_kernel {
 template <class Real = r_def>
 struct combine_w2_field_kernel {
   static constexpr const char* name = "combine_w2_field";
+  static constexpr bool coloured = true;  // above lowest order a W2H dof is written by each cell that has it
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // uvw
                                               field(GH_REAL, GH_READ, W2H),                           // uv
                                               field(GH_REAL, GH_READ, W2V),                           // w

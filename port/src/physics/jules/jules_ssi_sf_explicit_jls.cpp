@@ -80,7 +80,6 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   (void)alpha1_sice;
 
   // Options this port does not cover (none of them is used by the BOMEX case).
-  if (nice_use != 1) throw std::runtime_error("jules_ssi_sf_explicit: nice_use > 1 not ported");
   if (l_icerough_prognostic) throw std::runtime_error("jules_ssi_sf_explicit: l_icerough_prognostic not ported");
   if (!l_iceformdrag_lupkes) throw std::runtime_error("jules_ssi_sf_explicit: .not. l_iceformdrag_lupkes not ported");
   if (iseasurfalg != ip_ss_coare_mq && iseasurfalg != ip_ss_fixed)
@@ -92,8 +91,7 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     throw std::runtime_error("jules_ssi_sf_explicit: i_modiscopt off not ported");
   // Local arrays
   A1<double> array_zero(1, npts), array_one(1, npts), array_emis(1, npts), zdt_dummy(1, npts), dzssi(1, npts),
-      hcons_sea(1, npts), canhc_sea(1, npts), dzdummy(1, npts), cd_std_ice(1, npts), v_s_std_ice(1, npts),
-      u_s_std_ice(1, npts), epot_sea(1, npts), epot_ice(1, npts);
+      hcons_sea(1, npts), canhc_sea(1, npts), dzdummy(1, npts), epot_sea(1, npts), epot_ice(1, npts);
   A2<double> radnet_sea(1, t_i_length, 1, t_j_length), db_sea(1, t_i_length, 1, t_j_length),
       rhokm_ssi_nohalo(1, t_i_length, 1, t_j_length), cd_sea(1, t_i_length, 1, t_j_length),
       ch_sea(1, t_i_length, 1, t_j_length), cd_std_sea(1, t_i_length, 1, t_j_length),
@@ -116,6 +114,7 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
       qstar_ice_cat(1, t_i_length, 1, t_j_length, 1, nice_use), ashtf(1, t_i_length, 1, t_j_length, 1, nice_use),
       chr1p5m_sice(1, t_i_length, 1, t_j_length, 1, nice_use);
   A2<double> ashtf_sea(1, t_i_length, 1, t_j_length);
+  A2<double> cd_std_ice(1, npts, 1, nice_use), v_s_std_ice(1, npts, 1, nice_use), u_s_std_ice(1, npts, 1, nice_use);
   A2<double> db_ice_mean(1, t_i_length, 1, t_j_length);
 
   for (int i = 1; i <= npts; ++i) {
@@ -125,9 +124,9 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   }
   for (int j = 1; j <= nice_use; ++j)
     for (int i = 1; i <= npts; ++i) {
-      cd_std_ice(i) = 0.0;
-      v_s_std_ice(i) = 0.0;
-      u_s_std_ice(i) = 0.0;
+      cd_std_ice(i, j) = 0.0;
+      v_s_std_ice(i, j) = 0.0;
+      u_s_std_ice(i, j) = 0.0;
     }
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
@@ -161,7 +160,7 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
         z0h_ice(i, j, k) = z0h_z0m_sice * z0m_ice(i, j, k);
       }
 
-  // net radiation over the sea (and sea ice: no points)
+  // net radiation over the sea and each sea-ice category
   for (int k = 1; k <= sea_pts; ++k) {
     const int l = sea_index(k);
     const int j = (ssi_index(l) - 1) / t_i_length + 1;
@@ -198,18 +197,49 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
       for (int i = 1; i <= t_i_length; ++i)
         if ((flandg(i, j) > 0.0) && (flandg(i, j) < 1.0)) z1_tq_top_sea(i, j) = z1_tq_top(i, j) + z_land(i, j);
 
-  // nice_use == 1
-  const int sice_pts_use = sice_pts_ncat(1);
+  int sice_pts_use = 0;
   A1<int> sice_index_use(1, ssi_pts);
   A1<double> sice_frac_use(1, ssi_pts);
-  for (int j = 1; j <= t_j_length; ++j)
-    for (int i = 1; i <= t_i_length; ++i) {
-      ice_fract(i, j) = ice_fract_cat(i, j, 1);
-      tstar_sice(i, j) = tstar_sice_cat(i, j, 1);
+  if (nice_use > 1) {
+    // the ice fraction and area-weighted surface temperature over the categories
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) {
+        ice_fract(i, j) = 0.0;
+        tstar_sice(i, j) = 0.0;
+        for (int n = 1; n <= nice_use; ++n)
+          if (ice_fract_cat(i, j, n) > 0.0) {
+            ice_fract(i, j) = ice_fract(i, j) + ice_fract_cat(i, j, n);
+            tstar_sice(i, j) = tstar_sice(i, j) + tstar_sice_cat(i, j, n) * ice_fract_cat(i, j, n);
+          }
+        if (ice_fract(i, j) > 0.0) tstar_sice(i, j) = tstar_sice(i, j) / ice_fract(i, j);
+      }
+    for (int i = 1; i <= ssi_pts; ++i) {
+      sice_index_use(i) = 0;
+      sice_frac_use(i) = 0.0;
     }
-  for (int i = 1; i <= ssi_pts; ++i) {
-    sice_index_use(i) = sice_index_ncat(i, 1);
-    sice_frac_use(i) = sice_frac_ncat(i, 1);
+    for (int l = 1; l <= ssi_pts; ++l) {
+      int first_counter = 0;
+      for (int n = 1; n <= nice_use; ++n)
+        if (sice_frac_ncat(l, n) > 0.0) {
+          if (first_counter == 0) {
+            sice_pts_use = sice_pts_use + 1;
+            sice_index_use(sice_pts_use) = l;
+            first_counter = 1;
+          }
+          sice_frac_use(l) = sice_frac_use(l) + sice_frac_ncat(l, n);
+        }
+    }
+  } else {
+    sice_pts_use = sice_pts_ncat(1);
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) {
+        ice_fract(i, j) = ice_fract_cat(i, j, 1);
+        tstar_sice(i, j) = tstar_sice_cat(i, j, 1);
+      }
+    for (int i = 1; i <= ssi_pts; ++i) {
+      sice_index_use(i) = sice_index_ncat(i, 1);
+      sice_frac_use(i) = sice_frac_ncat(i, 1);
+    }
   }
 
   // saturation humidities
@@ -273,17 +303,19 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
             epsil * ls * qs1(i, j) * (1.0 + c_virtual * qs1(i, j)) / (r * tl_1(i, j) * tl_1(i, j));
       }
     }
-  // nice_use == 1
+  // with several categories each its own saturation humidity, with one the mean
+  const int n_alpha = nice_use > 1 ? nice_use : 1;
+  for (int n = 1; n <= n_alpha; ++n)
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
-      const double d_t = tstar_sice_cat(i, j, 1) - tl_1(i, j);
+      const double d_t = tstar_sice_cat(i, j, n) - tl_1(i, j);
       if (d_t > 0.05 || d_t < -0.05) {
-        alpha1_sice(i, j, 1) = (qstar_ice(i, j) - qs1(i, j)) / d_t;
+        alpha1_sice(i, j, n) = ((nice_use > 1 ? qstar_ice_cat(i, j, n) : qstar_ice(i, j)) - qs1(i, j)) / d_t;
       } else if (tl_1(i, j) > tm) {
-        alpha1_sice(i, j, 1) =
+        alpha1_sice(i, j, n) =
             epsil * lc * qs1(i, j) * (1.0 + c_virtual * qs1(i, j)) / (r * tl_1(i, j) * tl_1(i, j));
       } else {
-        alpha1_sice(i, j, 1) =
+        alpha1_sice(i, j, n) =
             epsil * ls * qs1(i, j) * (1.0 + c_virtual * qs1(i, j)) / (r * tl_1(i, j) * tl_1(i, j));
       }
     }
@@ -303,31 +335,74 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   sf_rib(ssi_pts, sea_pts, ssi_index, sea_index, bq_1, bt_1, as1(qstar_sea), as1(qw_1), array_one.view(), as1(tl_1),
          as1(tstar_sea), vshr_ssi, as1(z0h_sea), as1(z0msea), array_zero.view(), z1_tq_sea, z1_uv, false,
          as1(rib_sea), as1(db_sea));
-  sf_rib(ssi_pts, sice_pts_use, ssi_index, sice_index_use.view(), bq_1, bt_1, lev1(qstar_ice_cat, 1), as1(qw_1),
-         array_one.view(), as1(tl_1), lev1(tstar_sice_cat, 1), vshr_ssi, lev1(z0h_ice, 1), lev1(z0m_ice, 1),
-         array_zero.view(), z1_tq_sea, z1_uv, false, lev1(rib_ice, 1), lev1(db_ice, 1));
-  for (int j = 1; j <= t_j_length; ++j)
-    for (int i = 1; i <= t_i_length; ++i) db_ice_mean(i, j) = db_ice(i, j, 1);
+  if (nice_use > 1) {
+    for (int n = 1; n <= nice_use; ++n)
+      sf_rib(ssi_pts, sice_pts_ncat(n), ssi_index, col(sice_index_ncat, n), bq_1, bt_1, lev1(qstar_ice_cat, n),
+             as1(qw_1), array_one.view(), as1(tl_1), lev1(tstar_sice_cat, n), vshr_ssi, lev1(z0h_ice, n),
+             lev1(z0m_ice, n), array_zero.view(), z1_tq_sea, z1_uv, false, lev1(rib_ice, n), lev1(db_ice, n));
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) db_ice_mean(i, j) = 0.0;
+    for (int n = 1; n <= nice_use; ++n)
+      for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+        const int l = sice_index_ncat(k, n);
+        const int j = (ssi_index(l) - 1) / t_i_length + 1;
+        const int i = ssi_index(l) - (j - 1) * t_i_length;
+        if (ice_fract(i, j) > 0.0)
+          db_ice_mean(i, j) = db_ice_mean(i, j) + (sice_frac_ncat(l, n) * db_ice(i, j, n) / ice_fract(i, j));
+      }
+  } else {
+    sf_rib(ssi_pts, sice_pts_use, ssi_index, sice_index_use.view(), bq_1, bt_1, lev1(qstar_ice_cat, 1), as1(qw_1),
+           array_one.view(), as1(tl_1), lev1(tstar_sice_cat, 1), vshr_ssi, lev1(z0h_ice, 1), lev1(z0m_ice, 1),
+           array_zero.view(), z1_tq_sea, z1_uv, false, lev1(rib_ice, 1), lev1(db_ice, 1));
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) db_ice_mean(i, j) = db_ice(i, j, 1);
+  }
 
   // exchange coefficients
   fcdch(jules_surface_mod::cor_mo_iter, ssi_pts, sea_pts, sea_index, ssi_index, as1(db_sea), vshr_ssi, as1(z0msea),
         as1(z0h_sea), zh, z1_uv, z1_uv_top, z1_tq_ctile, z1_tq_top_ctile, array_one.view(), ddmfx, iseasurfalg,
         charnock, charnock_w, false, false, as1(cd_sea), as1(ch_sea), as1(cd_std_sea), as1(v_s_sea),
         as1(v_s_std_sea), as1(recip_l_mo_sea), as1(u_s_std_sea));
-  fcdch(jules_surface_mod::cor_mo_iter, ssi_pts, sice_pts_use, sice_index_use.view(), ssi_index, lev1(db_ice, 1),
-        vshr_ssi, lev1(z0m_ice, 1), lev1(z0h_ice, 1), zh, z1_uv, z1_uv_top, z1_tq_ctile, z1_tq_top_ctile,
-        array_one.view(), ddmfx, ip_ss_solid, charnock, charnock_w, false, false, lev1(cd_ice, 1), lev1(ch_ice, 1),
-        cd_std_ice.view(), lev1(v_s_ice, 1), v_s_std_ice.view(), lev1(recip_l_mo_ice, 1), u_s_std_ice.view());
+  if (nice_use > 1) {
+    for (int n = 1; n <= nice_use; ++n)
+      fcdch(jules_surface_mod::cor_mo_iter, ssi_pts, sice_pts_ncat(n), col(sice_index_ncat, n), ssi_index,
+            lev1(db_ice, n), vshr_ssi, lev1(z0m_ice, n), lev1(z0h_ice, n), zh, z1_uv, z1_uv_top, z1_tq_ctile,
+            z1_tq_top_ctile, array_one.view(), ddmfx, ip_ss_solid, charnock, charnock_w, false, false,
+            lev1(cd_ice, n), lev1(ch_ice, n), col(cd_std_ice, n), lev1(v_s_ice, n), col(v_s_std_ice, n),
+            lev1(recip_l_mo_ice, n), col(u_s_std_ice, n));
+  } else {
+    fcdch(jules_surface_mod::cor_mo_iter, ssi_pts, sice_pts_use, sice_index_use.view(), ssi_index, lev1(db_ice, 1),
+          vshr_ssi, lev1(z0m_ice, 1), lev1(z0h_ice, 1), zh, z1_uv, z1_uv_top, z1_tq_ctile, z1_tq_top_ctile,
+          array_one.view(), ddmfx, ip_ss_solid, charnock, charnock_w, false, false, lev1(cd_ice, 1), lev1(ch_ice, 1),
+          col(cd_std_ice, 1), lev1(v_s_ice, 1), col(v_s_std_ice, 1), lev1(recip_l_mo_ice, 1), col(u_s_std_ice, 1));
+  }
   // !l_icerough_prognostic, l_iceformdrag_lupkes
   ice_formdrag_lupkes(flandg, ice_fract, lev2(z0m_ice, 1), z0msea, lev2(cd_ice, 1), cd_sea, z1_tq_sea, z1_tq_top_sea,
                       cd_miz);
 
-  // nice_use == 1
-  for (int j = 1; j <= t_j_length; ++j)
-    for (int i = 1; i <= t_i_length; ++i) {
-      cd_ice_mean(i, j) = cd_ice(i, j, 1);
-      ch_ice_mean(i, j) = ch_ice(i, j, 1);
-    }
+  if (nice_use > 1) {
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) {
+        cd_ice_mean(i, j) = 0.0;
+        ch_ice_mean(i, j) = 0.0;
+      }
+    for (int n = 1; n <= nice_use; ++n)
+      for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+        const int l = sice_index_ncat(k, n);
+        const int j = (ssi_index(l) - 1) / t_i_length + 1;
+        const int i = ssi_index(l) - (j - 1) * t_i_length;
+        if (ice_fract(i, j) > 0.0) {
+          cd_ice_mean(i, j) = cd_ice_mean(i, j) + (sice_frac_ncat(l, n) * cd_ice(i, j, n) / ice_fract(i, j));
+          ch_ice_mean(i, j) = ch_ice_mean(i, j) + (sice_frac_ncat(l, n) * ch_ice(i, j, n) / ice_fract(i, j));
+        }
+      }
+  } else {
+    for (int j = 1; j <= t_j_length; ++j)
+      for (int i = 1; i <= t_i_length; ++i) {
+        cd_ice_mean(i, j) = cd_ice(i, j, 1);
+        ch_ice_mean(i, j) = ch_ice(i, j, 1);
+      }
+  }
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) rhokh_1_sice(i, j) = 0.0;
   for (int n = 1; n <= nice_use; ++n)
@@ -346,10 +421,21 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   for (int j = 1; j <= t_j_length; ++j)
     for (int i = 1; i <= t_i_length; ++i) {
       if (flandg(i, j) < 1.0) {
-        // nice_use == 1
-        rhokh_1_sice_ncats(i, j, 1) = rhostar_ice(i, j) * ch_ssi(i, j) * vshr_ssi(i, j);
-        rhokh_1_sice(i, j) = rhokh_1_sice_ncats(i, j, 1);
-        rhokm_ssi(i, j) = rhostarmom_ice(i, j) * cd_ssi(i, j) * vshr_ssi(i, j);
+        if (nice_use > 1) {
+          rhokh_sea(i, j) = rhostar_sea(i, j) * ch_ssi(i, j) * vshr_ssi(i, j);
+          for (int n = 1; n <= nice_use; ++n) {
+            rhokh_1_sice_ncats(i, j, n) = rhostar_ice(i, j) * ch_ice(i, j, n) * vshr_ssi(i, j);
+            if (ice_fract(i, j) != 0.0)
+              rhokh_1_sice(i, j) =
+                  rhokh_1_sice(i, j) + (rhokh_1_sice_ncats(i, j, n) * ice_fract_cat(i, j, n) / ice_fract(i, j));
+          }
+          rhokm_ssi(i, j) = ((1.0 - ice_fract(i, j)) * rhostarmom_sea(i, j) * cd_ssi(i, j) * vshr_ssi(i, j)) +
+                            (ice_fract(i, j) * rhostarmom_ice(i, j) * cd_ice_mean(i, j) * vshr_ssi(i, j));
+        } else {
+          rhokh_1_sice_ncats(i, j, 1) = rhostar_ice(i, j) * ch_ssi(i, j) * vshr_ssi(i, j);
+          rhokh_1_sice(i, j) = rhokh_1_sice_ncats(i, j, 1);
+          rhokm_ssi(i, j) = rhostarmom_ice(i, j) * cd_ssi(i, j) * vshr_ssi(i, j);
+        }
         rhokm_ssi_nohalo(i, j) = rhokm_ssi(i, j);
       } else {
         rhokm_ssi(i, j) = 0.0;
@@ -369,11 +455,12 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   } else {
     sea_point = 1.0;
   }
-  // nice_use == 1: the sea uses rhokh_1_sice
+  // the sea uses rhokh_sea with several categories, rhokh_1_sice with one
   A1<double> resft_sea(1, npts);
   for (int i = 1; i <= npts; ++i) resft_sea(i) = array_one(i) * beta_evap;
   sf_flux(ssi_pts, sea_pts, ssi_index, sea_index, canhc_sea.view(), dzssi.view(), hcons_sea.view(),
-          as1(ashtf_sea), as1(qstar_sea), as1(qw_1), as1(radnet_sea), resft_sea.view(), as1(rhokh_1_sice),
+          as1(ashtf_sea), as1(qstar_sea), as1(qw_1), as1(radnet_sea), resft_sea.view(),
+          nice_use > 1 ? as1(rhokh_sea) : as1(rhokh_1_sice),
           array_zero.view(), timestep, as1(tl_1), as1(tstar_sea), as1(tstar_sea), array_zero.view(),
           array_zero.view(), as1(z0h_sea), as1(z0msea), z1_tq_sea, lh0, array_emis.view(), array_one.view(),
           SeaSalinityFactor, array_zero.view(), false, as1(alpha1_sea), as1(ashtf_prime_sea), as1(e_sea),
@@ -386,16 +473,19 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
     fqw_1(i, j) = fqw_1(i, j) + fssi_ij(i, j) * sea_frac(l) * e_sea(i, j);
   }
 
-  // sea ice (no points)
+  // sea ice
   lh0 = ls;
   for (int i = 1; i <= npts; ++i) array_emis(i) = emis_sice;
   sea_point = 0.0;
-  sf_flux(ssi_pts, sice_pts_ncat(1), ssi_index, col(sice_index_ncat, 1), array_zero.view(), dzdummy.view(),
-          lev1(k_sice, 1), lev1(ashtf, 1), as1(qstar_ice), as1(qw_1), lev1(radnet_sice, 1), array_one.view(),
-          lev1(rhokh_1_sice_ncats, 1), array_zero.view(), timestep, as1(tl_1), lev1(ti, 1),
-          lev1(tstar_sice_cat, 1), array_zero.view(), array_zero.view(), lev1(z0h_ice, 1), lev1(z0m_ice, 1),
-          z1_tq_sea, lh0, array_emis.view(), array_one.view(), 1.0, array_zero.view(), false, lev1(alpha1_sice, 1),
-          lev1(ashtf_prime, 1), lev1(fqw_ice, 1), epot_ice.view(), lev1(ftl_ice, 1), lev1(dtstar_sice, 1), sea_point);
+  // each category with its own humidity and temperature; one category with the mean humidity and ti
+  for (int n = 1; n <= nice_use; ++n)
+    sf_flux(ssi_pts, sice_pts_ncat(n), ssi_index, col(sice_index_ncat, n), array_zero.view(), dzdummy.view(),
+            lev1(k_sice, n), lev1(ashtf, n), nice_use > 1 ? lev1(qstar_ice_cat, n) : as1(qstar_ice), as1(qw_1),
+            lev1(radnet_sice, n), array_one.view(), lev1(rhokh_1_sice_ncats, n), array_zero.view(), timestep,
+            as1(tl_1), nice_use > 1 ? lev1(ti_cat, n) : lev1(ti, 1), lev1(tstar_sice_cat, n), array_zero.view(),
+            array_zero.view(), lev1(z0h_ice, n), lev1(z0m_ice, n), z1_tq_sea, lh0, array_emis.view(),
+            array_one.view(), 1.0, array_zero.view(), false, lev1(alpha1_sice, n), lev1(ashtf_prime, n),
+            lev1(fqw_ice, n), epot_ice.view(), lev1(ftl_ice, n), lev1(dtstar_sice, n), sea_point);
 
   for (int n = 1; n <= nice_use; ++n)
     for (int k = 1; k <= sice_pts_ncat(n); ++k) {
@@ -409,9 +499,16 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
   // standard deviations of level-1 temperature and humidity
   stdev1(ssi_pts, sea_pts, ssi_index, sea_index, fssi_ij, bq_1, bt_1, as1(e_sea), as1(h_sea), as1(rhokm_ssi_nohalo),
          rhostar_sea, vshr_ssi, as1(z0msea), z1_tq_ctile, sea_frac, q1_sd, t1_sd);
-  stdev1(ssi_pts, sice_pts_use, ssi_index, sice_index_use.view(), fssi_ij, bq_1, bt_1, lev1(fqw_ice, 1),
-         lev1(ftl_ice, 1), as1(rhokm_ssi_nohalo), rhostar_ice, vshr_ssi, lev1(z0m_ice, 1), z1_tq_ctile,
-         col(sice_frac_ncat, 1), q1_sd, t1_sd);
+  if (nice_use > 1) {
+    for (int n = 1; n <= nice_use; ++n)
+      stdev1(ssi_pts, sice_pts_ncat(n), ssi_index, col(sice_index_ncat, n), fssi_ij, bq_1, bt_1, lev1(fqw_ice, n),
+             lev1(ftl_ice, n), as1(rhokm_ssi_nohalo), rhostar_ice, vshr_ssi, lev1(z0m_ice, n), z1_tq_ctile,
+             col(sice_frac_ncat, n), q1_sd, t1_sd);
+  } else {
+    stdev1(ssi_pts, sice_pts_use, ssi_index, sice_index_use.view(), fssi_ij, bq_1, bt_1, lev1(fqw_ice, 1),
+           lev1(ftl_ice, 1), as1(rhokm_ssi_nohalo), rhostar_ice, vshr_ssi, lev1(z0m_ice, 1), z1_tq_ctile,
+           col(sice_frac_ncat, 1), q1_sd, t1_sd);
+  }
 
   // iseasurfalg == coare: z0msea_max is not set here (only used by .not. reduced_v1 limited drag)
   double z0msea_max = uninit_value<double>();
@@ -485,19 +582,30 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
         for (int i = 1; i <= t_i_length; ++i) chr1p5m_sice(i, j, n) = 0.0;
     for (int n = 1; n <= nice_use; ++n)
       sfl_int(ssi_pts, sice_pts_ncat(n), l_cdr10m_snow, col(sice_index_ncat, n), ssi_index, fssi_ij, vshr_ssi,
-              cd_std_ice.view(), lev1(cd_ice, n), lev1(ch_ice, n), col(sice_frac_ncat, n), lev1(z0m_ice, n),
-              lev1(z0m_ice, n), lev1(z0h_ice, n), lev1(recip_l_mo_ice, n), lev1(v_s_ice, n), v_s_std_ice.view(),
+              col(cd_std_ice, n), lev1(cd_ice, n), lev1(ch_ice, n), col(sice_frac_ncat, n), lev1(z0m_ice, n),
+              lev1(z0m_ice, n), lev1(z0h_ice, n), lev1(recip_l_mo_ice, n), lev1(v_s_ice, n), col(v_s_std_ice, n),
               z1_uv, z1_tq_ctile, lev1(db_ice, n), sf_diag, cdr10m, sf_diag.cdr10m_n, sf_diag.cd10m_n,
               lev1(chr1p5m_sice, n), V1<double>{nullptr, 1});
-    // nice_use == 1
-    for (int j = 1; j <= t_j_length; ++j)
-      for (int i = 1; i <= t_i_length; ++i) {
-        if (ice_fract(i, j) > 0.0) {
-          chr1p5m_ssi_mean(i, j) = chr1p5m_sice(i, j, 1);
-        } else {
-          chr1p5m_ssi_mean(i, j) = chr1p5m_sea(i, j);
+    if (nice_use > 1) {
+      for (int j = 1; j <= t_j_length; ++j)
+        for (int i = 1; i <= t_i_length; ++i) chr1p5m_ssi_mean(i, j) = ((1.0 - ice_fract(i, j)) * chr1p5m_sea(i, j));
+      for (int n = 1; n <= nice_use; ++n)
+        for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+          const int l = sice_index_ncat(k, n);
+          const int j = (ssi_index(l) - 1) / t_i_length + 1;
+          const int i = ssi_index(l) - (j - 1) * t_i_length;
+          chr1p5m_ssi_mean(i, j) = chr1p5m_ssi_mean(i, j) + (sice_frac_ncat(l, n) * chr1p5m_sice(i, j, n));
         }
-      }
+    } else {
+      for (int j = 1; j <= t_j_length; ++j)
+        for (int i = 1; i <= t_i_length; ++i) {
+          if (ice_fract(i, j) > 0.0) {
+            chr1p5m_ssi_mean(i, j) = chr1p5m_sice(i, j, 1);
+          } else {
+            chr1p5m_ssi_mean(i, j) = chr1p5m_sea(i, j);
+          }
+        }
+    }
   }
 }
 

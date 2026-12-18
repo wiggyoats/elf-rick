@@ -11,9 +11,12 @@ namespace lfric::physics::mixing_config_mod {
 
 constexpr int smag_l_calc_use_geo = 719646236, smag_l_calc_UseDx = 742303331;
 inline bool smagorinsky = false;
+inline bool fullstress = false, leonard_tke = false;  // (set in init)
 inline int smag_l_calc = -2147483647;  // emdi
 inline void init(const lfric::NamelistFile& nml) {
   smagorinsky = nml.get_logical("mixing", "smagorinsky", false);
+  fullstress = nml.get_logical("mixing", "fullstress", false);
+  leonard_tke = nml.get_logical("mixing", "leonard_tke", false);
   if (smagorinsky) {
     const std::string c = nml.get_string("mixing", "smag_l_calc");
     if (c == "use_geo") smag_l_calc = smag_l_calc_use_geo;

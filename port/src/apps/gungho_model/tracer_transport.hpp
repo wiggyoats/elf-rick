@@ -21,4 +21,9 @@ namespace gungho_model {
 // when there are tracers.
 std::function<void(FfslTransport&)> make_tracer_hook(Model& model, int outer, Stepper stepper);
 
+// ageofair_update (ageofair_alg_mod), after the outer iterations and before the mixing: the age-of-air tracer
+// (transport_ageofair) gets dt added, and its ageofair_reset_level levels nearest the surface are zeroed. A no-op
+// without the tracer.
+void ageofair_update(Model& model);
+
 }  // namespace gungho_model

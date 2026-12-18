@@ -31,7 +31,8 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
                        V1<double> ho2r2_orog_gb, V2<double> lai_pft, V2<double> canht_pft, V2<double> rgrain_surft,
                        V2<double> snow_surft, V2<double> frac_surft, V3<double> alb_surft, V2<double> land_albedo_ij,
                        V2<double> snowdep_surft, V1<double> albwl_gb, V1<double> albrd_gb, V1<double> hwr_gb,
-                       V1<bool> l_lice_point, V2<double> snowdepth_surft, V2<double> rho_snow_grnd_surft) {
+                       V1<bool> l_lice_point, V2<double> snowdepth_surft, V2<double> rho_snow_grnd_surft,
+                       V1<double> albobs_vis_gb, V1<double> albobs_nir_gb, V3<double> albobs_scaling_surft) {
   using namespace jules_radiation_mod;
   using jules_snow_mod::can_clump;
   using jules_snow_mod::cansnowtile;
@@ -48,11 +49,11 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
   const bool l_aggregate = jules_surface_mod::l_aggregate;
   const int nsoilt = 1;
   const int ilayers_dummy = 1;
+  const int rad_nband_obs = 2;  // l_spec_albedo
   (void)pfield;
 
   if (!l_spec_albedo) throw std::runtime_error("jules_land_albedo: non-spectral albedo not ported");
   if (!l_embedded_snow) throw std::runtime_error("jules_land_albedo: l_embedded_snow false not ported");
-  if (l_albedo_obs) throw std::runtime_error("jules_land_albedo: l_albedo_obs not ported");
   if (jules_surface_mod::l_flake_model) throw std::runtime_error("jules_land_albedo: flake lake albedo not ported");
   if (jules_surface_mod::l_elev_land_ice) throw std::runtime_error("jules_land_albedo: l_elev_land_ice not ported");
 
@@ -77,8 +78,12 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
       fapar_dif2dif_dummy(1, land_pts, 1, npft, 1, ilayers_dummy),
       fapar_dir2dir_dummy(1, land_pts, 1, npft, 1, ilayers_dummy), fsun_dummy(1, land_pts, 1, npft, 1, ilayers_dummy);
   A3<double> albudir(1, land_pts, 1, 2, 1, ntype), albudif(1, land_pts, 1, 2, 1, ntype);
-  A3<double> albobs_scaling_surft(1, land_pts, 1, ntype, 1, 1);  // unused with l_albedo_obs false
 
+  // scaling factor to get the model albedo to agree with the obs (initialised as it goes into the module for use elsewhere)
+  if (l_albedo_obs)
+    for (int k = 1; k <= rad_nband_obs; ++k)
+      for (int j = 1; j <= ntype; ++j)
+        for (int l = 1; l <= land_pts; ++l) albobs_scaling_surft(l, j, k) = 1.0;
   for (int band = 1; band <= 4; ++band)
     for (int n = 1; n <= nsurft; ++n)
       for (int l = 1; l <= land_pts; ++l) alb_surft(l, n, band) = 0.0;
@@ -113,7 +118,7 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
   albpft(l_getprofile, land_pts, ilayers_dummy, albpft_call, &surft_pts(1), &surft_index(1, 1), &cosz_gb(1), lai.v.data(),
          albudir.v.data(), albudif.v.data(), alb_type.v.data(), fapar_dir_dummy.v.data(), fapar_dif_dummy.v.data(),
          fapar_dir2dif_dummy.v.data(), fapar_dif2dif_dummy.v.data(), fapar_dir2dir_dummy.v.data(), fsun_dummy.v.data(),
-         albobs_scaling_surft.v.data());
+         &albobs_scaling_surft(1, 1, 1));
 
   for (int band = 1; band <= 4; ++band) {
     const bool l_infer_direct = l_hapke_soil && ((band % 2) > 0);
@@ -146,6 +151,84 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
       alb_type(l, n, 3) = alb_type(l, n, 1);
       alb_type(l, n, 4) = alb_type(l, n, 1);
     }
+  }
+
+  if (l_albedo_obs) {
+    // Average the model snow-free diffuse albedos (2 for VIS and 4 for NIR) over the grid box, by the tile fraction
+    A1<double> albsfm_vis(1, land_pts, 0.0), albsfm_nir(1, land_pts, 0.0);
+    A2<double> albsfsc(1, land_pts, 1, 2, 0.0);
+    for (int n = 1; n <= ntype; ++n)
+      for (int j = 1; j <= surft_pts(n); ++j) {
+        const int l = surft_index(j, n);
+        albsfm_vis(l) = albsfm_vis(l) + (alb_type(l, n, 2) * frac_surft(l, n));
+        albsfm_nir(l) = albsfm_nir(l) + (alb_type(l, n, 4) * frac_surft(l, n));
+      }
+    // the scaling factor that makes the model snow-free albedo agree with the obs
+    for (int l = 1; l <= land_pts; ++l) {
+      albsfsc(l, 1) = albobs_vis_gb(l) / albsfm_vis(l);
+      albsfsc(l, 2) = albobs_nir_gb(l) / albsfm_nir(l);
+      if (l_lice_point(l)) {
+        albsfsc(l, 1) = 1.0;
+        albsfsc(l, 2) = 1.0;
+      }
+    }
+    // the albedos again with scaled input albedos, within limits, and the scaling: first the non-veg (the diffuse and
+    // direct albedos are the same)
+    const int soil = jules_surface_types_mod::soil;
+    for (int band = 1; band <= 2; ++band) {
+      for (int n = npft + 1; n <= ntype; ++n) {
+        if (!jules_urban_mod::l_moruses_albedo_surft[n - 1]) {
+          const int m = (nsoilt == 1) ? 1 : n;
+          for (int j = 1; j <= surft_pts(n); ++j) {
+            const int l = surft_index(j, n);
+            const double lo = nv::albsnf_nvgl[n - npft - 1], hi = nv::albsnf_nvgu[n - npft - 1];
+            if (n == soil) {
+              if (albsoil_soilt(l, m) < 0.6) {
+                alb_type(l, n, 2 * band) =
+                    std::min(std::max(albsoil_soilt(l, m) * disaggregate_albsoil[band - 1] * albsfsc(l, band), lo), hi);
+                albobs_scaling_surft(l, n, band) =
+                    alb_type(l, n, 2 * band) / (disaggregate_albsoil[band - 1] * albsoil_soilt(l, m));
+              } else {
+                alb_type(l, n, 2 * band) = std::min(std::max(albsoil_soilt(l, m) * albsfsc(l, band), lo), hi);
+                albobs_scaling_surft(l, n, band) = alb_type(l, n, 2 * band) / albsoil_soilt(l, m);
+              }
+            } else {
+              alb_type(l, n, 2 * band) =
+                  std::min(std::max(nv::albsnf_nvg[n - npft - 1] * albsfsc(l, band), lo), hi);
+              albobs_scaling_surft(l, n, band) = alb_type(l, n, 2 * band) / nv::albsnf_nvg[n - npft - 1];
+            }
+          }
+        }
+      }
+    }
+    // the direct albedo from the diffuse value
+    for (int band = 1; band <= 2; ++band)
+      for (int n = npft + 1; n <= ntype; ++n)
+        for (int j = 1; j <= surft_pts(n); ++j) {
+          const int l = surft_index(j, n);
+          alb_type(l, n, 2 * band - 1) = alb_type(l, n, 2 * band);
+          if (l_hapke_soil && (cosz_gb(l) > eps))
+            alb_type(l, n, 2 * band - 1) = calc_direct_albsoil(alb_type(l, n, 2 * band), cosz_gb(l));
+        }
+    // the veg tiles, by calling albpft again and telling it to scale the vegetation scattering and reflectivity
+    // parameters: the intended scaling goes into albobs_scaling_surft for each PFT and albpft corrects it for the
+    // non-linearity (the 1)
+    for (int band = 1; band <= 2; ++band)
+      for (int n = 1; n <= npft; ++n)
+        for (int l = 1; l <= land_pts; ++l) albobs_scaling_surft(l, n, band) = albsfsc(l, band);
+    // the soil albedo scaled with the provisional scaling
+    for (int n = 1; n <= npft; ++n) {
+      const int m = (nsoilt == 1) ? 1 : n;
+      set_soil_alb_components(land_pts, V1<double>{&albsoil_soilt(1, m), 1}, cosz_gb,
+                              V2<double>{&albudir.v[std::size_t(n - 1) * land_pts * 2], 1, land_pts, 1},
+                              V2<double>{&albudif.v[std::size_t(n - 1) * land_pts * 2], 1, land_pts, 1},
+                              &albobs_scaling_surft(1, soil, 1), &albobs_scaling_surft(1, soil, 2));
+    }
+    albpft_call = 1;
+    albpft(l_getprofile, land_pts, ilayers_dummy, albpft_call, &surft_pts(1), &surft_index(1, 1), &cosz_gb(1), lai.v.data(),
+           albudir.v.data(), albudif.v.data(), alb_type.v.data(), fapar_dir_dummy.v.data(), fapar_dif_dummy.v.data(),
+           fapar_dir2dif_dummy.v.data(), fapar_dif2dif_dummy.v.data(), fapar_dir2dir_dummy.v.data(),
+           fsun_dummy.v.data(), &albobs_scaling_surft(1, 1, 1));
   }
 
   // l_embedded_snow
@@ -189,11 +272,13 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
       albudif(l, 2, n) = alb_snow_surft(l, 4);
     }
   }
-  albpft_call = 0;
+  // with l_albedo_obs the scaling without snow is already known (iterating again would scale the transmission and
+  // reflection coefficients by a snow albedo): albpft_call 2
+  albpft_call = l_albedo_obs ? 2 : 0;
   albpft(l_getprofile, land_pts, ilayers_dummy, albpft_call, &surft_pts(1), &surft_index(1, 1), &cosz_gb(1), lai.v.data(),
          albudir.v.data(), albudif.v.data(), alb_type.v.data(), fapar_dir_dummy.v.data(), fapar_dif_dummy.v.data(),
          fapar_dir2dif_dummy.v.data(), fapar_dif2dif_dummy.v.data(), fapar_dir2dir_dummy.v.data(), fsun_dummy.v.data(),
-         albobs_scaling_surft.v.data());
+         &albobs_scaling_surft(1, 1, 1));
   for (int n = 1; n <= npft; ++n) {
     n_surft_pft = l_aggregate ? 1 : n;
     if (can_model == 4 && cansnowtile[n - 1]) {

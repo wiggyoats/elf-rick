@@ -1,6 +1,7 @@
 // lsp_autoc (UM large_scale_precipitation/lsp_autoc.f90).
 // Ported: l_warm_new with l_inhomog (the LFRic settings), with the prognostic precipitation
 // fraction (l_mcr_precfrac), without the autoconversion debiasing (l_auto_debias) and water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_autoc.hpp"
 
 #include <cmath>
@@ -41,8 +42,8 @@ void lsp_autoc(int points, float timestep, const float* qgraup, float* qcl, floa
   if (!l_fsd_generator) throw std::runtime_error("lsp_autoc: .not. l_fsd_generator not ported");
   // i_fsd is never set by LFRic (imdi), so it never equals ip_fsd_constant (0)
 
-  std::vector<float> n_drop(points + 1), dpr(points), autorate(points), fsd(points), bias(points);
-  std::vector<int> ix(points + 1);
+  svec<float> n_drop(points + 1), dpr(points), autorate(points), fsd(points), bias(points);
+  svec<int> ix(points + 1);
   float x_in_km, rainfracnew;
   int npts = 0;
 
@@ -112,7 +113,7 @@ void lsp_autoc(int points, float timestep, const float* qgraup, float* qcl, floa
         rain_new[j] = fmax2(rain_new[j], area_new);
       }
     } else if (i_update_precfrac == i_sg_correl) {
-      std::vector<float> qprec(points), area_inc(points);
+      svec<float> qprec(points), area_inc(points);
       for (int i = 1; i <= points; ++i) {
         const int j = i - 1;
         qprec[j] = fmax2(qrain[j] - dpr[j], zero);

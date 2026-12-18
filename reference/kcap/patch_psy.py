@@ -5,7 +5,7 @@ working tree (reference/kcap/README.md).
 usage: patch_psy.py <working dir> <manifest.json> [kernel ...]
 
 Without kernel names it patches every call of a kernel whose module sits at
-the top of <working>/kernel (the physics interface kernels). Every chosen call
+the top of <working>/kernel (the physics interface kernels) or in kernel/stph. Every chosen call
 gets a kcap 'in' record of all its arguments before it (before the cell loop
 around it, for per-cell kernels) and an 'out' record after it (after the loop).
 Map arguments sliced per cell, map(:,cell), are recorded whole. Literal
@@ -22,14 +22,18 @@ import sys
 work, manifest_path = sys.argv[1], sys.argv[2]
 wanted = set(sys.argv[3:])
 if not wanted:
+    # the physics interface kernels, and the stochastic physics kernels (kernel/stph)
     wanted = {re.sub(r"_kernel_mod$", "", os.path.splitext(f)[0])
-              for f in os.listdir(os.path.join(work, "kernel")) if re.search(r"\.[fF]90$", f)}
+              for d in ("kernel", os.path.join("kernel", "stph"))
+              for f in os.listdir(os.path.join(work, d)) if re.search(r"\.[fF]90$", f)}
 
 CALL = re.compile(r"^(\s*)call\s+([a-z0-9_]+)_code\s*\(", re.I)
 RANGE = re.compile(r"^([a-z_][a-z0-9_]*)\s*\(\s*[^,():]+:[^,():]+\)$", re.I)  # array section a(lo:hi)
 IDENT = re.compile(r"^[a-z_][a-z0-9_]*$", re.I)
 COMP = re.compile(r"^([a-z_][a-z0-9_]*)_proxy%data$", re.I)
 SLICE = re.compile(r"^([a-z_][a-z0-9_]*)\s*\(\s*:\s*,\s*cell\s*\)$", re.I)
+# per-cell stencil arguments, recorded whole: name(cell) (the stencil sizes) and name(:,:,cell) (the dofmaps)
+SLICE_STENCIL = re.compile(r"^([a-z_][a-z0-9_]*_stencil_(?:size|dofmap))\s*\(\s*(?::\s*,\s*:\s*,\s*)?cell\s*\)$", re.I)
 
 
 def split_args(s):
@@ -81,16 +85,25 @@ for path in sorted(sites):
             continue
         kernel = kernel_of(m.group(2).lower())
         # gather the whole statement
-        j, stmt = i, line
+        def nocomment(t):  # a trailing ! comment (no quoted strings in these calls)
+            return t.split("!", 1)[0] if "!" in t and "'" not in t and '"' not in t else t
+        j, stmt = i, nocomment(line)
         while stmt.rstrip().endswith("&"):
             j += 1
-            stmt = stmt.rstrip()[:-1] + src[j].lstrip().lstrip("&")
+            if src[j].strip() == "" or src[j].lstrip().startswith("!"):  # comment lines inside the statement
+                continue
+            stmt = stmt.rstrip()[:-1] + nocomment(src[j]).lstrip().lstrip("&")
+        if ")" not in stmt:
+            raise SystemExit(f"{path}:{i+1}: cannot parse the call: {stmt[:200]}")
         args_txt = stmt[stmt.index("(") + 1: stmt.rindex(")")]
         args = []
         for a in split_args(args_txt):
             ms = SLICE.match(a)
+            mst = SLICE_STENCIL.match(a)
             if ms:
                 args.append({"expr": a, "name": ms.group(1), "literal": False, "per_cell": True})
+            elif mst:
+                args.append({"expr": a, "name": mst.group(1), "literal": False, "per_cell": True, "stencil": True})
             elif RANGE.match(a):  # a section such as cell_index(l_bound:u_bound): recorded as the section
                 args.append({"expr": a, "name": RANGE.match(a).group(1), "literal": False, "per_cell": False})
             elif COMP.match(a):
@@ -104,7 +117,7 @@ for path in sorted(sites):
         while k >= 0 and src[k].strip() == "":
             k -= 1
         loop = None
-        mdo = re.match(r"^\s*do\s+cell\s*=\s*([a-z0-9_]+)\s*,\s*([a-z0-9_]+)", src[k], re.I)
+        mdo = re.match(r"^\s*do\s+cell\s*=\s*([a-z0-9_]+)\s*,\s*([a-z0-9_%]+(?:\(\))?)", src[k], re.I)
         if mdo:
             e = j + 1
             while not re.match(r"^\s*end\s*do", src[e], re.I):
@@ -124,7 +137,7 @@ for path in sorted(sites):
         for a in args:
             if not a["literal"] and a["name"].lower() not in seen:
                 seen.add(a["name"].lower())
-                names.append((a["name"], SLICE.match(a["expr"]).group(1) if a["per_cell"] else a["expr"]))
+                names.append((a["name"], a["name"] if a["per_cell"] else a["expr"]))
 
         def block(which):
             out = [f"{ind}call kcap_begin('{key_placeholder}', '{which}')"]

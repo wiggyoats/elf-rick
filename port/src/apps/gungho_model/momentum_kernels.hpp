@@ -23,6 +23,7 @@ using lfric::kernels::max_ndf_vector;
 // (lfric_apps gungho core_dynamics/kinetic_energy_gradient_kernel_mod.F90)
 struct kinetic_energy_gradient_kernel {
   static constexpr const char* name = "kinetic_energy_gradient";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                // r_u
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W2),                               // u
@@ -85,6 +86,7 @@ struct kinetic_energy_gradient_kernel {
 // (lfric_apps gungho transport/common/vorticity_advection_kernel_mod.F90)
 struct vorticity_advection_kernel {
   static constexpr const char* name = "vorticity_advection";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),                                // r_u
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W2),                               // u

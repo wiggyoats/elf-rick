@@ -221,6 +221,21 @@ double NamelistFile::get_real(const std::string& group, const std::string& key) 
   return std::stod(v);
 }
 
+std::vector<int> NamelistFile::get_int_list(const std::string& group, const std::string& key) const {
+  std::vector<int> out;
+  for (std::string v : get_string_list(group, key)) {
+    int repeat = 1;
+    const auto star = v.find('*');
+    if (star != std::string::npos) {
+      repeat = std::stoi(v.substr(0, star));
+      v = v.substr(star + 1);
+    }
+    const int x = std::stoi(v);
+    for (int i = 0; i < repeat; ++i) out.push_back(x);
+  }
+  return out;
+}
+
 std::vector<double> NamelistFile::get_real_list(const std::string& group, const std::string& key) const {
   std::vector<double> out;
   for (std::string v : get_string_list(group, key)) {

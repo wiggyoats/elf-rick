@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "infrastructure/constants.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 
 namespace lfric::physics {
@@ -26,11 +27,13 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context&) {
   const int32_t ndf = r.i4s("ndf_ads1_rand_seed");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("rand_seed_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     rand_seed_code(r.i4s("nlayers_rand_seed"), r.i4("rand_seed_data"), r.r8("latitude_data"),
                    r.r8("longitude_data"), r.i4s("year"), r.i4s("day_of_year"), r.i4s("second_of_day"),
                    r.i4s("per_deg_lat"), ndf, r.i4s("undf_ads1_rand_seed"),
                    r.i4("map_ads1_rand_seed") + std::size_t(cell - 1) * ndf);
+  });
 }
 
 }  // namespace

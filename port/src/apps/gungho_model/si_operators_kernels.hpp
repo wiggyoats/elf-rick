@@ -9,6 +9,7 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/coordinates.hpp"
 #include "science/fem_kernels.hpp"
 #include "science/idealised.hpp"
@@ -45,6 +46,7 @@ using psy::scalar;
 // coord_system and scaled_radius scalars.
 struct w2_normalisation_kernel {
   static constexpr const char* name = "w2_normalisation";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),                                // normalisation
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),           // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),       // panel_id
@@ -178,6 +180,7 @@ struct BasisAs {
 template <class Real>
 struct sample_eos_operators_kernel {
   static constexpr const char* name = "sample_eos_operators";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -235,6 +238,7 @@ struct sample_eos_operators_kernel {
 template <class Real>
 struct project_eos_operators_kernel {
   static constexpr const char* name = "project_eos_operators";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -595,6 +599,156 @@ struct weighted_div_kernel {
   }
 };
 
+// weighted_proj_theta2_bd_kernel: the side-face part of ptheta2 (theta on a face is the mean of the two cells that
+// share it, a depth-1 CROSS stencil). Cells without all four neighbours are skipped (LFRic ticket #2958). The
+// Fortran converts its basis functions, weights and normals to r_solver before use; so do the casts here.
+template <class Real>
+struct weighted_proj_theta2_bd_kernel {
+  static constexpr const char* name = "weighted_proj_theta2_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, Wtheta, W2),                         // projection
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS)));                // theta
+  static constexpr auto meta_funcs = psy::funcs(psy::func(Wtheta, GH_BASIS), psy::func(W2, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& projection,
+                               const psy::in_stencil<Real>& theta, const psy::FaceBasis& wt_basis_face,
+                               const psy::FaceBasis& w2_basis_face, const int nfaces_re_h,
+                               const psy::ReferenceNormals& outward_normals, const psy::AdjacentFaces& adjacent_face,
+                               const psy::FaceQuadrature& qr) const {
+    if (theta.size() < 5) return;
+    const int ndf_wt = theta.ndf(), ndf_w2 = projection.ndf_from();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real theta_at_fquad = 0, theta_next_at_fquad = 0;
+          for (int df = 0; df < ndf_wt; ++df) {
+            theta_at_fquad = theta_at_fquad + theta(0, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face));
+            theta_next_at_fquad =
+                theta_next_at_fquad + theta(face + 1, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face_next));
+          }
+          const Real theta_av = Real(0.5) * (theta_at_fquad + theta_next_at_fquad);
+          for (int df2 = 0; df2 < ndf_w2; ++df2) {
+            Real v_dot_n = 0;
+            for (int d = 0; d < 3; ++d)
+              v_dot_n = v_dot_n + static_cast<Real>(w2_basis_face(d, df2, qp, face)) *
+                                      static_cast<Real>(outward_normals(d, face));
+            const Real flux_term = static_cast<Real>(qr.wqp_f(qp, face)) * theta_av * v_dot_n;
+            for (int dft = 0; dft < ndf_wt; ++dft)
+              projection(k, dft, df2) =
+                  projection(k, dft, df2) + static_cast<Real>(wt_basis_face(0, dft, qp, face)) * flux_term;
+          }
+        }
+      }
+  }
+};
+
+// weighted_proj_2theta_bd_kernel: the side-face part of p2theta (exner on a face is the mean of the two cells that
+// share it).
+template <class Real>
+struct weighted_proj_2theta_bd_kernel {
+  static constexpr const char* name = "weighted_proj_2theta_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, W2, Wtheta),                // projection
+                field(GH_REAL, GH_READ, W3, psy::STENCIL(psy::CROSS)),            // exner
+                field(GH_REAL, GH_READ, Wtheta));                                 // moist_dyn_factor
+  static constexpr auto meta_funcs =
+      psy::funcs(psy::func(W2, GH_BASIS), psy::func(Wtheta, GH_BASIS), psy::func(W3, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& projection,
+                               const psy::in_stencil<Real>& exner, const psy::in<Real>& moist_dyn_factor,
+                               const psy::FaceBasis& w2_basis_face, const psy::FaceBasis& wt_basis_face,
+                               const psy::FaceBasis& w3_basis_face, const int nfaces_re_h,
+                               const psy::ReferenceNormals& outward_normals, const psy::AdjacentFaces& adjacent_face,
+                               const psy::FaceQuadrature& qr) const {
+    if (exner.size() < 5) return;
+    const int ndf_w3 = exner.ndf(), ndf_wt = moist_dyn_factor.ndf(), ndf_w2 = projection.ndf_to();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real exner_at_fquad = 0, exner_next_at_fquad = 0;
+          for (int df = 0; df < ndf_w3; ++df) {
+            exner_at_fquad = exner_at_fquad + exner(0, df, k) * static_cast<Real>(w3_basis_face(0, df, qp, face));
+            exner_next_at_fquad =
+                exner_next_at_fquad + exner(face + 1, df, k) * static_cast<Real>(w3_basis_face(0, df, qp, face_next));
+          }
+          const Real exner_av = Real(0.5) * (exner_at_fquad + exner_next_at_fquad);
+          for (int df0 = 0; df0 < ndf_wt; ++df0) {
+            Real normal[3];
+            for (int d = 0; d < 3; ++d)
+              normal[d] = static_cast<Real>(outward_normals(d, face)) * moist_dyn_factor(df0, k) *
+                          static_cast<Real>(wt_basis_face(0, df0, qp, face));
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              Real dot = 0;
+              for (int d = 0; d < 3; ++d) dot = dot + static_cast<Real>(w2_basis_face(d, df2, qp, face)) * normal[d];
+              const Real integrand = static_cast<Real>(qr.wqp_f(qp, face)) * exner_av * dot;
+              projection(k, df2, df0) = projection(k, df2, df0) - integrand;
+            }
+          }
+        }
+      }
+  }
+};
+
+// weighted_div_bd_kernel: the side-face part of the weighted divergence. v_dot_n is formed in r_def and then
+// converted to r_solver, as the Fortran does.
+template <class Real>
+struct weighted_div_bd_kernel {
+  static constexpr const char* name = "weighted_div_bd";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(GH_REAL, GH_READWRITE, W2, W3),                       // div
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS)));          // theta
+  static constexpr auto meta_funcs =
+      psy::funcs(psy::func(W2, GH_BASIS), psy::func(W3, GH_BASIS), psy::func(Wtheta, GH_BASIS));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::ADJACENT_FACE);
+  static constexpr auto meta_reference_element =
+      psy::reference_element_properties(psy::OUTWARD_NORMALS_TO_HORIZONTAL_FACES);
+  static constexpr auto gh_shape = psy::GH_QUADRATURE_FACE;
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<Real>& div,
+                               const psy::in_stencil<Real>& theta, const psy::FaceBasis& w2_basis_face,
+                               const psy::FaceBasis& w3_basis_face, const psy::FaceBasis& wt_basis_face,
+                               const int nfaces_re_h, const psy::ReferenceNormals& outward_normals,
+                               const psy::AdjacentFaces& adjacent_face, const psy::FaceQuadrature& qr) const {
+    if (theta.size() < 5) return;
+    const int ndf_w2 = div.ndf_to(), ndf_w3 = div.ndf_from(), ndf_wt = theta.ndf();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int face = 0; face < nfaces_re_h; ++face) {
+        const int face_next = adjacent_face(face);
+        for (int qp = 0; qp < qr.nqp_f; ++qp) {
+          Real theta_at_fquad = 0, theta_next_at_fquad = 0;
+          for (int df = 0; df < ndf_wt; ++df) {
+            theta_at_fquad = theta_at_fquad + theta(0, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face));
+            theta_next_at_fquad =
+                theta_next_at_fquad + theta(face + 1, df, k) * static_cast<Real>(wt_basis_face(0, df, qp, face_next));
+          }
+          for (int df3 = 0; df3 < ndf_w3; ++df3)
+            for (int df2 = 0; df2 < ndf_w2; ++df2) {
+              r_def v_dot_n_rdef = 0.0;
+              for (int d = 0; d < 3; ++d)
+                v_dot_n_rdef = v_dot_n_rdef + w2_basis_face(d, df2, qp, face) * outward_normals(d, face);
+              const Real v_dot_n = static_cast<Real>(v_dot_n_rdef);
+              const Real this_bd_term = v_dot_n * theta_at_fquad;
+              const Real next_bd_term = -v_dot_n * theta_next_at_fquad;
+              const Real integrand = static_cast<Real>(qr.wqp_f(qp, face)) *
+                                     static_cast<Real>(w3_basis_face(0, df3, qp, face)) * Real(0.5) *
+                                     (this_bd_term + next_bd_term);
+              div(k, df2, df3) = div(k, df2, df3) - integrand;
+            }
+        }
+      }
+  }
+};
+
 // compound_operator_kernel: compound = tau (mass matrix)(differential
 // matrix)(field), the field scaling each column of the product.
 template <class Real>
@@ -630,6 +784,7 @@ struct compound_operator_kernel {
 template <class Real>
 struct eliminated_theta_q22_kernel {
   static constexpr const char* name = "eliminated_theta_q22";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                // q22
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth
@@ -797,6 +952,7 @@ LFRIC_KERNEL r_def damping_layer_func(const r_def height, const r_def dl_strengt
 // modules.
 struct compute_dl_matrix_kernel {
   static constexpr const char* name = "compute_dl_matrix";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                 // mm
                                               field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),           // chi
                                               field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),       // panel_id
@@ -822,7 +978,6 @@ struct compute_dl_matrix_kernel {
     namespace coords = lfric::coords;
     const int ndf_chi = chi.ndf();
     const int ipanel = static_cast<int>(panel_id(0, 0));
-    const r_def scaled_radius = transform.scaled_radius;
     // factor: dt for the vertical faces (the last 2 dofs at lowest order)
     r_def factor[6];
     for (int df = 0; df < 6; ++df) factor[df] = df >= 4 ? dt : 0.0;
@@ -851,10 +1006,8 @@ struct compute_dl_matrix_kernel {
           if (planar) {  // the height is chi_3, with no latitude taper
             mu = damping_layer_func(x3, dl_str, dl_base, domain_height, 0.0);
           } else {
-            // chi2llr (native, unrotated): alphabetar2llr
-            r_def xx, yy, zz, lon, lat, r;
-            coords::alphabetar2xyz(x1, x2, x3 + scaled_radius, ipanel, xx, yy, zz);
-            lfric::idealised::xyz2llr(xx, yy, zz, lon, lat, r);
+            r_def lon, lat, r;
+            lfric::kernels::chi2llr(transform, x1, x2, x3, ipanel, lon, lat, r);
             const r_def z = r - planet_radius;
             mu = damping_layer_func(z, dl_str, dl_base, domain_height, by_latitude ? lat : 0.0);
           }
@@ -911,6 +1064,217 @@ struct operator_x_plus_ay_kernel {
     for (int k = 0; k < col.nlayers; ++k)
       for (int i = 0; i < x.ndf_to(); ++i)
         for (int j = 0; j < x.ndf_from(); ++j) x_plus_ay(k, i, j) = x(k, i, j) + a * y(k, i, j);
+  }
+};
+
+
+// The W2 dofs of the lowest-order cube (W, S, E, N, B, T) and the cells of the Helmholtz stencil.
+namespace helm {
+enum { W2_W = 0, W2_S = 1, W2_E = 2, W2_N = 3, W2_B = 4, W2_T = 5 };
+enum { centre = 0, west = 1, south = 2, east = 3, north = 4, down = 5, up = 6, downdown = 7, upup = 8 };
+}  // namespace helm
+
+// Port of helmholtz_operator_kernel_mod, through psykal_lite's invoke_helmholtz_operator_kernel_type: the pressure
+// equation left when wind, density and potential temperature are eliminated from the linear system, with the wind's
+// mass matrix replaced by its lumped diagonal. Nine values per cell: its own, its four neighbours', and two above and
+// below. The W2 fields are read at the neighbours through hb_lumped_inv's CROSS2D dofmap (smap_w2), the operators
+// at the cells of the LITE_CELL_STENCIL, as the Fortran does. `masked`: the LAM's W2 mask is given; without it the
+// mask is one (the Fortran's mask field of ones), and any W2 field may be passed in its place.
+template <class Real>
+struct helmholtz_operator_kernel {
+  static constexpr const char* name = "helmholtz_operator";
+  bool masked = false;
+  static constexpr auto meta_args = psy::args(field_vector<9>(GH_REAL, GH_WRITE, W3),               // helmholtz
+                                              field(GH_REAL, GH_READ, W2, psy::STENCIL(psy::CROSS2D)),  // hb_lumped_inv
+                                              field(GH_REAL, GH_READ, W2),                          // u_normalisation
+                                              psy::operator_(GH_REAL, GH_READ, W2, W3),              // div_star
+                                              field(GH_REAL, GH_READ, Wtheta),                      // mt_lumped_inv
+                                              psy::operator_(GH_REAL, GH_READ, Wtheta, W2),          // ptheta2v
+                                              psy::operator_(GH_REAL, GH_READ, W3, W2),              // compound_div
+                                              psy::operator_(GH_REAL, GH_READ, W3, W3),              // m3_exner_star
+                                              psy::operator_(GH_REAL, GH_READ, W3, Wtheta),          // p3theta
+                                              field(GH_REAL, GH_READ, W2),                          // w2_mask
+                                              scalar(GH_REAL, GH_READ),                             // tau_u_dt_cp
+                                              scalar(GH_REAL, GH_READ),                             // tau_t_dt
+                                              scalar(GH_REAL, GH_READ));                            // tau_r_dt
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::LITE_CELL_STENCIL);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<9, Real>& helm,
+                               const psy::in_stencil2d<Real>& hb, const psy::in<Real>& un,
+                               const psy::in_operator<Real>& div_star, const psy::in<Real>& mt_inv,
+                               const psy::in_operator<Real>& ptheta2v, const psy::in_operator<Real>& compound_div,
+                               const psy::in_operator<Real>& m3_exner_star, const psy::in_operator<Real>& p3theta,
+                               const psy::in<Real>& w2_mask, const Real tau_u_dt_cp, const Real tau_t_dt,
+                               const Real tau_r_dt, const psy::LiteCellStencil& cell_stencil) const {
+    using namespace helm;
+    enum { c_ = 0, n_, e_, s_, w_, u_, uu_, d_, dd_ };  // the order of the nine fields
+    const int nlayers = col.nlayers;
+    const int t_d = 0, t_u = 1;  // Wtheta dofs: bottom and top of the cell
+    // The face of each neighbour that the cell's face d1 is (smap_w2(d2, 2, d1) == smap_w2(d1, 1, 1)); missing
+    // neighbours get d1.
+    int adjacent_face[4];
+    for (int d1 = 0; d1 < 4; ++d1) {
+      adjacent_face[d1] = -1;
+      if (hb.size(d1) > 1)
+        for (int d2 = 0; d2 < 4; ++d2)
+          if (hb.index(d1, 1, d2) == hb.index(0, 0, d1)) adjacent_face[d1] = d2;
+    }
+    for (int d1 = 0; d1 < 4; ++d1)
+      if (adjacent_face[d1] == -1) adjacent_face[d1] = d1;
+    const auto mask = [&](const int i) { return masked ? w2_mask.dof(i) : Real(1); };
+    for (int k = 0; k < nlayers; ++k) {
+      // a_op(df, e): minus the scaled, lumped-inverse pressure gradient at W2 dof df of stencil entry e.
+      Real a_op[6][9];
+      for (int df = 0; df < 6; ++df) {
+        for (int e = 0; e < 9; ++e) a_op[df][e] = 0;
+        {
+          const int i = hb.index(0, 0, df) + k;
+          a_op[df][centre] = -un.dof(i) * mask(i) * hb.data(i) * div_star(k, df, 0);
+        }
+        int ec = 0;
+        for (int e = 1; e <= 4; ++e)
+          if (hb.size(e - 1) > 1) {
+            ec = ec + 1;
+            const int i = hb.index(e - 1, 1, df) + k;
+            a_op[df][e] = -un.dof(i) * mask(i) * hb.data(i) * div_star.at_cell(cell_stencil(ec), k, df, 0);
+          }
+        const int here = un.index(df) + k;
+        if (k > 1) a_op[df][downdown] = -un.dof(here - 2) * mask(here - 2) * hb.data(here - 2) * div_star(k - 2, df, 0);
+        if (k > 0) a_op[df][down] = -un.dof(here - 1) * mask(here - 1) * hb.data(here - 1) * div_star(k - 1, df, 0);
+        if (k < nlayers - 1) a_op[df][up] = -un.dof(here + 1) * mask(here + 1) * hb.data(here + 1) * div_star(k + 1, df, 0);
+        if (k < nlayers - 2) a_op[df][upup] = -un.dof(here + 2) * mask(here + 2) * hb.data(here + 2) * div_star(k + 2, df, 0);
+      }
+      // No flow through the bottom and top of the domain.
+      if (k == 0)
+        for (int e = centre; e <= north; ++e) a_op[W2_B][e] = 0;
+      if (k == 1) a_op[W2_B][down] = 0;
+      if (k == 2) a_op[W2_B][downdown] = 0;
+      if (k == nlayers - 3) a_op[W2_T][upup] = 0;
+      if (k == nlayers - 2) a_op[W2_T][up] = 0;
+      if (k == nlayers - 1)
+        for (int e = centre; e <= north; ++e) a_op[W2_T][e] = 0;
+      for (int df = 0; df < 6; ++df)
+        for (int e = 0; e < 9; ++e) a_op[df][e] = tau_u_dt_cp * a_op[df][e];
+
+      // b_op(dft, vertical W2 dof, layer offset -1..1 stored as 0..2)
+      Real b_op[2][2][3];
+      for (int df = 0; df < 2; ++df)
+        for (int v = 0; v < 2; ++v) {
+          b_op[df][v][0] = k > 0 ? mt_inv(df, k - 1) * ptheta2v(k - 1, df, W2_B + v) : Real(0);
+          b_op[df][v][1] = mt_inv(df, k) * ptheta2v(k, df, W2_B + v);
+          b_op[df][v][2] = k < nlayers - 1 ? mt_inv(df, k + 1) * ptheta2v(k + 1, df, W2_B + v) : Real(0);
+          for (int l = 0; l < 3; ++l) b_op[df][v][l] = tau_t_dt * b_op[df][v][l];
+        }
+      const auto b = [&](const int dft, const int v, const int offset) { return b_op[dft][v][offset + 1]; };
+
+      Real ec_op[6], d_op[2];
+      for (int df = 0; df < 6; ++df) ec_op[df] = -tau_r_dt * compound_div(k, 0, df);
+      for (int df = 0; df < 2; ++df) d_op[df] = -p3theta(k, 0, df);
+      const Real f_op = m3_exner_star(k, 0, 0);
+
+      helm(e_, 0, k) = ec_op[W2_E] * a_op[adjacent_face[W2_E]][east];
+      helm(w_, 0, k) = ec_op[W2_W] * a_op[adjacent_face[W2_W]][west];
+      helm(n_, 0, k) = ec_op[W2_N] * a_op[adjacent_face[W2_N]][north];
+      helm(s_, 0, k) = ec_op[W2_S] * a_op[adjacent_face[W2_S]][south];
+      helm(u_, 0, k) = ec_op[W2_T] * a_op[W2_B][up];
+      helm(d_, 0, k) = ec_op[W2_B] * a_op[W2_T][down];
+      helm(uu_, 0, k) = 0;
+      helm(dd_, 0, k) = 0;
+      helm(c_, 0, k) = ec_op[W2_E] * a_op[W2_E][centre] + ec_op[W2_W] * a_op[W2_W][centre] +
+                       ec_op[W2_N] * a_op[W2_N][centre] + ec_op[W2_S] * a_op[W2_S][centre] +
+                       ec_op[W2_T] * a_op[W2_T][centre] + ec_op[W2_B] * a_op[W2_B][centre];
+
+      helm(u_, 0, k) = helm(u_, 0, k) +
+                       d_op[t_u] * (b(t_d, t_u, 1) * a_op[W2_T][up] + b(t_d, t_d, 1) * a_op[W2_B][up] +
+                                    b(t_u, t_u, 0) * a_op[W2_B][up]) +
+                       d_op[t_d] * b(t_d, t_u, 0) * a_op[W2_B][up];
+      helm(d_, 0, k) = helm(d_, 0, k) +
+                       d_op[t_d] * (b(t_u, t_d, -1) * a_op[W2_B][down] + b(t_u, t_u, -1) * a_op[W2_T][down] +
+                                    b(t_d, t_d, 0) * a_op[W2_T][down]) +
+                       d_op[t_u] * b(t_u, t_d, 0) * a_op[W2_T][down];
+      helm(uu_, 0, k) = helm(uu_, 0, k) + d_op[t_u] * b(t_d, t_u, 1) * a_op[W2_B][upup];
+      helm(dd_, 0, k) = helm(dd_, 0, k) + d_op[t_d] * b(t_u, t_d, -1) * a_op[W2_T][downdown];
+      helm(c_, 0, k) = helm(c_, 0, k) +
+                       d_op[t_u] * (b(t_d, t_d, 1) * a_op[W2_T][centre] + b(t_u, t_u, 0) * a_op[W2_T][centre] +
+                                    b(t_u, t_d, 0) * a_op[W2_B][centre]) +
+                       d_op[t_d] * (b(t_u, t_u, -1) * a_op[W2_B][centre] + b(t_d, t_u, 0) * a_op[W2_T][centre] +
+                                    b(t_d, t_d, 0) * a_op[W2_B][centre]);
+      helm(c_, 0, k) = helm(c_, 0, k) + f_op;
+    }
+  }
+};
+
+// Port of elim_helmholtz_operator_kernel_mod, through psykal_lite's invoke_elim_helmholtz_operator_kernel_type: the
+// pressure operator when theta has been eliminated analytically. As helmholtz_operator, without the separate theta
+// terms: they are in q32_theta and q22. The stencil is hb_lumped_inv's CROSS dofmap (smap_w2(df, e)) and the
+// LITE_CELL_STENCIL, entry by entry. The W2 mask is one: the port has no LAM with this kernel, and takes no mask.
+template <class Real>
+struct elim_helmholtz_operator_kernel {
+  static constexpr const char* name = "elim_helmholtz_operator";
+  static constexpr auto meta_args = psy::args(field_vector<9>(GH_REAL, GH_WRITE, W3),               // helmholtz
+                                              field(GH_REAL, GH_READ, W2, psy::STENCIL(psy::CROSS)),  // hb_lumped_inv
+                                              field(GH_REAL, GH_READ, W2),                          // u_normalisation
+                                              psy::operator_(GH_REAL, GH_READ, W2, W3),              // div_star
+                                              psy::operator_(GH_REAL, GH_READ, W3, W3),              // m3_exner_star
+                                              psy::operator_(GH_REAL, GH_READ, W3, W2),              // q32_rho
+                                              psy::operator_(GH_REAL, GH_READ, W3, W2),              // q32_theta
+                                              scalar(GH_REAL, GH_READ),                             // tau_u_dt_cp
+                                              scalar(GH_REAL, GH_READ),                             // tau_r_dt
+                                              scalar(GH_REAL, GH_READ));                            // tau_t_dt
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::LITE_CELL_STENCIL);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<9, Real>& helm,
+                               const psy::in_stencil<Real>& hb, const psy::in<Real>& un,
+                               const psy::in_operator<Real>& div_star, const psy::in_operator<Real>& m3_exner_star,
+                               const psy::in_operator<Real>& q32_rho, const psy::in_operator<Real>& q32_theta,
+                               const Real tau_u_dt_cp, const Real tau_r_dt, const Real tau_t_dt,
+                               const psy::LiteCellStencil& cell_stencil) const {
+    using namespace helm;
+    enum { c_ = 0, n_, e_, s_, w_, u_, uu_, d_, dd_ };
+    const int nlayers = col.nlayers;
+    // smap_w2(d2, 1 + d1) == smap_w2(d1, 1); a face with no match keeps d1.
+    int adjacent_face[4];
+    for (int d1 = 0; d1 < 4; ++d1) {
+      adjacent_face[d1] = d1;
+      for (int d2 = 0; d2 < 4; ++d2)
+        if (hb.index(1 + d1, d2) == hb.index(0, d1)) adjacent_face[d1] = d2;
+    }
+    for (int k = 0; k < nlayers; ++k) {
+      Real a_op[6][7];
+      for (int df = 0; df < 6; ++df) {
+        for (int e = 0; e < 7; ++e) a_op[df][e] = 0;
+        for (int e = 0; e < cell_stencil.size(); ++e) {
+          const int c = cell_stencil(e);
+          if (c < 0) continue;  // the Fortran reads cell 0's column, out of the array
+          const int i = hb.index(e, df) + k;
+          a_op[df][e] = -un.dof(i) * Real(1) * hb.data(i) * div_star.at_cell(c, k, df, 0) * tau_u_dt_cp;
+        }
+        const int here = un.index(df) + k;
+        if (k > 0) a_op[df][down] = -un.dof(here - 1) * Real(1) * hb.data(here - 1) * div_star(k - 1, df, 0) * tau_u_dt_cp;
+        if (k < nlayers - 1) a_op[df][up] = -un.dof(here + 1) * Real(1) * hb.data(here + 1) * div_star(k + 1, df, 0) * tau_u_dt_cp;
+      }
+      if (k == 0)
+        for (int e = centre; e <= north; ++e) a_op[W2_B][e] = 0;
+      if (k == 1) a_op[W2_B][down] = 0;
+      if (k == nlayers - 2) a_op[W2_T][up] = 0;
+      if (k == nlayers - 1)
+        for (int e = centre; e <= north; ++e) a_op[W2_T][e] = 0;
+      Real b_op[6];
+      for (int df = 0; df < 6; ++df) b_op[df] = tau_r_dt * q32_rho(k, 0, df) + tau_t_dt * q32_theta(k, 0, df);
+      const Real c_op = m3_exner_star(k, 0, 0);
+      helm(e_, 0, k) = -b_op[W2_E] * a_op[adjacent_face[W2_E]][east];
+      helm(w_, 0, k) = -b_op[W2_W] * a_op[adjacent_face[W2_W]][west];
+      helm(n_, 0, k) = -b_op[W2_N] * a_op[adjacent_face[W2_N]][north];
+      helm(s_, 0, k) = -b_op[W2_S] * a_op[adjacent_face[W2_S]][south];
+      helm(u_, 0, k) = -b_op[W2_T] * a_op[W2_B][up];
+      helm(d_, 0, k) = -b_op[W2_B] * a_op[W2_T][down];
+      helm(uu_, 0, k) = 0;
+      helm(dd_, 0, k) = 0;
+      helm(c_, 0, k) = -b_op[W2_E] * a_op[W2_E][centre] - b_op[W2_W] * a_op[W2_W][centre] -
+                       b_op[W2_N] * a_op[W2_N][centre] - b_op[W2_S] * a_op[W2_S][centre] -
+                       b_op[W2_T] * a_op[W2_T][centre] - b_op[W2_B] * a_op[W2_B][centre];
+      helm(c_, 0, k) = helm(c_, 0, k) + c_op;
+    }
   }
 };
 

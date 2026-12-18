@@ -20,7 +20,8 @@ void albpft(bool l_getprofile, int land_pts, int ilayers, int albpft_call, int c
   const bool l_niso_direct = jules_radiation_mod::l_niso_direct;
   if (albpft_call < 0 || albpft_call > 2) throw std::runtime_error("albpft: albpft_call must be 0, 1 or 2");
   if (albpft_call != 0) throw std::runtime_error("albpft: albpft_call /= 0 (l_albedo_obs) not ported");
-  if (stochastic_physics_run_mod::l_rp2) throw std::runtime_error("albpft: l_rp2 not ported");
+  namespace rp = stochastic_physics_run_mod;
+  const bool rp2b = rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b;  // (alnir, alpar, omega, omnir perturbed)
 
   double alpl = 0.0, om = 0.0, taul = 0.0;
   A1<double> rnet_dir(0, ilayers), rnet_dif(0, ilayers), dabeer_dla(0, ilayers);
@@ -41,8 +42,10 @@ void albpft(bool l_getprofile, int land_pts, int ilayers, int albpft_call, int c
   }
 
   for (int n = 1; n <= npft; ++n) {
-    const double omega_arr[2] = {pftparm::omega[n - 1], pftparm::omnir[n - 1]};
-    const double alpa_arr[2] = {pftparm::alpar[n - 1], pftparm::alnir[n - 1]};
+    const double omega_arr[2] = {rp2b ? rp::omega_rp[n - 1] : pftparm::omega[n - 1],
+                                 rp2b ? rp::omnir_rp[n - 1] : pftparm::omnir[n - 1]};
+    const double alpa_arr[2] = {rp2b ? rp::alpar_rp[n - 1] : pftparm::alpar[n - 1],
+                                rp2b ? rp::alnir_rp[n - 1] : pftparm::alnir[n - 1]};
     const double can_struct_a = pftparm::can_struct_a[n - 1];
     const int orient = pftparm::orient[n - 1];
 

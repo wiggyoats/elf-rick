@@ -1,0 +1,629 @@
+// The physics fields of ancil_option 'fixed' with a start dump: see ancil.hpp.
+//
+// Order as lfric_atm's gungho_init_fields: init_fd_prognostics_dump's extra reads (soil, tile temperatures, canopy
+// water, sea ice, snow), init_variable_fields (the time-varying ancillaries on their yearly interpolating axes),
+// read_state (the static ancillaries), then process_inputs_alg's kernels.
+#include <netcdf.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <regex>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "apps/gungho_model/ancil.hpp"
+#include "apps/gungho_model/time_axis.hpp"
+#include "infrastructure/log.hpp"
+#include "physics/jules/modules/jules_control_init_mod.hpp"
+#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "physics/jules/modules/jules_vegetation_mod.hpp"
+#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+
+namespace gungho_model::ancil {
+
+using atm::Fld;
+using lfric::log_event;
+namespace jc = lfric::physics::jules_control_init_mod;
+
+namespace {
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dates, time axes and their interpolation: time_axis.hpp
+
+Dur population_frequency(const std::string& f) {
+  Dur u;
+  if (f == "daily") u.seconds = 86400.0;
+  else if (f == "five_days") u.seconds = 5 * 86400.0;
+  else if (f == "monthly") u.months = 1;
+  else throw std::runtime_error("ancillary: population frequency '" + f + "' is not ported");
+  return u;
+}
+
+
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fields of the store
+
+bool usable(atm::Store& store, const std::string& name) {
+  if (!store.has(name)) return false;
+  const Fld& f = store[name];
+  return !f.empty && f.fs;
+}
+
+// the index of value k (a level of a 3D field, a data value of a 2D multidata field) of cell c
+std::size_t index_of(const Fld& f, const int cell, const int k) {
+  const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(cell, 0));
+  return f.nlay == 1 ? base * static_cast<std::size_t>(f.ndata) + static_cast<std::size_t>(k) : base + static_cast<std::size_t>(k);
+}
+
+// the number of values per cell the field takes from a file variable: levels of a 3D field, values per dof of a 2D one
+int nvalues(const Fld& f) {
+  if (f.nlay == 1) return f.ndata;
+  if (f.ndata != 1) throw std::runtime_error("ancillary: the 3D field " + f.name + " has several values per dof");
+  return f.fs->kind() == lfric::FsKind::Wtheta ? f.nlay + 1 : f.nlay;
+}
+
+// Sets every local cell's values from value(k, gid)
+void fill(Fld& f, const std::function<double(std::size_t k, std::size_t gid)>& value) {
+  const lfric::Mesh& mesh = f.fs->mesh();
+  const int nk = nvalues(f);
+  for (int c = 0; c < mesh.ncells_2d(); ++c) {
+    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(c));
+    for (int k = 0; k < nk; ++k) {
+      const std::size_t i = index_of(f, c, k);
+      if (f.is_int)
+        f.i[i] = static_cast<std::int32_t>(value(static_cast<std::size_t>(k), gid));
+      else
+        f.r[i] = value(static_cast<std::size_t>(k), gid);
+    }
+  }
+}
+
+std::size_t nface_of(const Fld& f) { return static_cast<std::size_t>(f.fs->mesh().local_mesh().ncells_global); }
+
+// A variable of dimensions (cells) or (values, cells) into a field
+void fill_static(Fld& f, const Variable& v, const std::string& what) {
+  const std::size_t nk = static_cast<std::size_t>(nvalues(f)), nface = nface_of(f);
+  if (v.dims.back() != nface || v.values.size() != nk * nface)
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  fill(f, [&](const std::size_t k, const std::size_t gid) { return v.values[k * nface + gid]; });
+}
+
+// A time-varying variable (time, values, cells) or, with `values_first`, (values, time, cells), at the window's
+// two records, interpolated in time
+void fill_time(Fld& f, const Variable& v, const Window& w, const bool values_first, const std::string& what) {
+  const std::size_t nk = static_cast<std::size_t>(nvalues(f)), nface = nface_of(f);
+  std::size_t nt = 0;
+  if (v.dims.size() == 3) nt = values_first ? v.dims[1] : v.dims[0];
+  else nt = v.dims.size() == 2 ? v.dims[0] : 0;
+  const bool none = v.dims.size() == 2;  // (time, cells): one value per cell
+  if (v.dims.back() != nface || nt == 0 || v.values.size() != nt * nk * nface ||
+      (none && nk != 1) || (v.dims.size() == 3 && (values_first ? v.dims[0] : v.dims[1]) != nk))
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  const auto at = [&](const int rec, const std::size_t k, const std::size_t gid) {
+    const std::size_t r = static_cast<std::size_t>(rec);
+    return values_first ? v.values[(k * nt + r) * nface + gid] : v.values[(r * nk + k) * nface + gid];
+  };
+  fill(f, [&](const std::size_t k, const std::size_t gid) { return interpolate(w, at(w.rec1, k, gid), at(w.rec2, k, gid)); });
+}
+
+
+// A time-varying variable (ndata, time, levels, cells) into a field of ndata values per dof and levels, ndata-first (a
+// cell's value of level k and data i at k * ndata + i), at the window's two records, interpolated in time
+void fill_time_ndata_first(Fld& f, const Variable& v, const Window& w, const std::string& what) {
+  const std::size_t ndata = static_cast<std::size_t>(f.ndata), nface = nface_of(f);
+  if (f.nlay <= 1 || v.dims.size() != 4 || v.dims[0] != ndata || v.dims[3] != nface)
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  const std::size_t nt = v.dims[1], nl = v.dims[2];
+  const std::size_t nlev = f.fs->kind() == lfric::FsKind::Wtheta ? static_cast<std::size_t>(f.nlay) + 1 : static_cast<std::size_t>(f.nlay);
+  if (nl != nlev || v.values.size() != ndata * nt * nl * nface)
+    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
+  const lfric::Mesh& mesh = f.fs->mesh();
+  for (int c = 0; c < mesh.ncells_2d(); ++c) {
+    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(c));
+    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * ndata;
+    for (std::size_t k = 0; k < nl; ++k)
+      for (std::size_t i = 0; i < ndata; ++i) {
+        const auto at = [&](const int rec) { return v.values[((i * nt + static_cast<std::size_t>(rec)) * nl + k) * nface + gid]; };
+        f.r[base + k * ndata + i] = interpolate(w, at(w.rec1), at(w.rec2));
+      }
+  }
+}
+
+// the index of the first value of cell c of a field of one dof per cell (ndata values)
+std::size_t cell_base(const Fld& f, const int c) {
+  return static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * static_cast<std::size_t>(f.ndata);
+}
+
+// multi_insert_kernel: ndata values of `in` into `out` from (one-based) start_ind, in each owned cell
+void multi_insert_cells(Fld& out, const Fld& in, const int nowned, const int start_ind, const int ndata) {
+  for (int c = 0; c < nowned; ++c)
+    for (int i = 0; i < ndata; ++i) {
+      const std::size_t o = cell_base(out, c) + static_cast<std::size_t>(i + start_ind - 1), n = cell_base(in, c) + static_cast<std::size_t>(i);
+      if (out.is_int) out.i[o] = static_cast<std::int32_t>(in.r[n]);
+      else out.r[o] = in.r[n];
+    }
+}
+
+// process_ssi_kernel (without amip_ice_thick, and with the sea ice not coupled): the sea ice tiles' fractions from the
+// ancillary's, and the sea tile the rest
+void process_ssi(Fld& tile_fraction, const Fld& sea_ice_fraction, const int nowned) {
+  const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
+            n_sea_ice = jc::n_sea_ice_tile;
+  const double min_sea_ice_frac = 0.1;  // (l_couple_sea_ice is false)
+  for (int c = 0; c < nowned; ++c) {
+    const std::size_t tf = cell_base(tile_fraction, c), si = cell_base(sea_ice_fraction, c);
+    double tot_ice = 0.0;
+    for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
+    double sum_land = 0.0;
+    for (int i = 0; i < n_land; ++i) sum_land = sum_land + tile_fraction.r[tf + static_cast<std::size_t>(i)];
+    double tot_land = std::min(sum_land, 1.0);
+    double tot_land_r_um = std::min(sum_land, 1.0);
+    const double sea_frac = tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)];
+    if (tot_land < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land = 1.0;
+    if (tot_land_r_um < 1.0 && sea_frac == 0.0 && tot_ice == 0.0) tot_land_r_um = 1.0;
+    tot_ice = 0.0;
+    int i_sice = 0;
+    for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) {
+      ++i_sice;
+      if (sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] > min_sea_ice_frac && tot_land_r_um < 1.0)
+        tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = sea_ice_fraction.r[si + static_cast<std::size_t>(i_sice - 1)] * (1.0 - tot_land_r_um);
+      else
+        tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = 0.0;
+      tot_ice = tot_ice + tile_fraction.r[tf + static_cast<std::size_t>(i - 1)];
+    }
+    tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)] = std::max(1.0 - tot_land - tot_ice, 0.0);
+  }
+}
+
+// populate_model_fields: each field of the axis from the interpolation of its two records at the model date
+void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Date& time_origin, const bool log) {
+  const Window w = window_of(a, date, time_origin);
+  for (const AxisField& f : a.fields) {
+    if (log) log_event("Updating " + f.field);
+    if (f.ndata_first) fill_time_ndata_first(store[f.field], read_variable(a.path, f.variable), w, f.field);
+    else fill_time(store[f.field], read_variable(a.path, f.variable), w, f.values_first, f.field);
+  }
+}
+
+}  // namespace
+
+// The state of ancil_option 'updating': the time axes (init_ancils' ancil_times_list) and the clock they follow
+struct Updater::Impl {
+  std::vector<Axis> axes;
+  std::vector<std::string> axis_file;
+  Date start, origin;
+  double dt = 0.0;
+  int nowned = 0;
+  bool surface_jules = true;
+};
+
+Updater::Updater(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Updater::~Updater() = default;
+
+// gungho_driver's end of step: update_variable_fields (each axis steps, and populates its fields when its population
+// date is reached), then update_ancils_alg (the sea ice and sea surface temperature into the tiles)
+void Updater::update(atm::Store& store, const int timestep) {
+  Impl& m = *impl_;
+  // the XIOS date: the start date plus the steps taken
+  const Date model_date = date_from_seconds(m.start.seconds() + static_cast<double>(timestep) * m.dt);
+  const double now = model_date.seconds();
+  for (Axis& a : m.axes) {
+    // step
+    while (!(now <= a.next_population.seconds())) a.next_population = add(a.next_population, a.population);
+    if (a.next_update.seconds() <= now) {
+      read_window(a);
+      a.next_update = add(model_date, a.update);
+    }
+    if (!(a.time_data[0].seconds() <= now && now < a.time_data[1].seconds())) shift_forward(a);
+    // populate_fields
+    a.populate_now = a.next_population.seconds() <= now;
+    if (a.populate_now) populate_axis(store, a, model_date, m.origin, true);
+  }
+  if (!m.surface_jules) return;
+  for (const Axis& a : m.axes) {
+    if (!a.populate_now) continue;
+    if (a.name == "sea_ice_time") process_ssi(store["tile_fraction"], store["sea_ice_fraction"], m.nowned);
+    else if (a.name == "sst_time")
+      multi_insert_cells(store["tile_temperature"], store["tstar_sea"], m.nowned, jc::first_sea_tile, jc::n_sea_tile);
+  }
+}
+
+std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& store, const lfric::NamelistFile& nml,
+                                             const std::function<void()>& process_soil) {
+  const Settings& s = model.settings;
+  using lfric::physics::jules_snow_mod::nsmax;
+
+  // The configuration this port covers (the Fortran's other branches are not ported)
+  if (nml.get_logical("jules_surface", "l_urban2t", false)) throw std::runtime_error("ancillaries: l_urban2t is not ported");
+  if (nml.get_string("initialization", "snow_source", "start_dump") != "start_dump")
+    throw std::runtime_error("ancillaries: snow_source other than the start dump is not ported");
+  if (nml.get_string("initialization", "sst_source", "ancillary") != "ancillary" ||
+      nml.get_string("initialization", "sea_ice_source", "ancillary") != "ancillary")
+    throw std::runtime_error("ancillaries: sst_source and sea_ice_source other than ancillary are not ported");
+  for (const char* k : {"coarse_aerosol_ancil", "coarse_ozone_ancil", "coarse_orography_ancil"})
+    if (nml.get_logical("initialization", k, false)) throw std::runtime_error(std::string("ancillaries: ") + k + " is not ported");
+  const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
+  if (glomap != "dust_and_clim" && glomap != "climatology" && glomap != "off" && glomap != "ukca")
+    throw std::runtime_error("ancillaries: glomap_mode '" + glomap + "' is not ported");
+  const std::string chem_scheme = nml.get_string("chemistry", "chem_scheme", "none");
+  // (the UKCA emission ancillaries of glomap_mode ukca on the updating path, and StratTrop's)
+  const bool ukca_emissions = glomap == "ukca" && s.ancil.updating;
+  if (ukca_emissions && nml.get_string("aerosol", "emissions", "GC3") != "GC5")
+    throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
+  if (s.ancil.updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false))
+    throw std::runtime_error("ancillaries: easyaerosol_cdnc (the cloud droplet number time axis) is not ported");
+  if (nml.get_logical("aerosol", "murk", false)) throw std::runtime_error("ancillaries: murk is not ported");
+  const std::string topography = nml.get_string("radiation", "topography", "flat");
+  if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
+  const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
+  if (amip_ice_thick) throw std::runtime_error("ancillaries: amip_ice_thick is not ported");
+
+  const int n_land = jc::n_land_tile, first_sea = jc::first_sea_tile, first_sea_ice = jc::first_sea_ice_tile,
+            n_sea_ice = jc::n_sea_ice_tile, n_sea = jc::n_sea_tile;
+  const int snow_lev_tile = n_land * nsmax;
+
+  std::vector<std::string> locals;  // fields made here only (the Fortran's `_in` and ancillary-only fields)
+  const auto local = [&](const std::string& name, const int ndata) -> Fld& {
+    locals.push_back(name);
+    Fld& f = store.create_2d(name, ndata);
+    std::fill(f.r.begin(), f.r.end(), 0.0);
+    return f;
+  };
+  // a field that is in the store (and not empty), or null
+  const auto has = [&](const std::string& name) { return usable(store, name); };
+
+  // ----- 1. init_fd_prognostics_dump: the dump's extra variables ------------------------------------------------
+  const std::string& dump = s.start_dump.path;
+  {
+    const struct { const char* var; const char* field; } in_place[] = {
+        {"dd_mf_cb", "dd_mf_cb"}, {"soil_sat_frac", "soil_sat_frac"}, {"water_table", "water_table"},
+        {"wetness_under_soil", "wetness_under_soil"}, {"soil_temperature", "soil_temperature"},
+        {"soil_moisture", "soil_moisture"}, {"surface_conductance", "surface_conductance"}, {"snow_soot", "snow_soot"},
+        {"sea_ice_temperature", "sea_ice_temperature"},
+        {"tile_snow_layer_thickness", "snow_layer_thickness"}, {"tile_snow_layer_ice_mass", "snow_layer_ice_mass"},
+        {"tile_snow_layer_liq_mass", "snow_layer_liq_mass"}, {"tile_snow_layer_temp", "snow_layer_temp"},
+        {"tile_snow_layer_rgrain", "snow_layer_rgrain"}};
+    for (const auto& e : in_place)
+      if (has(e.field)) fill_static(store[e.field], read_variable(dump, e.var), std::string("dump variable ") + e.var);
+    // the fields only process_inputs reads
+    const struct { const char* var; const char* field; int ndata; } extra[] = {
+        {"tile_canopy_water", "can_water_in", 0}, {"tile_temperature", "land_tile_temp", 0},
+        {"tstar_sea_ice", "tstar_sea_ice", 1}, {"tile_snow_mass", "tile_snow_mass_in", 0},
+        {"tile_n_snow_layers", "n_snow_layers_in", 0}, {"tile_snow_depth", "snow_depth_in", 0},
+        {"tile_snow_rgrain", "tile_snow_rgrain_in", 0}, {"tile_snow_under_canopy", "snow_under_canopy_in", 0},
+        {"tile_snowpack_density", "snowpack_density_in", 0}};
+    for (const auto& e : extra) fill_static(local(e.field, e.ndata ? e.ndata : n_land), read_variable(dump, e.var), std::string("dump variable ") + e.var);
+  }
+
+  // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------
+  const auto path = [&](const char* key) { return file_path(s, key); };
+  const auto static_field = [&](const char* field, const char* key, const char* variable) {
+    if (!has(field)) return;
+    fill_static(store[field], read_variable(path(key), variable), std::string(field) + " from " + variable);
+  };
+  const auto static_local = [&](const char* field, const int ndata, const char* key, const char* variable) -> Fld& {
+    Fld& f = local(field, ndata);
+    fill_static(f, read_variable(path(key), variable), std::string(field) + " from " + variable);
+    return f;
+  };
+  Fld& land_area_fraction = static_local("land_area_fraction", 1, "land_area_ancil_path", "land_area_fraction");
+  Fld& land_tile_fraction = static_local("land_tile_fraction", n_land, "surface_frac_ancil_path", "vegetation_area_fraction");
+  static_field("soil_albedo", "soil_ancil_path", "soil_albedo");
+  if (nml.get_logical("jules_surface", "l_vary_z0m_soil", false))
+    static_field("soil_roughness", "soil_rough_ancil_path", "surface_roughness_length");
+  static_field("soil_thermal_cond", "soil_ancil_path", "soil_thermal_conductivity");
+  static_field("soil_moist_wilt", "soil_ancil_path", "volume_fraction_of_condensed_water_in_soil_at_wilting_point");
+  static_field("soil_moist_crit", "soil_ancil_path", "volume_fraction_of_condensed_water_in_soil_at_critical_point");
+  static_field("soil_moist_sat", "soil_ancil_path", "soil_porosity");
+  static_field("soil_cond_sat", "soil_ancil_path", "soil_hydraulic_conductivity_at_saturation");
+  static_field("soil_thermal_cap", "soil_ancil_path", "soil_thermal_capacity");
+  static_field("soil_suction_sat", "soil_ancil_path", "soil_suction_at_saturation");
+  static_field("clapp_horn_b", "soil_ancil_path", "m01s00i207");
+  static_field("mean_topog_index", "hydtop_ancil_path", "topidx");
+  static_field("stdev_topog_index", "hydtop_ancil_path", "standard_deviation_topographic_index");
+  static_field("sd_orog", "orography_subgrid_ancil_path", "m01s00i034");
+  static_field("grad_xx_orog", "orography_subgrid_ancil_path", "m01s00i035");
+  static_field("grad_xy_orog", "orography_subgrid_ancil_path", "m01s00i036");
+  static_field("grad_yy_orog", "orography_subgrid_ancil_path", "m01s00i037");
+  static_field("peak_to_trough_orog", "orography_subgrid_ancil_path", "m01s00i018");
+  static_field("silhouette_area_orog", "orography_subgrid_ancil_path", "m01s00i017");
+  Fld* grad_x_orog = nullptr;
+  Fld* grad_y_orog = nullptr;
+  if (topography == "slope") {
+    grad_x_orog = &static_local("grad_x_orog", 1, "orography_subgrid_ancil_path", "m01s00i005");
+    grad_y_orog = &static_local("grad_y_orog", 1, "orography_subgrid_ancil_path", "m01s00i006");
+  }
+  // (init_ancils: EMISSION ANCILS (dust only), glomap dust_and_clim or ukca with a start dump)
+  if (glomap == "dust_and_clim" || glomap == "ukca") {
+    static_field("soil_clay", "soil_dust_ancil_path", "volume_fraction_of_clay_in_soil");
+    static_field("soil_sand", "soil_dust_ancil_path", "volume_fraction_of_sand_in_soil");
+    static_field("dust_mrel", "soil_dust_ancil_path", "mass_fraction_of_dust_in_size_bins");
+  }
+
+  // the natural SO2 emission (a 3D record): create_fd_ancils with glomap_mode ukca and ancil_option updating, from a start dump
+  if (ukca_emissions) static_field("emiss_so2_nat", "emiss_so2_nat_ancil_path", "emissions_SO2_nat_kgSO2");
+
+  // ----- 3. init_variable_fields: the time-varying ancillaries at the model start date ------------------------------
+  // The time axes in the order of init_ancils (the order the Fortran's list holds them): each is set up, aligned, read and
+  // its fields populated. With ancil_option 'updating' the axes stay and step at the end of every model step.
+  const Date model_date = parse_date(nml.get_string("time", "calendar_start"));
+  const Date time_origin = parse_date(nml.get_string("time", "calendar_origin"));
+  const bool updating = s.ancil.updating;
+  Fld& tstar_sea = local("tstar_sea", 1);
+  Fld& sea_ice_fraction = local("sea_ice_fraction", n_sea_ice);
+  std::vector<Axis> axes;
+  std::vector<std::string> axis_file;  // the file definition (XIOS id) of each axis: its output_freq is the update frequency
+  const auto add_axis = [&](const char* name, const char* file_id, const char* key, const char* pop, std::vector<AxisField> fields,
+                            bool yearly = true) {
+    Axis a;
+    a.name = name;
+    a.yearly = yearly;
+    a.path = path(key);
+    a.population = population_frequency(pop);
+    a.fields = std::move(fields);
+    axes.push_back(std::move(a));
+    axis_file.push_back(file_id);
+  };
+  add_axis("plant_func_time", "plant_func_ancil", "plant_func_ancil_path", "daily",
+           [&] {
+             std::vector<AxisField> f;
+             for (const char* name : {"canopy_height", "leaf_area_index"})
+               if (has(name)) f.push_back({name, name, true});
+             return f;
+           }());
+  if (nml.get_logical("jules_radiation", "l_sea_alb_var_chl", false) && has("chloro_sea"))
+    add_axis("sea_time", "sea_ancil", "sea_ancil_path", "daily", {{"chloro_sea", "mass_concentration_of_chlorophyll_a_in_sea_water", false}});
+  add_axis("sst_time", "sst_ancil", "sst_ancil_path", "daily", {{"tstar_sea", "surface_temperature", false}});
+  {
+    std::vector<AxisField> f;
+    if (!amip_ice_thick && has("sea_ice_thickness")) f.push_back({"sea_ice_thickness", "sea_ice_thickness", false});
+    f.push_back({"sea_ice_fraction", "sea_ice_area_fraction", false});
+    add_axis("sea_ice_time", "sea_ice_ancil", "sea_ice_ancil_path", "daily", std::move(f));
+  }
+  // the observed snow-free surface albedos (visible, near infrared)
+  if (nml.get_logical("jules_radiation", "l_albedo_obs", false)) {
+    add_axis("albedo_vis_time", "albedo_vis_ancil", "albedo_vis_ancil_path", "daily",
+             {{"albedo_obs_vis", "surface_diffuse_albedo_of_photosynthetically_active_radiation_assuming_no_snow", false}});
+    add_axis("albedo_nir_time", "albedo_nir_ancil", "albedo_nir_ancil_path", "daily",
+             {{"albedo_obs_nir", "surface_diffuse_albedo_of_near_infra_red_radiation_assuming_no_snow", false}});
+  }
+  if (has("ozone")) add_axis("ozone_time", "ozone_ancil", "ozone_ancil_path", "monthly", {{"ozone", "mass_fraction_of_ozone_in_air", false}});
+  if (glomap == "dust_and_clim" || glomap == "climatology") {
+    static const std::pair<const char*, const char*> aerosols[] = {
+        {"n_ait_sol", "AiSo___103"}, {"ait_sol_su", "AiSoSU_104"}, {"ait_sol_bc", "AiSoBC_105"}, {"ait_sol_om", "AiSoOC_106"},
+        {"n_acc_sol", "AcSo___107"}, {"acc_sol_su", "AcSoSU_108"}, {"acc_sol_bc", "AcSoBC_109"}, {"acc_sol_om", "AcSoOC_110"},
+        {"acc_sol_ss", "AcSoSS_111"}, {"n_cor_sol", "CoSo___113"}, {"cor_sol_su", "CoSoSU_114"}, {"cor_sol_bc", "CoSoBC_115"},
+        {"cor_sol_om", "CoSoOC_116"}, {"cor_sol_ss", "CoSoSS_117"}, {"n_ait_ins", "AiIn___119"}, {"ait_ins_bc", "AiInBC_120"},
+        {"ait_ins_om", "AiInOC_121"}};
+    std::vector<AxisField> f;
+    for (const auto& a : aerosols)
+      if (has(a.first)) f.push_back({a.first, a.second, false});
+    add_axis("aerosols_time", "aerosols_ancil", "aerosols_ancil_path", "daily", std::move(f));
+  }
+  // The UKCA emissions (create_fd_ancils, in its order): glomap_mode ukca with ancil_option updating. The axes with
+  // axis_ref monthly_climatology are yearly; those of emiss_axis (the BC, OC and SO2 series) are time series of real dates.
+  const auto emission_axis = [&](const char* name, const char* file_id, const char* field, const char* variable, const bool yearly) {
+    if (!has(field)) throw std::runtime_error(std::string("ancillaries: the emission field ") + field + " is not allocated");
+    const std::string key = std::string(file_id) + "_path";
+    add_axis(name, file_id, key.c_str(), "daily", {{field, variable, false}}, yearly);
+  };
+  if (ukca_emissions) {
+    emission_axis("em_bc_bf_time", "emiss_bc_biofuel_ancil", "emiss_bc_biofuel", "emissions_BC_biofuel", false);
+    emission_axis("em_bc_ff_time", "emiss_bc_fossil_ancil", "emiss_bc_fossil", "emissions_BC_fossil", false);
+    emission_axis("em_dms_lnd_time", "emiss_dms_land_ancil", "emiss_dms_land", "emissions_DMS", true);
+    emission_axis("dms_ocn_time", "dms_conc_ocean_ancil", "dms_conc_ocean", "mole_concentration_of_dimethyl_sulfide_in_sea_water", true);
+    emission_axis("em_mterp_time", "emiss_monoterp_ancil", "emiss_monoterp", "emissions_Monoterp", true);
+    emission_axis("em_om_bf_time", "emiss_om_biofuel_ancil", "emiss_om_biofuel", "emissions_OC_biofuel", false);
+    emission_axis("em_om_ff_time", "emiss_om_fossil_ancil", "emiss_om_fossil", "emissions_OC_fossil", false);
+    emission_axis("em_so2_lo_time", "emiss_so2_low_ancil", "emiss_so2_low", "emissions_SO2_all_low_kgSO2", false);
+    // emissions == GC5
+    emission_axis("em_bc_bb_hi_time", "emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_high", "emissions_BC_biomass_high", false);
+    emission_axis("em_bc_bb_lo_time", "emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_low", "emissions_BC_biomass_low", false);
+    emission_axis("em_om_bb_hi_time", "emiss_om_biomass_hi_ancil", "emiss_om_biomass_high", "emissions_OC_biomass_high", false);
+    emission_axis("em_om_bb_lo_time", "emiss_om_biomass_lo_ancil", "emiss_om_biomass_low", "emissions_OC_biomass_low", false);
+    // (a start dump: the natural SO2, one 3D record, read once with the static ancillaries below)
+  }
+  // The offline oxidants (GLOMAP-mode UKCA with ancil_option updating and chem_scheme offline_ox): five monthly climatologies
+  if (ukca_emissions && chem_scheme == "offline_ox") {
+    static const char* const ox[][3] = {{"h2o2_limit", "H2O2", "h2o2_limit"}, {"ho2", "HO2", "ho2"}, {"no3", "NO3", "no3"},
+                                        {"o3", "O3", "o3"}, {"oh", "OH", "oh"}};
+    for (const auto& o : ox) {
+      if (!has(o[0])) throw std::runtime_error(std::string("ancillaries: the oxidant field ") + o[0] + " is not allocated");
+      const std::string id = std::string(o[2]) + "_ancil", key = id + "_path", name = std::string(o[2]) + "_time";
+      add_axis(name.c_str(), id.c_str(), key.c_str(), "daily", {{o[0], o[1], false}});
+    }
+  }
+  // EasyAerosol (easyaerosol_sw and _lw with ancil_option updating): the band-resolved climatologies, five-daily
+  for (const char* sw_lw : {"sw", "lw"}) {
+    if (!(updating && nml.get_logical("aerosol", (std::string("easyaerosol_") + sw_lw).c_str(), false))) continue;
+    for (const char* q : {"asymmetry", "absorption", "extinction"}) {
+      const std::string field = std::string("easy_") + q + "_" + sw_lw, id = field + "_ancil", key = id + "_path";
+      if (!has(field.c_str())) throw std::runtime_error("ancillaries: the easy aerosol field " + field + " is not allocated");
+      AxisField af{field, field, false};
+      af.ndata_first = true;
+      add_axis((field + "_time").c_str(), id.c_str(), key.c_str(), "five_days", {af});
+    }
+  }
+  // StratTrop (chem_scheme strattrop or strat_test with ancil_option updating): the 12 emissions, all monthly climatologies
+  if (s.ancil.updating && (chem_scheme == "strattrop" || chem_scheme == "strat_test")) {
+    static const char* const em[][3] = {
+        {"c2h6", "emissions_C2H6", ""}, {"c3h8", "emissions_C3H8", ""}, {"c5h8", "emissions_C5H8", ""},
+        {"ch4", "emissions_CH4", ""}, {"co", "emissions_CO", ""}, {"hcho", "emissions_HCHO", ""},
+        {"me2co", "emissions_Me2CO", ""}, {"mecho", "emissions_MeCHO", ""}, {"nh3", "emissions_NH3", ""},
+        {"no", "emissions_NO", ""}, {"meoh", "emissions_MeOH", ""}, {"no_aircrft", "emissions_NO_aircrft", ""}};
+    for (const auto& e : em) {
+      const std::string id = std::string("emiss_") + e[0] + "_ancil", time = std::string("em_") + e[0] + "_time",
+                        field = std::string("emiss_") + e[0];
+      emission_axis(time.c_str(), id.c_str(), field.c_str(), e[1], true);
+    }
+  }
+  for (std::size_t i = 0; i < axes.size(); ++i) {
+    Axis& a = axes[i];
+    const Dur update = updating ? file_update_frequency(nml.path(), axis_file[i], s.dt) : Dur{};
+    setup_axis(a, model_date, time_origin, update);
+    read_window(a);
+    populate_axis(store, a, model_date, time_origin, updating);
+  }
+
+  // ----- 4. process_inputs_alg ------------------------------------------------------------------------------------
+  const int nowned = store.nowned;
+  Fld& tile_fraction = store["tile_fraction"];
+  Fld& tile_temperature = store["tile_temperature"];
+  const auto multi_insert = [&](Fld& out, const Fld& in, const int start_ind, const int ndata) {
+    multi_insert_cells(out, in, nowned, start_ind, ndata);
+  };
+
+  // invoke_0: process_land, then the land tile temperatures, sea-ice temperature and canopy water
+  for (int c = 0; c < nowned; ++c) {
+    const double lf = land_area_fraction.r[cell_base(land_area_fraction, c)];
+    const std::size_t tl = cell_base(land_tile_fraction, c), tf = cell_base(tile_fraction, c);
+    if (lf > 0.0) {
+      double tot_land = 0.0;
+      for (int i = 0; i < n_land; ++i) tot_land = tot_land + land_tile_fraction.r[tl + static_cast<std::size_t>(i)];
+      for (int i = 0; i < n_land; ++i)
+        tile_fraction.r[tf + static_cast<std::size_t>(i)] = land_tile_fraction.r[tl + static_cast<std::size_t>(i)] * lf / tot_land;
+    } else {
+      for (int i = 0; i < n_land; ++i) tile_fraction.r[tf + static_cast<std::size_t>(i)] = 0.0;
+    }
+    tile_fraction.r[tf + static_cast<std::size_t>(first_sea - 1)] = 1.0 - lf;
+    for (int i = first_sea_ice; i <= first_sea_ice + n_sea_ice - 1; ++i) tile_fraction.r[tf + static_cast<std::size_t>(i - 1)] = 1.0 - lf;
+  }
+  multi_insert(tile_temperature, store["land_tile_temp"], 1, n_land);
+  multi_insert(tile_temperature, store["tstar_sea_ice"], first_sea_ice, n_sea_ice);
+  if (has("canopy_water")) multi_insert(store["canopy_water"], store["can_water_in"], 1, n_land);
+
+  // invoke_1: process_ssi, then the sea surface temperature
+  process_ssi(tile_fraction, sea_ice_fraction, nowned);
+  multi_insert(tile_temperature, tstar_sea, first_sea, n_sea);
+
+  // invoke_3: process_soil
+  process_soil();
+
+  // invoke_4: the snow fields into the tiles, then process_snow
+  {
+    multi_insert(store["tile_snow_mass"], store["tile_snow_mass_in"], 1, n_land);
+    multi_insert(store["n_snow_layers"], store["n_snow_layers_in"], 1, n_land);
+    multi_insert(store["snow_depth"], store["snow_depth_in"], 1, n_land);
+    multi_insert(store["tile_snow_rgrain"], store["tile_snow_rgrain_in"], 1, n_land);
+    multi_insert(store["snow_under_canopy"], store["snow_under_canopy_in"], 1, n_land);
+    multi_insert(store["snowpack_density"], store["snowpack_density_in"], 1, n_land);
+
+    namespace js = lfric::physics::jules_snow_mod;
+    constexpr double snow_landice_min = 5.0e4, snow_icefree_max = 5.0e3, rgrain_icesheet = 150.0, snow_land_min = -1000.0;
+    const double tm = 273.15;  // water_constants_mod
+    const int can_model = lfric::physics::jules_vegetation_mod::can_model;
+    const int ice = lfric::physics::jules_surface_types_mod::ice;
+    Fld& mass = store["tile_snow_mass"];
+    Fld& nsl = store["n_snow_layers"];
+    Fld& canopy = store["snow_under_canopy"];
+    Fld& density = store["snowpack_density"];
+    Fld& depth = store["snow_depth"];
+    Fld& thick = store["snow_layer_thickness"];
+    Fld& ice_mass = store["snow_layer_ice_mass"];
+    Fld& liq_mass = store["snow_layer_liq_mass"];
+    Fld& temp = store["snow_layer_temp"];
+    Fld& rgrain = store["snow_layer_rgrain"];
+    const Fld& soil_t = store["soil_temperature"];
+    if (thick.ndata != snow_lev_tile) throw std::runtime_error("ancillaries: snow layers per cell differ from the tiles' layers");
+    const auto cansnow = [&](const int i) { return i >= 1 && static_cast<std::size_t>(i) <= js::cansnowtile.size() && js::cansnowtile[static_cast<std::size_t>(i - 1)]; };
+    for (int c = 0; c < nowned; ++c) {
+      const std::size_t t = cell_base(mass, c), sn = cell_base(thick, c), so = cell_base(soil_t, c);
+      const auto rebuild_layers = [&](const int i) {
+        for (int n = 1; n <= nsmax; ++n) {
+          const std::size_t is = sn + static_cast<std::size_t>((i - 1) * nsmax + n - 1);
+          thick.r[is] = js::dzsnow[n - 1];
+          if (n == nsmax) {
+            double sum = 0.0;
+            for (int m = 1; m <= nsmax - 1; ++m) sum = sum + js::dzsnow[m - 1];
+            thick.r[is] = depth.r[t + static_cast<std::size_t>(i - 1)] - sum;
+          }
+          ice_mass.r[is] = js::rho_snow_const * thick.r[is];
+          liq_mass.r[is] = 0.0;
+          temp.r[is] = std::min(soil_t.r[so], tm - 1.0);
+          rgrain.r[is] = rgrain_icesheet;
+        }
+      };
+      for (int i = 1; i <= n_land; ++i) {
+        const std::size_t ti = t + static_cast<std::size_t>(i - 1);
+        if (mass.r[ti] < 0.0 && mass.r[ti] > snow_land_min) mass.r[ti] = 0.0;
+        if (i == ice) {
+          if (mass.r[ti] >= 0.0 && mass.r[ti] < snow_landice_min) {
+            if (nsl.i[ti] < nsmax) {
+              mass.r[ti] = snow_landice_min;
+              if (can_model == 4) canopy.r[ti] = 0.0;
+              density.r[ti] = js::rho_snow_const;
+              depth.r[ti] = snow_landice_min / js::rho_snow_const;
+              nsl.i[ti] = nsmax;
+              rebuild_layers(i);
+            } else {
+              const std::size_t is = sn + static_cast<std::size_t>((i - 1) * nsmax + nsmax - 1);
+              const double d_snow_mass = snow_landice_min - mass.r[ti];
+              const double d_snow_thick = d_snow_mass * thick.r[is] / (ice_mass.r[is] + liq_mass.r[is]);
+              ice_mass.r[is] = ice_mass.r[is] + d_snow_mass;
+              thick.r[is] = thick.r[is] + d_snow_thick;
+              mass.r[ti] = snow_landice_min;
+              depth.r[ti] = depth.r[ti] + d_snow_thick;
+              density.r[ti] = snow_landice_min / depth.r[ti];
+            }
+          }
+        } else if (mass.r[ti] > snow_icefree_max) {
+          if (can_model == 4 && cansnow(i)) {
+            mass.r[ti] = 0.0;
+            canopy.r[ti] = snow_icefree_max;
+          } else {
+            mass.r[ti] = snow_icefree_max;
+          }
+          density.r[ti] = js::rho_snow_const;
+          depth.r[ti] = snow_icefree_max / js::rho_snow_const;
+          nsl.i[ti] = nsmax;
+          rebuild_layers(i);
+        }
+      }
+    }
+  }
+
+  // invoke_5: set_topography (socrates), for topography 'slope': n_horizon_angle = n_horizon_layer = 0
+  if (topography == "slope" && has("slope_angle") && has("slope_aspect") && has("skyview")) {
+    Fld& slope_angle = store["slope_angle"];
+    Fld& slope_aspect = store["slope_aspect"];
+    Fld& skyview = store["skyview"];
+    const double pi = 4.0 * std::atan(1.0);
+    const double eps = 2.220446049250313e-16;  // epsilon(1.0_RealExt)
+    for (int c = 0; c < nowned; ++c) {
+      const double gx = grad_x_orog->r[cell_base(*grad_x_orog, c)], gy = grad_y_orog->r[cell_base(*grad_y_orog, c)];
+      const std::size_t i = cell_base(slope_angle, c);
+      slope_angle.r[i] = std::atan(std::pow(gx * gx + gy * gy, 0.5));
+      double work = gx;
+      if (std::abs(gx) < eps) work = std::copysign(eps, gx);
+      slope_aspect.r[cell_base(slope_aspect, c)] = pi - std::atan(gy / work) + std::copysign(pi / 2.0, work);
+      skyview.r[cell_base(skyview, c)] = 0.0;  // (no horizon angles: the sum over n_ang = 0 directions)
+    }
+  }
+
+  // (ancil_option 'updating' keeps the two ancillary-only fields the updates fill, and the time axes)
+  for (const std::string& n : locals)
+    if (!updating || (n != "tstar_sea" && n != "sea_ice_fraction")) store.erase(n);
+  lfric::log_event("Gungho: Reading ancillaries from file ");
+  if (!updating) return nullptr;
+  auto impl = std::make_unique<Updater::Impl>();
+  impl->axes = std::move(axes);
+  impl->axis_file = std::move(axis_file);
+  impl->start = model_date;
+  impl->origin = time_origin;
+  impl->dt = s.dt;
+  impl->nowned = nowned;
+  impl->surface_jules = nml.get_string("section_choice", "surface", "") == "jules";
+  return std::make_shared<Updater>(std::move(impl));
+}
+
+}  // namespace gungho_model::ancil

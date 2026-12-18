@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/pc2_checks_options_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -93,7 +94,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   pc2_checks_options_mod::init(ctx.config);
 
   const int32_t ndf_wth = r.i4s("ndf_wtheta"), ndf_w3 = r.i4s("ndf_w3");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("pc2_checks_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     pc2_checks_code(r.i4s("nlayers_mr"), r.r8("mr_data"), r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"),
                     r.r8("liquid_fraction_data"), r.r8("frozen_fraction_data"), r.r8("bulk_fraction_data"),
                     r.r8("theta_data"), r.r8("exner_in_wth_data"), r.r8("exner_data"), r.r8("dtheta_pc2_inc_data"),
@@ -102,6 +104,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
                     r.r8("dbcf_pc2_inc_data"), ndf_wth, r.i4s("undf_wtheta"),
                     r.i4("map_wtheta") + (cell - 1) * ndf_wth, ndf_w3, r.i4s("undf_w3"),
                     r.i4("map_w3") + (cell - 1) * ndf_w3);
+  });
 }
 
 }  // namespace

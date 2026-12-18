@@ -1,5 +1,4 @@
-// set_soil_alb_components_mod (JULES), ported from set_soil_alb_components.f90 (the albobs_scaling argument, used
-// only with l_albedo_obs, is not ported)
+// set_soil_alb_components_mod (JULES), ported from set_soil_alb_components.f90
 #include "physics/jules/set_soil_alb_components.hpp"
 
 #include <limits>
@@ -10,7 +9,7 @@
 namespace lfric::physics {
 
 void set_soil_alb_components(int land_pts, V1<double> albsoil, V1<double> cosz_gb, V2<double> albudir,
-                             V2<double> albudif) {
+                             V2<double> albudif, const double* albobs_scaling1, const double* albobs_scaling2) {
   using jules_radiation_mod::l_hapke_soil;
   using jules_radiation_mod::l_partition_albsoil;
   using jules_radiation_mod::ratio_albsoil;
@@ -30,6 +29,12 @@ void set_soil_alb_components(int land_pts, V1<double> albsoil, V1<double> cosz_g
     for (int l = 1; l <= land_pts; ++l) {
       albudif(l, 1) = albsoil(l);
       albudif(l, 2) = albsoil(l);
+    }
+  }
+  if (albobs_scaling1) {
+    for (int l = 1; l <= land_pts; ++l) {
+      albudif(l, 1) = albudif(l, 1) * albobs_scaling1[l - 1];
+      albudif(l, 2) = albudif(l, 2) * albobs_scaling2[l - 1];
     }
   }
   if (l_hapke_soil) {

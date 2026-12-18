@@ -36,6 +36,17 @@ KOKKOS_INLINE_FUNCTION void chi2llr(const coords::ChiTransform& t, const r_def c
                                     const r_def chi_3, const int panel, r_def& lon, r_def& lat, r_def& radius) {
   if (t.xyz) {
     idealised::xyz2llr(chi_1, chi_2, chi_3, lon, lat, radius);
+  } else if (t.lonlat) {
+    radius = chi_3 + t.scaled_radius;
+    if (t.to_rotate) {
+      r_def v[3], w[3];
+      coords::llr2xyz(chi_1, chi_2, radius, v[0], v[1], v[2]);
+      coords::matvec3(t.rot, v, w);
+      coords::xyz2ll(w[0], w[1], w[2], lon, lat);
+    } else {
+      lon = chi_1;
+      lat = chi_2;
+    }
   } else {
     radius = chi_3 + t.scaled_radius;
     r_def x, y, z;
@@ -69,12 +80,14 @@ struct compute_geopotential_kernel {
   }
 };
 
-// Port of compute_coriolis_matrix_code on the sphere: the W2 operator for
-// 2 Omega x u. The Fortran's second scalar, f_lat, is read only for the f-plane
-// (planar geometry), which the port does not support.
+// Port of compute_coriolis_matrix_code: the W2 operator for 2 Omega x u. On the
+// sphere the rotation vector follows the coordinates (rotation_vector_sphere); on a
+// planar mesh (f-plane) it is (0, 2 omega cos f_lat, 2 omega sin f_lat) everywhere
+// (rotation_vector_fplane).
 // (lfric_apps gungho core_dynamics/compute_coriolis_matrix_kernel_mod.F90)
 struct compute_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_coriolis_matrix";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W2),                      // matrix
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -86,10 +99,11 @@ struct compute_coriolis_matrix_kernel {
   static constexpr auto gh_shape = psy::GH_QUADRATURE_XYoZ;
   static constexpr auto operates_on = psy::CELL_COLUMN;
   coords::ChiTransform transform;
+  bool planar = false;
 
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_operator<>& matrix,
                                const psy::in_vector<3>& chi, const psy::in<>& panel_id, const r_def scaled_omega,
-                               const r_def /*f_lat*/, const psy::Basis& basis, const psy::Basis& basis_chi,
+                               const r_def f_lat, const psy::Basis& basis, const psy::Basis& basis_chi,
                                const psy::Basis& diff_basis_chi, const psy::Quadrature& qr) const {
     const int ndf = matrix.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
     const int ipanel = static_cast<int>(panel_id(0, 0));
@@ -105,18 +119,25 @@ struct compute_coriolis_matrix_kernel {
       for (int qp2 = 0; qp2 < nqp_v; ++qp2)
         for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
           const int p = qp1 + qp2 * nqp_h;
-          // rotation_vector_sphere
-          r_def c[3] = {0.0, 0.0, 0.0};
-          for (int df = 0; df < ndf_chi; ++df) {
-            c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
-            c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
-            c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
-          }
-          r_def lon, lat, r;
-          chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-          const r_def local[3] = {0.0, 2.0 * scaled_omega * Kokkos::cos(lat), 2.0 * scaled_omega * Kokkos::sin(lat)};
           r_def rotation_vector[3];
-          sphere2cart_vector(local, lon, lat, rotation_vector);
+          if (planar) {
+            // rotation_vector_fplane
+            rotation_vector[0] = 0.0;
+            rotation_vector[1] = 2.0 * scaled_omega * Kokkos::cos(f_lat);
+            rotation_vector[2] = 2.0 * scaled_omega * Kokkos::sin(f_lat);
+          } else {
+            // rotation_vector_sphere
+            r_def c[3] = {0.0, 0.0, 0.0};
+            for (int df = 0; df < ndf_chi; ++df) {
+              c[0] = c[0] + chi1_e[df] * basis_chi(0, df, p);
+              c[1] = c[1] + chi2_e[df] * basis_chi(0, df, p);
+              c[2] = c[2] + chi3_e[df] * basis_chi(0, df, p);
+            }
+            r_def lon, lat, r;
+            chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
+            const r_def local[3] = {0.0, 2.0 * scaled_omega * Kokkos::cos(lat), 2.0 * scaled_omega * Kokkos::sin(lat)};
+            sphere2cart_vector(local, lon, lat, rotation_vector);
+          }
 
           r_def jac[3][3], dj;
           coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
@@ -282,6 +303,7 @@ struct hydrostatic_kernel {
 // (lfric_apps gungho core_dynamics/project_eos_pressure_kernel_mod.F90)
 struct project_eos_pressure_kernel {
   static constexpr const char* name = "project_eos_pressure";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                          // exner
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W3),                           // rho

@@ -81,8 +81,13 @@ void initialise_micromain(int il, int iu, int jl, int ju, int kl, int ku, int is
 
   // Allocate aerosol storage
   if (aerosol_option > 0) {
-    (void)naero;
-    throw std::runtime_error("initialise_micromain: aerosol_option > 0 not ported");
+    naero = ntotala;
+    const int naeroprocs = mphys_switches::aero_complexity.nprocesses;
+    aerofields = A3<double>(1, nz, 1, naero, 1, nxy_inner, ZERO_REAL_WP);
+    daerofields = A3<double>(1, nz, 1, naero, 1, nxy_inner, ZERO_REAL_WP);
+    aerosol_procs = A3<process_rate>(1, ntotala, 1, naeroprocs, 1, nxy_inner);
+    aerosol_tend = A3<double>(1, nz, 1, naero, 1, nxy_inner);
+    sum_process::aerosol_tend_temp = A2<double>(1, nz, 1, naero);
   } else {
     // Dummy arrays required
     aerofields = A3<double>(1, 1, 1, 1, 1, nxy_inner);
@@ -147,7 +152,10 @@ void initialise_micromain(int il, int iu, int jl, int ju, int kl, int ku, int is
 
   qfields_in = A3<double>(1, nz, 1, nq, 1, nxy_inner);
   qfields_mod = A3<double>(1, nz, 1, nq, 1, nxy_inner);
-  // (aerofields_in / aerofields_mod only for aerosol_option > 0)
+  if (aerosol_option > 0) {
+    aerofields_in = A3<double>(1, nz, 1, naero, 1, nxy_inner);
+    aerofields_mod = A3<double>(1, nz, 1, naero, 1, nxy_inner);
+  }
   initialise_distributions(nz, nspecies);
   initialise_mphystidy();
   condevp_initialise();
@@ -336,8 +344,10 @@ void shipway_microphysics(int il, int iu, int jl, int ju, int kl, int ku, double
       for (int iq = 1; iq <= mphys_parameters::nq; ++iq)
         for (int kk = 1; kk <= nz; ++kk) tend(kk, iq, ixy_inner) = mphys_parameters::ZERO_REAL_WP;
       zero_procs(procs.view(), ixy_inner);
-      // aerosol_tend(:,:,ixy_inner)=ZERO_REAL_WP  (shape (1,1))
-      aerosol_tend(1, 1, ixy_inner) = mphys_parameters::ZERO_REAL_WP;
+      // aerosol_tend(:,:,ixy_inner)=ZERO_REAL_WP
+      for (int ia = aerosol_tend.lb(2); ia <= aerosol_tend.ub(2); ++ia)
+        for (int kk = aerosol_tend.lb(1); kk <= aerosol_tend.ub(1); ++kk)
+          aerosol_tend(kk, ia, ixy_inner) = mphys_parameters::ZERO_REAL_WP;
       if (l_process) throw std::runtime_error("shipway_microphysics: l_process not ported");
       // set cloud fraction fields
       for (int kk = 1; kk <= nz; ++kk) {
@@ -379,7 +389,24 @@ void shipway_microphysics(int il, int iu, int jl, int ju, int kl, int ku, double
         if (nq_s > 2) dqfields(kk, i_m3s, ixy_inner) = dq12(k, i, j);
         if (nq_g > 2) dqfields(kk, i_m3g, ixy_inner) = dq13(k, i, j);
       }
-      if (aerosol_option > 0) throw std::runtime_error("shipway_microphysics: aerosol_option > 0 not ported");
+      if (aerosol_option > 0) {
+        using namespace mphys_switches;
+        const std::pair<int, V3<double>*> af[] = {
+            {i_am1, &a1}, {i_an1, &a2}, {i_am2, &a3}, {i_an2, &a4}, {i_am3, &a5}, {i_an3, &a6}, {i_am4, &a7},
+            {i_am5, &a8}, {i_am6, &a9}, {i_an6, &a10}, {i_am7, &a11}, {i_am8, &a12}, {i_am9, &a13},
+            {i_am10, &a14}, {i_an10, &a15}, {i_an11, &a16}, {i_an12, &a17}, {i_ak1, &a18}, {i_ak2, &a19},
+            {i_ak3, &a20}};
+        for (const auto& [ix, a] : af)
+          if (ix > 0)
+            for (int kk = 1; kk <= nz; ++kk) aerofields(kk, ix, ixy_inner) = (*a)(k_start + kk - 1, i, j);
+        const std::pair<int, V3<double>*> daf[] = {
+            {i_am1, &da1}, {i_an1, &da2}, {i_am2, &da3}, {i_an2, &da4}, {i_am3, &da5}, {i_an3, &da6},
+            {i_am4, &da7}, {i_am5, &da8}, {i_am6, &da9}, {i_an6, &da10}, {i_am7, &da11}, {i_am8, &da12},
+            {i_am9, &da13}, {i_am10, &da14}, {i_an10, &da15}, {i_an11, &da16}, {i_an12, &da17}};
+        for (const auto& [ix, a] : daf)
+          if (ix > 0)
+            for (int kk = 1; kk <= nz; ++kk) daerofields(kk, ix, ixy_inner) = (*a)(k_start + kk - 1, i, j);
+      }
     }  // ixy_inner
 
     // inner loop pushed into set_passive_fields

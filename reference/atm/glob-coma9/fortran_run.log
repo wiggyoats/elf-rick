@@ -1,0 +1,1972 @@
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for casim_activation enumeration in microphysics namelist.
+Missing key for casim_cdnc_opt enumeration in microphysics namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+Missing key for bdy_tke enumeration in blayer namelist.
+Missing key for blending_hoc enumeration in blayer namelist.
+Missing key for blending_kprof enumeration in blayer namelist.
+Missing key for my_lowest_pd_surf enumeration in blayer namelist.
+Missing key for my_simeq_solver enumeration in blayer namelist.
+Missing key for blend_frequency enumeration in boundaries namelist.
+Missing key for lbc_bal_meth enumeration in boundaries namelist.
+Missing key for lbc_method enumeration in boundaries namelist.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_addinf_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_ainc_io namelist: missing profile name.
+Ignoring iau_bcorr_io namelist: missing profile name.
+Missing key for iau_mode enumeration in iau namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for fsmc_mod_io enumeration in jules_pftparm namelist.
+Missing key for anthrop_heat_option enumeration in jules_surface namelist.
+Missing key for casim_activation enumeration in microphysics namelist.
+Missing key for casim_cdnc_opt enumeration in microphysics namelist.
+Missing key for smag_l_calc enumeration in mixing namelist.
+Missing key for profile enumeration in orography namelist.
+Missing key for electric_placement enumeration in physics namelist.
+Missing key for evap_condense_placement enumeration in physics namelist.
+Missing key for smagorinsky_placement enumeration in physics namelist.
+Missing key for stochastic_physics_placement enumeration in physics namelist.
+Missing key for cloud_entrapment enumeration in radiation namelist.
+Missing key for scatter_method_lwinc enumeration in radiation namelist.
+Missing key for function_name_fluxes enumeration in specified_surface namelist.
+Missing key for function_name_sst enumeration in specified_surface namelist.
+Missing key for internal_flux_method enumeration in specified_surface namelist.
+Missing key for surf_temp_forcing enumeration in specified_surface namelist.
+Missing key for time_units enumeration in specified_surface namelist.
+Missing key for time_units_sst enumeration in specified_surface namelist.
+20261211073147.796+0000:INFO : Runtime message logging severity set to log level: INFO
+20261211073147.796+0000:INFO : Initialising gungho
+20261211073147.796+0000:INFO : Checking gungho configuration...
+20261211073147.796+0000:INFO : ...Check gungho config done
+20261211073147.796+0000:INFO : Application built with 64-bit real numbers
+20261211073147.815+0000:INFO :    ... "dynamics"(id:1) based on mesh "dynamics"
+20261211073147.815+0000:INFO :    ... "dynamics_2d"(id:2) based on mesh "dynamics"
+20261211073147.826+0000:INFO :    ... "dynamics_shifted"(id:3) based on mesh "dynamics"
+20261211073147.826+0000:INFO : FEM specifics: creating function spaces...
+20261211073148.738+0000:INFO : FEM specifics created
+20261211073148.746+0000:INFO : SW bands:
+20261211073148.746+0000:INFO :   1  0.20000000E-06  0.32000000E-06
+20261211073148.746+0000:INFO :   2  0.32000000E-06  0.50500000E-06
+20261211073148.746+0000:INFO :   3  0.50500000E-06  0.69000000E-06
+20261211073148.746+0000:INFO :   4  0.69000000E-06  0.11900000E-05
+20261211073148.746+0000:INFO :   5  0.11900000E-05  0.23800000E-05
+20261211073148.747+0000:INFO :   6  0.23800000E-05  0.10000000E-04
+20261211073148.760+0000:INFO : LW bands:
+20261211073148.760+0000:INFO :   1  0.25000000E-04  0.10000000E-01
+20261211073148.760+0000:INFO :   2  0.18181818E-04  0.25000000E-04
+20261211073148.760+0000:INFO :   3  0.12500000E-04  0.18181818E-04
+20261211073148.760+0000:INFO :   4  0.13333333E-04  0.16949153E-04
+20261211073148.760+0000:INFO :   5  0.83333333E-05  0.12500000E-04
+20261211073148.760+0000:INFO :   6  0.89285714E-05  0.10101010E-04
+20261211073148.760+0000:INFO :   7  0.75187970E-05  0.83333333E-05
+20261211073148.760+0000:INFO :   8  0.66666667E-05  0.75187970E-05
+20261211073148.760+0000:INFO :   9  0.33388982E-05  0.66666667E-05
+20261211073148.789+0000:INFO : Read MCICA data file.
+20261211073148.790+0000:INFO : jules_control_init
+20261211073148.790+0000:INFO : JULES surface scheme is being used.
+20261211073148.790+0000:INFO : set_derived_variables_jules_surface_types: Derived variables from jules_surface_types
+20261211073148.790+0000:INFO : set_derived_variables_jules_surface_types:    ntype =            9
+20261211073148.790+0000:INFO : set_derived_variables_jules_surface_types:    nnpft =            5
+20261211073148.790+0000:INFO : set_derived_variables_jules_surface_types: - - - - - - end of derived variables - - - - - -
+20261211073148.790+0000:INFO : jules_surface_types: Contents of namelist jules_surface_types
+20261211073148.790+0000:INFO : jules_surface_types:    npft =            5
+20261211073148.790+0000:INFO : jules_surface_types:    ncpft =            0
+20261211073148.790+0000:INFO : jules_surface_types:    nnvg =            4
+20261211073148.790+0000:INFO : jules_surface_types:    brd_leaf =            1
+20261211073148.790+0000:INFO : jules_surface_types:    ndl_leaf =            2
+20261211073148.790+0000:INFO : jules_surface_types:    c3_grass =            3
+20261211073148.790+0000:INFO : jules_surface_types:    c4_grass =            4
+20261211073148.790+0000:INFO : jules_surface_types:    shrub =            5
+20261211073148.790+0000:INFO : jules_surface_types:    urban =            6
+20261211073148.790+0000:INFO : jules_surface_types:    lake =            7
+20261211073148.790+0000:INFO : jules_surface_types:    soil =            8
+20261211073148.790+0000:INFO : jules_surface_types:    ice =            9
+20261211073148.790+0000:INFO : jules_surface_types: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : set_tile_id_arrays:  Surface types present =      1      2      3      4      5      6      7      8      9
+20261211073148.790+0000:INFO : CHECK_JULES_MODEL_ENVIRONMENT: Land surface model selected is JULES
+20261211073148.790+0000:INFO : jules_physics_init
+20261211073148.790+0000:INFO : jules_hydrology: Contents of namelist jules_hydrology
+20261211073148.790+0000:INFO : jules_hydrology:    l_top =  T
+20261211073148.790+0000:INFO : jules_hydrology:    l_pdm =  F
+20261211073148.790+0000:INFO : jules_hydrology:    l_spdmvar =  F
+20261211073148.790+0000:INFO : jules_hydrology:    l_baseflow_corr =  T
+20261211073148.790+0000:INFO : jules_hydrology:    l_var_rainfrac =  T
+20261211073148.790+0000:INFO : jules_hydrology:    l_wetland_unfrozen =  F
+20261211073148.790+0000:INFO : jules_hydrology:    l_limit_gsoil =  F
+20261211073148.790+0000:INFO : jules_hydrology:    l_inland =  F
+20261211073148.790+0000:INFO : jules_hydrology:    dz_pdm =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_hydrology:    b_pdm =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_hydrology:    s_pdm =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_hydrology:    slope_pdm_max =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_hydrology:    ti_max =    10.000000000000000
+20261211073148.790+0000:INFO : jules_hydrology:    ti_wetl =    1.5000000000000000
+20261211073148.790+0000:INFO : jules_hydrology:    zw_max =    6.0000000000000000
+20261211073148.790+0000:INFO : jules_hydrology:    nfita =           30
+20261211073148.790+0000:INFO : jules_hydrology: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : jules_radiation: Contents of namelist jules_radiation
+20261211073148.790+0000:INFO : jules_radiation:    l_spec_albedo =  T
+20261211073148.790+0000:INFO : jules_radiation:    l_spec_alb_bs =  F
+20261211073148.790+0000:INFO : jules_radiation:    l_niso_direct =  T
+20261211073148.790+0000:INFO : jules_radiation:    l_snow_albedo =  F
+20261211073148.790+0000:INFO : jules_radiation:    l_embedded_snow =  T
+20261211073148.790+0000:INFO : jules_radiation:    l_mask_snow_orog =  T
+20261211073148.790+0000:INFO : jules_radiation:    l_albedo_obs =  F
+20261211073148.790+0000:INFO : jules_radiation:    l_dolr_land_black =  F
+20261211073148.790+0000:INFO : jules_radiation:    l_spec_sea_alb =  T
+20261211073148.790+0000:INFO : jules_radiation:    l_sea_alb_var_chl =  T
+20261211073148.790+0000:INFO : jules_radiation:    i_sea_alb_method =            3
+20261211073148.790+0000:INFO : jules_radiation:    fixed_sea_albedo =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_radiation:    wght_alb =    0.0000000000000000       0.50000000000000000        0.0000000000000000       0.50000000000000000
+20261211073148.790+0000:INFO : jules_radiation:    l_partition_albsoil =  T
+20261211073148.790+0000:INFO : jules_radiation:    ratio_albsoil =    2.0000000000000000
+20261211073148.790+0000:INFO : jules_radiation:    swdn_frac_albsoil =   0.50000000000000000
+20261211073148.790+0000:INFO : jules_radiation:    l_hapke_soil =  T
+20261211073148.790+0000:INFO : jules_radiation: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : jules_sea_seaice: Contents of namelist jules_sea_seaice
+20261211073148.790+0000:INFO : jules_sea_seaice:    nice =            1
+20261211073148.790+0000:INFO : jules_sea_seaice:    nice_use =            1
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_tstar_sice_new =  T
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_ssice_albedo =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_sice_scattering =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_sice_swpen=  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_sice_meltponds =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    meltpond_alb_vn =            0
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_zenith_albedo =  T
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_sice_multilayers =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_cice_alb =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_saldep_freeze =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_icerough_prognostic =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_sice_heatflux =  T
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_ctile =  T
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_use_dtstar_sea =  F
+20261211073148.790+0000:INFO : jules_sea_seaice:    iseasurfalg =            3
+20261211073148.790+0000:INFO : jules_sea_seaice:    i_high_wind_drag =            2
+20261211073148.790+0000:INFO : jules_sea_seaice:    l_10m_neut =  T
+20261211073148.790+0000:INFO : jules_sea_seaice:    a_chrn_coare =    1.6000000000000001E-003
+20261211073148.790+0000:INFO : jules_sea_seaice:    b_chrn_coare =   -3.5000000000000001E-003
+20261211073148.790+0000:INFO : jules_sea_seaice:    u10_min_coare =    0.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:    u10_max_coare =    22.000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   cdn_max_sea =  0.300E-02
+20261211073148.790+0000:INFO : jules_sea_seaice:   cdn_hw_sea =  0.200E-02
+20261211073148.790+0000:INFO : jules_sea_seaice:   u_cdn_max =  0.330E+02
+20261211073148.790+0000:INFO : jules_sea_seaice:   u_cdn_hw =  0.550E+02
+20261211073148.790+0000:INFO : jules_sea_seaice:    buddy_sea =            1
+20261211073148.790+0000:INFO : jules_sea_seaice:    z0miz =   0.10000000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:    z0sice =    5.0000000000000001E-004
+20261211073148.790+0000:INFO : jules_sea_seaice:    z0h_z0m_miz =   0.20000000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:    z0h_z0m_sice =   0.20000000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:    z0hsea =    4.0000000000000003E-005
+20261211073148.790+0000:INFO : jules_sea_seaice:    emis_sea =   0.98499999999999999
+20261211073148.790+0000:INFO : jules_sea_seaice:    emis_sice =   0.97599999999999998
+20261211073148.790+0000:INFO : jules_surface:    kappai =    2.0899999999999999
+20261211073148.790+0000:INFO : jules_surface:    kappai_snow =   0.25600000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:    kappa_seasurf =   0.50000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:    SeaSalinityFactor =   0.97999999999999998
+20261211073148.790+0000:INFO : jules_sea_seaice:    charnock =    1.0999999999999999E-002
+20261211073148.790+0000:INFO : jules_sea_seaice:   alpham =   0.71999999999999997
+20261211073148.790+0000:INFO : jules_sea_seaice:   ssalpham =   0.71999999999999997
+20261211073148.790+0000:INFO : jules_sea_seaice:   alphac =   0.80000000000000004
+20261211073148.790+0000:INFO : jules_sea_seaice:   ssalphac =   0.80000000000000004
+20261211073148.790+0000:INFO : jules_sea_seaice:   alphab =   0.60999999999999999
+20261211073148.790+0000:INFO : jules_sea_seaice:   dtice =    2.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   ssdtice =    2.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   dt_bare =    1.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   dalb_bare_wet =   -7.4999999999999997E-002
+20261211073148.790+0000:INFO : jules_sea_seaice:   pen_rad_frac =   0.20000000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:   sw_beta =   0.59999999999999998
+20261211073148.790+0000:INFO : jules_sea_seaice:   albicev_cice  =   0.78000000000000003
+20261211073148.790+0000:INFO : jules_sea_seaice:   albicei_cice  =   0.35999999999999999
+20261211073148.790+0000:INFO : jules_sea_seaice:   albsnowv_cice  =   0.97999999999999998
+20261211073148.790+0000:INFO : jules_sea_seaice:   albsnowi_cice  =   0.69999999999999996
+20261211073148.790+0000:INFO : jules_sea_seaice:   albpondv_cice  =   0.27000000000000002
+20261211073148.790+0000:INFO : jules_sea_seaice:   albpondi_cice  =    7.0000000000000007E-002
+20261211073148.790+0000:INFO : jules_sea_seaice:   ahmax =   0.29999999999999999
+20261211073148.790+0000:INFO : jules_sea_seaice:   dalb_mlt_cice =   -7.4999999999999997E-002
+20261211073148.790+0000:INFO : jules_sea_seaice:   dalb_mlts_v_cice =  -0.10000000000000001
+20261211073148.790+0000:INFO : jules_sea_seaice:   dalb_mlts_i_cice =  -0.14999999999999999
+20261211073148.790+0000:INFO : jules_sea_seaice:   dt_bare_cice =    1.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   dt_snow_cice =    1.0000000000000000
+20261211073148.790+0000:INFO : jules_sea_seaice:   pen_rad_frac_cice =   0.40000000000000002
+20261211073148.790+0000:INFO : jules_sea_seaice:   sw_beta_cice =   0.59999999999999998
+20261211073148.790+0000:INFO : jules_sea_seaice:   snowpatch =    2.0000000000000000E-002
+20261211073148.790+0000:INFO : jules_sea_seaice:  l_iceformdrag_lupkes = T
+20261211073148.790+0000:INFO : jules_sea_seaice:  l_stability_lupkes = T
+20261211073148.790+0000:INFO : jules_sea_seaice:  h_freeboard_min =  0.2860
+20261211073148.790+0000:INFO : jules_sea_seaice:  h_freeboard_max =  0.5340
+20261211073148.790+0000:INFO : jules_sea_seaice:  beta_floe =   1.000
+20261211073148.790+0000:INFO : jules_sea_seaice:  d_floe_min =   8.000
+20261211073148.790+0000:INFO : jules_sea_seaice:  d_floe_max =   300.0
+20261211073148.790+0000:INFO : jules_sea_seaice:  ss_floe =  0.5000
+20261211073148.790+0000:INFO : jules_sea_seaice:  ce_floe =  0.2220
+20261211073148.790+0000:INFO : jules_sea_seaice:  hcap_sea =   0.000
+20261211073148.790+0000:INFO : jules_sea_seaice:  beta_evap =   1.000
+20261211073148.790+0000:INFO : jules_sea_seaice:  snow_grain_size_min =   70.00
+20261211073148.790+0000:INFO : jules_sea_seaice:  snow_grain_size_max =   140.0
+20261211073148.790+0000:INFO : jules_sea_seaice: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : jules_soil: Contents of namelist jules_soil
+20261211073148.790+0000:INFO : jules_soil:    l_vg_soil =  F
+20261211073148.790+0000:INFO : jules_soil:    l_dpsids_dsdz =  T
+20261211073148.790+0000:INFO : jules_soil:    l_soil_sat_down =  T
+20261211073148.790+0000:INFO : jules_soil:    l_holdwater =  F
+20261211073148.790+0000:INFO : jules_soil:    l_bedrock =  F
+20261211073148.790+0000:INFO : jules_soil:    l_tile_soil =  F
+20261211073148.790+0000:INFO : jules_soil:    soilhc_method =            2
+20261211073148.790+0000:INFO : jules_soil:    cs_min =    9.9999999999999995E-007
+20261211073148.790+0000:INFO : jules_soil:    zsmc =    1.0000000000000000
+20261211073148.790+0000:INFO : jules_soil:    zst =    1.0000000000000000
+20261211073148.790+0000:INFO : jules_soil:    confrac =   0.29999999999999999
+20261211073148.790+0000:INFO : jules_soil:    ns_deep =       -32768
+20261211073148.790+0000:INFO : jules_soil:    hcapdeep =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_soil:    hcondeep =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_soil:    dzdeep =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_soil:    dzsoil_io =   0.10000000000000001       0.25000000000000000       0.65000000000000002        2.0000000000000000
+20261211073148.790+0000:INFO : jules_soil:    dzsoil_elev =   -1.0000000000000000
+20261211073148.790+0000:INFO : jules_soil: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : jules_surface: Contents of namelist jules_surface
+20261211073148.790+0000:INFO : jules_surface:    l_flake_model =  F
+20261211073148.790+0000:INFO : jules_surface:    l_epot_corr =  T
+20261211073148.790+0000:INFO : jules_surface:    l_point_data =  F
+20261211073148.790+0000:INFO : jules_surface:    l_aggregate =  F
+20261211073148.790+0000:INFO : jules_surface:    l_elev_land_ice=  F
+20261211073148.790+0000:INFO : jules_surface:    l_land_ice_imp =  T
+20261211073148.790+0000:INFO : jules_surface:    l_elev_lw_down=  F
+20261211073148.790+0000:INFO : jules_surface:    l_anthrop_heat_src =  F
+20261211073148.790+0000:INFO : jules_surface:    anthrop_heat_option =       -32768
+20261211073148.790+0000:INFO : jules_surface:    anthrop_heat_mean =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_surface:    l_vary_z0m_soil =  T
+20261211073148.790+0000:INFO : jules_surface:    l_urban2t =  F
+20261211073148.790+0000:INFO : jules_surface:    l_mo_buoyancy_calc =  T
+20261211073148.790+0000:INFO : jules_surface:    i_modiscopt =            1
+20261211073148.790+0000:INFO : jules_surface:    all_tiles =            0
+20261211073148.790+0000:INFO : jules_surface:    cor_mo_iter =            4
+20261211073148.790+0000:INFO : jules_surface:    iscrntdiag =            2
+20261211073148.790+0000:INFO : jules_surface:    i_aggregate_opt =       -32768
+20261211073148.790+0000:INFO : jules_surface:    formdrag =            2
+20261211073148.790+0000:INFO : jules_surface:    fd_stability_dep =            0
+20261211073148.790+0000:INFO : jules_surface:    fd_hill_option =            2
+20261211073148.790+0000:INFO : jules_surface:    srf_ex_cnv_gust =            1
+20261211073148.790+0000:INFO : jules_surface:    orog_drag_param =   0.14999999999999999
+20261211073148.790+0000:INFO : jules_surface:    beta_cnv_bl =    4.0000000000000001E-002
+20261211073148.790+0000:INFO : jules_surface:    hleaf =    57000.000000000000
+20261211073148.790+0000:INFO : jules_surface:    hwood =    11000.000000000000
+20261211073148.790+0000:INFO : jules_surface:    beta1 =   0.82999999999999996
+20261211073148.790+0000:INFO : jules_surface:    beta2 =   0.93000000000000005
+20261211073148.790+0000:INFO : jules_surface:    fwe_c3 =   0.50000000000000000
+20261211073148.790+0000:INFO : jules_surface:    fwe_c4 =    20000.000000000000
+20261211073148.790+0000:INFO : jules_surface: - - - - - - end of namelist - - - - - -
+20261211073148.790+0000:INFO : jules_vegetation_mod: Contents of namelist jules_vegetation
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_nrun_mid_trif =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trif_init_accum =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_phenol =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_triffid =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trif_eq =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_veg_compete =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_ht_compete =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trif_crop =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trif_biocrop =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trif_fire =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_trait_phys =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_landuse =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_ag_expand =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_leaf_n_resp_fix =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_stem_resp_fix =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_scale_resp_pm =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_nitrogen =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_vegcan_soilfx =  T
+20261211073148.790+0000:INFO : jules_vegetation_mod:   phenol_period =       -32768
+20261211073148.790+0000:INFO : jules_vegetation_mod:   triffid_period =       -32768
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_bvoc_emis =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_o3_damage =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_vegdrag_pft =  F F F F F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   l_rsl_scalar =  F
+20261211073148.790+0000:INFO : jules_vegetation_mod:   can_model =            4
+20261211073148.790+0000:INFO : jules_vegetation_mod:   can_rad_mod =            6
+20261211073148.790+0000:INFO : jules_vegetation_mod:   ilayers =           10
+20261211073148.790+0000:INFO : jules_vegetation_mod:   frac_min =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   frac_seed =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   pow =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   cd_leaf =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   c1_usuh =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   c2_usuh =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   c3_usuh =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   stanton_leaf =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   photo_model =            1
+20261211073148.790+0000:INFO : jules_vegetation_mod:   photo_acclim_model =       -32768
+20261211073148.790+0000:INFO : jules_vegetation_mod:   photo_act_model =       -32768
+20261211073148.790+0000:INFO : jules_vegetation_mod:   photo_jv_model =       -32768
+20261211073148.790+0000:INFO : jules_vegetation_mod:   n_alloc_jmax =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   n_alloc_vcmax =   -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   dsj_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.790+0000:INFO : jules_vegetation_mod:   dsv_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.791+0000:INFO : jules_vegetation_mod:   jv25_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.791+0000:INFO : jules_vegetation_mod:   act_j_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.791+0000:INFO : jules_vegetation_mod:   act_v_coef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.791+0000:INFO : jules_vegetation_mod:   n_day_photo_acclim =   -1073741824.0000000
+20261211073148.791+0000:INFO : jules_vegetation_mod:   stomata_model =            1
+20261211073148.791+0000:INFO : jules_vegetation_mod:   l_sugar =  F
+20261211073148.791+0000:INFO : jules_vegetation_mod:   l_red =  F
+20261211073148.791+0000:INFO : jules_vegetation_mod: - - - - - - end of namelist - - - - - -
+20261211073148.791+0000:INFO : jules_urban: Contents of namelist jules_urban
+20261211073148.791+0000:INFO : jules_urban:   anthrop_heat_scale =   -1073741824.0000000
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_albedo =  F
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_emissivity =  F
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_rough =  F
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_storage =  F
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_storage_thin =  F
+20261211073148.791+0000:INFO : jules_urban:   l_moruses_macdonald =  F
+20261211073148.791+0000:INFO : jules_urban: - - - - - - end of namelist - - - - - -
+20261211073148.792+0000:INFO : pftparm: Contents of namelist jules_pftparm
+20261211073148.792+0000:INFO : pftparm:   a_wl =   0.65000000000000002       0.65000000000000002        5.0000000000000001E-003   5.0000000000000001E-003  0.10000000000000001
+20261211073148.792+0000:INFO : pftparm:   a_ws =    10.000000000000000        10.000000000000000        1.0000000000000000        1.0000000000000000        10.000000000000000
+20261211073148.792+0000:INFO : pftparm:   act_jmax =    50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000        50000.000000000000
+20261211073148.792+0000:INFO : pftparm:   act_vcmax =    72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000        72000.000000000000
+20261211073148.792+0000:INFO : pftparm:   aef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   albsnc_max =   0.25000000000000000       0.25000000000000000       0.59999999999999998       0.59999999999999998       0.40000000000000002
+20261211073148.792+0000:INFO : pftparm:   albsnc_min =   0.29999999999999999       0.29999999999999999       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261211073148.792+0000:INFO : pftparm:   albsnf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   alpha =    8.0000000000000002E-002   8.0000000000000002E-002   8.0000000000000002E-002   4.0000000000000001E-002   8.0000000000000002E-002
+20261211073148.792+0000:INFO : pftparm:   alpha_elec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   alnir =   0.34100000000000003       0.27200000000000002       0.36899999999999999       0.36799999999999999       0.39500000000000002
+20261211073148.792+0000:INFO : pftparm:   alpar =    5.7000000000000002E-002   4.1000000000000002E-002   7.0999999999999994E-002   8.3000000000000004E-002   7.3999999999999996E-002
+20261211073148.792+0000:INFO : pftparm:   avg_ba =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   b_wl =    1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000        1.6670000000000000
+20261211073148.792+0000:INFO : pftparm:   c3 =            1           1           1           0           1
+20261211073148.792+0000:INFO : pftparm:   can_struct_a =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   catch0 =    5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261211073148.792+0000:INFO : pftparm:   ccleaf_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   ccleaf_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   ccwood_max =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   ccwood_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   ci_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   dcatch_dlai =   0.27000000000000002       0.44000000000000000       0.72999999999999998       0.70999999999999996        1.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   deact_vcmax =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   dfp_dcuo =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   dgl_dm =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   dgl_dt =    9.0000000000000000        9.0000000000000000        0.0000000000000000        0.0000000000000000        9.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   dqcrit =    8.9999999999999997E-002   5.9999999999999998E-002  0.10000000000000001        7.4999999999999997E-002  0.10000000000000001
+20261211073148.792+0000:INFO : pftparm:   ds_jmax =    646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000        646.00000000000000
+20261211073148.792+0000:INFO : pftparm:   ds_vcmax =    649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000        649.00000000000000
+20261211073148.792+0000:INFO : pftparm:   dust_veg_scj =    0.0000000000000000        0.0000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261211073148.792+0000:INFO : pftparm:   dz0v_dh =    5.0000000000000003E-002   5.0000000000000003E-002  0.10000000000000001       0.10000000000000001       0.10000000000000001
+20261211073148.792+0000:INFO : pftparm:   emis_pft =   0.97999999999999998       0.98999999999999999       0.97999999999999998       0.97999999999999998       0.97999999999999998
+20261211073148.792+0000:INFO : pftparm:   eta_sl =    1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002
+20261211073148.792+0000:INFO : pftparm:   f0 =   0.87500000000000000       0.87500000000000000       0.90000000000000002       0.80000000000000004       0.90000000000000002
+20261211073148.792+0000:INFO : pftparm:   fd =    1.4999999999999999E-002   1.4999999999999999E-002   1.4999999999999999E-002   2.5000000000000001E-002   1.4999999999999999E-002
+20261211073148.792+0000:INFO : pftparm:   fef_bc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_ch4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_co =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_co2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_nox =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_oc =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_so2 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_c2h4 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_c2h6 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_c3h8 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_hcho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_mecho =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_nh3 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fef_dms =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fire_mort =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fl_o3_ct =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   fsmc_of =    0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   fsmc_p0 =   0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998       0.59999999999999998
+20261211073148.792+0000:INFO : pftparm:   sug_g0 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   g1_stomata =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   g_leaf_0 =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261211073148.792+0000:INFO : pftparm:   glmin =    9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007   9.9999999999999995E-007
+20261211073148.792+0000:INFO : pftparm:   gpp_st =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   sug_grec =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   gsoil_f =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   hw_sw =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261211073148.792+0000:INFO : pftparm:   ief =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   infil_f =    4.0000000000000000        4.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   jv25_ratio =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   kext =   0.50000000000000000       0.50000000000000000        1.0000000000000000        1.0000000000000000       0.50000000000000000
+20261211073148.792+0000:INFO : pftparm:   kn =   0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003       0.78000000000000003
+20261211073148.792+0000:INFO : pftparm:   knl =   0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001       0.20000000000000001
+20261211073148.792+0000:INFO : pftparm:   kpar =   0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261211073148.792+0000:INFO : pftparm:   lai_alb_lim =    5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003   5.0000000000000001E-003
+20261211073148.792+0000:INFO : pftparm:   lma =    8.2400000000000001E-002  0.22630000000000000        4.9799999999999997E-002  0.13700000000000001        6.9500000000000006E-002
+20261211073148.792+0000:INFO : pftparm:   mef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   neff =    8.0000000000000004E-004   8.0000000000000004E-004   8.0000000000000004E-004   4.0000000000000002E-004   8.0000000000000004E-004
+20261211073148.792+0000:INFO : pftparm:   nl0 =    4.0000000000000001E-002   2.9999999999999999E-002   5.9999999999999998E-002   2.9999999999999999E-002   2.9999999999999999E-002
+20261211073148.792+0000:INFO : pftparm:   nmass =    2.1000000000000001E-002   1.1500000000000000E-002   2.1899999999999999E-002   1.3100000000000001E-002   2.1899999999999999E-002
+20261211073148.792+0000:INFO : pftparm:   nr_nl =    1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000        1.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   ns_nl =   0.10000000000000001       0.10000000000000001        1.0000000000000000        1.0000000000000000       0.10000000000000001
+20261211073148.792+0000:INFO : pftparm:   nsw =    7.1999999999999998E-003   8.3000000000000001E-003   1.6039999999999999E-002   2.0199999999999999E-002   7.1999999999999998E-003
+20261211073148.792+0000:INFO : pftparm:   nr =    1.7260000000000001E-002   7.8399999999999997E-003   1.6199999999999999E-002   8.3999999999999995E-003   1.7260000000000001E-002
+20261211073148.792+0000:INFO : pftparm:   omega =   0.10100000000000001        8.3000000000000004E-002  0.13200000000000001       0.13500000000000001       0.11500000000000000
+20261211073148.792+0000:INFO : pftparm:   omnir =   0.78800000000000003       0.54500000000000004       0.86399999999999999       0.78700000000000003       0.78500000000000003
+20261211073148.792+0000:INFO : pftparm:   orient =            0           0           0           0           0
+20261211073148.792+0000:INFO : pftparm:   q10_leaf =    2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000        2.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   r_grow =   0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000       0.25000000000000000
+20261211073148.792+0000:INFO : pftparm:   rootd_ft =    3.0000000000000000        1.0000000000000000       0.50000000000000000       0.50000000000000000       0.50000000000000000
+20261211073148.792+0000:INFO : pftparm:   sigl =    3.7499999999999999E-002  0.10000000000000001        2.5000000000000001E-002   5.0000000000000003E-002   5.0000000000000003E-002
+20261211073148.792+0000:INFO : pftparm:   tef =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   tleaf_of =    273.14999999999998        243.15000000000001        258.14999999999998        258.14999999999998        243.15000000000001
+20261211073148.792+0000:INFO : pftparm:   tlow =    0.0000000000000000       -5.0000000000000000        0.0000000000000000        13.000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   tupp =    36.000000000000000        31.000000000000000        36.000000000000000        45.000000000000000        36.000000000000000
+20261211073148.792+0000:INFO : pftparm:   vint =    5.7300000000000004        6.3200000000000003        6.4199999999999999        0.0000000000000000        14.710000000000001
+20261211073148.792+0000:INFO : pftparm:   vsl =    29.809999999999999        18.149999999999999        40.960000000000001        10.240000000000000        23.149999999999999
+20261211073148.792+0000:INFO : pftparm:   sug_yg =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   z0v =    1.1000000000000001        1.1000000000000001       0.22000000000000000       0.22000000000000000        1.0000000000000000
+20261211073148.792+0000:INFO : pftparm:   sox_a =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   sox_p50 =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm:   sox_rp_min =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : pftparm: - - - - - - end of namelist - - - - - -
+20261211073148.792+0000:INFO : nvegparm: Contents of namelist jules_nvegparm
+20261211073148.792+0000:INFO : nvegparm:   albsnc_nvg =   0.40000000000000002       0.80000000000000004       0.80000000000000004       0.80000000000000004
+20261211073148.792+0000:INFO : nvegparm:   albsnf_nvg =   0.17999999999999999       0.12000000000000000       -1.0000000000000000       0.75000000000000000
+20261211073148.792+0000:INFO : nvegparm:   albsnf_nvgl =
+20261211073148.792+0000:INFO : nvegparm:   albsnf_nvgu =
+20261211073148.792+0000:INFO : nvegparm:   catch_nvg =   0.50000000000000000        0.0000000000000000        0.0000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : nvegparm:   ch_nvg =    280000.00000000000        21100000.000000000        0.0000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : nvegparm:   emis_nvg =   0.96999999999999997       0.98499999999999999       0.90000000000000002       0.98999999999999999
+20261211073148.792+0000:INFO : nvegparm:   gs_nvg =    0.0000000000000000        0.0000000000000000        1.0000000000000000E-002   1000000.0000000000
+20261211073148.792+0000:INFO : nvegparm:   infil_nvg =   0.10000000000000001        0.0000000000000000       0.50000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : nvegparm:   vf_nvg =    1.0000000000000000        1.0000000000000000        0.0000000000000000        0.0000000000000000
+20261211073148.792+0000:INFO : nvegparm:   z0_nvg =    1.0000000000000000        1.0000000000000000E-004   1.0000000000000000E-003   5.0000000000000001E-004
+20261211073148.792+0000:INFO : nvegparm: - - - - - - end of namelist - - - - - -
+20261211073148.792+0000:INFO : C_Z0H_Z0M_PRINT: Contents of c_z0h_z0m
+20261211073148.792+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m_classic =   -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000       -1073741824.0000000
+20261211073148.792+0000:INFO : C_Z0H_Z0M_PRINT:   z0h_z0m =    1.0000000000000000        1.0000000000000000        1.0000000000000000E-002   1.0000000000000000E-002   1.0000000000000000E-002   9.9999999999999995E-008  0.25000000000000000       0.20000000000000001       0.20000000000000001
+20261211073148.792+0000:INFO : C_Z0H_Z0M_PRINT: - - - - - - end of c_z0h_z0m - - - - - -
+20261211073148.792+0000:INFO : Initialising I/O context
+20261211073148.863+0000:INFO : XIOS domain ['node'] is already registered.
+20261211073148.870+0000:INFO : XIOS domain ['edge'] is already registered.
+20261211073148.873+0000:INFO : XIOS domain ['face'] is already registered.
+20261211073149.028+0000:INFO : Initialise surface altitude: Create surface altitude.
+20261211073149.028+0000:INFO : Initialise surface altitude: No initialisation option set for orography.
+20261211073149.035+0000:INFO : Min/max srf_alt_w3 =   0.00000000E+00  0.00000000E+00
+20261211073149.035+0000:INFO : Min/max srf_alt_w0 =   0.00000000E+00  0.00000000E+00
+20261211073149.035+0000:INFO : assign_orography_field: Flat surface requested.
+20261211073149.035+0000:INFO : assign_orography_field: Flat surface requested.
+20261211073149.364+0000:INFO : GungHo: Creating prognostics...
+20261211073149.368+0000:INFO : Create physics prognostics
+20261211073149.489+0000:INFO : Physics field collections initialised
+20261211073149.489+0000:INFO : Gungho: Initialising prognostic fields
+20261211073149.489+0000:INFO : Initialise u with projection
+20261211073154.102+0000:INFO : Gungho: Initialised prognostic fields
+20261211073154.232+0000:INFO : Field Min/max u_in_w3 =       0.00000000       0.00000000
+20261211073154.232+0000:INFO : Field Min/max v_in_w3 =       0.00000000       0.00000000
+20261211073154.232+0000:INFO : Field Min/max w_in_wth =      -0.00000000      -0.00000000
+20261211073154.232+0000:INFO : Gungho: No ancillaries to be read for this run.
+20261211073154.261+0000:INFO : Transport scheme built with 64-bit real numbers
+20261211073154.261+0000:INFO : SI solver built with 32-bit real numbers
+20261211073154.261+0000:INFO : Constructing pressure operator...
+20261211073154.261+0000:INFO : done
+20261211073154.261+0000:INFO : create_pressure_preconditioner: starting
+20261211073154.261+0000:INFO : Constructing pressure preconditioner...
+20261211073154.261+0000:INFO : done
+20261211073154.261+0000:INFO : create_pressure_preconditioner: done
+20261211073154.261+0000:INFO : create_pressure_solver: starting
+20261211073154.261+0000:INFO : bicgstab_constructor:
+20261211073154.261+0000:INFO : create_pressure_solver: done
+20261211073154.261+0000:INFO : create_mixed_preconditioner: starting
+20261211073154.261+0000:INFO : create_mixed_preconditioner: done
+20261211073154.261+0000:INFO : create_mixed_solver: starting
+20261211073154.261+0000:INFO : create_mixed_solver: done
+20261211073154.261+0000:INFO : semi_implicit_timestep: initialised timestepping algorithm
+20261211073154.310+0000:S1:INFO : Start of timestep 1
+20261211073158.882+0000:S1:INFO : User has requested a 120 second microphysics iterative timestep 
+Using 15 iterations, such that timestep_mp =         120.00 seconds
+20261211073158.944+0000:S1:INFO : Radiation timestep
+20261211073200.048+0000:S1:INFO : Field Min/max dtheta slow =      -2.95732031       1.33850850
+20261211073205.258+0000:S1:INFO : Transport: max 3D Lipschitz   0.00000000E+00
+20261211073205.259+0000:S1:INFO : Transport: max intermediate Lipschitz   0.00000000E+00
+20261211073205.267+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.00000000E+00
+20261211073205.267+0000:S1:INFO : Transport: max vertical FFSL Courant   0.00000000E+00
+20261211073212.003+0000:S1:INFO : Field Min/max dtheta fast =      -0.00592448       8.22191898
+20261211073212.005+0000:S1:INFO : loop indices (o, i):   1  1
+20261211073212.035+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.75575313E-04
+20261211073212.076+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.20560475E+05
+20261211073212.095+0000:S1:INFO : bicgstab:converged in    4 iters, final= 0.77544181E-04
+20261211073212.126+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.70297558E-04
+20261211073212.167+0000:S1:INFO : bicgstab:converged in    7 iters, final= 0.11619726E-04
+20261211073212.205+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.28545635E-04
+20261211073212.218+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.2056E+05 final= 0.31063916E+03 abs= 0.41269648E-01
+20261211073212.244+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.26088620E-04
+20261211073212.286+0000:S1:INFO : bicgstab:converged in    7 iters, final= 0.34584027E-05
+20261211073212.323+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.50789909E-04
+20261211073212.357+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.79462229E-04
+20261211073212.370+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 2, 4], iters, init=  0.2056E+05 final= 0.11539565E+02 abs= 0.16616358E-02
+20261211073212.393+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.26414632E-04
+20261211073212.401+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 3, 1], iters, init=  0.2056E+05 final= 0.68757969E+01 abs= 0.92630174E-03
+20261211073212.401+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10000000E-03  0.68757969E-03  0.68757969E+01
+20261211073212.401+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.21113834E+01  0.37901365E-07  0.17950962E-07
+20261211073212.401+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.20558363E+05  0.23868415E-03  0.11610075E-07
+20261211073212.405+0000:S1:INFO : loop indices (o, i):   1  2
+20261211073212.440+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.59469911E-04
+20261211073212.446+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.36326435E+04
+20261211073212.469+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.33156814E-04
+20261211073212.500+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.28297897E-04
+20261211073212.537+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.62680934E-04
+20261211073212.575+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.91319227E-04
+20261211073212.588+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.3633E+04 final= 0.18645162E+01 abs= 0.57952571E-02
+20261211073212.615+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.31129566E-04
+20261211073212.646+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.71718629E-04
+20261211073212.656+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.3633E+04 final= 0.31624087E+00 abs= 0.10443596E-02
+20261211073212.656+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.24124162E-02  0.76290433E-03  0.31624076E+00
+20261211073212.656+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.56064771E+00  0.20075654E-07  0.35807965E-07
+20261211073212.656+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.36320805E+04  0.28143517E-03  0.77485941E-07
+20261211073212.663+0000:S1:INFO : Transport: max 3D Lipschitz   0.11558679E-01
+20261211073212.665+0000:S1:INFO : Transport: max intermediate Lipschitz   0.57975317E-02
+20261211073212.671+0000:S1:INFO : Transport: max horizontal FFSL Courant   0.71386496E-04
+20261211073212.671+0000:S1:INFO : Transport: max vertical FFSL Courant   0.10754748E+00
+20261211073213.340+0000:S1:INFO : Field Min/max dtheta fast =      -0.00000000       8.35205380
+20261211073213.343+0000:S1:INFO : loop indices (o, i):   2  1
+20261211073213.368+0000:S1:INFO : bicgstab:converged in    4 iters, final= 0.31914765E-04
+20261211073213.375+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.39640153E+04
+20261211073213.390+0000:S1:INFO : bicgstab:converged in    3 iters, final= 0.74656644E-04
+20261211073213.421+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.27744734E-04
+20261211073213.462+0000:S1:INFO : bicgstab:converged in    7 iters, final= 0.89132156E-05
+20261211073213.500+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.79414120E-04
+20261211073213.514+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.3964E+04 final= 0.78224140E-01 abs= 0.15362536E-01
+20261211073213.514+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.15456512E+00  0.12090577E-01  0.78223190E-01
+20261211073213.514+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12321805E+01  0.15244026E-06  0.12371585E-06
+20261211073213.514+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.39626285E+04  0.32718064E-02  0.82566569E-06
+20261211073213.518+0000:S1:INFO : loop indices (o, i):   2  2
+20261211073213.548+0000:S1:INFO : bicgstab:converged in    4 iters, final= 0.37288534E-04
+20261211073213.555+0000:S1:INFO : BLOCK_GCR starting ... ||b|| =  0.30643786E+02
+20261211073213.578+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.11560211E-04
+20261211073213.614+0000:S1:INFO : bicgstab:converged in    6 iters, final= 0.95280297E-05
+20261211073213.647+0000:S1:INFO : bicgstab:converged in    5 iters, final= 0.37757828E-04
+20261211073213.658+0000:S1:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.3064E+02 final= 0.84208182E-01 abs= 0.14538779E-02
+20261211073213.658+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12089481E-01  0.10177505E-02  0.84184797E-01
+20261211073213.658+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.26835244E-02  0.24544655E-07  0.91464251E-05
+20261211073213.658+0000:S1:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30629013E+02  0.43610285E-03  0.14238227E-04
+20261211073213.820+0000:S1:INFO : Field Min/max u_in_w3 =      -0.03327079       0.03760917
+20261211073213.820+0000:S1:INFO : Field Min/max v_in_w3 =      -0.02266344       0.02564163
+20261211073213.820+0000:S1:INFO : Field Min/max w_in_wth =      -0.00187968       0.09635661
+20261211073213.821+0000:S1:INFO : End of timestep 1
+20261211073213.821+0000:S1:INFO : \****************************************************************************/
+20261211073213.821+0000:S2:INFO : Start of timestep 2
+20261211073214.285+0000:S2:INFO : Field Min/max dtheta slow =      -3.25465028       1.32887155
+20261211073214.314+0000:S2:INFO : Transport: max 3D Lipschitz   0.35069052E-01
+20261211073214.315+0000:S2:INFO : Transport: max intermediate Lipschitz   0.17570822E-01
+20261211073214.321+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.14219814E-03
+20261211073214.321+0000:S2:INFO : Transport: max vertical FFSL Courant   0.32405795E+00
+20261211073214.737+0000:S2:INFO : Field Min/max dtheta fast =      -0.07406921       0.11032572
+20261211073214.739+0000:S2:INFO : loop indices (o, i):   1  1
+20261211073214.769+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.88152261E-04
+20261211073214.775+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.15164053E+05
+20261211073214.794+0000:S2:INFO : bicgstab:converged in    4 iters, final= 0.60371904E-04
+20261211073214.830+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.63362550E-04
+20261211073214.871+0000:S2:INFO : bicgstab:converged in    7 iters, final= 0.18987465E-04
+20261211073214.883+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1516E+05 final= 0.25779268E-01 abs= 0.13801813E+00
+20261211073214.883+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.35187724E+01  0.90698123E-01  0.25775501E-01
+20261211073214.883+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.42213764E+01  0.27223838E-05  0.64490431E-06
+20261211073214.883+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.15156313E+05  0.47317283E-01  0.31219522E-05
+20261211073214.887+0000:S2:INFO : loop indices (o, i):   1  2
+20261211073214.921+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.67091482E-04
+20261211073214.928+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.25846933E+04
+20261211073214.947+0000:S2:INFO : bicgstab:converged in    4 iters, final= 0.86249089E-04
+20261211073214.982+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.15979353E-04
+20261211073215.019+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.19314500E-04
+20261211073215.031+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2585E+04 final= 0.77004491E-01 abs= 0.10764369E-01
+20261211073215.031+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.90862258E-01  0.69965477E-02  0.77001693E-01
+20261211073215.031+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15450580E+00  0.20700539E-06  0.13397904E-05
+20261211073215.031+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.25844480E+04  0.37676141E-02  0.14578023E-05
+20261211073215.038+0000:S2:INFO : Transport: max 3D Lipschitz   0.14118057E-01
+20261211073215.040+0000:S2:INFO : Transport: max intermediate Lipschitz   0.70713678E-02
+20261211073215.045+0000:S2:INFO : Transport: max horizontal FFSL Courant   0.25053097E-03
+20261211073215.045+0000:S2:INFO : Transport: max vertical FFSL Courant   0.12415650E+00
+20261211073215.634+0000:S2:INFO : Field Min/max dtheta fast =      -0.07390500       0.10997454
+20261211073215.637+0000:S2:INFO : loop indices (o, i):   2  1
+20261211073215.666+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.19176014E-04
+20261211073215.673+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.75243814E+04
+20261211073215.692+0000:S2:INFO : bicgstab:converged in    4 iters, final= 0.32543311E-04
+20261211073215.723+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.35097263E-04
+20261211073215.764+0000:S2:INFO : bicgstab:converged in    7 iters, final= 0.10068112E-04
+20261211073215.802+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.81890514E-04
+20261211073215.815+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.7524E+04 final= 0.10088694E+01 abs= 0.28422522E-01
+20261211073215.842+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.49182346E-04
+20261211073215.878+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.24485761E-04
+20261211073215.915+0000:S2:INFO : bicgstab:converged in    6 iters, final= 0.29299855E-04
+20261211073215.927+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 2, 3], iters, init=  0.7524E+04 final= 0.74772828E-01 abs= 0.23532340E-02
+20261211073215.927+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.22121220E-01  0.16540638E-02  0.74772718E-01
+20261211073215.927+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.21444869E+01  0.37428437E-07  0.17453330E-07
+20261211073215.927+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.75222148E+04  0.69913280E-03  0.92942415E-07
+20261211073215.931+0000:S2:INFO : loop indices (o, i):   2  2
+20261211073215.966+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.30281036E-04
+20261211073215.973+0000:S2:INFO : BLOCK_GCR starting ... ||b|| =  0.23442032E+02
+20261211073215.996+0000:S2:INFO : bicgstab:converged in    5 iters, final= 0.33258078E-04
+20261211073216.004+0000:S2:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.2344E+02 final= 0.59375585E+00 abs= 0.30761771E-02
+20261211073216.004+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.16813229E-02  0.99810531E-03  0.59364284E+00
+20261211073216.004+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.55970008E-02  0.13626682E-06  0.24346400E-04
+20261211073216.004+0000:S2:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23434754E+02  0.20779355E-02  0.88668970E-04
+20261211073216.170+0000:S2:INFO : Field Min/max u_in_w3 =      -0.10377162       0.11695969
+20261211073216.171+0000:S2:INFO : Field Min/max v_in_w3 =      -0.09100021       0.10024876
+20261211073216.171+0000:S2:INFO : Field Min/max w_in_wth =      -0.08364574       0.00000000
+20261211073216.171+0000:S2:INFO : End of timestep 2
+20261211073216.171+0000:S2:INFO : \****************************************************************************/
+20261211073216.171+0000:S3:INFO : Start of timestep 3
+20261211073216.682+0000:S3:INFO : Radiation timestep
+20261211073217.548+0000:S3:INFO : Field Min/max dtheta slow =      -3.01366243       1.21957949
+20261211073217.576+0000:S3:INFO : Transport: max 3D Lipschitz   0.91927742E-02
+20261211073217.578+0000:S3:INFO : Transport: max intermediate Lipschitz   0.46804573E-02
+20261211073217.583+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.37113924E-03
+20261211073217.583+0000:S3:INFO : Transport: max vertical FFSL Courant   0.27417150E+00
+20261211073218.009+0000:S3:INFO : Field Min/max dtheta fast =      -0.14905861       0.12853880
+20261211073218.012+0000:S3:INFO : loop indices (o, i):   1  1
+20261211073218.037+0000:S3:INFO : bicgstab:converged in    4 iters, final= 0.48732397E-04
+20261211073218.044+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.95761230E+04
+20261211073218.067+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.18576304E-04
+20261211073218.102+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.15810536E-04
+20261211073218.140+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.97735592E-04
+20261211073218.152+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.9576E+04 final= 0.34553469E-01 abs= 0.17588802E+00
+20261211073218.152+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.36284767E+01  0.12535251E+00  0.34546869E-01
+20261211073218.152+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.30238640E+01  0.39904294E-05  0.13196458E-05
+20261211073218.152+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.95694707E+04  0.50531517E-01  0.52804924E-05
+20261211073218.156+0000:S3:INFO : loop indices (o, i):   1  2
+20261211073218.191+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.14291294E-04
+20261211073218.198+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.17216912E+03
+20261211073218.226+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.10145324E-04
+20261211073218.261+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.70494211E-04
+20261211073218.294+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.97460165E-04
+20261211073218.333+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.36300224E-04
+20261211073218.346+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1722E+03 final= 0.48677211E-01 abs= 0.10287971E-01
+20261211073218.346+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12538808E+00  0.60994146E-02  0.48644293E-01
+20261211073218.346+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.47346830E-01  0.40564328E-06  0.85674857E-05
+20261211073218.346+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.17199638E+03  0.41881507E-02  0.24350225E-04
+20261211073218.353+0000:S3:INFO : Transport: max 3D Lipschitz   0.63990267E-02
+20261211073218.355+0000:S3:INFO : Transport: max intermediate Lipschitz   0.32906574E-02
+20261211073218.360+0000:S3:INFO : Transport: max horizontal FFSL Courant   0.47260107E-03
+20261211073218.360+0000:S3:INFO : Transport: max vertical FFSL Courant   0.14188053E+00
+20261211073218.948+0000:S3:INFO : Field Min/max dtheta fast =      -0.14676930       0.12804845
+20261211073218.951+0000:S3:INFO : loop indices (o, i):   2  1
+20261211073218.976+0000:S3:INFO : bicgstab:converged in    4 iters, final= 0.89157355E-04
+20261211073218.983+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.48297817E+04
+20261211073219.006+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.84859774E-05
+20261211073219.037+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.76974722E-04
+20261211073219.078+0000:S3:INFO : bicgstab:converged in    7 iters, final= 0.14368550E-04
+20261211073219.116+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.31399064E-04
+20261211073219.130+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.4830E+04 final= 0.12791456E+01 abs= 0.20688371E-01
+20261211073219.156+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.12450017E-04
+20261211073219.191+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.38483522E-04
+20261211073219.224+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.78714067E-04
+20261211073219.259+0000:S3:INFO : bicgstab:converged in    5 iters, final= 0.22321591E-04
+20261211073219.272+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 2, 4], iters, init=  0.4830E+04 final= 0.56537861E-01 abs= 0.10224442E-02
+20261211073219.272+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12690431E-01  0.71748882E-03  0.56537782E-01
+20261211073219.272+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15029347E+01  0.22927434E-07  0.15255110E-07
+20261211073219.272+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.48282661E+04  0.30493248E-03  0.63155691E-07
+20261211073219.276+0000:S3:INFO : loop indices (o, i):   2  2
+20261211073219.315+0000:S3:INFO : bicgstab:converged in    6 iters, final= 0.14194298E-04
+20261211073219.321+0000:S3:INFO : BLOCK_GCR starting ... ||b|| =  0.18532640E+02
+20261211073219.340+0000:S3:INFO : bicgstab:converged in    4 iters, final= 0.87089239E-04
+20261211073219.349+0000:S3:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.1853E+02 final= 0.88684092E+00 abs= 0.59325876E-02
+20261211073219.349+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.81850669E-03  0.72556225E-03  0.88644633E+00
+20261211073219.349+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.48466293E-02  0.55045397E-06  0.11357460E-03
+20261211073219.349+0000:S3:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.18526975E+02  0.52064749E-02  0.28102132E-03
+20261211073219.512+0000:S3:INFO : Field Min/max u_in_w3 =      -0.20315179       0.22862427
+20261211073219.512+0000:S3:INFO : Field Min/max v_in_w3 =      -0.19954110       0.21696675
+20261211073219.512+0000:S3:INFO : Field Min/max w_in_wth =      -0.00187553       0.04140776
+20261211073219.513+0000:S3:INFO : End of timestep 3
+20261211073219.513+0000:S3:INFO : \****************************************************************************/
+20261211073219.513+0000:S4:INFO : Start of timestep 4
+20261211073219.969+0000:S4:INFO : Field Min/max dtheta slow =      -3.03195070       1.22232615
+20261211073219.998+0000:S4:INFO : Transport: max 3D Lipschitz   0.14927779E-01
+20261211073219.999+0000:S4:INFO : Transport: max intermediate Lipschitz   0.74889307E-02
+20261211073220.005+0000:S4:INFO : Transport: max horizontal FFSL Courant   0.60226333E-03
+20261211073220.005+0000:S4:INFO : Transport: max vertical FFSL Courant   0.14075427E+00
+20261211073220.435+0000:S4:INFO : Field Min/max dtheta fast =      -0.06597362       0.06375018
+20261211073220.438+0000:S4:INFO : loop indices (o, i):   1  1
+20261211073220.468+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.26313362E-04
+20261211073220.474+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.45506689E+04
+20261211073220.501+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.92659897E-05
+20261211073220.537+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.37494958E-04
+20261211073220.573+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.15243427E-04
+20261211073220.585+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4551E+04 final= 0.59298371E-01 abs= 0.32156197E+00
+20261211073220.585+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.34837721E+01  0.20647715E+00  0.59268271E-01
+20261211073220.585+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14156048E+01  0.67743365E-05  0.47854714E-05
+20261211073220.585+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.45457695E+04  0.11507805E+00  0.25315416E-04
+20261211073220.589+0000:S4:INFO : loop indices (o, i):   1  2
+20261211073220.628+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.10720352E-04
+20261211073220.634+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.10342780E+03
+20261211073220.662+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.64980366E-05
+20261211073220.698+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.36131548E-04
+20261211073220.731+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.58123548E-04
+20261211073220.743+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.1034E+03 final= 0.94082913E-01 abs= 0.35796314E-01
+20261211073220.743+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.20651520E+00  0.19388351E-01  0.93883408E-01
+20261211073220.743+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.25941978E-01  0.10510802E-05  0.40516578E-04
+20261211073220.743+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10319535E+03  0.16406912E-01  0.15898888E-03
+20261211073220.750+0000:S4:INFO : Transport: max 3D Lipschitz   0.80318563E-02
+20261211073220.752+0000:S4:INFO : Transport: max intermediate Lipschitz   0.40577929E-02
+20261211073220.757+0000:S4:INFO : Transport: max horizontal FFSL Courant   0.74393088E-03
+20261211073220.757+0000:S4:INFO : Transport: max vertical FFSL Courant   0.74465371E-01
+20261211073221.353+0000:S4:INFO : Field Min/max dtheta fast =      -0.06632859       0.06381643
+20261211073221.356+0000:S4:INFO : loop indices (o, i):   2  1
+20261211073221.386+0000:S4:INFO : bicgstab:converged in    5 iters, final= 0.23742640E-04
+20261211073221.392+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.23197712E+04
+20261211073221.419+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.37767843E-05
+20261211073221.454+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.18119144E-04
+20261211073221.495+0000:S4:INFO : bicgstab:converged in    7 iters, final= 0.75633297E-05
+20261211073221.534+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.84660323E-05
+20261211073221.547+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.2320E+04 final= 0.48937374E+00 abs= 0.16660604E-01
+20261211073221.573+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.60542093E-04
+20261211073221.609+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.11742269E-04
+20261211073221.645+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.16158793E-04
+20261211073221.657+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 2, 3], iters, init=  0.2320E+04 final= 0.61707048E-01 abs= 0.22673348E-02
+20261211073221.657+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.24229227E-01  0.14951048E-02  0.61706664E-01
+20261211073221.657+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.70942981E+00  0.36279321E-07  0.51138703E-07
+20261211073221.657+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23190375E+04  0.77219369E-03  0.33298025E-06
+20261211073221.661+0000:S4:INFO : loop indices (o, i):   2  2
+20261211073221.700+0000:S4:INFO : bicgstab:converged in    6 iters, final= 0.47688904E-05
+20261211073221.707+0000:S4:INFO : BLOCK_GCR starting ... ||b|| =  0.91298311E+01
+20261211073221.726+0000:S4:INFO : bicgstab:converged in    4 iters, final= 0.90583241E-04
+20261211073221.734+0000:S4:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.9130E+01 final= 0.65979606E+00 abs= 0.36014813E-02
+20261211073221.734+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.15003134E-02  0.98927107E-03  0.65937627E+00
+20261211073221.734+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.24189007E-02  0.32314117E-06  0.13359009E-03
+20261211073221.734+0000:S4:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.91259119E+01  0.26118871E-02  0.28620560E-03
+20261211073221.896+0000:S4:INFO : Field Min/max u_in_w3 =      -0.31032092       0.36652935
+20261211073221.896+0000:S4:INFO : Field Min/max v_in_w3 =      -0.34132384       0.36319040
+20261211073221.897+0000:S4:INFO : Field Min/max w_in_wth =      -0.02255920       0.00102948
+20261211073221.897+0000:S4:INFO : End of timestep 4
+20261211073221.897+0000:S4:INFO : \****************************************************************************/
+20261211073221.897+0000:S5:INFO : Start of timestep 5
+20261211073222.403+0000:S5:INFO : Radiation timestep
+20261211073223.282+0000:S5:INFO : Field Min/max dtheta slow =      -2.93999682       1.27475792
+20261211073223.311+0000:S5:INFO : Transport: max 3D Lipschitz   0.15481697E-02
+20261211073223.312+0000:S5:INFO : Transport: max intermediate Lipschitz   0.92474200E-03
+20261211073223.318+0000:S5:INFO : Transport: max horizontal FFSL Courant   0.93033926E-03
+20261211073223.318+0000:S5:INFO : Transport: max vertical FFSL Courant   0.74163564E-01
+20261211073223.749+0000:S5:INFO : Field Min/max dtheta fast =      -0.06716365       0.04905573
+20261211073223.751+0000:S5:INFO : loop indices (o, i):   1  1
+20261211073223.781+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.92157868E-05
+20261211073223.788+0000:S5:INFO : BLOCK_GCR starting ... ||b|| =  0.21760948E+04
+20261211073223.811+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.19826266E-04
+20261211073223.842+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.90894462E-04
+20261211073223.880+0000:S5:INFO : bicgstab:converged in    6 iters, final= 0.27236399E-04
+20261211073223.891+0000:S5:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2176E+04 final= 0.57359856E-01 abs= 0.38935329E+00
+20261211073223.891+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.46412297E+01  0.26590503E+00  0.57291934E-01
+20261211073223.891+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.76257814E+00  0.84307372E-05  0.11055572E-04
+20261211073223.891+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21706910E+04  0.12343984E+00  0.56866608E-04
+20261211073223.895+0000:S5:INFO : loop indices (o, i):   1  2
+20261211073223.930+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.85002821E-05
+20261211073223.936+0000:S5:INFO : BLOCK_GCR starting ... ||b|| =  0.62263116E+02
+20261211073223.963+0000:S5:INFO : bicgstab:converged in    6 iters, final= 0.40116033E-04
+20261211073223.998+0000:S5:INFO : bicgstab:converged in    6 iters, final= 0.17866206E-04
+20261211073224.031+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.79688219E-04
+20261211073224.042+0000:S5:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6226E+02 final= 0.73655916E-01 abs= 0.28637538E-01
+20261211073224.042+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.26588006E+00  0.19531642E-01  0.73460348E-01
+20261211073224.042+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.17256900E-01  0.83978927E-06  0.48663972E-04
+20261211073224.042+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.61979979E+02  0.91050560E-02  0.14690318E-03
+20261211073224.050+0000:S5:INFO : Transport: max 3D Lipschitz   0.17738425E-02
+20261211073224.051+0000:S5:INFO : Transport: max intermediate Lipschitz   0.10019017E-02
+20261211073224.057+0000:S5:INFO : Transport: max horizontal FFSL Courant   0.10753429E-02
+20261211073224.057+0000:S5:INFO : Transport: max vertical FFSL Courant   0.42329867E-01
+20261211073224.652+0000:S5:INFO : Field Min/max dtheta fast =      -0.06684657       0.04902515
+20261211073224.655+0000:S5:INFO : loop indices (o, i):   2  1
+20261211073224.680+0000:S5:INFO : bicgstab:converged in    4 iters, final= 0.42808310E-04
+20261211073224.687+0000:S5:INFO : BLOCK_GCR starting ... ||b|| =  0.10893461E+04
+20261211073224.706+0000:S5:INFO : bicgstab:converged in    4 iters, final= 0.65107181E-04
+20261211073224.737+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.62255262E-04
+20261211073224.770+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.96466327E-04
+20261211073224.804+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.80308290E-04
+20261211073224.818+0000:S5:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1089E+04 final= 0.35055939E+00 abs= 0.13205825E-01
+20261211073224.844+0000:S5:INFO : bicgstab:converged in    6 iters, final= 0.35782351E-04
+20261211073224.875+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.45368147E-04
+20261211073224.912+0000:S5:INFO : bicgstab:converged in    6 iters, final= 0.99854346E-04
+20261211073224.924+0000:S5:INFO : BLOCK_GCR solver_algorithm: [ 2, 3], iters, init=  0.1089E+04 final= 0.42802464E-01 abs= 0.17811113E-02
+20261211073224.924+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.26363721E-01  0.11284139E-02  0.42801771E-01
+20261211073224.924+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.36624522E+00  0.34390223E-07  0.93899445E-07
+20261211073224.924+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.10889535E+04  0.65266299E-03  0.59934881E-06
+20261211073224.928+0000:S5:INFO : loop indices (o, i):   2  2
+20261211073224.962+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.40739826E-04
+20261211073224.969+0000:S5:INFO : BLOCK_GCR starting ... ||b|| =  0.47098839E+01
+20261211073224.992+0000:S5:INFO : bicgstab:converged in    5 iters, final= 0.43467900E-04
+20261211073225.001+0000:S5:INFO : BLOCK_GCR solver_algorithm: [ 1, 1], iters, init=  0.4710E+01 final= 0.78258831E+00 abs= 0.22132692E-02
+20261211073225.001+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11369433E-02  0.88931308E-03  0.78219649E+00
+20261211073225.001+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12078907E-02  0.13360817E-06  0.11061280E-03
+20261211073225.001+0000:S5:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.47075391E+01  0.13238225E-02  0.28121328E-03
+20261211073225.162+0000:S5:INFO : Field Min/max u_in_w3 =      -0.43557100       0.52848602
+20261211073225.162+0000:S5:INFO : Field Min/max v_in_w3 =      -0.51117195       0.52655500
+20261211073225.163+0000:S5:INFO : Field Min/max w_in_wth =      -0.01949152       0.01331652
+20261211073225.163+0000:S5:INFO : End of timestep 5
+20261211073225.163+0000:S5:INFO : \****************************************************************************/
+20261211073225.163+0000:S6:INFO : Start of timestep 6
+20261211073225.607+0000:S6:INFO : Field Min/max dtheta slow =      -2.97295179       1.28933087
+20261211073225.636+0000:S6:INFO : Transport: max 3D Lipschitz   0.48892713E-02
+20261211073225.637+0000:S6:INFO : Transport: max intermediate Lipschitz   0.27621510E-02
+20261211073225.643+0000:S6:INFO : Transport: max horizontal FFSL Courant   0.12463930E-02
+20261211073225.643+0000:S6:INFO : Transport: max vertical FFSL Courant   0.46754949E-01
+20261211073226.069+0000:S6:INFO : Field Min/max dtheta fast =      -0.09824332       0.14726065
+20261211073226.072+0000:S6:INFO : loop indices (o, i):   1  1
+20261211073226.101+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.26114675E-04
+20261211073226.108+0000:S6:INFO : BLOCK_GCR starting ... ||b|| =  0.11106368E+04
+20261211073226.126+0000:S6:INFO : bicgstab:converged in    4 iters, final= 0.48177541E-04
+20261211073226.158+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.92655854E-04
+20261211073226.168+0000:S6:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.1111E+04 final= 0.99577556E-01 abs= 0.83554229E+00
+20261211073226.168+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.52561112E+01  0.52168969E+00  0.99253929E-01
+20261211073226.168+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.41072313E+00  0.16266520E-04  0.39604588E-04
+20261211073226.168+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.11049700E+04  0.31383634E+00  0.28402250E-03
+20261211073226.172+0000:S6:INFO : loop indices (o, i):   1  2
+20261211073226.206+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.67033519E-04
+20261211073226.213+0000:S6:INFO : BLOCK_GCR starting ... ||b|| =  0.61144418E+02
+20261211073226.239+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.17161075E-04
+20261211073226.275+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.15502890E-04
+20261211073226.307+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.71653357E-04
+20261211073226.319+0000:S6:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6114E+02 final= 0.89220909E-01 abs= 0.60639311E-01
+20261211073226.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.52167566E+00  0.46387151E-01  0.88919523E-01
+20261211073226.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15832364E-01  0.10488220E-05  0.66245446E-04
+20261211073226.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.60606910E+02  0.14251111E-01  0.23514003E-03
+20261211073226.326+0000:S6:INFO : Transport: max 3D Lipschitz   0.29511241E-02
+20261211073226.328+0000:S6:INFO : Transport: max intermediate Lipschitz   0.19512771E-02
+20261211073226.333+0000:S6:INFO : Transport: max horizontal FFSL Courant   0.13672642E-02
+20261211073226.333+0000:S6:INFO : Transport: max vertical FFSL Courant   0.32613835E-01
+20261211073226.926+0000:S6:INFO : Field Min/max dtheta fast =      -0.09716731       0.14749167
+20261211073226.928+0000:S6:INFO : loop indices (o, i):   2  1
+20261211073226.962+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.38269445E-05
+20261211073226.968+0000:S6:INFO : BLOCK_GCR starting ... ||b|| =  0.52632791E+03
+20261211073226.987+0000:S6:INFO : bicgstab:converged in    4 iters, final= 0.41994211E-04
+20261211073227.019+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.74379104E-04
+20261211073227.052+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.40900614E-04
+20261211073227.086+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.40657550E-04
+20261211073227.099+0000:S6:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.5263E+03 final= 0.19983160E+00 abs= 0.14531032E-01
+20261211073227.126+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.43560739E-04
+20261211073227.162+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.53769327E-05
+20261211073227.172+0000:S6:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.5263E+03 final= 0.59262387E-01 abs= 0.43820342E-02
+20261211073227.172+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.48802901E-01  0.28920200E-02  0.59259181E-01
+20261211073227.172+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.19475755E+00  0.72711271E-07  0.37334251E-06
+20261211073227.172+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.52608435E+03  0.14899415E-02  0.28321343E-05
+20261211073227.176+0000:S6:INFO : loop indices (o, i):   2  2
+20261211073227.214+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.37048759E-04
+20261211073227.221+0000:S6:INFO : BLOCK_GCR starting ... ||b|| =  0.21680641E+01
+20261211073227.244+0000:S6:INFO : bicgstab:converged in    5 iters, final= 0.34235912E-04
+20261211073227.279+0000:S6:INFO : bicgstab:converged in    6 iters, final= 0.39966721E-05
+20261211073227.308+0000:S6:INFO : bicgstab:converged in    4 iters, final= 0.47672607E-04
+20261211073227.319+0000:S6:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2168E+01 final= 0.17436428E+00 abs= 0.90151579E-03
+20261211073227.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.28924721E-02  0.50362922E-03  0.17411722E+00
+20261211073227.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.56378725E-03  0.35666659E-07  0.63262621E-04
+20261211073227.319+0000:S6:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21646078E+01  0.39785090E-03  0.18379815E-03
+20261211073227.484+0000:S6:INFO : Field Min/max u_in_w3 =      -0.58447175       0.69592817
+20261211073227.485+0000:S6:INFO : Field Min/max v_in_w3 =      -0.69108147       0.69446770
+20261211073227.485+0000:S6:INFO : Field Min/max w_in_wth =      -0.00757905       0.00521468
+20261211073227.485+0000:S6:INFO : End of timestep 6
+20261211073227.485+0000:S6:INFO : \****************************************************************************/
+20261211073227.486+0000:S7:INFO : Start of timestep 7
+20261211073227.958+0000:S7:INFO : Radiation timestep
+20261211073228.832+0000:S7:INFO : Field Min/max dtheta slow =      -2.87787312       1.32395949
+20261211073228.860+0000:S7:INFO : Transport: max 3D Lipschitz   0.99517434E-03
+20261211073228.862+0000:S7:INFO : Transport: max intermediate Lipschitz   0.17091299E-02
+20261211073228.867+0000:S7:INFO : Transport: max horizontal FFSL Courant   0.15523362E-02
+20261211073228.867+0000:S7:INFO : Transport: max vertical FFSL Courant   0.27591731E-01
+20261211073229.283+0000:S7:INFO : Field Min/max dtheta fast =      -0.11964160       0.14958786
+20261211073229.286+0000:S7:INFO : loop indices (o, i):   1  1
+20261211073229.311+0000:S7:INFO : bicgstab:converged in    4 iters, final= 0.83400557E-04
+20261211073229.318+0000:S7:INFO : BLOCK_GCR starting ... ||b|| =  0.69666507E+03
+20261211073229.341+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.75738697E-05
+20261211073229.376+0000:S7:INFO : bicgstab:converged in    6 iters, final= 0.18353471E-04
+20261211073229.386+0000:S7:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.6967E+03 final= 0.90162435E-01 abs= 0.87124515E+00
+20261211073229.386+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.59464590E+01  0.53271023E+00  0.89584446E-01
+20261211073229.386+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20043469E+00  0.17588741E-04  0.87752977E-04
+20261211073229.386+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.69051818E+03  0.33851732E+00  0.49023666E-03
+20261211073229.390+0000:S7:INFO : loop indices (o, i):   1  2
+20261211073229.424+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.22138480E-04
+20261211073229.431+0000:S7:INFO : BLOCK_GCR starting ... ||b|| =  0.45271881E+02
+20261211073229.458+0000:S7:INFO : bicgstab:converged in    6 iters, final= 0.15625479E-04
+20261211073229.489+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.72182157E-04
+20261211073229.522+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.38322558E-04
+20261211073229.534+0000:S7:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4527E+02 final= 0.80421056E-01 abs= 0.57719763E-01
+20261211073229.534+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.53269694E+00  0.42611469E-01  0.79991954E-01
+20261211073229.534+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11499304E-01  0.10503633E-05  0.91341472E-04
+20261211073229.534+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.44727684E+02  0.15107243E-01  0.33776045E-03
+20261211073229.541+0000:S7:INFO : Transport: max 3D Lipschitz   0.10867328E-02
+20261211073229.542+0000:S7:INFO : Transport: max intermediate Lipschitz   0.19291942E-02
+20261211073229.548+0000:S7:INFO : Transport: max horizontal FFSL Courant   0.17204046E-02
+20261211073229.548+0000:S7:INFO : Transport: max vertical FFSL Courant   0.21457902E-01
+20261211073230.129+0000:S7:INFO : Field Min/max dtheta fast =      -0.12080773       0.15136589
+20261211073230.132+0000:S7:INFO : loop indices (o, i):   2  1
+20261211073230.161+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.15599796E-04
+20261211073230.168+0000:S7:INFO : BLOCK_GCR starting ... ||b|| =  0.25181629E+03
+20261211073230.187+0000:S7:INFO : bicgstab:converged in    4 iters, final= 0.61031166E-04
+20261211073230.218+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.36948241E-04
+20261211073230.251+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.95509163E-04
+20261211073230.285+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.25960858E-04
+20261211073230.298+0000:S7:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.2518E+03 final= 0.22431107E+00 abs= 0.15493738E-01
+20261211073230.321+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.60327015E-04
+20261211073230.352+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.62661028E-04
+20261211073230.362+0000:S7:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.2518E+03 final= 0.66327109E-01 abs= 0.44582175E-02
+20261211073230.362+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.44472503E-01  0.29494358E-02  0.66320436E-01
+20261211073230.362+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12489487E+00  0.84666750E-07  0.67790415E-06
+20261211073230.362+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.25164692E+03  0.15086971E-02  0.59952932E-05
+20261211073230.367+0000:S7:INFO : loop indices (o, i):   2  2
+20261211073230.401+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.74832604E-04
+20261211073230.408+0000:S7:INFO : BLOCK_GCR starting ... ||b|| =  0.99653236E+00
+20261211073230.431+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.36873026E-04
+20261211073230.462+0000:S7:INFO : bicgstab:converged in    5 iters, final= 0.34661876E-04
+20261211073230.491+0000:S7:INFO : bicgstab:converged in    4 iters, final= 0.44770426E-04
+20261211073230.502+0000:S7:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.9965E+00 final= 0.14661468E+00 abs= 0.66812242E-03
+20261211073230.502+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.29511847E-02  0.43178296E-03  0.14630835E+00
+20261211073230.502+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.25627814E-03  0.17534575E-07  0.68420096E-04
+20261211073230.502+0000:S7:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.99332490E+00  0.23632192E-03  0.23790999E-03
+20261211073230.667+0000:S7:INFO : Field Min/max u_in_w3 =      -0.74048679       0.85075886
+20261211073230.667+0000:S7:INFO : Field Min/max v_in_w3 =      -0.85475122       0.85233662
+20261211073230.667+0000:S7:INFO : Field Min/max w_in_wth =      -0.01897687       0.00683783
+20261211073230.668+0000:S7:INFO : End of timestep 7
+20261211073230.668+0000:S7:INFO : \****************************************************************************/
+20261211073230.668+0000:S8:INFO : Start of timestep 8
+20261211073231.014+0000:S8:INFO : Field Min/max dtheta slow =      -2.90858662       1.35193782
+20261211073231.043+0000:S8:INFO : Transport: max 3D Lipschitz   0.38954294E-02
+20261211073231.044+0000:S8:INFO : Transport: max intermediate Lipschitz   0.21814683E-02
+20261211073231.050+0000:S8:INFO : Transport: max horizontal FFSL Courant   0.18936874E-02
+20261211073231.050+0000:S8:INFO : Transport: max vertical FFSL Courant   0.24591892E-01
+20261211073231.451+0000:S8:INFO : Field Min/max dtheta fast =      -0.14523663       0.14521537
+20261211073231.454+0000:S8:INFO : loop indices (o, i):   1  1
+20261211073231.484+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.41485299E-04
+20261211073231.490+0000:S8:INFO : BLOCK_GCR starting ... ||b|| =  0.42867623E+03
+20261211073231.513+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.45294724E-04
+20261211073231.549+0000:S8:INFO : bicgstab:converged in    6 iters, final= 0.11696665E-04
+20261211073231.559+0000:S8:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.4287E+03 final= 0.82483148E-01 abs= 0.86030577E+00
+20261211073231.559+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.65151151E+01  0.53186858E+00  0.81636099E-01
+20261211073231.559+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.25357651E+00  0.17403742E-04  0.68633098E-04
+20261211073231.559+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.42190754E+03  0.32841979E+00  0.77841649E-03
+20261211073231.563+0000:S8:INFO : loop indices (o, i):   1  2
+20261211073231.593+0000:S8:INFO : bicgstab:converged in    4 iters, final= 0.75417290E-04
+20261211073231.600+0000:S8:INFO : BLOCK_GCR starting ... ||b|| =  0.53283811E+02
+20261211073231.623+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.76112655E-04
+20261211073231.655+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.51279533E-04
+20261211073231.688+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.35731465E-04
+20261211073231.699+0000:S8:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5328E+02 final= 0.73673439E-01 abs= 0.55049359E-01
+20261211073231.699+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.53180184E+00  0.38967996E-01  0.73275407E-01
+20261211073231.699+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10897724E-01  0.10150190E-05  0.93140461E-04
+20261211073231.699+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.52741112E+02  0.16080348E-01  0.30489209E-03
+20261211073231.707+0000:S8:INFO : Transport: max 3D Lipschitz   0.28677015E-02
+20261211073231.708+0000:S8:INFO : Transport: max intermediate Lipschitz   0.23192690E-02
+20261211073231.714+0000:S8:INFO : Transport: max horizontal FFSL Courant   0.20057138E-02
+20261211073231.714+0000:S8:INFO : Transport: max vertical FFSL Courant   0.22087188E-01
+20261211073232.279+0000:S8:INFO : Field Min/max dtheta fast =      -0.14479044       0.14435606
+20261211073232.282+0000:S8:INFO : loop indices (o, i):   2  1
+20261211073232.307+0000:S8:INFO : bicgstab:converged in    4 iters, final= 0.52188556E-04
+20261211073232.314+0000:S8:INFO : BLOCK_GCR starting ... ||b|| =  0.22007817E+03
+20261211073232.333+0000:S8:INFO : bicgstab:converged in    4 iters, final= 0.26305341E-04
+20261211073232.364+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.18002220E-04
+20261211073232.397+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.52047932E-04
+20261211073232.431+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.26811342E-04
+20261211073232.444+0000:S8:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.2201E+03 final= 0.23452395E+00 abs= 0.15901707E-01
+20261211073232.471+0000:S8:INFO : bicgstab:converged in    6 iters, final= 0.29215193E-04
+20261211073232.502+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.59702725E-04
+20261211073232.513+0000:S8:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.2201E+03 final= 0.65864735E-01 abs= 0.43032653E-02
+20261211073232.513+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.41927662E-01  0.27612223E-02  0.65856816E-01
+20261211073232.513+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.80382441E-01  0.73079410E-07  0.90914644E-06
+20261211073232.513+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21995586E+03  0.15419699E-02  0.70103605E-05
+20261211073232.517+0000:S8:INFO : loop indices (o, i):   2  2
+20261211073232.555+0000:S8:INFO : bicgstab:converged in    6 iters, final= 0.18389406E-04
+20261211073232.562+0000:S8:INFO : BLOCK_GCR starting ... ||b|| =  0.43107621E+00
+20261211073232.585+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.19795276E-04
+20261211073232.616+0000:S8:INFO : bicgstab:converged in    5 iters, final= 0.29936583E-04
+20261211073232.645+0000:S8:INFO : bicgstab:converged in    4 iters, final= 0.30474037E-04
+20261211073232.657+0000:S8:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4311E+00 final= 0.14622963E+00 abs= 0.63609785E-03
+20261211073232.657+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.27674953E-02  0.40262398E-03  0.14548317E+00
+20261211073232.657+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11230823E-03  0.22603523E-07  0.20126327E-03
+20261211073232.657+0000:S8:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.42819640E+00  0.23345127E-03  0.54519670E-03
+20261211073232.822+0000:S8:INFO : Field Min/max u_in_w3 =      -0.87434435       1.04258936
+20261211073232.822+0000:S8:INFO : Field Min/max v_in_w3 =      -0.99943153       0.98480477
+20261211073232.822+0000:S8:INFO : Field Min/max w_in_wth =      -0.00474177       0.00461070
+20261211073232.823+0000:S8:INFO : End of timestep 8
+20261211073232.823+0000:S8:INFO : \****************************************************************************/
+20261211073232.823+0000:S9:INFO : Start of timestep 9
+20261211073233.196+0000:S9:INFO : Radiation timestep
+20261211073234.069+0000:S9:INFO : Field Min/max dtheta slow =      -2.84055504       1.39167975
+20261211073234.097+0000:S9:INFO : Transport: max 3D Lipschitz   0.93579754E-03
+20261211073234.099+0000:S9:INFO : Transport: max intermediate Lipschitz   0.24874143E-02
+20261211073234.104+0000:S9:INFO : Transport: max horizontal FFSL Courant   0.21483959E-02
+20261211073234.104+0000:S9:INFO : Transport: max vertical FFSL Courant   0.18501256E-01
+20261211073234.506+0000:S9:INFO : Field Min/max dtheta fast =      -0.11268588       0.11318917
+20261211073234.509+0000:S9:INFO : loop indices (o, i):   1  1
+20261211073234.539+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.17834120E-04
+20261211073234.545+0000:S9:INFO : BLOCK_GCR starting ... ||b|| =  0.47707148E+03
+20261211073234.568+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.17617383E-04
+20261211073234.604+0000:S9:INFO : bicgstab:converged in    6 iters, final= 0.16501174E-04
+20261211073234.614+0000:S9:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.4771E+03 final= 0.79298384E-01 abs= 0.88937767E+00
+20261211073234.614+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.69983959E+01  0.54822779E+00  0.78336206E-01
+20261211073234.614+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.78807284E-01  0.18626699E-04  0.23635759E-03
+20261211073234.614+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.46999428E+03  0.34113125E+00  0.72582002E-03
+20261211073234.618+0000:S9:INFO : loop indices (o, i):   1  2
+20261211073234.653+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.75267534E-04
+20261211073234.660+0000:S9:INFO : BLOCK_GCR starting ... ||b|| =  0.54729884E+02
+20261211073234.687+0000:S9:INFO : bicgstab:converged in    6 iters, final= 0.13725390E-04
+20261211073234.718+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.47416612E-04
+20261211073234.751+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.44291482E-04
+20261211073234.763+0000:S9:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5473E+02 final= 0.74108915E-01 abs= 0.59796742E-01
+20261211073234.763+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.54822491E+00  0.40378251E-01  0.73652712E-01
+20261211073234.763+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14294636E-01  0.13971256E-05  0.97737756E-04
+20261211073234.763+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.54167364E+02  0.19417093E-01  0.35846480E-03
+20261211073234.770+0000:S9:INFO : Transport: max 3D Lipschitz   0.16136210E-02
+20261211073234.772+0000:S9:INFO : Transport: max intermediate Lipschitz   0.25658774E-02
+20261211073234.778+0000:S9:INFO : Transport: max horizontal FFSL Courant   0.24266165E-02
+20261211073234.778+0000:S9:INFO : Transport: max vertical FFSL Courant   0.18581338E-01
+20261211073235.342+0000:S9:INFO : Field Min/max dtheta fast =      -0.11253545       0.11312018
+20261211073235.344+0000:S9:INFO : loop indices (o, i):   2  1
+20261211073235.374+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.22814956E-04
+20261211073235.381+0000:S9:INFO : BLOCK_GCR starting ... ||b|| =  0.12479979E+03
+20261211073235.404+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.43832224E-05
+20261211073235.435+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.42865421E-04
+20261211073235.472+0000:S9:INFO : bicgstab:converged in    6 iters, final= 0.60033525E-05
+20261211073235.506+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.30032301E-04
+20261211073235.519+0000:S9:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1248E+03 final= 0.23753266E+00 abs= 0.18674944E-01
+20261211073235.542+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.37066851E-04
+20261211073235.573+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.71053102E-04
+20261211073235.583+0000:S9:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.1248E+03 final= 0.64038791E-01 abs= 0.47084824E-02
+20261211073235.583+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.47310907E-01  0.30290313E-02  0.64023952E-01
+20261211073235.583+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.62145637E-01  0.85164461E-07  0.13704013E-05
+20261211073235.583+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.12469033E+03  0.16793660E-02  0.13468293E-04
+20261211073235.587+0000:S9:INFO : loop indices (o, i):   2  2
+20261211073235.626+0000:S9:INFO : bicgstab:converged in    6 iters, final= 0.13451489E-04
+20261211073235.632+0000:S9:INFO : BLOCK_GCR starting ... ||b|| =  0.26565237E+00
+20261211073235.659+0000:S9:INFO : bicgstab:converged in    6 iters, final= 0.11606163E-04
+20261211073235.691+0000:S9:INFO : bicgstab:converged in    5 iters, final= 0.23878334E-04
+20261211073235.719+0000:S9:INFO : bicgstab:converged in    4 iters, final= 0.32483545E-04
+20261211073235.731+0000:S9:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2657E+00 final= 0.15722044E+00 abs= 0.71416729E-03
+20261211073235.731+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.30307538E-02  0.47308250E-03  0.15609401E+00
+20261211073235.731+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.20816556E-07  0.20816556E-03
+20261211073235.731+0000:S9:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.26252162E+00  0.24106398E-03  0.91826335E-03
+20261211073235.893+0000:S9:INFO : Field Min/max u_in_w3 =      -0.98166735       1.22000103
+20261211073235.893+0000:S9:INFO : Field Min/max v_in_w3 =      -1.17162565       1.13480207
+20261211073235.893+0000:S9:INFO : Field Min/max w_in_wth =      -0.01541951       0.00512202
+20261211073235.894+0000:S9:INFO : End of timestep 9
+20261211073235.894+0000:S9:INFO : \****************************************************************************/
+20261211073235.894+0000:S10:INFO : Start of timestep 10
+20261211073236.212+0000:S10:INFO : Field Min/max dtheta slow =      -2.87140560       1.43684853
+20261211073236.240+0000:S10:INFO : Transport: max 3D Lipschitz   0.33087641E-02
+20261211073236.242+0000:S10:INFO : Transport: max intermediate Lipschitz   0.26286385E-02
+20261211073236.247+0000:S10:INFO : Transport: max horizontal FFSL Courant   0.27253797E-02
+20261211073236.247+0000:S10:INFO : Transport: max vertical FFSL Courant   0.20663121E-01
+20261211073236.647+0000:S10:INFO : Field Min/max dtheta fast =      -0.10581350       0.06819292
+20261211073236.649+0000:S10:INFO : loop indices (o, i):   1  1
+20261211073236.680+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.37747022E-04
+20261211073236.687+0000:S10:INFO : BLOCK_GCR starting ... ||b|| =  0.27365286E+03
+20261211073236.715+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.56766892E-05
+20261211073236.750+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.10637705E-04
+20261211073236.761+0000:S10:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2737E+03 final= 0.78138375E-01 abs= 0.94980212E+00
+20261211073236.761+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.74893131E+01  0.57388103E+00  0.76626657E-01
+20261211073236.761+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.20054407E+00  0.19725147E-04  0.98358164E-04
+20261211073236.761+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.26596300E+03  0.37590137E+00  0.14133596E-02
+20261211073236.765+0000:S10:INFO : loop indices (o, i):   1  2
+20261211073236.804+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.84942681E-04
+20261211073236.811+0000:S10:INFO : BLOCK_GCR starting ... ||b|| =  0.61641445E+02
+20261211073236.841+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.29788462E-04
+20261211073236.873+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.39339916E-04
+20261211073236.910+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.37112257E-04
+20261211073236.922+0000:S10:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6164E+02 final= 0.72524277E-01 abs= 0.63701241E-01
+20261211073236.922+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.57382036E+00  0.41356295E-01  0.72071849E-01
+20261211073236.922+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.16563949E-01  0.14319007E-05  0.86446819E-04
+20261211073236.922+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.61051061E+02  0.22343515E-01  0.36598078E-03
+20261211073236.929+0000:S10:INFO : Transport: max 3D Lipschitz   0.29146300E-02
+20261211073236.931+0000:S10:INFO : Transport: max intermediate Lipschitz   0.26873884E-02
+20261211073236.937+0000:S10:INFO : Transport: max horizontal FFSL Courant   0.29788429E-02
+20261211073236.937+0000:S10:INFO : Transport: max vertical FFSL Courant   0.21142185E-01
+20261211073237.500+0000:S10:INFO : Field Min/max dtheta fast =      -0.10577238       0.06824321
+20261211073237.503+0000:S10:INFO : loop indices (o, i):   2  1
+20261211073237.532+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.43020604E-04
+20261211073237.539+0000:S10:INFO : BLOCK_GCR starting ... ||b|| =  0.14696093E+03
+20261211073237.558+0000:S10:INFO : bicgstab:converged in    4 iters, final= 0.37392234E-04
+20261211073237.589+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.21932185E-04
+20261211073237.622+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.69004451E-04
+20261211073237.657+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.33036293E-04
+20261211073237.671+0000:S10:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.1470E+03 final= 0.23677715E+00 abs= 0.19566221E-01
+20261211073237.693+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.58376965E-04
+20261211073237.724+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.92055892E-04
+20261211073237.734+0000:S10:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.1470E+03 final= 0.64650838E-01 abs= 0.49616505E-02
+20261211073237.734+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.48235617E-01  0.31177717E-02  0.64636297E-01
+20261211073237.734+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.38323170E-01  0.76149278E-07  0.19870297E-05
+20261211073237.734+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.14687438E+03  0.18438026E-02  0.12553603E-04
+20261211073237.739+0000:S10:INFO : loop indices (o, i):   2  2
+20261211073237.777+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.13332275E-04
+20261211073237.784+0000:S10:INFO : BLOCK_GCR starting ... ||b|| =  0.23355415E+00
+20261211073237.811+0000:S10:INFO : bicgstab:converged in    6 iters, final= 0.33347249E-05
+20261211073237.842+0000:S10:INFO : bicgstab:converged in    5 iters, final= 0.25566002E-04
+20261211073237.871+0000:S10:INFO : bicgstab:converged in    4 iters, final= 0.41322877E-04
+20261211073237.883+0000:S10:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2336E+00 final= 0.14976609E+00 abs= 0.73797093E-03
+20261211073237.883+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.31325680E-02  0.46470232E-03  0.14834548E+00
+20261211073237.883+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.23424130E-07  0.23424130E-03
+20261211073237.883+0000:S10:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23032158E+00  0.27324519E-03  0.11863638E-02
+20261211073238.046+0000:S10:INFO : Field Min/max u_in_w3 =      -1.06284510       1.36750012
+20261211073238.046+0000:S10:INFO : Field Min/max v_in_w3 =      -1.31568706       1.27152288
+20261211073238.047+0000:S10:INFO : Field Min/max w_in_wth =      -0.00765851       0.00537248
+20261211073238.047+0000:S10:INFO : End of timestep 10
+20261211073238.047+0000:S10:INFO : \****************************************************************************/
+20261211073238.047+0000:S11:INFO : Start of timestep 11
+20261211073238.413+0000:S11:INFO : Radiation timestep
+20261211073239.284+0000:S11:INFO : Field Min/max dtheta slow =      -2.79849994       1.46940951
+20261211073239.313+0000:S11:INFO : Transport: max 3D Lipschitz   0.21294261E-02
+20261211073239.315+0000:S11:INFO : Transport: max intermediate Lipschitz   0.27611001E-02
+20261211073239.320+0000:S11:INFO : Transport: max horizontal FFSL Courant   0.33256248E-02
+20261211073239.320+0000:S11:INFO : Transport: max vertical FFSL Courant   0.21673522E-01
+20261211073239.717+0000:S11:INFO : Field Min/max dtheta fast =      -0.10175193       0.04898680
+20261211073239.720+0000:S11:INFO : loop indices (o, i):   1  1
+20261211073239.749+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.51107155E-04
+20261211073239.756+0000:S11:INFO : BLOCK_GCR starting ... ||b|| =  0.38871812E+03
+20261211073239.779+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.46427721E-04
+20261211073239.814+0000:S11:INFO : bicgstab:converged in    6 iters, final= 0.14546707E-04
+20261211073239.824+0000:S11:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3887E+03 final= 0.77067560E-01 abs= 0.10475308E+01
+20261211073239.824+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.79041144E+01  0.59802369E+00  0.75659797E-01
+20261211073239.824+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.94791045E-01  0.21530904E-04  0.22714069E-03
+20261211073239.825+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.38071922E+03  0.44948558E+00  0.11806223E-02
+20261211073239.829+0000:S11:INFO : loop indices (o, i):   1  2
+20261211073239.867+0000:S11:INFO : bicgstab:converged in    6 iters, final= 0.40253109E-04
+20261211073239.874+0000:S11:INFO : BLOCK_GCR starting ... ||b|| =  0.55095703E+02
+20261211073239.901+0000:S11:INFO : bicgstab:converged in    6 iters, final= 0.13385310E-04
+20261211073239.932+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.46470198E-04
+20261211073239.965+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.35517317E-04
+20261211073239.977+0000:S11:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5510E+02 final= 0.72514924E-01 abs= 0.67893726E-01
+20261211073239.977+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.59799999E+00  0.43031565E-01  0.71959139E-01
+20261211073239.977+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14759779E-01  0.14683439E-05  0.99482785E-04
+20261211073239.977+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.54482944E+02  0.24860693E-01  0.45630231E-03
+20261211073239.985+0000:S11:INFO : Transport: max 3D Lipschitz   0.23058997E-02
+20261211073239.986+0000:S11:INFO : Transport: max intermediate Lipschitz   0.27675273E-02
+20261211073239.992+0000:S11:INFO : Transport: max horizontal FFSL Courant   0.34210937E-02
+20261211073239.992+0000:S11:INFO : Transport: max vertical FFSL Courant   0.21352421E-01
+20261211073240.553+0000:S11:INFO : Field Min/max dtheta fast =      -0.10182887       0.04905986
+20261211073240.556+0000:S11:INFO : loop indices (o, i):   2  1
+20261211073240.586+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.10888758E-04
+20261211073240.593+0000:S11:INFO : BLOCK_GCR starting ... ||b|| =  0.87150962E+02
+20261211073240.616+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.34326239E-04
+20261211073240.647+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.17048724E-04
+20261211073240.681+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.73640690E-04
+20261211073240.715+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.53523297E-04
+20261211073240.728+0000:S11:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.8715E+02 final= 0.24700105E+00 abs= 0.22069717E-01
+20261211073240.750+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.32783671E-04
+20261211073240.786+0000:S11:INFO : bicgstab:converged in    6 iters, final= 0.17303899E-04
+20261211073240.796+0000:S11:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.8715E+02 final= 0.68084579E-01 abs= 0.57051574E-02
+20261211073240.796+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.48554899E-01  0.33043841E-02  0.68054598E-01
+20261211073240.796+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.32043421E-01  0.77178382E-07  0.24085563E-05
+20261211073240.796+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.87070363E+02  0.24006961E-02  0.27571909E-04
+20261211073240.800+0000:S11:INFO : loop indices (o, i):   2  2
+20261211073240.842+0000:S11:INFO : bicgstab:converged in    7 iters, final= 0.40578819E-04
+20261211073240.849+0000:S11:INFO : BLOCK_GCR starting ... ||b|| =  0.26702589E+00
+20261211073240.872+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.49294684E-04
+20261211073240.904+0000:S11:INFO : bicgstab:converged in    5 iters, final= 0.11240352E-04
+20261211073240.933+0000:S11:INFO : bicgstab:converged in    4 iters, final= 0.33054585E-04
+20261211073240.944+0000:S11:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2670E+00 final= 0.14128486E+00 abs= 0.72571619E-03
+20261211073240.944+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.33104986E-02  0.46369827E-03  0.14006901E+00
+20261211073240.944+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.22199304E-07  0.22199304E-03
+20261211073240.944+0000:S11:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.26361539E+00  0.26199572E-03  0.99385592E-03
+20261211073241.108+0000:S11:INFO : Field Min/max u_in_w3 =      -1.15926397       1.47345284
+20261211073241.108+0000:S11:INFO : Field Min/max v_in_w3 =      -1.43636872       1.39443144
+20261211073241.108+0000:S11:INFO : Field Min/max w_in_wth =      -0.01396134       0.00515144
+20261211073241.109+0000:S11:INFO : End of timestep 11
+20261211073241.109+0000:S11:INFO : \****************************************************************************/
+20261211073241.109+0000:S12:INFO : Start of timestep 12
+20261211073241.422+0000:S12:INFO : Field Min/max dtheta slow =      -2.82821476       1.53495476
+20261211073241.451+0000:S12:INFO : Transport: max 3D Lipschitz   0.31769297E-02
+20261211073241.452+0000:S12:INFO : Transport: max intermediate Lipschitz   0.28183538E-02
+20261211073241.458+0000:S12:INFO : Transport: max horizontal FFSL Courant   0.35954538E-02
+20261211073241.458+0000:S12:INFO : Transport: max vertical FFSL Courant   0.20781825E-01
+20261211073241.854+0000:S12:INFO : Field Min/max dtheta fast =      -0.10131628       0.04491371
+20261211073241.857+0000:S12:INFO : loop indices (o, i):   1  1
+20261211073241.886+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.53438931E-04
+20261211073241.893+0000:S12:INFO : BLOCK_GCR starting ... ||b|| =  0.23989704E+03
+20261211073241.920+0000:S12:INFO : bicgstab:converged in    6 iters, final= 0.21845473E-04
+20261211073241.951+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.98480495E-04
+20261211073241.961+0000:S12:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2399E+03 final= 0.74443259E-01 abs= 0.11391430E+01
+20261211073241.961+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.83548272E+01  0.60131977E+00  0.71972736E-01
+20261211073241.961+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.16716828E+00  0.24433977E-04  0.14616395E-03
+20261211073241.961+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23137505E+03  0.53779878E+00  0.23243595E-02
+20261211073241.965+0000:S12:INFO : loop indices (o, i):   1  2
+20261211073242.004+0000:S12:INFO : bicgstab:converged in    6 iters, final= 0.28954728E-04
+20261211073242.011+0000:S12:INFO : BLOCK_GCR starting ... ||b|| =  0.53385478E+02
+20261211073242.038+0000:S12:INFO : bicgstab:converged in    6 iters, final= 0.17183263E-04
+20261211073242.069+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.46354722E-04
+20261211073242.101+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.28587427E-04
+20261211073242.113+0000:S12:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5339E+02 final= 0.71541266E-01 abs= 0.67993572E-01
+20261211073242.113+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.60127160E+00  0.42665730E-01  0.70959164E-01
+20261211073242.113+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14176280E-01  0.14482923E-05  0.10216308E-03
+20261211073242.113+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.52770031E+02  0.25326394E-01  0.47993898E-03
+20261211073242.120+0000:S12:INFO : Transport: max 3D Lipschitz   0.31568299E-02
+20261211073242.122+0000:S12:INFO : Transport: max intermediate Lipschitz   0.28908691E-02
+20261211073242.127+0000:S12:INFO : Transport: max horizontal FFSL Courant   0.37688005E-02
+20261211073242.127+0000:S12:INFO : Transport: max vertical FFSL Courant   0.20584238E-01
+20261211073242.688+0000:S12:INFO : Field Min/max dtheta fast =      -0.10128599       0.04485064
+20261211073242.691+0000:S12:INFO : loop indices (o, i):   2  1
+20261211073242.720+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.12856989E-04
+20261211073242.727+0000:S12:INFO : BLOCK_GCR starting ... ||b|| =  0.98660562E+02
+20261211073242.750+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.77749278E-04
+20261211073242.777+0000:S12:INFO : bicgstab:converged in    4 iters, final= 0.66893967E-04
+20261211073242.810+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.52490544E-04
+20261211073242.844+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.14971048E-04
+20261211073242.857+0000:S12:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.9866E+02 final= 0.25819280E+00 abs= 0.23101524E-01
+20261211073242.880+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.34214859E-04
+20261211073242.911+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.35133734E-04
+20261211073242.921+0000:S12:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.9866E+02 final= 0.72082114E-01 abs= 0.62386134E-02
+20261211073242.921+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.47658735E-01  0.34337586E-02  0.72048881E-01
+20261211073242.921+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.17750734E-01  0.84944733E-07  0.47854209E-05
+20261211073242.921+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.98595153E+02  0.28047699E-02  0.28447341E-04
+20261211073242.925+0000:S12:INFO : loop indices (o, i):   2  2
+20261211073242.964+0000:S12:INFO : bicgstab:converged in    6 iters, final= 0.12280244E-04
+20261211073242.970+0000:S12:INFO : BLOCK_GCR starting ... ||b|| =  0.23154764E+00
+20261211073242.998+0000:S12:INFO : bicgstab:converged in    6 iters, final= 0.29889503E-05
+20261211073243.029+0000:S12:INFO : bicgstab:converged in    5 iters, final= 0.24043719E-04
+20261211073243.058+0000:S12:INFO : bicgstab:converged in    4 iters, final= 0.39015462E-04
+20261211073243.070+0000:S12:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2315E+00 final= 0.13716974E+00 abs= 0.73848777E-03
+20261211073243.070+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.34525880E-02  0.46871831E-03  0.13575854E+00
+20261211073243.070+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.22807211E-07  0.22807211E-03
+20261211073243.070+0000:S12:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.22799505E+00  0.26974665E-03  0.11831250E-02
+20261211073243.233+0000:S12:INFO : Field Min/max u_in_w3 =      -1.25200566       1.65661302
+20261211073243.233+0000:S12:INFO : Field Min/max v_in_w3 =      -1.57098086       1.60388168
+20261211073243.234+0000:S12:INFO : Field Min/max w_in_wth =      -0.01080388       0.00508647
+20261211073243.234+0000:S12:INFO : End of timestep 12
+20261211073243.234+0000:S12:INFO : \****************************************************************************/
+20261211073243.234+0000:S13:INFO : Start of timestep 13
+20261211073243.598+0000:S13:INFO : Radiation timestep
+20261211073244.471+0000:S13:INFO : Field Min/max dtheta slow =      -2.76128997       1.56162518
+20261211073244.499+0000:S13:INFO : Transport: max 3D Lipschitz   0.35191859E-02
+20261211073244.500+0000:S13:INFO : Transport: max intermediate Lipschitz   0.33327478E-02
+20261211073244.506+0000:S13:INFO : Transport: max horizontal FFSL Courant   0.40656075E-02
+20261211073244.506+0000:S13:INFO : Transport: max vertical FFSL Courant   0.20519724E-01
+20261211073244.906+0000:S13:INFO : Field Min/max dtheta fast =      -0.10141576       0.05078485
+20261211073244.908+0000:S13:INFO : loop indices (o, i):   1  1
+20261211073244.938+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.62443836E-04
+20261211073244.944+0000:S13:INFO : BLOCK_GCR starting ... ||b|| =  0.33691864E+03
+20261211073244.971+0000:S13:INFO : bicgstab:converged in    6 iters, final= 0.15607431E-04
+20261211073245.002+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.90952313E-04
+20261211073245.012+0000:S13:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3369E+03 final= 0.71046956E-01 abs= 0.12010349E+01
+20261211073245.012+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.87491510E+01  0.60336869E+00  0.68963114E-01
+20261211073245.012+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11732812E+00  0.30748487E-04  0.26207261E-03
+20261211073245.012+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.32805216E+03  0.59763548E+00  0.18217697E-02
+20261211073245.017+0000:S13:INFO : loop indices (o, i):   1  2
+20261211073245.063+0000:S13:INFO : bicgstab:converged in    8 iters, final= 0.10437134E-05
+20261211073245.069+0000:S13:INFO : BLOCK_GCR starting ... ||b|| =  0.51868566E+02
+20261211073245.096+0000:S13:INFO : bicgstab:converged in    6 iters, final= 0.28075863E-04
+20261211073245.128+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.53257251E-04
+20261211073245.161+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.32990487E-04
+20261211073245.173+0000:S13:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5187E+02 final= 0.71967601E-01 abs= 0.69972216E-01
+20261211073245.173+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.60332818E+00  0.43040351E-01  0.71338209E-01
+20261211073245.173+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13837223E-01  0.14381761E-05  0.10393531E-03
+20261211073245.173+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.51251401E+02  0.26930427E-01  0.52545738E-03
+20261211073245.181+0000:S13:INFO : Transport: max 3D Lipschitz   0.33263074E-02
+20261211073245.182+0000:S13:INFO : Transport: max intermediate Lipschitz   0.29961063E-02
+20261211073245.188+0000:S13:INFO : Transport: max horizontal FFSL Courant   0.40939115E-02
+20261211073245.188+0000:S13:INFO : Transport: max vertical FFSL Courant   0.19663419E-01
+20261211073245.752+0000:S13:INFO : Field Min/max dtheta fast =      -0.10138468       0.05081448
+20261211073245.755+0000:S13:INFO : loop indices (o, i):   2  1
+20261211073245.784+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.22589974E-04
+20261211073245.791+0000:S13:INFO : BLOCK_GCR starting ... ||b|| =  0.69102371E+02
+20261211073245.810+0000:S13:INFO : bicgstab:converged in    4 iters, final= 0.77732985E-04
+20261211073245.841+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.26724920E-04
+20261211073245.874+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.50890627E-04
+20261211073245.908+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.39634846E-04
+20261211073245.921+0000:S13:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6910E+02 final= 0.26482380E+00 abs= 0.23519150E-01
+20261211073245.944+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.42580934E-04
+20261211073245.975+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.55306131E-04
+20261211073245.985+0000:S13:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6910E+02 final= 0.78974019E-01 abs= 0.68320530E-02
+20261211073245.985+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.47205000E-01  0.37255992E-02  0.78923827E-01
+20261211073245.985+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.16987425E-01  0.88286766E-07  0.51971836E-05
+20261211073245.985+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.69038178E+02  0.31063655E-02  0.44994893E-04
+20261211073245.989+0000:S13:INFO : loop indices (o, i):   2  2
+20261211073246.027+0000:S13:INFO : bicgstab:converged in    6 iters, final= 0.56562823E-04
+20261211073246.034+0000:S13:INFO : BLOCK_GCR starting ... ||b|| =  0.24223677E+00
+20261211073246.057+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.30780255E-04
+20261211073246.088+0000:S13:INFO : bicgstab:converged in    5 iters, final= 0.26276321E-04
+20261211073246.117+0000:S13:INFO : bicgstab:converged in    4 iters, final= 0.39744174E-04
+20261211073246.129+0000:S13:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2422E+00 final= 0.13638167E+00 abs= 0.77915649E-03
+20261211073246.129+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.37379960E-02  0.50470300E-03  0.13501967E+00
+20261211073246.129+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.21084725E-07  0.21084725E-03
+20261211073246.129+0000:S13:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23839878E+00  0.27443240E-03  0.11511485E-02
+20261211073246.290+0000:S13:INFO : Field Min/max u_in_w3 =      -1.39664143       1.87489185
+20261211073246.290+0000:S13:INFO : Field Min/max v_in_w3 =      -1.74763817       1.77220736
+20261211073246.291+0000:S13:INFO : Field Min/max w_in_wth =      -0.01310228       0.00456535
+20261211073246.291+0000:S13:INFO : End of timestep 13
+20261211073246.291+0000:S13:INFO : \****************************************************************************/
+20261211073246.291+0000:S14:INFO : Start of timestep 14
+20261211073246.605+0000:S14:INFO : Field Min/max dtheta slow =      -2.80116880       1.64320303
+20261211073246.634+0000:S14:INFO : Transport: max 3D Lipschitz   0.34963893E-02
+20261211073246.635+0000:S14:INFO : Transport: max intermediate Lipschitz   0.33039489E-02
+20261211073246.641+0000:S14:INFO : Transport: max horizontal FFSL Courant   0.43017176E-02
+20261211073246.641+0000:S14:INFO : Transport: max vertical FFSL Courant   0.18417423E-01
+20261211073247.042+0000:S14:INFO : Field Min/max dtheta fast =      -0.17636552       0.07982705
+20261211073247.044+0000:S14:INFO : loop indices (o, i):   1  1
+20261211073247.074+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.16143226E-04
+20261211073247.080+0000:S14:INFO : BLOCK_GCR starting ... ||b|| =  0.25768798E+03
+20261211073247.103+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.63810708E-04
+20261211073247.134+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.72317967E-04
+20261211073247.144+0000:S14:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2577E+03 final= 0.71423081E-01 abs= 0.13061307E+01
+20261211073247.144+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.91568264E+01  0.62740590E+00  0.68517833E-01
+20261211073247.144+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14953762E+00  0.25834701E-04  0.17276389E-03
+20261211073247.144+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.24838162E+03  0.67869895E+00  0.27324846E-02
+20261211073247.148+0000:S14:INFO : loop indices (o, i):   1  2
+20261211073247.183+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.63459680E-04
+20261211073247.189+0000:S14:INFO : BLOCK_GCR starting ... ||b|| =  0.62886426E+02
+20261211073247.212+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.91655810E-04
+20261211073247.243+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.49961287E-04
+20261211073247.276+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.24723049E-04
+20261211073247.287+0000:S14:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6289E+02 final= 0.72824927E-01 abs= 0.74175620E-01
+20261211073247.287+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.62735050E+00  0.45335101E-01  0.72264389E-01
+20261211073247.287+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15103629E-01  0.14682927E-05  0.97214568E-04
+20261211073247.287+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.62243972E+02  0.28839051E-01  0.46332279E-03
+20261211073247.295+0000:S14:INFO : Transport: max 3D Lipschitz   0.33506935E-02
+20261211073247.296+0000:S14:INFO : Transport: max intermediate Lipschitz   0.31094954E-02
+20261211073247.302+0000:S14:INFO : Transport: max horizontal FFSL Courant   0.44722204E-02
+20261211073247.302+0000:S14:INFO : Transport: max vertical FFSL Courant   0.18047017E-01
+20261211073247.864+0000:S14:INFO : Field Min/max dtheta fast =      -0.17584113       0.07979344
+20261211073247.867+0000:S14:INFO : loop indices (o, i):   2  1
+20261211073247.893+0000:S14:INFO : bicgstab:converged in    4 iters, final= 0.91743396E-04
+20261211073247.900+0000:S14:INFO : BLOCK_GCR starting ... ||b|| =  0.73137208E+02
+20261211073247.923+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.23377723E-04
+20261211073247.950+0000:S14:INFO : bicgstab:converged in    4 iters, final= 0.87845909E-04
+20261211073247.983+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.51030002E-04
+20261211073248.017+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.18845379E-04
+20261211073248.030+0000:S14:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.7314E+02 final= 0.26972716E+00 abs= 0.26015248E-01
+20261211073248.057+0000:S14:INFO : bicgstab:converged in    6 iters, final= 0.27431413E-04
+20261211073248.088+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.47141495E-04
+20261211073248.098+0000:S14:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.7314E+02 final= 0.79228360E-01 abs= 0.75630958E-02
+20261211073248.098+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.51209769E-01  0.40542940E-02  0.79170325E-01
+20261211073248.098+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10919669E-01  0.10941372E-06  0.10019875E-04
+20261211073248.098+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.73075079E+02  0.35086923E-02  0.48014896E-04
+20261211073248.103+0000:S14:INFO : loop indices (o, i):   2  2
+20261211073248.141+0000:S14:INFO : bicgstab:converged in    6 iters, final= 0.78188877E-05
+20261211073248.148+0000:S14:INFO : BLOCK_GCR starting ... ||b|| =  0.23930120E+00
+20261211073248.171+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.65862090E-04
+20261211073248.203+0000:S14:INFO : bicgstab:converged in    5 iters, final= 0.67397871E-04
+20261211073248.232+0000:S14:INFO : bicgstab:converged in    4 iters, final= 0.75181190E-04
+20261211073248.244+0000:S14:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2393E+00 final= 0.13574724E+00 abs= 0.86522367E-03
+20261211073248.244+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.40684773E-02  0.54581655E-03  0.13415745E+00
+20261211073248.244+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.23147562E-07  0.23147562E-03
+20261211073248.244+0000:S14:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23513272E+00  0.31938397E-03  0.13583136E-02
+20261211073248.406+0000:S14:INFO : Field Min/max u_in_w3 =      -1.48155531       2.04786652
+20261211073248.406+0000:S14:INFO : Field Min/max v_in_w3 =      -1.91869939       1.90808464
+20261211073248.406+0000:S14:INFO : Field Min/max w_in_wth =      -0.01430042       0.00441768
+20261211073248.407+0000:S14:INFO : End of timestep 14
+20261211073248.407+0000:S14:INFO : \****************************************************************************/
+20261211073248.407+0000:S15:INFO : Start of timestep 15
+20261211073248.771+0000:S15:INFO : Radiation timestep
+20261211073249.653+0000:S15:INFO : Field Min/max dtheta slow =      -2.73083544       1.66496090
+20261211073249.682+0000:S15:INFO : Transport: max 3D Lipschitz   0.33664047E-02
+20261211073249.683+0000:S15:INFO : Transport: max intermediate Lipschitz   0.31864019E-02
+20261211073249.689+0000:S15:INFO : Transport: max horizontal FFSL Courant   0.48609146E-02
+20261211073249.689+0000:S15:INFO : Transport: max vertical FFSL Courant   0.17821714E-01
+20261211073250.090+0000:S15:INFO : Field Min/max dtheta fast =      -0.16921815       0.08100729
+20261211073250.093+0000:S15:INFO : loop indices (o, i):   1  1
+20261211073250.123+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.27258421E-04
+20261211073250.130+0000:S15:INFO : BLOCK_GCR starting ... ||b|| =  0.32142584E+03
+20261211073250.153+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.50227453E-04
+20261211073250.184+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.61919731E-04
+20261211073250.194+0000:S15:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3214E+03 final= 0.65332900E-01 abs= 0.12824937E+01
+20261211073250.194+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.95667514E+01  0.60122847E+00  0.62845625E-01
+20261211073250.194+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.12931709E+00  0.39049136E-04  0.30196422E-03
+20261211073250.194+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.31172977E+03  0.68122622E+00  0.21853101E-02
+20261211073250.199+0000:S15:INFO : loop indices (o, i):   1  2
+20261211073250.237+0000:S15:INFO : bicgstab:converged in    6 iters, final= 0.17749341E-04
+20261211073250.244+0000:S15:INFO : BLOCK_GCR starting ... ||b|| =  0.63010391E+02
+20261211073250.267+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.91189889E-04
+20261211073250.298+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.60569575E-04
+20261211073250.331+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.28060832E-04
+20261211073250.343+0000:S15:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6301E+02 final= 0.75244997E-01 abs= 0.70348896E-01
+20261211073250.343+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.60117612E+00  0.44938593E-01  0.74751128E-01
+20261211073250.343+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.15246938E-01  0.13209104E-05  0.86634472E-04
+20261211073250.343+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.62393968E+02  0.25408983E-01  0.40723460E-03
+20261211073250.350+0000:S15:INFO : Transport: max 3D Lipschitz   0.33630404E-02
+20261211073250.352+0000:S15:INFO : Transport: max intermediate Lipschitz   0.32682334E-02
+20261211073250.358+0000:S15:INFO : Transport: max horizontal FFSL Courant   0.48330846E-02
+20261211073250.358+0000:S15:INFO : Transport: max vertical FFSL Courant   0.17012824E-01
+20261211073250.924+0000:S15:INFO : Field Min/max dtheta fast =      -0.16926525       0.08105308
+20261211073250.927+0000:S15:INFO : loop indices (o, i):   2  1
+20261211073250.957+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.17147002E-04
+20261211073250.964+0000:S15:INFO : BLOCK_GCR starting ... ||b|| =  0.65214346E+02
+20261211073250.983+0000:S15:INFO : bicgstab:converged in    4 iters, final= 0.68395147E-04
+20261211073251.014+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.10603262E-04
+20261211073251.047+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.76599251E-04
+20261211073251.081+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.24739242E-04
+20261211073251.094+0000:S15:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6521E+02 final= 0.26437188E+00 abs= 0.26763220E-01
+20261211073251.121+0000:S15:INFO : bicgstab:converged in    6 iters, final= 0.23162757E-04
+20261211073251.153+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.50372217E-04
+20261211073251.163+0000:S15:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6521E+02 final= 0.78301630E-01 abs= 0.78112839E-02
+20261211073251.163+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.50584476E-01  0.39574048E-02  0.78233584E-01
+20261211073251.163+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11322929E-01  0.10072701E-06  0.88958446E-05
+20261211073251.163+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.65152439E+02  0.38537784E-02  0.59150179E-04
+20261211073251.168+0000:S15:INFO : loop indices (o, i):   2  2
+20261211073251.206+0000:S15:INFO : bicgstab:converged in    6 iters, final= 0.14809515E-04
+20261211073251.213+0000:S15:INFO : BLOCK_GCR starting ... ||b|| =  0.22539043E+00
+20261211073251.236+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.34348648E-04
+20261211073251.267+0000:S15:INFO : bicgstab:converged in    5 iters, final= 0.28808020E-04
+20261211073251.296+0000:S15:INFO : bicgstab:converged in    4 iters, final= 0.37220401E-04
+20261211073251.307+0000:S15:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2254E+00 final= 0.12520938E+00 abs= 0.78407862E-03
+20261211073251.307+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.39732525E-02  0.49144944E-03  0.12368945E+00
+20261211073251.307+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.19780355E-07  0.19780355E-03
+20261211073251.307+0000:S15:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.22131718E+00  0.29260940E-03  0.13221269E-02
+20261211073251.471+0000:S15:INFO : Field Min/max u_in_w3 =      -1.68784517       2.15906398
+20261211073251.471+0000:S15:INFO : Field Min/max v_in_w3 =      -2.07196359       2.03009661
+20261211073251.471+0000:S15:INFO : Field Min/max w_in_wth =      -0.01713046       0.00395153
+20261211073251.472+0000:S15:INFO : End of timestep 15
+20261211073251.472+0000:S15:INFO : \****************************************************************************/
+20261211073251.472+0000:S16:INFO : Start of timestep 16
+20261211073251.790+0000:S16:INFO : Field Min/max dtheta slow =      -2.76277376       1.74397703
+20261211073251.818+0000:S16:INFO : Transport: max 3D Lipschitz   0.38201795E-02
+20261211073251.820+0000:S16:INFO : Transport: max intermediate Lipschitz   0.37885451E-02
+20261211073251.825+0000:S16:INFO : Transport: max horizontal FFSL Courant   0.49065095E-02
+20261211073251.825+0000:S16:INFO : Transport: max vertical FFSL Courant   0.15941182E-01
+20261211073252.230+0000:S16:INFO : Field Min/max dtheta fast =      -0.16878578       0.08072128
+20261211073252.233+0000:S16:INFO : loop indices (o, i):   1  1
+20261211073252.263+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.16670972E-04
+20261211073252.269+0000:S16:INFO : BLOCK_GCR starting ... ||b|| =  0.26838168E+03
+20261211073252.292+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.36410328E-04
+20261211073252.323+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.65123270E-04
+20261211073252.334+0000:S16:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2684E+03 final= 0.72286661E-01 abs= 0.15122392E+01
+20261211073252.334+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10012627E+02  0.69009571E+00  0.68922545E-01
+20261211073252.334+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14184190E+00  0.25590712E-04  0.18041715E-03
+20261211073252.334+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.25822721E+03  0.82211786E+00  0.31836996E-02
+20261211073252.338+0000:S16:INFO : loop indices (o, i):   1  2
+20261211073252.372+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.82492149E-04
+20261211073252.379+0000:S16:INFO : BLOCK_GCR starting ... ||b|| =  0.57282656E+02
+20261211073252.402+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.81150702E-04
+20261211073252.433+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.51578201E-04
+20261211073252.466+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.38669255E-04
+20261211073252.478+0000:S16:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5728E+02 final= 0.71404671E-01 abs= 0.79658673E-01
+20261211073252.478+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.69002817E+00  0.48826189E-01  0.70759704E-01
+20261211073252.478+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14107999E-01  0.14113897E-05  0.10004181E-03
+20261211073252.478+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.56578520E+02  0.30831072E-01  0.54492540E-03
+20261211073252.485+0000:S16:INFO : Transport: max 3D Lipschitz   0.42647628E-02
+20261211073252.486+0000:S16:INFO : Transport: max intermediate Lipschitz   0.42149569E-02
+20261211073252.492+0000:S16:INFO : Transport: max horizontal FFSL Courant   0.48226866E-02
+20261211073252.492+0000:S16:INFO : Transport: max vertical FFSL Courant   0.15392483E-01
+20261211073253.061+0000:S16:INFO : Field Min/max dtheta fast =      -0.16849317       0.08074679
+20261211073253.063+0000:S16:INFO : loop indices (o, i):   2  1
+20261211073253.089+0000:S16:INFO : bicgstab:converged in    4 iters, final= 0.80976029E-04
+20261211073253.096+0000:S16:INFO : BLOCK_GCR starting ... ||b|| =  0.62673946E+02
+20261211073253.114+0000:S16:INFO : bicgstab:converged in    4 iters, final= 0.97481262E-04
+20261211073253.142+0000:S16:INFO : bicgstab:converged in    4 iters, final= 0.66218045E-04
+20261211073253.174+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.47733955E-04
+20261211073253.208+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.12745729E-04
+20261211073253.222+0000:S16:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6267E+02 final= 0.27306910E+00 abs= 0.28257778E-01
+20261211073253.248+0000:S16:INFO : bicgstab:converged in    6 iters, final= 0.18389223E-04
+20261211073253.280+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.46234337E-04
+20261211073253.290+0000:S16:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6267E+02 final= 0.82219649E-01 abs= 0.84137759E-02
+20261211073253.290+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.54333357E-01  0.44632665E-02  0.82145972E-01
+20261211073253.290+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.94849764E-02  0.10036579E-06  0.10581554E-04
+20261211073253.290+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.62610128E+02  0.39504090E-02  0.63095367E-04
+20261211073253.294+0000:S16:INFO : loop indices (o, i):   2  2
+20261211073253.332+0000:S16:INFO : bicgstab:converged in    6 iters, final= 0.11990829E-04
+20261211073253.339+0000:S16:INFO : BLOCK_GCR starting ... ||b|| =  0.24343412E+00
+20261211073253.362+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.28269277E-04
+20261211073253.393+0000:S16:INFO : bicgstab:converged in    5 iters, final= 0.48230290E-04
+20261211073253.422+0000:S16:INFO : bicgstab:converged in    4 iters, final= 0.66579828E-04
+20261211073253.434+0000:S16:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2434E+00 final= 0.13007361E+00 abs= 0.95776083E-03
+20261211073253.434+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.44778553E-02  0.57423865E-03  0.12823966E+00
+20261211073253.434+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.22838368E-07  0.22838368E-03
+20261211073253.434+0000:S16:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23885627E+00  0.38349934E-03  0.16055654E-02
+20261211073253.599+0000:S16:INFO : Field Min/max u_in_w3 =      -1.86196530       2.35443060
+20261211073253.599+0000:S16:INFO : Field Min/max v_in_w3 =      -2.16976503       2.22885926
+20261211073253.599+0000:S16:INFO : Field Min/max w_in_wth =      -0.01624337       0.00388779
+20261211073253.600+0000:S16:INFO : End of timestep 16
+20261211073253.600+0000:S16:INFO : \****************************************************************************/
+20261211073253.600+0000:S17:INFO : Start of timestep 17
+20261211073253.968+0000:S17:INFO : Radiation timestep
+20261211073254.854+0000:S17:INFO : Field Min/max dtheta slow =      -2.69297246       1.76283810
+20261211073254.882+0000:S17:INFO : Transport: max 3D Lipschitz   0.48411725E-02
+20261211073254.884+0000:S17:INFO : Transport: max intermediate Lipschitz   0.48928706E-02
+20261211073254.889+0000:S17:INFO : Transport: max horizontal FFSL Courant   0.49272333E-02
+20261211073254.889+0000:S17:INFO : Transport: max vertical FFSL Courant   0.14844852E-01
+20261211073255.289+0000:S17:INFO : Field Min/max dtheta fast =      -0.16689577       0.08200535
+20261211073255.292+0000:S17:INFO : loop indices (o, i):   1  1
+20261211073255.322+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.33120441E-04
+20261211073255.328+0000:S17:INFO : BLOCK_GCR starting ... ||b|| =  0.30768660E+03
+20261211073255.351+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.79061533E-04
+20261211073255.383+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.73496520E-04
+20261211073255.393+0000:S17:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3077E+03 final= 0.66013648E-01 abs= 0.14170767E+01
+20261211073255.393+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10396383E+02  0.65666741E+00  0.63163067E-01
+20261211073255.393+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13405216E+00  0.39110788E-04  0.29175800E-03
+20261211073255.393+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29715617E+03  0.76037014E+00  0.25588233E-02
+20261211073255.397+0000:S17:INFO : loop indices (o, i):   1  2
+20261211073255.435+0000:S17:INFO : bicgstab:converged in    6 iters, final= 0.18794021E-04
+20261211073255.442+0000:S17:INFO : BLOCK_GCR starting ... ||b|| =  0.54520962E+02
+20261211073255.465+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.88854745E-04
+20261211073255.496+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.63738140E-04
+20261211073255.525+0000:S17:INFO : bicgstab:converged in    4 iters, final= 0.94898771E-04
+20261211073255.536+0000:S17:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5452E+02 final= 0.78128661E-01 abs= 0.79261926E-01
+20261211073255.536+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.65660146E+00  0.50888974E-01  0.77503595E-01
+20261211073255.536+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13555025E-01  0.13312348E-05  0.98209691E-04
+20261211073255.536+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.53850806E+02  0.28371621E-01  0.52685602E-03
+20261211073255.544+0000:S17:INFO : Transport: max 3D Lipschitz   0.44550750E-02
+20261211073255.545+0000:S17:INFO : Transport: max intermediate Lipschitz   0.46703715E-02
+20261211073255.551+0000:S17:INFO : Transport: max horizontal FFSL Courant   0.50586334E-02
+20261211073255.551+0000:S17:INFO : Transport: max vertical FFSL Courant   0.14497550E-01
+20261211073256.121+0000:S17:INFO : Field Min/max dtheta fast =      -0.16683476       0.08200781
+20261211073256.124+0000:S17:INFO : loop indices (o, i):   2  1
+20261211073256.154+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.83474636E-05
+20261211073256.160+0000:S17:INFO : BLOCK_GCR starting ... ||b|| =  0.63338214E+02
+20261211073256.179+0000:S17:INFO : bicgstab:converged in    4 iters, final= 0.41448369E-04
+20261211073256.211+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.12802207E-04
+20261211073256.243+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.67484057E-04
+20261211073256.277+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.11761912E-04
+20261211073256.291+0000:S17:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6334E+02 final= 0.27066129E+00 abs= 0.31426798E-01
+20261211073256.313+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.75122684E-04
+20261211073256.344+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.41792712E-04
+20261211073256.354+0000:S17:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6334E+02 final= 0.84964326E-01 abs= 0.96688449E-02
+20261211073256.354+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.55490210E-01  0.47096919E-02  0.84874285E-01
+20261211073256.354+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.85269593E-02  0.99487251E-07  0.11667377E-04
+20261211073256.354+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.63274197E+02  0.49590535E-02  0.78374024E-04
+20261211073256.358+0000:S17:INFO : loop indices (o, i):   2  2
+20261211073256.396+0000:S17:INFO : bicgstab:converged in    6 iters, final= 0.15707143E-04
+20261211073256.403+0000:S17:INFO : BLOCK_GCR starting ... ||b|| =  0.21590187E+00
+20261211073256.426+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.19547808E-04
+20261211073256.457+0000:S17:INFO : bicgstab:converged in    5 iters, final= 0.26333940E-04
+20261211073256.486+0000:S17:INFO : bicgstab:converged in    4 iters, final= 0.52611537E-04
+20261211073256.498+0000:S17:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2159E+00 final= 0.12336026E+00 abs= 0.96633729E-03
+20261211073256.498+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.47141785E-02  0.57183759E-03  0.12130164E+00
+20261211073256.498+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.18982091E-07  0.18982091E-03
+20261211073256.498+0000:S17:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.21108769E+00  0.39448071E-03  0.18688001E-02
+20261211073256.661+0000:S17:INFO : Field Min/max u_in_w3 =      -1.97548915       2.53429016
+20261211073256.661+0000:S17:INFO : Field Min/max v_in_w3 =      -2.31191904       2.41205302
+20261211073256.661+0000:S17:INFO : Field Min/max w_in_wth =      -0.01535484       0.00381990
+20261211073256.662+0000:S17:INFO : End of timestep 17
+20261211073256.662+0000:S17:INFO : \****************************************************************************/
+20261211073256.662+0000:S18:INFO : Start of timestep 18
+20261211073256.976+0000:S18:INFO : Field Min/max dtheta slow =      -2.71850920       1.83977685
+20261211073257.004+0000:S18:INFO : Transport: max 3D Lipschitz   0.44771710E-02
+20261211073257.006+0000:S18:INFO : Transport: max intermediate Lipschitz   0.48299136E-02
+20261211073257.012+0000:S18:INFO : Transport: max horizontal FFSL Courant   0.52390803E-02
+20261211073257.012+0000:S18:INFO : Transport: max vertical FFSL Courant   0.15269320E-01
+20261211073257.414+0000:S18:INFO : Field Min/max dtheta fast =      -0.20913549       0.08109132
+20261211073257.417+0000:S18:INFO : loop indices (o, i):   1  1
+20261211073257.446+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.55925349E-04
+20261211073257.453+0000:S18:INFO : BLOCK_GCR starting ... ||b|| =  0.27945603E+03
+20261211073257.476+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.80816629E-04
+20261211073257.507+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.76620651E-04
+20261211073257.518+0000:S18:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2795E+03 final= 0.73050476E-01 abs= 0.17181148E+01
+20261211073257.518+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.10759203E+02  0.74470873E+00  0.69215974E-01
+20261211073257.518+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13865411E+00  0.29123950E-04  0.21004750E-03
+20261211073257.518+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.26855818E+03  0.97337694E+00  0.36244547E-02
+20261211073257.522+0000:S18:INFO : loop indices (o, i):   1  2
+20261211073257.560+0000:S18:INFO : bicgstab:converged in    6 iters, final= 0.11425473E-04
+20261211073257.567+0000:S18:INFO : BLOCK_GCR starting ... ||b|| =  0.54933828E+02
+20261211073257.590+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.88542339E-04
+20261211073257.621+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.49801682E-04
+20261211073257.650+0000:S18:INFO : bicgstab:converged in    4 iters, final= 0.95307411E-04
+20261211073257.662+0000:S18:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5493E+02 final= 0.74336722E-01 abs= 0.88989404E-01
+20261211073257.662+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.74461377E+00  0.54805548E-01  0.73602652E-01
+20261211073257.662+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13434701E-01  0.13853188E-05  0.10311497E-03
+20261211073257.662+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.54175779E+02  0.34182470E-01  0.63095484E-03
+20261211073257.669+0000:S18:INFO : Transport: max 3D Lipschitz   0.41622453E-02
+20261211073257.671+0000:S18:INFO : Transport: max intermediate Lipschitz   0.42727628E-02
+20261211073257.676+0000:S18:INFO : Transport: max horizontal FFSL Courant   0.50985864E-02
+20261211073257.676+0000:S18:INFO : Transport: max vertical FFSL Courant   0.15532900E-01
+20261211073258.246+0000:S18:INFO : Field Min/max dtheta fast =      -0.20805653       0.08108979
+20261211073258.248+0000:S18:INFO : loop indices (o, i):   2  1
+20261211073258.278+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.20544082E-04
+20261211073258.285+0000:S18:INFO : BLOCK_GCR starting ... ||b|| =  0.60695262E+02
+20261211073258.308+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.20075422E-04
+20261211073258.339+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.25071845E-04
+20261211073258.371+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.72414768E-04
+20261211073258.405+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.71925053E-04
+20261211073258.418+0000:S18:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6070E+02 final= 0.30143560E+00 abs= 0.34231808E-01
+20261211073258.445+0000:S18:INFO : bicgstab:converged in    6 iters, final= 0.21179393E-04
+20261211073258.476+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.62828379E-04
+20261211073258.486+0000:S18:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6070E+02 final= 0.89739357E-01 abs= 0.10017640E-01
+20261211073258.486+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.59794780E-01  0.53606878E-02  0.89651434E-01
+20261211073258.486+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.85478370E-02  0.94974997E-07  0.11110998E-04
+20261211073258.486+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.60626920E+02  0.46568576E-02  0.76811713E-04
+20261211073258.490+0000:S18:INFO : loop indices (o, i):   2  2
+20261211073258.529+0000:S18:INFO : bicgstab:converged in    6 iters, final= 0.20892755E-04
+20261211073258.535+0000:S18:INFO : BLOCK_GCR starting ... ||b|| =  0.24170929E+00
+20261211073258.558+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.80117456E-04
+20261211073258.589+0000:S18:INFO : bicgstab:converged in    5 iters, final= 0.42397883E-04
+20261211073258.619+0000:S18:INFO : bicgstab:converged in    4 iters, final= 0.82758208E-04
+20261211073258.630+0000:S18:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2417E+00 final= 0.13063421E+00 abs= 0.11294541E-02
+20261211073258.630+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.53626426E-02  0.68939819E-03  0.12855569E+00
+20261211073258.630+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.21592297E-07  0.21592297E-03
+20261211073258.630+0000:S18:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23624664E+00  0.44003431E-03  0.18626055E-02
+20261211073258.793+0000:S18:INFO : Field Min/max u_in_w3 =      -2.05606697       2.63240261
+20261211073258.793+0000:S18:INFO : Field Min/max v_in_w3 =      -2.40410044       2.55625440
+20261211073258.793+0000:S18:INFO : Field Min/max w_in_wth =      -0.01652926       0.00401054
+20261211073258.794+0000:S18:INFO : End of timestep 18
+20261211073258.794+0000:S18:INFO : \****************************************************************************/
+20261211073258.794+0000:S19:INFO : Start of timestep 19
+20261211073259.157+0000:S19:INFO : Radiation timestep
+20261211073300.042+0000:S19:INFO : Field Min/max dtheta slow =      -2.63958777       1.86528700
+20261211073300.071+0000:S19:INFO : Transport: max 3D Lipschitz   0.40605120E-02
+20261211073300.072+0000:S19:INFO : Transport: max intermediate Lipschitz   0.43152424E-02
+20261211073300.078+0000:S19:INFO : Transport: max horizontal FFSL Courant   0.49292226E-02
+20261211073300.078+0000:S19:INFO : Transport: max vertical FFSL Courant   0.15705171E-01
+20261211073300.486+0000:S19:INFO : Field Min/max dtheta fast =      -0.24738946       0.19416611
+20261211073300.489+0000:S19:INFO : loop indices (o, i):   1  1
+20261211073300.518+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.37507042E-04
+20261211073300.525+0000:S19:INFO : BLOCK_GCR starting ... ||b|| =  0.31156332E+03
+20261211073300.548+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.72060670E-04
+20261211073300.579+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.91344018E-04
+20261211073300.589+0000:S19:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3116E+03 final= 0.69843456E-01 abs= 0.15784605E+01
+20261211073300.589+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11240993E+02  0.75083560E+00  0.66794420E-01
+20261211073300.589+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13590804E+00  0.39703059E-04  0.29213180E-03
+20261211073300.589+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30018642E+03  0.82758520E+00  0.27569042E-02
+20261211073300.594+0000:S19:INFO : loop indices (o, i):   1  2
+20261211073300.632+0000:S19:INFO : bicgstab:converged in    6 iters, final= 0.18414886E-04
+20261211073300.639+0000:S19:INFO : BLOCK_GCR starting ... ||b|| =  0.59536001E+02
+20261211073300.662+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.87778632E-04
+20261211073300.693+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.59617276E-04
+20261211073300.721+0000:S19:INFO : bicgstab:converged in    4 iters, final= 0.77020583E-04
+20261211073300.733+0000:S19:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5954E+02 final= 0.76688469E-01 abs= 0.89104810E-01
+20261211073300.733+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.75075610E+00  0.57091455E-01  0.76045275E-01
+20261211073300.733+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14104360E-01  0.13893474E-05  0.98504818E-04
+20261211073300.733+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.58771140E+02  0.32011966E-01  0.54468853E-03
+20261211073300.740+0000:S19:INFO : Transport: max 3D Lipschitz   0.39954790E-02
+20261211073300.741+0000:S19:INFO : Transport: max intermediate Lipschitz   0.41040722E-02
+20261211073300.747+0000:S19:INFO : Transport: max horizontal FFSL Courant   0.47187697E-02
+20261211073300.747+0000:S19:INFO : Transport: max vertical FFSL Courant   0.16068841E-01
+20261211073301.323+0000:S19:INFO : Field Min/max dtheta fast =      -0.24719592       0.19413627
+20261211073301.326+0000:S19:INFO : loop indices (o, i):   2  1
+20261211073301.355+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.38319053E-04
+20261211073301.362+0000:S19:INFO : BLOCK_GCR starting ... ||b|| =  0.64755297E+02
+20261211073301.385+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.34234889E-04
+20261211073301.412+0000:S19:INFO : bicgstab:converged in    4 iters, final= 0.98769221E-04
+20261211073301.444+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.78170228E-04
+20261211073301.479+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.52361641E-04
+20261211073301.492+0000:S19:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6476E+02 final= 0.30043745E+00 abs= 0.36445455E-01
+20261211073301.514+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.89814728E-04
+20261211073301.546+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.54916339E-04
+20261211073301.556+0000:S19:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6476E+02 final= 0.85625005E-01 abs= 0.10532477E-01
+20261211073301.556+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.61659713E-01  0.52737637E-02  0.85530136E-01
+20261211073301.556+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.77265043E-02  0.10488507E-06  0.13574712E-04
+20261211073301.556+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.64685911E+02  0.52586087E-02  0.81294499E-04
+20261211073301.560+0000:S19:INFO : loop indices (o, i):   2  2
+20261211073301.602+0000:S19:INFO : bicgstab:converged in    7 iters, final= 0.61605535E-06
+20261211073301.609+0000:S19:INFO : BLOCK_GCR starting ... ||b|| =  0.22885561E+00
+20261211073301.632+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.79576617E-04
+20261211073301.663+0000:S19:INFO : bicgstab:converged in    5 iters, final= 0.25483819E-04
+20261211073301.692+0000:S19:INFO : bicgstab:converged in    4 iters, final= 0.86695463E-04
+20261211073301.704+0000:S19:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2289E+00 final= 0.12507868E+00 abs= 0.10587538E-02
+20261211073301.704+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.52747360E-02  0.64919359E-03  0.12307603E+00
+20261211073301.704+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.17007756E-07  0.17007756E-03
+20261211073301.704+0000:S19:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.22348087E+00  0.40954316E-03  0.18325647E-02
+20261211073301.866+0000:S19:INFO : Field Min/max u_in_w3 =      -2.13521742       2.64749122
+20261211073301.866+0000:S19:INFO : Field Min/max v_in_w3 =      -2.41285319       2.62344370
+20261211073301.866+0000:S19:INFO : Field Min/max w_in_wth =      -0.02137922       0.00389461
+20261211073301.867+0000:S19:INFO : End of timestep 19
+20261211073301.867+0000:S19:INFO : \****************************************************************************/
+20261211073301.867+0000:S20:INFO : Start of timestep 20
+20261211073302.188+0000:S20:INFO : Field Min/max dtheta slow =      -2.67489102       1.92912162
+20261211073302.216+0000:S20:INFO : Transport: max 3D Lipschitz   0.42808039E-02
+20261211073302.218+0000:S20:INFO : Transport: max intermediate Lipschitz   0.45145585E-02
+20261211073302.224+0000:S20:INFO : Transport: max horizontal FFSL Courant   0.50197556E-02
+20261211073302.224+0000:S20:INFO : Transport: max vertical FFSL Courant   0.16589852E-01
+20261211073302.643+0000:S20:INFO : Field Min/max dtheta fast =      -0.26886782       0.21486802
+20261211073302.645+0000:S20:INFO : loop indices (o, i):   1  1
+20261211073302.675+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.26941661E-04
+20261211073302.682+0000:S20:INFO : BLOCK_GCR starting ... ||b|| =  0.30206318E+03
+20261211073302.705+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.71290847E-04
+20261211073302.736+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.93570114E-04
+20261211073302.746+0000:S20:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3021E+03 final= 0.70952669E-01 abs= 0.17680941E+01
+20261211073302.746+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11577015E+02  0.77943356E+00  0.67325952E-01
+20261211073302.746+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13738698E+00  0.30464662E-04  0.22174344E-03
+20261211073302.746+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29034878E+03  0.98863005E+00  0.34049740E-02
+20261211073302.750+0000:S20:INFO : loop indices (o, i):   1  2
+20261211073302.789+0000:S20:INFO : bicgstab:converged in    6 iters, final= 0.90529568E-05
+20261211073302.796+0000:S20:INFO : BLOCK_GCR starting ... ||b|| =  0.67535986E+02
+20261211073302.819+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.86598952E-04
+20261211073302.850+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.53466692E-04
+20261211073302.883+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.54620021E-04
+20261211073302.895+0000:S20:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.6754E+02 final= 0.74186095E-01 abs= 0.91919522E-01
+20261211073302.895+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.77935614E+00  0.57346404E-01  0.73581769E-01
+20261211073302.895+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.16267865E-01  0.14042828E-05  0.86322502E-04
+20261211073302.895+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.66740362E+02  0.34571714E-01  0.51800310E-03
+20261211073302.902+0000:S20:INFO : Transport: max 3D Lipschitz   0.43181215E-02
+20261211073302.904+0000:S20:INFO : Transport: max intermediate Lipschitz   0.44962775E-02
+20261211073302.909+0000:S20:INFO : Transport: max horizontal FFSL Courant   0.53865895E-02
+20261211073302.909+0000:S20:INFO : Transport: max vertical FFSL Courant   0.16276712E-01
+20261211073303.493+0000:S20:INFO : Field Min/max dtheta fast =      -0.26862528       0.21493921
+20261211073303.495+0000:S20:INFO : loop indices (o, i):   2  1
+20261211073303.525+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.41170810E-04
+20261211073303.532+0000:S20:INFO : BLOCK_GCR starting ... ||b|| =  0.63193569E+02
+20261211073303.555+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.29131209E-04
+20261211073303.587+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.37506055E-04
+20261211073303.619+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.71339730E-04
+20261211073303.654+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.80969861E-04
+20261211073303.667+0000:S20:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6319E+02 final= 0.31580594E+00 abs= 0.39271681E-01
+20261211073303.690+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.99954554E-04
+20261211073303.722+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.22877007E-04
+20261211073303.732+0000:S20:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6319E+02 final= 0.91085597E-01 abs= 0.11378684E-01
+20261211073303.732+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.62659079E-01  0.57010005E-02  0.90984430E-01
+20261211073303.732+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.83982473E-02  0.94243442E-07  0.11221799E-04
+20261211073303.732+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.63122512E+02  0.56775895E-02  0.89945557E-04
+20261211073303.736+0000:S20:INFO : loop indices (o, i):   2  2
+20261211073303.774+0000:S20:INFO : bicgstab:converged in    6 iters, final= 0.80150699E-05
+20261211073303.781+0000:S20:INFO : BLOCK_GCR starting ... ||b|| =  0.46357277E+00
+20261211073303.808+0000:S20:INFO : bicgstab:converged in    6 iters, final= 0.88584914E-04
+20261211073303.839+0000:S20:INFO : bicgstab:converged in    5 iters, final= 0.38801577E-04
+20261211073303.867+0000:S20:INFO : bicgstab:converged in    4 iters, final= 0.68211725E-04
+20261211073303.879+0000:S20:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4636E+00 final= 0.13041711E+00 abs= 0.12865181E-02
+20261211073303.879+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.57020355E-02  0.73562838E-03  0.12901154E+00
+20261211073303.879+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10894867E-03  0.22026947E-07  0.20217728E-03
+20261211073303.879+0000:S20:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.45776178E+00  0.55086767E-03  0.12033938E-02
+20261211073304.045+0000:S20:INFO : Field Min/max u_in_w3 =      -2.21445886       2.62615323
+20261211073304.046+0000:S20:INFO : Field Min/max v_in_w3 =      -2.49186702       2.59019350
+20261211073304.046+0000:S20:INFO : Field Min/max w_in_wth =      -0.02029435       0.00373300
+20261211073304.046+0000:S20:INFO : End of timestep 20
+20261211073304.046+0000:S20:INFO : \****************************************************************************/
+20261211073304.047+0000:S21:INFO : Start of timestep 21
+20261211073304.427+0000:S21:INFO : Radiation timestep
+20261211073305.316+0000:S21:INFO : Field Min/max dtheta slow =      -2.60596652       1.96459327
+20261211073305.344+0000:S21:INFO : Transport: max 3D Lipschitz   0.42513689E-02
+20261211073305.346+0000:S21:INFO : Transport: max intermediate Lipschitz   0.43044315E-02
+20261211073305.351+0000:S21:INFO : Transport: max horizontal FFSL Courant   0.57677173E-02
+20261211073305.351+0000:S21:INFO : Transport: max vertical FFSL Courant   0.15620139E-01
+20261211073305.781+0000:S21:INFO : Field Min/max dtheta fast =      -0.25122384       0.26836998
+20261211073305.784+0000:S21:INFO : loop indices (o, i):   1  1
+20261211073305.813+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.22750916E-04
+20261211073305.820+0000:S21:INFO : BLOCK_GCR starting ... ||b|| =  0.31223929E+03
+20261211073305.843+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.40163858E-04
+20261211073305.874+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.86534125E-04
+20261211073305.884+0000:S21:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3122E+03 final= 0.71804477E-01 abs= 0.17546013E+01
+20261211073305.884+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.11830156E+02  0.80888782E+00  0.68375075E-01
+20261211073305.884+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13652658E+00  0.38229291E-04  0.28001353E-03
+20261211073305.884+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.30027261E+03  0.94567529E+00  0.31493892E-02
+20261211073305.888+0000:S21:INFO : loop indices (o, i):   1  2
+20261211073305.927+0000:S21:INFO : bicgstab:converged in    6 iters, final= 0.44858317E-05
+20261211073305.933+0000:S21:INFO : BLOCK_GCR starting ... ||b|| =  0.70373992E+02
+20261211073305.956+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.82365849E-04
+20261211073305.988+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.52817753E-04
+20261211073306.021+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.15193296E-04
+20261211073306.033+0000:S21:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.7037E+02 final= 0.75939743E-01 abs= 0.97262439E-01
+20261211073306.033+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.80881149E+00  0.60925705E-01  0.75327448E-01
+20261211073306.033+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.17195783E-01  0.15450017E-05  0.89847708E-04
+20261211073306.033+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.69547984E+02  0.36335189E-01  0.52244776E-03
+20261211073306.040+0000:S21:INFO : Transport: max 3D Lipschitz   0.39071512E-02
+20261211073306.042+0000:S21:INFO : Transport: max intermediate Lipschitz   0.40263885E-02
+20261211073306.047+0000:S21:INFO : Transport: max horizontal FFSL Courant   0.60037794E-02
+20261211073306.047+0000:S21:INFO : Transport: max vertical FFSL Courant   0.15508120E-01
+20261211073306.646+0000:S21:INFO : Field Min/max dtheta fast =      -0.25112074       0.26804903
+20261211073306.649+0000:S21:INFO : loop indices (o, i):   2  1
+20261211073306.679+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.43329183E-04
+20261211073306.686+0000:S21:INFO : BLOCK_GCR starting ... ||b|| =  0.64669126E+02
+20261211073306.709+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.82236220E-04
+20261211073306.741+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.37277371E-04
+20261211073306.773+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.83111390E-04
+20261211073306.808+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.22411854E-04
+20261211073306.821+0000:S21:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6467E+02 final= 0.29530015E+00 abs= 0.39992600E-01
+20261211073306.847+0000:S21:INFO : bicgstab:converged in    6 iters, final= 0.19615724E-04
+20261211073306.879+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.62019173E-04
+20261211073306.889+0000:S21:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6467E+02 final= 0.90623629E-01 abs= 0.12259130E-01
+20261211073306.889+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.66056530E-01  0.59789378E-02  0.90512440E-01
+20261211073306.889+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.80681511E-02  0.11267867E-06  0.13965860E-04
+20261211073306.889+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.64595001E+02  0.62800791E-02  0.97222370E-04
+20261211073306.893+0000:S21:INFO : loop indices (o, i):   2  2
+20261211073306.927+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.85441649E-04
+20261211073306.934+0000:S21:INFO : BLOCK_GCR starting ... ||b|| =  0.24088971E+00
+20261211073306.958+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.27653175E-04
+20261211073306.989+0000:S21:INFO : bicgstab:converged in    5 iters, final= 0.42568613E-04
+20261211073307.018+0000:S21:INFO : bicgstab:converged in    4 iters, final= 0.58972477E-04
+20261211073307.029+0000:S21:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.2409E+00 final= 0.12349841E+00 abs= 0.12438219E-02
+20261211073307.029+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.59744161E-02  0.72352052E-03  0.12110314E+00
+20261211073307.029+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.17955987E-07  0.17955987E-03
+20261211073307.029+0000:S21:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.23481529E+00  0.52028342E-03  0.22157135E-02
+20261211073307.192+0000:S21:INFO : Field Min/max u_in_w3 =      -2.25593846       2.71068316
+20261211073307.192+0000:S21:INFO : Field Min/max v_in_w3 =      -2.46853815       2.53987388
+20261211073307.192+0000:S21:INFO : Field Min/max w_in_wth =      -0.01934651       0.00440465
+20261211073307.193+0000:S21:INFO : End of timestep 21
+20261211073307.193+0000:S21:INFO : \****************************************************************************/
+20261211073307.193+0000:S22:INFO : Start of timestep 22
+20261211073307.530+0000:S22:INFO : Field Min/max dtheta slow =      -2.62960587       2.02105988
+20261211073307.558+0000:S22:INFO : Transport: max 3D Lipschitz   0.41299320E-02
+20261211073307.560+0000:S22:INFO : Transport: max intermediate Lipschitz   0.44940313E-02
+20261211073307.565+0000:S22:INFO : Transport: max horizontal FFSL Courant   0.62239625E-02
+20261211073307.565+0000:S22:INFO : Transport: max vertical FFSL Courant   0.15365936E-01
+20261211073308.014+0000:S22:INFO : Field Min/max dtheta fast =      -0.31058360       0.28646160
+20261211073308.017+0000:S22:INFO : loop indices (o, i):   1  1
+20261211073308.046+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.24075097E-04
+20261211073308.053+0000:S22:INFO : BLOCK_GCR starting ... ||b|| =  0.29907834E+03
+20261211073308.076+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.80762277E-04
+20261211073308.108+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.78405078E-04
+20261211073308.118+0000:S22:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.2991E+03 final= 0.72287661E-01 abs= 0.18817115E+01
+20261211073308.118+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12130945E+02  0.82908440E+00  0.68344584E-01
+20261211073308.118+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13693179E+00  0.37395178E-04  0.27309348E-03
+20261211073308.118+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.28681046E+03  0.10525897E+01  0.36699836E-02
+20261211073308.122+0000:S22:INFO : loop indices (o, i):   1  2
+20261211073308.158+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.59541303E-04
+20261211073308.164+0000:S22:INFO : BLOCK_GCR starting ... ||b|| =  0.74110585E+02
+20261211073308.188+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.84438401E-04
+20261211073308.220+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.63541194E-04
+20261211073308.252+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.37826286E-04
+20261211073308.264+0000:S22:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.7411E+02 final= 0.78556434E-01 abs= 0.10481614E+00
+20261211073308.264+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.82901303E+00  0.64594582E-01  0.77917451E-01
+20261211073308.264+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18653692E-01  0.16788798E-05  0.90002545E-04
+20261211073308.264+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.73262918E+02  0.40219881E-01  0.54898006E-03
+20261211073308.272+0000:S22:INFO : Transport: max 3D Lipschitz   0.43069069E-02
+20261211073308.273+0000:S22:INFO : Transport: max intermediate Lipschitz   0.49783584E-02
+20261211073308.279+0000:S22:INFO : Transport: max horizontal FFSL Courant   0.63052552E-02
+20261211073308.279+0000:S22:INFO : Transport: max vertical FFSL Courant   0.14868853E-01
+20261211073308.889+0000:S22:INFO : Field Min/max dtheta fast =      -0.31027199       0.28539809
+20261211073308.891+0000:S22:INFO : loop indices (o, i):   2  1
+20261211073308.921+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.53751162E-04
+20261211073308.928+0000:S22:INFO : BLOCK_GCR starting ... ||b|| =  0.62362059E+02
+20261211073308.951+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.20337050E-04
+20261211073308.982+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.20414188E-04
+20261211073309.014+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.97641898E-04
+20261211073309.049+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.59415404E-04
+20261211073309.062+0000:S22:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6236E+02 final= 0.28215803E+00 abs= 0.40527887E-01
+20261211073309.084+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.98335979E-04
+20261211073309.116+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.56681520E-04
+20261211073309.126+0000:S22:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6236E+02 final= 0.83741810E-01 abs= 0.11986718E-01
+20261211073309.126+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.70835657E-01  0.59242618E-02  0.83633894E-01
+20261211073309.126+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10678388E-01  0.11293988E-06  0.10576491E-04
+20261211073309.126+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.62280545E+02  0.60623428E-02  0.97339270E-04
+20261211073309.130+0000:S22:INFO : loop indices (o, i):   2  2
+20261211073309.164+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.60607814E-04
+20261211073309.171+0000:S22:INFO : BLOCK_GCR starting ... ||b|| =  0.30288992E+00
+20261211073309.194+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.64723639E-04
+20261211073309.225+0000:S22:INFO : bicgstab:converged in    5 iters, final= 0.43245986E-04
+20261211073309.254+0000:S22:INFO : bicgstab:converged in    4 iters, final= 0.95475572E-04
+20261211073309.266+0000:S22:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.3029E+00 final= 0.12762171E+00 abs= 0.12689695E-02
+20261211073309.266+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.59196932E-02  0.74370243E-03  0.12563192E+00
+20261211073309.266+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.22051186E-07  0.22051186E-03
+20261211073309.266+0000:S22:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29687022E+00  0.52524505E-03  0.17692749E-02
+20261211073309.428+0000:S22:INFO : Field Min/max u_in_w3 =      -2.21347563       2.78475197
+20261211073309.428+0000:S22:INFO : Field Min/max v_in_w3 =      -2.48688601       2.62338571
+20261211073309.428+0000:S22:INFO : Field Min/max w_in_wth =      -0.01826502       0.01269573
+20261211073309.429+0000:S22:INFO : End of timestep 22
+20261211073309.429+0000:S22:INFO : \****************************************************************************/
+20261211073309.429+0000:S23:INFO : Start of timestep 23
+20261211073309.822+0000:S23:INFO : Radiation timestep
+20261211073310.719+0000:S23:INFO : Field Min/max dtheta slow =      -2.54954905       2.04514655
+20261211073310.747+0000:S23:INFO : Transport: max 3D Lipschitz   0.54318391E-02
+20261211073310.749+0000:S23:INFO : Transport: max intermediate Lipschitz   0.68834288E-02
+20261211073310.754+0000:S23:INFO : Transport: max horizontal FFSL Courant   0.69021270E-02
+20261211073310.754+0000:S23:INFO : Transport: max vertical FFSL Courant   0.14130487E-01
+20261211073311.208+0000:S23:INFO : Field Min/max dtheta fast =      -0.34463621       0.28474482
+20261211073311.211+0000:S23:INFO : loop indices (o, i):   1  1
+20261211073311.240+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.68274137E-04
+20261211073311.247+0000:S23:INFO : BLOCK_GCR starting ... ||b|| =  0.30938954E+03
+20261211073311.270+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.99947746E-04
+20261211073311.301+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.88762154E-04
+20261211073311.311+0000:S23:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3094E+03 final= 0.70300850E-01 abs= 0.18703587E+01
+20261211073311.311+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12444935E+02  0.82640517E+00  0.66404938E-01
+20261211073311.311+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13771935E+00  0.52168801E-04  0.37880517E-03
+20261211073311.311+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29680688E+03  0.10439013E+01  0.35171062E-02
+20261211073311.315+0000:S23:INFO : loop indices (o, i):   1  2
+20261211073311.357+0000:S23:INFO : bicgstab:converged in    7 iters, final= 0.38501513E-05
+20261211073311.364+0000:S23:INFO : BLOCK_GCR starting ... ||b|| =  0.75612450E+02
+20261211073311.387+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.88061257E-04
+20261211073311.418+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.74669434E-04
+20261211073311.447+0000:S23:INFO : bicgstab:converged in    4 iters, final= 0.80853568E-04
+20261211073311.458+0000:S23:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.7561E+02 final= 0.80638736E-01 abs= 0.10616274E+00
+20261211073311.458+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.82633063E+00  0.66115126E-01  0.80010500E-01
+20261211073311.458+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18984912E-01  0.17585417E-05  0.92628386E-04
+20261211073311.458+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.74767134E+02  0.40045853E-01  0.53560771E-03
+20261211073311.465+0000:S23:INFO : Transport: max 3D Lipschitz   0.54247892E-02
+20261211073311.467+0000:S23:INFO : Transport: max intermediate Lipschitz   0.69543996E-02
+20261211073311.472+0000:S23:INFO : Transport: max horizontal FFSL Courant   0.70887389E-02
+20261211073311.472+0000:S23:INFO : Transport: max vertical FFSL Courant   0.14002020E-01
+20261211073312.086+0000:S23:INFO : Field Min/max dtheta fast =      -0.34436861       0.28468806
+20261211073312.089+0000:S23:INFO : loop indices (o, i):   2  1
+20261211073312.118+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.34341492E-04
+20261211073312.125+0000:S23:INFO : BLOCK_GCR starting ... ||b|| =  0.64094615E+02
+20261211073312.152+0000:S23:INFO : bicgstab:converged in    6 iters, final= 0.14932883E-05
+20261211073312.183+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.51730875E-04
+20261211073312.216+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.80721262E-04
+20261211073312.250+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.51030075E-04
+20261211073312.263+0000:S23:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6409E+02 final= 0.28364993E+00 abs= 0.42582814E-01
+20261211073312.286+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.96518734E-04
+20261211073312.318+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.62177786E-04
+20261211073312.328+0000:S23:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6409E+02 final= 0.80368395E-01 abs= 0.12303056E-01
+20261211073312.328+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.72171385E-01  0.57922543E-02  0.80256937E-01
+20261211073312.328+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13749702E-01  0.13396322E-06  0.97429908E-05
+20261211073312.328+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.64008694E+02  0.65106677E-02  0.10171536E-03
+20261211073312.333+0000:S23:INFO : loop indices (o, i):   2  2
+20261211073312.367+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.61674719E-04
+20261211073312.374+0000:S23:INFO : BLOCK_GCR starting ... ||b|| =  0.50841236E+00
+20261211073312.397+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.74072788E-04
+20261211073312.428+0000:S23:INFO : bicgstab:converged in    5 iters, final= 0.33071139E-04
+20261211073312.457+0000:S23:INFO : bicgstab:converged in    4 iters, final= 0.85066797E-04
+20261211073312.469+0000:S23:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.5084E+00 final= 0.12557351E+00 abs= 0.12325224E-02
+20261211073312.469+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.57843331E-02  0.71939623E-03  0.12436978E+00
+20261211073312.469+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.11191349E-03  0.20441580E-07  0.18265520E-03
+20261211073312.469+0000:S23:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.50251611E+00  0.51310573E-03  0.10210732E-02
+20261211073312.631+0000:S23:INFO : Field Min/max u_in_w3 =      -2.08136438       2.83155744
+20261211073312.631+0000:S23:INFO : Field Min/max v_in_w3 =      -2.57123546       2.65526459
+20261211073312.631+0000:S23:INFO : Field Min/max w_in_wth =      -0.01712351       0.01318783
+20261211073312.632+0000:S23:INFO : End of timestep 23
+20261211073312.632+0000:S23:INFO : \****************************************************************************/
+20261211073312.632+0000:S24:INFO : Start of timestep 24
+20261211073312.978+0000:S24:INFO : Field Min/max dtheta slow =      -2.57330872       2.09881790
+20261211073313.007+0000:S24:INFO : Transport: max 3D Lipschitz   0.50488025E-02
+20261211073313.009+0000:S24:INFO : Transport: max intermediate Lipschitz   0.65566575E-02
+20261211073313.015+0000:S24:INFO : Transport: max horizontal FFSL Courant   0.71923200E-02
+20261211073313.015+0000:S24:INFO : Transport: max vertical FFSL Courant   0.13901592E-01
+20261211073313.476+0000:S24:INFO : Field Min/max dtheta fast =      -0.34993943       0.28211220
+20261211073313.479+0000:S24:INFO : loop indices (o, i):   1  1
+20261211073313.509+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.24703859E-04
+20261211073313.516+0000:S24:INFO : BLOCK_GCR starting ... ||b|| =  0.30975195E+03
+20261211073313.539+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.95885206E-04
+20261211073313.570+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.95916367E-04
+20261211073313.580+0000:S24:INFO : BLOCK_GCR solver_algorithm: [ 1, 2], iters, init=  0.3098E+03 final= 0.70039340E-01 abs= 0.19911799E+01
+20261211073313.580+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.12757989E+02  0.83902750E+00  0.65764872E-01
+20261211073313.580+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.13835372E+00  0.54437144E-04  0.39346355E-03
+20261211073313.580+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.29685561E+03  0.11520979E+01  0.38810043E-02
+20261211073313.584+0000:S24:INFO : loop indices (o, i):   1  2
+20261211073313.618+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.46172768E-04
+20261211073313.625+0000:S24:INFO : BLOCK_GCR starting ... ||b|| =  0.73629281E+02
+20261211073313.648+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.81858837E-04
+20261211073313.679+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.69408760E-04
+20261211073313.712+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.67227773E-04
+20261211073313.724+0000:S24:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.7363E+02 final= 0.81945676E-01 abs= 0.11037995E+00
+20261211073313.724+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.83895479E+00  0.68177016E-01  0.81264231E-01
+20261211073313.724+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.18134446E-01  0.18413330E-05  0.10153787E-03
+20261211073313.724+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.72772191E+02  0.42201094E-01  0.57990688E-03
+20261211073313.731+0000:S24:INFO : Transport: max 3D Lipschitz   0.46520784E-02
+20261211073313.733+0000:S24:INFO : Transport: max intermediate Lipschitz   0.52960639E-02
+20261211073313.738+0000:S24:INFO : Transport: max horizontal FFSL Courant   0.69392921E-02
+20261211073313.738+0000:S24:INFO : Transport: max vertical FFSL Courant   0.13991738E-01
+20261211073314.368+0000:S24:INFO : Field Min/max dtheta fast =      -0.34898427       0.28242004
+20261211073314.371+0000:S24:INFO : loop indices (o, i):   2  1
+20261211073314.400+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.11818548E-04
+20261211073314.407+0000:S24:INFO : BLOCK_GCR starting ... ||b|| =  0.64116439E+02
+20261211073314.430+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.48163727E-04
+20261211073314.462+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.30589923E-04
+20261211073314.495+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.74626869E-04
+20261211073314.529+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.23759726E-04
+20261211073314.542+0000:S24:INFO : BLOCK_GCR solver_algorithm: [ 1, 4], iters, init=  0.6412E+02 final= 0.28196892E+00 abs= 0.44859832E-01
+20261211073314.569+0000:S24:INFO : bicgstab:converged in    6 iters, final= 0.20088314E-04
+20261211073314.600+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.33520608E-04
+20261211073314.610+0000:S24:INFO : BLOCK_GCR solver_algorithm: [ 2, 2], iters, init=  0.6412E+02 final= 0.82330088E-01 abs= 0.13115598E-01
+20261211073314.610+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.74660122E-01  0.61379223E-02  0.82211523E-01
+20261211073147.796+0000:WARN : Diagnostic output not enabled
+20261211073147.796+0000:WARN : The maximum horizontal departure distance and thus the advecting wind will be capped
+20261211073314.610+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.14440866E-01  0.13846094E-06  0.95881325E-05
+20261211073314.610+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.64027338E+02  0.69775372E-02  0.10897747E-03
+20261211073314.614+0000:S24:INFO : loop indices (o, i):   2  2
+20261211073314.649+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.61473909E-04
+20261211073314.655+0000:S24:INFO : BLOCK_GCR starting ... ||b|| =  0.41840398E+00
+20261211073314.678+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.43134227E-04
+20261211073314.710+0000:S24:INFO : bicgstab:converged in    5 iters, final= 0.40969777E-04
+20261211073314.739+0000:S24:INFO : bicgstab:converged in    4 iters, final= 0.65868880E-04
+20261211073314.750+0000:S24:INFO : BLOCK_GCR solver_algorithm: [ 1, 3], iters, init=  0.4184E+00 final= 0.12712548E+00 abs= 0.14003717E-02
+20261211073314.750+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  1  0.61163621E-02  0.76660006E-03  0.12533595E+00
+20261211073314.750+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  2  0.10000000E-03  0.25200850E-07  0.25200850E-03
+20261211073314.750+0000:S24:INFO : BLOCK_GCR field errors (Init/Final/Rel):  3  0.41218762E+00  0.63374644E-03  0.15375193E-02
+20261211073314.913+0000:S24:INFO : Field Min/max u_in_w3 =      -2.00026155       2.78738435
+20261211073314.914+0000:S24:INFO : Field Min/max v_in_w3 =      -2.60812454       2.78472589
+20261211073314.914+0000:S24:INFO : Field Min/max w_in_wth =      -0.01768870       0.00754198
+20261211073314.914+0000:S24:INFO : End of timestep 24
+20261211073314.914+0000:S24:INFO : \****************************************************************************/
+20261211073314.917+0000:INFO : finalise_model_data: all fields have been cleared
+20261211073314.919+0000:INFO : gungho finalised
+20261211073314.919+0000:INFO : lfric_atm application completed.

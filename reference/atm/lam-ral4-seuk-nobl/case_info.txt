@@ -1,0 +1,2 @@
+mesh_seuk_MG dt=60 steps=4 opts=seuk_MG,l70_40km,ral4,ral_opts,hh_solve,native_wind_transport,no_aerosol
+as lam-ral4-seuk with stochastic_physics='none' (no boundary-layer perturbations)

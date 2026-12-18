@@ -13,7 +13,7 @@ enum class Geometry { Spherical, Planar };
 enum class Topology { Periodic, Channel, NonPeriodic };
 enum class CoordSystem { XYZ, Native };
 enum class CoordSpace { W0, Wchi, Wtheta };
-enum class ExtrusionMethod { Uniform, Dcmip, UmL70_50t_20s_80km, UmL70_61t_9s_40km, UmL85_50t_35s_85km, SpecifiedValues };
+enum class ExtrusionMethod { Uniform, Dcmip, Um, SpecifiedValues };  // Um: a UM level set (extrusion.um_method)
 
 struct Config {
   struct BaseMesh {
@@ -26,6 +26,7 @@ struct Config {
 
   struct Extrusion {
     ExtrusionMethod method;
+    std::string um_method;  // ExtrusionMethod::Um: the namelist method name
     r_def domain_height;
     r_def planet_radius;
     int number_of_layers;

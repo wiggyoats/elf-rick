@@ -184,7 +184,10 @@ void parcel_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, int
       qrk(i) = qpk(i);
       deltak(i) = 1.0;
       if (l_tracer) {
-        throw std::runtime_error("parcel_6a: lines 507-509 not ported (not run in the BOMEX reference)");
+        { const int _e7 = ntra;
+        for (ktra = 1; ktra <= _e7; ++ktra) {
+          trap(i, (k + 1), ktra) = 0.0;
+        } }
       }
       if (l_mom_gk) {
         upkp1(i) = 0.0;
@@ -211,7 +214,10 @@ void parcel_6a(int k, int npnts, int np_full, int nlev, int ntra, int trlev, int
         vpkp1(i) = (((((vpk(i) + (ekp14(i) * vek(i))) + ((((1.0 + ekp14(i))) * ekp34(i)) * vekp1(i)))) * factor1) - ((cpress_term * ((vek(i) - vekp1(i)))) / ((1.0 + ekp34(i)))));
       }
       if (l_tracer) {
-        throw std::runtime_error("parcel_6a: lines 586-592 not ported (not run in the BOMEX reference)");
+        { const int _e8 = ntra;
+        for (ktra = 1; ktra <= _e8; ++ktra) {
+          trap(i, (k + 1), ktra) = ((((trap(i, k, ktra) + (ekp14(i) * trae(i, k, ktra))) + ((((1.0 + ekp14(i))) * ekp34(i)) * trae(i, (k + 1), ktra)))) * factor1);
+        } }
       }
     }
   } }
