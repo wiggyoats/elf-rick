@@ -80,7 +80,8 @@ KOKKOS_INLINE_FUNCTION void gather_chi(const Geometry& g, const int cell, const 
 // (sci_compute_mass_matrix_kernel_w2_mod.F90, compute_mass_matrix_kernel_w2_type)
 struct compute_mass_matrix_w2_kernel {
   static constexpr const char* name = "compute_mass_matrix_w2";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
+  // Its device code needs ~85 KB of stack per thread (CUDA reserves that for every resident thread, ~6 GB): keep it on the host.
+  static constexpr bool host_libm = true;
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_W2, psy::ANY_W2),               // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -146,7 +147,7 @@ struct compute_mass_matrix_w2_kernel {
 template <class Real>
 struct compute_mass_matrix_w_scalar_kernel {
   static constexpr const char* name = "compute_mass_matrix_w_scalar";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
+  static constexpr bool host_libm = std::is_same_v<Real, float>;  // CUDA's float libm differs from glibc's; only double is ported
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(2), psy::ANY_SPACE(2)),   // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -199,7 +200,8 @@ struct compute_mass_matrix_w_scalar_kernel {
 // (sci_compute_mass_matrix_kernel_w1_mod.F90, compute_mass_matrix_kernel_w1_type)
 struct compute_mass_matrix_w1_kernel {
   static constexpr const char* name = "compute_mass_matrix_w1";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
+  // Its device code needs ~85 KB of stack per thread (CUDA reserves that for every resident thread, ~6 GB): keep it on the host.
+  static constexpr bool host_libm = true;
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::W1),                       // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -260,7 +262,6 @@ struct compute_mass_matrix_w1_kernel {
 // (sci_compute_curl_operator_kernel_mod.F90, compute_curl_operator_kernel_type)
 struct compute_curl_operator_kernel {
   static constexpr const char* name = "compute_curl_operator";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W1),                       // curl
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi

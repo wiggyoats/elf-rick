@@ -8,6 +8,7 @@
 #include <array>
 #include <memory>
 
+#include "infrastructure/device_libm.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
@@ -67,8 +68,8 @@ void moisture_conservation(Model& model, const lfric::Field& rho, const std::arr
 // temperature T (K) and pressure p (mb).
 KOKKOS_INLINE_FUNCTION r_def qsaturation(const r_def T, const r_def p) {
   const r_def tk0c = 273.15, qsa1 = 3.8, qsa2 = -17.2693882, qsa3 = 35.86, qsa4 = 6.109;
-  if (T > qsa3 && p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) > qsa4)
-    return qsa1 / (p * Kokkos::exp(qsa2 * (T - tk0c) / (T - qsa3)) - qsa4);
+  if (T > qsa3 && p * lfric::dlibm::exp(qsa2 * (T - tk0c) / (T - qsa3)) > qsa4)
+    return qsa1 / (p * lfric::dlibm::exp(qsa2 * (T - tk0c) / (T - qsa3)) - qsa4);
   return 999.0;
 }
 

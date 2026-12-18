@@ -18,6 +18,7 @@
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
+#include "infrastructure/device_libm.hpp"
 
 namespace lfric::coords {
 
@@ -124,14 +125,14 @@ KOKKOS_INLINE_FUNCTION void xyz2alphabetar(const r_def x, const r_def y, const r
     for (int j = 0; j < 3; ++j) s = matmul_step(s, inverse_panel_rot(i, j, panel), global[j]);
     p[i] = s;
   }
-  alpha = Kokkos::atan2(p[1], p[0]);
-  beta = Kokkos::atan2(p[2], p[0]);
+  alpha = lfric::dlibm::atan2(p[1], p[0]);
+  beta = lfric::dlibm::atan2(p[2], p[0]);
 }
 
 // Port of alphabetar2xyz.
 KOKKOS_INLINE_FUNCTION void alphabetar2xyz(const r_def alpha, const r_def beta, const r_def radius, const int panel,
                                            r_def& x, r_def& y, r_def& z) {
-  const r_def tan_a = Kokkos::tan(alpha), tan_b = Kokkos::tan(beta);
+  const r_def tan_a = lfric::dlibm::tan(alpha), tan_b = lfric::dlibm::tan(beta);
   const r_def panel_rho = Kokkos::sqrt(1.0 + tan_a * tan_a + tan_b * tan_b);
   const r_def scale = radius / panel_rho;
   const r_def p[3] = {scale * 1.0, scale * tan_a, scale * tan_b};
@@ -151,7 +152,7 @@ KOKKOS_INLINE_FUNCTION void xyz2ll(const r_def x, const r_def y, const r_def z, 
   if (x == 0.0) {
     longitude = y >= 0.0 ? 0.5 * PI : -0.5 * PI;
   } else {
-    longitude = Kokkos::atan(y / x);
+    longitude = lfric::dlibm::atan(y / x);
     if (x < 0.0) longitude = y > 0.0 ? longitude + PI : longitude - PI;
   }
   const r_def radius = Kokkos::sqrt(x * x + y * y);
@@ -159,15 +160,15 @@ KOKKOS_INLINE_FUNCTION void xyz2ll(const r_def x, const r_def y, const r_def z, 
     latitude = z > 0.0 ? 0.5 * PI : -0.5 * PI;
     longitude = 0.0;
   } else {
-    latitude = Kokkos::atan(z / radius);
+    latitude = lfric::dlibm::atan(z / radius);
   }
 }
 
 // Port of llr2xyz.
 KOKKOS_INLINE_FUNCTION void llr2xyz(const r_def longitude, const r_def latitude, const r_def radius, r_def& x, r_def& y,
                                     r_def& z) {
-  const r_def sin_long = Kokkos::sin(longitude), cos_long = Kokkos::cos(longitude);
-  const r_def sin_latitude = Kokkos::sin(latitude), cos_latitude = Kokkos::cos(latitude);
+  const r_def sin_long = lfric::dlibm::sin(longitude), cos_long = lfric::dlibm::cos(longitude);
+  const r_def sin_latitude = lfric::dlibm::sin(latitude), cos_latitude = lfric::dlibm::cos(latitude);
   x = radius * cos_long * cos_latitude;
   y = radius * sin_long * cos_latitude;
   z = radius * sin_latitude;
@@ -187,17 +188,17 @@ KOKKOS_INLINE_FUNCTION void matvec3(const r_def a[3][3], const r_def v[3], r_def
 inline void mesh_rotation_matrix(const r_def lon_N, const r_def lat_N, r_def rotation_matrix[3][3]) {
   r_def rot_about_pole[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}, rot_pole[3][3];
   if (std::fabs(lon_N) > 0.0001) {
-    rot_about_pole[0][0] = -std::cos(lon_N);
-    rot_about_pole[0][1] = std::sin(lon_N);
-    rot_about_pole[1][0] = -std::sin(lon_N);
-    rot_about_pole[1][1] = -std::cos(lon_N);
+    rot_about_pole[0][0] = -lfric::dlibm::cos(lon_N);
+    rot_about_pole[0][1] = lfric::dlibm::sin(lon_N);
+    rot_about_pole[1][0] = -lfric::dlibm::sin(lon_N);
+    rot_about_pole[1][1] = -lfric::dlibm::cos(lon_N);
     rot_about_pole[2][2] = 1.0;
   } else {
     rot_about_pole[0][0] = 1.0;
     rot_about_pole[1][1] = 1.0;
     rot_about_pole[2][2] = 1.0;
   }
-  const r_def sl = std::sin(lon_N), cl = std::cos(lon_N), sp = std::sin(lat_N), cp = std::cos(lat_N);
+  const r_def sl = lfric::dlibm::sin(lon_N), cl = lfric::dlibm::cos(lon_N), sp = lfric::dlibm::sin(lat_N), cp = lfric::dlibm::cos(lat_N);
   rot_pole[0][0] = sp + (1.0 - sp) * (sl * sl);
   rot_pole[0][1] = -sl * cl * (1.0 - sp);
   rot_pole[0][2] = cl * cp;
@@ -226,7 +227,7 @@ KOKKOS_INLINE_FUNCTION void inverse_schmidt_transform_xyz(const r_def p[3], cons
 // (alpha, beta, radius).
 KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ(const r_def alpha, const r_def beta, const r_def radius, const int panel,
                                              r_def jac[3][3]) {
-  const r_def ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+  const r_def ta = lfric::dlibm::tan(alpha), tb = lfric::dlibm::tan(beta);
   const r_def panel_rho = Kokkos::sqrt(1.0 + ta * ta + tb * tb);
   const r_def rho2 = panel_rho * panel_rho;
   r_def j[3][3];
@@ -251,8 +252,8 @@ KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ(const r_def alpha, const r_def beta
 // Ports of jacobian_llr2XYZ and jacobian_XYZ2llr.
 KOKKOS_INLINE_FUNCTION void jacobian_llr2XYZ(const r_def longitude, const r_def latitude, const r_def radius,
                                              r_def jac[3][3]) {
-  const r_def sin_lat = Kokkos::sin(latitude), sin_lon = Kokkos::sin(longitude);
-  const r_def cos_lat = Kokkos::cos(latitude), cos_lon = Kokkos::cos(longitude);
+  const r_def sin_lat = lfric::dlibm::sin(latitude), sin_lon = lfric::dlibm::sin(longitude);
+  const r_def cos_lat = lfric::dlibm::cos(latitude), cos_lon = lfric::dlibm::cos(longitude);
   jac[0][0] = -radius * sin_lon * cos_lat;
   jac[1][0] = radius * cos_lon * cos_lat;
   jac[2][0] = 0.0;
@@ -266,8 +267,8 @@ KOKKOS_INLINE_FUNCTION void jacobian_llr2XYZ(const r_def longitude, const r_def 
 KOKKOS_INLINE_FUNCTION void jacobian_XYZ2llr(const r_def longitude, const r_def latitude, const r_def radius,
                                              r_def jac[3][3]) {
   const r_def tiny = 1.0e-15;
-  const r_def sin_lat = Kokkos::sin(latitude), sin_lon = Kokkos::sin(longitude);
-  const r_def cos_lat = Kokkos::cos(latitude), cos_lon = Kokkos::cos(longitude);
+  const r_def sin_lat = lfric::dlibm::sin(latitude), sin_lon = lfric::dlibm::sin(longitude);
+  const r_def cos_lat = lfric::dlibm::cos(latitude), cos_lon = lfric::dlibm::cos(longitude);
   const r_def safe_cos_lat = cos_lat + Kokkos::copysign(tiny, cos_lat);
   jac[0][0] = -sin_lon / (radius * safe_cos_lat);
   jac[0][1] = cos_lon / (radius * safe_cos_lat);
@@ -284,8 +285,8 @@ KOKKOS_INLINE_FUNCTION void jacobian_XYZ2llr(const r_def longitude, const r_def 
 KOKKOS_INLINE_FUNCTION void jacobian_stretched(const r_def longitude, const r_def latitude, const r_def radius,
                                                const r_def stretch, r_def jac[3][3]) {
   const r_def one = 1.0, s2 = stretch * stretch;
-  const r_def sin_lat = Kokkos::sin(latitude);
-  const r_def lat_stretched = Kokkos::asin((one - s2 + (one + s2) * sin_lat) / (one + s2 + (one - s2) * sin_lat));
+  const r_def sin_lat = lfric::dlibm::sin(latitude);
+  const r_def lat_stretched = lfric::dlibm::asin((one - s2 + (one + s2) * sin_lat) / (one + s2 + (one - s2) * sin_lat));
   const r_def psi = 2.0 * stretch / (one + s2 + (one - s2) * sin_lat);
   r_def to_llr[3][3], to_xyz[3][3];
   jacobian_XYZ2llr(longitude, latitude, radius, to_llr);
@@ -306,7 +307,7 @@ KOKKOS_INLINE_FUNCTION void jacobian_stretched(const r_def longitude, const r_de
 // quadrature points; the two agree only to the last bit or two.
 KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ_vec(const r_def alpha, const r_def beta, const r_def radius,
                                                  const int panel, r_def jac[3][3]) {
-  const r_def ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+  const r_def ta = lfric::dlibm::tan(alpha), tb = lfric::dlibm::tan(beta);
   const r_def tan_ab = ta * tb;
   const r_def tan_aa_p1 = 1.0 + ta * ta, tan_bb_p1 = 1.0 + tb * tb;
   const r_def panel_rho = Kokkos::sqrt(1.0 + ta * ta + tb * tb);
@@ -457,7 +458,7 @@ KOKKOS_INLINE_FUNCTION void matmul3_r32(const float a[3][3], const float b[3][3]
 // (x**3 = x (x x)).
 KOKKOS_INLINE_FUNCTION void jacobian_abr2XYZ_r32(const float alpha, const float beta, const float radius, const int panel,
                                                  float jac[3][3]) {
-  const float ta = Kokkos::tan(alpha), tb = Kokkos::tan(beta);
+  const float ta = lfric::dlibm::tan(alpha), tb = lfric::dlibm::tan(beta);
   const float panel_rho = Kokkos::sqrt(1.0f + ta * ta + tb * tb);
   const float rho2 = panel_rho * panel_rho;
   float j[3][3];
