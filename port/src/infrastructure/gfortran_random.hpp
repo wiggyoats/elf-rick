@@ -36,6 +36,20 @@ class GfortranRandom {
     }
   }
 
+  // Equivalent to: call random_seed(get=seed): the inverse of put (the state words XORed with the keys, high and low halves in
+  // reverse order), so that put(get()) leaves the generator where it is.
+  std::array<std::int32_t, 8> get() const {
+    static constexpr std::array<std::uint64_t, 4> xor_keys = {
+        0xbd0c5b6e50c2df49ULL, 0xd46061cd46e1df38ULL, 0xbb4f4d4ed6103544ULL, 0x114a583d0756ad39ULL};
+    std::array<std::int32_t, 8> seed{};
+    for (int i = 0; i < 4; ++i) {
+      const std::uint64_t w = s_[i] ^ xor_keys[i];
+      seed[7 - 2 * i] = static_cast<std::int32_t>(static_cast<std::uint32_t>(w & 0xffffffffULL));
+      seed[6 - 2 * i] = static_cast<std::int32_t>(static_cast<std::uint32_t>(w >> 32));
+    }
+    return seed;
+  }
+
   // Equivalent to: call random_number(x) for real(real64) :: x
   double next() {
     const std::uint64_t v = next_u64() & (~std::uint64_t{0} << (64 - 53));

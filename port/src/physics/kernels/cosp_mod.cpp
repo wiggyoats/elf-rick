@@ -159,7 +159,11 @@ void icarus_subcolumn(int np, int ncol, int nlev, const std::vector<int>& sunlit
         if (tau[c] > tauchk) {
           if (transmax > 0.001f && transmax <= 0.9999999f) {
             const wp emcld = 1.0f - std::exp(-1.0f * tauir);
-            fluxtop[c] = fluxtopinit - ((1.0f - emcld) * fluxtop_clrsky);
+            // The Fortran is built with -fdefault-real-8, so the unsuffixed literal 1. is a double and this whole
+            // statement is evaluated in double precision, then rounded to wp (icarus.f90 line 373). With a tiny
+            // emcld the float evaluation differs in the last bits and the cloud-top temperature with it.
+            fluxtop[c] = static_cast<wp>(static_cast<double>(fluxtopinit) -
+                                         ((1.0 - static_cast<double>(emcld)) * static_cast<double>(fluxtop_clrsky)));
             fluxtop[c] = fmax2(1.0e-06f, (fluxtop[c] / emcld));
             tb[c] = 1307.27f / (std::log(1.0f + (1.0f / fluxtop[c])));
             if (tb[c] > 260.0f) tauir = tau[c] / 2.56f;

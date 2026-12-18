@@ -10,6 +10,7 @@
 #include "apps/gungho_model/iau.hpp"
 #include "apps/gungho_model/nudging.hpp"
 #include "apps/gungho_model/ancil.hpp"
+#include "apps/gungho_model/checkpoint.hpp"
 #include "apps/gungho_model/start_dump.hpp"
 
 #include <cmath>
@@ -1547,8 +1548,14 @@ void assign_analytic_orography(const Settings& s, const Config& config, const Co
 
 }  // namespace
 
+// nudging.cpp: the analytic orography on the nudging mesh (setup_orography_alg gives every mesh of the file its own)
+void assign_analytic_orography_to(const Model& model, const Coordinates& coords) {
+  assign_analytic_orography(model.settings, model.config, coords);
+}
+
 void initialise(const std::string& /*program_name*/, Model& model) {
   const Settings& s = model.settings;
+  model.timestep = model.config.time.timestep_start - 1;  // the clock before the run's first step (a restart's checkpoint step)
   model.k_h = model.config.finite_element.element_order_h;
   model.k_v = model.config.finite_element.element_order_v;
   if (model.k_h > 1 || model.k_v > 1) throw std::runtime_error("gungho_model port: element orders above 1 are not ported");
@@ -1677,7 +1684,12 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   model.height_wth = compute_height(model, FsKind::Wtheta);
 
   log_event("Gungho: Initialising prognostic fields");
-  if (s.start_dump.on) {
+  const bool restart = model.config.io.checkpoint_read;
+  if (restart) {
+    // gungho_init_fields' checkpoint branch (the physics fields follow with initialise_physics)
+    if (s.start_dump.on || s.ancil.on) throw std::runtime_error("gungho_model port: a restart with a start dump or ancillaries is not ported");
+    read_checkpoint_prognostics(model);
+  } else if (s.start_dump.on) {
     // init_fd_prognostics_dump, map_fd_to_prognostics: theta, rho, the mixing ratios and the wind from the dump,
     // then Exner pressure from hydrostatic balance (the wind and the physics fields follow below)
     start_dump_prognostics(model);
@@ -1702,14 +1714,16 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   else
     init_mr_fields(model);
   }
-  if (s.perturb_init) {
+  if (s.perturb_init && !restart) {
     log_event("Gungho: Applying initial perturbation to theta");
     random_perturb_field(model.theta, s.perturb_magnitude, s.perturb_seed);
   }
   // The wind is the projection of an analytic profile; for 'none' that is the
   // solution of a mass-matrix system with a zero right-hand side.
-  if (!s.start_dump.on) builtins::setval_c(model.u, 0.0);
-  if (s.start_dump.on) {
+  if (!s.start_dump.on && !restart) builtins::setval_c(model.u, 0.0);
+  if (restart) {
+    // (the wind came from the checkpoint)
+  } else if (s.start_dump.on) {
     // (the wind came from the dump)
   } else if (s.smp_init_wind && s.wind_profile == "pw_linear") {
     sample_init_u(model);
@@ -1738,7 +1752,10 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   }
 
   // gungho_init_fields: the energy correction's starting energy and mass (after the ancillaries, with the derived fields set)
-  if (s.use_physics && s.physics.encorr_usage != "none") energy_correction_initialise(model);
+  if (s.use_physics && s.physics.encorr_usage != "none") {
+    energy_correction_initialise(model);
+    if (model.config.io.checkpoint_read) read_checkpoint_encorr(model);
+  }
 
   if (s.method == "rk") model.timestep_method = std::make_unique<RkTimestep>(model);
   if (s.method == "semi_implicit") model.timestep_method = make_semi_implicit_timestep(model);
@@ -1781,6 +1798,7 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   }
   log_event("End of timestep " + std::to_string(timestep));
   write_diagnostics(model, timestep);
+  write_checkpoint(model, timestep);  // output_model_data
   // gungho_driver: the time-varying ancillaries are updated last in the step (ancil_option 'updating')
   if (model.atm) model.atm->update_ancils(timestep);
 }

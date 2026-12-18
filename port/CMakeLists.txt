@@ -128,6 +128,7 @@ add_executable(gungho_model
   src/apps/gungho_model/lbc_file.cpp
   src/apps/gungho_model/nudging.cpp
   src/apps/gungho_model/iau.cpp
+  src/apps/gungho_model/checkpoint.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 

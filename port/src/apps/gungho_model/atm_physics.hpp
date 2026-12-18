@@ -35,12 +35,17 @@ class AtmPhysics {
   void update_ancils(int timestep);
   // stph_rp_main_alg: the random parameters, before the time step's dynamics (gungho_driver)
   void random_parameters(int timestep);
+  // The stochastic physics' checkpointed values (the io_values of the persistor): "random_seed" (the generator's seed array, as
+  // random_seed(get=)) and spt_/skeb_ spectral_coeffc, spectral_coeffs and power_law. Empty/ignored when the scheme is not on.
+  std::vector<double> stph_value(const std::string& name) const;
+  void stph_set_value(const std::string& name, const std::vector<double>& values);
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
   void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
   // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments
   // dtheta and du are set and the mixing ratios the model holds updated.
+  // u_n is the wind at the start of the step (the stepper's state_n), which the finite-element SKEB options read.
   void fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star, const lfric::Field& u_star,
-                    int outer);
+                    int outer, const lfric::Field* u_n = nullptr);
   // flexchem_alg (chem_scheme 'flexchem'): the gas abundances of the Burrows and Sharp (1999) scheme from the pressure and
   // temperature of the level, set in the chemistry fields the radiation reads.
   void flexchem_alg();
@@ -96,6 +101,9 @@ class AtmPhysics {
                                   std::vector<double>& coeffc, std::vector<double>& coeffs, atm::Fld& fp);
   void spt_main(atm::Fld& dtheta_stph, atm::Fld& dmv_stph);
   void skeb_main(atm::Fld& du_stph);
+  // the finite-element options of skeb_main_alg (stochastic_physics.cpp)
+  void skeb_ndisp_fe(const lfric::Field& u, atm::Fld& ndisp);
+  const lfric::Field* u_n_ = nullptr;
   std::shared_ptr<struct StphState> stph_;
   std::shared_ptr<ancil::Updater> ancil_updater_;
   Sections sections() const;  // the section_choice of the configuration

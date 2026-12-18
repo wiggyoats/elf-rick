@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/checkpoint.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/ffsl_kernels.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
@@ -70,7 +71,7 @@ namespace {
 
 void require_inactive(io::Output& out, const std::vector<std::string>& ids, const std::string& what) {
   for (const std::string& id : ids)
-    if (out.is_active(id)) throw std::runtime_error("gungho_model port: the " + what + " diagnostic is not ported");
+    if (out.in_output_file(id)) throw std::runtime_error("gungho_model port: the " + what + " diagnostic is not ported");
 }
 
 // l2_norm_alg: sqrt(f . M f) with the space's lowest-order mass matrix.
@@ -87,8 +88,8 @@ void initialise_output(Model& model) {
   const Config::Io& io = model.config.io;
   // XIOS output of planar meshes is not ported; with no diagnostic output
   // requested (write_diag off, or on with no diagnostic file active, as the flexchem case needs: its chemistry fields write
-  // only when write_diag is on) there is nothing for it to write (the port writes no checkpoints).
-  if (io.use_xios_io && ((io.write_diag && !io.diag_active_files.empty()) || model.u.fs().mesh().is_spherical())) {
+  // only when write_diag is on) and no checkpoint to write, there is nothing for it to write.
+  if (io.use_xios_io && ((io.write_diag && !io.diag_active_files.empty()) || io.checkpoint_write || model.u.fs().mesh().is_spherical())) {
     io::XiosSetup s;
     s.client_id = "gungho_model";
     s.context_id = "gungho_atm";
@@ -103,6 +104,7 @@ void initialise_output(Model& model) {
     if (io.write_diag) s.diag_files = io.diag_active_files;
     s.diagnostic_frequency = io.diagnostic_frequency;
     s.diag_always_on_sampling = io.diag_always_on_sampling;
+    checkpoint_setup_output(model, s);
     // gungho_model_mod's before_context_close, with physics: the multidata axis sizes.
     if (model.atm) {
       s.axis_dimensions = model.atm->multidata_axis_dimensions();

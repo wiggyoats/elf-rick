@@ -1,5 +1,6 @@
 // Ports of LFRic's generic physics path in gungho_model (see physics.hpp).
 #include "apps/gungho_model/lam.hpp"
+#include "apps/gungho_model/checkpoint.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
@@ -244,7 +245,7 @@ void initialise_physics(Model& model) {
                          &f.u_in_w2h, &f.v_in_w2h, &f.w_in_wth})
     builtins::setval_c(*g, 0.0);
 
-  if (p.zero_w2v_wind) {
+  if (p.zero_w2v_wind && !model.config.io.checkpoint_read) {  // (a restart keeps the checkpoint wind)
     // set_any_dof_alg(u, T, 0): the top face of every cell (cells to the
     // first halo row).
     psy::invoke(phys::set_any_dof_kernel{}, model.u, 6, 0.0);
@@ -252,6 +253,8 @@ void initialise_physics(Model& model) {
   if (p.um_physics) {
     model.atm = std::make_shared<AtmPhysics>(model, model.config_path);
     model.atm->initialise();
+    // gungho_init_fields' checkpoint branch: the physics fields from the checkpoint, over the defaults
+    if (model.config.io.checkpoint_read) read_checkpoint_physics(model);
   }
   map_physics_fields(model);
 }
@@ -409,7 +412,7 @@ void smagorinsky_outer(Model& model, const Field& du, const Field& dtheta, const
   if (model.settings.smagorinsky.outer_um) model.atm->smagorinsky_outer(theta, u, rho, dtheta, du);
 }
 
-void fast_physics(Model& model, const Field& du, const Field& dtheta) {
+void fast_physics(Model& model, const Field& du, const Field& dtheta, const Field* u_n) {
   const Settings& s = model.settings;
   PhysicsFields& f = fields(model);
   const bool moist = s.moisture_formulation != "dry";
@@ -417,7 +420,7 @@ void fast_physics(Model& model, const Field& du, const Field& dtheta) {
   const bool diag = s.physics.write_conservation_diag && moist && fast_physics_outer + 1 == s.outer_iterations;
   if (diag) moisture_conservation(model, model.rho, model.mr, "Before fast");
   if (s.physics.um_physics) {
-    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer);
+    model.atm->fast_physics(du, dtheta, f.theta_star, f.u_star, ++fast_physics_outer, u_n);
     print_field_stats(model, dtheta, "dtheta fast", LogLevel::Info, -20.0, 20.0);
     for (const Field& m : model.mr) enforce_lower_bound(m, 0.0);
     if (diag) moisture_conservation(model, model.rho, model.mr, "After fast");
