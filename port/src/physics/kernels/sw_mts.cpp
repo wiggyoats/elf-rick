@@ -83,7 +83,6 @@ namespace {
 void run(kcap::Record& r, const kcap::Context& ctx) {
   radiation_config_mod_all::init(ctx.config);  // n_radstep, l_trans_zen_correction
   jules_control_init_mod::init(ctx.config);    // n_surf_tile
-  socrates_init_mod::l_orog = false;           // flat single-column cases; orography handled elsewhere
   sw_mts_code(r.i4s("nlayers_sw_heating_rate"), r.i4s("ncell_2d_no_halos"),
               r.r8("sw_heating_rate_data"), r.r8("sw_down_surf_data"), r.r8("sw_direct_surf_data"),
               r.r8("sw_down_blue_surf_data"), r.r8("sw_direct_blue_surf_data"), r.r8("sw_up_surf_data"),

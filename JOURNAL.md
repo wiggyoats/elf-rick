@@ -3741,3 +3741,16 @@ kernels; kernels with two `gh_shape`s. Serial in the Fortran too, so left serial
   with `--reference-order`, so their threaded coloured path is compared only by the unit tests.
 - Known small differences left: `remap_on_extended_mesh` marks clean to full depth (Fortran: `halo_compute_depth`);
   `vert_balance` loops into the halo with an extra `height_w3` exchange; `elim_helmholtz_operator` has no `w2_mask`.
+
+## 2026-12-18 — glob-gal10 with the full physics on psy-invoke: IDENTICAL over 24 steps, with a regression test
+
+The idealised global gal10 case (`reference/atm/glob-gal10`: the suite's `nwp_gal10-C12` at L70 40 km, analytic start,
+`specified_profiles`, uniform ideal surface with sea and land tiles, flat orography, no aerosol; 24 steps of 1800 s,
+1 rank) had a Fortran reference here but no test, and the port stopped at the first physics step: "spectral and
+orographic drag together are not ported". Brought over from the atm line (source only, as with 78217c1 before it):
+- b6ea2fb: `slow_physics_alg` sums the spectral and orographic W3 drag increments and maps them to W2 once.
+- 3fed0ec: `sw_mts`'s kernel-capture runner no longer clears `socrates_init_mod::l_orog`; the model calls the same
+  runner, so from step 3 the sloping-surface SW heating used the flux differences instead of `flux_div`.
+
+With both, `regression_atm_glob_gal10` matches every numeric log line and all checksums over the 24 steps (47 s, 630 MB
+peak). `kcap` and `regression_atm` (120 tests) all pass, `kcap_sw_rad_gas` included.
