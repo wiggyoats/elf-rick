@@ -27,14 +27,36 @@ void solang(const StrOrbit& orbit, double t, double dt, double sindec, double eq
   const double twopi = 2.0 * pi;
   const double eps = std::numeric_limits<double>::epsilon();
 
-  double delta_hour_angle;
-  if (orbit.i_spin == ip_spin_earth_day) {
+  double delta_hour_angle = 0.0;
+  if (orbit.i_spin == ip_spin_user) {
+    delta_hour_angle = orbit.hour_angle_inc;
+  } else if (orbit.i_spin == ip_spin_earth_day) {
     delta_hour_angle = twopi;
-  } else {
-    throw std::runtime_error("solang: spin other than earth_day not ported");
   }
 
-  if (std::fabs(delta_hour_angle) < eps) throw std::runtime_error("solang: fixed hour angle not ported");
+  if (orbit.i_spin == ip_spin_fixed_sun) throw std::runtime_error("solang: spin fixed_sun not ported");
+
+  if (std::fabs(delta_hour_angle) < eps) {
+    // Planet is tidally locked: the longitude of the overhead sun varies only with the equation of time.
+    const double dec = std::asin(sindec);
+    for (int j = 0; j < k; ++j) {
+      const double mean_omega = fmodulo(lon[j] + eqt - pi, twopi);
+      cosz[j] = sindec * std::sin(lat[j]) + std::cos(dec) * std::cos(lat[j]) * std::cos(mean_omega);
+      if (cosz[j] < eps) {
+        cosz[j] = 0.0;
+        lit[j] = 0.0;
+      } else {
+        lit[j] = 1.0;
+      }
+      if (cosz_beg) cosz_beg[j] = cosz[j];
+      if (cosz_end) cosz_end[j] = cosz[j];
+      if (sol_azimuth)
+        sol_azimuth[j] = fmodulo(std::atan2(-std::cos(dec) * std::sin(mean_omega),
+                                            std::cos(lat[j]) * sindec - std::sin(lat[j]) * std::cos(dec) * std::cos(mean_omega)),
+                                 twopi);
+    }
+    return;
+  }
 
   const double seconds_to_radians = delta_hour_angle / seconds_per_day;
   const double trad = t * seconds_to_radians - pi;

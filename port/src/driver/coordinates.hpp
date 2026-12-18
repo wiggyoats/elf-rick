@@ -34,7 +34,7 @@ Meshes init_mesh(const Config& config, int stencil_depth, const std::string& mes
 // it: the map multigrid restriction and prolongation use.
 struct MeshMap {
   int ncpc_x = 0, ncpc_y = 0;          // fine cells per coarse cell in each direction
-  Kokkos::View<const int***> cell_map; // (coarse cell, x, y): local fine cell, -1 if not held here
+  lfric::View<const int***> cell_map; // (coarse cell, x, y): local fine cell, -1 if not held here
 };
 MeshMap init_mesh_map(const Config& config, const Mesh& coarse, const Mesh& fine);
 

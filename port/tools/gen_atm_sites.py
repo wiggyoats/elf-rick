@@ -30,11 +30,27 @@ def rd(p):
     return out
 
 
+# A 'glob:' case is a global capture (reference/atm/glob-*, one rank): its counts are scaled from its cells to the
+# SCMs' 2x2 before the levels are normalised.
+def case_dir(case):
+    if case.startswith('lam:'): return ROOT + f'/reference/atm/lam-{case[4:]}'  # (a limited-area capture, likewise)
+    return ROOT + (f'/reference/atm/glob-{case[5:]}' if case.startswith('glob:') else f'/reference/atm/scm-{case}')
+def ncells_of(case):
+    if not case.startswith(('glob:', 'lam:')): return 4
+    d = case_dir(case) + '/kcap/'
+    for l in sorted(os.listdir(d)):
+        if l.endswith('_1_in.bin'):
+            cap = rd(d + l)
+            if 'ncell_2d_no_halos' in cap: return struct.unpack('<i', cap['ncell_2d_no_halos'][2])[0]
+    raise SystemExit('no cell count for ' + case)
 def nlayers_of(case):
-    t = open(ROOT + f'/reference/atm/scm-{case}/configuration.nml').read()
+    t = open(case_dir(case) + '/configuration.nml').read()
     return int(re.search(r'number_of_layers\s*=\s*(\d+)', t).group(1))
-def norm(cnt, ndf, nl):
-    """count of a field's values in a case of nl levels -> the count on the 85-level reference"""
+def norm(cnt, ndf, nl, nc=4):
+    """count of a field's values in a case of nc cells and nl levels -> the count on the 2x2, 85-level reference"""
+    if nc != 4 and cnt > 1:
+        if cnt % nc: return None  # (shared dofs, as W2's faces: no per-cell layout)
+        cnt = cnt // nc * 4
     if nl == 85 or cnt == 1: return cnt
     per3 = {1: 4 * nl, 2: 4 * (nl + 1), 6: 12 * nl + 4, 12: 12 * nl + 8}
     per2 = {1: 4, 2: 4 * (nl + 1), 6: 16, 12: 1028}
@@ -46,23 +62,23 @@ def norm(cnt, ndf, nl):
     raise SystemExit(f'cannot normalise {cnt} values of ndf {ndf} at {nl} levels')
 def nst_of(case):
     """surface tiles of the case: the values per cell of its tile_fraction in a capture"""
-    d = ROOT + f'/reference/atm/scm-{case}/kcap/'
+    d = case_dir(case) + '/kcap/'
     if not os.path.isdir(d): return None
     for l in sorted(os.listdir(d)):
         if l.endswith('_1_in.bin'):
             cap = rd(d + l)
-            if 'tile_fraction_data' in cap: return cap['tile_fraction_data'][1] // 4
+            if 'tile_fraction_data' in cap: return cap['tile_fraction_data'][1] // ncells_of(case)
     return None
 NST = {c: nst_of(c) for c in CASES}
 # (a case with radiation has its band fields allocated, so its layouts are a variant: +1000)
-def rad_of(c): return os.path.exists(ROOT + f'/reference/atm/scm-{c}/kcap/sw.args')
+def rad_of(c): return os.path.exists(case_dir(c) + '/kcap/sw.args')
 NST = {c: (None if NST[c] is None else NST[c] + (1000 if rad_of(c) else 0)) for c in CASES}
 capdir = {}
 for c in CASES:
-    d = ROOT + f'/reference/atm/scm-{c}/kcap/'
+    d = case_dir(c) + '/kcap/'
     if not os.path.isdir(d): continue
     for l in os.listdir(d):
-        if l.endswith('.args'): capdir.setdefault(l[:-5], []).append((d, nlayers_of(c), CASES.index(c), NST[c]))
+        if l.endswith('.args'): capdir.setdefault(l[:-5], []).append((d, nlayers_of(c), CASES.index(c), NST[c], ncells_of(c)))
 used = sorted(capdir, key=lambda k: (capdir[k][0][2], k))
 STRUCT = re.compile(r'^(nlayers|ndf_|undf_|map_|ncell|kcap_|.*_stencil_)')
 
@@ -141,7 +157,7 @@ alt_layout = {}
 sites = []
 for k in used:
   if k not in m: continue  # (a kernel the manifest lacks, such as orographic_drag, is called by hand)
-  for ci, (KC, NL, _, NS) in enumerate(capdir[k]):
+  for ci, (KC, NL, _, NS, NC) in enumerate(capdir[k]):
     if ci > 0 and any(NS == e[3] and NL == e[1] for e in capdir[k][:ci]) and False: continue
     v = m[k]; site = v['site'].split(':')[0].replace('_psy.f90', '.x90')
     if not os.path.exists(W + site):
@@ -159,6 +175,11 @@ for k in used:
     cap = rd(KC + k + '_1_in.bin')
     if any(a['name'] and a['name'].endswith('_data') and a['name'] not in cap for a in user) and os.path.exists(KC + k + '_2_in.bin'):
         cap = rd(KC + k + '_2_in.bin')  # (a site that runs twice per step with different arguments, e.g. taux then tauy)
+    if any(a['name'] and a['name'].endswith('_data') and a['name'] not in cap for a in user):
+        # (one key for calls of different fields whose capture is not the call the manifest lists, as interp_edge.1 of
+        # bl_hoc_exp_alg: the port binds it in code)
+        print(f'// {k}: the capture is another call than the listed one; bound in code', file=sys.stderr)
+        continue
     # (ndf, undf) triples of the capture, to give each field its dofs per cell
     triples = {}
     for n, (t, cnt, raw) in cap.items():
@@ -198,12 +219,18 @@ for k in used:
                 u = undf_list[labels.index(msp)]
                 if u > 1:
                     nd = [ndf_list[labels.index(msp)]]; sp = u
-                    if ndf_list[labels.index(msp)] == 1 and u % (4 * (NL + 1)) == 0: per_lev = u // (NL + 1)  # (per level and one more: scaled with the run's levels)
+                    if ndf_list[labels.index(msp)] == 1 and u % (NC * (NL + 1)) == 0: per_lev = u // NC * 4 // (NL + 1)  # (per level and one more: scaled with the run's levels)
                 elif u == 0 and ndf_list[labels.index(msp)] > 1: nd = [ndf_list[labels.index(msp)]]  # (an empty space of dofs without values)
             if len(nd) > 1 and msp in labels and len(labels) == len(ndf_list): nd = [ndf_list[labels.index(msp)]]
             elif len(nd) > 1 and msp in ('wtheta', 'w3', 'w2', 'w1'): nd = [{'wtheta': 2, 'w3': 1, 'w2': 6, 'w1': 12}[msp]]
             n0 = nd[0] if len(nd) == 1 else nd[-1]
-            cnt, sp = norm(cnt, n0, NL), norm(sp, n0, NL)
+            cnt, sp = norm(cnt, n0, NL, NC), norm(sp, n0, NL, NC)
+            if cnt is None or sp is None:
+                # (a global capture's field of shared dofs: the SCMs' layout stands; a new site cannot use it)
+                # (a new site's argument too: the field's layout must come from another site or the algorithm, as
+                # copy_field_properties)
+                if ci == 0: print(f'// SHARED {k}: {nm} has no per-cell layout in a global capture', file=sys.stderr)
+                args.append((psy, e.strip(), fld, t, 0, 0, msp)); continue
             if per_lev and cnt == 1: sp = -per_lev
             args.append((psy, e.strip(), fld, t, cnt, nd[0] if len(nd) == 1 else -len(nd), msp))
             lay = (t, cnt, args[-1][5], sp)
@@ -248,7 +275,7 @@ for (f, ns), (t, c, nd, sp) in sorted(alt_layout.items(), key=lambda kv: (kv[0][
 print('};')
 
 # ---- the initial values the field-initialisation algorithms set (setval_c) ----
-INIT = ['init_radiation_fields', 'init_microphysics_fields', 'init_orography_fields', 'init_turbulence_fields',
+INIT = ['init_chemistry_fields', 'init_radiation_fields', 'init_microphysics_fields', 'init_orography_fields', 'init_turbulence_fields',
         'init_convection_fields', 'init_cloud_fields', 'init_surface_fields', 'init_soil_fields', 'init_snow_fields',
         'init_aerosol_fields']
 print('// The setval_c / int_setval_c calls of the init_*_fields algorithms, in order: {algorithm, field, value, enclosing condition}.')

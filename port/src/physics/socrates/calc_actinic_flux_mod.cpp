@@ -20,7 +20,7 @@ void calc_actinic_flux(strctrl& control, strsphcomp& sph_comp, strsphcommon& sph
   Fa<double, 1> sec_0(sec_0_p, 1, nd_profile);
   Fa<double, 2> adjust_solar_ke(adjust_solar_ke_p, 1, nd_profile, 1, nd_layer);
   Fa<double, 2> actinic_flux(actinic_flux_p, 1, nd_profile, 1, nd_layer);
-  constexpr double tol = std::sqrt(std::numeric_limits<double>::epsilon());
+  constexpr double tol = 0x1p-26;  // sqrt(epsilon(1.0_r_def)) = 2**-26 exactly
   constexpr double tol_ke = 0.1;
   constexpr double tiny_real = std::numeric_limits<double>::min();
   [[maybe_unused]] int i = uninit_value<int>();

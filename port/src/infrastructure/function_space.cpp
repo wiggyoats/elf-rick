@@ -45,23 +45,70 @@ const char* kind_name(FsKind kind) {
     case FsKind::W3: return "W3";
     case FsKind::Wtheta: return "Wtheta";
     case FsKind::Wchi: return "Wchi";
+    case FsKind::W2Broken: return "W2broken";
+    case FsKind::W2HBroken: return "W2Hbroken";
   }
   return "?";
 }
 
 }  // namespace
 
-FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind)
-    : mesh_(std::move(mesh)), k_h_(element_order_h), k_v_(element_order_v), kind_(kind) {
+FunctionSpace::FunctionSpace(std::shared_ptr<const Mesh> mesh, int element_order_h, int element_order_v, FsKind kind,
+                             int ndata, bool ndata_first)
+    : mesh_(std::move(mesh)),
+      k_h_(element_order_h),
+      k_v_(element_order_v),
+      kind_(kind),
+      ndata_(ndata),
+      ndata_first_(ndata_first) {
+  if (ndata_ < 1) throw std::invalid_argument("FunctionSpace: ndata must be at least 1");
   switch (kind_) {
     case FsKind::W0: case FsKind::Wtheta: case FsKind::Wchi: case FsKind::W3:
       dim_space_ = 1; dim_space_diff_ = 3; break;
     case FsKind::W1: dim_space_ = 3; dim_space_diff_ = 3; break;
-    case FsKind::W2: case FsKind::W2V: case FsKind::W2H: dim_space_ = 3; dim_space_diff_ = 1; break;
+    case FsKind::W2: case FsKind::W2V: case FsKind::W2H: case FsKind::W2Broken: case FsKind::W2HBroken:
+      dim_space_ = 3; dim_space_diff_ = 1; break;
   }
   ndof_setup();
   basis_setup();
   dofmap_setup();
+  if (ndata_ > 1) multidata_setup();
+}
+
+// The values of a multidata space: every dof of the base space becomes ndata values (see the constructor). The
+// base numbering is kept for the order of dofs (owned, then annexed, then each halo depth), so every dof count
+// scales by ndata, the dofmap entries become the first value of the dof, and a value's global id is
+// base id * ndata + its index in the dof, which is what the halo routing matches on.
+void FunctionSpace::multidata_setup() {
+  const int nlayers = mesh_->nlayers();
+  // Layers a column of dofs holds (layer-first layout only).
+  int nl = 1;
+  if (!ndata_first_) {
+    if (k_h_ != 0 || k_v_ != 0 || (kind_ != FsKind::W3 && kind_ != FsKind::Wtheta))
+      throw std::runtime_error("FunctionSpace: a layer-first multidata space is ported for lowest-order W3 and Wtheta");
+    nl = kind_ == FsKind::Wtheta ? nlayers + 1 : nlayers;
+  }
+  const std::int64_t nd = ndata_;
+  last_dof_owned_ *= ndata_;
+  last_dof_annexed_ *= ndata_;
+  for (int& l : last_dof_halo_) l *= ndata_;
+  undf_ *= ndata_;
+  for (int& m : dofmap_host_) m *= ndata_;
+  auto host = Kokkos::create_mirror_view(dofmap_);
+  for (std::size_t i = 0; i < dofmap_host_.size(); ++i) host(i / ndof_cell_, i % ndof_cell_) = dofmap_host_[i];
+  Kokkos::deep_copy(dofmap_, host);
+
+  std::vector<std::int64_t> gid(global_dof_id_.size() * nd, -1);
+  for (std::size_t i = 0; i < global_dof_id_.size(); ++i) {
+    if (global_dof_id_[i] < 0) continue;
+    const std::int64_t k = ndata_first_ ? 0 : static_cast<std::int64_t>(i) % nl;
+    for (std::int64_t d = 0; d < nd; ++d) {
+      const std::int64_t m = ndata_first_ ? static_cast<std::int64_t>(i) * nd + d
+                                          : (static_cast<std::int64_t>(i) - k) * nd + d * nl + k;
+      gid[m] = global_dof_id_[i] * nd + d;
+    }
+  }
+  global_dof_id_ = std::move(gid);
 }
 
 // Port of ndof_setup.
@@ -101,6 +148,14 @@ void FunctionSpace::ndof_setup() {
       ndof_vol_ = (k_h + 1) * (k_h + 1) * k_v;
       ndof_cell_ = (k_h + 1) * (k_h + 1) * (k_v + 2);
       break;
+    case FsKind::W2Broken:  // the dofs of W2, all belonging to the cell volume
+      ndof_vol_ = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1) + (k_h + 1) * (k_h + 1) * (k_v + 2);
+      ndof_cell_ = ndof_vol_;
+      break;
+    case FsKind::W2HBroken:  // the dofs of W2H, all belonging to the cell volume
+      ndof_vol_ = 2 * (k_h + 1) * (k_h + 2) * (k_v + 1);
+      ndof_cell_ = ndof_vol_;
+      break;
     case FsKind::W3:
     case FsKind::Wchi:
       ndof_vol_ = (k_h + 1) * (k_h + 1) * (k_v + 1);
@@ -128,8 +183,8 @@ void FunctionSpace::ndof_setup() {
 // Port of basis_setup for W0 (lowest order), W1, W2, W2V, W2H, W3, Wtheta and Wchi.
 void FunctionSpace::basis_setup() {
   const int k_h = k_h_, k_v = k_v_;
-  if (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0))
-    throw std::runtime_error(std::string("Pilot port has no basis functions for ") + kind_name(kind_));
+  // Higher-order W0 has its dofs (dofmap, ownership, halo routing: the surface altitude's halo exchange) but no basis functions.
+  if (kind_ == FsKind::W0 && (k_h != 0 || k_v != 0)) return;
 
   // Node sets: x1* for continuous directions, x2* for discontinuous ones.
   std::vector<r_def> x1h(k_h + 2), x1v(k_v + 2), x2h(k_h + 2), x2v(k_v + 2);
@@ -187,10 +242,13 @@ void FunctionSpace::basis_setup() {
   switch (kind_) {
     case FsKind::W2:
     case FsKind::W2V:
-    case FsKind::W2H: {
+    case FsKind::W2H:
+    case FsKind::W2Broken:
+    case FsKind::W2HBroken: {
       // W2 has horizontal (u, v) and vertical (w) components; W2H keeps the
-      // first two and W2V the last.
-      const bool horizontal = kind_ != FsKind::W2V, vertical = kind_ != FsKind::W2H;
+      // first two and W2V the last. The broken spaces have the basis
+      // functions of W2 and W2H, in the same order.
+      const bool horizontal = kind_ != FsKind::W2V, vertical = kind_ != FsKind::W2H && kind_ != FsKind::W2HBroken;
       if (horizontal) {
         for (int jz = 1; jz <= k_v + 1; ++jz)
           for (int jy = 1; jy <= k_h + 1; ++jy)
@@ -374,10 +432,10 @@ std::vector<r_def> FunctionSpace::evaluate_diff_basis(int df, const std::array<r
   return out;
 }
 
-Kokkos::View<r_def***> FunctionSpace::basis_at(const std::vector<std::array<r_def, 3>>& points,
+lfric::View<r_def***> FunctionSpace::basis_at(const std::vector<std::array<r_def, 3>>& points,
                                                const bool derivative) const {
   const int dim = derivative ? dim_space_diff_ : dim_space_;
-  Kokkos::View<r_def***> out(derivative ? "diff_basis" : "basis", dim, ndof_cell_, points.size());
+  lfric::View<r_def***> out(derivative ? "diff_basis" : "basis", dim, ndof_cell_, points.size());
   auto host = Kokkos::create_mirror_view(out);
   for (std::size_t p = 0; p < points.size(); ++p)
     for (int df = 0; df < ndof_cell_; ++df) {
@@ -425,7 +483,7 @@ void FunctionSpace::dofmap_setup() {
   bool face_selected[6] = {true, true, true, true, true, true};
   if (kind_ == FsKind::Wtheta || kind_ == FsKind::W2V)
     face_selected[0] = face_selected[1] = face_selected[2] = face_selected[3] = false;
-  if (kind_ == FsKind::W2H) face_selected[4] = face_selected[5] = false;
+  if (kind_ == FsKind::W2H || kind_ == FsKind::W2HBroken) face_selected[4] = face_selected[5] = false;
 
   int tot_num_inner = 0;
   for (int depth = 1; depth <= mesh.inner_depth(); ++depth) tot_num_inner += mesh.num_cells_inner(depth);
@@ -574,7 +632,7 @@ void FunctionSpace::dofmap_setup() {
     if (dof_idx != ndof_cell_) throw std::logic_error("dofmap_setup: cell dof count mismatch");
   }
 
-  dofmap_ = Kokkos::View<int**>("dofmap", ncells, ndof_cell_);
+  dofmap_ = lfric::View<int**>("dofmap", ncells, ndof_cell_);
   auto host = Kokkos::create_mirror_view(dofmap_);
   for (int icell = 0; icell < ncells; ++icell)
     for (int df = 0; df < ndof_cell_; ++df) host(icell, df) = dofmap_host(icell, df);
@@ -616,8 +674,8 @@ const StencilDofmap& FunctionSpace::stencil_cross(int depth) const {
   const int ncells = mesh_->last_halo_cell(mesh_->halo_depth());
   StencilDofmap st;
   st.size = 4 * depth + 1;
-  st.dofmap = Kokkos::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
-  st.local_size = Kokkos::View<int*>("stencil_size", ncells);
+  st.dofmap = lfric::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
+  st.local_size = lfric::View<int*>("stencil_size", ncells);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.local_size);
 
@@ -674,8 +732,8 @@ const Stencil2D& FunctionSpace::stencil_cross2d(int depth) const {
   const int ncells = mesh.last_halo_cell(mesh.halo_depth());
   Stencil2D st;
   st.depth = depth;
-  st.dofmap = Kokkos::View<int****>("stencil_2d_dofmap", ncells, 4, depth + 1, ndof_cell_);
-  st.size = Kokkos::View<int**>("stencil_2d_size", ncells, 4);
+  st.dofmap = lfric::View<int****>("stencil_2d_dofmap", ncells, 4, depth + 1, ndof_cell_);
+  st.size = lfric::View<int**>("stencil_2d_size", ncells, 4);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.size);
   for (int origin = 0; origin < ncells; ++origin)
@@ -715,8 +773,8 @@ const StencilDofmap& FunctionSpace::stencil_region(int depth) const {
   const int ncells = mesh.last_halo_cell(mesh.halo_depth());
   StencilDofmap st;
   st.size = (2 * depth + 1) * (2 * depth + 1);
-  st.dofmap = Kokkos::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
-  st.local_size = Kokkos::View<int*>("stencil_size", ncells);
+  st.dofmap = lfric::View<int***>("stencil_dofmap", ncells, st.size, ndof_cell_);
+  st.local_size = lfric::View<int*>("stencil_size", ncells);
   auto map_host = Kokkos::create_mirror_view(st.dofmap);
   auto size_host = Kokkos::create_mirror_view(st.local_size);
 
@@ -765,11 +823,12 @@ const StencilDofmap& FunctionSpace::stencil_region(int depth) const {
 
 std::shared_ptr<const FunctionSpace> FunctionSpaceCollection::get_fs(const std::shared_ptr<const Mesh>& mesh,
                                                                      int element_order_h, int element_order_v,
-                                                                     FsKind kind) {
-  const auto key = std::make_tuple(mesh->id(), element_order_h, element_order_v, kind);
+                                                                     FsKind kind, int ndata, bool ndata_first) {
+  if (ndata == 1) ndata_first = true;  // one value per dof has one layout
+  const auto key = std::make_tuple(mesh->id(), element_order_h, element_order_v, kind, ndata, ndata_first);
   auto found = spaces_.find(key);
   if (found != spaces_.end()) return found->second;
-  auto fs = std::make_shared<const FunctionSpace>(mesh, element_order_h, element_order_v, kind);
+  auto fs = std::make_shared<const FunctionSpace>(mesh, element_order_h, element_order_v, kind, ndata, ndata_first);
   spaces_.emplace(key, fs);
   return fs;
 }

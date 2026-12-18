@@ -10,6 +10,7 @@
 #include "physics/um/farray.hpp"
 #include "physics/um/f2c_rt.hpp"
 #include "physics/um/qsat_mod.hpp"
+#include "physics/um/ukca_scavenging_mod.hpp"
 #include "physics/um/modules/cv_run_mod.hpp"
 #include "physics/um/modules/cv_stash_flg_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
@@ -170,7 +171,26 @@ void convec2_6a(int k, int npnts, int np_full, int nlev, int ntra, int n_wtrac, 
   }
   parcel_6a(k, npnts, np_full, nlev, ntra, trlev, n_wtrac, ad_on, new_termc, ptr(start_lev), ptr(pk), ptr(pkp1), ptr(delpkp1), ptr(exk), ptr(exkp1), ptr(thek), ptr(thekp1), ptr(qek), ptr(qekp1), ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(qsekp1), ptr(thpk), ptr(qpk), ptr(qclpk), ptr(qcfpk), ptr(rbuoyk), ptr(rbuoykp1), ptr(rbuoyukp1), ptr(watldek), ptr(watldekp1), ptr(watldpk), ptr(watldpkp1), ptr(qlkp1), ptr(qfkp1), ptr(frezkp1), ptr(ekp14), ptr(ekp34), ptr(amdetk), ptr(flxk), ptr(flx_init), ptr(uek), ptr(uekp1), ptr(vek), ptr(vekp1), ptr(upk), ptr(vpk), ptr(trae), nullptr, l_q_interact, l_mom_gk, l_tracer, ptr(bgmk), ptr(bgmkp1), ptr(bwk), ptr(bwkp1), ptr(bland), ptr(lcbase), ptr(lctop), ptr(thpkp1), ptr(qpkp1), ptr(qclpkp1), ptr(qcfpkp1), ptr(tcw), ptr(depth), ptr(cclwp), ptr(lcca), ptr(bterm), ptr(blatent), ptr(xsbmin), ptr(trap), nullptr, ptr(iccb), ptr(icct), ptr(prekp1), ptr(thrk), ptr(qrk), ptr(qrk_wtrac), ptr(deltak), ptr(flxkp1), ptr(flxkp12), ptr(cca), ptr(ccwkp1), ptr(upkp1), ptr(vpkp1), ptr(idx), ni);
   if (((((l_tracer && l_ukca) && l_ukca_plume_scav) && (npnts > 0)) && [&]() { for (int _i1 = 1; _i1 <= npnts; ++_i1) if ((prekp1(_i1) > 1e-30)) return true; return false; }())) {
-    throw std::runtime_error("convec2_6a: lines 550-574 not ported (not run in the BOMEX reference)");
+    { const int _e2 = ni;
+    for (m = 1; m <= _e2; ++m) {
+      i = idx(m);
+      qclpkp1_c(m) = qclpkp1(i);
+      prekp1_c(m) = prekp1(i);
+      flxkp1_c(m) = flxkp1(i);
+      { const int _e3 = ntra;
+      for (ktra = 1; ktra <= _e3; ++ktra) {
+        trapkp1_c(m, ktra) = trap(i, (k + 1), ktra);
+      } }
+    } }
+    ukca_plume_scav(ntra, ni, ptr(trapkp1_c), ptr(qclpkp1_c), ptr(prekp1_c), ptr(flxkp1_c));
+    { const int _e4 = ni;
+    for (m = 1; m <= _e4; ++m) {
+      i = idx(m);
+      { const int _e5 = ntra;
+      for (ktra = 1; ktra <= _e5; ++ktra) {
+        trap(i, (k + 1), ktra) = trapkp1_c(m, ktra);
+      } }
+    } }
   }
   environ_6a(k, npnts, np_full, nlev, ntra, trlev, n_wtrac, timestep, ptr(delpk), ptr(delpkp1), ptr(delp_uv_k), ptr(delp_uv_kp1), ptr(exk), ptr(exkp1), ptr(thek), ptr(thekp1), ptr(qek), ptr(qekp1), ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(thpk), ptr(qpk), ptr(qclpk), ptr(qcfpk), ptr(thrk), ptr(qrk), ptr(qrk_wtrac), ptr(ekp14), ptr(amdetk), ptr(deltak), ptr(flxk), ptr(uekp1), ptr(vekp1), ptr(upk), ptr(upkp1), ptr(vpk), ptr(vpkp1), ptr(trae), ptr(trap), l_q_interact, l_mom_gk, l_mom_gk_stable, l_tracer, ptr(blowst), ptr(bterm), nullptr, ptr(dthek), ptr(dqek), ptr(dqclek), ptr(dqcfek), ptr(eflux_u_ud), ptr(eflux_v_ud), ptr(duek), ptr(dvek), ptr(dtrae), nullptr, ptr(dthekp1), ptr(dqekp1), ptr(dqclekp1), ptr(dqcfekp1), ptr(duekp1), ptr(dvekp1), ptr(tnuc_nlcl), ptr(idx), ni);
   pc2_environ(npnts, ptr(qclek), ptr(qclekp1), ptr(qcfek), ptr(qcfekp1), ptr(cflek), ptr(cflekp1), ptr(cffek), ptr(cffekp1), ptr(qclpk), ptr(qcfpk), ptr(dqclek), ptr(dqcfek), ptr(dqclekp1), ptr(dqcfekp1), l_q_interact, ptr(bterm), ptr(dcflek), ptr(dcffek), ptr(dbcfek), ptr(dcflekp1), ptr(dcffekp1), ptr(dbcfekp1), ptr(idx), ni);

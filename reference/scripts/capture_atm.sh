@@ -13,14 +13,17 @@ name=${1:?case name}
 C=$R/atm/$name; T=$R/atm/.capture-$name
 rm -rf "$T"; mkdir -p "$T/kcap"
 cp "$C/configuration.nml" "$C"/*.nc "$T/"
-[ -e "$C/spec" ] && cp -P "$C/spec" "$T/"   # SOCRATES spectral files (radiation cases)
+for l in spec lut precalc; do [ -e "$C/$l" ] && cp -P "$C/$l" "$T/"; done
+for l in dump ancil fastj iau; do [ -e "$C/$l" ] && ln -sfn "$(readlink -f "$C/$l")" "$T/$l"; done   # (start dump and ancillaries: linked, not copied)   # SOCRATES spectral files (radiation cases); RADAER look-up tables and precalculated data
 cp "$R/src/lfric_apps/applications/lfric_atm/example/iodef.xml" "$T/"
+{ grep -q lfric_cosp "$C/iodef.xml" || [ -e "$C/dump" ]; } && cp "$C/iodef.xml" "$T/"   # (a case started from a dump has its own iodef too)
+#   # the COSP case (make_glob_cases.sh gal10-clim-cosp) samples its COSP diagnostics through its own iodef
 sed -i 's#"using_server" type = "bool" >true<#"using_server" type = "bool" >false<#' "$T/iodef.xml"
 ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
 cd "$T" || exit 1
 export LD_LIBRARY_PATH=$R/install/yaxt/lib:$R/install/shumlib/lib:$LD_LIBRARY_PATH
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1
-KCAP_KERNELS=all KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
+KCAP_KERNELS=${KCAP_KERNELS:-all} KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
   ${KCAP_NP:+mpirun --oversubscribe -n $KCAP_NP} "${KCAP_BIN:-$R/install/lfric_atm.capture}" configuration.nml > run.log 2>&1 || { tail run.log; exit 1; }
 cmp lfric_atm-checksums.txt "$C/lfric_atm-checksums.txt" || { echo "capture run differs from the reference"; exit 1; }
 python3 - "$R/kcap/manifest.json" kcap <<'PY'

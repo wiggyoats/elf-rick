@@ -9,6 +9,7 @@
 
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
+#include "science/dynamics_kernels.hpp"
 #include "science/fem_kernels.hpp"
 #include "science/idealised.hpp"
 
@@ -53,6 +54,7 @@ LFRIC_KERNEL void matvec3(const r_def jac[3][3], const r_def v[3], r_def out[3])
 // (lfric_apps gungho diagnostics/compute_energetics_kernel_mod.f90)
 struct compute_energetics_kernel {
   static constexpr const char* name = "compute_energetics";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // kinetic_uv
                 psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // kinetic_w
@@ -183,6 +185,7 @@ struct compute_energetics_kernel {
 // (lfric_apps gungho diagnostics/compute_entropy_kernel_mod.F90)
 struct compute_entropy_kernel {
   static constexpr const char* name = "compute_entropy";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // e_phys_dry
                 psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // e_dyn_dry
@@ -250,6 +253,7 @@ struct compute_entropy_kernel {
 // (lfric_apps gungho diagnostics/compute_total_aam_kernel_mod.F90)
 struct compute_total_aam_kernel {
   static constexpr const char* name = "compute_total_aam";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // aam
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W2),                          // u
@@ -299,12 +303,8 @@ struct compute_total_aam_kernel {
             x3 = x3 + chi3_e[df] * chi_basis(0, df, p);
           }
           r_def x_vec[3], lon, lat, r;
-          lfric::coords::alphabetar2xyz(x1, x2, x3 + radius, ipanel, x_vec[0], x_vec[1], x_vec[2]);
-          {
-            r_def gx, gy, gz;
-            lfric::coords::alphabetar2xyz(x1, x2, x3 + radius, ipanel, gx, gy, gz);
-            lfric::idealised::xyz2llr(gx, gy, gz, lon, lat, r);
-          }
+          lfric::coords::chi2xyz(transform, x1, x2, x3, ipanel, x_vec[0], x_vec[1], x_vec[2]);
+          lfric::kernels::chi2llr(transform, x1, x2, x3, ipanel, lon, lat, r);
           const r_def z_hat[3] = {0.0, 0.0, 1.0};
           r_def r_vec[3], z_hat_s[3];
           cart2sphere_vector(x_vec, x_vec, r_vec);

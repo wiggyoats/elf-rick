@@ -1,6 +1,7 @@
 // ls_ppn (UM large_scale_precipitation/ls_ppn.f90).
 // Ported: the LFRic settings (see ls_ppnc): prognostic rain, graupel, the prognostic precipitation
 // fraction, no second ice prognostic, no diagnostics, no water tracers.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/ls_ppn.hpp"
 
 #include <cfloat>
@@ -36,7 +37,8 @@ void ls_ppn(LsPpnArgs& a) {
 
   using namespace mphys_constants_mod;
   if (l_calc_mp_const || stochastic_physics_run_mod::m_ci_rp[stochastic_physics_run_mod::rp_idx - 1] != m_ci_sav ||
-      (stochastic_physics_run_mod::l_rp2)) {
+      (stochastic_physics_run_mod::l_rp2 && stochastic_physics_run_mod::i_rp_scheme == stochastic_physics_run_mod::i_rp2b &&
+       mphys_inputs_mod::x1r != stochastic_physics_run_mod::x1r_rp[stochastic_physics_run_mod::rp_idx - 1])) {
     lspcon();
     lsprec_mod::lsprec_set_reals();
   }
@@ -46,11 +48,11 @@ void ls_ppn(LsPpnArgs& a) {
 
   lsp_taper_ndrop(ni, nz, a.ukca_cdnc, a.n_drop_tpr);
 
-  std::vector<double> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
+  svec<double> lsrain_mean(ni), lssnow_mean(ni), cf_max(ni), lsrain(ni), lssnow(ni), lssnow2(ni),
       lsgraup(ni), droplet_flux(ni), cttemp(ni), rainfrac(ni), rainfrac_impr(ni), frac_ice_above(ni),
       precfrac_fall(ni), vfall(ni), vfall2(ni), vfall_rain(ni), vfall_graup(ni);
-  std::vector<int> ix(ni);
-  std::vector<char> l_use_gridbox(ni);
+  svec<int> ix(ni);
+  svec<char> l_use_gridbox(ni);
   const bool l_3ddiag = true;  // lspice_dim1 = tdims%i_len, lspice_dim3 = tdims%k_end
 
   for (int i = 1; i <= ni; ++i) {
@@ -154,6 +156,10 @@ void ls_ppn(LsPpnArgs& a) {
         c.qcf = a.qcf + o;
         c.qcl = a.qcl + o;
         c.tnuc_new = a.tnuc_new + o;
+        c.praut = a.praut ? a.praut + o : nullptr;
+        c.pracw = a.pracw ? a.pracw + o : nullptr;
+        c.piacw = a.piacw ? a.piacw + o : nullptr;
+        c.psacw = a.psacw ? a.psacw + o : nullptr;
         c.t = a.t + o;
         c.qcf2 = a.qcf2 + o;
         c.qrain = a.qrain + o;

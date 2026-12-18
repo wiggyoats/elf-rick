@@ -32,7 +32,8 @@ void surf_couple_explicit(int land_pts, int nice_use, int ssi_pts, int sea_pts, 
   jules_gridinit_sf_explicit(f.flandg, forcing.pstar_ij, fluxes.tstar_ij, jules_vars.u_1_p_ij, jules_vars.v_1_p_ij,
                              jules_vars.u_0_p_ij, jules_vars.v_0_p_ij, sf_diag, f.fqw_1, f.ftl_1, f.flandfac,
                              f.fseafac, f.cdr10m, f.t1_sd, f.q1_sd, f.rhostar, f.vshr, coast.vshr_land_ij,
-                             coast.vshr_ssi_ij, coast.mapi, coast.mapj, coast.stencil_i, coast.stencil_j);
+                             coast.vshr_ssi_ij, coast.mapi, coast.mapj, coast.stencil_i, coast.stencil_j, coast.flandg_all, coast.u_1_all,
+                             coast.v_1_all, coast.u_0_all, coast.v_0_all);
 
   for (int i = 1; i <= t_i_length; ++i)
     for (int j = 1; j <= t_j_length; ++j) {
@@ -72,7 +73,9 @@ void surf_couple_explicit(int land_pts, int nice_use, int ssi_pts, int sea_pts, 
   jules_griddiag_sf_explicit(land_pts, nice_use, f.bq_1, f.bt_1, flandg_tmp, rhostar_land, rhostar_ssi,
                              jules_vars.zh, progs.z0msea_ij, f.fqw_1, f.ftl_1, f.rhokm_land, f.rhokm_ssi,
                              coast.vshr_land_ij, coast.vshr_ssi_ij, cd_ssi_ij, cd_land_ij, rib_sea_ij, rib_ice_ij,
-                             z0m_ice_ij, z0h_ice_ij, z0h_sea_ij, ice_fract_ij, rhokh_1_sice_ij, sf_diag, f.rhostar,
+                             z0m_ice_ij, z0h_ice_ij, z0h_sea_ij, ice_fract_ij, rhokh_1_sice_ij, f.rhokh_sice, f.rhokh_sea,
+                             ainfo.ssi_index, ainfo.sice_index_ncat, ainfo.sice_frac_ncat, ainfo.sice_pts_ncat,
+                             sf_diag, f.rhostar,
                              f.rhokm_1, f.rib, f.fb_surf, f.u_s, jules_vars.blendht, f.rhokh,
                              jules_vars.h_blend_orog_ij, f.z0hssi, f.z0mssi, jules_vars.z0m_eff_ij, land_pts > 0 ? f.land : nullptr,
                              f.cdr10m);

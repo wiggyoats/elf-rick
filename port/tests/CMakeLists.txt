@@ -10,6 +10,44 @@ if(NOT Catch2_FOUND)
 endif()
 include(Catch)
 
+# Memory. ctest -j N starts tests until N processors are in use (PROCESSORS); the regression tests also take
+# memory from a budget, LFRIC_TEST_MEMORY_GB (half the machine's memory by default), in 100 MB slots of the
+# resource "mem": each needs its peak recorded in test_memory.txt (tests/record_test_memory.py writes it from a
+# suite's runs) and a quarter more, or LFRIC_TEST_MEMORY_DEFAULT_MB if it has none. So heavy tests wait for each
+# other instead of running together. Each run is also capped at the whole budget (a systemd scope), so one
+# that runs away is stopped instead of the out-of-memory killer taking the desktop.
+cmake_host_system_information(RESULT lfric_total_mb QUERY TOTAL_PHYSICAL_MEMORY)
+math(EXPR lfric_half_gb "${lfric_total_mb} / 2048")
+set(LFRIC_TEST_MEMORY_GB "${lfric_half_gb}" CACHE STRING "Memory the tests that run at once may take together (GB)")
+set(LFRIC_TEST_MEMORY_DEFAULT_MB 1000 CACHE STRING "Memory assumed for a regression test with no recorded peak (MB)")
+math(EXPR lfric_mem_slots "${LFRIC_TEST_MEMORY_GB} * 10")
+math(EXPR lfric_memory_cap_mb "${LFRIC_TEST_MEMORY_GB} * 1024")
+file(WRITE "${CMAKE_BINARY_DIR}/test_resources.json"
+  "{\"version\": {\"major\": 1, \"minor\": 0},\n \"local\": [{\"mem\": [{\"id\": \"0\", \"slots\": ${lfric_mem_slots}}]}]}\n")
+set(CTEST_RESOURCE_SPEC_FILE "${CMAKE_BINARY_DIR}/test_resources.json" CACHE FILEPATH "ctest's resource spec" FORCE)
+find_program(LFRIC_SYSTEMD_RUN systemd-run)
+find_program(LFRIC_GNU_TIME time PATHS /usr/bin NO_DEFAULT_PATH)
+set(lfric_test_memory_file "${CMAKE_CURRENT_SOURCE_DIR}/test_memory.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${lfric_test_memory_file}")
+set(lfric_test_memory "")
+if(EXISTS "${lfric_test_memory_file}")
+  file(STRINGS "${lfric_test_memory_file}" lfric_test_memory REGEX "^[A-Za-z0-9_]+ [0-9]+$")
+endif()
+# The test's memory slots: its recorded peak and a quarter, at most the whole budget.
+function(lfric_test_memory test)
+  set(mb "${LFRIC_TEST_MEMORY_DEFAULT_MB}")
+  foreach(line IN LISTS lfric_test_memory)
+    if(line MATCHES "^${test} ([0-9]+)$")
+      set(mb "${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  math(EXPR slots "(${mb} * 5 / 4 + 99) / 100")
+  if(slots GREATER lfric_mem_slots)
+    set(slots ${lfric_mem_slots})
+  endif()
+  set_tests_properties(${test} PROPERTIES RESOURCE_GROUPS "mem:${slots}")
+endfunction()
+
 set(LFRIC_TEST_MESH "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/run-kgo/mesh_C24.nc"
     CACHE FILEPATH "C24 cubed-sphere UGRID mesh used by the unit tests")
 
@@ -248,11 +286,187 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_scm_ral4_urban2t|atm/scm-ral4_urban2t|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_moruses|atm/scm-ral4_moruses|1|1|--program-name=lfric_atm"
       "gungho_model|atm_scm_ral4_constrain|atm/scm-ral4_constrain|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_cbl|atm/scm-gal10_cbl|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_gal10_constrain|atm/scm-gal10_constrain|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_comp_tran_ref|atm/scm-ral4_comp_tran_ref|1|1|--program-name=lfric_atm"
+      "gungho_model|atm_scm_ral4_dice2|atm/scm-ral4_dice2|1|1|--program-name=lfric_atm"
+      # the suite's scm_ukca_land (7-mode GLOMAP, offline oxidants, GC5 emissions) with RADAER on (its tables are Met Office data, linked as lut and precalc)
+      "gungho_model|atm_scm_ukca_land|atm/scm-ukca_land|1|1|--program-name=lfric_atm"
+      # scm_ukca_sea: the same chemistry and aerosol on 85 levels with the TOGA forcing and a 1200 s step, RADAER on
+      "gungho_model|atm_scm_ukca_sea|atm/scm-ukca_sea|1|1|--program-name=lfric_atm"
+      # the suite's scm_hd209458b (the hot Jupiter HD 209458b: 66 levels to 9000 km, a dry atmosphere, flexchem Burrows and Sharp gas
+      # abundances read by the radiation), 120 steps, with the ga9 spectra in place of socrates-spectral hd209458b
+      "gungho_model|atm_scm_hd209458b|atm/scm-hd209458b|1|1|--program-name=lfric_atm"
       # global C12 aquaplanet, dynamics only, 24 steps: horizontal transport predictor, SL outer transport
       "gungho_model|atm_glob_aqua_dyn|atm/glob-aqua-dyn|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dyn|atm/glob-gal10-dyn|1|1|--program-name=lfric_atm --reference-order"
       # global C12 aquaplanet with the full physics (PC2, tracer transport), 24 steps
-      "gungho_model|atm_glob_aqua|atm/glob-aqua|1|1|--program-name=lfric_atm --reference-order")
+      "gungho_model|atm_glob_aqua|atm/glob-aqua|1|1|--program-name=lfric_atm --reference-order"
+      # global C12 with the gal10 physics (land tiles, spectral and orographic drag, sloping-surface radiation), 24 steps
+      "gungho_model|atm_glob_gal10|atm/glob-gal10|1|1|--program-name=lfric_atm --reference-order"
+      # glob-aqua on 6 processes (one cubed-sphere panel each): halo exchanges and owned-cell loops in the physics
+      "gungho_model|atm_glob_aqua_mpi6|atm/glob-aqua-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 on 6 processes: land tiles and orographic drag across partitions
+      "gungho_model|atm_glob_gal10_mpi6|atm/glob-gal10-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 with io.write_conservation_diag (nwp_gal10_debug-C12's cons_diag), 4 steps: the energy budgets and the
+      # moisture_conservation_alg water lines at every call site
+      "gungho_model|atm_glob_gal10_cons|atm/glob-gal10-cons|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 processes, nwp_gal10_debug-C12's layout
+      "gungho_model|atm_glob_gal10_cons_mpi6|atm/glob-gal10-cons-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # clim_gal10-C12's climate opt (UKCA aerosol, stochastic physics, time-varying CO2/CH4/N2O/CFC12/HFC134a, the energy
+      # correction 'apply' with reset_hours 1 so that it is updated at steps 2 and 4 and heats the model at 3 and 4), 4 steps
+      "gungho_model|atm_glob_gal10_clim|atm/glob-gal10-clim|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim with COSP (l_cosp, 64 subcolumns) sampled through the case's own iodef.xml (the lfric_cosp file;
+      # make_glob_cases.sh gal10-clim-cosp regenerates it): cosp_alg runs on every step, ISCCP and CALIPSO included
+      "gungho_model|atm_glob_gal10_clim_cosp|atm/glob-gal10-clim-cosp|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim-cosp with write_diag on and the lfric_cosp file the only active one (make_glob_cases.sh gal10-clim-cosp-out): the 16
+      # cosp__* fields are written by output_diags_for_cosp and the port's lfric_cosp.nc is compared with the Fortran's value for value
+      # (bitwise; UPSTREAM_ISSUES N35 for level 0 of calipso_total_backscatter, left out). The Fortran: install/lfric_atm.xios-par-notrap
+      "gungho_model|atm_glob_gal10_clim_cosp_out|atm/glob-gal10-clim-cosp-out|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (one cubed-sphere panel each), against lfric_atm.xios-par-notrap on 6 ranks: XIOS writes one lfric_cosp.nc from the six
+      "gungho_model|atm_glob_gal10_clim_cosp_out_mpi6|atm/glob-gal10-clim-cosp-out-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the same for 11 steps (make_glob_cases.sh gal10-clim-cosp-hi): mid and high CALIPSO cloud, ice, ice below 273.15 K and the
+      # phase of levels 1-23, which the first 4 steps never reach; also the UKCA snow scavenging and mode-merging budget branches
+      "gungho_model|atm_glob_gal10_clim_cosp_hi|atm/glob-gal10-clim-cosp-hi|1|1|--program-name=lfric_atm --reference-order"
+      # the same for 24 steps (make_glob_cases.sh gal10-clim-cosp-long): past step 12, with the UKCA nucleation branches
+      "gungho_model|atm_glob_gal10_clim_cosp_long|atm/glob-gal10-clim-cosp-long|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10-tr_bdf2 with write_conservation_diag: moisture_conservation_alg at the TR and BDF2 solve stages
+      "gungho_model|atm_glob_gal10_trbdf2_cons|atm/glob-gal10-trbdf2-cons|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10 on 4 threads: the radiation segments run in parallel
+      "gungho_model|atm_glob_gal10_threads_4|atm/glob-gal10|1|4|--program-name=lfric_atm --reference-order"
+      # the suite's nwp_gal10-C12 (80 km L70 grid, wind_mono_top) from an analytic start, 24 steps
+      "gungho_model|atm_glob_gal10_80km|atm/glob-gal10-80km|1|1|--program-name=lfric_atm --reference-order"
+      # the suite's nwp_coma9-C12 and nwp_comorph_tb-C12 (CoMorph, graupel transported, prognostic precip fraction)
+      "gungho_model|atm_glob_coma9|atm/glob-coma9|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_comorph_tb|atm/glob-comorph-tb|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10_regrav, nwp_gal10-pert, and nwp_casim (CASIM microphysics, its numbers transported)
+      "gungho_model|atm_glob_gal10_regrav|atm/glob-gal10-regrav|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_pert|atm/glob-gal10-pert|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_casim|atm/glob-casim|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10-chebyshev: the Chebyshev mixed solver
+      "gungho_model|atm_glob_gal10_chebyshev|atm/glob-gal10-chebyshev|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10_mol: method-of-lines transport (SSP3, Koren limiters, extended mesh, consistent moisture)
+      "gungho_model|atm_glob_gal10_mol|atm/glob-gal10-mol|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gc6 at C24 with sea ice in all five categories (several categories through JULES)
+      "gungho_model|atm_glob_gc6|atm/glob-gc6|1|1|--program-name=lfric_atm --reference-order"
+      # thai_ben1-C48_MG's isot_dry_atm start (TRAPPIST-1e constants, tidally locked orbit, dry, L38 40 km) with the ga9 spectra, 4 steps
+      "gungho_model|atm_glob_thai_isot|atm/glob-thai-isot|1|1|--program-name=lfric_atm --reference-order"
+      # hd209458b-C24 (the hot Jupiter HD 209458b on C24, 66 levels to 9000 km, flexchem) as the suite runs it: 6 ranks, all 120 steps, with the ga9 spectra
+      "gungho_model|atm_glob_hd209458b|atm/glob-hd209458b|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with GLOMAP-mode dust (aerosol um, glomap_mode dust_and_clim): the UKCA aerosol step
+      "gungho_model|atm_glob_gal10_glomap|atm/glob-gal10-glomap|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with full UKCA (glomap_mode ukca, 7-mode GLOMAP, chem_scheme offline_ox) and RADAER on: chemistry and aerosol
+      "gungho_model|atm_glob_gal10_ukca|atm/glob-gal10-ukca|1|1|--program-name=lfric_atm --reference-order"
+      # the same for 24 steps (make_glob_cases.sh gal10-ukca-long): past step 12, where the Vehkamaki and the boundary-layer
+      # nucleation branches of ukca_calcnucrate first run
+      "gungho_model|atm_glob_gal10_ukca_long|atm/glob-gal10-ukca-long|1|1|--program-name=lfric_atm --reference-order"
+      # the same 24 steps on 6 ranks (make_glob_cases.sh gal10-ukca-long-mpi6): the 10 m wind speed of partition-edge columns
+      # depends on the annexed values of the face areas dA the boundary layer reads (never exchanged in this configuration; Finding 13)
+      "gungho_model|atm_glob_gal10_ukca_long_mpi6|atm/glob-gal10-ukca-long-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10-C12 started from the suite's real C12 L70 start dump (fd_start_dump; reached through the case's `dump` link), no ancillaries
+      "gungho_model|atm_glob_gal10_dump|atm/glob-gal10-dump|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks, against the Fortran lfric_atm.xios-par on 6 ranks (the parallel-NetCDF XIOS reads the dump on several ranks)
+      "gungho_model|atm_glob_gal10_dump_mpi6|atm/glob-gal10-dump-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil|atm/glob-gal10-dump-ancil|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (the stand-in ancillaries converted to NetCDF-4 for the parallel XIOS), against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_ancil_mpi6|atm/glob-gal10-dump-ancil-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the same with ancil_option 'updating' (8 steps from 2021-04-15 21:00, calendar origin 2021-03-16): the time axes populate at midnight
+      # (step 6, also a record boundary) and re-read their records on their update frequency (aerosols 2 h, ozone 3 h)
+      "gungho_model|atm_glob_gal10_dump_ancil_upd|atm/glob-gal10-dump-ancil-upd|1|1|--program-name=lfric_atm --reference-order"
+      # the same with the other updating ancillary paths (make_glob_cases.sh gal10-dump-ancil-clim; synthetic ancillaries): the
+      # observed albedos (l_albedo_obs), the offline oxidants, the EasyAerosol climatologies (extra radiation aerosol mode, five-day
+      # population) and the GC5 UKCA emissions, with the monthly records re-read at the step-6 boundary (origin 2021-01-16)
+      "gungho_model|atm_glob_gal10_dump_ancil_clim|atm/glob-gal10-dump-ancil-clim|1|1|--program-name=lfric_atm --reference-order"
+      # the two on 6 ranks (8 steps; the monthly records re-read at the step-6 boundary): against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_ancil_upd_mpi6|atm/glob-gal10-dump-ancil-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_mpi6|atm/glob-gal10-dump-ancil-clim-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the same ancillary set with the StratTrop chemistry (UKCA photolysis by FastJX on the chemistry steps 2, 4, 6, 8)
+      "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (UKCA StratTrop chemistry and FastJX across partitions), against lfric_atm.xios-par on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_strattrop_mpi6|atm/glob-gal10-dump-strattrop-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
+      "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)
+      "gungho_model|atm_glob_gal10_casim_ukca|atm/glob-gal10-casim-ukca|1|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with stochastic physics (SPT with MSE conservation, SKEB with the finite-difference options, the
+      # climate configurations' lowres_stp settings) at the fast placement
+      "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
+      "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
+      # ral4 on the rotated-pole SE-UK limited area (lon-lat mesh, onion-layer LBCs, analytic boundary data, native
+      # W2 wind transport on the sphere), stochastic physics off
+      "gungho_model|atm_lam_ral4_seuk_nobl|atm/lam-ral4-seuk-nobl|1|1|--program-name=lfric_atm --reference-order"
+      # the same with stochastic physics (the boundary-layer perturbations, which this case never switches on: the
+      # surface is cooler than the air)
+      "gungho_model|atm_lam_ral4_seuk|atm/lam-ral4-seuk|1|1|--program-name=lfric_atm --reference-order"
+      # the same with a surface warmer than the air and blpert_noncumulus_points, so that the perturbations are made
+      "gungho_model|atm_lam_ral4_seuk_blpert|atm/lam-ral4-seuk-blpert|1|1|--program-name=lfric_atm --reference-order"
+      # ral4 on seuk_MG with the TR-BDF2 stepper (tr_bdf2_big_ral: dt 150 s)
+      "gungho_model|atm_lam_ral4_tr_bdf2_seuk|atm/lam-ral4-tr_bdf2-seuk|1|1|--program-name=lfric_atm --reference-order"
+      # ral_dev on seuk_MG: the blending only by shallow cumulus' cloud top (blend_cth_shcu_only), Smagorinsky mixing at
+      # the end of the step with the boundary layer's coefficients, transport without native W2 winds
+      "gungho_model|atm_lam_ral_dev_seuk|atm/lam-ral_dev-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_ens_seuk|atm/lam-ral4_ens-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_3dte_seuk|atm/lam-3dte-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_mixmol_seuk|atm/lam-ral4_mixmol-seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_var_seuk|atm/lam-ral4-var_seuk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_2T_seuk|atm/lam-ral4-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
+      # ral4 on seuk_MG with transport_overwrite_freq 'all' (the half-step fields and x/y reference masses overwritten too)
+      "gungho_model|atm_lam_ral4_ovall_seuk|atm/lam-ral4-seuk-ovall|1|1|--program-name=lfric_atm --reference-order"
+      # ral4 on seuk_MG with the LBCs read from a stand-in file (lbc_option 'um2lfric_file'; reference/scripts/make_standin_lbcs.py:
+      # 5 records 150 s apart, 8 steps of 60 s, the file's window of records re-read every 4 minutes): time interpolation between
+      # records, the winds combined, the mixing ratios and the hydrostatic balance of the boundary region
+      "gungho_model|atm_lam_ral4_lbcfile_seuk|atm/lam-ral4-lbcfile-seuk|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 8 ranks with 2 threads as lam-ral4-2T-seuk (the Fortran: lfric_atm.xios-par, whose parallel-NetCDF XIOS reads the LBC file
+      # on several ranks; the file is the NetCDF-4 copy of the stand-in)
+      "gungho_model|atm_lam_ral4_lbcfile_2T_seuk|atm/lam-ral4-lbcfile-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with the moist TR-BDF2 timestep (tracers over the whole step in the BDF2 stage)
+      "gungho_model|atm_glob_gal10_trbdf2|atm/glob-gal10-trbdf2|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with the incremental analysis update from a stand-in increment file (reference/scripts/make_standin_iau.py): the
+      # increments weighted over a window of 4 steps (iau_mode 'time_window', with PC2 cloud assimilation), and added at once to
+      # the initial state (iau_mode 'instantaneous'); 1 process (the 6-rank cases are below)
+      "gungho_model|atm_glob_gal10_iau|atm/glob-gal10-iau|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_inst|atm/glob-gal10-iau-inst|1|1|--program-name=lfric_atm --reference-order"
+      # the suite's cycling opts (rose-app-da.conf, -eda.conf, -eda_jada.conf) on stand-in increment files, scaled to 8 steps:
+      # 'instantaneous' with additive inflation and bias correction applied as tendencies every step, their files (multifile_io)
+      # read at the initialisation and replaced at steps 3, 4 and 5
+      "gungho_model|atm_glob_gal10_iau_da|atm/glob-gal10-iau-da|1|1|--program-name=lfric_atm --reference-order"
+      # 'time_mixed' (analysis increments at the initialisation, control-pert increments over the window, as tendencies), the
+      # level-one temperature with snow on four tiles, and dry-density increments
+      "gungho_model|atm_glob_gal10_iau_mixed|atm/glob-gal10-iau-mixed|1|1|--program-name=lfric_atm --reference-order"
+      # 'time_window' with the analysis increments in three files (the second and third read at steps 2 and 3), pert increments,
+      # additive inflation, bias correction, level-one temperature and the land-surface and SST increments, on the C12 start dump
+      # with stand-in ancillaries
+      "gungho_model|atm_glob_gal10_iau_eda|atm/glob-gal10-iau-eda|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-iau and glob-gal10-iau-eda on 6 ranks (the parallel-NetCDF XIOS reads the increment files; the stand-in files converted to NetCDF-4)
+      "gungho_model|atm_glob_gal10_iau_mpi6|atm/glob-gal10-iau-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_eda_mpi6|atm/glob-gal10-iau-eda-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_inst_mpi6|atm/glob-gal10-iau-inst-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_da_mpi6|atm/glob-gal10-iau-da-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_iau_mixed_mpi6|atm/glob-gal10-iau-mixed-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # nwp_gal10 with nudging of theta and the wind towards a reference file (reference/scripts/make_standin_nudging.py): the
+      # newtonian method (theta_forcing and wind_forcing 'nudging', relaxation time 1 h, spin-up 1 h to 2 h), 1 process
+      "gungho_model|atm_glob_gal10_nudge_newtonian|atm/glob-gal10-nudge-newtonian|1|1|--program-name=lfric_atm --reference-order"
+      # the same with the spectral method (nudging_method 'convolution': the difference to the reference filtered by a Legendre
+      # series with a Gaussian envelope over a 13 x 13 region stencil, wavenumbers 2 to 20)
+      "gungho_model|atm_glob_gal10_nudge_spectral|atm/glob-gal10-nudge-spectral|1|1|--program-name=lfric_atm --reference-order"
+      # the coarse variants (the suite's nudging-newtonian-coarse and nudging-spectral-coarse: coarse_nudging, nudging mesh
+      # multigrid_l2, a stand-in file on the coarse mesh) on a C12 multigrid mesh whose multigrid_l2 is C3: the fields, Exner,
+      # theta and the tropopause mapped to the nudging mesh (restriction), relaxation there, the increment prolonged back
+      # (prolong_scalar_simple, linear recovery); the spectral stencil extent 4 as the suite's
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse|atm/glob-gal10-nudge-newtonian-coarse|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse|atm/glob-gal10-nudge-spectral-coarse|1|1|--program-name=lfric_atm --reference-order"
+      # nudging on 6 ranks (the Fortran: lfric_atm.xios-par; the reference file is the NetCDF-4 copy of the stand-in)
+      "gungho_model|atm_glob_gal10_nudge_newtonian_mpi6|atm/glob-gal10-nudge-newtonian-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_mpi6|atm/glob-gal10-nudge-spectral-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_newtonian_coarse_mpi6|atm/glob-gal10-nudge-newtonian-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_nudge_spectral_coarse_mpi6|atm/glob-gal10-nudge-spectral-coarse-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # rce on BiP64x64-1500x1500: native W2 wind transport with vertical SL, Leonard term, blended 1D/3D
+      # mixing with bl_mix_w, outer Smagorinsky, McCaul lightning, bimodal cloud with CASIM
+      "gungho_model|atm_bip_rce|atm/bip-rce|4|1|--program-name=lfric_atm --reference-order"
+      # comp_tran_ref_3d_l120 on BiP64x64-1500x1500: 120 levels, f-plane Coriolis, SOCRATES radiation with
+      # liquid_and_ice cloud, geostrophic and vertical advection forcing, native W2 wind transport
+      "gungho_model|atm_bip_comp_tran_3d|atm/bip-comp-tran-3d|4|1|--program-name=lfric_atm --reference-order")
     string(REPLACE "|" ";" case_parts "${case}")
     list(GET case_parts 0 case_program)
     list(GET case_parts 1 case_name)
@@ -292,8 +506,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DPYTHON=${Python3_EXECUTABLE}
         -DCOMPARE=${CMAKE_SOURCE_DIR}/../compare.py
+        -DCOMPARE_NC_BITS=$<TARGET_FILE:compare_nc_bits>
+        -DMEMORY_CAP_MB=${lfric_memory_cap_mb}
+        -DSYSTEMD_RUN=${LFRIC_SYSTEMD_RUN}
+        -DGNU_TIME=${LFRIC_GNU_TIME}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/run_regression.cmake)
     set_tests_properties(regression_${case_name} PROPERTIES PROCESSORS ${case_ranks})
+    lfric_test_memory(regression_${case_name})
   endforeach()
 else()
   message(STATUS "No Fortran reference run found: regression tests disabled")
@@ -307,6 +526,9 @@ set(LFRIC_KCAP_ROOT "${CMAKE_SOURCE_DIR}/../reference/atm"
     CACHE PATH "Directory of the lfric_atm reference runs with kcap/ captures")
 set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas
     CACHE STRING "lfric_atm cases whose captures the kernel tests use (a case joins once all its kernels pass)" FORCE)
+# Bit-for-bit comparison of the data of two NetCDF files (run_regression.cmake, for the COSP output file)
+add_executable(compare_nc_bits compare_nc_bits.cpp)
+target_link_libraries(compare_nc_bits PRIVATE lfric_netcdf)
 add_executable(kcap_tests kcap_main.cpp)
 target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
 file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
@@ -334,12 +556,24 @@ foreach(kc "conv_ll|scm-llcs"
            "process_urban|scm-ral4_moruses" "process_urban|scm-ral4_urban2t"
            "casim_ice_act|scm-ral4_moruses" "casim_ice_act|scm-ral4_urban2t"
            "casim_activate|scm-ral4_moruses" "casim_activate|scm-ral4_urban2t"
-           "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex")
+           "lsp_precfrac_checks|scm-coma9_bomex" "lsp_precfrac_checks|scm-comorph_dev_bomex"
+           "casim|glob-gal10-casim-ukca" "casim_arg_act|glob-gal10-casim-ukca"
+           "casim_conv_inc|glob-gal10-casim-ukca"
+           "spectral_2_cs|glob-gal10-stph" "spt_convection_cfl_limit_cap|glob-gal10-stph" "spt_levels_cap|glob-gal10-stph"
+           "spt_orog_cap|glob-gal10-stph" "spt_saturation_cap|glob-gal10-stph" "spt_moisture_conservation|glob-gal10-stph"
+           "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
+           "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
+           "skeb_levels_cap|glob-gal10-stph")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
+  if(NOT EXISTS "${dir}/kcap")
+    message(STATUS "No captures in ${dir}/kcap: kcap_${k} on ${case} is skipped")
+    continue()
+  endif()
   string(REGEX REPLACE "^scm-" "" short "${case}")
+  string(REPLACE "-" "_" short "${short}")
   add_test(NAME kcap_${k}_${short}
     COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
     WORKING_DIRECTORY ${dir})

@@ -29,7 +29,7 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
                            V3<double> alpha1_sice, V3<double> ashtf_prime, V2<double> dtrdz_charney_grid_1,
                            V3<double> rhokh_sice, V2<double> fqw_1, V2<double> ftl_1, V3<double> dtstar_sice,
                            V1<int> ssi_index, V1<int> sice_index, V2<int> sice_index_ncat, V2<double> fssi_ij,
-                           V1<double> sice_frac, V2<double> sice_frac_ncat) {
+                           V1<double> sice_frac, V2<double> sice_frac_ncat, V2<double> dtstar_sea) {
   using planet_constants_mod::cp;
   using water_constants_mod::tfs;
   using csigma::sbcon;
@@ -50,13 +50,23 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
         for (int i = 1; i <= ni; ++i) ftl_ice(i, j, n) = cp * ftl_ice(i, j, n);
 
     // Allow tstar_sea to be modified by dtstar_sea
-    if (jules_sea_seaice_mod::l_use_dtstar_sea)
-      throw std::runtime_error("jules_ssi_sf_implicit: l_use_dtstar_sea not ported");
+    if (jules_sea_seaice_mod::l_use_dtstar_sea) {
+      for (int j = 1; j <= nj; ++j)
+        for (int i = 1; i <= ni; ++i)
+          if (flandg(i, j) < 1.0) tstar_sea(i, j) = tstar_sea(i, j) + dtstar_sea(i, j);  // (via tstar_sea_old)
+    }
 
-    // Control logical l_sice_new_code: nice_use == nice == 1 follows l_tstar_sice_new
-    // (.true. when not coupled to a sea-ice model); other combinations are not ported.
-    if (nice_use != 1 || nice != 1) throw std::runtime_error("jules_ssi_sf_implicit: nice_use /= 1 not ported");
-    const bool l_sice_new_code = jules_sea_seaice_mod::l_tstar_sice_new;
+    // Control logical l_sice_new_code: nice_use == nice == 1 follows l_tstar_sice_new (.true. when not coupled
+    // to a sea-ice model), nice_use /= nice is the old code, several categories used fully the new code.
+    bool l_sice_new_code = false;
+    if (nice_use == 1 && nice == 1) {
+      l_sice_new_code = jules_sea_seaice_mod::l_tstar_sice_new;
+    } else if (nice_use != nice) {
+      l_sice_new_code = false;
+    } else if (nice > 1) {
+      l_sice_new_code = true;
+    }
+    if (!l_sice_new_code) throw std::runtime_error("jules_ssi_sf_implicit: old sea-ice temperature code not ported");
 
     // Store old surface temperature for sea and sea-ice (decoupled screen diagnostic)
     if (jules_surface_mod::iscrntdiag == jules_surface_mod::ip_scrndecpl2 ||
@@ -111,12 +121,22 @@ void jules_ssi_sf_implicit(int nice, int nice_use, V2<double> flandg, V2<double>
       for (int j = 1; j <= nj; ++j)
         for (int i = 1; i <= ni; ++i) radnet_sice(i, j, n) = 0.0;
 
-    // nice_use = 1: indexing over all sea-ice points
-    for (int k = 1; k <= sice_pts; ++k) {
-      const int l = sice_index(k);
-      const int j = (ssi_index(l) - 1) / t_i_length + 1;
-      const int i = ssi_index(l) - (j - 1) * t_i_length;
-      radnet_sice(i, j, 1) = sw_sicat(l, 1);
+    if (nice_use > 1) {
+      for (int n = 1; n <= nice_use; ++n)
+        for (int k = 1; k <= sice_pts_ncat(n); ++k) {
+          const int l = sice_index_ncat(k, n);
+          const int j = (ssi_index(l) - 1) / t_i_length + 1;
+          const int i = ssi_index(l) - (j - 1) * t_i_length;
+          radnet_sice(i, j, n) = sw_sicat(l, n);
+        }
+    } else {
+      // indexing over all sea-ice points
+      for (int k = 1; k <= sice_pts; ++k) {
+        const int l = sice_index(k);
+        const int j = (ssi_index(l) - 1) / t_i_length + 1;
+        const int i = ssi_index(l) - (j - 1) * t_i_length;
+        radnet_sice(i, j, 1) = sw_sicat(l, 1);
+      }
     }
 
     if (l_sice_new_code) {

@@ -245,4 +245,8 @@ inline void init_gr(const lfric::NamelistFile& nml) {
   // l_eman_dd, l_snow_rain, l_conv_hist, l_conv_prog_flx, l_ccp_parcel_md keep their module defaults (.false.)
 }
 
+
+// (added for conv_gr)
+constexpr int i_convection_vn_5a = 5;
+
 }  // namespace lfric::physics::cv_run_mod

@@ -11,10 +11,14 @@
 #include <utility>
 #include <vector>
 
+#include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
+
+// um_physics_init: the random-parameter settings of stochastic_physics_run_mod (stochastic_physics.cpp)
+void random_parameters_module_init(const lfric::NamelistFile& nml);
 
 class AtmPhysics {
  public:
@@ -25,16 +29,38 @@ class AtmPhysics {
   // The fields map_physics_fields_alg derives from the model's, and the
   // prognostic ones themselves, copied into the store.
   void map_physics_fields();
+  // aerosol_ukca_alg: the UKCA aerosol step at the end of a time step (GLOMAP-mode dust)
+  void aerosol_ukca();
+  // update_variable_fields and update_ancils_alg (ancil_option 'updating'), at the end of a step
+  void update_ancils(int timestep);
+  // stph_rp_main_alg: the random parameters, before the time step's dynamics (gungho_driver)
+  void random_parameters(int timestep);
   // slow_physics_alg and fast_physics_alg: the increments the step adds.
   void slow_physics(const lfric::Field& du, const lfric::Field& dtheta, const std::array<lfric::Field, nummr>& mr);
   // fast_physics_alg for one outer iteration: theta_star and u_star are the model's predictors; the increments
   // dtheta and du are set and the mixing ratios the model holds updated.
   void fast_physics(const lfric::Field& du, const lfric::Field& dtheta, const lfric::Field& theta_star, const lfric::Field& u_star,
                     int outer);
+  // flexchem_alg (chem_scheme 'flexchem'): the gas abundances of the Burrows and Sharp (1999) scheme from the pressure and
+  // temperature of the level, set in the chemistry fields the radiation reads.
+  void flexchem_alg();
+  // electric_main_alg: the lightning scheme (its flash potential, read by nothing else).
+  void electric_main(double dt);
+  // smagorinsky_alg with placement 'outer': the mixing of the current state, whose increments are added to the
+  // fast physics' dtheta and du and to the mixing ratios the model holds.
+  void smagorinsky_end(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho);
+  void smagorinsky_outer(const lfric::Field& theta, const lfric::Field& u, const lfric::Field& rho, const lfric::Field& dtheta,
+                         const lfric::Field& du);
   // cld_alg at the end of the step (the PC2 pressure forcing and initiation): theta (the state's), its increment
   // dtheta_cld, and the mixing ratios, which the model holds.
   void cloud_update(const lfric::Field& theta, const lfric::Field& exner, const lfric::Field& theta_n, const lfric::Field& dtheta_cld,
-                    bool b4_conv = false);
+                    bool b4_conv = false, const lfric::Field* rho = nullptr);
+  // moisture_fluxes_alg (write_conservation_diag): the moisture mass the boundary layer adds and the microphysics and
+  // convection remove in the step.
+  void moisture_fluxes();
+  // sum_fluxes_alg (the energy correction): the step's surface, top-of-atmosphere and precipitation energy fluxes added to
+  // the 2D field accumulated_fluxes.
+  void sum_fluxes(const lfric::Field& accumulated_fluxes);
 
   atm::Store store;
 
@@ -59,15 +85,35 @@ class AtmPhysics {
     std::string cv_scheme;
   };
   void casim_activate_alg(bool initialise, const std::string& theta_name);
+  bool casim_arg_activation() const;
+  // stochastic_physics.cpp: SPT and SKEB (stph_main_alg) at the fast placement, their start-of-run set-up and state
+  void stochastic_physics_init();
+  void stochastic_physics(int outer);
+  void stochastic_physics_geometry();
+  void blpert_main(int outer, atm::Fld& dtheta_blpert, atm::Fld& dmv_blpert);
+  void stochastic_forcing_pattern(int level_bottom, int level_top, int level_offset, int wavenumber_min,
+                                  int wavenumber_max, double alpha, const std::vector<double>& power_law,
+                                  std::vector<double>& coeffc, std::vector<double>& coeffs, atm::Fld& fp);
+  void spt_main(atm::Fld& dtheta_stph, atm::Fld& dmv_stph);
+  void skeb_main(atm::Fld& du_stph);
+  std::shared_ptr<struct StphState> stph_;
+  std::shared_ptr<ancil::Updater> ancil_updater_;
   Sections sections() const;  // the section_choice of the configuration
   // slow_physics' radiation: pressure and temperature in Wtheta, rad_cloud_alg, illuminate_alg, rad_tile_alg, radiation_alg
   void rad_pressure_temperature();
-  void rad_cloud_alg(bool rad_this, bool rad_inc);
+  void rad_cloud_alg(bool rad_this, bool rad_inc, bool cosp_this);
   void illuminate_alg();
+  void radaer_alg();
+  void easyaerosol_alg();
+  // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
+  // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)
+  void cosp_alg(bool diag_always_on);
   void rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc);
   void radiation_alg(bool rad_this, bool rad_inc);
   bool illuminate_first_call_ = true;
   int illuminate_year_ = 0, illuminate_doy_ = 0;
+  int ukca_previous_[7] = {};
+  bool ukca_geometry_ = false;  // aerosol_ukca_alg: detj_shifted and cell_area set  // aerosol_ukca_alg: the date of its previous call (zero before the first)
   double illuminate_sod_ = 0.0;
 
   Model& model_;
@@ -75,6 +121,10 @@ class AtmPhysics {
   void bl_imp_alg(int outer);
   void pc2_conv_coupling_alg();
   std::map<std::string, lfric::Field> port_tmp_;  // model fields the port's own routines work on
+  // get_da_at_w2 as the physics sees it: see da_now
+  lfric::Field da_exchanged_;
+  long first_slow_step_ = -1;
+  const lfric::Field& da_now(bool slow);
   lfric::NamelistFile nml_;
 };
 

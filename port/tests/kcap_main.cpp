@@ -19,6 +19,8 @@
 #include <tuple>
 #include <sstream>
 
+#include <Kokkos_Core.hpp>
+
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cderived_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
@@ -145,6 +147,8 @@ int main(int argc, char** argv) {
     std::cerr << "kcap_tests: --dir and --config are required\n";
     return 2;
   }
+  // (the threaded kernels dispatch on the host execution space)
+  Kokkos::ScopeGuard kokkos(argc, argv);
   NamelistFile nml(config);
 
   // cderived_mod::delta_lambda is process state the model sets from the mesh (um_domain_init, called by
@@ -208,7 +212,7 @@ int main(int argc, char** argv) {
     if (it == kcap::registry().end()) continue;
     const std::string base = (fs::path(dir) / (key + "_" + std::to_string(n) + rtag)).string();
     if (!fs::exists(base + "_out.bin")) continue;
-    kcap::Context ctx{nml, key, read_args(fs::path(dir) / (key + ".args"))};
+    kcap::Context ctx{nml, key, read_args(fs::path(dir) / (key + ".args")), dir};
     kcap::Record before = kcap::read(base + "_in.bin");
     kcap::Record rec = before;
     kcap::Record fortran = kcap::read(base + "_out.bin");

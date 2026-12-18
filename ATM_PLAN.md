@@ -24,6 +24,18 @@ The local `dependencies.yaml` has its `git@github.com:` sources changed to
   files) into `reference/install/shumlib`.
 - `reference/scripts/build_lfric_atm.sh` → `install/lfric_atm.fast-debug`
   (about 5 minutes, first time, no source changes).
+- `reference/scripts/build_lfric_atm_xios_par.sh` → `install/lfric_atm.xios-par` (2026-12-16): the same
+  Fortran linked against `reference/src/xios-par` (parallel NetCDF), as `gungho_model.xios-par` is. Needed
+  to read start dumps and IAU files on several ranks and for UGRID diagnostic output; the serial XIOS of
+  `lfric_atm.fast-debug` falls back to per-rank `multiple_file` mode there and aborts. On 1 rank its
+  checksums equal `lfric_atm.fast-debug`'s (glob-gal10-dump, 4 steps). It restores the source tree's
+  `bin/lfric_atm` after building.
+- `reference/scripts/build_lfric_atm_xios_par_notrap.sh` → `install/lfric_atm.xios-par-notrap` (2026-12-16,
+  Chris's decision): `lfric_atm.xios-par` with only the main program (`working/lfric_atm.f90`) recompiled
+  without `-ffpe-trap` (gfortran's trap is set by the main program at start-up) and relinked against the
+  existing `working/lib/liblfric_atm.a`; nothing in the source tree changes. Only for the COSP output cases
+  (`glob-gal10-clim-cosp-out[-mpi6]`), where UPSTREAM_ISSUES N35 stops the trapping build. Same checksums
+  and log as `xios-par` on glob-gal10-clim-cosp.
 - `reference/scripts/build_lfric_atm_coverage.sh` → `install/lfric_atm.coverage`,
   gcov-instrumented, in its own working directory; it gives the same checksums.
   `reference/scripts/atm_coverage.py` lists which source lines a run executed.
@@ -382,3 +394,18 @@ other than fixed, time-varying radiative gases in `lw_inc`/`sw_inc`. What remain
   IDENTICAL with tests. Left: the port's XIOS axes for lfric_atm (regression_atm_glob_aqua fails at XIOS init
   until then), full-physics glob-gal10, glob-aqua-mpi6 end to end.
 - ukca_land, which needs Met Office-only data.
+
+## Status (2026-12-07, cloud) — every runnable case end to end
+- Global cases: glob-aqua, glob-gal10 (full physics), glob-aqua-dyn, glob-gal10-dyn, glob-aqua-mpi6 and glob-gal10-mpi6 (6 processes) are
+  IDENTICAL to the Fortran, each with a `regression_atm_glob_*` test.
+- The port's XIOS set-up defines lfric_atm's multidata axes and zoom axes.
+- Left: ukca_land, which needs Met Office-only data. Real global configurations need what the survey above lists:
+  start dumps, ancillaries, climatologies and orography.
+
+## Status (2026-12-10) — the rest is tracked in ATM_SUITE_ROADMAP.md
+The Met Office rose-stem suite's lfric_atm tasks are now the list of what is left: `ATM_SUITE_ROADMAP.md` gives,
+for each, the inputs it needs, whether it can run here, and the port's first refusal. Fixed on the way: physics
+fields on surface tiles and sea-ice categories are sized from their axes (a run with several ice categories
+corrupted memory), every UM level set is ported, and `wind_mono_top` is ported (`regression_atm_glob_gal10_80km`:
+the suite's nwp_gal10-C12 from an analytic start, identical over 24 steps). coma9, comorph_tb and comorph_dev match too
+(2026-12-11: graupel transport, CoMorph melting switch-off). Next: global configurations from the roadmap.

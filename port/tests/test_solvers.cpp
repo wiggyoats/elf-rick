@@ -113,11 +113,13 @@ TEST_CASE("The tridiagonal column solve inverts its operator") {
           m(cell, i, 2) = i < nlayers - 1 ? r_solver(-1.5) : r_solver(0);
         }
       });
+  Kokkos::fence();
 
   const SolverField x(w3), y(w3);
   const auto xd = x.data(), yd = y.data();
   Kokkos::parallel_for(
       "rhs", Kokkos::RangePolicy<>(0, w3->undf()), KOKKOS_LAMBDA(const int df) { xd(df) = r_solver(1 + df % 13); });
+  Kokkos::fence();
   ops::ColumnwiseSolveWork work;
   ops::columnwise_op_appinv(y, x, a, work);
 

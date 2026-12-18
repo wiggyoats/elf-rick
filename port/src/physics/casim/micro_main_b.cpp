@@ -3,6 +3,7 @@
 #include <array>
 #include <initializer_list>
 
+#include "physics/casim/aerosol_routines.hpp"
 #include "physics/casim/micro_main.hpp"
 
 #include "physics/casim/accretion.hpp"
@@ -328,7 +329,24 @@ void microphysics_common(int nxy_inner_loop, int ixy_outer, int is_in, int js_in
     for (iq = 1; iq <= nq; ++iq)
       for (k = 1; k <= nz; ++k) qfields(k, iq, ixy_inner) = qfields_mod(k, iq, ixy_inner);
 
-    if (aerosol_option > 0) throw std::runtime_error("microphysics_common: aerosol_option > 0 not ported");
+    if (aerosol_option > 0) {
+      const int na = aerofields.ub(2);
+      for (int ia = 1; ia <= na; ++ia)
+        for (k = 1; k <= nz; ++k) {
+          aerofields_in(k, ia, ixy_inner) = aerofields(k, ia, ixy_inner);  // initial values of aerosol
+          aerofields_mod(k, ia, ixy_inner) = aerofields(k, ia, ixy_inner);
+        }
+      for (int ia = 1; ia <= na; ++ia)
+        for (k = 1; k <= nz; ++k) {
+          if (l_tendency_loc)  // parent model uses tendencies
+            aerofields_mod(k, ia, ixy_inner) = aerofields_in(k, ia, ixy_inner) + dt * daerofields(k, ia, ixy_inner);
+          else  // parent model uses increments
+            aerofields_mod(k, ia, ixy_inner) = aerofields_in(k, ia, ixy_inner) + daerofields(k, ia, ixy_inner);
+        }
+      if (l_process) throw std::runtime_error("microphysics_common: tidy_ain (l_process) not ported");
+      for (int ia = 1; ia <= na; ++ia)
+        for (k = 1; k <= nz; ++k) aerofields(k, ia, ixy_inner) = aerofields_mod(k, ia, ixy_inner);
+    }
   }  // ixy_inner
 
   // switch n and ixy_inner loop using an "if" condition
@@ -353,7 +371,12 @@ void microphysics_common(int nxy_inner_loop, int ixy_outer, int is_in, int js_in
         if (precondition(k, ixy_inner)) any_precondition = true;
       if (any_precondition) {
         // Derive aerosol distribution parameters
-        if (aerosol_option > 0) throw std::runtime_error("microphysics_common: aerosol_option > 0 not ported");
+        if (aerosol_option > 0) {
+          V2<double> af = slice3(aerofields, ixy_inner);
+          V2<double> qf = slice3(qfields, ixy_inner);
+          examine_aerosol(af, qf, aerophys, aerochem, aeroact, dustphys, dustchem, dustact, aeroice,
+                          dustliq, 1);
+        }
 
         // collect the columns that have "precondition" true
         n_inner = n_inner + 1;

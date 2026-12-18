@@ -8,6 +8,7 @@
 // semi-implicit time stepping.
 #pragma once
 
+#include <map>
 #include <array>
 #include <functional>
 #include <memory>
@@ -41,6 +42,8 @@ struct NamelistTransport {
   std::vector<std::string> field_names;
   std::vector<int> scheme, splitting, equation_form, horizontal_monotone, vertical_monotone;
   std::vector<bool> log_space, reversible, enforce_min_value;
+  bool transport_ageofair = false;  // the age-of-air tracer (transported with the 'pos_tracer' settings)
+  int ageofair_reset_level = 0;     // its levels from the surface that are reset to zero each step
   bool oned_reconstruction = false, cheap_update = false, use_density_predictor = false, consistent_metric = false;
   double cap_density_predictor = 0.5;
   std::string operators, panel_edge_treatment, substep_transport, calculate_detj;
@@ -51,6 +54,11 @@ struct NamelistTransport {
   int ffsl_inner_order = 0, ffsl_outer_order = 1, dep_pt_stencil_extent = 3;
   bool ffsl_unity_3d = false, panel_edge_high_order = true, adjust_vhv_wind = false, share_stencil_extent = true;
   bool wind_mono_top = false;
+  bool native_w2_wind_transport = false;  // the wind split into W2H and Wtheta parts (FFSL path only)
+  int wind_mono_top_depth = 0;
+  // mr_indices_mod's nummr_to_transport as um_physics_init sets it: the mixing ratios transported (the rest copied);
+  // 4 (v, cl, r, s), 5 with UM microphysics and modified graupel, 6 with CASIM
+  int nummr_to_transport = 4;
   bool theta_dispersion_correction = false;
   std::string theta_variable = "dry";  // dry, virtual_dry (moist is not ported)
   bool adjust_theta = false;
@@ -73,6 +81,7 @@ struct NamelistSemiImplicitSolver {
   std::string si_method, si_preconditioner, eliminate_variables;
   r_def si_tolerance = 0.0, mixed_solver_a_tol = 0.0, reference_reset_time = 0.0;
   int si_maximum_iterations = 0, gcrk = 0;
+  r_def chebyshev_lmin = 0.0, chebyshev_lmax = 0.0;  // si_method 'chebyshev'
   bool split_w = true, monitor_convergence = true, fail_on_non_converged = true, guess_np1 = false;
   // helmholtz_solver
   std::string pressure_method, pressure_preconditioner;
@@ -122,6 +131,8 @@ struct Settings {
     bool conservative_diffusion = false, density_weighted = false, fullstress = false;
     bool use_geo = false;  // smag_l_calc = 'UseGeo'
     bool fast_um = false;  // smagorinsky_placement = 'fast' with the UM boundary layer: done by the fast physics (see atm_physics)
+    bool outer_um = false;  // placement 'outer' with the UM boundary layer: after the fast physics of each outer iteration
+    bool end_um = false;    // placement 'end' with the UM boundary layer: in mixing_alg at the end of the step
   } smagorinsky;
   std::string eos_method, moisture_formulation;
   // idealised test and initial state
@@ -142,6 +153,24 @@ struct Settings {
   r_def gravity, cp, rd, p_zero, kappa, planet_radius;
   // orography: 'none' or 'analytic' (the DCMIP 2.0.0 mountain on the sphere)
   std::string orog_init_option = "none", orog_profile;
+  int orography_order = 2;  // &orography: the order of the surface altitude's W0 nodes + 1
+  // init_option 'fd_start_dump' (with use_physics): the initial state read from a UM2LFRic start dump
+  // (start_dump.cpp); only ancil_option 'none' is ported, so the dump's soil, snow and tile fields are not read
+  struct StartDump {
+    bool on = false;
+    std::string path, exner_method = "hydrostatic";
+    int eos_height = 0;
+    bool sort_theta = false;
+  } start_dump;
+  // ancil_option 'fixed' or 'updating' (ancil.cpp): the ancillary files are read at start-up (and with 'updating' again as the clock runs); their directory and the
+  // paths of the &files namelist (relative to it, without the .nc)
+  struct Ancil {
+    bool on = false;
+    bool updating = false;  // ancil_option 'updating': the time-varying ancillaries follow the clock (ancil.hpp Updater)
+    std::string directory;
+    std::string easy_directory;  // ea_ancil_directory: the easy aerosol files' directory
+    std::map<std::string, std::string> path;  // &files key (e.g. "soil_ancil_path") -> path
+  } ancil;
   struct Dcmip200 {
     r_def mountain_height = 0, radius = 0, osc_half_width = 0, lambda_centre = 0, phi_centre = 0;
   } dcmip200;
@@ -179,7 +208,17 @@ PwLinearWind pw_linear;
     int inner_width_ns = 0, inner_width_ew = 0, edge_cells_ns = 0, edge_cells_ew = 0;
     bool normal_only = true;
     std::string blend_frequency = "inner", lbc_option = "none";
+    // lbc_option 'um2lfric_file': the LBC file (&files lbc_directory, lbc_filename) and &boundaries lbc_eos_height
+    std::string lbc_directory, lbc_filename;
+    int lbc_eos_height = 0;
+    bool casim_lbc = false;  // um2lfric LBCs with CASIM: its number fields' blending zone is set
     r_def tau_r = 1.0;
+    // lbc_method 'onion_layer' (on a non-periodic mesh): the blending zone in cells from the mesh's edge
+    bool onion = false;
+    std::vector<r_def> blending_weights, blending_weights_w2v;
+    int solver_boundary_depth = 0, transport_boundary_depth = 0;
+    std::string transport_overwrite_freq = "final";
+    bool non_periodic = false;  // base_mesh topology
   } lam;
 
   struct Physics {  // use_physics: &section_choice, &physics, &initialization
@@ -198,8 +237,45 @@ PwLinearWind pw_linear;
     bool theta_relaxation = false, vapour_relaxation = false, wind_relaxation = false;
     ProfileForcing theta_relax, vapour_relax, wind_relax;       // &theta_relax, &vapour_relax, &wind_relax
     bool um_physics = false;  // lfric_atm's UM/JULES schemes (atm_physics.cpp)
+    // &energy_correction: 'none', 'diag' (the correction is computed and logged) or 'apply' (it also heats the model);
+    // the correction is updated when a multiple of reset_hours hours has passed
+    std::string encorr_usage = "none";
+    int encorr_reset_hours = 0;
     std::string unported;  // the first physics option set that the port lacks, if any
   } physics;
+  // &section_choice iau, iau_surf and iau_sst, and &iau: the incremental analysis update (iau.cpp): the modes 'instantaneous' (added
+  // once, to the initial state), 'time_window' (added over the window) and 'time_mixed' (the analysis increments instantaneous, the
+  // control-pert increments over the window), with analysis, control-pert (pertinc), additive inflation (addinf) and bias
+  // correction (bcorr) increments, the last three also as tendencies, the multifile reads of analysis, addinf and bcorr increments,
+  // the level-one temperature, and the land-surface and SST increments
+  struct Iau {
+    struct File {  // a &iau_ainc_io, &iau_addinf_io or &iau_bcorr_io instance: a file read from a step on (start_time seconds)
+      std::string name, filename;
+      int start_time = 0;
+    };
+    bool on = false;
+    std::string mode = "instantaneous", path;  // &iau iau_mode; &files iau_path
+    bool pc2 = false, wet_density = false;
+    bool tendency_ainc = false, tendency_pertinc = false, tendency_addinf = false, tendency_bcorr = false;
+    bool use_pertinc = false, use_addinf = false, use_bcorr = false, use_level_one_temp = false, ainc_multifile = false;
+    bool surf = false, sst = false;  // section_choice iau_surf, iau_sst
+    std::string pert_path, addinf_path, bcorr_path, surf_path, sst_path;  // &files iau_pert_path, ...
+    std::vector<File> ainc_io, addinf_io, bcorr_io;
+    int ts_start = 1, window_length = 0;
+  } iau;
+  // &nudging, &files nudging_directory and nudging_filename (nudging.cpp): theta and the wind relaxed towards a reference
+  // file when &external_forcing theta_forcing and wind_forcing are 'nudging'
+  struct Nudging {
+    bool on = false;
+    bool coarse = false;      // multires_coupling coarse_nudging: the reference fields and the relaxation on the nudging mesh
+    std::string mesh_name;    // multires_coupling nudging_mesh_name (with coarse_nudging)
+    std::string method = "convolution", source = "ecmwf", directory, filename;
+    double relax_time_theta = 0, relax_time_u = 0, relax_time_v = 0;  // hours
+    double spinup_start = 0, spinup_end = 0, stop_time = 0;           // hours
+    int level_bottom = 0, level_taper_bottom = 0, level_taper_top = 0, level_top = 0, min_tropopause_level = 0, num_ref_data_levels = 137;
+    int spectral_kmax = 0, spectral_kmin = 0, spectral_stencil_extent = 0;
+    double spectral_envelope_width = 0;
+  } nudging;
   // &initial_temperature perturb='random': Gaussian-free uniform noise of +-size on theta between start and end (m)
   bool theta_perturb_random = false;
   r_def theta_pert_size = 0, theta_pert_start = 0, theta_pert_end = 0;
@@ -231,23 +307,30 @@ struct TransportConstants {
   lfric::Field detj_at_w2;        // det J at W2 nodes, averaged between the cells sharing a face
   lfric::Field detj_at_w2_above;  // as detj_at_w2, but vertical faces take the cell above
   lfric::Field detj_at_w2_below;  // ... or the cell below
-  // Reconstruction weights of the method-of-lines scheme.
-  Kokkos::View<r_def**> hori_w3_mol_coeffs;       // (cell, 4 faces x stencil cells)
-  // Vertical weights, (cell, level x values per level): the "reversible" set
+  // Reconstruction weights of the method-of-lines scheme, as the Fortran holds them: multidata fields, ndata first
+  // (transport_constants_mod).
+  // Horizontal: W3 on the 2D mesh, ndata = 4 faces x stencil cells.
+  lfric::Field hori_w3_mol_coeffs;
+  // Vertical weights, Wtheta, ndata values per level: the "reversible" set
   // (two cells centred on a face) and the upwind-biased set (three cells).
-  Kokkos::View<r_def**> rev_vert_w3_mol_coeffs, vert_w3_mol_coeffs;
+  lfric::Field rev_vert_w3_mol_coeffs, vert_w3_mol_coeffs;
   // W3 -> W2 operators projecting a Cartesian velocity component onto the wind.
   std::array<lfric::Operator, 3> project_to_w2;
-  Kokkos::View<r_def**> hori_wt_mol_coeffs;       // as hori_w3, for fields on Wtheta
-  // (cell, level, point): vertical derivative weights, centred and upwind-biased
-  Kokkos::View<r_def***> rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
+  lfric::Field hori_wt_mol_coeffs;                // as hori_w3, for fields on Wtheta
+  // Vertical derivative weights (Wtheta, ndata = 2 (order + 1) per level), centred and upwind-biased
+  lfric::Field rev_vert_wt_mol_coeffs, vert_wt_mol_coeffs;
+  lfric::Field height_wth_shifted;  // get_height_fv(shifted mesh, Wtheta), for the Koren limiter
   lfric::Field mm_wtheta_lumped_inv;              // 1 / (row sums of the Wtheta mass matrix)
   lfric::Field mm_wtheta_diag;                    // diagonal of the Wtheta mass matrix
   // panel_edge_treatment = 'extended_mesh': halo cells across a panel edge
   // seen in the owned panel's coordinates, and the remap weights onto them.
   std::array<lfric::Field, 3> extended_chi;
-  Kokkos::View<r_def**> ext_remap_weights;  // (cell, n); empty or no remap where src < 0
-  Kokkos::View<int**> ext_remap_src;        // (cell, n): first dof of the source cell's column
+  // The remap weights and indices (get_extended_mesh_weights / _indices): W3 multidata data on the 2D mesh, two
+  // values per cell (the linear remap), computed for every cell out to the edge of the halo and never exchanged.
+  // An index is the position of a source cell in the line of cells through the halo cell (zero-based).
+  lfric::View<r_def*> ext_remap_weights;
+  lfric::View<int*> ext_remap_indices;
+  std::shared_ptr<const lfric::FunctionSpace> ext_remap_fs;
 };
 
 // Which time-stepping scheme is calling transport: it decides the wind the
@@ -269,6 +352,10 @@ struct TransportOuterState {
   const lfric::Field* rho_d_n = nullptr;
   // The physics tracers' transport (tracer_transport.hpp), called after the potential temperature's.
   std::function<void(FfslTransport&)> tracer_hook;
+  // TR-BDF2: the dry density at the start of the step, and the dry mass flux
+  // built up over the step (with moisture, the tracers' reference flux).
+  const lfric::Field* rho_d_n_start = nullptr;
+  const lfric::Field* total_dry_flux = nullptr;
 };
 void gungho_transport_control_alg(Model& model, const Bundle& advection_inc, const Bundle& advected_fields,
                                   const lfric::Field& wind_np1, const lfric::Field& wind_n, Stepper stepper,
@@ -311,12 +398,18 @@ struct LevelRef {
 };
 
 struct PhysicsFields;  // physics.hpp
+struct EnergyCorrection;  // energy_correction.hpp
 class AtmPhysics;      // atm_physics.hpp
 struct LamFields;      // lam.hpp
 struct FfslState;  // ffsl.cpp: constants and caches of FFSL transport
+struct IauState;   // iau.cpp: the analysis increments
+struct NudgingState;  // nudging.cpp: the reference file's fields and time axis
 struct Model;
 // The diagonal of the W3 mass matrix: each cell's volume (transport.cpp).
 const lfric::Field& get_detj_at_w3(Model& model);
+const lfric::Field& get_mm_w3_diag(Model& model);  // get_detj_at_w3_fv on the prime mesh
+lfric::Field compute_detj_at_w3_extended(const lfric::Coordinates& coords,
+                                         const std::shared_ptr<const lfric::FunctionSpace>& w3);
 const lfric::Field& get_detj_at_w2(Model& model);  // get_detj_at_w2_fv (transport.cpp)
 lfric::Field compute_detj_at_w2(const lfric::Coordinates& coordinates,
                                 const std::shared_ptr<const lfric::FunctionSpace>& w2);  // on any mesh
@@ -348,6 +441,9 @@ struct Model {
   std::unique_ptr<MeshLevel> shifted;                      // LFRic's SHIFTED mesh, when transport needs it
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
+  std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
+  std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
+  std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
   std::unique_ptr<lfric::io::Output> output;               // diagnostic output (XIOS), when use_xios_io
 

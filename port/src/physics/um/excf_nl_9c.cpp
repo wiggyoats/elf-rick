@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "physics/fortran.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/excfnl_cci.hpp"
 #include "physics/um/excfnl_compin.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
@@ -49,10 +50,24 @@ void excf_nl_9c(int n, int bl_levels, BLDiag& BL_diag, V2<double> rdz, V2<double
   auto seg_end = [&](int ii) { return (ii + bl_seg - 1) < n ? (ii + bl_seg - 1) : n; };
 
   // l_rp2 false
-  const double a_ent_1 = 0.23;
-  const double g1 = 0.85;
+  namespace rp = stochastic_physics_run_mod;
+  const double a_ent_1 = rp::l_rp2 ? rp::a_ent_1_rp[rp::rp_idx - 1] : 0.23;  // entrainment parameter
+  const double g1 = rp::l_rp2 ? rp::g1_rp[rp::rp_idx - 1] : 0.85;            // velocity scale parameter
   (void)g1;
-  const double a_ent_shr = a_ent_shr_nml * a_ent_1 / 0.23;
+  double a_ent_shr;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    // (UPSTREAM_ISSUES N19: stph_rp_main_alg sets the whole of a_ent_1_rp to the perturbed value, so the first
+    // branch is not taken once the scheme has run)
+    const double amin = rp::a_ent_1_rp[rp::rp_min_idx - 1], amax = rp::a_ent_1_rp[rp::rp_max_idx - 1];
+    if (amin < 0.23 && amax > 0.23)
+      a_ent_shr = ((a_ent_1 - amin) / (amax - 0.23)) *
+                  ((rp::a_ent_shr_rp_max * (a_ent_1 - 0.23) / (amax - amin)) -
+                   (rp::a_ent_shr_rp * (a_ent_1 - amax) / (0.23 - amin)));
+    else
+      a_ent_shr = rp::a_ent_shr_rp * a_ent_1 / 0.23;
+  } else {
+    a_ent_shr = a_ent_shr_nml * a_ent_1 / 0.23;
+  }
   (void)a_ent_shr_nml;
 
   A1<double> rhokm_surf_ent(1, n), rhokm_top_ent(1, n), rhokm_dsct_ent(1, n), rhokm_dsct_top_ent(1, n), v_top(1, n),

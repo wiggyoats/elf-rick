@@ -7,6 +7,7 @@
 #include <string>
 
 #include "physics/fortran.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
 #include "physics/um/farray.hpp"
 #include "physics/um/f2c_rt.hpp"
 #include "physics/jules/modules/jules_albedo_mod.hpp"
@@ -162,10 +163,15 @@ void albpft(lg l_getprofile, int land_pts, int ilayers, int albpft_call, int* su
   } }
   { const int _e7 = npft;
   for (n = 1; n <= _e7; ++n) {
-    omega_arr(1) = omega[n - 1];
-    omega_arr(2) = omnir[n - 1];
-    alpa_arr(1) = alpar[n - 1];
-    alpa_arr(2) = alnir[n - 1];
+    // (with RP2b the Fortran first sets alnir, alpar, omega and omnir to the perturbed values: lines 239-246)
+    {
+      namespace rp = stochastic_physics_run_mod;
+      const bool rp2b = rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b;
+      omega_arr(1) = rp2b ? rp::omega_rp[n - 1] : omega[n - 1];
+      omega_arr(2) = rp2b ? rp::omnir_rp[n - 1] : omnir[n - 1];
+      alpa_arr(1) = rp2b ? rp::alpar_rp[n - 1] : alpar[n - 1];
+      alpa_arr(2) = rp2b ? rp::alnir_rp[n - 1] : alnir[n - 1];
+    }
     if (l_albedo_obs) {
       omegal_arr(1) = omegal[n - 1];
       omegal_arr(2) = omnirl[n - 1];

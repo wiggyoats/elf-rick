@@ -1,4 +1,5 @@
 // lsp_moments (UM large_scale_precipitation/lsp_moments.f90), 64-bit version.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_moments.hpp"
 
 #include <cmath>
@@ -20,8 +21,8 @@ void lsp_moments(int points, const double* rho, const double* t, const double* q
   const double gl_c[3] = {0.806856, 0.00581022, 0.0456723};
   const double smallnum = 2.2e-14;
 
-  std::vector<double> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
-  std::vector<double> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
+  svec<double> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
+  svec<double> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
 
   const double ai = mphys_inputs_mod::ai;
   const double bi = mphys_inputs_mod::bi;
@@ -88,8 +89,8 @@ void lsp_moments(int points, const float* rho, const float* t, const float* qcf,
   const float gl_c[3] = {0.806856f, 0.00581022f, 0.0456723f};
   const float smallnum = 2.2e-14f;
 
-  std::vector<float> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
-  std::vector<float> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
+  svec<float> temp_in(points + 1), tc_1_in(points + 1), tc_2_in(points + 1);
+  svec<float> temp_out(points + 1), tc_1_out(points + 1), tc_2_out(points + 1);
 
   const float ai = float(mphys_inputs_mod::ai);
   const float bi = float(mphys_inputs_mod::bi);

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
 #include "physics/jules/hydrol_jls.hpp"
 #include "physics/jules/infiltration_rate_jls.hpp"
@@ -116,15 +117,39 @@ void jules_extra_code(
     const int32_t* map_snow) {
   using jules_control_init_mod::n_land_tile;  // nsurft
   const int nsurft = n_land_tile;
-  int land_pts = 0;
+  // Whole-domain land and soil point counts: the chunks below must behave as the whole-domain call does.
+  int land_pts_domain = 0;
+  bool any_soil_domain = false;
   for (int i = 1; i <= seg_len; ++i) {
     // flandg(i,1) = min(sum of the tile fractions of the nsurft tiles, 1)
     double flandg = 0.0;
     for (int n = 1; n <= nsurft; ++n) flandg = flandg + tile_fraction[map_tile[(i - 1) * ndf_tile] + n - 1 - 1];
     flandg = std::min(flandg, 1.0);
+    if (flandg > 0.0) {
+      land_pts_domain = land_pts_domain + 1;
+      // soil point: smvcst(l,1,1) > 0
+      if (soil_moist_sat[map_2d[(i - 1) * ndf_2d] - 1] > 0.0) any_soil_domain = true;
+    }
+  }
+  if (land_pts_domain == 0) return;
+  const int soil_pts_domain = any_soil_domain ? 1 : 0;  // only whether it is zero matters
+
+  // The columns are independent: they are processed in fixed chunks, in parallel; inside a chunk the column index i
+  // runs 1..seg_len and the dof maps are read at column c0 + i.
+  for_column_chunks("jules_extra", seg_len, [&](const int c0, const int seg_len) {
+  int land_pts = 0;
+  for (int i = 1; i <= seg_len; ++i) {
+    double flandg = 0.0;
+    for (int n = 1; n <= nsurft; ++n) flandg = flandg + tile_fraction[map_tile[(c0 + i - 1) * ndf_tile] + n - 1 - 1];
+    flandg = std::min(flandg, 1.0);
     if (flandg > 0.0) land_pts = land_pts + 1;
   }
-  if (land_pts == 0) return;
+  if (land_pts == 0) {
+    // the whole-domain call writes zero snow mass for the columns without land
+    if (jules_hydrology_mod::l_hydrology && grid_snow_mass)
+      for (int i = 1; i <= seg_len; ++i) grid_snow_mass[map_2d[(c0 + i - 1) * ndf_2d] - 1] = 0.0;
+    return;
+  }
 
   const int ntype = jules_surface_types_mod::ntype, npft = jules_surface_types_mod::npft;
   const int sm_levels = jules_soil_mod::sm_levels, nsmax = jules_snow_mod::nsmax;
@@ -134,11 +159,11 @@ void jules_extra_code(
   theta_field_sizes::t_i_length = seg_len;
   theta_field_sizes::t_j_length = 1;
   auto at = [](auto* a, int idx) -> decltype(a[0])& { return a[idx - 1]; };
-  auto mtile = [&](int d, int i) { return map_tile[(d - 1) + (i - 1) * ndf_tile]; };
-  auto m2d = [&](int d, int i) { return map_2d[(d - 1) + (i - 1) * ndf_2d]; };
-  auto mpft = [&](int d, int i) { return map_pft[(d - 1) + (i - 1) * ndf_pft]; };
-  auto msoil = [&](int d, int i) { return map_soil[(d - 1) + (i - 1) * ndf_soil]; };
-  auto msnow = [&](int d, int i) { return map_snow[(d - 1) + (i - 1) * ndf_snow]; };
+  auto mtile = [&](int d, int i) { return map_tile[(d - 1) + (c0 + i - 1) * ndf_tile]; };
+  auto m2d = [&](int d, int i) { return map_2d[(d - 1) + (c0 + i - 1) * ndf_2d]; };
+  auto mpft = [&](int d, int i) { return map_pft[(d - 1) + (c0 + i - 1) * ndf_pft]; };
+  auto msoil = [&](int d, int i) { return map_soil[(d - 1) + (c0 + i - 1) * ndf_soil]; };
+  auto msnow = [&](int d, int i) { return map_snow[(d - 1) + (c0 + i - 1) * ndf_snow]; };
   auto Z1 = [&](int a) { return A1<double>(1, a, 0.0); };
   auto Z2 = [&](int a, int b) { return A2<double>(1, a, 1, b, 0.0); };
   auto Z3 = [&](int a, int b, int c) { return A3<double>(1, a, 1, b, 1, c, 0.0); };
@@ -390,7 +415,7 @@ void jules_extra_code(
            resp_s_soilt, cs_ch4, fch4_acc, substr_ch4, mic_ch4, mic_act_ch4, acclim_ch4, n_inorg_avail_pft,
            n_inorg_soilt_lyrs, n_leach_gb_acc, canopy_gb, smc_soilt, drain_soilt, dun_roff_soilt, sub_surf_roff_gb,
            surf_roff_gb, tot_tfall_gb, tot_tfall_surft, w_flux_soilt, qbase_soilt, qbase_l_soilt, qbase_zw_soilt,
-           fch4_wetl_soilt, fch4_wetl_cs_soilt, fch4_wetl_npp_soilt, fch4_wetl_resps_soilt, n_leach_soilt);
+           fch4_wetl_soilt, fch4_wetl_cs_soilt, fch4_wetl_npp_soilt, fch4_wetl_resps_soilt, n_leach_soilt, soil_pts_domain);
 
     A2<double> snow_mass_ij(1, seg_len, 1, 1, 0.0);
     for (int l = 1; l <= lf; ++l) {
@@ -447,6 +472,7 @@ void jules_extra_code(
       for (int n = 1; n <= nsurft; ++n)
         for (int l = 1; l <= lf; ++l) at(throughfall, mtile(1, land_index(l)) + n - 1) = tot_tfall_surft(l, n);
   }
+  });
 }
 
 namespace {

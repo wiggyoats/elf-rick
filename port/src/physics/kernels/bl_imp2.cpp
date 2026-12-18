@@ -6,8 +6,11 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "physics/column_chunks.hpp"
 #include "physics/fortran.hpp"
+#include "physics/hoc/gen/ls_arcld.hpp"
 #include "physics/kcap.hpp"
+#include "physics/um/modules/atm_fields_bounds_mod.hpp"
 #include "physics/um/bdy_impl4.hpp"
 #include "physics/um/bm_ctl.hpp"
 #include "physics/um/bl_lsp.hpp"
@@ -44,11 +47,11 @@ struct Config {
 }  // namespace
 
 void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop, const double* wetrho_in_wth,
-                  const double* /*exner_in_w3*/, const double* exner_in_wth, const double* theta_latest,
+                  const double* exner_in_w3, const double* exner_in_wth, const double* theta_latest,
                   const double* height_w3, const double* height_wth, const int32_t* ntml_2d,
                   const int32_t* cumulus_2d, double* dtheta_bl, const double* diss_u, const double* diss_v,
                   double* m_v, double* m_cl, const double* m_ci, double* m_s, double* cf_area, double* cf_ice,
-                  double* cf_liq, double* cf_bulk, double* cca, double* ccw, const double* /*rh_crit_wth*/,
+                  double* cf_liq, double* cf_bulk, double* cca, double* ccw, const double* rh_crit_wth,
                   const double* dsldzm, const double* mix_len_bm, const double* wvar,
                   const double* gradrinr, const double* tau_dec_bm, const double* tau_hom_bm,
                   const double* tau_mph_bm, double* rhokh_bl, const double* bq_bl, const double* bt_bl,
@@ -375,7 +378,35 @@ void bl_imp2_code(int32_t nlayers, int32_t seg_len, int32_t outer, int32_t loop,
         if (outer == cfg.outer_iterations)
           for (int i = 1; i <= n; ++i) z_lcl[d2(i) - 1] = zlcl_mix(i);
       } else if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith) {
-        throw std::runtime_error("bl_imp2: Smith cloud scheme (ls_arcld) not ported");
+        // Smith cloud scheme (Section BL.4b): Tl and qT to T, q and qcl, and the cloud fractions (ls_arcld,
+        // translated in physics/hoc). The run passes the whole domain (n = ncells: um_sizes_init(ncells)).
+        A2<double> rhcpt(1, n, 1, nlayers), p_rho_levels(1, n, 1, nlayers), p_rho_minus_one(1, n, 0, nlayers),
+            qcf_total(1, n, 1, nlayers);
+        A1<double> xx_cos_theta_latitude(1, n);  // (never set in the Fortran; ls_arcld does not read it here)
+        for (int i = 1; i <= n; ++i)
+          for (int k = 1; k <= nlayers; ++k) {
+            rhcpt(i, k) = rh_crit_wth[wth(i) + k - 1];
+            p_rho_levels(i, k) = p_zero * frpow(exner_in_w3[w3(i) + k - 1 - 1], 1.0 / kappa);
+          }
+        for (int i = 1; i <= n; ++i) p_rho_minus_one(i, 0) = p_theta_levels(i, 0);
+        for (int k = 1; k <= nlayers - 1; ++k)
+          for (int i = 1; i <= n; ++i) p_rho_minus_one(i, k) = p_rho_levels(i, k + 1);
+        for (int i = 1; i <= n; ++i) p_rho_minus_one(i, nlayers) = 0.0;
+        constexpr int levels_per_level = 3;
+        const int large_levels = (nlayers - 2) * levels_per_level + 2;
+        for (int k = 1; k <= nlayers; ++k)
+          for (int i = 1; i <= n; ++i)
+            qcf_total(i, k) = mphys_inputs_mod::l_mcr_qcf2 ? qcf_latest(i, k) + qcf2_latest(i, k) : qcf_latest(i, k);
+        std::vector<lg> cumulus_l(std::size_t(n), 0);
+        for (int i = 1; i <= n; ++i) cumulus_l[std::size_t(i - 1)] = cumulus(i) != 0;
+        int error_code = 0;
+        atm_fields_bounds_mod::set_bounds_all(n, 1, nlayers);
+        hoc::ls_arcld(&p_theta_levels(1, 0), rhcpt.v.data(), &p_rho_minus_one(1, 0), n, 1, bl_levels,
+                      levels_per_level, large_levels, xx_cos_theta_latitude.v.data(), ntml.v.data(), cumulus_l.data(),
+                      gen_phys_inputs_mod::l_mr_physics, qcf_total.v.data(), t_latest.v.data(), q_latest.v.data(),
+                      qcl_latest.v.data(), area_cloud_fraction.v.data(), cf_latest.v.data(), cfl_latest.v.data(),
+                      cff_latest.v.data(), error_code);
+        atm_fields_bounds_mod::set_bounds_all(1, 1, nlayers);
       } else {
         // Bimodal cloud scheme (Section BL.4v)
         A1<double> zhsc(1, n), bl_type_7(1, n);
@@ -525,6 +556,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   gen_phys_inputs_mod::l_mr_physics = true;
   cloud_inputs_mod::init_precip_cloud(c);
   cloud_inputs_mod::init_bl_cloud(c);
+  cloud_inputs_mod::init_cloud_area(c);
   cloud_inputs_mod::init_pc2_homog_g_method(c);
   cloud_inputs_mod::init_pc2_initiation(c);
   cv_run_mod::init(c);
@@ -542,24 +574,29 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   // CASIM: l_casim only skips pc2_bl_inhom_ice and the m_s update (done in bl_imp2_code)
   if (mphys_inputs_mod::l_casim) mphys_inputs_mod::l_mcr_qcf2 = true;  // um_physics_init_mod, microphysics_casim
 
-  bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), r.i4s("ncell_2d_no_halos"), r.i4s("outer"), r.i4s("loop"),
-               r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),
-               r.r8("height_w3_data"), r.r8("height_wth_data"), r.i4("ntml_data"), r.i4("cumulus_data"),
-               r.r8("dtheta_bl_data"), r.r8("diss_u_data"), r.r8("diss_v_data"), r.r8("mr_data"),
-               r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"), r.r8("cf_area_data"), r.r8("cf_fro_data"),
-               r.r8("cf_liq_data"), r.r8("cf_bulk_data"), r.r8("cca_data"), r.r8("ccw_data"), r.r8("rh_crit_data"),
-               r.r8("dsldzm_data"), r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"),
-               r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"), r.r8("rhokh_data"),
-               r.r8("bq_bl_data"), r.r8("bt_bl_data"), r.r8("fqw_data"), r.r8("ftl_data"),
-               r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"), r.r8("thetal_inc_leonard_data"),
-               r.r8("mt_inc_leonard_data"), r.r8("z_lcl_data"), r.r8("inv_depth_data"),
-               r.r8("qcl_at_inv_top_data"), r.r8("zh_nonloc_data"), r.r8("zh_data"), r.r8("zhsc_data"),
-               r.i4("bl_type_ind_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"),
-               r.r8("dtl_nt_data"), r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("fqw_star_data"),
-               r.r8("ftl_star_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta"),
-               r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3"), r.i4s("ndf_ads1_ntml"),
-               r.i4s("undf_ads1_ntml"), r.i4("map_ads1_ntml"), r.i4s("ndf_ads2_bl_type_ind"),
-               r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind"));
+  // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
+  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  // (the Smith scheme's ls_arcld reads the module bounds (pdims, tdims): one chunk of every column)
+  for_column_chunks("bl_imp2_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
+    bl_imp2_code(r.i4s("nlayers_wetrho_in_wth"), n, r.i4s("outer"), r.i4s("loop"),
+                 r.r8("wetrho_in_wth_data"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_latest_data"),
+                 r.r8("height_w3_data"), r.r8("height_wth_data"), r.i4("ntml_data"), r.i4("cumulus_data"),
+                 r.r8("dtheta_bl_data"), r.r8("diss_u_data"), r.r8("diss_v_data"), r.r8("mr_data"),
+                 r.r8("mr_1_data"), r.r8("mr_2_data"), r.r8("mr_3_data"), r.r8("cf_area_data"), r.r8("cf_fro_data"),
+                 r.r8("cf_liq_data"), r.r8("cf_bulk_data"), r.r8("cca_data"), r.r8("ccw_data"), r.r8("rh_crit_data"),
+                 r.r8("dsldzm_data"), r.r8("mix_len_bm_data"), r.r8("wvar_data"), r.r8("gradrinr_data"),
+                 r.r8("tau_dec_bm_data"), r.r8("tau_hom_bm_data"), r.r8("tau_mph_bm_data"), r.r8("rhokh_data"),
+                 r.r8("bq_bl_data"), r.r8("bt_bl_data"), r.r8("fqw_data"), r.r8("ftl_data"),
+                 r.r8("dtrdz_tq_bl_data"), r.r8("rdz_w3_data"), r.r8("thetal_inc_leonard_data"),
+                 r.r8("mt_inc_leonard_data"), r.r8("z_lcl_data"), r.r8("inv_depth_data"),
+                 r.r8("qcl_at_inv_top_data"), r.r8("zh_nonloc_data"), r.r8("zh_data"), r.r8("zhsc_data"),
+                 r.i4("bl_type_ind_data"), r.r8("dqw_data"), r.r8("dtl_data"), r.r8("dqw_nt_data"),
+                 r.r8("dtl_nt_data"), r.r8("qw_data"), r.r8("tl_data"), r.r8("ct_ctq_data"), r.r8("fqw_star_data"),
+                 r.r8("ftl_star_data"), r.i4s("ndf_wtheta"), r.i4s("undf_wtheta"), r.i4("map_wtheta") + first * r.i4s("ndf_wtheta"),
+                 r.i4s("ndf_w3"), r.i4s("undf_w3"), r.i4("map_w3") + first * r.i4s("ndf_w3"), r.i4s("ndf_ads1_ntml"),
+                 r.i4s("undf_ads1_ntml"), r.i4("map_ads1_ntml") + first * r.i4s("ndf_ads1_ntml"), r.i4s("ndf_ads2_bl_type_ind"),
+                 r.i4s("undf_ads2_bl_type_ind"), r.i4("map_ads2_bl_type_ind") + first * r.i4s("ndf_ads2_bl_type_ind"));
+  }, cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_smith ? 0 : column_chunk_size);
 }
 
 }  // namespace

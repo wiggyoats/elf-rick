@@ -2,6 +2,7 @@
 #include "physics/kernels/set_thermodynamic.hpp"
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 
 namespace lfric::physics {
@@ -35,7 +36,8 @@ namespace {
 
 void run(kcap::Record& r, const kcap::Context&) {
   const int32_t ndf3 = r.i4s("ndf_w3"), ndfw = r.i4s("ndf_wtheta"), ndff = r.i4s("ndf_a1_t_lr_bs");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("set_thermodynamic_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     set_thermodynamic_code(
         r.i4s("nlayers_exner"), r.r8("exner_data"), r.r8("exner_in_wth_data"), r.r8("theta_data"),
         r.r8("theta_in_w3_data"), r.r8("rho_in_wth_data"), r.r8("dz_in_wth_data"),
@@ -44,6 +46,7 @@ void run(kcap::Record& r, const kcap::Context&) {
         r.r8s("gravity"), r.r8s("cp"), ndf3, r.i4s("undf_w3"), r.i4("map_w3") + std::size_t(cell - 1) * ndf3,
         ndfw, r.i4s("undf_wtheta"), r.i4("map_wtheta") + std::size_t(cell - 1) * ndfw, ndff,
         r.i4s("undf_a1_t_lr_bs"), r.i4("map_a1_t_lr_bs") + std::size_t(cell - 1) * ndff);
+  });
 }
 
 }  // namespace

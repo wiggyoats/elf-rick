@@ -100,7 +100,14 @@ void devap(int npnts, lg* bddwt_km1_p, double* thdd_k_p, double* thdds_p, double
         if (full_evap_snow(i)) snow(i) = 0.0;
       }
     } else if (bsat(i)) {
-      throw std::runtime_error("devap: lines 237-244 not ported (not run in the BOMEX reference)");
+      pincr = (((qdd_km1(i) - qdds(i)) * flx_dd_km1(i)) / g);
+      qdd_km1(i) = qdds(i);
+      thdd_km1(i) = thdds(i);
+      if (bddwt_km1(i)) {
+        rain(i) = (rain(i) + pincr);
+      } else {
+        snow(i) = (snow(i) + pincr);
+      }
     }
   } }
   return;

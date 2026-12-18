@@ -1,0 +1,11 @@
+mesh_BiP64x64-1500x1500_MG dt=60 steps=2 opts=BiP64x64-1500x1500_MG,l70_40km,ral4,native_wind_transport,hh_solve,no_aerosol,rce
+needs: file:$DESTINATION_DIRECTORY 
+needs: file:iodef.xml $ROSE_SUITE_DIR/app/lfric_atm/file/iodef_idealised.xml
+needs: file:lut $BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1
+needs: file:precalc $BIG_DATA_DIR/um_aux/spectral/ga7_1
+needs: file:spec $SOURCE_ROOT/socrates/data/spectra/ga9
+needs: file:mesh_BiP64x64-1500x1500_MG.nc $MESH_DIR/mesh_BiP64x64-1500x1500_MG.nc
+files: ancil_directory = ''
+files: start_dump_directory = '$BIG_DATA_DIR/start_dumps/nwp-gal9/apps1.1'
+files: start_dump_filename = 'nwp-gal9_N320L70_BiP64x64-1500x1500L70'
+variant: write_diag off (no XIOS diagnostics)

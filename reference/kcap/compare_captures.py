@@ -4,7 +4,9 @@ by comparing the port's kernel-call captures (LFRIC_KCAP_DIR; written by
 kcap::call in the order of <dir>/sequence.txt) with the Fortran's
 (reference/atm/<case>/kcap), argument by argument, bit for bit.
 
-usage: compare_captures.py <port capture dir> <fortran capture dir> [--all]
+usage: compare_captures.py <port capture dir> <fortran capture dir> [--all] [--rank R]
+
+With --rank R, compares the files of rank R of a multi-rank run (<key>_<n>_r<R>_{in,out}.bin).
 
 For each call in the port's order: the inputs, then the outputs. Stops at the
 first call that differs (with --all, reports every call). An input that
@@ -63,12 +65,13 @@ def compare(port, fortran, label):
 def main():
     pdir, fdir = sys.argv[1], sys.argv[2]
     show_all = "--all" in sys.argv
+    rtag = f"_r{sys.argv[sys.argv.index('--rank') + 1]}" if "--rank" in sys.argv else ""
     seq = [l.split() for l in open(os.path.join(pdir, "sequence.txt")) if l.strip()]
     ok_all = True
     for key, n in seq:
         for which in ("in", "out"):
-            pf = os.path.join(pdir, f"{key}_{n}_{which}.bin")
-            ff = os.path.join(fdir, f"{key}_{n}_{which}.bin")
+            pf = os.path.join(pdir, f"{key}_{n}{rtag}_{which}.bin")
+            ff = os.path.join(fdir, f"{key}_{n}{rtag}_{which}.bin")
             if not os.path.exists(ff):
                 print(f"{key} call {n} {which}: no Fortran capture")
                 continue

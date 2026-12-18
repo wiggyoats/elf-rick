@@ -49,7 +49,7 @@ void surf_couple_implicit(bool l_correct, double r_gamma, int nsurft, int land_p
                         ainfo.sice_pts_ncat, sice_pts, fluxes.sw_sicat, r_gamma, f.alpha1_sice, f.ashtf_prime,
                         jules_vars.dtrdz_charney_grid_1_ij, f.rhokh_sice, f.fqw_1, f.ftl_1, f.dtstar_sice,
                         ainfo.ssi_index, ainfo.sice_index, ainfo.sice_index_ncat, ainfo.fssi_ij, ainfo.sice_frac,
-                        ainfo.sice_frac_ncat);
+                        ainfo.sice_frac_ncat, f.dtstar_sea);
 
   ScreenTqLand scr;
   if (land_pts > 0 && f.land) {

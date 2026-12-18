@@ -651,6 +651,29 @@ class Gen:
             out.append(self.actual(ds, a, callee))
         return ', '.join(out)
 
+    def sect_contig(self, args, s):
+        """True when the section s(args) occupies consecutive memory (whole-extent ranges in the leading dimensions, then one range
+        of unit stride, then scalar subscripts only; a range spelled with the declared bounds of an explicit-shape dimension is whole)"""
+        rng = [i for i, x in enumerate(args) if x is not None and x[0] == 'range']
+        if not rng:
+            return True
+        if any(len(args[i]) > 3 and args[i][3] is not None for i in rng):
+            return False
+        if rng[0] > 0:
+            return False
+        for i in range(rng[0], rng[-1] + 1):
+            if i not in rng:
+                return False
+        for i in rng[:-1]:
+            x = args[i]
+            if x[1] is None and x[2] is None:
+                continue
+            dd = s.dims[i] if i < len(s.dims) else None
+            if dd is not None and dd[2] == 'e' and x[2] == dd[1] and (x[1] == dd[0] or (dd[0] is None and x[1] == ('num', '1'))):
+                continue
+            return False
+        return True
+
     def absent(self, ds):
         if ds.dims is not None:
             if self.dummy_kind(ds) in ('ptr', 'alloc'):
@@ -715,6 +738,10 @@ class Gen:
                 if s.optional and s.dummy and s.dims is not None and s.alloc is False and self.dummy_kind(s) == 'ptr':
                     return '%s_p' % mangle(s.name)
                 return '%s.p' % code
+            if a[0] == 'call' and not self.sect_contig(a[2], s):
+                # a non-contiguous section: Fortran passes a contiguous copy (copy-in, copy-out unless intent(in)); frt_pack
+                # holds the copy until the end of the call's full-expression
+                return 'frt_pack(%s, %s).ptr()' % (code, 'false' if ds.intent == 'in' else 'true')
             return '%s.p' % code
         # scalar dummy
         if ds.optional:

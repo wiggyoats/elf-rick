@@ -288,6 +288,7 @@ struct vert_dep_dist_ffsl_kernel {
 // reconstruction (fourth-order edge values).
 struct ffsl_flux_z_ppm_kernel {
   static constexpr const char* name = "ffsl_flux_z_ppm";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -300,7 +301,7 @@ struct ffsl_flux_z_ppm_kernel {
                                               scalar(GH_REAL, GH_READ),                // min_val
                                               scalar(GH_LOGICAL, GH_READ));            // log_space
   static constexpr auto operates_on = CELL_COLUMN;
-  static constexpr int max_layers = 512;
+  static constexpr int max_layers = lfric::max_column_layers;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<4>& dl_dz,
                                const psy::in<>& dz, const psy::in<>& detj, const r_def dt, const int monotone,
@@ -310,7 +311,7 @@ struct ffsl_flux_z_ppm_kernel {
     // fourth_order_vertical_edge
     r_def mass[max_layers], edge[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     // cmass(k, j): cumulative sums of four masses starting at first(k)
@@ -359,10 +360,12 @@ struct ffsl_flux_z_ppm_kernel {
   }
 };
 
-// ffsl_flux_z_nirvana_kernel with monotone_above = 1 (the only value the
-// port implements): the vertical flux by Nirvana (third-order) reconstruction.
+// ffsl_flux_z_nirvana_kernel: the vertical flux by Nirvana (third-order) reconstruction. The monotone limiter
+// applies from layer monotone_above (one-based, of the nlayers-1 interior faces) up; below it the edges are left
+// alone and the reconstruction is unlimited (wind_mono_top).
 struct ffsl_flux_z_nirvana_kernel {
   static constexpr const char* name = "ffsl_flux_z_nirvana";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -377,17 +380,17 @@ struct ffsl_flux_z_nirvana_kernel {
                                               scalar(GH_LOGICAL, GH_READ),             // log_space
                                               scalar(GH_INTEGER, GH_READ));            // monotone_above
   static constexpr auto operates_on = CELL_COLUMN;
-  static constexpr int max_layers = 512;
+  static constexpr int max_layers = lfric::max_column_layers;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux, const psy::in<>& frac_wind,
                                const psy::in<>& dep_dist, const psy::in<>& field, const psy::in_vector<3>& dla_dz,
                                const psy::in_vector<3>& dlb_dz, const psy::in<>& dz, const psy::in<>& detj,
                                const r_def dt, const int monotone, const r_def min_val, const bool log_space,
-                               const int /*monotone_above: only 1 is ported*/) const {
+                               const int monotone_above) const {
     const int nlayers = col.nlayers;
     const r_def inv_dt = 1.0 / dt;
     r_def mass[max_layers], above[max_layers], below[max_layers];
     for (int k = 0; k < nlayers; ++k) {
-      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), EPS_R_TRAN)) : field(0, k);
+      const r_def fk = log_space ? psy::log(psy::max(psy::abs(field(0, k)), r_def(EPS_R_TRAN))) : field(0, k);
       mass[k] = fk * dz(0, k);
     }
     for (int k = 0; k < nlayers; ++k) {
@@ -418,8 +421,12 @@ struct ffsl_flux_z_nirvana_kernel {
       }
       r_def el = sign_offset * above[dep_cell] + (1 - sign_offset) * below[dep_cell];
       r_def er = (1 - sign_offset) * above[dep_cell] + sign_offset * below[dep_cell];
-      monotonic_edge_1(f3, monotone, min_val, el, er);
-      const r_def reconstruction = subgrid_quadratic_recon(frac_dist, f3[1], el, er, monotone);
+      // monotonic_edge(..., bottom_layer = monotone_above, ...): faces k >= monotone_above
+      if (k >= monotone_above) monotonic_edge_1(f3, monotone, min_val, el, er);
+      // subgrid_quadratic_recon, called for the faces below monotone_above without monotonicity when the scheme
+      // is monotone and monotone_above > 1
+      const int recon_monotone = (monotone != 1 && monotone_above > 1 && k < monotone_above) ? 1 : monotone;
+      const r_def reconstruction = subgrid_quadratic_recon(frac_dist, f3[1], el, er, recon_monotone);
       const int lowest = psy::min(dep_cell + 1, k) + 1, highest = psy::max(dep_cell, k);
       r_def sum = 0.0;
       for (int j = lowest; j <= highest; ++j) sum = sum + field(0, j - 1) * detj(0, j - 1);
@@ -483,6 +490,20 @@ struct fv_difference_2d_kernel {
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux) const {
     for (int k = 0; k < col.nlayers; ++k)
       difference(0, k) = flux(face_E, k) - flux(face_W, k) + flux(face_S, k) - flux(face_N, k);
+  }
+};
+
+// fv_difference_3d_kernel: the net flux out of each cell through all six faces.
+struct fv_difference_3d_kernel {
+  static constexpr const char* name = "fv_difference_3d";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),  // difference
+                                              field(GH_REAL, GH_READ, W2));  // mass_flux
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& difference, const psy::in<>& flux) const {
+    constexpr int face_B = 4;
+    for (int k = 0; k < col.nlayers; ++k)
+      difference(0, k) = flux(face_E, k) - flux(face_W, k) + flux(face_S, k) - flux(face_N, k) +
+                         flux(face_B, k + 1) - flux(face_B, k);
   }
 };
 
@@ -661,6 +682,25 @@ struct consist_w2v_to_sh_w2v_kernel {
   }
 };
 
+// sci_extract_uv_kernel: a W2 field's values on the vertical faces this cell computes (its face selectors) copied
+// to a W2H field.
+struct extract_uv_kernel {
+  static constexpr const char* name = "extract_uv";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),     // h_wind
+                                              field(GH_REAL, GH_READ, W2),                              // u_wind
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),   // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& h_wind, const psy::in<>& u_wind,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= Kokkos::abs(ew) + Kokkos::abs(ns); ++j) {
+      const int df = face_from_face_selector(j, ew, ns);
+      for (int k = 0; k < col.nlayers; ++k) h_wind(df, k) = u_wind(df, k);
+    }
+  }
+};
+
 // sci_consist_w2h_to_sh_w2h_kernel: a prime-mesh horizontal flux on the shifted
 // mesh's vertical faces, on the faces the face selectors give this cell.
 struct consist_w2h_to_sh_w2h_kernel {
@@ -762,7 +802,7 @@ struct flux_limiter_kernel {
     for (int k = 0; k < col.nlayers; ++k) {
       r_def total_outgoing = 0.0;
       for (int df = 0; df < ndf_w2; ++df) total_outgoing = total_outgoing + psy::max(0.0, sign_div[df] * flux(df, k));
-      const r_def a_scaling = psy::min(1.0, field(0, k) * volume(0, k) / psy::max(total_outgoing, EPS_R_TRAN));
+      const r_def a_scaling = psy::min(1.0, field(0, k) * volume(0, k) / psy::max(total_outgoing, r_def(EPS_R_TRAN)));
       for (int df = 0; df < ndf_w2; ++df) {
         const r_def outgoing_switch = 0.5 * (1.0 - psy::copysign(1.0, sign_div[df] * flux(df, k)));
         const r_def outgoing_scaling = 1.0 - outgoing_switch + a_scaling * outgoing_switch;
@@ -788,6 +828,64 @@ struct inject_wt_to_sh_w3_kernel {
   }
 };
 
+// sci_w3_to_w2_average_kernel: a W3 field averaged to the faces of a W2 field,
+// or (as the algorithms pass it) of a W2H field. The metadata names W2 for the
+// output and the reciprocal multiplicity; w2_parts lets invoke accept W2H.
+struct w3_to_w2_average_kernel {
+  static constexpr const char* name = "w3_to_w2_average";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2),   // field_w2
+                                              field(GH_REAL, GH_READ, W3),  // field_w3
+                                              field(GH_REAL, GH_READ, W2));  // rmultiplicity
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field_w2, const psy::in<>& field_w3,
+                               const psy::in<>& rmultiplicity) const {
+    const int nlayers = col.nlayers;
+    // Loop over horizontal faces
+    for (int df = 0; df < 4; ++df)
+      for (int k = 0; k < nlayers; ++k)
+        field_w2(df, k) = field_w2(df, k) + field_w3(0, k) * rmultiplicity.dof(field_w2.index(df));
+    // Vertical dofs, if the output field is in W2 rather than W2H
+    if (field_w2.ndf() == 6) {
+      constexpr int B = 4;
+      field_w2(B, 0) = field_w3(0, 0);
+      for (int k = 1; k <= nlayers - 1; ++k) field_w2(B, k) = 0.5 * (field_w3(0, k) + field_w3(0, k - 1));
+      field_w2(B, nlayers) = field_w3(0, nlayers - 1);
+    }
+  }
+};
+
+// consistent_dispersion_kernel: the dispersion correction to a shifted-mesh
+// horizontal flux from the prime mesh's dry flux (named W2 in the metadata, held
+// on W2H) and the theta factor, on the faces the face selectors give this cell.
+// The output is written with a discontinuous data pattern (NB in the Fortran).
+struct consistent_dispersion_kernel {
+  static constexpr const char* name = "consistent_dispersion";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(2)),  // flux_X_correction
+                                              field(GH_REAL, GH_READ, W2),                            // dry_flux_prime
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),   // theta_factor
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)),  // selector_ew
+                                              field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(3)));  // selector_ns
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& flux_X_correction,
+                               const psy::in<>& dry_flux_prime, const psy::in<>& theta_factor,
+                               const psy::in<int>& face_selector_ew, const psy::in<int>& face_selector_ns) const {
+    const int nlayers_shifted = col.nlayers;
+    const int ew = face_selector_ew(0, 0), ns = face_selector_ns(0, 0);
+    for (int j = 1; j <= psy::abs(ew) + psy::abs(ns); ++j) {
+      const int face = face_from_face_selector(j, ew, ns);
+      // Faces in bottom layer: zero contribution
+      flux_X_correction(face, 0) = 0.0;
+      // No contributions to bottom or top layers, so loop over internal layers
+      for (int k = 1; k <= nlayers_shifted - 2; ++k)
+        flux_X_correction(face, k) = theta_factor(face, k) * (dry_flux_prime(face, k) - dry_flux_prime(face, k - 1));
+      // Faces in top layer: zero contribution
+      flux_X_correction(face, nlayers_shifted - 1) = 0.0;
+    }
+  }
+};
+
 // sci_inject_sh_w3_to_wt_kernel.
 struct inject_sh_w3_to_wt_kernel {
   static constexpr const char* name = "inject_sh_w3_to_wt";
@@ -806,6 +904,7 @@ struct inject_sh_w3_to_wt_kernel {
 // theta_dispersion_factor_kernel.
 struct theta_dispersion_factor_kernel {
   static constexpr const char* name = "theta_dispersion_factor";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),   // theta
                                               field(GH_REAL, GH_READ, Wtheta),   // height_wt
@@ -874,6 +973,303 @@ struct watkins_kernel {
     const auto djk = [&](const int k) { return detj(0, k); };
     const auto fvk = [&](const int k) -> r_def& { return first_v_wind(0, k); };
     lipschitz_max(0, 0) = watkins_column(col.nlayers, wf, djk, dt, fvk, &failures(0, 0));
+  }
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Vertical semi-Lagrangian transport: compute_vertical_linear_coef_kernel, compute_vertical_cubic_coef_kernel and
+// vertical_cubic_sl_kernel, for W3 and Wtheta columns. The coefficients and the (one-based) levels they apply to
+// are fields on the transported field's space, one value per level.
+// ---------------------------------------------------------------------------------------------------------------
+
+inline constexpr int vsl_max_levels = lfric::max_column_layers;  // the longest column (levels + 2)
+
+KOKKOS_INLINE_FUNCTION r_def vsl_sign(const r_def a, const r_def b) { return Kokkos::copysign(Kokkos::fabs(a), b); }
+
+// The departure points of a column, the part of compute_vertical_*_coef_code before the coefficients: one-based
+// arrays (index 1..n) of the departure level k_dep, the departure height z_dep, the arrival heights z_arr and the
+// level spacing dz, with n = nlayers + 1 on Wtheta and nlayers on W3 (the W3 points half way up).
+struct SlDepartureColumn {
+  int n;
+  int k_dep[vsl_max_levels];
+  r_def z_dep[vsl_max_levels], z_arr[vsl_max_levels], dz[vsl_max_levels];
+};
+
+// (w2h_df >= 0: the W2H dof w2h_df, whose column averages this cell's with the neighbour across that face)
+LFRIC_KERNEL void sl_departure_column(const psy::in_stencil2d<>& dep_dist_z, const psy::in_stencil2d<>& theta_height,
+                                      const int nlayers, const bool wtheta, SlDepartureColumn& c,
+                                      const int w2h_df = -1) {
+  int int_disp[vsl_max_levels], k_dep[vsl_max_levels];
+  r_def frac_dist[vsl_max_levels], sign_offset[vsl_max_levels], z_arr[vsl_max_levels], z_dep[vsl_max_levels];
+  const int dn = w2h_df >= 0 ? (dep_dist_z.size(w2h_df) < 2 ? dep_dist_z.size(w2h_df) : 2) - 1 : 0;
+  const int tn = w2h_df >= 0 ? (theta_height.size(w2h_df) < 2 ? theta_height.size(w2h_df) : 2) - 1 : 0;
+  for (int k = 1; k <= nlayers + 1; ++k) {
+    r_def d;
+    if (w2h_df >= 0) {
+      d = 0.5 * (dep_dist_z(0, 0, 0, k - 1) + dep_dist_z(w2h_df, dn, 0, k - 1));
+      z_arr[k] = 0.5 * (theta_height(0, 0, 0, k - 1) + theta_height(w2h_df, tn, 0, k - 1));
+    } else {
+      d = dep_dist_z(0, 0, 0, k - 1);
+      z_arr[k] = theta_height(0, 0, 0, k - 1);
+    }
+    int_disp[k] = static_cast<int>(d);  // INT: towards zero
+    frac_dist[k] = Kokkos::fabs(d - static_cast<r_def>(int_disp[k]));
+    sign_offset[k] = 0.5 * (1.0 + vsl_sign(1.0, d));
+  }
+  k_dep[1] = 1;
+  z_dep[1] = z_arr[1];
+  for (int k = 2; k <= nlayers; ++k) {
+    const int m = k - int_disp[k] - static_cast<int>(sign_offset[k]);
+    k_dep[k] = m > 1 ? m : 1;
+    z_dep[k] = z_arr[k_dep[k]] * (frac_dist[k] * sign_offset[k] + (1.0 - frac_dist[k]) * (1.0 - sign_offset[k])) +
+               z_arr[k_dep[k] + 1] * ((1.0 - frac_dist[k]) * sign_offset[k] + frac_dist[k] * (1.0 - sign_offset[k]));
+  }
+  k_dep[nlayers + 1] = nlayers;
+  z_dep[nlayers + 1] = z_arr[nlayers + 1];
+  if (wtheta) {
+    c.n = nlayers + 1;
+    for (int k = 1; k <= nlayers + 1; ++k) {
+      c.k_dep[k] = k_dep[k];
+      c.z_dep[k] = z_dep[k];
+      c.z_arr[k] = z_arr[k];
+    }
+    for (int k = 1; k <= nlayers; ++k) c.dz[k] = z_arr[k + 1] - z_arr[k];
+    c.dz[nlayers + 1] = c.dz[nlayers];
+    return;
+  }
+  c.n = nlayers;
+  for (int k = 1; k <= nlayers; ++k) {
+    c.z_dep[k] = 0.5 * (z_dep[k] + z_dep[k + 1]);
+    c.z_arr[k] = 0.5 * (z_arr[k] + z_arr[k + 1]);
+  }
+  for (int k = 1; k <= nlayers - 1; ++k) c.dz[k] = c.z_arr[k + 1] - c.z_arr[k];
+  c.dz[nlayers] = c.dz[nlayers - 1];
+  for (int k = 1; k <= nlayers; ++k) {
+    // min(z_arr_w3(nlayers), max(z_arr_w3(1), z_dep_w3)), as gfortran's MIN and MAX
+    r_def v = c.z_dep[k];
+    if (c.z_arr[1] > v) v = c.z_arr[1];
+    if (v > c.z_arr[nlayers]) v = c.z_arr[nlayers];
+    c.z_dep[k] = v;
+  }
+  c.k_dep[1] = 1;
+  for (int k = 2; k <= nlayers - 1; ++k) {
+    const int kmax = k_dep[k] > k_dep[k + 1] ? k_dep[k] : k_dep[k + 1];
+    const int j_max = kmax < nlayers ? kmax : nlayers;
+    const int j_min = k_dep[k] < k_dep[k + 1] ? k_dep[k] : k_dep[k + 1];
+    int j_dep = j_min;
+    for (int j = j_max; j >= j_min; --j)
+      if (c.z_dep[k] > c.z_arr[j]) {
+        j_dep = j;
+        break;
+      }
+    c.k_dep[k] = j_dep;
+  }
+  c.k_dep[nlayers] = nlayers - 1;
+}
+
+// compute_vertical_linear_coef_kernel: the weights of the two levels around each departure point.
+struct compute_vertical_linear_coef_kernel {
+  static constexpr const char* name = "compute_vertical_linear_coef";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_READ, psy::W2V, psy::STENCIL(psy::CROSS2D)),       // dep_dist_z
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS2D)),         // theta_height
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                // linear_coef_1
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)));               // linear_coef_2
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_stencil2d<>& dep_dist_z,
+                               const psy::in_stencil2d<>& theta_height, const psy::out<>& coef_1,
+                               const psy::out<>& coef_2) const {
+    const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
+    for (int df = 0; df < ndofs; ++df) {
+      SlDepartureColumn c;
+      sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
+      for (int k = 1; k <= c.n; ++k) {
+        const int km = c.k_dep[k];
+        const r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
+        coef_2(df, k - 1) = xi;
+        coef_1(df, k - 1) = 1.0 - xi;
+      }
+    }
+  }
+};
+
+// compute_vertical_cubic_coef_kernel with hermite (compute_cubic_hermite_coeffs): the weights of four levels around
+// each departure point and those levels (one-based).
+struct compute_vertical_cubic_coef_kernel {
+  static constexpr const char* name = "compute_vertical_cubic_coef";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_READ, psy::W2V, psy::STENCIL(psy::CROSS2D)),       // dep_dist_z
+                field(GH_REAL, GH_READ, Wtheta, psy::STENCIL(psy::CROSS2D)),         // theta_height
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),                // cubic_coef_1..4
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),             // cubic_indices_1..4
+                field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                field(GH_INTEGER, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                psy::scalar(GH_LOGICAL, GH_READ));                                   // hermite
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::in_stencil2d<>& dep_dist_z,
+                               const psy::in_stencil2d<>& theta_height, const psy::out<>& coef_1,
+                               const psy::out<>& coef_2, const psy::out<>& coef_3, const psy::out<>& coef_4,
+                               const psy::out<int>& index_1, const psy::out<int>& index_2,
+                               const psy::out<int>& index_3, const psy::out<int>& index_4,
+                               const bool& hermite) const {
+    const int ndofs = coef_1.ndf() == 4 ? 4 : 1;  // (W2H: each face)
+    for (int df = 0; df < ndofs; ++df) {
+    SlDepartureColumn c;
+    sl_departure_column(dep_dist_z, theta_height, col.nlayers, coef_1.ndf() == 2, c, ndofs == 4 ? df : -1);
+    const int npts = c.n;
+    for (int k = 1; k <= npts; ++k) {
+      const int km = c.k_dep[k];
+      r_def xi = (c.z_dep[k] - c.z_arr[km]) / c.dz[km];
+      const int i1 = km - 1 > 1 ? km - 1 : 1, i2 = km, i3 = km + 1 < npts ? km + 1 : npts,
+                i4 = km + 2 < npts ? km + 2 : npts;
+      if (!hermite) {
+        // compute_cubic_coeffs: Lagrange through the four levels, linear at the ends
+        const r_def z1 = 0.0, z2 = z1 + c.dz[i1], z3 = z2 + c.dz[i2], z4 = z3 + c.dz[i3];
+        xi = z2 + xi * (z3 - z2);
+        const r_def d1 = (z1 - z2) * (z1 - z3) * (z1 - z4), d2 = (z2 - z1) * (z2 - z3) * (z2 - z4),
+                    d3 = (z3 - z1) * (z3 - z2) * (z3 - z4), d4 = (z4 - z1) * (z4 - z2) * (z4 - z3);
+        const r_def n1 = (xi - z2) * (xi - z3) * (xi - z4), n2 = (xi - z1) * (xi - z3) * (xi - z4),
+                    n3 = (xi - z1) * (xi - z2) * (xi - z4), n4 = (xi - z1) * (xi - z2) * (xi - z3);
+        r_def a = n1 / d1, b = n2 / d2, cc = n3 / d3, d = n4 / d4;
+        if (i1 == i2 || i3 == i4) {
+          a = 0.0;
+          b = (z3 - xi) / (z3 - z2);
+          cc = 1.0 - b;
+          d = 0.0;
+        }
+        coef_1(df, k - 1) = a;
+        coef_2(df, k - 1) = b;
+        coef_3(df, k - 1) = cc;
+        coef_4(df, k - 1) = d;
+        index_1(df, k - 1) = i1;
+        index_2(df, k - 1) = i2;
+        index_3(df, k - 1) = i3;
+        index_4(df, k - 1) = i4;
+        continue;
+      }
+      const r_def alpha = c.dz[i1] / c.dz[i2];
+      const r_def beta = c.dz[i3] / c.dz[i2];
+      const r_def inv_1p_alpha = 1.0 / (1.0 + alpha);
+      const r_def inv_1p_beta = 1.0 / (1.0 + beta);
+      const r_def xip2 = xi * xi;
+      const r_def xip3 = xi * (xi * xi);
+      const r_def c1 = 2.0 * xip3 - 3.0 * xip2 + 1.0;
+      const r_def c2 = 1.0 - c1;
+      const r_def c3 = xip3 - 2.0 * xip2 + xi;
+      const r_def c4 = xip3 - xip2;
+      r_def a, b, cc, d;
+      if (i1 == i2) {
+        a = 0.0;
+        b = c1 - c3 - c4 * inv_1p_beta;
+        cc = c2 + c3;
+        d = c4 * inv_1p_beta;
+      } else if (i3 == i4) {
+        a = -c3 * inv_1p_alpha;
+        b = c1 - c4;
+        cc = c2 + c4 + c3 * inv_1p_alpha;
+        d = 0.0;
+      } else {
+        a = -c3 * inv_1p_alpha;
+        b = c1 - c4 * inv_1p_beta;
+        cc = c2 + c3 * inv_1p_alpha;
+        d = c4 * inv_1p_beta;
+      }
+      coef_1(df, k - 1) = a;
+      coef_2(df, k - 1) = b;
+      coef_3(df, k - 1) = cc;
+      coef_4(df, k - 1) = d;
+      index_1(df, k - 1) = i1;
+      index_2(df, k - 1) = i2;
+      index_3(df, k - 1) = i3;
+      index_4(df, k - 1) = i4;
+    }
+    }
+  }
+};
+
+// vertical_cubic_sl_kernel: the field interpolated to the departure points with the cubic coefficients (in log space
+// if asked), then made monotone (monotone 4 or 5, at order 1, 2 or 3) with the linear ones.
+struct vertical_cubic_sl_kernel {
+  static constexpr const char* name = "vertical_cubic_sl";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, psy::GH_READWRITE, ANY_DISCONTINUOUS_SPACE(1)),       // field
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                 // cubic_coef_1..4
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),              // cubic_indices_1..4
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                 // linear_coef_1, 2
+                field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),
+                psy::scalar(GH_INTEGER, GH_READ),                                    // monotone scheme
+                psy::scalar(GH_INTEGER, GH_READ),                                    // monotone order
+                psy::scalar(GH_LOGICAL, GH_READ));                                   // log_space
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>& cc1,
+                               const psy::in<>& cc2, const psy::in<>& cc3, const psy::in<>& cc4,
+                               const psy::in<int>& ci1, const psy::in<int>& ci2, const psy::in<int>& ci3,
+                               const psy::in<int>& ci4, const psy::in<>& lc1, const psy::in<>& lc2,
+                               const int& monotone, const int& monotone_order, const bool& log_space) const {
+    constexpr r_def eps_r_tran = 2.220446049250313e-16;
+    const int nl = f.ndf() == 2 ? col.nlayers : col.nlayers - 1;
+    const int ndofs = f.ndf() == 4 ? 2 : 1;  // (W2H: the W and S faces, as the Fortran)
+    for (int df = 0; df < ndofs; ++df) {
+    r_def loc[4][vsl_max_levels], dep[vsl_max_levels];
+    for (int k = 1; k <= nl; ++k) {
+      loc[0][k] = f(df, ci1(df, k - 1) - 1);
+      loc[1][k] = f(df, ci2(df, k - 1) - 1);
+      loc[2][k] = f(df, ci3(df, k - 1) - 1);
+      loc[3][k] = f(df, ci4(df, k - 1) - 1);
+    }
+    for (int k = 1; k <= nl; ++k) {
+      const r_def a = cc1(df, k - 1), b = cc2(df, k - 1), c = cc3(df, k - 1), d = cc4(df, k - 1);
+      if (log_space) {
+        r_def l[4];
+        for (int i = 0; i < 4; ++i) {
+          const r_def v = Kokkos::fabs(loc[i][k]);
+          l[i] = Kokkos::log(v > eps_r_tran ? v : eps_r_tran);
+        }
+        dep[k] = Kokkos::exp(a * l[0] + b * l[1] + c * l[2] + d * l[3]);
+      } else {
+        dep[k] = a * loc[0][k] + b * loc[1][k] + c * loc[2][k] + d * loc[3][k];
+      }
+    }
+    if (monotone != 1) {
+      // monotone_cubic_sl
+      for (int k = 1; k <= nl; ++k) {
+        const r_def f1 = loc[0][k], f2 = loc[1][k], f3 = loc[2][k], f4 = loc[3][k], fd = dep[k];
+        r_def tau;
+        if (monotone == 4) {
+          tau = 0.5 + vsl_sign(0.5, (f2 - fd) * (f3 - fd));
+        } else {
+          tau = (0.5 + vsl_sign(0.5, (f2 - fd) * (f3 - fd))) *
+                (1.0 - (0.5 + vsl_sign(0.5, (f2 - f1) * (f3 - f4))) * (0.5 + vsl_sign(0.5, (fd - f2) * (f2 - f1))));
+        }
+        const r_def l1 = lc1(df, k - 1), l2 = lc2(df, k - 1);
+        if (monotone_order == 1) {
+          // MIN(MAX(f2, f3), MAX(fd, MIN(f2, f3)))
+          const r_def mx23 = f3 > f2 ? f3 : f2, mn23 = f3 < f2 ? f3 : f2;
+          const r_def inner = mn23 > fd ? mn23 : fd;
+          const r_def m = inner < mx23 ? inner : mx23;
+          dep[k] = (1.0 - tau) * fd + tau * m;
+        } else if (monotone_order == 2) {
+          dep[k] = (1.0 - tau) * fd + tau * (l1 * f2 + l2 * f3);
+        } else {
+          const r_def sigma = 0.5 + vsl_sign(0.5, (fd - f2) * (f3 - f2));
+          dep[k] = (1.0 - tau) * fd + tau * ((1.0 - sigma) * (f2 + (f3 - f2) * (l2 * (l2 * l2))) +
+                                             sigma * (f3 - (f3 - f2) * (l1 * (l1 * l1))));
+        }
+      }
+    }
+    for (int k = 1; k <= nl; ++k) f(df, k - 1) = dep[k];
+    }
   }
 };
 

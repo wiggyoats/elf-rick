@@ -1,6 +1,13 @@
 #include "apps/gungho_model/atm_fields.hpp"
 
 #include <algorithm>
+#include <vector>
+#include <map>
+#include <set>
+#include <cstdlib>
+#include <cstdio>
+#include <chrono>
+#include <cctype>
 #include <cstring>
 #include <stdexcept>
 
@@ -25,6 +32,75 @@ int fortran_map(const Fld& f, int c, int df) {
 
 namespace {
 #include "apps/gungho_model/atm_sites.inc"
+
+// Call sites the generator leaves to code (tools/gen_atm_sites.py "bound in code"): their argument rows as the
+// manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
+// surf_interp to W2); the port binds the other fields by alias and the switch and level count as scalars.
+static const std::vector<SiteInfo> hand_site_table = {
+ // aerosol_ukca_alg's invoke_8 (the glob captures have none of msat: the call site of the manifest, in the layout of invoke_9's fields)
+ {"msat.1", {
+  {"msat", "msat", "msat", 1, 344, 2, "wtheta"},
+  {"exner_in_wth", "exner_in_wth", "exner_in_wth", 1, 344, 2, "wtheta"},
+  {"state", "state(igh_t)", "state(igh_t)", 1, 344, 2, "wtheta"},
+  {"water_only", "water_only", "", 0, 0, 0, ""},
+ }},
+ // cosp_alg's one invoke (cosp_alg_mod.x90): the diagnostics are cosp_alg's local fields, held in the store as cosp__<name>
+ // (an empty field when the diagnostic is not sampled); the layouts are the Fortran's (cosp.args of the capture).
+ {"cosp", {
+  {"pressure_in_wth", "pressure_in_wth", "pressure_in_wth", 1, 61344, 2, "wtheta"},
+  {"temperature_in_wth", "temperature_in_wth", "temperature_in_wth", 1, 61344, 2, "wtheta"},
+  {"rho_in_wth", "rho_in_wth", "rho_in_wth", 1, 61344, 2, "wtheta"},
+  {"height_wth", "height_wth", "height_wth", 1, 61344, 2, "wtheta"},
+  {"pressure_in_w3", "pressure_in_w3", "pressure_in_w3", 1, 60480, 1, "w3"},
+  {"height_w3", "height_w3", "height_w3", 1, 60480, 1, "w3"},
+  {"mr", "mr", "mr_n(imr_v)", 1, 61344, 2, "wtheta"},
+  {"mr_1", "mr_1", "mr_n(imr_cl)", 1, 61344, 2, "wtheta"},
+  {"mr_ice", "mr_ice", "mr_ice", 1, 61344, 2, "wtheta"},
+  {"n_ice", "n_ice", "n_ice", 1, 61344, 2, "wtheta"},
+  {"radiative_cloud_fraction", "radiative_cloud_fraction", "radiative_cloud_fraction", 1, 61344, 2, "wtheta"},
+  {"liquid_fraction", "liquid_fraction", "liquid_fraction", 1, 61344, 2, "wtheta"},
+  {"frozen_fraction", "frozen_fraction", "frozen_fraction", 1, 61344, 2, "wtheta"},
+  {"radiative_conv_fraction", "radiative_conv_fraction", "radiative_conv_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_liquid_fraction", "conv_liquid_fraction", "conv_liquid_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_fraction", "conv_frozen_fraction", "conv_frozen_fraction", 1, 61344, 2, "wtheta"},
+  {"conv_liquid_mmr", "conv_liquid_mmr", "conv_liquid_mmr", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_mmr", "conv_frozen_mmr", "conv_frozen_mmr", 1, 61344, 2, "wtheta"},
+  {"conv_frozen_number", "conv_frozen_number", "conv_frozen_number", 1, 61344, 2, "wtheta"},
+  {"sigma_ml", "sigma_ml", "sigma_ml", 1, 61344, 2, "wtheta"},
+  {"sigma_mi", "sigma_mi", "sigma_mi", 1, 61344, 2, "wtheta"},
+  {"cloud_drop_no_conc", "cloud_drop_no_conc", "cloud_drop_no_conc", 1, 61344, 2, "wtheta"},
+  {"ls_rain_3d", "ls_rain_3d", "ls_rain_3d", 1, 61344, 2, "wtheta"},
+  {"conv_rain_3d", "conv_rain_3d", "conv_rain_3d", 1, 61344, 2, "wtheta"},
+  {"conv_snow_3d", "conv_snow_3d", "conv_snow_3d", 1, 61344, 2, "wtheta"},
+  {"lit_fraction_cosp", "lit_fraction_cosp", "lit_fraction_cosp", 1, 864, 1, "any_discontinuous_space_1"},
+  {"rand_seed", "rand_seed", "rand_seed", 3, 864, 1, "any_discontinuous_space_1"},
+  {"n_cloud_layer", "n_cloud_layer", "n_cloud_layer", 3, 864, 1, "any_discontinuous_space_1"},
+  {"sunlit_mask", "sunlit_mask", "cosp__sunlit_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"isccp_ctp_tau", "isccp_ctp_tau", "cosp__isccp_ctp_tau", 1, 42336, 1, "any_discontinuous_space_2"},
+  {"calipso_low_cloud", "calipso_low_cloud", "cosp__calipso_low_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_low_cloud_mask", "calipso_low_cloud_mask", "cosp__calipso_low_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_mid_cloud", "calipso_mid_cloud", "cosp__calipso_mid_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_mid_cloud_mask", "calipso_mid_cloud_mask", "cosp__calipso_mid_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_high_cloud", "calipso_high_cloud", "cosp__calipso_high_cloud", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_high_cloud_mask", "calipso_high_cloud_mask", "cosp__calipso_high_cloud_mask", 1, 864, 1, "any_discontinuous_space_1"},
+  {"calipso_cf_40_lvls_liq", "calipso_cf_40_lvls_liq", "cosp__calipso_cf_40_lvls_liq", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_ice", "calipso_cf_40_lvls_ice", "cosp__calipso_cf_40_lvls_ice", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_undet", "calipso_cf_40_lvls_undet", "cosp__calipso_cf_40_lvls_undet", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_cf_40_lvls_mask", "calipso_cf_40_lvls_mask", "cosp__calipso_cf_40_lvls_mask", 1, 34560, 1, "any_discontinuous_space_3"},
+  {"calipso_total_backscatter", "calipso_total_backscatter", "cosp__calipso_total_backscatter", 1, 3926016, 2, "any_discontinuous_space_4"},
+  {"calipso_cfad_sr_40_lvls", "calipso_cfad_sr_40_lvls", "cosp__calipso_cfad_sr_40_lvls", 1, 518400, 1, "any_discontinuous_space_5"},
+  {"cloud_thermal_absorptivity", "cloud_thermal_absorptivity", "cosp__cloud_thermal_absorptivity", 1, 61344, 2, "wtheta"},
+  {"cloud_solar_extinction", "cloud_solar_extinction", "cosp__cloud_solar_extinction", 1, 61344, 2, "wtheta"},
+ }},
+ {"interp_edge.1", {
+  {"sw_on", "sw_on", "", 0, 0, 0, ""},
+  {"n_surf_interp", "n_surf_interp", "", 0, 0, 0, ""},
+  {"surf_interp", "surf_interp", "surf_interp", 1, 44, 1, "any_discontinuous_space_1"},
+  {"surf_interp_w2", "surf_interp_w2", "surf_interp_w2", 1, 176, 6, "any_space_1"},
+  {"w2_rmultiplicity", "w2_rmultiplicity", "w2_rmultiplicity", 1, 1024, 6, "w2"},
+ }},
+};
+#include "apps/gungho_model/atm_field_axes.inc"
 
 constexpr int ncells_reference = 4;  // the 2x2 mesh the layout was recorded on
 }  // namespace
@@ -55,22 +131,64 @@ Fld& Store::create(const std::string& name) {
   std::size_t n = 1;
   // (a negative space count of an empty field is values per level and one more)
   const int c = li->count < 0 ? -li->count * (nlayers + 1) : li->count == 1 ? (li->space_count < 0 ? -li->space_count * (nlayers + 1) : li->space_count) : li->count;
-  if (li->count == 1) f.empty = true;
+  // (a field the run allocates that the layouts hold only empty, the StratTrop chemistry: its empty row says which space it is in)
+  if (li->count == 1 && !(allocated && allocated(name) == 1)) f.empty = true;
   if (c > 0) {
     // The space and its multidata size from the number of dofs per cell and of values the Fortran held
     // (the 2x2 mesh of the reference: 4 cells).
     lfric::FsKind kind;
     bool twod = false;
     int per = 0;  // values of one component of the field on this mesh
-    switch (li->ndf) {
-      case 12: kind = lfric::FsKind::W1; per = 1028; break;
-      case 6: kind = lfric::FsKind::W2; if (c % 1024 == 0) per = 1024; else { twod = true; per = 16; } break;
-      case 2: kind = lfric::FsKind::Wtheta; per = 344; break;
-      case 1: kind = lfric::FsKind::W3; if (c % 340 == 0) per = 340; else { twod = true; per = 4; } break;
-      default: throw std::runtime_error("atm physics: field " + name + " is in a space that is not ported");
-    }
-    if (c % per != 0) throw std::runtime_error("atm physics: odd layout for field " + name);
+    // (count c of a row with ndf dofs per cell: the space, and the values of one component)
+    const auto layout = [&name](const int cnt, const int ndf, lfric::FsKind& k, bool& td, int& p) {
+      td = false;
+      switch (ndf) {
+        case 12: k = lfric::FsKind::W1; p = 1028; break;
+        case 6: k = lfric::FsKind::W2; if (cnt % 1024 == 0) p = 1024; else { td = true; p = 16; } break;
+        case 2: k = lfric::FsKind::Wtheta; p = 344; break;
+        case 1: k = lfric::FsKind::W3; if (cnt % 340 == 0) p = 340; else { td = true; p = 4; } break;
+        default: throw std::runtime_error("atm physics: field " + name + " is in a space that is not ported");
+      }
+      if (cnt % p != 0) throw std::runtime_error("atm physics: odd layout for field " + name);
+    };
+    layout(c, li->ndf, kind, twod, per);
     f.ndata = c / per;
+    // The multidata size: the run's size of the field's axis (make_spec takes it from the metadata), where the
+    // metadata gives one. Otherwise the captured size, which is the run's only if it was recorded for the run's
+    // number of surface tiles or does not depend on it.
+    // (only the axes sized by the surface tiles and plant types: the band and level axes stay as captured)
+    static const std::set<std::string> tile_axes = {"surface_tiles", "sea_ice_categories", "land_tiles", "plant_func_types",
+                                                    "snow_layers_and_tiles", "soil_levels_and_tiles", "land_tile_rad_band"};
+    // (the RADAER modes: l_radaer gives the aerosol-mode radiation fields 6 modes; the captures hold one)
+    // (photol_species: the photolysis reactions of StratTrop, one value for the other chemistry schemes)
+    static const std::set<std::string> mode_axes = {"aero_modes", "sw_bands_aero_modes", "lw_bands_aero_modes", "aod_wavel",
+                                                    "photol_species"};
+    // (photol_rates has its axis through its grid, full_level_face_grid_photol_species, which the table does not follow)
+    const std::string axis_name = name == "photol_rates" ? "photol_species"
+                                  : field_axis_table.count(name) ? field_axis_table.at(name) : std::string();
+    if (!axis_name.empty() && mode_axes.count(axis_name) && axis_size) {
+      const int nd = axis_size(axis_name);
+      if (nd > 0) f.ndata = nd;
+    } else if (!axis_name.empty() && tile_axes.count(axis_name) && axis_size) {
+      const int nd = axis_size(axis_name);
+      if (nd > 0) {
+        if (li->nst % 5000 % 1000 == nst && nd != f.ndata)
+          throw std::runtime_error("atm physics: field " + name + " has " + std::to_string(nd) + " values per point on axis " +
+                                   axis_name + " but the capture recorded " + std::to_string(f.ndata));
+        f.ndata = nd;
+      }
+    } else if (li->nst % 5000 % 1000 != nst && li->count != 1) {
+      for (const auto& l : layout_table) {
+        if (name != l.field || l.count <= 1 || l.ndf <= 0 || ((l.nst % 5000 >= 1000) != rad)) continue;
+        lfric::FsKind k2;
+        bool td2;
+        int p2 = 0;
+        layout(l.count, l.ndf, k2, td2, p2);
+        if (l.count / p2 != f.ndata)
+          throw std::runtime_error("atm physics: the size of field " + name + " with " + std::to_string(nst) +
+                                   " surface tiles is not ported");
+      }
+    }
     f.fs = get_space(kind, twod);
     f.ndf = f.fs->ndf();
     f.nlay = f.fs->nlayers();
@@ -79,6 +197,10 @@ Fld& Store::create(const std::string& name) {
     // a case with other levels has the same ndata and its own undf)
     if (f.empty) n = 1;
   }
+  // (a size gone wrong would take the machine's memory before anything else failed)
+  if (n > std::size_t(1) << 28)
+    throw std::runtime_error("atm physics: field " + name + " would hold " + std::to_string(n) + " values (" +
+                             std::to_string(f.ndata) + " per dof): its layout is not ported");
   if (f.is_int)
     f.i.assign(n, f.empty ? 0 : imdi);
   else
@@ -94,6 +216,11 @@ Fld& Store::create_2d(const std::string& name, int ndata) {
   f.ndf = f.fs->ndf();
   f.nlay = f.fs->nlayers();
   f.r.assign(std::size_t(f.fs->undf()) * ndata, real_unset());
+  return f_[name] = std::move(f);
+}
+
+Fld& Store::add(Fld f) {
+  const std::string name = f.name;
   return f_[name] = std::move(f);
 }
 
@@ -179,9 +306,73 @@ void export_field(const Fld& f, const lfric::Field& p, int /*ncells*/) {
   p.set_dirty();
 }
 
+
+void Store::halo_exchange(const std::string& name) {
+  Fld& f = (*this)[name];
+  if (f.empty || !f.fs || f.is_int) throw std::runtime_error("atm physics: halo exchange of " + name + ": not a real field");
+  if (nhalo1 == nowned) return;  // (one process: no halo)
+  const std::size_t undf = std::size_t(f.fs->undf());
+  if (f.ndata > 1 && f.nlay != 1)
+    throw std::runtime_error("atm physics: halo exchange of the multidata field " + name + " with levels is not ported");
+  // one exchange per value of a dof (a 2D multidata field holds value j of dof b at b * ndata + j)
+  lfric::Field tmp(f.fs, name);
+  auto d = tmp.data();
+  for (int j = 0; j < f.ndata; ++j) {
+    for (std::size_t b = 0; b < undf; ++b) d(b) = f.r[b * f.ndata + j];
+    tmp.halo_exchange(1);
+    for (std::size_t b = 0; b < undf; ++b) f.r[b * f.ndata + j] = d(b);
+  }
+}
+
+namespace {
+// LFRIC_PHYS_TIMING=1: the wall time of each call site (argument set-up and kernel), printed at exit.
+struct PhysTiming {
+  struct Site {
+    double total = 0.0;   // the whole call site
+    double kernel = 0.0;  // of which the kernel (kcap::call); the rest builds the argument record and copies back
+    long calls = 0;
+  };
+  std::map<std::string, Site> t;
+  ~PhysTiming() {
+    if (t.empty()) return;
+    std::vector<std::pair<double, std::string>> v;
+    double total = 0.0, kernel = 0.0;
+    for (const auto& [k, x] : t) {
+      v.emplace_back(x.total, k);
+      total += x.total;
+      kernel += x.kernel;
+    }
+    std::sort(v.rbegin(), v.rend());
+    std::fprintf(stderr, "physics call sites: %.3f s in all, %.3f s in the kernels\n", total, kernel);
+    for (const auto& [sec, k] : v)
+      std::fprintf(stderr, "  %-32s %9.3f s %6ld calls  (kernel %.3f s)\n", k.c_str(), sec, t[k].calls, t[k].kernel);
+  }
+};
+PhysTiming& phys_timing() {
+  static PhysTiming pt;
+  return pt;
+}
+const bool phys_timing_on = std::getenv("LFRIC_PHYS_TIMING") != nullptr;
+}  // namespace
+
 void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, const Alias& alias, int loop_stop) {
+  const auto t0 = std::chrono::steady_clock::now();
+  struct Stop {
+    const std::string& key;
+    std::chrono::steady_clock::time_point t0;
+    double kernel = 0.0;
+    ~Stop() {
+      if (!phys_timing_on) return;
+      auto& x = phys_timing().t[key];
+      x.total += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      x.kernel += kernel;
+      ++x.calls;
+    }
+  } timer{key, t0};
   const SiteInfo* site = nullptr;
   for (const auto& s : site_table)
+    if (key == s.key) site = &s;
+  for (const auto& s : hand_site_table)
     if (key == s.key) site = &s;
   if (!site) throw std::runtime_error("atm physics: call site " + key + " has no argument table");
 
@@ -222,7 +413,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
                                std::to_string(spaces.size()));
   }
   kcap::Record rec;
-  const int stop = loop_stop < 0 ? ncells : loop_stop;
+  const int stop = loop_stop < 0 ? nowned : loop_stop;
   std::size_t triple = 0;
   rec.put_i4("kcap_loop_start", 1);
   rec.put_i4("kcap_loop_stop", stop);
@@ -232,14 +423,23 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
     if (a.literal || a.name.empty()) continue;
     const std::string& n = a.name;
     auto starts = [&](const char* p) { return n.rfind(p, 0) == 0; };
+    auto buddy_sea = [&] {
+      std::string b = config ? config->get_string("jules_sea_seaice", "buddy_sea", "off") : "off";
+      for (char& ch : b) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+      return b == "on";
+    };
+    // depth-0 region stencils (each cell its own) on a mesh of one cell, and in jules_exp without buddy_sea
+    // (jules_exp_alg's stencil_depth); else depth 1
+    const bool depth0 = ncells <= 1 || (key.rfind("jules_exp", 0) == 0 && !buddy_sea());
     if (n == "kcap_loop_start") {
       rec.put_i4(n, 1);
     } else if (n == "kcap_loop_stop") {
       rec.put_i4(n, stop);
     } else if (n == "ncell_2d_no_halos" || n == "ncells") {
-      rec.put_i4(n, ncells);
+      rec.put_i4(n, nowned);
     } else if (n == "ncells_halo") {
-      rec.put_i4(n, ncells);  // (stencil depth 0)
+      // jules_exp: last_halo_cell(stencil_depth), the depth 1 with buddy_sea on
+      rec.put_i4(n, buddy_sea() ? nhalo1 : nowned);
     } else if (n == "nlayers") {
       rec.put_i4(n, nlayers);
     } else if (starts("nlayers_")) {
@@ -288,7 +488,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       // space (the 3x3 block of cells, less at the corners of the cubed sphere)
       auto it = by_psy.find(n.substr(0, n.size() - 13));
       std::vector<std::int32_t> sizes(ncells, 1);
-      if (ncells > 1 && it != by_psy.end() && it->second->fs) {
+      if (!depth0 && it != by_psy.end() && it->second->fs) {
         const auto& st = it->second->fs->stencil_region(1);
         const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
         for (int c = 0; c < ncells; ++c) sizes[c] = ls(c);
@@ -298,7 +498,7 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       auto it = by_psy.find(n.substr(0, n.size() - 15));
       if (it == by_psy.end()) throw std::runtime_error("atm physics: " + key + ": " + n + " names no field of the call");
       const Fld& f = *it->second;
-      if (ncells > 1) {
+      if (!depth0) {
         const auto& st = f.fs->stencil_region(1);
         const auto ls = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
         const auto dm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
@@ -348,7 +548,11 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
       }
     }
   }
-  kcap::call(key, rec, *config);
+  {
+    const auto k0 = std::chrono::steady_clock::now();
+    kcap::call(key, rec, *config);
+    timer.kernel = std::chrono::duration<double>(std::chrono::steady_clock::now() - k0).count();
+  }
   for (auto& [psy, f] : by_psy) {
     const std::string n = psy + "_data";
     const std::string rn = rec.has(n) ? n : psy;
@@ -361,23 +565,36 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
 }
 
 void Store::orographic_drag(const std::map<std::string, std::string>& names, int gw_segment) {
+  const auto t0 = std::chrono::steady_clock::now();
+  struct Stop {
+    std::chrono::steady_clock::time_point t0;
+    ~Stop() {
+      if (!phys_timing_on) return;
+      auto& x = phys_timing().t["orographic_drag"];
+      const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      x.total += dt;
+      x.kernel += dt;
+      ++x.calls;
+    }
+  } timer{t0};
   auto F = [&](const char* arg) -> Fld& { return (*this)[names.at(arg)]; };
   Fld& sd = F("sd_orog");
   // the columns with orography
   std::vector<std::int32_t> cells;
-  for (int c = 0; c < ncells; ++c)
+  for (int c = 0; c < nowned; ++c)
     if (sd.r[std::size_t(fortran_map(sd, c, 0)) - 1] > 0.0) cells.push_back(c + 1);
   const int applicable = int(cells.size());
   if (applicable == 0) return;
-  // (the kernel handles one column at a time)
+  // segments of gw_segment columns (the psykal_lite invoke: 1 when gw_segment is out of range)
   const int seg_target = (gw_segment <= 0 || gw_segment > applicable) ? 1 : gw_segment;
-  if (seg_target != 1) throw std::runtime_error("atm physics: orographic drag with gw_segment above 1 is not ported");
   const char* real_args[] = {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd", "u_in_w3", "v_in_w3",
                              "wetrho_in_w3", "theta_in_wth", "exner_in_w3", "sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog",
                              "mr_v", "mr_cl", "mr_ci", "height_w3", "height_wth"};
-  for (int seg = 0; seg < applicable; ++seg) {
-    kcap::Record rec;
-    rec.put_i4("loop_upper_bound", ncells);
+  // One record for all the columns: each column writes only its own dofs (copying every field per column made this
+  // cost columns x field size).
+  kcap::Record rec;
+  {
+    rec.put_i4("loop_upper_bound", nowned);
     rec.put_i4("nlayers", nlayers);
     for (const char* a : real_args) rec.put_r8(a, F(a).r.data(), F(a).r.size());
     for (const char* a : {"taux_blk", "tauy_blk", "taux_gwd", "tauy_gwd"}) rec.put_r8(a, 0.0);  // (diagnostics not sampled)
@@ -392,13 +609,14 @@ void Store::orographic_drag(const std::map<std::string, std::string>& names, int
     triple("w3", F("du_blk"));
     triple("wtheta", F("dtemp_blk"));
     triple("adspc1_sd_orog", sd);
-    rec.put_i4("seg_len", 1);
-    rec.put_i4("cell_index", &cells[std::size_t(seg)], 1);
-    kcap::Context ctx{*config, "orographic_drag", {}};
-    kcap::registry().at("orographic_drag")(rec, ctx);
-    for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
-      rec.take_r8(a, F(a).r.data());
+    rec.put_i4("seg_len", seg_target);
   }
+  // (one call of the kernel per column, as the Fortran: the runner makes them, in parallel)
+  rec.put_i4("cell_index", cells.data(), cells.size());
+  kcap::Context ctx{*config, "orographic_drag", {}};
+  kcap::registry().at("orographic_drag")(rec, ctx);
+  for (const char* a : {"du_blk", "dv_blk", "du_orog_gwd", "dv_orog_gwd", "dtemp_blk", "dtemp_orog_gwd"})
+    rec.take_r8(a, F(a).r.data());
 }
 
 }  // namespace gungho_model::atm

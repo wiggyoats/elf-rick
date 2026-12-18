@@ -1,5 +1,6 @@
 // lsp_capture (UM large_scale_precipitation/lsp_capture.f90).
 // Ported: the generic ice PSD (l_psd) with prognostic rain; water tracers are not ported.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_capture.hpp"
 
 #include <cmath>
@@ -38,9 +39,9 @@ void lsp_capture(int points, float timestep, float* qcf, float* qrain, float* qg
   if (!l_mcr_qrain) throw std::runtime_error("lsp_capture: .not. l_mcr_qrain not ported");
   if (!l_psd) throw std::runtime_error("lsp_capture: .not. l_psd not ported");
 
-  std::vector<float> qcf_nofall(points), m_0(points), m_1(points), m_2(points), m_bi(points), m_bi_1(points),
+  svec<float> qcf_nofall(points), m_0(points), m_1(points), m_2(points), m_bi(points), m_bi_1(points),
       m_bi_di(points), m_bic_dic(points), dpr(points), dqcf(points), fv1(points), lamr1(points);
-  std::vector<int> ix(points + 1);
+  svec<int> ix(points + 1);
   int npts = 0;
   float vr1, vi1, lam4, m_bi_rat, frac;
 
