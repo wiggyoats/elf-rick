@@ -8,6 +8,7 @@
 
 #include <Kokkos_Core.hpp>
 
+#include "infrastructure/device_libm.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "infrastructure/constants.hpp"
@@ -288,7 +289,6 @@ struct vert_dep_dist_ffsl_kernel {
 // reconstruction (fourth-order edge values).
 struct ffsl_flux_z_ppm_kernel {
   static constexpr const char* name = "ffsl_flux_z_ppm";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -365,7 +365,6 @@ struct ffsl_flux_z_ppm_kernel {
 // alone and the reconstruction is unlimited (wind_mono_top).
 struct ffsl_flux_z_nirvana_kernel {
   static constexpr const char* name = "ffsl_flux_z_nirvana";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W2V),           // flux
                                               field(GH_REAL, GH_READ, W2V),            // frac_wind
                                               field(GH_REAL, GH_READ, W2V),            // dep_dist
@@ -904,7 +903,6 @@ struct inject_sh_w3_to_wt_kernel {
 // theta_dispersion_factor_kernel.
 struct theta_dispersion_factor_kernel {
   static constexpr const char* name = "theta_dispersion_factor";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),  // dtheta
                                               field(GH_REAL, GH_READ, Wtheta),   // theta
                                               field(GH_REAL, GH_READ, Wtheta),   // height_wt
@@ -1195,7 +1193,6 @@ struct compute_vertical_cubic_coef_kernel {
 // if asked), then made monotone (monotone 4 or 5, at order 1, 2 or 3) with the linear ones.
 struct vertical_cubic_sl_kernel {
   static constexpr const char* name = "vertical_cubic_sl";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, psy::GH_READWRITE, ANY_DISCONTINUOUS_SPACE(1)),       // field
                 field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),                 // cubic_coef_1..4
@@ -1234,9 +1231,9 @@ struct vertical_cubic_sl_kernel {
         r_def l[4];
         for (int i = 0; i < 4; ++i) {
           const r_def v = Kokkos::fabs(loc[i][k]);
-          l[i] = Kokkos::log(v > eps_r_tran ? v : eps_r_tran);
+          l[i] = lfric::dlibm::log(v > eps_r_tran ? v : eps_r_tran);
         }
-        dep[k] = Kokkos::exp(a * l[0] + b * l[1] + c * l[2] + d * l[3]);
+        dep[k] = lfric::dlibm::exp(a * l[0] + b * l[1] + c * l[2] + d * l[3]);
       } else {
         dep[k] = a * loc[0][k] + b * loc[1][k] + c * loc[2][k] + d * loc[3][k];
       }

@@ -133,7 +133,6 @@ LFRIC_KERNEL r_def analytic_buoyancy(const GravityWaveBuoyancy& s, const r_def s
 // (lfric_apps gravity_wave/source/kernel/initial_buoyancy_kernel_mod.F90)
 struct initial_buoyancy_kernel {
   static constexpr const char* name = "initial_buoyancy";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::ANY_SPACE(1)),                    // buoyancy
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),         // chi

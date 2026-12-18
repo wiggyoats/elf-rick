@@ -30,7 +30,6 @@ using psy::scalar;
 // the sphere. (The Fortran passes the geometry and the spherical enumeration; here spherical is their comparison.)
 struct calc_da_msl_proj_kernel {
   static constexpr const char* name = "calc_da_msl_proj";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_READ, W2),                           // dA_at_w2
                                               field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),  // dA_msl_proj
                                               scalar(GH_REAL, GH_READ),                              // radius

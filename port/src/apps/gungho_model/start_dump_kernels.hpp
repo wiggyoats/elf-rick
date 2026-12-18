@@ -6,6 +6,7 @@
 #include <Kokkos_Core.hpp>
 
 #include "infrastructure/constants.hpp"
+#include "infrastructure/device_libm.hpp"
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
 #include "science/dynamics_kernels.hpp"
@@ -34,7 +35,6 @@ using psy::scalar;
 // (the vertical Coriolis term, k . (2 Omega x J u_hat), without the 1/detJ that cancels).
 struct compute_vert_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_vert_coriolis_matrix";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(GH_REAL, GH_WRITE, Wtheta, W2),                         // matrix
                 psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),                  // chi
@@ -72,8 +72,8 @@ struct compute_vert_coriolis_matrix_kernel {
           if (planar) {
             // rotation_vector_fplane
             rotation_vector[0] = 0.0;
-            rotation_vector[1] = 2.0 * omega * Kokkos::cos(f_lat);
-            rotation_vector[2] = 2.0 * omega * Kokkos::sin(f_lat);
+            rotation_vector[1] = 2.0 * omega * lfric::dlibm::cos(f_lat);
+            rotation_vector[2] = 2.0 * omega * lfric::dlibm::sin(f_lat);
             vert_vec[0] = 0.0;
             vert_vec[1] = 0.0;
             vert_vec[2] = 1.0;
@@ -87,7 +87,7 @@ struct compute_vert_coriolis_matrix_kernel {
             }
             r_def lon, lat, r;
             lfric::kernels::chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-            const r_def local[3] = {0.0, 2.0 * omega * Kokkos::cos(lat), 2.0 * omega * Kokkos::sin(lat)};
+            const r_def local[3] = {0.0, 2.0 * omega * lfric::dlibm::cos(lat), 2.0 * omega * lfric::dlibm::sin(lat)};
             lfric::kernels::sphere2cart_vector(local, lon, lat, rotation_vector);
             const r_def up[3] = {0.0, 0.0, 1.0};
             lfric::kernels::sphere2cart_vector(up, lon, lat, vert_vec);
