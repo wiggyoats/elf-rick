@@ -247,6 +247,8 @@ happen before the unit conversion.
 
 ## Pending: report to the Met Office (not drafted)
 
+(2026-12-11: superseded by `UPSTREAM_ISSUES.md`, which collects every finding and the later physics defects.)
+
 Chris intends to report Finding 1 of Stage 3 (the shipped example's accidental mesh
 stretch) to the Met Office, **anonymously**. As of 2026-11-24 nothing has been drafted
 or sent, at his instruction.
@@ -3639,6 +3641,310 @@ today, and on the committed tree `regression_atm_scm|gm_` 150/150.
 
 **Next:** the XIOS axes (then the aqua test passes); full-physics glob-gal10.
 
+## 2026-12-07 (cloud session) — XIOS axes; spectral + orographic drag together; a new machine
+
+Continued in a Claude Code cloud container (Ubuntu 24.04, glibc 2.39, GCC/gfortran 13, Intel Xeon with
+AVX-512, 4 cores) from the committed tree alone. The gitignored trees (`reference/src`, kernel captures,
+the reference XML) were not there.
+
+**Setting up from git alone** (`reference/scripts/setup_cloud.sh`)
+- System gfortran, OpenMPI, serial and MPI NetCDF, MPI HDF5; Kokkos 5.3.0 and Catch2 3.8.1 cloned with git,
+  as GitHub tarballs were blocked, and passed to CMake with `FETCHCONTENT_SOURCE_DIR_*`.
+- `reference/src`: lfric_core and lfric_apps at the port's commits, SOCRATES 2026.07.1 (the `ga9` spectra),
+  JULES at lfric_apps's ref, XIOS2 from `gitlab.in2p3.fr/ipsl/projets/xios-projects/xios` (branch `XIOS2`)
+  built with parallel NetCDF as `xios-par` (needs Perl `URI`).
+- Each `reference/atm/*` case: lfric_atm's example `iodef.xml` (`using_server` false). Each `reference/gm-*`
+  case: gungho_model's example `iodef.xml` and `file_def_*.xml` with the metadata paths pointed at
+  `./metadata`, a link to lfric_atm's metadata. This is a reconstruction of the uncommitted originals; with
+  it the gm tests start and pass.
+- OpenMPI needs `OMPI_MCA_rmaps_base_oversubscribe=1` for the 6- to 24-rank tests on 4 cores.
+- **The UM physics source is inside lfric_apps** (`science/physics_schemes`), and every repository in
+  `dependencies.yaml` was reachable (the private `MetOffice/um` is not needed). So the Fortran lfric_atm, its
+  captures and instrumented builds look possible here too. Not tried: about an hour's build, and with
+  gfortran 13 on another CPU its last bits may not match the committed logs.
+
+**XIOS axes: `regression_atm_glob_aqua` passes**
+- A port of `sync_multidata_field_dimensions` (`AtmPhysics::multidata_axis_dimensions`, `multidata_zoom_axes`),
+  applied before `close_context_definition` and tolerant of ids missing from the XML.
+- The COSP, stochastic-physics and nudging axes are left at the XML's size: those schemes are not ported.
+  `sync_time_dimensions` sets nothing, as its axes come only from files the port does not read.
+- Checked both ways: without the sizes XIOS aborts within 2.5 s; with them all 24 steps are IDENTICAL.
+
+**Spectral and orographic drag together.** As in `slow_physics_alg`: with both schemes the W3 increments
+are summed, `map_drag_incs_alg` (`set_wind`) is called once, and `du_drag_inc` is added once. The
+single-scheme cases give exactly the same output as before.
+
+**glob-gal10, full physics:** now runs all 24 steps. Steps 1 and 2 are IDENTICAL (255 log lines). From step
+3 the solver residuals differ by about 1e-4 relative; the final checksums by 1e-6 to 1e-3.
+- Ruled out: the drag summation (orographic drag is exactly zero on this flat surface), and the spectral
+  GWD's precipitation source (`totalppn` first becomes non-zero at step 3, but at about 1e-13, far below
+  `max(ppn*rppnmin, 1)`).
+- The port does not log the "Radiation timestep" line (radiation runs on odd steps). It is not a numeric
+  line, so the comparison ignores it.
+- Next: find the first field that differs in step 3, with an instrumented Fortran if lfric_atm can be built
+  here.
+
+**Results on this machine.** Full suite on the XIOS build: 178 of 223 tests ran before the run was stopped;
+157 passed.
+- 9 `kcap_*` fail: no captures here.
+- 12 regressions differ in the last bits. All match on the author's machine, so the cause is this machine.
+  - **libm's `erf`.** An `LD_PRELOAD` shim that makes chosen libm functions correctly rounded (computed in
+    quad precision) makes `gal10_snow`, `gal10_comp_tran_ref` and `ral4_constrain` IDENTICAL with `erf`
+    alone. Every other function alone makes them worse. So the reference machine's libm has a correctly
+    rounded `erf` (newer glibc) and glibc 2.39's does not. The results depend on the libm, as the Fortran's
+    do.
+  - **Still different with any set of correctly rounded functions:** `gm_moist_metoffice_*` (5; the
+    checksums agree to about 1e-12, the first difference is a step-1 solver residual) and `gal10_toga`,
+    `gal10_gabls4`, `coma9_toga` and `comorph_dev_toga`. Not identified; GCC 13 against the reference
+    machine's compiler is the next suspect.
+
+## 2026-12-07 (cloud, later) — glob-gal10 IDENTICAL with full physics
+
+- **The Fortran lfric_atm builds in the cloud** (`reference/scripts/build_lfric_atm_cloud.sh`; prerequisites in
+  `setup_cloud.sh`). With gfortran 13 on an Intel Xeon it reproduces the committed glob-gal10 and glob-aqua
+  logs bit for bit, so instrumented Fortran runs work here.
+- **glob-gal10, step 3: `sw_mts`'s kcap runner cleared a SOCRATES global.**
+  - `run()` in `kernels/sw_mts.cpp` set `socrates_init_mod::l_orog = false`, a leftover from the
+    single-column captures. In the model, `store.call("sw_mts")` runs that same `run()`, so from step 2
+    (the first non-radiation step) `l_orog` stayed false.
+  - `socrates_init` sets it true for `topography='slope'`. With it false the step-3 SW call did not set
+    `l_flux_div`, and took the heating rate from the flux differences instead of `radout%flux_div`
+    (`socrates_set_diag.f90`).
+  - The result was about 1e-13 relative in `sw_heating_rate_rts`, hence `dtheta_rad`, then the solver.
+  - Found by dumping step-3 fields from an instrumented copy of the Fortran and from the port.
+  - The line is deleted. glob-gal10 is IDENTICAL for all 24 steps; new test `regression_atm_glob_gal10`.
+  - Lesson: a kcap runner must not set globals that the model's set-up owns.
+- **The compiler is ruled out** as the cause of the remaining last-bit differences on this machine: g++ 14
+  gives the same results as g++ 13 on all 11 tests tried.
+- **The moist gm differences on the cloud machine are the reference's machine dependence, as far as can be
+  told here.**
+  - The Fortran gungho_model built here (`build_gungho_model_cloud.sh`) does not reproduce the committed
+    gm-mb2-si log (25 of 100 lines). It does not reproduce the dry gm-d2-si either (111 of 134 lines), which
+    the port passes. gm-mb1-si is IDENTICAL.
+  - Cause: libgfortran 13 picks its `MATMUL` routine per CPU (here AVX-512; on the reference machine, AMD
+    FMA3), and the routines give different bits. This was shown by forcing each one through an `LD_PRELOAD`
+    that patches libgfortran's `__cpu_model` copy.
+  - The step-1 BLOCK_GCR residual on gm-mb2-si:
+
+    | Run | Residual |
+    |---|---|
+    | committed reference | 0.77009195E-01 |
+    | Fortran here, native (AVX-512) MATMUL | 0.77008825E-01 |
+    | Fortran here, AMD MATMUL | 0.77008633E-01 |
+    | Fortran here, AMD MATMUL and correctly rounded libm | 0.77009182E-01 |
+    | port | 0.77008610E-01 |
+
+  - The port hard-codes the reference machine's MATMUL order. Its remaining difference (no better with a
+    correctly rounded libm) is not explained.
+  - The 5 `gm_moist_metoffice_*` tests and the 4 toga/gabls4 SCM tests need the reference machine (gfortran 15
+    runtime on AMD, its libm) to compare bit for bit. Treat their failures on other machines as expected
+    unless they also fail there.
+
+## Cloud: the whole suite
+
+- Every registered test has now run in the cloud container (Intel Xeon, 4 cores, ranks oversubscribed), build
+  port/build/xios.
+- The 27 tests the first full run never reached all pass:
+  - the multi-process planar cases: bryan_fritsch, grabowski_clark, warm3dbubble, robert_moist (lam, smagorinsky,
+    no_smagorinsky, 100 steps, 300 levels), straka_alt2, and the column cases (with and without threads);
+  - regression_atm_glob_gal10;
+  - the unit tests.
+- Only the 12 tests explained above fail here; all 12 depend on the machine:
+  - 3 SCM tests, through erf;
+  - 5 gm_moist_metoffice tests and 4 toga/gabls4 SCM tests, through MATMUL and libm.
+- The 9 kcap tests are not registered here, because the cloud has no kernel captures.
+- The threaded 5-rank cases are slow when oversubscribed (warm3dbubble about 17 min); the 100-step smagorinsky
+  takes about 64 min.
+
+## 2026-12-07 (cloud) — glob-aqua on 6 processes IDENTICAL
+
+- **glob-aqua-mpi6** (glob-aqua on 6 ranks, one cubed-sphere panel each): IDENTICAL to the Fortran for 24 steps
+  (1405/1405 log lines, every checksum); `regression_atm_glob_aqua_mpi6`.
+  - The committed reference had only the checksums and stdout. `PET0.lfric_atm.Log` comes from the Fortran built
+    here; its checksums equal the committed ones bit for bit.
+  - `run_regression.cmake` now names multi-process logs `PET0.<--program-name>.Log`, like the checksum file.
+- It was the first multi-process run of the port's lfric_atm physics. Three faults, all invisible on one process:
+  1. **Loop bounds.** The store looped every kernel over every local cell, halos included. That fed halo columns'
+     unset values to `mphys_turb_gen`'s `qsat`, which crashed. The PSy layer loops physics kernels to
+     `last_edge_cell`: 126 loops plus 34 domain kernels, whose `ncell_2d_no_halos` is the same count. Only
+     `interp_bl` and `interp_edge` go to `last_halo_cell(1)`.
+     - `Store::nowned` is now the default `loop_stop` and the value of `ncell_2d_no_halos`.
+     - `interp_bl` runs to `nhalo1`, after the PSy's exchanges of `rhokm_bl`, `surf_interp`, `ngstress_bl`,
+       `wetrho_in_w3` and `w2_rmultiplicity`. `Store::halo_exchange` exchanges a store field, a 2D multidata one
+       slot by slot.
+     - The kernel maps still cover every cell.
+  2. **jules_exp stencils.** With `buddy_sea='On'` (the global cases) `ncells_halo = last_halo_cell(1)`, and the
+     PSy-lite exchanges `u_in_w3`, `v_in_w3`, `tile_fraction` and the sea currents first. The port now does the
+     same; it used to pass `ncells`.
+  3. **`delta_lambda`** (um_domain_init's `sum_X(delta)/sum_X(ones)`).
+     - The port summed every local dof of `delta`, halos included. The halo values come from geometry fields that
+       were never exchanged and were infinite, so `delta_lambda` became infinite.
+     - The TKE-based `rhcpt` was then `-inf` below the top three levels.
+     - Now it sums the owned dofs, then `global_sum`, as the builtin does.
+     - The Fortran's PC2 initiation used `rh_crit` first at step 3, so that was where the step-3 cloud update first
+       differed. The 8-digit logs showed nothing until step 4's solver.
+- How it was found:
+  - The instrumented Fortran (`/home/user/instr`, not in the repo) wrote per-rank dumps
+    (`dbg/<name>_r<rank>.bin`, owned dofs), and the port wrote the same at the same points. Their dof orderings
+    agree, so the dumps compare value for value.
+  - Dumps of the PC2 inputs (`pc2_initiation_alg`, `pc2_pressure_forcing_alg`) then showed `rh_crit` as the one
+    input that differed.
+- **glob-gal10-mpi6** (glob-gal10 on 6 ranks): IDENTICAL on the first run (1399/1399 log lines, every checksum);
+  `regression_atm_glob_gal10_mpi6`. The reference was made with `lfric_atm.cloud` here, the build that
+  reproduces the committed 1- and 6-rank results bit for bit (`case_info.txt`).
+
+## 2026-12-07 (cloud) — threading the physics: radiation segments
+
+- The Fortran threads the SOCRATES segment loops (`lw`, `sw`, `lw_inc`, `sw_inc`) with OpenMP. The port ran them
+  with `max_threads = 1`. Each segment is now a `Kokkos::parallel_for` iteration over the host space. The segment
+  starts are listed first, so every iteration has its own `seg_start`, `seg_end` and `n_profile_list_seg`. Each
+  segment writes only its own columns, so the results don't depend on the thread count.
+  `max_threads` is now the concurrency of the host space.
+- Bit-identical: glob-aqua is IDENTICAL at 1 and 4 threads, and glob-gal10 at 4 threads (twice). The new
+  `regression_atm_glob_gal10_threads_4` test runs glob-gal10 on 4 threads.
+- `LFRIC_PHYS_TIMING=1` prints the time and call count for each `Store::call` key to stderr at exit.
+  glob-gal10 at 4 threads: lw 3.9→1.3 s, sw 1.87→0.67 s. Next by cost: conv_gr (2.5 s), mphys (2.45 s),
+  bl_imp2, bl_exp, sw_rad_tile. About 8 s of physics time is outside the kernel calls (glue, builtins).
+- **conv_gr**: the `num_seg` loop around `glue_conv_6a` is now a dynamic-schedule `Kokkos::parallel_for`, as in
+  the Fortran (transmute `conv_gr_kernel_mod.py`). The per-segment variables (`ii`, `seg_size`, `seg_num`,
+  `n_*`, `j`) are now local to the loop body. I audited the include closure of glue_conv for writes to module
+  globals and for mutable statics, and found none. glob-gal10: conv_gr went from 6.1 to 3.4 s at 4 threads.
+- **ls_ppnc**: the `jj` segment loop is threaded the same way, as in the Fortran's `!$OMP do SCHEDULE(DYNAMIC)`.
+  glob-gal10 has `ls_ppn_segment=0`, so it runs one segment and gains nothing. With `ls_ppn_segment=32` the run is
+  IDENTICAL to the reference, so the microphysics doesn't depend on the segment size here.
+- **orographic drag**: a gdb stack sample (no perf in this container) showed `Store::orographic_drag` at about
+  20% of a 1-thread glob-gal10 run. It built a new record for every orographic column and copied 20 whole fields
+  and the maps into it each time. It now builds one record and changes only `cell_index` per column. The columns
+  write disjoint dofs, so the results are unchanged. The 4-thread glob-gal10 test went from 67 to 44 s.
+- All the global tests pass (1 thread, 4 threads, 6 ranks). The SCM suite shows only the 7 known
+  machine-dependent failures.
+- **split_wind** (it runs every step from `map_physics_fields`) was serial host code. The cell loops are now
+  Kokkos host loops, and the result is the same for any thread count. In the nodal-coordinate loop, only the
+  last writer of each shared face writes it (the highest cell, as in the serial loop). In the hdiv-conversion
+  loop, each cell's contributions are computed in parallel and then summed per dof in ascending cell order. The
+  global tests pass (1 and 4 threads, 6 ranks, dynamics-only). The full non-atm suite was still running when the
+  session moved.
+
+## 2026-12-07 (evening, local) — Checking split_wind; the kcap driver and Kokkos; unbound test ranks
+
+Back on the reference machine (Ryzen 7 5700X3D, 8 cores / 16 threads) with the cloud branch.
+
+- **split_wind (e1468a5) is not the cause of the cloud timeout.** `regression_gm_planar_robert_moist_smagorinsky_100_steps_mpi_5`
+  (5 ranks, 2 threads) is IDENTICAL at 1 and 2 threads. Against a build with the serial split_wind (db21b62's
+  `diagnostics.cpp`), at 2 threads on an otherwise idle machine: 38 s with the threaded split_wind, 66 s without. Under
+  load the two differ the same way (101 s and 190 s).
+- **What made the test slow: Open MPI's core binding.** `mpiexec` binds rank r to core r (two hardware threads). With
+  2 OpenMP threads per rank and another multi-process test running at the same time, both jobs' ranks were bound to
+  cores 0-4: one run of the test took 565 s, against 48 s for the next run. On the cloud's 4 cores the 10 threads of
+  this test are oversubscribed whatever the binding, which fits "slow but not stuck at step 16".
+  `run_regression.cmake` now passes `--bind-to none`; the three threaded 5-rank tests side by side then take 32-38 s.
+- **Full suite (313 tests) after e1468a5: 305 passed, 8 failed, all `kcap_*`** (`conv_gr` and `mphys` on bomex,
+  bomex-rand and gal10_bomex; `lw` and `sw` on rad_gas): "OpenMP execution space is being constructed before
+  initialize()". The cloud threading of SOCRATES, conv_gr and ls_ppnc calls `Kokkos::parallel_for`, and
+  `kcap_tests` never initialised Kokkos. The cloud had no captures, so these tests never ran there. `kcap_main.cpp`
+  now holds a `Kokkos::ScopeGuard`; all 95 kcap tests pass.
+- **The 12 tests that differ on the cloud machine all pass here**: `gal10_snow`, `gal10_comp_tran_ref`,
+  `ral4_constrain` (erf), `gal10_toga`, `gal10_gabls4`, `coma9_toga`, `comorph_dev_toga`, and every
+  `gm_moist_metoffice` test (1 process, 8 threads, 6 ranks x 2 threads, c48).
+
+## 2026-12-07 (evening, local) — Threading bl_exp, bl_imp2, sw_rad_tile and mphys by column chunks
+
+- **How.** These are domain kernels: one call does every column of the process. The Fortran threads the column loops
+  inside them (the transmute `kernel/local.py` on the `i` loops, and the UM/JULES routines' own `!$OMP DO`s). The port
+  threads one level up instead: `physics/column_chunks.hpp` splits the columns into chunks of 32 and calls the
+  kernel's `*_code` once per chunk, in a `Kokkos::parallel_for` (dynamic schedule) on the host space. Each call gets
+  `seg_len` = the chunk's size and the dofmap pointers advanced to its first column. The chunk size is fixed, so the
+  arithmetic does not depend on the thread count. An exception in a chunk is rethrown on the calling thread.
+- **Why that is bit-identical.** Two Sonnet agents read the full call trees of the five candidates. In `bl_exp`,
+  `bl_imp2`, `sw_rad_tile` and `mphys`:
+  - no column reads another column's values;
+  - no floating-point reduction runs over columns;
+  - the compressed lists (land points, unstable points, `bm_cld`'s cloudy points, the sea-ice categories, `ls_ppn`'s
+    points per level) only select columns, and each selected column is computed the same way.
+  - `conv_diag`'s stable branch sets `zh` exactly as `conv_diag_comp` does for a stable column, so a chunk with no
+    unstable column gives the same `zh`.
+  - The module state these trees read is set in each kernel's `run()` before the chunks start. That includes
+    `delta_lambda`, from the whole domain.
+- **Fixes needed for this:**
+  - `ls_ppn` set the microphysics constants on its first call (`lspcon`, `lsprec_set_reals`: `mphys_constants_mod`,
+    `lsp_dif_mod`, `lsprec_mod`, `niters_mp`). `mphys`'s `run()` now does that before the chunks; with random
+    parameters (never in LFRic) `ls_ppn` would set them on every call, and the kernel then runs as one chunk.
+  - `canyonalb`'s saved `firstcall` flag was written on every call and never read. It is removed.
+  - **Nested dispatch deadlocks.** The first run hung for ever in `ls_ppnc`: a `Kokkos::parallel_for` started inside
+    another one on the same OpenMP instance waits on the instance's mutex. `host_parallel_for` (in
+    `column_chunks.hpp`) runs a loop started inside another such loop serially on the calling thread. `ls_ppnc`'s
+    segment loop uses it, so its segments are threaded only when `mphys` runs as one chunk (a single column).
+- **Checks.**
+  - Every atm and kcap test passes on the new build (123 tests).
+  - glob-gal10 is IDENTICAL at 1, 3, 4 and 8 threads, and glob-aqua at 4.
+  - Both 6-rank cases are IDENTICAL at 2 threads per rank.
+- **glob-gal10, 4 threads** (`LFRIC_PHYS_TIMING=1`; seconds over the 24 steps):
+
+  | Call site | Before | After |
+  |---|---|---|
+  | bl_exp | 0.680 | 0.167 |
+  | bl_imp2 | 0.449 | 0.207 |
+  | sw_rad_tile.1 | 0.452 | 0.145 |
+  | mphys | 1.527 | 1.026 |
+  | All call sites | 8.97 | 7.53 |
+  | Wall time | 19.7 | 18.2 |
+
+  `mphys` gains less because `ls_ppnc`, most of its time, was already threaded when glob-gal10 runs it as several
+  segments.
+- **`jules_exp` is not threaded.** The agent's audit found three things that need work first:
+  - The kernel sets `theta_field_sizes::t_i_length` and `atm_fields_bounds_mod::tdims` from its column count, and
+    the whole JULES tree reads them.
+  - `sparm` writes `dust_parameters_mod::z0_soil`, and `microbe` writes a saved `min_factor` and `l_q10`.
+  - With `buddy_sea` on (the global cases) each column reads its neighbours' `flandg` and winds through absolute
+    cell numbers.
+
+## 2026-12-07 (evening, local) — More of the physics threaded; orographic drag; timings split
+
+- **Correction to the previous entry.** glob-gal10 has `ls_ppn_segment=0`, so `ls_ppnc` runs one segment, and before
+  this work `mphys` was not threaded at all.
+  - With chunks of 32, `mphys` on 1 thread went from 1.53 to 3.73 s. A gdb sample shows about a third of that time
+    in malloc/free: the precipitation routines allocate their work arrays per level on every call.
+  - By chunk size, at 1 / 4 threads: 32 gave 3.73 / 1.00 s, 96 gave 2.35 / 0.79 s, 144 gave 2.04 / 0.71 s, and 288
+    gave 1.77 / 0.81 s.
+  - `mphys` now uses chunks of 128.
+  - Pooling those work arrays would remove the cost. Not done.
+- **Orographic drag.** `Store::orographic_drag` passes all the orographic columns in one record. The runner makes one
+  kernel call per column, in parallel. Each call writes only its own column, and the gravity-wave routines keep no
+  state. Time per run: 0.26 s at 1 thread, 0.08 s at 4.
+- **`LFRIC_PHYS_TIMING` now prints each call site's kernel time**, so the rest is the argument record's set-up and
+  copy-back. glob-gal10 at 4 threads: 0.93 s of 6.50 s is set-up. The largest set-up costs are `conv_gr` (0.21 s) and
+  `bl_imp2` (0.13 s over 96 calls).
+- **Two more Sonnet audits, then threading:**
+  - **Cell loops** (in the runner, one call per cell) are now `host_parallel_for`: `fsd_condensate`,
+    `pc2_homogeneous`, `pc2_checks`, `illuminate`, `methox`, `set_rad_cloud`, `set_thermodynamic`,
+    `set_n_cloud_layer`, `rand_seed` and `profile_interp`. All of them write only their own column's Wtheta or
+    discontinuous dofs. `rand_seed` computes each seed from position and time only.
+  - **Column chunks:** `pc2_initiation`, `bl_imp`, `pc2_conv_coupling`, `mphys_turb_gen` and `bm_tau`.
+  - **Not threaded:**
+    - `interp_bl` increments shared W2 face dofs (GH_INC). The sum order would change.
+    - `bl_exp_du`'s W2 site and `bl_imp_du` write shared W2 dofs, using face selectors (one owning cell per face, not
+      checked).
+    - `spectral_gwd`: `gw_ussp` sizes its arrays from the module bounds that `run()` sets for the whole domain.
+    - `jules_imp` sets `t_i_length` inside its code, and writes `co2_mmr`.
+    - `jules_extra`: a chunk without land returns early and skips the zeroing of `grid_snow_mass`. With land ice, a
+      chunk's `soil_pts` changes a branch.
+    - `jules_exp`: see the previous entry.
+- **Checks.**
+  - All 123 atm and kcap tests pass.
+  - glob-gal10 is IDENTICAL at 1, 3, 4 and 8 threads, and glob-aqua at 4.
+  - Both 6-rank cases are IDENTICAL at 2 threads per rank.
+- **glob-gal10:**
+
+  | | 1 thread | 4 threads | 8 threads |
+  |---|---|---|---|
+  | Wall time, e1468a5 | 39.8 s | 19.7 s | |
+  | Wall time, now | 39.7 s | 16.9 s | 13.6 s |
+  | Physics call sites, e1468a5 | 13.4 s | 8.97 s | |
+  | Physics call sites, now | 14.0 s | 6.50 s | |
+
+  At 4 threads the largest call sites are now `conv_gr` (1.71 s), `lw` (1.05), `mphys` (0.70), `sw` (0.56) and
+  `jules_exp` (0.51). About 10 s of the 16.9 s is outside the physics call sites: dynamics, transport and solvers.
+
 ## 2026-12-07 (evening) — psy::invoke: kernel metadata and a template PSy layer (branch `psy-invoke`)
 
 Brings back LFRic's PSyKAl split in the C++: scientists write single-column kernels and algorithms, and the
@@ -3741,3 +4047,2127 @@ kernels; kernels with two `gh_shape`s. Serial in the Fortran too, so left serial
   with `--reference-order`, so their threaded coloured path is compared only by the unit tests.
 - Known small differences left: `remap_on_extended_mesh` marks clean to full depth (Fortran: `halo_compute_depth`);
   `vert_balance` loops into the halo with an extra `height_w3` exchange; `elim_helmholtz_operator` has no `w2_mask`.
+
+## 2026-12-09 (cloud) — Per-thread scratch for the large-scale precipitation and the Fortran-style arrays
+
+**Changed.**
+- `physics/scratch_alloc.hpp`: `ScratchAlloc<T>` / `svec<T>`, a std allocator with a per-thread free list (power-of-two
+  size bins, 32 B to 64 KiB; larger blocks go to malloc). `std::vector` still value-initialises, so contents are what the
+  default allocator gave; only the malloc/free calls (and the arena lock traffic between threads) go.
+- `ls_ppnc.cpp`: the ~50 float arrays, 33 diagnostic arrays and `bland` per segment per level are now a `thread_local`
+  workspace, each `assign(ip, 0.0f)` on entry (the old `std::vector<float>(ip)` was zero-filled and some arrays, e.g.
+  `frac_agg`, `vm_*`, the diagnostics, are never written before `lsp_ice`). The workspace is not re-entered on a thread
+  (`ls_ppnc` does not recurse and nested `host_parallel_for` runs serially).
+- `ls_ppn.cpp`, `lsp_*.cpp`, `mphys_turb_gen_mixed_phase.cpp`: `std::vector<T>` -> `svec<T>` (same fill semantics).
+- `farray.hpp`: the owning arrays `A1..A4` (used throughout the ported UM code, filled with the signalling-NaN/31173
+  "uninitialised" value by the constructor) use `svec`, so the whole physics tree allocates from the free list.
+
+**Why bit-identical.** Only the allocator changed or, in `ls_ppnc`, a fresh zero fill replaces a fresh zero-initialised
+vector; no arithmetic, order or value is touched. glob-gal10 at 4 threads: `lfric_atm-checksums.txt` identical to the
+reference after both commits.
+
+**Timing** (glob-gal10, 4 threads, `LFRIC_PHYS_TIMING=1`, seconds per run). The machine was at load average 20-25 during
+all runs (other agents' test suites), so a run took ~1750 s wall and the numbers are only indicative (+-10%):
+
+| call site | before | ls_ppnc/lsp_* svec | + A1..A4 svec |
+|---|---|---|---|
+| mphys | 3.885 | 3.201 | 3.033 |
+| conv_gr | 8.557 | 9.056 | 9.297 |
+| lw | 7.787 | 8.413 | 8.138 |
+| sw | 5.294 | 5.472 | 5.268 |
+| jules_exp | 1.567 | 1.863 | 1.706 |
+
+mphys fell 22%; the others are within load noise, i.e. the A1..A4 change gave no measurable gain here. Stack samples
+(gdb, 14 x 4 threads) of the final binary found no malloc/free/operator new frames in the physics.
+
+**Not done.**
+- 1-thread before/after timings and a quiet-machine measurement: the machine was too loaded.
+- `jules_exp` threading: not attempted. The blockers from the earlier audit stand and I did not re-verify them or find a
+  way round them: the kernel sets `theta_field_sizes::t_i_length` and `atm_fields_bounds_mod::tdims` from its column count
+  and the JULES tree reads them; `sparm` writes `dust_parameters_mod::z0_soil`; `microbe` writes saved `min_factor`/`l_q10`;
+  with `buddy_sea` on, each column reads neighbours' `flandg` and winds through absolute cell numbers. Threading it by
+  chunks would need those globals made thread-local/per-chunk and the neighbour reads kept on whole-field indices.
+- conv_gr/bl_imp2 set-up costs: no allocation hot spot found by sampling; not investigated further.
+
+**Quieter-machine measurement (1 thread, glob-gal10, load average ~12, base binary = `main` at 1021201 vs this branch,
+run alternately; checksums identical to the reference in both):**
+
+| call site | before | after |
+|---|---|---|
+| mphys | 4.366 | 2.801 |
+| conv_gr | 6.608 | 6.102 |
+| lw | 6.434 | 6.057 |
+| sw | 2.997 | 2.687 |
+| jules_exp | 0.916 | 0.933 |
+| whole run (wall) | 76.9 s | 72.8 s |
+
+So mphys -36% at one thread; the A1..A4 change gives roughly 5-8% on conv_gr/lw/sw. The 4-thread table above was
+taken under a load of 20+ and a 4-thread before/after on the quiet machine was not obtained (the load came back).
+Also: glob-gal10 at 1, 3 and 4 threads gives checksums identical to the reference. `ctest -R "atm|kcap"`: 21 pass, the 7
+known machine failures fail, and the 9 `kcap_*` tests abort because `reference/atm/<case>/kcap` does not exist in this
+checkout (nor in the main one; `std::filesystem` error before any physics runs), so they were not exercised.
+
+## 2026-12-09 (cloud) — the four face-quadrature boundary kernels through psy::invoke
+
+Converted the last hand loops of reason FACE (face quadrature now exists in invoke): `weighted_proj_theta2_bd`,
+`weighted_proj_2theta_bd`, `weighted_div_bd` (`apps/gungho_model/si_operators.cpp`, kernels in
+`si_operators_kernels.hpp`, templated on r_solver as the Fortran kernels are) and `rtheta_bd` (`transport.cpp`,
+kernel in `transport_kernels.hpp`, r_def). Each functor carries the Fortran kernel's metadata (GH_READWRITE operator
+or field, `STENCIL(CROSS)` fields, `meta_funcs`, `adjacent_face`, `outward_normals_to_horizontal_faces`, for
+`rtheta_bd` also `normals_to_horizontal_faces`, `gh_shape = GH_QUADRATURE_FACE`) and the Fortran arithmetic in the
+same order (conversions to r_solver of the basis functions, weights and normals as `static_cast`s at the same
+places; `weighted_div_bd`'s `v_dot_n` formed in r_def and then converted; `rtheta_bd`'s `i_face` and
+`(-1)**i_face` normal). No new invoke feature was needed, so no new unit test; the existing face-quadrature
+path (`pressure_gradient_bd`) is what these use. About 350 lines of hand loop, hand-built face basis/weight/normal
+views and hand exchanges are gone from the two .cpp files.
+
+**Against the generated PSy** (`si_operators_alg_mod_psy.f90` invoke_14 at :1560 and
+`invoke_cell_and_boundary_kernels_vert` at :1850; `wt_advective_update_alg_mod_psy.f90` invoke_9):
+- Bounds: the three solver `_bd` kernels loop to `last_halo_cell(1)` (operators written), `rtheta_bd` to
+  `last_edge_cell()` (a discontinuous-in-the-loop field with READWRITE); invoke derives the same and so did the
+  hand loops. No difference.
+- Exchanges: the generated code does one exchange of exner and theta to depth `max(1, req_stencil_depth+1)` = 2
+  and of moist_dyn_factor to depth 1 at the head of the merged invoke, and theta_v to depth 2 before
+  `weighted_div`; the hand code did the same up front by hand. With one `psy::invoke` per kernel, exner/theta are
+  exchanged to depth 1 for the volume kernel and to depth 2 again for the `_bd` kernel (only if dirty at that
+  depth). Halo values are the same, so the results are; the number of exchange calls can differ from the
+  Fortran's merged invoke. The hand exchanges of the removed code ("if is_dirty(2) halo_exchange(2)") are now
+  invoke's.
+- `rtheta_bd`: the hand code exchanged theta and the wind to depth 1 (`exchange_if_dirty`) after `rtheta`, as the
+  generated invoke_9 does (`wt_stencil_size`/`w2_stencil_size`); `r_theta` is set dirty after the loop in both.
+  Unlike the three solver kernels the Fortran `rtheta_bd` has no `stencil_size < 5` test, and neither has the
+  C++ kernel (as before).
+- Order of kernels inside `weighted_projections_full` now follows invoke_14 (2theta, theta2, theta2_bd, 2theta_bd);
+  the two bd kernels write different operators, so order does not matter for results.
+
+**Checks:** after the change, `ctest -R "gm_|gravity|simple_diff|invoke|mpi_tests|unit|atm_glob_.*_dyn|atm_glob_aqua$"`
+(155 tests) was run until the long MPI/threaded regressions were deferred: 134 passed (all unit/invoke tests, all 1-rank
+cases, most MPI cases), 12 failed: the 8 `regression_gm_moist_metoffice_*` (known machine failures) and four `alt2`
+cases on 6 ranks (`solid_body_rotation_alt2_mpi_6_ranks`, `baroclinic_alt2_c24_mg_op_prepartitioned_mpi_6_ranks`,
+`baroclinic_alt2_mpi_6_ranks_4_threads`, `solid_body_rotation_alt2_c24_mg_op_prepartitioned_6_ranks_4_threads`).
+For the first two, the same tests were run on an unmodified build (stash, rebuild): they fail there too with
+identical log lines and checksums (e.g. sbr_alt2 rho 41030C29CEF64CCC, u 4560C2C9349723AE), so the change moves no
+bit; the other two alt2 failures were not compared on an unmodified build. 9 `regression_gm_planar_*` MPI cases
+and the remaining long ones were not run (listed in the session report). The worktree's `reference/*/` lacked the git-ignored
+XIOS inputs (`iodef.xml`, `file_def_*.xml`, `metadata`), so every XIOS regression aborted at start-up until they
+were copied in from `/home/user/lfric-kokkos/reference` (they are ignored by git and are not compared against).
+
+## 2026-12-09 (cloud) — Threading spectral_gwd and jules_imp; audits of jules_extra, interp_bl and jules_exp
+
+**Threaded (both by `for_column_chunks`, chunks of 32 columns):**
+- **spectral_gwd.** Audit of the closure (`spectral_gwd.cpp`, `gw_ussp_mod`, `gw_ussp_core_mod`, `p_to_t`/`u_to_p`/`v_to_p`,
+  `gw_ussp_prec_mod`): the only shared state was (a) `gw_ussp` building its array views from the module bounds
+  (`atm_fields_bounds_mod::pdims`, `tdims`, ... , set by `run()` for the whole domain), and (b) `gw_ussp_prec_set_reals`
+  rewriting the single-precision constants (`gw_ussp_prec_mod::*`) at the top of every call. No statics, no cross-column sums
+  (`gwspec_ewacc`/`nsacc` are off), `gw_ussp_core` works on independent points. Changes: `gw_ussp` takes local copies of the
+  bounds with the horizontal extent set to its own `row_length` (identical to the module bounds for a whole-domain call;
+  vertical and halo parts are still read from the module, which `run()` sets before the loop), and the four floats are
+  `thread_local` (each call sets them on the thread that uses them). `run()` passes each chunk its slice of the maps.
+- **jules_imp.** Audit: `jules_imp_code` is a column-set routine (land points compacted per call). Shared state found with a
+  script that lists every non-const `inline` module variable in `physics/` and every assignment to one in the JULES tree
+  and the three JULES kernels: `theta_field_sizes::t_i_length/t_j_length` (set from the column count on entry; 28 JULES
+  files read them, none is included by any other kernel) and `rad_input_mod::co2_mmr` (same value every call). No mutable
+  function statics in the jules_imp tree (`microbe`'s `min_factor` is only reached through `physiol`, i.e. jules_exp).
+  Changes: `t_i_length`/`t_j_length` are `thread_local` (every reader runs in the call tree of one of jules_exp/imp/extra,
+  on the thread that set them); `co2_mmr` is set in `run()` and the write inside the chunks is skipped when equal. The land
+  and no-land paths agree for sea points (`jules_land_sf_implicit` and `_land` both zero `ei_land`, `surf_ht_flux_land`;
+  the `land_pts > 0` guards in `screen_tq` etc. only wrap loops over land points).
+- **Checks.** glob-gal10 `lfric_atm-checksums.txt` IDENTICAL at 1 thread (`regression_atm_glob_gal10`) and 4 threads
+  (`regression_atm_glob_gal10_threads_4`), after each of the two commits; glob-aqua IDENTICAL at 1 thread and at 4 threads
+  (run by hand through `run_regression.cmake` with THREADS=4). SCM suite (`ctest -R regression_atm_scm`): the 7 known
+  failures only, after each commit.
+- **Timing** (glob-gal10, `LFRIC_PHYS_TIMING=1`, kernel seconds per run, indicative, load average about 2-20 from the other
+  agent): spectral_gwd 0.41 -> 0.34 (1 thread) / 0.11 -> 0.10 (4 threads; the 0.41 and 0.11 are before/after one run
+  each, 1-thread noise is large); jules_imp 0.22 -> 0.17 (1 thread) / 0.20 -> 0.06 (4 threads). Whole run 4 threads about
+  38 s -> 34 s.
+
+**Not threaded, with the blockers:**
+- **jules_extra** (0.11 s). The `t_i_length` and `sparm` blockers (`dust_parameters_mod::z0_soil` is written with the same
+  constant and never read; it would need `thread_local`) are easy. Two are not:
+  1. `if (land_pts == 0) return;` skips the zeroing of `grid_snow_mass` for sea columns; a chunk without land would leave
+     old values where the whole-domain call writes 0 (fixable with a wrapper that knows whether the domain has land).
+  2. `hydrol` branches on the chunk's `soil_pts`/`lice_pts` (`if (soil_pts != 0) ... else ...`). The two branches differ
+     for land-ice points: with soil points present `sub_surf_roff_gb(i) = sub_surf_roff_soilt(i)` for ALL land points, and
+     that array is the reference build's uninitialised NaN at land-ice points; the `else` branch writes 0 there. A chunk
+     whose land points are all land ice would therefore give 0 where the whole-domain call gives NaN (it shows in
+     `sub_surface_runoff`). Needs a domain-level `soil_pts>0` flag passed into `hydrol`. Gain at most about 0.1 s per run,
+     so not done.
+- **interp_bl** (0.03 s). `GH_INC` on shared W2 face dofs: each face gets `x + r*a + r*b` from its two cells; the sum is
+  order-independent only if the initial value is exactly 0, and concurrent `+=` on the shared dofs is a data race anyway.
+  Threading would need a face-owner/colour scheme; not worth 0.03 s.
+- **jules_exp** (0.76-0.84 s, the largest remaining physics site). Re-audited. Cleared: `t_i_length` (now `thread_local`),
+  `z0_soil` (dead write). Still blocking:
+  1. `atm_fields_bounds_mod::set_bounds(n, 1, nlayers)` writes the shared `pdims`/`tdims`/... from the column count; the
+     other chunked kernels read those module bounds from worker threads (set by their `run()`), so they cannot simply be
+     made `thread_local`.
+  2. `physiol` -> `microbe` has a function-local `static double min_factor` (assigned when `soil_bgc_model == 1pool`) and
+     writes `jules_soil_biogeochem_mod::l_q10`.
+  3. With `buddy_sea` on (global cases) the coastal stencil `coast.mapi(i, m) = tile_st(1, m, i) / n_surf_tile + 1` holds
+     absolute cell numbers that index the `nh`-long (halo included) arrays `flandg`, `flandfac`, `fseafac`, `u_1_p_ij` ...
+     inside the deep JULES code; a chunk of columns with local indices 1..n would read the wrong cells. Threading needs
+     the whole routine (and the arrays the JULES tree indexes through `mapi`) rewritten with a column offset, or chunks that
+     keep whole-domain indexing and loop only over their own range. Not attempted.
+- Also noticed, not changed: `lspcon-lspcon3c.cpp` assigns `mphys_constants_mod::timestep_mp` inside mphys chunks (the same
+  value in each chunk, so harmless in practice, but a formal race).
+
+**Tests not run (deferred):** all `*_mpi_*` tests, in particular `regression_atm_glob_gal10_mpi6` and
+`regression_atm_glob_aqua_mpi6` (they cover spectral_gwd and jules_imp with halo cells and several ranks). `kcap_*` are not
+registered here. The full non-atm suite was not rerun (the changes touch only the physics kernels).
+
+## 2026-12-09 (cloud) — W2H/W2V arguments in psy::invoke; calc_max_cfl, vert_dep_dist_ffsl, w3_to_w2_average, consistent_dispersion converted
+
+**What the port does with W2H/W2V.** The port has real `FsKind::W2H` and `W2V` spaces with their own dofmaps, so a kernel
+whose metadata says `W2H`/`W2V` already worked with invoke (`split_w2_field`, `combine_w2_field`, the FFSL kernels). What
+did not work were two patterns: (a) a kernel whose Fortran metadata says `W2` but that the algorithm calls with W2H fields
+(`w3_to_w2_average_kernel`: "output in W2 or W2H space"; `consistent_dispersion_kernel`: dry flux "W2" is the prime-mesh
+W2H flux) - PSyclone does not check the space, invoke did; (b) hand loops that kept a W2H/W2V quantity in a whole W2 field
+(the lowest-order Courant numbers, the vertical departure distance).
+
+**New invoke feature.** A kernel may declare `static constexpr bool w2_parts = true;`; invoke's space check then lets a `W2`
+label take a W2, W2H or W2V field (`space_accepts`, `SpaceUse::w2_parts`, `has_w2_parts<K>()`). Loop bound, colouring
+(continuous INC) and halo rules follow the label as PSyclone's do; the kernel sees the field's own ndf and dofmap. It is
+opt-in per kernel so that a W2H field passed to an ordinary W2 kernel is still refused. Unit test
+`invoke: a kernel that declares w2_parts takes W2H and W2V fields under its W2 label` (refused without the flag, equal to
+`ANY_W2` with it, W3 and other arguments still checked).
+
+**Converted** (all bit-identical to the Fortran reference in the regressions below):
+- `ffsl.cpp` `w3_to_w2_average_impl` -> `ffsl_k::w3_to_w2_average_kernel` (incl. the W2 vertical branch, ndf == 6, which no
+  caller uses), `consistent_dispersion` -> `ffsl_k::consistent_dispersion_kernel` (metadata as the Fortran: ANY_DISC_2 WRITE,
+  W2 READ, ANY_DISC_2 READ, two ANY_DISC_3 integer selectors; the "face selectors on a shifted mesh" worry was unfounded:
+  the selectors are on the prime 2D mesh and shared cell numbering, as in `split_w2_field`). The hand exchanges are gone.
+- `transport.cpp` `mol_courant`: the port used to skip `split_w2_field_kernel` at lowest order and keep the Courant
+  numbers in whole W2 fields. It now splits at every order like `wind_precomputations%compute_courant`, runs
+  `calc_max_cfl_kernel` (new, `transport_kernels.hpp`, W3/W3/W2H/W2V) through invoke, and for `max_vert_cfl_calc =
+  'dep_point'` takes the vertical wind with `extract_w_kernel` (new; metadata names Wtheta for the output, the W2V field is
+  passed as `viewed_on(Wtheta)`) and runs the existing `ffsl_k::vert_dep_dist_ffsl_kernel` (4 arguments, with the
+  `frac_wind` output the hand loop dropped) on W2V fields. The hand `vert_dep_dist_ffsl` loop in transport.cpp and the
+  hand `calc_max_cfl` loop are gone. The maximum vertical Courant number is now `max_abs` of the W2V field (owned dofs),
+  equal to the old loop over owned cells' vertical dofs.
+
+**Against the generated PSy:** `calc_max_cfl` loops to last_edge_cell, no exchange (wind_precomputations_mod_psy.f90:576);
+`w3_to_w2_average` loops to last_halo_cell(1) with W3 exchanged to depth 1 and rmultiplicity if dirty
+(end_of_transport_step_alg_mod_psy.f90 invoke_7; the PSy exchanges W3 unconditionally because the inject kernel just
+set it dirty, invoke exchanges if dirty - same values); `consistent_dispersion` loops to last_edge_cell, correction
+set_dirty (invoke_8). No value difference found. The one structural difference removed: lowest order now also does the
+split_w2_field invoke the Fortran does.
+
+**Tests run (single rank, short, under flock, -j1):** `ctest -R invoke` (21 passed incl. the new one);
+regression_gm_runge_kutta_1_step, _30_steps (dep_point, nonzero Courant; the logged "max ... MoL Courant" lines equal the
+Fortran reference's), regression_gm_lapse_rate_wind_runge_kutta (same check), regression_gm_runge_kutta_five_stage_transport,
+regression_gm_semi_implicit_1_step_debug, _3_steps, regression_gm_lapse_rate_wind_semi_implicit (max_vert_cfl_calc
+'uniform'), regression_gm_ffsl_split_transport (+_8_threads) and regression_gm_ffsl_met_office_transport_settings (both
+new FFSL kernels: temporary counters showed 6 calls of each), regression_gm_baroclinic: all passed.
+
+**Deferred (not run here; to run on the user's machine):** the multi-rank cases that cover the same code:
+regression_gm_runge_kutta_1_step_mpi_6_ranks, _30_steps_mpi_2_ranks, regression_gm_ffsl_split_transport_mpi_6_ranks_2_threads,
+regression_gm_ffsl_met_office_transport_settings_mpi_6_ranks_2_threads, and all smagorinsky cases (the only users of
+`w3_to_w2_average` outside FFSL; all multi-rank): regression_gm_planar_robert_moist_smagorinsky_mpi_5, ..._mpi_5_threads_2,
+..._100_steps_mpi_5, ..._300_levels_mpi_10. The mpi cases matter because the face selectors decide which cell writes a
+shared face (`split_w2_field` at lowest order now runs on every MoL path).
+
+**Not converted:** `horizontal_mass_flux`, `vertical_mass_flux`, `poly1d_vert_adv` (transport.cpp): W2H/W2V is no longer
+the blocker (the new flag or proper W2H/W2V fields would do) but they also take the reconstruction as a View
+(MULTIDATA), unchanged in PSY_REMAINING.md.
+
+## 2026-12-09 (cloud) — Threading jules_exp (and jules_extra) by column chunks
+
+**Done (all by `for_column_chunks`, 32 columns per chunk; commit "jules_exp: process the columns in chunks ..." and a second one for jules_extra).**
+- jules_exp blockers removed:
+  1. Bounds. `set_bounds` was only needed by `physiol` (the only reader of `atm_fields_bounds_mod` in the jules_exp tree; every other
+     reader, spectral_gwd and conv_comorph, sets the bounds itself on entry). jules_exp no longer touches them; `physiol` takes
+     `rib` extents 1:t_i_length, 1:t_j_length (identical to the old tdims; `theta_field_sizes` is thread_local).
+  2. `microbe`: `min_factor` and `l_q10` are functions of `soil_bgc_model` only (fixed after the namelists), so they are computed
+     per call as locals (1pool: 1.0 and true; else 1.7 and the module default). No static, no module write; `microbe` takes
+     `l_q10` by value. `dust_parameters_mod::z0_soil` (dead write in sparm) is thread_local.
+  3. buddy_sea: it IS on in glob-gal10 and glob-aqua (`buddy_sea='On'`). Before the chunk loop the whole-domain (halo included)
+     land fraction (with the "no sea, no ice tile -> land" override on owned cells) and u/v winds are built once
+     (`flandg_all`, `u_1_all`, ...); `coast` carries views of them and `jules_gridinit_sf_explicit` uses them for the `mapi`
+     lookups. Everything else in a chunk uses chunk-local arrays; stencils/dof maps are read at column c0+i, with the stencil
+     strides taken from the whole-domain `*_maxsize`. `coast.mapi` still holds absolute cell numbers.
+  Fresh include-closure audit (script over every non-const inline module variable, every function static, every qualified module
+  write in the closure): only the items above plus `theta_field_sizes` (thread_local). No cross-column sums. Outputs are written
+  at per-column dofs.
+- jules_extra blockers removed: whole-domain `land_pts>0` and `soil_pts>0` flags computed before the chunks; a chunk without land
+  zeroes `grid_snow_mass` (when `l_hydrology`) as the whole-domain call does; `hydrol` got a trailing `soil_pts_domain` argument
+  (-1 = old behaviour) used for the three `soil_pts != 0` branches.
+
+**Checks.** glob-gal10 IDENTICAL at 1 and 4 threads (ctest), glob-aqua IDENTICAL at 1 thread (ctest) and at 4 threads (run_regression.cmake THREADS=4), after jules_exp and after jules_extra.
+SCM suite after the jules_exp commit: only the 7 known failures (gal10_comp_tran_ref, gabls4, toga, coma9_toga, comorph_dev_toga, gal10_snow, ral4_constrain). SCM after the jules_extra commit: the same 7 known failures only.
+**Timing** (glob-gal10, kernel s, noisy shared machine): jules_exp 0.91 (1 thr) -> 0.23-0.26 (4 thr); jules_extra 0.09 -> 0.036 (4 thr).
+
+**Not run:** all `*_mpi_*` tests, in particular regression_atm_glob_gal10_mpi6 and regression_atm_glob_aqua_mpi6 (they exercise halo cells in the buddy_sea whole-domain arrays and several ranks).
+
+## 2026-12-09 (cloud) — Multidata fields in psy::invoke; the method-of-lines reconstruction family converted
+
+**Design.** Multidata fields are real fields. `FunctionSpace` gained `ndata` and `ndata_first` (`FunctionSpaceCollection::get_fs(mesh, k_h, k_v, kind, ndata, ndata_first)`, as LFRic's get_fs): undf and every `last_dof_*` are scaled by ndata, the dofmap entry is the Fortran's `map_md(1)`, global ids are `gid * ndata + d` (layer-first: value `(i-k)*ndata + d*nl + k` of base dof i), so the existing halo routing, dirty/clean flags and invoke's exchange rules work unchanged; a kernel reaches value i of the column as `a(0, i)`. Layer-first is supported for lowest-order W3 and Wtheta only (it throws otherwise). invoke itself needed only `ndata` in space descriptions and the same-space check. Coefficients (horizontal: W3 on the 2D mesh; vertical: Wtheta, ndata first) are fields too, filled on first use from the host-built views.
+
+**Converted** (transport.cpp, kernels in transport_kernels.hpp, ports line by line): poly1d_reconstruction, poly2d_reconstruction, polyh_wtheta_koren, poly1d_vert_w3_reconstruction, horizontal_mass_flux, vertical_mass_flux, poly1d_vert_adv; `exchange_reconstruction` pack/unpack is gone (invoke exchanges the reconstruction when a kernel reads it in the halo; the two hand loops that remain do `if dirty, halo_exchange(1)` themselves).
+
+**Differences vs the generated PSy.** (1) The port reconstructs horizontally and vertically straight into one 6-value field (4 for Wtheta); the vertical kernel carries `first_face = 4` where the Fortran writes a 2-value field and combine_multidata_field_kernel copies it. (2) The Fortran 2D reconstruction reads a big-halo copy of the field; the port reads the field itself. (3) poly1d_vert_adv gets the W2V wind through a split_w2_field invoke per call (exported `split_w2_field` from ffsl.cpp, as wt_advective_update_alg does). (4) The mass-flux wind exchange is now invoke's (horizontal only; the vertical kernel exchanges nothing, as in the PSy).
+
+**Tests.** New unit tests in test_invoke.cpp (multidata spaces, multidata halo exchange, mass-flux kernels, poly1d horizontal and vertical reconstruction). Run single rank: the new tests, `ctest -R invoke`, regression_gm_runge_kutta_1_step / _not_rotating / _30_steps / _five_stage_transport, lapse_rate_wind_runge_kutta, orography_runge_kutta_30_steps, dcmip301_runge_kutta, semi_implicit_1_step_debug, ffsl_split_transport, baroclinic, regression_atm_glob_gal10_dyn: all passed. A temporary trace showed the RK tests run poly2d, vert_w3, both mass fluxes and vert_adv (not poly1d_reconstruction or koren: unit test only for poly1d; koren untested).
+
+**Not run / deferred.** All mpi_* tests, in particular the multi-rank md exchange (unit test "multidata fields: the halo exchange..." in mpi_tests_2_ranks/_6_ranks) and the 6-rank runge_kutta/split cases. Not converted: poly_adv_update, w3_advective_update (FACE + reconstruction stencil), remap_on_extended_mesh, hori_dep_dist/special_edge FFSL, the coefficient builders.
+
+## 2026-12-09 (evening, local) — The cloud merges checked on the reference machine; one regression fixed
+
+Machine: the reference machine (AMD Ryzen 7 5700X3D, 8 cores / 16 threads), build `port/build/thr` (the `release`
+configuration with XIOS; the cloud calls its build `xios`), `cmake .` re-run and everything rebuilt at `96be50f`.
+
+**Full suite** (`ctest -j4 --timeout 1500`, 347 tests, 785 s): 339 passed, 8 failed. All 95 `kcap_*` tests passed, and so
+did every test listed in `TESTS_PENDING.md`:
+- the multidata halo exchange unit test in `mpi_tests_2_ranks` and `mpi_tests_6_ranks` (also run by name, `mpi_tests
+  "multidata*"`: all assertions pass on every rank of 2 and of 6);
+- `regression_atm_glob_gal10_mpi6` and `regression_atm_glob_aqua_mpi6` (16.5 s and 8.6 s);
+- the four smagorinsky cases (`_mpi_5`, `_mpi_5_threads_2`, `_100_steps_mpi_5` in 34.5 s, `_300_levels_mpi_10` in 24 s);
+- the four `alt2` 6-rank tests that failed in the cloud (12 to 63 s each). They are machine-dependent there, like the
+  `gm_moist_metoffice` cases, not broken;
+- the 6-rank and 2-rank runge_kutta and FFSL cases, the three column cases on 2 ranks, `robert_moist_lam_mpi_5` (and
+  `_threads_2`), `straka_alt2_mpi_8` (and `_threads_2`).
+The 12 tests that fail in the cloud for machine reasons all pass here.
+
+**The 8 failures: a regression from the multidata merge (`6fa7f99`), fixed in `693c2d1`.** All eight higher-order
+element cases (`skamarock_klemp_p1_*`, `_ph1pv0*`, `_ph0pv1*`) stopped at start-up with "FunctionSpace: a layer-first
+multidata space is ported for lowest-order W3 and Wtheta". `mol_advective_wtheta` now builds its reconstruction as a
+multidata field at the top of the routine, whether or not it is used; these cases run `operators = 'fem'`, which never
+reads it, on an order-1 Wtheta space, for which no layer-first multidata space exists. Before the merge the
+reconstruction was a plain view, which any space could have. The field is now made only on the finite-volume path, as
+`mol_conservative` already did. All eight pass again. The cloud session had not run these cases after the merge.
+
+**Checks beyond the registered tests.**
+- Threaded physics on several ranks. The registered `*_mpi6` tests run one thread per rank, so the column chunks run
+  one after another there. Run by hand through `run_regression.cmake`: glob-gal10-mpi6 on 6 x 2 and 6 x 4 threads,
+  glob-aqua-mpi6 on 6 x 2, glob-aqua on 1 x 4 and 1 x 16, glob-gal10 on 1 x 16: all identical to the Fortran (log,
+  checksums, diagnostics file). This is the case that matters for `buddy_sea` with the threaded `jules_exp`.
+- Every captured kernel call of the global cases, which have many columns per call where the single-column captures
+  have a handful: `kcap_tests` on `glob-gal10/kcap` (117 calls), `glob-aqua/kcap` (109) and `glob-aqua-mpi6/kcap`
+  (654), each at 1, 4 and 16 threads: 0 failed. These include `spectral_gwd`, `jules_imp`, `jules_exp`, `jules_extra`
+  and `mphys`.
+- The 64-bit-solver build (`ctest --preset release-rsolver64`, `port/build/rsolver64`): 172 of 172 pass. Its
+  `straka_200m-alt1` cases (1, 8 and 8 x 2) are the ones that run `polyh_wtheta_koren` (`horizontal_monotone = 3` on
+  the Wtheta fields) and the split method-of-lines path, so the Koren kernel is covered by a regression after all.
+  `poly1d_reconstruction` is covered too: the nine `alt2` cases set `oned_reconstruction = .true.`.
+
+**The lspcon race noted in the cloud does not exist.** `lspcon` is called from two places: `mphys.cpp` before the
+chunk loop (since `0025ecb`, 2026-12-07) and `ls_ppn`, under `l_calc_mp_const || m_ci_rp /= m_ci_sav || l_rp2`. The
+first call clears `l_calc_mp_const` and sets `m_ci_sav`, and `l_rp2` throws, so inside the chunks the condition is
+false and `timestep_mp` is only read. Nothing to hoist.
+
+**Timing, quiet machine** (glob-gal10, 1 rank x 4 threads, `LFRIC_PHYS_TIMING=1`, kernel seconds per 24-step run;
+median of three runs taken in turn, spread under 3%; checksums identical to the Fortran in all nine runs). "Before" is
+`1021201`, "scratch" is `aa1e0b1` (the per-thread scratch allocator), "now" is `693c2d1`:
+
+| call site | before | scratch | now |
+|---|---|---|---|
+| mphys | 0.658 | 0.481 | 0.479 |
+| conv_gr | 1.531 | 1.580 | 1.560 |
+| lw | 1.028 | 1.030 | 1.031 |
+| sw | 0.539 | 0.545 | 0.541 |
+| jules_exp | 0.480 | 0.492 | 0.141 |
+| spectral_gwd | 0.214 | 0.218 | 0.057 |
+| jules_imp | 0.069 | 0.070 | 0.031 |
+| jules_extra | 0.050 | 0.051 | 0.020 |
+| interp_bl | 0.016 | 0.016 | 0.016 |
+| all physics kernels | 5.58 | 5.51 | 4.87 |
+| time steps (wall) | 15.04 | 14.89 | 14.24 |
+
+So at 4 threads the scratch allocator takes 27% off mphys and nothing measurable off conv_gr, lw or sw (the 5-8% seen
+at one thread in the cloud is not there at four). The four kernels threaded since then run 2.2 to 3.8 times faster.
+`interp_bl` is 0.016 s of 14.2 s; threading it (it needs face ownership for its `GH_INC` sums) would save about a
+hundredth of a second per run, so it stays serial.
+
+## 2026-12-09 (evening, local) — poly_adv_update and the W3 advective updates through psy::invoke
+
+The last hand loops that read the reconstruction as a view are kernels now (`transport_kernels.hpp`, called from
+`transport.cpp`):
+- `poly_adv_update_kernel` (Wtheta `GH_WRITE`; the reconstruction and `wind_dir` through `STENCIL(CROSS2D)`, `wind`
+  plain; `w2_parts`, because the consistent-wind step passes W2H winds under the W2 label);
+- `w3h_advective_update_kernel` (W3 `GH_READWRITE`; reconstruction and wind through `STENCIL(CROSS2D)`; the W3 inverse
+  mass matrix as a `GH_OPERATOR`);
+- `w3v_advective_update_kernel` (no stencil; with a W2 wind the two vertical faces sit behind the four horizontal
+  ones, the Fortran's `offset = 4*nlayers` branch).
+Each is the Fortran kernel line for line, except that the per-column `uv`, `uv_dir` and `tracer` arrays of
+`poly_adv_update_code` are computed level by level (the same arithmetic on the same values). Like the Fortran they find
+the neighbour's face by matching the shared W2 dof in the stencil (`smap_w2(df2, 2, df) == map_w2(df)`) and treat a
+branch of size 1 as a missing neighbour; the hand loops used the port's `adjacent_face` and `cell_next` tables for
+that. `reconstruction_view`, `exchange_reconstruction` and the per-call `cell_next` copies are gone (about 110 lines).
+
+**Against the generated PSy** (`wt_advective_update_alg`'s `poly_update` invoke and `advective_and_flux_alg`): stencil
+depth 1 in both, loops to `last_edge_cell` (Wtheta `GH_WRITE`, W3 `GH_READWRITE`), reconstruction and wind exchanged
+to depth 1 if dirty; invoke derives the same and the hand loops did the same. The port passes one wind as both `wind`
+and `wind_dir`, as before. Horizontal and vertical W3 updates are now two loops over the cells instead of one; each
+dof still gets `(0 + horizontal) + vertical`.
+
+**Tests.** `ctest -R "regression_gm|invoke|unit|mpi_tests|atm_glob"`: 162 of 162. `ctest --preset release-rsolver64`
+(the split path, where the horizontal and vertical W3 updates run separately, and the Koren reconstruction feeding
+`poly_adv_update`): 172 of 172. A temporary counter showed the kernels running in the regressions (runge_kutta_1_step:
+4 / 12 / 12 calls of poly_adv / w3h / w3v; schar_alt2: 80 / 40 / 40; semi_implicit_3_steps: 30 / 114 / 114).
+
+**Still hand loops** (`PSY_REMAINING.md`): `remap_on_extended_mesh`, the coefficient builders, FFSL `hori_dep_dist` and
+`special_edge`, the broken-W2 sites, the CMA operators.
+
+## 2026-12-09 (night, local) — Halo-cell kernels in psy::invoke; remap_on_extended_mesh and calc_detj_at_w3 converted
+
+**New in invoke** (`kernel_metadata.hpp`, `invoke.hpp`):
+- `operates_on = HALO_CELL_COLUMN` and `OWNED_AND_HALO_CELL_COLUMN`. The algorithm passes the depth last, as the
+  Fortran does: `psy::invoke(kernel, args..., psy::halo_depth(n))`. The loop runs from the first cell after
+  `last_edge_cell` (or from the first cell) to `last_halo_cell(n)`; fields read are exchanged, if dirty, to `n` plus
+  any stencil extent; fields written get `set_dirty` then `set_clean(n)` (one level less for a continuous space).
+  These are PSyclone 3.3's rules as I read them from its loop-bound and halo-access code, not from generated
+  output: no generated PSy layer of a halo kernel was at hand to compare with, since the only caller converted so
+  far that the Fortran generates (`calc_detj_at_w3`) passes the whole halo depth and reads fields that are never
+  exchanged. A `HALO_CELL_COLUMN` kernel that writes shared dofs and a halo kernel with a quadrature rule are
+  refused at compile time.
+- `psy::read_only(view, fs, clean_depth)`: read-only data whose halo values were computed for the halo cells
+  themselves may be read that far into the halo (before, any read-only argument was refused in a loop over halo
+  cells).
+- A kernel may declare `stencil_clipped_at_halo = true`: its stencil may be deeper than the halo, and the depth it
+  needs clean stops at the mesh's halo depth. LFRic builds such a stencil with a warning and leaves out the cells
+  off the halo; without the flag invoke still refuses it.
+- Unit tests (`test_invoke.cpp`, also in `mpi_tests` on 2 and 6 ranks, where there are halo cells): the cells
+  written and the dirty/clean state for every depth from 0 to the halo depth, for both kinds; read-only data refused
+  beyond its depth; a too-deep stencil refused without the flag and clipped with it.
+
+**remap_on_extended_mesh** (`transport.cpp`, kernel in `transport_kernels.hpp`). The Fortran kernel is
+`HALO_CELL_COLUMN` with a hand-written PSy layer (`psykal_lite_transport_mod`). The port's loop kept the two source
+cells of each halo cell as local cell numbers in a view; it now keeps what the Fortran keeps, the positions in the
+line of cells through the halo cell (the two branches of the depth-6 cross stencil along the panel edge, joined) and
+the weights, as multidata W3 data on the 2D mesh (`ndata = 2`), and the kernel is the Fortran's line for line, with
+the cubic, monotone and minimum-value branches that the port's set-up does not reach (`panel_edge_high_order` and
+`enforce_min_value` are still refused before any transport, so those branches are untested).
+- Kept from the hand-written PSy layer, around the invoke: the field is exchanged to the whole halo first, and
+  after the loop the remapped field is marked clean to the whole halo, because that layer calls `set_clean(depth)`
+  with no `set_dirty` (the levels beyond `depth` keep the plain exchanged values).
+- The weights and indices are passed with `psy::read_only(..., halo depth)`: they are computed per halo cell and
+  must never be exchanged.
+
+**calc_detj_at_w3 on the extended coordinates** (`get_detj_at_w3`): an `OWNED_AND_HALO_CELL_COLUMN` evaluator kernel
+in the Fortran, called with the mesh's halo depth; now the same in the port. The extended coordinates are clean to
+the whole halo by construction, so nothing is exchanged but `panel_id` (if dirty).
+
+**Tests.** After the remap conversion: full suite 350 of 350 (three new unit tests), `ctest --preset
+release-rsolver64` 175 of 175. After `calc_detj_at_w3`: `ctest -R "alt2|invoke|mpi_tests|baroclinic|solid_body|ffsl"`
+56 of 56. The four cases with `panel_edge_treatment = 'extended_mesh'` (`baroclinic_alt2` and `sbr_alt2`, on `C24_MG`
+and the pre-partitioned `C24_MG_op`, 6 ranks, two of them with 4 threads) are the ones that run both kernels.
+
+**Still hand loops** (`PSY_REMAINING.md`): the coefficient builders (host set-up into views), FFSL `hori_dep_dist`
+and `special_edge` (stencils up to 16 deep with per-cell tables), the broken-W2 sites, the CMA operators.
+
+## 2026-12-09 (late night, local) — The FFSL panel-edge loops through psy::invoke
+
+**Converted** (kernels in `ffsl_horizontal_kernels.hpp`, wrappers in `ffsl.cpp`):
+- `hori_dep_dist_ffsl_sphere_kernel` (`calc_ffsl_hori_dep_pts`): 14 arguments as in the Fortran metadata, with the
+  `error_flag` field and `cap_dep_points`. The uncapped branch is in the kernel but the algorithm still refuses
+  anything but `departure_horizontal_limit = 'cap'`, so it is untested.
+- `ffsl_flux_xy_special_edge_kernel`: 21 arguments as in the Fortran. The code is still the order 1 form with
+  high-order edges; the algorithm refuses the rest as before.
+- `panel_edge_dist_kernel` (`compute_panel_edge_dists`): was a host loop. The four fields are exchanged once to the
+  whole halo straight after it (the Fortran leaves that to the first invoke that reads each one through a stencil).
+- The bodies of the 1D routines were moved, not rewritten: they still join the two branches of the stencil into a
+  line of column indices and read the whole arrays there, as the Fortran does with `stencil_map_1d`. Only the way
+  they reach the data changed (`accessor.data(...)`, `accessor.index(df)`).
+
+**What changed around them.**
+- `dep_lowest_k` / `dep_highest_k` are integer multidata fields (`FieldT<int>` on W2H of the 2D mesh, `ndata = ndep`)
+  and no longer bare views with a hand index (`DepK` is now that field type).
+- The hand exchanges before the loops (`exchange_to`) are gone: invoke exchanges the fields and the masses to their
+  stencil extents, the same depths as before.
+- `FfslMeshConstants::panel_edge_dist` (views) is gone; the fields in the FFSL state are the only copy.
+
+**New in invoke.**
+- A field vector read through a `CROSS2D` stencil: metadata `field_vector<N>(..., STENCIL(CROSS2D))`, the algorithm
+  passes `psy::stencil(std::array of fields, extent)`, the kernel takes `psy::in_stencil2d_vector<N>`
+  (`a(c, branch, i, df, k)`); every component is exchanged to the extent. Other stencil shapes on a vector are
+  refused at compile time.
+- `builtins::int_setval_c`.
+- Unit test for the vector stencil (`unit_tests`, and `mpi_tests` on 2 and 6 ranks).
+
+**Tests.** With the first two kernels: full suite 350 of 350. With `panel_edge_dist_kernel` and the new unit test:
+351 of 351, `release-rsolver64` 176 of 176. Per-test run times in the two suite logs (same `-j4`) differ by noise
+only (total 1307 s before, 1315 s after).
+
+**Still hand loops** (`PSY_REMAINING.md`): the reconstruction coefficient builders (host set-up; their Fortran
+kernels need two quadrature rules and a stencil on the coordinate vector, neither in invoke), the face-selector
+set-up (order-dependent, on the host), the broken-W2 sites, the Helmholtz operator builders, the CMA operators.
+
+## 2026-12-09 (late night, local) — The vertical reconstruction coefficients through psy::invoke
+
+- `poly1d_vert_flux_coeffs_kernel` (XYoZ quadrature, Wtheta basis) and `poly1d_vert_adv_coeffs_kernel`
+  (`transport_kernels.hpp`) replace the host builders `compute_vert_mol_coeffs` and `compute_vert_adv_coeffs`. They
+  write straight into the Wtheta multidata field (`ndata` first), so the view and the copy into the field are gone
+  for these two. `floor(real(n) / 2.0)` of the Fortran is the whole-number division `n / 2` (n is never negative).
+- `int_power` moved to `transport_kernels.hpp` (device-callable); the host builders of the horizontal coefficients
+  use the same one.
+- The height was exchanged, if dirty, before the host loops. The kernels read it on owned cells only, so invoke does
+  not exchange it (PSyclone would not either).
+- **Tests:** full suite 351 of 351, `release-rsolver64` 176 of 176.
+- **Not converted:** the four horizontal coefficient kernels (`poly1d_flux_coeffs`, `poly1d_advective_coeffs`,
+  `poly2d_flux_coeffs`, `poly2d_advective_coeffs`). They need two things invoke does not have, kernels with two
+  quadrature rules (`gh_shape = (/ GH_QUADRATURE_XYoZ, GH_QUADRATURE_face /)` or `_edge`) and CROSS / REGION stencils
+  on the coordinate vector, and their geometry (`chir2xyz`, great-circle distances) is host code. They run once at
+  set-up.
+
+## 2026-12-09 (late night, local) — The broken W2 spaces; the last broken-W2 hand loops through psy::invoke
+
+- `FsKind::W2Broken` and `FsKind::W2HBroken` (LFRic's W2broken, W2Hbroken; `function_space.cpp`): the dofs and basis
+  functions of W2 / W2H, in the same order, but all of them belong to the cell volume (`ndof_vol = ndof_cell`, as
+  `function_space_constructor_helper_functions_mod` counts them), so no dof is shared between cells. The existing
+  dofmap, global-id and halo-routing code needed nothing else. W2Hbroken keeps W2H's face selection (no B/T).
+- invoke: a `W2broken` label accepts a W2Broken field; a W2HBroken one with `w2_parts` (apply_mixed_u_operator and
+  assemble_w2h_from_w2hb name W2broken for mixed_operator_alg's W2Hbroken field); a W2 one with the new kernel flag
+  `w2broken_takes_w2` (restrict_masked_w2, given the W2 mask by limited_area_constants_mod). Both broken kinds count
+  as discontinuous. `W2trace` and the other trace spaces are still refused as unknown (the unit test for that now
+  uses W2trace).
+- **Mixed operator** (`semi_implicit.cpp`): `sik::apply_mixed_u_operator_kernel<S>` into a `SolverField` on
+  W2Hbroken, `setval_c`, `sik::assemble_w2h_from_w2hb_kernel<S>`. invoke exchanges the broken field before the
+  assembly (GH_READ of a discontinuous field by a GH_INC kernel), which replaces the hand pack / exchange / unpack
+  through four W3 scratch fields (`exchange_broken`). The view `y_uv_broken_` is gone.
+- **set_wind with sample_physics_winds** (`column_physics.cpp`): the sampling operators now map to W2broken (as
+  `get_u_lon_sample`'s do), and the Fortran's invoke `sample_physics_winds_in_w2` is followed call for call:
+  `dg_matrix_vector`, two `dg_inc_matrix_vector`, `average_w2b_to_w2_kernel` (new, `fem_kernels.hpp`). Before, the
+  broken values were recomputed inside one fused coloured loop, halo cells from exchanged components.
+- **LAM multigrid masks** (`lam.cpp`): `restrict_masked_w2_kernel` (new, `intergrid_kernels.hpp`) replaces the host
+  loop. The coarse W2 mask is written on owned coarse cells, uncoloured, as the W2broken label makes PSyclone do; a
+  face shared by two cells gets the same value from both.
+- **Tests:** unit tests for the broken spaces (no shared dofs, halo exchange on 1, 2 and 6 ranks), the assembly
+  (halo cells' values reach partition-edge faces only through the exchange), average_w2b_to_w2, the refusals, and
+  restrict_masked_w2. Full suite 354 of 354, `release-rsolver64` 179 of 179.
+- **Timing** (the mixed operator is in the solver's inner loop): old and new binaries alternately, same options.
+  regression_gm_baroclinic_tr_bdf2 (1 rank) 7.31 s and 7.34 s (mean of 4 each); baroclinic_alt2 on 6 ranks × 4
+  threads 41.1 s and 41.7 s (3 each, ranges 40.7–41.5 and 41.2–42.6, overlapping). No cost I can separate from noise.
+
+## 2026-12-09 (late night, local) — The horizontal reconstruction coefficients through psy::invoke
+
+- `poly1d_flux_coeffs_kernel`, `poly1d_advective_coeffs_kernel`, `poly2d_flux_coeffs_kernel` and
+  `poly2d_advective_coeffs_kernel` (`transport_kernels.hpp`) replace the host builders `compute_hori_mol_coeffs_1d`
+  and `compute_hori_mol_coeffs`, the host copy of the geometry (`HostGeometry`) and the copy of the weights into
+  the multidata field (`coefficient_field`). `get_hori_mol_coeffs` is now the algorithm of
+  `get_hori_w3_mol_coeffs` / `get_hori_wt_mol_coeffs`: one invoke into the W3 multidata field on the 2D mesh, the
+  3D-mesh coordinates, mass-matrix diagonal and panel ids read through CROSS (1D) or REGION (2D) stencils of extent
+  order / 2, which invoke exchanges.
+- The kernels follow the Fortran statement by statement, which the host code had merged: with the extended mesh
+  the 1D flux kernel takes `panel_id(1)` for every point, while the 1D advective kernel takes it for the
+  neighbours and stencil points only (its cell centre and edge points use the stencil's panel); the advective
+  kernels' normal is `ispherical*cross_product + (1 - ispherical)*(planar vector)` as written.
+- **Kept deviation:** where a 1D stencil is cut short (`stencil_depth*4 + 1 > cells in the stencil`, only at a
+  limited-area edge) the Fortran sets the *whole* coefficient field to zero and its first entry to one (`coeff(:)`,
+  `coeff(1)`), so the result depends on the order of the cells. The port, as before, does this for the column only.
+- **invoke:**
+  - kernels with two quadrature shapes: `static constexpr auto gh_shape = psy::shapes(GH_QUADRATURE_XYoZ,
+    GH_QUADRATURE_FACE)`, called with the two rules last in that order. Basis arrays follow PSyclone's
+    `KernCallArgList`: for each meta_funcs entry its basis on each rule, then its diff-basis on each rule; the rules'
+    arguments come last in gh_shape order. Basis arrays are now held per slot (`BasisPack`), so a kernel can take a
+    `psy::Basis` and a `psy::FaceBasis`.
+  - `QuadratureFace::horizontal_edges(n)`, the port of `quadrature_edge_type(n, horizontal_edges = .true.,
+    vertical_edges = .false.)`: eight edges, the four bottom ones then the four top ones. The advective kernels read
+    edges `edge + 4` (the top ones), as the Fortran does. It replaces `top_edges`, which held only the top four.
+  - CROSS and REGION stencils on field vectors (`psy::in_stencil_vector<N>`, `a(c, s, df, k)`).
+- `gfortran_matmul.hpp`'s summation rule is now one device-callable function (`matmul_element`, `matmul_region`)
+  used by both the host `matmul` (its unit test unchanged) and the kernels' `buildadvcoeff`.
+- Order 2 only, as before (the MATMUL summation order was measured for the order-2 shapes), now refused with one
+  message for 1D and 2D alike.
+- **Tests:** unit tests for a two-shape kernel (basis on both rules, PSyclone's argument order, both rules'
+  weights), the eight-edge rule, and vector CROSS / REGION stencils (1, 2 and 6 ranks). One MoL regression test per
+  kernel and geometry (2D planar and spherical, 1D planar and spherical with the extended mesh) passed before the
+  full runs.
+- **Full runs:** suite 356 of 356, `release-rsolver64` 181 of 181.
+
+## 2026-12-10 — The Helmholtz operators through psy::invoke
+
+- `helmholtz_operator_kernel` and `elim_helmholtz_operator_kernel` (`si_operators_kernels.hpp`) replace the two
+  hand loops of si_operators.cpp. In LFRic both are invoked by hand-written PSy (psykal_lite_mod), which exchanges
+  the W2 fields to depth 1 and passes the kernel a `cell_stencil` (the cell, then each neighbour with
+  `get_cell_next /= 0`, packed to the front) so that it can read the operators at its neighbours.
+- **invoke:** the port-only mesh property `psy::LITE_CELL_STENCIL` gives a kernel that cell stencil
+  (`psy::LiteCellStencil`, -1 past the last cell), and `ColumnOperator::at_cell(other, k, i, j)` reads another
+  cell's column of an operator, as the Fortran indexes the whole `local_stencil` at `stencil_ik`. Unit test on 1, 2
+  and 6 ranks.
+- The kernels now read as the Fortran does: the neighbours' W2 fields through hb_lumped_inv's stencil dofmap
+  (CROSS2D for the full kernel, `smap_w2(df, 2, branch)` where the branch has two cells; CROSS for the eliminated
+  one, entry by entry), the operators at the cells of the cell stencil, and `adjacent_face` worked out in the kernel
+  from the stencil dofmap. Before, the port read everything at `cell_next` and took `adjacent_face` from the mesh.
+  The two agree wherever every neighbour exists and is distinct; the regression tests (2D slices, a LAM, 6-rank
+  spheres) gave the same answers bit for bit.
+- The algorithm keeps the exchanges the hand-written PSy makes that invoke would not (u_normalisation,
+  t_normalisation and the W2 mask, read at the neighbours through the stencil's dofmap).
+- **Kept deviations:** the eliminated kernel takes no W2 mask (one; the port has no LAM using it), and a cell
+  stencil entry past the last cell gives zero where the Fortran would read column 0 of its arrays. Without a LAM
+  the full kernel is told the mask is one (`masked = false`) and gets u_normalisation, unread, in its place.
+- `ops::adjacent_face`, kept for these loops, is gone.
+- **Full runs:** suite 357 of 357, `release-rsolver64` 182 of 182.
+
+## 2026-12-10 — The column-physics sampling operators through psy::invoke
+
+- `compute_sample_u_ops_kernel` (`column_physics_kernels.hpp`) replaces the hand loop of `build_sample_wind_maps`:
+  the port of sci_compute_sample_u_ops_kernel_mod with its metadata (three operators to W2broken, chi, panel_id,
+  basis and diff-basis of chi on a GH_EVALUATOR at the W2broken nodes, normals_to_faces from the reference element).
+  The arithmetic is the hand loop's, which followed the Fortran; the face normals now come from invoke. The
+  Fortran's geometry, topology, coord_system and scaled_radius scalars are the kernel's `transform` and `spherical`.
+- The host `matvec3` and `dot3` of column_physics.cpp, used only by that loop, are gone.
+- **Tests:** the main suite 357 of 357 (planar SCM and spherical runs sample the winds). The 64-bit solver suite is
+  rerun with the next change.
+
+## 2026-12-10 — Column-assembled operators through psy::invoke
+
+- **invoke:** GH_COLUMNWISE_OPERATOR arguments. A kernel gets `psy::in_columnwise_operator<>` /
+  `out_columnwise_operator<>` (`ColumnColumnwiseOperator`): the column's banded matrix `a(row, band)` (zero-based)
+  with nrow, ncol, bandwidth, alpha, beta, gamma_m, gamma_p and the band limits `j_minus` / `j_plus`, as PSyclone
+  passes them. The column-banded dofmaps (assembly kernels) and indirection dofmaps (apply kernels), which
+  PSyclone passes after the arguments, are carried by the accessor instead. Spaces are checked as for LMA
+  operators; a kernel writing a CMA operator loops out to the depth-1 halo, as PSyclone computes operators.
+- **invoke:** `enforce_operator_bc` gets the boundary_dofs of its operator's "to" space, as PSyclone does for
+  `enforce_operator_bc_code`.
+- `science/columnwise.hpp`: `columnwise_op_asm`, `_asm_m2v_lumped_inv`, `_asm_diag_hmht`, `_mul`, `_scaledadd`,
+  `_appinv` and the LMA `transpose_matrix` and `enforce_operator_bc` are kernels with the Fortran metadata; the
+  `ops::` wrappers keep their signatures and are one invoke each. `appinv`'s lhs is GH_INC on ANY_SPACE_1, so
+  invoke colours its loop and runs it to the depth-1 halo, as the generated PSy (gw_pressure_precon_alg_mod_psy)
+  does to that depth; the columns share no dofs, so the colouring changes no value. Its work arrays (the Fortran's
+  automatic c_prime, d_prime) are views held by the kernel object.
+- **Tests:** a unit test through invoke (assembly, multiply, scaled add on 1, 2 and 6 ranks); the gravity-wave
+  regressions (17, five with the tridiagonal CMA preconditioner) before the full runs.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183 (this build also carries the sampling-operator change).
+
+## 2026-12-10 — vert_balance through psy::invoke
+
+- `vert_balance_kernel` (`gungho_model_kernels.hpp`) replaces the host loop: the 9-argument kernel with the
+  Fortran's metadata (theta, mr_v and exner written; an evaluator on Wtheta for chi). It now matches the generated
+  PSy where the host loop did not (PSY_RISK_VERDICTS.md): owned cells only, no exchange of height_w3, and Exner is
+  written (init_exner_field overwrites it afterwards, as in the Fortran). The point for the analytic pressure is
+  chi at the bottom Wtheta node through the evaluator basis, as the Fortran computes it.
+- The Fortran's automatic arrays (dz, g_local, wt, exner_itn) are work views (cell, 0..nlayers) held by the kernel
+  object. Its LOG_LEVEL_ERROR on a failed Newton iteration becomes a flag (the layer, `atomic_max`) that the
+  algorithm turns into the same error after the invoke.
+- The algorithm sets theta and the vapour from the profiles with `setval_X` before the kernel, and the random
+  perturbation of theta (serial by nature) works on a copy taken after it. The host `NodalCoordinates` is gone; its
+  refusal of stretched meshes stays in `init_theta_field`.
+- **Tests:** regression_gm_planar_rh_init_column (absolute temperature, relative humidity: the one test that runs
+  vert_balance) bit for bit before the full runs.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — LAM masks through psy::invoke
+
+- `lam_kernels.hpp`: the ten create_*mask* kernels of kernel/limited_area (limited-area, boundary, LBC and blend
+  masks on W2, W3 and Wtheta) as rules (the Fortran's tests in its order, its scalars as members) inside one
+  `mask_kernel<Rule>`: (mask GH_WRITE on the rule's space, chi on Wchi), evaluator basis at the mask's nodes, the
+  bottom-layer point deciding every layer. The W3 and Wtheta kernels share a rule body, as their Fortran does.
+- `nodal_coordinates_kernel` (sci_nodal_coordinates_kernel: GH_INC on ANY_SPACE_1, chi on ANY_SPACE_9) gives chi on
+  Wchi of coord_order when chi lives elsewhere (the LAM tests use Wtheta), computed once rather than per mask.
+- What changes against the host loop: owned cells only (the Fortran's last_edge_cell), the halo left dirty; no
+  setval_c before. The host node table, `make_mask` lambdas and `max4` in lam.cpp are gone. The Fortran's spherical
+  xyz branch is not carried: `calculate_boundary_coordinates` is ported for planar meshes only, so `lam_initialise`
+  now refuses a spherical mesh instead of building planar boxes for it.
+- **Tests:** both robert_moist_lam regression tests bit for bit, and a `coord_space='Wchi'` variant of the 5-rank
+  one (no test covers chi on Wchi) gives the same checksums with the old and new binaries.
+- **Full runs:** suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — operator_tri_solve through psy::invoke
+
+- The remaining-loops list had the lowest-order Wtheta mass-matrix solve as "unverified whether a Fortran kernel
+  corresponds": it does, sci_operator_tri_solve_kernel_mod (y GH_WRITE, x GH_READ, the mass matrix as a GH_READ
+  operator, all ANY_DISCONTINUOUS_SPACE_1), called from sci_mass_matrix_solver_alg_mod's PSy over owned cells. The
+  hand loop was already its line-for-line port; it is now `operator_tri_solve_kernel` through invoke, the column
+  arrays fixed at 512 entries as before.
+- **Tests:** covered by the eliminate_variables='analytic' runs (the alt2 baroclinic, Straka, solid-body and Schar
+  tests), which invert the theta residual with it. Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — final sweep; split_wind and extended coordinates through psy::invoke
+
+- A sweep of every hand loop, `dofmap_host` and host mirror in `port/src` (outside infrastructure, I/O and the
+  capture-replay physics) found five host loops with Fortran kernels that PSY_REMAINING.md did not list or listed
+  wrongly (it said split_wind's kernels were invoked). They are now rows there.
+- `split_wind` is split_wind_alg's invokes: `nodal_xyz_coordinates_kernel` (now with chi2xyz's Cartesian branch,
+  for planar meshes), the new `convert_hdiv_native_kernel` (GH_INC on W2, evaluator), `inc_X_times_Y` by
+  `w2_rmultiplicity_fv`, `convert_cart2sphere_vector_kernel` on spherical meshes, `extract_w_kernel` and the new
+  `extract_uv_kernel` with the face selectors. The Jacobian code it shares with `dg_convert_hdiv_native_kernel` is
+  one helper, `native_jacobian`. The last-writer table and the per-cell contribution buffer the host loop used to
+  stay independent of the thread count are gone: invoke's reference order gives the serial order.
+- `get_extended_coordinates` is `extend_chi_field_kernel` (OWNED_AND_HALO_CELL_COLUMN to the mesh's halo depth).
+- Not converted: the latitude/longitude loop of print_field_stats (compute_latlon reads chi on the 2D mesh, which
+  the port does not build).
+- **Tests:** the XIOS output tests compare lfric_diag.nc with the Fortran's, wind diagnostics included: identical on
+  1 and 6 ranks (spherical; the planar wind diagnostic has no NetCDF reference). The four extended-mesh tests pass.
+  Full runs: suite 358 of 358, `release-rsolver64` 183 of 183.
+
+## 2026-12-10 — remap set-up and vertical semi-Lagrangian through psy::invoke
+
+- `init_remap_on_extended_mesh_kernel` (transport_kernels.hpp): the linear remap of the Fortran kernel, a
+  HALO_CELL_COLUMN kernel reading chi and panel_id through CROSS2D stencils (clipped at the halo), as
+  psykal_lite_transport_mod's hand-written invoke runs it. The weights and line positions are a multidata real and
+  an integer field on the 2D mesh; their views stay where remap_on_extended_mesh reads them. The positions stay
+  zero-based. The owned cells, which nothing reads, are no longer filled.
+- Vertical SL: `compute_vertical_linear_coef_kernel` and `compute_vertical_cubic_coef_kernel` (Hermite) with the
+  departure-point part as one device function (`sl_departure_column`, from the host code it replaces), and
+  `vertical_cubic_sl_kernel` with the log-space and monotone (4, 5; orders 1-3) options. `SlWeights` holds fields on
+  the transported field's space; the coefficient kernels read dep_dist and height through CROSS2D stencils of depth
+  1, as the Fortran's metadata says. Columns up to 510 layers.
+- **Tests:** the four extended-mesh tests. No test runs vertical SL (no `si_outer_transport='advective'`), so
+  regression_atm_glob_aqua_dyn was run switched to 'advective' (and its third, non-reversible field to vertical
+  method-of-lines, which the port needs) with the binary from before these changes and with the new one:
+  identical checksums, different from the unswitched run. Full runs: suite 358 of 358, `release-rsolver64` 183 of
+  183.
+
+## 2026-12-10 — suite survey: the gc6 crash and the UM level sets
+
+- **gc6 crash (memory corruption).** The physics store sized multidata fields from the layouts recorded in the
+  captures, which all had 11 or 12 surface tiles and one sea-ice category. gc6 has five ice categories (16 tiles),
+  so `initial_surface` and `sw_rad_tile` wrote past the ends of `tile_*` and `sea_ice_pensolar_frac_*`. Found
+  with an AddressSanitizer build (`port/build/asan`; OpenMPI's memory hooks must be off:
+  `OMPI_MCA_memory=^patcher OMPI_MCA_pml=ob1 UCX_MEM_MALLOC_HOOKS=no`, and
+  `ASAN_OPTIONS=new_delete_type_mismatch=0` for XIOS). Fields now take the run's size of their multidata axis
+  (`atm_field_axes.inc`, generated by `port/tools/gen_atm_field_axes.py` from create_physics_prognostics_mod's
+  `mult=` and the metadata's `axis_ref`) for the tile, ice-category, plant-type, snow and soil axes; the band and
+  level axes keep the captured size. Where the capture recorded the run's tile count the two must agree (checked
+  at creation). A field with no axis and a captured size that depends on the tile count, with no capture for the
+  run's count, is refused instead of guessed. gc6 now stops on `nice_use > 1` in jules_ssi_sf_explicit.
+- **UM level sets.** `infrastructure/um_levels.hpp` holds every um_L*_extrude set of gungho_extrusion_mod
+  (L38, L70 at 40 and 80 km, L85, L120, L140), copied from the Fortran; the existing three tables were checked
+  identical. The mesh and the config use it; level_heights_mod now takes the mesh's eta (as um_domain_init's
+  `mesh%get_eta`), with a namelist fallback for the captured-kernel tests. This unblocks the 80 km global tasks
+  (next refusal: `wind_mono_top`), thai_ben1 (next: `isot_dry_atm`) and comp_tran_ref_3d_l120 (next: the Leonard
+  term).
+- **Survey set-up.** The analytic start's 40 km temperature profile runs out of pressure below an 80 km top (the
+  Fortran fails with SIGFPE in sample_eos_rho); `make_analytic_atm_case.sh` uses the US Standard Atmosphere up to
+  90 km instead, with which the Fortran runs. nwp_gal10_mol fails on one rank in the Fortran too ("Invalid panel
+  edge": the extended mesh needs each rank within one panel); `NP=6 probe_port_case.sh` keeps each rank's error,
+  which MPI_Abort otherwise loses.
+- **Tests:** suite 358 of 358, `release-rsolver64` 183 of 183; the atm tests check the axis sizes against the
+  captures (they agree).
+
+## 2026-12-10 — wind_mono_top
+
+- `ffsl_flux_z_nirvana_kernel` takes `monotone_above` as the Fortran does: the edge limiter applies to the faces
+  from `monotone_above` up, and when the scheme is monotone with `monotone_above > 1` the faces below are
+  reconstructed without it. ffsl_1d_vert_flux_alg's switch: the wind, with `wind_mono_top` and no vertical
+  monotonicity, is transported with `monotone_relaxed` above `min(nlayers-1, max(1, nlayers-wind_mono_top_depth))`.
+- **Tests:** new `regression_atm_glob_gal10_80km` (reference `reference/atm/glob-gal10-80km`, made by
+  `make_analytic_atm_case.sh nwp_gal10-C12 ... 24`): the suite's nwp_gal10 on its 80 km L70 grid from an
+  analytic start, 24 steps, checksums and log identical to the Fortran; the same run with `wind_mono_top` off
+  differs, so the option is exercised. Suite 359 of 359, `release-rsolver64` 183 of 183.
+- **Survey:** nwp_gal10_regrav and nwp_gal10-pert match the Fortran over 4 steps. nwp_coma9 and nwp_comorph_tb
+  run but differ from step 2 in the fast physics (convection); nwp_comorph_dev stops on CoMorph melt_ctl lines
+  484-546.
+
+## 2026-12-11 — coma9 and comorph globals bit for bit
+
+- **How it was found:** a 2-step `glob-coma9` case captured from the Fortran (`capture_atm.sh`, calls 1-6) passes
+  every kernel on its own (`kcap_matrix.sh`), so the fault was in the step. The port's in-step captures
+  (`LFRIC_KCAP_DIR`) compared with `reference/kcap/compare_captures.py --all` showed, in step 2, only graupel
+  (`mr(imr_g)` into conv_comorph) 6% off after the transport, and theta off in the 10th digit through the
+  virtual theta. Rain and snow were identical.
+- **Cause:** the port hard-coded `nummr_to_transport = 4`. `um_physics_init` makes it 5 with UM microphysics and
+  `graupel_scheme='modified'`, and 6 with CASIM. It's now a transport setting used by `moist_mr_transport_alg` and
+  `solver_moist_correction`. Graupel first exists in step 2 (CoMorph makes it in step 1), so step 1 matched.
+- **Also:** `lsp_precfrac_checks.2` (end of step) was given the solver's exner. The Fortran passes the
+  prognostic exner, which isn't updated until the end of the step, so it's now the start-of-step exner. (It didn't
+  change the results, but the captured inputs now match.)
+- **CoMorph:** `melt_ctl` lines 484-546 (switching melting off where the melt increment went negative, then the
+  T,q solve again) and both `toggle_melt` switch-off branches (125-134, 200-224) ported. comorph_tb reaches them
+  after step 4.
+- **Tests:** new `regression_atm_glob_coma9` and `regression_atm_glob_comorph_tb` (24 steps from an analytic start,
+  identical to the Fortran). nwp_comorph_dev (4 steps) and nwp_gal10_coarse_aero (C48, 2 steps) are identical
+  too. Suite 361 of 361, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — the last runnable SCM tasks are tests
+
+`make_scm_survey_cases.sh gal10_cbl gal10_constrain ral4_comp_tran_ref ral4_dice2` plus `run_atm.sh` made the
+Fortran references; the port matches every log line and checksum (dice2: 2165 lines, 432 steps). New tests
+`regression_atm_scm_{gal10_cbl,gal10_constrain,ral4_comp_tran_ref,ral4_dice2}`. Every single-column task of the
+suite that runs without Met Office data or UKCA is now a bit-for-bit test.
+
+## 2026-12-11 — nwp_casim; regrav and pert tests
+
+- **CASIM on the global configuration** (`nwp_casim`, `casim_cdnc_opt='external'`):
+  - `casim_activate_alg` follows the Fortran's conditions: the droplet number is set from the liquid cloud only
+    with a fixed CDNC (or at the start). With 'external', the casim kernel sets it from `cloud_drop_no_conc`.
+    Only 'arg' activation (GLOMAP aerosol) still throws.
+  - `casim_activate`'s runner reads `ndrop_surf`/`z_surf` only with `droplet_tpr`, because rose writes them only
+    then.
+  - `mphys_turb_gen` with CASIM: the UM's `mphys_turb_gen_mixed_phase` takes the ice moment from CASIM's ice and
+    snow numbers (`ice_params`/`snow_params`, `tgamma`), with capacitance 1.0 in place of `constp(35)`. The kernel
+    passes qcf2 = mr_ci + dmr_ci and the numbers, and its runner calls `casim_init`.
+  - Transport: `nr_mphys`, `ni_mphys`, `ns_mphys` and `ng_mphys` are positive tracers moved in the last outer
+    iteration (`nl_mphys` only with mechanistic activation), as create_physics_prognostics_mod registers them.
+  - **Step 6 differed (8th digit).** Captures at calls 4-18 of a 6-step copy found it: `casim_ice_act` at the
+    end of the step had the start-of-step `exner_in_wth`. The Fortran's end-of-step `cld_alg` overwrites the
+    derived `exner_in_wth` with the solver's exner (`map_physics_scalars`), which the port keeps as `exner_wth`.
+    The ice number differed once ice activation triggered in step 5.
+- **Tests:** `regression_atm_glob_casim`, `regression_atm_glob_gal10_regrav` and `regression_atm_glob_gal10_pert`
+  (24 steps each, identical to the Fortran). Suite 368 of 368, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — chebyshev and ragged
+
+- **Chebyshev mixed solver:** the port's `ChebyshevT` (already a line-for-line port of `chebyshev_solve`) is now the
+  mixed solver when `si_method='chebyshev'`, with `chebyshev_lmin`/`lmax` from &mixed_solver. Test
+  `regression_atm_glob_gal10_chebyshev` (24 steps, identical).
+- **Orographic drag segments (`gw_segment`):** `Store::orographic_drag` passes the segment length, and the runner
+  splits the columns with orography into segments of that length (the last one shorter), as the psykal_lite
+  invoke does. nwp_gal10_ragged (C48) is identical to the Fortran over 2 steps.
+- **Nudging** relaxes to ERA5 files (`nudging_directory` on Met Office storage), so it moves to the data paths. Suite 369 of 369, `release-rsolver64` 183 of 183.
+
+## 2026-12-11 — nwp_gal10_mol: method-of-lines transport matches on 6 ranks
+
+`mol` transports everything with the unsplit method of lines (SSP3), Koren limiters on the extended mesh
+with cubic remapping, and the consistent form for moisture and theta (`mol_consistent_alg` with
+`end_of_consistent_step_alg`, the theta dispersion correction, and the minimum-value clipping). Ported: the
+Koren reconstructions (Wtheta horizontal and vertical, W3 horizontal and vertical on the shifted mesh), the
+cubic branch of the extended-mesh remap weights, the 3D flux difference, and a `mol_transport` hook so the
+tracer collections go the same way. Test `regression_atm_glob_gal10_mol` (6 ranks, 2 steps).
+
+Two findings, both from comparing dumps of the port's kernel calls with Fortran captures, rank by rank:
+- With the extended mesh, transport's cell volumes on the shifted mesh are `get_detj_at_w3_r_tran`, det J
+  from the extended coordinates, not the mass-matrix diagonal (`get_detj_at_w3_fv`, about 0.1% apart near
+  panel edges). The solver's moisture correction keeps the mass-matrix volumes.
+- The method-of-lines kernels read `wind_precomputations`' copy of the transporting wind (`wind_3d`), and
+  their halo exchanges overwrite only that copy's annexed values. The theta moist source reads the
+  controller's own wind, whose annexed values are still the ones its builtins computed on this process
+  (the last bits differ from the owners'). The port now keeps the same two fields. One step matched before
+  this; the second step's mr2 checksum was one bit off.
+
+Debugging aid kept: `LFRIC_TRDUMP=<dir>` (and `LFRIC_TRDUMP_FULL=1` for halos) writes the arguments of the
+transport kernel calls, to compare with the Fortran's `kcap` captures (`reference/atm/<case>/kcap_tr`,
+ignored by git).
+
+## 2026-12-11 — nwp_gc6: several sea-ice categories
+
+gc6 uses five sea-ice categories (`nice=5`, all used in the surface exchange). The JULES sea-ice routines had
+only the one-category branches: `jules_ssi_sf_explicit` (the category means of the ice fraction, surface
+temperature, Richardson number and drag; Richardson numbers, exchange coefficients, fluxes and standard
+deviations per category; the sea taking `rhokh_sea` instead of `rhokh_1_sice`; the 1.5 m exchange mean),
+`jules_griddiag_sf_explicit` (roughness and `rhokh` over leads and categories), `jules_ssi_sf_implicit`
+(`l_sice_new_code` from `nice`/`nice_use`, net radiation per category) and `jules_exp` (the sea tile's
+`rhokh_tile`, written only with several categories). The old sea-ice temperature code (`nice_use /= nice`) is
+refused.
+
+The suite's analytic start is all ocean, so no category would hold ice; the reference case
+`reference/atm/glob-gc6` sets `surf_tile_fracs` to half sea, half ice over the five categories, runs at
+C24_MG, and turns off the lake water correction, which divides by the global wet-soil area (zero with no
+land; the Fortran stops with a floating-point exception). Test `regression_atm_glob_gc6`, 12 steps.
+
+## 2026-12-11 — nwp_gal10-tr_bdf2: the moist TR-BDF2 timestep
+
+The port's TR-BDF2 step was dry. With moisture it now keeps the mixing ratios at the start of the step and
+after slow physics (`mr_n`, `mr_dag`) and at the start of the BDF2 stage (`mr_bdf`), transports them in both
+stages, updates the moist dynamics factors after every solve, applies the solver's moisture correction after
+the TR stage (with the solver's dry flux scaled by gamma3) and at the last BDF2 outer iteration, and ends with
+the cloud update as the semi-implicit step does.
+
+The tracers (cloud fractions, prognostic convection fields) are not transported in the TR stage. In the BDF2
+stage they are transported over the whole step: the transport control starts a second controller with the
+semi-implicit (time-averaged) wind from the density at the start of the step, and at the last outer
+iteration gives it the dry mass flux built up over the step — the TR transport's flux, gamma3 times the TR
+solver's flux, and the BDF2 transport's flux — as its reference flux
+(`transport_controller%initialise_flux_precomputations`). Earlier outer iterations use horizontal
+semi-Lagrangian transport (`si_outer_transport`) and need no reference flux. The split FFSL density transport
+now records its whole-step flux (`set_total_ref_flux`), and the flux precomputations can be built in tracer
+form from a given flux split over the steps.
+
+The suite's XIOS diagnostics are off (`write_diag`): the Fortran stops in XIOS writing a field the
+iodef does not declare. The 1-rank and 6-rank Fortran runs differ in the last bits (global sums), and the port
+matches each; the test runs 6 ranks against the 6-rank reference, 12 steps.
+
+
+## 2026-12-11 — rce on BiP64x64-1500x1500: bit for bit on 1 and 4 ranks
+
+rce is a 1.5 km biperiodic radiative-convective equilibrium run with no parametrised convection or radiation.
+Ported for it:
+- **Leonard term** (`leonard_term_alg`: the kl, theta and u kernels), its increments added after slow physics.
+- **Outer Smagorinsky** (`smagorinsky_placement='outer'`), called after each fast physics.
+- **Blended 1D/3D mixing** (`blend_1dbl_fa`: `blending_option` gridindep, the turbulence length extension,
+  `weight_1dbl` and the blended `elm`/`elh` in `ex_coef`, and the isotropic `visc_m`/`visc_h` in `bdy_expl2`).
+- **`bl_mix_w`**: `bl_exp` interpolates `rhokm` to rho levels and mixes w with `tr_mix`/`imp_mix` (UM);
+  `bl_imp_du` copies `dw_bl` into the vertical faces.
+- **McCaul lightning** (`electric_main`, `flash_potential`), the `prec_only` mixed solver, and `temp_tend` in
+  pressure coordinates.
+- **Native W2 wind transport** (`native_w2_wind_transport`): the wind split into a W2H part (over the face
+  areas) and a Wtheta part (`split_w2_to_ws`), each transported, and the increments recombined
+  (`combine_ws_to_w2`, `apply_wind_metrics` on planar meshes only), then into a residual with the W2 mass matrix.
+  This needed horizontal SL on W2H (linear departure points through a CROSS2D stencil, monotone cubic), and
+  vertical SL with plain cubic Lagrange weights (`hermite=.false.`, when the field is not reversible) and on
+  W2H. As in the Fortran, the vertical SL kernel updates only the W and S faces of each W2H cell.
+
+Two fixes found by comparing the port's in-step kernel captures with a 1-rank Fortran capture:
+- The bimodal cloud (`bm`) at the end of the step read the slow physics' `exner_in_wth`. The Fortran's
+  `cld_alg` first overwrites the derived `exner_in_wth` with the solver's exner (`map_physics_scalars`); the
+  port keeps that as `exner_wth`, and the `bm` call now uses it (as `casim_ice_act` already did). Only non-PC2
+  runs call `bm` at the end of the step, so no earlier case saw this.
+- `conv_prog_precip` was always a tracer. `um_physics_init` sets `l_conv_prog_precip` only with UM
+  Gregory-Rowntree convection (rce has none). This changed no results.
+
+Also: function-local static `Field`s (Leonard's heights, the wind's face areas) were freed after
+`Kokkos::finalize` and aborted the run at exit; they now live on the model's physics fields.
+
+**Memory:** with `radiation='none'` the Fortran never sets `n_lw_band`, and its tile LW albedo field holds
+31173 bands per tile (11 GB). The Fortran needs about 38 GB on 1 rank and more than 28 GB on 4 ranks; the port
+sizes that field from `soc::n_lw_band` and runs in about 2 GB. Capturing the Fortran needs `KCAP_KERNELS`
+without `lw_rad_tile` (each capture of it is 11 GB).
+
+The Fortran's 1-rank and 4-rank checksums differ (u in the 5th digit); the port matches each. Test
+`regression_atm_bip_rce`, 4 ranks, 2 steps.
+
+**Checks:** full suite 373/373 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — comp_tran_ref_3d_l120 on BiP64x64-1500x1500: bit for bit on 1 and 4 ranks
+
+The 3D version of the composite transport reference case: 120 levels to 40 km, an f-plane at 25°N, 235°E,
+SOCRATES radiation, geostrophic and vertical-advection forcing, theta relaxation, and the rce dynamics (native
+W2 wind transport, Leonard term, outer Smagorinsky). Made with `make_rose_stem_atm_case.py` (2 steps, XIOS
+diagnostics off); the Fortran runs in about 40 s on 4 ranks.
+
+Ported or fixed:
+- **f-plane Coriolis.** The port built the Coriolis matrix with the sphere's rotation vector on every mesh. On a
+  planar mesh that turns the planar x, y, z into a meaningless latitude and longitude. The Fortran uses
+  `rotation_vector_fplane`, (0, 2Ω cos f_lat, 2Ω sin f_lat), everywhere. No earlier 3D planar case rotated (rce
+  has `rotating=.false.`), so this never showed. The kernel now takes `f_lat` and has a planar branch.
+- **`cloud_representation='liquid_and_ice'`** in `rad_cloud_alg`: the default branch, where the radiative cloud
+  fraction is the area fraction and the convective cloud fraction is zero.
+- **`nl_bl_levels >= bl_levels`** in `bdy_expl2` (120 levels put 6 km above `bl_levels`=69). This also fixes
+  `zmaxt_for_dsc`, which is 3000 m there, not 2500 m.
+- **`rh_crit`**: the namelist gives 70 values for 120 levels. The port read past the end of its list; the Fortran
+  array has `number_of_layers` values, padded with rmdi.
+- **`jules_exp` stencil depth**: 0 unless `buddy_sea` is on (`jules_exp_alg`). The port always used depth 1,
+  which gave the kernel a 3x3 stencil (every earlier 3D case had buddy_sea on).
+- **Horizontal SL column limit** raised from 96 to 256 points (121 here).
+
+Found with a 1-rank, 1-step kernel capture (`capture_atm.sh` with `KCAP_CALLS=1`, 3.8 GB). Once the physics
+matched up to `bl_imp_du`, its input wind differed. Paired 4-rank debug runs with single forcings turned off
+showed the transported wind already differed before transport began, whatever the physics did. It is the
+mass-matrix solve of the explicit dynamics forcing, which led to Coriolis.
+
+**Checks:** 1 rank 1 step and 4 ranks 2 steps match the Fortran's checksums; full suite 374/374 (`thr`), `rsolver64` 183/183. Test
+`regression_atm_bip_comp_tran_3d` (4 ranks, 2 steps).
+
+## 2026-12-11 — GLOMAP dust: the UKCA aerosol step matches the Fortran kernel by kernel
+
+The case glob-gal10-glomap (nwp_gal10 at C12 with `aerosol='um'`, `glomap_mode='dust_and_clim'`, an analytic start
+and RADAER off; 4 steps) needs the GLOMAP climatology, the two-mode insoluble dust, and the UKCA aerosol step that
+transports and processes the dust once a step. The Fortran's captures of all 43 kernel call sites now match,
+`aerosol_ukca` and `glomap_aerosol` included, 4 calls each.
+
+Ported or fixed:
+- **UKCA, translated.** `physics/ukca/f2c` translates the UKCA step from `aerosol_ukca_code` down: the set-up
+  (`aerosol_ukca_dust_only_init`, `ukca_setup`, the field and emission lists), `ukca_step_control` and `ukca_main1`,
+  GLOMAP-mode aerosol (`aero_ctl`), dust emissions, dry deposition and sedimentation, and the boundary-layer tracer
+  mixing that UKCA calls back into LFRic (`bl_tracer_mix`, then `tr_mix` and `imp_mix`). That is 172 files, with no
+  construct the translator does not know. The translator gained WHERE, array constructors into sections, component
+  sections of derived-type arrays, vector subscripts, `reshape`, character arrays and substrings, rank 5, SAVE
+  locals, scalar and optional pointer and allocatable dummies, procedure pointers (dispatched by name), and
+  generic interfaces chosen by rank and type. It uses the existing JULES and UM mirror headers, and names what
+  they lack. `ukca/hand/reapply.py` holds the few hand fixes.
+- **`um_ukca_init`** for dust_and_clim (`ukca/um_ukca_init.cpp`): the chemistry time step, then the dust-only
+  set-up, after um_physics_init's planet constants and GLOMAP climatology set-up. It checks that convection's
+  plume-scavenging tracer list (`um/ukca_scavenging_mod`) is UKCA's.
+- **Optional arguments passed on.** An absent optional array dummy passed to another routine arrived present
+  (an empty view), so `ukca_step` took a branch the Fortran skips. Absent now stays absent.
+- **Zero-size arrays.** Fortran gives `lo:hi` with `hi < lo` no elements. The port's arrays took the negative
+  extent as a size (`std::vector` length error in `ukca_main1`).
+- **`um_sizes_init(ncells)`** before the kernel: UKCA's BL mixing loops over `pdims`, which was a single column.
+  The loop never ended.
+- `l_urban2t` in the JULES surface mirror (which UKCA reads) had been made to refuse true; urban2t is ported.
+
+The kernel matrix is 844 of 844. The site generator (`tools/gen_atm_sites.py`) now reads a global capture: it
+scales counts per cell to the SCMs' 2x2 and skips fields of shared dofs. That prepares the model's wiring, which
+comes next: the aerosol and chemistry field set-up, `locate_tropopause`, `glomap_aerosol` and `strat_aerosol` in
+slow physics, `lsp_prognostic_tnuc` before microphysics, `aerosol_ukca` at the end of the step, and transport of
+the four dust tracers.
+
+**Checks:** full suite 374/374 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — GLOMAP dust in gungho_model: every call matches the Fortran in the model
+
+`regression_atm_glob_gal10_glomap` (1 rank, 4 steps) runs the GLOMAP dust case through gungho_model, and is bit for
+bit with the Fortran: all checksums and the 29 min/max lines of each step. The checksums alone don't test UKCA:
+with the `aerosol_ukca` call skipped they are unchanged, since the dust doesn't feed back on the dynamics at
+these settings (RADAER off). So the test was backed by capturing every kernel call inside the model run
+(`LFRIC_KCAP_DIR`, steps 1 to 4) and comparing with the Fortran's captures. All 270 calls are identical, inputs and
+outputs. The only differences are in jules_exp's stencil dofmap entries, which were already there and are harmless.
+
+Wired into the model:
+- **Field set-up.** The `init_*_fields` rows for the aerosol chain (UKCA, then climatology or dust_and_clim, then
+  RADAER) and for murk, the GLOMAP mode and the chemistry scheme. 5 new sites, 78 layout rows and 109 chemistry
+  init rows are merged into `atm_sites.inc`, the generator's new output.
+- **Slow physics:** `locate_tropopause`, `glomap_aerosol` (on radiation-aerosol steps), and `strat_aerosol`.
+  `lsp_prognostic_tnuc` runs before microphysics when `prog_tnuc` is set.
+- **`aerosol_ukca` at the end of the step**, after `map_physics_fields` in both steppers. It covers the model date
+  and day number, the scalar gas constants, and the geometry `aerosol_ukca_alg` gets:
+  - latitude and longitude at W3;
+  - `cell_area`: `calc_da_msl_proj`, the top-face area scaled to sea level by the extrusion's planet radius;
+  - `detj_shifted`: `get_detj_at_w3_fv` on the shifted mesh, the diagonal of its W3 mass matrix.
+- **`wspd10m`** from `bl_imp_alg`: with glomap_mode ukca or dust_and_clim (and XIOS) on the last outer iteration, the
+  10 m wind on W2 goes through `map_physics_winds`. On the 2D mesh that uses the prime mesh's coordinates
+  (`get_coordinates`), so it is the bottom layer's 3D mapping. Before this, UKCA's dust emission saw a zero wind.
+- **Transport** of the four dust tracers (`n_acc_ins`, `acc_ins_du`, `n_cor_ins`, `cor_ins_du`).
+  `glomap_mode='ukca'` and the murk prognostic refuse.
+- The translator falls back to the hand-written UM and JULES mirror headers when a module is mirrored there
+  (pftparm, nvegparm, theta_field_sizes). Before this, `pft_sparm` read an empty copy and crashed.
+
+
+**Checks:** full suite 375/375 (`thr`), `rsolver64` 183/183; kernel matrix 844/844.
+
+## 2026-12-11 — A list of defects in the Fortran, to report
+
+`UPSTREAM_ISSUES.md` now collects every defect in the Fortran that turned up during the port, to pass on to the
+Met Office anonymously:
+- the 23 findings from the dynamics stages;
+- the new 10 m wind finding (UKCA sees zero wind without XIOS);
+- 11 more confirmed by checking the source. Most came from the agents' unverified notes of 2026-12-06 and from
+  comments in the port.
+
+The new ones include:
+- unset runoff at land-ice points in JULES `hydrol`;
+- a missing `da8` reset in CASIM;
+- out-of-bounds diagnostic reads in CASIM activation;
+- `urbanz0` returning without setting `zth`;
+- a zero-effect `rftransfer` update in `lsp_tidy`;
+- copy-paste slips in CASIM and the BL.
+
+Seven claims were refuted on checking. The file says how each entry was verified, and it is the place to add
+new ones as they turn up.
+
+
+## 2026-12-11 — Full UKCA in gungho_model: glob-gal10-ukca bit for bit
+
+A new case, `glob-gal10-ukca`, is nwp_gal10 at C12 with the suite's ukca opt: `glomap_mode='ukca'` (7-mode
+GLOMAP, SUBCOCSSDU_7mode), `chem_scheme='offline_ox'`, GC5 emissions, 4 steps with a one-hour chemistry step.
+`regression_atm_glob_gal10_ukca` (1 rank) is bit for bit with the Fortran. The run was also captured kernel by
+kernel (`LFRIC_KCAP_DIR`, `LFRIC_KCAP_CALLS=1,2,3,4`) and compared with `compare_captures.py --all`: all 135
+calls the port captures are identical, inputs and outputs, apart from jules_exp's stencil-dofmap padding. The
+Fortran's other 6 captures are orographic_drag and profile_interp, which the port runs without the capture hook.
+
+**The kernels** (commit 25c311c): `aerosol_ukca` and `conv_gr` pass 4 of 4 on the case. The kernel matrix passes
+on glob-gal10-ukca (141 calls) and glob-gal10-glomap (145 calls). The translator (`physics/ukca/f2c`) needed:
+- character `SELECT CASE` compared blank-padded (`fstreq`); before this, every tracer name failed to match and
+  the tracers went NaN;
+- `DATA` statements in every form (implied do, several targets, repeat counts), emitted as a one-time fill.
+  Before this they were dropped, which left `ukca_impc_scav`'s collision tables NaN (a segfault on an INT_MIN index);
+- initialised local arrays, which Fortran saves implicitly (`dif(5)` in the dry deposition gave a NaN `r_stom`);
+- integer MATMUL, iand/ior, minloc, reshape and spread, GOTO and internal procedures;
+- one hand fix for `sfmin` in `asad_cinit`: the reference build folds `10.0**(INT(LOG10(TINY(1.0)))+1)` exactly
+  to 1e-306 at compile time.
+
+The UKCA set-up also needed the JULES initialisation (surface types, sea ice, vegetation, snow, urban, the PFT
+tables), which sets `n_land_tile` and `l_spec_veg_z0`, and the planet radius (`init_radius`), without which
+`r_theta_levels` was garbage.
+
+**Tools for finding the first difference inside a routine.** `F2C_DUMP=r1,r2` makes the translator write each
+named routine's arguments on entry and exit (and `F2C_PROBES` adds values at given lines) to `$F2C_DBG_FILE`.
+`reference/scripts/build_lfric_atm_dbg.sh` builds a Fortran with the same dumps (`reference/kcap/dbg`), and
+`compare_dbg.py` reports the first record that differs.
+
+**Into the model:**
+- `aerosol='um'` with `glomap_mode='ukca'`, and `chemistry='um'` with `chem_scheme='offline_ox'`, are accepted;
+  `aerosol_ukca` runs at the end of the step for both GLOMAP modes.
+- `init_chemistry_fields`' conditions (`chem_scheme == chem_scheme_a .or. ...`) are evaluated for offline_ox
+  (strattrop and the rest still refuse).
+- 32 layout rows from the UKCA capture: the chemistry, precursor, nucleation-mode and emission fields are
+  allocated with UKCA (they are empty in every other case), and `store.allocated` says when.
+- Transport, in create_physics_prognostics' order: H2O2, the six precursors (DMS, SO2, H2SO4, DMSO, monoterpene,
+  secondary organic), then the 24 mode tracers. The offline oxidants O3, NO3, OH and HO2 are not advected, as in
+  the Fortran.
+- `glue_conv_6a`'s tracer step limiter (lines 4302-4309): convection's negative tracer increments now shorten the
+  step as the Fortran does. No earlier case reached that branch.
+
+**Checks:** full suite 376/376 (`thr`), `rsolver64` 183/183.
+
+## 2026-12-11 — CASIM with GLOMAP aerosol and ARG activation: glob-gal10-casim-ukca bit for bit
+
+A new case, `glob-gal10-casim-ukca` (`make_glob_cases.sh gal10-casim-ukca`), is glob-gal10-ukca with CASIM
+microphysics fed by the GLOMAP modes: `casim_activation='arg'` (`casim_iopt_act` = Abdul-Razzak and Ghan),
+soluble and insoluble aerosol modes, `l_ukca_aerosol`, and RADAER off. `regression_atm_glob_gal10_casim_ukca`
+(1 rank, 4 steps) is bit for bit with the Fortran. Captured in the model and compared with `compare_captures.py
+--all`, all 138 calls the port captures are identical apart from jules_exp's stencil-dofmap padding.
+
+**Ported, guided by the case's gcov coverage:**
+- CASIM `aerosol_routines`: `examine_aerosol` (without aerosol processing, which refuses), `AbdulRazzakGhan2000`
+  (without already-activated aerosol), `moment_logn`, `upperpartial_moment_logn`,
+  `invert_partial_moment_betterapprox`, `normal_quantile`.
+- CASIM `activate`, case 3 (ARG): the activated number per mode and the activated mass from the partial moments;
+  `Dv_mean` from `shipway_constants` (it is called for every activation, not only Shipway's).
+- `micro_main` with aerosol: the aerosol fields and tendencies are allocated and copied by index, and
+  `microphysics_common` adds the aerosol increments. Aerosol processing (`l_process`) still refuses.
+- The casim kernel's GLOMAP block: `casim_ukca_tracer_column` and `aerosol_extract_convert` (masses, numbers via
+  the air number density, and the soluble modes' hygroscopicity).
+- `casim_arg_act` (new kernel): `examine_ukca_aerosol_column` and `activate_column_ukca`
+  (`physics/casim/casim_ukca_aerosol.cpp`), with `w + wvarfac*sqrt(wvar)` clamped to [0.01, 4] m/s.
+- A kcap runner for `casim_conv_inc` (the model applies it inline).
+
+**Into the model:** `casim_activate_alg` calls `casim_arg_act` after the step (with the end-of-step exner, as
+`casim_ice_act`). It needs two copies taken at the start of the last outer iteration's fast physics:
+`cf_liq_pre_fast` (the liquid cloud fraction) and `m_cl_pre_fast` (the Fortran's `mr_after_adv(imr_cl)`, the liquid
+cloud after transport). The first attempt copied the store's mixing ratios before `fast_physics` imports them from
+the model, so `m_cl_pre_fast` held the previous phase's values; the in-model capture showed it at once.
+
+**Namelist defaults:** this case's `&microphysics` leaves out `casim_cdnc_opt` and `prog_tnuc`. The Fortran
+keeps `emdi` and `.false.`; the port now does the same instead of stopping.
+
+**Possible upstream defect** (UPSTREAM_ISSUES N13): `aerosol_extract_convert` sets an empty mode's hygroscopicity
+to `rmdi`, but tests the Aitken mode's volume and the other modes' unnormalised hygroscopicity, so the thresholds
+differ by orders of magnitude.
+
+**Checks:** `kcap_casim`, `kcap_casim_arg_act` and `kcap_casim_conv_inc` on the case, 4 of 4 each (now in ctest);
+full suite 380/380 (`thr`), `rsolver64` 186/186.
+
+## 2026-12-12 — Stochastic physics (SPT and SKEB): glob-gal10-stph bit for bit on 1 and 6 ranks
+
+A new case, `glob-gal10-stph` (`make_glob_cases.sh gal10-stph`), is nwp_gal10 at C12 with 70 levels to 40 km and the
+climate suites' `lowres_stp` stochastic settings: SPT with MSE and moisture conservation, the CFL limit and 3
+smoothing passes; SKEB with the 'fd' options, convective dissipation with its modulation, and 3 smoothing passes;
+`stph_n_min=20`, `stph_n_max=22`. `regression_atm_glob_gal10_stph` (1 rank, 4 steps) and
+`regression_atm_glob_gal10_stph_np6` (6 ranks, against a 6-rank Fortran run in `glob-gal10-stph-np6`) are bit for bit.
+A control run with SPT and SKEB off differs from the reference, so the checksums do depend on the new code.
+
+**Capture tooling:** `patch_psy.py` now patches the kernels under `kernel/stph`, skips comment lines inside a
+continued call, reads loop bounds such as `mesh%get_last_edge_cell()`, and records stencil dofmaps and sizes
+(`X_stencil_dofmap(:,:,cell)`) as whole arrays. `kcap::Context` gains the capture directory, so a runner can read a
+second capture (spectral_2_cs rebuilds `Pnm_star` from rand_seed's latitude).
+
+**The random numbers:** gfortran's `random_seed(put=)` loads the eight int32 values into the xoshiro256** state in
+reverse order. `GfortranRandom` had them in forward order, which only mattered for seeds whose values differ (the
+seed generator's). The seed itself (`random_seed_gen_alg`, from the start date plus one hour and the ensemble
+member) and the power laws match the captured coefficients.
+
+**Ported:** the stph kernels (`physics/stph`: spectral_2_cs, get_Pnm_star, the SPT caps, smoothing and moisture
+conservation, SKEB's conv_disp, vort_div, biharm_diss, durot, dudiv, levels_cap, enforce_crit and
+enforce_upper_bound), with kcap runners for the 13 the case calls; and the algorithm (`stochastic_physics.cpp`):
+the seed and power laws at start-up, the lat/lon, Pnm table, rmultiplicities, dx and panel_id on first use, the
+forcing pattern (AR(1) coefficients, vertical phase shift, spectral_2_cs over the owned cells), spt_main and
+skeb_main, and the increments kept from the first outer iteration and added at every one. `dmv_mphys` is created
+when stochastic physics is on, since SPT reads it.
+
+**MPI:** the first 6-rank run crashed: the 2D lat/lon loop ran to `ncells_2d_with_ghost`, past the cells the
+dofmaps cover. It now runs over the physics' cells, as the W3 geometry does.
+
+**Upstream defects:** N14 (Confirmed): `Pnm_star` has one value per cell too few, so every owned cell but the last
+gets `P(n_max,n_max) = 1/sqrt(4 pi)` and the result depends on the decomposition (1 and 6 ranks differ). N15: the
+moisture-conservation invoke swaps `dz_wth` and `rho_in_wth` (rounding only).
+
+## 2026-12-12 — ral4 on the rotated-pole SE-UK limited area: lam-ral4-seuk bit for bit, with blpert
+
+Roadmap item 9 (Tier C), as far as it goes without Met Office files. The cases are made by `make_glob_cases.sh`
+(`ral4-seuk`, `ral4-seuk-nobl`, `ral4-seuk-blpert`) from the rose-stem task on the seuk_MG mesh, which
+`make_rose_stem_mesh.sh` now generates: a 64x64 lon-lat mesh with a rotated pole and a four-level multigrid chain,
+an analytic start (specified profiles, flat orography and radiation) and analytic LBCs. Each is a regression test
+against the Fortran, 4 steps of 60 s, every checksum identical.
+
+What the limited area needed, in the order the one-step debug log first differed:
+- **Coordinates.** chi on a lon-lat mesh is (lon, lat, height) interpolated from the vertices after inverting the
+  pole rotation (`assign_coordinate_lonlatz`). `column_centre`, the transport's `native_jacobian`, the field
+  statistics and the latitude for physics and stochastic physics go through `chi2llr`, which has a lon-lat branch.
+- **W2 mass matrix.** On a non-periodic mesh `get_mass_matrix_fv/_fe` lump each row of the W2 and W2h mass
+  matrices onto the diagonal in cells at the mesh's edge (`edge_lump_w2_mass_matrix_kernel`, where the CROSS2D
+  stencil has a branch of size 1). Without it the initial winds differed.
+- **Horizontal SL** takes the cubed-sphere kernels only on a periodic sphere; a LAM uses the planar (W2h) ones.
+- **Native W2 wind transport on the sphere** transports chi1 and chi2 sampled to W3, samples them back to W2 with
+  the rmultiplicity, and applies `apply_wind_metrics` in its spherical, not-periodic branch (a rotation matrix from
+  the departure and arrival longitudes and latitudes).
+- **LBC right-hand side.** `calc_rhs_lbc` uses the SI W2 matrix: the lagged mass matrix plus
+  `-tau_u*dt` times the Coriolis operator when rotating. The port refused rotating LAMs; this replaces the refusal.
+- **Blending-zone overwrites.** The transport's end-of-step routines overwrite the rim with the start-of-step field
+  to `transport_boundary_depth` at the final split step (`transport_overwrite_freq='final'`), with the threshold
+  `rim_width - depth + epsilon` against the onion layers (copied to the shifted mesh where needed).
+  `calc_phys_predictors` overwrites u_star and theta_star with the LBC fields to the same depth. That was the last
+  difference (dtheta fast).
+- **Boundary-layer perturbations (blpert).** `blpert_main_alg`: an edge mask on the `blpert_mesh_name` level of the
+  multigrid chain (create_edge_mask, then onion propagation clipped at 1), one random number per coarse cell drawn
+  for the whole global mesh in order of global id from the stochastic-physics stream (seeded from the date with
+  ensemble number 0 when neither SPT nor SKEB is on), prolonged to the prime mesh at the lowest order, then
+  `blpert_update_rand_kernel` and `blpert_increment_kernel`, every outer iteration. `bl_imp_alg` makes
+  `theta_star_surf` and `qv_star_surf` (`bl_imp_diag_kernel`) for it at every outer iteration.
+
+`lam-ral4-seuk` itself never switches blpert on (the surface is cooler than the air, so `theta_star_surf` is zero
+everywhere and no column is cumulus), and its checksums equal the `-nobl` case's. `lam-ral4-seuk-blpert` sets the
+surface tiles to 306-308 K and `blpert_noncumulus_points`, so 3840 of the 4096 columns (those within 24 cells of the
+edge) are perturbed at every outer iteration; it too is bit for bit.
+
+Still refused: stretched meshes, LBCs from file, method-of-lines transport on a limited area, and the axial angular
+momentum (conservation diagnostics) on lon-lat coordinates. Found on the way and recorded as UPSTREAM_ISSUES N16:
+the missing equatorial latitude is converted to radians before the missing-data test, so the Fortran sets
+`to_stretch` on this mesh (no effect on a LAM).
+
+## 2026-12-12 — ral4 with TR-BDF2 and ral_dev on the SE-UK limited area; method-of-lines transport on a LAM
+
+Three more of the rose-stem LAM tasks on seuk_MG (made by `make_glob_cases.sh <task>`, as `lam-<task>`, with the
+analytic start and LBCs of `lam-ral4-seuk`).
+
+**`lam-ral4-tr_bdf2-seuk`, bit for bit** (`regression_atm_lam_ral4_tr_bdf2_seuk`). The TR-BDF2 stepper on a limited
+area:
+- `calc_rhs_lbc` takes the stage's `tau_r*dt`: `tau_r*dt` for the semi-implicit stepper, `2*gamma*dt` for the TR
+  stage, `dt` for BDF2. The LBC right-hand side is made at the first inner iteration of the first outer iteration of
+  each stage, from the stage's own `rho_at_u` and SI W2 matrix, and added (then masked) after the advection sum.
+- Only the BDF2 stage blends the LBCs, after the solve and the exner update, at inner iteration
+  `inner_iterations_bdf2(outer_iterations)` (as written: UPSTREAM_ISSUES N17).
+- `tau_r` is read from the namelist only for the semi-implicit stepper.
+
+**`lam-ral_dev-seuk`, bit for bit** (`regression_atm_lam_ral_dev_seuk`). It needed:
+- the Kprof boundary layer's `blending_kprof='blend_cth_shcu_only'`: `bdy_expl2` finds the cloud top of cumulus
+  above the mixed layer from `cf_bulk` (`cumulus_cth`), and `ex_coef` uses it, where it is below
+  `shallow_cu_maxtop`, as the blending's length scale in place of `zhpar`, takes the Smagorinsky length as the
+  background turbulence length where it is smaller than `lambda_min`, and blends as `blend_gridindep_fa` does;
+- Smagorinsky mixing at the end of the step with the UM boundary layer (`smagorinsky_placement='end'`): the shear
+  is computed for it in the boundary layer, and `smagorinsky_alg` adds its theta and wind increments (moisture is
+  updated inside).
+
+**Method-of-lines transport on a limited area** (`lam-ral4_mixmol-seuk`): the stage (one cell deep) and substep
+(`transport_boundary_depth`) overwrites of the blending zone in `mol_conservative`, `mol_advective` (Wtheta and the
+wind's W3 components) and `mol_consistent`, and `transport_overwrite_freq='split_step'`, where every end-of-step
+routine overwrites from the split step's input and the flux precomputations overwrite each step's reference mass.
+The end-of-step overwrite now takes the split step's input as well as the field at the start of the step.
+
+A namelist bug found on the way: `blending_weights=7*1.0,0.8,0.6,0.2` was read element by element with `stod`, so
+`7*1.0` became one weight of 7 and the rim was 4 cells instead of 10. The overwrites then covered the whole domain
+and the wind did not move. `blending_weights`, `blending_weights_w2v` and `min_value` now use `get_real_list`, and
+the `inner_iterations_*` lists a new `get_int_list`, both of which expand repeat counts. No earlier case used a
+repeat count in those lists.
+
+`lam-ral4_mixmol-seuk` is **not yet bit for bit**, and has no test. Two differences remain open:
+- The block GCR mixed solver on a limited area differs from the Fortran in its first iteration (the final residual
+  in the fifth digit), also on `lam-ral4-seuk` with only `si_method='block_gcr'` changed. The right-hand side, the
+  initial errors and the preconditioner agree (prec_only is bit for bit). The mixed operator's masks have almost no
+  effect on the difference. Each piece of the operator and of `block_gcr_solve` reads the same as the Fortran. The
+  case script now gives mixmol `si_method='prec_only'`, as the other LAM tasks have.
+- With prec_only, the wind's advection increment differs at the first transport (its minimum in the eighth digit),
+  in the interior: switching off any one of the new overwrites does not change it. This is the first LAM case that
+  transports the wind as W3 components (the others use native W2 wind transport); the lon-lat branches of
+  `dg_convert_hdiv_native` and `project_ws_to_w2_operator` read the same as the Fortran.
+Finding either needs field dumps from an instrumented Fortran.
+
+Probed and still refused: `lam-ral4_ens-seuk` (the random-parameters scheme, `stph_rp_main_alg`) and
+`lam-3dte-seuk` (the HoC boundary layer with the 3D turbulent kinetic energy, `blending_hoc='3dte_mk1'`).
+
+## 2026-12-12 — Random parameters (RP2b): lam-ral4_ens-seuk bit for bit
+
+`atm_lam_ral4_ens_seuk` (1 rank, 4 steps) runs ral4 on the SE-UK limited area with `use_random_parameters`, and
+matches the Fortran bit for bit. The perturbed values logged at debug level (`stph_rp_main: ...`) match too.
+
+**The scheme** (`stochastic_physics.cpp`):
+- `random_parameters_module_init` is um_physics_init's part. It switches on `l_rp2` with the RP2b scheme and fills
+  stochastic_physics_run_mod's (min, value, max) arrays and per-pft arrays from the namelist.
+- `stph_rp_init_alg`: 14 random values in [-1, 1) from the first `rp_ran_max` draws after the seed is put. The seed
+  is then put again for the time steps, so the boundary-layer perturbations draw the same numbers as without the
+  scheme.
+- `stph_rp_main_alg` runs before each time step whose lead time is a multiple of `rp_callfreq`. It draws
+  `rp_ran_max` numbers from the shared stream, steps each random value (`stph_time_corr_pert_alg`, reflected at
+  ±1), maps it between the parameter's minimum and maximum (`rp_update_alg`), and rescales the leaf area index.
+- The `_rp` arrays are set whole to the perturbed value, as the Fortran does (N19).
+
+**The consumers** read the perturbed values:
+- **Boundary layer:**
+  - `ex_coef`: g0 with `a_ri`/`b_ri`, ritrans, lambda_min, `subb`/`subc` from `cbl_mix_fac_rp`, ricrit, and
+    par_mezcla in the asymptotic length;
+  - `excf_nl_9c`: `a_ent_1`, `g1`, `a_ent_shr`;
+  - `bdy_expl2`: the Smagorinsky coefficient, par_mezcla in the drainage-flow branch, and `orog_drag_param` in the
+    form drag.
+- **Microphysics:**
+  - `lspcon`: `m_ci` and `x1r`;
+  - the `ls_ppn` recompute test;
+  - `mp_czero` in `bm_calc_tau` and `mphys_turb_gen`;
+  - CASIM activation: `ndrop_surf`.
+- **JULES:**
+  - both albpft ports: alnir/alpar/omega/omnir;
+  - `physiol`: `lai_pft_soil_evap`;
+  - `sparm`: `z0v` and the soil `z0` on every land point;
+  - `jules_land_sf_explicit`: `z0h_z0m`.
+- Values that are module variables in the Fortran (`mp_czero`, `orog_drag_param`, the pftparm albedos) are taken as
+  locals at the point of use. Each Fortran routine overwrites the module value before use, and the port's kernels
+  reread the pftparm namelists on every call.
+
+**Upstream:**
+- **N18:** `x1r_rp` and `zhloc_depth_fac_rp` are never set, so RP2b sets `x1r = rmdi`. This has no effect here:
+  the run is unchanged with or without the overwrite.
+- **N19:** the whole-array assignments collapse (min, max).
+- **N20:** `ndrop_surf_rp` is undefined without `droplet_tpr` (the port refuses that case).
+- **N21:** the first call divides the leaf area index by a multiplier that was never applied.
+
+**Pitfall:** `probe_port_case.sh` ran the port without `--reference-order`, unlike the tests. Without it the
+summation order differs, so a probe's checksums can't be compared with the Fortran's. That cost a long bisection:
+the frozen-perturbation variants seemed to differ even with the scheme switched off. The probe now passes the flag.
+A useful by-product: with every perturbation frozen at its namelist value and `cbl_mix_fac = 0`, the Fortran with
+random parameters reproduces the plain ral4 checksums exactly. That is how N18 was shown to have no effect.
+
+Not ported: `rp_cycle_in`/`rp_cycle_out` (reading and writing the random state), `l_urban2t` (`z0_urban_mult`),
+MORUSES with RP, and the UKCA copy of sparm with RP.
+
+## 2026-12-12 — 3dte on the SE-UK limited area: lam-3dte-seuk bit for bit
+
+The 3dte configuration on the rotated-pole seuk_MG mesh (analytic start, analytic LBCs) now matches the Fortran's
+checksums exactly, and is the test `atm_lam_3dte_seuk`. It brought in a whole new boundary-layer path:
+
+- **HoC boundary layer** (`bl_scheme='HoC'`, `bdy_tke='my3'`): `bl_hoc_exp_code` and its call tree (the
+  Mellor-Yamada `mym_*` chain, `bl_diags`, `tr_mix`, …) were translated with a copy of the f2c translator into
+  `port/src/physics/hoc` (35 routines, plus hand fixes in `hand/reapply.py`). `bl_hoc_exp_du` is a hand port that
+  calls the translated `mym_ex_flux_uv`. `interp_edge` (the W3-to-W2 copies of `rhokm`, `wetrho` and
+  `surf_interp`) is a new kernel; it finds its fields by name from the record, since the capture holds another call
+  site. The algorithm (`bl_hoc_exp_alg`) builds `rhogam_w2` and the form-drag stress on W2 with `set_wind` and the
+  face areas.
+- **Smith cloud scheme**: the `smith` kernel in the cloud step, and the `ls_arcld` branch of `bl_imp2` on the last
+  outer iteration. `ls_arcld` reads the module bounds, so with Smith `bl_imp2` runs every column in one chunk.
+- **Turbulence fields transported** with `adv_turb_field`: `tke_bl`, `tsq_bl`, `qsq_bl` (positive) and `cov_bl`
+  (general) in the last-tracer collections.
+- **Leonard term with `leonard_tke`**: the momentum coefficient from the BL averaged to the shifted mesh's W2H
+  faces, the heat one scaled, both by `leonard_kl`.
+- Mirrors: the HoC options of `blayer`/`mym_option_mod`, `cloud_area`, the 3D Smagorinsky sub-filters, `formdrag`,
+  `planet_radius` for `bl_hoc_exp` (`dw_bl` was rmdi without it).
+
+All 34 captured call types of the case replay bit for bit with `kcap_tests`. No new upstream defects:
+`xx_cos_theta_latitude` is passed to `ls_arcld` unset, but it is not read.
+
+## 2026-12-12 — ral4-2T: the SE-UK limited area on 8 ranks (open)
+
+`lam-ral4-2T-seuk` is the rose-stem `ral4-2T-seuk_MG` task: ral4-seuk's configuration on 8 ranks with 2 threads.
+The Fortran reference was made on 8 ranks × 2 threads (`run_atm.sh lam-ral4-2T-seuk "" 8` with
+`OMP_NUM_THREADS=2`). The Fortran's checksums depend on the decomposition (they differ from the 1-rank case near
+the 9th digit), but not on the thread count.
+
+The port on 8 ranks is **not yet bit for bit**, and the case has no test:
+- One step on 8 ranks matches exactly, with or without stochastic physics.
+- Over 2 and 4 steps it departs in step 1's second outer iteration. Each of radiation, the Leonard term and
+  Smagorinsky mixing switched off on its own gives an exact match on 8 ranks over 2 steps, so the cause is a
+  last-bit difference that only matters with all three on.
+- The first owned-cell difference is `theta_latest` at cells near the partition edge in the boundary layer's
+  second outer iteration. Before it, the W2 input `u_physics_star` (= `u_latest`/dA) differs at a few annexed faces
+  (face 2 of owned cells next to the halo).
+
+Found and fixed on the way, both about LFRic's halo exchanges, which also overwrite annexed dofs (faces of owned
+cells owned by the neighbouring rank) with the owning rank's value:
+- `dA` (calc_dA_at_w2, looped to the depth-1 halo, last writer wins) is exchanged in the Fortran by the first loop
+  that reads it into the halo (`sample_initial_u` or the first wind transport). The physics' copy now takes the
+  exchanged values (`AtmPhysics::da_now`), except in the first step's slow physics, before that transport.
+- `u_physics` is exchanged by the Smagorinsky shear's stencil, and the physics now copies it after the shear.
+Both made the captured `dA` and `u_physics` identical to the Fortran's on 8 ranks, but they did not change the
+checksums.
+
+Tooling: the port's kernel capture (`LFRIC_KCAP_DIR`) names files `<key>_<n>_r<rank>_*.bin` on several ranks, as
+the Fortran capture does; `compare_captures.py --rank R`; `capture_atm.sh` takes `KCAP_KERNELS`. The two codes lay out
+a rank's halo differently: owned cells come first and in the same order, so cell-contiguous fields compare on the
+owned prefix, and W2 fields only through the dofmaps.
+
+Trial exchanges in the port, one at a time over 2 steps on 8 ranks (reference theta `42227207F79EF161`, port
+`…C481`): exchanging `u_star`, `u_inc_leonard`, the slow-physics `du`, the Smagorinsky `du`, or the W2 blending and
+LBC masks changed nothing. Only exchanging the model `u` before `map_physics_winds` changed the result (to `…F20A`),
+so the annexed values of the model `u` (and the W2 `dissip` that `diss_u`/`diss_v` come from) are the best lead.
+In step 1 the fields that differ first, at partition-edge cells, are ones the checksums don't cover: `diss_u`,
+`diss_v`, `u_in_w3`/`v_in_w3`, `mr_n` and the tile temperatures.
+
+Next: find where the Fortran's annexed `u` values at step end come from (the end-of-step `u` update, or the
+dissipation's W2→W3 conversion), with a rank-aware `f2c_dbg` dump of `u` at one annexed face.
+
+## 2026-12-12 — mixmol: lam-ral4_mixmol-seuk bit for bit
+
+`atm_lam_ral4_mixmol_seuk` (1 rank, 4 steps, `si_method='prec_only'`) runs ral4 on the SE-UK limited area with
+method-of-lines transport, and matches the Fortran bit for bit.
+
+The wind's advection increment differed because of the horizontal reconstruction's coefficients
+(`poly2d_flux_coeffs`, and the three other coefficient kernels `poly1d_flux_coeffs`, `poly1d_advective_coeffs` and
+`poly2d_advective_coeffs`). They convert the stencil's coordinates to Cartesian with `chir2xyz`, and the port's
+version for these kernels knew only Cartesian coordinates and the cubed sphere. On a limited area on the sphere the
+coordinates are longitude, latitude and radius, which the Fortran converts with `llr2xyz` and the rotation. The port
+treated them as the cubed sphere's alpha and beta, which moved the coefficients by about 1e-6. The kernels now carry
+the whole `ChiTransform` and use the general `coords::chir2xyz`. Only the method-of-lines transport on a LAM used
+these kernels; the cubed-sphere cases are unchanged.
+
+Found by bisecting from `lam-ral4-seuk` (bit for bit): `coord_space='Wchi'` with `coord_order=1` and W3-component
+wind transport each still matched, and mixmol's whole transport scheme block did not. The transport capture build
+(`install/lfric_atm.capture-tr`, re-patched with `poly2d_reconstruction`, `poly1d_vert_w3_reconstruction` and the
+`w3h`/`w3v` advective updates) and the port's `LFRIC_TRDUMP` dumps of the same calls then showed equal inputs and
+different `flux_coeffs`.
+
+**Block GCR on a LAM now matches too.** `lam-ral4-seuk` with `si_method='block_gcr'` and mixmol with it are bit
+for bit over 4 steps, so a fix made since that difference was found also cleared it (it was not tracked down
+further). The case now uses rose-stem's mixed-solver settings (`block_gcr`, `monitor_convergence=.true.`):
+`make_glob_cases.sh` no longer overrides them, and the Fortran reference was made again with them.
+
+## 2026-12-13 — A variable-resolution limited area: lam-ral4-var_seuk bit for bit
+
+The rose-stem ukv task's mesh (`ukv_MG`, inflation-stretched, 960 x 1024 cells) is far too big to run here, so
+`atm_lam_ral4_var_seuk` tests the same kind of mesh at seuk's size: rose-stem's `var_seuk` mesh (64 x 64, rotated,
+`stretch_function='inflation'`), generated with seuk_MG's multigrid chain (64/32/16/8) and LBC mesh added (rose-stem's
+own var_seuk mesh has neither; it serves um2lfric). The case is lam-ral4-seuk with only `file_prefix` changed. The
+port matched the Fortran on the first run: the planar inflation stretch lives only in the mesh's coordinates.
+`make_glob_cases.sh ral4-var_seuk` remakes the case from lam-ral4-seuk and `reference/mesh-var_seuk`.
+
+## 2026-12-13 — StratTrop chemistry: blocked on an analytic start
+
+The rose-stem StratTrop tasks (`chemistry` opt) need FastJX spectral files, a chemistry start dump and updating
+emission ancillaries, none of which are here. Prescribed photolysis (`photol_scheme='prescribed'`) avoids the
+spectral files, and the StratTrop tracers get fixed values on an analytic start, but the twelve StratTrop emission
+fields do not, so the Fortran reads uninitialised memory and stops (UPSTREAM_ISSUES N21). `make_glob_cases.sh
+gal10-strattrop` makes the case; it has no reference. Going on needs either setting those fields in the reference
+Fortran (a local patch to the reference) or the emission ancillaries (item 10).
+
+## 2026-12-13 — ral4-2T: the SE-UK limited area on 8 ranks, bit for bit
+
+`atm_lam_ral4_2T_seuk` (8 ranks, 2 threads, 4 steps) now matches the Fortran bit for bit.
+
+The first difference was not in a step at all but in the analytic LBC fields, made once at initialisation. The
+Fortran's `init_lbcs_analytic_alg` forms `lbc_u = u * w2_lbc_mask` and `boundary_u_driving = u * w2_boundary_mask`
+over the annexed dofs right after the wind is initialised, while `u` is still dirty, so the annexed dofs keep this
+rank's own values from the projection solve. The port initialised the physics first, and the physics' first
+`map_physics_fields` (`split_wind`) exchanges `u`, which replaced the annexed dofs with the owners' values (about
+1e-16 apart) before the LBC fields were formed. Every `overwrite_blending_zone(u_star, lbc_u)` in the physics
+predictors then put those values into `u_star`, and from there into the boundary layer's `u_latest`, `du` and
+`rhokm`, `diss_u`/`diss_v`, `u_in_w3`/`v_in_w3`, `mr_n` and the tile temperatures at partition-edge cells. Only with
+radiation, the Leonard term and Smagorinsky all on did it reach the checksums. The port now copies `u` before the
+physics is initialised and builds the two LBC fields from the copy (`lam_initialise(model, u_init)`). On one rank
+there is no halo, so nothing changes there.
+
+Not a defect, but worth knowing: the LBC fields' annexed values depend on the initialisation order.
+
+Found by a Sonnet helper with dumps of `u` and its relatives at matching points in both codes (a dump-instrumented
+copy of the Fortran capture build, `working-capture-dyn`, binary `install/lfric_atm.capture-dyn`, outside git).
+The case dir now keeps the Fortran's `PET0.lfric_atm.Log` for the multi-rank test's log comparison.
+
+## 2026-12-13 — transport_overwrite_freq='all', and the axial angular momentum on lon-lat coordinates
+
+`atm_lam_ral4_ovall_seuk` (lam-ral4-seuk with `transport_overwrite_freq='all'`, 1 rank, 4 steps) is bit for bit.
+'all' does what 'split_step' does and adds three overwrites of the blending zone: the FFSL inner step's `field_x`
+and `field_y` (`ffsl_hori_alg`) and the horizontal SL's half-step fields are reset to the step's input, and
+`compute_ref_mass_x_and_y` overwrites `ref_mass_x`/`ref_mass_y` with the previous reference mass (the Fortran indexes
+these with `step` instead of `step_idx`: UPSTREAM_ISSUES N22). Method-of-lines transport has nothing 'all'-specific
+(mixmol with 'all' gives the same checksums as with 'split_step'). No rose-stem task uses 'all'.
+
+The conservation diagnostics' axial angular momentum (`write_conservation_diag`) now uses the general `chi2xyz` and
+`chi2llr`, so a lon-lat limited area is no longer refused there. With the port's dry-only conservation path forced
+to run on lam-ral4-seuk for 2 steps, all 30 conservation lines matched the Fortran's. There is no test: the lon-lat
+LAM cases are moist, and the moist conservation diagnostics (`moisture_conservation_alg` at its call sites, the
+water species) are not ported.
+
+## 2026-12-13 — Moist conservation diagnostics: glob-gal10-cons bit for bit
+
+`atm_glob_gal10_cons` (1 rank) and `atm_glob_gal10_cons_mpi6` (6 ranks, the rose-stem `nwp_gal10_debug-C12`
+layout) run gal10 with `io.write_conservation_diag=.true.` and match the Fortran in the checksums and every numeric
+log line (422 `Conservation:` lines over 4 steps).
+
+The Fortran logs `conservation_algorithm` before the first step and after each step, and `moisture_conservation_alg`
+(the dry mass, each water species' mass and the total water: rho_d times the mixing ratio, summed on the shifted mesh
+with the finite-volume mass matrix) at Before/After timestep, slow, transport, fast and solve, and After cloud; then
+`moisture_fluxes_alg` (the boundary layer's flux in, the microphysics' and convection's flux out). The port printed
+zeros for the water and lacked most of those call sites; it now has them all for the semi-implicit stepper, and the
+energetics use the model's mixing ratios (moist internal energy). Before conv, After mixing and After
+solver_correction are ported but not exercised by a test.
+
+The TR-BDF2 stepper's four solve stages followed the same day (`atm_glob_gal10_trbdf2_cons`, glob-gal10-trbdf2 with
+the diagnostics, 4 steps, bit for bit in the checksums and log): Before TR solve and Before BDF solve on the last inner
+iteration of the last outer one, with `rho_star` = the stage's density plus its advective increment; After TR solve
+after the TR stage's moisture correction; After BDF solve after the BDF stage's correction in the last outer
+iteration.
+
+## 2026-12-13 — The climate energy correction: glob-gal10-clim bit for bit
+
+`atm_glob_gal10_clim` runs the rose-stem `clim_gal10-C12` science (the `climate` opt) on an analytic start and
+matches the Fortran in the checksums and every numeric log line, including the energy correction's `surf_heat`
+lines (checked by hand: compare.py does not read them). Left out because they need Met Office data or are not
+ported: COSP (`l_cosp`), RADAER, the easy-aerosol volcanic ancillaries, the start dump and updating ancillaries.
+`reset_hours=1` instead of 24, so the correction is updated at steps 2 and 4 and applied in steps 3 and 4 (with
+`encorr_usage='none'` the checksums change).
+
+The energy correction (`energy_correction.cpp`, `energy_correction_kernels.hpp`): each step `sum_fluxes_alg`
+accumulates the surface sensible heat flux, the top-of-atmosphere net radiation, the surface radiation and the
+latent heat of large-scale and convective rain and snow; at each reset `compute_total_mass_alg` and
+`compute_total_energy_alg` ('fd': kinetic + geopotential + cv theta exner - latent heat, times rho, column-
+integrated and weighted by dA) feed `update_energy_correction_alg`, which sets the temperature correction rate from
+the energy discrepancy; with 'apply' slow physics adds `dt * rate / exner_in_wth` to `dtheta` after the forcing and
+before the microphysics.
+
+Also needed: `co2_rad_opt='time_varying'` for the JULES side (`gas_calc_all_mod::co2_mix_ratio_now` is now set by
+`socrates_setup::gas_now`). Not ported and not in the checksums: the age-of-air tracer (`transport_ageofair`).
+Still refused: the 'fe' integral method, and the correction without the UM physics or on a planar mesh.
+
+## 2026-12-13 — Murk: refused, and a Fortran initialisation defect
+
+The rose-stem `murk` opt (ral4-uk tasks) makes murk a prognostic aerosol: emitted from a monthly ancillary
+(`murk_alg`: `tracer_emission_alg`, then `tracer_mix`), transported as a tracer, washed out in the microphysics,
+used by the radiation and the visibility diagnostic. It needs `aerosol='um'` (not ported here) and the murk emission
+ancillary (Met Office data). On lam-ral4-seuk with aerosol 'none' the Fortran crashes on the uninitialised murk field
+(UPSTREAM_ISSUES N23). `murk=.true.` without the prognostic matches bit for bit (no change in the checksums).
+The port's refusal of `murk_prognostic` sat inside its aerosol 'um' branch, so with other aerosol options it was
+accepted silently; it now refuses it for every aerosol option.
+
+## 2026-12-13 — Age of air
+
+`transport_ageofair` (the climate opt) is ported: a W3 field `ageofair`, zero at the start, transported with the
+positive tracers in the last outer iteration (pos_tracer settings: split FFSL, consistent form, clipping at 0), then
+`ageofair_update` before the mixing adds `dt` everywhere and zeroes the levels below `ageofair_reset_level`
+(`ageofair_code`). The port's `end_of_consistent_step` now also takes W3 fields. Checked on glob-gal10-clim against
+Fortran captures of `ageofair_code` (patched into the transport capture build), calls 1–4, before and after the
+reset: identical. The field is in no checksum or log line, so the regression does not cover it; its checkpointing
+and XIOS output are not ported.
+
+## 2026-12-14 — isot_dry_atm (the thai task): glob-thai-isot bit for bit
+
+`atm_glob_thai_isot` (1 rank, 4 steps) runs the rose-stem `thai_ben1-C48_MG` task's configuration (C48_MG, l38_40km,
+thai and dry_atm opts: the TRAPPIST-1e planet, orbit and star, a dry atmosphere, `bl_levels=37`) and matches the
+Fortran in the checksums and every numeric log line. The one difference from the task: the thai spectral files
+(`socrates-spectral`) are not here, so radiation uses the ga9 spectra.
+
+Ported for it: the `isot_dry_atm` initial state (the isothermal reference profile of isot_atm with no vapour, and no
+top-level humidity reduction; refused on planar meshes); `solang` with a user-set hour-angle increment and the
+tidally locked case (`hour_angle_inc=0`); JULES `l_use_dtstar_sea`; namelist defaults for `l_sea_alb_var_chl` and
+`l_var_rainfrac` when the opts remove them; and the split transport no longer applies the `virtual_dry` factor
+to theta in a dry run (it is exactly 1 there; the old code read the absent mixing ratios).
+
+## 2026-12-14 — COSP: accepted when no COSP diagnostic is sampled
+
+The Fortran runs COSP (`cosp_alg`, and `rad_cloud_alg` on otherwise radiation-free steps) only when
+`cosp_diags_this_tstep` finds one of the 16 `cosp__*` diagnostics sampled for output (always so with
+`diag_always_on_sampling` or without XIOS), and nothing it computes feeds back. With `l_cosp` on and no COSP
+diagnostic sampled, its only other effect is `lit_fraction_cosp` in the illumination kernel. The port now accepts
+`l_cosp=.true.` in that case (refusing it when a COSP diagnostic would be sampled, and for an `n_cosp_step` other than 1
+or the radiation step) and fills `lit_fraction_cosp`. glob-gal10-clim now sets `l_cosp=.true.` like the climate opt;
+the Fortran's checksums and log are unchanged by it. A full COSP port is roadmap item 10.
+
+## 2026-12-14 — The UKCA single-column tasks, bit for bit with RADAER off
+
+`atm_scm_ukca_land` and `atm_scm_ukca_sea` run the suite's two UKCA SCM tasks (7-mode GLOMAP, offline oxidants, GC5
+emissions; dice2 on 70 levels and TOGA on 85) for their full 432 steps, every log line and checksum identical. The
+only difference from the tasks is `l_radaer=.false.`: RADAER's look-up tables are Met Office data.
+
+The physics-only step the SCMs use (`step_physics_only`) did not call the UKCA aerosol step, so the UKCA tracers
+stayed zero. Short runs matched anyway: the land case diverged only at step 422. The lesson: a short run of an SCM
+with slow tracers proves little. The other fixes were stubs in the translated Fortran on branches the BOMEX coverage
+never reached (`ukca_rainout`, `ukca_remode`, the surface-wetness update in `aerosol_ukca_kernel_mod`, and the
+progn_tnuc copies in shallow convection), regenerated from these cases' coverage and merged with `splice_stubs.py`.
+Kernel captures of calls 420–423 on the land case also matched, `aerosol_ukca` included.
+
+## 2026-12-14 — COSP phase 0: the Fortran runs it here
+
+`glob-gal10-clim-cosp` (make_glob_cases.sh) is glob-gal10-clim with the 16 `cosp__*` fields in an XIOS file of
+its own, so the Fortran's `cosp_diags_this_tstep` is true on all 4 steps: `cosp_alg` runs every step, and
+`rad_cloud_alg` also on the radiation-free steps 2 and 4. The checksums are identical to glob-gal10-clim's, so neither
+changes the state. Step 1 has no cloud; steps 2–4 have cloud in every column. Coverage confirms that only ISCCP
+(icarus) and CALIPSO (lidar simulator, lidar optics, stats) run; quickbeam runs only its initialisation, and
+MODIS, MISR, PARASOL, CloudSat and RTTOV not at all. The `cosp` kernel's four calls are captured (about 400 MB, outside
+git). `reference/kcap/COSP_PORT_NOTES.md` has the commands, executed lines per file and the plan for the next phases.
+With `write_diag=.false.` nothing is written to the XIOS file; comparing the output needs a `write_diag` variant.
+
+## 2026-12-14 — COSP phase 1: the kernel's inputs bit for bit
+
+The port now runs `rad_cloud_alg` on COSP steps and calls `cosp_alg` after the PC2 response, as the Fortran does.
+The cosp kernel (`physics/kernels/cosp.cpp`) makes its LW and SW `runes` calls with the cloud diagnostics and computes
+`sunlit_mask`, `d_mass` and the surface values. On glob-gal10-clim-cosp every input of the kernel, and the three
+outputs it fills itself (`sunlit_mask`, `cloud_thermal_absorptivity`, `cloud_solar_extinction`), match the Fortran's
+captures on all four calls, the radiation-free steps included. Where the Fortran calls the COSP library the port
+still refuses (phase 2); `LFRIC_COSP_PHASE1_ONLY` returns instead, for checking. Also: field sampling now follows an
+averaging group's `freq_op` (XIOS samples an averaged field every `freq_op`, not only at output times), the COSP XIOS
+axes are defined, and four unported ice effective-radius lines in `socrates_set_diag` are filled.
+
+## 2026-12-14 — COSP phase 2: ISCCP bit for bit
+
+`cosp_mod.cpp` ports the COSP driver path the ISCCP simulator takes: the input setup of cosp_mod (the
+`l_profile_last` branch LFRic uses), the ISCCP part of cosp_init, `icarus_subcolumn`, the joint histogram of
+`icarus_column`, `hist2D`, and the fill of the ctp-tau histogram. COSP works in single precision (`wp = sp`), so all
+of it is `float`, with gfortran's typing of mixed expressions. Hand-ported: icarus is small, and its whole-array
+expressions became per-profile loops in the same order. The ISCCP histogram matches the Fortran's captures on all
+four calls (about 2000 non-zero entries on each clouded step). With a CALIPSO diagnostic requested the port still
+refuses (phase 3); `LFRIC_COSP_PHASE2_ONLY` fills ISCCP only, for checking.
+
+## 2026-12-14 — COSP phase 3: CALIPSO, and COSP runs in the port
+
+`cosp_mod.cpp` now has the CALIPSO path: the 40-level 480 m grid, `lidar_optics`, `lidar_subcolumn`,
+`cosp_change_vertical_grid`, `lidar_column` (cloud detection, phase, the scattering-ratio CFAD) and the output fill
+in the Fortran's order (the cf_40 mask is applied for ice, undetermined, then liquid, so liquid's wins). The port no
+longer refuses COSP. On glob-gal10-clim-cosp every input and output of the cosp kernel matches the Fortran's captures on
+all four calls, and the model run is identical in every log line and checksum: test `atm_glob_gal10_clim_cosp` (it
+uses the case's own iodef, which samples the COSP fields; its peak memory, about twice gal10-clim's, shows COSP runs).
+Not exercised by the case: CALIPSO mid and high cloud, any ice, and the phase branches above 8.16 km. Not ported,
+because LFRic reads none of their results: `cosp_opaq`, `lidarcldtemp`, `cldlayerphase`, `lidarcld`; non-spherical
+ice refuses. Found in passing: UPSTREAM_ISSUES N24 (point 1's pressure used for every point in the CALIPSO phase
+classification above 8.16 km; harmless to LFRic). Left: writing the COSP fields to XIOS output (`write_diag`).
+
+## 2026-12-14 — COSP: ice and high cloud checked; the climate case stops at step 12
+
+`atm_glob_gal10_clim_cosp_hi` runs glob-gal10-clim-cosp for 11 steps, long enough for cloud and ice to form aloft:
+CALIPSO mid and high cloud, ice, and the phase classification above 8.16 km are exercised (only liquid below
+231.15 K never occurs), and the cosp kernel matches the Fortran's captures on calls 5, 8 and 11, the full run in every
+log line and checksum. On the way, UKCA branches the earlier cases never reached were ported (snow scavenging in
+`ukca_impc_scav`, the nucleation and accumulation merge budgets in `ukca_remode`). The run cannot go past step 11:
+at step 12 the port reaches the unported Vehkamaki and boundary-layer nucleation in `ukca_calcnucrate`.
+
+## 2026-12-14 — RADAER, with the Met Office tables: the UKCA single-column tasks exactly as the suite runs them
+
+Chris supplied the suite's `um_aux` data (RADAER look-up tables, ga7_1 spectra and precalc, FastJX), kept outside
+git in `reference/data-incoming/` and reached from the cases through relative `lut` and `precalc` links (the test
+harness links them into each run directory, as it does `spec`). RADAER (`l_radaer`, the GLOMAP aerosol's direct
+radiative effect) is ported: the look-up tables and the precalc file are read at start-up (hand-written
+`radaer_init.cpp`), the `radaer` kernel and the UKCA RADAER library (prepare, band average, refractive indices)
+are translated, and SOCRATES takes the aerosol's optical properties with `l_aerosol_mode`. `atm_scm_ukca_land` and
+`atm_scm_ukca_sea` now run with RADAER on, as the suite does, and match the Fortran over all 432 steps (land: 2165 of
+2165 log lines). With RADAER on, the cloud water and ice checksums are zero at the end of the run: they are zero at
+every checked step in both runs and only the RADAER-off run has cloud at step 432, so this is the right answer.
+Two wiring faults were found on the way: the radiation fields were created before the SOCRATES initialisation, so the
+aerosol-mode axes had size 1 (heap corruption in the kernel), and the RADAER alias map lacked `theta_in_wth`.
+The global UKCA cases still run with RADAER off (waiting for memory).
+
+
+## 2026-12-14 — RADAER on the global UKCA cases, on 1 and 6 ranks
+
+`glob-gal10-ukca` and `glob-gal10-casim-ukca` now run with `l_radaer=.true.`, linking the supplied tables
+(`lut`, `precalc`) as the single-column cases do (`make_glob_cases.sh`, helper `radaer_data`). Both Fortran
+references were regenerated. A new case `glob-gal10-ukca-mpi6` runs the ukca configuration on 6 ranks (test
+`atm_glob_gal10_ukca_mpi6`). The port needed no change: the many-column, halo and 6-rank paths of RADAER were
+already right, and all three tests match bit for bit. A 24-step scratch run matches every numeric log line to
+step 11 on 1 and on 6 ranks, then stops at step 12 in `ukca_calcnucrate` (the unported boundary-layer
+nucleation), as the climate COSP case does. The cases' kernel captures were taken with RADAER off and were not
+retaken.
+
+Chris also supplied the suite's own C12 start dump, `nwp-gal9_N320L70_C12L70.nc` (70 levels, 9 tiles, 54
+fields), now in `reference/data-incoming/nwp-gal9/apps1.1/`; its C12 ancillaries are still missing.
+
+## 2026-12-14 — Start dump read (fd_start_dump): glob-gal10-dump bit for bit on 1 rank
+
+New case `reference/atm/glob-gal10-dump` (`make_glob_cases.sh gal10-dump`): the suite's nwp_gal10-C12 on its 80 km L70
+grid, started from the real C12 L70 dump through a `dump` symlink, 4 steps. Differences from the suite task:
+`ancil_option='none'` (C12 ancillaries are missing, so the dump's soil, snow, tile and sea-ice fields are not read;
+the Fortran reads them only for ancil fixed/updating), flat orography, surface from `ideal_surface`, `write_diag` off,
+iodef from the BOMEX case plus the suite's `read_lfric_fd_dump_field_group` (without it XIOS aborts at
+lfric_xios_diag_mod.f90:241). RADAER is on, as in the suite (lut/precalc linked).
+
+Port: `apps/gungho_model/start_dump.{hpp,cpp}` and `start_dump_kernels.hpp` read the dump with NetCDF, map it to the
+prognostics (map_fd_to_prognostics), sample the winds, run moist_dyn_factors, sort_ref and the shallow hydrostatic
+balance (with the vertical Coriolis operator), and fill the physics fields the dump supplies (zh, cloud fractions,
+z0msea, dust MMRs with dust_transform_kernel). Filled stubs on branches only this case runs: RADAER in
+glomap_clim_interface and glomap_aerosol_code, um_radaer_init (climatology / dust_and_clim), devap saturated parcel,
+ukca_impc_scav_dust, ukca_water_content_v (l_fix_ukca_water_content false). `case_coverage.sh` now links `dump`.
+
+Result: `regression_atm_glob_gal10_dump` passes, all 219 numeric log lines and every checksum identical.
+6 ranks: the Fortran cannot read the dump. XIOS here has no parallel netCDF (USING_NETCDF_PAR undefined), so
+file.cpp:667-690 switches to multiple_file mode and opens `<dump>_<rank>.nc`, which does not exist; the run aborts.
+The port runs on 6 ranks (checksums differ from 1 rank in the low bits, as for every case) but has no reference.
+
+## 2026-12-14 — Stand-in C12 ancillaries; the Fortran runs from the dump with ancillaries on
+
+The real C12 ancillaries are not available, so `reference/scripts/make_standin_ancils.py` makes a synthetic set
+(stdlib only, its own netCDF writer): 13 files with the names, variables and axes of the suite's
+`file_def_ancil_{main,gal,hadisst}.xml`, on the C12 mesh, with smooth made-up values (six round continents, a
+sea-ice band, monthly axes for year 2000). About 54 MB, regenerated by `make_glob_cases.sh` and git-ignored
+(`reference/atm/*/ancil/`). Nothing in them is taken from the Met Office files. The land had to sit where the
+dump holds a land state: on a sea point of the dump `tstar` is missing data and `sf_stom_jls_mod.f90:874`
+overflows in `exp`.
+
+Case `glob-gal10-dump-ancil` is `glob-gal10-dump` with `ancil_option='fixed'` and `orog_init_option='ancil'`.
+The Fortran runs 4 steps from it and reads every ancillary. The port still refuses `ancil_option` other than
+'none' (`gungho_model.cpp`); porting the ancillary reader, `process_inputs`, the orography from the ancil and
+the consumers (ozone, aerosol climatologies, chlorophyll, plant functional types) is next.
+
+## 2026-12-14 — Ancillaries, step 1: the reader and orography from the file
+
+New `ancil.{hpp,cpp}` reads ancillary netCDF files by gid and builds the orography from `surface_altitude`
+(W3, averaged to W0 by multiplicity, then chi_3 by eta2z_smooth), on the native spherical mesh, 1 rank.
+`ancil_option='fixed'` and `orog_init_option='ancil'` are accepted ('updating' is still refused). On
+`glob-gal10-dump-ancil` the srf_alt and orography log lines and the initial prognostic min/max lines match the
+Fortran; the first difference is "dtheta slow" at step 1, because the land, soil, ozone, aerosol and vegetation
+fields are not yet filled from the files, and the run then stops in the unported part of `ukca_check_md_nd`.
+The port's Wchi nodes are y-fastest (x-fastest put 1400 m steps in chi_3). Progress and the remaining steps are in
+`reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — Ancillaries, step 2: from the dump with ancillaries on, bit for bit
+
+`glob-gal10-dump-ancil` (the suite's C12 L70 dump, stand-in ancillaries, `ancil_option='fixed'`) matches the
+Fortran over its 4 steps: every checksum and all 218 numeric log lines (test `atm_glob_gal10_dump_ancil`).
+New `ancil_fill.cpp` does the extra dump reads (soil, tile temperatures, canopy water, sea ice, snow), the static
+and time-varying ancillary fills, and the process_inputs kernels (process_land, process_ssi, multi_insert,
+int_multi_insert, process_snow, set_topography), with process_soil after them.
+- Dust emission from the surface (JULES `dust_srce`, `dust_calc_emiss_frac`, new `dust_srce.cpp`) and its UKCA
+  source in `ukca_prim_du` (lines 209-228): the port had only zeroed `dust_flux`.
+- `glomap_clim_init`: on the climatology path the `l_fix_*` flags stay false, as the Fortran never runs
+  `init_ukca_configuration` there.
+- `bdy_expl2`: `l_fix_dyndiag` is always true (`um_physics_init_mod.f90:1857`), so DynDiag_ZL_CuOnly points get
+  `ntml = 1`; two columns had the wrong boundary-layer depth and then a NaN in qsat_mix.
+- `jules_exp`: `diff_frac` is per column, not per land point.
+- `ukca_check_md_nd` only prints (and stops) at operational print status, as the Fortran.
+The hand edits to generated UKCA files are in `ukca/hand/reapply.py`, whose `sub()` now skips a patch that is
+already applied (one entry had added an include again on every run).
+
+## 2026-12-14 — Ancillaries, step 3: ancil_option 'updating', bit for bit
+
+New case `glob-gal10-dump-ancil-upd` (`make_glob_cases.sh gal10-dump-ancil-upd`): the dump-ancil case with `ancil_option='updating'`,
+8 steps from 2021-04-15 21:00 and calendar origin 2021-03-16, so the daily and monthly population dates fall at midnight (step 6),
+which is also the stand-in files' April record boundary. The case's iodef sets the update frequency of the aerosol file to 2 h
+(and makes it cyclic: with the suite's `1ts`, `cyclic=false`, operation `once` the Fortran aborts in XIOS on the second read of a field)
+and of the ozone file to 3 h, so records are re-read at steps 4, 6 and 8. The Fortran logs the updates ("Updating ..." at step 6, "Reading ..."
+at steps 4, 6, 8); the port matches all 431 numeric log lines and every checksum (test `atm_glob_gal10_dump_ancil_upd`), and with
+`fixed` on the same case it differs from step 7. Port: `ancil::Updater` (time axes with their windows, populate and update dates, the XIOS
+month arithmetic, `output_freq` read from iodef.xml), `process_ssi` and `multi_insert` shared with the start-up, `AtmPhysics::update_ancils`
+at the end of the step. The model date (illuminate, jules_exp, UKCA, gas_calc_all offset) now comes from `calendar_start`, not the origin,
+as a run whose start is after its origin needs. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — UKCA nucleation: 24-step UKCA and COSP climate runs, bit for bit
+
+`ukca_calcnucrate`'s Vehkamaki branch (lines 377-394) and boundary-layer nucleation (409-435) are ported, by hand,
+in `ukca/hand/reapply.py` (the translator's coverage never reached them; running reapply twice changes nothing). The
+only other thing that stopped the run after step 12 was `ukca_activate` (lines 657-664, the cloud-base flags), filled
+by `splice_stubs.py` from the coverage of the new 24-step case (`COVCASE=glob-gal10-ukca-long`; no other translated
+UKCA stub remained on these configurations). New cases (make_glob_cases.sh): `glob-gal10-ukca-long` (24 steps) and
+`glob-gal10-clim-cosp-long` (24 steps); tests `atm_glob_gal10_ukca_long` (about 80 s) and
+`atm_glob_gal10_clim_cosp_long` pass, every checksum and numeric log line identical on 1 rank.
+On 6 ranks the port matches the Fortran through step 12 (`atm_glob_gal10_ukca_12_mpi6`, case `glob-gal10-ukca-12-mpi6`)
+and differs from step 13 in the last bits. Kernel captures (calls 1-14, 6 ranks) show the first difference: the 10 m
+wind speed `wspd10m` in 3-4 partition-edge columns of rank 3 already at step 1 (1 ulp, winds of about 1e-3), which feeds
+the sea-salt emission and so the sea-salt and some Aitken-mode fields; `diss_u`/`diss_v` differ by 1 ulp at the same
+columns (annexed-dof copies, Finding 12). The 4-step 6-rank cases never show it in their checksums. Not traced to its
+kernel: the W2 `wind10m_w2` values of bl_imp_du's output are the same set as the Fortran's, so it is in the W2-to-W3
+conversion or the annexed values it reads. `LFRIC_KCAP_KERNELS` (comma-separated) now limits the port's captures to some
+kernels, as `KCAP_KERNELS` does for the Fortran's.
+
+## 2026-12-14 — Finding 13: the physics' dA was exchanged where the Fortran never exchanges it; glob-gal10-ukca 24 steps on 6 ranks, bit for bit
+
+`atm_glob_gal10_ukca_long_mpi6` (case `glob-gal10-ukca-long-mpi6`, 24 steps, 6 ranks; `make_glob_cases.sh gal10-ukca-long-mpi6`)
+matches the Fortran bit for bit. It replaces `atm_glob_gal10_ukca_12_mpi6`, which stopped at step 12 because of the difference below
+(its case directory is left in place, untracked changes aside; the test is no longer registered).
+
+Cause: `AtmPhysics::da_now` (atm_physics.cpp) handed the physics a halo-exchanged copy of dA (`calc_dA_at_w2`'s field) from the
+second slow step on, as the Fortran does when a loop reads dA into the halo. In the Fortran that happens only in
+`init_gungho_prognostics_alg` (`smp_init_wind`), in `wind_transport_alg`'s native-W2 branch (`native_w2_wind_transport`) and in
+Smagorinsky's stencils (generated PSy: `da_at_w2_proxy%halo_exchange` in init_gungho_prognostics_alg_mod_psy.f90:92,
+smagorinsky_alg_mod_psy.f90:1733, wind_transport_alg_mod_psy.f90:884). nwp_gal10 has none of the three, so there dA is never exchanged:
+each rank keeps its own `calc_dA_at_w2` values at annexed faces (the two cells of a face differ in the last bit; Finding 12).
+`da_now` now returns the local field unless one of the three is on.
+
+How it was found: 3-step kernel captures of `bl_imp_du` on 6 ranks (Fortran `capture` build, port `LFRIC_KCAP_KERNELS=bl_imp_du`), compared
+through the dofmaps (the Fortran capture holds the owned and annexed dofs only, the first 792 of a rank's 2328 2D W2 dofs): the W2
+`wind10m_w2` output was identical, but `du_bl` and `dissip` (so `diss_u`/`diss_v`) differed on ranks 1, 2, 3 and 5, in annexed faces
+only, and the kernel's input `dA` differed in 1-ulp at those faces on every rank and every call. Using the local dA gave identical
+inputs and outputs for all six calls. The W2-to-W3 conversion (`dg_convert_hdiv_native`, which reads only owned cells' faces; no exchange in the generated PSy either) was not at fault. Not re-traced: how the old exchanged dA reached `wspd10m` at step 1 (the `wind10m_w2` output of the three-step captures was already identical); the end-to-end result is what the test shows.
+
+Other places checked: the three `da_now` callers (rhogam_w2 and fd_tau_w2 in the slow physics, bl_imp) now follow the same rule; the
+other W2 boundary-layer conversions (`map_physics_winds` of the surface stress, `tau_ssi_w2`, the dissipation) read only owned cells'
+faces and exchange nothing in the Fortran either. The 6-rank cases with native-W2 transport, Smagorinsky or smp_init_wind keep the
+exchanged copy (unchanged behaviour).
+
+## 2026-12-14 — StratTrop from the real dump: the Fortran runs, N21 avoided; the port not started
+
+Case `glob-gal10-dump-strattrop` (`make_glob_cases.sh gal10-dump-strattrop`): glob-gal10-dump-ancil-upd with the suite's `chemistry` opt
+(StratTrop, FastJX through a `fastj` link, `updating`) and `ukca`, stand-in emission ancillaries (12 StratTrop and 13 GLOMAP ones, new
+`make_standin_ancils.py --ukca-emissions --glomap-emissions`) and a stand-in chemistry start file (`--chem-start`) for the 80 tracers the NWP dump
+lacks. The Fortran runs 8 steps in about 2 minutes under 8 GB, with no edit to the Fortran: the emission fields come from the ancillaries, as in
+the suite. Finding on the way: with `glomap_mode='dust_and_clim'` UKCA is never initialised and `photol_rates` is allocated 15 GB (UPSTREAM_ISSUES
+N25). The port refuses at `chemistry='um'` with strattrop: FastJX (~10k lines with the photolysis interface), the 80 chemistry tracers, the
+emission time axes and the StratTrop chemistry are all unported. Where it stopped and the list of work: reference/kcap/ANCIL_PORT_NOTES.md,
+section "StratTrop". No test is registered.
+
+
+## 2026-12-14 — StratTrop, step 1: tracers, their start file and the emission axes
+
+The port accepts `chem_scheme='strattrop'` (with `glomap_mode='ukca'`) far enough to set up: the 80 chemistry
+tracers (`chemistry_fields.hpp`) are created, transported (all but o1d, no2, bro, hcl, iso2, macro2 and, with
+`l_ukca_ro2_ntp`, the RO2 species) and read from the case's second start file (`start_dump_chemistry_fields`);
+the 12 GLOMAP and 12 StratTrop emission axes, including the non-yearly emission axis aligned on real dates, run
+on the updating path (`ancil_fill.cpp`). On `glob-gal10-dump-strattrop` the port stops at the first UKCA call
+(`um_ukca_init`: photolysis and top boundary options not ported). Kernel captures: every kernel up to `conv_gr`
+call 1 matches; with UKCA bypassed for the check, all of `aerosol_ukca`'s emission and photolysis inputs on step
+1 match. Not yet: the 80 tracers after step 1 differ (about 9% of values, 1e-11 to 1e-4 relative, mostly at the
+lowest level), and iso2/macro2 (held at 1e-15) differ by an ulp in 32 convective columns. Details in
+`reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-14 — StratTrop step 1: the tracer differences were conv_gr's convective tracer transport
+
+The 80 chemistry tracers (5504 of 61344 values each) and iso2/macro2 (56 values, one ulp) differed after step 1 because the port's conv_gr never
+convected them: conv_gr's last outer iteration (call 2) convects the tracers of UKCA's tracer list, and the port had none for StratTrop (UKCA's
+set-up stops before it). `um_ukca_init_strattrop_tracers` now supplies the list and the plume-scavenging state (hand scavenging that accepts only
+zero mode tracers, until the StratTrop UKCA set-up is ported). With UKCA bypassed temporarily, conv_gr calls 1-2, bl_imp calls 1-2 and the inputs of
+aerosol_ukca call 1 (every tracer after step 1) are bit for bit identical to the Fortran; the transport itself and tr_mix were already right. The
+port still stops at the first UKCA call (`um_ukca_init`). Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+
+## 2026-12-15 — StratTrop: UKCA's set-up and chemistry; aerosol_ukca matches on all 8 steps given FastJX's output
+
+The port sets UKCA up for `chem_scheme='strattrop'` (photolysis and top-boundary options, the species and ASAD set-up, the tracer list from
+`ukca_get_tracer_varlist`, the generated plume scavenging in place of the stand-in) and runs the chemistry. The coverage of
+`glob-gal10-dump-strattrop` (`case_coverage.sh`, now linking fastj and ancil) regenerated the UKCA translation: 125 of the 173 generated files are
+the fresh ones (the old file's lines all appear in them), the rest were merged with `splice_stubs.py`, label-keyed block fills and added routines, and 13 new
+files (the photolysis interface's set-up, lightning, scenario, halogen) came in. Hand edits in `ukca/hand/reapply.py`. `ctest -R 'glob_gal10|scm'`: 71 of 71 pass (the UKCA
+cases included).
+
+Kernel captures: `aerosol_ukca` calls 1 to 8, in and out, are identical to the Fortran; step 1 as it is, the chemistry steps (2, 4, 6, 8) when the photolysis
+kernel's output (photol_rates, surf_albedo) is the Fortran's (read from its capture, temporarily): the whole run's log and checksums were then identical. Without it the
+port stops, on purpose, at step 2: `photol_kernel (FastJX photolysis) is not ported`. A lesson on merging translations: difflib splices mis-align inside the long case
+chains of `aerosol_ukca_kernel_mod` (a context-based version moved copy-out loops into the copy-in chain); key blocks by their case label, and check every filled file
+compiles. FastJX (item 5) is next; its data files are not read yet (`fastjx_inphot` is a no-op).
+
+## 2026-12-15 — StratTrop: FastJX photolysis ported; glob-gal10-dump-strattrop matches the Fortran bit for bit (8 steps, no injection)
+
+`photol_kernel` (with `calc_albedo` and `msat` by hand, and the invoke_7/8 builtins in `AtmPhysics::aerosol_ukca`) now runs on the chemistry steps (2, 4, 6, 8): FastJX proper
+(set_arrays, solar2, photoj, opmie, miesct, jratet, sphere, extral) and the stratospheric photolysis (inijtab, calcjs, fill_spectra) above the 20 hPa cut-off, from the translation
+(56 new gen files) plus hand edits in `ukca/hand/reapply.py`; `fastjx_inphot` now reads FJX_spec_Nov11.dat and FJX_scat.dat. Captures `photol` 1-4, `calc_albedo` 1-4 and
+`aerosol_ukca` 1-8 are identical; the whole run's log and checksums match, and `atm_glob_gal10_dump_strattrop` is a regression test. Two faults cost the time: `chem_timestep` was never read into
+the chemistry_config mirror (photol_setup stored garbage, the stratospheric zenith angle was wrong), and the translator passed rows of 2-D arrays (`rz_block(ix,:)`, stride kpcx) to explicit-shape
+dummies as the address of the first element, where the Fortran passes a contiguous copy (hand fixes in reapply.py; a general f2c hazard). Found by running the Fortran fast-debug binary under
+gdb and comparing module arrays of one column. Not ported (thrown): prescribed photolysis, solar cycle, fastjx_numwavel /= 18, convective cloud without PC2. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-15 — f2c: non-contiguous array sections passed to dummy arrays get a contiguous copy (the fastjx_photoj hazard, generally)
+
+Fortran passes a contiguous temporary (copy-in, copy-out unless intent(in)) when the actual is a non-contiguous section, such as `a(ix,:)`, `a(:,k,:)`, `a(kcs:kce,:)`, a strided range or
+`a(i,j,1:n)`; f2c passed the address of the first element (explicit-shape / assumed-size dummies) or a contiguous `V` view of it (assumed-shape dummies, `section_view`).
+`ukca/f2c/f2c_ext.py` now decides contiguity (`sect_contig`: whole-extent ranges, then one unit-stride range, then scalars; a range written with the declared bounds counts as whole) and
+`pack_section` declares an `A<rank>` copy before the statement and writes it back after it (`emit_stmt` wraps the statement in a block; a call in a do/if/select header throws "not ported"
+rather than copying at the wrong time). The socrates translator (`f2c/f2c_soc.py`, copies kept identical) emits `frt_pack(section, copy_out).ptr()` (`Packed` in `socrates/frt.hpp`, copied back at the end of the call).
+Sites found by running every translator over its routines without coverage (scan in the build dir, removed): UKCA 10 calls, SOCRATES 1, HoC 1 (benign: a section spelled with tdims
+bounds of an array declared with pdims_s bounds, equal because all halos are 0), CoMorph 0, UM convection (f2c.py, conv_gr_code) 0, JULES/UM generated files 0.
+UKCA: fastjx_photoj x3 (4 arrays; executed, hand-fixed on 12-15), ukca_chemistry_ctl_col asad_cdrive (zftr, zdryrt2, zwetrt2, rc_het, zprt1d: executed in every chemistry case; wrong only when
+`ukca_chem_seg_size` < model_levels, and it defaults to model_levels, so kcs:kce is the whole column and results are unchanged), ukca_activate:731, ukca_chemistry_cleanup:188,
+ukca_add_emiss:1062, vertical_emiss_factors:362 (the last four are `not run` stubs in gen, throw if reached). SOCRATES: solve_band_random_overlap_resort_rebin:639 (quicksort of
+`k_esft_layer_mix(i_profile,i_layer,1:n)`, stride nd_profile*nd_layer; never executed in any coverage tree, hand-patched in the .cpp). Regenerated with the glob-gal10-dump-strattrop coverage:
+fastjx_photoj.cpp and ukca_chemistry_ctl_col_mod.cpp (the fresh files differ from the old ones only at these calls), so the fastjx_photoj hand edit in `reapply.py` is gone.
+HoC and CoMorph translators (forks of f2c.py / f2c_ext.py) were not changed.
+
+## 2026-12-15 - LBCs read from file (lbc_option 'um2lfric_file')
+
+- **Case `lam-ral4-lbcfile-seuk`** (`make_glob_cases.sh ral4-lbcfile-seuk`): lam-ral4-seuk with 8 steps of 60 s and the LBCs from a synthetic stand-in file
+  (`reference/scripts/make_standin_lbcs.py`, 5 records 150 s apart, values from the case's own profiles plus smooth perturbations, a hydrostatically integrated exner;
+  never derived from reference/data-incoming; 52 MB, git-ignored via `reference/atm/*/lbc/`). The case's file_def_lbcs.xml has `output_freq="4mi"`, so the window of records is
+  re-read at steps 4 and 8 and shifted at 3, 5 and 8, and every step interpolates in time. Needs `aerosol.murk_lbc=.false.` (UPSTREAM_ISSUES N26).
+- **Port**: `lbc_file.cpp` (init_lbcs_file_alg / update_lbcs_file_alg: read theta, exner, h_wind, q, qcl, qcf, qrain by global cell/edge id, time-interpolate, combine winds
+  times dA, mixing ratios, `hydrostatic_balance` of the LBC region with `keep_exner_eos_lev`, boundary_u_driving); the ancillary time-axis code moved to `time_axis.cpp`
+  so both use it; `hydrostatic_balance` in start_dump.cpp generalised; `lam_blend_lbc` blends only v, cl, s, r in this mode and, with CASIM, sets the number fields' blending zone to 1e4.
+  The LBC update runs at the start of each step (the date the clock ticked to). Refused: `keep_rho`, `lbc_sort_theta`, `murk_lbc`, `regrav_interp`, several processes.
+- **Result**: `atm_lam_ral4_lbcfile_seuk` matches the Fortran bit for bit on the first full run (all log lines and checksums).
+- Not done: gungho_file and several-rank runs with file LBCs; Met Office LBC data (the real file may differ in layout).
+
+## 2026-12-15 - Incremental analysis update (IAU)
+
+- **Cases** `glob-gal10-iau` (`iau_mode='time_window'`, ts_start 1, window 5400 s = 4 steps, weight 0.25, `iau_pc2`) and `glob-gal10-iau-inst` (`instantaneous`, no PC2), 8 steps of
+  nwp_gal10 on 1 rank (`make_glob_cases.sh gal10-iau|gal10-iau-inst`), with a synthetic increment file from `reference/scripts/make_standin_iau.py` (git-ignored: `reference/atm/*/iau/`).
+  The file needs dust1_mmr and dust2_mmr too (XIOS reads every field of `file_def_iau.xml`). Dry density cannot be read (the suite defines no `rho_inc`).
+- **Fortran defects** logged: N27 (`iau_ts_start > 1` segfaults: the pre-window `else` branch clears `iau_tot_inc`), N28 (`dry_rho` multiplies a W3 increment by a Wtheta field at the same flat index).
+- **Port**: `iau.cpp` (settings parsed in gungho_model.cpp; increments read at initialise; `iau_step` after the LBC update; 'instantaneous' added after the timestepper is built): calc_total_inc,
+  add_iau_inc, iau_humidity_inc, iau_pc2_assimilation (pc2_homog_iau, iau_pc2_cff, the existing pc2_checks), saturation and tropopause limits, dry_rho with N28's index. Both cases match bit for bit
+  on the first run (`atm_glob_gal10_iau`, `atm_glob_gal10_iau_inst`). Refused: dry density, time_mixed, pertinc, addinf, bcorr, multifile, outerloop, level_one_temp, iau_sst, iau_surf, several ranks.
+
+## 2026-12-15 - Nudging (newtonian and spectral)
+
+- **Cases** `glob-gal10-nudge-newtonian` and `glob-gal10-nudge-spectral` (C12, 8 steps, 1 rank; `make_glob_cases.sh gal10-nudge-newtonian|gal10-nudge-spectral`), with a synthetic ERA5-like file from
+  `reference/scripts/make_standin_nudging.py` (137 levels, hourly records, git-ignored under `reference/atm/*/nudging/`). `use_multires_coupling` is on as in the suite. The case updates every hour
+  (`output_freq="1h"`): a longer update frequency over-shifts the 3-record window and the Fortran silently reads the wrong slots (N29).
+- **Port**: `nudging.cpp` (`ecmwf_levels.hpp` for the hybrid coefficients): time axis through `time_axis.cpp`, `nudging_ecmwf_vert_interp`, tropopause level, vertical weights, spin-up factor, newtonian kernel, and
+  the convolution weights and kernel (Legendre series with a Gaussian envelope on a REGION stencil; the mesh stencil depth is raised to the spectral extent). Called from `external_forcing` for theta and wind.
+  Both cases match bit for bit (`atm_glob_gal10_nudge_newtonian`, `atm_glob_gal10_nudge_spectral`).
+- **Not ported**: coarse_nudging (needs `map_scalar_intermesh`, `prolong_scalar_simple` with an MG mesh), the 'ecmwf' source with other than 137/88 levels, other sources, several ranks untested.
+
+## 2026-12-15 - Coarse nudging (newtonian and spectral)
+
+- **Cases** `glob-gal10-nudge-newtonian-coarse` and `-spectral-coarse` (`make_glob_cases.sh gal10-nudge-newtonian-coarse|gal10-nudge-spectral-coarse`): the nudging cases with `coarse_nudging`,
+  `nudging_mesh_name='multigrid_l2'`, `multires_coupling_mesh_tags='dynamics','multigrid_l2'`, the coarse grid definition (`grid_def_nudging_coarse.xml`) and a stand-in file on the coarse mesh
+  (`make_standin_nudging.py --prefix multigrid_l2`, 54 faces). Mesh `reference/mesh-C12_MG_l2` (C12, C6, C3: the suite's ratio of 4 from dynamics to multigrid_l2), made by the cubed-sphere generator.
+  The suite's C12_MG opt has no direct dynamics:multigrid_l2 map (the suite's C48_MG does) and the Fortran needs one (a missing map crashes `create_map_list`, UPSTREAM_ISSUES N30); the generator reads
+  (n_meshes-1)! map entries, so the file lists dynamics:l1 and dynamics:l2. Spectral extent 4 as the suite's. The Fortran runs in about a minute each, 676 MB.
+- **Port**: `nudging.cpp` takes the nudging mesh from the state (`init_mesh` by name, `init_fem`, `init_mesh_map`, made in `nudging_initialise`): the file is read onto it, exner (W3 and Wtheta), theta and the
+  field to be nudged are restricted with the existing `restrict_scalar_unweighted`, the tropopause uses the nudging mesh's heights, the kernels and convolution weights run on it, and the increment
+  is prolonged back by a host port of `prolong_scalar_linear_kernel_code` (cross stencil of depth 1; where the stencil has fewer than five cells the coarse value). No inter-grid code needed writing
+  beyond that kernel: the multigrid solver's restriction was reused. Refused: coarse nudging with several ranks, with orography, with the prime mesh as nudging mesh.
+- **Result**: both cases match the Fortran bit for bit on the first full run (`atm_glob_gal10_nudge_newtonian_coarse`, `atm_glob_gal10_nudge_spectral_coarse`), peak 687 and 685 MB (hand-measured with GNU time, in test_memory.txt).
+- Not done: several ranks, orography on the nudging mesh, a ratio other than 4 or an odd one (the Fortran's central-row test, see the not-a-defect note in UPSTREAM_ISSUES), the suite's own C48_MG.
+
+## 2026-12-15 - The other updating ancillary paths: observed albedo, offline oxidants, easy aerosol
+
+- **Case** `glob-gal10-dump-ancil-clim` (`make_glob_cases.sh gal10-dump-ancil-clim`, stand-ins from `make_standin_ancils.py --glomap-emissions --albedo --oxidants --easy-aerosol`, 40
+  synthetic files, git-ignored): glob-gal10-dump-ancil with `glomap_mode='ukca'` (RADAER, GC5 emissions, offline oxidants), `l_albedo_obs`, `easyaerosol_sw/lw`, `ancil_option='updating'`,
+  8 steps from 2021-04-15 21:00 with origin 2021-01-16 so the five-day, monthly and daily populations and the April record boundary meet at step 6. Fortran 78 s, 6.8 GB.
+  `l_albedo_obs` needs the per-PFT leaf-albedo bounds and `albsnf_nvgl/u` in the namelist (the Fortran aborts without).
+- **Port**: `five_days` population and the offline-oxidant, albedo and easy-aerosol axes in `ancil_fill.cpp` (easy fields are `ndata_first`: file (bands, time, levels, face), a cell's value k*ndata+i);
+  `easyaerosol_{aer,sw,lw}` kernels and `AtmPhysics::easyaerosol_alg`; `l_albedo_obs` in `jules_land_albedo` (scaling of the snow-free albedos, `albpft_call` 1 then 2 with embedded snow),
+  `set_soil_alb_components` (the scaling), `physiol` (`albpft_call` 2, through the generated `albpft`), `sw_rad_tile` and `jules_exp` (the `albedo_obs_scaling` field). The first run differed at
+  `sw_rad_tile` for the vegetation tiles: the embedded-snow `albpft` call must be `albpft_call = 2` with `l_albedo_obs` (the port had 0). `atm_sites.inc` merged the easyaerosol sites and layouts
+  from a capture of this case.
+- **Result**: bit for bit over the 8 steps (`atm_glob_gal10_dump_ancil_clim`, 1635 MB, hand-measured).
+- **Not done**: the snow analysis cannot run in the Fortran from a start dump (UPSTREAM_ISSUES N31, N32; the suite uses `checkpoint_dump`, which the port cannot read); murk (not attempted: tracer advection,
+  `murk_alg`, boundary-layer mixing, visibility, CASIM, SOCRATES aerosol); `easyaerosol_cdnc` and the GC3 emissions are still refused. Details in `reference/kcap/ANCIL_PORT_NOTES.md`.
+
+## 2026-12-16 - CUDA backend: the port builds and runs on the RTX 3070, bit for bit
+
+### What was done
+
+- **Build** (`port/build/cuda`: Kokkos 5.3 CUDA + OpenMP + Serial, AMPERE86, CUDA 13.1 unpacked without root, nvcc_wrapper with
+  g++ 15, `CMAKE_CXX_FLAGS="--fmad=false --expt-relaxed-constexpr"`, `CMAKE_BUILD_RPATH` to the CUDA lib). The whole tree builds: library,
+  physics, gungho_model and the other apps, unit tests, mpi_tests, kcap tests.
+- **Extended lambdas -> functors.** nvcc's `__device__` lambdas need the enclosing function template to have at most one
+  trailing pack; `invoke_cells`/`invoke_dofs` have two. Their loop bodies are now the named functors `CellBody`, `DofBody`,
+  `DofReduceBody` (invoke.hpp).
+- **Memory.** `lfric::View<...>` (infrastructure/constants.hpp) replaces `Kokkos::View<...>` everywhere except the explicit
+  `HostSpace` views. On CUDA it is `Kokkos::SharedSpace` (managed memory), so the translated physics, I/O, halo exchange and tests
+  read the same data on the host; on host backends it is the plain `Kokkos::View`. Every `psy` loop fences after the device
+  loop (`fence_after_loop`), so host code never sees data a kernel is still writing. `psy::host_accessible` is true on CUDA,
+  so ordered (reference-order) reductions are host loops over managed memory and are deterministic.
+- **Constants in device code**: `EPS`, `EPS_R_TRAN` taken by value (`r_def(EPS)`), because `Kokkos::max` takes references and a
+  reference to a host `constexpr` variable is not device code; `idealised.hpp` functions are `KOKKOS_INLINE_FUNCTION`
+  (a throw there is host-only, `Kokkos::abort` on the device). nvcc cannot fold `std::sqrt`/`std::atan` in constant
+  expressions: the pi, sqrt(3), sqrt(eps), sqrtf(FLT_MIN) and sqrtf(2**-23) constants in the physics headers are spelt out
+  (checked equal to glibc's); the `using ukca_config` that clashed with a parameter of the same name was removed.
+
+### Device maths: results differ from glibc
+
+A probe (1M random arguments each, glibc against CUDA 13.1 device functions, `--fmad=false`, default precision flags) counted
+results that differ in the last bits: exp 6.3 %, log 0.03 %, pow 18.7 %, sin 15.4 %, cos 15.8 %, tan 19.2 %, atan 26.8 %, atan2
+26.6 %, asin 37.7 %, acos 14.2 %, cbrt 46 %, log10 23 %, tanh 11.6 % (up to 1 to 3 ulp). sqrt and division are exact (0 differences).
+Bit-for-bit needs glibc's algorithms and tables on the device, which is not a small job, so instead a kernel that reaches a libm
+function (73 kernels, found by a transitive scan of the kernel sources, build/cuda/audit/audit.py) declares
+`static constexpr bool host_libm = true`; `psy::invoke` then runs its loop in the default host execution space (`psy::KernelSpace`),
+on the managed memory. On host-only builds that is the same space, so the CPU is unchanged. A new kernel that calls exp, log,
+pow, sin, cos, tan, atan, ... must set the flag (the unit test "evaluator kernels with scalar arguments" failed on pow before it).
+Mass matrices, Jacobians (chi2xyz, tan/atan2), equation-of-state samplers and the initial conditions therefore run on the host.
+
+### A race the CPU hid
+
+`split_w2_field_kernel` and `combine_w2_field_kernel` are declared on discontinuous spaces, but above lowest order a W2H dof is shared
+by two cells that each write it (with values that differ by cell: Courant number over each cell's own detJ). The Fortran, and the
+CPU in reference order, keep the last cell's value; the GPU kept an arbitrary one. A kernel can now declare
+`static constexpr bool coloured = true` (invoke.hpp `loop_coloured`) to be looped colour by colour (cell order in reference
+order); both set it. Fields were not affected, only the logged max Courant numbers (3 tests).
+
+### Reductions
+
+Sums are ordered (host) under `--reference-order`; otherwise `parallel_reduce` on the device (order unspecified, as on threads).
+Min/max are order independent. The regression tests all use reference order or tolerate it, as on the CPU.
+
+### Results on the GPU (regression, gpu_run.py, one MPI rank)
+
+All 79 unit tests and `mpi_tests_1_ranks` pass; every regression and kcap test with one rank (and under 4.5 GB) passes bit
+for bit, including glob_aqua, glob_gal10 (C12), gm planar, the atm physics cases and the UKCA / GLOMAP / CASIM / COSP cases. Not
+run on the GPU: tests with more than one MPI rank, and those over about 4 GB. The small C12 cases are slower on the GPU than on
+the CPU (launch and fence overhead, much of the physics and all libm kernels on the host): glob_aqua 86 s against 25 s,
+glob_gal10 132 s against 45 s, gw_diagonal 69 s against 9 s.
+
+## 2026-12-16 — Flexible chemistry (flexchem, Burrows and Sharp 1999): the hd209458b tasks bit for bit
+
+`scm_hd209458b-BiP2x2-50000x50000` (opts l66_9000km, hd209458b, scm_45N) and `hd209458b-C24` (l66_9000km, hd209458b): a dry
+hot Jupiter (HD 209458b: gravity 10.79, 66 levels to a 9000 km lid, a 1700 K to 129 kK specified temperature profile, the
+surface pressure 200 bar, no surface, boundary layer or microphysics) with `chemistry='um'`, `chem_scheme='flexchem'`,
+`flexchem_opt='bs1999'`. The chemistry is an equilibrium gas abundance of 13 species from pressure and temperature, set each
+step before the radiation, which reads them (`h2o_rad_opt` and the other metal and molecule opts are `ancil`, so the gases are
+the chemistry fields, and `h2o` is the chemistry field in place of the vapour mixing ratio). Cases: `reference/atm/scm-hd209458b`
+(`make_scm_survey_cases.sh hd209458b`) and `reference/atm/glob-hd209458b` (`make_glob_cases.sh hd209458b`).
+
+Changes to the cases, none to the Fortran source:
+- **Spectral files.** socrates-spectral hd209458b is not here, so both the reference and the port use the ga9 spectra
+  (`sp_lw_ga9`, `sp_sw_ga9`), as `glob-thai-isot` does. The hot, 9000 km profile ran in the Fortran with them unchanged (dtheta
+  from the radiation reaches 59000 K in step 1 at the top level: nonsense physically, but both runs agree on it).
+- **Output.** The suite's iodef (`iodef_idealised_flexchem.xml`) adds a diagnostics file of the 13 gases. The Fortran stops at
+  its first step with `write_diag` off (the chemistry fields have no write behaviour then: UPSTREAM_ISSUES N33), so the cases keep
+  `write_diag=.true.`. The reference's XIOS is built without parallel netCDF and stops on any UGRID output file ("multiple_file
+  is not yet implemented for UGRID files"), so the cases use the survey iodef with its output files disabled and
+  `diag_active_files` empty (and `write_initial=.false.` on C24). Nothing is written; the checksums and logged numbers are the check.
+- **C24 length.** 10 of the task's 120 steps, on 1 rank (the task uses 6): the Fortran takes 2.5 minutes.
+
+Ported: the refusal of `chemistry='um'` is lifted for `flexchem` (`bs1999` or `none`); `init_condition` takes the flexchem branch
+of `init_chemistry_fields`; the chemistry gas fields are allocated when their `*_rad_opt` is `ancil` or `prognostic` (else empty,
+as `create_physics_prognostics` does); no chemistry tracer is transported for flexchem; the new kernel
+`physics/kernels/flexchem_bs1999.cpp` and `AtmPhysics::flexchem_alg` (before the radiation, on the pressure and temperature
+`rad_pressure_temperature` makes); and the radiation reads the chemistry `h2o` when `h2o_rad_opt='ancil'`. The kernel keeps
+the Fortran's operation order; its eleven `10**(log_eps-12)` parameters (which gfortran folds correctly rounded) were checked
+against exact arithmetic and equal libm's pow. With XIOS on, `write_diag` on and no diagnostic file active, the planar-mesh
+output refusal no longer fires (there is nothing to write), and the divergence diagnostic is then not sampled, as in the Fortran.
+
+Results (thr): `atm_scm_hd209458b` passes, all 120 steps, rho, theta and u checksums and every numeric log line equal
+(1325 lines); `atm_glob_hd209458b` (C24, 10 steps, 1 rank, `--reference-order`) passes. Without the chemistry (flexchem_opt
+'none') the theta checksum changes, so the test does see the gases. Not ported: `flexchem_opt` other than `bs1999`/`none`,
+`h2o_rad_opt='prognostic'`, the suite's own spectra, and the C24 task's 6 ranks and later steps.
+
+## 2026-12-16 - IAU: the rest of the options (time_mixed, pertinc, addinf, bcorr, multifile, level_one_temp, dry density, iau_surf, iau_sst)
+
+### What was done
+
+- **Stand-in data** (`make_standin_iau.py`, new flags `--pert --tendency-pert --dry-rho --addinf --bcorr --ainc-multi --surf --sst`): the iau and pert files, first and multifile files of addinf, bcorr and ainc, land-surface (tile, snow-layer, soil temperature and moisture increments, missing-data value off the stand-in land mask, patches that reach the soil moisture limits) and SST increments. All synthetic, git-ignored.
+- **Cases** (`make_glob_cases.sh`): `glob-gal10-iau-da`, `-mixed`, `-eda` (the eda case is built on the dump-ancil case so the soil is real). Fortran run on each (about 50 s for 8 steps).
+- **Port** (`iau.cpp`, settings in `gungho_model.cpp/hpp`): a generic increment set per collection (ainc, pert, addinf, bcorr), the multifile reads at the start of the step, the four-source total with the Fortran's weights, the iau_main_alg window logic for time_window and time_mixed, level_one_temp (kernel and the temperature before/after add_iau_inc), dry density, the surface kernels (surf_inc_update, limit_soil_moist, weighted_ave) and the SST update.
+- **Result**: the three new cases match the Fortran bit for bit over 8 steps (all numeric log lines, all checksums); the two earlier IAU cases still do.
+
+### Found on the way
+
+- The port's physics sets `dzsnow` and `lake` only at its first physics call, after the initial IAU update; the Fortran has them already. `level_one_temp_inc` now initialises them (with snow on a tile the first update used rmdi layer thicknesses).
+- Fortran defect, UPSTREAM_ISSUES N34: `surf_inc_update_kernel` takes `sm_levels` and `nsmax` in the other order than the metadata and the algorithm pass them, so the fourth soil level never gets its temperature or moisture increment. Found because the after-IAU soil moisture maximum did not change in the Fortran with an increment of 6000 kg m-2 everywhere; reproduced in the port.
+- Several ranks: the Fortran aborts (6 ranks, `glob-gal10-iau` copy): "Using non parallel version of netcdf, switching in multiple_file mode for file : iau/iau_inc". Same cause as the start dump; not worked around.
+
+### Not ported
+
+`iau_outerloop`, several ranks, `iau_ts_start > 1` (N27), the coupled-only part of iau_sst, the snow analysis (N31).
+
+## 2026-12-16 - hd209458b-C24 as the suite runs it (6 ranks, all 120 steps); COSP XIOS output blocked in the Fortran (unblocked later the same day: see "COSP XIOS output ported")
+
+### hd209458b-C24: 6 ranks, 120 steps, bit for bit
+
+- `make_glob_cases.sh hd209458b` now makes the task's full length (120 steps of 30 s); the Fortran reference was made on 6 ranks
+  (`run_atm.sh glob-hd209458b "" 6`, 2.5 minutes, diagnostics off as before: the write_diag-on, no active file iodef).
+- The port matched on the first run: `regression_atm_glob_hd209458b` is now 6 ranks and all 120 steps, 6818 numeric log lines
+  and the rho, theta and u checksums identical. About 115 s and 5.2 GB (6 x 0.9 GB), so the whole task is in the suite
+  and no by-hand check is needed. The 1-rank 10-step version it replaces is gone.
+
+### COSP XIOS output: not ported, the Fortran reference cannot write it (two separate causes)
+
+**Conclusion (updated 2026-12-16, later): both causes are out of the way and the output is ported; see "COSP XIOS output ported" at the end of this file. What follows is the state before.**
+
+Tried on a variant of `glob-gal10-clim-cosp` (`write_diag=.true.`, `diag_active_files='lfric_cosp'`, no initial output, 1 rank,
+4 steps; the case directory was removed afterwards). The fields are written by `output_diags_for_cosp` (cosp_diags_mod.f90).
+
+1. **`calipso_total_backscatter` stops the Fortran with SIGFPE at step 1** (a different cause from the next one, and it hits
+   first). The kernel views the field as `(0:nlayers, subcol, profile)` but the COSP driver fills levels 1 to `nlayers`, so
+   element 0 of every 71 is never set. The Fortran's own kernel capture shows all 55296 of them (864 columns x 64 sub-columns)
+   as `0x7ff4000000000000`, the `-finit-real=snan` pattern of the build, on all four calls. XIOS's `average` adds the field into its
+   buffer (`xios::func::CAverage::apply`) and the fast-debug build's `-ffpe-trap=invalid,zero,overflow` raises SIGFPE
+   (addresses mapped to symbols through `nm`). UPSTREAM_ISSUES N35.
+2. **With that field left out of the file, the other 15 stop at the first UGRID write:** `nc4_data_output.cpp` 905,
+   `writeUnstructuredDomainUgrid`: "[ type = multiple_file ] is not yet implemented for UGRID files". That is the build's `reference/src/xios`, serial NetCDF; it
+   happens with 1 rank, not only with several. `reference/src/xios-par` (parallel NetCDF) exists and links with `gungho_model`
+   (`build_gungho_model_xios_par.sh`), but there is no `lfric_atm` link against it. A script for it was written (a fab build
+   with the xios-par include and library paths, expected to be about 5 minutes) but the permission system refused running it, so it was not.
+   Even with it, cause 1 still stops that one field unless the reference is built without the FPE trap, which is a change to the reference's
+   build flags and so Chris's decision.
+
+Nothing in the port changed for this part: with an XIOS file that has COSP fields active the port's `cosp_alg` still runs and
+`output_diags_for_cosp` is still not called (no reference to compare against). A port of the write is small (`out->write` of the 16
+`cosp__*` fields in `cosp_diags_mod` order, guarded by `write_diag`, with the axes already defined in `multidata_axis_dimensions`) once there is a reference file.
+
+
+## 2026-12-16 - The Fortran lfric_atm linked against the parallel-NetCDF XIOS
+
+Chris agreed (2026-12-16) to relink the Fortran lfric_atm against `reference/src/xios-par`. The Fortran source was not changed.
+
+- **Why.** `install/lfric_atm.fast-debug` uses the serial-NetCDF XIOS (`reference/src/xios`). When several ranks read a file, that XIOS
+  switches to per-rank `multiple_file` mode. So start dumps and IAU increments could not be read on more than one rank, and the
+  run aborted at `close_context_definition`. UGRID diagnostic output aborted even on one rank ("[ type = multiple_file ] is not
+  yet implemented for UGRID files"), which is one of the two blockers to comparing COSP output (the other is N35).
+- **How.** The new script `reference/scripts/build_lfric_atm_xios_par.sh` uses the flags of `build_lfric_atm.sh`, with the xios-par
+  headers and library and the MPI NetCDF/HDF5 placed first, as `build_gungho_model_xios_par.sh` does for gungho_model (see the
+  xios-par entry above). It saves the source tree's `bin/lfric_atm`, builds, copies the result to `install/lfric_atm.xios-par`,
+  and puts the saved binary back. The build was a relink: no source changed. `ldd` shows `libnetcdf_mpi` and `libhdf5_openmpi`.
+- **Checks.**
+  - On 1 rank, a copy of `glob-gal10-dump` (C12 L70 from the suite's start dump, 4 steps) gives checksums identical to the
+    `lfric_atm.fast-debug` reference.
+  - On 6 ranks the same case now runs to the end; before, it aborted. Its checksums differ from the 1-rank ones in about the 8th
+    significant figure (rho `40DB45539D0AFF48` on 6 ranks against `40DB4553691B855E` on 1), as other cases do across rank counts.
+    The port has to match the 6-rank Fortran run.
+- **Use.** Use `lfric_atm.xios-par` for references that read a dump, IAU or other XIOS input on several ranks, or that write UGRID
+  output. Existing references stay on `lfric_atm.fast-debug`.
+
+## 2026-12-16 - Dump, ancillary and IAU cases on 6 ranks, bit for bit
+
+With `reference/install/lfric_atm.xios-par` (the entry above) the start dump, the ancillaries and the IAU increments can be read on several ranks, so the Fortran has 6-rank references for them and the port is checked against those.
+
+- **New cases** (`make_glob_cases.sh`, one new branch that copies a 1-rank case: `gal10-dump-mpi6`, `-dump-ancil-mpi6`, `-dump-ancil-upd-mpi6`, `-dump-ancil-clim-mpi6`, `-dump-strattrop-mpi6`, `-iau-mpi6`, `-iau-inst-mpi6`, `-iau-da-mpi6`, `-iau-mixed-mpi6`, `-iau-eda-mpi6`). Each has the 1-rank case's `configuration.nml`, `iodef.xml`, mesh and data links, 6 processes (one cubed-sphere panel each) and the same number of steps (4, or 8 for upd, clim, strattrop and the IAU cases). References were made with `run_atm.sh <case> $R/install/lfric_atm.xios-par 6`; each `case_info.txt` says so.
+- **One change from the 1-rank cases.** The stand-in ancillaries and IAU increment files are NetCDF classic (64-bit offset). The parallel XIOS opens a file on several ranks with `nc_open_par`, which refuses a classic file ("Attempt to use feature that was not turned on when netCDF was built"; the start dump is HDF5, so it works). The 6-rank cases hold the same files converted with `nccopy -k 4` (same names, same values; git-ignored `ancil/` and `iau/`). `glob-gal10-iau-eda-mpi6/ancil` is a link to `glob-gal10-dump-ancil-mpi6/ancil`, as the 1-rank case links its own.
+- **The dump on 6 ranks needed no change in the port.** `atm_glob_gal10_dump_mpi6` matched at once: the start-dump reads are by global cell id and halos were already right.
+- **Ancillary orography on several ranks (`ancil.cpp`).** The port refused `orog_init_option 'ancil'` on several processes. The refusal is gone, and two things differ from one process:
+  1. `surface_altitude_alg` (average of W3 to the nodes of W0) sums over the cells to halo depth 1, so a vertex or edge on the outside of that ring is summed over only some of its cells. The Fortran's `assign_orography_field` then does "Ensure halo is clean" (a halo exchange of `surf_alt_w0` to the mesh's full halo depth), which replaces those with the owning process's values (the owner's sum, in its own cell order, so bit for bit). The port now does the same exchange on a real W0 field of order 1 on the 2D mesh. For this `FunctionSpace::basis_setup` returns early for W0 above the lowest order (it threw; the space only needs its dofmap, ownership and halo routing here) and the nodes are mapped to the dofs by the dofmap's order (faces, horizontal edges, vertices). Without the exchange the edge values of the outer ring were off by a factor 2 and the run differed from step 1 (rho in the 8th figure, mr2 to mr4 in the 3rd).
+  2. The two `Min/max srf_alt_w3` / `srf_alt_w0` log lines are global (reduced over the owned cells and the owned cells' nodes), not the rank's own.
+- **IAU on 6 ranks.** The only change is that the "several processes" refusal is removed (`gungho_model.cpp`); the increment reads were already by global cell id.
+- **What matches.** On 6 ranks every numeric log line and all nine checksums are identical to the Fortran (6-rank) reference: `glob-gal10-dump-mpi6` (4 steps), `-dump-ancil-mpi6` (4), `-dump-ancil-upd-mpi6` (8, across the step-6 record boundary), `-dump-ancil-clim-mpi6` (8), `-dump-strattrop-mpi6` (8, StratTrop chemistry and FastJX), `-iau-mpi6` (8, time window), `-iau-inst-mpi6` (8), `-iau-da-mpi6` (8, addinf and bcorr multifile), `-iau-mixed-mpi6` (8) and `-iau-eda-mpi6` (8, everything). The Fortran shows no defect here (nothing new for UPSTREAM_ISSUES).
+- **Tests** (`port/tests/CMakeLists.txt`, memory in `test_memory.txt`; peak resident, 6 ranks together): `atm_glob_gal10_dump_mpi6` 4.1 GB, `_dump_ancil_mpi6` 4.1 GB, `_dump_ancil_upd_mpi6` 4.1 GB, `_dump_ancil_clim_mpi6` 4.8 GB, `_dump_strattrop_mpi6` 5.6 GB, `_iau_mpi6` 2.8 GB, `_iau_inst_mpi6` 2.8 GB, `_iau_da_mpi6` 2.9 GB, `_iau_mixed_mpi6` 2.8 GB, `_iau_eda_mpi6` 4.2 GB. Each runs in 6 to 20 s.
+- **Not done.** `iau_outerloop`, `iau_ts_start > 1` (N27), the coupled-only part of iau_sst and the snow analysis (N31) are as before. Still refused on several processes: LBCs from file and `coarse_nudging`. The reference `PET0.lfric_atm.Log` of each new case is needed by its test (the test compares the port's rank-0 log with it) and is not tracked.
+
+## 2026-12-16 - LBCs from file and nudging (also coarse) on several ranks, bit for bit
+
+The two features that the port still refused on several processes now match the Fortran there. The Fortran references come from `reference/install/lfric_atm.xios-par` (see the two entries above); no Fortran source was changed and no reference binary rebuilt.
+
+- **New cases** (`make_glob_cases.sh`: `ral4-lbcfile-2T-seuk`, `gal10-nudge-newtonian-mpi6`, `gal10-nudge-spectral-mpi6`, `gal10-nudge-newtonian-coarse-mpi6`, `gal10-nudge-spectral-coarse-mpi6`). Each copies the 1-rank case's `configuration.nml`, `iodef.xml`, `file_def_*.xml` and mesh, and holds the same synthetic input file converted with `nccopy -k 4` (the parallel XIOS refuses NetCDF classic; the git-ignored `lbc/` and `nudging/` directories hold only synthetic stand-ins). Every `case_info.txt` names the Fortran binary, ranks, steps and the change from the 1-rank case.
+  - `lam-ral4-lbcfile-2T-seuk`: `lam-ral4-lbcfile-seuk` (8 steps of 60 s) on 8 ranks with 2 threads, the set-up of `lam-ral4-2T-seuk` (same `&partitioning`: planar partitioner, automatic panel decomposition; the lbcfile configuration differs from the 2T one only in the LBC settings and the step count).
+  - the four `glob-gal10-nudge-*-mpi6` cases: the 1-rank nudging cases (8 steps of 1800 s, C12, one cubed-sphere panel a rank) on 6 ranks. The coarse ones use `reference/mesh-C12_MG_l2` with the nudging mesh C3, so each rank holds a 3 x 3 block of it. The Fortran runs there without complaint, even with the spectral stencil extent 4 (each rank's local C3 mesh then has 53 cells and one ghost). Nothing needed changing in the Fortran or its mesh set-up.
+- **LBCs from file on 8 ranks.** The only change is the removal of the "ported for one process" refusal (`gungho_model.cpp`). The reads are by global cell and edge id, and the hydrostatic balance, blending and the boundary mask were already parallel. `atm_lam_ral4_lbcfile_2T_seuk` matches over all 8 steps (149 numeric log lines and all nine checksums identical), including the re-reads of the record window at steps 4 and 8.
+- **Newtonian nudging on 6 ranks** also needed no change (`atm_glob_gal10_nudge_newtonian_mpi6`, 8 steps, with the spin-up starting at step 3).
+- **Spectral nudging on 6 ranks** needed two changes in `nudging.cpp`, both found from `invoke_convolution_2d_kernel_type` in the Fortran's hand-written `psykal_lite_mod.f90` (the real source's `working/psy/`, not a capture copy):
+  1. The difference field is exchanged to the depth of the stencil extent (`halo_exchange(depth=spectral_stencil_extent)` when dirty to that depth). The port exchanged one halo layer (`ops::exchange_if_dirty`), so the far cells of each 13 x 13 stencil were stale. The effect is small (a 3e-8 relative difference in `Field Min/max dtheta fast` from the first nudged step, and 1e-5 in the u checksum by step 8) because the weights of the far cells are small, which is why it looked like round-off.
+  2. The convolution and its weights are made on the owned cells only (`get_last_edge_cell`, as the Fortran's loop). The port looped over all cells including the halo, whose stencils reach outside the halo (index garbage, a segfault).
+- **Coarse nudging on 6 ranks.** The "one process only" refusal is removed. `prolong_scalar_linear` now loops over the owned coarse cells (the Fortran's intergrid loop) and leaves the fine halos dirty. Before, it also looped over halo coarse cells, whose fine cells need not exist on the process: the map entry is then -1 and the port wrote through `dofmap(-1)`, which corrupted the heap ("corrupted double-linked list") with the stencil extent 4 on C3, where a rank sees most of the mesh (newtonian coarse had passed by luck). With this and the two changes above both coarse cases match.
+- **What matches.** 6 ranks, all 8 steps, every numeric log line and all nine checksums identical to the Fortran 6-rank run: `atm_glob_gal10_nudge_newtonian_mpi6`, `_nudge_spectral_mpi6`, `_nudge_newtonian_coarse_mpi6`, `_nudge_spectral_coarse_mpi6`. 8 ranks (2 threads): `atm_lam_ral4_lbcfile_2T_seuk`, 8 steps. The four 1-rank nudging cases and `atm_lam_ral4_lbcfile_seuk` still match.
+- **Tests** (`port/tests/CMakeLists.txt`; peak memory, all ranks together, in `test_memory.txt`): `atm_lam_ral4_lbcfile_2T_seuk` 8346 MB (about 145 s), `atm_glob_gal10_nudge_newtonian_mpi6` 2840 MB, `_nudge_spectral_mpi6` 2843 MB, `_nudge_newtonian_coarse_mpi6` 2809 MB, `_nudge_spectral_coarse_mpi6` 2809 MB (7 to 11 s each).
+- **Suites.** thr: 451 of 451 pass (`ctest -j4 --timeout 1500`, 2254 s). rsolver64: 199 of 199 pass (its build holds the non-atm regression tests).
+- **Fortran defects.** None found; nothing new for UPSTREAM_ISSUES.
+- **Not done.** Other rank counts than 6 (nudging) and 8 (LBC file) have no Fortran reference. Coarse nudging with orography, with the prime mesh as nudging mesh, with a ratio other than 4 or an odd one, and the suite's own C48_MG are as before. LBC files with the real Met Office layout (item 11) and `gungho_file` LBCs are not covered. The earlier entries of 2026-12-15 above that say "several processes refused" are superseded by this one.
+
+## 2026-12-16 - COSP XIOS output ported, bit for bit against the Fortran (apart from one never-set level)
+
+`output_diags_for_cosp` (cosp_diags_mod.x90, called by cosp_alg when `write_diag` and `use_xios_io`) is ported: the 16 `cosp__*` fields are written to `lfric_cosp.nc` and the port's file matches the Fortran's on 1 rank and on 6.
+
+- **The two blockers.** (1) Serial XIOS has no UGRID output: `install/lfric_atm.xios-par` (parallel-NetCDF XIOS) writes it. (2) The SIGFPE in XIOS's average (UPSTREAM_ISSUES N35): `install/lfric_atm.xios-par-notrap` (`reference/scripts/build_lfric_atm_xios_par_notrap.sh`: the same binary with only `lfric_atm.f90` recompiled without `-ffpe-trap`). It is used for this case only. **Sanity check first:** glob-gal10-clim-cosp (write_diag off, 1 rank, 4 steps) run with `xios-par` and with `xios-par-notrap`: the checksum files are byte-identical to each other and to the existing reference, and the two logs (1026 lines) are identical but for the time stamps.
+- **Cases** (`make_glob_cases.sh gal10-clim-cosp-out` and `gal10-clim-cosp-out-mpi6`): glob-gal10-clim-cosp with `io.write_diag=.true.`, `io.diag_active_files='lfric_cosp'` and `io.write_initial=.false.`; the iodef's `lfric_cosp` file (average, freq_op 1ts, output after the 4 steps) holds the 16 fields, so COSP runs on all 4 steps. 1 rank (Fortran 48 s) and 6 ranks, one panel each (Fortran 13 s). Each case's `case_info.txt` records the binary, ranks, steps and changes. The Fortran's `lfric_cosp.nc` (19 MB) is git-ignored like `lfric_diag.nc` (`.gitignore`); `nc_bits_args.txt` in each case is committed and says how it is compared.
+- **Port.** `Output::write_columns` (io/output.hpp, io/xios_output.cpp) sends a physics-store field as `write_field_generic` does: `format_field`'s transpose of the (vdim, hdim) matrix, vdim being the values of one column (ndata times the levels; 4544 for the backscatter), hdim the owned cells, then `cxios_write_data_k82`. `AtmPhysics::cosp_alg` calls it for every diagnostic that `initialise_diags_for_cosp` made a field of, in cosp_diags_mod's order, when `write_diag` and `use_xios_io` are on (apps/gungho_model/atm_physics.cpp). The axes (`multidata_axis_dimensions`) were already defined.
+- **What matches.** Every numeric log line and all checksums (compare.py), the file's header (`compare_nc.sh -h`), and the data of all 30 variables bit for bit with `tests/compare_nc_bits` (new; netCDF C API, raw bytes, so NaN patterns count): the 16 COSP fields (isccp_ctp_tau, the CALIPSO histograms and cloud fractions, thermal absorptivity, solar extinction, and calipso_total_backscatter at levels 1 to 70), the time axes, the mesh variables. 1 rank and 6 ranks, first run, no port change needed beyond the write.
+- **The level-0 finding (N35).** I expected the never-set level 0 of `calipso_total_backscatter` to be the snan pattern, averaged to NaN. It is not, in the build without the trap: LFRic's field initialiser gives a new field the signalling NaN only when IEEE invalid halting is on (`field_mod.t90` 322-336), which is also why the kernel capture (a trapping build) shows snan. Without the trap the field is a plain `allocate`, and level 0 is heap leftovers. On 1 rank: 32059 of 55296 values are 0, 23237 are small leftovers (denormals up to 2.6e+07), no NaN. On 6 ranks: 39211 are NaN (`0x7fe00000`), 1323 are 0, 14762 are other values. Each run repeats exactly (two 1-rank runs, same text), but the content depends on the binary's allocation history and the rank count, so the port cannot reproduce it; a `MALLOC_PERTURB_` run changes the model itself. So the port keeps the signalling NaN it gives every unset value (`real_unset`, which XIOS averages to NaN: 0x7fe00000 in the file), and the test **leaves level 0 of that one variable out of the comparison and requires NaN there in the port's file** (`compare_nc_bits --port-nan calipso_total_backscatter:full_levels=0`, 55296 values; the other 3870720 values of the variable are compared). Without that exemption the tool reports exactly those 55296 values as different and nothing else.
+- **Other fields.** Nothing else behaved unexpectedly: the other 15 fields are written in full by the kernel (zero-filled where unused), so the uninitialised field memory does not show. No new UPSTREAM_ISSUES entry; N35 was rewritten with the no-trap behaviour and the field_mod.t90 cause (real source paths and line numbers checked).
+- **Tests.** `regression_atm_glob_gal10_clim_cosp_out` (1 rank, about 23 s alone, 2671 MB peak) and `regression_atm_glob_gal10_clim_cosp_out_mpi6` (6 ranks, about 8 s, 4995 MB peak), `port/tests/CMakeLists.txt`. `run_regression.cmake` gained a step: a reference with `nc_bits_args.txt` (lines `FILE.nc ARGS`) has the file's header compared by `compare_nc.sh -h` and its data by `compare_nc_bits`. The existing `lfric_diag.nc` comparison (ncdump text) is unchanged.
+- **Not done.** Other COSP output cases (ISCCP-only, `diag_always_on_sampling`, the 24-step case) have no `-out` reference; level 0 cannot be matched (above). The Fortran notrap binary is for this case only.
+- **Suites.** thr: 453 of 453 pass (`ctest -j4 --timeout 1500`, 1569 s; LastTest.log 453 Test Passed, 0 Failed). rsolver64 (rebuilt): 199 of 199 pass (53 s). The two new peaks are in `test_memory.txt` (only those two lines added).
+
+## 2026-12-17 - GPU: multi-rank runs fixed (per-thread column arrays), launch errors made loud
+
+- **Cause of the multi-rank failures on the GPU** (planar skamarock_klemp p1 not converging on 2+ ranks, 6-rank C12 atm runs hanging or running out of memory). Kernels with per-thread column arrays sized for 512 layers (`apply_variable_hx` the largest, 49 kB per thread) made the CUDA runtime reserve local memory for every resident thread, about 2.4 GB per process. When that reservation failed, the launch did nothing and reported nothing: rank 0 ran, the other ranks left the kernel's outputs at zero. A device-then-host check of `apply_variable_hx` showed 4000 of 4640 dofs different on ranks 1 and 2, and none after the fix; the bicgstab residuals then matched the Fortran.
+- **Fix.** `lfric::max_column_layers` (`constants.hpp`): 128 on a CUDA build, 512 otherwise (CPU unchanged), set with `-DLFRIC_MAX_COLUMN_LAYERS=n`; used by every per-thread column array (semi-implicit, FFSL, Leonard, transport, intergrid, mass-matrix solver). Largest kernel stack 12 kB; glob_aqua at 6 ranks about 874 MiB of GPU memory per rank. `psy::fence_after_loop` now checks `cudaGetLastError` and throws, so a failed launch stops the run. `~XiosOutput` skips the collective XIOS finalise while an exception unwinds (a failing rank no longer leaves the others waiting).
+- **Debug aids, off unless set:** `LFRIC_PROFILE` (per-loop wall time and call count at exit), `LFRIC_SERIAL_KERNELS` (named cell loops serially on the host), `LFRIC_SINGLE_CELL_LAUNCHES` (one launch per cell).
+- **On the GPU (`build/cuda`), bit for bit against the Fortran:** mpi_tests on 1, 2 and 6 ranks; all 20 6-rank atm cases (glob_aqua 147 s, glob_gal10 201 s); the 28 scm and 44 glob single-rank atm cases; the 82 non-planar gm tests; the gw and other non-atm tests; the 150-layer planar cases on a build with `LFRIC_MAX_COLUMN_LAYERS=160`.
+- **Not working on the GPU:** three 10-rank planar tests (bryan_fritsch dry and moist, grabowski_clark) run out of memory on the 8 GB card; agnesi_mountain and the 300-level robert_moist_smagorinsky case need more layers than the builds allow. Not run: the LAM and BiP atm cases and the other kcap tests.
+- **Speed: not started** beyond the profile timers; device libm untouched.
+- **CPU:** thr 342 of 342 pass in this worktree (`ctest -j4 --timeout 1500`, 2608 s).
+
+## 2026-12-17 - GPU speed: prefetch managed memory to where each loop runs
+
+- **Where the time went** (glob_aqua, 1 rank, GPU, `LFRIC_PROFILE`, 100 s of loop time of 130 s): not device compute (the device time of every loop is under 1 s in total) but managed-memory page migration. (1) The ordered (reference-order) reductions run on the host and read vectors the device had just written: `X_innerproduct_Y` 19.4 s in 15923 calls. (2) Coloured loops in reference order (`--reference-order`, which the tests use, so shared dofs sum in the Fortran's cell order) run serially on the host over managed memory: `combine_w2_field` 11.7 s, `matrix_vector` 7.8 s, `assemble_w2h_from_w2hb` 6.3 s, `schur_backsub` 5.6 s, `split_w2_field` 4.8 s, `pressure_gradient_p0` 3.2 s. Each such loop faulted every page back one fault batch at a time (about 17 ms for a 1 MB field), then the next device loop faulted them to the device again. Halo exchange is not involved on one rank; setup (basis, extras) is 0.3 s.
+- **Fix** (`psy::prefetch_view`, `detail::prefetch_args` in invoke.hpp): before each loop, `cudaMemPrefetchAsync` of every field, operator and CMA matrix argument to the space the loop runs in: the device, or the host for host_libm kernels, ordered reductions and coloured reference-order loops (followed by a fence, so the host does not fault while the copy runs). Results are unchanged (the same arithmetic in the same order; only where the pages sit). `LFRIC_NO_PREFETCH=1` turns it off. New profile labels: `prefetch:<kernel>`, `setup:<kernel>`, `gpu:<kernel>` (CUDA-event device time of cell loops); the table now lists all labels.
+- **Times** (1 rank, `ctest`, wall seconds of the test; the machine was shared with another agent's CPU runs, so CPU times are noisy):
+
+| case | CPU thr (loaded) | GPU before | GPU after |
+|---|---|---|---|
+| glob_aqua | 43 | 86 (130 with the profile on) | 38 |
+| glob_gal10 | 77 | 132 | 54 |
+
+  glob_aqua after: time steps 36 s, of which the loops (`LFRIC_PROFILE`) are about 13 s, the prefetches 2 s, device compute 2 s; the rest is host code (translated physics, field allocation, which Kokkos fences on, and the host_libm kernels).
+- **Left**: (1) host code between loops (physics, host_libm kernels) still reads managed memory by page fault; prefetching to the host before the physics calls, or running more of it on the device, is the next lever. (2) Reference-order coloured loops stay on the host: device colouring sums shared dofs in colour order, not cell order, so they would not be bit for bit. (3) Ordered reductions need a serial sum (about 80 us each now). (4) Halo exchange on several ranks still copies through whole-field page faults. (5) Device libm: 74 kernels are `host_libm` (transport 15, gungho_model 10, physics 9, si_operators 5, ...); a bit-exact device libm would let them, and the field migrations they cause, leave the host. Not started, no change to results.
+
+## 2026-12-17 - GPU speed: pool the managed field allocations
+
+- **Host-side physics prefetch tried, no gain.** The translated physics works on host copies (`import_field` / `export_field` in atm_fields.cpp copy a field's values out and back), so prefetching the fields to the host before the copy changed nothing (glob_aqua 36.1 s -> 35.7 s, gal10 51.2 -> 51.3); not kept. The physics kernels themselves are 7.1 s of the 36 s (`LFRIC_PHYS_TIMING=1`: lw 2.1, mphys 1.4, sw 1.0, conv_gr 0.9).
+- **Real cause of the rest: field allocation.** gdb stack samples showed a quarter of the run inside `make_shared_allocation_record` (Kokkos fences around every managed allocation). A timer in the `FieldT` constructor (`alloc:field` in the profile) showed 31621 allocations taking 10.8 s in glob_aqua (0.34 ms each), before counting the frees.
+- **Fix** (field.hpp): on a CUDA build a field's data goes back to a pool of same-sized views when the last copy of the field dies, and is zeroed (`deep_copy`) when handed out again, so a new field is still all zeros. The pool is emptied by a Kokkos finalize hook. `LFRIC_NO_FIELD_POOL=1` turns it off. Allocation time is now 1.1 s for the same 31621 fields. No change on host builds.
+- **Times** (1 rank, ctest wall seconds, shared machine):
+
+| case | CPU thr (loaded) | before this commit | after |
+|---|---|---|---|
+| glob_aqua | 43 | 38 | 29 |
+| glob_gal10 | 77 | 54 | 47 |
+
+- **Checks:** thr 342 of 342; on the GPU the 72 single-rank glob and scm atm cases and the 20 mpi6 atm cases pass (run as five ctest groups of at most 24 cases, each one gpu_run.py call).
+
+## 2026-12-17 - GPU, 6 ranks on one card: profile (no code change)
+
+- **glob_aqua mpi6** (rank 0, `LFRIC_PROFILE`; the report is for rank 0 only with a local patch, not kept): test 83 s, time steps 81 s. The five largest labels: field allocation (pool included) 19 s over 31813 calls, setval_X 8.1 s over 20079, inc_X_plus_bY 6.6 s over 16653, setval_c 4.6 s, X_innerproduct_Y 3.9 s over 15923, halo exchange plus dirty marking 3.8 s over 45974. The same loops cost 0.01 to 0.05 ms each on one rank. With six processes the card time-slices between six CUDA contexts, so every launch-and-fence waits for the other ranks' slices (0.4 to 0.6 ms each). It is that, not page migration, that makes six ranks no faster than one.
+- **Halo exchange page faults** are 3.8 s of the 81 s (5%). A device gather/scatter version (small managed buffers, MPI on the host) was slower, 16.3 s, because it adds two kernels and two fences to each exchange, each of which waits for a time slice. Prefetching the whole field to the host once before the host loops: 3.8 s -> 3.0 s, test 83 s -> 81 s. Too small to carry through the full gate; the patch is in the scratchpad only, not committed.
+- **What would help.** Fewer syncs per loop, or NVIDIA MPS (`nvidia-cuda-mps-control -d` before the run, `quit` after), which lets the six processes share the card without time slicing. MPS is installed (/usr/bin/nvidia-cuda-mps-control); I did not start it, since it is a daemon on a card that Strata and the desktop also use. Skipping `fence_after_loop` between two device loops would also cut it, but host code reads managed memory with no marker that says a fence is due, so that needs every host reader found first.
+
+## 2026-12-18 - GPU: LAM and BiP cases, lazy fences (no gain), MPS
+
+- **LAM and BiP atm cases on the GPU** (single and multi-rank, `build/cuda`): all 15 pass bit for bit except the two 8-rank, 2-thread cases, `lam_ral4_2T_seuk` and `lam_ral4_lbcfile_2T_seuk`, which stop with "CUDA kernel launch failed: out of memory". It is the same with `LFRIC_NO_FIELD_POOL=1 LFRIC_NO_PREFETCH=1`, so neither the pool nor the prefetch causes it: eight ranks, each with its CUDA context and the local-memory reservation for the largest kernel stack (about 12 kB per thread at 128 layers), need about 7 GB, and the desktop already holds 0.9 GB of the 8 GB. With `-DLFRIC_MAX_COLUMN_LAYERS=80` (the cases have 70 layers; build dir `build/cuda80`) both pass bit for bit (35 s and 67 s). Use that build for 8-rank LAM runs; the default stays 128.
+- **Lazy fences tried, no gain, not kept.** Dropping the fence after device loops (with `FieldT::data()`, `OperatorT::matrix()` and the halo exchange waiting for the device when host code asks) gave glob_aqua 27.8 s (eager 26.7 s) and mpi6 84.6 s (eager 80.1 s). Other syncs remain in every step (reductions, the zeroing of pooled fields, host loops, prefetch to the host), so the loop fences were not what the ranks waited for.
+- **NVIDIA MPS** (`port/tests/gpu_mps_run.sh CMD...`, run inside gpu_run.py: a private MPS daemon with pipe and log directories under $TMPDIR, stopped by a trap on every exit path; no root, no change to the compute mode; checked that no daemon is left). 6 ranks on one card, `build/cuda80`, test wall seconds, results bit for bit in both:
+
+| case | without MPS | with MPS |
+|---|---|---|
+| glob_aqua_mpi6 | 82 | 31 |
+| glob_gal10_mpi6 | 102 | 40 |
+
+  (1 rank: aqua 29, gal10 47; six ranks with MPS are now faster than one.) The remaining 6-rank cost is no longer time slicing.
+
+## 2026-12-18 - GPU: all 20 6-rank atm cases under MPS; device libm survey
+
+- **All 20 `-mpi6` atm cases, `build/cuda` (default 128 layers, 6 ranks fit), bit for bit with and without MPS.** Run as four groups of five, each one `gpu_run.py` call (with MPS: `gpu_mps_run.sh ctest ...`). Test wall seconds:
+
+| case | no MPS | MPS |
+|---|---|---|
+| glob_aqua | 82.5 | 31.0 |
+| glob_gal10 | 102.6 | 39.9 |
+| gal10_cons | 21.0 | 10.5 |
+| gal10_clim_cosp_out | 31.5 | 13.5 |
+| gal10_ukca_long | 153.2 | 58.5 |
+| gal10_dump | 21.8 | 11.0 |
+| gal10_dump_ancil | 22.1 | 11.3 |
+| gal10_dump_ancil_upd | 38.8 | 18.0 |
+| gal10_dump_ancil_clim | 53.5 | 22.8 |
+| gal10_dump_strattrop | 91.6 | 36.5 |
+| gal10_ukca | 27.4 | 12.4 |
+| gal10_iau | 35.6 | 15.7 |
+| gal10_iau_eda | 40.4 | 19.3 |
+| gal10_iau_inst | 35.2 | 15.7 |
+| gal10_iau_da | 37.3 | 17.2 |
+| gal10_iau_mixed | 36.2 | 16.0 |
+| gal10_nudge_newtonian | 34.1 | 15.1 |
+| gal10_nudge_spectral | 34.0 | 15.3 |
+| gal10_nudge_newtonian_coarse | 34.2 | 14.8 |
+| gal10_nudge_spectral_coarse | 34.4 | 15.0 |
+| **total** | **967 s** | **409 s** |
+
+  Groups took 391/228/176/173 s without MPS and 153/100/80/76 s with. No MPS daemon was left running. **MPS is now the documented way to run multi-rank GPU tests** (ATM_SUITE_ROADMAP.md).
+- **Device libm survey** (static count over the 74 `host_libm` kernels, no code change). Functions the kernels reach (directly or through `science/idealised.hpp`, `science/coordinates.hpp`): `cos` (28 sites, 9 kernels), `sin` (23, 7), `log` (20, 12), `exp` (13, 8), `pow` (11, 10, including `fortran_real_pow`), `acos` (1). `sqrt` (14 sites) is correctly rounded on the device and needs nothing. About 40 of the 74 kernels show no direct call: they reach libm through the coordinate transform (`ChiTransform`) or idealised profiles. Quadrature setup also calls `cos` (host, once).
+- **Device libm: not started.** glibc's source is not on this machine (the only `e_exp.c`/`s_sin.c` found are SDL's fdlibm, a different library), and glibc here is Ubuntu 2.43. Needs Chris's permission to download. Two further points for the plan: (1) on this CPU glibc selects its FMA ifunc variants (`__exp_fma`, `__sin_fma`, ...), so the device version has to reproduce what GCC's contraction made of the source, not just the algorithm: explicit `fma()` calls where the host variant fuses; (2) glibc's `acos` is the IBM routine with large tables, the hardest of the six.

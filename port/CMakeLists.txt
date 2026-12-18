@@ -14,6 +14,7 @@ endif()
 option(LFRIC_STRICT_FP "Disable FP contraction so results can match the Fortran bit for bit" ON)
 option(LFRIC_PLAIN_MATMUL "Round products and sums separately in matrix products (gfortran's MATMUL on CPUs without FMA)" OFF)
 option(LFRIC_R_SOLVER_PRECISION_64 "64-bit solver precision (LFRic R_SOLVER_PRECISION=64, its rsolver64 builds)" OFF)
+set(LFRIC_MAX_COLUMN_LAYERS "" CACHE STRING "Longest column (layers) of the kernels with per-thread column arrays; empty: 512, or 128 on a CUDA build")
 option(LFRIC_BUILD_TESTS "Build unit and regression tests" ON)
 set(LFRIC_REFERENCE_DIR "" CACHE PATH "Directory with the Fortran reference run (for the regression test)")
 
@@ -84,6 +85,9 @@ endif()
 if(LFRIC_PLAIN_MATMUL)
   target_compile_definitions(lfric PUBLIC LFRIC_PLAIN_MATMUL)
 endif()
+if(LFRIC_MAX_COLUMN_LAYERS)
+  target_compile_definitions(lfric PUBLIC LFRIC_MAX_COLUMN_LAYERS=${LFRIC_MAX_COLUMN_LAYERS})
+endif()
 if(LFRIC_R_SOLVER_PRECISION_64)
   target_compile_definitions(lfric PUBLIC LFRIC_R_SOLVER_PRECISION_64)
 endif()
@@ -107,13 +111,23 @@ add_executable(gungho_model
   src/apps/gungho_model/semi_implicit.cpp
   src/apps/gungho_model/tracer_transport.cpp
   src/apps/gungho_model/physics.cpp
+  src/apps/gungho_model/leonard.cpp
   src/apps/gungho_model/smagorinsky.cpp
   src/apps/gungho_model/column_physics.cpp
   src/apps/gungho_model/lam.cpp
   src/apps/gungho_model/conservation.cpp
+  src/apps/gungho_model/energy_correction.cpp
   src/apps/gungho_model/momentum.cpp
   src/apps/gungho_model/atm_fields.cpp
   src/apps/gungho_model/atm_physics.cpp
+  src/apps/gungho_model/stochastic_physics.cpp
+  src/apps/gungho_model/start_dump.cpp
+  src/apps/gungho_model/ancil.cpp
+  src/apps/gungho_model/ancil_fill.cpp
+  src/apps/gungho_model/time_axis.cpp
+  src/apps/gungho_model/lbc_file.cpp
+  src/apps/gungho_model/nudging.cpp
+  src/apps/gungho_model/iau.cpp
   src/apps/gungho_model/diagnostics.cpp)
 target_link_libraries(gungho_model PRIVATE lfric)
 

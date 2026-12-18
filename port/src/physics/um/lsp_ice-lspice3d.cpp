@@ -3,6 +3,7 @@
 // l_crystals, no l_mcr_qcf2), prognostic rain, no graupel, no prognostic precipitation fraction,
 // sedimentation at the start (sediment_loc = all_sed_start), the seeder-feeder orographic scheme
 // (l_orograin, l_orogrime), no water tracers, no reflectivity diagnostics.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_ice-lspice3d.hpp"
 
 #include <memory>
@@ -77,8 +78,8 @@ void lsp_ice(LspIceArgs& a) {
   if (!gen_phys_inputs_mod::l_mr_physics) throw std::runtime_error("lsp_ice: .not. l_mr_physics not ported");
 
   // locals (real_lsprec)
-  auto V = [&](std::vector<float>& v) { v.assign(points, 0.0f); return v.data(); };
-  std::vector<float> v_qs, v_qsl, v_snowt_agg, v_snowt_cry, v_rainratet, v_graupratet, v_ql_orog, v_cf_orog,
+  auto V = [&](svec<float>& v) { v.assign(points, 0.0f); return v.data(); };
+  svec<float> v_qs, v_qsl, v_snowt_agg, v_snowt_cry, v_rainratet, v_graupratet, v_ql_orog, v_cf_orog,
       v_ql_orog1, v_t1a, v_t1b, v_qrain1a, v_qrain1b, v_qsnow1a, v_qsnow1b, v_pracw1a, v_pracw1b, v_psacw1a,
       v_psacw1b, v_dqrain, v_dqsnow, v_rain_liq_orog, v_rain_mix_orog, v_area_mix_orog, v_area_liq_orog, v_altitude,
       v_rho, v_rhor, v_esi, v_esw, v_cfice, v_cficei, v_rainfraci, v_cfliq, v_cf, v_dhi, v_dhir, v_corr, v_rocor,

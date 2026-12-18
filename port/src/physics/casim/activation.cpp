@@ -1,6 +1,11 @@
 // Port of CASIM activation.f90 (module activation).
 #include "physics/casim/activation.hpp"
 
+#include <cfloat>
+#include <string>
+
+#include "physics/casim/aerosol_routines.hpp"
+
 #include "physics/casim/casim_stph.hpp"
 #include "physics/casim/mphys_constants.hpp"
 #include "physics/casim/mphys_parameters.hpp"
@@ -136,12 +141,47 @@ void activate(double dt, double cloud_mass, double cloud_number, double w, doubl
 
   kwdqsdz = w * 5.3e5 * 15 * dqsdt * 0.006;  // constant*w*time-threshold*dqsat/dT*dT/dz
 
-  if (iopt_act >= 1 && iopt_act <= 5) {
-    // 1: 100% aerosol, 2: Twomey, 3: Abdul-Razzak and Ghan, 4: ARG with dust, 5: Shipway (2015)
-    throw std::runtime_error("activate: iopt_act other than fixed cloud number not ported");
+  double dactive = 0.0;
+  bool l_useactive = false;
+  if (iopt_act == 3) {
+    // Abdul-Razzak and Ghan (2000). (The Fortran also fills shipway_parameters' bi, Ndi, rdi, sigmad, betai and
+    // use_mode, and the s0i and sigmas used only with activate_in_cloud = 2: not ported.)
+    if (activate_in_cloud == 2) throw std::runtime_error("activate: activate_in_cloud = 2 not ported");
+    double smax_act = 0.0, nccn_active = 0.0;
+    double sumN = 0.0;
+    for (int i = 1; i <= aerophys.N.size(); ++i) sumN = sumN + aerophys.N(i);
+    if (w > thresholds::w_small && sumN > thresholds::ccn_tidy) {
+      abdulrazzakghan2000(w, p, T, aerophys, aerochem, dnccn_all, smax_act, &aeroact, nccn_active, l_useactive);
+      activated_arg = 0.0;
+      for (int i = 1; i <= aero_index.nccn; ++i) activated_arg = activated_arg + dnccn_all(i);
+      dactive = 0.0;
+      dmass_d = 0.0;
+      constexpr double smax_act_min = 0.02;
+      if (smax_act > smax_act_min && !mphys_switches::l_warm) {
+        if (mphys_switches::iopt_inuc > 3) {
+          dactive = 0.01 * dustphys.N(1);
+          if (dustphys.N(1) > thresholds::ni_tidy) dmass_d = dactive * dustphys.M(1) / dustphys.N(1);
+        }
+      }
+      if (activate_in_cloud == 1 || cf_liquid <= cf_thresh || smax_cloud > smax_act) {
+        smax = smax_act;
+        active = 0.0;
+        for (int i = 1; i <= aero_index.nccn; ++i) active = active + dnccn_all(i);
+      } else {
+        for (int i = 1; i <= aero_index.nccn; ++i) dnccn_all(i) = 0.0;
+        active = 0.0;
+      }
+    } else {
+      active = 0.0;
+      dactive = 0.0;
+    }
+  } else if (iopt_act >= 1 && iopt_act <= 5) {
+    // 1: 100% aerosol, 2: Twomey, 4: ARG with dust, 5: Shipway (2015)
+    throw std::runtime_error("activate: iopt_act " + std::to_string(iopt_act) + " not ported");
+  } else {
+    // fixed number
+    active = fixed_cloud_number;
   }
-  // fixed number
-  active = fixed_cloud_number;
 
   // The values below are diagnostics only (not used by condevp). Where the Fortran reads past the end of an
   // aerosol array (aero_index%nccn = 0 gives dnccn_all of size 0, aerophys%N of size 1) the read is skipped.
@@ -158,8 +198,46 @@ void activate(double dt, double cloud_mass, double cloud_number, double w, doubl
   }
   tot_cdnc = active;
 
-  // fixed number, so no need to calculate aerosol changes
-  dnumber = fmax2(0.0, (active - cloud_number_work));
+  if (iopt_act >= 1 && iopt_act <= 5) {
+    if (active > thresholds::nl_tidy) {
+      if (l_useactive) {
+        dnumber = active;
+        dnumber_d = dactive;
+      } else {
+        dnumber = fmax2(0.0, (active + dactive - cloud_number_work));
+        // (each sum in the Fortran's array expressions is evaluated before the arrays change)
+        double sa = 0.0, sd = 0.0;
+        for (int i = 1; i <= aero_index.nccn; ++i) sa = sa + dnccn_all(i);
+        for (int i = 1; i <= aero_index.nin; ++i) sd = sd + dnccnd_all(i);
+        const double fa = dnumber / (sa + sd + DBL_MIN);
+        for (int i = 1; i <= aero_index.nccn; ++i) dnccn_all(i) = dnccn_all(i) * fa;
+        sa = 0.0;
+        for (int i = 1; i <= aero_index.nccn; ++i) sa = sa + dnccn_all(i);
+        const double fd = dnumber / (sa + sd + DBL_MIN);
+        for (int i = 1; i <= aero_index.nin; ++i) dnccnd_all(i) = dnccnd_all(i) * fd;
+        dnumber = 0.0;
+        for (int i = 1; i <= aero_index.nccn; ++i) dnumber = dnumber + dnccn_all(i);
+        dnumber_d = 0.0;
+        for (int i = 1; i <= aero_index.nin; ++i) dnumber_d = dnumber_d + dnccnd_all(i);
+      }
+      for (int imode = 1; imode <= aero_index.nccn; ++imode) {
+        const double Nd = aerophys.N(imode);
+        if (Nd > thresholds::ccn_tidy) {
+          const double rm = aerophys.rd(imode);
+          const double sigma = aerophys.sigma(imode);
+          const double density = aerochem.density(imode);
+          const double rcrit = invert_partial_moment_betterapprox(dnccn_all(imode), 0.0, Nd, rm, sigma);
+          dmac_all(imode) = (4.0 * pi * density / 3.0) * (upperpartial_moment_logn(Nd, rm, sigma, 3.0, rcrit));
+          dmac_all(imode) = fmin2(dmac_all(imode), 0.999 * aerophys.M(imode));  // Don't remove more than 99.9%
+          dmac = dmac + dmac_all(imode);
+        }
+      }
+      if (iopt_act == 4) throw std::runtime_error("activate: iopt_act 4 (dust) not ported");
+    }
+  } else {
+    // fixed number, so no need to calculate aerosol changes
+    dnumber = fmax2(0.0, (active - cloud_number_work));
+  }
 
   // Convert to rates rather than increments .... and back to gridbox means
   dmac = dmac / dt * cf_liquid;

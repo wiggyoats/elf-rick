@@ -30,8 +30,15 @@ const Operator& FemConstants::mass_matrix(const FsKind space) {
     mm = Operator(fs(space), fs(space), "mass_matrix");
     if (space == FsKind::W1)
       ops::compute_mass_matrix_w1(mm, coordinates_, qr_);
-    else if (space == FsKind::W2 || space == FsKind::W2V || space == FsKind::W2H)
+    else if (space == FsKind::W2 || space == FsKind::W2V || space == FsKind::W2H) {
       ops::compute_mass_matrix_w2(mm, coordinates_, qr_);
+      // Lump the W2 mass matrix along the edge of a non-periodic domain (get_mass_matrix_fv/_fe).
+      if (space != FsKind::W2V && !mm.fs_from().mesh().is_topology_periodic()) {
+        const Field dummy_field(fs(space), "dummy_field");
+        builtins::setval_c(dummy_field, 0.0);
+        psy::invoke(kernels::edge_lump_w2_mass_matrix_kernel{}, mm, psy::stencil(dummy_field, 1));
+      }
+    }
     else
       ops::compute_mass_matrix_w_scalar(mm, coordinates_, qr_);
   }

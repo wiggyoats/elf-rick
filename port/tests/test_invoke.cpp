@@ -13,11 +13,13 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "apps/gungho_model/semi_implicit_kernels.hpp"
 #include "apps/gungho_model/smagorinsky_kernels.hpp"
+#include "apps/gungho_model/transport_kernels.hpp"
 #include "apps/simple_diffusion/simple_diffusion.hpp"
 #include "driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
@@ -28,6 +30,7 @@
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/quadrature.hpp"
 #include "science/builtins.hpp"
+#include "science/columnwise.hpp"
 #include "science/fem_kernels.hpp"
 #include "science/intergrid.hpp"
 #include "science/kernels.hpp"
@@ -36,6 +39,7 @@
 using namespace lfric;
 using Catch::Matchers::ContainsSubstring;
 namespace smag = gungho_model::smag;
+namespace tk = gungho_model::transport_kernels;
 
 namespace {
 
@@ -502,6 +506,28 @@ struct mixed_update_kernel {
   }
 };
 
+// The Fortran kernels named W2 that the algorithms pass W2H (or W2V) fields (w3_to_w2_average_kernel,
+// consistent_dispersion_kernel): the same body as any_w2_kernel, with and without w2_parts.
+struct w2_label_kernel {
+  static constexpr const char* name = "w2_label";
+  static constexpr bool w2_parts = true;
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2), field(GH_REAL, GH_READ, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>&) const {
+    for (int df = 0; df < f.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) f(df, k) = f(df, k) + 1.0;
+  }
+};
+struct w2_label_plain_kernel {
+  static constexpr const char* name = "w2_label_plain";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2), field(GH_REAL, GH_READ, W3));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& f, const psy::in<>&) const {
+    for (int df = 0; df < f.ndf(); ++df)
+      for (int k = 0; k < col.nlayers; ++k) f(df, k) = f(df, k) + 1.0;
+  }
+};
+
 // Accepts any of W2, W2H and W2V.
 struct any_w2_kernel {
   static constexpr const char* name = "any_w2";
@@ -534,9 +560,9 @@ struct write_any_disc_cell_kernel {
 };
 
 // A metadata space the port has no function space for.
-struct broken_space_kernel {
-  static constexpr const char* name = "broken_space";
-  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, psy::W2broken));
+struct trace_space_kernel {
+  static constexpr const char* name = "trace_space";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, psy::W2trace));
   static constexpr auto operates_on = psy::DOF;
   LFRIC_KERNEL void operator()(r_def& x) const { x = 0.0; }
 };
@@ -1019,10 +1045,50 @@ TEST_CASE("invoke: arguments on the wrong space throw before anything runs") {
   }
   SECTION("a metadata space the port has no function space for is an error only when used") {
     const Field a(w3, "a");
-    CHECK_THROWS_WITH(psy::invoke(broken_space_kernel{}, a), ContainsSubstring("broken_space") &&
-                                                                 ContainsSubstring("W2broken") &&
+    CHECK_THROWS_WITH(psy::invoke(trace_space_kernel{}, a), ContainsSubstring("trace_space") &&
+                                                                 ContainsSubstring("W2trace") &&
                                                                  ContainsSubstring("no function space"));
     CHECK_NOTHROW(psy::invoke(any_w2_kernel{}, Field(w2, "ok")));
+  }
+}
+
+TEST_CASE("invoke: a kernel that declares w2_parts takes W2H and W2V fields under its W2 label") {
+  const auto w2 = space(FsKind::W2), w2h = space(FsKind::W2H), w2v = space(FsKind::W2V), w3 = space(FsKind::W3),
+             wtheta = space(FsKind::Wtheta);
+  const Field in(w3, "in");
+  fill(in, 0.0);
+  in.set_clean(halo_depth);
+  SECTION("without the flag a W2 label accepts W2 only") {
+    const Field ok(w2, "ok"), bad_h(w2h, "bad_h"), bad_v(w2v, "bad_v");
+    CHECK_NOTHROW(psy::invoke(w2_label_plain_kernel{}, ok, in));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_plain_kernel{}, bad_h, in),
+                      ContainsSubstring("w2_label_plain") && ContainsSubstring("argument 1") &&
+                          ContainsSubstring("expects a field on W2") && ContainsSubstring("W2H"));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_plain_kernel{}, bad_v, in), ContainsSubstring("W2V"));
+  }
+  SECTION("with the flag, W2, W2H and W2V are accepted and the kernel sees the field's own ndf and dofmap") {
+    for (const auto& fs : {w2, w2h, w2v}) {
+      const Field got(fs, "got"), expected(fs, "expected");
+      psy::invoke(w2_label_kernel{}, got, in);
+      psy::invoke(any_w2_kernel{}, expected);  // ANY_W2: the same loop, bound and colouring (INC on a continuous space)
+      const auto a = host(got), b = host(expected);
+      REQUIRE(a.size() == b.size());
+      int differ = 0;
+      for (std::size_t i = 0; i < a.size(); ++i) differ += a[i] != b[i];
+      CHECK(differ == 0);
+      for (int df = 0; df < fs->last_dof_owned(); ++df) REQUIRE(a[df] >= 1.0);
+      CHECK(got.is_dirty(1));
+    }
+    const Field h(w2h, "h");
+    psy::invoke(w2_label_kernel{}, h, in);
+    CHECK(h.fs().ndf() == 4);
+  }
+  SECTION("the flag does not loosen the other arguments or the other spaces") {
+    const Field out(w2h, "out"), wrong_in(wtheta, "wrong_in"), wrong_out(w3, "wrong_out");
+    CHECK_THROWS_WITH(psy::invoke(w2_label_kernel{}, out, wrong_in),
+                      ContainsSubstring("argument 2") && ContainsSubstring("expects a field on W3"));
+    CHECK_THROWS_WITH(psy::invoke(w2_label_kernel{}, wrong_out, in),
+                      ContainsSubstring("argument 1") && ContainsSubstring("expects a field on W2"));
   }
 }
 
@@ -1059,8 +1125,8 @@ TEST_CASE("invoke: a halo depth the mesh does not have throws before anything ru
 TEST_CASE("Kernels called directly on one column with hand-built accessors") {
   // Two columns of four layers, the second one's values twice the first's.
   const int nl = 4, nlev = nl + 1;
-  Kokkos::View<r_def*> visc("visc", 2 * nlev), cap("cap", 2 * nlev), wt("wt", 2 * nlev), w3("w3", 2 * nl);
-  Kokkos::View<int**> map_wt("map_wt", 2, 2), map_w3("map_w3", 2, 1);
+  lfric::View<r_def*> visc("visc", 2 * nlev), cap("cap", 2 * nlev), wt("wt", 2 * nlev), w3("w3", 2 * nl);
+  lfric::View<int**> map_wt("map_wt", 2, 2), map_w3("map_w3", 2, 1);
   auto visc_h = Kokkos::create_mirror_view(visc);
   auto cap_h = Kokkos::create_mirror_view(cap);
   auto wt_h = Kokkos::create_mirror_view(wt);
@@ -1081,7 +1147,7 @@ TEST_CASE("Kernels called directly on one column with hand-built accessors") {
   Kokkos::deep_copy(wt, wt_h);
   Kokkos::deep_copy(map_wt, mw);
   Kokkos::deep_copy(map_w3, m3);
-  const Kokkos::View<const int**> cmap_wt = map_wt, cmap_w3 = map_w3;
+  const lfric::View<const int**> cmap_wt = map_wt, cmap_w3 = map_w3;
 
   // cap_diffusion_coeff on cell 1 only: visc = min(visc, cap) at every level of that column.
   smag::cap_diffusion_coeff_kernel{}(psy::Column{1, nl}, psy::inout<>{visc, cmap_wt, 1}, psy::in<>{cap, cmap_wt, 1});
@@ -1458,7 +1524,7 @@ std::size_t nonzeros(const OperatorT<Real>& a) {
 struct ByHand {
   const Coordinates& c;
   const QuadratureViews& q;
-  Kokkos::View<const r_def***> basis_chi, diff_basis_chi;
+  lfric::View<const r_def***> basis_chi, diff_basis_chi;
   ByHand(const Coordinates& coords, const QuadratureViews& qr)
       : c(coords),
         q(qr),
@@ -1716,7 +1782,7 @@ TEST_CASE("invoke: the boundary-condition kernel is given boundary_dofs") {
   CHECK(f.is_dirty(1));
 
   // By hand: the space's own boundary dofs, (df, bottom/top), 0 on the boundary.
-  Kokkos::View<int**> bd("bd", w2->ndf(), 2);
+  lfric::View<int**> bd("bd", w2->ndf(), 2);
   auto bdh = Kokkos::create_mirror_view(bd);
   int on_boundary = 0;
   for (int df = 0; df < w2->ndf(); ++df)
@@ -1888,6 +1954,43 @@ struct edge_probe_kernel {
   }
 };
 
+// Two quadrature shapes: for each meta_funcs entry its basis on each rule, then its diff-basis on each rule, then
+// the rules in gh_shape order (PSyclone's KernCallArgList.basis, diff_basis, quad_rule).
+struct two_rules_probe_kernel {
+  static constexpr const char* name = "two_rules_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3), psy::field(GH_REAL, GH_READ, psy::W0));
+  static constexpr auto meta_funcs = psy::funcs(psy::func(W3, psy::GH_BASIS), psy::func(psy::W0, psy::GH_BASIS, psy::GH_DIFF_BASIS));
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr auto gh_shape = psy::shapes(psy::GH_QUADRATURE_XYoZ, psy::GH_QUADRATURE_FACE);
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a, const psy::in<>&,
+                               const psy::Basis& b3, const psy::FaceBasis& b3_face, const psy::Basis& b0,
+                               const psy::FaceBasis& b0_face, const psy::Basis& d0, const psy::FaceBasis& d0_face,
+                               const psy::Quadrature& qr, const psy::FaceQuadrature& qrf) const {
+    for (int k = 0; k < col.nlayers; ++k)
+      a(0, k) = b3(0, 0, 1) + 10.0 * b3_face(0, 0, 0, 2) + 100.0 * b0(0, 3, 2) + 1000.0 * b0_face(0, 5, 1, 3) +
+                1.0e4 * d0(2, 6, 0) + 1.0e5 * d0_face(1, 7, 1, 1) + 1.0e6 * qr.nqp_h + 1.0e7 * qrf.nfaces +
+                1.0e8 * qrf.wqp_f(1, 2) + 1.0e9 * qr.wqp_v(0);
+  }
+};
+
+// A field vector read through a CROSS or REGION stencil.
+template <psy::StencilShape Shape>
+struct vector_stencil_probe_kernel {
+  static constexpr const char* name = "vector_stencil_probe";
+  static constexpr auto meta_args = psy::args(psy::field(GH_REAL, GH_WRITE, W3),
+                                              psy::field_vector<3>(GH_REAL, GH_READ, W3, psy::STENCIL(Shape)));
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& a,
+                               const psy::in_stencil_vector<3>& v) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int s = 0; s < v.size(); ++s)
+        for (int c = 0; c < 3; ++c) sum = sum + (c + 1) * (s + 1) * v(c, s, 0, k);
+      a(0, k) = sum + 1.0e6 * v.size();
+    }
+  }
+};
+
 // All six properties, vertical first, to pin the order of the arguments.
 struct all_properties_kernel {
   static constexpr const char* name = "all_properties";
@@ -1995,16 +2098,30 @@ TEST_CASE("invoke: a face quadrature kernel gets its basis, weights, normals and
 TEST_CASE("invoke: an edge quadrature kernel gets its basis and weights per edge") {
   const auto w3 = space(FsKind::W3);
   const Mesh& mesh = w3->mesh();
-  const QuadratureFace qe = QuadratureFace::top_edges(3);  // four top edges, three points each
+  // quadrature_edge_type(3, horizontal_edges = .true., vertical_edges = .false.): eight edges, the four bottom ones
+  // then the four top ones, three points each
+  const QuadratureFace qe = QuadratureFace::horizontal_edges(3);
+  const int nedges = static_cast<int>(qe.points.size());
+  REQUIRE(nedges == 8);
+  for (int e = 0; e < 4; ++e)
+    for (int p = 0; p < qe.np; ++p) {
+      CHECK(qe.points[e][p][2] == 0.0);
+      CHECK(qe.points[e + 4][p][2] == 1.0);
+      CHECK(qe.points[e + 4][p][0] == qe.points[e][p][0]);
+      CHECK(qe.points[e + 4][p][1] == qe.points[e][p][1]);
+    }
+  // the W edge runs along y at x = 0, the S edge along x at y = 0
+  CHECK(qe.points[0][0][0] == 0.0);
+  CHECK(qe.points[1][0][1] == 0.0);
   const Field out(w3, "out");
   psy::invoke(edge_probe_kernel{}, out, qe);
-  std::vector<r_def> basis_w3(4 * qe.np);
-  for (int e = 0; e < 4; ++e) {
+  std::vector<r_def> basis_w3(nedges * qe.np);
+  for (int e = 0; e < nedges; ++e) {
     const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), w3->basis_at(qe.points[e], false));
     for (int p = 0; p < qe.np; ++p) basis_w3[e * qe.np + p] = b(0, 0, p);
   }
   r_def sum = 0.0;
-  for (int e = 0; e < 4; ++e)
+  for (int e = 0; e < nedges; ++e)
     for (int p = 0; p < qe.np; ++p) sum = sum + qe.weights[e][p] * basis_w3[e * qe.np + p];
   const auto got = host(out);
   for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
@@ -2015,6 +2132,56 @@ TEST_CASE("invoke: an edge quadrature kernel gets its basis and weights per edge
       if (n2 >= 0 && mesh.cell_next(nf, n2) == cell) a2 = nf;
     }
     CHECK(got[w3->dofmap_host(cell, 0)] == Catch::Approx(sum + 4 * (a0 + 4 * a2)).epsilon(1e-13));
+  }
+}
+
+// The port-only LITE_CELL_STENCIL (psykal_lite's cell_stencil) and an operator read at the cells it names:
+// components 0..4 get the stencil's cells, component 5 the sum of the operator's (0, 0) entry over them.
+struct lite_cell_stencil_probe_kernel {
+  static constexpr const char* name = "lite_cell_stencil_probe";
+  static constexpr auto meta_args = psy::args(psy::field_vector<6>(GH_REAL, GH_WRITE, W3),
+                                              psy::operator_(GH_REAL, GH_READ, W3, W3));
+  static constexpr auto meta_mesh = psy::mesh_properties(psy::LITE_CELL_STENCIL);
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out_vector<6>& a, const psy::in_operator<>& op,
+                               const psy::LiteCellStencil& cells) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int e = 0; e < cells.size(); ++e) {
+        a(e, 0, k) = cells(e);
+        if (cells(e) >= 0) sum = sum + op.at_cell(cells(e), k, 0, 0);
+      }
+      a(5, 0, k) = sum;
+    }
+  }
+};
+
+TEST_CASE("invoke: LITE_CELL_STENCIL gives psykal_lite's cell_stencil, and operators can be read at its cells") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  std::array<Field, 6> out;
+  for (auto& f : out) f = Field(w3, "out");
+  const Operator op(w3, w3, "op");
+  fill_operator(op);
+  psy::invoke(lite_cell_stencil_probe_kernel{}, out, op);
+  const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), op.matrix());
+  std::array<std::vector<r_def>, 6> got;
+  for (int i = 0; i < 6; ++i) got[i] = host(out[i]);
+  const int nl = w3->nlayers();
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    std::vector<int> cells = {cell};
+    for (int face = 0; face < 4; ++face)
+      if (mesh.cell_next(face, cell) >= 0) cells.push_back(mesh.cell_next(face, cell));
+    for (int k = 0; k < nl; ++k) {
+      const std::size_t i = static_cast<std::size_t>(w3->dofmap_host(cell, 0) + k);
+      r_def sum = 0.0;
+      for (int e = 0; e < 5; ++e) {
+        const int expect = e < static_cast<int>(cells.size()) ? cells[e] : -1;
+        REQUIRE(got[e][i] == expect);
+        if (expect >= 0) sum = sum + m(expect * nl + k, 0, 0);
+      }
+      REQUIRE(got[5][i] == sum);
+    }
   }
 }
 
@@ -2055,7 +2222,7 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
   MeshMap map;
   map.ncpc_x = 2;
   map.ncpc_y = 2;
-  Kokkos::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
+  lfric::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 2, 2);
   auto cmh = Kokkos::create_mirror_view(cm);
   for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c)
     for (int x = 0; x < 2; ++x)
@@ -2066,7 +2233,7 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
   MeshMap map1;
   map1.ncpc_x = 1;
   map1.ncpc_y = 1;
-  Kokkos::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
+  lfric::View<int***> cm1("cell_map1", mesh.ncells_2d_with_ghost(), 1, 1);
   auto cm1h = Kokkos::create_mirror_view(cm1);
   for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cm1h(c, 0, 0) = c;
   Kokkos::deep_copy(cm1, cm1h);
@@ -2147,4 +2314,659 @@ TEST_CASE("invoke: inter-grid kernels loop over the coarse cells and reach the f
     ops::prolong_scalar_masked(fine, coarse, mask, map1);
     CHECK(host(fine) == want);
   }
+}
+
+// ============================================================================
+// Multidata fields: ndata values per dof (the Fortran's reconstruction and coefficient fields)
+// ============================================================================
+
+namespace {
+
+std::shared_ptr<const FunctionSpace> md_space(const FsKind kind, const int ndata, const bool ndata_first,
+                                              const bool twod = false) {
+  MeshSet& set = mesh_set(halo_depth);
+  return set.spaces.get_fs(twod ? set.m.twod : set.m.prime, 0, 0, kind, ndata, ndata_first);
+}
+
+}  // namespace
+
+TEST_CASE("multidata function spaces: counts, dofmaps and global ids of the two layouts") {
+  const auto w3 = space(FsKind::W3), wtheta = space(FsKind::Wtheta);
+  const int nl = nlayers;
+  SECTION("layer first: a column of nl layers holds ndata runs of nl values") {
+    for (const auto& [base, nd, layers] : {std::tuple{w3, 6, nl}, std::tuple{wtheta, 4, nl + 1}}) {
+      const auto md = md_space(base->kind(), nd, false);
+      CHECK(md->ndata() == nd);
+      CHECK_FALSE(md->ndata_first());
+      CHECK(md->undf() == nd * base->undf());
+      CHECK(md->last_dof_owned() == nd * base->last_dof_owned());
+      CHECK(md->last_dof_annexed() == nd * base->last_dof_annexed());
+      for (int d = 1; d <= halo_depth; ++d) CHECK(md->last_dof_halo(d) == nd * base->last_dof_halo(d));
+      const Mesh& mesh = base->mesh();
+      for (int cell = 0; cell < mesh.ncells_2d_with_ghost(); ++cell)
+        for (int df = 0; df < base->ndf(); ++df) CHECK(md->dofmap_host(cell, df) == nd * base->dofmap_host(cell, df));
+      // value d of layer k of base dof i is at (i - k) * nd + d * layers + k, with the global id gid(i) * nd + d
+      const auto& gb = base->global_dof_id();
+      const auto& gm = md->global_dof_id();
+      std::set<std::int64_t> seen;
+      for (int i = 0; i < base->last_dof_owned(); ++i) {
+        const int k = i % layers;
+        for (int d = 0; d < nd; ++d) {
+          const int m = (i - k) * nd + d * layers + k;
+          REQUIRE(gm[m] == gb[i] * nd + d);
+          CHECK(seen.insert(gm[m]).second);
+        }
+      }
+      CHECK(static_cast<int>(seen.size()) == nd * base->last_dof_owned());
+    }
+  }
+  SECTION("ndata first: the values of a dof are adjacent") {
+    const auto md = md_space(FsKind::W3, 3, true);
+    CHECK(md->ndata_first());
+    CHECK(md->undf() == 3 * w3->undf());
+    for (int cell = 0; cell < w3->mesh().ncells_2d_with_ghost(); ++cell)
+      CHECK(md->dofmap_host(cell, 0) == 3 * w3->dofmap_host(cell, 0));
+    for (int i = 0; i < w3->last_dof_owned(); ++i)
+      for (int d = 0; d < 3; ++d) CHECK(md->global_dof_id()[3 * i + d] == w3->global_dof_id()[i] * 3 + d);
+    // on the 2D mesh, where the Fortran keeps its horizontal coefficients
+    const auto twod = md_space(FsKind::W3, 12, true, true);
+    CHECK(twod->nlayers() == 1);
+    CHECK(twod->undf() == 12 * twod->mesh().ncells_2d());
+  }
+  SECTION("the collection caches by ndata and layout; one value per dof is the base space") {
+    MeshSet& set = mesh_set(halo_depth);
+    CHECK(md_space(FsKind::W3, 6, false) == md_space(FsKind::W3, 6, false));
+    CHECK(md_space(FsKind::W3, 6, false) != md_space(FsKind::W3, 6, true));
+    CHECK(md_space(FsKind::W3, 6, false) != md_space(FsKind::W3, 4, false));
+    CHECK(set.spaces.get_fs(set.m.prime, 0, 0, FsKind::W3, 1, false) == w3);
+    CHECK(w3->ndata() == 1);
+    CHECK_THROWS_AS(md_space(FsKind::W2, 4, false), std::runtime_error);
+  }
+}
+
+TEST_CASE("multidata fields: the halo exchange moves every value of a dof") {
+  for (const auto& md : {md_space(FsKind::W3, 6, false), md_space(FsKind::Wtheta, 4, false), md_space(FsKind::W3, 3, true)}) {
+    const Field f(md, "md");
+    fill(f, -1.0);
+    f.set_dirty();
+    f.halo_exchange(halo_depth);
+    CHECK_FALSE(f.is_dirty(halo_depth));
+    const auto h = host(f);
+    REQUIRE(static_cast<int>(h.size()) == md->undf());
+    for (int df = 0; df < md->last_dof_halo(halo_depth); ++df) {
+      REQUIRE(md->global_dof_id()[df] >= 0);
+      REQUIRE(h[df] == value_of(md->global_dof_id()[df]));
+    }
+  }
+}
+
+TEST_CASE("invoke: horizontal and vertical mass flux read the multidata reconstruction, exchanged like a field") {
+  const auto w2 = space(FsKind::W2), w3 = space(FsKind::W3);
+  const auto md6 = md_space(FsKind::W3, 6, false);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  const Field wind(w2, "wind"), recon(md6, "recon"), flux(w2, "flux");
+  fill(recon, 0.0);
+  fill(wind, 0.0);
+  {
+    // signs of both kinds, from the dof's global id so that every process agrees
+    auto h = Kokkos::create_mirror_view(wind.data());
+    for (int df = 0; df < w2->undf(); ++df) {
+      const std::int64_t g = w2->global_dof_id()[df];
+      h(df) = g < 0 ? 0.0 : ((g % 3) - 1) * 0.37 + 0.01 * (g % 7);
+    }
+    Kokkos::deep_copy(wind.data(), h);
+    auto r = Kokkos::create_mirror_view(recon.data());
+    for (int df = 0; df < md6->undf(); ++df) r(df) = 1.0 + 0.001 * (df % 997);
+    Kokkos::deep_copy(recon.data(), r);
+  }
+  recon.set_dirty();
+  wind.set_clean(halo_depth);
+  fill(flux, 5.0);
+
+  SECTION("horizontal: INC to halo 1, the reconstruction exchanged to depth 1 first") {
+    psy::invoke(tk::horizontal_mass_flux_kernel{}, flux, wind, recon);
+    CHECK_FALSE(recon.is_dirty(1));
+    CHECK(flux.is_dirty(1));
+    const auto w = host(wind), r = host(recon), got = host(flux);
+    std::vector<r_def> want = host(flux);  // the INC adds to what is there: recompute from the start value
+    for (int df = 0; df < w2->undf(); ++df) want[df] = df < w2->last_dof_owned() ? value_of(w2->global_dof_id()[df]) : 5.0;
+    const r_def v_dot_n[4] = {-1.0, 1.0, 1.0, -1.0};
+    for (int cell = 0; cell < mesh.last_halo_cell(1); ++cell)
+      for (int df = 0; df < 4; ++df)
+        for (int k = 0; k < nl; ++k) {
+          const int i = w2->dofmap_host(cell, df) + k;
+          if (w[i] * v_dot_n[df] > 0.0) want[i] = want[i] + r[md6->dofmap_host(cell, 0) + df * nl + k] * w[i];
+        }
+    int differ = 0;
+    for (int df = 0; df < w2->last_dof_owned(); ++df) differ += got[df] != want[df];
+    CHECK(differ == 0);
+  }
+  SECTION("vertical: owned cells, no exchange, the two vertical faces behind the four horizontal ones") {
+    psy::invoke(tk::vertical_mass_flux_kernel{}, flux, wind, recon);
+    CHECK(recon.is_dirty(1));  // vertical_mass_flux reads the cell's own column only
+    CHECK(flux.is_dirty(1));
+    const auto w = host(wind), r = host(recon), got = host(flux);
+    std::vector<r_def> want = host(flux);
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      const int base = w2->dofmap_host(cell, 4), md = md6->dofmap_host(cell, 0);
+      want[base] = 0.0;
+      for (int k = 1; k <= nl - 1; ++k) {
+        const r_def wgt = 0.5 - std::copysign(0.5, w[base + k]);
+        want[base + k] = w[base + k] * (wgt * r[md + 4 * nl + k] + (1.0 - wgt) * r[md + 5 * nl + k - 1]);
+      }
+      want[base + nl] = 0.0;
+    }
+    int differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int k = 0; k <= nl; ++k) {
+        const int i = w2->dofmap_host(cell, 4) + k;
+        differ += got[i] != want[i];
+      }
+    CHECK(differ == 0);
+    // the horizontal faces are not touched
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int df = 0; df < 4; ++df) {
+        const int i = w2->dofmap_host(cell, df);
+        if (i < w2->last_dof_owned()) CHECK(got[i] == value_of(w2->global_dof_id()[i]));
+      }
+  }
+}
+
+TEST_CASE("invoke: poly1d_reconstruction and poly1d_vert_w3_reconstruction write a multidata reconstruction") {
+  const auto w3 = space(FsKind::W3), wtheta = space(FsKind::Wtheta);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  SECTION("horizontal: four faces from the line of cells through the cell, coefficients on the 2D mesh") {
+    const auto md4 = md_space(FsKind::W3, 4, false);
+    const auto cfs = md_space(FsKind::W3, 12, true, true);
+    const Field tracer(w3, "tracer"), recon(md4, "recon"), coeff(cfs, "coeff");
+    fill(tracer, 0.0);
+    tracer.set_dirty();
+    {
+      auto h = Kokkos::create_mirror_view(coeff.data());
+      for (int i = 0; i < cfs->undf(); ++i) h(i) = 0.25 * (1 + i % 12) + 1.0e-3 * (i / 12);
+      Kokkos::deep_copy(coeff.data(), h);
+    }
+    fill(recon, 9.0);
+    psy::invoke(tk::poly1d_reconstruction_kernel{}, recon, psy::stencil(tracer, 1), coeff, 2);
+    CHECK(recon.is_dirty(1));
+    CHECK_FALSE(tracer.is_dirty(1));
+    const StencilDofmap& st = w3->stencil_cross(1);
+    const auto smap = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+    const auto ssize = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+    const auto t = host(tracer), c = host(coeff), got = host(recon);
+    const int line[4][3] = {{0, 1, 3}, {0, 2, 4}, {0, 1, 3}, {0, 2, 4}};  // centre and the two cells on the line
+    int checked = 0, differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      if (ssize(cell) < 5) continue;
+      for (int f = 0; f < 4; ++f)
+        for (int k = 0; k < nl; ++k) {
+          r_def v = 0.0;
+          for (int p = 0; p < 3; ++p) v = v + t[smap(cell, line[f][p], 0) + k] * c[cfs->dofmap_host(cell, 0) + p + f * 3];
+          differ += got[md4->dofmap_host(cell, 0) + f * nl + k] != v;
+          ++checked;
+        }
+    }
+    CHECK(checked > 0);
+    CHECK(differ == 0);
+  }
+  SECTION("vertical: bottom and top faces, placed behind the four horizontal ones") {
+    const int global_order = 1, ndata = 2 * (global_order + 1);
+    const auto md6 = md_space(FsKind::W3, 6, false);
+    const auto cfs = md_space(FsKind::Wtheta, ndata, true);
+    const Field tracer(w3, "tracer"), recon(md6, "recon"), coeff(cfs, "coeff");
+    fill(tracer, 0.0);
+    tracer.set_clean(halo_depth);
+    {
+      auto h = Kokkos::create_mirror_view(coeff.data());
+      for (int i = 0; i < cfs->undf(); ++i) h(i) = 0.5 + 0.0625 * (i % ndata) + 1.0e-4 * (i / ndata);
+      Kokkos::deep_copy(coeff.data(), h);
+    }
+    fill(recon, 7.0);
+    psy::invoke(tk::poly1d_vert_w3_reconstruction_kernel{4}, recon, tracer, coeff, ndata, global_order, false);
+    CHECK(recon.is_dirty(1));
+    const auto t = host(tracer), c = host(coeff), got = host(recon), before = [&] {
+      std::vector<r_def> v(md6->undf());
+      for (int df = 0; df < md6->undf(); ++df) v[df] = df < md6->last_dof_owned() ? value_of(md6->global_dof_id()[df]) : 7.0;
+      return v;
+    }();
+    const int order = std::min(global_order, nl - 1), use_upwind = (order + 1) % 2, half = (order + 1) / 2;
+    int differ = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+      const int md = md6->dofmap_host(cell, 0), ij = w3->dofmap_host(cell, 0), ic = cfs->dofmap_host(cell, 0);
+      for (int f = 0; f < 2; ++f)
+        for (int k = 0; k < nl; ++k) {
+          int first = std::max(0, k - half + f * (1 - use_upwind));
+          if (first + order > nl - 1) first = nl - 1 - order;
+          r_def v = 0.0;
+          for (int p = 0; p <= order; ++p) v = v + c[ic + p + f * (global_order + 1) + k * ndata] * t[ij + first + p];
+          differ += got[md + (4 + f) * nl + k] != v;
+        }
+      // the four horizontal faces keep what they held
+      for (int i = 0; i < 4 * nl; ++i) differ += got[md + i] != before[md + i];
+    }
+    CHECK(differ == 0);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HALO_CELL_COLUMN and OWNED_AND_HALO_CELL_COLUMN kernels (the algorithm gives the halo depth of the loop)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// out = in + per-cell data, on the halo cells only.
+struct halo_copy_kernel {
+  static constexpr const char* name = "halo_copy";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(psy::GH_INTEGER, GH_READ, ANY_DISCONTINUOUS_SPACE(2)));
+  static constexpr auto operates_on = psy::HALO_CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in<>& i,
+                               const psy::in<int>& tag) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = i(0, k) + tag(0, 0);
+  }
+};
+
+// The same on the owned cells as well.
+struct owned_and_halo_copy_kernel {
+  static constexpr const char* name = "owned_and_halo_copy";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1)),
+                                              field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)));
+  static constexpr auto operates_on = psy::OWNED_AND_HALO_CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in<>& i) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = 2.0 * i(0, k);
+  }
+};
+
+// Counts the cells of the four branches of a stencil deeper than the halo.
+template <bool Clipped>
+struct deep_stencil_kernel {
+  static constexpr const char* name = "deep_stencil";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3),
+                                              field(GH_REAL, GH_READ, W3, STENCIL(psy::CROSS2D)));
+  static constexpr auto operates_on = psy::HALO_CELL_COLUMN;
+  static constexpr bool stencil_clipped_at_halo = Clipped;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o, const psy::in_stencil2d<>& s) const {
+    for (int k = 0; k < col.nlayers; ++k) o(0, k) = s.size(0) + s.size(1) + s.size(2) + s.size(3);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a HALO_CELL_COLUMN kernel loops over the halo cells to the depth the algorithm gives") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  // one integer per cell, valid in the halo by construction (never exchanged)
+  lfric::View<int*> tag("tag", w3->undf());
+  {
+    auto h = Kokkos::create_mirror_view(tag);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell) h(w3->dofmap_host(cell, 0)) = 1000;
+    Kokkos::deep_copy(tag, h);
+  }
+  for (int depth = 0; depth <= halo_depth; ++depth) {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, -1.0);
+    in.set_dirty();
+    fill(out, -7.0);
+    {
+      auto h = Kokkos::create_mirror_view(out.data());
+      Kokkos::deep_copy(h, -7.0);
+      Kokkos::deep_copy(out.data(), h);
+    }
+    out.set_clean(halo_depth);
+    psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3, halo_depth), psy::halo_depth(depth));
+    // what it reads is exchanged to the loop's depth, and no further
+    if (depth > 0) CHECK_FALSE(in.is_dirty(depth));
+    if (depth < halo_depth && mesh.last_halo_cell(halo_depth) > mesh.last_edge_cell()) CHECK(in.is_dirty(depth + 1));
+    // what it writes is clean to that depth and dirty beyond
+    if (depth > 0) CHECK_FALSE(out.is_dirty(depth));
+    if (depth < halo_depth) CHECK(out.is_dirty(depth + 1));
+    const auto got = host(out);
+    int differ = 0;
+    const int last = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell)
+      for (int k = 0; k < nl; ++k) {
+        const int i = w3->dofmap_host(cell, 0) + k;
+        const bool written = cell >= mesh.last_edge_cell() && cell < last;
+        const r_def want = written ? value_of(w3->global_dof_id()[i]) + 1000.0 : -7.0;
+        differ += got[i] != want;
+      }
+    CHECK(differ == 0);
+  }
+
+  SECTION("read-only data is refused where it is not valid as far as the loop goes") {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, 0.0);
+    CHECK_THROWS_WITH(psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3), psy::halo_depth(1)),
+                      ContainsSubstring("read-only argument would need a halo exchange"));
+    CHECK_THROWS_WITH(psy::invoke(halo_copy_kernel{}, out, in, psy::read_only(tag, *w3, halo_depth),
+                                  psy::halo_depth(halo_depth + 1)),
+                      ContainsSubstring("halo depth"));
+  }
+}
+
+TEST_CASE("invoke: an OWNED_AND_HALO_CELL_COLUMN kernel loops over the owned and the halo cells") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  for (int depth = 0; depth <= halo_depth; ++depth) {
+    const Field in(w3, "in"), out(w3, "out");
+    fill(in, -1.0);
+    in.set_dirty();
+    {
+      auto h = Kokkos::create_mirror_view(out.data());
+      Kokkos::deep_copy(h, -7.0);
+      Kokkos::deep_copy(out.data(), h);
+    }
+    psy::invoke(owned_and_halo_copy_kernel{}, out, in, psy::halo_depth(depth));
+    if (depth > 0) CHECK_FALSE(out.is_dirty(depth));
+    if (depth < halo_depth) CHECK(out.is_dirty(depth + 1));
+    const auto got = host(out);
+    int differ = 0;
+    const int last = depth == 0 ? mesh.last_edge_cell() : mesh.last_halo_cell(depth);
+    for (int cell = 0; cell < mesh.last_halo_cell(halo_depth); ++cell)
+      for (int k = 0; k < nlayers; ++k) {
+        const int i = w3->dofmap_host(cell, 0) + k;
+        const r_def want = cell < last ? 2.0 * value_of(w3->global_dof_id()[i]) : -7.0;
+        differ += got[i] != want;
+      }
+    CHECK(differ == 0);
+  }
+}
+
+TEST_CASE("invoke: a stencil deeper than the halo is taken only by a kernel that declares it clipped") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const Field in(w3, "in"), out(w3, "out");
+  fill(in, -1.0);
+  in.set_dirty();
+  const int extent = halo_depth + 2;
+  CHECK_THROWS_WITH(psy::invoke(deep_stencil_kernel<false>{}, out, psy::stencil(in, extent), psy::halo_depth(1)),
+                    ContainsSubstring("needs halo depth"));
+  CHECK(in.is_dirty(1));  // refused before any exchange
+  psy::invoke(deep_stencil_kernel<true>{}, out, psy::stencil(in, extent), psy::halo_depth(1));
+  CHECK_FALSE(in.is_dirty(halo_depth));  // exchanged to the whole halo
+  // every branch holds the cell itself and stops at the edge of the halo
+  const auto got = host(out);
+  int bad = 0;
+  for (int cell = mesh.last_edge_cell(); cell < mesh.last_halo_cell(1); ++cell) {
+    const r_def n = got[w3->dofmap_host(cell, 0)];
+    bad += n < 4.0 || n > 4.0 * (extent + 1);
+  }
+  CHECK(bad == 0);
+}
+
+// ---------------------------------------------------------------------------
+// A field vector read through a CROSS2D stencil (psy::in_stencil2d_vector)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// out = the sum over the two components of the cell and its first neighbour on every branch that has one.
+struct vector_stencil2d_kernel {
+  static constexpr const char* name = "vector_stencil2d";
+  static constexpr auto meta_args =
+      psy::args(field(GH_REAL, GH_WRITE, W3), psy::field_vector<2>(GH_REAL, GH_READ, W3, STENCIL(psy::CROSS2D)));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& o,
+                               const psy::in_stencil2d_vector<2>& v) const {
+    for (int k = 0; k < col.nlayers; ++k) {
+      r_def sum = 0.0;
+      for (int c = 0; c < 2; ++c) {
+        sum = sum + v(c, 0, 0, 0, k);
+        for (int branch = 0; branch < 4; ++branch)
+          if (v.size(branch) > 1) sum = sum + v(c, branch, 1, 0, k) + v.data[c](v.index(branch, 1, 0) + k);
+      }
+      o(0, k) = sum;
+    }
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a field vector read through a CROSS2D stencil has every component exchanged and shares one map") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const std::array<Field, 2> v = {Field(w3, "v1"), Field(w3, "v2")};
+  const Field out(w3, "out");
+  fill(v[0], -1.0);
+  fill(v[1], -1.0);
+  builtins::inc_a_times_X(3.0, v[1]);  // the components differ
+  v[0].set_dirty();
+  v[1].set_dirty();
+  psy::invoke(vector_stencil2d_kernel{}, out, psy::stencil(v, 1));
+  CHECK_FALSE(v[0].is_dirty(1));
+  CHECK_FALSE(v[1].is_dirty(1));
+  if (halo_depth > 1) CHECK(v[1].is_dirty(2));
+  const Stencil2D& st = w3->stencil_cross2d(1);
+  const auto map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+  const auto size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.size);
+  const auto a = host(v[0]), b = host(v[1]), got = host(out);
+  int differ = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+    for (int k = 0; k < nlayers; ++k) {
+      r_def want = 0.0;
+      for (const auto* f : {&a, &b}) {
+        want = want + (*f)[w3->dofmap_host(cell, 0) + k];
+        for (int branch = 0; branch < 4; ++branch)
+          if (size(cell, branch) > 1) want = want + (*f)[map(cell, branch, 1, 0) + k] + (*f)[map(cell, branch, 1, 0) + k];
+      }
+      differ += got[w3->dofmap_host(cell, 0) + k] != want;
+    }
+  CHECK(differ == 0);
+}
+
+// ---------------------------------------------------------------------------
+// The broken W2 spaces (LFRic's W2broken and W2Hbroken): every cell holds its own face values
+// ---------------------------------------------------------------------------
+
+TEST_CASE("broken W2 spaces: no dof is shared between cells, and a halo exchange brings each cell's own values") {
+  for (const FsKind kind : {FsKind::W2Broken, FsKind::W2HBroken}) {
+    const auto fs = space(kind);
+    const Mesh& mesh = fs->mesh();
+    const int ndf = kind == FsKind::W2Broken ? 6 : 4;
+    REQUIRE(fs->ndf() == ndf);
+    // each dof of a cell has its own column of nlayers values, and no two cells share one
+    std::set<int> seen;
+    int shared = 0, badly_spaced = 0;
+    const int ncells = mesh.last_halo_cell(halo_depth);
+    for (int cell = 0; cell < ncells; ++cell)
+      for (int df = 0; df < ndf; ++df) {
+        shared += !seen.insert(fs->dofmap_host(cell, df)).second;
+        if (df > 0) badly_spaced += fs->dofmap_host(cell, df) - fs->dofmap_host(cell, df - 1) != nlayers;
+      }
+    CHECK(shared == 0);
+    CHECK(badly_spaced == 0);
+    CHECK(fs->last_dof_owned() == mesh.last_edge_cell() * ndf * nlayers);
+
+    const Field f(fs, "broken");
+    fill(f, -1.0);
+    f.set_dirty();
+    f.halo_exchange(halo_depth);
+    const auto h = host(f);
+    int wrong = 0;
+    for (int cell = 0; cell < ncells; ++cell)
+      for (int df = 0; df < ndf; ++df)
+        for (int k = 0; k < nlayers; ++k) {
+          const int i = fs->dofmap_host(cell, df) + k;
+          wrong += fs->global_dof_id()[i] < 0 || h[i] != value_of(fs->global_dof_id()[i]);
+        }
+    CHECK(wrong == 0);
+  }
+}
+
+TEST_CASE("invoke: W2 fields assembled from broken ones (assemble_w2h_from_w2hb, average_w2b_to_w2)") {
+  namespace sik = gungho_model::sik;
+  const auto w2 = space(FsKind::W2), w2h = space(FsKind::W2H);
+  const auto w2b = space(FsKind::W2Broken), w2hb = space(FsKind::W2HBroken);
+
+  SECTION("every side face of the cubed sphere gets its two cells' values, the halo cell's by exchange") {
+    const Field broken(w2hb, "broken"), sum(w2h, "sum");
+    builtins::setval_c(broken, 1.0);
+    {
+      // spoil the halo: only an exchange can make the halo cells' values right
+      auto h = Kokkos::create_mirror_view(broken.data());
+      Kokkos::deep_copy(h, broken.data());
+      for (int df = w2hb->last_dof_owned(); df < w2hb->undf(); ++df) h(df) = -100.0;
+      Kokkos::deep_copy(broken.data(), h);
+    }
+    broken.set_dirty();
+    builtins::setval_c(sum, 0.0);
+    psy::invoke(sik::assemble_w2h_from_w2hb_kernel<r_def>{}, sum, broken);
+    CHECK_FALSE(broken.is_dirty(1));
+    CHECK(sum.is_dirty(1));
+    const auto got = host(sum);
+    int wrong = 0;
+    for (int df = 0; df < w2h->last_dof_owned(); ++df) wrong += got[df] != 2.0;
+    CHECK(wrong == 0);
+  }
+  SECTION("a W2 field is refused where the metadata says W2broken, and W2Hbroken needs the kernel's say-so") {
+    const Field plain(w2, "plain"), u(w2, "u"), rm(w2, "rm"), part(w2hb, "part");
+    builtins::setval_c(plain, 1.0);
+    builtins::setval_c(part, 1.0);
+    builtins::setval_c(rm, 0.5);
+    builtins::setval_c(u, 0.0);
+    CHECK_THROWS_WITH(psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, plain, rm),
+                      ContainsSubstring("expects a field on W2broken"));
+    CHECK_THROWS_WITH(psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, part, rm),
+                      ContainsSubstring("expects a field on W2broken"));
+  }
+  SECTION("the mean of the cells' values on side faces, of the two layers' on the faces between them") {
+    const Field broken(w2b, "broken"), u(w2, "u"), rm(w2, "rm");
+    builtins::setval_c(broken, 3.0);
+    broken.set_dirty();
+    builtins::setval_c(rm, 0.5);
+    builtins::setval_c(u, 0.0);
+    psy::invoke(kernels::average_w2b_to_w2_kernel{}, u, broken, rm);
+    CHECK_FALSE(broken.is_dirty(1));
+    const auto got = host(u);
+    int wrong = 0;
+    for (int df = 0; df < w2->last_dof_owned(); ++df) wrong += got[df] != 3.0;
+    CHECK(wrong == 0);
+  }
+}
+
+TEST_CASE("invoke: restrict_masked_w2 writes a W2 field under its W2broken label") {
+  const auto w2 = space(FsKind::W2);
+  const Mesh& mesh = w2->mesh();
+  // One fine cell under each coarse cell, itself: every coarse face is then the fine face, times mask over mask.
+  MeshMap map;
+  map.ncpc_x = 1;
+  map.ncpc_y = 1;
+  lfric::View<int***> cm("cell_map", mesh.ncells_2d_with_ghost(), 1, 1);
+  auto cmh = Kokkos::create_mirror_view(cm);
+  for (int c = 0; c < mesh.ncells_2d_with_ghost(); ++c) cmh(c, 0, 0) = c;
+  Kokkos::deep_copy(cm, cmh);
+  map.cell_map = cm;
+
+  const Field fine(w2, "fine"), mask(w2, "mask"), coarse(w2, "coarse");
+  fill(fine, 0.0);
+  fine.set_dirty();
+  builtins::setval_c(mask, 0.5);
+  builtins::setval_c(coarse, -7.0);
+  psy::invoke(kernels::restrict_masked_w2_kernel{}, coarse, fine, mask, map);
+  CHECK(coarse.is_dirty(1));
+  const auto f = host(fine), got = host(coarse);
+  int wrong = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) {
+    for (int df = 0; df < 4; ++df)
+      for (int k = 0; k < nlayers; ++k) wrong += got[w2->dofmap_host(cell, df) + k] != 0.5 * f[w2->dofmap_host(cell, df) + k] * 2.0;
+    // the bottom face's column runs to the lid: nlayers + 1 values, the last one the top face's
+    for (int k = 0; k <= nlayers; ++k) wrong += got[w2->dofmap_host(cell, 4) + k] != 0.5 * f[w2->dofmap_host(cell, 4) + k] * 2.0;
+  }
+  CHECK(wrong == 0);
+}
+
+TEST_CASE("invoke: a kernel with two quadrature shapes gets basis arrays on both rules, in PSyclone's order") {
+  const auto w3 = space(FsKind::W3), w0 = space(FsKind::W0);
+  const Field out(w3, "out"), in(w0, "in");
+  builtins::setval_c(in, 1.0);
+  const QuadratureXYoZ rule(3, 3, 2);
+  const kernels::QuadratureViews qr(rule);
+  const QuadratureFace qrf(2, 1);
+  psy::invoke(two_rules_probe_kernel{}, out, in, qr, qrf);
+  const auto h = [](const auto& v) { return Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), v); };
+  const auto b3 = h(w3->basis_at(qr.points, false)), b0 = h(w0->basis_at(qr.points, false)),
+             d0 = h(w0->basis_at(qr.points, true));
+  const auto b3f = h(w3->basis_at(qrf.points[2], false)), b0f = h(w0->basis_at(qrf.points[3], false)),
+             d0f = h(w0->basis_at(qrf.points[1], true));
+  const auto wv = h(qr.wqp_v);
+  const r_def expected = b3(0, 0, 1) + 10.0 * b3f(0, 0, 0) + 100.0 * b0(0, 3, 2) + 1000.0 * b0f(0, 5, 1) +
+                         1.0e4 * d0(2, 6, 0) + 1.0e5 * d0f(1, 7, 1) + 1.0e6 * qr.nqp_h + 1.0e7 * 4 +
+                         1.0e8 * qrf.weights[2][1] + 1.0e9 * wv(0);
+  const auto got = host(out);
+  int wrong = 0;
+  for (int cell = 0; cell < w3->mesh().last_edge_cell(); ++cell)
+    for (int k = 0; k < nlayers; ++k) wrong += got[w3->dofmap_host(cell, 0) + k] != expected;
+  CHECK(wrong == 0);
+}
+
+TEST_CASE("invoke: a field vector read through a CROSS or REGION stencil") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  std::array<Field, 3> v{Field(w3, "v1"), Field(w3, "v2"), Field(w3, "v3")};
+  for (int c = 0; c < 3; ++c) {
+    fill(v[c], -1.0e9);  // owned values from the global ids; the halo spoiled until the exchange
+    builtins::inc_a_times_X(r_def(c + 1), v[c]);
+    v[c].set_dirty();
+  }
+  const auto check = [&](const auto kernel, const StencilDofmap& st) {
+    const Field out(w3, "out");
+    psy::invoke(kernel, out, psy::stencil(v, 1));
+    for (const Field& f : v) CHECK_FALSE(f.is_dirty(1));
+    const auto map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.dofmap);
+    const auto size = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st.local_size);
+    std::array<std::vector<r_def>, 3> hv{host(v[0]), host(v[1]), host(v[2])};
+    const auto got = host(out);
+    int wrong = 0;
+    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+      for (int k = 0; k < nlayers; ++k) {
+        r_def sum = 0.0;
+        for (int s = 0; s < size(cell); ++s)
+          for (int c = 0; c < 3; ++c) sum = sum + (c + 1) * (s + 1) * hv[c][map(cell, s, 0) + k];
+        wrong += got[w3->dofmap_host(cell, 0) + k] != sum + 1.0e6 * size(cell);
+      }
+    CHECK(wrong == 0);
+  };
+  SECTION("CROSS") { check(vector_stencil_probe_kernel<psy::CROSS>{}, w3->stencil_cross(1)); }
+  SECTION("REGION") { check(vector_stencil_probe_kernel<psy::REGION>{}, w3->stencil_region(1)); }
+}
+
+// ============================================================================
+// Column-assembled (CMA) operators
+// ============================================================================
+
+TEST_CASE("invoke: GH_COLUMNWISE_OPERATOR kernels assemble, multiply and add column matrices") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int nl = w3->nlayers();
+  const SolverOperator op(w3, w3, "op");
+  fill_operator(op);
+  const ColumnwiseOperator a(w3, w3, "a");
+  ops::columnwise_op_asm(op, a);
+  const ColumnwiseOperator prod = a.product(a, "prod");
+  {
+    const auto m = prod.view().matrix;
+    Kokkos::deep_copy(m, r_solver(0));
+  }
+  ops::columnwise_op_mul(a, a, prod);
+  const ColumnwiseOperator sum = prod.sum(a, "sum");
+  ops::columnwise_op_scaledadd(prod, a, sum, r_solver(2), r_solver(-1));
+  // W3 at lowest order: one dof per cell, so each column matrix is diagonal, entry k the operator's (k, 0, 0).
+  const auto lma = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), op.matrix());
+  const auto ha = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), a.view().matrix);
+  const auto hp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), prod.view().matrix);
+  const auto hs = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sum.view().matrix);
+  REQUIRE(a.view().bandwidth == 1);
+  REQUIRE(a.view().nrow == nl);
+  // Assembled out to the depth-1 halo, as PSyclone computes operators.
+  for (int cell = 0; cell < mesh.last_halo_cell(1); ++cell)
+    for (int k = 0; k < nl; ++k) {
+      const r_solver d = lma(cell * nl + k, 0, 0);
+      REQUIRE(ha(cell, k, 0) == d);
+      REQUIRE(hp(cell, k, 0) == d * d);
+      REQUIRE(hs(cell, k, 0) == r_solver(2) * (d * d) + r_solver(-1) * d);
+    }
 }

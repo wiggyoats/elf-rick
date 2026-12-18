@@ -4,6 +4,7 @@
 // and lfric_xios_write_mod's write_field_generic), calling XIOS through its
 // C interface. The XML (iodef.xml and the files it includes) is LFRic's own,
 // so the files, fields and grids are defined exactly as for the Fortran.
+#include <exception>
 #include "io/output.hpp"
 
 #include <Kokkos_Core.hpp>
@@ -77,17 +78,11 @@ void to_device(const Field& f, const std::vector<r_def>& v) {
   Kokkos::deep_copy(f.data(), h);
 }
 
-// Port of chi2xyz for the coordinate systems the port supports.
-void chi2xyz(const coords::ChiTransform& t, const r_def c1, const r_def c2, const r_def c3, const int panel, r_def& x,
-             r_def& y, r_def& z) {
+// chi2xyz for the coordinate systems the port supports (coords::chi2xyz; output on stretched meshes is not ported).
+void chi2xyz_checked(const coords::ChiTransform& t, const r_def c1, const r_def c2, const r_def c3, const int panel,
+                     r_def& x, r_def& y, r_def& z) {
   if (t.to_stretch) throw std::runtime_error("io: output on stretched meshes is not ported");
-  if (t.xyz) {
-    x = c1;
-    y = c2;
-    z = c3;
-  } else {
-    coords::alphabetar2xyz(c1, c2, c3 + t.scaled_radius, panel, x, y, z);
-  }
+  coords::chi2xyz(t, c1, c2, c3, panel, x, y, z);
 }
 
 struct Coords3 {
@@ -116,7 +111,7 @@ Coords3 sample_chi_xyz(const Coordinates& c, const FunctionSpace& w0) {
           for (int d = 0; d < 3; ++d) p[d] = p[d] + chi[d][i] * basis(0, dfc, dfx);
         }
         const int j = w0.dofmap_host(cell, dfx) + k;
-        chi2xyz(c.transform, p[0], p[1], p[2], ipanel, out.v[0][j], out.v[1][j], out.v[2][j]);
+        chi2xyz_checked(c.transform, p[0], p[1], p[2], ipanel, out.v[0][j], out.v[1][j], out.v[2][j]);
       }
   }
   return out;
@@ -406,6 +401,15 @@ class XiosOutput final : public Output {
     cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
   }
 
+  // write_field_generic for a field the physics store holds: format_field's transpose of the (vdim, hdim) matrix, then the send.
+  void write_columns(const std::string& id, const double* values, const int vdim, const int hdim) override {
+    if (!is_active(id)) return;
+    std::vector<double> data(static_cast<std::size_t>(vdim) * hdim);
+    for (int i = 0; i < vdim; ++i)
+      for (int j = 0; j < hdim; ++j) data[static_cast<std::size_t>(i) * hdim + j] = values[static_cast<std::size_t>(j) * vdim + i];
+    cxios_write_data_k82(id.c_str(), len(id), data.data(), vdim, hdim, -1);
+  }
+
   void finalise() override {
     if (finalised_) return;
     finalised_ = true;
@@ -414,7 +418,11 @@ class XiosOutput final : public Output {
     cxios_finalize();
   }
 
-  ~XiosOutput() override { finalise(); }
+  // Not while an exception unwinds: XIOS finalisation is collective, and the process that threw (a CUDA allocation
+  // failure, say) would wait for the others, which are still in the model; the catch in main then calls MPI_Abort.
+  ~XiosOutput() override {
+    if (std::uncaught_exceptions() == 0) finalise();
+  }
 
  private:
   // Port of register_diagnostics_file.

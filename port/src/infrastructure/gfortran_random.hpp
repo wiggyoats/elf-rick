@@ -16,12 +16,24 @@ class GfortranRandom {
  public:
   // Equivalent to: allocate(seed(n)); seed = seed_value; call random_seed(put=seed)
   // where n is the size reported by gfortran (8 default integers).
-  explicit GfortranRandom(std::int32_t seed_value) {
-    const auto half = static_cast<std::uint32_t>(seed_value);
-    const std::uint64_t word = (static_cast<std::uint64_t>(half) << 32) | half;
+  explicit GfortranRandom(std::int32_t seed_value)
+      : GfortranRandom(std::array<std::int32_t, 8>{seed_value, seed_value, seed_value, seed_value, seed_value,
+                                                   seed_value, seed_value, seed_value}) {}
+
+  // Equivalent to: call random_seed(put=seed) with seed(1:8). libgfortran copies
+  // the values in reverse order into the 32 bytes of state, so seed(8-2i) is the
+  // low half of 64-bit word i and seed(7-2i) the high half (little-endian), and
+  // each word is XORed with gfortran's key.
+  explicit GfortranRandom(const std::array<std::int32_t, 8>& seed) { put(seed); }
+
+  void put(const std::array<std::int32_t, 8>& seed) {
     static constexpr std::array<std::uint64_t, 4> xor_keys = {
         0xbd0c5b6e50c2df49ULL, 0xd46061cd46e1df38ULL, 0xbb4f4d4ed6103544ULL, 0x114a583d0756ad39ULL};
-    for (int i = 0; i < 4; ++i) s_[i] = word ^ xor_keys[i];
+    for (int i = 0; i < 4; ++i) {
+      const std::uint64_t lo = static_cast<std::uint32_t>(seed[7 - 2 * i]);
+      const std::uint64_t hi = static_cast<std::uint32_t>(seed[6 - 2 * i]);
+      s_[i] = ((hi << 32) | lo) ^ xor_keys[i];
+    }
   }
 
   // Equivalent to: call random_number(x) for real(real64) :: x

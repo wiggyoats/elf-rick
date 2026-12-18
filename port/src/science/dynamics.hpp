@@ -24,7 +24,7 @@
 
 namespace lfric::kernels {
 
-using FaceBasis = Kokkos::View<const r_def****>;  // (component, df, point, face)
+using FaceBasis = lfric::View<const r_def****>;  // (component, df, point, face)
 
 }  // namespace lfric::kernels
 
@@ -33,7 +33,7 @@ namespace lfric::ops {
 // A function space's basis at the points of a face quadrature rule.
 inline kernels::FaceBasis face_basis(const FunctionSpace& fs, const QuadratureFace& q) {
   const kernels::Basis first = fs.basis_at(q.points[0], false);
-  Kokkos::View<r_def****> out("basis_face", first.extent(0), first.extent(1), q.np, 4);
+  lfric::View<r_def****> out("basis_face", first.extent(0), first.extent(1), q.np, 4);
   const auto host = Kokkos::create_mirror_view(out);
   for (int face = 0; face < 4; ++face) {
     const auto b = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), fs.basis_at(q.points[face], false));
@@ -45,10 +45,6 @@ inline kernels::FaceBasis face_basis(const FunctionSpace& fs, const QuadratureFa
   return out;
 }
 
-// For each cell and side face, which face of the neighbouring cell it is (calc_face_id_in_adjacent_cell, zero-based).
-// A kernel with meta_mesh adjacent_face gets this from psy::invoke; this is the same array for hand-written loops.
-inline Kokkos::View<const int**> adjacent_face(const Mesh& mesh) { return psy::detail::adjacent_face_of(mesh); }
-
 // phi = the geopotential at the W3 nodes. (An owned-cell loop over discontinuous fields: PSyclone makes no halo
 // exchange, and neither does invoke.)
 inline void compute_geopotential(const Field& phi, const Field& height_w3, const r_def gravity,
@@ -56,13 +52,14 @@ inline void compute_geopotential(const Field& phi, const Field& height_w3, const
   psy::invoke(kernels::compute_geopotential_kernel{}, phi, height_w3, gravity, planet_radius, shallow);
 }
 
-// coriolis = the W2 operator for the Coriolis term on the sphere.
+// coriolis = the W2 operator for the Coriolis term (f_lat, in radians: the f-plane's latitude on a planar mesh).
 inline void compute_coriolis_matrix(const Operator& coriolis, const Coordinates& c, const r_def scaled_omega,
-                                    const kernels::QuadratureViews& q) {
+                                    const r_def f_lat, const kernels::QuadratureViews& q) {
   check_coordinates(c);
   if (q.nqp_h * q.nqp_v > kernels::max_nqp) throw std::runtime_error("compute_coriolis_matrix: quadrature too large");
-  psy::invoke(kernels::compute_coriolis_matrix_kernel{c.transform}, coriolis, c.chi, c.panel_id, scaled_omega,
-              0.0 /* f_lat: f-plane only */, q);
+  const bool planar = !coriolis.fs_from().mesh().is_spherical();
+  psy::invoke(kernels::compute_coriolis_matrix_kernel{c.transform, planar}, coriolis, c.chi, c.panel_id, scaled_omega,
+              f_lat, q);
 }
 
 // The fields a pressure-gradient calculation reads, brought up to date. moist_dyn_fac is the third moisture factor

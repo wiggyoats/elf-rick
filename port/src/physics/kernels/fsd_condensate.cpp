@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cloud_config_mod.hpp"
 #include "physics/um/modules/extrusion_config_mod.hpp"
@@ -87,12 +88,14 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   rad_input_mod::init(ctx.config);
 
   const int32_t ndf_wth = r.i4s("ndf_wtheta"), ndf_farr = r.i4s("ndf_ads1_f_arr");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("fsd_condensate_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     fsd_condensate_code(r.i4s("nlayers_sigma_ml"), r.r8("sigma_ml_data"), r.r8("f_arr_data"),
                         r.r8("area_fraction_data"), r.r8("frozen_fraction_data"), r.r8("cca_data"),
                         r.r8("dz_wth_data"), r.r8("delta_data"), ndf_wth, r.i4s("undf_wtheta"),
                         r.i4("map_wtheta") + (cell - 1) * ndf_wth, ndf_farr, r.i4s("undf_ads1_f_arr"),
                         r.i4("map_ads1_f_arr") + (cell - 1) * ndf_farr);
+  });
 }
 
 }  // namespace

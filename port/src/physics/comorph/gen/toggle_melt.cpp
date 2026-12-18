@@ -48,7 +48,15 @@ void toggle_melt(int n_points, int nc, int* index_ic_p, lg l_switch_on, float* l
       coefs_temp(ic, i_0) = (coefs_temp(ic, i_0) - (coefs_melt(ic, i_0) * lrcp));
     } }
   } else {
-    throw std::runtime_error("toggle_melt: lines 125-134 not ported (not run in the BOMEX reference)");
+    // switching melting off: take the melting's contribution back off the T,q solve's coefficients
+    { const int _e1 = nc;
+    for (ic2 = 1; ic2 <= _e1; ++ic2) {
+      ic = index_ic(ic2);
+      lrcp = (l_fus(ic) / cp_tot(ic));
+      coefs_temp(ic, i_q) = (coefs_temp(ic, i_q) + (coefs_melt(ic, i_q) * lrcp));
+      coefs_temp(ic, i_t) = (coefs_temp(ic, i_t) + (coefs_melt(ic, i_t) * lrcp));
+      coefs_temp(ic, i_0) = (coefs_temp(ic, i_0) + (coefs_melt(ic, i_0) * lrcp));
+    } }
   }
   { const int _e2 = nc;
   for (ic2 = 1; ic2 <= _e2; ++ic2) {
@@ -91,7 +99,24 @@ void toggle_melt(int n_points, int nc, int* index_ic_p, lg l_switch_on, float* l
     l_melt(ic) = l_switch_on;
   } }
   if (((l_trunc_mlt_p != nullptr) && ((!l_switch_on)))) {
-    throw std::runtime_error("toggle_melt: lines 200-224 not ported (not run in the BOMEX reference)");
+    // the receiving liquid species' rates were truncated: undo modify_coefs_liq's subtraction of the melting
+    { const int _e6 = nc;
+    for (ic2 = 1; ic2 <= _e6; ++ic2) {
+      ic = index_ic(ic2);
+      if (l_trunc_mlt(ic, i_ice)) {
+        coefs_cond_mlt(ic, i_q) = (coefs_cond_mlt(ic, i_q) + coefs_melt(ic, i_q));
+        coefs_cond_mlt(ic, i_t) = (coefs_cond_mlt(ic, i_t) + coefs_melt(ic, i_t));
+        coefs_cond_mlt(ic, i_0) = (coefs_cond_mlt(ic, i_0) + coefs_melt(ic, i_0));
+        coefs_q_vap(ic, i_q) = (coefs_q_vap(ic, i_q) + coefs_melt(ic, i_q));
+        coefs_q_vap(ic, i_t) = (coefs_q_vap(ic, i_t) + coefs_melt(ic, i_t));
+        coefs_q_vap(ic, i_0) = (coefs_q_vap(ic, i_0) + coefs_melt(ic, i_0));
+        lrcp = ((l_sub(ic) - l_fus(ic)) / cp_tot(ic));
+        coefs_temp(ic, i_q) = (coefs_temp(ic, i_q) + (coefs_melt(ic, i_q) * lrcp));
+        coefs_temp(ic, i_t) = (coefs_temp(ic, i_t) + (coefs_melt(ic, i_t) * lrcp));
+        coefs_temp(ic, i_0) = (coefs_temp(ic, i_0) + (coefs_melt(ic, i_0) * lrcp));
+        l_trunc_mlt(ic, i_ice) = false;
+      }
+    } }
   }
   return;
 }

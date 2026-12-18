@@ -8,6 +8,8 @@
 #include <stdexcept>
 
 #include "physics/fortran.hpp"
+#include "physics/um/modules/stochastic_physics_run_mod.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/jules/modules/jules_control_init_mod.hpp"
 #include "physics/jules/modules/jules_exp_types_mod.hpp"
 #include "physics/jules/modules/c_kappai_mod.hpp"
@@ -18,6 +20,7 @@
 #include "physics/jules/modules/jules_soil_mod.hpp"
 #include "physics/jules/modules/jules_urban_mod.hpp"
 #include "physics/jules/modules/jules_vegetation_mod.hpp"
+#include "physics/jules/dust_srce.hpp"
 #include "physics/jules/sparm_jls.hpp"
 #include "physics/jules/tilepts_jls.hpp"
 #include "physics/jules/physiol_jls.hpp"
@@ -29,7 +32,7 @@
 #include "physics/kcap.hpp"
 #include "physics/um/buoy_tq.hpp"
 #include "physics/um/farray.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
+#include "physics/um/modules/aerosol_config_mod.hpp"
 #include "physics/um/modules/bl_option_mod.hpp"
 #include "physics/um/qsat_mod.hpp"
 #include "physics/um/modules/gas_calc_all_mod.hpp"
@@ -46,7 +49,16 @@ namespace lfric::physics {
 namespace {
 // c_z0h_z0m: z0h_z0m(1:npft) from the jules_pftparm groups, z0h_z0m(npft+1:ntype) from jules_nvegparm
 std::vector<double> g_z0h_z0m;
-std::vector<double> z0h_z0m_tiles() { return g_z0h_z0m; }
+// (jules_land_sf_explicit sets the pft and soil ratios to the perturbed values with RP2b)
+std::vector<double> z0h_z0m_tiles() {
+  namespace rp = stochastic_physics_run_mod;
+  std::vector<double> z = g_z0h_z0m;
+  if (rp::l_rp2 && rp::i_rp_scheme == rp::i_rp2b) {
+    for (int n = 1; n <= jules_surface_types_mod::npft; ++n) z[n - 1] = rp::z0hm_pft_rp[n - 1];
+    z[jules_surface_types_mod::soil - 1] = rp::z0hm_soil_rp[rp::rp_idx - 1];
+  }
+  return z;
+}
 }  // namespace
 
 void jules_exp_code(
@@ -221,9 +233,10 @@ void jules_exp_code(
   (void)nlayers;
   (void)second_of_day;
   constexpr int ndiv = 6;  // dust_parameters_mod (l_twobin_dust = .false.)
+  constexpr int ndivl = 6;
   const int nice_use = jules_sea_seaice_mod::nice_use;
-  const int n = seg_len;
-  const int nh = seg_len_halo;
+  const int n_all = seg_len;
+  const int nh_all = seg_len_halo;
   if (nice_use != n_sea_ice_tile) throw std::runtime_error("jules_exp: nice_use /= n_sea_ice_tile");
   const bool z0h_eff_wanted = z0h_eff != nullptr;
   const bool chr10m_wanted = chr10m != nullptr;
@@ -238,35 +251,74 @@ void jules_exp_code(
     for (int i = 1; i < len; ++i) mx = sizes[i] > mx ? sizes[i] : mx;
     return mx;
   };
-  const int tile_maxsize = max_of(tile_stencil_size, nh);
-  const int u_maxsize = max_of(u_w3_stencil_size, nh);
-  const int v_maxsize = max_of(v_w3_stencil_size, nh);
-  const int sea_u_maxsize = max_of(sea_u_w3_stencil_size, nh);
-  const int sea_v_maxsize = max_of(sea_v_w3_stencil_size, nh);
-  auto tile_st = [&](int d, int m, int i) { return tile_stencil[(d - 1) + (m - 1) * ndf_tile + (i - 1) * ndf_tile * tile_maxsize]; };
-  auto u_st = [&](int d, int m, int i) { return u_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * u_maxsize]; };
-  auto v_st = [&](int d, int m, int i) { return v_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * v_maxsize]; };
-  auto su_st = [&](int d, int m, int i) { return sea_u_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * sea_u_maxsize]; };
-  auto sv_st = [&](int d, int m, int i) { return sea_v_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * sea_v_maxsize]; };
-  auto mwth = [&](int d, int i) { return map1(map_wth, ndf_wth, d, i); };
-  auto mw3 = [&](int d, int i) { return map1(map_w3, ndf_w3, d, i); };
-  auto m2d = [&](int d, int i) { return map1(map_2d, ndf_2d, d, i); };
-  auto mtile = [&](int d, int i) { return map1(map_tile, ndf_tile, d, i); };
-  auto mpft = [&](int d, int i) { return map1(map_pft, ndf_pft, d, i); };
-  auto msnow = [&](int d, int i) { return map1(map_snow, ndf_snow, d, i); };
-  auto msoil = [&](int d, int i) { return map1(map_soil, ndf_soil, d, i); };
-  auto msmtile = [&](int d, int i) { return map1(map_smtile, ndf_smtile, d, i); };
-  auto msice = [&](int d, int i) { return map1(map_sice, ndf_sice, d, i); };
-  auto msurf = [&](int d, int i) { return map1(map_surf, ndf_surf, d, i); };
-  auto mdust = [&](int d, int i) { return map1(map_dust, ndf_dust, d, i); };
+  const int tile_maxsize = max_of(tile_stencil_size, nh_all);
+  const int u_maxsize = max_of(u_w3_stencil_size, nh_all);
+  const int v_maxsize = max_of(v_w3_stencil_size, nh_all);
+  const int sea_u_maxsize = max_of(sea_u_w3_stencil_size, nh_all);
+  const int sea_v_maxsize = max_of(sea_v_w3_stencil_size, nh_all);
+  auto tile_st_g = [&](int d, int m, int i) { return tile_stencil[(d - 1) + (m - 1) * ndf_tile + (i - 1) * ndf_tile * tile_maxsize]; };
+  auto u_st_g = [&](int d, int m, int i) { return u_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * u_maxsize]; };
+  auto v_st_g = [&](int d, int m, int i) { return v_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * v_maxsize]; };
+  auto su_st_g = [&](int d, int m, int i) { return sea_u_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * sea_u_maxsize]; };
+  auto sv_st_g = [&](int d, int m, int i) { return sea_v_w3_stencil[(d - 1) + (m - 1) * ndf_w3 + (i - 1) * ndf_w3 * sea_v_maxsize]; };
   // Fortran f(idx) = f[idx - 1]
   auto at = [](auto* a, int idx) -> decltype(a[0])& { return a[idx - 1]; };
 
+  const int k_blend_uv = 1, k_blend_tq = 1;
+
+  // buddy_sea: the coastal stencil indexes the whole-domain (halo included) land fraction and surface winds with
+  // absolute cell numbers. Those four fields are built once for the whole domain; every column chunk reads them
+  // through coast.mapi and the rest of its work uses chunk-local arrays.
+  A2<double> flandg_all, u_1_all, v_1_all, u_0_all, v_0_all;
+  const bool buddy_full = jules_sea_seaice_mod::buddy_sea_on;
+  if (buddy_full) {
+    flandg_all = A2<double>(1, nh_all, 1, 1);
+    u_1_all = A2<double>(1, nh_all, 1, 1, 0.0);
+    v_1_all = A2<double>(1, nh_all, 1, 1, 0.0);
+    u_0_all = A2<double>(1, nh_all, 1, 1, 0.0);
+    v_0_all = A2<double>(1, nh_all, 1, 1, 0.0);
+    for (int i = 1; i <= nh_all; ++i) {
+      flandg_all(i, 1) = 0.0;
+      for (int nn = 1; nn <= n_land_tile; ++nn)
+        flandg_all(i, 1) = flandg_all(i, 1) + at(tile_fraction, tile_st_g(1, 1, i) + nn - 1);
+      u_1_all(i, 1) = at(u_in_w3, u_st_g(1, 1, i) + k_blend_uv - 1);
+      v_1_all(i, 1) = at(v_in_w3, v_st_g(1, 1, i) + k_blend_uv - 1);
+      u_0_all(i, 1) = at(sea_u_current, su_st_g(1, 1, i));
+      v_0_all(i, 1) = at(sea_v_current, sv_st_g(1, 1, i));
+    }
+    // a cell with no sea and no ice tile is land (the owned cells only, as in the sea-ice loop below)
+    for (int i = 1; i <= n_all; ++i) {
+      double ice = 0.0;
+      for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn)
+        ice = ice + at(tile_fraction, tile_st_g(1, 1, i) + nn - 1);
+      if (at(tile_fraction, tile_st_g(1, 1, i) + first_sea_tile - 1) == 0.0 && ice == 0.0) flandg_all(i, 1) = 1.0;
+    }
+  }
+
+  // The columns are independent: they are processed in fixed chunks, in parallel. Inside a chunk the column index i
+  // runs 1..n and the dof maps and stencils are read at column c0 + i. theta_field_sizes is thread_local.
+  for_column_chunks("jules_exp", n_all, [&](const int c0, const int n) {
+  const int nh = n;
+  auto mwth = [&](int d, int i) { return map1(map_wth, ndf_wth, d, c0 + i); };
+  auto mw3 = [&](int d, int i) { return map1(map_w3, ndf_w3, d, c0 + i); };
+  auto m2d = [&](int d, int i) { return map1(map_2d, ndf_2d, d, c0 + i); };
+  auto mtile = [&](int d, int i) { return map1(map_tile, ndf_tile, d, c0 + i); };
+  auto mpft = [&](int d, int i) { return map1(map_pft, ndf_pft, d, c0 + i); };
+  auto msnow = [&](int d, int i) { return map1(map_snow, ndf_snow, d, c0 + i); };
+  auto msoil = [&](int d, int i) { return map1(map_soil, ndf_soil, d, c0 + i); };
+  auto msmtile = [&](int d, int i) { return map1(map_smtile, ndf_smtile, d, c0 + i); };
+  auto msice = [&](int d, int i) { return map1(map_sice, ndf_sice, d, c0 + i); };
+  auto msurf = [&](int d, int i) { return map1(map_surf, ndf_surf, d, c0 + i); };
+  auto mscal = [&](int d, int i) { return map1(map_scal, ndf_scal, d, c0 + i); };
+  auto mdust = [&](int d, int i) { return map1(map_dust, ndf_dust, d, c0 + i); };
+  auto tile_st = [&](int d, int m, int i) { return tile_st_g(d, m, c0 + i); };
+  auto u_st = [&](int d, int m, int i) { return u_st_g(d, m, c0 + i); };
+  auto v_st = [&](int d, int m, int i) { return v_st_g(d, m, c0 + i); };
+  auto su_st = [&](int d, int m, int i) { return su_st_g(d, m, c0 + i); };
+  auto sv_st = [&](int d, int m, int i) { return sv_st_g(d, m, c0 + i); };
   theta_field_sizes::t_i_length = n;  // um_sizes_init(ncells)
   theta_field_sizes::t_j_length = 1;
-  atm_fields_bounds_mod::set_bounds(n, 1, nlayers);
 
-  const int k_blend_uv = 1, k_blend_tq = 1;
 
   // land fraction
   A2<double> flandg(1, nh, 1, 1);
@@ -348,12 +400,17 @@ void jules_exp_code(
     coast.mapi = A2<int>(1, n, 1, coast.stencil_i);
     coast.mapj = A2<int>(1, 1, 1, 1);
     const int n_surf_tile = jules_control_init_mod::n_surf_tile;
-    for (int i = 1; i <= seg_len; ++i) {
-      for (int m = 1; m <= tile_stencil_size[i - 1]; ++m) coast.mapi(i, m) = tile_st(1, m, i) / n_surf_tile + 1;
+    for (int i = 1; i <= n; ++i) {
+      for (int m = 1; m <= tile_stencil_size[c0 + i - 1]; ++m) coast.mapi(i, m) = tile_st(1, m, i) / n_surf_tile + 1;
       // Corners of the cube sphere: the missing point is set to the central point
-      if (tile_stencil_size[i - 1] == 8) coast.mapi(i, 9) = tile_st(1, 1, i) / n_surf_tile + 1;
+      if (tile_stencil_size[c0 + i - 1] == 8) coast.mapi(i, 9) = tile_st(1, 1, i) / n_surf_tile + 1;
     }
     coast.mapj(1, 1) = 1;
+    coast.flandg_all = flandg_all.view();
+    coast.u_1_all = u_1_all.view();
+    coast.v_1_all = v_1_all.view();
+    coast.u_0_all = u_0_all.view();
+    coast.v_0_all = v_0_all.view();
   } else {
     for (int i = 1; i <= nh; ++i) {
       flandfac(i, 1) = 1.0;
@@ -433,10 +490,12 @@ void jules_exp_code(
     LS.z0m_surft = Z2(lf, n_land_tile);
     LS.anthrop_heat_surft = Z2(lf, n_land_tile);
     LS.fsmc_pft = Z2(lf, npft);
+    LS.u_s_std_surft = Z2(lf, n_land_tile);
     LS.l_emis_surft_set = B1(n_land_tile, false);
     LS.ho2r2_orog_gb = Z1(lf);
     LS.sil_orog_land_gb = Z1(lf);
-    LS.diff_frac = Z1(lf);
+    LS.diff_frac = Z1(n);  // (per column, indexed by land_index in physiol)
+    LS.albobs_scaling_surft = Z3(lf, jules_surface_types_mod::ntype, jules_radiation_mod::l_spec_albedo ? 2 : 1);
     LS.surf_hgt_surft = Z2(lf, n_land_tile);
     LS.lw_down_elevcorr_surft = Z2(lf, n_land_tile);
     LS.snowdep_surft = Z2(lf, n_land_tile);
@@ -486,7 +545,7 @@ void jules_exp_code(
     LS.resp_s_tot_soilt = A1<double>(1, lf);
     LS.z0h_z0m = z0h_z0m_tiles();
     if (jules_vegetation_mod::can_rad_mod == 6)
-      for (int l = 1; l <= lf; ++l) LS.diff_frac(l) = 0.4;
+      for (int i = 1; i <= n; ++i) LS.diff_frac(i) = 0.4;
     int l = 0;
     for (int i = 1; i <= n; ++i)
       if (flandg(i, 1) > 0.0) LS.land_index(++l) = i;
@@ -566,7 +625,17 @@ void jules_exp_code(
       }
       if (LS.smvcst_soilt(l, 1, 1) > 0.0) LS.l_soil_point(l) = true;
     }
-    if (jules_radiation_mod::l_albedo_obs) throw std::runtime_error("jules_exp: l_albedo_obs not ported");
+    // Scaling factors needed for use in surface exchange code
+    if (jules_radiation_mod::l_albedo_obs) {
+      const int rad_nband = jules_radiation_mod::l_spec_albedo ? 2 : 1;
+      for (l = 1; l <= lf; ++l) {
+        const int i = LS.land_index(l);
+        if (flandg(i, 1) > 0.0)
+          for (int nb = 1; nb <= rad_nband; ++nb)
+            for (int ii = 1; ii <= n_land_tile; ++ii)
+              LS.albobs_scaling_surft(l, ii, nb) = at(albedo_obs_scaling, mscal(1, i) + n_land_tile * (nb - 1) + ii - 1);
+      }
+    }
     for (int i = 1; i <= n; ++i) LS.cosz_ij(i, 1) = at(cos_zen_angle, m2d(1, i));
     for (l = 1; l <= lf; ++l) {
       const int i = LS.land_index(l);
@@ -601,7 +670,7 @@ void jules_exp_code(
   }
   A2<double> photosynth_act_rad(1, n, 1, 1, 0.0);
   const bool have_land = land_field > 0;
-  const int ssi_pts = seg_len;
+  const int ssi_pts = n;
   for (int i = 1; i <= n; ++i) {
     if (flandg(i, 1) < 1.0) ainfo.ssi_index(i) = i;
     ainfo.fssi_ij(i, 1) = 1.0 - flandg(i, 1);
@@ -878,10 +947,42 @@ void jules_exp_code(
     }
   }
 
-  // dust: l_dust_flux_only is .false.
+  // dust: the CLASSIC dust emission fluxes (l_dust_flux_only, i_dust = i_dust_flux for glomap_mode ukca and dust_and_clim)
   A3<double> dust_flux(1, n, 1, 1, 1, ndiv);
   for (int k = 1; k <= ndiv; ++k)
     for (int i = 1; i <= n; ++i) dust_flux(i, 1, k) = 0.0;
+  if (have_land && (aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_ukca ||
+      aerosol_config_mod::glomap_mode == aerosol_config_mod::glomap_mode_dust_and_clim)) {
+    const int lf = land_field;
+    const int ntiles = n_land_tile;
+    A1<double> rhostar_land(1, lf), sand_land(1, lf), clay_land(1, lf), dust_emsc_land(1, lf), fland_l(1, lf);
+    A2<double> mrel_land(1, lf, 1, ndivl), soil_layer_moisture(1, lf, 1, sm_levels);
+    for (int l = 1; l <= lf; ++l) {
+      const int i = LS.land_index(l);
+      fland_l(l) = flandg(i, 1);
+      rhostar_land(l) = rhostar(i, 1);
+      sand_land(l) = at(soil_sand_2d, m2d(1, i));
+      clay_land(l) = at(soil_clay_2d, m2d(1, i));
+      for (int k = 1; k <= ndivl; ++k) mrel_land(l, k) = at(dust_div_mrel, mdust(1, i) + k - 1);
+      dust_emsc_land(l) = 1.0;
+      for (int m = 1; m <= sm_levels; ++m) soil_layer_moisture(l, m) = at(soil_moisture, msoil(1, i) + m - 1);
+    }
+    A3<double> dust_flux_surft(1, lf, 1, ntiles, 1, ndiv);
+    dust_srce(lf, ntiles, LS.surft_pts.view(), LS.surft_index.view(), fland_l.view(), LS.tstar_surft.view(),
+              rhostar_land.view(), soil_layer_moisture.view(), LS.snow_surft.view(), LS.u_s_std_surft.view(),
+              mrel_land.view(), clay_land.view(), sand_land.view(), LS.ho2r2_orog_gb.view(), dust_emsc_land.view(),
+              dust_flux_surft.view());
+    A2<double> dust_emiss_frac(1, lf, 1, ntiles);
+    dust_calc_emiss_frac(lf, ntiles, LS.surft_pts.view(), LS.surft_index.view(), LS.frac_surft.view(),
+                         LS.lai_pft.view(), dust_emiss_frac.view());
+    for (int idiv = 1; idiv <= ndiv; ++idiv)
+      for (int m = 1; m <= ntiles; ++m)
+        for (int k = 1; k <= LS.surft_pts(m); ++k) {
+          const int l = LS.surft_index(k, m);
+          const int i = LS.land_index(l);
+          dust_flux(i, 1, idiv) = dust_flux(i, 1, idiv) + dust_flux_surft(l, m, idiv) * dust_emiss_frac(l, m);
+        }
+  }
 
   // output fields
   for (int i = 1; i <= n; ++i) {
@@ -949,6 +1050,9 @@ void jules_exp_code(
     at(ashtf_prime_tile, mtile(1, i) + first_sea_tile - 1) = ashtf_prime_sea(i, 1);
     at(dtstar_tile, mtile(1, i) + first_sea_tile - 1) = dtstar_sea(i, 1);
   }
+  // only used with multi-category sea ice
+  if (n_sea_ice_tile > 1)
+    for (int i = 1; i <= n; ++i) at(rhokh_tile, mtile(1, i) + first_sea_tile - 1) = rhokh_sea(i, 1);
   for (int nn = first_sea_ice_tile; nn <= first_sea_ice_tile + n_sea_ice_tile - 1; ++nn) {
     const int i_sice = nn - first_sea_ice_tile + 1;
     for (int i = 1; i <= n; ++i) {
@@ -1043,6 +1147,7 @@ void jules_exp_code(
   (void)ndf_soil;
   (void)ndf_smtile;
   (void)ndf_scal;
+  });
 }
 
 namespace {

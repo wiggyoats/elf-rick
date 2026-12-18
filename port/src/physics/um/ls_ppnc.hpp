@@ -23,6 +23,8 @@ struct LsPpncArgs {
   double *precfrac_k = nullptr, *precfrac_fall = nullptr;  // precfrac_k: level k of the prognostic fraction
   int niters_mp = 0;
   const double *uk = nullptr, *vk = nullptr, *ukp1 = nullptr, *vkp1 = nullptr;
+  // process rates (mphys_diags_mod) at this level: written when the l_*_diag switch is on
+  double *praut = nullptr, *pracw = nullptr, *piacw = nullptr, *psacw = nullptr;
 };
 
 // ls_ppnc_mod: ls_ppnc

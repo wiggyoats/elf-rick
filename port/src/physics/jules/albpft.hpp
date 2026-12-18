@@ -2,7 +2,7 @@
 // plant functional types (two-stream).
 //
 // can_rad_mod is passed in place of the USEd jules_vegetation_mod variable. Not ported (throws):
-// albpft_call /= 0 (l_albedo_obs), l_rp2, orient other than 0 / 1. albobs_scaling_surft is therefore
+// albpft_call /= 0 (l_albedo_obs: albpft_jls_mod.hpp's generated albpft does those), l_rp2, orient other than 0 / 1. albobs_scaling_surft is therefore
 // never used and is not passed.
 #pragma once
 

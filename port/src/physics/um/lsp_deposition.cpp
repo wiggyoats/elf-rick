@@ -1,5 +1,6 @@
 // lsp_deposition (UM large_scale_precipitation/lsp_deposition.f90).
 // Ported with the generic ice PSD (l_psd); the older intercept-based distribution is not ported.
+#include "physics/scratch_alloc.hpp"
 #include "physics/um/lsp_deposition.hpp"
 
 #include <stdexcept>
@@ -28,9 +29,9 @@ void lsp_deposition(int points, float timestep, float* q, float* qcl, float* qcf
                     float* cfltransfer, float* cfftransfer, const bool* l_use_agg_vt) {
   using mphys_inputs_mod::l_diff_icevt;
   if (free_tracers_inputs_mod::l_wtrac) throw std::runtime_error("lsp_deposition: l_wtrac not ported");
-  std::vector<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
-  std::vector<float> tempw_dep(points), tempw_sub(points), dqi_dep(points), dqi_sub(points);
-  std::vector<int> ix(points + 1);
+  svec<float> qcf_nofall(points), m_1(points), m_0p5_dip3(points), m_0p5_dicp3(points);
+  svec<float> tempw_dep(points), tempw_sub(points), dqi_dep(points), dqi_sub(points);
+  svec<int> ix(points + 1);
   (void)ice_type; (void)tcg;
   float aplusb, dqi, dqil, cfltemp, deltacf, deltacfl;
 

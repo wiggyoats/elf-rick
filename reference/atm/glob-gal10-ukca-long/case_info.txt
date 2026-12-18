@@ -1,0 +1,24 @@
+mesh_C12 dt=1800 steps=24 opts=C12,um_dump,l70_40km,ukca
+needs: file:$DESTINATION_DIRECTORY 
+needs: file:iodef.xml $ROSE_SUITE_DIR/app/lfric_atm/file/iodef_gal_nwp.xml
+needs: file:lut $BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1
+needs: file:precalc $BIG_DATA_DIR/um_aux/spectral/ga7_1
+needs: file:spec $SOURCE_ROOT/socrates/data/spectra/ga9
+needs: file:mesh_C12.nc $MESH_DIR/mesh_C12.nc
+files: aerosols_ancil_path = 'aerosol_clims/glomap/qrclim.aerosols70.fixed'
+files: ancil_directory = '$BIG_DATA_DIR/ancils/basic-gal/yak/C12'
+files: hydtop_ancil_path = 'hydrol_lsh/hydrosheds/qrparm.hydtop'
+files: land_area_ancil_path = 'land_sea_mask/etop01/qrparm.landfrac'
+files: orography_mean_ancil_path = 'orography/gmted_ramp2/qrparm.orog'
+files: orography_subgrid_ancil_path = 'orography/gmted_ramp2/qrparm.orog'
+files: ozone_ancil_path = 'ozone/sparc/1994-2005/qrclim.ozone_L70_O70'
+files: plant_func_ancil_path = 'vegetation/func_type_modis/qrparm.veg.func.fixed'
+files: sea_ancil_path = 'general_sea/GlobColour/qrclim.sea'
+files: sea_ice_ancil_path = 'sstice/hadisst_6190/qrclim.sstice_ice'
+files: soil_ancil_path = 'soil_parameters/hwsd_vg/qrparm.soil.fixed'
+files: soil_dust_ancil_path = 'soil_dust/hwsd/qrparm.soil.dust.one_mrel'
+files: soil_rough_ancil_path = 'soil_roughness/prigent12/qrparm.soil_roughness'
+files: sst_ancil_path = 'sstice/hadisst_6190/qrclim.sstice_sst'
+files: start_dump_directory = '$BIG_DATA_DIR/start_dumps/nwp-gal9/apps1.1'
+files: start_dump_filename = 'nwp-gal9_N320L70_C12L70'
+files: surface_frac_ancil_path = 'vegetation/fractions_cci/qrparm.veg.frac.fixed'

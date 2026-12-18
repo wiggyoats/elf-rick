@@ -10,7 +10,7 @@
 //      asteps_since_triffid, gpp_gb_acc, gpp_pft_acc (l_triffid throws), rootc_cpft, dvi_cpft (crop: l_crop
 //      throws), sthu_irr_soilt, frac_irr_soilt, frac_irr_surft, gs_irr_surft, wt_ext_irr_surft, gc_irr_surft
 //      (irrigation: l_irrig_dmd is .FALSE. in LFRic), v_close_pft, v_open_pft (l_use_pft_psi throws),
-//      t_home_gb, t_growth_gb (Farquhar only), albobs_scaling_surft (l_albedo_obs throws).
+//      t_home_gb, t_growth_gb (Farquhar only), albobs_scaling_surft (l_albedo_obs: albpft_call 2 through the generated albpft).
 //    Their Fortran-side values are therefore left untouched, except smc_irr_soilt, which the Fortran always
 //    zeroes and which is kept.
 //  * Added arguments for module variables of ancil_info: nsoilt (must be 1) and dim_cslayer.
@@ -23,7 +23,7 @@
 // jules_surface_types_mod (npft, ntype, soil, and lake from init_albedo), atm_fields_bounds_mod::tdims,
 // theta_field_sizes (t_i_length), jules_soil_mod::dzsoil, planet constants.
 //
-// Not ported (throws): nsoilt /= 1, l_triffid, l_crop, l_use_pft_psi, l_albedo_obs, l_rp2,
+// Not ported (throws): nsoilt /= 1, l_triffid, l_crop, l_use_pft_psi, l_rp2,
 // l_co2_interactive, l_moruses_storage / l_moruses_emissivity, can_rad_mod 1 and 4, plus the options
 // listed in sf_stom.hpp.
 #pragma once
@@ -61,6 +61,6 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
              V2<double> terpene_pft, V1<double> methanol_gb, V2<double> methanol_pft, V1<double> acetone_gb,
              V2<double> acetone_pft, V2<double> fapar_diag_pft, V2<double> apar_diag_pft, V1<double> apar_diag_gb,
              V2<double> smc_irr_soilt, V3<double> bexp_soilt, V3<double> sathh_soilt, V1<bool> l_soil_point,
-             V1<double> diff_frac);
+             V1<double> diff_frac, V3<double> albobs_scaling_surft);
 
 }  // namespace lfric::physics

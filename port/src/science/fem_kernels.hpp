@@ -24,9 +24,9 @@
 
 namespace lfric::kernels {
 
-using Matrix = Kokkos::View<r_def***>;
-using ConstMatrix = Kokkos::View<const r_def***>;
-using Weights = Kokkos::View<const r_def*>;
+using Matrix = lfric::View<r_def***>;
+using ConstMatrix = lfric::View<const r_def***>;
+using Weights = lfric::View<const r_def*>;
 
 inline constexpr int max_nqp = 64;       // quadrature points per cell
 inline constexpr int max_ndf_vector = 36; // W2 at element order 1
@@ -43,7 +43,7 @@ struct QuadratureViews {
   QuadratureViews() = default;
   explicit QuadratureViews(const QuadratureXYoZ& q)
       : nqp_h(q.np_xy), nqp_v(q.np_z), wqp_h_host(q.weights_xy), wqp_v_host(q.weights_z) {
-    Kokkos::View<r_def*> wh("wqp_h", nqp_h), wv("wqp_v", nqp_v);
+    lfric::View<r_def*> wh("wqp_h", nqp_h), wv("wqp_v", nqp_v);
     auto wh_host = Kokkos::create_mirror_view(wh);
     auto wv_host = Kokkos::create_mirror_view(wv);
     for (int i = 0; i < nqp_h; ++i) wh_host(i) = q.weights_xy[i];
@@ -80,6 +80,7 @@ KOKKOS_INLINE_FUNCTION void gather_chi(const Geometry& g, const int cell, const 
 // (sci_compute_mass_matrix_kernel_w2_mod.F90, compute_mass_matrix_kernel_w2_type)
 struct compute_mass_matrix_w2_kernel {
   static constexpr const char* name = "compute_mass_matrix_w2";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_W2, psy::ANY_W2),               // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -145,6 +146,7 @@ struct compute_mass_matrix_w2_kernel {
 template <class Real>
 struct compute_mass_matrix_w_scalar_kernel {
   static constexpr const char* name = "compute_mass_matrix_w_scalar";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(2), psy::ANY_SPACE(2)),   // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -197,6 +199,7 @@ struct compute_mass_matrix_w_scalar_kernel {
 // (sci_compute_mass_matrix_kernel_w1_mod.F90, compute_mass_matrix_kernel_w1_type)
 struct compute_mass_matrix_w1_kernel {
   static constexpr const char* name = "compute_mass_matrix_w1";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::W1),                       // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -257,6 +260,7 @@ struct compute_mass_matrix_w1_kernel {
 // (sci_compute_curl_operator_kernel_mod.F90, compute_curl_operator_kernel_type)
 struct compute_curl_operator_kernel {
   static constexpr const char* name = "compute_curl_operator";
+  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W1),                       // curl
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi
@@ -510,6 +514,35 @@ struct dg_matrix_vector_kernel {
   }
 };
 
+// Port of average_w2b_to_w2_code: a W2 field from a broken one (every cell with its own six face values). A side
+// face gets the mean of its cells' values (the sum weighted by one over the number of cells sharing it); a face
+// between two layers the mean of the value from below and the value from above.
+// (sci_average_w2b_to_w2_kernel_mod.F90, average_w2b_to_w2_kernel_type)
+struct average_w2b_to_w2_kernel {
+  static constexpr const char* name = "average_w2b_to_w2";
+  static constexpr auto meta_args = psy::args(psy::field(psy::GH_REAL, psy::GH_INC, psy::W2),          // field_w2
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::W2broken),   // field_w2_broken
+                                              psy::field(psy::GH_REAL, psy::GH_READ, psy::W2));        // rmultiplicity_w2
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout<>& field_w2,
+                               const psy::in<>& field_w2_broken, const psy::in<>& rmultiplicity_w2) const {
+    constexpr int W = 0, S = 1, E = 2, N = 3, B = 4, T = 5;  // the reference cube's faces
+    const int nlayers = col.nlayers;
+    const int horizontal_dofs[4] = {N, E, S, W};
+    // Loop over horizontal W2 DoFs
+    for (int j = 0; j < 4; ++j) {
+      const int df = horizontal_dofs[j];
+      for (int k = 0; k < nlayers; ++k)
+        field_w2(df, k) = field_w2(df, k) + rmultiplicity_w2(df, k) * field_w2_broken(df, k);
+    }
+    // Vertical DoFs: the bottom value, then the mean across each face between two layers, then the top value
+    field_w2(B, 0) = field_w2_broken(B, 0);
+    for (int k = 1; k < nlayers; ++k) field_w2(B, k) = 0.5 * (field_w2_broken(B, k) + field_w2_broken(T, k - 1));
+    field_w2(T, nlayers - 1) = field_w2_broken(T, nlayers - 1);
+  }
+};
+
 // Port of transpose_matrix_vector_code: lhs += matrix^T x. The matrix maps
 // space 1 to space 2, so matrix is indexed (k, df2, df1). The product is a
 // Fortran MATMUL of a transposed matrix, which has its own summation order.
@@ -565,5 +598,31 @@ KOKKOS_INLINE_FUNCTION void matrix_vector_code(const int cell, const int nlayers
   matrix_vector_kernel<Real>{}(psy::Column{cell, nlayers}, psy::inout<Real>{lhs, map1, cell},
                                psy::in<Real>{x, map2, cell}, psy::in_operator<Real>{matrix, cell, nlayers});
 }
+
+// Port of edge_lump_w2_mass_matrix_code (sci_edge_lump_w2_mass_matrix_kernel_mod): in a cell at the edge of a
+// non-periodic domain (a branch of its depth-1 CROSS2D stencil holds only the cell), each row of the W2 mass
+// matrix is replaced by its sum on the diagonal. dummy_field is read only for its stencil.
+struct edge_lump_w2_mass_matrix_kernel {
+  static constexpr const char* name = "edge_lump_w2_mass_matrix";
+  static constexpr auto meta_args =
+      psy::args(psy::operator_(psy::GH_REAL, psy::GH_READWRITE, psy::ANY_W2, psy::ANY_W2),          // mm_w2
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_W2, psy::STENCIL(psy::CROSS2D)));    // dummy_field
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::inout_operator<>& mm,
+                               const psy::in_stencil2d<>& dummy_field) const {
+    int min_size = dummy_field.size(0);
+    for (int b = 1; b < 4; ++b) min_size = min_size < dummy_field.size(b) ? min_size : dummy_field.size(b);
+    if (min_size != 1) return;
+    const int ndf = mm.ndf_to();
+    for (int k = 0; k < col.nlayers; ++k)
+      for (int df = 0; df < ndf; ++df) {
+        r_def row_sum = 0.0;
+        for (int df2 = 0; df2 < ndf; ++df2) row_sum = row_sum + mm(k, df, df2);
+        for (int df2 = 0; df2 < ndf; ++df2) mm(k, df, df2) = 0.0;
+        mm(k, df, df) = row_sum;
+      }
+  }
+};
 
 }  // namespace lfric::kernels

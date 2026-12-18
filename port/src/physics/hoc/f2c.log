@@ -1,0 +1,27 @@
+WARN bl_hoc_exp_code: parameter array l_scmdiags
+WARN bl_hoc_exp_code: line 756: unknown routine buoy_tq
+WARN bl_hoc_exp_code: line 903: scalar actual for assumed-shape dummy
+blayer_config_mod: 3 decls
+jules_surface_config_mod: 2 decls
+missing_data_mod: 2 decls
+mym_option_mod: 27 decls
+c_surf: 1 decls
+c_cldsgs_mod: 1 decls
+mym_const_mod: 42 decls
+um_types: 1 decls
+constants_mod: 5 decls
+driver_water_constants_mod: 1 decls
+control_max_sizes: 1 decls
+atmos_max_sizes: 1 decls
+NOTE: initialiser of array_dims%i_start not translated: -huge(int(1))
+NOTE: initialiser of array_dims%i_end not translated: huge(int(1))
+NOTE: initialiser of array_dims%i_len not translated: huge(int(1))
+NOTE: initialiser of array_dims%j_start not translated: -huge(int(1))
+NOTE: initialiser of array_dims%j_end not translated: huge(int(1))
+NOTE: initialiser of array_dims%j_len not translated: huge(int(1))
+NOTE: initialiser of array_dims%k_start not translated: -huge(int(1))
+NOTE: initialiser of array_dims%k_end not translated: huge(int(1))
+NOTE: initialiser of array_dims%k_len not translated: huge(int(1))
+NOTE: initialiser of array_dims%halo_i not translated: huge(int(1))
+NOTE: initialiser of array_dims%halo_j not translated: huge(int(1))
+translated bl_hoc_exp_code smith_code mym_ex_flux_uv alloc_bl_expl ap2_init_conv_diag conv_diag_6a bdy_expl2_1a tr_mix dealloc_bl_expl ls_arcld fm_drag mym_ctl ex_coef umprint mym_ex_flux_tq imp_mix ls_cld mym_const_set mym_initialize mym_condensation mym_calcphi mym_turbulence ls_cld_c powr_v mym_level2 mym_length mym_diff_matcoef mym_implic mym_errfunc mym_update_covariance mym_update_fields mym_solve_simeq mym_solve_simeq_gauss mym_simeq_solve_hepta

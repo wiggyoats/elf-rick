@@ -7,6 +7,7 @@
 #include <string>
 
 #include "infrastructure/field.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/operator.hpp"
 #include "science/builtins.hpp"
@@ -56,42 +57,49 @@ struct MassMatrixSolverSettings {
   bool monitor_convergence = true, fail_on_non_converged = true;
 };
 
-// Port of operator_tri_solve_code: y = M^-1 x for the lowest-order Wtheta
-// mass matrix, tridiagonal in each column (cells to the last edge cell).
+// Port of sci_operator_tri_solve_kernel_mod: y = M^-1 x for the lowest-order
+// Wtheta mass matrix, tridiagonal in each column. The Fortran's automatic
+// arrays (0:nlayers) are fixed-size here, up to max_tri.
+struct operator_tri_solve_kernel {
+  static constexpr const char* name = "operator_tri_solve";
+  static constexpr int max_tri = lfric::max_column_layers;  // largest column (levels + 1)
+  static constexpr auto meta_args =
+      psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::ANY_DISCONTINUOUS_SPACE(1)),  // y
+                psy::field(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1)),   // x
+                psy::operator_(psy::GH_REAL, psy::GH_READ, psy::ANY_DISCONTINUOUS_SPACE(1),
+                               psy::ANY_DISCONTINUOUS_SPACE(1)));  // mass_matrix
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& y, const psy::in<>& x,
+                               const psy::in_operator<>& matrix) const {
+    const int nlayers = col.nlayers;
+    r_def tri_p[max_tri], tri_0[max_tri], tri_m[max_tri], x_new[max_tri], tri_p_new[max_tri];
+    tri_0[0] = 0.0;
+    tri_m[0] = 0.0;
+    for (int k = 0; k < nlayers; ++k) {
+      tri_0[k] = matrix(k, 0, 0) + tri_0[k];
+      tri_p[k] = matrix(k, 0, 1);
+      tri_m[k + 1] = matrix(k, 1, 0);
+      tri_0[k + 1] = matrix(k, 1, 1);
+    }
+    tri_p[nlayers] = 0.0;
+    r_def denom = 1.0 / tri_0[0];
+    tri_p_new[0] = tri_p[0] * denom;
+    x_new[0] = x(0, 0) * denom;
+    for (int k = 1; k <= nlayers; ++k) {
+      denom = 1.0 / (tri_0[k] - tri_m[k] * tri_p_new[k - 1]);
+      tri_p_new[k] = tri_p[k] * denom;
+      x_new[k] = (x(0, k) - tri_m[k] * x_new[k - 1]) * denom;
+    }
+    y(0, nlayers) = x_new[nlayers];
+    for (int k = nlayers - 1; k >= 0; --k) y(0, k) = x_new[k] - tri_p_new[k] * y(0, k + 1);
+  }
+};
+
 inline void operator_tri_solve(const Field& y, const Field& x, const Operator& mm) {
-  constexpr int max_tri = 512;  // largest column (levels + 1)
-  const auto yd = y.data();
-  const kernels::ConstData xd = x.data();
-  const Kokkos::View<const r_def***> m = mm.matrix();
-  const kernels::Dofmap map = y.fs().dofmap();
-  const int nlayers = y.fs().nlayers();
-  if (nlayers + 1 > max_tri) throw std::runtime_error("operator_tri_solve: too many layers");
-  psy::for_each_cell(
-      "operator_tri_solve", y.fs().mesh().last_edge_cell(), KOKKOS_LAMBDA(const int cell) {
-        r_def tri_p[max_tri], tri_0[max_tri], tri_m[max_tri], x_new[max_tri], tri_p_new[max_tri];
-        tri_0[0] = 0.0;
-        tri_m[0] = 0.0;
-        for (int k = 0; k < nlayers; ++k) {
-          const int ik = cell * nlayers + k;
-          tri_0[k] = m(ik, 0, 0) + tri_0[k];
-          tri_p[k] = m(ik, 0, 1);
-          tri_m[k + 1] = m(ik, 1, 0);
-          tri_0[k + 1] = m(ik, 1, 1);
-        }
-        tri_p[nlayers] = 0.0;
-        const int ij = map(cell, 0);
-        r_def denom = 1.0 / tri_0[0];
-        tri_p_new[0] = tri_p[0] * denom;
-        x_new[0] = xd(ij) * denom;
-        for (int k = 1; k <= nlayers; ++k) {
-          denom = 1.0 / (tri_0[k] - tri_m[k] * tri_p_new[k - 1]);
-          tri_p_new[k] = tri_p[k] * denom;
-          x_new[k] = (xd(ij + k) - tri_m[k] * x_new[k - 1]) * denom;
-        }
-        yd(ij + nlayers) = x_new[nlayers];
-        for (int k = nlayers - 1; k >= 0; --k) yd(ij + k) = x_new[k] - tri_p_new[k] * yd(ij + k + 1);
-      });
-  y.set_dirty();
+  if (y.fs().nlayers() + 1 > operator_tri_solve_kernel::max_tri)
+    throw std::runtime_error("operator_tri_solve: too many layers");
+  psy::invoke(operator_tri_solve_kernel{}, y, x, mm);
 }
 
 // Port of mass_matrix_solver_alg for a W1 or W2 field: solves M y = x

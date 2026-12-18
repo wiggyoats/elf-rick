@@ -310,6 +310,9 @@ port. Details and evidence are in `JOURNAL.md`, Stages 3 to 5.
 Findings 1 and 8 are the same pattern: a missing input passes through as a large
 number instead of being rejected.
 
+These, with the defects found since in the physics, are collected for reporting to the Met Office in
+`UPSTREAM_ISSUES.md`, sorted by effect and checked against the source.
+
 ## What was ported
 
 | LFRic Fortran | Port |
@@ -326,7 +329,7 @@ number instead of being rejected.
 | Stencil dofmaps | Depth-1 cross |
 | Fields | `Field` over a `Kokkos::View` |
 | Kernel metadata (`meta_args`, `meta_funcs`, `gh_shape`, `operates_on`) | `kernel_metadata.hpp`: kernels are functors that declare it as constexpr data |
-| PSyclone-generated loop layer and built-ins | `invoke.hpp`: `psy::invoke(kernel, args...)` derives loop bounds, colouring, halo exchanges, dirty/clean marks, dofmaps, stencils and evaluator basis functions from the metadata, by PSyclone 3.3's rules; built-ins are DOF kernels (`builtins.hpp`). Covers fields, operators, XYoZ/face/edge quadrature, evaluators, mesh and reference-element properties and inter-grid kernels. Most of the dynamics now goes through it (about 200 invokes); what still uses hand-written loops, and why, is listed in `PSY_REMAINING.md` (columnwise operators, multidata fields, broken W2, some boundary kernels) |
+| PSyclone-generated loop layer and built-ins | `invoke.hpp`: `psy::invoke(kernel, args...)` derives loop bounds, colouring, halo exchanges, dirty/clean marks, dofmaps, stencils and evaluator basis functions from the metadata, by PSyclone 3.3's rules; built-ins are DOF kernels (`builtins.hpp`). Covers fields (multidata ones too), operators, XYoZ/face/edge quadrature, evaluators, mesh and reference-element properties, inter-grid kernels and kernels that loop over halo cells. Most of the dynamics now goes through it (about 200 invokes); what still uses hand-written loops, and why, is listed in `PSY_REMAINING.md` (columnwise operators, broken W2, the FFSL departure-distance and panel-edge kernels, set-up done on the host) |
 | Coordinate fields, panel ids | Cartesian and native coordinates; Schmidt-stretched meshes |
 | Coordinate transforms and Jacobians | `science/coordinates.hpp` |
 | Kernels: face area, Jacobian determinant, multiplicity, random fill, diffusion | Ported |
@@ -341,7 +344,8 @@ number instead of being rejected.
 | `gravity_wave` algorithms: mixed operator, Schur preconditioner, pressure operator, vertical and multigrid preconditioners, time step | `apps/gravity_wave` |
 | `gungho_model` initial state, Runge-Kutta step, method-of-lines transport (any of its Runge-Kutta schemes) | `apps/gungho_model/gungho_model.cpp`, `transport.cpp` |
 | `gungho_model` semi-implicit step: residuals, linearised operators, nine-point pressure operator, block GCR, Schur preconditioner | `apps/gungho_model/si_operators.cpp`, `semi_implicit.cpp` |
-| lfric_atm physics kernels (BOMEX set: UM boundary layer, JULES sea surface, UM large-scale precipitation, PC2, Gregory-Rowntree convection) and the UM/JULES routines and module state they use | `physics/kernels`, `physics/um`, `physics/jules`; tested on captured Fortran calls (`physics/kcap`, `reference/kcap`) |
+| lfric_atm physics kernels (UM boundary layer, JULES land, sea and sea ice, UM large-scale precipitation and cloud, PC2, Gregory-Rowntree convection, CoMorph, SOCRATES radiation, CASIM, gravity-wave drag) and the UM/JULES/SOCRATES routines and module state they use | `physics/kernels`, `physics/um`, `physics/jules`, `physics/comorph`; tested on captured Fortran calls (`physics/kcap`, `reference/kcap`) |
+| lfric_atm physics algorithms (slow, fast and end-of-step cloud physics, the dynamics-to-physics mappings, tracer transport of the cloud fields, the XIOS axes) | `apps/gungho_model/atm_physics.cpp`, `atm_fields.cpp`, `tracer_transport.cpp` |
 | `gungho_model` generic physics: slow and fast physics hooks, `evap_condense`, physics predictors, sampled physics fields, `zero_w2v_wind` | `apps/gungho_model/physics.cpp` |
 | Horizontal Smagorinsky mixing (conservative, density-weighted) and its shear | `apps/gungho_model/smagorinsky.cpp` |
 | Split transport with method-of-lines and semi-Lagrangian steps: directional method-of-lines steps, the Koren limiter, non-unity vertical FFSL (`reset_unity` precomputations), vertical cubic-Hermite semi-Lagrangian with the relaxed limiter, the cheap update | `apps/gungho_model/ffsl.cpp`, `transport.cpp` |
@@ -373,6 +377,8 @@ lines, of which the semi-implicit step is 1,640.
 - `compare.py` — compares a port run with a Fortran run.
 - `run-port/` — the port runs behind the table above.
 - `JOURNAL.md` — achievements, problems and open questions, in order.
+- `ATM_SUITE_ROADMAP.md` — the lfric_atm suite configurations still to cover, and what stops each.
+- `PSY_REMAINING.md` — the hand-written loops still outside `psy::invoke`, and why.
 
 ## Build and test the port
 
@@ -414,14 +420,23 @@ Two environment variables help when hunting a difference from the Fortran:
 `LFRIC_TRACE=1` logs a fingerprint of chosen fields, and `LFRIC_DUMP_GCR=first,last`
 writes the outer solver's vectors for those iterations as raw files.
 
-- **`lfric_atm` (the full model with physics) is partly ported.** All its physics
-  kernels that the BOMEX single-column case calls are ported and bit for bit on
-  calls captured from the Fortran (2026-12-04): UM boundary layer, JULES
-  surface for open sea, UM large-scale precipitation, PC2 cloud,
-  Gregory-Rowntree shallow convection. The whole BOMEX run is bit for bit
-  through the port's own time step with the full physics, 72 steps on one
-  process (`regression_atm_scm_bomex`, `_rand`, `_nophys`). Not ported: land, sea ice, radiation, deep
-  convection, ice microphysics, aerosol and chemistry; they throw (`ATM_PLAN.md`).
+- **`lfric_atm` (the full model with physics) is ported for the cases that run without Met Office data.**
+  Every physics kernel those cases call is ported and bit for bit on calls captured from the Fortran
+  (`kcap_*`). The model runs them through the port's own time step:
+  - **21 single-column cases** (`regression_atm_scm_*`, one process). Among them: BOMEX with the UM physics and
+    with CoMorph, radiation (SOCRATES), JULES land, sea ice and snow, urban tiles, the large-scale-cloud
+    convection (`llcs`) and the Met Office suite's gal10, coma9 and ral4 configurations.
+  - **Global C12 cases, 24 steps** (`regression_atm_glob_*`): the aquaplanet and gal10 physics (land tiles,
+    spectral and orographic drag, sloping-surface radiation), each with full physics and dynamics only, and both on
+    6 processes. They write diagnostics through XIOS, with lfric_atm's multidata and zoom axes.
+  - Options not ported throw; `ATM_PLAN.md` lists them. Among them: chemistry and aerosol, CASIM activation other
+    than fixed, time-varying radiative gases, and some orographic-drag options.
+  - Not runnable here: anything needing a start dump, ancillaries or climatologies, such as `ukca_land` and real
+    global configurations.
+  - **What is left**, configuration by configuration: `ATM_SUITE_ROADMAP.md` takes the Met Office rose-stem suite's
+    102 lfric_atm tasks as the list to cover, records which inputs exist here and where the port stops on each
+    (`reference/scripts/probe_port_case.sh`; the global tasks are run from an analytic start made by
+    `make_analytic_atm_case.sh`), and sets the order of work.
 
 ## Fortran reference build
 
@@ -444,6 +459,16 @@ over https at the commits in `lfric_apps/dependencies.yaml`. Run directories liv
 `reference/atm` (`make_atm_case.sh`, `run_atm.sh`); a gcov build
 (`build_lfric_atm_coverage.sh`, `atm_coverage.py`) shows what a case executes.
 See `ATM_PLAN.md`.
+
+On a fresh Ubuntu 24.04 machine (such as a cloud session) `reference/scripts/setup_cloud.sh` installs and builds
+what the port's tests need. `build_lfric_atm_cloud.sh` and `build_gungho_model_cloud.sh` build the Fortran
+there. Built so on an Intel Xeon, the Fortran gives the committed glob-gal10, glob-aqua and glob-aqua-mpi6 results
+bit for bit. 12 tests depend on the machine:
+- 3 single-column tests through glibc's `erf`, which is not correctly rounded;
+- 5 `gm_moist_metoffice` tests and 4 single-column tests through gfortran's CPU-specific `MATMUL` and libm.
+
+They differ in the last bits off the reference machine (`JOURNAL.md`, the cloud entries). On the reference machine
+(AMD Ryzen 7 5700X3D) all 12 pass.
 
 ## Why bit-for-bit worked
 

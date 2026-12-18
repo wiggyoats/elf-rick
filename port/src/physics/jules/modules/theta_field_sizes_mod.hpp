@@ -4,6 +4,9 @@
 
 namespace lfric::physics::theta_field_sizes {
 
-inline int t_i_length = 1, t_j_length = 1;
+// thread_local: the JULES column-set kernels (jules_exp, jules_imp, jules_extra) set these from their column count
+// on entry and run in chunks of columns on several threads at once; every reader is in their call trees, on the
+// thread that set them.
+inline thread_local int t_i_length = 1, t_j_length = 1;
 
 }  // namespace lfric::physics::theta_field_sizes

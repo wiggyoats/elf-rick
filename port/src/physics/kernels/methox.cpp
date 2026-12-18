@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "physics/fortran.hpp"
+#include "physics/column_chunks.hpp"
 #include "physics/kcap.hpp"
 #include "physics/um/modules/conversions_mod.hpp"
 #include "physics/um/modules/level_heights_mod.hpp"
@@ -93,9 +94,11 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const int32_t nlayers = r.i4s("nlayers_dmv_methox");
   init_coeffs(ctx.config, nlayers);
   const int32_t ndf = r.i4s("ndf_wtheta");
-  for (int32_t cell = r.i4s("kcap_loop_start"); cell <= r.i4s("kcap_loop_stop"); ++cell)
+  // The cells are independent (each writes only its own column), so they run in parallel.
+  host_parallel_for("methox_cells", r.i4s("kcap_loop_start"), r.i4s("kcap_loop_stop") + 1, [&](const int32_t cell) {
     methox_code(nlayers, r.r8("dmv_methox_data"), r.r8("mr_data"), r.r8s("dt"), ndf,
                 r.i4s("undf_wtheta"), r.i4("map_wtheta") + std::size_t(cell - 1) * ndf);
+  });
 }
 
 }  // namespace
