@@ -1,7 +1,9 @@
 // Lateral boundary conditions from a file: see lbc_file.hpp.
 #include "apps/gungho_model/lbc_file.hpp"
 
+#include <cfloat>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 
 #include "apps/gungho_model/ancil.hpp"
@@ -16,6 +18,7 @@
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/psy.hpp"
+#include "io/output.hpp"
 #include "science/builtins.hpp"
 
 namespace gungho_model {
@@ -34,6 +37,12 @@ struct LbcFileState {
   Field da;                              // get_da_at_w2
   std::array<Field, num_moist_factors> moist_dyn;  // lbc_moist_dyn
   Field qsum;
+  // Through XIOS (read_field_time_var): each axis field's window of records, the owned columns, [(slot * ncol + c) * nlev + k]
+  struct WindowData {
+    std::vector<double> values;
+    int ncol = 0, nlev = 0;
+  };
+  std::map<std::string, WindowData> window;
 };
 
 namespace {
@@ -91,24 +100,83 @@ void fill_edges(const Field& f, const anc::Variable& v, const anc::Window& w, co
   f.set_dirty();
 }
 
+// read_field_time_var for the lbc axis: each field's <name>_data, the whole series of the owned columns (the face or edge
+// domain, the vertical axis, then the time axis), -huge to RMDI, of which the window's records are kept. The fields are the
+// Fortran's: lbc_v_u is on Wtheta there (the port's is W2V, set to zero after the read as the Fortran's is).
+void receive_window(LbcFileState& st, io::Output& out) {
+  const anc::Axis& a = st.axis;
+  const int ntime = static_cast<int>(a.time_data.size());
+  const int nwin = static_cast<int>(a.window.size());
+  for (const char* name : axis_fields) {
+    const std::string n(name);
+    const bool edge = n == "lbc_h_u", half = n == "lbc_exner" || edge;
+    const int ni = out.domain_ni(edge ? "edge" : "face");
+    const int vl = out.axis_n_glo(half ? "vert_axis_half_levels" : "vert_axis_full_levels");
+    std::vector<double> data = out.recv(n + "_data", ni * vl * ntime);
+    for (double& x : data)
+      if (x == -DBL_MAX) x = RMDI;
+    LbcFileState::WindowData& wd = st.window[n];
+    wd.ncol = ni;
+    wd.nlev = vl;
+    wd.values.assign(static_cast<std::size_t>(nwin) * ni * vl, 0.0);
+    for (int j = 0; j < nwin; ++j) {
+      const std::size_t t = static_cast<std::size_t>(a.window[static_cast<std::size_t>(j)]);
+      for (int k = 0; k < vl; ++k)
+        for (int c = 0; c < ni; ++c)
+          wd.values[(static_cast<std::size_t>(j) * ni + c) * vl + k] = data[(t * vl + k) * ni + c];
+    }
+  }
+}
+
+// populate of a field from its window: the owned dofs (columns of nlev in dof order), halos dirty; the horizontally
+// continuous W2H then exchanged to depth 1 (as read_field_time_var's window field is before the interpolation)
+void fill_from_window(const Field& f, const LbcFileState::WindowData& wd, const anc::Axis& a, const anc::Window& w) {
+  const FunctionSpace& fs = f.fs();
+  if (wd.ncol * wd.nlev != fs.last_dof_owned())
+    throw std::runtime_error("lbc file: the window of " + f.name() + " does not match the field's owned dofs");
+  const std::size_t s1 = static_cast<std::size_t>(a.current_window - 1), s2 = static_cast<std::size_t>(a.current_window);
+  auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), f.data());
+  for (int c = 0; c < wd.ncol; ++c)
+    for (int k = 0; k < wd.nlev; ++k) {
+      const double f1 = wd.values[(s1 * wd.ncol + c) * wd.nlev + k], f2 = wd.values[(s2 * wd.ncol + c) * wd.nlev + k];
+      h(static_cast<std::size_t>(c) * wd.nlev + k) = anc::interpolate(w, f1, f2);
+    }
+  Kokkos::deep_copy(f.data(), h);
+  f.set_dirty();
+  if (fs.kind() == FsKind::W2H) f.halo_exchange(1);
+}
+
 // populate_model_fields of the lbc time axis
 void populate(Model& model, LbcFileState& st, const anc::Date& date) {
   LamFields& f = *model.lam;
   const anc::Window w = anc::window_of(st.axis, date, st.origin);
   const std::string& p = st.path;
+  const bool netcdf = read_with_netcdf();
   const auto cells = [&](const char* name, const char* variable, const Field& dest) {
     log_event(std::string("Updating ") + name);
-    fill_cells(dest, anc::read_variable(p, variable), w, variable);
+    if (netcdf) fill_cells(dest, anc::read_variable(p, variable), w, variable);
+    else fill_from_window(dest, st.window.at(name), st.axis, w);
+    io::dump_read_field("lbc", name, dest);
   };
   cells("lbc_theta", "theta", f.lbc_theta);
   cells("lbc_exner", "exner", f.lbc_exner);
   log_event("Updating lbc_h_u");
-  fill_edges(st.h_u, anc::read_variable(p, "h_wind"), w, "h_wind");
+  if (netcdf) fill_edges(st.h_u, anc::read_variable(p, "h_wind"), w, "h_wind");
+  else fill_from_window(st.h_u, st.window.at("lbc_h_u"), st.axis, w);
+  io::dump_read_field("lbc", "lbc_h_u", st.h_u);
   log_event("Updating lbc_v_u");  // (read, and set to zero below: invoke_2 and invoke_3)
   cells("lbc_q", "q", st.q);
   cells("lbc_qcl", "qcl", st.qcl);
   cells("lbc_qcf", "qcf", st.qcf);
   cells("lbc_qrain", "qrain", st.qrain);
+}
+
+// update_fields: the window's records (read_window), through XIOS received here
+void update_window(Model& model, LbcFileState& st) {
+  anc::read_window(st.axis);
+  if (read_with_netcdf()) return;
+  if (!model.output) throw std::runtime_error("lbc file: reading the LBC file needs XIOS (use_xios_io)");
+  receive_window(st, *model.output);
 }
 
 // combine_lbc_winds (extensive = .false.): lbc_u from the horizontal wind and the (zero) vertical one, times dA
@@ -200,7 +268,7 @@ void lbc_file_initialise(Model& model) {
   a.population.seconds = 1.0;
   for (const char* n : axis_fields) a.fields.push_back({n, n, false});
   anc::setup_axis(a, st->start, st->origin, anc::file_update_frequency(nml.path(), "lbc", s.dt));
-  anc::read_window(a);
+  update_window(model, *st);
   populate(model, *st, st->start);
   process(model, *st);
   f.file = st;
@@ -215,7 +283,7 @@ void lbc_file_update(Model& model, const int timestep) {
   // time_axis%step
   while (!(now <= a.next_population.seconds())) a.next_population = anc::add(a.next_population, a.population);
   if (a.next_update.seconds() <= now) {
-    anc::read_window(a);
+    update_window(model, st);
     a.next_update = anc::add(model_date, a.update);
   }
   if (!(a.time_data[0].seconds() <= now && now < a.time_data[1].seconds())) anc::shift_forward(a);

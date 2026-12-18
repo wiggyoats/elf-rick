@@ -120,6 +120,9 @@ void initialise_io(Model& model) {
     }
     if (model.settings.use_physics && model.settings.physics.um_physics)
       ancil::add_ancil_read_files(model, NamelistFile(model.config_path), s.read_files);
+    // the LBC file (lbc_option um2lfric_file; gungho_file is not ported)
+    if (model.settings.lam.lbc_option == "um2lfric_file")
+      s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});
   }
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
