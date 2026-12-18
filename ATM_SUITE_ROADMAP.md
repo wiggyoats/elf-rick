@@ -164,10 +164,12 @@ Done since (2026-12-17, see JOURNAL.md):
   runs in and pooling field allocations. 6 ranks under NVIDIA MPS (`port/tests/gpu_mps_run.sh`): glob_aqua_mpi6 82 s to 31 s,
   glob_gal10_mpi6 102 s to 40 s.
 
+Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and without MPS (967 s without, 409 s with; JOURNAL.md).
+**Run multi-rank GPU tests under MPS**: `flock <mpi lock> gpu_run.py -- port/tests/gpu_mps_run.sh ctest -R <cases>`.
+
 Not done:
 - **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
   `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **MPS for the whole multi-rank set**: only glob_aqua_mpi6 and glob_gal10_mpi6 measured under it.
 - **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the 74 libm kernels, and the field migrations
   they cause, move to the GPU. The remaining one-rank time is mostly host physics and these kernels.
 - Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.
