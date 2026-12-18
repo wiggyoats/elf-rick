@@ -1,7 +1,8 @@
 // Checkpoint and restart of lfric_atm: ports of the persistor of gungho_model_mod (which fields go into a checkpoint file and
 // in which order), of write_checkpoint (lfric_xios_write_mod) as gungho_init_fields' output_model_data calls it, and of the
 // checkpoint-reading branches of gungho_init_fields. The file is XIOS's CF one: the port writes it through XIOS exactly as
-// the Fortran does (the "_cf" domains and grids of the dictionary), and reads it directly with NetCDF.
+// the Fortran does (the "_cf" domains and grids of the dictionary), and reads it through XIOS as the Fortran does
+// (read_checkpoint's read_field_generic of "restart_<name>"; with LFRIC_READ_NETCDF, directly with NetCDF).
 #pragma once
 
 #include <string>
@@ -27,6 +28,9 @@ std::vector<std::string> checkpoint_field_names(const Model& model);
 
 // Adds the files of a run that writes checkpoints to the XIOS set-up (gungho_setup_io's init_gungho_files and the persistor).
 void checkpoint_setup_output(const Model& model, lfric::io::XiosSetup& setup);
+// Adds the file of a restart to the XIOS set-up (init_gungho_files' lfric_checkpoint_read) and the persistor's restart
+// fields (restart_<name>, add_field with mode RESTARTING), when the run reads a checkpoint.
+void checkpoint_setup_input(const Model& model, lfric::io::XiosSetup& setup);
 
 // output_model_data's checkpoint branch: writes the checkpoint of this step, when it is one.
 void write_checkpoint(Model& model, int timestep);

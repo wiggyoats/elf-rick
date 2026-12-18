@@ -35,6 +35,23 @@ class Output {
   virtual void write_values(const std::string& id, const double* values, int n) = 0;
   // Flushes and closes everything.
   virtual void finalise() = 0;
+
+  // Reading (lfric_xios_read_mod). The files are registered with the context before its definition closes
+  // (XiosSetup::read_files); the reads come after.
+  // xios_recv_field of a rank-1 array of n values: the rank's own part of the field, as XIOS lays it out.
+  virtual std::vector<double> recv(const std::string& id, int n) = 0;
+  // read_field_generic: the owned dofs of `field`, level by level in the file, put back into column order
+  // (inverse_format_field, the missing-data marker to RMDI), then post_read: dirty halos, and a depth-1 halo
+  // exchange for a horizontally continuous space.
+  void read_field(const std::string& id, const Field& field);
+  // read_field_generic for a field of the physics store: `values` gets hdim owned columns of vdim values each.
+  void read_columns(const std::string& id, double* values, int vdim, int hdim);
+  // XIOS's view of the definitions: whether an id names a field, a domain's local size, an axis's global size, a
+  // field's axis_ref (empty if none).
+  virtual bool field_valid(const std::string& id) = 0;
+  virtual int domain_ni(const std::string& id) = 0;
+  virtual int axis_n_glo(const std::string& id) = 0;
+  virtual std::string field_axis_ref(const std::string& id) = 0;
 };
 
 // What the XIOS backend needs to set itself up: a port of the arguments of
@@ -72,7 +89,25 @@ struct XiosSetup {
     int begin = 0, n = 0;
   };
   std::vector<ZoomAxis> zoom_axes;
+  // The files read (init_gungho_files' FILE_MODE_READ entries, in its order): an XIOS file `id` of the XML named `path`
+  // (without .nc), with the frequency `freq_ts` in steps if the model sets one (else the XML's), its fields in the group
+  // `field_group_id` (empty: `id` + "_field_group"), and the CF convention if `cf` (else the XML's, else UGRID).
+  struct ReadFile {
+    std::string id, path;
+    int freq_ts = -999;
+    std::string field_group_id;
+    bool cf = false;
+  };
+  std::vector<ReadFile> read_files;
+  // The persistor's restart fields (add_field with mode RESTARTING): a copy "restart_<name>" of each dictionary field, in
+  // the file lfric_checkpoint_read.
+  std::vector<std::string> restart_fields;
 };
+
+// Debugging aid for comparing readers: with the environment variable LFRIC_READ_DUMP naming a directory, appends `n`
+// values (their bit patterns) under `name` to <dir>/<tag>.<rank>.txt; dump_read_field does so for a field's owned dofs.
+void dump_read_values(const std::string& tag, const std::string& name, const double* values, std::size_t n);
+void dump_read_field(const std::string& tag, const std::string& name, const Field& field);
 
 // True when the port was built with XIOS.
 bool have_xios();

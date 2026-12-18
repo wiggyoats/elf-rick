@@ -70,13 +70,20 @@ class AtmPhysics {
   atm::Store store;
 
   // sync_multidata_field_dimensions and sync_time_dimensions: the XIOS axis sizes and zoom axes lfric_atm sets
-  // before the I/O context closes (needs initialise() to have run, for the SOCRATES band counts).
-  std::vector<std::pair<std::string, int>> multidata_axis_dimensions() const;
+  // before the I/O context closes.
+  std::vector<std::pair<std::string, int>> multidata_axis_dimensions() const {
+    return multidata_axis_dimensions(nml_, store.nlayers);
+  }
   struct ZoomAxis {
     std::string id;
     int begin, n;
   };
-  std::vector<ZoomAxis> multidata_zoom_axes() const;
+  std::vector<ZoomAxis> multidata_zoom_axes() const { return multidata_zoom_axes(nml_); }
+  // The same from the namelist alone, for the I/O context, which closes before the physics is built (gungho_model_mod's
+  // basic_initialisations sets the sizes they need: the surface tiles, the spectral bands and the aerosol modes).
+  static void basic_initialisations(const lfric::NamelistFile& nml, int ncells);
+  static std::vector<std::pair<std::string, int>> multidata_axis_dimensions(const lfric::NamelistFile& nml, int nlayers);
+  static std::vector<ZoomAxis> multidata_zoom_axes(const lfric::NamelistFile& nml);
 
  private:
   void geometry();  // the constants: heights, dz, delta, rdz, dtrdz, face selectors ...

@@ -6,6 +6,7 @@
 #include <Kokkos_Core.hpp>
 
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
+#include "infrastructure/namelist.hpp"
 #include "io/output.hpp"
 #include "science/builtins.hpp"
 #include "science/coordinates.hpp"
@@ -84,36 +86,51 @@ r_def l2_norm(Model& model, const Field& f) {
 
 }  // namespace
 
+bool read_with_netcdf() {
+  static const bool netcdf = std::getenv("LFRIC_READ_NETCDF") != nullptr;
+  return netcdf;
+}
+
+void initialise_io(Model& model) {
+  const Config::Io& io = model.config.io;
+  if (!io.use_xios_io) return;
+  io::XiosSetup s;
+  s.client_id = "gungho_model";
+  s.context_id = "gungho_atm";
+  s.calendar_type = model.config.time.calendar_type;
+  s.calendar_origin = model.config.time.calendar_origin;
+  s.calendar_start = model.config.time.calendar_start;
+  s.seconds_per_step = model.settings.dt;
+  s.first_step = model.config.time.timestep_start;
+  s.file_convention = io.file_convention;
+  if (io.write_diag) s.diag_files = io.diag_active_files;
+  s.diagnostic_frequency = io.diagnostic_frequency;
+  s.diag_always_on_sampling = io.diag_always_on_sampling;
+  checkpoint_setup_output(model, s);
+  if (!read_with_netcdf()) checkpoint_setup_input(model, s);
+  // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
+  // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
+  // checkpoint to write and no file to read, there is nothing for it to do.
+  if (!((io.write_diag && !io.diag_active_files.empty()) || io.checkpoint_write || !s.read_files.empty() ||
+        model.meshes.prime->is_spherical()))
+    return;
+  if (model.config.time.calendar != "timestep")
+    throw std::runtime_error("gungho_model port: only the timestep calendar is ported");
+  // gungho_model_mod's before_context_close, with physics: the multidata axis sizes (basic_initialisations sets what they
+  // depend on).
+  if (model.settings.use_physics && model.settings.physics.um_physics) {
+    const NamelistFile nml(model.config_path);
+    AtmPhysics::basic_initialisations(nml, model.fs(FsKind::W3)->ncell());
+    s.axis_dimensions = AtmPhysics::multidata_axis_dimensions(nml, model.meshes.prime->nlayers());
+    for (const AtmPhysics::ZoomAxis& z : AtmPhysics::multidata_zoom_axes(nml)) s.zoom_axes.push_back({z.id, z.begin, z.n});
+  }
+  model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
+}
+
 void initialise_output(Model& model) {
   const Config::Io& io = model.config.io;
-  // XIOS output of planar meshes is not ported; with no diagnostic output
-  // requested (write_diag off, or on with no diagnostic file active, as the flexchem case needs: its chemistry fields write
-  // only when write_diag is on) and no checkpoint to write, there is nothing for it to write.
-  if (io.use_xios_io && ((io.write_diag && !io.diag_active_files.empty()) || io.checkpoint_write || model.u.fs().mesh().is_spherical())) {
-    io::XiosSetup s;
-    s.client_id = "gungho_model";
-    s.context_id = "gungho_atm";
-    s.calendar_type = model.config.time.calendar_type;
-    s.calendar_origin = model.config.time.calendar_origin;
-    s.calendar_start = model.config.time.calendar_start;
-    if (model.config.time.calendar != "timestep")
-      throw std::runtime_error("gungho_model port: only the timestep calendar is ported");
-    s.seconds_per_step = model.settings.dt;
-    s.first_step = model.config.time.timestep_start;
-    s.file_convention = io.file_convention;
-    if (io.write_diag) s.diag_files = io.diag_active_files;
-    s.diagnostic_frequency = io.diagnostic_frequency;
-    s.diag_always_on_sampling = io.diag_always_on_sampling;
-    checkpoint_setup_output(model, s);
-    // gungho_model_mod's before_context_close, with physics: the multidata axis sizes.
-    if (model.atm) {
-      s.axis_dimensions = model.atm->multidata_axis_dimensions();
-      for (const AtmPhysics::ZoomAxis& z : model.atm->multidata_zoom_axes()) s.zoom_axes.push_back({z.id, z.begin, z.n});
-    }
-    model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
-    // write_initial_output: the clock's initialisation step.
-    model.output->advance(0);
-  }
+  // write_initial_output: the clock's initialisation step.
+  if (model.output) model.output->advance(0);
   if (io.write_initial && io.write_diag) write_diagnostics(model, 0);
 }
 
