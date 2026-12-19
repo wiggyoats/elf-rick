@@ -5,7 +5,7 @@
 // Local arrays (seg_len,1,nlayers) are flat vectors with element (i,k) at i-1 + seg_len*(k-1).
 //
 // Ported: UM microphysics with graupel_scheme 'none' or 'modified', prognostic rain, the prognostic
-// precipitation fraction, no prognostic murk, no diagnostic output fields.
+// precipitation fraction, the prognostic murk (scavenged by the precipitation), no diagnostic output fields.
 #include "physics/kernels/mphys.hpp"
 
 #include <limits>
@@ -28,6 +28,7 @@
 #include "physics/um/modules/mphys_constants_mod.hpp"
 #include "physics/um/modules/mphys_diags_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/murk_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
 #include "physics/um/modules/rad_input_mod.hpp"
 #include "physics/um/modules/stochastic_physics_run_mod.hpp"
@@ -66,7 +67,7 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
                              (superc_liq_wth ? " superc_liq" : "") + (superc_rain_wth ? " superc_rain" : "") +
                              (sfwater ? " sfwater" : "") + (sfrain ? " sfrain" : "") + (sfsnow ? " sfsnow" : "") +
                              (refl_tot ? " refl_tot" : "") + (refl_1km ? " refl_1km" : ""));
-  if (murk != nullptr) throw std::runtime_error("mphys: murk_prognostic not ported");
+  if (murk_inputs_mod::l_murk_advect && murk == nullptr) throw std::runtime_error("mphys: murk_prognostic without a murk field");
   if (!l_mcr_qrain) throw std::runtime_error("mphys: .not. l_mcr_qrain not ported");
   if (!l_fsd_generator) throw std::runtime_error("mphys: .not. cld_fsd_hill not ported");
   if (cloud_inputs_mod::i_cld_vn == cloud_inputs_mod::i_cld_off) throw std::runtime_error("mphys: i_cld_off not ported");
@@ -135,6 +136,12 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
     for (int i = 1; i <= seg_len; ++i)
       for (int k = 1; k <= nlayers; ++k) precfrac_work[K1(i, k)] = precfrac[Mw(i) + k - 1];
   }
+
+  // murk_prognostic: the murk, scavenged by ls_ppnc
+  std::vector<double> aerosol_work(murk_inputs_mod::l_murk_advect ? n1 : 0, snan);
+  if (murk_inputs_mod::l_murk_advect)
+    for (int i = 1; i <= seg_len; ++i)
+      for (int k = 1; k <= nlayers; ++k) aerosol_work[K1(i, k)] = murk[Mw(i) + k - 1];
 
   // cld_fsd_hill
   for (int i = 1; i <= seg_len; ++i)
@@ -233,6 +240,7 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
   a.piacw = l_piacw_diag ? piacw.data() : nullptr;
   a.psacw = l_psacw_diag ? psacw.data() : nullptr;
   a.l_var_rainfrac = jules_hydrology_l_var_rainfrac;
+  a.aerosol = murk_inputs_mod::l_murk_advect ? aerosol_work.data() : nullptr;
   ls_ppn(a);
   const std::pair<bool, std::pair<double*, const std::vector<double>*>> rate_out[] = {
       {l_praut_diag, {autoconv, &praut}}, {l_pracw_diag, {accretion, &pracw}},
@@ -308,6 +316,12 @@ void mphys_code(int32_t nlayers, int32_t seg_len, const double* mv_wth, const do
       for (int i = 1; i <= seg_len; ++i) precfrac[Mw(i) + k - 1] = precfrac_work[K1(i, k)];
     for (int i = 1; i <= seg_len; ++i) precfrac[Mw(i) + 0 - 1] = precfrac[Mw(i) + 1 - 1];
   }
+
+  if (murk_inputs_mod::l_murk_advect) {
+    for (int k = 1; k <= nlayers; ++k)
+      for (int i = 1; i <= seg_len; ++i) murk[Mw(i) + k - 1] = aerosol_work[K1(i, k)];
+    for (int i = 1; i <= seg_len; ++i) murk[Mw(i) + 0 - 1] = murk[Mw(i) + 1 - 1];
+  }
 }
 
 namespace {
@@ -333,6 +347,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
     initialised = true;
   }
   cderived_mod::init(nml, r.i4s("undf_wtheta"));
+  murk_inputs_mod::init(nml);
   tuning_segments_mod::init_precip_segment_size(nml, seg_len);
   jules_hydrology_l_var_rainfrac = nml.get_logical("jules_hydrology", "l_var_rainfrac", false);
 

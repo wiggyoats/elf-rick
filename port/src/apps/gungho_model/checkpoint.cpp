@@ -14,10 +14,12 @@
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
+#include "apps/gungho_model/chemistry_fields.hpp"
 #include "apps/gungho_model/energy_correction.hpp"
 #include "apps/gungho_model/tracer_transport.hpp"
 #include "apps/gungho_model/ffsl.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
+#include "apps/gungho_model/lam.hpp"
 #include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
@@ -146,7 +148,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const auto add_s = [&](const std::string& x) { n.push_back(x); };
 
   // ---- process_gungho_prognostics ----
-  if (st.lam.on) not_ported("the limited-area fields");
   const bool refs = reference_flag(model);
   add({"theta", "h_u", "v_u", "rho", "exner"});
   if (refs) add({"theta_ref", "rho_ref", "exner_ref"});
@@ -158,14 +159,25 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (cfg.s("energy_correction", "encorr_usage", "none") != "none") add({"temperature_correction_rate"});
   if (sec("stochastic_physics") == "um") {
     if (cfg.b("stochastic_physics", "use_random_parameters")) not_ported("the random parameters' state");
-    if (cfg.s("stochastic_physics", "blpert_type", "off") != "off") not_ported("the boundary-layer perturbations' blpert_rand_fld and blpert_flag");
     const bool spt = cfg.b("stochastic_physics", "use_spt"), skeb = cfg.b("stochastic_physics", "use_skeb");
-    if (!spt && !skeb) not_ported("the random seed of a run with neither SPT nor SKEB");
+    if (!spt && !skeb && cfg.s("stochastic_physics", "blpert_type", "off") == "off") not_ported("the random seed of a run with neither SPT, SKEB nor blpert");
     add({"random_seed"});
     if (spt) add({"spt_spectral_coeffc", "spt_spectral_coeffs", "spt_power_law"});
     if (skeb) add({"skeb_spectral_coeffc", "skeb_spectral_coeffs", "skeb_power_law"});
   }
   if (cfg.b("esm_couple", "l_esm_couple")) not_ported("the coupling fields");
+  // the lateral boundary fields (create_lbcs_mod process_lbc_fields: checkpointed with analytic LBCs only; those read from a file
+  // are re-read at the restart date)
+  if (st.lam.on) {
+    const std::string lbc = cfg.s("initialization", "lbc_option", "none");
+    if (lbc == "analytic") {
+      add({"lbc_theta", "lbc_h_u", "lbc_v_u", "lbc_rho", "lbc_exner", "boundary_h_u_diff", "boundary_v_u_diff", "boundary_h_u_driving",
+           "boundary_v_u_driving"});
+      if (st.moisture_formulation != "dry") add({"lbc_m_v", "lbc_m_cl", "lbc_m_r", "lbc_m_s", "lbc_m_g", "lbc_m_ci"});
+    } else if (lbc != "um2lfric_file") {
+      not_ported("the limited-area fields of lbc_option " + lbc);
+    }
+  }
 
   if (!st.use_physics || !st.physics.um_physics) return n;
 
@@ -176,12 +188,7 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const bool any_phys = sec("surface") != "none" || sec("radiation") != "none" || sec("orographic_drag") != "none" ||
                         sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
   if (!any_phys) return n;
-  if (sec("electric") != "none") not_ported("the lightning scheme's flash_potential");
-  if (cfg.b("microphysics", "microphysics_casim")) not_ported("the CASIM fields");
   if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
-  if (cfg.b("aerosol", "l_radaer")) not_ported("the RADAER fields");
-  if (cfg.b("cosp", "l_cosp")) not_ported("the COSP fields");
-  if (cfg.b("aerosol", "murk") || cfg.b("aerosol", "murk_prognostic")) not_ported("the murk aerosol");
   if (cfg.b("aerosol", "easyaerosol_sw") || cfg.b("aerosol", "easyaerosol_lw")) not_ported("EasyAerosol");
   if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
   if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
@@ -189,7 +196,7 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   const std::string chem = cfg.s("chemistry", "chem_scheme", "none");
   const bool glomap_um = sec("aerosol") == "um";
   const std::string glomap = cfg.s("aerosol", "glomap_mode", "climatology");
-  if (chem == "strattrop" || chem == "strat_test") not_ported("the UKCA StratTrop chemistry's fields");
+  const bool strat = chem == "strattrop" || chem == "strat_test";
   const bool ukca = glomap_um && glomap == "ukca";
   // offline oxidants are checkpointed (with empty fields otherwise) when GLOMAP-mode runs with UKCA; with another aerosol scheme the
   // Fortran's empty h2o2_limit would be a field to check
@@ -221,7 +228,15 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
     add({"lw_down_surf_rtsi", "sw_down_surf_rtsi", "sw_direct_surf_rtsi", "sw_down_blue_surf_rtsi", "sw_direct_blue_surf_rtsi",
          "lw_up_surf_rtsi", "sw_up_surf_rtsi", "lw_up_toa_rtsi", "sw_up_toa_rtsi", "sw_direct_toa_rtsi", "sw_heating_rate_rtsi",
          "lw_heating_rate_rtsi", "lw_up_tile_rtsi", "sw_up_tile_rtsi", "sw_up_blue_tile_rtsi"});
+  // the superstepped RADAER's band-resolved optical properties (checkpointed unless both ends of the run are radaer steps)
+  if (cfg.b("aerosol", "l_radaer") && cadence_flag(model, cfg.i("aerosol", "n_radaer_step", 1) * cfg.i("radiation", "n_radstep", 1)))
+    add({"aer_mix_ratio", "aer_sw_absorption", "aer_sw_scattering", "aer_sw_asymmetry", "aer_lw_absorption", "aer_lw_scattering",
+         "aer_lw_asymmetry"});
+  // the COSP diagnostics' lit fraction (checkpointed unless both ends of the run are COSP steps: never with n_cosp_step 1)
+  if (cfg.b("cosp", "l_cosp") && cadence_flag(model, cfg.i("cosp", "n_cosp_step", 1))) add({"lit_fraction_cosp"});
   if (cfg.b("microphysics", "l_mcr_precfrac")) add({"precfrac"});
+  if (cfg.b("microphysics", "microphysics_casim")) add({"nl_mphys", "nr_mphys", "ni_mphys", "ns_mphys", "ng_mphys"});
+  if (sec("electric") == "um") add({"flash_potential"});
   if (bl_um || jules || orog_um) add({"sd_orog", "grad_xx_orog", "grad_xy_orog", "grad_yy_orog", "peak_to_trough_orog", "silhouette_area_orog"});
   if (bl_um) add({"zh"});
   if (cfg.b("microphysics", "turb_gen_mixph")) add({"wvar"});
@@ -256,7 +271,11 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
          "snow_layer_rgrain", "snow_soot"});
   }
   // the chemistry scheme's fields (offline oxidants and the aerosol precursors, checkpointed with GLOMAP-mode UKCA)
-  if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic", "h2o2_limit"});
+  // StratTrop: the 12 emissions (with GLOMAP-mode UKCA or dust_and_clim aerosol), then the tracers
+  if (strat && glomap_um && (ukca || glomap == "dust_and_clim")) for (const std::string& e : strattrop_emission_list()) add_s(e);
+  if (strat) for (const std::string& t : strattrop_checkpoint_tracers()) add_s(t);
+  if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic"});
+  if (ukca && chem == "offline_ox") add({"h2o2_limit"});
   // the aerosol scheme's 2D and 3D fields
   if (ukca)
     add({"dms_conc_ocean", "emiss_bc_biofuel", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp", "emiss_om_biofuel", "emiss_om_fossil",
@@ -281,6 +300,10 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
     }
   }
   if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"dust_mrel"});
+  // the murk aerosol (a prognostic one is checkpointed; murk_source, the ancillary emission, is not)
+  if (cfg.b("aerosol", "murk_prognostic")) add({"murk"});
+  // the stochastic physics' 2D fields (process_physics_prognostics, last): the boundary-layer perturbations' random field and flag
+  if (sec("stochastic_physics") == "um" && cfg.s("stochastic_physics", "blpert_type", "off") != "off") add({"blpert_rand_fld", "blpert_flag"});
   return n;
 }
 
@@ -348,6 +371,33 @@ void write_checkpoint(Model& model, const int timestep) {
           done = true;
         }
       if (done) continue;
+      if (name.rfind("lbc_", 0) == 0 || name.rfind("boundary_", 0) == 0) {  // the analytic LBCs
+        if (!model.lam) throw std::runtime_error("checkpoint: no limited-area fields for " + name);
+        LamFields& lam = *model.lam;
+        const auto split_out = [&](const Field& w2, const std::string& hname, const std::string& vname) {
+          const Field h(model.fs(FsKind::W2H), hname), v(model.fs(FsKind::W2V), vname);
+          split_w2_field(model, h, v, w2);
+          out.write(prefix + hname, h);
+          out.write(prefix + vname, v);
+        };
+        if (name == "lbc_theta") out.write(id, lam.lbc_theta);
+        else if (name == "lbc_rho") out.write(id, lam.lbc_rho);
+        else if (name == "lbc_exner") out.write(id, lam.lbc_exner);
+        else if (name == "lbc_h_u") split_out(lam.lbc_u, "lbc_h_u", "lbc_v_u");
+        else if (name == "boundary_h_u_diff") split_out(lam.boundary_u_diff, "boundary_h_u_diff", "boundary_v_u_diff");
+        else if (name == "boundary_h_u_driving") split_out(lam.boundary_u_driving, "boundary_h_u_driving", "boundary_v_u_driving");
+        else if (name == "lbc_v_u" || name == "boundary_v_u_diff" || name == "boundary_v_u_driving") continue;  // (written with the h_u)
+        else {
+          bool found = false;
+          for (int i = 0; i < nummr && !found; ++i)
+            if (name == std::string("lbc_") + mr_names[i]) {
+              out.write(id, lam.lbc_mr[i]);
+              found = true;
+            }
+          if (!found) throw std::runtime_error("checkpoint: no limited-area field " + name);
+        }
+        continue;
+      }
       if (is_persistor_value(name)) {
         if (!model.atm) throw std::runtime_error("checkpoint: no physics for " + name);
         const std::vector<double> values = model.atm->stph_value(name);
@@ -501,6 +551,18 @@ void read_checkpoint_physics(Model& model) {
   const std::size_t nglobal = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
   for (const std::string& name : names) {
     if (std::find(prognostic.begin(), prognostic.end(), name) != prognostic.end()) continue;
+    // the analytic LBC fields are made again from the restart state after the checkpoint is read (init_lbcs_analytic_alg)
+    if (name.rfind("lbc_", 0) == 0 || name.rfind("boundary_", 0) == 0) continue;
+    if (name == "flash_potential" && !store.has(name)) {  // made on first use in a run (init_electric_fields_alg: zero)
+      atm::Fld& nf = store.create_2d("flash_potential", 1);
+      std::fill(nf.r.begin(), nf.r.end(), 0.0);
+    }
+    if (name == "blpert_rand_fld" || name == "blpert_flag") {  // the perturbations' state: made on first use in a run
+      if (!store.has("blpert_flag")) {
+        atm::Store::setval(store.create_like("blpert_rand_fld", store["zh"]), 0.0);
+        atm::Store::setval(store.create_like("blpert_flag", store["ntml"]), std::int32_t(0));
+      }
+    }
     if (is_persistor_value(name)) {  // gungho_init_fields: the random seed and the SPT and SKEB arrays
       model.atm->stph_set_value(name, read_variable(path, name).values);
       continue;

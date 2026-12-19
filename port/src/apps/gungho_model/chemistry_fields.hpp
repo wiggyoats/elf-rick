@@ -37,6 +37,20 @@ inline const std::set<std::string>& strattrop_tracers() {
   return s;
 }
 
+// The tracers in the order of the checkpoint (create_physics_prognostics_mod: the chemistry block, without the five oxidants
+// (h2o2, o3, no3, oh, ho2) that the aerosol-precursor block checkpoints after them).
+inline const std::vector<std::string>& strattrop_checkpoint_tracers() {
+  static const std::vector<std::string> v = {
+      "o3p", "n", "no", "lumped_n", "n2o5", "ho2no2", "hono2", "ch4", "co", "hcho", "meooh", "h",
+      "cl", "cl2o2", "clo", "oclo", "br", "lumped_br", "brcl", "brono2", "n2o", "lumped_cl", "hocl", "hbr",
+      "hobr", "clono2", "cfcl3", "cf2cl2", "mebr", "hono", "c2h6", "etooh", "mecho", "pan", "c3h8", "n_prooh",
+      "i_prooh", "etcho", "me2co", "mecoch2ooh", "ppan", "meono2", "c5h8", "isooh", "ison", "macr", "macrooh", "mpan",
+      "hacet", "mgly", "nald", "hcooh", "meco3h", "meco2h", "h2", "meoh", "msa", "nh3", "cs2", "csul",
+      "h2s", "so3", "passive_o3", "age_of_air", "meoo", "etoo", "meco3", "n_proo", "i_proo", "etco3", "mecoch2oo", "o1d",
+      "no2", "bro", "hcl", "iso2", "macro2"};
+  return v;
+}
+
 // Never advected (create_physics_prognostics_mod: 'Fields that are never advected')
 inline bool strattrop_never_advected(const std::string& n) {
   return n == "o1d" || n == "no2" || n == "bro" || n == "hcl" || n == "iso2" || n == "macro2";

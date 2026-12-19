@@ -262,7 +262,6 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
   if (s.ancil.updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false))
     throw std::runtime_error("ancillaries: easyaerosol_cdnc (the cloud droplet number time axis) is not ported");
-  if (nml.get_logical("aerosol", "murk", false)) throw std::runtime_error("ancillaries: murk is not ported");
   const std::string topography = nml.get_string("radiation", "topography", "flat");
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
@@ -282,9 +281,13 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // a field that is in the store (and not empty), or null
   const auto has = [&](const std::string& name) { return usable(store, name); };
 
+  // A restart (checkpoint_read): gungho_init_fields reads no dump variable or static ancillary and does not run process_inputs_alg
+  // (the checkpoint holds the fields); with ancil_option 'updating' it still sets the time axes up and does not populate the time-varying
+  // fields (init_variable_fields populates only at the clock's initialisation: the checkpoint's values stay until the first update).
+  const bool restart = model.config.io.checkpoint_read;
   // ----- 1. init_fd_prognostics_dump: the dump's extra variables ------------------------------------------------
   const std::string& dump = s.start_dump.path;
-  {
+  if (!restart) {
     const struct { const char* var; const char* field; } in_place[] = {
         {"dd_mf_cb", "dd_mf_cb"}, {"soil_sat_frac", "soil_sat_frac"}, {"water_table", "water_table"},
         {"wetness_under_soil", "wetness_under_soil"}, {"soil_temperature", "soil_temperature"},
@@ -308,12 +311,12 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------
   const auto path = [&](const char* key) { return file_path(s, key); };
   const auto static_field = [&](const char* field, const char* key, const char* variable) {
-    if (!has(field)) return;
+    if (restart || !has(field)) return;
     fill_static(store[field], read_variable(path(key), variable), std::string(field) + " from " + variable);
   };
   const auto static_local = [&](const char* field, const int ndata, const char* key, const char* variable) -> Fld& {
     Fld& f = local(field, ndata);
-    fill_static(f, read_variable(path(key), variable), std::string(field) + " from " + variable);
+    if (!restart) fill_static(f, read_variable(path(key), variable), std::string(field) + " from " + variable);
     return f;
   };
   Fld& land_area_fraction = static_local("land_area_fraction", 1, "land_area_ancil_path", "land_area_fraction");
@@ -356,7 +359,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // ----- 3. init_variable_fields: the time-varying ancillaries at the model start date ------------------------------
   // The time axes in the order of init_ancils (the order the Fortran's list holds them): each is set up, aligned, read and
   // its fields populated. With ancil_option 'updating' the axes stay and step at the end of every model step.
-  const Date model_date = parse_date(nml.get_string("time", "calendar_start"));
+  const Date start_date = parse_date(nml.get_string("time", "calendar_start"));
+  // (a restart sets the axes up at the clock's date, timestep_start - 1 steps after the calendar start)
+  const Date model_date = restart ? date_from_seconds(start_date.seconds() + static_cast<double>(model.timestep) * s.dt) : start_date;
   const Date time_origin = parse_date(nml.get_string("time", "calendar_origin"));
   const bool updating = s.ancil.updating;
   Fld& tstar_sea = local("tstar_sea", 1);
@@ -398,6 +403,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
              {{"albedo_obs_nir", "surface_diffuse_albedo_of_near_infra_red_radiation_assuming_no_snow", false}});
   }
   if (has("ozone")) add_axis("ozone_time", "ozone_ancil", "ozone_ancil_path", "monthly", {{"ozone", "mass_fraction_of_ozone_in_air", false}});
+  // the murk emission (init_ancils, right after the ozone: murk_prognostic; a monthly climatology, interpolated)
+  if (has("murk_source")) add_axis("murk_time", "emiss_murk_ancil", "emiss_murk_ancil_path", "monthly", {{"murk_source", "m01s00i057", false}});
   if (glomap == "dust_and_clim" || glomap == "climatology") {
     static const std::pair<const char*, const char*> aerosols[] = {
         {"n_ait_sol", "AiSo___103"}, {"ait_sol_su", "AiSoSU_104"}, {"ait_sol_bc", "AiSoBC_105"}, {"ait_sol_om", "AiSoOC_106"},
@@ -472,11 +479,12 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     const Dur update = updating ? file_update_frequency(nml.path(), axis_file[i], s.dt) : Dur{};
     setup_axis(a, model_date, time_origin, update);
     read_window(a);
-    populate_axis(store, a, model_date, time_origin, updating);
+    if (!restart) populate_axis(store, a, model_date, time_origin, updating);  // (a restart does not populate: init_variable_fields does so only on the clock's initialisation)
   }
 
   // ----- 4. process_inputs_alg ------------------------------------------------------------------------------------
   const int nowned = store.nowned;
+  if (!restart) {
   Fld& tile_fraction = store["tile_fraction"];
   Fld& tile_temperature = store["tile_temperature"];
   const auto multi_insert = [&](Fld& out, const Fld& in, const int start_ind, const int ndata) {
@@ -610,6 +618,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     }
   }
 
+  }  // !restart
+
   // (ancil_option 'updating' keeps the two ancillary-only fields the updates fill, and the time axes)
   for (const std::string& n : locals)
     if (!updating || (n != "tstar_sea" && n != "sea_ice_fraction")) store.erase(n);
@@ -618,7 +628,7 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   auto impl = std::make_unique<Updater::Impl>();
   impl->axes = std::move(axes);
   impl->axis_file = std::move(axis_file);
-  impl->start = model_date;
+  impl->start = start_date;
   impl->origin = time_origin;
   impl->dt = s.dt;
   impl->nowned = nowned;
