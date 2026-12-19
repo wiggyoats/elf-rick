@@ -68,6 +68,11 @@ The test suite has 489 tests, all passing on the reference machine (`TESTING.md`
   nine digits for `gravity_wave`, 11 to 15 for `dcmip200`), as with their two platforms
   against each other. Their compiler is gfortran 12.2.
 - **One GPU.** No other NVIDIA card, and no AMD or Intel GPU backend, has been tried.
+- **Input files are read through XIOS** (as `lfric_atm` reads them: checkpoint, start dump, ancillaries, LBC, IAU and
+  nudging files), value for value identical to the older NetCDF readers on 1 and 6 ranks, which stay behind
+  `LFRIC_READ_NETCDF=1`. This was checked on the suite's synthetic and stand-in input files (the nudging file is a
+  stand-in); nothing has been run on real Met Office input, and XIOS holds more memory than the NetCDF path (see
+  `JOURNAL.md`, "Reading through XIOS").
 - **Not ported**: anything that needs Met Office data to run as the suite runs it (real
   start dumps, ancillaries, LBC files, data-assimilation checkpoints), and a list of
   individual options recorded in `ATM_SUITE_ROADMAP.md` (for example the snow analysis,
