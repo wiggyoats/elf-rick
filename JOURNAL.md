@@ -6197,3 +6197,19 @@ The two features that the port still refused on several processes now match the 
   1. One `cudaMemPrefetchBatchAsync` per loop instead of one `cudaMemPrefetchAsync` per argument: aqua 26.2 / 25.8 s against 23.9 s, gal10 41.6 / 39.3 s against 36.9 s. The batch call costs more than the calls it replaces.
   2. Skipping a prefetch when the same allocation was last prefetched to the same place (tracked per pointer, host touches by page fault unseen): aqua 27.4 s, gal10 50.0 s against about 24 and 37 s. Host code (halo exchange, physics import/export, diagnostics) moves pages without telling the tracker, so the skipped prefetches turn into page-fault migrations.
 - **Left:** host physics (7.6 s and 12.9 s of 22 s and 34 s); the ordered reductions (a serial sum over a vector the device wrote; the products could be formed on the device and only the in-order sum done on the host); field allocation (31k zero-fills, 35 us each); `cbrt`, `sinh`, `cosh`, `tanh`, `erf` and float `sin`, `cos`, `atan`, `acos`, `asin`, `log10` are still not ported (calling one from a device kernel uses CUDA's, which differs from glibc's).
+
+## 2026-12-19 (later) - GPU: libm lint, device inner products (no gain), host physics on 8 threads
+
+- **The uncommitted diff** was two things: (1) `port/tools/check_device_libm.sh`, registered as ctest `lint_device_libm`, which fails when a kernel header (`apps`, `science`) names a libm function directly (`Kokkos::tanh`, `std::erf`, bare `cbrt(`...) instead of going through `psy::` / `lfric::dlibm`, plus a `static_assert` that float `atan2` (not ported) is never compiled for the device; (2) `ordered_innerproduct_device` in `builtins.hpp`: the products x(df) y(df) are formed on the device, only the product buffer goes to the host where the in-order sum is taken. Bug found and fixed: the buffer was a static `View`, destroyed after `Kokkos::finalize` (abort 134 at exit); it is now never destroyed.
+- **Device products: bit for bit (glob_aqua, glob_gal10 pass) but no faster**, so off by default (`LFRIC_DEVICE_PRODUCTS=1` turns it on). Back to back, same binary, test seconds: aqua 24.6 / 25.4 without, 28.5 / 26.1 with; gal10 38.4 / 38.6 without, 45.9 / 38.4 with. The extra kernel, fence and buffer prefetch cost what the field round trip did.
+- **Host physics on threads.** The physics kernels already run their column chunks (fixed size 32, so the arithmetic does not depend on the thread count) on the host threads; the GPU cases only ever ran with `OMP_NUM_THREADS=1`. Added `atm_glob_aqua_threads_8` and `atm_glob_gal10_threads_8` (bit for bit on the GPU). `LFRIC_PHYS_TIMING` sum of the physics call sites, test wall seconds (the machine was shared with other agents' CPU jobs, load 7 to 13):
+
+| case | threads | physics call sites | test wall |
+|---|---|---|---|
+| glob_aqua | 1 | 7.9 s | 24.4 s |
+| glob_aqua | 8 | 3.0 s | 21.4 s |
+| glob_gal10 | 1 | 14.2 s | 39.0 s |
+| glob_gal10 | 4 | 6.2 s | 30.5 s |
+| glob_gal10 | 8 | 6.0 s | 30.5 s |
+
+  Moving the translated physics itself to the device was not attempted: it is large Fortran-translated code (lw, sw, mphys, conv_gr) with heap scratch and deep call trees, and the one-rank run is now 3 to 6 s of physics on threads.
