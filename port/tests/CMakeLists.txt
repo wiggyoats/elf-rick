@@ -395,6 +395,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the two on 6 ranks (8 steps; the monthly records re-read at the step-6 boundary): against lfric_atm.xios-par on 6 ranks
       "gungho_model|atm_glob_gal10_dump_ancil_upd_mpi6|atm/glob-gal10-dump-ancil-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_clim_mpi6|atm/glob-gal10-dump-ancil-clim-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the murk cases on 6 ranks (against lfric_atm.xios-par; the updating one re-reads the monthly emission at the step-6 boundary)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_mpi6|atm/glob-gal10-dump-ancil-murk-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_mpi6|atm/glob-gal10-dump-ancil-murk-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same ancillary set with the StratTrop chemistry (UKCA photolysis by FastJX on the chemistry steps 2, 4, 6, 8)
       "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (UKCA StratTrop chemistry and FastJX across partitions), against lfric_atm.xios-par on 6 ranks
