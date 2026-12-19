@@ -2970,3 +2970,45 @@ TEST_CASE("invoke: GH_COLUMNWISE_OPERATOR kernels assemble, multiply and add col
       REQUIRE(hs(cell, k, 0) == r_solver(2) * (d * d) + r_solver(-1) * d);
     }
 }
+
+// ---------------------------------------------------------------------------
+// GH_SCALAR_ARRAY (psy::scalar_array)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// out(k) = in(k) * weights(k) for the first weights.size() layers, as the nudging kernels read their vertical weights.
+struct scalar_array_kernel {
+  static constexpr const char* name = "scalar_array";
+  static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, W3), field(GH_REAL, GH_READ, W3),
+                                              psy::scalar_array(GH_REAL, GH_READ), psy::scalar(psy::GH_INTEGER, GH_READ));
+  static constexpr auto operates_on = psy::CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& o, const psy::in<>& a,
+                               const psy::ScalarArray<r_def>& w, const int skip) const {
+    for (int k = skip; k < w.size(); ++k) o(0, k) = a(0, k) * w(k);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a GH_SCALAR_ARRAY reaches the kernel as its values and its extent") {
+  const auto w3 = space(FsKind::W3);
+  const Mesh& mesh = w3->mesh();
+  const int nl = nlayers;
+  const Field in(w3, "in"), out(w3, "out");
+  fill(in, 3.0);
+  std::vector<r_def> w(nl - 1);
+  for (std::size_t k = 0; k < w.size(); ++k) w[k] = 0.25 * static_cast<r_def>(k + 1);
+  psy::invoke(scalar_array_kernel{}, out, in, psy::scalar_array(w), 1);
+  const auto got = host(out);
+  const auto src = host(in);
+  int differ = 0;
+  for (int cell = 0; cell < mesh.last_edge_cell(); ++cell)
+    for (int k = 0; k < nl; ++k) {
+      const int i = w3->dofmap_host(cell, 0) + k;
+      const r_def want = (k >= 1 && k < nl - 1) ? src[i] * w[static_cast<std::size_t>(k)] : 0.0;
+      differ += got[i] != want;
+    }
+  CHECK(differ == 0);
+  CHECK(out.is_dirty(1));  // the halo of what a cell kernel wrote is dirty
+}

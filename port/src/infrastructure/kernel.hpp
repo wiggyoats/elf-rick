@@ -60,6 +60,15 @@ struct Column {
   int nlayers;  // layers of the space the kernel updates
 };
 
+// GH_SCALAR_ARRAY (rank 1, GH_READ): a(i) is the i-th value, counted from 0 (the Fortran counts from 1); size() is the
+// extent the Fortran passes as its own argument.
+template <class T>
+struct ScalarArray {
+  lfric::View<const T*> data;
+  KOKKOS_INLINE_FUNCTION const T& operator()(const int i) const { return data(i); }
+  KOKKOS_INLINE_FUNCTION int size() const { return static_cast<int>(data.extent(0)); }
+};
+
 // A field on one column. a(df, k) is the value of dof df at layer k;
 // index(df) the position of its bottom-layer value in the field's data.
 template <class Real>
