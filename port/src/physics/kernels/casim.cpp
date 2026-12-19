@@ -213,6 +213,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   double* conv_ppn_frac = r.r8("conv_ppn_frac_data");
   const bool l_conv_ppn = r.get("conv_ppn_frac_data").count() > 1;
   const bool ls_graup_3d_flag = casim_diagnostics_mod::ls_graup_3d_flag;
+  // the owned cells (undf_wtheta also counts the halo columns of a multi-rank run; a capture of one rank has none)
+  const int np = r.has("kcap_loop_stop") ? r.i4s("kcap_loop_stop") : undf_wth / (nlayers + 1);
   const bool l_glomap = casim::casim_switches::l_ukca_aerosol && mphys_inputs_mod::casim_aerosol_option > 0;
   // the GLOMAP mode tracers (casim_ukca_tracer_column), in the Fortran's argument order
   static const char* const ukca_tracer_args[21][2] = {
@@ -226,11 +228,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const double* ukca_tr[21] = {};
   if (l_glomap) {
     // the model runs um_ukca_init at start-up
-    uk::um_ukca_init(nml, undf_wth / (nlayers + 1), nml.get_real("timestepping", "dt"));
+    uk::um_ukca_init(nml, np, nml.get_real("timestepping", "dt"));
     for (int i = 0; i < 21; ++i) ukca_tr[i] = r.r8(ukca_tracer_args[i][0]);
   }
 
-  const int np = undf_wth / (nlayers + 1);
   const int nl = nlayers;
   for (int cell = 1; cell <= np; ++cell) {
     const int wb = map_wth[(cell - 1) * ndf_wth] - 1;  // 0-based index of level 0

@@ -451,17 +451,30 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3|atm/glob-gal10-casim-ukca-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r2|atm/glob-gal10-casim-ukca-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r3|atm/glob-gal10-casim-ukca-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w2_mpi6|atm/glob-gal10-casim-ukca-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3_mpi6|atm/glob-gal10-casim-ukca-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r2_mpi6|atm/glob-gal10-casim-ukca-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r3_mpi6|atm/glob-gal10-casim-ukca-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # glob-gal10-dump-strattrop (StratTrop chemistry, FastJX photolysis, start dump, updating ancillaries) checkpoint at steps 4 and 5 and restart to step 8 (a restart re-populates the time-varying ancillaries)
       "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w4|atm/glob-gal10-dump-strattrop-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w5|atm/glob-gal10-dump-strattrop-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w6|atm/glob-gal10-dump-strattrop-ckpt-w6|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r4|atm/glob-gal10-dump-strattrop-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r5|atm/glob-gal10-dump-strattrop-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w4_mpi6|atm/glob-gal10-dump-strattrop-ckpt-w4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w5_mpi6|atm/glob-gal10-dump-strattrop-ckpt-w5-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r4_mpi6|atm/glob-gal10-dump-strattrop-ckpt-r4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r5_mpi6|atm/glob-gal10-dump-strattrop-ckpt-r5-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # glob-gal10-clim-cosp (COSP on, its diagnostics in an XIOS file): checkpoint and restart; with n_cosp_step 1 the lit fraction is not checkpointed
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w2|atm/glob-gal10-clim-cosp-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w3|atm/glob-gal10-clim-cosp-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2|atm/glob-gal10-clim-cosp-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3|atm/glob-gal10-clim-cosp-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the restarts on 6 ranks (the 6-rank checkpoint writes differ in some GLOMAP aerosol fields: JOURNAL 2026-12-19)
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2_mpi6|atm/glob-gal10-clim-cosp-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3_mpi6|atm/glob-gal10-clim-cosp-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
