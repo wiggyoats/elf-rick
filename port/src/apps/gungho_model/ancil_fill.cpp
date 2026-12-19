@@ -262,7 +262,6 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
   if (s.ancil.updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false))
     throw std::runtime_error("ancillaries: easyaerosol_cdnc (the cloud droplet number time axis) is not ported");
-  if (nml.get_logical("aerosol", "murk", false)) throw std::runtime_error("ancillaries: murk is not ported");
   const std::string topography = nml.get_string("radiation", "topography", "flat");
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
@@ -404,6 +403,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
              {{"albedo_obs_nir", "surface_diffuse_albedo_of_near_infra_red_radiation_assuming_no_snow", false}});
   }
   if (has("ozone")) add_axis("ozone_time", "ozone_ancil", "ozone_ancil_path", "monthly", {{"ozone", "mass_fraction_of_ozone_in_air", false}});
+  // the murk emission (init_ancils, right after the ozone: murk_prognostic; a monthly climatology, interpolated)
+  if (has("murk_source")) add_axis("murk_time", "emiss_murk_ancil", "emiss_murk_ancil_path", "monthly", {{"murk_source", "m01s00i057", false}});
   if (glomap == "dust_and_clim" || glomap == "climatology") {
     static const std::pair<const char*, const char*> aerosols[] = {
         {"n_ait_sol", "AiSo___103"}, {"ait_sol_su", "AiSoSU_104"}, {"ait_sol_bc", "AiSoBC_105"}, {"ait_sol_om", "AiSoOC_106"},

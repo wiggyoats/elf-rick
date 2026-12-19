@@ -15,6 +15,7 @@
 #include "physics/um/modules/free_tracers_inputs_mod.hpp"
 #include "physics/um/modules/lsprec_mod.hpp"
 #include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "physics/um/modules/murk_inputs_mod.hpp"
 #include "physics/um/modules/tuning_segments_mod.hpp"
 
 struct PpncWork {
@@ -159,6 +160,7 @@ void ls_ppnc(LsPpncArgs& a) {
       n_drop_tpr[j] = float(a.n_drop_tpr[c]);
       qrain[j] = float(a.qrain[c]);
       if (l_mcr_qgraup) qgraup[j] = float(a.qgraup[c]);
+      if (murk_inputs_mod::l_murk_advect) aero[j] = float(a.aerosol[c]);
       n_drop_out[j] = float(a.n_drop_out[c]);
       vfall[j] = float(a.vfall[c]);
       vfall2[j] = float(a.vfall2[c]);
@@ -240,6 +242,15 @@ void ls_ppnc(LsPpncArgs& a) {
 
     lsp_ice(l);
 
+    // Lose murk aerosol by scavenging: lsp_scav (real_lsprec; the rates are in hr/mm, the time step in s)
+    if (murk_inputs_mod::l_murk_advect) {
+      constexpr float krain = 1.0e-4f, ksnow = 1.0e-4f;
+      const float rrain = krain * lsprec_mod::timestep * 3600.0f;
+      const float rsnow = ksnow * lsprec_mod::timestep * 3600.0f;
+      for (int i = 1; i <= ip; ++i)
+        aero[i - 1] = aero[i - 1] / (lsprec_mod::one + rrain * lsrain[i - 1] + rrain * droplet_flux[i - 1] + rsnow * lssnow[i - 1]);
+    }
+
     // ls_ppnc_scatter
     for (int i = 1; i <= ip; ++i) {
       const int j = i - 1;
@@ -254,6 +265,7 @@ void ls_ppnc(LsPpncArgs& a) {
       if (a.psacw) a.psacw[c] = double(l.psacw[j]);
       a.qrain[c] = double(qrain[j]);
       if (l_mcr_qgraup) a.qgraup[c] = double(qgraup[j]);
+      if (murk_inputs_mod::l_murk_advect) a.aerosol[c] = double(aero[j]);
       a.n_drop_out[c] = double(n_drop_out[j]);
       a.lsrain[c] = double(lsrain[j]);
       a.lssnow[c] = double(lssnow[j]);

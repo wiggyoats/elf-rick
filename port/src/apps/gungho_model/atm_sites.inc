@@ -2719,6 +2719,24 @@ static const std::vector<SiteInfo> site_table = {
   {"rho_in_wth", "rho_in_wth", "rho_in_wth", 1, 344, 2, "any_discontinuous_space_3"},
   {"lit_fraction_rts", "lit_fraction_rts", "lit_fraction_rts", 1, 4, 1, "any_discontinuous_space_4"},
  }},
+ {"tracer_mix", {
+  {"murk", "murk", "murk", 1, 344, 2, "wtheta"},
+  {"height_w3", "height_w3", "height_w3", 1, 340, 1, "w3"},
+  {"height_wth", "height_wth", "height_wth", 1, 344, 2, "wtheta"},
+  {"rdz_w3", "rdz_w3", "rdz_w3", 1, 340, 1, "w3"},
+  {"rhokh_bl", "rhokh_bl", "rhokh_bl", 1, 340, 1, "w3"},
+  {"dtrdz_tq_bl", "dtrdz_tq_bl", "dtrdz_tq_bl", 1, 344, 2, "wtheta"},
+  {"zh_nonloc", "zh_nonloc", "zh_nonloc", 1, 4, 1, "any_discontinuous_space_1"},
+  {"zhsc", "zhsc", "zhsc", 1, 4, 1, "any_discontinuous_space_1"},
+  {"level_ent", "level_ent", "level_ent", 3, 4, 1, "any_discontinuous_space_1"},
+  {"level_ent_dsc", "level_ent_dsc", "level_ent_dsc", 3, 4, 1, "any_discontinuous_space_1"},
+  {"ent_we_lim", "ent_we_lim", "ent_we_lim", 1, 12, 1, "any_discontinuous_space_2"},
+  {"ent_t_frac", "ent_t_frac", "ent_t_frac", 1, 12, 1, "any_discontinuous_space_2"},
+  {"ent_zrzi", "ent_zrzi", "ent_zrzi", 1, 12, 1, "any_discontinuous_space_2"},
+  {"ent_we_lim_dsc", "ent_we_lim_dsc", "ent_we_lim_dsc", 1, 12, 1, "any_discontinuous_space_2"},
+  {"ent_t_frac_dsc", "ent_t_frac_dsc", "ent_t_frac_dsc", 1, 12, 1, "any_discontinuous_space_2"},
+  {"ent_zrzi_dsc", "ent_zrzi_dsc", "ent_zrzi_dsc", 1, 12, 1, "any_discontinuous_space_2"},
+ }},
 };
 struct LayoutInfo { const char* field; int type; int count; int ndf; int space_count; int nst; };  // nst: surface tiles of the capture
 static const std::vector<LayoutInfo> layout_table = {
@@ -4853,6 +4871,8 @@ static const std::vector<LayoutInfo> layout_table = {
  {"conv_prog_dmv", 1, 1, 2, 344, 5011},
  {"conv_prog_dtheta", 1, 1, 2, 344, 6011},
  {"conv_prog_dtheta", 1, 1, 2, 344, 5011},
+ {"murk", 1, 344, 2, 344, 6011},
+ {"murk", 1, 344, 2, 344, 5011},
  {"ni_mphys", 1, 344, 2, 344, 6011},
  {"ns_mphys", 1, 344, 2, 344, 6011},
  {"precfrac", 1, 344, 2, 344, 6011},
