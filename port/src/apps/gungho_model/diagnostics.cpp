@@ -131,6 +131,10 @@ void initialise_io(Model& model) {
     // the LBC file (lbc_option um2lfric_file; gungho_file is not ported)
     if (model.settings.lam.lbc_option == "um2lfric_file")
       s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});
+    // the nudging file (theta and wind forcing nudging), on the nudging mesh's domains with coarse nudging
+    if (model.nudging_level) s.extra_meshes.push_back({model.settings.nudging.mesh_name, &model.nudging_level->meshes, &model.nudging_level->coordinates});
+    if (model.settings.nudging.on)
+      s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
   }
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
@@ -149,7 +153,11 @@ void initialise_io(Model& model) {
     for (const AtmPhysics::ZoomAxis& z : AtmPhysics::multidata_zoom_axes(nml)) s.zoom_axes.push_back({z.id, z.begin, z.n});
   }
   // sync_time_dimensions
-  if (!read_with_netcdf()) ancil::add_time_dimensions(model, NamelistFile(model.config_path), s.axis_dimensions);
+  if (!read_with_netcdf()) {
+    ancil::add_time_dimensions(model, NamelistFile(model.config_path), s.axis_dimensions);
+    // the multidata axis nudging_levels (get_multidata_field_dimension: num_ref_data_levels)
+    if (model.settings.nudging.on) s.axis_dimensions.push_back({"nudging_levels", model.settings.nudging.num_ref_data_levels});
+  }
   model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
 }
 

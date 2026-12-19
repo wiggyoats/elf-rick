@@ -238,7 +238,12 @@ void init_axis(const std::string& id, const FunctionSpace& fs) {
 // domains, their cell bounds from calc_xios_domain_coords, and their global
 // indices (get_global_{vert,edge,cell}_dof_id_2d), and the same three as CF domains (node_cf, edge_cf, face_cf: the
 // checkpoint files', which name the mesh by their own id).
-void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& coordinates) {
+//
+// A mesh that is not the prime mesh (init_xios_mesh with prime_mesh false: the meshes of the multires coupling, which a file on
+// a coarser mesh, such as the coarse nudging file's, is read on) has its domains named after the mesh, `<mesh_name>_node`,
+// `<mesh_name>_edge`, `<mesh_name>_face` and the _cf ones, naming the mesh as their UGRID mesh; no axes and no legacy domains.
+void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, const Coordinates& coordinates,
+                       const std::string& mesh_name = "") {
   const auto w0p = spaces.get_fs(meshes.prime, 0, 0, FsKind::W0);
   const auto w2hp = spaces.get_fs(meshes.prime, 0, 0, FsKind::W2H);
   const auto w3p = spaces.get_fs(meshes.prime, 0, 0, FsKind::W3);
@@ -310,12 +315,15 @@ void init_mesh_domains(const Meshes& meshes, FunctionSpaceCollection& spaces, co
     cell_index[cell] = lm.gid_from_lid[cell];
   }
 
-  init_ugrid_domain("node", w0, w0, sample, bnd_node_lon, bnd_node_lat, "Mesh2d", 1, vert_index);
-  init_ugrid_domain("edge", w2h, w0, sample, edge_lon, edge_lat, "Mesh2d", 2, edge_index);
-  init_ugrid_domain("face", w3, w0, sample, face_lon, face_lat, "Mesh2d", 4, cell_index);
-  init_ugrid_domain("node_cf", w0, w0, sample, bnd_node_lon, bnd_node_lat, "node_cf", 1, vert_index);
-  init_ugrid_domain("edge_cf", w2h, w0, sample, edge_lon, edge_lat, "edge_cf", 2, edge_index);
-  init_ugrid_domain("face_cf", w3, w0, sample, face_lon, face_lat, "face_cf", 4, cell_index);
+  const bool prime = mesh_name.empty();
+  const std::string pre = prime ? "" : mesh_name + "_", ugrid = prime ? "Mesh2d" : mesh_name;
+  init_ugrid_domain(pre + "node", w0, w0, sample, bnd_node_lon, bnd_node_lat, ugrid, 1, vert_index);
+  init_ugrid_domain(pre + "edge", w2h, w0, sample, edge_lon, edge_lat, ugrid, 2, edge_index);
+  init_ugrid_domain(pre + "face", w3, w0, sample, face_lon, face_lat, ugrid, 4, cell_index);
+  init_ugrid_domain(pre + "node_cf", w0, w0, sample, bnd_node_lon, bnd_node_lat, pre + "node_cf", 1, vert_index);
+  init_ugrid_domain(pre + "edge_cf", w2h, w0, sample, edge_lon, edge_lat, pre + "edge_cf", 2, edge_index);
+  init_ugrid_domain(pre + "face_cf", w3, w0, sample, face_lon, face_lat, pre + "face_cf", 4, cell_index);
+  if (!prime) return;
 
   // init_xios_dimensions: the vertical axes.
   init_axis("vert_axis_full_levels", w0);
@@ -359,6 +367,7 @@ class XiosOutput final : public Output {
     clock_step_ = s.first_step - 1;
 
     init_mesh_domains(meshes, spaces, c);
+    for (const XiosSetup::ExtraMesh& m : s.extra_meshes) init_mesh_domains(*m.meshes, spaces, *m.coordinates, m.name);
 
     // setup_xios_files
     Ptr files;

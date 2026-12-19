@@ -1611,6 +1611,15 @@ void initialise(const std::string& /*program_name*/, Model& model) {
     }
   }
 
+  // The nudging mesh of coarse nudging (get_required_stencil_depth: depth 2, the spectral stencil's extent for the spectral method), with
+  // its coordinates: made here as the Fortran makes every mesh of the multires coupling, since the I/O context needs its domains
+  if (s.nudging.on && s.nudging.coarse && s.nudging.mesh_name != model.config.base_mesh.prime_mesh_name) {
+    model.nudging_level = std::make_unique<MeshLevel>();
+    model.nudging_level->meshes = init_mesh(model.config, std::max(2, s.nudging.method == "convolution" ? s.nudging.spectral_stencil_extent : 0),
+                                            s.nudging.mesh_name);
+    model.nudging_level->coordinates = init_fem(model.config, model.nudging_level->meshes, model.spaces, false);
+  }
+
   // init_io: the I/O context, closed before any input is read.
   initialise_io(model);
 
