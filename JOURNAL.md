@@ -6421,3 +6421,26 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   (858 / 691 MB per process). The extra memory is XIOS holding each file's fields (the multifile contexts included); the time is
   within the start-up cost of the extra contexts.
 
+
+## 2026-12-19 - Reading through XIOS, 7: the nudging file
+
+- Nothing was missing from lfric_atm's XML: file_def_nudging.xml (file `nudging`, cyclic, UGRID; its fields
+  `<name>_ext_ref_data` on `nudging_input_full_grid` / `nudging_input_2D_grid`), grid_def_nudging(_coarse).xml,
+  axis_def_main.xml's `nudging_time_axis` and `nudging_levels`. The case directories already carry them.
+- gungho_setup_io registers `nudging` (nudging_directory/nudging_filename) when theta or wind forcing is nudging, as
+  `initialise_io` now does. `nudging_levels` is sized with num_ref_data_levels (get_multidata_field_dimension),
+  `nudging_time_axis` by sync_time_dimensions (already there).
+- Reading is read_field_time_var as for the LBC and ancillaries: at start-up and at each update of the axis the four fields
+  (LNSP, T, U, V) receive `<field>_data`, the whole series of the owned cells (face domain, time axis, then for the 3D ones
+  the nudging_levels axis, levels outermost as in the file), -huge to RMDI, and keep the window's records; `populate`
+  interpolates the owned cells. Halo cells are left zero (the NetCDF path filled them); set_reference_fields therefore
+  loops over the owned cells when reading through XIOS (the halos are exchanged before anything uses them).
+- Coarse nudging: the file is on the nudging mesh, so the Fortran's init_xios_mesh for a mesh that is not the prime mesh
+  is ported: domains `<mesh_name>_node|edge|face` (and _cf), naming the mesh as their UGRID mesh (`init_mesh_domains` with a
+  mesh name; `XiosSetup::extra_meshes`). The nudging mesh is therefore built before the I/O context closes
+  (`Model::nudging_level`, taken by nudging_initialise), as the Fortran builds every mesh of the multires coupling first.
+- Value for value: nudge_spectral (1 rank: 142 million values), nudge_spectral_mpi6, nudge_newtonian_mpi6,
+  nudge_spectral_coarse (1 rank), nudge_newtonian_coarse_mpi6: every owned value of every population is identical
+  between the two readers (LFRIC_READ_DUMP, on disk). All 20 nudging tests pass through XIOS.
+- Time and memory (XIOS / NetCDF): nudge_spectral 19.3 / 18.8 s, 1136 / 714 MB; nudge_spectral_mpi6 7.4 / 7.4 s,
+  3286 / 2845 MB; nudge_spectral_coarse 18.5 / 18.7 s, 735 / 708 MB.

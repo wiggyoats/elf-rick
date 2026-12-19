@@ -442,6 +442,7 @@ struct Model {
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
   std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
+  std::unique_ptr<MeshLevel> nudging_level;                // coarse nudging: the nudging mesh, made before the I/O context closes (its domains) and taken by the nudging state
   std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
