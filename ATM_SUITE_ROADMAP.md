@@ -154,8 +154,8 @@ The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fma
 
 Done (2026-12-16):
 - On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
-- Kernels that call libm (`host_libm = true`) run on the host, because CUDA's exp, pow, sin and so on differ from glibc in the
-  last bits.
+- Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
+  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and tan followed on 2026-12-19; no kernel keeps `host_libm`.
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
@@ -171,6 +171,7 @@ Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and witho
 Not done:
 - **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
   `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **Bit-for-bit device libm**: glibc's algorithms on the device. It would let the 74 libm kernels, and the field migrations
-  they cause, move to the GPU. The remaining one-rank time is mostly host physics and these kernels.
-- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.
+- **Device libm**: float exp, log, pow, tan are ported (2026-12-19) and no kernel runs on the host for libm or stack reasons any more; cbrt, sinh, cosh, tanh, erf and the other float functions are unported and must not be called from device kernels.
+- **Host physics on threads (2026-12-19)**: the translated physics already splits its columns into fixed chunks over the host threads (`column_chunks.hpp`), and the GPU build gets the same bits with any thread count: run GPU atm jobs with `OMP_NUM_THREADS=8` (cases `atm_glob_aqua_threads_8`, `atm_glob_gal10_threads_8`). glob_aqua 24.4 s to 21.4 s (physics 7.9 s to 3.0 s), glob_gal10 39.0 s to 30.5 s (physics 14.2 s to 6.0 s). The physics code itself still runs on the host: putting it on the device (Fortran-translated lw, sw, mphys, conv_gr with their `std::vector` scratch and large call trees) is not started.
+- **Next speed lever**: field allocation (31k zero-fills) and the remaining host code; the ordered reductions are no longer a lever (device products are bit for bit but no faster, `LFRIC_DEVICE_PRODUCTS=1`; JOURNAL.md, 2026-12-19).
+- Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops, batch prefetch, skipping repeat prefetches, device-formed inner products.

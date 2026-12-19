@@ -49,7 +49,6 @@ inline constexpr r_def LARGE_REAL_POSITIVE = 1.7976931348623157e308;
 // touches; the surface LARGE).
 struct calc_delta_at_wtheta_kernel {
   static constexpr const char* name = "calc_delta_at_wtheta";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta), field(GH_REAL, GH_READ, W2));
   static constexpr auto operates_on = CELL_COLUMN;
   LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& delta,
@@ -78,7 +77,6 @@ struct cap_diffusion_coeff_kernel {
 // faces of the (shifted) mesh.
 struct diffusion_flux_kernel {
   static constexpr const char* name = "diffusion_flux";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, W2H),   // flux
                                               field(GH_REAL, GH_READ, W3),   // tracer
                                               field(GH_REAL, GH_READ, W2H),  // visc_h

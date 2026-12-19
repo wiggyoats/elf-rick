@@ -12,7 +12,9 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <cstdlib>
 #include <limits>
+#include <utility>
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
@@ -439,8 +441,49 @@ struct X_innerproduct_Y_kernel {  // sum = sum + x y
   }
 };
 
+#ifdef KOKKOS_ENABLE_CUDA
+// The ordered (reference-order) inner product on a CUDA build: the products x(df) * y(df), each rounded to Real exactly as
+// the kernel rounds it, are formed on the device into a buffer; only the buffer then moves to the host, where the sum is
+// taken dof by dof in order (the same additions in the same order as the host loop over the kernel, so the same bits).
+// The fields themselves stay on the device instead of making a round trip to the host. Bit for bit the same, but measured
+// no faster (glob_aqua 25.4 s without, 26.1 to 28.5 s with; the extra kernel, fence and prefetch of the buffer cost as
+// much as the field round trip), so it is off unless LFRIC_DEVICE_PRODUCTS=1.
+inline bool device_products_enabled() {
+  static const bool on = std::getenv("LFRIC_DEVICE_PRODUCTS") != nullptr;
+  return on;
+}
+template <class Real>
+r_def ordered_innerproduct_device(const FieldT<Real>& x, const FieldT<Real>& y) {
+  psy::prof::Timer timer("reduce:X_innerproduct_Y");
+  const int n = x.fs().last_dof_owned();
+  // Never destroyed: a static View would outlive Kokkos::finalize.
+  static lfric::View<r_def*>& buf = *new lfric::View<r_def*>();
+  if (static_cast<int>(buf.extent(0)) < n) buf = lfric::View<r_def*>(Kokkos::view_alloc("inner_products", Kokkos::WithoutInitializing), n);
+  const auto xd = x.data();
+  const auto yd = y.data();
+  const auto b = buf;
+  psy::prefetch_view(xd, true);
+  psy::prefetch_view(yd, true);
+  psy::prefetch_view(b, true);
+  Kokkos::parallel_for(
+      "X_innerproduct_Y_products", Kokkos::RangePolicy<Kokkos::DefaultExecutionSpace>(0, n), KOKKOS_LAMBDA(const int df) {
+        const Real product = xd(df) * yd(df);
+        b(df) = static_cast<r_def>(product);
+      });
+  Kokkos::DefaultExecutionSpace().fence();
+  psy::prefetch_view(Kokkos::subview(b, std::pair<int, int>(0, n)), false);
+  psy::prefetch_wait();
+  r_def sum = 0.0;
+  for (int df = 0; df < n; ++df) sum = sum + b(df);
+  return parallel::global_sum(sum);
+}
+#endif
+
 template <class Real>
 r_def X_innerproduct_Y(const FieldT<Real>& x, const FieldT<Real>& y, const bool ordered = psy::options().reference_order) {
+#ifdef KOKKOS_ENABLE_CUDA
+  if (ordered && device_products_enabled()) return ordered_innerproduct_device(x, y);
+#endif
   r_def sum = 0.0;
   psy::invoke(X_innerproduct_Y_kernel<Real>{}, psy::reduce(sum, ordered), x, y);
   return sum;

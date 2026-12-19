@@ -143,7 +143,6 @@ struct apply_wind_metrics_planar_kernel {
 // at the W2 nodes) to the face, then scaled by the face's area; the bottom faces as in the planar kernel.
 struct apply_wind_metrics_lonlat_kernel {
   static constexpr const char* name = "apply_wind_metrics";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(field(GH_REAL, GH_INC, W2),                                          // metrics_uvw
                 field(GH_REAL, GH_READ, W2, psy::STENCIL(psy::CROSS2D)),             // uvw

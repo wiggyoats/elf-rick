@@ -54,7 +54,6 @@ LFRIC_KERNEL void matvec3(const r_def jac[3][3], const r_def v[3], r_def out[3])
 // (lfric_apps gungho diagnostics/compute_energetics_kernel_mod.f90)
 struct compute_energetics_kernel {
   static constexpr const char* name = "compute_energetics";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // kinetic_uv
                 psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // kinetic_w
@@ -185,7 +184,6 @@ struct compute_energetics_kernel {
 // (lfric_apps gungho diagnostics/compute_entropy_kernel_mod.F90)
 struct compute_entropy_kernel {
   static constexpr const char* name = "compute_entropy";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // e_phys_dry
                 psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // e_dyn_dry
@@ -253,7 +251,6 @@ struct compute_entropy_kernel {
 // (lfric_apps gungho diagnostics/compute_total_aam_kernel_mod.F90)
 struct compute_total_aam_kernel {
   static constexpr const char* name = "compute_total_aam";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                         // aam
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W2),                          // u

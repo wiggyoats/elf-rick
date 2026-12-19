@@ -80,7 +80,6 @@ KOKKOS_INLINE_FUNCTION void gather_chi(const Geometry& g, const int cell, const 
 // (sci_compute_mass_matrix_kernel_w2_mod.F90, compute_mass_matrix_kernel_w2_type)
 struct compute_mass_matrix_w2_kernel {
   static constexpr const char* name = "compute_mass_matrix_w2";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_W2, psy::ANY_W2),               // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -97,40 +96,39 @@ struct compute_mass_matrix_w2_kernel {
     const int ndf_w2 = mm.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
     const int ipanel = static_cast<int>(panel_id(0, 0));
     r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-    r_def dj[max_nqp];
-    r_def jb[max_nqp][max_ndf_vector][3];  // J b at each point
+    // One quadrature point at a time (J b for the point is kept, not for all points: that array needed 55 kB of stack per
+    // thread). Each matrix entry is still summed over the points in the same order, in the output operator itself.
+    r_def jb[max_ndf_vector][3];  // J b at the current point
     for (int k = 0; k < col.nlayers; ++k) {
       for (int df = 0; df < ndf_chi; ++df) {
         chi1_e[df] = chi(0, df, k);
         chi2_e[df] = chi(1, df, k);
         chi3_e[df] = chi(2, df, k);
       }
-      for (int p = 0; p < nqp_h * nqp_v; ++p) {
-        r_def jac[3][3];
-        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                               diff_basis_chi, p, jac, dj[p]);
-        for (int df = 0; df < ndf_w2; ++df)
-          for (int i = 0; i < 3; ++i) {
-            r_def s = 0.0;
-            for (int j = 0; j < 3; ++j) s = coords::matmul_step(s, jac[i][j], basis_w2(j, df, p));
-            jb[p][df][i] = s;
-          }
-      }
-      for (int df2 = 0; df2 < ndf_w2; ++df2) {
-        for (int df = df2; df < ndf_w2; ++df) {  // the mass matrix is symmetric
-          r_def sum = 0.0;
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
-              r_def dot = 0.0;
-              for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
-              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot / dj[p];
-              sum = sum + integrand;
+      for (int df2 = 0; df2 < ndf_w2; ++df2)
+        for (int df = df2; df < ndf_w2; ++df) mm(k, df, df2) = 0.0;
+      for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+        for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+          const int p = qp1 + qp2 * nqp_h;
+          r_def jac[3][3], djp;
+          coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                 diff_basis_chi, p, jac, djp);
+          for (int df = 0; df < ndf_w2; ++df)
+            for (int i = 0; i < 3; ++i) {
+              r_def s = 0.0;
+              for (int j = 0; j < 3; ++j) s = coords::matmul_step(s, jac[i][j], basis_w2(j, df, p));
+              jb[df][i] = s;
             }
-          mm(k, df, df2) = sum;
+          for (int df2 = 0; df2 < ndf_w2; ++df2)
+            for (int df = df2; df < ndf_w2; ++df) {  // the mass matrix is symmetric
+              r_def dot = 0.0;
+              for (int i = 0; i < 3; ++i) dot = dot + jb[df][i] * jb[df2][i];
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot / djp;
+              mm(k, df, df2) = mm(k, df, df2) + integrand;
+            }
         }
+      for (int df2 = 0; df2 < ndf_w2; ++df2)
         for (int df = df2; df >= 0; --df) mm(k, df, df2) = mm(k, df2, df);
-      }
     }
   }
 };
@@ -146,7 +144,6 @@ struct compute_mass_matrix_w2_kernel {
 template <class Real>
 struct compute_mass_matrix_w_scalar_kernel {
   static constexpr const char* name = "compute_mass_matrix_w_scalar";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::ANY_SPACE(2), psy::ANY_SPACE(2)),   // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -199,7 +196,6 @@ struct compute_mass_matrix_w_scalar_kernel {
 // (sci_compute_mass_matrix_kernel_w1_mod.F90, compute_mass_matrix_kernel_w1_type)
 struct compute_mass_matrix_w1_kernel {
   static constexpr const char* name = "compute_mass_matrix_w1";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W1, psy::W1),                       // mm
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -217,40 +213,38 @@ struct compute_mass_matrix_w1_kernel {
     const int ndf_w1 = mm.ndf_from(), ndf_chi = chi.ndf(), nqp_h = qr.nqp_h, nqp_v = qr.nqp_v;
     const int ipanel = static_cast<int>(panel_id(0, 0));
     r_def chi1_e[max_ndf_chi], chi2_e[max_ndf_chi], chi3_e[max_ndf_chi];
-    r_def dj[max_nqp];
-    r_def jb[max_nqp][max_ndf_w1][3];  // J^-T b at each point
+    // One quadrature point at a time, as in the W2 kernel: the old array of J^-T b at every point took 84 kB of stack.
+    r_def jb[max_ndf_w1][3];  // J^-T b at the current point
     for (int k = 0; k < col.nlayers; ++k) {
       for (int df = 0; df < ndf_chi; ++df) {
         chi1_e[df] = chi(0, df, k);
         chi2_e[df] = chi(1, df, k);
         chi3_e[df] = chi(2, df, k);
       }
-      for (int p = 0; p < nqp_h * nqp_v; ++p) {
-        r_def jac[3][3], jac_inv[3][3];
-        coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
-                                               diff_basis_chi, p, jac, dj[p]);
-        matrix_invert_3x3(jac, jac_inv);
-        // MATMUL(TRANSPOSE(jac_inv), b): the library's transposed loop
-        for (int df = 0; df < ndf_w1; ++df)
-          for (int i = 0; i < 3; ++i)
-            jb[p][df][i] = coords::matmul_transposed_dot<r_def>(
-                3, [&](const int j) { return jac_inv[j][i]; }, [&](const int j) { return basis_w1(j, df, p); });
-      }
-      for (int df2 = 0; df2 < ndf_w1; ++df2) {
-        for (int df = df2; df < ndf_w1; ++df) {  // the mass matrix is symmetric
-          r_def sum = 0.0;
-          for (int qp2 = 0; qp2 < nqp_v; ++qp2)
-            for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
-              const int p = qp1 + qp2 * nqp_h;
+      for (int df2 = 0; df2 < ndf_w1; ++df2)
+        for (int df = df2; df < ndf_w1; ++df) mm(k, df, df2) = 0.0;
+      for (int qp2 = 0; qp2 < nqp_v; ++qp2)
+        for (int qp1 = 0; qp1 < nqp_h; ++qp1) {
+          const int p = qp1 + qp2 * nqp_h;
+          r_def jac[3][3], jac_inv[3][3], djp;
+          coords::quadrature_coordinate_jacobian(transform, ndf_chi, chi1_e, chi2_e, chi3_e, ipanel, basis_chi,
+                                                 diff_basis_chi, p, jac, djp);
+          matrix_invert_3x3(jac, jac_inv);
+          // MATMUL(TRANSPOSE(jac_inv), b): the library's transposed loop
+          for (int df = 0; df < ndf_w1; ++df)
+            for (int i = 0; i < 3; ++i)
+              jb[df][i] = coords::matmul_transposed_dot<r_def>(
+                  3, [&](const int j) { return jac_inv[j][i]; }, [&](const int j) { return basis_w1(j, df, p); });
+          for (int df2 = 0; df2 < ndf_w1; ++df2)
+            for (int df = df2; df < ndf_w1; ++df) {  // the mass matrix is symmetric
               r_def dot = 0.0;
-              for (int i = 0; i < 3; ++i) dot = dot + jb[p][df][i] * jb[p][df2][i];
-              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot * dj[p];
-              sum = sum + integrand;
+              for (int i = 0; i < 3; ++i) dot = dot + jb[df][i] * jb[df2][i];
+              const r_def integrand = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dot * djp;
+              mm(k, df, df2) = mm(k, df, df2) + integrand;
             }
-          mm(k, df, df2) = sum;
         }
+      for (int df2 = 0; df2 < ndf_w1; ++df2)
         for (int df = df2; df >= 0; --df) mm(k, df, df2) = mm(k, df2, df);
-      }
     }
   }
 };
@@ -260,7 +254,6 @@ struct compute_mass_matrix_w1_kernel {
 // (sci_compute_curl_operator_kernel_mod.F90, compute_curl_operator_kernel_type)
 struct compute_curl_operator_kernel {
   static constexpr const char* name = "compute_curl_operator";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W1),                       // curl
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(1)),                 // chi
