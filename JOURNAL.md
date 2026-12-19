@@ -6444,3 +6444,5 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   between the two readers (LFRIC_READ_DUMP, on disk). All 20 nudging tests pass through XIOS.
 - Time and memory (XIOS / NetCDF): nudge_spectral 19.3 / 18.8 s, 1136 / 714 MB; nudge_spectral_mpi6 7.4 / 7.4 s,
   3286 / 2845 MB; nudge_spectral_coarse 18.5 / 18.7 s, 735 / 708 MB.
+- Full suite after the nudging reader (XIOS reads by default): thr 489/489, rsolver64 199/199 (release-rsolver64 preset, binary
+  directory port/build/rsolver64).
