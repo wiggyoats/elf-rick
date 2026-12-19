@@ -30,6 +30,7 @@ struct LsPpnArgs {
   bool l_var_rainfrac = false;
   const double *hmteff = nullptr, *zb = nullptr;
   double* tnuc_new = nullptr;
+  double* aerosol = nullptr;  // the murk (l_murk_advect): scavenged by the precipitation of each level
   // (ni,1,nz) process rates for mphys_diags_mod (nullptr when the switch is off)
   double *praut = nullptr, *pracw = nullptr, *piacw = nullptr, *psacw = nullptr;
 };

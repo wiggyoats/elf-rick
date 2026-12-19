@@ -200,7 +200,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   double* ls_graup_3d = r.r8("ls_graup_3d_data");
   double* theta_inc = r.r8("theta_inc_data");
   double* cloud_drop_no_conc = r.r8("cloud_drop_no_conc_data");
-  if (r.get("murk_data").count() > 1) throw std::runtime_error("casim: murk_prognostic not ported");
+  // murk_prognostic: the washout of the murk by the rain and snow falling (the murk field is allocated with the prognostic one)
+  const bool murk_prognostic = nml.get_logical("aerosol", "murk_prognostic", false);
+  if (murk_prognostic && r.get("murk_data").count() <= 1) throw std::runtime_error("casim: murk_prognostic without a murk field");
+  double* murk = murk_prognostic ? r.r8("murk_data") : nullptr;
   if (r.get("refl_tot_data").count() > 1 || r.get("refl_1km_data").count() > 1)
     throw std::runtime_error("casim: radar reflectivity diagnostics not ported");
   const bool l_superc_liq = r.get("superc_liq_data").count() > 1;
@@ -210,6 +213,8 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   double* conv_ppn_frac = r.r8("conv_ppn_frac_data");
   const bool l_conv_ppn = r.get("conv_ppn_frac_data").count() > 1;
   const bool ls_graup_3d_flag = casim_diagnostics_mod::ls_graup_3d_flag;
+  // the owned cells (undf_wtheta also counts the halo columns of a multi-rank run; a capture of one rank has none)
+  const int np = r.has("kcap_loop_stop") ? r.i4s("kcap_loop_stop") : undf_wth / (nlayers + 1);
   const bool l_glomap = casim::casim_switches::l_ukca_aerosol && mphys_inputs_mod::casim_aerosol_option > 0;
   // the GLOMAP mode tracers (casim_ukca_tracer_column), in the Fortran's argument order
   static const char* const ukca_tracer_args[21][2] = {
@@ -223,11 +228,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   const double* ukca_tr[21] = {};
   if (l_glomap) {
     // the model runs um_ukca_init at start-up
-    uk::um_ukca_init(nml, undf_wth / (nlayers + 1), nml.get_real("timestepping", "dt"));
+    uk::um_ukca_init(nml, np, nml.get_real("timestepping", "dt"));
     for (int i = 0; i < 21; ++i) ukca_tr[i] = r.r8(ukca_tracer_args[i][0]);
   }
 
-  const int np = undf_wth / (nlayers + 1);
   const int nl = nlayers;
   for (int cell = 1; cell <= np; ++cell) {
     const int wb = map_wth[(cell - 1) * ndf_wth] - 1;  // 0-based index of level 0
@@ -315,6 +319,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 
     casdiags.l_graupfall_3d = ls_graup_3d_flag;
     casdiags.l_radar = false;
+    if (murk_prognostic) casdiags.l_snowfall_3d = true;
     allocate_diagnostic_space(casim_switches::its, casim_switches::ite,
                                                             casim_switches::jts, casim_switches::jte,
                                                             casim_switches::kts, casim_switches::kte);
@@ -329,6 +334,16 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
         daer[2], daer[3], daer[4], daer[5], daer[6], daer[7], daer[8], daer[9], daer[10], daer[11], daer[12],
         daer[13], daer[14], daer[15], daer[16], casim_switches::ils, casim_switches::ile, casim_switches::jls,
         casim_switches::jle);
+
+    // Update murk for scavenging washout (scavenging rates in hr/mm, times the time step in s and 3600: s/mm)
+    if (murk_prognostic) {
+      constexpr double krain = 2.0e-5, ksnow = 2.0e-5;
+      const double rrain = krain * timestep * 3600.0;
+      const double rsnow = ksnow * timestep * 3600.0;
+      for (int k = 1; k <= nl; ++k)
+        murk[wb + k] = murk[wb + k] / (1.0 + rrain * casdiags.rainfall_3d(1, 1, k) + rsnow * casdiags.snowfall_3d(1, 1, k));
+      murk[wb] = murk[wb + 1];
+    }
 
     for (int k = 1; k <= nl; ++k) {
       theta_inc[wb + k] = dth(k, 1, 1);

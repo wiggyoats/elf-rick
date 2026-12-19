@@ -26,6 +26,7 @@ class AtmPhysics {
 
   // init_physics_prognostics_alg: creates the fields and sets their initial values.
   void initialise();
+  void restart_ancillaries();  // a restart with updating ancillaries: the time-varying fields over the checkpoint's
   // The fields map_physics_fields_alg derives from the model's, and the
   // prognostic ones themselves, copied into the store.
   void map_physics_fields();

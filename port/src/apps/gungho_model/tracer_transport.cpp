@@ -117,11 +117,12 @@ Tracers collections(Model& model) {
     if (gm == "dust_and_clim")
       for (const char* n : {"n_acc_ins", "acc_ins_du", "n_cor_ins", "cor_ins_du"}) add(t.last_pos, n);
   }
-  // murk_prognostic: murk_alg (emission from the murk_source ancillary, tr_mix), its transport as a tracer, the
-  // scavenging in mphys/casim and the visibility are not ported. (The Fortran initialises murk to 0 only with
-  // aerosol='um', which is not ported either; with aerosol 'none' the field is left uninitialised.)
-  if (nml.get_logical("aerosol", "murk_prognostic", false))
-    throw std::runtime_error("gungho_model port: the prognostic murk aerosol (murk_prognostic) is not ported");
+  // murk_prognostic: the murk is advected with the last_pos tracers (create_physics_prognostics). The Fortran initialises it to
+  // 0 only with aerosol 'um' (init_aerosol_fields); with another section it is left uninitialised, which is not ported.
+  if (nml.get_logical("aerosol", "murk_prognostic", false)) {
+    if (!um_aerosol) throw std::runtime_error("gungho_model port: murk_prognostic needs aerosol 'um' (otherwise murk is uninitialised)");
+    add(t.last_pos, "murk");
+  }
   if (nml.get_logical("convection", "l_conv_prog_dtheta", false) && nml.get_logical("convection", "adv_conv_prog_dtheta", false))
     add(t.all_gen, "conv_prog_dtheta");
   if (nml.get_logical("convection", "l_conv_prog_dq", false) && nml.get_logical("convection", "adv_conv_prog_dq", false))

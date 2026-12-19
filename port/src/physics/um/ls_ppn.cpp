@@ -166,7 +166,7 @@ void ls_ppn(LsPpnArgs& a) {
         c.qgraup = a.qgraup + o;
         c.n_drop_tpr = a.n_drop_tpr + o;
         c.n_drop_out = a.n_drop_3d + o;
-        c.aerosol = nullptr;
+        c.aerosol = a.aerosol ? a.aerosol + o : nullptr;
         c.hmteff = a.hmteff;
         c.zb = a.zb;
         c.q = a.q + o;

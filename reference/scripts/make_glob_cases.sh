@@ -88,7 +88,7 @@ for t in ${@:-aqua}; do
         orography.orog_init_option="'none'" \
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 ;;
-    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
+    gal10-dump|gal10-dump-ancil|gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk|gal10-dump-ancil-murk-casim|gal10-dump-ancil-murk-upd)   # nwp_gal10-C12 (the suite's default 80 km L70 grid, GLOMAP dust_and_clim aerosol) started from the suite's own C12 L70 start
                   # dump (init_option fd_start_dump, snow_source start_dump), reached through the symlink dump -> the Met Office data in
                   # the main checkout's reference/data-incoming (never copied). 4 steps.
                   # gal10-dump: ancil_option 'none' (the C12 ancillaries are not available), so the dump's soil, snow, tile and sea-ice
@@ -108,8 +108,8 @@ for t in ${@:-aqua}; do
                   # UPSTREAM_ISSUES N21). The aerosol is GLOMAP-mode (ukca opt), as the suite's climate configuration, since UKCA is not
                   # initialised for dust_and_clim.
       d=$R/atm/glob-$t; mkdir -p "$d"
-      upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim) upd=1 ;; esac
-      ATM_EXTRA_OPTS=$([ $t = gal10-dump-strattrop ] && echo ukca,chemistry; [ $t = gal10-dump-ancil-clim ] && echo ukca) python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ -n "$upd" ] && echo 8 || echo 4) > "$d/case_info.txt"
+      upd=; case $t in gal10-dump-ancil-upd|gal10-dump-strattrop|gal10-dump-ancil-clim|gal10-dump-ancil-murk-upd) upd=1 ;; esac
+      ATM_EXTRA_OPTS=$([ $t = gal10-dump-strattrop ] && echo ukca,chemistry; [ $t = gal10-dump-ancil-clim ] && echo ukca; case $t in gal10-dump-ancil-murk|gal10-dump-ancil-murk-upd) echo murk ;; esac; [ $t = gal10-dump-ancil-murk-casim ] && echo murk,casim) python3 -I "$R/scripts/make_rose_stem_atm_case.py" nwp_gal10-C12 "$d" $([ -n "$upd" ] && echo 8 || echo 4) > "$d/case_info.txt"
       cp "$R/mesh-C12/mesh_C12.nc" "$d/"
       cp "$R/atm/scm-bomex/iodef.xml" "$d/"
       sed -i 's/^write_diag=.true.,/write_diag=.false.,/' "$d/configuration.nml"
@@ -224,7 +224,11 @@ open(p, "w").write(t)
 PY
           python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" --glomap-emissions --albedo --oxidants --easy-aerosol --calendar-start=2021-04-15T21:00:00
         else
-          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc"
+          # (gal10-dump-ancil-murk[-casim]: the suite's `murk` opt (the ral4-uk_MG task's murk_prognostic, murk_visibility and murk emission ancillary,
+          # a stand-in too: make_standin_ancils.py --murk) on the ancillary case, with the aerosol_um climatology as ral4's; -casim adds the casim opt.
+          # Not the LAM seuk case: the Fortran cannot read ancillaries with init_option 'analytic' ("No 64-bit field [tstar_sea] in field collection
+          # fd_fields", process_ssi), and the suite's seuk start dump is Met Office data)
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" $(case $t in *-murk*) echo --murk ;; esac)
         fi
         if [ -n "$upd" ]; then
           # (gal10-dump-ancil-clim: origin 2021-01-16, so that the five-day population of the easy aerosol files also falls at midnight of
@@ -236,7 +240,7 @@ PY
           # XIOS cannot read twice (cyclic false, operation once: "all the records of the field have been already read"), so the aerosol
           # file is made cyclic and, with the ozone file, given a short update frequency so that the records are re-read within the run
           # (aerosols every 2 h; ozone every 3 h, which falls on the step that crosses the record boundary)
-          python3 -I - "$d/iodef.xml" $([ $t = gal10-dump-ancil-clim ] && echo clim) <<'PY'
+          python3 -I - "$d/iodef.xml" $([ $t = gal10-dump-ancil-clim ] && echo clim; [ $t = gal10-dump-ancil-murk-upd ] && echo murk) <<'PY'
 import sys
 p = sys.argv[1]
 s = open(p).read()
@@ -248,11 +252,14 @@ if "clim" in sys.argv[2:]:
     for f in ("h2o2_limit", "ho2", "no3", "o3", "oh", "easy_asymmetry_sw", "easy_absorption_sw", "easy_extinction_sw", "easy_asymmetry_lw",
               "easy_absorption_lw", "easy_extinction_lw", "albedo_vis", "albedo_nir"):
         more += '<file id="%s_ancil" output_freq="3h"/>' % f
+if "murk" in sys.argv[2:]:
+    more += '<file id="emiss_murk_ancil" output_freq="3h"/>'   # (the monthly emission re-read at the record boundary of step 6)
 s = s.replace(k, k + '\n    <file_definition><file id="aerosols_ancil" output_freq="2h" cyclic="true"/><file id="ozone_ancil" output_freq="3h"/>' + more + '</file_definition>')
 open(p, "w").write(s)
 PY
         fi
       fi
+      [ $t = gal10-dump-ancil-murk-casim ] && $P "$d/configuration.nml" microphysics.casim_cdnc_opt="'fixed'"   # (ral4's, as lam-ral4-seuk)
       radaer_data glob-$t ;;
     gal10-cons)   # as gal10 (4 steps) with io.write_conservation_diag, as the rose-stem nwp_gal10_debug-C12 task (cons_diag opt)
       ATM_EXTRA_OPTS=l70_40km,no_aerosol mk gal10-cons nwp_gal10-C12 4
@@ -293,7 +300,7 @@ PY
       for f in configuration.nml iodef.xml mesh_C12.nc; do cp "$R/atm/glob-gal10-ukca-long/$f" "$d/"; done
       for l in lut precalc spec; do cp -P "$R/atm/glob-gal10-ukca-long/$l" "$d/"; done
       echo "glob-gal10-ukca-long on 6 processes (one cubed-sphere panel each), 24 steps." > "$d/case_info.txt" ;;
-    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
+    gal10-dump-mpi6|gal10-dump-ancil-mpi6|gal10-dump-ancil-upd-mpi6|gal10-dump-ancil-clim-mpi6|gal10-dump-ancil-murk-mpi6|gal10-dump-ancil-murk-upd-mpi6|gal10-dump-strattrop-mpi6|gal10-iau-mpi6|gal10-iau-inst-mpi6|gal10-iau-da-mpi6|gal10-iau-mixed-mpi6|gal10-iau-eda-mpi6)   # a start-dump (or IAU) case on 6 ranks (one cubed-sphere panel each): the 1-rank case's
                    # configuration.nml, iodef.xml, mesh and links, its stand-in ancil directory linked (not copied). The Fortran must be
                    # reference/install/lfric_atm.xios-par: the serial-NetCDF XIOS cannot read a file on several ranks.
       b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
@@ -444,7 +451,7 @@ PY
         stochastic_physics.spt_stddev_microphysics=1.73 stochastic_physics.spt_stddev_orog_thres=500. \
         stochastic_physics.spt_stddev_radiation=1.73 stochastic_physics.spt_use_convection=.true. \
         stochastic_physics.spt_use_microphysics=.true. stochastic_physics.spt_use_radiation=.true. ;;
-    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
+    gal10-ckpt-w4|gal10-ckpt-w5|gal10-ckpt-r4|gal10-ckpt-r5|gal10-ckpt-w4-mpi6|gal10-ckpt-w5-mpi6|gal10-ckpt-r4-mpi6|gal10-ckpt-r5-mpi6)   # checkpoint and restart of glob-gal10 (same configuration.nml and iodef.xml, mesh and
                    # spectra): -w4 and -w5 write a checkpoint at the end of step 4 / 5 (checkpoint_write, stem restart_gal10; step 5 also carries the
                    # reference-state and *_rts fields, which depend on the run's first/last step), compared bit for bit with the Fortran's file
                    # (nc_bits_args.txt). -r4 and -r5 restart from the Fortran's checkpoint of step 4 / 5 (checkpoint_read, timestep_start 5 / 6,
@@ -454,18 +461,24 @@ PY
       d=$R/atm/glob-$t; mkdir -p "$d"
       for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-gal10/$f" "$d/"; done
       cp -P "$R/atm/glob-gal10/spec" "$d/"
+      # -mpi6: the same on 6 ranks (one panel each), Fortran lfric_atm.xios-par-notrap (the parallel-NetCDF XIOS; the trapping build
+      # dies writing an axis in a read-then-write run): run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6. The
+      # checkpoint is one file, as on 1 rank; its comparison is the same. -r*-mpi6 restart from the Fortran's -w*-mpi6 file.
       case $t in
-        gal10-ckpt-w4) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
+        gal10-ckpt-w4*) st=4; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'4'"
                        echo "restart_gal10_0000000004.nc" > "$d/nc_bits_args.txt" ;;
-        gal10-ckpt-w5) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
+        gal10-ckpt-w5*) st=5; ts=1; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_write=.true. time.timestep_end="'5'"
                        echo "restart_gal10_0000000005.nc" > "$d/nc_bits_args.txt" ;;
-        gal10-ckpt-r4) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
+        gal10-ckpt-r4*) st=4; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'5'" time.timestep_end="'8'"
                        echo "restart_gal10_0000000004.nc" > "$d/restart_in.txt" ;;
-        gal10-ckpt-r5) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
+        gal10-ckpt-r5*) st=5; $P "$d/configuration.nml" files.checkpoint_stem_name="'restart_gal10'" io.checkpoint_read=.true. time.timestep_start="'6'" time.timestep_end="'8'"
                        echo "restart_gal10_0000000005.nc" > "$d/restart_in.txt" ;;
       esac
-      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
-    gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
+      case $t in
+        *-mpi6) echo "glob-gal10 with checkpoint/restart (step $st) on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6" > "$d/case_info.txt" ;;
+        *)      echo "glob-gal10 with checkpoint/restart (step $st): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t" > "$d/case_info.txt" ;;
+      esac ;;
+    gal10-stph-ckpt-w2|gal10-stph-ckpt-w3|gal10-stph-ckpt-r2|gal10-stph-ckpt-r3|gal10-clim-ckpt-w2|gal10-clim-ckpt-w3|gal10-clim-ckpt-r2|gal10-clim-ckpt-r3|gal10-ageenc-ckpt-w2|gal10-ageenc-ckpt-w3|gal10-ageenc-ckpt-r2|gal10-ageenc-ckpt-r3|gal10-dump-ancil-ckpt-w2|gal10-dump-ancil-ckpt-w3|gal10-dump-ancil-ckpt-r2|gal10-dump-ancil-ckpt-r3|gal10-dump-ancil-murk-upd-ckpt-w2|gal10-dump-ancil-murk-upd-ckpt-w3|gal10-dump-ancil-murk-upd-ckpt-r2|gal10-dump-ancil-murk-upd-ckpt-r3|gal10-casim-ukca-ckpt-w2|gal10-casim-ukca-ckpt-w3|gal10-casim-ukca-ckpt-r2|gal10-casim-ukca-ckpt-r3|gal10-dump-strattrop-ckpt-w4|gal10-dump-strattrop-ckpt-w5|gal10-dump-strattrop-ckpt-r4|gal10-dump-strattrop-ckpt-r5|gal10-dump-strattrop-ckpt-w6|gal10-clim-cosp-ckpt-w2|gal10-clim-cosp-ckpt-w3|gal10-clim-cosp-ckpt-r2|gal10-clim-cosp-ckpt-r3)   # checkpoint and restart of glob-gal10-stph (SPT and SKEB, ensemble member 0)
                    # and of glob-gal10-clim (climate: stochastic physics, energy correction, age of air, GLOMAP climatology), and of
                    # glob-gal10-ageenc (glob-gal10 with the age-of-air tracer and the energy correction (apply, reset every hour) on):
                    # as gal10-ckpt-*, but the checkpoint (stem restart_gal10_stph) is written at the end of step 2 / 3 and holds the random seed
@@ -474,7 +487,18 @@ PY
       b=${t%%-ckpt*}; bb=$b; [ "$b" = gal10-ageenc ] && bb=gal10; d=$R/atm/glob-$t; mkdir -p "$d"
       for f in iodef.xml mesh_C12.nc configuration.nml; do cp "$R/atm/glob-$bb/$f" "$d/"; done
       for l in spec lut precalc; do [ -L "$R/atm/glob-$bb/$l" ] && cp -P "$R/atm/glob-$bb/$l" "$d/"; done
+      if [ "$b" = gal10-dump-ancil ] || [ "$b" = gal10-dump-strattrop ] || [ "$b" = gal10-dump-ancil-murk-upd ]; then
+        # the start dump (init_option fd_start_dump) with the stand-in ancillaries (ancil_option fixed): the -w case reads both; a restart
+        # (checkpoint_read) takes the prognostics from the checkpoint, reads no dump and, with ancil_option fixed, no ancillaries
+        # (gungho_init_fields_mod.X90 396-408), but the links stay so that the case is the same configuration
+        ln -sfn ../glob-$b/ancil "$d/ancil"; cp -P "$R/atm/glob-$b/dump" "$d/"; [ -L "$R/atm/glob-$b/fastj" ] && cp -P "$R/atm/glob-$b/fastj" "$d/"
+        # the aerosol checkpoint fields' "_cf" grids (var_full_face_grid_cf) come from grid_def_radaer_ctl.xml, which the NWP iodef lacks
+        sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+      fi
       [ "$b" = gal10-ageenc ] && $P "$d/configuration.nml" transport.transport_ageofair=.true. energy_correction.encorr_usage="'apply'" energy_correction.reset_hours=1
+      if [ "$b" = gal10-casim-ukca ] || [ "$b" = gal10-clim-cosp ]; then   # (glob-gal10-casim-ukca: the climate configuration with CASIM; glob-gal10-clim-cosp: with COSP and its lfric_cosp file; the same iodef change as gal10-clim)
+        sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+      fi
       if [ "$b" = gal10-clim ]; then
         # the climate suites' iodef includes grid_def_radaer_ctl.xml, which defines the "_cf" grids of the aerosol fields (var_full_face_grid_cf) the
         # checkpoint needs; the shared glob-gal10-clim/iodef.xml (the nwp one) lacks it. COSP is off (its fields are not checkpointed by the port).
@@ -486,10 +510,19 @@ PY
       case $t in
         *-w*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true. time.timestep_end="'$n'"
               echo "$w" > "$d/nc_bits_args.txt" ;;
-        *-r*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_read=.true. time.timestep_start="'$((n+1))'" time.timestep_end="'4'"
+        *-r*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_read=.true. time.timestep_start="'$((n+1))'" time.timestep_end="'$(case $b in gal10-dump-strattrop|gal10-dump-ancil-murk-upd) echo 8 ;; *) echo 4 ;; esac)'"
               echo "$w" > "$d/restart_in.txt" ;;
       esac
       echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
+    gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6|gal10-casim-ukca-ckpt-w2-mpi6|gal10-casim-ukca-ckpt-w3-mpi6|gal10-casim-ukca-ckpt-r2-mpi6|gal10-casim-ukca-ckpt-r3-mpi6|gal10-clim-cosp-ckpt-w2-mpi6|gal10-clim-cosp-ckpt-w3-mpi6|gal10-clim-cosp-ckpt-r2-mpi6|gal10-clim-cosp-ckpt-r3-mpi6|gal10-dump-strattrop-ckpt-w4-mpi6|gal10-dump-strattrop-ckpt-w5-mpi6|gal10-dump-strattrop-ckpt-r4-mpi6|gal10-dump-strattrop-ckpt-r5-mpi6)   # the start-dump + ancillaries
+                   # checkpoint/restart cases on 6 ranks (one panel each): the 1-rank case's configuration, iodef.xml, mesh, links and checkpoint
+                   # lists, with the 6-rank ancil/ (NetCDF-4 copies, glob-gal10-dump-ancil-mpi6). Fortran lfric_atm.xios-par-notrap on 6 ranks:
+                   # run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6; the -r cases read the -w case's checkpoint (copied in).
+      b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc nc_bits_args.txt restart_in.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in lut precalc spec dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      [ -e "$R/atm/glob-$b/ancil" ] && ln -sfn ../glob-${b%%-ckpt*}-mpi6/ancil "$d/ancil"   # (gal10-dump-ancil, gal10-dump-strattrop: the 6-rank cases' NetCDF-4 ancil/)
+      echo "glob-${b%%-ckpt*} with checkpoint/restart on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
     gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
                    # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
                    # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.
@@ -520,6 +553,42 @@ PY
         ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
         ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0
       ;;
+    ral4-murk-seuk)  # lam-ral4-seuk with the suite's `murk` opt (the ral4-uk_MG task: murk_prognostic, murk_visibility, murk_source_scaling 1) and the
+                     # aerosol the opt needs: aerosol 'um' (ral4's glomap_mode 'climatology' with RADAER), since the Fortran initialises murk only inside
+                     # its aerosol_um branch (UPSTREAM_ISSUES N23). The murk emission and the aerosol climatology are ancillaries, so ancil_option is the
+                     # suite's 'fixed' (read once at the start, interpolated to the start date; the start dump's static fields are not read with
+                     # init_option 'analytic'): stand-ins from make_standin_ancils.py on the seuk_MG mesh (ours, synthetic; git-ignored ancil/).
+                     # Everything else as lam-ral4-seuk: analytic start and LBCs, flat orography and radiation.
+                     # NOT RUNNABLE in the Fortran: with init_option 'analytic' the ancillaries cannot be read ("No 64-bit field [tstar_sea] in field
+                     # collection fd_fields"), and with ancil_option 'none' murk_source is unset (SIGFPE, UPSTREAM_ISSUES N39). Kept as the recipe for a
+                     # limited-area murk case once a seuk start dump is available; the global gal10-dump-ancil-murk cases are the ported checks.
+      CASE_PREFIX=lam ATM_EXTRA_OPTS=murk mk ral4-murk-seuk ral4-seuk_MG ${MURK_STEPS:-4}
+      d=$R/atm/lam-ral4-murk-seuk
+      $P "$d/configuration.nml" \
+        orography.orog_init_option="'none'" radiation.topography="'flat'" \
+        initialization.lbc_option="'analytic'" boundaries.output_lbcs=.false. initial_wind.u0=5.0 initial_wind.v0=2.0 \
+        ideal_surface.surf_tile_fracs=0.1,0.1,0.1,0.05,0.05,0.0,0.0,0.1,0.0,0.5,0.0 \
+        ideal_surface.surf_tile_temps=290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,290.0,300.0,265.0 \
+        initialization.ancil_option="'fixed'" files.ancil_directory="'ancil'" \
+        files.aerosols_ancil_path="'aerosol_clims/glomap/qrclim.aerosols70.fixed'" files.ozone_ancil_path="'ozone/sparc/1994-2005/qrclim.ozone_L70_O70'" \
+        files.plant_func_ancil_path="'vegetation/func_type_modis/qrparm.veg.func.fixed'" files.sea_ancil_path="'general_sea/GlobColour/qrclim.sea'" \
+        files.sea_ice_ancil_path="'sstice/hadisst_6190/qrclim.sstice_ice'" files.sst_ancil_path="'sstice/hadisst_6190/qrclim.sstice_sst'"
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+f = "../../src/lfric_apps/rose-stem/app/lfric_atm/file/"
+g = '<grid_definition src="../metadata/grid_def_main.xml"/>'
+assert g in s
+s = s.replace(g, g + '\n    <grid_definition src="../metadata/grid_def_aero_ctl.xml"/>')
+fd = '<field_definition src="../metadata/field_def_initial_diags.xml"/>'
+assert fd in s
+s = s.replace(fd, fd + "".join('\n    <file_definition src="%s%s"/>' % (f, n) for n in
+              ("file_def_ancil_main.xml", "file_def_ancil_gal.xml", "file_def_ancil_hadisst.xml")))
+open(p, "w").write(s)
+PY
+      python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_seuk_MG.nc" --murk
+      radaer_data lam-ral4-murk-seuk ;;
     ral4-var_seuk)  # lam-ral4-seuk on the stretched ("inflation") 64x64 variable-resolution mesh of rose-stem's var_seuk.
                     # The mesh is make_rose_stem_mesh.sh var_seuk with the seuk_MG multigrid chain (dynamics:multigrid_l1..l3,
                     # 32/16/8 cells) and the LBC mesh (rim depth 4) added to mesh-var_seuk/mesh_generation.nml, which the
@@ -548,6 +617,22 @@ assert fd in s
 open(p, "w").write(s.replace(fd, fd + '\n    <file_definition src="file_def_lbcs.xml"/>'))
 PY
       python3 -I "$R/scripts/make_standin_lbcs.py" "$d" "$d/mesh_seuk_MG.nc" ;;
+    ral4-lbcfile-seuk-ckpt-w3|ral4-lbcfile-seuk-ckpt-w4|ral4-lbcfile-seuk-ckpt-r3|ral4-lbcfile-seuk-ckpt-r4|ral4-seuk-ckpt-w3|ral4-seuk-ckpt-w4|ral4-seuk-ckpt-r3|ral4-seuk-ckpt-r4)
+                   # checkpoint and restart of the seuk_MG LAM: lam-ral4-lbcfile-seuk (LBCs from the stand-in file: no LBC field is checkpointed, a restart
+                   # reads the file at the restart date) and lam-ral4-seuk (analytic LBCs: the lbc_* and boundary_* fields are checkpointed, 8 steps of 60 s).
+                   # -w3 / -w4 write a checkpoint at the end of step 3 / 4 (stem restart_lam_<case>), -r3 / -r4 restart from the Fortran's file to step 8.
+      b=lam-${t%%-ckpt*}; n=${t: -1}; d=$R/atm/lam-$t; mkdir -p "$d"
+      for f in case_info.txt configuration.nml iodef.xml mesh_seuk_MG.nc file_def_lbcs.xml; do [ -f "$R/atm/$b/$f" ] && cp "$R/atm/$b/$f" "$d/"; done
+      cp -P "$R/atm/$b/spec" "$d/"
+      if [ -d "$R/atm/$b/lbc" ]; then mkdir -p "$d/lbc"; ln -sfn ../../$b/lbc/alabc_lfric.nc "$d/lbc/alabc_lfric.nc"; fi
+      stem=restart_${b//-/_}; w=${stem}_$(printf %010d $n).nc
+      case $t in
+        *-w*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true. time.timestep_end="'$n'"
+              echo "$w" > "$d/nc_bits_args.txt" ;;
+        *-r*) $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_read=.true. time.timestep_start="'$((n+1))'" time.timestep_end="'8'"
+              echo "$w" > "$d/restart_in.txt" ;;
+      esac
+      echo "$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh lam-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" >> "$d/case_info.txt" ;;
     ral4-lbcfile-2T-seuk)  # ral4-lbcfile-seuk on 8 ranks (as lam-ral4-2T-seuk: 8 ranks, 2 threads; the same partitioning namelist): the 1-rank case's
                            # configuration.nml, iodef.xml, file_def_lbcs.xml and mesh, its LBC file converted to NetCDF-4 (nccopy -k 4: the parallel-NetCDF
                            # XIOS opens a file on several ranks with nc_open_par, which refuses NetCDF classic). The Fortran must be

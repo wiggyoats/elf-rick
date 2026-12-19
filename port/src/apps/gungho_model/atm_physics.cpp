@@ -1,3 +1,4 @@
+#include "physics/um/modules/aerosol_config_mod.hpp"
 #include "apps/gungho_model/chemistry_fields.hpp"
 #include "physics/kernels/flexchem_bs1999.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
@@ -17,6 +18,7 @@
 #include <array>
 #include <cstdio>
 #include <cmath>
+#include "physics/um/modules/conversions_mod.hpp"
 #include <fstream>
 #include <limits>
 #include <regex>
@@ -283,6 +285,7 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (n == "conv_prog_dtheta") return nml_.get_logical("convection", "l_conv_prog_dtheta", false);
     if (n == "shear" || n == "visc_h" || n == "visc_m") return nml_.get_logical("mixing", "smagorinsky", false);
     if (n == "conv_prog_dmv") return nml_.get_logical("convection", "l_conv_prog_dq", false);
+    if (n == "murk") return nml_.get_logical("aerosol", "murk", false);
     // the UKCA chemistry and GLOMAP-mode fields
     const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
     const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
@@ -735,6 +738,10 @@ void AtmPhysics::initialise() {
     for (const char* n : {"dtheta_rad", "dmv_pc2_rad"})
       if (!store.has(n)) store.create_like(n, store["theta"]);
 
+  // the murk emission (murk_prognostic): a Wtheta field like murk, filled from the ancillary (no kernel passes it, so no layout)
+  if (nml_.get_logical("aerosol", "murk_prognostic", false) && store.has("murk") && !store.has("murk_source"))
+    store.create_like("murk_source", store["murk"]);
+
   // init_*_fields_alg: the constants, then the kernels.
   for (const auto& s : init_table) {
     if (!store.has(s.field)) continue;
@@ -764,11 +771,27 @@ void AtmPhysics::initialise() {
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
   // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
-  if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
+  // (a restart takes everything from the checkpoint: gungho_init_fields reads no dump, and with ancil_option 'fixed' no ancillary file
+  // for checkpoint_read. With 'updating' it still sets up the time axes and populates the time-varying ancillaries over the checkpoint
+  // (ancil::init_physics_fields skips the static reads and process_inputs_alg).)
+  const bool restart = model_.config.io.checkpoint_read;
+  // the &aerosol configuration (glomap_mode of the dust emission in jules_exp) is loaded with the namelist, not on first use
+  lfric::physics::aerosol_config_mod::init(nml_);
+  if (model_.settings.start_dump.on && !restart) start_dump_physics_fields(model_, store);
   // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
-  if (model_.settings.ancil.on) ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  // (a restart with updating ancillaries does this after the checkpoint is read: restart_ancillaries)
+  if (model_.settings.ancil.on && !restart)
+    ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
+}
+
+// gungho_init_fields on a restart with ancil_option 'updating': after read_checkpoint, init_variable_fields sets the time axes up and
+// populates the time-varying ancillary fields at the restart date over the checkpoint's values (the static ones and process_inputs_alg
+// are skipped).
+void AtmPhysics::restart_ancillaries() {
+  if (!model_.settings.ancil.on || !model_.settings.ancil.updating) return;
+  ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
 }
 
 }  // namespace gungho_model
@@ -1739,6 +1762,29 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // bm_tau_alg
   if (sc.cloud_um && (nml_.get_string("cloud", "scheme") == "bimodal" || (sc.pc2 && nml_.get_string("cloud", "pc2_init_method") == "bimodal"))) store.call("bm_tau");
+
+  // murk_alg (murk_prognostic): tracer_emission_alg (the monthly emission, scaled by a diurnal factor, the time step and
+  // murk_source_scaling, per unit mass and thickness of the layer), then the boundary-layer mixing of the tracer
+  if (nml_.get_logical("aerosol", "murk_prognostic", false)) {
+    const double amplitude = 0.7;
+    const long seconds = long(m.timestep) * long(dt);
+    const long sod = (seconds + origin_sod(calendar_start(nml_))) % 86400;
+    const double hour = double(sod / 3600), minute = double(sod % 3600 / 60);
+    double tstep_factor = 1.0;
+    if (amplitude > 0.0) tstep_factor = 1.0 + amplitude * std::cos((hour + minute / 60.0 - 12.0) * lfric::physics::conversions_mod::pi / 12.0);
+    tstep_factor = tstep_factor * dt * (nml_.raw("aerosol", "murk_source_scaling") ? nml_.get_real("aerosol", "murk_source_scaling") : 1.0);
+    Fld& scaled = fresh_like("murk_scaled_emission", "murk");
+    Fld& dz = fresh_like("murk_dz_wth", "murk");
+    calc_dz_face(dz, store["height_w3"], store["height_wth"], 1, true, store.ncells, store.nlayers);
+    setval_X(scaled, store["murk_source"]);
+    inc_a_times_X(tstep_factor, scaled);
+    inc_X_divideby_Y(scaled, store["rho_in_wth"]);
+    inc_X_divideby_Y(scaled, dz);
+    inc_X_plus_Y(store["murk"], scaled);
+    store.erase("murk_scaled_emission");
+    store.erase("murk_dz_wth");
+    store.call("tracer_mix");
+  }
 
   // spectral_gwd_alg (slow placement): the winds' and temperature's increments, then the wind increments as a W2 field
   const bool spectral_gwd = nml_.get_string("section_choice", "spectral_gwd", "none") == "um";

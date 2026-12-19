@@ -385,9 +385,19 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # observed albedos (l_albedo_obs), the offline oxidants, the EasyAerosol climatologies (extra radiation aerosol mode, five-day
       # population) and the GC5 UKCA emissions, with the monthly records re-read at the step-6 boundary (origin 2021-01-16)
       "gungho_model|atm_glob_gal10_dump_ancil_clim|atm/glob-gal10-dump-ancil-clim|1|1|--program-name=lfric_atm --reference-order"
+      # the prognostic murk aerosol (the ral4 suite's murk option): its emission from a monthly ancillary (synthetic stand-in), the
+      # boundary-layer mixing (tracer_mix), advection as a last_pos tracer and the scavenging in the large-scale precipitation
+      "gungho_model|atm_glob_gal10_dump_ancil_murk|atm/glob-gal10-dump-ancil-murk|1|1|--program-name=lfric_atm --reference-order"
+      # the same with CASIM microphysics (casim_cdnc_opt fixed): the murk washed out by the rain and snow falling, in casim_kernel
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_casim|atm/glob-gal10-dump-ancil-murk-casim|1|1|--program-name=lfric_atm --reference-order"
+      # with ancil_option 'updating' over 8 steps (the monthly emission re-read at the step-6 boundary)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd|atm/glob-gal10-dump-ancil-murk-upd|1|1|--program-name=lfric_atm --reference-order"
       # the two on 6 ranks (8 steps; the monthly records re-read at the step-6 boundary): against lfric_atm.xios-par on 6 ranks
       "gungho_model|atm_glob_gal10_dump_ancil_upd_mpi6|atm/glob-gal10-dump-ancil-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_clim_mpi6|atm/glob-gal10-dump-ancil-clim-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the murk cases on 6 ranks (against lfric_atm.xios-par; the updating one re-reads the monthly emission at the step-6 boundary)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_mpi6|atm/glob-gal10-dump-ancil-murk-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_mpi6|atm/glob-gal10-dump-ancil-murk-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same ancillary set with the StratTrop chemistry (UKCA photolysis by FastJX on the chemistry steps 2, 4, 6, 8)
       "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (UKCA StratTrop chemistry and FastJX across partitions), against lfric_atm.xios-par on 6 ranks
@@ -402,6 +412,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_ckpt_w5|atm/glob-gal10-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r4|atm/glob-gal10-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_ckpt_r5|atm/glob-gal10-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (Fortran lfric_atm.xios-par-notrap)
+      "gungho_model|atm_glob_gal10_ckpt_w4_mpi6|atm/glob-gal10-ckpt-w4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_w5_mpi6|atm/glob-gal10-ckpt-w5-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r4_mpi6|atm/glob-gal10-ckpt-r4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_ckpt_r5_mpi6|atm/glob-gal10-ckpt-r5-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the same with stochastic physics (SPT and SKEB): the checkpoint also holds the random seed and the spectral arrays
       "gungho_model|atm_glob_gal10_stph_ckpt_w2|atm/glob-gal10-stph-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph_ckpt_w3|atm/glob-gal10-stph-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
@@ -417,6 +432,49 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_clim_ckpt_w3|atm/glob-gal10-clim-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_ckpt_r2|atm/glob-gal10-clim-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_ckpt_r3|atm/glob-gal10-clim-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-dump-ancil (the start dump and the stand-in ancillaries, ancil_option fixed) checkpoint and restart: the restart reads neither
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w2|atm/glob-gal10-dump-ancil-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3|atm/glob-gal10-dump-ancil-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2|atm/glob-gal10-dump-ancil-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3|atm/glob-gal10-dump-ancil-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (Fortran lfric_atm.xios-par-notrap)
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w2_mpi6|atm/glob-gal10-dump-ancil-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3_mpi6|atm/glob-gal10-dump-ancil-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2_mpi6|atm/glob-gal10-dump-ancil-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3_mpi6|atm/glob-gal10-dump-ancil-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the murk case's checkpoints (steps 2 and 3): the checkpoint holds the murk, which no checksum does (the only check of its values). No restart
+      # cases: the Fortran restart stops with SIGFPE in tracer_emission_alg, murk_source being unset (UPSTREAM_ISSUES N39)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_ckpt_w2|atm/glob-gal10-dump-ancil-murk-upd-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_ckpt_w3|atm/glob-gal10-dump-ancil-murk-upd-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-casim-ukca (CASIM with the UKCA aerosol) checkpoint and restart: the checkpoint holds the five CASIM number fields
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w2|atm/glob-gal10-casim-ukca-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3|atm/glob-gal10-casim-ukca-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r2|atm/glob-gal10-casim-ukca-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r3|atm/glob-gal10-casim-ukca-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w2_mpi6|atm/glob-gal10-casim-ukca-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3_mpi6|atm/glob-gal10-casim-ukca-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r2_mpi6|atm/glob-gal10-casim-ukca-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r3_mpi6|atm/glob-gal10-casim-ukca-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-dump-strattrop (StratTrop chemistry, FastJX photolysis, start dump, updating ancillaries) checkpoint at steps 4 and 5 and restart to step 8 (a restart re-populates the time-varying ancillaries)
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w4|atm/glob-gal10-dump-strattrop-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w5|atm/glob-gal10-dump-strattrop-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w6|atm/glob-gal10-dump-strattrop-ckpt-w6|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r4|atm/glob-gal10-dump-strattrop-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r5|atm/glob-gal10-dump-strattrop-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w4_mpi6|atm/glob-gal10-dump-strattrop-ckpt-w4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w5_mpi6|atm/glob-gal10-dump-strattrop-ckpt-w5-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r4_mpi6|atm/glob-gal10-dump-strattrop-ckpt-r4-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r5_mpi6|atm/glob-gal10-dump-strattrop-ckpt-r5-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim-cosp (COSP on, its diagnostics in an XIOS file): checkpoint and restart; with n_cosp_step 1 the lit fraction is not checkpointed
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w2|atm/glob-gal10-clim-cosp-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w3|atm/glob-gal10-clim-cosp-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2|atm/glob-gal10-clim-cosp-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3|atm/glob-gal10-clim-cosp-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the restarts on 6 ranks (the 6-rank checkpoint writes differ in some GLOMAP aerosol fields: JOURNAL 2026-12-19)
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2_mpi6|atm/glob-gal10-clim-cosp-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3_mpi6|atm/glob-gal10-clim-cosp-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
@@ -446,6 +504,17 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_mixmol_seuk|atm/lam-ral4_mixmol-seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_var_seuk|atm/lam-ral4-var_seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_2T_seuk|atm/lam-ral4-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
+      # the seuk_MG limited-area model: checkpoint at steps 3 and 4 and restart to step 8. With the LBCs read from the (stand-in) file no LBC field
+      # is checkpointed and the restart equals the Fortran straight run; with analytic LBCs the lbc_* and boundary_* fields are checkpointed, and the Fortran restart
+      # rebuilds them from the restart state (init_lbcs_analytic_alg after the read), so it differs from its straight run (the port does the same)
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_w3|atm/lam-ral4-lbcfile-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_w4|atm/lam-ral4-lbcfile-seuk-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_r3|atm/lam-ral4-lbcfile-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_r4|atm/lam-ral4-lbcfile-seuk-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_w3|atm/lam-ral4-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_w4|atm/lam-ral4-seuk-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_r3|atm/lam-ral4-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_r4|atm/lam-ral4-seuk-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       # ral4 on seuk_MG with transport_overwrite_freq 'all' (the half-step fields and x/y reference masses overwritten too)
       "gungho_model|atm_lam_ral4_ovall_seuk|atm/lam-ral4-seuk-ovall|1|1|--program-name=lfric_atm --reference-order"
       # ral4 on seuk_MG with the LBCs read from a stand-in file (lbc_option 'um2lfric_file'; reference/scripts/make_standin_lbcs.py:
@@ -616,7 +685,8 @@ foreach(kc "conv_ll|scm-llcs"
            "spt_orog_cap|glob-gal10-stph" "spt_saturation_cap|glob-gal10-stph" "spt_moisture_conservation|glob-gal10-stph"
            "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
            "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
-           "skeb_levels_cap|glob-gal10-stph")
+           "skeb_levels_cap|glob-gal10-stph"
+           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)
