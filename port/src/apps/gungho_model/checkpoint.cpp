@@ -189,7 +189,6 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
                         sec("stochastic_physics") != "none" || sec("boundary_layer") != "none";
   if (!any_phys) return n;
   if (cfg.s("blayer", "bl_scheme", "Kprof") == "HoC") not_ported("the HoC boundary layer's fields");
-  if (cfg.b("aerosol", "murk") || cfg.b("aerosol", "murk_prognostic")) not_ported("the murk aerosol");
   if (cfg.b("aerosol", "easyaerosol_sw") || cfg.b("aerosol", "easyaerosol_lw")) not_ported("EasyAerosol");
   if (cfg.b("multires_coupling", "coarse_rad_aerosol")) not_ported("coarse_rad_aerosol");
   if (cfg.s("specified_surface", "surf_temp_forcing", "off") == "int_flux") not_ported("internal_flux");
@@ -301,6 +300,8 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
     }
   }
   if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"dust_mrel"});
+  // the murk aerosol (a prognostic one is checkpointed; murk_source, the ancillary emission, is not)
+  if (cfg.b("aerosol", "murk_prognostic")) add({"murk"});
   // the stochastic physics' 2D fields (process_physics_prognostics, last): the boundary-layer perturbations' random field and flag
   if (sec("stochastic_physics") == "um" && cfg.s("stochastic_physics", "blpert_type", "off") != "off") add({"blpert_rand_fld", "blpert_flag"});
   return n;

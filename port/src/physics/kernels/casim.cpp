@@ -200,7 +200,10 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   double* ls_graup_3d = r.r8("ls_graup_3d_data");
   double* theta_inc = r.r8("theta_inc_data");
   double* cloud_drop_no_conc = r.r8("cloud_drop_no_conc_data");
-  if (r.get("murk_data").count() > 1) throw std::runtime_error("casim: murk_prognostic not ported");
+  // murk_prognostic: the washout of the murk by the rain and snow falling (the murk field is allocated with the prognostic one)
+  const bool murk_prognostic = nml.get_logical("aerosol", "murk_prognostic", false);
+  if (murk_prognostic && r.get("murk_data").count() <= 1) throw std::runtime_error("casim: murk_prognostic without a murk field");
+  double* murk = murk_prognostic ? r.r8("murk_data") : nullptr;
   if (r.get("refl_tot_data").count() > 1 || r.get("refl_1km_data").count() > 1)
     throw std::runtime_error("casim: radar reflectivity diagnostics not ported");
   const bool l_superc_liq = r.get("superc_liq_data").count() > 1;
@@ -315,6 +318,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 
     casdiags.l_graupfall_3d = ls_graup_3d_flag;
     casdiags.l_radar = false;
+    if (murk_prognostic) casdiags.l_snowfall_3d = true;
     allocate_diagnostic_space(casim_switches::its, casim_switches::ite,
                                                             casim_switches::jts, casim_switches::jte,
                                                             casim_switches::kts, casim_switches::kte);
@@ -329,6 +333,16 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
         daer[2], daer[3], daer[4], daer[5], daer[6], daer[7], daer[8], daer[9], daer[10], daer[11], daer[12],
         daer[13], daer[14], daer[15], daer[16], casim_switches::ils, casim_switches::ile, casim_switches::jls,
         casim_switches::jle);
+
+    // Update murk for scavenging washout (scavenging rates in hr/mm, times the time step in s and 3600: s/mm)
+    if (murk_prognostic) {
+      constexpr double krain = 2.0e-5, ksnow = 2.0e-5;
+      const double rrain = krain * timestep * 3600.0;
+      const double rsnow = ksnow * timestep * 3600.0;
+      for (int k = 1; k <= nl; ++k)
+        murk[wb + k] = murk[wb + k] / (1.0 + rrain * casdiags.rainfall_3d(1, 1, k) + rsnow * casdiags.snowfall_3d(1, 1, k));
+      murk[wb] = murk[wb + 1];
+    }
 
     for (int k = 1; k <= nl; ++k) {
       theta_inc[wb + k] = dth(k, 1, 1);

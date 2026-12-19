@@ -18,6 +18,7 @@
 #include <array>
 #include <cstdio>
 #include <cmath>
+#include "physics/um/modules/conversions_mod.hpp"
 #include <fstream>
 #include <limits>
 #include <regex>
@@ -284,6 +285,7 @@ AtmPhysics::AtmPhysics(Model& model, const std::string& config_path) : model_(mo
     if (n == "conv_prog_dtheta") return nml_.get_logical("convection", "l_conv_prog_dtheta", false);
     if (n == "shear" || n == "visc_h" || n == "visc_m") return nml_.get_logical("mixing", "smagorinsky", false);
     if (n == "conv_prog_dmv") return nml_.get_logical("convection", "l_conv_prog_dq", false);
+    if (n == "murk") return nml_.get_logical("aerosol", "murk", false);
     // the UKCA chemistry and GLOMAP-mode fields
     const std::string chem = nml_.get_string("chemistry", "chem_scheme", "none");
     const bool ukca_chem = chem == "offline_ox" || chem == "strattrop" || chem == "strat_test";
@@ -735,6 +737,10 @@ void AtmPhysics::initialise() {
   if (sections().rad)
     for (const char* n : {"dtheta_rad", "dmv_pc2_rad"})
       if (!store.has(n)) store.create_like(n, store["theta"]);
+
+  // the murk emission (murk_prognostic): a Wtheta field like murk, filled from the ancillary (no kernel passes it, so no layout)
+  if (nml_.get_logical("aerosol", "murk_prognostic", false) && store.has("murk") && !store.has("murk_source"))
+    store.create_like("murk_source", store["murk"]);
 
   // init_*_fields_alg: the constants, then the kernels.
   for (const auto& s : init_table) {
@@ -1756,6 +1762,29 @@ void AtmPhysics::slow_physics(const lfric::Field& du, const lfric::Field& dtheta
 
   // bm_tau_alg
   if (sc.cloud_um && (nml_.get_string("cloud", "scheme") == "bimodal" || (sc.pc2 && nml_.get_string("cloud", "pc2_init_method") == "bimodal"))) store.call("bm_tau");
+
+  // murk_alg (murk_prognostic): tracer_emission_alg (the monthly emission, scaled by a diurnal factor, the time step and
+  // murk_source_scaling, per unit mass and thickness of the layer), then the boundary-layer mixing of the tracer
+  if (nml_.get_logical("aerosol", "murk_prognostic", false)) {
+    const double amplitude = 0.7;
+    const long seconds = long(m.timestep) * long(dt);
+    const long sod = (seconds + origin_sod(calendar_start(nml_))) % 86400;
+    const double hour = double(sod / 3600), minute = double(sod % 3600 / 60);
+    double tstep_factor = 1.0;
+    if (amplitude > 0.0) tstep_factor = 1.0 + amplitude * std::cos((hour + minute / 60.0 - 12.0) * lfric::physics::conversions_mod::pi / 12.0);
+    tstep_factor = tstep_factor * dt * (nml_.raw("aerosol", "murk_source_scaling") ? nml_.get_real("aerosol", "murk_source_scaling") : 1.0);
+    Fld& scaled = fresh_like("murk_scaled_emission", "murk");
+    Fld& dz = fresh_like("murk_dz_wth", "murk");
+    calc_dz_face(dz, store["height_w3"], store["height_wth"], 1, true, store.ncells, store.nlayers);
+    setval_X(scaled, store["murk_source"]);
+    inc_a_times_X(tstep_factor, scaled);
+    inc_X_divideby_Y(scaled, store["rho_in_wth"]);
+    inc_X_divideby_Y(scaled, dz);
+    inc_X_plus_Y(store["murk"], scaled);
+    store.erase("murk_scaled_emission");
+    store.erase("murk_dz_wth");
+    store.call("tracer_mix");
+  }
 
   // spectral_gwd_alg (slow placement): the winds' and temperature's increments, then the wind increments as a W2 field
   const bool spectral_gwd = nml_.get_string("section_choice", "spectral_gwd", "none") == "um";

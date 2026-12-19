@@ -513,7 +513,7 @@ class Fields:
 
     def murk_source(self, month, k):
         z = level_height(k)
-        return [4.0e-12 * (0.15 + lf) * math.exp(-z / 1200.0) * (0.7 + 0.3 * math.sin(2.0 * lo + la)) * (1.0 + 0.2 * season(month, math.sin(la)))
+        return [2.0e-3 * (0.15 + lf) * math.exp(-z / 1200.0) * (0.7 + 0.3 * math.sin(2.0 * lo + la)) * (1.0 + 0.2 * season(month, math.sin(la)))
                 for lo, la, lf in zip(self.lon, self.lat, self.land)]
 
 

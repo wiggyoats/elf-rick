@@ -6,7 +6,7 @@
 # Runs install/lfric_atm.capture (build_lfric_atm_capture.sh) in a scratch copy
 # of the case, so the case's own log and checksums are left alone; checks the
 # copy's checksums equal the case's.   capture_atm.sh <case>
-# Env: KCAP_NP=<ranks> (mpirun; files then are <key>_<n>_r<rank>_{in,out}.bin), KCAP_BIN=<binary>,
+# Env: KCAP_NO_OMP=1 (leave OMP_NUM_THREADS unset), KCAP_NP=<ranks> (mpirun; files then are <key>_<n>_r<rank>_{in,out}.bin), KCAP_BIN=<binary>,
 # KCAP_MERGE=1 (keep the case's kcap/ and only add files that are not there yet).
 source "$(dirname "$0")/env.sh"
 name=${1:?case name}
@@ -23,6 +23,7 @@ ln -sfn ../src/lfric_apps/applications/lfric_atm/metadata "$R/atm/metadata"
 cd "$T" || exit 1
 export LD_LIBRARY_PATH=$R/install/yaxt/lib:$R/install/shumlib/lib:$LD_LIBRARY_PATH
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=1
+[ -n "$KCAP_NO_OMP" ] && unset OMP_NUM_THREADS   # (the CASIM + murk cases stop with SIGFPE in XIOS when OMP_NUM_THREADS is set; the checksums do not depend on the thread count)
 KCAP_KERNELS=${KCAP_KERNELS:-all} KCAP_DIR=kcap KCAP_CALLS=${KCAP_CALLS:-1,2,3,36,72} \
   ${KCAP_NP:+mpirun --oversubscribe -n $KCAP_NP} "${KCAP_BIN:-$R/install/lfric_atm.capture}" configuration.nml > run.log 2>&1 || { tail run.log; exit 1; }
 cmp lfric_atm-checksums.txt "$C/lfric_atm-checksums.txt" || { echo "capture run differs from the reference"; exit 1; }

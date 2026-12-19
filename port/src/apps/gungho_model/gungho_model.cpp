@@ -588,7 +588,7 @@ Settings Settings::from_file(const std::string& path) {
       a.updating = ancil == "updating";
       a.directory = nml.get_string("files", "ancil_directory");
       a.easy_directory = nml.get_string("files", "ea_ancil_directory", "");
-      for (const char* key : {"aerosols_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
+      for (const char* key : {"aerosols_ancil_path", "emiss_murk_ancil_path", "hydtop_ancil_path", "land_area_ancil_path",
                               "orography_mean_ancil_path", "orography_subgrid_ancil_path", "ozone_ancil_path",
                               "plant_func_ancil_path", "sea_ancil_path", "sea_ice_ancil_path", "soil_ancil_path",
                               "soil_dust_ancil_path", "soil_rough_ancil_path", "sst_ancil_path",

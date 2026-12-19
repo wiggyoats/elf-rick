@@ -385,6 +385,13 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # observed albedos (l_albedo_obs), the offline oxidants, the EasyAerosol climatologies (extra radiation aerosol mode, five-day
       # population) and the GC5 UKCA emissions, with the monthly records re-read at the step-6 boundary (origin 2021-01-16)
       "gungho_model|atm_glob_gal10_dump_ancil_clim|atm/glob-gal10-dump-ancil-clim|1|1|--program-name=lfric_atm --reference-order"
+      # the prognostic murk aerosol (the ral4 suite's murk option): its emission from a monthly ancillary (synthetic stand-in), the
+      # boundary-layer mixing (tracer_mix), advection as a last_pos tracer and the scavenging in the large-scale precipitation
+      "gungho_model|atm_glob_gal10_dump_ancil_murk|atm/glob-gal10-dump-ancil-murk|1|1|--program-name=lfric_atm --reference-order"
+      # the same with CASIM microphysics (casim_cdnc_opt fixed): the murk washed out by the rain and snow falling, in casim_kernel
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_casim|atm/glob-gal10-dump-ancil-murk-casim|1|1|--program-name=lfric_atm --reference-order"
+      # with ancil_option 'updating' over 8 steps (the monthly emission re-read at the step-6 boundary)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd|atm/glob-gal10-dump-ancil-murk-upd|1|1|--program-name=lfric_atm --reference-order"
       # the two on 6 ranks (8 steps; the monthly records re-read at the step-6 boundary): against lfric_atm.xios-par on 6 ranks
       "gungho_model|atm_glob_gal10_dump_ancil_upd_mpi6|atm/glob-gal10-dump-ancil-upd-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_clim_mpi6|atm/glob-gal10-dump-ancil-clim-mpi6|6|1|--program-name=lfric_atm --reference-order"
@@ -427,6 +434,10 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3|atm/glob-gal10-dump-ancil-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2|atm/glob-gal10-dump-ancil-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3|atm/glob-gal10-dump-ancil-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the murk case's checkpoints (steps 2 and 3): the checkpoint holds the murk, which no checksum does (the only check of its values). No restart
+      # cases: the Fortran restart stops with SIGFPE in tracer_emission_alg, murk_source being unset (UPSTREAM_ISSUES N39)
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_ckpt_w2|atm/glob-gal10-dump-ancil-murk-upd-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_ckpt_w3|atm/glob-gal10-dump-ancil-murk-upd-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       # glob-gal10-casim-ukca (CASIM with the UKCA aerosol) checkpoint and restart: the checkpoint holds the five CASIM number fields
       "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w2|atm/glob-gal10-casim-ukca-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3|atm/glob-gal10-casim-ukca-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
@@ -653,7 +664,8 @@ foreach(kc "conv_ll|scm-llcs"
            "spt_orog_cap|glob-gal10-stph" "spt_saturation_cap|glob-gal10-stph" "spt_moisture_conservation|glob-gal10-stph"
            "skeb_conv_disp|glob-gal10-stph" "skeb_vort_div|glob-gal10-stph" "skeb_biharm_diss|glob-gal10-stph"
            "enforce_crit|glob-gal10-stph" "skeb_durot|glob-gal10-stph" "skeb_dudiv|glob-gal10-stph"
-           "skeb_levels_cap|glob-gal10-stph")
+           "skeb_levels_cap|glob-gal10-stph"
+           "tracer_mix|glob-gal10-dump-ancil-murk" "mphys|glob-gal10-dump-ancil-murk")
   string(REPLACE "|" ";" parts "${kc}")
   list(GET parts 0 k)
   list(GET parts 1 case)
