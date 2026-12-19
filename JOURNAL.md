@@ -6417,5 +6417,7 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
   multifile read) and iau_da_mpi6 are identical between the two readers; the ten IAU tests pass.
 - LFRIC_READ_DUMP dumps must go to disk, not a tmpfs: tmpfs pages are charged to the run's memory cap, and the writes
   then fail silently (empty dump files compared "equal"). The earlier readers' dumps were checked complete.
-- Time and memory before and after were not measured yet (the measurement was stopped when the work was paused).
+- Time and memory (XIOS / NetCDF, the test's run alone): iau_eda 39.2 / 33.9 s, 1870 / 1010 MB; iau_eda_mpi6 15.9 / 15.4 s, 5148 / 4147 MB
+  (858 / 691 MB per process). The extra memory is XIOS holding each file's fields (the multifile contexts included); the time is
+  within the start-up cost of the extra contexts.
 
