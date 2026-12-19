@@ -199,9 +199,13 @@ void lbc_file_initialise(Model& model) {
   a.yearly = false;
   a.population.seconds = 1.0;
   for (const char* n : axis_fields) a.fields.push_back({n, n, false});
-  anc::setup_axis(a, st->start, st->origin, anc::file_update_frequency(nml.path(), "lbc", s.dt));
+  // (a restart sets the axis up at the clock's date, timestep_start - 1 steps after the calendar start)
+  const anc::Date init_date = model.config.io.checkpoint_read
+                                  ? anc::date_from_seconds(st->start.seconds() + static_cast<double>(model.timestep) * s.dt)
+                                  : st->start;
+  anc::setup_axis(a, init_date, st->origin, anc::file_update_frequency(nml.path(), "lbc", s.dt));
   anc::read_window(a);
-  populate(model, *st, st->start);
+  populate(model, *st, init_date);
   process(model, *st);
   f.file = st;
 }

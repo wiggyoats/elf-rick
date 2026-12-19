@@ -424,6 +424,8 @@ struct Model {
   lfric::FunctionSpaceCollection spaces;
   lfric::Meshes meshes;
   lfric::Coordinates coordinates;
+  // the prime mesh's chi before the orography is assigned: the Fortran sets the XIOS domains up (their lat/lon) before assign_orography_field
+  std::unique_ptr<lfric::Coordinates> coordinates_before_orography;
   std::unique_ptr<lfric::FemConstants> constants;
   lfric::Field height_w3, height_wth;  // height above the surface at W3 and Wtheta nodes
   lfric::Field geopotential;           // at W3 nodes (dycore_constants)
