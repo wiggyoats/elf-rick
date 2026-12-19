@@ -154,8 +154,7 @@ The port builds with CUDA (`port/build/cuda`: CUDA 13.1, Kokkos AMPERE86, `--fma
 Done (2026-12-16):
 - On the RTX 3070, every unit test and every one-rank regression and kcap test under about 4 GB matches the CPU bit for bit.
 - Kernels that call libm run on the device through `lfric::dlibm`, bit-for-bit ports of glibc 2.43's double-precision exp, log,
-  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Only kernels that use single-precision libm (`Real = float`),
-  other libm functions, or have huge device stacks (`compute_mass_matrix_w1/w2`) keep `host_libm`.
+  pow, sin, cos, tan, asin, acos, atan, atan2 and log10 (2026-12-18). Single-precision exp, log, pow and tan followed on 2026-12-19; no kernel keeps `host_libm`.
 
 Done since (2026-12-17, see JOURNAL.md):
 - **Multi-rank on the GPU**: every 6-rank atm case matches. The cause of the earlier failures was per-thread column arrays sized
@@ -171,5 +170,6 @@ Done since (2026-12-18): all 20 6-rank atm cases pass bit for bit with and witho
 Not done:
 - **Cases too big for the 8 GB card**: three 10-rank planar tests; the 8-rank LAM cases (`lam_ral4_2T_seuk`,
   `lam_ral4_lbcfile_2T_seuk`) need a build with `LFRIC_MAX_COLUMN_LAYERS=80`; the 300-level planar cases need more layers.
-- **Device libm beyond double**: float exp, log, pow, tan (glibc's flt-32 routines) so the mixed-precision kernels leave the host; cbrt, sinh, cosh, tanh, erf are unported. The two mass-matrix kernels need less stack before they can move.
+- **Device libm**: float exp, log, pow, tan are ported (2026-12-19) and no kernel runs on the host for libm or stack reasons any more; cbrt, sinh, cosh, tanh, erf and the other float functions are unported and must not be called from device kernels.
+- **Next speed lever**: the translated physics runs on the host (7.6 s of 22 s in glob_aqua, 12.9 s of 34 s in glob_gal10); then the ordered reductions and field allocation (JOURNAL.md, 2026-12-19).
 - Tried without gain: prefetching before the host physics, a device halo gather/scatter, dropping fences between device loops.
