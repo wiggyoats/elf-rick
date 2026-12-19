@@ -17,9 +17,11 @@
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/ecmwf_levels.hpp"
+#include "apps/gungho_model/nudging_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/time_axis.hpp"
 #include "driver/coordinates.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "io/output.hpp"
@@ -41,7 +43,7 @@ struct NudgingState {
   double dt = 0.0;
   std::string path;
   int nlev = 0;                               // num_ref_data_levels
-  std::vector<double> lnsp, t, u, v;          // the file's fields (by local cell; the levels are the fastest index)
+  Field lnsp, t, u, v;                        // the file's fields: W3 fields on the 2D mesh, (t, u, v) with num_ref_data_levels values per cell
   // Through XIOS: each field's records of the window (read_field_time_var's window), (record, cell, level) with the levels fastest
   struct WindowData {
     std::vector<double> values;
@@ -50,7 +52,7 @@ struct NudgingState {
   WindowData win_lnsp, win_t, win_u, win_v;
   Field theta_ref, u_ref, v_ref;              // the reference fields on the model's levels
   std::vector<double> weights_w3, weights_wt;  // get_nudging_weights
-  std::vector<double> conv_weights;           // get_convolution_weights: (2 depth + 1)^2 values a cell, the cell's stencil weights first
+  Field conv_weights;                         // get_convolution_weights: a multidata W3 field on the 2D mesh, (2 depth + 1)^2 values a cell, the cell's stencil weights first
   // The nudging mesh: the prime mesh, or with coarse_nudging a coarser mesh of the file (its own meshes, coordinates and
   // the map from its cells to the prime mesh's), and its W3 and Wtheta spaces
   bool coarse = false;
@@ -61,13 +63,14 @@ struct NudgingState {
   Field height_wth;                           // coarse nudging: get_height_fv on the nudging mesh (set_nudging_trop_level)
 };
 
+namespace nk = nudging_kernels;
 namespace {
 
 double* P(const Field& f) { return f.data().data(); }
 
 // A variable of the file at the model date, from the two records of the window: (levels, time, cells) for a 3D one,
 // (time, cells) for a 2D one, into the cell-major arrays of the state
-void fill_ext(const NudgingState& st, std::vector<double>& dest, const anc::Variable& v, const anc::Window& w, const int nlev,
+void fill_ext(Model& model, const NudgingState& st, Field& dest, const anc::Variable& v, const anc::Window& w, const int nlev,
               const std::string& what) {
   const Mesh& mesh = *st.meshes->prime;
   const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
@@ -78,15 +81,19 @@ void fill_ext(const NudgingState& st, std::vector<double>& dest, const anc::Vari
     throw std::runtime_error("nudging file: " + what + " is not (" + (is3d ? std::to_string(nlev) + " levels, " : std::string()) +
                              "time, " + std::to_string(nface) + " cells)");
   const std::size_t nk = is3d ? nl : 1;
-  dest.assign(static_cast<std::size_t>(mesh.ncells_2d()) * nk, 0.0);
+  const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, static_cast<int>(nk), true);
+  dest = Field(fs, "nudging_ext_ref");
+  auto host = Kokkos::create_mirror_view(dest.data());
+  Kokkos::deep_copy(host, 0.0);
   for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
     const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
     for (std::size_t k = 0; k < nk; ++k) {
       const std::size_t i1 = (k * ntime + static_cast<std::size_t>(w.rec1)) * nface + gid;
       const std::size_t i2 = (k * ntime + static_cast<std::size_t>(w.rec2)) * nface + gid;
-      dest[static_cast<std::size_t>(cell) * nk + k] = anc::interpolate(w, v.values[i1], v.values[i2]);
+      host(fs->dofmap_host(cell, 0) + static_cast<int>(k)) = anc::interpolate(w, v.values[i1], v.values[i2]);
     }
   }
+  Kokkos::deep_copy(dest.data(), host);
 }
 
 // read_field_time_var for the nudging axis: each field's <name>_data, the whole series of the owned cells (the face domain of
@@ -135,20 +142,30 @@ void populate(Model& model, NudgingState& st, const anc::Date& date) {
   const anc::Window w = anc::window_of(st.axis, date, st.origin);
   const Settings::Nudging& n = model.settings.nudging;
   const bool netcdf = read_with_netcdf();
-  const auto upd = [&](const char* name, const char* variable, std::vector<double>& dest, const NudgingState::WindowData& wd, int nlev) {
+  const auto upd = [&](const char* name, const char* variable, Field& dest, const NudgingState::WindowData& wd, int nlev) {
     log_event(std::string("Updating ") + name);
     if (netcdf) {
-      fill_ext(st, dest, anc::read_variable(st.path, variable), w, nlev, variable);
+      fill_ext(model, st, dest, anc::read_variable(st.path, variable), w, nlev, variable);
     } else {
       const std::size_t s1 = static_cast<std::size_t>(st.axis.current_window - 1), s2 = static_cast<std::size_t>(st.axis.current_window);
       // (the owned cells first in the local order: the halo cells are left zero, as the Fortran's halos are left unread)
       const std::size_t ncell = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()), nk = static_cast<std::size_t>(wd.nk);
-      dest.assign(static_cast<std::size_t>(st.meshes->prime->ncells_2d()) * nk, 0.0);
-      for (std::size_t i = 0; i < ncell * nk; ++i)
-        dest[i] = anc::interpolate(w, wd.values[s1 * ncell * nk + i], wd.values[s2 * ncell * nk + i]);
+      const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, static_cast<int>(nk), true);
+      dest = Field(fs, "nudging_ext_ref");
+      auto host = Kokkos::create_mirror_view(dest.data());
+      Kokkos::deep_copy(host, 0.0);
+      for (std::size_t c = 0; c < ncell; ++c)
+        for (std::size_t k = 0; k < nk; ++k)
+          host(fs->dofmap_host(static_cast<int>(c), 0) + static_cast<int>(k)) =
+              anc::interpolate(w, wd.values[(s1 * ncell + c) * nk + k], wd.values[(s2 * ncell + c) * nk + k]);
+      Kokkos::deep_copy(dest.data(), host);
     }
     // (the owned cells, which are those read through XIOS)
-    io::dump_read_values("nudging", name, dest.data(), static_cast<std::size_t>(st.meshes->prime->last_edge_cell()) * (nlev > 0 ? nlev : 1));
+    {
+      const std::size_t n = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()) * (nlev > 0 ? nlev : 1);
+      auto host = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dest.data());
+      io::dump_read_values("nudging", name, host.data(), n);
+    }
   };
   upd("surface_pressure_nudging_ext_ref", "LNSP", st.lnsp, st.win_lnsp, 0);
   upd("temperature_nudging_ext_ref", "T", st.t, st.win_t, n.num_ref_data_levels);
@@ -190,78 +207,6 @@ double spinup_factor(const Settings::Nudging& n, const double time) {
   return 0.0;
 }
 
-// nudging_ecmwf_vert_interp_code for one column (the arrays are the column's: the file's level 0 first, the model's level 0
-// first; press_in_w3(1) of the first search is the Fortran's, not level 0)
-void vert_interp(const int nlayers, double* theta_mod, double* u_mod, double* v_mod, const double* t_nudge, const double* u_nudge,
-                 const double* v_nudge, const double* exner_wth, const double* exner_w3, const double ln_surfp, const double p_zero,
-                 const double kappa, const int nudge_levels) {
-  const double* ak_ec = nudge_levels == 137 ? ecmwf::ak_ec_137 : ecmwf::ak_ec_137_50;
-  const double* bk_ec = nudge_levels == 137 ? ecmwf::bk_ec_137 : ecmwf::bk_ec_137_50;
-  std::vector<double> ak_int(static_cast<std::size_t>(nudge_levels)), bk_int(ak_int), p_nudge(ak_int), theta_int(ak_int),
-      u_int(ak_int), v_int(ak_int);
-  // 1-based, as the Fortran
-  const auto A = [](std::vector<double>& x, int i) -> double& { return x[static_cast<std::size_t>(i - 1)]; };
-  for (int k = 1; k <= nudge_levels; ++k) {
-    const int j = nudge_levels + 1 - k;
-    A(ak_int, k) = 0.5 * (ak_ec[j - 1] + ak_ec[j]);
-    A(bk_int, k) = 0.5 * (bk_ec[j - 1] + bk_ec[j]);
-    A(p_nudge, k) = A(ak_int, k) + A(bk_int, k) * std::exp(ln_surfp);
-  }
-  std::vector<double> press_wth(static_cast<std::size_t>(nlayers)), press_w3(static_cast<std::size_t>(nlayers));  // (1:nlayers), (0:nlayers-1)
-  const double inv_kappa = 1.0 / kappa;
-  for (int k = 0; k <= nlayers - 1; ++k) {
-    const int kth = k + 1;
-    press_wth[static_cast<std::size_t>(kth - 1)] = p_zero * physics::frpow(exner_wth[kth], inv_kappa);
-    press_w3[static_cast<std::size_t>(k)] = p_zero * physics::frpow(exner_w3[k], inv_kappa);
-  }
-  for (int k = 0; k <= nudge_levels - 1; ++k) {
-    A(theta_int, k + 1) = t_nudge[k] * physics::frpow(p_zero / A(p_nudge, k + 1), kappa);
-    A(u_int, k + 1) = u_nudge[k];
-    A(v_int, k + 1) = v_nudge[k];
-  }
-  const auto pw = [&](int k) { return press_w3[static_cast<std::size_t>(k)]; };       // press_in_w3(k)
-  const auto pt = [&](int kth) { return press_wth[static_cast<std::size_t>(kth - 1)]; };  // press_in_wth(kth)
-  int l = 1, m = l + 1, lth = 1, mth = lth + 1;
-  while (pw(1) < A(p_nudge, m) && m < nudge_levels) {
-    l = l + 1;
-    m = l + 1;
-  }
-  while (pt(1) < A(p_nudge, mth) && mth < nudge_levels) {
-    lth = lth + 1;
-    mth = lth + 1;
-  }
-  for (int k = 0; k <= nlayers - 1; ++k) {
-    const int kth = k + 1;
-    double step_w3 = std::log(pw(k)) - std::log(A(p_nudge, l));
-    step_w3 = step_w3 / (std::log(A(p_nudge, l + 1)) - std::log(A(p_nudge, l)));
-    double step_wth = std::log(pt(kth)) - std::log(A(p_nudge, lth));
-    step_wth = step_wth / (std::log(A(p_nudge, lth + 1)) - std::log(A(p_nudge, lth)));
-    step_w3 = physics::fmax2(physics::fmin2(step_w3, 2.0), -1.0);
-    step_wth = physics::fmax2(physics::fmin2(step_wth, 2.0), -1.0);
-    double delta = A(u_int, m) - A(u_int, l);
-    u_mod[k] = A(u_int, l) + delta * step_w3;
-    delta = A(v_int, m) - A(v_int, l);
-    v_mod[k] = A(v_int, l) + delta * step_w3;
-    delta = A(theta_int, mth) - A(theta_int, lth);
-    theta_mod[kth] = A(theta_int, lth) + delta * step_wth;
-    if (kth < nlayers) {
-      mth = lth + 1;
-      while (pt(kth + 1) < A(p_nudge, mth) && mth < nudge_levels) {
-        lth = lth + 1;
-        mth = lth + 1;
-      }
-    }
-    if (k < nlayers - 1) {
-      m = l + 1;
-      while (pw(k + 1) < A(p_nudge, m) && m < nudge_levels) {
-        l = l + 1;
-        m = l + 1;
-      }
-    }
-  }
-  theta_mod[0] = theta_mod[1];
-}
-
 // map_scalar_intermesh from the prime mesh to the nudging mesh (a restriction: the nudging mesh has fewer cells), into a new field
 // of the nudging mesh's space for the field's kind
 Field restrict_to_nudging(const NudgingState& st, const Field& fine, const char* name) {
@@ -277,60 +222,13 @@ Field restrict_to_nudging(const NudgingState& st, const Field& fine, const char*
 // row of an odd ratio y_fine is exactly 0, and for an even ratio the test is never true).
 void prolong_scalar_linear(const Field& fine, const Field& coarse, const MeshMap& map) {
   builtins::setval_c(fine, 0.0);
-  ops::exchange_if_dirty(coarse);
-  const FunctionSpace& cfs = coarse.fs();
-  const FunctionSpace& ffs = fine.fs();
-  const StencilDofmap& cross = cfs.stencil_cross(1);
-  const auto size_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), cross.local_size);
-  const auto smap_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), cross.dofmap);
-  const auto cell_map = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), map.cell_map);
-  const int nx_i = map.ncpc_x, ny_i = map.ncpc_y;
-  const double nx = double(nx_i), ny = double(ny_i);
-  const int top_df = cfs.nlayers() - 2 + cfs.ndf();
-  const double* c = P(coarse);
-  double* f = P(fine);
-  // the owned coarse cells (the Fortran's intergrid loop; a halo cell's fine cells need not be on this process); the fine halos are left dirty
-  for (int cell = 0; cell < cfs.mesh().last_edge_cell(); ++cell) {
-    const int base = cfs.dofmap_host(cell, 0);
-    const bool full = size_h(cell) == 5;
-    for (int y_idx = 1; y_idx <= ny_i; ++y_idx)
-      for (int x_idx = 1; x_idx <= nx_i; ++x_idx) {
-        const int fbase = ffs.dofmap_host(cell_map(cell, x_idx - 1, y_idx - 1), 0);
-        for (int k = 0; k <= top_df; ++k) {
-          const double coeff_c = c[base + k];
-          if (!full) {
-            f[fbase + k] = coeff_c;
-            continue;
-          }
-          const double x_fine = double(x_idx) - 0.5 - 0.5 * nx;
-          const double y_fine = double(y_idx) - 0.5 - 0.5 * ny;
-          double coeff_a, coeff_b;
-          if (2 * x_idx < nx_i + 1) {
-            coeff_a = -(c[smap_h(cell, 1, 0) + k] - coeff_c) / nx;
-          } else if (2 * x_idx == nx_i + 1) {
-            coeff_a = 0.0;
-          } else {
-            coeff_a = (c[smap_h(cell, 3, 0) + k] - coeff_c) / nx;
-          }
-          if (2 * y_idx < ny_i + 1) {
-            coeff_b = -(c[smap_h(cell, 4, 0) + k] - coeff_c) / ny;
-          } else if (2 * y_idx == ny_i) {
-            coeff_b = 0.0;
-          } else {
-            coeff_b = (c[smap_h(cell, 2, 0) + k] - coeff_c) / ny;
-          }
-          f[fbase + k] = coeff_a * x_fine + coeff_b * y_fine + coeff_c;
-        }
-      }
-  }
-  fine.set_dirty();
+  psy::invoke(nk::prolong_scalar_linear_kernel{}, fine, psy::stencil(coarse, 1), map);
 }
 
 // set_nudging_reference_fields
 void set_reference_fields(Model& model, NudgingState& st, const Field& exner_in_wth_fine) {
   const Settings& s = model.settings;
-  const auto wth = st.wth, w3 = st.w3;
-  const int nl = w3->nlayers(), nc = w3->ncell(), nlev = st.nlev;
+  const int nlev = st.nlev;
   // coarse nudging: the Exner fields mapped to the nudging mesh
   Field exner_wth_c, exner_w3_c;
   if (st.coarse) {
@@ -339,14 +237,11 @@ void set_reference_fields(Model& model, NudgingState& st, const Field& exner_in_
   }
   const Field& exner_in_wth = st.coarse ? exner_wth_c : exner_in_wth_fine;
   const Field& exner_in_w3 = st.coarse ? exner_w3_c : model.exner;
-  // (the owned cells: through XIOS only they are read; the NetCDF path filled the halo cells as well)
-  const int nc_ref = read_with_netcdf() ? nc : w3->mesh().last_edge_cell();
-  for (int c = 0; c < nc_ref; ++c) {
-    const int bt = wth->dofmap_host(c, 0), b3 = w3->dofmap_host(c, 0);
-    const std::size_t i = static_cast<std::size_t>(c) * static_cast<std::size_t>(nlev);
-    vert_interp(nl, P(st.theta_ref) + bt, P(st.u_ref) + b3, P(st.v_ref) + b3, st.t.data() + i, st.u.data() + i, st.v.data() + i,
-                P(exner_in_wth) + bt, P(exner_in_w3) + b3, st.lnsp[static_cast<std::size_t>(c)], s.p_zero, s.kappa, nlev);
-  }
+  // invoke_5/6 of nudging_alg_mod_psy: nudging_ecmwf_vert_interp_kernel_type over the owned cells
+  const double* ak = st.nlev == 137 ? ecmwf::ak_ec_137 : ecmwf::ak_ec_137_50;
+  const double* bk = st.nlev == 137 ? ecmwf::bk_ec_137 : ecmwf::bk_ec_137_50;
+  psy::invoke(nk::nudging_ecmwf_vert_interp_kernel{ak, bk}, st.theta_ref, st.u_ref, st.v_ref, st.t, st.u, st.v, exner_in_wth,
+              exner_in_w3, st.lnsp, s.p_zero, s.kappa, nlev);
   st.theta_ref.set_dirty();
   st.u_ref.set_dirty();
   st.v_ref.set_dirty();
@@ -380,26 +275,23 @@ std::vector<int32_t> trop_level_of(Model& model, const NudgingState& st, const F
   return trop;
 }
 
-// newtonian_nudging_code over every column of a field of space `fs_kind`
+// The tropopause level of every cell as the integer field (W3 on the 2D mesh) the nudging kernels read
+FieldT<int> trop_field(Model& model, const NudgingState& st, const std::vector<int32_t>& trop) {
+  const auto fs2d = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3);
+  FieldT<int> f(fs2d, "trop_level");
+  auto h = Kokkos::create_mirror_view(f.data());
+  for (std::size_t c = 0; c < trop.size(); ++c) h(fs2d->dofmap_host(static_cast<int>(c), 0)) = trop[c];
+  Kokkos::deep_copy(f.data(), h);
+  return f;
+}
+
+// invoke_newtonian_nudging_kernel_type (psykal_lite): newtonian_nudging_code over every column
 void newtonian_nudging(const Model& model, const Field& increment, const Field& field_in, const Field& field_ref,
-                       const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                       const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   const Settings::Nudging& n = model.settings.nudging;
-  const FunctionSpace& fs = increment.fs();
-  const bool wtheta = fs.kind() == FsKind::Wtheta;
-  const int nlayers = fs.nlayers(), nc = fs.ncell();
-  const int ndf_3d = wtheta ? 2 : 1;
-  const int nl = nlayers - 2 + ndf_3d;
   builtins::setval_c(increment, 0.0);
-  for (int c = 0; c < nc; ++c) {
-    const int min_level_loc = std::max(n.level_taper_bottom, 0);
-    const int max_level_loc = std::max(std::min(std::min(n.level_taper_top, trop[static_cast<std::size_t>(c)] - 2 + ndf_3d), nl), 0);
-    const int base = fs.dofmap_host(c, 0);
-    double* inc = P(increment) + base;
-    const double* in = P(field_in) + base;
-    const double* ref = P(field_ref) + base;
-    for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = ((ref[k] - in[k]) * time_weight) * vert_weights[static_cast<std::size_t>(k)];
-  }
-  increment.set_dirty();
+  psy::invoke(nk::newtonian_nudging_kernel{}, increment, field_in, field_ref, psy::scalar_array(vert_weights), trop,
+              n.level_taper_bottom, n.level_taper_top, time_weight);
 }
 
 // get_convolution_weights (convolution_2d_weights_code over every cell of the 2D mesh): for each cell the weights of the
@@ -492,42 +384,31 @@ std::vector<double> convolution_weights(Model& model, const NudgingState& st) {
   return weights;
 }
 
-// convolution_2d_code over every column: the weighted sum of the difference field over the cell's stencil, times the time
-// and vertical weights
+// invoke_convolution_2d_kernel_type (psykal_lite): convolution_2d_code over every column: the weighted sum of the difference
+// field over the cell's stencil, times the time and vertical weights
 void convolution_nudging(Model& model, NudgingState& st, const Field& increment, const Field& field_diff,
-                         const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                         const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   const Settings::Nudging& n = model.settings.nudging;
-  if (st.conv_weights.empty()) st.conv_weights = convolution_weights(model, st);
-  const FunctionSpace& fs = increment.fs();
-  const bool wtheta = fs.kind() == FsKind::Wtheta;
-  const int nlayers = fs.nlayers(), nc = fs.mesh().last_edge_cell();  // owned cells (as the Fortran's loop over a discontinuous field's cells)
-  const int ndf_3d = wtheta ? 2 : 1;
-  const int nl = nlayers - 2 + ndf_3d;
   const int depth = n.spectral_stencil_extent;
-  const int ndata = (2 * depth + 1) * (2 * depth + 1);
-  const StencilDofmap& stencil = fs.stencil_region(depth);
-  const auto size_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.local_size);
-  const auto map_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.dofmap);
-  builtins::setval_c(increment, 0.0);
-  if (field_diff.is_dirty(depth)) field_diff.halo_exchange(depth);  // psykal_lite's invoke_convolution_2d_kernel_type: to the stencil's depth
-  for (int c = 0; c < nc; ++c) {
-    const int min_level_loc = std::max(n.level_taper_bottom, 0);
-    const int max_level_loc = std::max(std::min(std::min(n.level_taper_top, trop[static_cast<std::size_t>(c)] - 2 + ndf_3d), nl), 0);
-    double* inc = P(increment) + fs.dofmap_host(c, 0);
-    const double* diff = P(field_diff);
-    const double* w = st.conv_weights.data() + static_cast<std::size_t>(c) * static_cast<std::size_t>(ndata);
-    for (int i = 0; i < size_h(c); ++i) {
-      const int base = map_h(c, i, 0);
-      for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = inc[k] + diff[base + k] * w[i];
-    }
-    for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = (inc[k] * time_weight) * vert_weights[static_cast<std::size_t>(k)];
+  if (!st.conv_weights.is_initialised()) {
+    const std::vector<double> w = convolution_weights(model, st);
+    const int ndata = (2 * depth + 1) * (2 * depth + 1);
+    const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, ndata, true);
+    st.conv_weights = Field(fs, "convolution_weights");
+    auto h = Kokkos::create_mirror_view(st.conv_weights.data());
+    const int nowned = static_cast<int>(w.size()) / ndata;
+    for (int c = 0; c < nowned; ++c)
+      for (int i = 0; i < ndata; ++i) h(fs->dofmap_host(c, 0) + i) = w[static_cast<std::size_t>(c) * ndata + i];
+    Kokkos::deep_copy(st.conv_weights.data(), h);
   }
-  increment.set_dirty();
+  builtins::setval_c(increment, 0.0);
+  psy::invoke(nk::convolution_2d_kernel{}, increment, psy::stencil(field_diff, depth), psy::scalar_array(vert_weights),
+              st.conv_weights, trop, n.level_taper_bottom, n.level_taper_top, time_weight);
 }
 
 // nudging_alg: the increment of one field towards its reference
 void nudging_alg(Model& model, NudgingState& st, const Field& increment, const Field& field_in, const Field& field_ref,
-                 const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                 const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   // coarse nudging: the field to be nudged is mapped to the nudging mesh, the increment computed there and prolonged back
   Field in_c, inc_c;
   if (st.coarse) {
@@ -636,10 +517,10 @@ void nudging_forcing(Model& model, const Field& dtheta_forcing, const Field& du_
   const PhysicsFields& pf = *model.physics;
   const double dt = s.dt;
   const double spinup = spinup_factor(n, time_now);
-  std::vector<int32_t> trop;
+  FieldT<int> trop;
   if (spinup > 0.0) {
     set_reference_fields(model, st, pf.exner_in_wth);
-    trop = trop_level_of(model, st, pf.exner_in_wth);
+    trop = trop_field(model, st, trop_level_of(model, st, pf.exner_in_wth));
   }
   const auto time_weight = [&](const double relax_hours) {
     const double relax_time = 3600.0 * relax_hours;

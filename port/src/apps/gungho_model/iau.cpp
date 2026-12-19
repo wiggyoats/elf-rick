@@ -17,6 +17,7 @@
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
 #include "apps/gungho_model/column_physics.hpp"
+#include "apps/gungho_model/iau_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/physics_kernels.hpp"
 #include "infrastructure/fortran_format.hpp"
@@ -185,58 +186,6 @@ int iau_ts_num(const Model& model, const int time) { return physics::fnint(time 
 int iau_ts_end(const Model& model) {
   const Settings::Iau& iau = model.settings.iau;
   return iau.ts_start + iau_ts_num(model, iau.window_length) - 1;
-}
-
-// q_limit_test_kernel
-void q_limit_test(int nl, double* q, double* qcl, double* qcf, double* area, double* bulk, double* frozen, double* liquid) {
-  constexpr double zero = 0.0, qmin = 1.0e-08, tol = 0.0;
-  for (int k = 0; k <= nl; ++k) {
-    if (q[k] < qmin) q[k] = qmin;
-    if (qcl[k] <= zero) {
-      qcl[k] = zero;
-      liquid[k] = zero;
-      if (qcf[k] <= tol) {
-        area[k] = zero;
-        bulk[k] = zero;
-      }
-    }
-    if (qcf[k] <= zero) {
-      qcf[k] = zero;
-      frozen[k] = zero;
-      if (qcl[k] <= tol) {
-        area[k] = zero;
-        bulk[k] = zero;
-      }
-    }
-    if (liquid[k] == zero && frozen[k] == zero) {
-      area[k] = zero;
-      bulk[k] = zero;
-    }
-  }
-}
-
-// iau_pc2_cff_kernel
-void iau_pc2_cff(int nl, const double* qcf, const double* del_qcf, double* bcf, double* cfl, double* cff) {
-  constexpr double qcf0 = 1.0e-04;
-  for (int k = 0; k <= nl; ++k) {
-    if (del_qcf[k] != 0.0) {
-      double del_cff = del_qcf[k] / (qcf[k] + (1.0 - cff[k]) * qcf0);
-      del_cff = physics::fmax2(physics::fmin2(del_cff, 1.0 - cff[k]), -cff[k]);
-      double bcf_correction;
-      if (del_cff > 0.0 && cff[k] < 1.0) {
-        bcf_correction = physics::fmin2(del_cff, 1.0 - bcf[k]);
-      } else if (del_cff < 0.0 && cff[k] > 0.0) {
-        bcf_correction = physics::fmax2(del_cff, cfl[k] - bcf[k]);
-      } else {
-        bcf_correction = 0.0;
-      }
-      bcf[k] = bcf[k] + bcf_correction;
-      bcf[k] = physics::fmax2(physics::fmin2(bcf[k], 1.0), 0.0);
-      cff[k] = cff[k] + del_cff;
-      cff[k] = physics::fmax2(physics::fmin2(cff[k], 1.0), 0.0);
-      cfl[k] = physics::fmax2(physics::fmin2(cfl[k], 1.0), 0.0);
-    }
-  }
 }
 
 // pc2_homog_iau_kernel: the arguments are the column's values (index k of the Fortran's map(1) + k), with the earlier
@@ -435,10 +384,20 @@ void add_iau_inc(Model& model, const IncSet& tot) {
     builtins::inc_X_plus_Y(q_v, tot.q);
     builtins::inc_X_plus_Y(q_cl, tot.qcl);
     builtins::inc_X_plus_Y(q_s, tot.qcf);
-    for (int c = 0; c < nc; ++c) {
-      const int b = wth->dofmap_host(c, 0);
-      q_limit_test(nl, P(q_v) + b, P(q_cl) + b, P(q_s) + b, cl.area->r.data() + b, cl.bulk->r.data() + b,
-                   cl.frozen->r.data() + b, cl.liquid->r.data() + b);
+    {
+      // q_limit_test_kernel_type(q_v, q_cl, q_s, area_fraction, bcf, cff, cfl): the cloud fractions are the atmosphere
+      // store's, which the kernel sees as fields of the model's space
+      const Field area_f(wth, "area_fraction"), bulk_f(wth, "bulk_fraction"), frozen_f(wth, "frozen_fraction"),
+          liquid_f(wth, "liquid_fraction");
+      atm::export_field(*cl.area, area_f, store.ncells);
+      atm::export_field(*cl.bulk, bulk_f, store.ncells);
+      atm::export_field(*cl.frozen, frozen_f, store.ncells);
+      atm::export_field(*cl.liquid, liquid_f, store.ncells);
+      psy::invoke(iau_kernels::q_limit_test_kernel{}, q_v, q_cl, q_s, area_f, bulk_f, frozen_f, liquid_f);
+      atm::import_field(*cl.area, area_f, store.ncells);
+      atm::import_field(*cl.bulk, bulk_f, store.ncells);
+      atm::import_field(*cl.frozen, frozen_f, store.ncells);
+      atm::import_field(*cl.liquid, liquid_f, store.ncells);
     }
     builtins::setval_c(one_minus_qs, 1.0);
     builtins::inc_X_minus_Y(one_minus_qs, q_v);
@@ -486,10 +445,7 @@ void add_iau_inc(Model& model, const IncSet& tot) {
     builtins::inc_X_plus_Y(cfl, cfl_inc);
     builtins::inc_X_plus_Y(bcf, bcf_inc);
     builtins::X_minus_Y(ms_forcing, m_s, ms_earlier);
-    for (int c = 0; c < nc; ++c) {
-      const int b = wth->dofmap_host(c, 0);
-      iau_pc2_cff(nl, P(ms_earlier) + b, P(ms_forcing) + b, P(bcf) + b, P(cfl) + b, P(cff) + b);
-    }
+    psy::invoke(iau_kernels::iau_pc2_cff_kernel{}, ms_earlier, ms_forcing, bcf, cfl, cff);
     for (int c = 0; c < nc; ++c) {
       const int b = wth->dofmap_host(c, 0), b3 = w3->dofmap_host(c, 0);
       const int32_t map_wth = b + 1, map_w3 = b3 + 1;
@@ -506,22 +462,8 @@ void add_iau_inc(Model& model, const IncSet& tot) {
     builtins::inc_X_plus_Y(cff, cff_inc);
     builtins::inc_X_plus_Y(bcf, bcf_inc);
     // enforce_lower_bound and enforce_upper_bound: the layers 0 to nlayers - 1 of the column
-    const auto lower = [&](const Field& f) {
-      double* d = P(f);
-      for (int c = 0; c < nc; ++c) {
-        const int b = wth->dofmap_host(c, 0);
-        for (int k = 0; k < nl; ++k)
-          if (d[b + k] < 0.0) d[b + k] = 0.0;
-      }
-    };
-    const auto upper = [&](const Field& f) {
-      double* d = P(f);
-      for (int c = 0; c < nc; ++c) {
-        const int b = wth->dofmap_host(c, 0);
-        for (int k = 0; k < nl; ++k)
-          if (d[b + k] > 1.0) d[b + k] = 1.0;
-      }
-    };
+    const auto lower = [&](const Field& f) { psy::invoke(phys::enforce_lower_bound_kernel{}, f, 0.0); };
+    const auto upper = [&](const Field& f) { psy::invoke(iau_kernels::enforce_upper_bound_kernel{}, f, 1.0, 1.0); };
     lower(m_v);
     lower(m_cl);
     lower(m_ci);

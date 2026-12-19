@@ -6493,3 +6493,25 @@ Sources read: `lfric_xios_read_mod`, `_file_mod`, `_time_axis_mod`, `_context_mo
 - Full suite after the nudging reader (XIOS reads by default): thr 489/489, rsolver64 199/199 (release-rsolver64 preset, binary
   directory port/build/rsolver64).
 
+## 2026-12-19 - The remaining hand loops into psy::invoke (branch psy-remaining)
+
+Goal: convert what is left of the hand-written parallel loops, bit for bit. `PSY_REMAINING.md` (recreated: the 2026-12-18
+cleanup deleted the old one, whose list was already all done apart from a handful of rows) has the sweep of every file
+outside `infrastructure/`, `io/` and `physics/` and the reason each remaining loop stays.
+
+- **New invoke features.** `GH_SCALAR_ARRAY` (`psy::scalar_array(values)` as the argument; the kernel gets a
+  `psy::ScalarArray<T>` with `operator()(i)` counted from 0 and `size()`; test_invoke has a case). A `field(...)` metadata
+  overload with both a stencil and `GH_COARSE` (an inter-grid kernel reading the coarse field through a stencil).
+- **Nudging** (`nudging_kernels.hpp`): `newtonian_nudging_kernel` and `convolution_2d_kernel` (psykal_lite's loops: owned
+  cells, the stencil field exchanged to its depth, increment set dirty), `prolong_scalar_linear_kernel` (CROSS stencil on the
+  coarse field), `nudging_ecmwf_vert_interp_kernel` (host_libm, the file's fields as multidata W3 fields on the 2D mesh). The
+  tropopause levels are an integer field; the convolution weights a multidata field. All 20 nudge regression tests (one and six
+  ranks, coarse, orography, r2/r3) are unchanged.
+- **IAU** (`iau_kernels.hpp`): `q_limit_test`, `iau_pc2_cff`, `enforce_upper_bound`; the lower bound uses the existing
+  kernel. They run over the owned cells like the generated PSy (the host loops ran over every cell, halo included); the 10 IAU
+  tests are unchanged.
+- **Not converted, tried or judged** (details in PSY_REMAINING.md): the face-selector set-up (cell order matters, and psykal-lite's
+  deep set-up); `convolution_2d_weights` and `print_field_stats` (both need chi on the 2D mesh, which the port does not build);
+  the other IAU kernels and the tropopause search (host arrays of the atmosphere store and host-only UM physics routines);
+  stochastic physics, atm_physics, ancillary/LBC/checkpoint readers.
+
