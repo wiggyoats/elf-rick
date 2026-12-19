@@ -20,6 +20,8 @@ using psy::GH_READ;
 using psy::GH_REAL;
 using psy::GH_WRITE;
 using psy::REGION;
+using psy::W3;
+using psy::Wtheta;
 using psy::STENCIL;
 using psy::field;
 using psy::scalar;
@@ -81,6 +83,154 @@ struct convolution_2d_kernel {
     for (int i = 0; i < field_in.size(); ++i)
       for (int k = lo; k <= hi; ++k) filtered_field(0, k) = filtered_field(0, k) + field_in(i, 0, k) * conv_weights(0, i);
     for (int k = lo; k <= hi; ++k) filtered_field(0, k) = filtered_field(0, k) * time_weight * vert_weights(k);
+  }
+};
+
+// nudging_ecmwf_vert_interp_kernel: the reference temperature (as theta), u and v on the ECMWF hybrid levels of the file
+// interpolated to the model's levels, linearly in log pressure. The pressures of the file's levels come from the hybrid
+// coefficients (A and B of the half levels, the first and last `nudge_levels` + 1 of them: ak, bk) and the surface pressure.
+// (Pressure arrays are on the stack: the levels of the file are at most 137.) Runs on the host: it calls libm.
+struct nudging_ecmwf_vert_interp_kernel {
+  static constexpr const char* name = "nudging_ecmwf_vert_interp";
+  static constexpr bool host_libm = true;
+  static constexpr int max_nudge_levels = 137;
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, Wtheta),                        // theta_mod
+      field(GH_REAL, GH_WRITE, W3),                            // u_mod
+      field(GH_REAL, GH_WRITE, W3),                            // v_mod
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),     // t_nudge (multidata)
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),     // u_nudge
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(1)),     // v_nudge
+      field(GH_REAL, GH_READ, Wtheta),                         // exner_wth
+      field(GH_REAL, GH_READ, W3),                             // exner_w3
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2)),     // ln_surfp
+      scalar(GH_REAL, GH_READ),                                // p_zero
+      scalar(GH_REAL, GH_READ),                                // kappa
+      scalar(GH_INTEGER, GH_READ));                            // nudge_levels
+  static constexpr auto operates_on = CELL_COLUMN;
+  const r_def* ak_ec;  // the file's A and B at the half levels 0 to nudge_levels (ecmwf_level_support_mod)
+  const r_def* bk_ec;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<>& theta_mod, const psy::out<>& u_mod,
+                               const psy::out<>& v_mod, const psy::in<>& t_nudge, const psy::in<>& u_nudge,
+                               const psy::in<>& v_nudge, const psy::in<>& exner_wth, const psy::in<>& exner_w3,
+                               const psy::in<>& ln_surfp, const r_def p_zero, const r_def kappa,
+                               const int nudge_levels) const {
+    const int nlayers = col.nlayers;
+    // 1-based, as the Fortran: x[i - 1]
+    r_def p_nudge[max_nudge_levels], theta_int[max_nudge_levels], u_int[max_nudge_levels], v_int[max_nudge_levels];
+    r_def press_wth[lfric::max_column_layers], press_w3[lfric::max_column_layers];  // (1:nlayers), (0:nlayers-1)
+    for (int k = 1; k <= nudge_levels; ++k) {
+      const int j = nudge_levels + 1 - k;
+      const r_def ak_int = 0.5 * (ak_ec[j - 1] + ak_ec[j]);
+      const r_def bk_int = 0.5 * (bk_ec[j - 1] + bk_ec[j]);
+      p_nudge[k - 1] = ak_int + bk_int * psy::exp(ln_surfp(0, 0));
+    }
+    const r_def inv_kappa = 1.0 / kappa;
+    for (int k = 0; k <= nlayers - 1; ++k) {
+      const int kth = k + 1;
+      press_wth[kth - 1] = p_zero * psy::pow(exner_wth(0, kth), inv_kappa);
+      press_w3[k] = p_zero * psy::pow(exner_w3(0, k), inv_kappa);
+    }
+    for (int k = 0; k <= nudge_levels - 1; ++k) {
+      theta_int[k] = t_nudge(0, k) * psy::pow(p_zero / p_nudge[k], kappa);
+      u_int[k] = u_nudge(0, k);
+      v_int[k] = v_nudge(0, k);
+    }
+    const auto pw = [&](const int k) { return press_w3[k]; };           // press_in_w3(k)
+    const auto pt = [&](const int kth) { return press_wth[kth - 1]; };  // press_in_wth(kth)
+    int l = 1, m = l + 1, lth = 1, mth = lth + 1;
+    while (pw(1) < p_nudge[m - 1] && m < nudge_levels) {  // press_in_w3(1) of the first search is the Fortran's, not level 0
+      l = l + 1;
+      m = l + 1;
+    }
+    while (pt(1) < p_nudge[mth - 1] && mth < nudge_levels) {
+      lth = lth + 1;
+      mth = lth + 1;
+    }
+    for (int k = 0; k <= nlayers - 1; ++k) {
+      const int kth = k + 1;
+      r_def step_w3 = psy::log(pw(k)) - psy::log(p_nudge[l - 1]);
+      step_w3 = step_w3 / (psy::log(p_nudge[l]) - psy::log(p_nudge[l - 1]));
+      r_def step_wth = psy::log(pt(kth)) - psy::log(p_nudge[lth - 1]);
+      step_wth = step_wth / (psy::log(p_nudge[lth]) - psy::log(p_nudge[lth - 1]));
+      step_w3 = fmax2(fmin2(step_w3, 2.0), -1.0);
+      step_wth = fmax2(fmin2(step_wth, 2.0), -1.0);
+      r_def delta = u_int[m - 1] - u_int[l - 1];
+      u_mod(0, k) = u_int[l - 1] + delta * step_w3;
+      delta = v_int[m - 1] - v_int[l - 1];
+      v_mod(0, k) = v_int[l - 1] + delta * step_w3;
+      delta = theta_int[mth - 1] - theta_int[lth - 1];
+      theta_mod(0, kth) = theta_int[lth - 1] + delta * step_wth;
+      if (kth < nlayers) {
+        mth = lth + 1;
+        while (pt(kth + 1) < p_nudge[mth - 1] && mth < nudge_levels) {
+          lth = lth + 1;
+          mth = lth + 1;
+        }
+      }
+      if (k < nlayers - 1) {
+        m = l + 1;
+        while (pw(k + 1) < p_nudge[m - 1] && m < nudge_levels) {
+          l = l + 1;
+          m = l + 1;
+        }
+      }
+    }
+    theta_mod(0, 0) = theta_mod(0, 1);
+  }
+
+ private:
+  // Fortran's MAX / MIN of two reals as gfortran compiles them (physics::fmax2 / fmin2)
+  KOKKOS_INLINE_FUNCTION static r_def fmax2(const r_def a, const r_def b) { return (b > a || a != a) ? b : a; }
+  KOKKOS_INLINE_FUNCTION static r_def fmin2(const r_def a, const r_def b) { return (b < a || a != a) ? b : a; }
+};
+
+// prolong_scalar_linear_kernel (sci_prolong_scalar_linear_kernel_mod, recovery_order_linear): each fine cell under a coarse
+// cell takes a linear reconstruction about the coarse cell's value from the four neighbours of its CROSS stencil; a cell
+// without all four neighbours (a corner of the cubed sphere) gives the coarse value. The Fortran tests `2*y_idx ==
+// ncell_fine_per_coarse_y` for the central row (not `... + 1` as for x): reproduced as written (harmless: in the central row of
+// an odd ratio y_fine is exactly 0, and for an even ratio the test is never true).
+struct prolong_scalar_linear_kernel {
+  static constexpr const char* name = "prolong_scalar_linear";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(1), psy::GH_FINE),
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(2), STENCIL(psy::CROSS), psy::GH_COARSE));
+  static constexpr auto operates_on = CELL_COLUMN;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::CellMap& cell_map, const psy::inout_fine<>& fine,
+                               const psy::in_stencil<>& coarse) const {
+    const int nx_i = cell_map.ncpc_x(), ny_i = cell_map.ncpc_y();
+    const r_def nx = static_cast<r_def>(nx_i), ny = static_cast<r_def>(ny_i);
+    const int top_df = col.nlayers - 2 + coarse.ndf();
+    const bool full = coarse.size() == 5;
+    for (int y_idx = 1; y_idx <= ny_i; ++y_idx)
+      for (int x_idx = 1; x_idx <= nx_i; ++x_idx) {
+        const int cell = cell_map(x_idx - 1, y_idx - 1);
+        for (int k = 0; k <= top_df; ++k) {
+          const r_def coeff_c = coarse(0, 0, k);
+          if (!full) {
+            fine(cell, 0, k) = coeff_c;
+            continue;
+          }
+          const r_def x_fine = static_cast<r_def>(x_idx) - 0.5 - 0.5 * nx;
+          const r_def y_fine = static_cast<r_def>(y_idx) - 0.5 - 0.5 * ny;
+          r_def coeff_a, coeff_b;
+          if (2 * x_idx < nx_i + 1) {
+            coeff_a = -(coarse(1, 0, k) - coeff_c) / nx;
+          } else if (2 * x_idx == nx_i + 1) {
+            coeff_a = 0.0;
+          } else {
+            coeff_a = (coarse(3, 0, k) - coeff_c) / nx;
+          }
+          if (2 * y_idx < ny_i + 1) {
+            coeff_b = -(coarse(4, 0, k) - coeff_c) / ny;
+          } else if (2 * y_idx == ny_i) {
+            coeff_b = 0.0;
+          } else {
+            coeff_b = (coarse(2, 0, k) - coeff_c) / ny;
+          }
+          fine(cell, 0, k) = coeff_a * x_fine + coeff_b * y_fine + coeff_c;
+        }
+      }
   }
 };
 
