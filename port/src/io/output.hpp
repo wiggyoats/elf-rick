@@ -111,6 +111,13 @@ struct XiosSetup {
     bool cf = false;
   };
   std::vector<ReadFile> read_files;
+  // The other meshes whose domains a file is read on (init_xios_mesh of a mesh that is not the prime mesh), by mesh name.
+  struct ExtraMesh {
+    std::string name;
+    const Meshes* meshes = nullptr;
+    const Coordinates* coordinates = nullptr;
+  };
+  std::vector<ExtraMesh> extra_meshes;
   // The persistor's restart fields (add_field with mode RESTARTING): a copy "restart_<name>" of each dictionary field, in
   // the file lfric_checkpoint_read.
   std::vector<std::string> restart_fields;
