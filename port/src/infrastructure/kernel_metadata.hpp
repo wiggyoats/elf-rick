@@ -130,6 +130,12 @@ constexpr Arg field(DataType d, Access a, SpaceId s, MeshArg m) {
   r.mesh = m;
   return r;
 }
+// arg_type(GH_FIELD, data_type, access, space, STENCIL(...), mesh_arg = GH_COARSE): a coarse field read through a stencil
+constexpr Arg field(DataType d, Access a, SpaceId s, Stencil st, MeshArg m) {
+  Arg r{ArgType::Field, d, a, s, s, st, 1};
+  r.mesh = m;
+  return r;
+}
 // arg_type(GH_FIELD*n, data_type, access, space [, STENCIL(...)])
 template <int N>
 constexpr Arg field_vector(DataType d, Access a, SpaceId s, Stencil st = {}) {
