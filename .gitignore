@@ -51,3 +51,8 @@ reference/atm/glob-gal10-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-stph-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-clim-ckpt-*/restart_*.nc
 reference/atm/glob-gal10-ageenc-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-dump-ancil-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-casim-ukca-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-dump-strattrop-ckpt-*/restart_*.nc
+reference/atm/glob-gal10-clim-cosp-ckpt-*/restart_*.nc
+reference/atm/lam-*-ckpt-*/restart_*.nc
