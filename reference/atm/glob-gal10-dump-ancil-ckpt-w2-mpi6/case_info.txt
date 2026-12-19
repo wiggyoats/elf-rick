@@ -1,0 +1,1 @@
+glob-gal10-dump-ancil with checkpoint/restart on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-gal10-dump-ancil-ckpt-w2-mpi6 ~/lfric-kokkos-atm/reference/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in)

@@ -6176,3 +6176,8 @@ The two features that the port still refused on several processes now match the 
 ## 2026-12-19 - Murk cases on 6 ranks, bit for bit
 
 - Cases `glob-gal10-dump-ancil-murk-mpi6` and `-murk-upd-mpi6` (the `-mpi6` branch of `make_glob_cases.sh`; Fortran `lfric_atm.xios-par`, 6 ranks; the stand-in ancillaries converted to NetCDF-4). No port change: every numeric log line and all nine checksums match on the first run. Peak memory in `test_memory.txt` (+10%).
+
+## 2026-12-19 - Start dump + ancillaries checkpoint and restart on 6 ranks, bit for bit
+
+- Cases `glob-gal10-dump-ancil-ckpt-{w2,w3,r2,r3}-mpi6` (new branch of `make_glob_cases.sh`: the 1-rank case's files, the 6-rank NetCDF-4 `ancil` of `glob-gal10-dump-ancil-mpi6`; Fortran `lfric_atm.xios-par-notrap`, 6 ranks, the -r cases read the -w checkpoint copied in). No port change: logs, checksums and checkpoints (header and data) match on the first run; the restarts reproduce the Fortran's 6-rank restart (which, as in N37, is not the straight run). Four tests, memory lines in `test_memory.txt`.
+- Still 1 rank only: the casim, StratTrop, COSP and limited-area checkpoint cases.

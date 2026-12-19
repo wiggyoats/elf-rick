@@ -437,6 +437,11 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3|atm/glob-gal10-dump-ancil-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2|atm/glob-gal10-dump-ancil-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3|atm/glob-gal10-dump-ancil-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # the same on 6 ranks (Fortran lfric_atm.xios-par-notrap)
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w2_mpi6|atm/glob-gal10-dump-ancil-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3_mpi6|atm/glob-gal10-dump-ancil-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2_mpi6|atm/glob-gal10-dump-ancil-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3_mpi6|atm/glob-gal10-dump-ancil-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # the murk case's checkpoints (steps 2 and 3): the checkpoint holds the murk, which no checksum does (the only check of its values). No restart
       # cases: the Fortran restart stops with SIGFPE in tracer_emission_alg, murk_source being unset (UPSTREAM_ISSUES N39)
       "gungho_model|atm_glob_gal10_dump_ancil_murk_upd_ckpt_w2|atm/glob-gal10-dump-ancil-murk-upd-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
