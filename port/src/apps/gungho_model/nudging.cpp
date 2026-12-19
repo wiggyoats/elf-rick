@@ -7,6 +7,7 @@
 #include "apps/gungho_model/nudging.hpp"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -21,6 +22,7 @@
 #include "driver/coordinates.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
+#include "io/output.hpp"
 #include "physics/fortran.hpp"
 #include "physics/kernels/locate_tropopause.hpp"
 #include "science/builtins.hpp"
@@ -40,6 +42,12 @@ struct NudgingState {
   std::string path;
   int nlev = 0;                               // num_ref_data_levels
   std::vector<double> lnsp, t, u, v;          // the file's fields (by local cell; the levels are the fastest index)
+  // Through XIOS: each field's records of the window (read_field_time_var's window), (record, cell, level) with the levels fastest
+  struct WindowData {
+    std::vector<double> values;
+    int nk = 0;
+  };
+  WindowData win_lnsp, win_t, win_u, win_v;
   Field theta_ref, u_ref, v_ref;              // the reference fields on the model's levels
   std::vector<double> weights_w3, weights_wt;  // get_nudging_weights
   std::vector<double> conv_weights;           // get_convolution_weights: (2 depth + 1)^2 values a cell, the cell's stencil weights first
@@ -81,18 +89,71 @@ void fill_ext(const NudgingState& st, std::vector<double>& dest, const anc::Vari
   }
 }
 
-// populate_model_fields of the nudging time axis (the fields in the order they were added to it)
+// read_field_time_var for the nudging axis: each field's <name>_data, the whole series of the owned cells (the face domain of
+// the nudging mesh, the time axis, then for a 3D field the nudging_levels axis), -huge to RMDI, of which the window's records are kept
+void receive_window(NudgingState& st, const Settings::Nudging& n, io::Output& out) {
+  const anc::Axis& a = st.axis;
+  const int ntime = static_cast<int>(a.time_data.size());
+  const int nwin = static_cast<int>(a.window.size());
+  const std::string domain = st.coarse ? n.mesh_name + "_face" : std::string("face");
+  const int ni = out.domain_ni(domain);
+  if (ni != st.meshes->prime->last_edge_cell())
+    throw std::runtime_error("nudging file: the XIOS domain " + domain + " has " + std::to_string(ni) + " cells, the mesh owns " +
+                             std::to_string(st.meshes->prime->last_edge_cell()));
+  const auto receive = [&](const char* field, NudgingState::WindowData& wd, const bool is3d) {
+    const int nk = is3d ? out.axis_n_glo("nudging_levels") : 1;
+    if (is3d && nk != st.nlev) throw std::runtime_error("nudging file: the axis nudging_levels is not num_ref_data_levels long");
+    std::vector<double> data = out.recv(std::string(field) + "_data", ni * ntime * nk);
+    for (double& x : data)
+      if (x == -DBL_MAX) x = RMDI;
+    wd.nk = nk;
+    wd.values.assign(static_cast<std::size_t>(nwin) * ni * nk, 0.0);
+    for (int j = 0; j < nwin; ++j) {
+      const std::size_t t = static_cast<std::size_t>(a.window[static_cast<std::size_t>(j)]);
+      for (int k = 0; k < nk; ++k)
+        for (int c = 0; c < ni; ++c)
+          wd.values[(static_cast<std::size_t>(j) * ni + c) * nk + k] = data[(static_cast<std::size_t>(k) * ntime + t) * ni + c];
+    }
+  };
+  receive("surface_pressure_nudging_ext_ref", st.win_lnsp, false);
+  receive("temperature_nudging_ext_ref", st.win_t, true);
+  receive("u_nudging_ext_ref", st.win_u, true);
+  receive("v_nudging_ext_ref", st.win_v, true);
+}
+
+// update_fields: the window's records (read_window), through XIOS received here
+void update_window(Model& model, NudgingState& st) {
+  anc::read_window(st.axis);
+  if (read_with_netcdf()) return;
+  if (!model.output) throw std::runtime_error("nudging: reading the nudging file needs XIOS (use_xios_io)");
+  receive_window(st, model.settings.nudging, *model.output);
+}
+
+// populate_model_fields of the nudging time axis (the fields in the order they were added to it): the owned cells from the
+// interpolation of the window's two records (through XIOS), or of every cell from the file's variable (LFRIC_READ_NETCDF)
 void populate(Model& model, NudgingState& st, const anc::Date& date) {
   const anc::Window w = anc::window_of(st.axis, date, st.origin);
   const Settings::Nudging& n = model.settings.nudging;
-  const auto upd = [&](const char* name, const char* variable, std::vector<double>& dest, int nlev) {
+  const bool netcdf = read_with_netcdf();
+  const auto upd = [&](const char* name, const char* variable, std::vector<double>& dest, const NudgingState::WindowData& wd, int nlev) {
     log_event(std::string("Updating ") + name);
-    fill_ext(st, dest, anc::read_variable(st.path, variable), w, nlev, variable);
+    if (netcdf) {
+      fill_ext(st, dest, anc::read_variable(st.path, variable), w, nlev, variable);
+    } else {
+      const std::size_t s1 = static_cast<std::size_t>(st.axis.current_window - 1), s2 = static_cast<std::size_t>(st.axis.current_window);
+      // (the owned cells first in the local order: the halo cells are left zero, as the Fortran's halos are left unread)
+      const std::size_t ncell = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()), nk = static_cast<std::size_t>(wd.nk);
+      dest.assign(static_cast<std::size_t>(st.meshes->prime->ncells_2d()) * nk, 0.0);
+      for (std::size_t i = 0; i < ncell * nk; ++i)
+        dest[i] = anc::interpolate(w, wd.values[s1 * ncell * nk + i], wd.values[s2 * ncell * nk + i]);
+    }
+    // (the owned cells, which are those read through XIOS)
+    io::dump_read_values("nudging", name, dest.data(), static_cast<std::size_t>(st.meshes->prime->last_edge_cell()) * (nlev > 0 ? nlev : 1));
   };
-  upd("surface_pressure_nudging_ext_ref", "LNSP", st.lnsp, 0);
-  upd("temperature_nudging_ext_ref", "T", st.t, n.num_ref_data_levels);
-  upd("u_nudging_ext_ref", "U", st.u, n.num_ref_data_levels);
-  upd("v_nudging_ext_ref", "V", st.v, n.num_ref_data_levels);
+  upd("surface_pressure_nudging_ext_ref", "LNSP", st.lnsp, st.win_lnsp, 0);
+  upd("temperature_nudging_ext_ref", "T", st.t, st.win_t, n.num_ref_data_levels);
+  upd("u_nudging_ext_ref", "U", st.u, st.win_u, n.num_ref_data_levels);
+  upd("v_nudging_ext_ref", "V", st.v, st.win_v, n.num_ref_data_levels);
 }
 
 // get_nudging_weights: the vertical weights of the nudging, for W3 (nlayers values) or Wtheta (nlayers + 1)
@@ -278,7 +339,9 @@ void set_reference_fields(Model& model, NudgingState& st, const Field& exner_in_
   }
   const Field& exner_in_wth = st.coarse ? exner_wth_c : exner_in_wth_fine;
   const Field& exner_in_w3 = st.coarse ? exner_w3_c : model.exner;
-  for (int c = 0; c < nc; ++c) {
+  // (the owned cells: through XIOS only they are read; the NetCDF path filled the halo cells as well)
+  const int nc_ref = read_with_netcdf() ? nc : w3->mesh().last_edge_cell();
+  for (int c = 0; c < nc_ref; ++c) {
     const int bt = wth->dofmap_host(c, 0), b3 = w3->dofmap_host(c, 0);
     const std::size_t i = static_cast<std::size_t>(c) * static_cast<std::size_t>(nlev);
     vert_interp(nl, P(st.theta_ref) + bt, P(st.u_ref) + b3, P(st.v_ref) + b3, st.t.data() + i, st.u.data() + i, st.v.data() + i,
@@ -508,10 +571,7 @@ void nudging_initialise(Model& model) {
     // the ancillary one (surface altitude mapped down from the prime mesh) has no Fortran case to check it against, so it stays refused.
     if (s.orog_init_option != "none" && s.orog_init_option != "analytic")
       throw std::runtime_error("nudging: coarse_nudging with orography option '" + s.orog_init_option + "' is not ported (the nudging mesh's heights; only none and analytic are checked)");
-    st->level = std::make_unique<MeshLevel>();
-    st->level->meshes =
-        init_mesh(model.config, std::max(2, s.nudging.method == "convolution" ? s.nudging.spectral_stencil_extent : 0), s.nudging.mesh_name);
-    st->level->coordinates = init_fem(model.config, st->level->meshes, model.spaces, false);
+    st->level = std::move(model.nudging_level);  // (made before the I/O context closed: gungho_model.cpp)
     if (s.orog_init_option == "analytic") assign_analytic_orography_to(model, st->level->coordinates);
     st->level->map_to_finer = init_mesh_map(model.config, *st->level->meshes.prime, *model.meshes.prime);
     st->meshes = &st->level->meshes;
@@ -547,7 +607,7 @@ void nudging_initialise(Model& model) {
   a.fields.push_back({"u_nudging_ext_ref", "U", true});
   a.fields.push_back({"v_nudging_ext_ref", "V", true});
   anc::setup_axis(a, st->start, st->origin, anc::file_update_frequency(nml.path(), "nudging", s.dt));
-  anc::read_window(a);
+  update_window(model, *st);
   populate(model, *st, st->start);
   model.nudging = st;
 }
@@ -561,7 +621,7 @@ void nudging_update(Model& model, const int timestep) {
   // time_axis%step
   while (!(now <= a.next_population.seconds())) a.next_population = anc::add(a.next_population, a.population);
   if (a.next_update.seconds() <= now) {
-    anc::read_window(a);
+    update_window(model, st);
     a.next_update = anc::add(model_date, a.update);
   }
   if (!(a.time_data[0].seconds() <= now && now < a.time_data[1].seconds())) anc::shift_forward(a);

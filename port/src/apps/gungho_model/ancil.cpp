@@ -10,6 +10,8 @@
 #include "infrastructure/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
+#include "io/output.hpp"
+#include "apps/gungho_model/time_axis.hpp"
 #include "science/builtins.hpp"
 
 namespace gungho_model::ancil {
@@ -51,6 +53,134 @@ Variable read_variable(const std::string& path, const std::string& variable) {
   return v;
 }
 
+namespace {
+// <ancil_directory>/<path> of a &files key, as gungho_setup_io writes ancil_fname (no .nc)
+std::string file_stem(const Settings& s, const std::string& key) {
+  std::string p = file_path(s, key);
+  return p.substr(0, p.size() - 3);
+}
+}  // namespace
+
+void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vector<io::XiosSetup::ReadFile>& files) {
+  const Settings& s = model.settings;
+  const auto add = [&](const std::string& id, const std::string& key) { files.push_back({id, file_stem(s, key), -999, "", false}); };
+  const std::string glomap = nml.get_string("aerosol", "glomap_mode", "off");
+  const std::string chem_scheme = nml.get_string("chemistry", "chem_scheme", "none");
+  const bool cold_start = s.start_dump.on && !model.config.io.checkpoint_read;
+  // (ancil_option fixed or updating)
+  if (s.ancil.on) {
+    if (nml.get_logical("jules_surface", "l_urban2t", false)) throw std::runtime_error("ancillaries: l_urban2t is not ported");
+    // the static ancillaries, on a cold start from a dump
+    if (cold_start) {
+      add("orography_subgrid_ancil", "orography_subgrid_ancil_path");
+      add("land_area_ancil", "land_area_ancil_path");
+      add("surface_frac_ancil", "surface_frac_ancil_path");
+      add("soil_ancil", "soil_ancil_path");
+      if (nml.get_logical("jules_surface", "l_vary_z0m_soil", false)) add("soil_rough_ancil", "soil_rough_ancil_path");
+      add("hydtop_ancil", "hydtop_ancil_path");
+      if (glomap == "dust_and_clim" || glomap == "ukca") add("soil_dust_ancil", "soil_dust_ancil_path");
+    }
+    // the time-varying ones, on a new run or when updating
+    if (s.ancil.updating || !model.config.io.checkpoint_read) {
+      if (nml.get_string("initialization", "snow_source", "start_dump") == "surf")
+        throw std::runtime_error("ancillaries: snow_source surf is not ported");
+      if (nml.get_string("initialization", "sst_source", "ancillary") != "start_dump") add("sst_ancil", "sst_ancil_path");
+      if (nml.get_string("initialization", "sea_ice_source", "ancillary") != "start_dump") add("sea_ice_ancil", "sea_ice_ancil_path");
+      add("plant_func_ancil", "plant_func_ancil_path");
+      if (nml.get_logical("jules_radiation", "l_sea_alb_var_chl", false)) add("sea_ancil", "sea_ancil_path");
+      if (nml.get_logical("jules_radiation", "l_albedo_obs", false)) {
+        add("albedo_vis_ancil", "albedo_vis_ancil_path");
+        add("albedo_nir_ancil", "albedo_nir_ancil_path");
+      }
+      if (nml.get_logical("initialization", "coarse_ozone_ancil", false)) throw std::runtime_error("ancillaries: coarse_ozone_ancil is not ported");
+      add("ozone_ancil", "ozone_ancil_path");
+      if (nml.get_logical("aerosol", "murk_prognostic", false)) add("emiss_murk_ancil", "emiss_murk_ancil_path");
+      if (glomap == "dust_and_clim" || glomap == "climatology") {
+        if (nml.get_logical("initialization", "coarse_aerosol_ancil", false))
+          throw std::runtime_error("ancillaries: coarse_aerosol_ancil is not ported");
+        add("aerosols_ancil", "aerosols_ancil_path");
+      }
+    }
+  }
+  // the chemistry emissions
+  if ((chem_scheme == "strattrop" || chem_scheme == "strat_test") && s.ancil.updating)
+    for (const char* e : {"c2h6", "c3h8", "c5h8", "ch4", "co", "hcho", "me2co", "mecho", "nh3", "no", "meoh", "no_aircrft"})
+      add(std::string("emiss_") + e + "_ancil", std::string("emiss_") + e + "_ancil_path");
+  // the UKCA aerosol emissions
+  if (glomap == "ukca" && s.ancil.updating) {
+    const std::string emissions = nml.get_string("aerosol", "emissions", "GC3");
+    if (emissions != "GC5") throw std::runtime_error("ancillaries: aerosol emissions other than GC5 are not ported");
+    add("emiss_bc_biofuel_ancil", "emiss_bc_biofuel_ancil_path");
+    add("emiss_bc_fossil_ancil", "emiss_bc_fossil_ancil_path");
+    add("emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_hi_ancil_path");
+    add("emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_lo_ancil_path");
+    add("emiss_dms_land_ancil", "emiss_dms_land_ancil_path");
+    add("dms_conc_ocean_ancil", "dms_conc_ocean_ancil_path");
+    add("emiss_monoterp_ancil", "emiss_monoterp_ancil_path");
+    add("emiss_om_biofuel_ancil", "emiss_om_biofuel_ancil_path");
+    add("emiss_om_fossil_ancil", "emiss_om_fossil_ancil_path");
+    add("emiss_om_biomass_hi_ancil", "emiss_om_biomass_hi_ancil_path");
+    add("emiss_om_biomass_lo_ancil", "emiss_om_biomass_lo_ancil_path");
+    add("emiss_so2_low_ancil", "emiss_so2_low_ancil_path");
+    // (the single-time file is read on a cold start only)
+    if (cold_start) add("emiss_so2_nat_ancil", "emiss_so2_nat_ancil_path");
+    if (chem_scheme == "offline_ox")
+      for (const char* o : {"h2o2_limit", "ho2", "no3", "o3", "oh"}) add(std::string(o) + "_ancil", std::string(o) + "_ancil_path");
+  }
+  // EasyAerosol
+  if (s.ancil.updating) {
+    if (nml.get_logical("aerosol", "easyaerosol_cdnc", false)) throw std::runtime_error("ancillaries: easyaerosol_cdnc is not ported");
+    for (const char* sw_lw : {"sw", "lw"}) {
+      if (!nml.get_logical("aerosol", (std::string("easyaerosol_") + sw_lw).c_str(), false)) continue;
+      for (const char* q : {"asymmetry", "absorption", "extinction"}) {
+        const std::string id = std::string("easy_") + q + "_" + sw_lw + "_ancil";
+        add(id, id + "_path");
+      }
+    }
+  }
+  if (s.orog_init_option == "ancil") {
+    if (nml.get_logical("initialization", "coarse_orography_ancil", false))
+      throw std::runtime_error("ancillaries: coarse_orography_ancil is not ported");
+    add("orography_mean_ancil", "orography_mean_ancil_path");
+  }
+}
+
+void add_time_dimensions(const Model& model, const NamelistFile& nml, std::vector<std::pair<std::string, int>>& dims) {
+  const Settings& s = model.settings;
+  // get_ancil_dim: the length of the file's time variable (read_time_dim); a file not given has none
+  const auto dim = [](const std::string& dir, const std::string& file) {
+    if (file.empty()) return 0;
+    const std::string path = (file[0] == '/' ? file : dir + "/" + file) + ".nc";
+    return static_cast<int>(read_time_data(path).size());
+  };
+  int t = 0;
+  const std::string lbc_option = nml.get_string("initialization", "lbc_option", "none");
+  if (lbc_option == "gungho_file" || lbc_option == "um2lfric_file")
+    t = dim(nml.get_string("files", "lbc_directory", ""), nml.get_string("files", "lbc_filename", ""));
+  if (t != 0) dims.push_back({"lbc_axis", t});
+  t = 0;
+  if (s.ancil.on) t = dim(s.ancil.directory, nml.get_string("files", "sst_ancil_path", ""));
+  if (t != 0) dims.push_back({"reynolds_timeseries", t});
+  t = 0;
+  if (nml.get_string("aerosol", "glomap_mode", "off") == "ukca" && s.ancil.updating) {
+    for (const char* key : {"emiss_bc_biofuel_ancil_path", "emiss_bc_fossil_ancil_path", "emiss_bc_biomass_ancil_path",
+                            "emiss_bc_biomass_hi_ancil_path", "emiss_bc_biomass_lo_ancil_path", "emiss_om_biofuel_ancil_path",
+                            "emiss_om_fossil_ancil_path", "emiss_om_biomass_ancil_path", "emiss_om_biomass_hi_ancil_path",
+                            "emiss_om_biomass_lo_ancil_path", "emiss_so2_low_ancil_path", "emiss_so2_high_ancil_path"}) {
+      const std::string file = nml.get_string("files", key, "");
+      if (file.empty()) continue;
+      t = dim(s.ancil.directory, file);
+      break;
+    }
+  }
+  if (t != 0) dims.push_back({"emiss_axis", t});
+  t = 0;
+  if (nml.get_string("external_forcing", "theta_forcing", "none") == "nudging" ||
+      nml.get_string("external_forcing", "wind_forcing", "none") == "nudging")
+    t = dim(nml.get_string("files", "nudging_directory", ""), nml.get_string("files", "nudging_filename", ""));
+  if (t != 0) dims.push_back({"nudging_time_axis", t});
+}
+
 Field read_cells(const Model& model, const std::string& path, const std::string& variable,
                  const std::shared_ptr<const FunctionSpace>& fs) {
   const Variable v = read_variable(path, variable);
@@ -78,7 +208,17 @@ SurfaceAltitude read_surface_altitude(Model& model) {
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
-  sa.w3 = read_cells(model, file_path(s, "orography_mean_ancil_path"), "surface_altitude", fs);
+  if (read_with_netcdf()) {
+    sa.w3 = read_cells(model, file_path(s, "orography_mean_ancil_path"), "surface_altitude", fs);
+  } else {
+    // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
+    if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
+    sa.w3 = Field(fs, "surface_altitude");
+    model.output->read_field("surface_altitude", sa.w3);
+  }
+  io::dump_read_field("ancil", "surface_altitude", sa.w3);
+  // (surface_altitude_alg's kernel reads the W3 field in the cells to halo depth 1: the PSy layer's exchange)
+  sa.w3.halo_exchange(1);
 
   // surface_altitude_alg: W0 (order 1) of the 2D mesh, zero, multiplicity (cells to halo depth 1), then each cell adds
   // its W3 value over the multiplicity to every node of W0 it holds, in cell order.

@@ -344,12 +344,17 @@ atm::Fld& AtmPhysics::fresh_like(const std::string& name, const std::string& lik
 // needs it: nudging_levels (nudging), whose size comes from
 // code not ported. sync_time_dimensions sets nothing: its four axes are sized only from ancillary or LBC files,
 // which the port does not read.
-std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions() const {
+void AtmPhysics::basic_initialisations(const lfric::NamelistFile& nml, const int ncells) {
+  lfric::physics::jules_control_init_mod::init(nml);
+  if (nml.get_string("section_choice", "radiation", "none") == "socrates") lfric::physics::socrates_setup::init(nml, ncells);
+}
+
+std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions(const lfric::NamelistFile& nml_, const int nlayers) {
   namespace jci = lfric::physics::jules_control_init_mod;
   namespace soc = lfric::physics::socrates_init_mod;
   namespace upi = lfric::physics::um_physics_init_mod;
   const int n_land_tile = jci::n_land_tile, n_surf_tile = jci::n_surf_tile;
-  const int number_of_layers = store.nlayers;
+  const int number_of_layers = nlayers;
   const bool rad_none = nml_.get_string("section_choice", "radiation", "none") == "none";
   const int n_sw_band = soc::n_sw_band, n_lw_band = soc::n_lw_band;
   const auto rad = [rad_none](int dim) { return rad_none ? 1 : dim; };
@@ -413,7 +418,7 @@ std::vector<std::pair<std::string, int>> AtmPhysics::multidata_axis_dimensions()
 }
 
 // The zoom axes of sync_multidata_field_dimensions (tile numbers are 1-based in the namelist, XIOS begins at 0).
-std::vector<AtmPhysics::ZoomAxis> AtmPhysics::multidata_zoom_axes() const {
+std::vector<AtmPhysics::ZoomAxis> AtmPhysics::multidata_zoom_axes(const lfric::NamelistFile& nml_) {
   namespace jci = lfric::physics::jules_control_init_mod;
   constexpr int imdi = -32768;
   const char* g = "jules_surface_types";

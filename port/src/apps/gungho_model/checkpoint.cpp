@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -323,6 +324,19 @@ void checkpoint_setup_output(const Model& model, io::XiosSetup& setup) {
   }
 }
 
+void checkpoint_setup_input(const Model& model, io::XiosSetup& setup) {
+  if (!model.config.io.checkpoint_read) return;
+  const int previous = model.config.time.timestep_start - 1;
+  lfric::io::XiosSetup::ReadFile f;
+  f.id = "lfric_checkpoint_read";
+  f.path = checkpoint_path(model, previous);
+  f.freq_ts = previous;
+  f.field_group_id = "checkpoint_fields";
+  f.cf = true;
+  setup.read_files.push_back(std::move(f));
+  setup.restart_fields = checkpoint_field_names(model);
+}
+
 // ---------------------------------------------------------------------------
 // Writing
 // ---------------------------------------------------------------------------
@@ -500,7 +514,79 @@ void copy_into(const Field& dst, const Field& src) {
 
 }  // namespace
 
+namespace {
+
+// read_checkpoint's read of one field: read_field_generic of "restart_<name>" (lfric_xios_read_mod).
+void restart_read(Model& model, const std::string& name, const Field& f) {
+  log_event("Reading UGRID checkpoint for " + name);
+  model.output->read_field("restart_" + name, f);
+}
+
+// gungho_init_fields' checkpoint branch through XIOS: the prognostics, combine_complex_prognostics and moist_dyn_factors.
+void read_checkpoint_prognostics_xios(Model& model) {
+  if (!model.output) throw std::runtime_error("checkpoint: reading a checkpoint needs use_xios_io");
+  const std::vector<std::string> names = checkpoint_field_names(model);
+  const auto listed = [&](const std::string& n) { return std::find(names.begin(), names.end(), n) != names.end(); };
+  restart_read(model, "theta", model.theta);
+  restart_read(model, "rho", model.rho);
+  restart_read(model, "exner", model.exner);
+  const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
+  for (int i = 0; i < nummr; ++i) restart_read(model, mr_names[i], model.mr[i]);
+  {
+    const Field h_u(model.fs(FsKind::W2H), "h_u"), v_u(model.fs(FsKind::W2V), "v_u");
+    restart_read(model, "h_u", h_u);
+    restart_read(model, "v_u", v_u);
+    const FfslMeshConstants& c = get_ffsl_mesh_constants(model);
+    psy::invoke(sci_k::combine_w2_field_kernel<>{}, model.u, h_u, v_u, psy::read_only(c.face_selector_ew, *c.w3_2d),
+                psy::read_only(c.face_selector_ns, *c.w3_2d));
+    model.u.set_dirty();
+  }
+  if (listed("ageofair")) restart_read(model, "ageofair", ageofair_field(model));
+  moist_dyn_factors(model);
+  if (listed("theta_ref")) {
+    const char* factor_names[num_moist_factors] = {"moist_dyn_gas_law_ref", "moist_dyn_total_mass_ref", "moist_dyn_water_ref"};
+    model.ref.theta = Field(model.fs(FsKind::Wtheta), "theta_ref");
+    model.ref.rho = Field(model.fs(FsKind::W3), "rho_ref");
+    model.ref.exner = Field(model.fs(FsKind::W3), "exner_ref");
+    restart_read(model, "theta_ref", model.ref.theta);
+    restart_read(model, "rho_ref", model.ref.rho);
+    restart_read(model, "exner_ref", model.ref.exner);
+    for (int i = 0; i < num_moist_factors; ++i) {
+      model.ref.moist_dyn[i] = Field(model.fs(FsKind::Wtheta), factor_names[i]);
+      restart_read(model, factor_names[i], model.ref.moist_dyn[i]);
+    }
+  }
+}
+
+void read_checkpoint_prognostics_netcdf(Model& model);
+
+// LFRIC_READ_DUMP: the owned values of the prognostics a restart filled.
+void dump_restart_prognostics(Model& model) {
+  const char* mr_names[nummr] = {"m_v", "m_cl", "m_r", "m_s", "m_g", "m_ci"};
+  io::dump_read_field("restart", "theta", model.theta);
+  io::dump_read_field("restart", "rho", model.rho);
+  io::dump_read_field("restart", "exner", model.exner);
+  for (int i = 0; i < nummr; ++i) io::dump_read_field("restart", mr_names[i], model.mr[i]);
+  io::dump_read_field("restart", "u", model.u);
+  if (model.ref.theta.is_initialised()) {
+    io::dump_read_field("restart", "theta_ref", model.ref.theta);
+    io::dump_read_field("restart", "rho_ref", model.ref.rho);
+    io::dump_read_field("restart", "exner_ref", model.ref.exner);
+    for (int i = 0; i < num_moist_factors; ++i) io::dump_read_field("restart", "moist_dyn_ref" + std::to_string(i), model.ref.moist_dyn[i]);
+  }
+}
+
+}  // namespace
+
 void read_checkpoint_prognostics(Model& model) {
+  if (read_with_netcdf()) read_checkpoint_prognostics_netcdf(model);
+  else read_checkpoint_prognostics_xios(model);
+  dump_restart_prognostics(model);
+}
+
+namespace {
+
+void read_checkpoint_prognostics_netcdf(Model& model) {
   const std::string path = checkpoint_read_path(model);
   log_event("Reading checkpoint " + path);
   const std::vector<std::string> names = checkpoint_field_names(model);
@@ -532,8 +618,15 @@ void read_checkpoint_prognostics(Model& model) {
   }
 }
 
+}  // namespace
+
 void read_checkpoint_encorr(Model& model) {
   if (!model.encorr) return;
+  if (!read_with_netcdf()) {
+    // checkpoint_read_r_def_value of restart_temperature_correction_rate
+    model.encorr->temperature_correction_rate = model.output->recv("restart_temperature_correction_rate", 1)[0];
+    return;
+  }
   const Variable v = read_variable(checkpoint_read_path(model), "temperature_correction_rate");
   if (v.values.size() != 1) throw std::runtime_error("checkpoint: temperature_correction_rate has not one value");
   model.encorr->temperature_correction_rate = v.values[0];
@@ -564,12 +657,34 @@ void read_checkpoint_physics(Model& model) {
       }
     }
     if (is_persistor_value(name)) {  // gungho_init_fields: the random seed and the SPT and SKEB arrays
-      model.atm->stph_set_value(name, read_variable(path, name).values);
+      if (read_with_netcdf()) {
+        model.atm->stph_set_value(name, read_variable(path, name).values);
+      } else {
+        // checkpoint_read_integer_value (the seed: int() of the reals) or checkpoint_read_r_def_value, of the io_value's size
+        const int n = static_cast<int>(model.atm->stph_value(name).size());
+        std::vector<double> v = model.output->recv("restart_" + name, n);
+        if (name == "random_seed")
+          for (double& x : v) x = static_cast<double>(static_cast<std::int32_t>(x));
+        model.atm->stph_set_value(name, v);
+      }
       continue;
     }
     if (!store.has(name)) throw std::runtime_error("checkpoint: the port has no field " + name);
     atm::Fld& f = store[name];
     if (f.empty) throw std::runtime_error("checkpoint: the field " + name + " is empty");
+    if (!read_with_netcdf()) {
+      // read_checkpoint: read_field_generic of restart_<name> into the owned columns (the halo columns are left as they
+      // were: the Fortran's are dirty)
+      log_event("Reading UGRID checkpoint for " + name);
+      const std::size_t block = f.count() / static_cast<std::size_t>(store.ncells);
+      std::vector<double> v(block * static_cast<std::size_t>(store.nowned));
+      model.output->read_columns("restart_" + name, v.data(), static_cast<int>(block), store.nowned);
+      for (std::size_t j = 0; j < v.size(); ++j) {
+        if (f.is_int) f.i[j] = static_cast<std::int32_t>(v[j]);  // (int())
+        else f.r[j] = v[j];
+      }
+      continue;
+    }
     const Variable v = read_variable(path, name);
     if (v.dims.empty() || v.dims.back() != nglobal) throw std::runtime_error("checkpoint: " + name + " has not the cells of the mesh");
     const std::size_t ncell = static_cast<std::size_t>(store.ncells);
@@ -585,6 +700,21 @@ void read_checkpoint_physics(Model& model) {
         else f.r[static_cast<std::size_t>(cell) * block + i] = x;
       }
     }
+  }
+  // LFRIC_READ_DUMP: the owned columns of the physics fields a restart filled
+  for (const std::string& name : names) {
+    if (std::find(prognostic.begin(), prognostic.end(), name) != prognostic.end()) continue;
+    if (name.rfind("lbc_", 0) == 0 || name.rfind("boundary_", 0) == 0) continue;  // (made again after the read, not in the store)
+    if (is_persistor_value(name)) {
+      const std::vector<double> v = model.atm->stph_value(name);
+      io::dump_read_values("restart", name, v.data(), v.size());
+      continue;
+    }
+    const atm::Fld& f = store[name];
+    const std::size_t n = f.count() / static_cast<std::size_t>(store.ncells) * static_cast<std::size_t>(store.nowned);
+    std::vector<double> v(n);
+    for (std::size_t j = 0; j < n; ++j) v[j] = f.is_int ? static_cast<double>(f.i[j]) : f.r[j];
+    io::dump_read_values("restart", name, v.data(), n);
   }
 }
 
