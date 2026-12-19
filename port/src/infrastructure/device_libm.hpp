@@ -6,7 +6,10 @@
 // and acos differ from glibc's in the last bits and are never used.
 //
 // Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2 in double, and exp, log, pow, tan in float. Other libm functions (cbrt, tanh, ...) must not
-// be called from device kernels: CUDA's versions would differ from glibc's.
+// be called from device kernels: CUDA's versions would differ from glibc's. Kernels reach maths only through the names in
+// psy (kernel.hpp), which have no cbrt, sinh, cosh, tanh or erf, and the float versions of the unported functions are
+// compile errors here; port/tools/check_device_libm.sh (ctest lint_device_libm) rejects kernel headers that name libm
+// functions directly (Kokkos::tanh, std::erf, ...).
 #pragma once
 
 #include <Kokkos_Core.hpp>
@@ -76,6 +79,7 @@ template <class T, class U>
 KOKKOS_INLINE_FUNCTION auto atan2(T y, U x) {
   using P = std::common_type_t<detail::promote_t<T>, detail::promote_t<U>>;
 #if defined(KOKKOS_ENABLE_CUDA) && defined(__CUDA_ARCH__)
+  static_assert(!std::is_same_v<P, float>, "single-precision atan2 is not ported to the device (glibc's differs from CUDA's)");
   if constexpr (std::is_same_v<P, double>) return lfric::glibc_libm::atan2(static_cast<double>(y), static_cast<double>(x));
   else return Kokkos::atan2(static_cast<P>(y), static_cast<P>(x));
 #else
