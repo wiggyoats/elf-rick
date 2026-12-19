@@ -514,6 +514,15 @@ PY
               echo "$w" > "$d/restart_in.txt" ;;
       esac
       echo "glob-$b with checkpoint/restart (step $n): see make_glob_cases.sh. 1 rank, run_atm.sh glob-$t (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
+    gal10-dump-ancil-ckpt-w2-mpi6|gal10-dump-ancil-ckpt-w3-mpi6|gal10-dump-ancil-ckpt-r2-mpi6|gal10-dump-ancil-ckpt-r3-mpi6)   # the start-dump + ancillaries
+                   # checkpoint/restart cases on 6 ranks (one panel each): the 1-rank case's configuration, iodef.xml, mesh, links and checkpoint
+                   # lists, with the 6-rank ancil/ (NetCDF-4 copies, glob-gal10-dump-ancil-mpi6). Fortran lfric_atm.xios-par-notrap on 6 ranks:
+                   # run_atm.sh glob-<case> reference/install/lfric_atm.xios-par-notrap 6; the -r cases read the -w case's checkpoint (copied in).
+      b=${t%-mpi6}; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc nc_bits_args.txt restart_in.txt; do [ -f "$R/atm/glob-$b/$f" ] && cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in lut precalc spec dump; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      ln -sfn ../glob-gal10-dump-ancil-mpi6/ancil "$d/ancil"
+      echo "glob-gal10-dump-ancil with checkpoint/restart on 6 ranks: see make_glob_cases.sh. run_atm.sh glob-$t $R/install/lfric_atm.xios-par-notrap 6 (the -r case reads the -w case's checkpoint, copied in)" > "$d/case_info.txt" ;;
     gal10-stph-fe-nd|gal10-stph-fe-rot|gal10-stph-fe-div|gal10-stph-fe-all|gal10-stph-fe-all-np6)   # glob-gal10-stph with the finite-element SKEB options:
                    # numerical dissipation 'fe' (nd), rotational increments 'fe' (rot), divergent increments 'fe' (div), all three (all;
                    # -np6: all three on 6 ranks, one panel each). Same mesh and iodef as the finite-difference case.
