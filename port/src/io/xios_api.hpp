@@ -114,6 +114,29 @@ void cxios_field_handle_create(Ptr* ret, const char* id, int len);
 void cxios_field_valid_id(bool* ret, const char* id, int len);
 void cxios_field_is_active(Ptr hdl, bool at_current_timestep, bool* ret);
 void cxios_write_data_k82(const char* field_id, int len, double* data, int nx, int ny, int tileid);
+
+// Reading (xios_recv_field of a rank-1 array, as lfric_xios_read_mod calls it), and the attributes of read-mode files
+// (lfric_xios_file_mod's register_with_context) and of the restart fields (lfric_xios_metafile_mod's add_field).
+void cxios_read_data_k81(const char* field_id, int len, double* data, int nx);
+void cxios_set_file_read_metadata_par(Ptr hdl, bool value);
+void cxios_set_file_record_offset(Ptr hdl, int value);
+void cxios_set_file_cyclic(Ptr hdl, bool value);
+void cxios_get_file_output_freq(Ptr hdl, cxios_duration* freq);
+void cxios_get_file_name(Ptr hdl, char* value, int len);
+void cxios_get_file_convention(Ptr hdl, char* value, int len);
+void cxios_set_fieldgroup_read_access(Ptr hdl, bool value);
+void cxios_set_field_read_access(Ptr hdl, bool value);
+void cxios_get_domain_ni(Ptr hdl, int* ni);
+void cxios_get_axis_n_glo(Ptr hdl, int* n_glo);
+void cxios_get_current_date(cxios_date* date);
+void cxios_gridgroup_handle_create(Ptr* ret, const char* id, int len);
+void cxios_grid_valid_id(bool* ret, const char* id, int len);
+void cxios_xml_tree_add_grid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_xml_tree_add_domaintogrid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_xml_tree_add_axistogrid(Ptr parent, Ptr* child, const char* child_id, int len);
+void cxios_set_domain_domain_ref(Ptr hdl, const char* value, int len);
+void cxios_set_axis_axis_ref(Ptr hdl, const char* value, int len);
+void cxios_xml_tree_add_field(Ptr parent, Ptr* child, const char* child_id, int len);
 }
 
 }  // namespace lfric::xios

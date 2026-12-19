@@ -9,6 +9,8 @@
 
 #include "apps/gungho_model/atm_fields.hpp"
 #include "apps/gungho_model/gungho_model.hpp"
+#include "infrastructure/namelist.hpp"
+#include "io/output.hpp"
 
 namespace gungho_model::ancil {
 
@@ -22,6 +24,15 @@ struct Variable {
 std::string file_path(const Settings& s, const std::string& key);
 
 Variable read_variable(const std::string& path, const std::string& variable);
+
+// gungho_setup_io's ancillary files (UM physics; the static ones on a cold start from a dump, the time-varying ones of
+// ancil_option fixed and updating, and the orography of orog_init_option ancil): the files lfric_atm registers for
+// reading, in its order, with their XIOS ids and paths (<directory>/<path>, no .nc). The fields are the XML's.
+void add_ancil_read_files(const Model& model, const lfric::NamelistFile& nml, std::vector<lfric::io::XiosSetup::ReadFile>& files);
+
+// sync_time_dimensions (time_dimensions_mod), before the context closes: the XIOS time axes whose length is the time
+// dimension of the file read (lbc_axis, reynolds_timeseries, emiss_axis, nudging_time_axis), as (axis id, length).
+void add_time_dimensions(const Model& model, const lfric::NamelistFile& nml, std::vector<std::pair<std::string, int>>& dims);
 
 // Fills a field of a 2D space from a variable of one value per cell (every local cell, by global id).
 lfric::Field read_cells(const Model& model, const std::string& path, const std::string& variable,

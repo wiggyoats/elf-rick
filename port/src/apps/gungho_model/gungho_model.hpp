@@ -444,6 +444,7 @@ struct Model {
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
   std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
+  std::unique_ptr<MeshLevel> nudging_level;                // coarse nudging: the nudging mesh, made before the I/O context closes (its domains) and taken by the nudging state
   std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
   std::string config_path;                                 // the configuration namelist file
@@ -479,8 +480,16 @@ std::unique_ptr<TimestepMethod> make_tr_bdf2_timestep(Model& model);
 
 // Diagnostic output (diagnostics.cpp): ports of gungho's XIOS set-up and
 // gungho_diagnostics_driver.
+// init_io: the XIOS context, made after the meshes and coordinates and closed before any input is read (the files
+// written and read, the persistor's checkpoint and restart fields, the multidata and time axis sizes).
+void initialise_io(Model& model);
+// write_initial_output: the output clock's initialisation step, and the initial diagnostics.
 void initialise_output(Model& model);
 void advance_output(Model& model, int timestep);
+// The input files are read through XIOS, as lfric_atm reads them, unless the environment sets LFRIC_READ_NETCDF: then
+// the port's earlier NetCDF readers (every process reads the whole file), kept to bisect a difference until every reader
+// has moved.
+bool read_with_netcdf();
 void write_diagnostics(Model& model, int timestep);
 void finalise_output(Model& model);
 
