@@ -119,6 +119,17 @@ ReadOnlyField<Real> read_only(const lfric::View<Real*>& view, const FunctionSpac
   return {view, &fs, clean_depth};
 }
 
+// The argument of a GH_SCALAR_ARRAY: the values (copied to where the kernel runs).
+template <class T>
+ScalarArray<std::remove_cv_t<T>> scalar_array(const std::vector<T>& values, const std::string& label = "scalar_array") {
+  using V = std::remove_cv_t<T>;
+  lfric::View<V*> v(label, values.size());
+  const auto h = Kokkos::create_mirror_view(v);
+  for (std::size_t i = 0; i < values.size(); ++i) h(i) = values[i];
+  Kokkos::deep_copy(v, h);
+  return ScalarArray<V>{v};
+}
+
 // The last argument of the invoke of a HALO_CELL_COLUMN or OWNED_AND_HALO_CELL_COLUMN kernel: how deep into the halo
 // its loop runs (the Fortran algorithm passes the depth after the kernel's own arguments).
 struct HaloDepth {
@@ -222,6 +233,19 @@ const FunctionSpace& arg_fs(const A& a) {
 }
 
 // Does a value type fit the metadata's data type (GH_REAL, GH_INTEGER, GH_LOGICAL)?
+template <class A>
+struct is_scalar_array : std::false_type {};
+template <class T>
+struct is_scalar_array<ScalarArray<T>> : std::true_type {};
+template <class A>
+struct scalar_value {
+  using type = A;
+};
+template <class T>
+struct scalar_value<ScalarArray<T>> {
+  using type = T;
+};
+
 template <DataType D, class T>
 constexpr bool data_type_matches() {
   if constexpr (D == DataType::Real)
@@ -367,7 +391,10 @@ auto make_binder(const A& a, [[maybe_unused]] const char* kernel) {
       return ReductionBinder{};
     } else {
       static_assert(!is_field<A>::value && !is_stencil_arg<A>::value, "metadata says scalar, but a field was passed");
-      static_assert(data_type_matches<M.data_type, A>(),
+      static_assert(M.array == is_scalar_array<A>::value,
+                    "GH_SCALAR_ARRAY is passed as psy::scalar_array(values), and GH_SCALAR as a plain value");
+      static_assert(!M.array || M.access == Access::Read, "a GH_SCALAR_ARRAY is GH_READ");
+      static_assert(data_type_matches<M.data_type, typename scalar_value<A>::type>(),
                     "metadata says GH_REAL, GH_INTEGER or GH_LOGICAL for a scalar, but the argument's type is not "
                     "floating point, integral or bool respectively");
       return ScalarBinder<A>{a};
