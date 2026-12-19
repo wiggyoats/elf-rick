@@ -179,7 +179,6 @@ struct BasisAs {
 template <class Real>
 struct sample_eos_operators_kernel {
   static constexpr const char* name = "sample_eos_operators";
-  static constexpr bool host_libm = std::is_same_v<Real, float>;  // CUDA's float libm differs from glibc's; only double is ported
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -237,7 +236,6 @@ struct sample_eos_operators_kernel {
 template <class Real>
 struct project_eos_operators_kernel {
   static constexpr const char* name = "project_eos_operators";
-  static constexpr bool host_libm = std::is_same_v<Real, float>;  // CUDA's float libm differs from glibc's; only double is ported
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3exner
                                               psy::operator_(GH_REAL, GH_WRITE, W3, W3),       // m3rho
                                               psy::operator_(GH_REAL, GH_WRITE, W3, Wtheta),   // p3theta
@@ -783,7 +781,6 @@ struct compound_operator_kernel {
 template <class Real>
 struct eliminated_theta_q22_kernel {
   static constexpr const char* name = "eliminated_theta_q22";
-  static constexpr bool host_libm = std::is_same_v<Real, float>;  // CUDA's float libm differs from glibc's; only double is ported
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W2),                // q22
                                               field(GH_REAL, GH_READ, Wtheta),                         // theta
                                               field(GH_REAL, GH_READ, Wtheta),                         // exner_in_wth

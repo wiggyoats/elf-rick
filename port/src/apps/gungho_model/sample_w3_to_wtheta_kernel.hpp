@@ -28,7 +28,6 @@ using psy::field;
 template <class Real = r_def>
 struct sample_w3_to_wtheta_kernel {
   static constexpr const char* name = "sample_w3_to_wtheta";
-  static constexpr bool host_libm = std::is_same_v<Real, float>;  // CUDA's float libm differs from glibc's; only double is ported
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_WRITE, Wtheta),   // field_wt
                                               field(GH_REAL, GH_READ, W3),        // field_w3
                                               field(GH_REAL, GH_READ, Wtheta),    // height_wt

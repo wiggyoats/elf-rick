@@ -5,7 +5,7 @@
 // (checked in port/tests/libm). A kernel that uses only these runs on the device; CUDA's own exp, log, pow, sin, cos
 // and acos differ from glibc's in the last bits and are never used.
 //
-// Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2. Other libm functions (cbrt, tanh, ...) must not
+// Covered: exp, log, log10, pow, sin, cos, tan, asin, acos, atan, atan2 in double, and exp, log, pow, tan in float. Other libm functions (cbrt, tanh, ...) must not
 // be called from device kernels: CUDA's versions would differ from glibc's.
 #pragma once
 
@@ -25,25 +25,37 @@ using promote_t = std::conditional_t<std::is_integral_v<T>, double, T>;
 }  // namespace detail
 
 #if defined(KOKKOS_ENABLE_CUDA) && defined(__CUDA_ARCH__)
+// Single precision: glibc's expf, logf, powf and tanf are ported; no other float function may be called from device code
+// (CUDA's would differ from glibc's).
 #define LFRIC_DLIBM_DEVICE_PORT(name)                                                       \
   template <class T>                                                                         \
   KOKKOS_INLINE_FUNCTION auto name(T x) {                                                    \
     using P = detail::promote_t<T>;                                                          \
+    static_assert(!std::is_same_v<P, float>, "single-precision " #name " is not ported to the device (glibc's differs from CUDA's)"); \
     if constexpr (std::is_same_v<P, double>) return lfric::glibc_libm::name(static_cast<double>(x)); \
+    else return Kokkos::name(static_cast<P>(x));                                             \
+  }
+#define LFRIC_DLIBM_DEVICE_PORT_F(name)                                                      \
+  template <class T>                                                                         \
+  KOKKOS_INLINE_FUNCTION auto name(T x) {                                                    \
+    using P = detail::promote_t<T>;                                                          \
+    if constexpr (std::is_same_v<P, double>) return lfric::glibc_libm::name(static_cast<double>(x)); \
+    else if constexpr (std::is_same_v<P, float>) return lfric::glibc_libm::name##f(static_cast<float>(x)); \
     else return Kokkos::name(static_cast<P>(x));                                             \
   }
 #else
 #define LFRIC_DLIBM_DEVICE_PORT(name) \
   template <class T>                  \
   KOKKOS_INLINE_FUNCTION auto name(T x) { return Kokkos::name(static_cast<detail::promote_t<T>>(x)); }
+#define LFRIC_DLIBM_DEVICE_PORT_F(name) LFRIC_DLIBM_DEVICE_PORT(name)
 #endif
 
-LFRIC_DLIBM_DEVICE_PORT(exp)
-LFRIC_DLIBM_DEVICE_PORT(log)
+LFRIC_DLIBM_DEVICE_PORT_F(exp)
+LFRIC_DLIBM_DEVICE_PORT_F(log)
 LFRIC_DLIBM_DEVICE_PORT(sin)
 LFRIC_DLIBM_DEVICE_PORT(cos)
 LFRIC_DLIBM_DEVICE_PORT(acos)
-LFRIC_DLIBM_DEVICE_PORT(tan)
+LFRIC_DLIBM_DEVICE_PORT_F(tan)
 LFRIC_DLIBM_DEVICE_PORT(asin)
 LFRIC_DLIBM_DEVICE_PORT(atan)
 LFRIC_DLIBM_DEVICE_PORT(log10)
@@ -53,6 +65,7 @@ KOKKOS_INLINE_FUNCTION auto pow(T x, U y) {
   using P = std::common_type_t<detail::promote_t<T>, detail::promote_t<U>>;
 #if defined(KOKKOS_ENABLE_CUDA) && defined(__CUDA_ARCH__)
   if constexpr (std::is_same_v<P, double>) return lfric::glibc_libm::pow(static_cast<double>(x), static_cast<double>(y));
+  else if constexpr (std::is_same_v<P, float>) return lfric::glibc_libm::powf(static_cast<float>(x), static_cast<float>(y));
   else return Kokkos::pow(static_cast<P>(x), static_cast<P>(y));
 #else
   return Kokkos::pow(static_cast<P>(x), static_cast<P>(y));
