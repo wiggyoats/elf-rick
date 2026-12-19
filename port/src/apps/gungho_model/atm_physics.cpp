@@ -1,3 +1,4 @@
+#include "physics/um/modules/aerosol_config_mod.hpp"
 #include "apps/gungho_model/chemistry_fields.hpp"
 #include "physics/kernels/flexchem_bs1999.hpp"
 #include "apps/gungho_model/atm_physics.hpp"
@@ -764,11 +765,27 @@ void AtmPhysics::initialise() {
   // (gungho_model_mod calls illuminate_alg once at start-up for socrates: it only saves the date)
   if (sections().rad) illuminate_alg();
   // init_fd_prognostics_dump: the dump's zh, cloud fractions, z0msea and dust replace the defaults above
-  if (model_.settings.start_dump.on) start_dump_physics_fields(model_, store);
+  // (a restart takes everything from the checkpoint: gungho_init_fields reads no dump, and with ancil_option 'fixed' no ancillary file
+  // for checkpoint_read. With 'updating' it still sets up the time axes and populates the time-varying ancillaries over the checkpoint
+  // (ancil::init_physics_fields skips the static reads and process_inputs_alg).)
+  const bool restart = model_.config.io.checkpoint_read;
+  // the &aerosol configuration (glomap_mode of the dust emission in jules_exp) is loaded with the namelist, not on first use
+  lfric::physics::aerosol_config_mod::init(nml_);
+  if (model_.settings.start_dump.on && !restart) start_dump_physics_fields(model_, store);
   // ancil_option 'fixed': the rest of the dump, the ancillary files, and process_inputs_alg
-  if (model_.settings.ancil.on) ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
+  // (a restart with updating ancillaries does this after the checkpoint is read: restart_ancillaries)
+  if (model_.settings.ancil.on && !restart)
+    ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
   // gungho_init_fields: the random seed and the power laws of stochastic physics
   if (nml_.get_string("section_choice", "stochastic_physics", "none") == "um") stochastic_physics_init();
+}
+
+// gungho_init_fields on a restart with ancil_option 'updating': after read_checkpoint, init_variable_fields sets the time axes up and
+// populates the time-varying ancillary fields at the restart date over the checkpoint's values (the static ones and process_inputs_alg
+// are skipped).
+void AtmPhysics::restart_ancillaries() {
+  if (!model_.settings.ancil.on || !model_.settings.ancil.updating) return;
+  ancil_updater_ = ancil::init_physics_fields(model_, store, nml_, [&]() { store.call("process_soil.1"); });
 }
 
 }  // namespace gungho_model

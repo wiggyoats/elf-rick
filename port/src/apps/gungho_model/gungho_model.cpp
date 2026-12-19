@@ -1653,6 +1653,14 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   std::vector<const Coordinates*> all_coordinates = {&model.coordinates};
   if (model.shifted) all_coordinates.push_back(&model.shifted->coordinates);
   for (auto& level : model.coarse_levels) all_coordinates.push_back(&level->coordinates);
+  if (ancil_orography || orography) {
+    model.coordinates_before_orography = std::make_unique<Coordinates>(model.coordinates);
+    Coordinates& flat = *model.coordinates_before_orography;
+    for (int d = 0; d < 3; ++d) {
+      flat.chi[d] = Field(model.coordinates.chi[d].fs_ptr(), "chi_before_orography");
+      Kokkos::deep_copy(flat.chi[d].data(), model.coordinates.chi[d].data());
+    }
+  }
   for (const Coordinates* cp : all_coordinates) {
     const Coordinates& c = *cp;
     if (ancil_orography) {
@@ -1687,7 +1695,6 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   const bool restart = model.config.io.checkpoint_read;
   if (restart) {
     // gungho_init_fields' checkpoint branch (the physics fields follow with initialise_physics)
-    if (s.start_dump.on || s.ancil.on) throw std::runtime_error("gungho_model port: a restart with a start dump or ancillaries is not ported");
     read_checkpoint_prognostics(model);
   } else if (s.start_dump.on) {
     // init_fd_prognostics_dump, map_fd_to_prognostics: theta, rho, the mixing ratios and the wind from the dump,
@@ -1798,9 +1805,10 @@ void step(const std::string& /*program_name*/, Model& model, const int timestep)
   }
   log_event("End of timestep " + std::to_string(timestep));
   write_diagnostics(model, timestep);
-  write_checkpoint(model, timestep);  // output_model_data
-  // gungho_driver: the time-varying ancillaries are updated last in the step (ancil_option 'updating')
+  // gungho_driver: the time-varying ancillaries are updated at the end of the step (ancil_option 'updating'), before output_model_data
+  // writes the checkpoint (which so holds the updated fields)
   if (model.atm) model.atm->update_ancils(timestep);
+  write_checkpoint(model, timestep);  // output_model_data
 }
 
 void finalise(const std::string& program_name, Model& model) {

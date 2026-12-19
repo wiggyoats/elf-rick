@@ -1,0 +1,23 @@
+mesh_seuk_MG dt=60 steps=8 opts=seuk_MG,l70_40km,ral4,ral_opts,hh_solve,native_wind_transport,no_aerosol
+needs: file:$DESTINATION_DIRECTORY 
+needs: file:iodef.xml $ROSE_SUITE_DIR/app/lfric_atm/file/iodef_ral.xml
+needs: file:lut $BIG_DATA_DIR/um_aux/UKCA/radaer/ga7_1
+needs: file:precalc $BIG_DATA_DIR/um_aux/spectral/ga7_1
+needs: file:spec $SOURCE_ROOT/socrates/data/spectra/ga9
+needs: file:mesh_seuk_MG.nc $MESH_DIR/mesh_seuk_MG.nc
+files: aerosols_ancil_path = 'aerosol_clims/glomap/qrclim.aerosols_L70_O70.ugrid'
+files: ancil_directory = '$BIG_DATA_DIR/Ian_764_regional_ancils/ral4b1/seuk/ancils'
+files: hydtop_ancil_path = 'hydrol_lsh/hydrosheds/qrparm.hydtop.ugrid'
+files: land_area_ancil_path = 'land_sea_mask/cci/qrparm.mask.ugrid'
+files: orography_subgrid_ancil_path = 'orography/SRTM_3arc/v3/qrparm.orog_merged.ugrid'
+files: ozone_ancil_path = 'ozone/sparc/1994-2005/qrclim.ozone_L70_O70.ugrid'
+files: plant_func_ancil_path = 'vegetation/func_type_modis/qrparm.veg.func.ugrid'
+files: sea_ancil_path = 'general_sea/GlobColour/qrclim.sea.ugrid'
+files: sea_ice_ancil_path = 'sstice/hadisst_6190/qrclim.seaice.ugrid'
+files: soil_ancil_path = 'soil_parameters/hwsd_vg/qrparm.soil.ugrid'
+files: soil_dust_ancil_path = 'soil_dust/hwsd/qrparm.soil.dust.one_mrel'
+files: sst_ancil_path = 'sstice/hadisst_6190/qrclim.sst.ugrid'
+files: start_dump_directory = '$BIG_DATA_DIR/Ian_764_regional_ancils/ral4b1/seuk'
+files: start_dump_filename = 'astart_lfric'
+files: surface_frac_ancil_path = 'vegetation/fractions_cci/qrparm.veg.frac.ugrid'
+lam-ral4-lbcfile-seuk with checkpoint/restart (step 4): see make_glob_cases.sh. 1 rank, run_atm.sh lam-ral4-lbcfile-seuk-ckpt-w4 (Fortran lfric_atm.fast-debug; the -r case reads the -w case's checkpoint, copied in)

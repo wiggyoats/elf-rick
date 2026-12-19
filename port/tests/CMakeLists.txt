@@ -422,6 +422,27 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_clim_ckpt_w3|atm/glob-gal10-clim-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_ckpt_r2|atm/glob-gal10-clim-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_ckpt_r3|atm/glob-gal10-clim-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-dump-ancil (the start dump and the stand-in ancillaries, ancil_option fixed) checkpoint and restart: the restart reads neither
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w2|atm/glob-gal10-dump-ancil-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_w3|atm/glob-gal10-dump-ancil-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r2|atm/glob-gal10-dump-ancil-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_ckpt_r3|atm/glob-gal10-dump-ancil-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-casim-ukca (CASIM with the UKCA aerosol) checkpoint and restart: the checkpoint holds the five CASIM number fields
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w2|atm/glob-gal10-casim-ukca-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_w3|atm/glob-gal10-casim-ukca-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r2|atm/glob-gal10-casim-ukca-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_casim_ukca_ckpt_r3|atm/glob-gal10-casim-ukca-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-dump-strattrop (StratTrop chemistry, FastJX photolysis, start dump, updating ancillaries) checkpoint at steps 4 and 5 and restart to step 8 (a restart re-populates the time-varying ancillaries)
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w4|atm/glob-gal10-dump-strattrop-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w5|atm/glob-gal10-dump-strattrop-ckpt-w5|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_w6|atm/glob-gal10-dump-strattrop-ckpt-w6|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r4|atm/glob-gal10-dump-strattrop-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_ckpt_r5|atm/glob-gal10-dump-strattrop-ckpt-r5|1|1|--program-name=lfric_atm --reference-order"
+      # glob-gal10-clim-cosp (COSP on, its diagnostics in an XIOS file): checkpoint and restart; with n_cosp_step 1 the lit fraction is not checkpointed
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w2|atm/glob-gal10-clim-cosp-ckpt-w2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w3|atm/glob-gal10-clim-cosp-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2|atm/glob-gal10-clim-cosp-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3|atm/glob-gal10-clim-cosp-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks, against the Fortran on 6 ranks (the result depends on the decomposition: UPSTREAM_ISSUES N14)
       "gungho_model|atm_glob_gal10_stph_np6|atm/glob-gal10-stph-np6|6|1|--program-name=lfric_atm --reference-order"
@@ -451,6 +472,17 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_lam_ral4_mixmol_seuk|atm/lam-ral4_mixmol-seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_var_seuk|atm/lam-ral4-var_seuk|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_lam_ral4_2T_seuk|atm/lam-ral4-2T-seuk|8|2|--program-name=lfric_atm --reference-order"
+      # the seuk_MG limited-area model: checkpoint at steps 3 and 4 and restart to step 8. With the LBCs read from the (stand-in) file no LBC field
+      # is checkpointed and the restart equals the Fortran straight run; with analytic LBCs the lbc_* and boundary_* fields are checkpointed, and the Fortran restart
+      # rebuilds them from the restart state (init_lbcs_analytic_alg after the read), so it differs from its straight run (the port does the same)
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_w3|atm/lam-ral4-lbcfile-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_w4|atm/lam-ral4-lbcfile-seuk-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_r3|atm/lam-ral4-lbcfile-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_lbcfile_seuk_ckpt_r4|atm/lam-ral4-lbcfile-seuk-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_w3|atm/lam-ral4-seuk-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_w4|atm/lam-ral4-seuk-ckpt-w4|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_r3|atm/lam-ral4-seuk-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_lam_ral4_seuk_ckpt_r4|atm/lam-ral4-seuk-ckpt-r4|1|1|--program-name=lfric_atm --reference-order"
       # ral4 on seuk_MG with transport_overwrite_freq 'all' (the half-step fields and x/y reference masses overwritten too)
       "gungho_model|atm_lam_ral4_ovall_seuk|atm/lam-ral4-seuk-ovall|1|1|--program-name=lfric_atm --reference-order"
       # ral4 on seuk_MG with the LBCs read from a stand-in file (lbc_option 'um2lfric_file'; reference/scripts/make_standin_lbcs.py:

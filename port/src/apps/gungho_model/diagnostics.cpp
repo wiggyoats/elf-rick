@@ -110,7 +110,8 @@ void initialise_output(Model& model) {
       s.axis_dimensions = model.atm->multidata_axis_dimensions();
       for (const AtmPhysics::ZoomAxis& z : model.atm->multidata_zoom_axes()) s.zoom_axes.push_back({z.id, z.begin, z.n});
     }
-    model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
+    model.output = io::make_xios_output(s, model.meshes, model.spaces,
+                                       model.coordinates_before_orography ? *model.coordinates_before_orography : model.coordinates);
     // write_initial_output: the clock's initialisation step.
     model.output->advance(0);
   }

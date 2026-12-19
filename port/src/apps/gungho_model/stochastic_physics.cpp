@@ -1122,8 +1122,12 @@ void AtmPhysics::blpert_main(int outer, Fld& dtheta_blpert, Fld& dmv_blpert) {
   const int nc = store.nowned;
   // init_stph_fields
   if (!store.has("blpert_flag")) {
-    Store::setval(store.create_like("blpert_rand_fld", store["zh"]), 0.0);
-    Store::setval(store.create_like("blpert_flag", store["ntml"]), std::int32_t(0));
+    store.create_like("blpert_rand_fld", store["zh"]);
+    store.create_like("blpert_flag", store["ntml"]);
+  }
+  if (store["blpert_flag"].i[0] == imdi) {  // not yet set (a restart's values are 0 or 1)
+    Store::setval(store["blpert_rand_fld"], 0.0);
+    Store::setval(store["blpert_flag"], std::int32_t(0));
   }
   Fld& rand_fld = store["blpert_rand_fld"];
   Fld& flag = store["blpert_flag"];
