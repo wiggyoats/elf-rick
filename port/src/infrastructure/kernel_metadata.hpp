@@ -119,6 +119,7 @@ struct Arg {
   Stencil stencil{};
   int vector_size = 1;  // GH_FIELD*3
   MeshArg mesh = MeshArg::None;  // inter-grid kernels: the mesh the field is on
+  bool array = false;            // GH_SCALAR_ARRAY: a scalar that is a rank-1 array (passed as psy::scalar_array)
 };
 
 // arg_type(GH_FIELD, data_type, access, space [, STENCIL(...)])
@@ -144,6 +145,13 @@ constexpr Arg columnwise_operator(DataType d, Access a, SpaceId to, SpaceId from
 }
 // arg_type(GH_SCALAR, data_type, access)
 constexpr Arg scalar(DataType d, Access a) { return {ArgType::Scalar, d, a, {}, {}, {}, 1}; }
+// arg_type(GH_SCALAR_ARRAY, data_type, access, 1): a rank-1 array of scalars, GH_READ only (PSyclone passes its
+// extent as a separate integer argument, which the kernel sees as ScalarArray::size())
+constexpr Arg scalar_array(DataType d, Access a) {
+  Arg r{ArgType::Scalar, d, a, {}, {}, {}, 1};
+  r.array = true;
+  return r;
+}
 
 template <class... A>
 constexpr auto args(A... a) {

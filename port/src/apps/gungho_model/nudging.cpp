@@ -16,9 +16,11 @@
 #include "apps/gungho_model/ancil.hpp"
 #include "apps/gungho_model/column_physics.hpp"
 #include "apps/gungho_model/ecmwf_levels.hpp"
+#include "apps/gungho_model/nudging_kernels.hpp"
 #include "apps/gungho_model/physics.hpp"
 #include "apps/gungho_model/time_axis.hpp"
 #include "driver/coordinates.hpp"
+#include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "physics/fortran.hpp"
@@ -42,7 +44,7 @@ struct NudgingState {
   std::vector<double> lnsp, t, u, v;          // the file's fields (by local cell; the levels are the fastest index)
   Field theta_ref, u_ref, v_ref;              // the reference fields on the model's levels
   std::vector<double> weights_w3, weights_wt;  // get_nudging_weights
-  std::vector<double> conv_weights;           // get_convolution_weights: (2 depth + 1)^2 values a cell, the cell's stencil weights first
+  Field conv_weights;                         // get_convolution_weights: a multidata W3 field on the 2D mesh, (2 depth + 1)^2 values a cell, the cell's stencil weights first
   // The nudging mesh: the prime mesh, or with coarse_nudging a coarser mesh of the file (its own meshes, coordinates and
   // the map from its cells to the prime mesh's), and its W3 and Wtheta spaces
   bool coarse = false;
@@ -53,6 +55,7 @@ struct NudgingState {
   Field height_wth;                           // coarse nudging: get_height_fv on the nudging mesh (set_nudging_trop_level)
 };
 
+namespace nk = nudging_kernels;
 namespace {
 
 double* P(const Field& f) { return f.data().data(); }
@@ -317,26 +320,23 @@ std::vector<int32_t> trop_level_of(Model& model, const NudgingState& st, const F
   return trop;
 }
 
-// newtonian_nudging_code over every column of a field of space `fs_kind`
+// The tropopause level of every cell as the integer field (W3 on the 2D mesh) the nudging kernels read
+FieldT<int> trop_field(Model& model, const NudgingState& st, const std::vector<int32_t>& trop) {
+  const auto fs2d = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3);
+  FieldT<int> f(fs2d, "trop_level");
+  auto h = Kokkos::create_mirror_view(f.data());
+  for (std::size_t c = 0; c < trop.size(); ++c) h(fs2d->dofmap_host(static_cast<int>(c), 0)) = trop[c];
+  Kokkos::deep_copy(f.data(), h);
+  return f;
+}
+
+// invoke_newtonian_nudging_kernel_type (psykal_lite): newtonian_nudging_code over every column
 void newtonian_nudging(const Model& model, const Field& increment, const Field& field_in, const Field& field_ref,
-                       const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                       const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   const Settings::Nudging& n = model.settings.nudging;
-  const FunctionSpace& fs = increment.fs();
-  const bool wtheta = fs.kind() == FsKind::Wtheta;
-  const int nlayers = fs.nlayers(), nc = fs.ncell();
-  const int ndf_3d = wtheta ? 2 : 1;
-  const int nl = nlayers - 2 + ndf_3d;
   builtins::setval_c(increment, 0.0);
-  for (int c = 0; c < nc; ++c) {
-    const int min_level_loc = std::max(n.level_taper_bottom, 0);
-    const int max_level_loc = std::max(std::min(std::min(n.level_taper_top, trop[static_cast<std::size_t>(c)] - 2 + ndf_3d), nl), 0);
-    const int base = fs.dofmap_host(c, 0);
-    double* inc = P(increment) + base;
-    const double* in = P(field_in) + base;
-    const double* ref = P(field_ref) + base;
-    for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = ((ref[k] - in[k]) * time_weight) * vert_weights[static_cast<std::size_t>(k)];
-  }
-  increment.set_dirty();
+  psy::invoke(nk::newtonian_nudging_kernel{}, increment, field_in, field_ref, psy::scalar_array(vert_weights), trop,
+              n.level_taper_bottom, n.level_taper_top, time_weight);
 }
 
 // get_convolution_weights (convolution_2d_weights_code over every cell of the 2D mesh): for each cell the weights of the
@@ -429,42 +429,31 @@ std::vector<double> convolution_weights(Model& model, const NudgingState& st) {
   return weights;
 }
 
-// convolution_2d_code over every column: the weighted sum of the difference field over the cell's stencil, times the time
-// and vertical weights
+// invoke_convolution_2d_kernel_type (psykal_lite): convolution_2d_code over every column: the weighted sum of the difference
+// field over the cell's stencil, times the time and vertical weights
 void convolution_nudging(Model& model, NudgingState& st, const Field& increment, const Field& field_diff,
-                         const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                         const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   const Settings::Nudging& n = model.settings.nudging;
-  if (st.conv_weights.empty()) st.conv_weights = convolution_weights(model, st);
-  const FunctionSpace& fs = increment.fs();
-  const bool wtheta = fs.kind() == FsKind::Wtheta;
-  const int nlayers = fs.nlayers(), nc = fs.mesh().last_edge_cell();  // owned cells (as the Fortran's loop over a discontinuous field's cells)
-  const int ndf_3d = wtheta ? 2 : 1;
-  const int nl = nlayers - 2 + ndf_3d;
   const int depth = n.spectral_stencil_extent;
-  const int ndata = (2 * depth + 1) * (2 * depth + 1);
-  const StencilDofmap& stencil = fs.stencil_region(depth);
-  const auto size_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.local_size);
-  const auto map_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), stencil.dofmap);
-  builtins::setval_c(increment, 0.0);
-  if (field_diff.is_dirty(depth)) field_diff.halo_exchange(depth);  // psykal_lite's invoke_convolution_2d_kernel_type: to the stencil's depth
-  for (int c = 0; c < nc; ++c) {
-    const int min_level_loc = std::max(n.level_taper_bottom, 0);
-    const int max_level_loc = std::max(std::min(std::min(n.level_taper_top, trop[static_cast<std::size_t>(c)] - 2 + ndf_3d), nl), 0);
-    double* inc = P(increment) + fs.dofmap_host(c, 0);
-    const double* diff = P(field_diff);
-    const double* w = st.conv_weights.data() + static_cast<std::size_t>(c) * static_cast<std::size_t>(ndata);
-    for (int i = 0; i < size_h(c); ++i) {
-      const int base = map_h(c, i, 0);
-      for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = inc[k] + diff[base + k] * w[i];
-    }
-    for (int k = min_level_loc; k <= max_level_loc; ++k) inc[k] = (inc[k] * time_weight) * vert_weights[static_cast<std::size_t>(k)];
+  if (!st.conv_weights.is_initialised()) {
+    const std::vector<double> w = convolution_weights(model, st);
+    const int ndata = (2 * depth + 1) * (2 * depth + 1);
+    const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, ndata, true);
+    st.conv_weights = Field(fs, "convolution_weights");
+    auto h = Kokkos::create_mirror_view(st.conv_weights.data());
+    const int nowned = static_cast<int>(w.size()) / ndata;
+    for (int c = 0; c < nowned; ++c)
+      for (int i = 0; i < ndata; ++i) h(fs->dofmap_host(c, 0) + i) = w[static_cast<std::size_t>(c) * ndata + i];
+    Kokkos::deep_copy(st.conv_weights.data(), h);
   }
-  increment.set_dirty();
+  builtins::setval_c(increment, 0.0);
+  psy::invoke(nk::convolution_2d_kernel{}, increment, psy::stencil(field_diff, depth), psy::scalar_array(vert_weights),
+              st.conv_weights, trop, n.level_taper_bottom, n.level_taper_top, time_weight);
 }
 
 // nudging_alg: the increment of one field towards its reference
 void nudging_alg(Model& model, NudgingState& st, const Field& increment, const Field& field_in, const Field& field_ref,
-                 const std::vector<double>& vert_weights, const std::vector<int32_t>& trop, const double time_weight) {
+                 const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   // coarse nudging: the field to be nudged is mapped to the nudging mesh, the increment computed there and prolonged back
   Field in_c, inc_c;
   if (st.coarse) {
@@ -576,10 +565,10 @@ void nudging_forcing(Model& model, const Field& dtheta_forcing, const Field& du_
   const PhysicsFields& pf = *model.physics;
   const double dt = s.dt;
   const double spinup = spinup_factor(n, time_now);
-  std::vector<int32_t> trop;
+  FieldT<int> trop;
   if (spinup > 0.0) {
     set_reference_fields(model, st, pf.exner_in_wth);
-    trop = trop_level_of(model, st, pf.exner_in_wth);
+    trop = trop_field(model, st, trop_level_of(model, st, pf.exner_in_wth));
   }
   const auto time_weight = [&](const double relax_hours) {
     const double relax_time = 3600.0 * relax_hours;
