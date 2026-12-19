@@ -7,6 +7,7 @@
 #pragma once
 
 #include <Kokkos_Core.hpp>
+#include "infrastructure/device_libm.hpp"
 
 #include "infrastructure/kernel.hpp"
 #include "science/coordinates.hpp"
@@ -19,9 +20,9 @@ namespace lfric::kernels {
 // Port of sphere2cart_vector: a vector given in (east, north, up) components
 // at (longitude, latitude) to Cartesian components.
 KOKKOS_INLINE_FUNCTION void sphere2cart_vector(const r_def dlambda[3], const r_def lon, const r_def lat, r_def dx[3]) {
-  const r_def A[3][3] = {{-Kokkos::sin(lon), Kokkos::cos(lon), 0.0},
-                         {-Kokkos::sin(lat) * Kokkos::cos(lon), -Kokkos::sin(lat) * Kokkos::sin(lon), Kokkos::cos(lat)},
-                         {Kokkos::cos(lat) * Kokkos::cos(lon), Kokkos::cos(lat) * Kokkos::sin(lon), Kokkos::sin(lat)}};
+  const r_def A[3][3] = {{-lfric::dlibm::sin(lon), lfric::dlibm::cos(lon), 0.0},
+                         {-lfric::dlibm::sin(lat) * lfric::dlibm::cos(lon), -lfric::dlibm::sin(lat) * lfric::dlibm::sin(lon), lfric::dlibm::cos(lat)},
+                         {lfric::dlibm::cos(lat) * lfric::dlibm::cos(lon), lfric::dlibm::cos(lat) * lfric::dlibm::sin(lon), lfric::dlibm::sin(lat)}};
   r_def A_inv[3][3];
   matrix_invert_3x3(A, A_inv);
   for (int i = 0; i < 3; ++i) {
@@ -87,7 +88,6 @@ struct compute_geopotential_kernel {
 // (lfric_apps gungho core_dynamics/compute_coriolis_matrix_kernel_mod.F90)
 struct compute_coriolis_matrix_kernel {
   static constexpr const char* name = "compute_coriolis_matrix";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(psy::GH_REAL, psy::GH_WRITE, psy::W2, psy::W2),                      // matrix
                 psy::field_vector<3>(psy::GH_REAL, psy::GH_READ, psy::ANY_SPACE(9)),                 // chi
@@ -123,8 +123,8 @@ struct compute_coriolis_matrix_kernel {
           if (planar) {
             // rotation_vector_fplane
             rotation_vector[0] = 0.0;
-            rotation_vector[1] = 2.0 * scaled_omega * Kokkos::cos(f_lat);
-            rotation_vector[2] = 2.0 * scaled_omega * Kokkos::sin(f_lat);
+            rotation_vector[1] = 2.0 * scaled_omega * lfric::dlibm::cos(f_lat);
+            rotation_vector[2] = 2.0 * scaled_omega * lfric::dlibm::sin(f_lat);
           } else {
             // rotation_vector_sphere
             r_def c[3] = {0.0, 0.0, 0.0};
@@ -135,7 +135,7 @@ struct compute_coriolis_matrix_kernel {
             }
             r_def lon, lat, r;
             chi2llr(transform, c[0], c[1], c[2], ipanel, lon, lat, r);
-            const r_def local[3] = {0.0, 2.0 * scaled_omega * Kokkos::cos(lat), 2.0 * scaled_omega * Kokkos::sin(lat)};
+            const r_def local[3] = {0.0, 2.0 * scaled_omega * lfric::dlibm::cos(lat), 2.0 * scaled_omega * lfric::dlibm::sin(lat)};
             sphere2cart_vector(local, lon, lat, rotation_vector);
           }
 
@@ -303,7 +303,6 @@ struct hydrostatic_kernel {
 // (lfric_apps gungho core_dynamics/project_eos_pressure_kernel_mod.F90)
 struct project_eos_pressure_kernel {
   static constexpr const char* name = "project_eos_pressure";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::field(psy::GH_REAL, psy::GH_WRITE, psy::W3),                          // exner
                 psy::field(psy::GH_REAL, psy::GH_READ, psy::W3),                           // rho
@@ -351,7 +350,7 @@ struct project_eos_pressure_kernel {
           for (int df = 0; df < ndf_wt; ++df) theta_vd_at_quad = theta_vd_at_quad + theta_vd_e[df] * wt_basis(0, df, p);
           // calc_exner_pointwise
           const r_def exner_pointwise =
-              Kokkos::pow(rd * rho_at_quad * theta_vd_at_quad / p_zero, kappa / (1.0 - kappa));
+              lfric::dlibm::pow(rd * rho_at_quad * theta_vd_at_quad / p_zero, kappa / (1.0 - kappa));
           const r_def exner_at_quad = qr.wqp_h(qp1) * qr.wqp_v(qp2) * dj * exner_pointwise;
           for (int df = 0; df < ndf_w3; ++df) r_exner[df] = r_exner[df] + w3_basis(0, df, p) * exner_at_quad;
         }

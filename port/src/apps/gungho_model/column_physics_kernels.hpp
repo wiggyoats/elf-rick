@@ -127,7 +127,6 @@ using lfric::kernels::max_nqp;
 // (lfric_core components/science/source/kernel/fem/sci_gp_rhs_kernel_mod.F90)
 struct gp_rhs_kernel {
   static constexpr const char* name = "gp_rhs";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(field(GH_REAL, GH_INC, ANY_SPACE(1)),                       // rhs
                                               field(GH_REAL, GH_READ, ANY_SPACE(2)),                      // field
                                               psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),       // chi
@@ -175,7 +174,6 @@ struct gp_rhs_kernel {
 // (lfric_core components/science/source/kernel/fem/sci_gp_vector_rhs_kernel_mod.F90)
 struct gp_vector_rhs_kernel {
   static constexpr const char* name = "gp_vector_rhs";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::field_vector<3>(GH_REAL, GH_INC, ANY_SPACE(1)),         // rhs
                                               field(GH_REAL, GH_READ, ANY_SPACE(2)),                      // field
                                               psy::field_vector<3>(GH_REAL, GH_READ, ANY_SPACE(9)),       // chi
@@ -237,7 +235,6 @@ struct gp_vector_rhs_kernel {
 // (lfric_core components/science/source/kernel/inter_function_space/sci_compute_map_u_operators_kernel_mod.F90)
 struct compute_map_u_operators_kernel {
   static constexpr const char* name = "compute_map_u_operators";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args = psy::args(psy::operator_(GH_REAL, GH_WRITE, W2, W3),                  // u_lon_op
                                               psy::operator_(GH_REAL, GH_WRITE, W2, W3),                  // u_lat_op
                                               psy::operator_(GH_REAL, GH_WRITE, W2, Wtheta),              // u_up_op
@@ -317,7 +314,6 @@ struct compute_map_u_operators_kernel {
 // `transform` and `spherical` stand for the Fortran's geometry, topology, coord_system and scaled_radius scalars.
 struct compute_sample_u_ops_kernel {
   static constexpr const char* name = "compute_sample_u_ops";
-  static constexpr bool host_libm = true;  // calls libm: CUDA's differ from glibc's in the last bit, so a CUDA build runs it on the host
   static constexpr auto meta_args =
       psy::args(psy::operator_(GH_REAL, GH_WRITE, psy::W2broken, W3),          // u_lon_op
                 psy::operator_(GH_REAL, GH_WRITE, psy::W2broken, W3),          // u_lat_op

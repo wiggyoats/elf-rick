@@ -23,6 +23,7 @@
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
+#include "infrastructure/device_libm.hpp"
 #include "infrastructure/kernel_metadata.hpp"
 
 // Marks a kernel's operator(): callable on the device as well as the host.
@@ -32,24 +33,24 @@ namespace lfric::psy {
 
 // The maths kernels use, under plain names, so kernel text does not mention Kokkos.
 using Kokkos::abs;
-using Kokkos::acos;
-using Kokkos::asin;
-using Kokkos::atan;
-using Kokkos::atan2;
+using lfric::dlibm::acos;
+using lfric::dlibm::asin;
+using lfric::dlibm::atan;
+using lfric::dlibm::atan2;
 using Kokkos::copysign;
-using Kokkos::cos;
-using Kokkos::exp;
+using lfric::dlibm::cos;
+using lfric::dlibm::exp;
 using Kokkos::fmax;
 using Kokkos::fmin;
-using Kokkos::log;
-using Kokkos::log10;
+using lfric::dlibm::log;
+using lfric::dlibm::log10;
 using Kokkos::max;
 using Kokkos::min;
-using Kokkos::pow;
+using lfric::dlibm::pow;
 using Kokkos::signbit;
-using Kokkos::sin;
+using lfric::dlibm::sin;
 using Kokkos::sqrt;
-using Kokkos::tan;
+using lfric::dlibm::tan;
 
 // ============================================================================
 // What a kernel sees: one column

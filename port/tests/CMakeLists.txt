@@ -342,6 +342,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_trbdf2_cons|atm/glob-gal10-trbdf2-cons|1|1|--program-name=lfric_atm --reference-order"
       # glob-gal10 on 4 threads: the radiation segments run in parallel
       "gungho_model|atm_glob_gal10_threads_4|atm/glob-gal10|1|4|--program-name=lfric_atm --reference-order"
+      # glob-aqua and glob-gal10 on 8 threads (the GPU build's host physics runs on them)
+      "gungho_model|atm_glob_aqua_threads_8|atm/glob-aqua|1|8|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_threads_8|atm/glob-gal10|1|8|--program-name=lfric_atm --reference-order"
       # the suite's nwp_gal10-C12 (80 km L70 grid, wind_mono_top) from an analytic start, 24 steps
       "gungho_model|atm_glob_gal10_80km|atm/glob-gal10-80km|1|1|--program-name=lfric_atm --reference-order"
       # the suite's nwp_coma9-C12 and nwp_comorph_tb-C12 (CoMorph, graupel transported, prognostic precip fraction)
@@ -701,3 +704,6 @@ foreach(kc "conv_ll|scm-llcs"
     COMMAND kcap_tests --dir ${dir}/kcap --config ${dir}/configuration.nml --kernel ${k}
     WORKING_DIRECTORY ${dir})
 endforeach()
+
+# Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
+add_test(NAME lint_device_libm COMMAND ${CMAKE_SOURCE_DIR}/tools/check_device_libm.sh ${CMAKE_SOURCE_DIR}/src)
