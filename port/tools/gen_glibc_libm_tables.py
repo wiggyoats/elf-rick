@@ -2,7 +2,7 @@
 """Writes port/src/infrastructure/glibc_libm_tables.hpp from glibc 2.43's data files (read only; nothing of glibc is built).
 
 usage: gen_glibc_libm_tables.py <glibc-2.43 dir> > glibc_libm_tables.hpp
-Reads sysdeps/ieee754/dbl-64/{e_exp_data.c,e_log_data.c,e_pow_log_data.c}.
+Reads sysdeps/ieee754/dbl-64/ (e_exp_data.c, e_log_data.c, ...) and sysdeps/ieee754/flt-32/ (e_exp2f_data.c, e_logf_data.c, e_powf_log2_data.c).
 """
 import re, sys, os
 
@@ -120,5 +120,35 @@ consts("atnat2.h", "atan2_")
 consts("utan.h", "tan_")
 table("uatan.tbl", "atan_cij", 241 * 7)
 table("utan.tbl", "tan_xfg", 186 * 4)
+# ---- single precision: sysdeps/ieee754/flt-32/{e_exp2f_data.c,e_logf_data.c,e_powf_log2_data.c} ----
+fd = os.path.join(root, "sysdeps/ieee754/flt-32")
+frd = lambda f: open(os.path.join(fd, f)).read()
+t = frd("e_exp2f_data.c")
+v = nums(block(t, ".tab = {", "\n  },"))
+assert len(v) == 32
+o("LFRIC_GLIBC_TABLE std::uint64_t exp2f_tab[32] = {" + ", ".join(x + "ull" for x in v) + "};")
+# poly (powf, unscaled), poly_scaled (expf) = poly / N^k (N = 32)
+poly = nums(block(t, ".poly = {", "},"))
+assert len(poly) == 3
+o("LFRIC_GLIBC_TABLE double exp2f_poly[3] = {" + ", ".join(poly) + "};")
+o("LFRIC_GLIBC_TABLE double exp2f_poly_scaled[3] = {" + poly[0] + " / 32 / 32 / 32, " + poly[1] + " / 32 / 32, " + poly[2] + " / 32};")
+t = frd("e_logf_data.c")
+pairs = re.findall(r"\{\s*([^,{}]+),\s*([^,{}]+)\}", block(t, ".tab = {", "\n  },"))
+assert len(pairs) == 16
+o("LFRIC_GLIBC_TABLE double logf_tab[32] = {  // invc, logc")
+for a, b in pairs: o(f"  {a.strip()}, {b.strip()},")
+o("};")
+lp = nums(block(t, ".poly = {", "\n  }"))
+assert len(lp) == 3
+o("LFRIC_GLIBC_TABLE double logf_poly[3] = {" + ", ".join(lp) + "};")
+t = frd("e_powf_log2_data.c")
+pairs = re.findall(r"\{\s*([^,{}]+?)\s*,\s*([^,{}]+?)\s*\*\s*POWF_SCALE\s*\}", block(t, ".tab = {", "\n  },"))
+assert len(pairs) == 16
+o("LFRIC_GLIBC_TABLE double powf_log2_tab[32] = {  // invc, logc (POWF_SCALE is 1 here)")
+for a, b in pairs: o(f"  {a.strip()}, {b.strip()},")
+o("};")
+pp = nums(block(t, ".poly = {", "\n  }").replace("* POWF_SCALE", ""))
+assert len(pp) == 5
+o("LFRIC_GLIBC_TABLE double powf_log2_poly[5] = {" + ", ".join(pp) + "};")
 o("}  // namespace lfric::glibc_libm::detail")
 print("\n".join(out))
