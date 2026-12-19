@@ -15,6 +15,8 @@
 //   e_asin.c, e_acos.c, uasncs.h, asincos.tbl, root.tbl, powtwo.tbl  asin, acos
 //   s_atan.c, atnat.h, uatan.tbl  atan;  e_atan2.c, atnat2.h  atan2;  s_tan.c, utan.h, utan.tbl  tan
 //   e_log10.c  log10
+// and in sysdeps/ieee754/flt-32/ (single precision): e_expf.c, e_logf.c, e_powf.c, s_tanf.c, e_exp2f_data.c, e_logf_data.c, e_powf_log2_data.c
+//   expf, logf, powf, tanf
 // Copyright (C) 2018-2026 Free Software Foundation, Inc.
 // This file is part of the GNU C Library and is distributed under the GNU Lesser General Public License as published by
 // the Free Software Foundation; either version 2.1 of the License, or (at your option) any later version. It is
@@ -1050,5 +1052,283 @@ LFRIC_GLIBC_FN double log10(double x) {
   const double z = fma_(y, log10_2lo, ivln10 * glibc_libm::log(x));
   return fma_(y, log10_2hi, z);
 }
+
+// ---- single precision (glibc 2.43 sysdeps/ieee754/flt-32/: e_expf.c, e_logf.c, e_powf.c, s_tanf.c) ----
+// expf, logf and powf are the `_fma` ifunc variants (the CPU here has FMA and AVX2): the contractions are the ones GCC's
+// optimized tree dump shows for the glibc source compiled with `-mfma -mavx2`. tanf (CORE-MATH's, correctly rounded) has
+// no variant and is not contracted.
+namespace detail {
+
+LFRIC_GLIBC_FN std::uint32_t asuint(float f) {
+  std::uint32_t i;
+  std::memcpy(&i, &f, sizeof i);
+  return i;
+}
+LFRIC_GLIBC_FN float asfloat(std::uint32_t i) {
+  float f;
+  std::memcpy(&f, &i, sizeof f);
+  return f;
+}
+// x86's default NaN (sign bit set) for invalid operations; a NaN input comes back quieted.
+LFRIC_GLIBC_FN float invalidf(float x) {
+  if (x != x) return asfloat(asuint(x) | 0x00400000u);
+  return asfloat(0xffc00000u);
+}
+
+constexpr double expf_invln2N = 0x1.71547652b82fep+0 * 32;
+constexpr double expf_shift = 0x1.8p+52;
+constexpr double powf_shift_scaled = 0x1.8p+52 / 32;
+constexpr std::uint32_t powf_sign_bias = 1u << (5 + 11);
+
+// glibc e_powf.c log2_inline: log2(x) for the bits ix of a positive normal float
+LFRIC_GLIBC_FN double powf_log2_inline(std::uint32_t ix) {
+  const std::uint32_t tmp = ix - 0x3f330000u;
+  const int i = static_cast<int>((tmp >> (23 - 4)) % 16);
+  const std::uint32_t top = tmp & 0xff800000u;
+  const std::uint32_t iz = ix - top;
+  const int k = static_cast<std::int32_t>(top) >> 23;
+  const double invc = powf_log2_tab[2 * i], logc = powf_log2_tab[2 * i + 1];
+  const double z = asfloat(iz);
+  const double r = fma_(invc, z, -1.0);
+  const double y0 = logc + static_cast<double>(k);
+  const double r2 = r * r;
+  const double y = fma_(powf_log2_poly[0], r, powf_log2_poly[1]);
+  const double p = fma_(powf_log2_poly[2], r, powf_log2_poly[3]);
+  const double r4 = r2 * r2;
+  double q = fma_(powf_log2_poly[4], r, y0);
+  q = fma_(p, r2, q);
+  return fma_(y, r4, q);
+}
+// glibc e_powf.c exp2_inline (not fused with the product that forms xd: xd is also tested bitwise)
+LFRIC_GLIBC_FN double powf_exp2_inline(double xd, std::uint32_t sign_bias) {
+  double kd = xd + powf_shift_scaled;
+  const std::uint64_t ki = asuint64(kd);
+  kd -= powf_shift_scaled;
+  const double r = xd - kd;
+  std::uint64_t t = exp2f_tab[ki % 32];
+  const std::uint64_t ski = ki + sign_bias;
+  t += ski << (52 - 5);
+  const double s = asdouble(t);
+  const double z = fma_(exp2f_poly[0], r, exp2f_poly[1]);
+  const double r2 = r * r;
+  double y = fma_(exp2f_poly[2], r, 1.0);
+  y = fma_(z, r2, y);
+  return y * s;
+}
+// 0: not an integer, 1: odd integer, 2: even integer (iy: bits of a non-zero finite float)
+LFRIC_GLIBC_FN int powf_checkint(std::uint32_t iy) {
+  const int e = static_cast<int>(iy >> 23 & 0xff);
+  if (e < 0x7f) return 0;
+  if (e > 0x7f + 23) return 2;
+  if (iy & ((1u << (0x7f + 23 - e)) - 1)) return 0;
+  if (iy & (1u << (0x7f + 23 - e))) return 1;
+  return 2;
+}
+LFRIC_GLIBC_FN bool powf_zeroinfnan(std::uint32_t ix) { return 2 * ix - 1 >= 2u * 0x7f800000u - 1; }
+
+struct TanfStar {
+  float arg, rh, rl;
+};
+
+// glibc s_tanf.c rltl: argument reduction for |z| < 2^28
+LFRIC_GLIBC_FN double tanf_rltl(float z, int* q) {
+  const double x = z;
+  const double idl = -0x1.b1bbead603d8bp-32 * x;
+  const double idh = 0x1.45f306ep-1 * x;
+  const double id = rint(idh);
+  *q = static_cast<int>(static_cast<std::int64_t>(id));
+  return (idh - id) + idl;
+}
+// glibc s_tanf.c rbig: argument reduction for |x| >= 2^28
+LFRIC_GLIBC_FN double tanf_rbig(std::uint32_t u, int* q) {
+  using u128 = unsigned __int128;
+  const std::uint64_t ipi[] = {0xfe5163abdebbc562ull, 0xdb6295993c439041ull, 0xfc2757d1f534ddc0ull, 0xa2f9836e4e441529ull};
+  const int e = static_cast<int>((u >> 23) & 0xff);
+  const std::uint64_t m = (u & (~0u >> 9)) | 1u << 23;
+  const u128 p0 = static_cast<u128>(m) * ipi[0];
+  u128 p1 = static_cast<u128>(m) * ipi[1];
+  p1 += p0 >> 64;
+  u128 p2 = static_cast<u128>(m) * ipi[2];
+  p2 += p1 >> 64;
+  u128 p3 = static_cast<u128>(m) * ipi[3];
+  p3 += p2 >> 64;
+  const std::uint64_t p3h = static_cast<std::uint64_t>(p3 >> 64);
+  const std::uint64_t p3l = static_cast<std::uint64_t>(p3);
+  const std::uint64_t p2l = static_cast<std::uint64_t>(p2);
+  const std::uint64_t p1l = static_cast<std::uint64_t>(p1);
+  std::int64_t a;
+  int i;
+  const int k = e - 127, s = k - 23;
+  if (s < 64) {
+    i = static_cast<int>(p3h << s | p3l >> (64 - s));
+    a = static_cast<std::int64_t>(p3l << s | p2l >> (64 - s));
+  } else if (s == 64) {
+    i = static_cast<int>(p3l);
+    a = static_cast<std::int64_t>(p2l);
+  } else {
+    i = static_cast<int>(p3l << (s - 64) | p2l >> (128 - s));
+    a = static_cast<std::int64_t>(p2l << (s - 64) | p1l >> (128 - s));
+  }
+  int sgn = static_cast<int>(u);
+  sgn >>= 31;
+  const std::int64_t sm = a >> 63;
+  i -= static_cast<int>(sm);
+  const double z = static_cast<double>(a ^ sgn) * 0x1p-64;
+  i = (i ^ sgn) - sgn;
+  *q = i;
+  return z;
+}
+
+LFRIC_GLIBC_TABLE TanfStar tanf_star[8] = {
+    {0x1.143ec4p+0f, 0x1.ddf9f6p+0f, -0x1.891d24p-52f},   {0x1.ada6aap+27f, 0x1.e80304p-3f, 0x1.419f46p-58f},
+    {0x1.af61dap+48f, 0x1.60d1c8p-2f, -0x1.2d6c3ap-55f},  {0x1.0088bcp+52f, 0x1.ca1edp+0f, 0x1.f6053p-53f},
+    {0x1.f90dfcp+72f, 0x1.597f9cp-1f, 0x1.925978p-53f},   {0x1.cc4e22p+85f, -0x1.f33584p+1f, 0x1.d7254ap-51f},
+    {0x1.a6ce12p+86f, -0x1.c5612ep-1f, -0x1.26c33ep-53f}, {0x1.6a0b76p+102f, -0x1.e42a1ep+0f, -0x1.1dc906p-52f},
+};
+
+}  // namespace detail
+
+// glibc e_expf.c __expf (fma variant)
+LFRIC_GLIBC_FN float expf(float x) {
+  using namespace detail;
+  const double xd = x;
+  const std::uint32_t abstop = (asuint(x) >> 20) & 0x7ff;
+  if (abstop >= (asuint(88.0f) >> 20)) {
+    if (asuint(x) == asuint(-HUGE_VALF)) return 0.0f;
+    if (abstop >= (asuint(HUGE_VALF) >> 20)) return x + x;
+    if (x > 0x1.62e42ep6f) return HUGE_VALF;
+    if (x < -0x1.9fe368p6f) return 0.0f;
+  }
+  double kd = fma_(xd, expf_invln2N, expf_shift);
+  const std::uint64_t ki = asuint64(kd);
+  kd -= expf_shift;
+  const double r = fma_(xd, expf_invln2N, -kd);
+  std::uint64_t t = exp2f_tab[ki % 32];
+  t += ki << (52 - 5);
+  const double s = asdouble(t);
+  const double z = fma_(exp2f_poly_scaled[0], r, exp2f_poly_scaled[1]);
+  const double r2 = r * r;
+  double y = fma_(exp2f_poly_scaled[2], r, 1.0);
+  y = fma_(z, r2, y);
+  y = y * s;
+  return static_cast<float>(y);
+}
+
+// glibc e_logf.c __logf (fma variant)
+LFRIC_GLIBC_FN float logf(float x) {
+  using namespace detail;
+  std::uint32_t ix = asuint(x);
+  if (ix == 0x3f800000u) return 0.0f;
+  if (ix - 0x00800000u >= 0x7f800000u - 0x00800000u) {
+    if (ix * 2 == 0) return -HUGE_VALF;
+    if (ix == 0x7f800000u) return x;
+    if ((ix & 0x80000000u) || ix * 2 >= 0xff000000u) return invalidf(x);
+    ix = asuint(x * 0x1p23f);
+    ix -= 23u << 23;
+  }
+  const std::uint32_t tmp = ix - 0x3f330000u;
+  const int i = static_cast<int>((tmp >> (23 - 4)) % 16);
+  const int k = static_cast<std::int32_t>(tmp) >> 23;
+  const std::uint32_t iz = ix - (tmp & 0xff800000u);
+  const double invc = logf_tab[2 * i], logc = logf_tab[2 * i + 1];
+  const double z = asfloat(iz);
+  const double r = fma_(invc, z, -1.0);
+  const double y0 = fma_(static_cast<double>(k), 0x1.62e42fefa39efp-1, logc);
+  const double r2 = r * r;
+  double y = fma_(logf_poly[1], r, logf_poly[2]);
+  y = fma_(logf_poly[0], r2, y);
+  y = fma_(r2, y, r + y0);
+  return static_cast<float>(y);
+}
+
+// glibc e_powf.c __powf (fma variant)
+LFRIC_GLIBC_FN float powf(float x, float y) {
+  using namespace detail;
+  std::uint32_t sign_bias = 0;
+  std::uint32_t ix = asuint(x);
+  const std::uint32_t iy = asuint(y);
+  if (ix - 0x00800000u >= 0x7f800000u - 0x00800000u || powf_zeroinfnan(iy)) {
+    if (powf_zeroinfnan(iy)) {
+      if (2 * iy == 0) return (x != x && !(ix & 0x00400000u)) ? x + y : 1.0f;
+      if (ix == 0x3f800000u) return (y != y && !(iy & 0x00400000u)) ? x + y : 1.0f;
+      if (2 * ix > 2u * 0x7f800000u || 2 * iy > 2u * 0x7f800000u) return x + y;
+      if (2 * ix == 2 * 0x3f800000u) return 1.0f;
+      if ((2 * ix < 2 * 0x3f800000u) == !(iy & 0x80000000u)) return 0.0f;
+      return y * y;
+    }
+    if (powf_zeroinfnan(ix)) {
+      float x2 = x * x;
+      if (ix & 0x80000000u && powf_checkint(iy) == 1) {
+        x2 = -x2;
+        sign_bias = 1;
+      }
+      return iy & 0x80000000u ? 1 / x2 : x2;
+    }
+    if (ix & 0x80000000u) {
+      const int yint = powf_checkint(iy);
+      if (yint == 0) return invalidf(x);
+      if (yint == 1) sign_bias = powf_sign_bias;
+      ix &= 0x7fffffffu;
+    }
+    if (ix < 0x00800000u) {
+      ix = asuint(x * 0x1p23f);
+      ix &= 0x7fffffffu;
+      ix -= 23u << 23;
+    }
+  }
+  const double ylogx = static_cast<double>(y) * powf_log2_inline(ix);
+  if ((asuint64(ylogx) >> 47 & 0xffff) >= asuint64(126.0) >> 47) {
+    if (ylogx <= -150.0) return sign_bias ? -0.0f : 0.0f;
+    if (ylogx > 0x1.fffffffd1d571p+6) return sign_bias ? -HUGE_VALF : HUGE_VALF;
+    if (ylogx > 0x1.fffffffa3aae2p+6) {
+      // |x^y| > 0x1.fffffep127: rounds to the largest float unless ylogx == 0x1.fffffffa3aae3p+6 (1 + 2^-25 == 1 in float)
+      return sign_bias ? -0x1.fffffep127f : 0x1.fffffep127f;
+    }
+  }
+  return static_cast<float>(powf_exp2_inline(ylogx, sign_bias));
+}
+
+// glibc s_tanf.c __tanf (CORE-MATH)
+LFRIC_GLIBC_FN float tanf(float x) {
+  using namespace detail;
+  const std::uint32_t t = asuint(x);
+  const int e = static_cast<int>((t >> 23) & 0xff);
+  int i;
+  double z;
+  if (e < 127 + 28) {
+    if (e < 115) {
+      if (e < 102) return std::fma(x, std::fabs(x), x);
+      const float x2 = x * x;
+      return std::fma(x, 0x1.555556p-2f * x2, x);
+    }
+    z = tanf_rltl(x, &i);
+  } else if (e < 0xff) {
+    z = tanf_rbig(t, &i);
+  } else {
+    if (t << 9) return x + x;
+    return invalidf(x);
+  }
+  const double z2 = z * z;
+  const double z4 = z2 * z2;
+  double n = 0x1.921fb54442d18p+0 + z2 * -0x1.fd226e573289fp-2;
+  const double n2 = 0x1.b7a60c8dac9f6p-6 + z2 * -0x1.725beb40f33e5p-13;
+  n += z4 * n2;
+  double d = 0x1p+0 + z2 * -0x1.2395347fb829dp+0;
+  const double d2 = 0x1.2313660f29c36p-3 + z2 * -0x1.9a707ab98d1c1p-9;
+  d += z4 * d2;
+  n *= z;
+  const double s0 = (i & 1) ? 1.0 : 0.0;
+  const double s1 = (i & 1) ? 0.0 : 1.0;
+  const double r1 = (n * s1 - d * s0) / (n * s0 + d * s1);
+  const std::uint64_t tail = (asuint64(r1) + 7) & (~UINT64_C(0) >> 35);
+  if (tail <= 14) {
+    const std::uint32_t ax = t & (~0u >> 1);
+    const std::uint32_t sgn = t >> 31;
+    for (int j = 0; j < 8; ++j)
+      if (asuint(tanf_star[j].arg) == ax) return sgn ? -tanf_star[j].rh - tanf_star[j].rl : tanf_star[j].rh + tanf_star[j].rl;
+  }
+  return static_cast<float>(r1);
+}
+
 
 }  // namespace lfric::glibc_libm
