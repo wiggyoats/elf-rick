@@ -6605,3 +6605,30 @@ outside `infrastructure/`, `io/` and `physics/` and the reason each remaining lo
 - **Murk visibility diagnostics (`bl_extra_diags`, 2026-12-20).** `output_diags_for_bl_extra` runs after `jules_extra_alg` when `write_diag` and `use_xios_io` are on and any of its diagnostics is sampled. Ported: the kernel (`kernels/bl_extra_diags.cpp`: thermal speed, the two wind gusts, the visibility without precipitation, with precipitation over all, land and sea, with dust, the fog fractions, the 5 km probability, the dew points), `visbty`, `vistoqt`, `fog_fr`, `vis_precip`, `vis_dust`, `beta_precip` (not CASIM: refused), `dewpnt`, `visbty_constants_mod`; the algorithm `AtmPhysics::bl_extra_diags_alg` writes the sampled fields in the module's order. New Fortran case `glob-gal10-dump-ancil-murk-vis-out` (the murk case with `lfric_vis`, a 4-step average of all 16 diagnostics, Fortran `lfric_atm.xios-par-notrap`). The kernel is bit for bit on the four captured calls (`kcap_tests --kernel bl_extra_diags`), and the file is compared bit for bit (`atm_glob_gal10_dump_ancil_murk_vis_out`). The Fortran's `vis_dust` reads the first element of the whole `t1p5m`, `acc_ins_du` and `cor_ins_du` arrays instead of the column's (UPSTREAM_ISSUES N47); a control that reads the column's values fails all four calls. The kernel capture of this case needs the lfric_vis file not to be written (the serial XIOS stops on a UGRID file): its iodef `output_freq` is changed to `1d` in the scratch capture copy.
 - **The 1.5 m screen diagnostics of `jules_imp` (2026-12-20, needed by the visibility file).** The kernel used to refuse `t1p5m`, `q1p5m`, `qcl1p5m`, `rh1p5m` (grid box, `_ssi`, `_land`) and the two tile fields. Now ported: `screen_tq` stores the grid-box, sea and tile temperatures and humidities in `strnewsfdiag` (including the re-zeroed and re-summed decoupled points), `jules_imp` converts the humidities to specific, calls `ls_cld` (one level, whole domain: the kernel runs as one chunk when a screen field is requested, because `ls_cld` reads the module bounds, which are saved and restored) and writes the fields. `ls_cld_c` had a branch (`l_mixing_ratio` false, `qsat_wat`) that the BOMEX case never ran: ported. Not ported (still refused): `t10m_ssi`, `q10m_ssi`, the snow melt, soil and radiation diagnostics. The `murk_vis_out` regression test now compares `lfric_vis.nc` bit for bit (29 variables).
 - **Full thr suite after the four option tasks (2026-12-20):** 552 of 552 tests pass (100%).
+
+## 2026-12-20 - GPU: field allocation, device halo exchange, first physics on the device
+
+Branch `gpu-next`. All results bit for bit (`RESULT: IDENTICAL`), no tolerance.
+
+- **Field allocation**: pooled fields were re-zeroed with a deep_copy (a kernel and a fence each) on every hand-out, 31,621 times
+  per glob_aqua run. The zeroing is now deferred: the block is recorded and a single batch of `cudaMemsetAsync` plus one
+  synchronise runs on the first `data()` access. `alloc:field` 1.415 s to 0.118 s (LFRIC_PROFILE total 18.9 s to 17.3 s). Test wall
+  time is inside the +-1 s noise of this shared machine. `LFRIC_EAGER_FIELD_ZERO=1` restores the old behaviour.
+- **GPU-aware MPI halo exchange**: the exchange gathers into one device send buffer, hands it to MPI, and scatters from the receive
+  buffer, all on the device. Mode: `LFRIC_GPU_AWARE_MPI` (`0`/`off`, `test` = managed buffers, which works with any MPI and so
+  exercises the new code path, anything else = device buffers), else `MPIX_Query_cuda_support`, else `MPICH_GPU_SUPPORT_ENABLED` /
+  `MV2_USE_CUDA`, else off. glob_aqua_mpi6 under MPS is identical in all modes (wall 36 to 55 s baseline, 38 to 41 s new, 44 to 46 s
+  with `test`, noisy machine). **Caveat**: the local Open MPI is not CUDA-aware, so true device-buffer transport was not
+  exercised, and speed on H100 nodes is untested. On one GPU this only proves correctness.
+- **Physics on the device**: the Record copy architecture made device physics slower than host unless the data flow is zero copy.
+  Fld storage is now a managed-memory vector, kcap Records can reference fields in place (`put_r8_ref`), and a kernel registered with
+  `LFRIC_KCAP_DEVICE_KERNEL` runs one thread per column with scratch in managed memory (`physics/device_physics.hpp`;
+  `LFRIC_PHYS_DEVICE=0` disables). Moved so far: `pc2_checks` and `pc2_conv_coupling` (with `pc2_hom_conv`, via cfg structs for the
+  module globals and a device copy of the es_wat table). Both are bit for bit. They are small, so there is no speed gain yet
+  (pc2_checks 0.083 s device vs 0.081 s host); the point is the framework.
+- **Not moved** (blocked by `std::vector` / A1-A2 heap scratch, module-global state and deep cross-TU call trees): lw and sw
+  radiation (SOCRATES, 32k lines), mphys (LSP, about 3.5k lines plus helpers), conv_gr (1.6k lines), bl_exp. Baseline host cost on
+  glob_aqua: lw 3.5 s, mphys 2.4 s, sw 1.6 s, conv_gr 1.5 s, sw_rad_tile 0.85 s, bl_exp 0.48 s.
+- GPU suites: only the known failures (planar default-128-layer and memory cases: agnesi_mountain, bryan_fritsch x2, grabowski_clark,
+  warm3dbubble x2, robert_moist x5, robert_moist_lam x2 and the 300-level case; the two 8-rank 2T LAM cases need `build/cuda80`).
+

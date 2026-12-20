@@ -21,6 +21,7 @@
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/namelist.hpp"
 #include "physics/kcap.hpp"
+#include "physics/managed_allocator.hpp"
 
 namespace gungho_model::atm {
 
@@ -47,7 +48,7 @@ struct Fld {
   int ndata = 1;       // values per dof (multidata fields)
   int ndf = 1;         // dofs of a cell the kernel sees (1 W3, 2 Wtheta, 6 W2, 12 W1)
   int nlay = 1;        // layers a kernel's nlayers argument gives (1 for a 2D field)
-  std::vector<double> r;
+  std::vector<double, lfric::physics::ManagedAllocator<double>> r;  // managed memory on a CUDA build (device physics kernels)
   std::vector<std::int32_t> i;
   std::size_t count() const { return is_int ? i.size() : r.size(); }
 };
