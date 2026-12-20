@@ -391,6 +391,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       # the prognostic murk aerosol (the ral4 suite's murk option): its emission from a monthly ancillary (synthetic stand-in), the
       # boundary-layer mixing (tracer_mix), advection as a last_pos tracer and the scavenging in the large-scale precipitation
       "gungho_model|atm_glob_gal10_dump_ancil_murk|atm/glob-gal10-dump-ancil-murk|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_murk_vis_out|atm/glob-gal10-dump-ancil-murk-vis-out|1|1|--program-name=lfric_atm --reference-order"
       # the same with CASIM microphysics (casim_cdnc_opt fixed): the murk washed out by the rain and snow falling, in casim_kernel
       "gungho_model|atm_glob_gal10_dump_ancil_murk_casim|atm/glob-gal10-dump-ancil-murk-casim|1|1|--program-name=lfric_atm --reference-order"
       # with ancil_option 'updating' over 8 steps (the monthly emission re-read at the step-6 boundary)
