@@ -6577,3 +6577,30 @@ outside `infrastructure/`, `io/` and `physics/` and the reason each remaining lo
 - **Conflicts and how they were resolved.** JOURNAL.md in every merge (entries kept, date order; gpu-port's updated "device libm: done" bullet replaces the older "not started" one). `ancil_fill.cpp`, `lbc_file.cpp`, `diagnostics.cpp` (atm x xios-read): the restart skips of the atm branch (a restart reads no static ancillary and does not populate) kept on top of the XIOS readers; the I/O context is made once in `initialise_io` (xios-read), which sees the flat coordinates, so the atm branch's pre-orography coordinates are no longer needed there. `nudging.cpp` (xios-read x psy-remaining): the file's fields are psy `Field`s, filled from the XIOS window records, and the vertical interpolation is the `nudging_ecmwf_vert_interp_kernel` invoke over the owned cells. No source conflict with gpu-port. Two semantic breaks that git did not flag: the murk emission ancillary was still "not ported" in the XIOS read-file list (added `emiss_murk_ancil`), and the restart dump loop looked up the analytic LBC fields, which are not in the store.
 - **Build set-up.** The worktree's `reference/` holds the tracked Fortran references only; the large untracked reference data (kcap, checkpoints, ancillary links) are symlinks into another worktree's checkout, and `reference/run-kgo` / `reference/src` are the shared ones.
 - **Results (after the NetCDF removal).** thr (Release, OpenMP + Serial): 547 of 547 pass (`ctest -j4 --timeout 1500`, 2835 s). The merge before the removal, also 547 of 547 (2386 s). GPU (`build/cuda`, 128 layers, through the GPU queue in pieces; 6-rank cases under MPS): non-atm 350 tests, 337 pass; the 13 failures are the known ones (agnesi_mountain, warm3dbubble x2, robert_moist x5 incl. the 300-level case, robert_moist_lam x2: too many layers for the 128-layer build; three 10-rank planar cases: out of memory); 1-rank atm 147 tests, 145 pass, the two 8-rank 2-thread LAM cases (`lam_ral4_2T_seuk`, `lam_ral4_lbcfile_2T_seuk`) fail as before (they need `-DLFRIC_MAX_COLUMN_LAYERS=80`; not rerun on this tree); 6-rank atm 50 of 50 under MPS; unit and kcap tests all pass. The `rsolver64` build was not configured.
+
+## 2026-12-20 - GPU: field allocation, device halo exchange, first physics on the device
+
+Branch `gpu-next`. All results bit for bit (`RESULT: IDENTICAL`), no tolerance.
+
+- **Field allocation**: pooled fields were re-zeroed with a deep_copy (a kernel and a fence each) on every hand-out, 31,621 times
+  per glob_aqua run. The zeroing is now deferred: the block is recorded and a single batch of `cudaMemsetAsync` plus one
+  synchronise runs on the first `data()` access. `alloc:field` 1.415 s to 0.118 s (LFRIC_PROFILE total 18.9 s to 17.3 s). Test wall
+  time is inside the +-1 s noise of this shared machine. `LFRIC_EAGER_FIELD_ZERO=1` restores the old behaviour.
+- **GPU-aware MPI halo exchange**: the exchange gathers into one device send buffer, hands it to MPI, and scatters from the receive
+  buffer, all on the device. Mode: `LFRIC_GPU_AWARE_MPI` (`0`/`off`, `test` = managed buffers, which works with any MPI and so
+  exercises the new code path, anything else = device buffers), else `MPIX_Query_cuda_support`, else `MPICH_GPU_SUPPORT_ENABLED` /
+  `MV2_USE_CUDA`, else off. glob_aqua_mpi6 under MPS is identical in all modes (wall 36 to 55 s baseline, 38 to 41 s new, 44 to 46 s
+  with `test`, noisy machine). **Caveat**: the local Open MPI is not CUDA-aware, so true device-buffer transport was not
+  exercised, and speed on H100 nodes is untested. On one GPU this only proves correctness.
+- **Physics on the device**: the Record copy architecture made device physics slower than host unless the data flow is zero copy.
+  Fld storage is now a managed-memory vector, kcap Records can reference fields in place (`put_r8_ref`), and a kernel registered with
+  `LFRIC_KCAP_DEVICE_KERNEL` runs one thread per column with scratch in managed memory (`physics/device_physics.hpp`;
+  `LFRIC_PHYS_DEVICE=0` disables). Moved so far: `pc2_checks` and `pc2_conv_coupling` (with `pc2_hom_conv`, via cfg structs for the
+  module globals and a device copy of the es_wat table). Both are bit for bit. They are small, so there is no speed gain yet
+  (pc2_checks 0.083 s device vs 0.081 s host); the point is the framework.
+- **Not moved** (blocked by `std::vector` / A1-A2 heap scratch, module-global state and deep cross-TU call trees): lw and sw
+  radiation (SOCRATES, 32k lines), mphys (LSP, about 3.5k lines plus helpers), conv_gr (1.6k lines), bl_exp. Baseline host cost on
+  glob_aqua: lw 3.5 s, mphys 2.4 s, sw 1.6 s, conv_gr 1.5 s, sw_rad_tile 0.85 s, bl_exp 0.48 s.
+- GPU suites: only the known failures (planar default-128-layer and memory cases: agnesi_mountain, bryan_fritsch x2, grabowski_clark,
+  warm3dbubble x2, robert_moist x5, robert_moist_lam x2 and the 300-level case; the two 8-rank 2T LAM cases need `build/cuda80`).
+
