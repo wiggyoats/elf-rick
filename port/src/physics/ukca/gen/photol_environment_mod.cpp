@@ -100,6 +100,8 @@ void photol_init_environ_req(int* error_code_ptr, std::string* error_message_p, 
   using photol_fieldname_mod::fldname_area_cloud_fraction;
   using photol_fieldname_mod::fldname_conv_cloud_base;
   using photol_fieldname_mod::fldname_conv_cloud_top;
+  using photol_fieldname_mod::fldname_conv_cloud_amount;  // hand
+  using photol_fieldname_mod::fldname_conv_cloud_lwp;  // hand
   using photol_fieldname_mod::fldname_cos_latitude;
   using photol_fieldname_mod::fldname_equation_of_time;
   using photol_fieldname_mod::fldname_land_fraction;
@@ -210,8 +212,13 @@ void photol_init_environ_req(int* error_code_ptr, std::string* error_message_p, 
     if ((n_fields <= n_max_fields)) {
       register_env_field(n_fields, std::string(fldname_so4_aitken), group_fullht_real);
     }
-    if ((!photol_config.l_cloud_pc2)) {
-      throw std::runtime_error("photol_init_environ_req: lines 351-359 not ported (not run in the BOMEX reference)");
+    if ((!photol_config.l_cloud_pc2)) {  // hand: lines 351-359 (the convective cloud fields, when PC2 is not the cloud scheme)
+      if ((n_fields <= n_max_fields)) {
+        register_env_field(n_fields, std::string(fldname_conv_cloud_amount), group_fullht_real);
+      }
+      if ((n_fields <= n_max_fields)) {
+        register_env_field(n_fields, std::string(fldname_conv_cloud_lwp), group_flat_real);
+      }
     }
   }
   if (((photol_config.i_photol_scheme == i_scheme_fastjx) || photol_config.l_strat_chem)) {
