@@ -89,8 +89,14 @@ const FfslMeshConstants& get_ffsl_mesh_constants(Model& model) {
     psy::invoke(ffsl_k::int_setval_c_annexed_kernel{}, counter, 1);
     for (int depth = 1; depth <= max_halo_depth; ++depth)
       psy::invoke(ffsl_k::face_selector_halo_kernel{}, ew, ns, counter, psy::halo_depth(depth));
-    c.face_selector_ew = ew.data();
-    c.face_selector_ns = ns.data();
+    // copies: a field's data goes back to the field pool when the field dies
+    const auto keep = [](const lfric::FieldT<int>& f, const char* name) {
+      lfric::View<int*> v(name, f.data().extent(0));
+      Kokkos::deep_copy(v, f.data());
+      return v;
+    };
+    c.face_selector_ew = keep(ew, "face_selector_ew");
+    c.face_selector_ns = keep(ns, "face_selector_ns");
   }
 
   // Panel edge distances (compute_panel_edge_dists: panel_edge_dist_kernel on the owned cells).
