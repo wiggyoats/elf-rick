@@ -8,7 +8,9 @@
 #include "physics/kcap.hpp"
 #include "physics/um/modules/cloud_inputs_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_hom_conv.hpp"
+#include "physics/device_physics.hpp"
+#include "physics/kernels/pc2_conv_coupling_cell.hpp"
+#include "physics/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 
@@ -18,108 +20,77 @@ void pc2_conv_coupling_code(int32_t nlayers, int32_t seg_len, const double* thet
                             double* dt_conv_wth, double* dmv_conv_wth, double* dmcl_conv_wth,
                             double* dcfl_conv_wth, double* dcff_conv_wth, double* dbcf_conv_wth, double dt,
                             int32_t ndf_wth, int32_t, const int32_t* map_wth) {
-  using cloud_inputs_mod::dbsdtbs_turb_0;
-  using cloud_inputs_mod::l_pc2_homog_conv_pressure;
-  using planet_constants_mod::kappa;
-  using planet_constants_mod::p_zero;
-
-  const int model_levels = nlayers;
-  const size_t n = seg_len;
-  // Fortran field(map_wth(1,i) + k) is field[map_wth[(i-1)*ndf] - 1 + k]
-  auto m = [&](int i) { return map_wth[(i - 1) * ndf_wth] - 1; };
-
-  std::vector<double> p_work(n), qv_work(n), qcl_work(n), bcf_work(n), cfl_work(n), cff_work(n), t_work(n),
-      t_forcing(n), qv_forcing(n), cfl_forcing(n), p_forcing(n), qv_incr(n), qcl_incr(n), bcf_incr(n),
-      cfl_incr(n), t_incr(n), zeros(n);
-
-  for (int i = 1; i <= seg_len; ++i) zeros[i - 1] = 0.0;
-
-  for (int k = 1; k <= model_levels - 1; ++k) {
-    if (l_pc2_homog_conv_pressure) {
-      for (int i = 1; i <= seg_len; ++i) {
-        const int o = m(i) + k, x = i - 1;
-        p_forcing[x] = pressure_inc_env[o];
-        p_work[x] = p_zero * frpow(exner_wth[o], 1.0 / kappa) - p_forcing[x];
-
-        t_forcing[x] = (theta_wth[o] + dt_conv_wth[o] / exner_wth[o]) * (exner_wth[o] - frpow(p_work[x] / p_zero, kappa));
-        t_work[x] = theta_wth[o] * exner_wth[o] + dt_conv_wth[o] - t_forcing[x];
-
-        qv_forcing[x] = 0.0;
-        cfl_forcing[x] = 0.0;
-
-        qv_work[x] = mv_wth[o] + dmv_conv_wth[o];
-
-        qcl_work[x] = ml_wth[o] + dmcl_conv_wth[o];
-        cfl_work[x] = cfl_wth[o] + dcfl_conv_wth[o];
-        cff_work[x] = cff_wth[o] + dcff_conv_wth[o];
-        bcf_work[x] = bcf_wth[o] + dbcf_conv_wth[o];
-
-        t_incr[x] = 0.0;
-        qv_incr[x] = 0.0;
-        qcl_incr[x] = 0.0;
-        cfl_incr[x] = 0.0;
-        bcf_incr[x] = 0.0;
-      }
-    } else {
-      for (int i = 1; i <= seg_len; ++i) {
-        const int o = m(i) + k, x = i - 1;
-        p_work[x] = p_zero * frpow(exner_wth[o], 1.0 / kappa);
-
-        t_work[x] = theta_wth[o] * exner_wth[o];
-
-        qv_work[x] = mv_wth[o];
-
-        qcl_work[x] = ml_wth[o] + dmcl_conv_wth[o];
-        cfl_work[x] = cfl_wth[o] + dcfl_conv_wth[o];
-        cff_work[x] = cff_wth[o] + dcff_conv_wth[o];
-        bcf_work[x] = bcf_wth[o] + dbcf_conv_wth[o];
-
-        t_forcing[x] = dt_conv_wth[o];
-        qv_forcing[x] = dmv_conv_wth[o];
-        cfl_forcing[x] = dcfl_conv_wth[o];
-        p_forcing[x] = 0.0;
-
-        t_incr[x] = 0.0;
-        qv_incr[x] = 0.0;
-        qcl_incr[x] = 0.0;
-        cfl_incr[x] = 0.0;
-        bcf_incr[x] = 0.0;
-      }
-    }
-
-    pc2_hom_conv(p_work.data(), dt, t_work.data(), qv_work.data(), qcl_work.data(), bcf_work.data(),
-                 cfl_work.data(), cff_work.data(), t_forcing.data(), qv_forcing.data(), zeros.data(),
-                 p_forcing.data(), cfl_forcing.data(), t_incr.data(), qv_incr.data(), qcl_incr.data(),
-                 bcf_incr.data(), cfl_incr.data(), dbsdtbs_turb_0, 0.0, seg_len);
-
-    // Recast back to LFRic space
-    for (int i = 1; i <= seg_len; ++i) {
-      const int o = m(i) + k, x = i - 1;
-      dt_conv_wth[o] = dt_conv_wth[o] + t_incr[x];
-      dmv_conv_wth[o] = dmv_conv_wth[o] + qv_incr[x];
-      dmcl_conv_wth[o] = dmcl_conv_wth[o] + qcl_incr[x];
-      dcfl_conv_wth[o] = dcfl_conv_wth[o] + cfl_incr[x];
-      dbcf_conv_wth[o] = dbcf_conv_wth[o] + bcf_incr[x];
-    }
-  }
-
-  // Set level 0 increment such that theta increment will equal level 1
-  for (int i = 1; i <= seg_len; ++i) {
-    const int o = m(i);
-    dt_conv_wth[o + 0] = dt_conv_wth[o + 1] * exner_wth[o + 0] / exner_wth[o + 1];
-    dmv_conv_wth[o + 0] = dmv_conv_wth[o + 1];
-    dmcl_conv_wth[o + 0] = dmcl_conv_wth[o + 1];
-    dcfl_conv_wth[o + 0] = dcfl_conv_wth[o + 1];
-    dbcf_conv_wth[o + 0] = dbcf_conv_wth[o + 1];
-  }
+  const Pc2ConvCouplingCfg cfg = Pc2ConvCouplingCfg::make(qsat_data_real64_mod::es_wat);
+  std::vector<double> scratch(pc2_conv_coupling_scratch_doubles(seg_len));
+  pc2_conv_coupling_cell(cfg, scratch.data(), nlayers, seg_len, theta_wth, mv_wth, ml_wth, cfl_wth, cff_wth, bcf_wth,
+                         exner_wth, pressure_inc_env, dt_conv_wth, dmv_conv_wth, dmcl_conv_wth, dcfl_conv_wth,
+                         dcff_conv_wth, dbcf_conv_wth, dt, ndf_wth, map_wth);
 }
 
+namespace pc2_conv_coupling_dev {
+
+// One thread per column (a seg_len of 1); the arrays are in managed memory. (In a named namespace: nvcc kernels take no
+// types from an unnamed one.)
+struct Device {
+  Pc2ConvCouplingCfg cfg;
+  int32_t nlayers, ndf_wth;
+  double dt;
+  const double *theta, *mv, *ml, *cfl, *cff, *bcf, *exner, *pinc;
+  double *dt_conv, *dmv, *dmcl, *dcfl, *dcff, *dbcf;
+  const int32_t* map_wth;
+  double* scratch;
+  std::size_t stride;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {
+    pc2_conv_coupling_cell(cfg, scratch + std::size_t(c) * stride, nlayers, 1, theta, mv, ml, cfl, cff, bcf, exner, pinc,
+                           dt_conv, dmv, dmcl, dcfl, dcff, dbcf, dt, ndf_wth, map_wth + std::size_t(c) * ndf_wth);
+  }
+};
+
+}  // namespace pc2_conv_coupling_dev
+
 namespace {
+
+void run_device(kcap::Record& r, const Pc2ConvCouplingCfg& cfg) {
+  using pc2_conv_coupling_dev::Device;
+  const int ncol = r.i4s("ncell_2d_no_halos");
+  if (ncol <= 0) return;
+  Device f;
+  f.cfg = cfg;
+  f.nlayers = r.i4s("nlayers_theta_latest");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.dt = r.r8s("dt");
+  int slot = 0;
+  const auto in = [&](const char* name) { return devphys::mirror(r, name, slot++); };
+  const auto theta = in("theta_latest_data"), mv = in("mr_data"), ml = in("mr_1_data"), cfl = in("liquid_fraction_data"),
+             cff = in("frozen_fraction_data"), bcf = in("bulk_fraction_data"), exner = in("exner_wth_data"),
+             pinc = in("pressure_inc_env_data"), dt_conv = in("dt_conv_data"), dmv = in("dmv_conv_data"),
+             dmcl = in("dmcl_conv_data"), dcfl = in("dcfl_conv_data"), dcff = in("dcff_conv_data"),
+             dbcf = in("dbcf_conv_data"), map = in("map_wtheta");
+  f.theta = theta.ptr<double>(); f.mv = mv.ptr<double>(); f.ml = ml.ptr<double>(); f.cfl = cfl.ptr<double>();
+  f.cff = cff.ptr<double>(); f.bcf = bcf.ptr<double>(); f.exner = exner.ptr<double>(); f.pinc = pinc.ptr<double>();
+  f.dt_conv = dt_conv.ptr<double>(); f.dmv = dmv.ptr<double>(); f.dmcl = dmcl.ptr<double>();
+  f.dcfl = dcfl.ptr<double>(); f.dcff = dcff.ptr<double>(); f.dbcf = dbcf.ptr<double>();
+  f.map_wth = map.ptr<int32_t>();
+  f.stride = pc2_conv_coupling_scratch_doubles(1);
+  f.scratch = static_cast<double*>(devphys::scratch(slot, std::size_t(ncol) * f.stride * sizeof(double)));
+  Kokkos::parallel_for("pc2_conv_coupling_device", Kokkos::RangePolicy<Kokkos::DefaultExecutionSpace>(0, ncol), f);
+  devphys::wait();
+  for (const auto* m : {&dt_conv, &dmv, &dmcl, &dcfl, &dcff, &dbcf}) m->out();
+  for (const auto* m : {&theta, &mv, &ml, &cfl, &cff, &bcf, &exner, &pinc}) m->done();
+}
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   cloud_inputs_mod::init_pc2_conv(ctx.config);
   cloud_inputs_mod::init_pc2_homog_g_method(ctx.config);
+
+  if (devphys::enabled()) {
+    const Pc2ConvCouplingCfg cfg = Pc2ConvCouplingCfg::make(devphys::qsat_es_wat());
+    if (cfg.hom.supported()) {
+      run_device(r, cfg);
+      return;
+    }
+  }
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
   // parallel (physics/column_chunks.hpp).
@@ -137,5 +108,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("pc2_conv_coupling", run);
+LFRIC_KCAP_DEVICE_KERNEL("pc2_conv_coupling");
 
 }  // namespace lfric::physics
