@@ -6,12 +6,14 @@
 
 #include <Kokkos_Core.hpp>
 
+#include <atomic>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "infrastructure/constants.hpp"
@@ -21,6 +23,43 @@
 namespace lfric {
 
 using FieldData = lfric::View<r_def*>;
+
+namespace field_pool_detail {
+// A pooled view handed out again must read as zeros, as a new field does. The zeroing used to be a Kokkos deep_copy,
+// a kernel launch and a fence for each of the 31,000 fields a run makes (35 to 50 us each). It is now deferred: the
+// allocation only records the block, and the next call to any field's data() (every access to field values starts
+// there) zeroes all recorded blocks with cudaMemsetAsync on the default stream and waits once. A device loop
+// launched after that is ordered behind the memsets on the same stream; host code is behind the wait.
+struct Pending {
+  std::mutex mutex;
+  std::vector<std::pair<void*, std::size_t>> blocks;
+  std::atomic<bool> any{false};
+};
+inline Pending& pending() {
+  static Pending* p = new Pending;
+  return *p;
+}
+inline bool deferred_zero() {
+#ifdef KOKKOS_ENABLE_CUDA
+  static const bool on = std::getenv("LFRIC_EAGER_FIELD_ZERO") == nullptr;
+  return on;
+#else
+  return false;
+#endif
+}
+inline void flush_pending_zeros() {
+#ifdef KOKKOS_ENABLE_CUDA
+  Pending& p = pending();
+  std::lock_guard<std::mutex> lock(p.mutex);
+  if (!p.any.load(std::memory_order_relaxed)) return;
+  const cudaStream_t stream = Kokkos::DefaultExecutionSpace().cuda_stream();
+  for (const auto& b : p.blocks) cudaMemsetAsync(b.first, 0, b.second, stream);
+  cudaStreamSynchronize(stream);
+  p.blocks.clear();
+  p.any.store(false, std::memory_order_relaxed);
+#endif
+}
+}  // namespace field_pool_detail
 
 // Copies of a field refer to the same data and halo state, like Kokkos views.
 template <class Real>
@@ -77,7 +116,14 @@ class FieldT {
       }
     }
     if (d.is_allocated()) {
-      Kokkos::deep_copy(d, Real(0));
+      if (field_pool_detail::deferred_zero()) {
+        auto& pend = field_pool_detail::pending();
+        std::lock_guard<std::mutex> lock(pend.mutex);
+        pend.blocks.emplace_back(static_cast<void*>(d.data()), d.span() * sizeof(Real));
+        pend.any.store(true, std::memory_order_relaxed);
+      } else {
+        Kokkos::deep_copy(d, Real(0));
+      }
     } else {
       d = Data(name, n);
     }
@@ -96,7 +142,10 @@ class FieldT {
   const std::string& name() const { return name_; }
   const FunctionSpace& fs() const { return *fs_; }
   std::shared_ptr<const FunctionSpace> fs_ptr() const { return fs_; }
-  const Data& data() const { return data_; }
+  const Data& data() const {
+    if (field_pool_detail::pending().any.load(std::memory_order_relaxed)) field_pool_detail::flush_pending_zeros();
+    return data_;
+  }
   int ndata() const { return fs_->ndata(); }  // values per dof (multidata fields)
 
   // The same data and halo state seen through another space that numbers its
@@ -115,7 +164,7 @@ class FieldT {
   }
   bool is_dirty(int depth) const { return (*halo_dirty_)[depth - 1]; }
   void halo_exchange(int depth) const {
-    fs_->halo_routing(depth).exchange(data_);
+    fs_->halo_routing(depth).exchange(data());
     set_clean(depth);
   }
 
