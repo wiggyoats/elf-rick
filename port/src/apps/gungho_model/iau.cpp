@@ -749,11 +749,14 @@ void iau_initialise(Model& model) {
     read_set_context(model, st->bcorr, basename(iau.bcorr_path), "iau_bcorr_fields", iau.bcorr_path, step0);
   }
   // initialise_model_data
-  log_event("IAU: read file in initialise");
-  read_set_xios(model, st->ainc, true);
-  if (iau.use_pertinc) {
-    log_event("IAU: read pertinc file in initialise");
-    read_set_xios(model, st->pert, true);
+  // (a DA outer loop application, iau_outerloop, reads nothing here: its caller supplies the analysis increments; the collections stay)
+  if (!iau.outerloop) {
+    log_event("IAU: read file in initialise");
+    read_set_xios(model, st->ainc, true);
+    if (iau.use_pertinc) {
+      log_event("IAU: read pertinc file in initialise");
+      read_set_xios(model, st->pert, true);
+    }
   }
   atm::Store& store = model.atm->store;
   namespace jc = lfric::physics::jules_control_init_mod;
@@ -781,7 +784,8 @@ void iau_initial_update(Model& model) {
   IauState& st = *model.iau;
   // gungho_driver's initialise: the analysis increments of the modes 'instantaneous' and 'time_mixed' are added to the initial state
   // (the weight 1 of the instantaneous mode, or of time_mixed), then the land-surface and SST increments; each collection is then removed
-  if (s.iau.mode == "instantaneous" || s.iau.mode == "time_mixed") {
+  // (iau_outerloop: not added, and the collection is not removed)
+  if ((s.iau.mode == "instantaneous" || s.iau.mode == "time_mixed") && !s.iau.outerloop) {
     update_iau(model, model.config.time.timestep_start, true, false, false, false);
     st.ainc = IncSet{};  // remove_field_collection("iau_fields")
   }

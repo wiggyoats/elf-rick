@@ -27,6 +27,8 @@
 
 namespace gungho_model {
 
+namespace ancil { struct SurfaceAltitude; }
+
 using lfric::r_def;
 
 // The parts of the &transport namelist the port reads.
@@ -257,7 +259,7 @@ PwLinearWind pw_linear;
     std::string mode = "instantaneous", path;  // &iau iau_mode; &files iau_path
     bool pc2 = false, wet_density = false;
     bool tendency_ainc = false, tendency_pertinc = false, tendency_addinf = false, tendency_bcorr = false;
-    bool use_pertinc = false, use_addinf = false, use_bcorr = false, use_level_one_temp = false, ainc_multifile = false;
+    bool use_pertinc = false, use_addinf = false, use_bcorr = false, use_level_one_temp = false, ainc_multifile = false, outerloop = false;
     bool surf = false, sst = false;  // section_choice iau_surf, iau_sst
     std::string pert_path, addinf_path, bcorr_path, surf_path, sst_path;  // &files iau_pert_path, ...
     std::vector<File> ainc_io, addinf_io, bcorr_io;
@@ -444,6 +446,7 @@ struct Model {
   std::shared_ptr<PhysicsFields> physics;                  // derived fields of physics, when use_physics
   std::shared_ptr<AtmPhysics> atm;                         // lfric_atm's UM and JULES schemes, when um_physics
   std::shared_ptr<IauState> iau;                           // the analysis increments, when section_choice iau
+  std::shared_ptr<ancil::SurfaceAltitude> surface_altitude;  // the surface altitude read from the ancillary (orog_init_option 'ancil'): the nudging mesh's orography is mapped from it
   std::unique_ptr<MeshLevel> nudging_level;                // coarse nudging: the nudging mesh, made before the I/O context closes (its domains) and taken by the nudging state
   std::shared_ptr<NudgingState> nudging;                   // the nudging reference fields, when theta_forcing is 'nudging'
   std::shared_ptr<EnergyCorrection> encorr;                // the energy correction's state, when encorr_usage is not 'none'
