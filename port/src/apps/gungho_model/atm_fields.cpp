@@ -11,6 +11,8 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "physics/device_physics.hpp"
+
 namespace gungho_model::atm {
 namespace kcap = lfric::kcap;
 
@@ -413,6 +415,13 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
                                std::to_string(spaces.size()));
   }
   kcap::Record rec;
+  // A kernel with a device runner gets the fields by reference (they are in managed memory), unless two of its
+  // arguments are the same field: copies would keep them apart, references would not.
+  bool zero_copy = kcap::is_device_kernel(key) && lfric::physics::devphys::enabled();
+  if (zero_copy) {
+    std::set<const Fld*> seen;
+    for (const auto& kv : by_psy) zero_copy = zero_copy && seen.insert(kv.second).second;
+  }
   const int stop = loop_stop < 0 ? nowned : loop_stop;
   std::size_t triple = 0;
   rec.put_i4("kcap_loop_start", 1);
@@ -535,6 +544,8 @@ void Store::call(const std::string& key, const std::map<std::string, Sc>& sc, co
         Fld& f = *it->second;
         if (f.is_int)
           rec.put_i4(n, f.i.data(), f.i.size());
+        else if (zero_copy)
+          rec.put_r8_ref(n, f.r.data(), f.r.size());
         else
           rec.put_r8(n, f.r.data(), f.r.size());
       } else {

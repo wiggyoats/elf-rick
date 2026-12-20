@@ -20,6 +20,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -35,15 +36,21 @@ struct Array {
   int32_t type = 0, rank = 0;
   std::array<int32_t, 3> shape{1, 1, 1};
   std::vector<unsigned char> bytes;
+  // An array held by reference (Record::put_r8_ref): the values stay in the caller's memory (bytes is empty).
+  unsigned char* ext = nullptr;
+  std::size_t ext_bytes = 0;
 
   std::size_t count() const { return std::size_t(shape[0]) * shape[1] * shape[2]; }
   std::size_t elem_size() const { return (type == R8 || type == I8) ? 8 : 4; }
-  double* r8() { check(R8); return reinterpret_cast<double*>(bytes.data()); }
-  float* r4() { check(R4); return reinterpret_cast<float*>(bytes.data()); }
-  int32_t* i4() { check(I4); return reinterpret_cast<int32_t*>(bytes.data()); }
-  int64_t* i8() { check(I8); return reinterpret_cast<int64_t*>(bytes.data()); }
+  unsigned char* data() { return ext ? ext : bytes.data(); }
+  const unsigned char* data() const { return ext ? ext : bytes.data(); }
+  std::size_t size_bytes() const { return ext ? ext_bytes : bytes.size(); }
+  double* r8() { check(R8); return reinterpret_cast<double*>(data()); }
+  float* r4() { check(R4); return reinterpret_cast<float*>(data()); }
+  int32_t* i4() { check(I4); return reinterpret_cast<int32_t*>(data()); }
+  int64_t* i8() { check(I8); return reinterpret_cast<int64_t*>(data()); }
   // Logicals are stored as int32 0/1.
-  int32_t* l4() { check(L4); return reinterpret_cast<int32_t*>(bytes.data()); }
+  int32_t* l4() { check(L4); return reinterpret_cast<int32_t*>(data()); }
 
  private:
   void check(int32_t t) const {
@@ -70,6 +77,10 @@ struct Record {
   // (ndf, ncells)); default 1-D.
   void put_r8(const std::string& name, const double* p, std::size_t n, std::array<int32_t, 3> shape = {0, 0, 0});
   void put_r8(const std::string& name, double x) { put_r8(name, &x, 1); }
+  // As put_r8, but the record refers to the caller's array instead of copying it (the kernel then reads and writes it
+  // in place, and take_r8 into the same array does nothing). The array must stay alive and must not be named twice in
+  // one record. Used for the kernels that run on the device, with the field data in managed memory.
+  void put_r8_ref(const std::string& name, double* p, std::size_t n);
   void put_i4(const std::string& name, const int32_t* p, std::size_t n, std::array<int32_t, 3> shape = {0, 0, 0});
   void put_i4(const std::string& name, int32_t x) { put_i4(name, &x, 1); }
   void put_l4(const std::string& name, bool x);
@@ -117,11 +128,22 @@ struct Registrar {
   Registrar(const char* kernel, Runner r) { registry()[kernel] = std::move(r); }
 };
 
+// Kernels with a device runner (physics/device_physics.hpp): the integration can give them its field arrays by
+// reference. A kernel marks itself with LFRIC_KCAP_DEVICE_KERNEL("name") next to its LFRIC_KCAP_KERNEL.
+std::set<std::string>& device_kernels();
+struct DeviceRegistrar {
+  explicit DeviceRegistrar(const char* kernel) { device_kernels().insert(kernel); }
+};
+// Whether call site <key> (e.g. "pc2_checks.2") is of a kernel with a device runner.
+bool is_device_kernel(const std::string& key);
+
 }  // namespace lfric::kcap
 
 #define LFRIC_KCAP_CONCAT2(a, b) a##b
 #define LFRIC_KCAP_CONCAT(a, b) LFRIC_KCAP_CONCAT2(a, b)
 // Registers the runner for a kernel (the name without _code, e.g.
 // "pc2_checks"); it is used for every call site of that kernel.
+#define LFRIC_KCAP_DEVICE_KERNEL(kernel) \
+  static ::lfric::kcap::DeviceRegistrar LFRIC_KCAP_CONCAT(kcap_device_registrar_, __LINE__)(kernel)
 #define LFRIC_KCAP_KERNEL(kernel, runner) \
   static ::lfric::kcap::Registrar LFRIC_KCAP_CONCAT(kcap_registrar_, __LINE__)(kernel, runner)

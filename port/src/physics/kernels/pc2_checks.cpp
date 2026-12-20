@@ -1,14 +1,17 @@
-// pc2_checks_kernel_mod (lfric_atm), ported bit for bit.
+// pc2_checks_kernel_mod (lfric_atm), ported bit for bit. The column code is in pc2_checks_cell.hpp, shared by the host
+// and the device runner (CUDA builds run the columns on the device unless LFRIC_PHYS_DEVICE=0).
 #include "physics/kernels/pc2_checks.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
 #include "physics/column_chunks.hpp"
+#include "physics/device_physics.hpp"
+#include "physics/fortran.hpp"
 #include "physics/kcap.hpp"
+#include "physics/kernels/pc2_checks_cell.hpp"
 #include "physics/um/modules/pc2_checks_options_mod.hpp"
 #include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_checks.hpp"
+#include "physics/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 
@@ -19,79 +22,85 @@ void pc2_checks_code(int32_t nlayers, const double* mv_wth, const double* ml_wth
                      double* dmci_response_wth, double* dms_response_wth, double* dcfl_response_wth,
                      double* dcff_response_wth, double* dbcf_response_wth, int32_t, int32_t, const int32_t* map_wth,
                      int32_t, int32_t, const int32_t* map_w3) {
-  using planet_constants_mod::kappa;
-  using planet_constants_mod::p_zero;
-
-  // Fortran field(map(1) + k) is w[k] with w = field + map[0] - 1.
-  const double* mv = mv_wth + map_wth[0] - 1;
-  const double* ml = ml_wth + map_wth[0] - 1;
-  const double* mi = mi_wth + map_wth[0] - 1;
-  const double* ms = ms_wth + map_wth[0] - 1;
-  const double* cfl = cfl_wth + map_wth[0] - 1;
-  const double* cff = cff_wth + map_wth[0] - 1;
-  const double* bcf = bcf_wth + map_wth[0] - 1;
-  const double* theta = theta_wth + map_wth[0] - 1;
-  const double* exner = exner_wth + map_wth[0] - 1;
-  const double* exner3 = exner_w3 + map_w3[0] - 1;
-  double* dtheta = dtheta_response_wth + map_wth[0] - 1;
-  double* dmv = dmv_response_wth + map_wth[0] - 1;
-  double* dmcl = dmcl_response_wth + map_wth[0] - 1;
-  double* dmci = dmci_response_wth + map_wth[0] - 1;
-  double* dms = dms_response_wth + map_wth[0] - 1;
-  double* dcfl = dcfl_response_wth + map_wth[0] - 1;
-  double* dcff = dcff_response_wth + map_wth[0] - 1;
-  double* dbcf = dbcf_response_wth + map_wth[0] - 1;
-
-  const int row_length = 1, rows = 1, model_levels = nlayers;
-  // *_work(1,1,k) is work[k-1]
-  std::vector<double> qv(nlayers), qcl(nlayers), qcf(nlayers), cfl_work(nlayers), cff_work(nlayers),
-      bcf_work(nlayers), t_work(nlayers), theta_work(nlayers), qcf2(nlayers), p_theta_levels(nlayers),
-      p_rho_levels(nlayers);
-
-  for (int k = 1; k <= nlayers; ++k) {
-    t_work[k - 1] = theta[k] * exner[k];
-    p_theta_levels[k - 1] = p_zero * frpow(exner[k], 1.0 / kappa);
-    p_rho_levels[k - 1] = p_zero * frpow(exner3[k - 1], 1.0 / kappa);
-    qv[k - 1] = mv[k];
-    qcl[k - 1] = ml[k];
-    qcf[k - 1] = ms[k];
-    qcf2[k - 1] = mi[k];
-    bcf_work[k - 1] = bcf[k];
-    cfl_work[k - 1] = cfl[k];
-    cff_work[k - 1] = cff[k];
-  }
-
-  pc2_checks(p_theta_levels.data(), p_rho_levels.data(), t_work.data(), bcf_work.data(), cfl_work.data(),
-             cff_work.data(), qv.data(), qcl.data(), qcf.data(), pc2_checks_options_mod::l_mr_physics, row_length,
-             rows, model_levels, qcf2.data());
-
-  for (int k = 1; k <= nlayers; ++k) {
-    theta_work[k - 1] = t_work[k - 1] / exner[k];
-    dtheta[k] = theta_work[k - 1] - theta[k];
-    dmv[k] = qv[k - 1] - mv[k];
-    dmcl[k] = qcl[k - 1] - ml[k];
-    dmci[k] = qcf2[k - 1] - mi[k];
-    dms[k] = qcf[k - 1] - ms[k];
-    dcfl[k] = cfl_work[k - 1] - cfl[k];
-    dcff[k] = cff_work[k - 1] - cff[k];
-    dbcf[k] = bcf_work[k - 1] - bcf[k];
-  }
-
-  dtheta[0] = dtheta[1];
-  dmv[0] = dmv[1];
-  dmcl[0] = dmcl[1];
-  dmci[0] = dmci[1];
-  dms[0] = dms[1];
-  dcfl[0] = dcfl[1];
-  dcff[0] = dcff[1];
-  dbcf[0] = dbcf[1];
+  const Pc2ChecksCfg cfg =
+      Pc2ChecksCfg::make(pc2_checks_options_mod::l_mr_physics, qsat_data_real64_mod::es_wat);
+  std::vector<double> scratch(pc2_checks_scratch_doubles(nlayers));
+  pc2_checks_cell(cfg, planet_constants_mod::kappa, planet_constants_mod::p_zero, scratch.data(), nlayers, mv_wth,
+                  ml_wth, mi_wth, ms_wth, cfl_wth, cff_wth, bcf_wth, theta_wth, exner_wth, exner_w3,
+                  dtheta_response_wth, dmv_response_wth, dmcl_response_wth, dmci_response_wth, dms_response_wth,
+                  dcfl_response_wth, dcff_response_wth, dbcf_response_wth, map_wth, map_w3);
 }
 
+namespace pc2_checks_dev {
+
+// One thread per column; the arrays are in managed memory. (In a named namespace: nvcc kernels take no types from
+// an unnamed one.)
+struct Pc2ChecksDevice {
+  Pc2ChecksCfg cfg;
+  double kappa, p_zero;
+  int32_t nlayers, ndf_wth, ndf_w3, first;
+  const double *mv, *ml, *mi, *ms, *cfl, *cff, *bcf, *theta, *exner, *exner3;
+  double *dtheta, *dmv, *dmcl, *dmci, *dms, *dcfl, *dcff, *dbcf;
+  const int32_t *map_wth, *map_w3;
+  double* scratch;
+  std::size_t stride;
+  KOKKOS_INLINE_FUNCTION void operator()(const int i) const {
+    const int32_t cell = first + i;
+    pc2_checks_cell(cfg, kappa, p_zero, scratch + std::size_t(i) * stride, nlayers, mv, ml, mi, ms, cfl, cff, bcf,
+                    theta, exner, exner3, dtheta, dmv, dmcl, dmci, dms, dcfl, dcff, dbcf,
+                    map_wth + std::size_t(cell - 1) * ndf_wth, map_w3 + std::size_t(cell - 1) * ndf_w3);
+  }
+};
+
+}  // namespace pc2_checks_dev
+
 namespace {
+
+void run_device(kcap::Record& r, const kcap::Context& ctx) {
+  using pc2_checks_dev::Pc2ChecksDevice;
+  (void)ctx;
+  const int32_t first = r.i4s("kcap_loop_start"), last = r.i4s("kcap_loop_stop");
+  if (last < first) return;
+  Pc2ChecksDevice f;
+  f.cfg = Pc2ChecksCfg::make(pc2_checks_options_mod::l_mr_physics, devphys::qsat_es_wat());
+  f.kappa = planet_constants_mod::kappa;
+  f.p_zero = planet_constants_mod::p_zero;
+  f.nlayers = r.i4s("nlayers_mr");
+  f.ndf_wth = r.i4s("ndf_wtheta");
+  f.ndf_w3 = r.i4s("ndf_w3");
+  f.first = first;
+  int slot = 0;
+  const auto in = [&](const char* name) { return devphys::mirror(r, name, slot++); };
+  const auto mv = in("mr_data"), ml = in("mr_1_data"), mi = in("mr_2_data"), ms = in("mr_3_data"),
+             cfl = in("liquid_fraction_data"), cff = in("frozen_fraction_data"), bcf = in("bulk_fraction_data"),
+             theta = in("theta_data"), exner = in("exner_in_wth_data"), exner3 = in("exner_data"),
+             dtheta = in("dtheta_pc2_inc_data"), dmv = in("dmv_pc2_inc_data"), dmcl = in("dmcl_pc2_inc_data"),
+             dmci = in("dmci_pc2_inc_data"), dms = in("dms_pc2_inc_data"), dcfl = in("dcfl_pc2_inc_data"),
+             dcff = in("dcff_pc2_inc_data"), dbcf = in("dbcf_pc2_inc_data"), map_wth = in("map_wtheta"),
+             map_w3 = in("map_w3");
+  f.mv = mv.ptr<double>(); f.ml = ml.ptr<double>(); f.mi = mi.ptr<double>(); f.ms = ms.ptr<double>();
+  f.cfl = cfl.ptr<double>(); f.cff = cff.ptr<double>(); f.bcf = bcf.ptr<double>(); f.theta = theta.ptr<double>();
+  f.exner = exner.ptr<double>(); f.exner3 = exner3.ptr<double>();
+  f.dtheta = dtheta.ptr<double>(); f.dmv = dmv.ptr<double>(); f.dmcl = dmcl.ptr<double>(); f.dmci = dmci.ptr<double>();
+  f.dms = dms.ptr<double>(); f.dcfl = dcfl.ptr<double>(); f.dcff = dcff.ptr<double>(); f.dbcf = dbcf.ptr<double>();
+  f.map_wth = map_wth.ptr<int32_t>();
+  f.map_w3 = map_w3.ptr<int32_t>();
+  const int ncol = last - first + 1;
+  f.stride = pc2_checks_scratch_doubles(f.nlayers);
+  f.scratch = static_cast<double*>(devphys::scratch(slot, std::size_t(ncol) * f.stride * sizeof(double)));
+  Kokkos::parallel_for("pc2_checks_device", Kokkos::RangePolicy<Kokkos::DefaultExecutionSpace>(0, ncol), f);
+  devphys::wait();
+  for (const auto* m : {&dtheta, &dmv, &dmcl, &dmci, &dms, &dcfl, &dcff, &dbcf}) m->out();
+  for (const auto* m : {&mv, &ml, &mi, &ms, &cfl, &cff, &bcf, &theta, &exner, &exner3}) m->done();
+}
 
 void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   pc2_checks_options_mod::init(ctx.config);
+  if (devphys::enabled()) {
+    run_device(r, ctx);
+    return;
+  }
 
   const int32_t ndf_wth = r.i4s("ndf_wtheta"), ndf_w3 = r.i4s("ndf_w3");
   // The cells are independent (each writes only its own column), so they run in parallel.
@@ -110,5 +119,6 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
 }  // namespace
 
 LFRIC_KCAP_KERNEL("pc2_checks", run);
+LFRIC_KCAP_DEVICE_KERNEL("pc2_checks");
 
 }  // namespace lfric::physics

@@ -67,6 +67,22 @@ void Record::put_r8(const std::string& name, const double* p, std::size_t n, std
   args.push_back(std::move(a));
 }
 
+void Record::put_r8_ref(const std::string& name, double* p, std::size_t n) {
+  Array a;
+  a.name = name;
+  a.type = R8;
+  a.rank = n == 1 ? 0 : 1;
+  a.shape = {int32_t(n), 1, 1};
+  a.ext = reinterpret_cast<unsigned char*>(p);
+  a.ext_bytes = n * 8;
+  for (auto& x : args)
+    if (x.name == name) {
+      x = std::move(a);
+      return;
+    }
+  args.push_back(std::move(a));
+}
+
 void Record::put_i4(const std::string& name, const int32_t* p, std::size_t n, std::array<int32_t, 3> shape) {
   Array a;
   a.name = name;
@@ -98,7 +114,8 @@ void Record::take_r8(const std::string& name, double* p) const {
   for (const auto& a : args)
     if (a.name == name) {
       if (a.type != R8) throw std::runtime_error("kcap: argument " + name + " is not real64");
-      std::memcpy(p, a.bytes.data(), a.bytes.size());
+      if (a.ext == reinterpret_cast<const unsigned char*>(p)) return;  // held by reference: already there
+      std::memcpy(p, a.data(), a.size_bytes());
       return;
     }
   throw std::runtime_error("kcap: no argument " + name + " in the record");
@@ -128,7 +145,7 @@ void write(const std::string& path, const Record& r) {
     out.write(reinterpret_cast<const char*>(&a.type), 4);
     out.write(reinterpret_cast<const char*>(&a.rank), 4);
     out.write(reinterpret_cast<const char*>(a.shape.data()), 12);
-    out.write(reinterpret_cast<const char*>(a.bytes.data()), std::streamsize(a.bytes.size()));
+    out.write(reinterpret_cast<const char*>(a.data()), std::streamsize(a.size_bytes()));
   }
 }
 
@@ -198,6 +215,13 @@ void call(const std::string& key, Record& rec, const NamelistFile& config) {
   it->second(rec, ctx);
   if (cap) write(base + "_out.bin", rec);
 }
+
+std::set<std::string>& device_kernels() {
+  static std::set<std::string> s;
+  return s;
+}
+
+bool is_device_kernel(const std::string& key) { return device_kernels().count(key.substr(0, key.find('.'))) > 0; }
 
 std::map<std::string, Runner>& registry() {
   static std::map<std::string, Runner> r;

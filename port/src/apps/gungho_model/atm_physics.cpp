@@ -2339,8 +2339,8 @@ void AtmPhysics::pc2_conv_coupling_alg() {
   if (nml_.get_logical("microphysics", "microphysics_casim", false) && sections().cv_scheme != "comorph") {
     // casim_conv_inc: any convective source goes to the ice cloud and a sink is taken from the snow
     inc_X_plus_Y(store[mrn(imr_ci)], store["dms_conv"]);
-    std::vector<double>& ci = store[mrn(imr_ci)].r;
-    std::vector<double>& sn = store[mrn(imr_s)].r;
+    auto& ci = store[mrn(imr_ci)].r;
+    auto& sn = store[mrn(imr_s)].r;
     for (std::size_t i = 0; i < ci.size(); ++i)
       if (ci[i] < 0.0) {
         sn[i] = sn[i] + ci[i];
