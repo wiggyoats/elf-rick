@@ -1,6 +1,6 @@
 // hail_diag_fast_mod (hail_diag_fast_mod.f90): module hail_diagnostic_fast_mod. Not ported (hail diagnostics).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

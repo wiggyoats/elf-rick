@@ -1,7 +1,7 @@
 // conv_diag_comp_6a (UM convection/conv_diag_comp-6a.f90): convective diagnosis on the unstable points.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

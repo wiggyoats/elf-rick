@@ -2,9 +2,9 @@
 // to the SOCRATES mirror's, the exclusion tables are copied into UKCA-typed arrays by sync() (before each kernel).
 #pragma once
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/ukca/types.hpp"
+#include "support/cm_rt.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "ukca/types.hpp"
 
 namespace lfric::physics::uk::socrates_init_mod {
 

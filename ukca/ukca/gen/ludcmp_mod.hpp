@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
 
 namespace lfric::physics::uk {
 

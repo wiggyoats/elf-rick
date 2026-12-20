@@ -1,9 +1,9 @@
 // Port of CASIM ice_accretion.f90 (module ice_accretion; routine iacc).
 // The optional params_snow is a pointer (nullptr when absent). l_process (aerosol processing) and l_rp2_casim throw.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 

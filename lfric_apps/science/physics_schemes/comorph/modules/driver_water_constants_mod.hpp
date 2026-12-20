@@ -4,9 +4,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/comorph/modules/sci_constants_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/comorph/modules/sci_constants_mod.hpp"
 
 namespace lfric::physics::cm::driver_water_constants_mod {
 

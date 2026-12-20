@@ -1,27 +1,27 @@
 // triple_column (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/triple_column.hpp"
+#include "socrates/triple_column.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/set_n_source_coeff.hpp"
-#include "physics/socrates/two_coeff_region.hpp"
-#include "physics/socrates/two_coeff_region_fast_lw.hpp"
-#include "physics/socrates/ir_source.hpp"
-#include "physics/socrates/triple_solar_source.hpp"
-#include "physics/socrates/solver_triple.hpp"
-#include "physics/socrates/solver_triple_hogan.hpp"
-#include "physics/socrates/solver_triple_app_scat.hpp"
-#include "physics/socrates/column_solver.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/set_n_source_coeff.hpp"
+#include "socrates/two_coeff_region.hpp"
+#include "socrates/two_coeff_region_fast_lw.hpp"
+#include "socrates/ir_source.hpp"
+#include "socrates/triple_solar_source.hpp"
+#include "socrates/solver_triple.hpp"
+#include "socrates/solver_triple_hogan.hpp"
+#include "socrates/solver_triple_app_scat.hpp"
+#include "socrates/column_solver.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

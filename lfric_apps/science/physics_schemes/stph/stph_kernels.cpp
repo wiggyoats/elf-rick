@@ -2,13 +2,13 @@
 // kernels its algorithms call. See stph_kernels.hpp. The expressions keep the
 // Fortran's order of operations; integer factors are converted where the
 // Fortran converts them.
-#include "physics/stph/stph_kernels.hpp"
+#include "science/physics_schemes/stph/stph_kernels.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-#include "physics/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics::stph {
 

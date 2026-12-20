@@ -1,19 +1,19 @@
 // opt_prop_ice_cloud (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/opt_prop_ice_cloud.hpp"
+#include "socrates/opt_prop_ice_cloud.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/opt_prop_pade_2_mod.hpp"
-#include "physics/socrates/opt_prop_fu_phf_mod.hpp"
-#include "physics/socrates/opt_prop_baran_mod.hpp"
-#include "physics/socrates/prsc_opt_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/opt_prop_pade_2_mod.hpp"
+#include "socrates/opt_prop_fu_phf_mod.hpp"
+#include "socrates/opt_prop_baran_mod.hpp"
+#include "socrates/prsc_opt_prop.hpp"
 
 namespace lfric::physics {
 

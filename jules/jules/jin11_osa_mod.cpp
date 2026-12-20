@@ -1,18 +1,18 @@
 // Jin11_osa_mod (JULES): the Jin et al. (2011) open-sea albedo.
-#include "physics/jules/jin11_osa_mod.hpp"
+#include "jules/jin11_osa_mod.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
 
 namespace lfric::physics {
 
 namespace {
 
-#include "physics/jules/jin11_tables.inc"
+#include "jules/jin11_tables.inc"
 
 // Jin11_check_inputs
 void Jin11_check_inputs(int nd_points, const double* cosz_in, const double* ws_10m_in, const double* chloro_in,

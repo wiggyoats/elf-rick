@@ -1,7 +1,7 @@
 // pc2_total_cf_mod (UM), bit for bit.
-#include "physics/um/pc2_total_cf.hpp"
+#include "science/physics_schemes/um/pc2_total_cf.hpp"
 
-#include "physics/fortran.hpp"
+#include "support/fortran.hpp"
 
 namespace lfric::physics {
 

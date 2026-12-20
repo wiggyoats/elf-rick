@@ -1,5 +1,5 @@
 // Checks the device build of lfric::glibc_libm against the installed (host) libm, bit for bit.
-//   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I port/src/infrastructure glibc_libm_device_check.cu -o dcheck
+//   nvcc -O2 --fmad=false -std=c++20 -arch=sm_86 -I lfric_core/support glibc_libm_device_check.cu -o dcheck
 //   gpu_run.py -- ./dcheck <exp|log|pow|sin|cos|acos|asin|tan|atan|atan2|log10|all> <millions of random samples> [sweep]
 // Run through gpu_run.py (it is a GPU job).
 #include <cuda_runtime.h>

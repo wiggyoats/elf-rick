@@ -1,39 +1,39 @@
 // physiol (JULES jules/science/surface/physiol_jls_mod.f90).
-#include "physics/jules/physiol_jls.hpp"
+#include "jules/physiol_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/albpft.hpp"
-#include "physics/jules/albpft_jls_mod.hpp"
-#include "physics/jules/cancap.hpp"
-#include "physics/jules/leaf_lit.hpp"
-#include "physics/jules/microbe.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
-#include "physics/jules/modules/jules_irrig_mod.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
-#include "physics/jules/modules/jules_soil_biogeochem_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_urban_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/physiol_util.hpp"
-#include "physics/jules/raero.hpp"
-#include "physics/jules/root_frac.hpp"
-#include "physics/jules/set_soil_alb_components.hpp"
-#include "physics/jules/sf_stom.hpp"
-#include "physics/jules/smc_ext.hpp"
-#include "physics/jules/soil_evap.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/albpft.hpp"
+#include "jules/albpft_jls_mod.hpp"
+#include "jules/cancap.hpp"
+#include "jules/leaf_lit.hpp"
+#include "jules/microbe.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
+#include "jules/modules/jules_irrig_mod.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
+#include "jules/modules/jules_soil_biogeochem_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_urban_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/physiol_util.hpp"
+#include "jules/raero.hpp"
+#include "jules/root_frac.hpp"
+#include "jules/set_soil_alb_components.hpp"
+#include "jules/sf_stom.hpp"
+#include "jules/smc_ext.hpp"
+#include "jules/soil_evap.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -78,7 +78,7 @@ void physiol(int land_pts, V1<int> land_index, int sm_levels, int nsurft, int ns
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;  // tdims%i_start:i_end = 1:t_i_length, j likewise
   constexpr double eps = std::numeric_limits<double>::epsilon();  // EPSILON(0.0)
-  constexpr double rho_water = water_constants_mod::rho_water;
+  constexpr double rho_water = jules_host::water_constants_mod::rho_water;
   const int irrig_tile = jules_irrig_mod::irrig_tile_value;  // irrig_tile(n): imdi in LFRic, never 1
 
   // ---- options that are not ported ----

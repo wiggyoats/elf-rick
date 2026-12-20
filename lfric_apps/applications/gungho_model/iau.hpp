@@ -6,7 +6,7 @@
 // gungho_model.cpp and iau.cpp for what is refused (outerloop, several ranks, iau_ts_start > 1).
 #pragma once
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

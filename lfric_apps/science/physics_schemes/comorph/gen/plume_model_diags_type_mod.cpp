@@ -1,17 +1,17 @@
 // plume_model_diags_type_mod (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/plume_model_diags_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/plume_model_diags_type_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/gen/diag_type_mod.hpp"
-#include "physics/comorph/gen/moist_proc_diags_type_mod.hpp"
-#include "physics/comorph/gen/fields_diags_type_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/gen/diag_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/moist_proc_diags_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/fields_diags_type_mod.hpp"
 
 namespace lfric::physics::cm {
 

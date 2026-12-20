@@ -1,6 +1,6 @@
 // m3_incs (m3_incs.f90): third-moment increments. mu_init of m3_inc_type2 is optional (pointer).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

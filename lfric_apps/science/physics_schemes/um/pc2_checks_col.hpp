@@ -8,11 +8,11 @@
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/qsat_inline.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_inline.hpp"
 
 namespace lfric::physics {
 

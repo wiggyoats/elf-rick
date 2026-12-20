@@ -1,12 +1,12 @@
 // sieve (JULES jules/science/soil/sieve_jls_mod.f90).
-#include "physics/jules/sieve_jls.hpp"
+#include "jules/sieve_jls.hpp"
 
 #include <cmath>
 #include <limits>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
 
 namespace lfric::physics {
 

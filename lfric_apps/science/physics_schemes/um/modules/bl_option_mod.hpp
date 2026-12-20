@@ -7,7 +7,7 @@
 #include <string>
 
 #include "infrastructure/namelist.hpp"
-#include "physics/um/modules/turb_diff_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
 
 namespace lfric::physics::bl_option_mod {
 

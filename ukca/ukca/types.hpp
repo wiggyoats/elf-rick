@@ -3,15 +3,15 @@
 
 #include <string>
 
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::uk {
 
 struct ainfo_data_type;
 struct ainfo_type;
 }  // namespace lfric::physics::uk
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
+#include "ukca/host/atm_fields_bounds_mod.hpp"
 namespace lfric::physics::uk {
 using array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand
 struct asad_flux_defn;

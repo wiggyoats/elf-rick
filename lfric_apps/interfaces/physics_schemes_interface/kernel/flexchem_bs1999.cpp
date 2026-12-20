@@ -1,15 +1,15 @@
 // flexchem_bs1999_kernel_mod (physics_schemes_interface/source/kernel/flexchem_bs1999_kernel_mod.F90): Burrows and Sharp
 // (1999) gas abundances for hot Jupiters. The arithmetic keeps the Fortran's order of operations (gfortran, -Og, no
 // reassociation, no fused multiply-adds).
-#include "physics/kernels/flexchem_bs1999.hpp"
+#include "interfaces/physics_schemes_interface/kernel/flexchem_bs1999.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/gas_list_pcf.hpp"
+#include "support/fortran.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/gas_list_pcf.hpp"
 
 namespace lfric::physics {
 

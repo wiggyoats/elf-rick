@@ -9,11 +9,11 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/idealised.hpp"
-#include "science/kernels.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/kernels.hpp"
 
 namespace gungho_model::siop {
 

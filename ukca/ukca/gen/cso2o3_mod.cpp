@@ -1,16 +1,16 @@
 // cso2o3_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/cso2o3_mod.hpp"
+#include "ukca/gen/cso2o3_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/gen/acso3w_mod.hpp"
-#include "physics/ukca/gen/acssrw_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/gen/acso3w_mod.hpp"
+#include "ukca/gen/acssrw_mod.hpp"
 
 namespace lfric::physics::uk {
 

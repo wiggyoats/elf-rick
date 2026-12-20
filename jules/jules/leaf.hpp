@@ -4,7 +4,7 @@
 // Not ported (throws): photo_farquhar, l_o3_damage (flux_o3 / fo3 are then never touched; o3mol unused).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

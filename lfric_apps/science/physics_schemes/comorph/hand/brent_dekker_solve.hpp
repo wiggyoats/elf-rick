@@ -2,7 +2,7 @@
 // function f_of_x (the Fortran procedure argument).
 #pragma once
 
-#include "physics/comorph/cm_rt.hpp"
+#include "support/cm_rt.hpp"
 
 namespace lfric::physics::cm {
 

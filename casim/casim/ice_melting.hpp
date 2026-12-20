@@ -1,8 +1,8 @@
 // ice_melting (ice_melting.f90): module ice_melting, routine melting.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 

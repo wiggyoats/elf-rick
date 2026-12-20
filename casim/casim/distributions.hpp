@@ -4,8 +4,8 @@
 // query_distributions: qfields(:,:) and cffields(:,:) are assumed-shape dummies: views with lower bounds 1.
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
 
 namespace lfric::physics::casim {
 

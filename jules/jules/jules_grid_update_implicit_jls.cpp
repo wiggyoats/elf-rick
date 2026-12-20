@@ -1,9 +1,9 @@
 // jules_grid_update_implicit (JULES jules/science/surface/jules_grid_update_implicit_jls.f90).
-#include "physics/jules/jules_grid_update_implicit_jls.hpp"
+#include "jules/jules_grid_update_implicit_jls.hpp"
 
-#include "physics/jules/im_sf_pt2_jls.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "jules/im_sf_pt2_jls.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -16,7 +16,7 @@ void jules_grid_update_implicit(int land_pts, int nice_use, V1<int> surft_pts, i
                                 V2<double> dtstar_sea, V2<double> fqw_1, V2<double> ftl_1, V2<double> e_sea,
                                 V2<double> h_sea, V3<double> ice_fract_cat_use, LandState* LS) {
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
-  const double cp = planet_constants_mod::cp;
+  const double cp = jules_host::planet_constants_mod::cp;
 
   // Set up sea ice field depending on nice_use
   if (nice_use > 1) {

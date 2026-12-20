@@ -1,19 +1,19 @@
 // casim_init: the CASIM part of um_physics_init_mod.f90 (the `if (microphysics_casim)` block).
-#include "physics/casim/casim_init.hpp"
+#include "interfaces/physics_schemes_interface/casim/casim_init.hpp"
 
 #include <stdexcept>
 
-#include "physics/casim/casim_parent.hpp"
-#include "physics/casim/casim_set_dependent_switches_mod.hpp"
-#include "physics/casim/casim_stph.hpp"
-#include "physics/casim/casim_switches.hpp"
-#include "physics/casim/generic_diagnostic_variables.hpp"
-#include "physics/casim/initialize.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/microphysics_config_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
+#include "casim/casim_parent.hpp"
+#include "science/physics_schemes/casim/casim_set_dependent_switches_mod.hpp"
+#include "casim/casim_stph.hpp"
+#include "science/physics_schemes/casim/casim_switches.hpp"
+#include "casim/generic_diagnostic_variables.hpp"
+#include "casim/initialize.hpp"
+#include "casim/mphys_switches.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/microphysics_config_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
 
 namespace lfric::physics::casim {
 

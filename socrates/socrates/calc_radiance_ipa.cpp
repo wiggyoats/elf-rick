@@ -1,15 +1,15 @@
 // calc_radiance_ipa (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/calc_radiance_ipa.hpp"
+#include "socrates/calc_radiance_ipa.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/sph_solver.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/sph_solver.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

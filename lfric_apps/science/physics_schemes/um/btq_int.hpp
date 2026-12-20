@@ -1,7 +1,7 @@
 // btq_int (UM boundary_layer/btq_int.f90): interpolates the buoyancy parameters to rho levels.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -20,15 +20,15 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/time_axis.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/time_axis.hpp"
 #include "infrastructure/log.hpp"
-#include "io/output.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "components/lfric-xios/output.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace gungho_model::ancil {
 

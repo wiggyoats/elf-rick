@@ -2,7 +2,7 @@
 // Dummy shapes: nsnow, surft_index = V1<int>(land_pts); sice, sliq, tsnow, rho_snow (inout), ds (out) = V2 (land_pts, nsmax).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -12,7 +12,7 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "infrastructure/reference_element.hpp"
-#include "science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 namespace lfric::kernels {
 

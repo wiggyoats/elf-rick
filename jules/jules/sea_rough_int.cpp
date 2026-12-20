@@ -1,12 +1,12 @@
 // sea_rough_int (JULES jules/science/surface/sea_rough_int.f90).
-#include "physics/jules/sea_rough_int.hpp"
+#include "jules/sea_rough_int.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -14,8 +14,8 @@ void sea_rough_int(int points, int surft_pts, V1<int> surft_index, V1<int> /*pts
                    V2<double> /*charnock_w*/, V1<double> v_s, V1<double> /*recip_l_mo*/, V1<double> z0m,
                    V1<double> z0h) {
   using namespace jules_sea_seaice_mod;
-  using planet_constants_mod::g;
-  using planet_constants_mod::vkman;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::planet_constants_mod::vkman;
   constexpr double visc_air = 1.4e-5;
   (void)points;
   double z0msea_max = 0.0, z0msea_hw = 0.0;

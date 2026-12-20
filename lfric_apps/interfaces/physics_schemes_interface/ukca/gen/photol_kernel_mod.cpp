@@ -1,21 +1,21 @@
 // photol_kernel_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/photol_kernel_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/photol_kernel_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/constants_mod.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/ukca/modules/um_ukca_init_mod.hpp"
-#include "physics/ukca/modules/chemistry_config_mod.hpp"
-#include "physics/ukca/modules/photol_fieldname_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/ukca/gen/photol_step_control.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/constants_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/um_ukca_init_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/chemistry_config_mod.hpp"
+#include "ukca/modules/photol_fieldname_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "ukca/gen/photol_step_control.hpp"
 
 namespace lfric::physics::uk {
 

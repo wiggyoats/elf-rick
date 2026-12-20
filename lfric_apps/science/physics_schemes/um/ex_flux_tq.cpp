@@ -1,11 +1,11 @@
 // ex_flux_tq (UM boundary_layer/ex_flux_tq.f90), ported for the lfric_atm
 // BOMEX configuration (flux_grad = off, l_converge_ga false, no water tracers).
-#include "physics/um/ex_flux_tq.hpp"
+#include "science/physics_schemes/um/ex_flux_tq.hpp"
 
 #include <stdexcept>
 
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

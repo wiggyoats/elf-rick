@@ -1,8 +1,7 @@
 // Mirror of rad_ccf (lfric_atm interface_modules): physical constants for SOCRATES (all double).
-// repsilon is set from planet_constants_mod by set_socrates_constants() (call planet_constants_mod::init first).
+// repsilon is set from the host's planet constants by the host (lfric_apps: set_socrates_constants() in
+// interfaces/socrates_interface/rad_ccf.hpp).
 #pragma once
-
-#include "physics/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics::rad_ccf {
 
@@ -16,7 +15,5 @@ constexpr double rho_water = 1000.0;                // density_h2o
 constexpr double seconds_per_day = 86400.0;
 constexpr double mol_weight_air = 2.8966e-2;        // relative_molecular_mass_dry_air
 inline double repsilon = 0.0;
-
-inline void set_socrates_constants() { repsilon = planet_constants_mod::repsilon; }
 
 }  // namespace lfric::physics::rad_ccf

@@ -1,13 +1,13 @@
 // smith_kernel_mod (lfric_atm): the Smith large-scale cloud scheme (ls_arcld), translated by hoc/f2c into
 // physics/hoc/gen. One call over the domain.
-#include "physics/hoc/gen/smith_kernel_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/hoc/gen/smith_kernel_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

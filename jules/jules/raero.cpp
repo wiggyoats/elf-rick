@@ -1,17 +1,17 @@
 // raero (JULES jules/science/surface/raero_jls.f90).
-#include "physics/jules/raero.hpp"
+#include "jules/raero.hpp"
 
 #include <cmath>
 
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
 void raero(int /*land_pts*/, V1<int> land_index, int veg_pts, V1<int> veg_index, V2<double> rib, V2<double> wind,
            V1<double> z0h, V1<double> z0m, V2<double> z1, V1<double> ra) {
-  const double karman = planet_constants_mod::vkman;
+  const double karman = jules_host::planet_constants_mod::vkman;
   const double ah = jules_surface_mod::ah, cz = jules_surface_mod::cz;
   const int t_i_length = theta_field_sizes::t_i_length;
 

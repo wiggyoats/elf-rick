@@ -1,9 +1,9 @@
 // module derived_constants (derived_constants.f90)
-#include "physics/casim/derived_constants.hpp"
+#include "casim/derived_constants.hpp"
 
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/special.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/special.hpp"
 
 namespace lfric::physics::casim {
 

@@ -4,9 +4,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
-#include "physics/hoc/modules/atmos_max_sizes.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
+#include "science/physics_schemes/hoc/modules/atmos_max_sizes.hpp"
 
 namespace lfric::physics::hoc::control_max_sizes {
 

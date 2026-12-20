@@ -10,7 +10,7 @@
 #include <exception>
 #include <string>
 
-#include "apps/gravity_wave/gravity_wave.hpp"
+#include "applications/gravity_wave/gravity_wave.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"

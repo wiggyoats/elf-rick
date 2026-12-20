@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
 
 namespace lfric::physics::hoc {
 

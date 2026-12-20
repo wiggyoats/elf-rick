@@ -6,7 +6,7 @@
 // never used and is not passed.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

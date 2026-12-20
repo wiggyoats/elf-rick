@@ -3,9 +3,9 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_qy.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_qy.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

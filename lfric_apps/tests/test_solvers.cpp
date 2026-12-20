@@ -16,10 +16,10 @@
 #include "infrastructure/global_mesh.hpp"
 #include "infrastructure/mesh.hpp"
 #include "infrastructure/namelist.hpp"
-#include "science/builtins.hpp"
-#include "science/columnwise.hpp"
-#include "science/coordinates.hpp"
-#include "science/solver.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/columnwise.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/solver.hpp"
 
 using namespace lfric;
 
@@ -199,7 +199,7 @@ TEST_CASE("Namelist values can be lists") {
   CHECK(nml.get_int("mesh", "count") == 2);
 }
 
-#include "science/gfortran_matmul.hpp"
+#include "support/gfortran_matmul.hpp"
 
 TEST_CASE("Matrix products follow the measured gfortran rule for the two shapes transport uses") {
   // Element (4, 4) of a (6 x 9)(9 x 6) product lies in the leftover row and

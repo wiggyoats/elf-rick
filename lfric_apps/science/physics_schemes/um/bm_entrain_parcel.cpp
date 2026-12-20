@@ -1,13 +1,13 @@
 // bm_entrain_parcel (UM large_scale_cloud/bm_entrain_parcel.f90).
-#include "physics/um/bm_entrain_parcel.hpp"
+#include "science/physics_schemes/um/bm_entrain_parcel.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

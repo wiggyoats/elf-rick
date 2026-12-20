@@ -1,7 +1,7 @@
 // stdev1 (JULES jules/science/surface/stdev1.f90): standard deviations of level-1 temperature and humidity.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

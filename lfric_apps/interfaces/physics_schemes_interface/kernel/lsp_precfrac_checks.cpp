@@ -1,15 +1,15 @@
 // lsp_precfrac_checks_kernel_mod: prognostic precipitation-fraction safety checks.
 // Ports the kernel wrapper plus lsp_precfrac_checks (lsp_precfrac_checks.f90) for
 // one column per cell (row_length = rows = 1), both the improved and legacy branches.
-#include "physics/kernels/lsp_precfrac_checks.hpp"
+#include "interfaces/physics_schemes_interface/kernel/lsp_precfrac_checks.hpp"
 
 #include <cmath>
 #include <limits>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

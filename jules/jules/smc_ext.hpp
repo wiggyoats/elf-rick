@@ -5,7 +5,7 @@
 // bexp and sathh are therefore never read; they are kept for the argument list.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

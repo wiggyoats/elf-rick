@@ -1,13 +1,13 @@
 // ex_flux_uv (UM boundary_layer/ex_flux_uv.f90), ported for the lfric_atm BOMEX configuration.
-#include "physics/um/ex_flux_uv.hpp"
+#include "science/physics_schemes/um/ex_flux_uv.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 
 namespace lfric::physics {
 

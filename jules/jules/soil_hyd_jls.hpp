@@ -6,7 +6,7 @@
 // Not ported (throws): l_vg_soil (in hyd_con_ic / darcy_ic). Both l_holdwater branches are ported.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -1,7 +1,7 @@
 // conv_diag_6a (UM convection/conv_diag-6a.f90): convective diagnosis driver.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

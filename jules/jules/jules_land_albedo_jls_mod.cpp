@@ -1,6 +1,6 @@
 // jules_land_albedo_mod (JULES), ported from jules_land_albedo.f90 for l_spec_albedo with l_embedded_snow
 // (the configuration LFRic uses); the other branches throw.
-#include "physics/jules/jules_land_albedo_jls_mod.hpp"
+#include "jules/jules_land_albedo_jls_mod.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,21 +8,21 @@
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/albpft_jls_mod.hpp"
-#include "physics/jules/albsnow_ts_jls_mod.hpp"
-#include "physics/jules/calc_direct_albsoil_mod.hpp"
-#include "physics/jules/canyonalb_mod.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/set_soil_alb_components.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/albpft_jls_mod.hpp"
+#include "jules/albsnow_ts_jls_mod.hpp"
+#include "jules/calc_direct_albsoil_mod.hpp"
+#include "jules/canyonalb_mod.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/set_soil_alb_components.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -43,7 +43,7 @@ void jules_land_albedo(int pfield, int land_pts, int nsurft, V1<int> land_index,
   using jules_surface_types_mod::ntype;
   using jules_surface_types_mod::urban_canyon;
   using jules_vegetation_mod::can_model;
-  using water_constants_mod::rho_ice;
+  using jules_host::water_constants_mod::rho_ice;
   namespace nv = nvegparm;
   const double eps = std::numeric_limits<double>::epsilon();
   const bool l_aggregate = jules_surface_mod::l_aggregate;

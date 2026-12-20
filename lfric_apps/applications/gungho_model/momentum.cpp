@@ -2,18 +2,18 @@
 // (si_momentum_equation with vector_invariant): ports of
 // compute_vorticity_alg (vorticity_in_w1), kinetic_energy_gradient_kernel and
 // vorticity_advection_kernel.
-#include "apps/gungho_model/momentum.hpp"
+#include "applications/gungho_model/momentum.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <stdexcept>
 
-#include "apps/gungho_model/momentum_kernels.hpp"
+#include "applications/gungho_model/momentum_kernels.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

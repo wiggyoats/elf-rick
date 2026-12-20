@@ -4,7 +4,7 @@
 // inputs of a call and compares every argument with the captured outputs,
 // bit for bit.
 //
-// Conventions for ported physics kernels (src/physics/kernels):
+// Conventions for ported physics kernels (lfric_apps interfaces/*/kernel):
 // - <kernel>_code takes the Fortran kernel's arguments in the same order, as
 //   raw pointers to the field data (Fortran element 1 is index 0) and the
 //   dofmaps unchanged (1-based dof numbers, as in the Fortran), so
@@ -122,13 +122,15 @@ std::map<std::string, Runner>& registry();
 // args: the call site's argument list; by default the Fortran's, from the
 // table generated from reference/kcap/manifest.json (site_args).
 void call(const std::string& key, Record& rec, const NamelistFile& config);
+// Defined by the application that holds the call-site table (lfric_apps:
+// interfaces/physics_schemes_interface/kcap/kcap_sites.cpp, from its reference/kcap/manifest.json).
 const std::vector<Arg>& site_args(const std::string& key);
 
 struct Registrar {
   Registrar(const char* kernel, Runner r) { registry()[kernel] = std::move(r); }
 };
 
-// Kernels with a device runner (physics/device_physics.hpp): the integration can give them its field arrays by
+// Kernels with a device runner (support/device_physics.hpp): the integration can give them its field arrays by
 // reference. A kernel marks itself with LFRIC_KCAP_DEVICE_KERNEL("name") next to its LFRIC_KCAP_KERNEL.
 std::set<std::string>& device_kernels();
 struct DeviceRegistrar {

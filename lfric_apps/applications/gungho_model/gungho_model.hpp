@@ -16,14 +16,14 @@
 #include <string>
 #include <vector>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/config.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
-#include "io/output.hpp"
-#include "science/fem_constants.hpp"
-#include "science/idealised.hpp"
-#include "science/mass_matrix_solver.hpp"
+#include "components/lfric-xios/output.hpp"
+#include "components/science/fem_constants.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/mass_matrix_solver.hpp"
 
 namespace gungho_model {
 

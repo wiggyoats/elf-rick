@@ -1,15 +1,15 @@
 // process_soil_kernel_mod: topographic saturation fit parameters, soil moisture limits, frozen/unfrozen fractions.
-#include "physics/kernels/process_soil.hpp"
+#include "interfaces/jules_interface/kernel/process_soil.hpp"
 
-#include "physics/jules/calc_fit_fsat.hpp"
-#include "physics/jules/calc_fsat_mod.hpp"
-#include "physics/jules/freeze_soil.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "jules/calc_fit_fsat.hpp"
+#include "jules/calc_fsat_mod.hpp"
+#include "jules/freeze_soil.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 #include <limits>
 
-#include "physics/kcap.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics {
 

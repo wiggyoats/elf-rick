@@ -11,7 +11,7 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/log.hpp"
 

@@ -1,23 +1,23 @@
 // grey_opt_prop (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/grey_opt_prop.hpp"
+#include "socrates/grey_opt_prop.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/opt_prop_aerosol.hpp"
-#include "physics/socrates/opt_prop_ukca_aerosol.hpp"
-#include "physics/socrates/circumsolar_fraction.hpp"
-#include "physics/socrates/opt_prop_water_cloud.hpp"
-#include "physics/socrates/opt_prop_ice_cloud.hpp"
-#include "physics/socrates/opt_prop_inhom_corr_cairns.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/opt_prop_aerosol.hpp"
+#include "socrates/opt_prop_ukca_aerosol.hpp"
+#include "socrates/circumsolar_fraction.hpp"
+#include "socrates/opt_prop_water_cloud.hpp"
+#include "socrates/opt_prop_ice_cloud.hpp"
+#include "socrates/opt_prop_inhom_corr_cairns.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

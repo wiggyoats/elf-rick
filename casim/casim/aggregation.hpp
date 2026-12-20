@@ -1,7 +1,7 @@
 // Port of CASIM aggregation.f90 (module aggregation): rain self-collection (racr) and ice/snow/graupel aggregation.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"  // hydro_params
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"  // hydro_params
 
 namespace lfric::physics::casim {
 

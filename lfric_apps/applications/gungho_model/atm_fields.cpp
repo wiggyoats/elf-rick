@@ -1,4 +1,4 @@
-#include "apps/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -11,7 +11,7 @@
 #include <cstring>
 #include <stdexcept>
 
-#include "physics/device_physics.hpp"
+#include "support/device_physics.hpp"
 
 namespace gungho_model::atm {
 namespace kcap = lfric::kcap;
@@ -33,7 +33,7 @@ int fortran_map(const Fld& f, int c, int df) {
 }  // namespace
 
 namespace {
-#include "apps/gungho_model/atm_sites.inc"
+#include "applications/gungho_model/atm_sites.inc"
 
 // Call sites the generator leaves to code (tools/gen_atm_sites.py "bound in code"): their argument rows as the
 // manifest lists the call. interp_edge.1 is bl_hoc_exp_alg's one key for three calls (rhokm, wetrho_in_w3 and
@@ -155,7 +155,7 @@ static const std::vector<SiteInfo> hand_site_table = {
   {"w2_rmultiplicity", "w2_rmultiplicity", "w2_rmultiplicity", 1, 1024, 6, "w2"},
  }},
 };
-#include "apps/gungho_model/atm_field_axes.inc"
+#include "applications/gungho_model/atm_field_axes.inc"
 
 constexpr int ncells_reference = 4;  // the 2x2 mesh the layout was recorded on
 }  // namespace

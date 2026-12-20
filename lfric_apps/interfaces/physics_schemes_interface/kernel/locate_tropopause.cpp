@@ -1,11 +1,11 @@
 // locate_tropopause_kernel_mod (kernel/locate_tropopause_kernel_mod.f90).
-#include "physics/kernels/locate_tropopause.hpp"
+#include "interfaces/physics_schemes_interface/kernel/locate_tropopause.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

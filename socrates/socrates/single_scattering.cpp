@@ -1,13 +1,13 @@
 // single_scattering (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/single_scattering.hpp"
+#include "socrates/single_scattering.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
 
 namespace lfric::physics {
 

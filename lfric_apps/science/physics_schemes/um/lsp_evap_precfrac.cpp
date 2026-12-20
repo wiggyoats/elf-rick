@@ -1,11 +1,11 @@
 // lsp_evap_precfrac (UM large_scale_precipitation/lsp_evap_precfrac.f90).
-#include "physics/um/lsp_evap_precfrac.hpp"
+#include "science/physics_schemes/um/lsp_evap_precfrac.hpp"
 
 #include <cmath>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

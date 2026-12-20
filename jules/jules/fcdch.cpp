@@ -1,21 +1,21 @@
 // fcdch (JULES jules/science/surface/fcdch.f90).
-#include "physics/jules/fcdch.hpp"
+#include "jules/fcdch.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/phi_m_h.hpp"
-#include "physics/jules/phi_m_h_vol.hpp"
-#include "physics/jules/sf_flux_mod.hpp"
-#include "physics/jules/sf_resist_jls.hpp"
-#include "physics/jules/sea_rough_int.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/phi_m_h.hpp"
+#include "jules/phi_m_h_vol.hpp"
+#include "jules/sf_flux_mod.hpp"
+#include "jules/sf_resist_jls.hpp"
+#include "jules/sea_rough_int.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -32,11 +32,11 @@ void fcdch(int cor_mo_iter, int points, int surft_pts, V1<int> surft_index, V1<i
            V1<double> anthrop_heat, V1<double> alpha1, V1<double> hcons, V1<double> ashtf, V2<double> rhostar,
            V2<double> bq_1, V2<double> bt_1) {
   using namespace jules_surface_mod;
-  using planet_constants_mod::cp;
-  using water_constants_mod::lc;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::water_constants_mod::lc;
   constexpr int can_model = 4;  // jules_vegetation_mod default (see sf_resist_jls.cpp)
-  using planet_constants_mod::g;
-  using planet_constants_mod::vkman;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::planet_constants_mod::vkman;
   const int t_i_length = theta_field_sizes::t_i_length;
   constexpr double epsilon0 = std::numeric_limits<double>::epsilon();  // EPSILON(0.0)
 

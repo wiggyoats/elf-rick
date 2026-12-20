@@ -1,17 +1,17 @@
 // socrates_set_atm (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/socrates_set_atm.hpp"
+#include "socrates/socrates_set_atm.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/gas_list_pcf.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/gas_list_pcf.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

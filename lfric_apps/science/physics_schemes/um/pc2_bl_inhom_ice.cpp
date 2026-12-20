@@ -1,11 +1,11 @@
 // pc2_bl_inhom_ice (UM large_scale_cloud/pc2_bl_inhom_ice.f90).
-#include "physics/um/pc2_bl_inhom_ice.hpp"
+#include "science/physics_schemes/um/pc2_bl_inhom_ice.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
 
 namespace lfric::physics {
 

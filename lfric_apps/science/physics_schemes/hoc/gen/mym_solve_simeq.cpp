@@ -1,17 +1,17 @@
 // mym_solve_simeq (HoC boundary layer and Smith cloud), ported from the preprocessed Fortran by hoc/f2c/f2c.py
-#include "physics/hoc/gen/mym_solve_simeq.hpp"
+#include "science/physics_schemes/hoc/gen/mym_solve_simeq.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/hoc/modules/mym_option_mod.hpp"
-#include "physics/hoc/gen/mym_solve_simeq_gauss.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/hoc/modules/mym_option_mod.hpp"
+#include "science/physics_schemes/hoc/gen/mym_solve_simeq_gauss.hpp"
 
 namespace lfric::physics::hoc {
 

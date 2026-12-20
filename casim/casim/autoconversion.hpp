@@ -1,6 +1,6 @@
 // Port of CASIM autoconversion.f90 (module autoconversion): cloud -> rain autoconversion, routine raut.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

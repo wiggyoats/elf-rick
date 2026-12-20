@@ -1,18 +1,18 @@
 // Port of CASIM aerosol_routines.f90 (module aerosol_routines); see aerosol_routines.hpp for what is ported.
-#include "physics/casim/aerosol_routines.hpp"
+#include "casim/aerosol_routines.hpp"
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/casim/lognormal_funcs.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/special.hpp"
-#include "physics/fortran.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/lognormal_funcs.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/special.hpp"
+#include "support/fortran.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

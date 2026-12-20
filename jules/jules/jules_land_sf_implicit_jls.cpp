@@ -1,21 +1,21 @@
 // jules_land_sf_implicit (JULES jules/science/surface/jules_land_sf_implicit.jls.f90), no land points.
-#include "physics/jules/jules_land_sf_implicit_jls.hpp"
+#include "jules/jules_land_sf_implicit_jls.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/sf_evap_jls.hpp"
-#include "physics/jules/sf_melt_jls.hpp"
-#include "physics/fortran.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/sf_evap_jls.hpp"
+#include "jules/sf_melt_jls.hpp"
+#include "support/fortran.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
 
 namespace lfric::physics {
 
@@ -47,10 +47,10 @@ void jules_land_sf_implicit_land(LandState& L, V2<double> flandg, double r_gamma
                                  V2<double> lw_down, V2<double> fqw_1, V2<double> ftl_1, strnewsfdiag& sf_diag,
                                  V2<double> ei_land, V2<double> surf_ht_flux_land, V2<double> tstar_land) {
   using csigma::sbcon;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::ls;
-  using water_constants_mod::lc;
-  using water_constants_mod::lf;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::ls;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::water_constants_mod::lf;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
   const int land_pts = L.land_pts, nsurft = L.nsurft;
   const double timestep = timestep_mod::timestep;

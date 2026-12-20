@@ -1,28 +1,28 @@
 // jules_ssi_sf_explicit (JULES jules/science/surface/jules_ssi_sf_explicit_jls.f90).
-#include "physics/jules/jules_ssi_sf_explicit_jls.hpp"
+#include "jules/jules_ssi_sf_explicit_jls.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/calc_air_dens_jls_mod.hpp"
-#include "physics/jules/fcdch.hpp"
-#include "physics/jules/ice_formdrag_lupkes_mod.hpp"
-#include "physics/jules/modules/c_kappai_mod.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/sf_flux_mod.hpp"
-#include "physics/jules/sf_rib.hpp"
-#include "physics/jules/sfl_int_mod.hpp"
-#include "physics/jules/stdev1.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/calc_air_dens_jls_mod.hpp"
+#include "jules/fcdch.hpp"
+#include "jules/ice_formdrag_lupkes_mod.hpp"
+#include "jules/modules/c_kappai_mod.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/sf_flux_mod.hpp"
+#include "jules/sf_rib.hpp"
+#include "jules/sfl_int_mod.hpp"
+#include "jules/stdev1.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
@@ -59,17 +59,17 @@ void jules_ssi_sf_explicit(int nice, int nice_use, V2<double> bq_1, V2<double> b
                            V1<double> sw_sea) {
   using namespace jules_sea_seaice_mod;
   using csigma::sbcon;
-  using planet_constants_mod::c_virtual;
-  using planet_constants_mod::g;
-  using planet_constants_mod::r;
-  using planet_constants_mod::vkman;
-  using planet_constants_mod::ls;
-  using water_constants_mod::lc;
-  using water_constants_mod::tm;
+  using jules_host::planet_constants_mod::c_virtual;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::planet_constants_mod::r;
+  using jules_host::planet_constants_mod::vkman;
+  using jules_host::planet_constants_mod::ls;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::water_constants_mod::tm;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
   const int npts = t_i_length * t_j_length;
-  const double epsil = planet_constants_mod::repsilon;
+  const double epsil = jules_host::planet_constants_mod::repsilon;
   const double timestep = timestep_mod::timestep;
   (void)nice;
   (void)ti_cat;

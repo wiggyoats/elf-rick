@@ -4,15 +4,15 @@
 #include <algorithm>
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/ukca/gen/photol_kernel_mod.hpp"
-#include "physics/ukca/um_ukca_init.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/photol_kernel_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/um_ukca_init.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

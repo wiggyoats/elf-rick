@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_control.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_control.hpp"
 
 namespace lfric::physics {
 

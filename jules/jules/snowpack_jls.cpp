@@ -1,16 +1,16 @@
 // snowpack (JULES jules/science/snow/snowpack_mod.f90).
-#include "physics/jules/snowpack_jls.hpp"
+#include "jules/snowpack_jls.hpp"
 
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/tridag_jls.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/tridag_jls.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -38,12 +38,12 @@ void snowpack(int surft_n, int land_pts, int surft_pts, double timestep, bool ca
   using jules_snow_mod::nsmax;
   using jules_snow_mod::rho_snow_fresh;
   using jules_snow_mod::snowliqcap;
-  using water_constants_mod::hcapi;
-  using water_constants_mod::hcapw;
-  using water_constants_mod::lf;
-  using water_constants_mod::rho_ice;
-  using water_constants_mod::rho_water;
-  using water_constants_mod::tm;
+  using jules_host::water_constants_mod::hcapi;
+  using jules_host::water_constants_mod::hcapw;
+  using jules_host::water_constants_mod::lf;
+  using jules_host::water_constants_mod::rho_ice;
+  using jules_host::water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::tm;
   constexpr double r_gamma = 0.5;
   const double eps = std::numeric_limits<double>::epsilon();
 

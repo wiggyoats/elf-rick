@@ -1,23 +1,23 @@
 // Initialisation from a start dump: see start_dump.hpp.
-#include "apps/gungho_model/start_dump.hpp"
+#include "applications/gungho_model/start_dump.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "apps/gungho_model/chemistry_fields.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/gungho_model_kernels.hpp"
-#include "apps/gungho_model/semi_implicit_kernels.hpp"
-#include "apps/gungho_model/si_operators_kernels.hpp"
-#include "apps/gungho_model/start_dump_kernels.hpp"
+#include "applications/gungho_model/chemistry_fields.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "applications/gungho_model/semi_implicit_kernels.hpp"
+#include "applications/gungho_model/si_operators_kernels.hpp"
+#include "applications/gungho_model/start_dump_kernels.hpp"
 #include "infrastructure/log.hpp"
-#include "io/output.hpp"
+#include "components/lfric-xios/output.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/mass_matrix_solver.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/mass_matrix_solver.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

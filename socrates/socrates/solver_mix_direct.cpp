@@ -1,12 +1,12 @@
 // solver_mix_direct (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/solver_mix_direct.hpp"
+#include "socrates/solver_mix_direct.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

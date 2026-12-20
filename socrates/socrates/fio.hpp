@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "physics/socrates/frt.hpp"
+#include "socrates/frt.hpp"
 
 namespace lfric::physics {
 

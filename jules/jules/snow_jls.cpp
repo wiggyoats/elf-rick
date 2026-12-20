@@ -1,19 +1,19 @@
 // snow (JULES jules/science/snow/snow_mod.f90).
-#include "physics/jules/snow_jls.hpp"
+#include "jules/snow_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/canopysnow_jls.hpp"
-#include "physics/jules/compactsnow_jls.hpp"
-#include "physics/jules/layersnow_jls.hpp"
-#include "physics/jules/modules/jules_albedo_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/relayersnow_jls.hpp"
-#include "physics/jules/snowgrain_jls.hpp"
-#include "physics/jules/snowpack_jls.hpp"
-#include "physics/jules/snowtherm_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/canopysnow_jls.hpp"
+#include "jules/compactsnow_jls.hpp"
+#include "jules/layersnow_jls.hpp"
+#include "jules/modules/jules_albedo_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/relayersnow_jls.hpp"
+#include "jules/snowgrain_jls.hpp"
+#include "jules/snowpack_jls.hpp"
+#include "jules/snowtherm_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -50,7 +50,7 @@ void snow(int land_pts, double timestep, bool stf_hf_snow_melt, int nsurft, V1<i
   using jules_snow_mod::l_snow_infilt;
   using jules_snow_mod::nsmax;
   using jules_snow_mod::r0;
-  using water_constants_mod::lf;
+  using jules_host::water_constants_mod::lf;
   constexpr int nsoilt = 1;  // ancil_info nsoilt is fixed at 1 in this port
 
   if (l_flake_model) throw std::runtime_error("snow: l_flake_model not ported");

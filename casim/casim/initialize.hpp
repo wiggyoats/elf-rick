@@ -4,7 +4,7 @@
 // plain ints and a bool (the "default to full grid" logic of the Fortran is therefore not needed).
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

@@ -2,7 +2,7 @@
 // divergence) and applying them to fields. Ports of the corresponding
 // kernels in LFRic's components/science, each a functor with the Fortran's
 // metadata (meta_args, meta_funcs, gh_shape), run by psy::invoke through the
-// ops:: functions of science/operators.hpp.
+// ops:: functions of components/science/operators.hpp.
 //
 // A kernel sees an operator as psy::in_operator / psy::out_operator, indexed
 // (layer, df_to, df_from). Basis arrays at quadrature points are indexed
@@ -19,8 +19,8 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/quadrature.hpp"
-#include "science/coordinates.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/kernels.hpp"
 
 namespace lfric::kernels {
 

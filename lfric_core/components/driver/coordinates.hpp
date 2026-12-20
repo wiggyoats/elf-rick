@@ -13,7 +13,7 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/mesh.hpp"
-#include "science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 namespace lfric {
 

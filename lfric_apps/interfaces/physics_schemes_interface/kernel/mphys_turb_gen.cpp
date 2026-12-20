@@ -4,20 +4,20 @@
 // that is not reset before this kernel runs: the captured Fortran output has every column treated alike,
 // which is only possible with row_length = seg_len). The earlier port assumed row_length = 1 and
 // sequence-associated the columns, which only agreed when the scheme did not trigger.
-#include "physics/kernels/mphys_turb_gen.hpp"
+#include "interfaces/physics_schemes_interface/kernel/mphys_turb_gen.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/mphys_turb_gen_mixed_phase.hpp"
-#include "physics/casim/casim_init.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/mphys_turb_gen_mixed_phase.hpp"
+#include "interfaces/physics_schemes_interface/casim/casim_init.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -132,7 +132,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   if (mphys_inputs_mod::l_casim) casim::casim_init(ctx.config);  // CASIM's ice and snow parameters
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp).
+  // parallel (support/column_chunks.hpp).
   for_column_chunks("mphys_turb_gen_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     mphys_turb_gen_code(r.i4s("nlayers_theta"), n, r.r8("theta_data"), r.r8("mr_n_data"),
                         r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("mr_n_3_data"), r.r8("ns_mphys_data"),

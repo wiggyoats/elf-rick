@@ -1,13 +1,13 @@
 // Kernels of print_field_stats_alg (see ffsl.cpp): ports of sci_compute_latlon_kernel_mod and field_stats_kernel_mod,
 // each a functor carrying the Fortran kernel's metadata, with an operator() for one column, run by psy::invoke.
 // `transform` stands in for compute_latlon's geometry, topology, coord_system and scaled_radius arguments, as in
-// science/kernels.hpp.
+// components/science/kernels.hpp.
 #pragma once
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
 
 namespace gungho_model::field_stats {
 

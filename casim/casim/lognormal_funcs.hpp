@@ -1,7 +1,7 @@
 // module lognormal_funcs (lognormal_funcs.f90)
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

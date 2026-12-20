@@ -1,7 +1,7 @@
 // calc_air_dens (JULES jules/science/surface/calc_air_dens_jls_mod.f90): surface air density.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

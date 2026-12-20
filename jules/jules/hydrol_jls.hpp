@@ -32,7 +32,7 @@
 // Calls surf_hyd, soil_htc, ice_htc (jules/*_jls.hpp, HYD_B), soil_hyd, soil_hyd_wt, calc_baseflow_jules, soilmc.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

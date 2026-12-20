@@ -15,7 +15,7 @@
 #include "infrastructure/field.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/operators.hpp"
+#include "components/science/operators.hpp"
 
 namespace lfric::kernels {
 

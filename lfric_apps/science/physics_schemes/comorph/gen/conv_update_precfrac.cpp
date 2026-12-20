@@ -1,18 +1,18 @@
 // conv_update_precfrac (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/conv_update_precfrac.hpp"
+#include "science/physics_schemes/comorph/gen/conv_update_precfrac.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/comorph/modules/calc_conv_incs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/comorph/modules/comorph_um_namelist_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/comorph/modules/calc_conv_incs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_um_namelist_mod.hpp"
 
 namespace lfric::physics::cm {
 

@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/f2c_rt.hpp"  // lg
-#include "physics/um/farray.hpp"
+#include "support/fortran.hpp"
+#include "support/f2c_rt.hpp"  // lg
+#include "support/farray.hpp"
 
 namespace lfric::physics::casim {
 

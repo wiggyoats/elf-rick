@@ -1,5 +1,5 @@
 // Ancillary files: see ancil.hpp.
-#include "apps/gungho_model/ancil.hpp"
+#include "applications/gungho_model/ancil.hpp"
 
 #include <netcdf.h>
 
@@ -7,13 +7,13 @@
 #include <cmath>
 #include <stdexcept>
 
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
-#include "io/output.hpp"
-#include "apps/gungho_model/time_axis.hpp"
-#include "science/builtins.hpp"
-#include "science/intergrid.hpp"
+#include "components/lfric-xios/output.hpp"
+#include "applications/gungho_model/time_axis.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/intergrid.hpp"
 
 namespace gungho_model::ancil {
 

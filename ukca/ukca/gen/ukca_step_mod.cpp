@@ -1,24 +1,24 @@
 // ukca_step_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_step_mod.hpp"
+#include "ukca/gen/ukca_step_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_environment_fields_mod.hpp"
-#include "physics/ukca/modules/ukca_diagnostics_type_mod.hpp"
-#include "physics/ukca/modules/ukca_tracers_mod.hpp"
-#include "physics/ukca/modules/ukca_ntp_mod.hpp"
-#include "physics/ukca/gen/ukca_diagnostics_set_ptrs_mod.hpp"
-#include "physics/ukca/gen/ukca_diagnostics_output_mod.hpp"
-#include "physics/ukca/gen/ukca_tracers_mod.hpp"
-#include "physics/ukca/gen/ukca_ntp_mod.hpp"
-#include "physics/ukca/gen/ukca_main1-ukca_main1.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_environment_fields_mod.hpp"
+#include "ukca/modules/ukca_diagnostics_type_mod.hpp"
+#include "ukca/modules/ukca_tracers_mod.hpp"
+#include "ukca/modules/ukca_ntp_mod.hpp"
+#include "ukca/gen/ukca_diagnostics_set_ptrs_mod.hpp"
+#include "ukca/gen/ukca_diagnostics_output_mod.hpp"
+#include "ukca/gen/ukca_tracers_mod.hpp"
+#include "ukca/gen/ukca_ntp_mod.hpp"
+#include "ukca/gen/ukca_main1-ukca_main1.hpp"
 
 namespace lfric::physics::uk {
 

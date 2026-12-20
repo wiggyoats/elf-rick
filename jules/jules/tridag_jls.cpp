@@ -1,5 +1,5 @@
 // tridag (JULES jules/science/snow/tridag_mod.f90).
-#include "physics/jules/tridag_jls.hpp"
+#include "jules/tridag_jls.hpp"
 
 namespace lfric::physics {
 

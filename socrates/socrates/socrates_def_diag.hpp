@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/gas_list_pcf.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/gas_list_pcf.hpp"
 
 namespace lfric::physics {
 

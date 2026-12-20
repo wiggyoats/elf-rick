@@ -7,7 +7,7 @@
 // Dummy shapes: (land_pts) = V1, (land_pts,nsurft) / (land_pts,nsoilt) = V2, soilt 3-D (land_pts,nsoilt,sm_levels) = V3.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

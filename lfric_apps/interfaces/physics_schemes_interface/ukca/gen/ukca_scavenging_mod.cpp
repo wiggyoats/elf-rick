@@ -1,25 +1,25 @@
 // ukca_scavenging_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_scavenging_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/ukca_scavenging_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
-#include "physics/ukca/modules/ukca_nmspec_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/ukca/modules/ukca_scavenging_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
-#include "physics/ukca/modules/um_parcore.hpp"
-#include "physics/ukca/gen/umprintmgr.hpp"
-#include "physics/ukca/gen/ukca_mode_tracer_maps_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/ukca_nmspec_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/umprintmgr.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/ukca_scavenging_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
+#include "ukca/modules/um_parcore.hpp"
+#include "ukca/gen/umprintmgr.hpp"
+#include "ukca/gen/ukca_mode_tracer_maps_mod.hpp"
 
 namespace lfric::physics::uk {
 

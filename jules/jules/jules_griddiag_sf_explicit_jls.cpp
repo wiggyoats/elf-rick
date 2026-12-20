@@ -1,16 +1,16 @@
 // jules_griddiag_sf_explicit (JULES jules/science/surface/jules_griddiag_sf_explicit_jls.f90).
-#include "physics/jules/jules_griddiag_sf_explicit_jls.hpp"
+#include "jules/jules_griddiag_sf_explicit_jls.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/bl_option_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -26,7 +26,7 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
                                 V2<double> fb_surf, V2<double> u_s, V2<double> blendht, V2<double> rhokh,
                                 V2<double> h_blend_orog, V2<double> z0hssi, V2<double> z0mssi, V2<double> z0m_eff, LandState* L,
                                 V2<double> cdr10m) {
-  using planet_constants_mod::g;
+  using jules_host::planet_constants_mod::g;
   constexpr double lb = 20.0;  // blend_h: blending height (m)
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
@@ -152,8 +152,8 @@ void jules_griddiag_sf_explicit(int land_pts, int nice_use, V2<double> bq_1, V2<
       u_s(i, j) = std::sqrt(flandg(i, j) * cd_land(i, j) * vshr_land(i, j) * vshr_land(i, j) +
                             (1.0 - flandg(i, j)) * cd_ssi(i, j) * vshr_ssi(i, j) * vshr_ssi(i, j));
       const double bl_stress_grad = u_s(i, j) * u_s(i, j) / zh(i, j);
-      if (bl_stress_grad > bl_option_mod::max_stress_grad) {
-        u_s(i, j) = std::sqrt(zh(i, j) * bl_option_mod::max_stress_grad);
+      if (bl_stress_grad > jules_host::bl_option_mod::max_stress_grad) {
+        u_s(i, j) = std::sqrt(zh(i, j) * jules_host::bl_option_mod::max_stress_grad);
       }
       fb_surf(i, j) = g * (bt_1(i, j) * ftl_1(i, j) + bq_1(i, j) * fqw_1(i, j)) / rhostar(i, j);
     }

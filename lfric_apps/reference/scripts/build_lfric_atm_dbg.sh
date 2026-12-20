@@ -9,7 +9,7 @@ export FFLAGS="$FFLAGS -I$R/install/shumlib/include"
 export LDFLAGS="$LDFLAGS -L$R/install/shumlib/lib -Wl,-rpath,$R/install/shumlib/lib"
 A="$R/src/lfric_apps/applications/lfric_atm"
 W="$A/working-dbg"
-F2C_DIR=${F2C_DIR:-$R/../port/src/physics/ukca/f2c}
+F2C_DIR=${F2C_DIR:-$R/../../ukca/ukca/f2c}
 [ -n "$F2C_DBG_FRESH" ] && rm -rf "${W:?}"
 if [ ! -d "$W" ]; then cp -a "$A/working-capture" "$W" || exit 1; fi
 # re-instrument from the pristine sources each time

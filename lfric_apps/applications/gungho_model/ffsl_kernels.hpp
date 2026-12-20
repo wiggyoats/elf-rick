@@ -8,12 +8,12 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "infrastructure/device_libm.hpp"
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/split_combine_w2_field_kernels.hpp"
+#include "support/device_libm.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/split_combine_w2_field_kernels.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/idealised.hpp"
+#include "science/gungho/idealised.hpp"
 
 namespace gungho_model::ffsl_k {
 

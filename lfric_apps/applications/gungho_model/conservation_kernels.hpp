@@ -8,10 +8,10 @@
 #pragma once
 
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/idealised.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "science/gungho/idealised.hpp"
 
 namespace gungho_model::cons {
 

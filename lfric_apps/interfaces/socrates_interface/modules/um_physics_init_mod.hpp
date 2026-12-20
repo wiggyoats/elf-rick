@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 #include "infrastructure/namelist.hpp"
-#include "physics/socrates/modules/aerosol_config_mod_soc.hpp"
+#include "interfaces/socrates_interface/modules/aerosol_config_mod_soc.hpp"
 
 namespace lfric::physics::um_physics_init_mod {
 

@@ -1,16 +1,16 @@
 // spherical_path (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/spherical_path.hpp"
+#include "socrates/spherical_path.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_spherical_geometry.hpp"
 
 namespace lfric::physics {
 

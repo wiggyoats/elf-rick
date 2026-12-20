@@ -1,25 +1,25 @@
 // convec2_mod-6a (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/convec2_mod-6a.hpp"
+#include "science/physics_schemes/um/convec2_mod-6a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/ukca_scavenging_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/cv_stash_flg_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
-#include "physics/um/modules/wtrac_conv_mod.hpp"
-#include "physics/um/parcel_mod-6a.hpp"
-#include "physics/um/environ_mod-6a.hpp"
-#include "physics/um/pc2_environ_mod-6a.hpp"
-#include "physics/um/calc_w_eqn.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/ukca_scavenging_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_stash_flg_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
+#include "science/physics_schemes/um/modules/wtrac_conv_mod.hpp"
+#include "science/physics_schemes/um/parcel_mod-6a.hpp"
+#include "science/physics_schemes/um/environ_mod-6a.hpp"
+#include "science/physics_schemes/um/pc2_environ_mod-6a.hpp"
+#include "science/physics_schemes/um/calc_w_eqn.hpp"
 
 namespace lfric::physics {
 

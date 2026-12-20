@@ -1,9 +1,9 @@
 // set_rad_cloud_kernel_mod: radiative cloud and convective condensate fractions.
-#include "physics/kernels/set_rad_cloud.hpp"
+#include "interfaces/socrates_interface/kernel/set_rad_cloud.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

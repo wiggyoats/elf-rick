@@ -1,6 +1,6 @@
 // kcap runners for lfric_atm's stochastic physics kernels (kernel/stph), run on
 // calls captured from the Fortran (case glob-gal10-stph). The kernels are in
-// physics/stph/stph_kernels.cpp. Every loop runs the cells in order, one after
+// science/physics_schemes/stph/stph_kernels.cpp. Every loop runs the cells in order, one after
 // another, as the Fortran's PSy layer does: several kernels write dofs that
 // neighbouring cells share (W1 edges, W2 faces), so the order decides which
 // cell's value stays.
@@ -9,9 +9,9 @@
 #include <string>
 #include <vector>
 
-#include "physics/kcap.hpp"
-#include "physics/stph/stph_kernels.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/stph/stph_kernels.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics::stph {
 

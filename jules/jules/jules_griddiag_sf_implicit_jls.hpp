@@ -2,9 +2,9 @@
 // diagnostics after the implicit surface update (calls screen_tq). Sea points only.
 #pragma once
 
-#include "physics/jules/screen_tq_jls.hpp"
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/screen_tq_jls.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

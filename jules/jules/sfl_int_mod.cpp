@@ -1,14 +1,14 @@
 // sfl_int (JULES jules/science/surface/sfl_int_mod.f90).
-#include "physics/jules/sfl_int_mod.hpp"
+#include "jules/sfl_int_mod.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/jules/phi_m_h.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/phi_m_h.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -19,7 +19,7 @@ void sfl_int(int points, int surft_pts, bool l_cdr10m_snow, V1<int> surft_index,
              strnewsfdiag& sf_diag, V2<double> cdr10m, V2<double> cdr10m_n, V2<double> cd10m_n, V1<double> chr1p5m,
              V1<double> chr10m) {
   using namespace jules_surface_mod;
-  using planet_constants_mod::vkman;
+  using jules_host::planet_constants_mod::vkman;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
   (void)cd;

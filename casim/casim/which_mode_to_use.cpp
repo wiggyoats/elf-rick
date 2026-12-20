@@ -1,9 +1,9 @@
 // Port of CASIM which_mode_to_use.f90.
-#include "physics/casim/which_mode_to_use.hpp"
+#include "casim/which_mode_to_use.hpp"
 
-#include "physics/casim/lognormal_funcs.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_switches.hpp"
+#include "casim/lognormal_funcs.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_switches.hpp"
 
 namespace lfric::physics::casim {
 

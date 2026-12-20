@@ -1,15 +1,15 @@
 // sf_flux (JULES jules/science/surface/sf_flux_mod.f90).
-#include "physics/jules/sf_flux_mod.hpp"
+#include "jules/sf_flux_mod.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/csigma_mod.hpp"
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/csigma_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -22,15 +22,15 @@ void sf_flux(int points, int surft_pts, V1<int> pts_index, V1<int> surft_index, 
              V1<double> alpha1, V1<double> ashtf_prime, V1<double> fqw_1, V1<double> epot, V1<double> ftl_1,
              V1<double> dtstar, double sea_point, V1<double> fracs) {
   using csigma::sbcon;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::grcp;
-  using planet_constants_mod::ls;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::grcp;
+  using jules_host::planet_constants_mod::ls;
   const int t_i_length = theta_field_sizes::t_i_length;
   // l_vegcan_soilfx is .true. (jules_physics_init_mod); l_aggregate is .false.
   if (l_vegdrag) throw std::runtime_error("sf_flux: l_vegdrag not ported");
   using namespace jules_science_fixes_mod;
-  using water_constants_mod::lc;
-  using water_constants_mod::lf;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::water_constants_mod::lf;
   constexpr bool l_vegcan_soilfx = true;  // jules_physics_init_mod
 
   for (int l = 1; l <= points; ++l) {

@@ -1,20 +1,20 @@
 // two_stream (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/two_stream.hpp"
+#include "socrates/two_stream.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/two_coeff.hpp"
-#include "physics/socrates/two_coeff_fast_lw.hpp"
-#include "physics/socrates/ir_source.hpp"
-#include "physics/socrates/column_solver.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/two_coeff.hpp"
+#include "socrates/two_coeff_fast_lw.hpp"
+#include "socrates/ir_source.hpp"
+#include "socrates/column_solver.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
 
 namespace lfric::physics {
 

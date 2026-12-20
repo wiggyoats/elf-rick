@@ -10,8 +10,8 @@
 #include <exception>
 #include <string>
 
-#include "apps/simple_diffusion/simple_diffusion.hpp"
-#include "infrastructure/fortran_format.hpp"
+#include "applications/simple_diffusion/simple_diffusion.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"

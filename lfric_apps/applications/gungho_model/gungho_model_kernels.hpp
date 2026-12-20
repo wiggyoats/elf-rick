@@ -6,9 +6,9 @@
 // What the Fortran kernels read from configuration modules (geometry, coord_system,
 // test, scaled_radius, init_exner_bt, shallow, recip_epsilon, cloud) is a member of
 // the functor, set by the algorithm; `transform` stands in for the kernels' geometry,
-// topology, coord_system and scaled_radius, as in science/kernels.hpp.
+// topology, coord_system and scaled_radius, as in components/science/kernels.hpp.
 //
-// The analytic states (science/idealised.hpp) are plain host functions today, so a kernel
+// The analytic states (science/gungho/idealised.hpp) are plain host functions today, so a kernel
 // that calls them is callable on the host only until they are marked LFRIC_KERNEL.
 #pragma once
 
@@ -17,18 +17,18 @@
 #include <stdexcept>
 #include <vector>
 
-#include "infrastructure/device_libm.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
-#include "apps/gungho_model/height_continuous_kernel.hpp"
-#include "apps/gungho_model/physics.hpp"
+#include "support/device_libm.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/height_continuous_kernel.hpp"
+#include "applications/gungho_model/physics.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/idealised.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/kernels.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/idealised.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/kernels.hpp"
 
 namespace gungho_model::init {
 

@@ -1,14 +1,14 @@
 // jules_ssi_albedo_mod (JULES): sea and sea-ice surface albedos. Ported: the open-sea methods LFRic can
 // select (i_sea_alb_method 2 = Barker, 3 = Jin, 4 = fixed); sea-ice points throw.
-#include "physics/jules/jules_ssi_albedo_jls_mod.hpp"
+#include "jules/jules_ssi_albedo_jls_mod.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/jin11_osa_mod.hpp"
-#include "physics/jules/modules/jules_radiation_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/jin11_osa_mod.hpp"
+#include "jules/modules/jules_radiation_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -117,7 +117,7 @@ void jules_ssi_albedo(const double* flandg, const double* aice, const double* /*
       }
 
   // Sea-ice albedo, the operational NWP scheme (l_ssice_albedo and l_cice_alb are false)
-  const double tm = water_constants_mod::tm;
+  const double tm = jules_host::water_constants_mod::tm;
   const double tcice = tm - dtice;
   const double ice1 = (alpham - alphac) / dtice;
   const double ice2 = alpham - tm * ice1;

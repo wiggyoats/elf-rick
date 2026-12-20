@@ -1,12 +1,12 @@
 // cv_parcel_neutral_dil (UM convection/cv_parcel_neutral_dil.f90), l_dilute = false branch.
-#include "physics/um/cv_parcel_neutral_dil.hpp"
+#include "science/physics_schemes/um/cv_parcel_neutral_dil.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

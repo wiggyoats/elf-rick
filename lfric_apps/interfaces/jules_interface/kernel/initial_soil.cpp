@@ -1,9 +1,9 @@
 // initial_soil_kernel_mod: set the soil temperature and moisture profiles from the ideal_surface namelist.
-#include "physics/kernels/initial_soil.hpp"
+#include "interfaces/jules_interface/kernel/initial_soil.hpp"
 
-#include "physics/jules/modules/ideal_surface_config_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "interfaces/jules_interface/modules/ideal_surface_config_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,16 +1,16 @@
 // fsd_condensate_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/fsd_condensate.hpp"
+#include "interfaces/physics_schemes_interface/kernel/fsd_condensate.hpp"
 
 #include <algorithm>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cloud_config_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/fsd_parameters_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cloud_config_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/fsd_parameters_mod.hpp"
+#include "science/physics_schemes/um/modules/rad_input_mod.hpp"
 
 namespace lfric::physics {
 

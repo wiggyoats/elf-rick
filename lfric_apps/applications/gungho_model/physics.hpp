@@ -8,8 +8,8 @@
 #include <array>
 #include <memory>
 
-#include "infrastructure/device_libm.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
+#include "support/device_libm.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

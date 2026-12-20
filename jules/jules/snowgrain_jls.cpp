@@ -1,13 +1,13 @@
 // snowgrain (JULES jules/science/snow/snowgrain_mod.f90).
-#include "physics/jules/snowgrain_jls.hpp"
+#include "jules/snowgrain_jls.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/c_rmol_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/c_rmol_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/host/conversions_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -16,8 +16,8 @@ void snowgrain(int land_pts, int surft_pts, double timestep, V1<int> nsnow, V1<i
                V2<double> rgrainl, V1<double> rgrain0) {
   (void)land_pts;
   using c_rmol::rmol;
-  using conversions_mod::pi;
-  using conversions_mod::rsec_per_hour;
+  using jules_host::conversions_mod::pi;
+  using jules_host::conversions_mod::rsec_per_hour;
   using jules_snow_mod::i_grain_growth_opt;
   using jules_snow_mod::ip_grain_growth_marshall89;
   using jules_snow_mod::ip_grain_growth_taillandier_et;
@@ -25,8 +25,8 @@ void snowgrain(int land_pts, int surft_pts, double timestep, V1<int> nsnow, V1<i
   using jules_snow_mod::r0;
   using jules_snow_mod::rmax;
   using jules_snow_mod::snow_ggr;
-  using water_constants_mod::rho_ice;
-  using water_constants_mod::tm;
+  using jules_host::water_constants_mod::rho_ice;
+  using jules_host::water_constants_mod::tm;
 
   for (int k = 1; k <= surft_pts; ++k) {
     const int i = surft_index(k);

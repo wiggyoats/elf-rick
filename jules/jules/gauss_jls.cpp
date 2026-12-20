@@ -1,7 +1,7 @@
 // gauss (JULES jules/science/soil/gauss_jls_mod.f90).
-#include "physics/jules/gauss_jls.hpp"
+#include "jules/gauss_jls.hpp"
 
-#include "physics/fortran.hpp"
+#include "support/fortran.hpp"
 
 namespace lfric::physics {
 

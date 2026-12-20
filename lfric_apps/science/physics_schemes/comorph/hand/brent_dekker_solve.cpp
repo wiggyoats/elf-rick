@@ -1,9 +1,9 @@
 // brent_dekker_mod (convection/comorph/util/brent_dekker_mod.f90), hand-ported.
-#include "physics/comorph/hand/brent_dekker_solve.hpp"
+#include "science/physics_schemes/comorph/hand/brent_dekker_solve.hpp"
 
 #include <vector>
 
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
 
 namespace lfric::physics::cm {
 

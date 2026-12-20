@@ -1,7 +1,7 @@
 // mean_w_layer (UM convection/mean_w_layer.f90).
-#include "physics/um/mean_w_layer.hpp"
+#include "science/physics_schemes/um/mean_w_layer.hpp"
 
-#include "physics/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 
 namespace lfric::physics {
 

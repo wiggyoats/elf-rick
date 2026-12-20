@@ -1,31 +1,31 @@
 // solve_band_k_eqv_scl (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/solve_band_k_eqv_scl.hpp"
+#include "socrates/solve_band_k_eqv_scl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/diffusivity_factor.hpp"
-#include "physics/socrates/vectlib_mod.hpp"
-#include "physics/socrates/monochromatic_gas_flux.hpp"
-#include "physics/socrates/mcica_sample.hpp"
-#include "physics/socrates/monochromatic_radiance.hpp"
-#include "physics/socrates/augment_radiance.hpp"
-#include "physics/socrates/augment_tiled_radiance.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_planck.hpp"
-#include "physics/socrates/def_qy.hpp"
-#include "physics/socrates/def_spectrum.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/diffusivity_factor.hpp"
+#include "socrates/vectlib_mod.hpp"
+#include "socrates/monochromatic_gas_flux.hpp"
+#include "socrates/mcica_sample.hpp"
+#include "socrates/monochromatic_radiance.hpp"
+#include "socrates/augment_radiance.hpp"
+#include "socrates/augment_tiled_radiance.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_planck.hpp"
+#include "socrates/def_qy.hpp"
+#include "socrates/def_spectrum.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

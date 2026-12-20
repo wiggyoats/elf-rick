@@ -1,21 +1,21 @@
 // sparm_jls_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/sparm_jls_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/sparm_jls_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/ukca/gen/pft_sparm_jls_mod.hpp"
-#include "physics/ukca/gen/nvg_sparm_jls_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/pft_sparm_jls_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/nvg_sparm_jls_mod.hpp"
 
 namespace lfric::physics::uk {
 

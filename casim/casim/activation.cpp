@@ -1,19 +1,19 @@
 // Port of CASIM activation.f90 (module activation).
-#include "physics/casim/activation.hpp"
+#include "casim/activation.hpp"
 
 #include <cfloat>
 #include <string>
 
-#include "physics/casim/aerosol_routines.hpp"
+#include "casim/aerosol_routines.hpp"
 
-#include "physics/casim/casim_stph.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/qsat_casim_func.hpp"
-#include "physics/casim/shipway_constants.hpp"
-#include "physics/casim/special.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/casim_stph.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/qsat_casim_func.hpp"
+#include "casim/shipway_constants.hpp"
+#include "casim/special.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

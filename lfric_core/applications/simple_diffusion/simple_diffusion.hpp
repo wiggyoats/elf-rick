@@ -6,13 +6,13 @@
 #include <memory>
 #include <string>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/config.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
-#include "infrastructure/gfortran_random.hpp"
+#include "support/gfortran_random.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/kernels.hpp"
+#include "components/science/kernels.hpp"
 
 namespace simple_diffusion {
 

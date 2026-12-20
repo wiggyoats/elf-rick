@@ -14,7 +14,7 @@
 #include <exception>
 #include <string>
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
 #include "infrastructure/psy.hpp"

@@ -1,14 +1,14 @@
 // Port of CASIM ice_accretion.f90.
-#include "physics/casim/ice_accretion.hpp"
+#include "casim/ice_accretion.hpp"
 
-#include "physics/casim/casim_stph.hpp"
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/sweepout_rate.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/casim_stph.hpp"
+#include "casim/distributions.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/sweepout_rate.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

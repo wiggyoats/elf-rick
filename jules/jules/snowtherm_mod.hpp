@@ -4,7 +4,7 @@
 // ksnow(land_pts,nsmax) OUT. Both i_snow_cond_parm options are ported.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -1,13 +1,13 @@
 // def_planck (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/def_planck.hpp"
+#include "socrates/def_planck.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_dimen.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_dimen.hpp"
 
 namespace lfric::physics {
 

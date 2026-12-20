@@ -1,5 +1,5 @@
 // Checks the single-precision routines of lfric::glibc_libm (expf, logf, powf, tanf) against the installed libm, bit for bit.
-//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I port/src/infrastructure glibc_libm_f32_check.cpp -o fcheck
+//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -I lfric_core/support glibc_libm_f32_check.cpp -o fcheck
 //   ./fcheck <expf|logf|tanf|powf|all> [threads] [powf random pairs in millions]
 // expf, logf and tanf: every one of the 2^32 float bit patterns. powf: random pairs, edge neighbourhoods, and every x
 // for a set of fixed exponents. NaNs compare equal to NaNs (any payload).

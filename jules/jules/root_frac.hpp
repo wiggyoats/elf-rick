@@ -1,7 +1,7 @@
 // root_frac (JULES jules/science/surface/root_frac_jls_mod.f90): fraction of roots in each soil layer.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

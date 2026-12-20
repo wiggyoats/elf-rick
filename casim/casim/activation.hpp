@@ -1,8 +1,8 @@
 // Port of CASIM activation.f90 (module activation): cloud droplet activation, routine activate.
 // Only iopt_act = fixed number (iopt_act not in 1..5) is ported; the aerosol-based options throw.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 

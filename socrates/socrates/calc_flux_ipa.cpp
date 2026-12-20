@@ -1,19 +1,19 @@
 // calc_flux_ipa (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/calc_flux_ipa.hpp"
+#include "socrates/calc_flux_ipa.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/two_stream.hpp"
-#include "physics/socrates/copy_clr_full.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/two_stream.hpp"
+#include "socrates/copy_clr_full.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

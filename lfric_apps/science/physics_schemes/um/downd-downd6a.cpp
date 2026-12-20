@@ -1,21 +1,21 @@
 // downd-downd6a (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/downd-downd6a.hpp"
+#include "science/physics_schemes/um/downd-downd6a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/cv_param_mod.hpp"
-#include "physics/um/modules/wtrac_conv_mod.hpp"
-#include "physics/um/ddraught-6a.hpp"
-#include "physics/um/chg_phse-chgphs3c.hpp"
-#include "physics/um/pevp_bcb-5a.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_param_mod.hpp"
+#include "science/physics_schemes/um/modules/wtrac_conv_mod.hpp"
+#include "science/physics_schemes/um/ddraught-6a.hpp"
+#include "science/physics_schemes/um/chg_phse-chgphs3c.hpp"
+#include "science/physics_schemes/um/pevp_bcb-5a.hpp"
 
 namespace lfric::physics {
 

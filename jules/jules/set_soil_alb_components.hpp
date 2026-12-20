@@ -1,7 +1,7 @@
 // set_soil_alb_components_mod (JULES)
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

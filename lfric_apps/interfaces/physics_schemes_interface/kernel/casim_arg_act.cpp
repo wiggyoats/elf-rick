@@ -3,15 +3,15 @@
 #include <cfloat>
 #include <cmath>
 
-#include "physics/casim/casim_init.hpp"
-#include "physics/casim/casim_ukca_aerosol.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/ukca/um_ukca_init.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
+#include "interfaces/physics_schemes_interface/casim/casim_init.hpp"
+#include "interfaces/physics_schemes_interface/casim/casim_ukca_aerosol.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/physics_schemes_interface/ukca/um_ukca_init.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
 
 namespace lfric::physics {
 

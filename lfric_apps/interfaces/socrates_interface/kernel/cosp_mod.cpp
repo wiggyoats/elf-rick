@@ -8,7 +8,7 @@
 // cosp_change_vertical_grid and cosp_cldfrac, and the cosp_mod fill of the CALIPSO diagnostics.
 // Not ported (never run in glob-gal10-clim-cosp): CloudSat, MODIS, MISR, PARASOL, RTTOV, cosp_errorCheck (input validation only), the
 // isccp outputs nothing reads (mean albedo, mean cloud-top pressure, mean tau, total cloud area, mean TB, box TB).
-#include "physics/kernels/cosp_mod.hpp"
+#include "interfaces/socrates_interface/kernel/cosp_mod.hpp"
 
 #include <cmath>
 #include <limits>
@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran32.hpp"
+#include "support/fortran32.hpp"
 
 namespace lfric::physics::cosp_mod {
 

@@ -3,8 +3,8 @@
 // the generic Gammafunc is gammalookup (also callable as gammafunc / Gammafunc / GammaFunc).
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_constants.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_constants.hpp"
 
 namespace lfric::physics::casim::special {
 

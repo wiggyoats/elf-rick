@@ -1,8 +1,8 @@
 // bl_lsp (UM boundary_layer/bl_lsp.f90).
-#include "physics/um/bl_lsp.hpp"
+#include "science/physics_schemes/um/bl_lsp.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

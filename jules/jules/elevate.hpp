@@ -6,7 +6,7 @@
 // ported. The 2-D arrays must be contiguous (tdims halos 0). Uses t_i_length, t_j_length (theta_field_sizes).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

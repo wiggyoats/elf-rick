@@ -1,11 +1,11 @@
 // microbe (JULES jules/science/surface/microbe_jls.f90).
-#include "physics/jules/microbe.hpp"
+#include "jules/microbe.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_soil_biogeochem_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_soil_biogeochem_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 
 namespace lfric::physics {
 

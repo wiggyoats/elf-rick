@@ -1,6 +1,6 @@
 // lfric_atm's physics for the BOMEX single column: ports of the algorithms
 // (init_physics_prognostics_alg, slow_physics_alg, fast_physics_alg and what
-// they call) that run the ported kernels (src/physics) on the host-array
+// they call) that run the ported kernels (interfaces/*/kernel) on the host-array
 // fields of atm_fields.hpp.
 #pragma once
 
@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

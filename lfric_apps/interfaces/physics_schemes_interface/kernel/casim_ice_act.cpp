@@ -1,11 +1,11 @@
 // casim_ice_act_kernel_mod: CASIM ice activation (Cooper relation for ice number).
-#include "physics/kernels/casim_ice_act.hpp"
+#include "interfaces/physics_schemes_interface/kernel/casim_ice_act.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
 
 namespace lfric::physics {
 

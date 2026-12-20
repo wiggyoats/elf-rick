@@ -17,15 +17,15 @@
 #include <string>
 #include <vector>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/config.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/operator.hpp"
-#include "science/fem_constants.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/solver.hpp"
+#include "components/science/fem_constants.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/solver.hpp"
 
 namespace gravity_wave {
 

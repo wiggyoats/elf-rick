@@ -1,24 +1,24 @@
 // comorph_main (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/comorph_main.hpp"
+#include "science/physics_schemes/comorph/gen/comorph_main.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/gen/conv_genesis_ctl.hpp"
-#include "physics/comorph/gen/conv_sweep_ctl.hpp"
-#include "physics/comorph/gen/normalise_integrals.hpp"
-#include "physics/comorph/gen/find_cmpr_any.hpp"
-#include "physics/comorph/gen/conv_closure_ctl.hpp"
-#include "physics/comorph/gen/conv_incr_ctl.hpp"
-#include "physics/comorph/gen/draft_diags_type_mod.hpp"
-#include "physics/comorph/gen/diags_2d_type_mod.hpp"
-#include "physics/comorph/gen/calc_diag_conv_cloud.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/gen/conv_genesis_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/conv_sweep_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/normalise_integrals.hpp"
+#include "science/physics_schemes/comorph/gen/find_cmpr_any.hpp"
+#include "science/physics_schemes/comorph/gen/conv_closure_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/conv_incr_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/draft_diags_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/diags_2d_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/calc_diag_conv_cloud.hpp"
 
 namespace lfric::physics::cm {
 

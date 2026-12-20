@@ -1,5 +1,5 @@
 // solang_mod (SOCRATES illumination): zenith angle and lit fraction.
-#include "physics/socrates/illumination/solang_mod.hpp"
+#include "socrates/illumination/solang_mod.hpp"
 
 #include <cmath>
 #include <limits>
@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "infrastructure/constants.hpp"
-#include "physics/fortran.hpp"
+#include "support/fortran.hpp"
 
 namespace lfric::physics::socrates {
 

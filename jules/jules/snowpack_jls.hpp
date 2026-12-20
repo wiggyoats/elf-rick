@@ -7,8 +7,8 @@
 // l_lice_surft = V1<bool>(ntype). hcons / t_soil1_soilt are the soil (or, with FLake, lake) arrays.
 #pragma once
 
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

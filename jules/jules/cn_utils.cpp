@@ -1,12 +1,12 @@
 // get_can_ave_fac and nleaf_from_lai (JULES jules/control/shared/CN_utils_mod.f90).
-#include "physics/jules/cn_utils.hpp"
+#include "jules/cn_utils.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics {
 

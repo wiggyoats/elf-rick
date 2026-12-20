@@ -1,5 +1,5 @@
 // gammaf (UM large_scale_precipitation/gammaf-lspcon3c.f90), real64 version.
-#include "physics/um/gammaf-lspcon3c.hpp"
+#include "science/physics_schemes/um/gammaf-lspcon3c.hpp"
 
 #include <cmath>
 

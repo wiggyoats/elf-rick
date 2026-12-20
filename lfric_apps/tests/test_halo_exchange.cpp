@@ -5,12 +5,12 @@
 #include <cstdint>
 #include <string>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/parallel.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 using namespace lfric;
 

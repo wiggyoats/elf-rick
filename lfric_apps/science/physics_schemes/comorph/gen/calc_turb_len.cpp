@@ -1,19 +1,19 @@
 // calc_turb_len (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/calc_turb_len.hpp"
+#include "science/physics_schemes/comorph/gen/calc_turb_len.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/comorph/modules/comorph_um_namelist_mod.hpp"
-#include "physics/um/modules/cv_param_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_um_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_param_mod.hpp"
 
 namespace lfric::physics::cm {
 

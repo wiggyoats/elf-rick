@@ -4,7 +4,7 @@
 // port) are .FALSE. here. dim_cslayer (ancil_info) is passed explicitly.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/kcap.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

@@ -1,5 +1,5 @@
 // Limited-area models: see lam.hpp.
-#include "apps/gungho_model/lam.hpp"
+#include "applications/gungho_model/lam.hpp"
 
 #include <array>
 
@@ -10,16 +10,16 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/atm_fields.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/lam_kernels.hpp"
-#include "apps/gungho_model/lbc_file.hpp"
+#include "applications/gungho_model/atm_fields.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/lam_kernels.hpp"
+#include "applications/gungho_model/lbc_file.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
-#include "science/intergrid.hpp"
-#include "science/kernels.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/intergrid.hpp"
+#include "components/science/kernels.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

@@ -3,7 +3,7 @@
 // Dummy shapes: surft_index, snowdepth, nsnow = V1 (land_pts); ds = V2 (land_pts, nsmax).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

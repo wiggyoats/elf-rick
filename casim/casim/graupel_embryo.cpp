@@ -1,15 +1,15 @@
 // Port of CASIM graupel_embryo.f90.
-#include "physics/casim/graupel_embryo.hpp"
+#include "casim/graupel_embryo.hpp"
 
-#include "physics/casim/casim_stph.hpp"
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/special.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/casim_stph.hpp"
+#include "casim/distributions.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/special.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

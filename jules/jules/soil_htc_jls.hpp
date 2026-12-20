@@ -8,7 +8,7 @@
 // (stride in dim 2 = its n1), e.g. a (:,m,:) slice of a (npnts,1,nshyd) array with nsoilt = 1.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

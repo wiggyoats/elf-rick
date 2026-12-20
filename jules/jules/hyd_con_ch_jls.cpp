@@ -1,11 +1,11 @@
 // hyd_con_ch (hyd_con_ch_mod.f90) and hyd_con_ic (hyd_con_ic_mod.f90).
-#include "physics/jules/hyd_con_ch_jls.hpp"
+#include "jules/hyd_con_ch_jls.hpp"
 
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 
 namespace lfric::physics {
 

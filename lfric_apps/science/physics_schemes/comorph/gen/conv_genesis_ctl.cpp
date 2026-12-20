@@ -1,28 +1,28 @@
 // conv_genesis_ctl (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/conv_genesis_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/conv_genesis_ctl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/grid_type_mod.hpp"
-#include "physics/comorph/modules/turb_type_mod.hpp"
-#include "physics/comorph/modules/cloudfracs_type_mod.hpp"
-#include "physics/comorph/modules/fields_type_mod.hpp"
-#include "physics/comorph/gen/cmpr_type_mod.hpp"
-#include "physics/comorph/gen/parcel_type_mod.hpp"
-#include "physics/comorph/gen/compress.hpp"
-#include "physics/comorph/gen/grid_type_mod.hpp"
-#include "physics/comorph/gen/force_cloudfrac_consistency.hpp"
-#include "physics/comorph/gen/set_cloudfracs_k.hpp"
-#include "physics/comorph/gen/set_l_within_bl.hpp"
-#include "physics/comorph/gen/init_mass_moist_frac.hpp"
-#include "physics/comorph/gen/par_gen_distinct_layers.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/grid_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/turb_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/cloudfracs_type_mod.hpp"
+#include "science/physics_schemes/comorph/modules/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/parcel_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/compress.hpp"
+#include "science/physics_schemes/comorph/gen/grid_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/force_cloudfrac_consistency.hpp"
+#include "science/physics_schemes/comorph/gen/set_cloudfracs_k.hpp"
+#include "science/physics_schemes/comorph/gen/set_l_within_bl.hpp"
+#include "science/physics_schemes/comorph/gen/init_mass_moist_frac.hpp"
+#include "science/physics_schemes/comorph/gen/par_gen_distinct_layers.hpp"
 
 namespace lfric::physics::cm {
 

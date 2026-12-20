@@ -1,17 +1,17 @@
-#include "apps/gungho_model/gungho_model.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/gungho_model_kernels.hpp"
-#include "physics/kcap.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/energy_correction.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/lam.hpp"
-#include "apps/gungho_model/lbc_file.hpp"
-#include "apps/gungho_model/iau.hpp"
-#include "apps/gungho_model/nudging.hpp"
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/checkpoint.hpp"
-#include "apps/gungho_model/start_dump.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/gungho_model_kernels.hpp"
+#include "support/kcap.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/lam.hpp"
+#include "applications/gungho_model/lbc_file.hpp"
+#include "applications/gungho_model/iau.hpp"
+#include "applications/gungho_model/nudging.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/checkpoint.hpp"
+#include "applications/gungho_model/start_dump.hpp"
 
 #include <cmath>
 #include <limits>
@@ -21,14 +21,14 @@
 #include <stdexcept>
 #include <vector>
 
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/parallel.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
-#include "science/dynamics.hpp"
-#include "science/operators.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
+#include "science/gungho/dynamics.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

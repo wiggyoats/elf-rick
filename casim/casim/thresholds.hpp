@@ -1,7 +1,7 @@
 // module thresholds (thresholds.f90)
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics::casim::thresholds {
 inline double th_small = 1.0e-9;  // small theta increment

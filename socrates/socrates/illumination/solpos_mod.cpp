@@ -1,12 +1,12 @@
 // solpos_mod (SOCRATES illumination): position of the sun for the earth_fixed orbit.
-#include "physics/socrates/illumination/solpos_mod.hpp"
+#include "socrates/illumination/solpos_mod.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
 #include "infrastructure/constants.hpp"
-#include "physics/fortran.hpp"
-#include "physics/socrates/illumination/orbprm_mod.hpp"
+#include "support/fortran.hpp"
+#include "socrates/illumination/orbprm_mod.hpp"
 
 namespace lfric::physics::socrates {
 

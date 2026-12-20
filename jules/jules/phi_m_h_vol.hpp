@@ -1,7 +1,7 @@
 // phi_m_h_vol (JULES jules/science/surface/phi_m_h_vol.f90): volume-averaged stability functions.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

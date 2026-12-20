@@ -1,7 +1,7 @@
 // module casim_runtime (casim_runtime.f90)
 #pragma once
 
-#include "physics/casim/mphys_parameters.hpp"
+#include "casim/mphys_parameters.hpp"
 
 namespace lfric::physics::casim::casim_runtime {
 

@@ -1,12 +1,12 @@
 // spline_fit (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/spline_fit.hpp"
+#include "socrates/spline_fit.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

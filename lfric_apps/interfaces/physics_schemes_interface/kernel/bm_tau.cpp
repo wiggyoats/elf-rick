@@ -1,19 +1,19 @@
 // bm_tau_kernel_mod: bimodal cloud time scales (decorrelation, homogenisation, phase relaxation).
-#include "physics/kernels/bm_tau.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bm_tau.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/bm_calc_tau.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/bm_calc_tau.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -105,7 +105,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   gen_phys_inputs_mod::l_mr_physics = true;
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp).
+  // parallel (support/column_chunks.hpp).
   for_column_chunks("bm_tau_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     bm_tau_code(r.i4s("nlayers_mr_n"), n, r.r8("mr_n_data"), r.r8("theta_data"),
                 r.r8("exner_in_wth_data"), r.r8("mr_n_1_data"), r.r8("mr_n_2_data"), r.r8("ns_mphys_data"),

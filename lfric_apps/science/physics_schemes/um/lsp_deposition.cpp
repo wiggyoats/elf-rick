@@ -1,17 +1,17 @@
 // lsp_deposition (UM large_scale_precipitation/lsp_deposition.f90).
 // Ported with the generic ice PSD (l_psd); the older intercept-based distribution is not ported.
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_deposition.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_deposition.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/lsp_moments.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/lsp_moments.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
 
 namespace lfric::physics {
 

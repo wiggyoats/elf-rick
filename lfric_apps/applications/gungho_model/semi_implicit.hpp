@@ -6,15 +6,15 @@
 #include <array>
 #include <vector>
 
-#include "apps/gungho_model/gungho_model.hpp"
-#include "apps/gungho_model/semi_implicit_kernels.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/semi_implicit_kernels.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/intergrid.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/intergrid.hpp"
 
 namespace gungho_model {
 

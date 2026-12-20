@@ -1,14 +1,14 @@
 // def_bound (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/def_bound.hpp"
+#include "socrates/def_bound.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

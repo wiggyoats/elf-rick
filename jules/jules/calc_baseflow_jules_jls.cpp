@@ -1,12 +1,12 @@
 // calc_baseflow_jules (JULES jules/science/soil/calc_baseflow_jules_mod.f90).
-#include "physics/jules/calc_baseflow_jules_jls.hpp"
+#include "jules/calc_baseflow_jules_jls.hpp"
 
 #include <cmath>
 #include <limits>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 
 namespace lfric::physics {
 

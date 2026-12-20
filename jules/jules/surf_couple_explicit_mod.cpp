@@ -1,15 +1,15 @@
 // surf_couple_explicit (JULES jules/control/shared/surf_couple_explicit_mod.f90), lsm_id = jules.
-#include "physics/jules/surf_couple_explicit_mod.hpp"
+#include "jules/surf_couple_explicit_mod.hpp"
 
 #include <stdexcept>
 
-#include "physics/jules/jules_griddiag_sf_explicit_jls.hpp"
-#include "physics/jules/jules_gridinit_sf_explicit_jls.hpp"
-#include "physics/jules/jules_land_sf_explicit_jls.hpp"
-#include "physics/jules/jules_ssi_sf_explicit_jls.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
+#include "jules/jules_griddiag_sf_explicit_jls.hpp"
+#include "jules/jules_gridinit_sf_explicit_jls.hpp"
+#include "jules/jules_land_sf_explicit_jls.hpp"
+#include "jules/jules_ssi_sf_explicit_jls.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/gen_phys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

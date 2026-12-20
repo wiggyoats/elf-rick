@@ -1,17 +1,18 @@
 // pc2_checks_kernel_mod (lfric_atm), ported bit for bit. The column code is in pc2_checks_cell.hpp, shared by the host
 // and the device runner (CUDA builds run the columns on the device unless LFRIC_PHYS_DEVICE=0).
-#include "physics/kernels/pc2_checks.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_checks.hpp"
 
 #include <vector>
 
-#include "physics/column_chunks.hpp"
-#include "physics/device_physics.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/kernels/pc2_checks_cell.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "science/physics_schemes/um/qsat_device.hpp"
+#include "support/device_physics.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_checks_cell.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
 
 namespace lfric::physics {
 

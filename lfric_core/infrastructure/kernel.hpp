@@ -23,7 +23,7 @@
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 #include "infrastructure/kernel_metadata.hpp"
 
 // Marks a kernel's operator(): callable on the device as well as the host.

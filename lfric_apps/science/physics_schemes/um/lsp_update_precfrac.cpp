@@ -1,12 +1,12 @@
 // lsp_update_precfrac (UM large_scale_precipitation/lsp_update_precfrac.f90).
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_update_precfrac.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_update_precfrac.hpp"
 
 #include <vector>
 
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

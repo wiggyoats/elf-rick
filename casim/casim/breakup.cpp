@@ -1,10 +1,10 @@
 // breakup (breakup.f90)
-#include "physics/casim/breakup.hpp"
+#include "casim/breakup.hpp"
 
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/distributions.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

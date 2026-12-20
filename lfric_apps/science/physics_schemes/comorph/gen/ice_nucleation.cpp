@@ -1,17 +1,17 @@
 // ice_nucleation (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/ice_nucleation.hpp"
+#include "science/physics_schemes/comorph/gen/ice_nucleation.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/lat_heat_mod.hpp"
-#include "physics/comorph/gen/lat_heat_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/lat_heat_mod.hpp"
+#include "science/physics_schemes/comorph/gen/lat_heat_mod.hpp"
 
 namespace lfric::physics::cm {
 

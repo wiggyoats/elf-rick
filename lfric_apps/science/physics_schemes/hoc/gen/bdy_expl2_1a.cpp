@@ -1,27 +1,27 @@
 // bdy_expl2_1a (HoC boundary layer and Smith cloud), ported from the preprocessed Fortran by hoc/f2c/f2c.py
-#include "physics/hoc/gen/bdy_expl2_1a.hpp"
+#include "science/physics_schemes/hoc/gen/bdy_expl2_1a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/hoc/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/hoc/modules/mym_option_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/turb_diff_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/hoc/gen/fm_drag.hpp"
-#include "physics/hoc/gen/mym_ctl.hpp"
-#include "physics/hoc/gen/ex_coef.hpp"
-#include "physics/hoc/gen/umprintmgr.hpp"
-#include "physics/hoc/gen/mym_ex_flux_tq.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/hoc/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "science/physics_schemes/hoc/modules/mym_option_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/turb_diff_mod.hpp"
+#include "science/physics_schemes/um/modules/umprintmgr.hpp"
+#include "science/physics_schemes/hoc/gen/fm_drag.hpp"
+#include "science/physics_schemes/hoc/gen/mym_ctl.hpp"
+#include "science/physics_schemes/hoc/gen/ex_coef.hpp"
+#include "science/physics_schemes/hoc/gen/umprintmgr.hpp"
+#include "science/physics_schemes/hoc/gen/mym_ex_flux_tq.hpp"
 
 namespace lfric::physics::hoc {
 

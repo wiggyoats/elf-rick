@@ -9,9 +9,9 @@
 #include <vector>
 
 #include "infrastructure/namelist.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -1,34 +1,33 @@
 // ukca_setup_mod (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_setup_mod.hpp"
+#include "ukca/gen/ukca_setup_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_config_specification_mod.hpp"
-#include "physics/ukca/modules/ukca_config_constants_mod.hpp"
-#include "physics/jules/modules/dust_parameters_mod.hpp"
-#include "physics/ukca/modules/ukca_um_legacy_mod.hpp"
-#include "physics/ukca/modules/ukca_constants.hpp"
-#include "physics/ukca/modules/asad_mod.hpp"
-#include "physics/ukca/modules/ukca_config_defs_mod.hpp"
-#include "physics/ukca/modules/ukca_error_mod.hpp"
-#include "physics/ukca/gen/ukca_constants_setup_mod.hpp"
-#include "physics/ukca/gen/ukca_config_specification_mod.hpp"
-#include "physics/ukca/gen/ukca_init.hpp"
-#include "physics/ukca/gen/ukca_chem1_dat.hpp"
-#include "physics/ukca/gen/asad_mod.hpp"
-#include "physics/ukca/gen/asad_inrats.hpp"
-#include "physics/ukca/gen/ukca_tracers_mod.hpp"
-#include "physics/ukca/gen/ukca_ntp_mod.hpp"
-#include "physics/ukca/gen/ukca_config_defs_mod.hpp"
-#include "physics/ukca/gen/ukca_diagnostics_init_mod.hpp"
-#include "physics/ukca/gen/ukca_environment_req_mod.hpp"
-#include "physics/ukca/gen/ukca_environment_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/ukca_config_specification_mod.hpp"
+#include "ukca/modules/ukca_config_constants_mod.hpp"
+#include "ukca/modules/ukca_um_legacy_mod.hpp"
+#include "ukca/modules/ukca_constants.hpp"
+#include "ukca/modules/asad_mod.hpp"
+#include "ukca/modules/ukca_config_defs_mod.hpp"
+#include "ukca/modules/ukca_error_mod.hpp"
+#include "ukca/gen/ukca_constants_setup_mod.hpp"
+#include "ukca/gen/ukca_config_specification_mod.hpp"
+#include "ukca/gen/ukca_init.hpp"
+#include "ukca/gen/ukca_chem1_dat.hpp"
+#include "ukca/gen/asad_mod.hpp"
+#include "ukca/gen/asad_inrats.hpp"
+#include "ukca/gen/ukca_tracers_mod.hpp"
+#include "ukca/gen/ukca_ntp_mod.hpp"
+#include "ukca/gen/ukca_config_defs_mod.hpp"
+#include "ukca/gen/ukca_diagnostics_init_mod.hpp"
+#include "ukca/gen/ukca_environment_req_mod.hpp"
+#include "ukca/gen/ukca_environment_mod.hpp"
 
 namespace lfric::physics::uk {
 
@@ -56,8 +55,8 @@ void ukca_setup(int& error_code, int* row_length_p, int* rows_p, int* model_leve
   using ukca_config_specification_mod::diag2d_copy_out;
   using ukca_config_specification_mod::diag3d_copy_out;
   using ukca_config_constants_mod::l_ukca_constants_available;
-  using dust_parameters_mod::l_dust;
-  using dust_parameters_mod::l_twobin_dust;
+  using ukca_um_legacy_mod::l_dust;
+  using ukca_um_legacy_mod::l_twobin_dust;
   using ukca_um_legacy_mod::l_um_infrastructure;
   using ukca_constants::l_ukca_diurnal_isopems;
   using asad_mod::advt;

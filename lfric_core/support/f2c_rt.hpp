@@ -1,7 +1,7 @@
 // Small helpers shared by the routines translated from the UM convection code.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

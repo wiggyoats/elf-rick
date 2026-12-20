@@ -1,7 +1,7 @@
 // Bridge to planet_config_mod's p_zero and kappa (= rd / cp), which the planet constants mirror holds.
 #pragma once
 
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics::uk::planet_config_mod {
 

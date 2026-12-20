@@ -1,16 +1,16 @@
 // ukca_dcoff_par_av_k (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_dcoff_par_av_k.hpp"
+#include "ukca/gen/ukca_dcoff_par_av_k.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/ukca_constants.hpp"
-#include "physics/ukca/modules/ukca_config_constants_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/ukca_constants.hpp"
+#include "ukca/modules/ukca_config_constants_mod.hpp"
 
 namespace lfric::physics::uk {
 

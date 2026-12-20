@@ -8,7 +8,7 @@
 # Runs with --reference-order, as the regression tests do, so the checksums can be compared with the Fortran's.
 # Prints "<case> | rc=<exit code> | <first refusal or error, or 'ran to the end'>".
 R=$(cd "$(dirname "$0")/.." && pwd)
-B=${2:-$R/../port/build/thr}
+B=${2:-$R/../build/thr}
 src=$1; name=$(basename "$src"); W=$B/survey/$name
 mkdir -p "$W"; ln -sfn "$R/src/lfric_apps/applications/lfric_atm/metadata" "$B/survey/metadata"
 cp "$src/configuration.nml" "$W/"

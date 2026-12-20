@@ -1,18 +1,18 @@
 // init_conv6a_mod (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/init_conv6a_mod.hpp"
+#include "science/physics_schemes/um/init_conv6a_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/cv_stash_flg_mod.hpp"
-#include "physics/um/modules/wtrac_conv_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_stash_flg_mod.hpp"
+#include "science/physics_schemes/um/modules/wtrac_conv_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
 
 namespace lfric::physics {
 

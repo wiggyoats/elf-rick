@@ -1,22 +1,22 @@
 // sf_stom (JULES jules/science/surface/sf_stom_jls_mod.f90).
-#include "physics/jules/sf_stom.hpp"
+#include "jules/sf_stom.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/cn_utils.hpp"
-#include "physics/jules/leaf.hpp"
-#include "physics/jules/leaf_limits.hpp"
-#include "physics/jules/modules/c_rmol_mod.hpp"
-#include "physics/jules/modules/ccarbon_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/cn_utils.hpp"
+#include "jules/leaf.hpp"
+#include "jules/leaf_limits.hpp"
+#include "jules/modules/c_rmol_mod.hpp"
+#include "jules/modules/ccarbon_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/host/conversions_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
@@ -69,7 +69,7 @@ void sf_stom(int land_pts, V1<int> land_index, int veg_pts, V1<int> veg_index, i
 
   constexpr double cconu = 12.0e-3;
   constexpr double conpar = 2.19e5;
-  constexpr double t_ref = conversions_mod::zerodegc + 25.0;
+  constexpr double t_ref = jules_host::conversions_mod::zerodegc + 25.0;
   constexpr double eps = std::numeric_limits<double>::epsilon();  // EPSILON(0.0)
   const int i = ft - 1;                                            // 0-based pftparm index
 
@@ -186,7 +186,7 @@ void sf_stom(int land_pts, V1<int> land_index, int veg_pts, V1<int> veg_index, i
   // photo_collatz: temperature dependence of the rate parameters
   for (int m = 1; m <= veg_pts; ++m) {
     const int l = veg_index(m);
-    const double tdegc = tstar(l) - conversions_mod::zerodegc;
+    const double tdegc = tstar(l) - jules_host::conversions_mod::zerodegc;
     const double power = 0.1 * (tdegc - 25.0);
     denom(l) = (1.0 + std::exp(0.3 * (tdegc - pp::tupp[i]))) * (1.0 + std::exp(0.3 * (pp::tlow[i] - tdegc)));
     qtenf_term(l) = frpow(pp::q10_leaf[i], power);

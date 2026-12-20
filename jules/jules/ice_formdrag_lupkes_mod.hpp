@@ -1,7 +1,7 @@
 // ice_formdrag_lupkes (JULES jules/science/surface/ice_formdrag_lupkes_mod.f90): form drag on sea-ice floes.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

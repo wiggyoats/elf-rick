@@ -1,6 +1,6 @@
 // Port of CASIM graupel_embryo.f90 (module graupel_embryo).
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

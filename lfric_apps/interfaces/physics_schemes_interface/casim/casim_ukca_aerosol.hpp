@@ -5,7 +5,7 @@
 //     casim_activation_in_um_mod.f90): the CASIM mode properties from those tracers, and the Abdul-Razzak and Ghan
 //     activation of the liquid cloud the fast physics has made.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

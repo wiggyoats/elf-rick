@@ -1,13 +1,13 @@
 // pc2_bl_forced_cu (UM large_scale_cloud/pc2_bl_forced_cu.f90).
-#include "physics/um/pc2_bl_forced_cu.hpp"
+#include "science/physics_schemes/um/pc2_bl_forced_cu.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/mphys_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

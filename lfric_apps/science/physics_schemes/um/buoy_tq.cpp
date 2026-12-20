@@ -1,13 +1,13 @@
 // buoy_tq_64b (UM boundary_layer/buoy_tq.f90), ported for l_mr_physics, l_noice_in_turb either way.
-#include "physics/um/buoy_tq.hpp"
+#include "science/physics_schemes/um/buoy_tq.hpp"
 
 #include <stdexcept>
 
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,11 +1,11 @@
 // heat_con (JULES jules/science/soil/heat_con_jls_mod.f90).
-#include "physics/jules/heat_con_jls_mod.hpp"
+#include "jules/heat_con_jls_mod.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
 
 namespace lfric::physics {
 

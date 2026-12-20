@@ -7,8 +7,8 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/ffsl_kernels.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/ffsl_kernels.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 

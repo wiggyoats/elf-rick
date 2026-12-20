@@ -2,17 +2,17 @@
 // (Untch et al 1998/99, Simmons pers. comm.). The methane oxidation and hydrogen
 // photolysis rate coefficients vary only with pressure; they are computed in the
 // algorithm (methox_alg_mod) from the level heights and stored as module state.
-#include "physics/kernels/methox.hpp"
+#include "interfaces/physics_schemes_interface/kernel/methox.hpp"
 
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/level_heights_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/level_heights_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

@@ -3,10 +3,10 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_spectrum.hpp"
-#include "physics/socrates/modules/missing_data_mod.hpp"
-#include "physics/socrates/modules/gas_list_pcf.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_spectrum.hpp"
+#include "socrates/modules/missing_data_mod.hpp"
+#include "socrates/modules/gas_list_pcf.hpp"
 
 namespace lfric::physics {
 

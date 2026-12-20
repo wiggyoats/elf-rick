@@ -1,13 +1,13 @@
 // circumsolar_fraction (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/circumsolar_fraction.hpp"
+#include "socrates/circumsolar_fraction.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/legendre_mod.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/legendre_mod.hpp"
 
 namespace lfric::physics {
 

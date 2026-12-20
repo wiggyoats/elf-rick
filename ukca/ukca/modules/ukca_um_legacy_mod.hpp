@@ -4,12 +4,17 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
 
 namespace lfric::physics::uk::ukca_um_legacy_mod {
 
 inline constexpr bool l_um_infrastructure = true;
 inline constexpr bool l_um_emissions_updates = true;
+// The UM's dust switches (dust_parameters_mod), which the Fortran's ukca_um_legacy_mod passes on: LFRic sets i_dust to
+// i_dust_flux or i_dust_off, so l_dust is false, and um_physics_init sets l_twobin_dust false. lfric_apps checks at
+// compile time that these equal its values (host_module_variables.cpp).
+inline constexpr bool l_dust = false;
+inline constexpr bool l_twobin_dust = false;
 
 }  // namespace lfric::physics::uk::ukca_um_legacy_mod

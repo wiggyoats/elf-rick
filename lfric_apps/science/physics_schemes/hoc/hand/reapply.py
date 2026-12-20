@@ -29,7 +29,7 @@ def sub_re(path, a, b):
 # array_dims: the UM mirror's struct (atm_fields_bounds_mod::pdims is passed to tr_mix)
 sub_re('types.hpp', r'struct array_dims \{.*?\n\};\n', '')
 sub('types.hpp', 'struct array_dims;\n',
-    '}  // namespace lfric::physics::hoc\n#include "physics/um/modules/atm_fields_bounds_mod.hpp"\n'
+    '}  // namespace lfric::physics::hoc\n#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"\n'
     'namespace lfric::physics::hoc {\nusing array_dims = ::lfric::physics::atm_fields_bounds_mod::array_dims;  // hand\n')
 
 # select case (model_type) / case default: the translator dropped the default case's condition
@@ -39,15 +39,15 @@ sub('gen/bl_diags_mod.cpp', '{ const auto _c1 = model_type;\n   {\n    throw',
 # bl_diag: the module variable, in the translated type (the UM mirror's BLDiag is the hand-ported kernels' one)
 sub('gen/bl_hoc_exp_kernel_mod.cpp', '  using bl_diags_mod::bl_diag;',
     '  strnewbldiag& bl_diag = hoc_bl_diag;  // hand')
-sub('gen/bl_hoc_exp_kernel_mod.cpp', '#include "physics/um/modules/bl_diags_mod.hpp"\n',
-    '#include "physics/hoc/hand/bl_diag.hpp"\n#include "physics/um/buoy_tq.hpp"\n')
+sub('gen/bl_hoc_exp_kernel_mod.cpp', '#include "science/physics_schemes/um/modules/bl_diags_mod.hpp"\n',
+    '#include "science/physics_schemes/hoc/hand/bl_diag.hpp"\n#include "science/physics_schemes/um/buoy_tq.hpp"\n')
 
 # l_scmdiags(nscmdpkgs) = .false. (a parameter array)
 sub('gen/bl_hoc_exp_kernel_mod.cpp', '  /* F2C-UNSUPPORTED: parameter array l_scmdiags */',
     '  A1<lg> l_scmdiags(1, nscmdpkgs);  // hand: parameter array, all .false.\n'
     '  for (int _i = 1; _i <= nscmdpkgs; ++_i) l_scmdiags(_i) = false;')
 
-# buoy_tq: the hand-ported routine (physics/um/buoy_tq.cpp)
+# buoy_tq: the hand-ported routine (science/physics_schemes/um/buoy_tq.cpp)
 sub('gen/bl_hoc_exp_kernel_mod.cpp',
     '  /* F2C-UNSUPPORTED (line 756): unknown routine buoy_tq */\n'
     '  throw std::runtime_error("bl_hoc_exp_code: line 756 not ported (unknown routine buoy_tq)");',

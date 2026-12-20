@@ -1,5 +1,5 @@
 // im_sf_pt2 (JULES jules/science/surface/im_sf_pt2_jls.f90).
-#include "physics/jules/im_sf_pt2_jls.hpp"
+#include "jules/im_sf_pt2_jls.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,12 +7,12 @@
 #include <stdexcept>
 #include <vector>
 
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -24,9 +24,9 @@ void im_sf_pt2(int land_pts, int nsurft, V1<int> surft_pts, V2<double> flandg, i
                V2<double> e_sea, V2<double> h_sea, bool l_correct, ImSfPt2Land* L) {
   using jules_sea_seaice_mod::beta_evap;
   using jules_sea_seaice_mod::l_use_dtstar_sea;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::ls;
-  using water_constants_mod::lc;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::ls;
+  using jules_host::water_constants_mod::lc;
   (void)land_pts;
   const bool l_dtcanfix = jules_science_fixes_mod::l_dtcanfix;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;

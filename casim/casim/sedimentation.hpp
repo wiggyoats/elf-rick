@@ -1,10 +1,10 @@
 // Port of CASIM sedimentation.f90 (module sedimentation).
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/type_aerosol.hpp"
-#include "physics/casim/type_process.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/type_aerosol.hpp"
+#include "casim/type_process.hpp"
 
 namespace lfric::physics::casim {
 

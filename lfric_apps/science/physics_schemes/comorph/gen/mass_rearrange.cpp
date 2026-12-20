@@ -1,19 +1,19 @@
 // mass_rearrange (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/mass_rearrange.hpp"
+#include "science/physics_schemes/comorph/gen/mass_rearrange.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/gen/cmpr_type_mod.hpp"
-#include "physics/comorph/gen/fields_type_mod.hpp"
-#include "physics/comorph/gen/mass_rearrange_calc.hpp"
-#include "physics/comorph/gen/calc_pressure_incr_diag.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/gen/cmpr_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/fields_type_mod.hpp"
+#include "science/physics_schemes/comorph/gen/mass_rearrange_calc.hpp"
+#include "science/physics_schemes/comorph/gen/calc_pressure_incr_diag.hpp"
 
 namespace lfric::physics::cm {
 

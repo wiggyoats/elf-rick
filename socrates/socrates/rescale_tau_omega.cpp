@@ -1,12 +1,12 @@
 // rescale_tau_omega (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/rescale_tau_omega.hpp"
+#include "socrates/rescale_tau_omega.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

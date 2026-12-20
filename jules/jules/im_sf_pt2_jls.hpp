@@ -3,7 +3,7 @@
 // points and no sea ice (land tiles and ice categories with a non-zero fraction throw).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

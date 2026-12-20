@@ -7,7 +7,7 @@
 // algorithms that call them.
 //
 // The kernels the simple_diffusion port already needed (calc_detj_at_w2,
-// calc_dA_at_w2, multiplicity) are in science/kernels.hpp.
+// calc_dA_at_w2, multiplicity) are in components/science/kernels.hpp.
 #pragma once
 
 #include <Kokkos_Core.hpp>
@@ -15,10 +15,10 @@
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
 #include "infrastructure/reference_element.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/gfortran_matmul.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "support/gfortran_matmul.hpp"
+#include "components/science/kernels.hpp"
 
 namespace gungho_model::transport_kernels {
 
@@ -1720,7 +1720,7 @@ LFRIC_KERNEL void next_powers(Powers& p) {
 }
 
 // The 2D kernels are ported for order 2: a 3 x 3 stencil and 6 monomials (MATMUL's summation order was measured
-// for those shapes only: science/gfortran_matmul.hpp).
+// for those shapes only: support/gfortran_matmul.hpp).
 inline constexpr int poly2d_stencil_size = 9, poly2d_nmonomial = 6;
 
 using lfric::gfortran::matmul_element;  // MATMUL as gfortran's library sums it

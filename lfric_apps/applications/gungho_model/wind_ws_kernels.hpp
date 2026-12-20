@@ -5,10 +5,10 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/ffsl.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
+#include "components/science/coordinates.hpp"
 
 namespace gungho_model::wind_ws {
 

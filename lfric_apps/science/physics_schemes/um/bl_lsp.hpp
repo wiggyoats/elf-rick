@@ -1,7 +1,7 @@
 // bl_lsp (UM boundary_layer/bl_lsp.f90): remove ice from Tl and qT in the boundary layer.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

@@ -2,17 +2,17 @@
 // conservative_diffusion, no UM boundary layer, smagorinsky_placement 'end')
 // and the shear it reads (smagorinsky_shear_kernel in map_physics_fields_alg).
 // See smagorinsky.hpp.
-#include "apps/gungho_model/smagorinsky.hpp"
+#include "applications/gungho_model/smagorinsky.hpp"
 
 #include <stdexcept>
 
-#include "apps/gungho_model/ffsl.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/smagorinsky_kernels.hpp"
+#include "applications/gungho_model/ffsl.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/smagorinsky_kernels.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

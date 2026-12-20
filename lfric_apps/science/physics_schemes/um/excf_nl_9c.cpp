@@ -1,19 +1,19 @@
 // excf_nl_9c (UM boundary_layer/excf_nl_9c.f90), ported for the lfric_atm BOMEX configuration:
 // flux_grad = Locketal2000, l_use_sml_dsc_fixes = false, l_converge_ga = false, no stochastic physics,
 // no water tracers, model_type /= single column. Other options throw.
-#include "physics/um/excf_nl_9c.hpp"
+#include "science/physics_schemes/um/excf_nl_9c.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/stochastic_physics_run_mod.hpp"
-#include "physics/um/excfnl_cci.hpp"
-#include "physics/um/excfnl_compin.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/tuning_segments_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/host/stochastic_physics_run_mod.hpp"
+#include "science/physics_schemes/um/excfnl_cci.hpp"
+#include "science/physics_schemes/um/excfnl_compin.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 
 namespace lfric::physics {
 

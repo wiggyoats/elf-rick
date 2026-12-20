@@ -1,14 +1,14 @@
 // conv_diag_6a (UM convection/conv_diag-6a.f90), ported for l_extra_call = false and l_jules_flux = true.
-#include "physics/um/conv_diag-6a.hpp"
+#include "science/physics_schemes/um/conv_diag-6a.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/um/conv_diag_comp-6a.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/conv_diag_comp-6a.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

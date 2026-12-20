@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "physics/ukca/modules/chemistry_config_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/chemistry_config_mod.hpp"
 
 namespace lfric::physics::uk {
 

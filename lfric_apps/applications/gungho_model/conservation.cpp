@@ -3,21 +3,21 @@
 // write_conservation_diag, from compute_energetics_kernel,
 // compute_entropy_kernel and compute_total_aam_kernel (finite-element
 // integrals with element order + 3 quadrature points, summed with sum_X).
-#include "apps/gungho_model/physics.hpp"
+#include "applications/gungho_model/physics.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <cmath>
 #include <stdexcept>
 #include <string>
 
-#include "apps/gungho_model/conservation_kernels.hpp"
-#include "apps/gungho_model/gungho_model.hpp"
-#include "infrastructure/fortran_format.hpp"
+#include "applications/gungho_model/conservation_kernels.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

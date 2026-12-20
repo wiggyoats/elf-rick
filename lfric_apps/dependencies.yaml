@@ -1,0 +1,40 @@
+##############################################################################
+# The repositories the C++/Kokkos lfric_apps is built from, in the format of the
+# Fortran lfric_apps' dependencies.yaml.
+#
+# Each section is the name of the repository
+# source: Is either the url to the repository (the upstream or
+#         a fork) or a path to a local clone
+# ref: Is a valid git reference. This can either be a commit hash, a tag or a
+#      branch name
+#
+# The entry for this repository has blank values for both source and ref: the
+# build uses this clone. A dependency with a blank source is the checkout beside
+# this one (../<name>), whatever its commit. tools/fetch_dependencies.py clones
+# each dependency into ../<name> at its ref; CMake finds them there (or set
+# LFRIC_<NAME>_DIR).
+##############################################################################
+
+casim:
+    source:
+    ref:
+
+jules:
+    source:
+    ref:
+
+lfric_apps:
+    source:
+    ref:
+
+lfric_core:
+    source:
+    ref:
+
+socrates:
+    source:
+    ref:
+
+ukca:
+    source:
+    ref:

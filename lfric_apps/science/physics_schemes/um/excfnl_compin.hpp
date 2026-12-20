@@ -3,7 +3,7 @@
 
 #include <stdexcept>
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

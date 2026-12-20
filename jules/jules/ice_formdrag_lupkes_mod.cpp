@@ -1,14 +1,14 @@
 // ice_formdrag_lupkes (JULES jules/science/surface/ice_formdrag_lupkes_mod.f90).
-#include "physics/jules/ice_formdrag_lupkes_mod.hpp"
+#include "jules/ice_formdrag_lupkes_mod.hpp"
 
 #include <cmath>
 #include <limits>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -16,7 +16,7 @@ void ice_formdrag_lupkes(V2<double> flandg, V2<double> ice_fract, V2<double> z0m
                          V2<double> cd_int_stb, V2<double> cd_sea_stb, V2<double> z1_tq_sea,
                          V2<double> z1_tq_top_sea, V2<double> cd_frm) {
   using namespace jules_sea_seaice_mod;
-  using planet_constants_mod::vkman;
+  using jules_host::planet_constants_mod::vkman;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
   constexpr double epsilon0 = std::numeric_limits<double>::epsilon();

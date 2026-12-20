@@ -1,8 +1,8 @@
 // gw_ussp_prec_mod (UM): the single-precision (real_usprec = real32) copies of the USSP constants
 #pragma once
 
-#include "physics/um/modules/g_wave_input_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/g_wave_input_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 

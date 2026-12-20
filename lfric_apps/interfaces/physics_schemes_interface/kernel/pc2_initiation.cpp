@@ -1,5 +1,5 @@
 // pc2_initiation_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/pc2_initiation.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_initiation.hpp"
 
 #include <cstdio>
 #include <stdexcept>
@@ -7,17 +7,17 @@
 #include <memory>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_initiation_ctl.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_initiation_ctl.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 
@@ -195,7 +195,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   auto opt = [&r](const char* name) { return r.get(name).count() > 1 ? r.r8(name) : nullptr; };
 
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp).
+  // parallel (support/column_chunks.hpp).
   for_column_chunks("pc2_initiation_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     pc2_initiation_code(
         r.i4s("nlayers_mr"), n, r.r8("mr_data"), r.r8("mr_1_data"), r.r8("mr_2_data"),

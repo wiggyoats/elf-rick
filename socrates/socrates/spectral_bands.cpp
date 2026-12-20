@@ -1,4 +1,4 @@
-#include "physics/socrates/spectral_bands.hpp"
+#include "socrates/spectral_bands.hpp"
 
 #include <cstdlib>
 #include <fstream>

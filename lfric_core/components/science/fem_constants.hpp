@@ -5,11 +5,11 @@
 
 #include <memory>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/function_space.hpp"
 #include "infrastructure/operator.hpp"
-#include "science/fem_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
 
 namespace lfric {
 

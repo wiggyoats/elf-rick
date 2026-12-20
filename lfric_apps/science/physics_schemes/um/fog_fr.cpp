@@ -1,11 +1,11 @@
 // fog_fr (UM atmosphere_service/fog_fr.f90).
-#include "physics/um/fog_fr.hpp"
+#include "science/physics_schemes/um/fog_fr.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/visbty.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/visbty.hpp"
 
 namespace lfric::physics {
 

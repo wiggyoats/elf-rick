@@ -2,11 +2,11 @@
 // the radiation-timestep fluxes: a copy on radiation timesteps, else the "bones"
 // grey-emissivity surface-temperature correction; then the level-0 (theta increment)
 // scaling by exner.
-#include "physics/kernels/lw_mts.hpp"
+#include "interfaces/socrates_interface/kernel/lw_mts.hpp"
 
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/kcap.hpp"
-#include "physics/socrates/bones.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "support/kcap.hpp"
+#include "socrates/bones.hpp"
 
 namespace lfric::physics {
 

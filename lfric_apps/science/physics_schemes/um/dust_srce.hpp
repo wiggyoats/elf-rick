@@ -6,7 +6,7 @@
 // dust_srce_ideal are not ported (l_dust_emp_sc is false).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

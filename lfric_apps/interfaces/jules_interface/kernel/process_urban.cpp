@@ -1,13 +1,13 @@
 // process_urban_kernel_mod (JULES urban surface): canyon roughness lengths and
 // emissivity. Ports the kernel plus calc_urban_aero_fields (calc_urban_aero_fields_mod),
 // urbanemis + matinv (urbanemis_mod / matinv_mod), and the urban_param_mod constants.
-#include "physics/kernels/process_urban.hpp"
+#include "interfaces/jules_interface/kernel/process_urban.hpp"
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
 
 namespace lfric::physics {
 

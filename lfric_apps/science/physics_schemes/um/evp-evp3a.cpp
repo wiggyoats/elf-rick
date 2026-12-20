@@ -1,18 +1,18 @@
 // evp-evp3a (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/evp-evp3a.hpp"
+#include "science/physics_schemes/um/evp-evp3a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/cv_param_mod.hpp"
-#include "physics/um/modules/science_fixes_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_param_mod.hpp"
+#include "science/physics_schemes/um/modules/science_fixes_mod.hpp"
 
 namespace lfric::physics {
 

@@ -1,17 +1,17 @@
 // pc2_initiation_ctl (UM large_scale_cloud/pc2_initiation_ctl.f90), ported bit for bit
 // for the PC2 bimodal initiation (pc2_init_method bimodal).
-#include "physics/um/pc2_initiation_ctl.hpp"
+#include "science/physics_schemes/um/pc2_initiation_ctl.hpp"
 
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/pc2_bm_initiate.hpp"
-#include "physics/um/pc2_checks.hpp"
-#include "physics/um/pc2_checks2.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_bm_initiate.hpp"
+#include "science/physics_schemes/um/pc2_checks.hpp"
+#include "science/physics_schemes/um/pc2_checks2.hpp"
 
 namespace lfric::physics {
 

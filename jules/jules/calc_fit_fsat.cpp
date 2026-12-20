@@ -1,13 +1,13 @@
 // calc_fit_fsat_mod: calc_fit_fsat, fits the exponential parameters of the saturated/wetland fractions.
-#include "physics/jules/calc_fit_fsat.hpp"
+#include "jules/calc_fit_fsat.hpp"
 
 #include <cmath>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/calc_fsat_mod.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/calc_fsat_mod.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
 
 namespace lfric::physics {
 

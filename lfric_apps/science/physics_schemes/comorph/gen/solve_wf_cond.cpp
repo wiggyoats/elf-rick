@@ -1,20 +1,20 @@
 // solve_wf_cond (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/solve_wf_cond.hpp"
+#include "science/physics_schemes/comorph/gen/solve_wf_cond.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/solve_wf_cond_mod.hpp"
-#include "physics/comorph/gen/fall_out.hpp"
-#include "physics/comorph/gen/set_cond_radius.hpp"
-#include "physics/comorph/gen/fall_speed.hpp"
-#include "physics/comorph/hand/brent_dekker_solve.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/solve_wf_cond_mod.hpp"
+#include "science/physics_schemes/comorph/gen/fall_out.hpp"
+#include "science/physics_schemes/comorph/gen/set_cond_radius.hpp"
+#include "science/physics_schemes/comorph/gen/fall_speed.hpp"
+#include "science/physics_schemes/comorph/hand/brent_dekker_solve.hpp"
 
 namespace lfric::physics::cm {
 

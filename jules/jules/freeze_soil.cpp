@@ -1,22 +1,22 @@
 // freeze_soil_mod: freeze_soil (JULES), frozen and unfrozen soil moisture fractions.
-#include "physics/jules/freeze_soil.hpp"
+#include "jules/freeze_soil.hpp"
 
 #include <cfloat>
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/host/conversions_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
 void freeze_soil(int npnts, int nshyd, const double* b, const double* dz, const double* sathh, const double* smcl,
                  const double* tsoil, const double* v_sat, double* sthu, double* sthf) {
-  using water_constants_mod::dpsidt;
-  using water_constants_mod::rho_water;
-  const double zerodegc = conversions_mod::zerodegc;
+  using jules_host::water_constants_mod::dpsidt;
+  using jules_host::water_constants_mod::rho_water;
+  const double zerodegc = jules_host::conversions_mod::zerodegc;
   const std::size_t n2 = std::size_t(npnts) * nshyd;
   const double snan = std::numeric_limits<double>::signaling_NaN();
   std::vector<double> smclf(n2, snan), smclu(n2, snan), smclsat(n2, snan), tsl(n2, snan), work1(n2, snan);

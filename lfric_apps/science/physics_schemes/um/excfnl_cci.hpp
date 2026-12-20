@@ -1,7 +1,7 @@
 // excfnl_cci (UM boundary_layer/excfnl_cci.f90): compresses the to-do list.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

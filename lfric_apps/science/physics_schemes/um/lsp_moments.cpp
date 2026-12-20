@@ -1,14 +1,14 @@
 // lsp_moments (UM large_scale_precipitation/lsp_moments.f90), 64-bit version.
-#include "physics/scratch_alloc.hpp"
-#include "physics/um/lsp_moments.hpp"
+#include "support/scratch_alloc.hpp"
+#include "science/physics_schemes/um/lsp_moments.hpp"
 
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/fortran32.hpp"
-#include "physics/um/modules/conversions_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/fortran32.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
 
 namespace lfric::physics {
 

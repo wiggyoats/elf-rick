@@ -1,7 +1,7 @@
 // ls_ppnc (UM large_scale_precipitation/ls_ppnc.f90): ls_ppnc, ls_ppnc_gather, ls_ppnc_scatter.
 // Ported: the LFRic settings (no diagnostics, no aerosol advection, no water tracers, no second ice
 // prognostic; with graupel and the prognostic precipitation fraction).
-#include "physics/um/ls_ppnc.hpp"
+#include "science/physics_schemes/um/ls_ppnc.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -9,14 +9,14 @@
 #include <utility>
 #include <vector>
 
-#include "physics/column_chunks.hpp"
-#include "physics/um/lsp_ice-lspice3d.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/free_tracers_inputs_mod.hpp"
-#include "physics/um/modules/lsprec_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/murk_inputs_mod.hpp"
-#include "physics/um/modules/tuning_segments_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "science/physics_schemes/um/lsp_ice-lspice3d.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/free_tracers_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/lsprec_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/murk_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 
 struct PpncWork {
   std::vector<float> lsrain, lssnow, lssnow2, lsgraup, droplet_flux, cttemp, rainfrac, rainfrac_impr, precfrac_k, precfrac_fall, frac_ice_above, p, deltaz, uk, vk, ukp1, vkp1, r_theta_levels, r_theta_surf, g_cos_theta_latitude, rhodz_dry, rhodz_moist, cf, cfl, cff, qcf, qcl, tnuc_new, q, t, n_drop_tpr, qcf2, qrain, qgraup, aero, n_drop_out, vfall, vfall2, vfall_rain, vfall_graup, rhc, hmteff, zb, f_arr1, f_arr2, f_arr3, frac_agg, vm_cry, vm_agg, vtbranch_flag, vm_used;

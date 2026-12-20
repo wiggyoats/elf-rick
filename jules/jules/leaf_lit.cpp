@@ -1,7 +1,7 @@
 // leaf_lit (JULES jules/science/surface/leaf_lit_jls.f90).
-#include "physics/jules/leaf_lit.hpp"
+#include "jules/leaf_lit.hpp"
 
-#include "physics/jules/modules/pftparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics {
 

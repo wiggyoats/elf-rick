@@ -7,8 +7,8 @@
 #include <fstream>
 
 #include "infrastructure/config.hpp"
-#include "infrastructure/fortran_format.hpp"
-#include "infrastructure/gfortran_random.hpp"
+#include "support/fortran_format.hpp"
+#include "support/gfortran_random.hpp"
 #include "infrastructure/namelist.hpp"
 
 static std::uint64_t bits(double x) {

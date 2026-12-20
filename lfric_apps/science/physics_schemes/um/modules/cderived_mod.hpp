@@ -9,8 +9,9 @@
 
 namespace lfric::physics::cderived_mod {
 
-inline double delta_lambda = -1073741824.0;
-inline double delta_phi = -1073741824.0;
+// rmdi until set (host_module_variables.cpp: UKCA declares them in its host interface)
+extern double delta_lambda;
+extern double delta_phi;
 
 // um_domain_init_mod: delta_lambda = sum_delta / (sum_ones * planet_radius), the sum of delta_at_wtheta
 // over the undf_wtheta Wtheta dofs of the mesh. For a planar mesh of square cells delta_at_wtheta is

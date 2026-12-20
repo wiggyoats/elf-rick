@@ -1,14 +1,14 @@
 // planck_flux_band_mod (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/planck_flux_band_mod.hpp"
+#include "socrates/planck_flux_band_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/interp1d.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/interp1d.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

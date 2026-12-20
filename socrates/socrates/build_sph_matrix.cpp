@@ -1,20 +1,20 @@
 // build_sph_matrix (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/build_sph_matrix.hpp"
+#include "socrates/build_sph_matrix.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/eig_sys.hpp"
-#include "physics/socrates/layer_part_integ.hpp"
-#include "physics/socrates/set_level_weights.hpp"
-#include "physics/socrates/set_dirn_weights.hpp"
-#include "physics/socrates/calc_surf_rad.hpp"
-#include "physics/socrates/calc_top_rad.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/eig_sys.hpp"
+#include "socrates/layer_part_integ.hpp"
+#include "socrates/set_level_weights.hpp"
+#include "socrates/set_dirn_weights.hpp"
+#include "socrates/calc_surf_rad.hpp"
+#include "socrates/calc_top_rad.hpp"
 
 namespace lfric::physics {
 

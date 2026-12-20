@@ -1,15 +1,15 @@
 // illuminate_kernel_mod: illumination of the atmosphere by the star (cos zenith angle, lit fraction).
-#include "physics/kernels/illuminate.hpp"
+#include "interfaces/socrates_interface/kernel/illuminate.hpp"
 
 #include <stdexcept>
 
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/socrates/illumination/socrates_illuminate.hpp"
-#include "physics/um/modules/cosp_config_mod.hpp"
-#include "physics/um/modules/orbit_config_mod.hpp"
-#include "physics/um/modules/radiation_config_mod.hpp"
-#include "physics/um/modules/star_config_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "socrates/illumination/socrates_illuminate.hpp"
+#include "science/physics_schemes/um/modules/cosp_config_mod.hpp"
+#include "science/physics_schemes/um/modules/orbit_config_mod.hpp"
+#include "science/physics_schemes/um/modules/radiation_config_mod.hpp"
+#include "science/physics_schemes/um/modules/star_config_mod.hpp"
 
 namespace lfric::physics {
 

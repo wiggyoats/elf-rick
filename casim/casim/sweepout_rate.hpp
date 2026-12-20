@@ -1,8 +1,8 @@
 // Port of CASIM sweepout_rate.f90 (module sweepout_rate). The Fortran optional logical `mass_weight`
 // is a pointer (nullptr when absent).
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
 
 namespace lfric::physics::casim {
 

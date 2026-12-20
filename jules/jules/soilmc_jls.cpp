@@ -1,14 +1,14 @@
 // soilmc (JULES jules/science/soil/soilmc_jls_mod.f90).
-#include "physics/jules/soilmc_jls.hpp"
+#include "jules/soilmc_jls.hpp"
 
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
 void soilmc(int npnts, int nshyd, int soil_pts, V1<int> soil_index, V1<double> dz, V2<double> sthu,
             V2<double> v_sat, V2<double> v_wilt, V1<double> smc) {
-  using water_constants_mod::rho_water;
+  using jules_host::water_constants_mod::rho_water;
   const double zsmc = jules_soil_mod::zsmc;
   double z1, z2;
 

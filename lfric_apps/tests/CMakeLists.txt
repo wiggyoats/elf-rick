@@ -48,7 +48,7 @@ function(lfric_test_memory test)
   set_tests_properties(${test} PROPERTIES RESOURCE_GROUPS "mem:${slots}")
 endfunction()
 
-set(LFRIC_TEST_MESH "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/run-kgo/mesh_C24.nc"
+set(LFRIC_TEST_MESH "${PROJECT_SOURCE_DIR}/reference/run-kgo/mesh_C24.nc"
     CACHE FILEPATH "C24 cubed-sphere UGRID mesh used by the unit tests")
 
 add_executable(unit_tests
@@ -62,14 +62,14 @@ add_executable(unit_tests
   test_solvers.cpp
   test_ffsl.cpp)
 target_link_libraries(unit_tests PRIVATE lfric Catch2::Catch2)
-target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(unit_tests PRIVATE ${PROJECT_SOURCE_DIR})
 target_compile_definitions(unit_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
 catch_discover_tests(unit_tests PROPERTIES ENVIRONMENT "OMP_PROC_BIND=false")
 
 # Tests that need several MPI processes.
 add_executable(mpi_tests mpi_main.cpp test_halo_exchange.cpp test_invoke.cpp)
 target_link_libraries(mpi_tests PRIVATE lfric Catch2::Catch2)
-target_include_directories(mpi_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(mpi_tests PRIVATE ${PROJECT_SOURCE_DIR})
 target_compile_definitions(mpi_tests PRIVATE LFRIC_TEST_MESH="${LFRIC_TEST_MESH}")
 foreach(ranks IN ITEMS 1 2 6)
   add_test(NAME mpi_tests_${ranks}_ranks
@@ -648,7 +648,7 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
         -DMPIEXEC=${MPIEXEC_EXECUTABLE}
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DPYTHON=${Python3_EXECUTABLE}
-        -DCOMPARE=${CMAKE_SOURCE_DIR}/../compare.py
+        -DCOMPARE=${PROJECT_SOURCE_DIR}/compare.py
         -DCOMPARE_NC_BITS=$<TARGET_FILE:compare_nc_bits>
         -DMEMORY_CAP_MB=${lfric_memory_cap_mb}
         -DSYSTEMD_RUN=${LFRIC_SYSTEMD_RUN}
@@ -666,18 +666,18 @@ endif()
 
 # Physics kernels against calls captured from the Fortran lfric_atm
 # (reference/kcap, reference/scripts/capture_atm.sh): for every ported kernel
-# file src/physics/kernels/<kernel>.cpp and every case below whose capture
+# file interfaces/*/kernel/<kernel>.cpp and every case below whose capture
 # directory holds calls of that kernel, a test kcap_<kernel>_<case>.
-set(LFRIC_KCAP_ROOT "${CMAKE_SOURCE_DIR}/../reference/atm"
+set(LFRIC_KCAP_ROOT "${PROJECT_SOURCE_DIR}/reference/atm"
     CACHE PATH "Directory of the lfric_atm reference runs with kcap/ captures")
 set(LFRIC_KCAP_CASES scm-bomex scm-bomex-rand scm-gal10_bomex scm-rad_gas
     CACHE STRING "lfric_atm cases whose captures the kernel tests use (a case joins once all its kernels pass)" FORCE)
 # Bit-for-bit comparison of the data of two NetCDF files (run_regression.cmake, for the COSP output file)
 add_executable(compare_nc_bits compare_nc_bits.cpp)
 target_link_libraries(compare_nc_bits PRIVATE lfric_netcdf)
-add_executable(kcap_tests kcap_main.cpp)
+add_executable(kcap_tests kcap_main.cpp ${LFRIC_PHYSICS_OBJECTS})
 target_link_libraries(kcap_tests PRIVATE lfric_physics lfric)
-file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/physics/kernels/*.cpp)
+file(GLOB kcap_kernel_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/interfaces/*/kernel/*.cpp)
 foreach(case IN LISTS LFRIC_KCAP_CASES)
   set(dir "${LFRIC_KCAP_ROOT}/${case}")
   if(NOT EXISTS "${dir}/kcap")
@@ -727,4 +727,4 @@ foreach(kc "conv_ll|scm-llcs"
 endforeach()
 
 # Kernel headers reach libm only through psy:: / lfric::dlibm (the ported glibc routines on a CUDA device).
-add_test(NAME lint_device_libm COMMAND ${CMAKE_SOURCE_DIR}/tools/check_device_libm.sh ${CMAKE_SOURCE_DIR}/src)
+add_test(NAME lint_device_libm COMMAND ${PROJECT_SOURCE_DIR}/tools/check_device_libm.sh ${PROJECT_SOURCE_DIR} ${LFRIC_CORE_DIR})

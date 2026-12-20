@@ -1,5 +1,5 @@
 // orbprm_mod (SOCRATES illumination).
-#include "physics/socrates/illumination/orbprm_mod.hpp"
+#include "socrates/illumination/orbprm_mod.hpp"
 
 #include <stdexcept>
 

@@ -4,9 +4,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/comorph/modules/missing_data_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/comorph/modules/missing_data_mod.hpp"
 
 namespace lfric::physics::cm::comorph_um_namelist_mod {
 

@@ -1,7 +1,7 @@
 // bdy_impl4 (UM boundary_layer/bdy_impl4.f90): implicit solver for T and Q, back substitution.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

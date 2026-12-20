@@ -1,11 +1,11 @@
 // rand_seed_kernel_mod: a per-column random-number seed from position and time.
-#include "physics/kernels/rand_seed.hpp"
+#include "interfaces/socrates_interface/kernel/rand_seed.hpp"
 
 #include <cstdlib>
 
 #include "infrastructure/constants.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics {
 

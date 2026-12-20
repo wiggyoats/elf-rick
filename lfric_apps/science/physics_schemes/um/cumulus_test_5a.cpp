@@ -1,12 +1,12 @@
 // cumulus_test (UM convection/cumulus_test_5a.f90).
-#include "physics/um/cumulus_test_5a.hpp"
+#include "science/physics_schemes/um/cumulus_test_5a.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 

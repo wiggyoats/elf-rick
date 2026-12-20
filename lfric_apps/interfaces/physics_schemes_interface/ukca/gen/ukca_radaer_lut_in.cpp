@@ -1,16 +1,16 @@
 // ukca_radaer_lut_in (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/ukca_radaer_lut_in.hpp"
+#include "ukca/gen/ukca_radaer_lut_in.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/ukca/gen/vectlib_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/umprintmgr.hpp"
+#include "ukca/gen/vectlib_mod.hpp"
 
 namespace lfric::physics::uk {
 

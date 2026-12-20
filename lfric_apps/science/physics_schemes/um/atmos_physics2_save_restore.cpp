@@ -1,9 +1,9 @@
 // atmos_physics2_save_restore_mod (UM): ap2_init_conv_diag.
-#include "physics/um/atmos_physics2_save_restore.hpp"
+#include "science/physics_schemes/um/atmos_physics2_save_restore.hpp"
 
 #include <stdexcept>
 
-#include "physics/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
 
 namespace lfric::physics {
 

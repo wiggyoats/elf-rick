@@ -3,7 +3,7 @@
 #pragma once
 
 #include "infrastructure/namelist.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::aerosol_config_mod_soc {
 

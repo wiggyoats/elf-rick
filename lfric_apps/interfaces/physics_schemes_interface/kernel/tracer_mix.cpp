@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <vector>
 
-#include "physics/kcap.hpp"
-#include "physics/ukca/gen/tr_mix.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/atm_fields_bounds_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/ukca/gen/tr_mix.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/atm_fields_bounds_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 

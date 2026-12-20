@@ -1,15 +1,15 @@
 // set_dirn_weights (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/set_dirn_weights.hpp"
+#include "socrates/set_dirn_weights.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
 
 namespace lfric::physics {
 

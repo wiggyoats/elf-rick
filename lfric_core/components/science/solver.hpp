@@ -12,10 +12,10 @@
 #include <vector>
 
 #include "infrastructure/field.hpp"
-#include "infrastructure/fortran_format.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/log.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
 
 namespace lfric {
 

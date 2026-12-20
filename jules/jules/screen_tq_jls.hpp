@@ -5,8 +5,8 @@
 // output of jules_imp uses because the diagnostics are not requested).
 #pragma once
 
-#include "physics/jules/sf_diags_mod.hpp"
-#include "physics/um/farray.hpp"
+#include "jules/sf_diags_mod.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

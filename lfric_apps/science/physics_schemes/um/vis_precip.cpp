@@ -1,11 +1,11 @@
 // vis_precip (UM atmosphere_service/vis_precip.f90) and vis_dust (atmosphere_service/vis_dust.f90).
-#include "physics/um/vis_precip.hpp"
+#include "science/physics_schemes/um/vis_precip.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/visbty_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/visbty_constants_mod.hpp"
 
 namespace lfric::physics {
 

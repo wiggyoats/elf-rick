@@ -1,8 +1,8 @@
 // Port of CASIM sweepout_rate.f90.
-#include "physics/casim/sweepout_rate.hpp"
+#include "casim/sweepout_rate.hpp"
 
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/special.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/special.hpp"
 
 namespace lfric::physics::casim {
 

@@ -1,17 +1,17 @@
 // bl_imp_du_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/bl_imp_du.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_imp_du.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/sci_face_selector_support_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/sci_face_selector_support_mod.hpp"
 
 namespace lfric::physics {
 

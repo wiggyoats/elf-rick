@@ -2,7 +2,7 @@
 // Dummy list unchanged: dz(nshyd), sthu, v_sat, v_wilt (npnts,nshyd), smc(npnts). smc is zeroed for all npnts.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

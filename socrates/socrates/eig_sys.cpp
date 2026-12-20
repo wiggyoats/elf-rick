@@ -1,13 +1,13 @@
 // eig_sys (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/eig_sys.hpp"
+#include "socrates/eig_sys.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/eigenvalue_tri.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/eigenvalue_tri.hpp"
 
 namespace lfric::physics {
 

@@ -1,16 +1,16 @@
 // sf_evap (JULES jules/science/surface/sf_evap_jls.f90), nsoilt = 1, no irrigation, no flake model,
 // i_fix_neg_snow = none.
-#include "physics/jules/sf_evap_jls.hpp"
+#include "jules/sf_evap_jls.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/jules/modules/jules_science_fixes_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/jules_science_fixes_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -22,10 +22,10 @@ void sf_evap(int land_pts, int nsurft, V1<int> land_index, V2<int> surft_index, 
              V2<double> ftl_1, V2<double> ftl_surft, V2<double> tstar_surft, V2<double> ecan, V2<double> ecan_surft,
              V2<double> elake_surft, V3<double> esoil_soilt, V2<double> esoil_surft, V2<double> ei_surft,
              V3<double> ext_soilt, strnewsfdiag& sf_diag, V1<double> non_lake_frac) {
-  using planet_constants_mod::cp;
-  using water_constants_mod::lc;
-  using water_constants_mod::lf;
-  using water_constants_mod::tm;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::water_constants_mod::lc;
+  using jules_host::water_constants_mod::lf;
+  using jules_host::water_constants_mod::tm;
   (void)fracaero_s;
   (void)non_lake_frac;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;

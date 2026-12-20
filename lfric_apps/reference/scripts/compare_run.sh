@@ -14,10 +14,10 @@ cp -r "$R"/*.xml "$R"/metadata "$W"/ 2>/dev/null
 cd "$W" || exit 1
 export HWLOC_COMPONENTS=-gl OMP_NUM_THREADS=$T OMP_PROC_BIND=false
 if [ "$N" = 1 ]; then
-  "$L"/port/build/$B/"$P" configuration.nml $F > run.log 2> run.err || { echo RUN FAILED; tail -5 run.err; exit 1; }
+  "$L"/build/$B/"$P" configuration.nml $F > run.log 2> run.err || { echo RUN FAILED; tail -5 run.err; exit 1; }
   RL=$R/fortran_run.log; PL=run.log
 else
-  mpirun --oversubscribe -n "$N" "$L"/port/build/$B/"$P" configuration.nml $F > run.log 2> run.err ||
+  mpirun --oversubscribe -n "$N" "$L"/build/$B/"$P" configuration.nml $F > run.log 2> run.err ||
     { echo RUN FAILED; tail -5 run.err; exit 1; }
   # LFRic pads the rank in the log name to the width of the largest rank.
   RL=$(ls "$R"/PET0*."$P".Log | head -1); PL=$(ls PET0*."$P".Log | head -1)

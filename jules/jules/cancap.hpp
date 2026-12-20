@@ -3,7 +3,7 @@
 // Not passed: veg_state (only read when l_red, which throws) and dvi_cpft (crop tiles only; l_crop throws).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

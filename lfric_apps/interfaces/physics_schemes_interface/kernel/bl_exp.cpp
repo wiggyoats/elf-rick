@@ -1,33 +1,33 @@
 // bl_exp_kernel_mod (lfric_atm), ported bit for bit: interface to the explicit UM boundary layer.
 #include <algorithm>
-#include "physics/kernels/bl_exp.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_exp.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-#include "physics/column_chunks.hpp"
-#include "physics/fortran.hpp"
-#include "physics/kcap.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/um/atmos_physics2_save_restore.hpp"
-#include "physics/um/bdy_expl2.hpp"
-#include "physics/um/buoy_tq.hpp"
-#include "physics/um/conv_diag-6a.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_diags_mod.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/cderived_mod.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/level_heights_mod.hpp"
-#include "physics/um/modules/mixing_config_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/tuning_segments_mod.hpp"
+#include "support/column_chunks.hpp"
+#include "support/fortran.hpp"
+#include "support/kcap.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "science/physics_schemes/um/atmos_physics2_save_restore.hpp"
+#include "science/physics_schemes/um/bdy_expl2.hpp"
+#include "science/physics_schemes/um/buoy_tq.hpp"
+#include "science/physics_schemes/um/conv_diag-6a.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_diags_mod.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/cderived_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/level_heights_mod.hpp"
+#include "science/physics_schemes/um/modules/mixing_config_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/timestep_mod.hpp"
+#include "science/physics_schemes/um/modules/tuning_segments_mod.hpp"
 
 namespace lfric::physics {
 
@@ -748,7 +748,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   auto I = [&](const char* nm) { return r.i4(nm); };
   auto opt = [&](const char* nm) -> double* { return r.get(nm).count() > 1 ? r.r8(nm) : nullptr; };
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp); the Fortran threads the column loops inside instead.
+  // parallel (support/column_chunks.hpp); the Fortran threads the column loops inside instead.
   for_column_chunks("bl_exp_chunks", seg_len, [&](const int first, const int n) {
     bl_exp_code(nlayers,
                  n,

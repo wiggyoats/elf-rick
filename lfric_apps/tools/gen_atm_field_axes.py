@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write port/src/apps/gungho_model/atm_field_axes.inc: the multidata axis of each lfric_atm physics field of
+"""Write lfric_apps/applications/gungho_model/atm_field_axes.inc: the multidata axis of each lfric_atm physics field of
 the port's physics layout table: the mult= of its make_spec in create_physics_prognostics_mod, else its
 axis_ref in the lfric_atm metadata XML.
 usage: gen_atm_field_axes.py <metadata dir> <atm_sites.inc> <create_physics_prognostics_mod.f90> > atm_field_axes.inc"""

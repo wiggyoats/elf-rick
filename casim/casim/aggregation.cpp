@@ -1,14 +1,14 @@
 // Port of CASIM aggregation.f90 (module aggregation).
-#include "physics/casim/aggregation.hpp"
+#include "casim/aggregation.hpp"
 
-#include "physics/casim/distributions.hpp"
-#include "physics/casim/gauss_4A_func.hpp"
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
-#include "physics/casim/process_routines.hpp"
-#include "physics/casim/special.hpp"
-#include "physics/casim/thresholds.hpp"
+#include "casim/distributions.hpp"
+#include "casim/gauss_4A_func.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
+#include "casim/process_routines.hpp"
+#include "casim/special.hpp"
+#include "casim/thresholds.hpp"
 
 namespace lfric::physics::casim {
 

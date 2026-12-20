@@ -1,16 +1,16 @@
 // fastjx_solar2 (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/fastjx_solar2.hpp"
+#include "ukca/gen/fastjx_solar2.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/fastjx_data.hpp"
-#include "physics/ukca/modules/photol_constants_mod.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/fastjx_data.hpp"
+#include "ukca/modules/photol_constants_mod.hpp"
 
 namespace lfric::physics::uk {
 

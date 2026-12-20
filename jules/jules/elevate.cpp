@@ -1,27 +1,27 @@
 // elevate (JULES jules/science/surface/elevate.f90).
-#include "physics/jules/elevate.hpp"
+#include "jules/elevate.hpp"
 
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/dewpnt_jls.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/dewpnt_jls.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
+#include "jules/host/qsat_mod.hpp"
 
 namespace lfric::physics {
 
 void elevate(int land_pts, int nsurft, V1<int> surft_pts, V1<int> land_index, V2<int> surft_index, V2<double> tl_1,
              V2<double> qw_1, V2<double> pstar, V2<double> surf_hgt, V1<bool> l_elev_absolute_height,
              V2<double> z_land, V2<double> t_elev, V2<double> q_elev) {
-  using planet_constants_mod::c_virtual;
-  using planet_constants_mod::cp;
-  using planet_constants_mod::g;
-  using planet_constants_mod::grcp;
-  using planet_constants_mod::r;
-  using planet_constants_mod::repsilon;
-  using water_constants_mod::lc;
+  using jules_host::planet_constants_mod::c_virtual;
+  using jules_host::planet_constants_mod::cp;
+  using jules_host::planet_constants_mod::g;
+  using jules_host::planet_constants_mod::grcp;
+  using jules_host::planet_constants_mod::r;
+  using jules_host::planet_constants_mod::repsilon;
+  using jules_host::water_constants_mod::lc;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
 

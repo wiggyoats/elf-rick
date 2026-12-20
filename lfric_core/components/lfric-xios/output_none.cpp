@@ -1,7 +1,7 @@
 // lfric::io without an output library: the port was built without XIOS.
 #include <stdexcept>
 
-#include "io/output.hpp"
+#include "components/lfric-xios/output.hpp"
 
 namespace lfric::io {
 

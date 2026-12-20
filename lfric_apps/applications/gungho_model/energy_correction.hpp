@@ -9,7 +9,7 @@
 // 'apply' has slow_physics heat the model by dt times it each step (dtheta = dt rate / exner) until the next update.
 #pragma once
 
-#include "apps/gungho_model/gungho_model.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
 
 namespace gungho_model {
 

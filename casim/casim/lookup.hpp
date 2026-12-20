@@ -5,10 +5,10 @@
 // Optional dummies are pointers (nullptr when absent).
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/special.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/special.hpp"
 
 namespace lfric::physics::casim::lookup {
 

@@ -1,5 +1,5 @@
 // Checks lfric::glibc_libm (host build) against the installed libm, bit for bit, on random, boundary and swept inputs.
-//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -DHAVE_TRIG -DHAVE_ACOS -I port/src/infrastructure glibc_libm_check.cpp -o check
+//   g++ -O2 -mfma -ffp-contract=off -std=c++20 -pthread -DHAVE_TRIG -DHAVE_ACOS -I lfric_core/support glibc_libm_check.cpp -o check
 //   ./check <exp|log|pow|sin|cos|acos|all> <samples per thread> [threads] [sweep]
 // Build with -ffp-contract=off so only the explicit fma() calls fuse.
 #include "glibc_libm_check_common.hpp"

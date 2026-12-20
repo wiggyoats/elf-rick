@@ -1,26 +1,26 @@
 // glue_conv-6a (UM convection), ported from the preprocessed Fortran; draft by f2c.py
-#include "physics/um/glue_conv-6a.hpp"
+#include "science/physics_schemes/um/glue_conv-6a.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/fortran.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/um/modules/wtrac_conv_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/cv_stash_flg_mod.hpp"
-#include "physics/um/modules/cv_param_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/modules/rad_input_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/init_conv6a_mod.hpp"
-#include "physics/um/shallow_conv_mod-6a.hpp"
-#include "physics/um/mid_conv_mod-6a.hpp"
+#include "support/fortran.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/um/modules/wtrac_conv_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_stash_flg_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_param_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/rad_input_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/init_conv6a_mod.hpp"
+#include "science/physics_schemes/um/shallow_conv_mod-6a.hpp"
+#include "science/physics_schemes/um/mid_conv_mod-6a.hpp"
 
 namespace lfric::physics {
 

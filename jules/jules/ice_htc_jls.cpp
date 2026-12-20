@@ -1,11 +1,11 @@
 // ice_htc (JULES jules/science/soil/ice_htc_jls_mod.f90).
-#include "physics/jules/ice_htc_jls.hpp"
+#include "jules/ice_htc_jls.hpp"
 
-#include "physics/fortran.hpp"
-#include "physics/jules/gauss_jls.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/gauss_jls.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
 
 namespace lfric::physics {
 

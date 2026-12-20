@@ -7,8 +7,8 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "components/science/kernels.hpp"
 
 namespace gungho_model::sik {
 

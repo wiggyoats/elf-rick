@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 // glibc's <alloca.h> defines alloca as a macro; the Fortran routine of that name (CASIM alloca) needs it gone.
 #ifdef alloca

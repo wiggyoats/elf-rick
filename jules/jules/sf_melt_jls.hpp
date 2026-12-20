@@ -2,7 +2,7 @@
 // (i_fix_neg_snow = none only).
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

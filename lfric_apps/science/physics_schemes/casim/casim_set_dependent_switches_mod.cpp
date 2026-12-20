@@ -1,16 +1,16 @@
 // Port of large_scale_precipitation/CASIM/casim_set_dependent_switches_mod.f90.
 // ereport with a negative status (a warning that the input was corrected) only prints in the Fortran:
 // here the correction is applied silently; a positive status (error) throws.
-#include "physics/casim/casim_set_dependent_switches_mod.hpp"
+#include "science/physics_schemes/casim/casim_set_dependent_switches_mod.hpp"
 
 #include <stdexcept>
 #include <string>
 
-#include "physics/casim/casim_switches.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/model_domain_mod.hpp"
-#include "physics/um/modules/mphys_inputs_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
+#include "science/physics_schemes/casim/casim_switches.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/model_domain_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
 
 namespace lfric::physics::casim {
 

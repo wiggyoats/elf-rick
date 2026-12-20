@@ -2,11 +2,11 @@
 # Runs every ported kernel (or the ones named) on every captured single-column case and prints one line
 # per kernel x case: "<case> <kernel> | <result>", then for failures the first exception message.
 #   tools/kcap_matrix.sh [-b kcap_tests binary] [kernel ...]
-# Uses port/build/release/tests/kcap_tests unless -b is given (e.g. a kcap_check.sh binary from build/kcap/<k>).
-P=$(cd "$(dirname "$0")/.." && pwd); R=$P/../reference/atm
+# Uses build/release/tests/kcap_tests unless -b is given (e.g. a kcap_check.sh binary from build/kcap/<k>).
+P=$(cd "$(dirname "$0")/.." && pwd); R=$P/reference/atm
 T=$P/build/release/tests/kcap_tests
 [ "$1" = "-b" ] && { T=$(realpath "$2"); shift 2; }
-ks=("$@"); [ ${#ks[@]} -eq 0 ] && ks=($(ls $P/src/physics/kernels/*.cpp | xargs -n1 basename | sed 's/\.cpp$//'))
+ks=("$@"); [ ${#ks[@]} -eq 0 ] && ks=($(ls $P/interfaces/*/kernel/*.cpp | xargs -n1 basename | sed 's/\.cpp$//'))
 for c in $(ls $R | grep -E '^(scm|glob)-'); do
   d=$R/$c/kcap; [ -d $d ] || continue
   for k in "${ks[@]}"; do

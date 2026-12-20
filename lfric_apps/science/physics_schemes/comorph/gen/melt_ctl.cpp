@@ -1,21 +1,21 @@
 // melt_ctl (CoMorph), ported from the preprocessed Fortran by comorph/f2c/f2c.py
-#include "physics/comorph/gen/melt_ctl.hpp"
+#include "science/physics_schemes/comorph/gen/melt_ctl.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/comorph/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/comorph/modules/comorph_constants_mod.hpp"
-#include "physics/comorph/modules/linear_qs_mod.hpp"
-#include "physics/comorph/modules/phase_change_coefs_mod.hpp"
-#include "physics/comorph/gen/calc_cond_temp.hpp"
-#include "physics/comorph/gen/toggle_melt.hpp"
-#include "physics/comorph/gen/solve_tq.hpp"
-#include "physics/comorph/gen/proc_incr.hpp"
+#include "support/cm_rt.hpp"
+#include "science/physics_schemes/comorph/types.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "science/physics_schemes/comorph/modules/comorph_constants_mod.hpp"
+#include "science/physics_schemes/comorph/modules/linear_qs_mod.hpp"
+#include "science/physics_schemes/comorph/modules/phase_change_coefs_mod.hpp"
+#include "science/physics_schemes/comorph/gen/calc_cond_temp.hpp"
+#include "science/physics_schemes/comorph/gen/toggle_melt.hpp"
+#include "science/physics_schemes/comorph/gen/solve_tq.hpp"
+#include "science/physics_schemes/comorph/gen/proc_incr.hpp"
 
 namespace lfric::physics::cm {
 

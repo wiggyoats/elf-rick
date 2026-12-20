@@ -1,7 +1,7 @@
 // layersnow (JULES jules/science/snow/layersnow_mod.f90).
-#include "physics/jules/layersnow_jls.hpp"
+#include "jules/layersnow_jls.hpp"
 
-#include "physics/jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
 
 namespace lfric::physics {
 

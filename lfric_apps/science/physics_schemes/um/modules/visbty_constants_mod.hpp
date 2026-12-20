@@ -2,7 +2,7 @@
 // (all real_umphys, i.e. double; the products are evaluated left to right as the Fortran's constant expressions are).
 #pragma once
 
-#include "physics/um/modules/conversions_mod.hpp"
+#include "science/physics_schemes/um/modules/conversions_mod.hpp"
 
 namespace lfric::physics::visbty_constants_mod {
 

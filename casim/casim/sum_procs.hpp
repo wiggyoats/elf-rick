@@ -1,6 +1,6 @@
 // Port of casim/sum_procs.f90 (module sum_process). Optional Fortran dummies are pointers.
 #pragma once
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

@@ -4,15 +4,15 @@
 //  - bones_grey_emis_1d  : grey-emissivity surface-temperature correction (lw_mts)
 //  - bones_solar_1d      : solar-zenith-angle (+ transmission / orographic) correction (sw_mts)
 // Both are the profile-last ("l_last") 1d-tile path.
-#include "physics/socrates/bones.hpp"
+#include "socrates/bones.hpp"
 
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
+#include "support/fortran.hpp"
+#include "socrates/modules/rad_ccf.hpp"
 
 namespace lfric::physics {
 

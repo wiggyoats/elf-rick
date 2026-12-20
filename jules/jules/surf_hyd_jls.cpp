@@ -1,13 +1,13 @@
 // surf_hyd (JULES jules/science/soil/surf_hyd_jls_mod.f90).
-#include "physics/jules/surf_hyd_jls.hpp"
+#include "jules/surf_hyd_jls.hpp"
 
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/frunoff_jls.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/sieve_jls.hpp"
+#include "support/fortran.hpp"
+#include "jules/frunoff_jls.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/sieve_jls.hpp"
 
 namespace lfric::physics {
 

@@ -1,17 +1,17 @@
 // asad_setsteady (UKCA), ported from the preprocessed Fortran by ukca/f2c/f2c.py
-#include "physics/ukca/gen/asad_setsteady.hpp"
+#include "ukca/gen/asad_setsteady.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "physics/ukca/modules/asad_mod.hpp"
-#include "physics/um/modules/umprintmgr.hpp"
-#include "physics/ukca/modules/um_parcore.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/host/qsat_mod.hpp"
+#include "ukca/modules/asad_mod.hpp"
+#include "ukca/host/umprintmgr.hpp"
+#include "ukca/modules/um_parcore.hpp"
 
 namespace lfric::physics::uk {
 

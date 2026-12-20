@@ -1,18 +1,18 @@
 // socrates_cloud_level_diag (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/socrates_cloud_level_diag.hpp"
+#include "socrates/socrates_cloud_level_diag.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/errormessagelength_mod.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/errormessagelength_mod.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
 
 namespace lfric::physics {
 

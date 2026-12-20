@@ -18,7 +18,7 @@
 #include <type_traits>
 
 #include "infrastructure/constants.hpp"
-#include "infrastructure/device_libm.hpp"
+#include "support/device_libm.hpp"
 
 namespace lfric::coords {
 
@@ -525,6 +525,26 @@ KOKKOS_INLINE_FUNCTION void pointwise_coordinate_jacobian_r32(const Real scaled_
   dj = jac[0][0] * (jac[1][1] * jac[2][2] - jac[1][2] * jac[2][1]) -
        jac[0][1] * (jac[1][0] * jac[2][2] - jac[1][2] * jac[2][0]) +
        jac[0][2] * (jac[1][0] * jac[2][1] - jac[1][1] * jac[2][0]);
+}
+
+// Port of xyz2llr: Cartesian position to longitude, latitude and radius.
+KOKKOS_INLINE_FUNCTION void xyz2llr(const r_def x, const r_def y, const r_def z, r_def& longitude, r_def& latitude,
+                                    r_def& radius) {
+  const r_def tol = 10.0e-8;
+  if (x == 0.0) {
+    longitude = y >= 0.0 ? 0.5 * PI : -0.5 * PI;
+  } else {
+    longitude = lfric::dlibm::atan(y / x);
+    if (x < 0.0) longitude = y >= 0.0 ? longitude + PI : longitude - PI;
+  }
+  radius = Kokkos::sqrt(x * x + y * y);
+  if (Kokkos::fabs(radius) < tol) {
+    latitude = z > 0.0 ? 0.5 * PI : -0.5 * PI;
+    longitude = 0.0;
+  } else {
+    latitude = lfric::dlibm::atan(z / radius);
+  }
+  radius = Kokkos::sqrt(x * x + y * y + z * z);
 }
 
 }  // namespace lfric::coords

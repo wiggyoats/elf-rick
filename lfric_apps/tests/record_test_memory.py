@@ -4,7 +4,7 @@
 tests/test_memory.txt, which ctest's scheduling reads. Tests the build did not
 run keep their old entry; a new peak replaces an old one.
 
-    tests/record_test_memory.py port/build/thr [port/build/rsolver64 ...]
+    tests/record_test_memory.py build/thr [build/rsolver64 ...]
 """
 import pathlib
 import sys

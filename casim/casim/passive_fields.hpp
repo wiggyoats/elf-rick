@@ -4,7 +4,7 @@
 // The private scalars dt, nz, kl, ku are also declared here.
 #pragma once
 
-#include "physics/casim/casim_common.hpp"
+#include "casim/casim_common.hpp"
 
 namespace lfric::physics::casim {
 

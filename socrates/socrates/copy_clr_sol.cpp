@@ -1,12 +1,12 @@
 // copy_clr_sol (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/copy_clr_sol.hpp"
+#include "socrates/copy_clr_sol.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

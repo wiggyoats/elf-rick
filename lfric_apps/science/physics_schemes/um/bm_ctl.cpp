@@ -1,6 +1,6 @@
 // bm_ctl (UM large_scale_cloud/bm_ctl.f90), ported bit for bit (all bm_ez_opt options; the mode diagnostics of
 // l_calc_diag are not ported).
-#include "physics/um/bm_ctl.hpp"
+#include "science/physics_schemes/um/bm_ctl.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,16 +8,16 @@
 #include <stdexcept>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/um/bm_cld.hpp"
-#include "physics/um/bm_entrain_parcel.hpp"
-#include "physics/um/bm_ez_diagnosis.hpp"
-#include "physics/um/bm_ql_mean.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/pc2_constants_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
-#include "physics/um/qsat_mod.hpp"
+#include "support/fortran.hpp"
+#include "science/physics_schemes/um/bm_cld.hpp"
+#include "science/physics_schemes/um/bm_entrain_parcel.hpp"
+#include "science/physics_schemes/um/bm_ez_diagnosis.hpp"
+#include "science/physics_schemes/um/bm_ql_mean.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/water_constants_mod.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
 
 namespace lfric::physics {
 

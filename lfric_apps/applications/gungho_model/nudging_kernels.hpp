@@ -8,8 +8,8 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
 
 namespace gungho_model::nudging_kernels {
 

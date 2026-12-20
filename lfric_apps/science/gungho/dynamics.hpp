@@ -10,17 +10,17 @@
 #include <stdexcept>
 #include <vector>
 
-#include "driver/coordinates.hpp"
+#include "components/driver/coordinates.hpp"
 #include "infrastructure/field.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/operator.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/fem_kernels.hpp"
-#include "science/idealised.hpp"
-#include "science/operators.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "components/science/fem_kernels.hpp"
+#include "science/gungho/idealised.hpp"
+#include "components/science/operators.hpp"
 
 namespace lfric::kernels {
 

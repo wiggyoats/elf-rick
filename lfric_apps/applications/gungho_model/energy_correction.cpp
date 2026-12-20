@@ -1,19 +1,19 @@
 // The energy correction: see energy_correction.hpp.
-#include "apps/gungho_model/energy_correction.hpp"
+#include "applications/gungho_model/energy_correction.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <cmath>
 #include <stdexcept>
 #include <string>
 
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/energy_correction_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/smagorinsky_kernels.hpp"
-#include "infrastructure/fortran_format.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/energy_correction_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/smagorinsky_kernels.hpp"
+#include "support/fortran_format.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
-#include "science/builtins.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

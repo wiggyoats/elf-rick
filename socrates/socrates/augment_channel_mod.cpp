@@ -1,18 +1,18 @@
 // augment_channel_mod (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/augment_channel_mod.hpp"
+#include "socrates/augment_channel_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_spectrum.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_spectrum.hpp"
+#include "socrates/def_spherical_geometry.hpp"
 
 namespace lfric::physics {
 

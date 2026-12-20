@@ -1,11 +1,11 @@
 // Port of casim/sum_procs.f90 (module sum_process).
 // size(iprocs) is V1::n (see report: farray.hpp V1 needs an element count).
-#include "physics/casim/sum_procs.hpp"
+#include "casim/sum_procs.hpp"
 
-#include "physics/casim/mphys_constants.hpp"
-#include "physics/casim/mphys_parameters.hpp"
-#include "physics/casim/mphys_switches.hpp"
-#include "physics/casim/passive_fields.hpp"
+#include "casim/mphys_constants.hpp"
+#include "casim/mphys_parameters.hpp"
+#include "casim/mphys_switches.hpp"
+#include "casim/passive_fields.hpp"
 
 namespace lfric::physics::casim {
 

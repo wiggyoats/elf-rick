@@ -1,5 +1,5 @@
 // module process_routines (process_routines.f90)
-#include "physics/casim/process_routines.hpp"
+#include "casim/process_routines.hpp"
 
 namespace lfric::physics::casim {
 

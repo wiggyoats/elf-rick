@@ -1,14 +1,14 @@
 // ses_rescale_contm (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/ses_rescale_contm.hpp"
+#include "socrates/ses_rescale_contm.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
 
 namespace lfric::physics {
 

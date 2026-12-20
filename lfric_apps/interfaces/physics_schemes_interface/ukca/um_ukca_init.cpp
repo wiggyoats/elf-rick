@@ -1,39 +1,39 @@
 // um_ukca_init_mod.f90 um_ukca_init: the dust_and_clim branch (aerosol_ukca_dust_only_init) and the full UKCA
 // branch (glomap_mode ukca, or a chemistry scheme: ukca_init, translated as um_ukca_init_ukca_init).
 // um_physics_init's GLOMAP climatology set-up comes first, as in the model.
-#include "physics/ukca/um_ukca_init.hpp"
+#include "interfaces/physics_schemes_interface/ukca/um_ukca_init.hpp"
 
 #include <cctype>
 #include <stdexcept>
 #include <vector>
 #include <string>
 
-#include "physics/ukca/gen/um_ukca_init_mod.hpp"
-#include "physics/ukca/gen/ukca_tracers_mod.hpp"
-#include "physics/ukca/modules/chemistry_config_mod.hpp"
-#include "physics/ukca/modules/section_choice_config_mod.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_urban_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/ukca/glomap_clim_init.hpp"
-#include "physics/ukca/modules/ukca_nmspec_mod.hpp"
-#include "physics/ukca/modules/um_ukca_init_mod.hpp"
-#include "physics/um/modules/aerosol_config_mod.hpp"
-#include "physics/um/modules/cloud_config_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/cv_run_mod.hpp"
-#include "physics/um/modules/microphysics_config_mod.hpp"
-#include "physics/um/modules/mphys_diags_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/modules/ukca_option_mod.hpp"
-#include "physics/um/ukca_scavenging_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/gen/um_ukca_init_mod.hpp"
+#include "ukca/gen/ukca_tracers_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/chemistry_config_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/section_choice_config_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_urban_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/glomap_clim_init.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/ukca_nmspec_mod.hpp"
+#include "interfaces/physics_schemes_interface/ukca/modules/um_ukca_init_mod.hpp"
+#include "science/physics_schemes/um/modules/aerosol_config_mod.hpp"
+#include "science/physics_schemes/um/modules/cloud_config_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/cv_run_mod.hpp"
+#include "science/physics_schemes/um/modules/microphysics_config_mod.hpp"
+#include "science/physics_schemes/um/modules/mphys_diags_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/modules/ukca_option_mod.hpp"
+#include "science/physics_schemes/um/ukca_scavenging_mod.hpp"
 
 namespace lfric::physics::uk {
 

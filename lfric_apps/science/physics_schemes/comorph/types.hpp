@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "physics/um/farray.hpp"
-#include "physics/um/f2c_rt.hpp"
+#include "support/farray.hpp"
+#include "support/f2c_rt.hpp"
 
 namespace lfric::physics::cm {
 

@@ -1,13 +1,13 @@
 // calc_fsat_mod: calc_fsat (JULES), the topographic-index saturated fraction.
-#include "physics/jules/calc_fsat_mod.hpp"
+#include "jules/calc_fsat_mod.hpp"
 
 #include <cfloat>
 #include <cmath>
 #include <vector>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/c_topog_mod.hpp"
-#include "physics/jules/modules/jules_hydrology_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/c_topog_mod.hpp"
+#include "jules/modules/jules_hydrology_mod.hpp"
 
 namespace lfric::physics {
 

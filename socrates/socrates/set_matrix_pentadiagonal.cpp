@@ -1,12 +1,12 @@
 // set_matrix_pentadiagonal (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/set_matrix_pentadiagonal.hpp"
+#include "socrates/set_matrix_pentadiagonal.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
+#include "socrates/fio.hpp"
 
 namespace lfric::physics {
 

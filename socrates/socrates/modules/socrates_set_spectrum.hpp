@@ -3,9 +3,9 @@
 
 #include <string>
 
-#include "physics/socrates/def_mcica.hpp"
-#include "physics/socrates/def_spectrum.hpp"
-#include "physics/socrates/frt.hpp"
+#include "socrates/def_mcica.hpp"
+#include "socrates/def_spectrum.hpp"
+#include "socrates/frt.hpp"
 
 namespace lfric::physics::socrates_set_spectrum {
 

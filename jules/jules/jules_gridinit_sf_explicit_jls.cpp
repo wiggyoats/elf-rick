@@ -1,13 +1,13 @@
 // jules_gridinit_sf_explicit (JULES jules/science/surface/jules_gridinit_sf_explicit_jls.f90).
-#include "physics/jules/jules_gridinit_sf_explicit_jls.hpp"
+#include "jules/jules_gridinit_sf_explicit_jls.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -18,7 +18,7 @@ void jules_gridinit_sf_explicit(V2<double> flandg, V2<double> pstar, V2<double> 
                                 V2<double> vshr, V2<double> vshr_land, V2<double> vshr_ssi, V2<int> mapi, V2<int> mapj,
                                 int stencil_i, int stencil_j, V2<double> flandg_all, V2<double> u_1_all,
                                 V2<double> v_1_all, V2<double> u_0_all, V2<double> v_0_all) {
-  using planet_constants_mod::r;
+  using jules_host::planet_constants_mod::r;
   const int t_i_length = theta_field_sizes::t_i_length;
   const int t_j_length = theta_field_sizes::t_j_length;
 

@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/gungho_model.hpp"
-#include "io/output.hpp"
+#include "applications/gungho_model/gungho_model.hpp"
+#include "components/lfric-xios/output.hpp"
 
 namespace gungho_model {
 

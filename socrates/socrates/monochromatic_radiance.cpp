@@ -1,28 +1,28 @@
 // monochromatic_radiance (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/monochromatic_radiance.hpp"
+#include "socrates/monochromatic_radiance.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/single_scattering_all.hpp"
-#include "physics/socrates/rescale_tau_csr.hpp"
-#include "physics/socrates/rescale_tau_omega.hpp"
-#include "physics/socrates/spherical_trans_coeff.hpp"
-#include "physics/socrates/monochromatic_radiance_tseq.hpp"
-#include "physics/socrates/monochromatic_radiance_sph.hpp"
-#include "physics/socrates/gauss_angle.hpp"
-#include "physics/socrates/calc_contrib_func.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_planck.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/single_scattering_all.hpp"
+#include "socrates/rescale_tau_csr.hpp"
+#include "socrates/rescale_tau_omega.hpp"
+#include "socrates/spherical_trans_coeff.hpp"
+#include "socrates/monochromatic_radiance_tseq.hpp"
+#include "socrates/monochromatic_radiance_sph.hpp"
+#include "socrates/gauss_angle.hpp"
+#include "socrates/calc_contrib_func.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_planck.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

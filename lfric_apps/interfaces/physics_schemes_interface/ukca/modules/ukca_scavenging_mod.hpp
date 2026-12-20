@@ -4,9 +4,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "physics/comorph/cm_rt.hpp"
-#include "physics/ukca/types.hpp"
-#include "physics/ukca/modules/ukca_mode_setup.hpp"
+#include "support/cm_rt.hpp"
+#include "ukca/types.hpp"
+#include "ukca/modules/ukca_mode_setup.hpp"
 
 namespace lfric::physics::uk::ukca_scavenging_mod {
 

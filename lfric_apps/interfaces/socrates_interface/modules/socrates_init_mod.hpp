@@ -3,7 +3,7 @@
 // (socrates_init_mod.cpp) and is called by init_socrates() (kernels/socrates_setup.cpp).
 #pragma once
 
-#include "physics/socrates/frt.hpp"
+#include "socrates/frt.hpp"
 
 namespace lfric::physics::socrates_init_mod {
 

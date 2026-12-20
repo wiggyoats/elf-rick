@@ -1,18 +1,18 @@
 // bl_imp_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/bl_imp.hpp"
+#include "interfaces/physics_schemes_interface/kernel/bl_imp.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-#include "physics/fortran.hpp"
-#include "physics/column_chunks.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/bdy_impl3.hpp"
-#include "physics/um/farray.hpp"
-#include "physics/um/modules/bl_option_mod.hpp"
-#include "physics/um/modules/extrusion_config_mod.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "support/fortran.hpp"
+#include "support/column_chunks.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/bdy_impl3.hpp"
+#include "support/farray.hpp"
+#include "science/physics_schemes/um/modules/bl_option_mod.hpp"
+#include "science/physics_schemes/um/modules/extrusion_config_mod.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -173,7 +173,7 @@ void run(kcap::Record& r, const kcap::Context& ctx) {
   planet_constants_mod::init(ctx.config);
   extrusion_config_mod::init_planet_radius(ctx.config);
   // The columns are independent and the call tree writes no shared state, so the chunks of columns run in
-  // parallel (physics/column_chunks.hpp).
+  // parallel (support/column_chunks.hpp).
   for_column_chunks("bl_imp_chunks", r.i4s("ncell_2d_no_halos"), [&](const int first, const int n) {
     bl_imp_code(r.i4s("nlayers_theta"), n, r.i4s("loop"), r.r8("theta_data"),
                 r.r8("exner_in_wth_data"), r.r8("mr_n_data"), r.r8("mr_n_1_data"), r.r8("mrn_ice_data"),

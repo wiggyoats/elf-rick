@@ -1,22 +1,22 @@
-#include "physics/socrates/socrates_setup.hpp"
+#include "interfaces/socrates_interface/socrates_setup.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
 
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/socrates/modules/aerosol_config_mod_soc.hpp"
-#include "physics/socrates/modules/gas_calc_all_soc.hpp"
-#include "physics/um/modules/gas_calc_all_mod.hpp"
-#include "physics/socrates/modules/radiation_config_mod_all.hpp"
-#include "physics/socrates/modules/radiative_gases_config_mod.hpp"
-#include "physics/socrates/modules/socrates_init_mod.hpp"
-#include "physics/socrates/modules/tuning_segments_mod_soc.hpp"
-#include "physics/socrates/modules/um_physics_init_mod.hpp"
-#include "physics/socrates/socrates_init_mod.hpp"
-#include "physics/um/modules/cosp_config_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "interfaces/socrates_interface/modules/aerosol_config_mod_soc.hpp"
+#include "interfaces/socrates_interface/modules/gas_calc_all_soc.hpp"
+#include "science/physics_schemes/um/modules/gas_calc_all_mod.hpp"
+#include "interfaces/socrates_interface/modules/radiation_config_mod_all.hpp"
+#include "interfaces/socrates_interface/modules/radiative_gases_config_mod.hpp"
+#include "interfaces/socrates_interface/modules/socrates_init_mod.hpp"
+#include "interfaces/socrates_interface/modules/tuning_segments_mod_soc.hpp"
+#include "interfaces/socrates_interface/modules/um_physics_init_mod.hpp"
+#include "interfaces/socrates_interface/socrates_init_mod.hpp"
+#include "science/physics_schemes/um/modules/cosp_config_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
 
 namespace lfric::physics::socrates_setup {
 

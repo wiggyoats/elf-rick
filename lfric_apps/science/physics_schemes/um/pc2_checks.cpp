@@ -1,12 +1,12 @@
 // pc2_checks (UM large_scale_cloud/pc2_checks.f90), ported bit for bit for
 // the options the BOMEX case uses. The column code is in pc2_checks_col.hpp (shared with the device kernel).
-#include "physics/um/pc2_checks.hpp"
+#include "science/physics_schemes/um/pc2_checks.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/um/modules/qsat_data_real64_mod.hpp"
-#include "physics/um/pc2_checks_col.hpp"
+#include "science/physics_schemes/um/modules/qsat_data_real64_mod.hpp"
+#include "science/physics_schemes/um/pc2_checks_col.hpp"
 
 namespace lfric::physics {
 

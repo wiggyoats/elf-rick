@@ -1,7 +1,7 @@
 // pc2_bl_inhom_ice (UM large_scale_cloud/pc2_bl_inhom_ice.f90): inhomogeneous forcing of ice by the BL.
 #pragma once
 
-#include "physics/um/farray.hpp"
+#include "support/farray.hpp"
 
 namespace lfric::physics {
 

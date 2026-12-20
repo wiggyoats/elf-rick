@@ -10,12 +10,12 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/gungho_model/physics.hpp"
+#include "applications/gungho_model/physics.hpp"
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics_kernels.hpp"
-#include "science/idealised.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics_kernels.hpp"
+#include "science/gungho/idealised.hpp"
 
 namespace gungho_model::phys {
 

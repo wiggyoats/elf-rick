@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "physics/kcap.hpp"
+#include "support/kcap.hpp"
 
 namespace lfric::physics::devphys {
 
@@ -38,8 +38,6 @@ Mirror mirror(kcap::Record& r, const std::string& name, int slot);
 // Moves managed memory to the device or the host ahead of its use (cudaMemPrefetchAsync on the default stream).
 void prefetch(void* p, std::size_t bytes, bool to_device);
 
-// qsat_data_real64_mod::es_wat / es in managed memory (read on the device).
-const double* qsat_es_wat();
 
 // Waits for the device and rethrows a failed launch.
 void wait();

@@ -12,19 +12,19 @@
 #include <cstdlib>
 #include <stdexcept>
 
-#include "apps/gungho_model/semi_implicit.hpp"
-#include "apps/gungho_model/si_operators_kernels.hpp"
-#include "apps/gungho_model/sample_field_kernel.hpp"
-#include "apps/gungho_model/sample_w3_to_wtheta_kernel.hpp"
-#include "apps/gungho_model/lam.hpp"
+#include "applications/gungho_model/semi_implicit.hpp"
+#include "applications/gungho_model/si_operators_kernels.hpp"
+#include "applications/gungho_model/sample_field_kernel.hpp"
+#include "applications/gungho_model/sample_w3_to_wtheta_kernel.hpp"
+#include "applications/gungho_model/lam.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/psy.hpp"
 #include "infrastructure/quadrature.hpp"
-#include "science/builtins.hpp"
-#include "science/coordinates.hpp"
-#include "science/dynamics.hpp"
-#include "science/kernels.hpp"
-#include "science/operators.hpp"
+#include "components/science/builtins.hpp"
+#include "components/science/coordinates.hpp"
+#include "science/gungho/dynamics.hpp"
+#include "components/science/kernels.hpp"
+#include "components/science/operators.hpp"
 
 namespace gungho_model {
 

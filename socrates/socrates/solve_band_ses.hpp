@@ -3,18 +3,18 @@
 
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_cld.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_planck.hpp"
-#include "physics/socrates/def_qy.hpp"
-#include "physics/socrates/def_spectrum.hpp"
-#include "physics/socrates/def_spherical_geometry.hpp"
-#include "physics/socrates/def_ss_prop.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_cld.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_planck.hpp"
+#include "socrates/def_qy.hpp"
+#include "socrates/def_spectrum.hpp"
+#include "socrates/def_spherical_geometry.hpp"
+#include "socrates/def_ss_prop.hpp"
 
 namespace lfric::physics {
 

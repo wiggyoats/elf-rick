@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares two argument-dump files (f2c_dbg_mod.f90 / physics/um/dbg.hpp format), record by record, and
+"""Compares two argument-dump files (f2c_dbg_mod.f90 / science/physics_schemes/um/dbg.hpp format), record by record, and
 reports the first records that differ (tag, count, first differing values, bit for bit).
 usage: compare_dbg.py <fortran dump> <port dump> [max reports (default 5)] [--all]"""
 import struct

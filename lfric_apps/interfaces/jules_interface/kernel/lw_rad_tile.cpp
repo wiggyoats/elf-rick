@@ -1,22 +1,22 @@
 // lw_rad_tile_kernel_mod: LW surface tile albedos (grey and per band).
-#include "physics/kernels/lw_rad_tile.hpp"
+#include "interfaces/jules_interface/kernel/lw_rad_tile.hpp"
 
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <vector>
 
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_vegetation_mod.hpp"
-#include "physics/jules/sparm_jls.hpp"
-#include "physics/jules/tilepts_jls.hpp"
-#include "physics/kcap.hpp"
-#include "physics/um/modules/surface_config_mod.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_vegetation_mod.hpp"
+#include "jules/sparm_jls.hpp"
+#include "jules/tilepts_jls.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/surface_config_mod.hpp"
 
 namespace lfric::physics {
 

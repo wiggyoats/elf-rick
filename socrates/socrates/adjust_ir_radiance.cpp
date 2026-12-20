@@ -1,19 +1,19 @@
 // adjust_ir_radiance (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/adjust_ir_radiance.hpp"
+#include "socrates/adjust_ir_radiance.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_out.hpp"
-#include "physics/socrates/def_planck.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_out.hpp"
+#include "socrates/def_planck.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

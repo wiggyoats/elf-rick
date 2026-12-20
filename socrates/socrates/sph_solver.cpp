@@ -1,20 +1,20 @@
 // sph_solver (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/sph_solver.hpp"
+#include "socrates/sph_solver.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/eval_uplm.hpp"
-#include "physics/socrates/hemi_sph_integ.hpp"
-#include "physics/socrates/cg_kappa_ms.hpp"
-#include "physics/socrates/build_sph_matrix.hpp"
-#include "physics/socrates/sph_matrix_solver.hpp"
-#include "physics/socrates/increment_rad_cf.hpp"
-#include "physics/socrates/single_scat_sol.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/eval_uplm.hpp"
+#include "socrates/hemi_sph_integ.hpp"
+#include "socrates/cg_kappa_ms.hpp"
+#include "socrates/build_sph_matrix.hpp"
+#include "socrates/sph_matrix_solver.hpp"
+#include "socrates/increment_rad_cf.hpp"
+#include "socrates/single_scat_sol.hpp"
 
 namespace lfric::physics {
 

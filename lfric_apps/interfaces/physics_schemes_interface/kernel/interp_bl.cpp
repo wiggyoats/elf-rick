@@ -1,8 +1,8 @@
 // interp_bl_kernel_mod (lfric_atm), ported bit for bit.
-#include "physics/kernels/interp_bl.hpp"
+#include "interfaces/physics_schemes_interface/kernel/interp_bl.hpp"
 
-#include "physics/kcap.hpp"
-#include "physics/um/modules/nlsizes_namelist_mod.hpp"
+#include "support/kcap.hpp"
+#include "science/physics_schemes/um/modules/nlsizes_namelist_mod.hpp"
 
 namespace lfric::physics {
 

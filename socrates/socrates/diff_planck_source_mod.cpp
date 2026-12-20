@@ -1,21 +1,21 @@
 // diff_planck_source_mod (SOCRATES), translated from the preprocessed Fortran by f2c_soc.py
-#include "physics/socrates/diff_planck_source_mod.hpp"
+#include "socrates/diff_planck_source_mod.hpp"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-#include "physics/socrates/fio.hpp"
-#include "physics/socrates/modules/rad_pcf.hpp"
-#include "physics/socrates/modules/rad_ccf.hpp"
-#include "physics/socrates/planck_flux_band_mod.hpp"
-#include "physics/socrates/def_atm.hpp"
-#include "physics/socrates/def_bound.hpp"
-#include "physics/socrates/def_control.hpp"
-#include "physics/socrates/def_dimen.hpp"
-#include "physics/socrates/def_planck.hpp"
-#include "physics/socrates/def_spectrum.hpp"
+#include "socrates/fio.hpp"
+#include "socrates/modules/rad_pcf.hpp"
+#include "socrates/modules/rad_ccf.hpp"
+#include "socrates/planck_flux_band_mod.hpp"
+#include "socrates/def_atm.hpp"
+#include "socrates/def_bound.hpp"
+#include "socrates/def_control.hpp"
+#include "socrates/def_dimen.hpp"
+#include "socrates/def_planck.hpp"
+#include "socrates/def_spectrum.hpp"
 
 namespace lfric::physics {
 

@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-#include "physics/fortran.hpp"
+#include "support/fortran.hpp"
 
 namespace lfric::physics {
 

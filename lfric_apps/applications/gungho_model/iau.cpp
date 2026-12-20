@@ -4,7 +4,7 @@
 // iau_humidity_checks, dry_rho and level_one_temp_alg), the multifile reads of iau_multifile_io_mod, and add_surf_inc_alg and
 // update_iau_sst_alg. The kernels of the iau directory are written here: q_limit_test, iau_pc2_cff, pc2_homog_iau,
 // saturation_limit, tropopause_limits, level_one_temp_inc, surf_inc_update and limit_soil_moist.
-#include "apps/gungho_model/iau.hpp"
+#include "applications/gungho_model/iau.hpp"
 
 #include <Kokkos_Core.hpp>
 #include <algorithm>
@@ -14,33 +14,33 @@
 #include <string>
 #include <vector>
 
-#include "apps/gungho_model/ancil.hpp"
-#include "apps/gungho_model/atm_physics.hpp"
-#include "apps/gungho_model/column_physics.hpp"
-#include "apps/gungho_model/iau_kernels.hpp"
-#include "apps/gungho_model/physics.hpp"
-#include "apps/gungho_model/physics_kernels.hpp"
-#include "infrastructure/fortran_format.hpp"
-#include "io/output.hpp"
+#include "applications/gungho_model/ancil.hpp"
+#include "applications/gungho_model/atm_physics.hpp"
+#include "applications/gungho_model/column_physics.hpp"
+#include "applications/gungho_model/iau_kernels.hpp"
+#include "applications/gungho_model/physics.hpp"
+#include "applications/gungho_model/physics_kernels.hpp"
+#include "support/fortran_format.hpp"
+#include "components/lfric-xios/output.hpp"
 #include "infrastructure/invoke.hpp"
 #include "infrastructure/log.hpp"
 #include "infrastructure/namelist.hpp"
 #include "infrastructure/parallel.hpp"
-#include "physics/fortran.hpp"
-#include "physics/jules/modules/jules_control_init_mod.hpp"
-#include "physics/jules/modules/jules_snow_mod.hpp"
-#include "physics/jules/modules/jules_soil_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/kernels/locate_tropopause.hpp"
-#include "physics/kernels/pc2_checks.hpp"
-#include "physics/um/modules/cloud_inputs_mod.hpp"
-#include "physics/um/modules/gen_phys_inputs_mod.hpp"
-#include "physics/um/modules/pc2_checks_options_mod.hpp"
-#include "physics/um/modules/planet_constants_mod.hpp"
-#include "physics/um/pc2_homog_plus_turb.hpp"
-#include "physics/um/qsat_mod.hpp"
-#include "science/algorithms.hpp"
-#include "science/builtins.hpp"
+#include "support/fortran.hpp"
+#include "interfaces/jules_interface/modules/jules_control_init_mod.hpp"
+#include "jules/modules/jules_snow_mod.hpp"
+#include "jules/modules/jules_soil_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "interfaces/physics_schemes_interface/kernel/locate_tropopause.hpp"
+#include "interfaces/physics_schemes_interface/kernel/pc2_checks.hpp"
+#include "science/physics_schemes/um/modules/cloud_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/gen_phys_inputs_mod.hpp"
+#include "science/physics_schemes/um/modules/pc2_checks_options_mod.hpp"
+#include "science/physics_schemes/um/modules/planet_constants_mod.hpp"
+#include "science/physics_schemes/um/pc2_homog_plus_turb.hpp"
+#include "science/physics_schemes/um/qsat_mod.hpp"
+#include "components/science/algorithms.hpp"
+#include "components/science/builtins.hpp"
 
 namespace gungho_model {
 

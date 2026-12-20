@@ -1,5 +1,5 @@
 // btq_int (UM boundary_layer/btq_int.f90).
-#include "physics/um/btq_int.hpp"
+#include "science/physics_schemes/um/btq_int.hpp"
 
 namespace lfric::physics {
 

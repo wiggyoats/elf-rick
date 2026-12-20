@@ -1,10 +1,10 @@
 // infiltration_rate (JULES jules/science/soil/infiltration_rate_mod.f90).
-#include "physics/jules/infiltration_rate_jls.hpp"
+#include "jules/infiltration_rate_jls.hpp"
 
-#include "physics/jules/modules/jules_surface_mod.hpp"
-#include "physics/jules/modules/jules_surface_types_mod.hpp"
-#include "physics/jules/modules/nvegparm_mod.hpp"
-#include "physics/jules/modules/pftparm_mod.hpp"
+#include "jules/modules/jules_surface_mod.hpp"
+#include "jules/modules/jules_surface_types_mod.hpp"
+#include "jules/modules/nvegparm_mod.hpp"
+#include "jules/modules/pftparm_mod.hpp"
 
 namespace lfric::physics {
 

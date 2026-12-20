@@ -4,8 +4,8 @@
 
 #include <Kokkos_Core.hpp>
 
-#include "apps/simple_diffusion/simple_diffusion.hpp"
-#include "science/kernels.hpp"
+#include "applications/simple_diffusion/simple_diffusion.hpp"
+#include "components/science/kernels.hpp"
 
 using lfric::r_def;
 

@@ -1,14 +1,14 @@
 // sice_htf (JULES jules/science/surface/sice_htf_jls.f90).
-#include "physics/jules/sice_htf_jls.hpp"
+#include "jules/sice_htf_jls.hpp"
 
 #include <stdexcept>
 #include <vector>
 
-#include "physics/jules/modules/c_kappai_mod.hpp"
-#include "physics/jules/modules/jules_sea_seaice_mod.hpp"
-#include "physics/jules/modules/theta_field_sizes_mod.hpp"
-#include "physics/um/modules/timestep_mod.hpp"
-#include "physics/um/modules/water_constants_mod.hpp"
+#include "jules/modules/c_kappai_mod.hpp"
+#include "jules/modules/jules_sea_seaice_mod.hpp"
+#include "jules/modules/theta_field_sizes_mod.hpp"
+#include "jules/host/timestep_mod.hpp"
+#include "jules/host/water_constants_mod.hpp"
 
 namespace lfric::physics {
 
@@ -19,8 +19,8 @@ void sice_htf(V2<double> flandg, int nice, V3<double> di_ncat, V2<double> ice_fr
   using jules_sea_seaice_mod::kappai;
   using jules_sea_seaice_mod::l_saldep_freeze;
   using jules_sea_seaice_mod::l_sice_heatflux;
-  using water_constants_mod::tfs;
-  using water_constants_mod::tm;
+  using jules_host::water_constants_mod::tfs;
+  using jules_host::water_constants_mod::tm;
   const double timestep = timestep_mod::timestep;
   const int ni = theta_field_sizes::t_i_length, nj = theta_field_sizes::t_j_length;
   constexpr double rmdi = -32768.0 * 32768.0;

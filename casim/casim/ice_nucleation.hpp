@@ -2,8 +2,8 @@
 // Ported: iopt_inuc = 1 (Cooper, default), 2 (Meyers), 3 (Fletcher). The dust based options (4-10) and
 // l_process throw. The optional aerosol_procs is a pointer (nullptr when absent); it is only used with l_process.
 #pragma once
-#include "physics/casim/casim_common.hpp"
-#include "physics/casim/type_aerosol.hpp"
+#include "casim/casim_common.hpp"
+#include "casim/type_aerosol.hpp"
 
 namespace lfric::physics::casim {
 
