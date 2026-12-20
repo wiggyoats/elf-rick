@@ -67,7 +67,9 @@ def main():
     spacing = float(opts.get("spacing", 1.0))
     nlev = int(opts.get("levels", 137))
     start = read_nml_list(nml, "time", "calendar_start").strip("'")
-    ph, pd = nml_floats(nml, "initial_temperature", "profile_heights"), nml_floats(nml, "initial_temperature", "profile_data")
+    # the theta profile of the case's analytic start, or (a start-dump case has none) of the namelist given by --profile-from
+    pnml = opts.get("profile-from", nml)
+    ph, pd = nml_floats(pnml, "initial_temperature", "profile_heights"), nml_floats(pnml, "initial_temperature", "profile_data")
     lon = [math.radians(x) for x in ncdump_var(mesh, prefix + "_face_x")]
     lat = [math.radians(x) for x in ncdump_var(mesh, prefix + "_face_y")]
     nface = len(lon)

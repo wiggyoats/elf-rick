@@ -329,12 +329,16 @@ void nudging_initialise(Model& model) {
       throw std::runtime_error("nudging: coarse_nudging with the prime mesh as the nudging mesh: Identical source and target meshes. (as the Fortran stops)");
     // The nudging mesh's heights (which the tropopause search reads) follow the surface: the Fortran's setup_orography_alg gives every
     // mesh of the file its own orography. The analytic one is evaluated on the nudging mesh's own coordinates (matched, glob-gal10-nudge-*-coarse-orog);
-    // the ancillary one (surface altitude mapped down from the prime mesh) has no Fortran case to check it against, so it stays refused.
-    if (s.orog_init_option != "none" && s.orog_init_option != "analytic")
-      throw std::runtime_error("nudging: coarse_nudging with orography option '" + s.orog_init_option + "' is not ported (the nudging mesh's heights; only none and analytic are checked)");
+    // the ancillary one maps the surface altitude down from the prime mesh (restriction, surface_altitude_alg, assign_orography_field).
+    if (s.orog_init_option != "none" && s.orog_init_option != "analytic" && !(s.orog_init_option == "ancil" && model.surface_altitude))
+      throw std::runtime_error("nudging: coarse_nudging with orography option '" + s.orog_init_option + "' is not ported");
     st->level = std::move(model.nudging_level);  // (made before the I/O context closed: gungho_model.cpp)
-    if (s.orog_init_option == "analytic") assign_analytic_orography_to(model, st->level->coordinates);
     st->level->map_to_finer = init_mesh_map(model.config, *st->level->meshes.prime, *model.meshes.prime);
+    if (s.orog_init_option == "analytic") assign_analytic_orography_to(model, st->level->coordinates);
+    if (s.orog_init_option == "ancil") {
+      const anc::SurfaceAltitude sa = anc::map_surface_altitude(model, *model.surface_altitude, *st->level);
+      anc::assign_orography(s, model.config, st->level->coordinates, sa);
+    }
     st->meshes = &st->level->meshes;
     st->coords = &st->level->coordinates;
     st->w3 = model.spaces.get_fs(st->meshes->prime, model.k_h, model.k_v, FsKind::W3);

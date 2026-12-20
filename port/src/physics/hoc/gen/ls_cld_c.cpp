@@ -127,7 +127,7 @@ void ls_cld_c(double* p_f_p, double* rhcrit_p, double* qsl_f_p, double* qn_f_p, 
           if (l_mixing_ratio) {
             qsat_wat_mix(&qs, &t(i), &p_f(ii, ij), 1);
           } else {
-            throw std::runtime_error("ls_cld_c: lines 310-310 not ported (not run in the BOMEX reference)");
+            qsat_wat(&qs, &t(i), &p_f(ii, ij), 1);
           }
           alphal = (((qs - qsl_f(ii, ij))) / ((t(i) - t_f(ii, ij))));
           alphal = ((wtn * alphal) + (((1.0 - wtn)) * alphal_nm1(i)));

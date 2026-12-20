@@ -231,7 +231,11 @@ Settings Settings::from_file(const std::string& path) {
         if (ph.unported.empty()) ph.unported = "iau: " + what;
       };
       if (iau.mode != "instantaneous" && iau.mode != "time_window" && iau.mode != "time_mixed") refuse("iau_mode='" + iau.mode + "'");
-      if (nml.get_logical("iau", "iau_outerloop", false)) refuse("iau_outerloop=.true.");
+      iau.outerloop = nml.get_logical("iau", "iau_outerloop", false);
+      // A DA outer loop's caller puts the analysis increments in the collections; the Fortran reads none, so a mode that adds them over the window
+      // (time_window, and the control-pert increments of time_mixed) works on unset fields and stops in its first min/max log (SIGFPE, UPSTREAM_ISSUES N45)
+      if (iau.outerloop && (iau.mode == "time_window" || (iau.mode == "time_mixed" && iau.use_pertinc)))
+        refuse("iau_outerloop=.true. with increments added over the window (unset fields: the Fortran stops with a floating-point exception)");
       if ((iau.ainc_multifile || iau.use_addinf || iau.use_bcorr) && !nml.get_logical("io", "multifile_io", false))
         refuse("increments read in several files without io multifile_io (the Fortran never reads them)");
       if (iau.use_pertinc && iau.pert_path.empty()) refuse("iau_use_pertinc without iau_pert_path");
@@ -1641,6 +1645,7 @@ void initialise(const std::string& /*program_name*/, Model& model) {
   ancil::SurfaceAltitude surface_altitude;
   if (ancil_orography) {
     surface_altitude = ancil::read_surface_altitude(model);  // (and logs the two min/max lines)
+    model.surface_altitude = std::make_shared<ancil::SurfaceAltitude>(surface_altitude);
   } else {
     log_event("Min/max srf_alt_w3 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));
     log_event("Min/max srf_alt_w0 = " + fortran_e(0.0, 16, 8) + fortran_e(0.0, 16, 8));

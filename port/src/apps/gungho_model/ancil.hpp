@@ -37,6 +37,9 @@ struct SurfaceAltitude {
 // init_altitude (orog_init_option 'ancil'), then surface_altitude_alg and the two min/max log lines.
 SurfaceAltitude read_surface_altitude(Model& model);
 
+// The surface altitude of the prime mesh mapped to another mesh of the model (the nudging mesh): restricted, then averaged to the W0 nodes.
+SurfaceAltitude map_surface_altitude(Model& model, const SurfaceAltitude& fine, const MeshLevel& level);
+
 // assign_orography_field for ancil orography (ancil_orography_spherical_sph): chi_3 from the surface altitude.
 void assign_orography(const Settings& s, const lfric::Config& config, const lfric::Coordinates& coords, const SurfaceAltitude& sa);
 

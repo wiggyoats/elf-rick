@@ -124,6 +124,9 @@ class AtmPhysics {
   // cosp_alg (after PC2 in slow_physics' Socrates branch, on the steps with a COSP diagnostic sampled): the inputs of the
   // cosp kernel and its call; the COSP simulators are not ported yet (the kernel stops there)
   void cosp_alg(bool diag_always_on);
+  // output_diags_for_bl_extra (fast_physics_alg after jules_extra_alg, when write_diag and use_xios_io): the bl_extra_diags kernel
+  // for the diagnostics that are sampled, and their output
+  void bl_extra_diags_alg(bool diag_always_on);
   void rad_tile_alg(const Sections& sc, bool rad_this, bool rad_inc);
   void radiation_alg(bool rad_this, bool rad_inc);
   bool illuminate_first_call_ = true;
