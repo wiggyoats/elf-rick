@@ -1,12 +1,7 @@
 // Initialisation from a start dump: see start_dump.hpp.
 #include "apps/gungho_model/start_dump.hpp"
 
-#include <netcdf.h>
-
 #include <cmath>
-#include <fstream>
-#include <regex>
-#include <sstream>
 #include <stdexcept>
 #include <vector>
 
@@ -29,75 +24,6 @@ namespace gungho_model {
 using namespace lfric;
 
 namespace {
-
-void check(const int status, const std::string& what) {
-  if (status != NC_NOERR) throw std::runtime_error("start dump: NetCDF error (" + what + "): " + nc_strerror(status));
-}
-
-// A variable of the dump, its dimensions (levels, cells) or (cells).
-struct DumpVariable {
-  std::vector<std::size_t> dims;
-  std::vector<double> values;
-};
-
-DumpVariable read_variable(const std::string& path, const std::string& variable) {
-  int ncid = 0, varid = 0, ndims = 0;
-  check(nc_open(path.c_str(), NC_NOWRITE, &ncid), "open " + path);
-  check(nc_inq_varid(ncid, variable.c_str(), &varid), "variable " + variable);
-  check(nc_inq_varndims(ncid, varid, &ndims), variable);
-  int dimids[NC_MAX_VAR_DIMS];
-  check(nc_inq_vardimid(ncid, varid, dimids), variable);
-  DumpVariable v;
-  std::size_t n = 1;
-  for (int d = 0; d < ndims; ++d) {
-    std::size_t len = 0;
-    check(nc_inq_dimlen(ncid, dimids[d], &len), variable);
-    v.dims.push_back(len);
-    n *= len;
-  }
-  v.values.resize(n);
-  check(nc_get_var_double(ncid, varid, v.values.data()), variable);
-  check(nc_close(ncid), "close");
-  return v;
-}
-
-const std::string& dump_path(const Model& model) {
-  if (!model.settings.start_dump.on) throw std::runtime_error("start dump: not requested");
-  return model.settings.start_dump.path;
-}
-
-// Gets a dump field's value for a (level, global cell).
-Field filled_field(const std::string& path, const std::string& variable, const std::shared_ptr<const FunctionSpace>& fs) {
-  const DumpVariable v = read_variable(path, variable);
-  const Mesh& mesh = fs->mesh();
-  const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
-  const int nlayers = mesh.nlayers();
-  const bool twod = v.dims.size() == 1;
-  if (v.dims.back() != nface)
-    throw std::runtime_error("start dump: " + variable + " has " + std::to_string(v.dims.back()) + " cells, the mesh " +
-                             std::to_string(nface));
-  int nlev = 1;
-  if (twod) {
-    if (nlayers != 1 || fs->ndata() != 1) throw std::runtime_error("start dump: " + variable + " is 2D, its space is not");
-  } else {
-    nlev = static_cast<int>(v.dims[0]);
-    const int expected = fs->kind() == FsKind::Wtheta ? nlayers + 1 : nlayers;
-    if ((fs->kind() != FsKind::W3 && fs->kind() != FsKind::Wtheta) || nlev != expected || fs->ndata() != 1)
-      throw std::runtime_error("start dump: " + variable + " has " + std::to_string(nlev) + " levels, the space needs " +
-                               std::to_string(expected));
-  }
-  Field f(fs, variable);
-  Kokkos::View<r_def*, Kokkos::HostSpace> h("dump", f.data().extent(0));
-  Kokkos::deep_copy(h, 0.0);
-  for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
-    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
-    const int base = fs->dofmap_host(cell, 0);
-    for (int k = 0; k < nlev; ++k) h(base + k) = v.values[static_cast<std::size_t>(k) * nface + gid];
-  }
-  Kokkos::deep_copy(f.data(), h);
-  f.set_dirty();
-  return f;
-}
 
 // The model's Wtheta zero field (upward_wind_in_wtheta: set to zero after it is read).
 Field zero_field(Model& model, FsKind kind, const char* name) {
@@ -172,57 +98,21 @@ void hydrostatic_balance(Model& model, const Field& exner, const Field& rho, con
     psy::invoke(init::sample_eos_rho_kernel{}, rho, exner, theta, moist_dyn[gas_law], *lbc_mask, s.kappa, s.rd, s.p_zero);
 }
 
-Field read_start_dump_field(const Model& model, const std::string& path, const std::string& id, const std::string& variable,
+Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
                             const std::shared_ptr<const FunctionSpace>& fs) {
-  if (read_with_netcdf()) {
-    Field f = filled_field(path, variable, fs);
-    io::dump_read_field("start_dump", id, f);
-    return f;
-  }
   if (!model.output) throw std::runtime_error("start dump: reading " + id + " needs XIOS (use_xios_io)");
   Field f(fs, variable);
   model.output->read_field(id, f);
-  io::dump_read_field("start_dump", id, f);
   return f;
 }
 
-Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
-                            const std::shared_ptr<const FunctionSpace>& fs) {
-  return read_start_dump_field(model, dump_path(model), id, variable, fs);
-}
-
-namespace {
-// The file the chemistry tracers are read from: the case's iodef.xml (next to the configuration) puts them in the file
-// 'read_chem_start' when they are not in the dump; its name is the path without '.nc'. Else the dump (the suite's iodef
-// has them in the dump's own field group).
-std::string chemistry_file(const std::string& config_path, const std::string& dump) {
-  const auto slash = config_path.find_last_of('/');
-  const std::string dir = slash == std::string::npos ? "" : config_path.substr(0, slash + 1);
-  std::ifstream in(dir + "iodef.xml");
-  if (!in) return dump;
-  std::stringstream ss;
-  ss << in.rdbuf();
-  const std::string text = ss.str();
-  static const std::regex file_re(R"re(<file\b([^>]*)>)re");
-  static const std::regex id_re(R"re(\bid="read_chem_start")re");
-  static const std::regex name_re(R"re(\bname="([^"]+)")re");
-  for (std::sregex_iterator it(text.begin(), text.end(), file_re), end; it != end; ++it) {
-    const std::string attrs = (*it)[1];
-    std::smatch m;
-    if (std::regex_search(attrs, id_re) && std::regex_search(attrs, m, name_re)) return dir + m[1].str() + ".nc";
-  }
-  return dump;
-}
-}  // namespace
-
 // create_fd_prognostics_mod's chemistry fields (chem_scheme strattrop): read in place over init_chemistry_fields_alg's values.
-void start_dump_chemistry_fields(const Model& model, atm::Store& store, const std::string& config_path) {
-  const std::string path = chemistry_file(config_path, dump_path(model));
-  log_event("Reading the StratTrop chemistry tracers from " + path, LogLevel::Debug);
+void start_dump_chemistry_fields(const Model& model, atm::Store& store, const std::string&) {
+  log_event("Reading the StratTrop chemistry tracers", LogLevel::Debug);
   for (const std::string& name : strattrop_dump_tracers()) {
     atm::Fld& f = store[name];
     if (f.empty || !f.fs) throw std::runtime_error("start dump: the chemistry field " + name + " is not allocated");
-    atm::import_field(f, read_start_dump_field(model, path, "read_" + name, name, f.fs), store.ncells);
+    atm::import_field(f, read_start_dump_field(model, "read_" + name, name, f.fs), store.ncells);
   }
 }
 

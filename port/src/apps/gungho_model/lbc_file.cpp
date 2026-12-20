@@ -50,56 +50,6 @@ namespace {
 // The order the fields were added to the time axis (create_lbc_fields: theta, exner, h_u, v_u, q, qcl, qcf, qrain)
 const char* const axis_fields[] = {"lbc_theta", "lbc_exner", "lbc_h_u", "lbc_v_u", "lbc_q", "lbc_qcl", "lbc_qcf", "lbc_qrain"};
 
-// A (time, levels, cells) variable of the file into a W3 or Wtheta field, from the two records of the window at the model date
-void fill_cells(const Field& f, const anc::Variable& v, const anc::Window& w, const std::string& what) {
-  const FunctionSpace& fs = f.fs();
-  const Mesh& mesh = fs.mesh();
-  const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
-  const std::size_t nlev = static_cast<std::size_t>(fs.kind() == FsKind::Wtheta ? mesh.nlayers() + 1 : mesh.nlayers());
-  if (v.dims.size() != 3 || v.dims[1] != nlev || v.dims[2] != nface)
-    throw std::runtime_error("lbc file: " + what + " is not (time, " + std::to_string(nlev) + " levels, " + std::to_string(nface) +
-                             " cells)");
-  Kokkos::View<r_def*, Kokkos::HostSpace> h("lbc", f.data().extent(0));
-  Kokkos::deep_copy(h, 0.0);
-  for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
-    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
-    const int base = fs.dofmap_host(cell, 0);
-    for (std::size_t k = 0; k < nlev; ++k) {
-      const double f1 = v.values[(static_cast<std::size_t>(w.rec1) * nlev + k) * nface + gid];
-      const double f2 = v.values[(static_cast<std::size_t>(w.rec2) * nlev + k) * nface + gid];
-      h(base + static_cast<int>(k)) = anc::interpolate(w, f1, f2);
-    }
-  }
-  Kokkos::deep_copy(f.data(), h);
-  f.set_dirty();
-}
-
-// The same for the horizontal wind: a (time, levels, edges) variable into the four horizontal dofs of W2H, the edges of each cell
-// in the order W, S, E, N, by the edge's global number
-void fill_edges(const Field& f, const anc::Variable& v, const anc::Window& w, const std::string& what) {
-  const FunctionSpace& fs = f.fs();
-  const Mesh& mesh = fs.mesh();
-  const std::size_t nlev = static_cast<std::size_t>(mesh.nlayers());
-  if (v.dims.size() != 3 || v.dims[1] != nlev) throw std::runtime_error("lbc file: " + what + " is not (time, levels, edges)");
-  const std::size_t nedge = v.dims[2];
-  if (fs.ndf() != 4) throw std::runtime_error("lbc file: the horizontal wind is ported for the lowest order only");
-  Kokkos::View<r_def*, Kokkos::HostSpace> h("lbc", f.data().extent(0));
-  Kokkos::deep_copy(h, 0.0);
-  for (int cell = 0; cell < mesh.ncells_2d(); ++cell)
-    for (int df = 0; df < 4; ++df) {
-      const std::size_t gid = static_cast<std::size_t>(mesh.local_mesh().edge_gid[mesh.local_mesh().edge_on_cell[cell][df]]);
-      if (gid >= nedge) throw std::runtime_error("lbc file: " + what + " has fewer edges than the mesh");
-      const int base = fs.dofmap_host(cell, df);
-      for (std::size_t k = 0; k < nlev; ++k) {
-        const double f1 = v.values[(static_cast<std::size_t>(w.rec1) * nlev + k) * nedge + gid];
-        const double f2 = v.values[(static_cast<std::size_t>(w.rec2) * nlev + k) * nedge + gid];
-        h(base + static_cast<int>(k)) = anc::interpolate(w, f1, f2);
-      }
-    }
-  Kokkos::deep_copy(f.data(), h);
-  f.set_dirty();
-}
-
 // read_field_time_var for the lbc axis: each field's <name>_data, the whole series of the owned columns (the face or edge
 // domain, the vertical axis, then the time axis), -huge to RMDI, of which the window's records are kept. The fields are the
 // Fortran's: lbc_v_u is on Wtheta there (the port's is W2V, set to zero after the read as the Fortran's is).
@@ -150,20 +100,14 @@ void fill_from_window(const Field& f, const LbcFileState::WindowData& wd, const 
 void populate(Model& model, LbcFileState& st, const anc::Date& date) {
   LamFields& f = *model.lam;
   const anc::Window w = anc::window_of(st.axis, date, st.origin);
-  const std::string& p = st.path;
-  const bool netcdf = read_with_netcdf();
-  const auto cells = [&](const char* name, const char* variable, const Field& dest) {
+  const auto cells = [&](const char* name, const char*, const Field& dest) {
     log_event(std::string("Updating ") + name);
-    if (netcdf) fill_cells(dest, anc::read_variable(p, variable), w, variable);
-    else fill_from_window(dest, st.window.at(name), st.axis, w);
-    io::dump_read_field("lbc", name, dest);
+    fill_from_window(dest, st.window.at(name), st.axis, w);
   };
   cells("lbc_theta", "theta", f.lbc_theta);
   cells("lbc_exner", "exner", f.lbc_exner);
   log_event("Updating lbc_h_u");
-  if (netcdf) fill_edges(st.h_u, anc::read_variable(p, "h_wind"), w, "h_wind");
-  else fill_from_window(st.h_u, st.window.at("lbc_h_u"), st.axis, w);
-  io::dump_read_field("lbc", "lbc_h_u", st.h_u);
+  fill_from_window(st.h_u, st.window.at("lbc_h_u"), st.axis, w);
   log_event("Updating lbc_v_u");  // (read, and set to zero below: invoke_2 and invoke_3)
   cells("lbc_q", "q", st.q);
   cells("lbc_qcl", "qcl", st.qcl);
@@ -174,7 +118,6 @@ void populate(Model& model, LbcFileState& st, const anc::Date& date) {
 // update_fields: the window's records (read_window), through XIOS received here
 void update_window(Model& model, LbcFileState& st) {
   anc::read_window(st.axis);
-  if (read_with_netcdf()) return;
   if (!model.output) throw std::runtime_error("lbc file: reading the LBC file needs XIOS (use_xios_io)");
   receive_window(st, *model.output);
 }

@@ -32,27 +32,6 @@ std::string file_path(const Settings& s, const std::string& key) {
   return (key.rfind("easy_", 0) == 0 ? s.ancil.easy_directory : s.ancil.directory) + "/" + it->second + ".nc";
 }
 
-Variable read_variable(const std::string& path, const std::string& variable) {
-  int ncid = 0, varid = 0, ndims = 0;
-  check(nc_open(path.c_str(), NC_NOWRITE, &ncid), "open " + path);
-  check(nc_inq_varid(ncid, variable.c_str(), &varid), path + ": variable " + variable);
-  check(nc_inq_varndims(ncid, varid, &ndims), variable);
-  int dimids[NC_MAX_VAR_DIMS];
-  check(nc_inq_vardimid(ncid, varid, dimids), variable);
-  Variable v;
-  std::size_t n = 1;
-  for (int d = 0; d < ndims; ++d) {
-    std::size_t len = 0;
-    check(nc_inq_dimlen(ncid, dimids[d], &len), variable);
-    v.dims.push_back(len);
-    n *= len;
-  }
-  v.values.resize(n);
-  check(nc_get_var_double(ncid, varid, v.values.data()), variable);  // (a float variable converts exactly)
-  check(nc_close(ncid), "close");
-  return v;
-}
-
 namespace {
 // <ancil_directory>/<path> of a &files key, as gungho_setup_io writes ancil_fname (no .nc)
 std::string file_stem(const Settings& s, const std::string& key) {
@@ -181,26 +160,7 @@ void add_time_dimensions(const Model& model, const NamelistFile& nml, std::vecto
   if (t != 0) dims.push_back({"nudging_time_axis", t});
 }
 
-Field read_cells(const Model& model, const std::string& path, const std::string& variable,
-                 const std::shared_ptr<const FunctionSpace>& fs) {
-  const Variable v = read_variable(path, variable);
-  const Mesh& mesh = fs->mesh();
-  const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
-  if (v.dims.size() != 1 || v.dims[0] != nface)
-    throw std::runtime_error("ancillary: " + variable + " of " + path + " is not one value per cell of the mesh");
-  (void)model;
-  Field f(fs, variable);
-  Kokkos::View<r_def*, Kokkos::HostSpace> h("ancil", f.data().extent(0));
-  Kokkos::deep_copy(h, 0.0);
-  for (int cell = 0; cell < mesh.ncells_2d(); ++cell)
-    h(fs->dofmap_host(cell, 0)) = v.values[static_cast<std::size_t>(mesh.gid_from_lid(cell))];
-  Kokkos::deep_copy(f.data(), h);
-  f.set_dirty();
-  return f;
-}
-
 SurfaceAltitude read_surface_altitude(Model& model) {
-  const Settings& s = model.settings;
   if (model.config.finite_element.coord_order != 2 || model.settings.orography_order != 2)
     throw std::runtime_error("gungho_model port: orography from the ancillary is ported for coord_order 2 and orography_order 2");
   if (!model.coarse_levels.empty())
@@ -208,15 +168,10 @@ SurfaceAltitude read_surface_altitude(Model& model) {
   const auto fs = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   log_event("Initialise surface altitude: Read surface altitude from ancil.");
   SurfaceAltitude sa;
-  if (read_with_netcdf()) {
-    sa.w3 = read_cells(model, file_path(s, "orography_mean_ancil_path"), "surface_altitude", fs);
-  } else {
-    // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
-    if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
-    sa.w3 = Field(fs, "surface_altitude");
-    model.output->read_field("surface_altitude", sa.w3);
-  }
-  io::dump_read_field("ancil", "surface_altitude", sa.w3);
+  // init_altitude: the field surface_altitude of orography_mean_ancil (read_field_generic: the owned cells, halos dirty)
+  if (!model.output) throw std::runtime_error("ancillary: reading the orography needs XIOS (use_xios_io)");
+  sa.w3 = Field(fs, "surface_altitude");
+  model.output->read_field("surface_altitude", sa.w3);
   // (surface_altitude_alg's kernel reads the W3 field in the cells to halo depth 1: the PSy layer's exchange)
   sa.w3.halo_exchange(1);
 

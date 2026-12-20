@@ -123,11 +123,6 @@ struct XiosSetup {
   std::vector<std::string> restart_fields;
 };
 
-// Debugging aid for comparing readers: with the environment variable LFRIC_READ_DUMP naming a directory, appends `n`
-// values (their bit patterns) under `name` to <dir>/<tag>.<rank>.txt; dump_read_field does so for a field's owned dofs.
-void dump_read_values(const std::string& tag, const std::string& name, const double* values, std::size_t n);
-void dump_read_field(const std::string& tag, const std::string& name, const Field& field);
-
 // True when the port was built with XIOS.
 bool have_xios();
 

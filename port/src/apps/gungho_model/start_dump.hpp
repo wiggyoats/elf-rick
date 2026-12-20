@@ -13,8 +13,7 @@
 namespace gungho_model {
 
 // A field of the dump on a function space (a W3 or Wtheta field, or a 2D one). Through XIOS (as lfric_atm's read_state,
-// read_field_generic): the field `id` of the file read_lfric_fd_dump, the owned dofs only, halos dirty. With
-// LFRIC_READ_NETCDF, the NetCDF variable `variable` into every local cell (owned and halo).
+// read_field_generic): the field `id` of the file read_lfric_fd_dump, the owned dofs only, halos dirty.
 lfric::Field read_start_dump_field(const Model& model, const std::string& id, const std::string& variable,
                                    const std::shared_ptr<const lfric::FunctionSpace>& fs);
 

@@ -74,22 +74,6 @@ int nvalues(const Fld& f) {
   return f.fs->kind() == lfric::FsKind::Wtheta ? f.nlay + 1 : f.nlay;
 }
 
-// Sets every local cell's values from value(k, gid)
-void fill(Fld& f, const std::function<double(std::size_t k, std::size_t gid)>& value) {
-  const lfric::Mesh& mesh = f.fs->mesh();
-  const int nk = nvalues(f);
-  for (int c = 0; c < mesh.ncells_2d(); ++c) {
-    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(c));
-    for (int k = 0; k < nk; ++k) {
-      const std::size_t i = index_of(f, c, k);
-      if (f.is_int)
-        f.i[i] = static_cast<std::int32_t>(value(static_cast<std::size_t>(k), gid));
-      else
-        f.r[i] = value(static_cast<std::size_t>(k), gid);
-    }
-  }
-}
-
 // The owned values of a field of the store from the XIOS field `id` (read_field_generic: nvalues per column, integers
 // truncated); halo columns are left as they are, as the Fortran leaves them dirty.
 void fill_xios(Fld& f, lfric::io::Output& out, const std::string& id, const int nowned) {
@@ -103,75 +87,6 @@ void fill_xios(Fld& f, lfric::io::Output& out, const std::string& id, const int 
       if (f.is_int) f.i[i] = static_cast<std::int32_t>(x);
       else f.r[i] = x;
     }
-}
-
-// LFRIC_READ_DUMP: the owned values of a field of the store a reader filled
-void dump_owned(const char* tag, const std::string& name, const Fld& f, const int nowned) {
-  static const bool on = std::getenv("LFRIC_READ_DUMP") != nullptr;
-  if (!on) return;
-  // (a field of several values per dof and levels is ndata-first: value i of level k at dof * ndata + k * ndata + i)
-  const bool multi_levels = f.nlay != 1 && f.ndata != 1;
-  const int levels = f.fs->kind() == lfric::FsKind::Wtheta ? f.nlay + 1 : f.nlay;
-  const int nk = multi_levels ? levels * f.ndata : nvalues(f);
-  std::vector<double> v;
-  v.reserve(static_cast<std::size_t>(nowned) * static_cast<std::size_t>(nk));
-  for (int c = 0; c < nowned; ++c)
-    for (int k = 0; k < nk; ++k) {
-      const std::size_t i = multi_levels ? static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * f.ndata + k : index_of(f, c, k);
-      v.push_back(f.is_int ? static_cast<double>(f.i[i]) : f.r[i]);
-    }
-  lfric::io::dump_read_values(tag, name, v.data(), v.size());
-}
-
-std::size_t nface_of(const Fld& f) { return static_cast<std::size_t>(f.fs->mesh().local_mesh().ncells_global); }
-
-// A variable of dimensions (cells) or (values, cells) into a field
-void fill_static(Fld& f, const Variable& v, const std::string& what) {
-  const std::size_t nk = static_cast<std::size_t>(nvalues(f)), nface = nface_of(f);
-  if (v.dims.back() != nface || v.values.size() != nk * nface)
-    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
-  fill(f, [&](const std::size_t k, const std::size_t gid) { return v.values[k * nface + gid]; });
-}
-
-// A time-varying variable (time, values, cells) or, with `values_first`, (values, time, cells), at the window's
-// two records, interpolated in time
-void fill_time(Fld& f, const Variable& v, const Window& w, const bool values_first, const std::string& what) {
-  const std::size_t nk = static_cast<std::size_t>(nvalues(f)), nface = nface_of(f);
-  std::size_t nt = 0;
-  if (v.dims.size() == 3) nt = values_first ? v.dims[1] : v.dims[0];
-  else nt = v.dims.size() == 2 ? v.dims[0] : 0;
-  const bool none = v.dims.size() == 2;  // (time, cells): one value per cell
-  if (v.dims.back() != nface || nt == 0 || v.values.size() != nt * nk * nface ||
-      (none && nk != 1) || (v.dims.size() == 3 && (values_first ? v.dims[0] : v.dims[1]) != nk))
-    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
-  const auto at = [&](const int rec, const std::size_t k, const std::size_t gid) {
-    const std::size_t r = static_cast<std::size_t>(rec);
-    return values_first ? v.values[(k * nt + r) * nface + gid] : v.values[(r * nk + k) * nface + gid];
-  };
-  fill(f, [&](const std::size_t k, const std::size_t gid) { return interpolate(w, at(w.rec1, k, gid), at(w.rec2, k, gid)); });
-}
-
-
-// A time-varying variable (ndata, time, levels, cells) into a field of ndata values per dof and levels, ndata-first (a
-// cell's value of level k and data i at k * ndata + i), at the window's two records, interpolated in time
-void fill_time_ndata_first(Fld& f, const Variable& v, const Window& w, const std::string& what) {
-  const std::size_t ndata = static_cast<std::size_t>(f.ndata), nface = nface_of(f);
-  if (f.nlay <= 1 || v.dims.size() != 4 || v.dims[0] != ndata || v.dims[3] != nface)
-    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
-  const std::size_t nt = v.dims[1], nl = v.dims[2];
-  const std::size_t nlev = f.fs->kind() == lfric::FsKind::Wtheta ? static_cast<std::size_t>(f.nlay) + 1 : static_cast<std::size_t>(f.nlay);
-  if (nl != nlev || v.values.size() != ndata * nt * nl * nface)
-    throw std::runtime_error("ancillary: " + what + " does not match the field " + f.name);
-  const lfric::Mesh& mesh = f.fs->mesh();
-  for (int c = 0; c < mesh.ncells_2d(); ++c) {
-    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(c));
-    const std::size_t base = static_cast<std::size_t>(f.fs->dofmap_host(c, 0)) * ndata;
-    for (std::size_t k = 0; k < nl; ++k)
-      for (std::size_t i = 0; i < ndata; ++i) {
-        const auto at = [&](const int rec) { return v.values[((i * nt + static_cast<std::size_t>(rec)) * nl + k) * nface + gid]; };
-        f.r[base + k * ndata + i] = interpolate(w, at(w.rec1), at(w.rec2));
-      }
-  }
 }
 
 // the index of the first value of cell c of a field of one dof per cell (ndata values)
@@ -257,32 +172,26 @@ void receive_window(atm::Store& store, Axis& a, lfric::io::Output& out) {
 }
 
 // populate_model_fields: each field of the axis from the interpolation of its two records at the model date (through
-// XIOS, of the owned cells, from the window read; with LFRIC_READ_NETCDF, of every cell from the file)
+// XIOS, of the owned cells, from the window read)
 void populate_axis(atm::Store& store, const Axis& a, const Date& date, const Date& time_origin, const bool log) {
   const Window w = window_of(a, date, time_origin);
   for (const AxisField& f : a.fields) {
     if (log) log_event("Updating " + f.field);
-    if (gungho_model::read_with_netcdf()) {
-      if (f.ndata_first) fill_time_ndata_first(store[f.field], read_variable(a.path, f.variable), w, f.field);
-      else fill_time(store[f.field], read_variable(a.path, f.variable), w, f.values_first, f.field);
-    } else {
-      Fld& fld = store[f.field];
-      const std::size_t s1 = static_cast<std::size_t>(a.current_window - 1), s2 = static_cast<std::size_t>(a.current_window);
-      for (int c = 0; c < f.ncells; ++c)
-        for (int k = 0; k < f.nk; ++k) {
-          const double v1 = f.window_values[(s1 * f.ncells + c) * f.nk + k], v2 = f.window_values[(s2 * f.ncells + c) * f.nk + k];
-          const std::size_t i = f.ndata_first ? static_cast<std::size_t>(fld.fs->dofmap_host(c, 0)) * fld.ndata + k : index_of(fld, c, k);
-          fld.r[i] = interpolate(w, v1, v2);
-        }
-    }
-    dump_owned("ancil_time", f.field, store[f.field], store.nowned);
+    Fld& fld = store[f.field];
+    const std::size_t s1 = static_cast<std::size_t>(a.current_window - 1), s2 = static_cast<std::size_t>(a.current_window);
+    for (int c = 0; c < f.ncells; ++c)
+      for (int k = 0; k < f.nk; ++k) {
+        const double v1 = f.window_values[(s1 * f.ncells + c) * f.nk + k], v2 = f.window_values[(s2 * f.ncells + c) * f.nk + k];
+        const std::size_t i = f.ndata_first ? static_cast<std::size_t>(fld.fs->dofmap_host(c, 0)) * fld.ndata + k : index_of(fld, c, k);
+        fld.r[i] = interpolate(w, v1, v2);
+      }
   }
 }
 
 // update_fields: the window's records (read_window), through XIOS received here
 void update_window(atm::Store& store, Axis& a, lfric::io::Output* out) {
   read_window(a);
-  if (!gungho_model::read_with_netcdf()) receive_window(store, a, *out);
+  receive_window(store, a, *out);
 }
 
 }  // namespace
@@ -377,7 +286,6 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // fields (init_variable_fields populates only at the clock's initialisation: the checkpoint's values stay until the first update).
   const bool restart = model.config.io.checkpoint_read;
   // ----- 1. init_fd_prognostics_dump: the dump's extra variables ------------------------------------------------
-  const std::string& dump = s.start_dump.path;
   if (!restart) {
     const struct { const char* var; const char* field; } in_place[] = {
         {"dd_mf_cb", "dd_mf_cb"}, {"soil_sat_frac", "soil_sat_frac"}, {"water_table", "water_table"},
@@ -388,11 +296,9 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
         {"tile_snow_layer_liq_mass", "snow_layer_liq_mass"}, {"tile_snow_layer_temp", "snow_layer_temp"},
         {"tile_snow_layer_rgrain", "snow_layer_rgrain"}};
     // (through XIOS: the field read_<field> of read_lfric_fd_dump)
-    const auto from_dump = [&](Fld& f, const char* var) {
+    const auto from_dump = [&](Fld& f, const char* /*var*/) {
       const std::string id = std::string("read_") + f.name;
-      if (read_with_netcdf()) fill_static(f, read_variable(dump, var), std::string("dump variable ") + var);
-      else fill_xios(f, *model.output, id, store.nowned);
-      dump_owned("start_dump", id, f, store.nowned);
+      fill_xios(f, *model.output, id, store.nowned);
     };
     for (const auto& e : in_place)
       if (has(e.field)) from_dump(store[e.field], e.var);
@@ -409,10 +315,8 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   // ----- 2. read_state: the static ancillaries --------------------------------------------------------------------
   const auto path = [&](const char* key) { return file_path(s, key); };
   // (through XIOS: the field of the XML's file definition whose id is the field's name, read_field_generic)
-  const auto read_static = [&](Fld& f, const char* key, const char* variable) {
-    if (read_with_netcdf()) fill_static(f, read_variable(path(key), variable), f.name + " from " + variable);
-    else fill_xios(f, *model.output, f.name, store.nowned);
-    dump_owned("ancil", f.name, f, store.nowned);
+  const auto read_static = [&](Fld& f, const char* /*key*/, const char* /*variable*/) {
+    fill_xios(f, *model.output, f.name, store.nowned);
   };
   const auto static_field = [&](const char* field, const char* key, const char* variable) {
     if (restart || !has(field)) return;

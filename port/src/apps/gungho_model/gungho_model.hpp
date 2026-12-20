@@ -486,10 +486,6 @@ void initialise_io(Model& model);
 // write_initial_output: the output clock's initialisation step, and the initial diagnostics.
 void initialise_output(Model& model);
 void advance_output(Model& model, int timestep);
-// The input files are read through XIOS, as lfric_atm reads them, unless the environment sets LFRIC_READ_NETCDF: then
-// the port's earlier NetCDF readers (every process reads the whole file), kept to bisect a difference until every reader
-// has moved.
-bool read_with_netcdf();
 void write_diagnostics(Model& model, int timestep);
 void finalise_output(Model& model);
 
