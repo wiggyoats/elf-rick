@@ -273,7 +273,11 @@ void photol_code(int nlayers, int seg_len, double* photol_rates_p, int current_t
     for (m = 1; m <= _e37; ++m) {
       { const auto _c38 = photol_fldnames_flat_real(m);
       if (fstreq(std::string(_c38), std::string(photol_fldname_conv_cloud_lwp))) {
-        throw std::runtime_error("photol_code: lines 550-554 not ported (not run in the BOMEX reference)");
+        { const int _e_h = seg_len;  // hand: lines 550-554
+        for (i = 1; i <= _e_h; ++i) {
+          fldgroup_flat_real(i, 1, m) = static_cast<double>(conv_cloud_lwp(map_2d(1, i)));
+        } }
+        append_fieldname(n, std::string(photol_fldname_conv_cloud_lwp), env_fldnames_avail.view());
       }
       else if (fstreq(std::string(_c38), std::string(photol_fldname_cos_latitude))) {
         { const int _e39 = seg_len;
@@ -369,7 +373,14 @@ void photol_code(int nlayers, int seg_len, double* photol_rates_p, int current_t
         append_fieldname(n, std::string(photol_fldname_area_cloud_fraction), env_fldnames_avail.view());
       }
       else if (fstreq(std::string(_c50), std::string(photol_fldname_conv_cloud_amount))) {
-        throw std::runtime_error("photol_code: lines 652-659 not ported (not run in the BOMEX reference)");
+        { const int _e_h = seg_len;  // hand: lines 652-659
+        for (i = 1; i <= _e_h; ++i) {
+          { const int _e_k = nlayers;
+          for (k = 1; k <= _e_k; ++k) {
+            fldgroup_fullht_real(i, 1, k, m) = static_cast<double>(conv_cloud_amount((map_wth(1, i) + k)));
+          } }
+        } }
+        append_fieldname(n, std::string(photol_fldname_conv_cloud_amount), env_fldnames_avail.view());
       }
       else if (fstreq(std::string(_c50), std::string(photol_fldname_ozone_mmr))) {
         { const int _e57 = seg_len;

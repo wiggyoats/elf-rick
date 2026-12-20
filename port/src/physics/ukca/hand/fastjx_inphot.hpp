@@ -3,8 +3,8 @@
 // the chemistry namelist (fastjx_dir, fjx_spec_file, fjx_scat_file) into ukca_init's arrays, which photol_setup stores
 // for photol_kernel. The Fortran formatted reads are reproduced field by field (fixed columns, E/F editing: a field with
 // a decimal point is read as written, so strtod; a blank field is zero). Every rank reads the file (the Fortran reads on
-// rank 0 and broadcasts: the same values). Not ported (thrown): the solar-cycle file (fjx_solcyc_type > 0, the case runs
-// 0) and fastjx_numwavel other than 18 (the 12 and 8 wavelength truncations).
+// rank 0 and broadcasts: the same values). The solar-cycle file (fjx_solcyc_type > 0, fjx_solar_file) is read too
+// (fastjx_rd_sol_file). Not ported (thrown): fastjx_numwavel other than 18 (the 12 and 8 wavelength truncations).
 #pragma once
 
 #include <cstdlib>
@@ -66,19 +66,49 @@ inline std::string rtrim(std::string s) {
 
 }  // namespace fjx_detail
 
-inline void fastjx_inphot(int max_miesets, int /*n_solcyc_av*/, int sw_band_aer, int sw_phases, int max_wvl,
-                          int /*wvl_intervals*/, int max_crossec, int /*num_tvals*/, int n_phot_spc, int& njval, int& nw1,
+inline void fastjx_inphot(int max_miesets, int n_solcyc_av, int sw_band_aer, int sw_phases, int max_wvl,
+                          int wvl_intervals, int max_crossec, int /*num_tvals*/, int n_phot_spc, int& njval, int& nw1,
                           int& nw2, double* fl, double* q1d, double* qo2, double* qo3, double* qqq, double* qrayl,
                           double* tqq, double* wl, std::string* titlej, std::string* jlabel, double* jfacta, int* jind,
                           int& jtaumx, int& naa, double& atau, double& atau0, double* daa, double* paa, double* qaa,
-                          double* raa, double* saa, double* waa, int /*n_solcyc_ts*/, double* /*solcyc_av*/,
-                          double* /*solcyc_quanta*/, double* /*solcyc_ts*/, double* /*solcyc_spec*/) {
+                          double* raa, double* saa, double* waa, int n_solcyc_ts, double* solcyc_av,
+                          double* solcyc_quanta, double* solcyc_ts, double* solcyc_spec) {
   using namespace fjx_detail;
   namespace cc = chemistry_config_mod;
-  if (cc::fjx_solcyc_type > 0) throw std::runtime_error("fastjx_inphot: the solar cycle file (fjx_solcyc_type > 0) is not ported");
   const int numwvl = cc::fastjx_numwavel;
   if (numwvl != max_wvl) throw std::runtime_error("fastjx_inphot: fastjx_numwavel /= 18 (trop-only truncation) is not ported");
   const std::string dir = rtrim(cc::fastjx_dir) + "/";
+
+  // ---- the solar cycle (fastjx_rd_sol_file), when fjx_solcyc_type > 0: the spectral component (wx_ values, E10.3, six to a record), the quanta
+  // component (E10.3, seven to a record), the observed monthly time series (F9.5, six to a record) and the average cycle (F9.5, eight to a
+  // record); each is preceded by a title record whose count n sits in columns 51 onwards ----
+  if (cc::fjx_solcyc_type > 0) {
+    const auto S = read_lines(dir + rtrim(cc::fjx_solar_file));
+    std::size_t r = 0;
+    auto rec = [&]() -> const std::string& {
+      if (r >= S.size()) throw std::runtime_error("fastjx_rd_sol_file: end of file in the solar cycle file");
+      return S[r++];
+    };
+    const auto block = [&](int width_i, int per, int w, int d, double* out, int expect, const char* what) {
+      const int n = fint(rec(), 51, width_i);
+      if (n != expect) throw std::runtime_error(std::string("fastjx_rd_sol_file: incorrect number of ") + what);
+      for (int i = 0; i < (n + per - 1) / per; ++i) {
+        const std::string& l = rec();
+        for (int j = 0; j < per; ++j) out[j + i * per] = fnum(l, 1 + w * j, w, d);
+      }
+    };
+    block(2, 6, 10, 3, solcyc_spec, max_wvl, "wavelengths");
+    block(3, 7, 10, 3, solcyc_quanta, wvl_intervals, "quanta");
+    {
+      const int n = fint(rec(), 51, 4);
+      if (n != n_solcyc_ts) throw std::runtime_error("fastjx_rd_sol_file: the solar cycle file's number of months differs from fjx_solcyc_months");
+      for (int i = 0; i < (n + 5) / 6; ++i) {
+        const std::string& l = rec();
+        for (int j = 0; j < 6; ++j) solcyc_ts[j + i * 6] = fnum(l, 1 + 9 * j, 9, 5);
+      }
+    }
+    block(3, 8, 9, 5, solcyc_av, n_solcyc_av, "average cycle times");
+  }
 
   // ---- cross sections (fastjx_rd_xxx_file) ----
   {

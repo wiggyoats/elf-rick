@@ -957,7 +957,7 @@ void AtmPhysics::aerosol_ukca() {
   Store::setval(fresh_like("surf_albedo", "zh"), 0.0);
   Store::setval(store.has("photol_rates") ? fresh("photol_rates") : store.create("photol_rates"), 0.0);
   // aerosol_ukca_alg runs the photolysis kernels on a chemistry time step before the UKCA kernel: FastJX (photol_kernel)
-  // below; the prescribed scheme (pseudo_photol_kernel) is not ported (roadmap item 5). On the steps where neither runs
+  // below; the prescribed scheme (pseudo_photol_kernel) cannot be run by the Fortran (UPSTREAM_ISSUES N40). On the steps where neither runs
   // (step 1 is not a chemistry step) the rates are the zeros of the field's start.
   bool fastjx_step = false;
   if (nml_.get_string("chemistry", "chem_scheme", "none") == "strattrop" &&
@@ -965,7 +965,7 @@ void AtmPhysics::aerosol_ukca() {
     const int chem_ts = nml_.get_int("chemistry", "chem_timestep") / int(nml_.get_real("timestepping", "dt"));
     if (int(m.timestep) % chem_ts == 0) {
       if (nml_.get_string("chemistry", "photol_scheme", "off") != "fastjx")
-        throw std::runtime_error("aerosol_ukca: the prescribed photolysis (pseudo_photol_kernel) is not ported");
+        throw std::runtime_error("aerosol_ukca: the prescribed photolysis (pseudo_photol_kernel) is not ported: the Fortran cannot run it (UPSTREAM_ISSUES N40)");
       fastjx_step = true;
     }
   }

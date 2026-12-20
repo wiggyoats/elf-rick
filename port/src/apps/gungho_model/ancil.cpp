@@ -88,19 +88,29 @@ void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vect
   // the UKCA aerosol emissions
   if (glomap == "ukca" && s.ancil.updating) {
     const std::string emissions = nml.get_string("aerosol", "emissions", "GC3");
-    if (emissions != "GC5") throw std::runtime_error("ancillaries: aerosol emissions other than GC5 are not ported");
+    if (emissions != "GC5" && emissions != "GC3") throw std::runtime_error("ancillaries: aerosol emissions other than GC3 and GC5 are not ported");
+    const bool gc3 = emissions == "GC3";
     add("emiss_bc_biofuel_ancil", "emiss_bc_biofuel_ancil_path");
     add("emiss_bc_fossil_ancil", "emiss_bc_fossil_ancil_path");
-    add("emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_hi_ancil_path");
-    add("emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_lo_ancil_path");
+    if (gc3) {
+      add("emiss_bc_biomass_ancil", "emiss_bc_biomass_ancil_path");
+    } else {
+      add("emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_hi_ancil_path");
+      add("emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_lo_ancil_path");
+    }
     add("emiss_dms_land_ancil", "emiss_dms_land_ancil_path");
     add("dms_conc_ocean_ancil", "dms_conc_ocean_ancil_path");
     add("emiss_monoterp_ancil", "emiss_monoterp_ancil_path");
     add("emiss_om_biofuel_ancil", "emiss_om_biofuel_ancil_path");
     add("emiss_om_fossil_ancil", "emiss_om_fossil_ancil_path");
-    add("emiss_om_biomass_hi_ancil", "emiss_om_biomass_hi_ancil_path");
-    add("emiss_om_biomass_lo_ancil", "emiss_om_biomass_lo_ancil_path");
+    if (gc3) {
+      add("emiss_om_biomass_ancil", "emiss_om_biomass_ancil_path");
+    } else {
+      add("emiss_om_biomass_hi_ancil", "emiss_om_biomass_hi_ancil_path");
+      add("emiss_om_biomass_lo_ancil", "emiss_om_biomass_lo_ancil_path");
+    }
     add("emiss_so2_low_ancil", "emiss_so2_low_ancil_path");
+    if (gc3) add("emiss_so2_high_ancil", "emiss_so2_high_ancil_path");
     // (the single-time file is read on a cold start only)
     if (cold_start) add("emiss_so2_nat_ancil", "emiss_so2_nat_ancil_path");
     if (chem_scheme == "offline_ox")
@@ -108,7 +118,7 @@ void add_ancil_read_files(const Model& model, const NamelistFile& nml, std::vect
   }
   // EasyAerosol
   if (s.ancil.updating) {
-    if (nml.get_logical("aerosol", "easyaerosol_cdnc", false)) throw std::runtime_error("ancillaries: easyaerosol_cdnc is not ported");
+    if (nml.get_logical("aerosol", "easyaerosol_cdnc", false)) add("cloud_drop_no_conc_ancil", "cloud_drop_no_conc_ancil_path");
     for (const char* sw_lw : {"sw", "lw"}) {
       if (!nml.get_logical("aerosol", (std::string("easyaerosol_") + sw_lw).c_str(), false)) continue;
       for (const char* q : {"asymmetry", "absorption", "extinction"}) {

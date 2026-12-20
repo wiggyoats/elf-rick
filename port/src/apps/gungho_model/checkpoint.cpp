@@ -241,10 +241,18 @@ std::vector<std::string> checkpoint_field_names(const Model& model) {
   if (ukca) add({"h2o2", "o3", "no3", "oh", "ho2", "dms", "so2", "h2so4", "dmso", "monoterpene", "secondary_organic"});
   if (ukca && chem == "offline_ox") add({"h2o2_limit"});
   // the aerosol scheme's 2D and 3D fields
-  if (ukca)
+  if (ukca) {
+    // (emissions GC3: the high-level SO2 here and the 3D biomass burning before the natural SO2; GC5: the four biomass 2D fields)
+    const bool gc3 = cfg.s("aerosol", "emissions", "GC3") == "GC3";
     add({"dms_conc_ocean", "emiss_bc_biofuel", "emiss_bc_fossil", "emiss_dms_land", "emiss_monoterp", "emiss_om_biofuel", "emiss_om_fossil",
-         "emiss_so2_low", "emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_om_biomass_high", "emiss_om_biomass_low", "surf_wetness",
-         "emiss_so2_nat"});
+         "emiss_so2_low"});
+    if (gc3) {
+      add({"emiss_so2_high", "surf_wetness", "emiss_bc_biomass", "emiss_om_biomass"});
+    } else {
+      add({"emiss_bc_biomass_high", "emiss_bc_biomass_low", "emiss_om_biomass_high", "emiss_om_biomass_low", "surf_wetness"});
+    }
+    add({"emiss_so2_nat"});
+  }
   if (glomap_um && (ukca || glomap == "dust_and_clim")) add({"soil_clay", "soil_sand"});
   if (ukca) add({"n_nuc_sol", "nuc_sol_su", "nuc_sol_om"});
   // the GLOMAP-mode climatology and dust fields
