@@ -2,7 +2,7 @@
 // in which order), of write_checkpoint (lfric_xios_write_mod) as gungho_init_fields' output_model_data calls it, and of the
 // checkpoint-reading branches of gungho_init_fields. The file is XIOS's CF one: the port writes it through XIOS exactly as
 // the Fortran does (the "_cf" domains and grids of the dictionary), and reads it through XIOS as the Fortran does
-// (read_checkpoint's read_field_generic of "restart_<name>"; with LFRIC_READ_NETCDF, directly with NetCDF).
+// (read_checkpoint's read_field_generic of "restart_<name>").
 #pragma once
 
 #include <string>
@@ -44,7 +44,6 @@ bool restart_needs_reference_operators(const Model& model);
 
 // A restart (checkpoint_read): the path of the checkpoint file (the step before the first one), and the reads of
 // gungho_init_fields' checkpoint branch: the prognostics and then the physics fields over the defaults.
-std::string checkpoint_read_path(const Model& model);
 void read_checkpoint_prognostics(Model& model);
 void read_checkpoint_physics(Model& model);
 // gungho_init_fields: the energy correction's temperature_correction_rate (after energy_correction_initialise zeroes it).

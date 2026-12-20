@@ -68,34 +68,6 @@ namespace {
 
 double* P(const Field& f) { return f.data().data(); }
 
-// A variable of the file at the model date, from the two records of the window: (levels, time, cells) for a 3D one,
-// (time, cells) for a 2D one, into the cell-major arrays of the state
-void fill_ext(Model& model, const NudgingState& st, Field& dest, const anc::Variable& v, const anc::Window& w, const int nlev,
-              const std::string& what) {
-  const Mesh& mesh = *st.meshes->prime;
-  const std::size_t nface = static_cast<std::size_t>(mesh.local_mesh().ncells_global);
-  const std::size_t nl = static_cast<std::size_t>(nlev);
-  const bool is3d = nlev > 0;
-  const std::size_t ntime = is3d ? (v.dims.size() == 3 ? v.dims[1] : 0) : (v.dims.size() == 2 ? v.dims[0] : 0);
-  if (is3d ? (v.dims.size() != 3 || v.dims[0] != nl || v.dims[2] != nface) : (v.dims.size() != 2 || v.dims[1] != nface))
-    throw std::runtime_error("nudging file: " + what + " is not (" + (is3d ? std::to_string(nlev) + " levels, " : std::string()) +
-                             "time, " + std::to_string(nface) + " cells)");
-  const std::size_t nk = is3d ? nl : 1;
-  const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, static_cast<int>(nk), true);
-  dest = Field(fs, "nudging_ext_ref");
-  auto host = Kokkos::create_mirror_view(dest.data());
-  Kokkos::deep_copy(host, 0.0);
-  for (int cell = 0; cell < mesh.ncells_2d(); ++cell) {
-    const std::size_t gid = static_cast<std::size_t>(mesh.gid_from_lid(cell));
-    for (std::size_t k = 0; k < nk; ++k) {
-      const std::size_t i1 = (k * ntime + static_cast<std::size_t>(w.rec1)) * nface + gid;
-      const std::size_t i2 = (k * ntime + static_cast<std::size_t>(w.rec2)) * nface + gid;
-      host(fs->dofmap_host(cell, 0) + static_cast<int>(k)) = anc::interpolate(w, v.values[i1], v.values[i2]);
-    }
-  }
-  Kokkos::deep_copy(dest.data(), host);
-}
-
 // read_field_time_var for the nudging axis: each field's <name>_data, the whole series of the owned cells (the face domain of
 // the nudging mesh, the time axis, then for a 3D field the nudging_levels axis), -huge to RMDI, of which the window's records are kept
 void receive_window(NudgingState& st, const Settings::Nudging& n, io::Output& out) {
@@ -131,41 +103,29 @@ void receive_window(NudgingState& st, const Settings::Nudging& n, io::Output& ou
 // update_fields: the window's records (read_window), through XIOS received here
 void update_window(Model& model, NudgingState& st) {
   anc::read_window(st.axis);
-  if (read_with_netcdf()) return;
   if (!model.output) throw std::runtime_error("nudging: reading the nudging file needs XIOS (use_xios_io)");
   receive_window(st, model.settings.nudging, *model.output);
 }
 
 // populate_model_fields of the nudging time axis (the fields in the order they were added to it): the owned cells from the
-// interpolation of the window's two records (through XIOS), or of every cell from the file's variable (LFRIC_READ_NETCDF)
+// interpolation of the window's two records (through XIOS)
 void populate(Model& model, NudgingState& st, const anc::Date& date) {
   const anc::Window w = anc::window_of(st.axis, date, st.origin);
   const Settings::Nudging& n = model.settings.nudging;
-  const bool netcdf = read_with_netcdf();
-  const auto upd = [&](const char* name, const char* variable, Field& dest, const NudgingState::WindowData& wd, int nlev) {
+  const auto upd = [&](const char* name, const char*, Field& dest, const NudgingState::WindowData& wd, int) {
     log_event(std::string("Updating ") + name);
-    if (netcdf) {
-      fill_ext(model, st, dest, anc::read_variable(st.path, variable), w, nlev, variable);
-    } else {
-      const std::size_t s1 = static_cast<std::size_t>(st.axis.current_window - 1), s2 = static_cast<std::size_t>(st.axis.current_window);
-      // (the owned cells first in the local order: the halo cells are left zero, as the Fortran's halos are left unread)
-      const std::size_t ncell = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()), nk = static_cast<std::size_t>(wd.nk);
-      const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, static_cast<int>(nk), true);
-      dest = Field(fs, "nudging_ext_ref");
-      auto host = Kokkos::create_mirror_view(dest.data());
-      Kokkos::deep_copy(host, 0.0);
-      for (std::size_t c = 0; c < ncell; ++c)
-        for (std::size_t k = 0; k < nk; ++k)
-          host(fs->dofmap_host(static_cast<int>(c), 0) + static_cast<int>(k)) =
-              anc::interpolate(w, wd.values[(s1 * ncell + c) * nk + k], wd.values[(s2 * ncell + c) * nk + k]);
-      Kokkos::deep_copy(dest.data(), host);
-    }
-    // (the owned cells, which are those read through XIOS)
-    {
-      const std::size_t n = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()) * (nlev > 0 ? nlev : 1);
-      auto host = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), dest.data());
-      io::dump_read_values("nudging", name, host.data(), n);
-    }
+    const std::size_t s1 = static_cast<std::size_t>(st.axis.current_window - 1), s2 = static_cast<std::size_t>(st.axis.current_window);
+    // (the owned cells first in the local order: the halo cells are left zero, as the Fortran's halos are left unread)
+    const std::size_t ncell = static_cast<std::size_t>(st.meshes->prime->last_edge_cell()), nk = static_cast<std::size_t>(wd.nk);
+    const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, static_cast<int>(nk), true);
+    dest = Field(fs, "nudging_ext_ref");
+    auto host = Kokkos::create_mirror_view(dest.data());
+    Kokkos::deep_copy(host, 0.0);
+    for (std::size_t c = 0; c < ncell; ++c)
+      for (std::size_t k = 0; k < nk; ++k)
+        host(fs->dofmap_host(static_cast<int>(c), 0) + static_cast<int>(k)) =
+            anc::interpolate(w, wd.values[(s1 * ncell + c) * nk + k], wd.values[(s2 * ncell + c) * nk + k]);
+    Kokkos::deep_copy(dest.data(), host);
   };
   upd("surface_pressure_nudging_ext_ref", "LNSP", st.lnsp, st.win_lnsp, 0);
   upd("temperature_nudging_ext_ref", "T", st.t, st.win_t, n.num_ref_data_levels);

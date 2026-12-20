@@ -87,11 +87,6 @@ r_def l2_norm(Model& model, const Field& f) {
 
 }  // namespace
 
-bool read_with_netcdf() {
-  static const bool netcdf = std::getenv("LFRIC_READ_NETCDF") != nullptr;
-  return netcdf;
-}
-
 void initialise_io(Model& model) {
   const Config::Io& io = model.config.io;
   if (!io.use_xios_io) return;
@@ -108,34 +103,32 @@ void initialise_io(Model& model) {
   s.diagnostic_frequency = io.diagnostic_frequency;
   s.diag_always_on_sampling = io.diag_always_on_sampling;
   checkpoint_setup_output(model, s);
-  if (!read_with_netcdf()) {
-    checkpoint_setup_input(model, s);
-    // gungho_setup_io's dump-reading context information: the start dump (init_option fd_start_dump) unless restarting
-    // from a checkpoint; its fields are those of the XML's read_lfric_fd_dump. (ancil_option and orog_init_option
-    // start_dump are not ported: the settings stop the run.)
-    if (model.settings.start_dump.on && !io.checkpoint_read) {
-      std::string path = model.settings.start_dump.path;
-      if (path.size() > 3 && path.compare(path.size() - 3, 3, ".nc") == 0) path.resize(path.size() - 3);
-      s.read_files.push_back({"read_lfric_fd_dump", path, -999, "", false});
-    }
-    if (model.settings.use_physics && model.settings.physics.um_physics)
-      ancil::add_ancil_read_files(model, NamelistFile(model.config_path), s.read_files);
-    // the IAU files: the analysis increments, the perturbation increments (iau_use_pertinc), the land-surface and SST increments
-    const auto& iau = model.settings.iau;
-    if (iau.on) {
-      s.read_files.push_back({"iau", iau.path, -999, "", false});
-      if (iau.use_pertinc) s.read_files.push_back({"iau_pert", iau.pert_path, -999, "", false});
-    }
-    if (iau.surf) s.read_files.push_back({"iau_surf", iau.surf_path, -999, "", false});
-    if (iau.sst) s.read_files.push_back({"iau_sst", iau.sst_path, -999, "", false});
-    // the LBC file (lbc_option um2lfric_file; gungho_file is not ported)
-    if (model.settings.lam.lbc_option == "um2lfric_file")
-      s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});
-    // the nudging file (theta and wind forcing nudging), on the nudging mesh's domains with coarse nudging
-    if (model.nudging_level) s.extra_meshes.push_back({model.settings.nudging.mesh_name, &model.nudging_level->meshes, &model.nudging_level->coordinates});
-    if (model.settings.nudging.on)
-      s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
+  checkpoint_setup_input(model, s);
+  // gungho_setup_io's dump-reading context information: the start dump (init_option fd_start_dump) unless restarting
+  // from a checkpoint; its fields are those of the XML's read_lfric_fd_dump. (ancil_option and orog_init_option
+  // start_dump are not ported: the settings stop the run.)
+  if (model.settings.start_dump.on && !io.checkpoint_read) {
+    std::string path = model.settings.start_dump.path;
+    if (path.size() > 3 && path.compare(path.size() - 3, 3, ".nc") == 0) path.resize(path.size() - 3);
+    s.read_files.push_back({"read_lfric_fd_dump", path, -999, "", false});
   }
+  if (model.settings.use_physics && model.settings.physics.um_physics)
+    ancil::add_ancil_read_files(model, NamelistFile(model.config_path), s.read_files);
+  // the IAU files: the analysis increments, the perturbation increments (iau_use_pertinc), the land-surface and SST increments
+  const auto& iau = model.settings.iau;
+  if (iau.on) {
+    s.read_files.push_back({"iau", iau.path, -999, "", false});
+    if (iau.use_pertinc) s.read_files.push_back({"iau_pert", iau.pert_path, -999, "", false});
+  }
+  if (iau.surf) s.read_files.push_back({"iau_surf", iau.surf_path, -999, "", false});
+  if (iau.sst) s.read_files.push_back({"iau_sst", iau.sst_path, -999, "", false});
+  // the LBC file (lbc_option um2lfric_file; gungho_file is not ported)
+  if (model.settings.lam.lbc_option == "um2lfric_file")
+    s.read_files.push_back({"lbc", model.settings.lam.lbc_directory + "/" + model.settings.lam.lbc_filename, -999, "", false});
+  // the nudging file (theta and wind forcing nudging), on the nudging mesh's domains with coarse nudging
+  if (model.nudging_level) s.extra_meshes.push_back({model.settings.nudging.mesh_name, &model.nudging_level->meshes, &model.nudging_level->coordinates});
+  if (model.settings.nudging.on)
+    s.read_files.push_back({"nudging", model.settings.nudging.directory + "/" + model.settings.nudging.filename, -999, "", false});
   // XIOS output of planar meshes is not ported; with no diagnostic output requested (write_diag off, or on with no
   // diagnostic file active, as the flexchem case needs: its chemistry fields write only when write_diag is on), no
   // checkpoint to write and no file to read, there is nothing for it to do.
@@ -153,11 +146,9 @@ void initialise_io(Model& model) {
     for (const AtmPhysics::ZoomAxis& z : AtmPhysics::multidata_zoom_axes(nml)) s.zoom_axes.push_back({z.id, z.begin, z.n});
   }
   // sync_time_dimensions
-  if (!read_with_netcdf()) {
-    ancil::add_time_dimensions(model, NamelistFile(model.config_path), s.axis_dimensions);
-    // the multidata axis nudging_levels (get_multidata_field_dimension: num_ref_data_levels)
-    if (model.settings.nudging.on) s.axis_dimensions.push_back({"nudging_levels", model.settings.nudging.num_ref_data_levels});
-  }
+  ancil::add_time_dimensions(model, NamelistFile(model.config_path), s.axis_dimensions);
+  // the multidata axis nudging_levels (get_multidata_field_dimension: num_ref_data_levels)
+  if (model.settings.nudging.on) s.axis_dimensions.push_back({"nudging_levels", model.settings.nudging.num_ref_data_levels});
   model.output = io::make_xios_output(s, model.meshes, model.spaces, model.coordinates);
 }
 

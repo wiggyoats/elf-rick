@@ -73,24 +73,4 @@ void Output::read_columns(const std::string& id, double* values, const int vdim,
   inverse_format(data, values, vdim, hdim);
 }
 
-void dump_read_values(const std::string& tag, const std::string& name, const double* values, const std::size_t n) {
-  static const char* dir = std::getenv("LFRIC_READ_DUMP");
-  if (dir == nullptr) return;
-  const std::string path = std::string(dir) + "/" + tag + "." + std::to_string(parallel::rank()) + ".txt";
-  std::FILE* f = std::fopen(path.c_str(), "a");
-  if (f == nullptr) throw std::runtime_error("io: cannot open " + path);
-  for (std::size_t i = 0; i < n; ++i) {
-    std::uint64_t bits;
-    std::memcpy(&bits, values + i, sizeof bits);
-    std::fprintf(f, "%s %zu %016" PRIx64 "\n", name.c_str(), i, bits);
-  }
-  std::fclose(f);
-}
-
-void dump_read_field(const std::string& tag, const std::string& name, const Field& field) {
-  if (std::getenv("LFRIC_READ_DUMP") == nullptr) return;
-  const auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), field.data());
-  dump_read_values(tag, name, h.data(), static_cast<std::size_t>(field.fs().last_dof_owned()));
-}
-
 }  // namespace lfric::io
