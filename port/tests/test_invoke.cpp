@@ -2648,6 +2648,51 @@ TEST_CASE("invoke: a HALO_CELL_COLUMN kernel loops over the halo cells to the de
   }
 }
 
+namespace {
+
+// Each cell claims the dofs of its faces that no earlier cell has claimed: the result depends on the order of the cells.
+template <psy::OperatesOn On>
+struct claim_kernel {
+  static constexpr const char* name = "claim";
+  static constexpr auto meta_args = psy::args(field(psy::GH_INTEGER, GH_WRITE, psy::W2H));
+  static constexpr auto operates_on = On;
+  static constexpr bool sequential = true;
+  LFRIC_KERNEL void operator()(const psy::Column& col, const psy::out<int>& owner) const {
+    for (int df = 0; df < owner.ndf(); ++df)
+      if (owner(df, 0) == 0) owner(df, 0) = col.cell + 1;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("invoke: a sequential kernel runs in cell order on every backend, also over the halo") {
+  const auto w2h = space(FsKind::W2H);
+  const Mesh& mesh = w2h->mesh();
+  for (const bool reference_order : {true, false}) {
+    const ReferenceOrder order(reference_order);
+    lfric::FieldT<int> owner(w2h, "owner");
+    Kokkos::deep_copy(owner.data(), 0);
+    std::vector<int> want(w2h->undf(), 0);
+    const auto claim = [&](const int first, const int last) {
+      for (int cell = first; cell < last; ++cell)
+        for (int df = 0; df < w2h->ndf(); ++df) {
+          int& v = want[w2h->dofmap_host(cell, df)];
+          if (v == 0) v = cell + 1;
+        }
+    };
+    psy::invoke(claim_kernel<psy::CELL_COLUMN>{}, owner);
+    claim(0, mesh.last_edge_cell());
+    for (int depth = 1; depth <= halo_depth; ++depth) {
+      psy::invoke(claim_kernel<psy::HALO_CELL_COLUMN>{}, owner, psy::halo_depth(depth));
+      claim(mesh.last_edge_cell(), mesh.last_halo_cell(depth));
+    }
+    const auto got = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), owner.data());
+    int differ = 0;
+    for (int df = 0; df < w2h->undf(); ++df) differ += got(df) != want[df];
+    CHECK(differ == 0);
+  }
+}
+
 TEST_CASE("invoke: an OWNED_AND_HALO_CELL_COLUMN kernel loops over the owned and the halo cells") {
   const auto w3 = space(FsKind::W3);
   const Mesh& mesh = w3->mesh();

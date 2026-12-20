@@ -59,6 +59,79 @@ struct panel_edge_dist_kernel {
   }
 };
 
+// face_selector_kernel / face_selector_halo_kernel (sci_face_selector_kernel_mod, sci_face_selector_halo_kernel_mod,
+// both calling compute_face_selector): the first cell to reach a face computes it. The result depends on the order
+// the cells are visited in (a face counted by one cell is not counted again by the next), so the Fortran PSy loop is
+// a plain serial `do cell`; `sequential` makes psy::invoke run the loop so, in cell order on the host, on every
+// backend.
+LFRIC_KERNEL void compute_face_selector(const psy::out<int>& face_selector_ew, const psy::out<int>& face_selector_ns,
+                                        const psy::out<int>& face_counter) {
+  const int w_val = face_counter(face_W, 0), s_val = face_counter(face_S, 0), e_val = face_counter(face_E, 0),
+            n_val = face_counter(face_N, 0);
+  if (face_selector_ew(0, 0) == 0) {
+    if (w_val == 0 && e_val == 0) {
+      face_selector_ew(0, 0) = 2;
+      face_counter(face_W, 0) = 1;
+      face_counter(face_E, 0) = 1;
+    } else if (w_val == 0 && e_val == 1) {
+      face_selector_ew(0, 0) = 1;
+      face_counter(face_W, 0) = 1;
+    } else if (w_val == 1 && e_val == 0) {
+      face_selector_ew(0, 0) = -1;
+      face_counter(face_E, 0) = 1;
+    }
+  }
+  if (face_selector_ns(0, 0) == 0) {
+    if (s_val == 0 && n_val == 0) {
+      face_selector_ns(0, 0) = 2;
+      face_counter(face_S, 0) = 1;
+      face_counter(face_N, 0) = 1;
+    } else if (s_val == 0 && n_val == 1) {
+      face_selector_ns(0, 0) = 1;
+      face_counter(face_S, 0) = 1;
+    } else if (s_val == 1 && n_val == 0) {
+      face_selector_ns(0, 0) = -1;
+      face_counter(face_N, 0) = 1;
+    }
+  }
+}
+
+struct face_selector_kernel {
+  static constexpr const char* name = "face_selector";
+  static constexpr auto meta_args = psy::args(field(GH_INTEGER, GH_WRITE, W3),    // face_selector_ew
+                                              field(GH_INTEGER, GH_WRITE, W3),    // face_selector_ns
+                                              field(GH_INTEGER, GH_WRITE, W2H));  // face_counter
+  static constexpr auto operates_on = CELL_COLUMN;
+  static constexpr bool sequential = true;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<int>& ew, const psy::out<int>& ns,
+                               const psy::out<int>& counter) const {
+    compute_face_selector(ew, ns, counter);
+  }
+};
+
+struct face_selector_halo_kernel {
+  static constexpr const char* name = "face_selector_halo";
+  static constexpr auto meta_args = psy::args(field(GH_INTEGER, GH_WRITE, W3),    // face_selector_ew
+                                              field(GH_INTEGER, GH_WRITE, W3),    // face_selector_ns
+                                              field(GH_INTEGER, GH_WRITE, W2H));  // face_counter
+  static constexpr auto operates_on = psy::HALO_CELL_COLUMN;
+  static constexpr bool sequential = true;
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<int>& ew, const psy::out<int>& ns,
+                               const psy::out<int>& counter) const {
+    compute_face_selector(ew, ns, counter);
+  }
+};
+
+// int_setval_c over the owned and annexed dofs only (the generated PSy of compute_face_selectors; the port's
+// builtin computes into the depth-1 halo as the apps' PSyclone script does for other invokes).
+struct int_setval_c_annexed_kernel {
+  static constexpr const char* name = "int_setval_c";
+  static constexpr auto meta_args = psy::args(psy::field(GH_INTEGER, GH_WRITE, psy::ANY_SPACE(1)),
+                                              psy::scalar(GH_INTEGER, GH_READ));
+  static constexpr auto operates_on = psy::DOF;
+  LFRIC_KERNEL void operator()(int& x, const int c) const { x = c; }
+};
+
 // ============================================================================
 // Horizontal semi-Lagrangian transport (the 1D parts of the kernels)
 // ============================================================================
