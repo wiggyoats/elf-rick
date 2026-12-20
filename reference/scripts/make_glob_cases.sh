@@ -427,6 +427,32 @@ PY
         echo "changes from glob-$b: io.write_diag=.true. (the 16 cosp__* fields are written by output_diags_for_cosp), io.diag_active_files='lfric_cosp' (the iodef.xml's lfric_cosp file: average, freq_op 1ts, written at the end of the 4 steps, so COSP runs on all 4), io.write_initial=.false.$chg"
         if [ -n "$keep" ]; then echo "note: the file holds no calipso_total_backscatter, so the level-0 exemption of the other -out cases is not needed (nc_bits_args.txt: --skip Mesh2d only); every value is compared bit for bit."
         else echo "note: calipso_total_backscatter's level 0 is never set in the Fortran (UPSTREAM_ISSUES N35). The -ffpe-trap build stops on it in XIOS's average (LFRic gives the field the snan only with IEEE halting on); the notrap build leaves the field uninitialised, so level 0 of the file is heap leftovers (zeros, small values and some NaN, depending on the rank count), not reproducible. nc_bits_args.txt leaves that one level out of the bitwise comparison and requires NaN there in the port's file; the other 15 fields and levels 1-70 are compared bit for bit."; fi; } > "$d/case_info.txt" ;;
+    gal10-dump-ancil-murk-vis-out|gal10-dump-ancil-murk-casim-vis-out)   # glob-gal10-dump-ancil-murk[-casim] with write_diag on and a lfric_vis file: the murk visibility diagnostics
+                       # (output_diags_for_bl_extra, bl_extra_diags_kernel_mod.F90: visibility with and without precipitation, with dust, over land and sea, fog fractions,
+                       # dew points, wind gusts, thermal speed) averaged over the 4 steps and written to lfric_vis.nc. The Fortran is install/lfric_atm.xios-par-notrap
+                       # (the parallel-NetCDF XIOS writes the UGRID file), as for the COSP output cases.
+      b=${t%-vis-out}; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in configuration.nml iodef.xml mesh_C12.nc case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in spec lut precalc dump ancil; do [ -e "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      $P "$d/configuration.nml" io.write_diag=.true. io.diag_active_files="'lfric_vis'" io.write_initial=.false.
+      python3 -I - "$d/iodef.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+ids = ["visibility_no_precip", "visibility_with_precip", "visibility_with_precip_land", "visibility_with_precip_ssi", "visibility_with_dust",
+       "visibility_with_precip_dust", "fog_fraction", "fog_fraction_ssi", "fog_fraction_land", "vis_prob_5km", "dew_point", "dew_point_ssi", "dew_point_land",
+       "wind_gust", "scale_dep_wind_gust"]
+blk = '      <file id="lfric_vis" name="lfric_vis" output_freq="4ts" convention="UGRID" enabled=".TRUE.">\n        <field_group operation="average" freq_op="1ts">\n'
+blk += "".join('          <field field_ref="surface__%s" />\n' % i for i in ids)
+blk += '          <field field_ref="turbulence__thermal_speed" />\n        </field_group>\n      </file>\n\n'
+k = s.index('      <file id="lfric_averages"')
+open(p, 'w').write(s[:k] + blk + s[k:])
+PY
+      { echo "glob-$b with the murk visibility diagnostics written: $(head -1 "$R/atm/glob-$b/case_info.txt")"
+        echo "reference made with install/lfric_atm.xios-par-notrap, 1 rank: run_atm.sh glob-$t reference/install/lfric_atm.xios-par-notrap 1"
+        echo "changes from glob-$b: io.write_diag=.true., io.diag_active_files='lfric_vis' (new in iodef.xml: 4ts average of 1ts values of the bl_extra diagnostics), io.write_initial=.false."; } >> "$d/case_info.txt"
+      echo "# Files compared bit for bit by tests/run_regression.cmake (FILE then the arguments of tests/compare_nc_bits).
+lfric_vis.nc --skip Mesh2d" > "$d/nc_bits_args.txt" ;;
     gal10-stph)   # as gal10 with the climate configurations' stochastic physics (SKEB and SPT, lowres_stp opt), ensemble member 0
       ATM_EXTRA_OPTS=l70_40km,no_aerosol,lowres_stp mk gal10-stph nwp_gal10-C12 4
       $P "$R/atm/glob-gal10-stph/configuration.nml" \

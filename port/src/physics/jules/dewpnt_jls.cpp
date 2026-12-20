@@ -1,4 +1,4 @@
-// dewpnt (JULES jules/science/surface/dewpnt_jls.f90).
+// dewpnt (JULES science/surface/dewpnt_jls.f90).
 #include "physics/jules/dewpnt_jls.hpp"
 
 #include <cmath>
@@ -10,14 +10,12 @@
 
 namespace lfric::physics {
 
+// dewpnt_mod: dewpnt
 void dewpnt(const double* q, const double* p, const double* t, int p_field, double* td) {
-  using planet_constants_mod::repsilon;
-  using planet_constants_mod::rv;
-  using water_constants_mod::lc;
-  using water_constants_mod::tm;
-  constexpr double rl1 = -2.73e3;
+  const double rl1 = -2.73e3;
+  const double lc = water_constants_mod::lc, tm = water_constants_mod::tm;
+  const double repsilon = planet_constants_mod::repsilon, rv = planet_constants_mod::rv;
   std::vector<double> p1(p_field), rl(p_field), q0(p_field), v_pres(p_field);
-
   for (int i = 0; i < p_field; ++i) {
     p1[i] = p[i] / 100.0;
     rl[i] = lc + rl1 * (t[i] - tm);
@@ -27,7 +25,7 @@ void dewpnt(const double* q, const double* p, const double* t, int p_field, doub
   for (int i = 0; i < p_field; ++i) {
     if (v_pres[i] > 0.0) {
       const double es0 = (q0[i] * p1[i]) / (repsilon + q0[i]);
-      const double rt = (1.0 / t[i]) - (rv * std::log(v_pres[i] / es0)) / rl[i];
+      const double rt = (1 / t[i]) - (rv * std::log(v_pres[i] / es0)) / rl[i];
       td[i] = 1.0 / rt;
       if (td[i] > t[i]) td[i] = t[i];
     } else {

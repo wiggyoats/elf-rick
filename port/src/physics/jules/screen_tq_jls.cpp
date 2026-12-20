@@ -27,7 +27,6 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
   using planet_constants_mod::g;
   using planet_constants_mod::grcp;
   using timestep_mod::timestep;
-  (void)sf_diag;
   (void)nsurft;
   constexpr double rmdi = -32768.0 * 32768.0;
   constexpr double cc_c[6] = {1.25363, 1.56663, 0.763231, 0.115082, 0.00789067, 0.000204645};
@@ -55,6 +54,10 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
         const double cer1p5m = chr1p5m_sice(i, j) - 1.0;
         q1p5m_ssi[ix(i, j)] = (qw_1(i, j) + cer1p5m * (qw_1(i, j) - qs[ix(i, j)]));
       }
+      if (sf_diag.l_screen_store) {
+        sf_diag.q1p5m_ssi(i, j) = q1p5m_ssi[ix(i, j)];
+        sf_diag.q1p5m(i, j) = flandg(i, j) < 1.0 ? (1.0 - flandg(i, j)) * q1p5m_ssi[ix(i, j)] : 0.0;
+      }
     }
 
   // Screen-level temperature over sea and sea-ice using the standard interpolation
@@ -66,6 +69,10 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
         t1p5m_ssi[ix(i, j)] = tstar_ssi(i, j) - grcp * z_obs_tq +
                               chr1p5m_sice(i, j) *
                                   (tl_1(i, j) - tstar_ssi(i, j) + grcp * (z1(i, j) + z0mssi(i, j) - z0hssi(i, j)));
+      }
+      if (sf_diag.l_screen_store) {
+        sf_diag.t1p5m_ssi(i, j) = t1p5m_ssi[ix(i, j)];
+        sf_diag.t1p5m(i, j) = flandg(i, j) < 1.0 ? (1.0 - flandg(i, j)) * t1p5m_ssi[ix(i, j)] : 0.0;
       }
     }
 
@@ -90,6 +97,15 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
         q1p5m_surft[lx(l, n)] = qw_1(i, j) + cer1p5m * (qw_1(i, j) - qs_surft[l - 1]);
       }
     }
+    if (sf_diag.l_screen_store)
+      for (int n = 1; n <= nsurft; ++n)
+        for (int k = 1; k <= L->surft_pts(n); ++k) {
+          const int l = L->surft_index(k, n);
+          sf_diag.q1p5m_surft(l, n) = q1p5m_surft[lx(l, n)];
+          sf_diag.q1p5m(i_ind[l - 1], j_ind[l - 1]) =
+              sf_diag.q1p5m(i_ind[l - 1], j_ind[l - 1]) +
+              flandg(i_ind[l - 1], j_ind[l - 1]) * L->tile_frac(l, n) * q1p5m_surft[lx(l, n)];
+        }
     for (int n = 1; n <= nsurft; ++n)
       for (int k = 1; k <= L->surft_pts(n); ++k) {
         const int l = L->surft_index(k, n);
@@ -99,6 +115,15 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
             L->chr1p5m(l, n) * (tl_1(i, j) - L->tstar_surft(l, n) + grcp * (z1(i, j) + L->z0m_surft(l, n) - L->z0h_surft(l, n)));
         t1p5m0_surft[lx(l, n)] = t1p5m_surft[lx(l, n)];
       }
+    if (sf_diag.l_screen_store)
+      for (int n = 1; n <= nsurft; ++n)
+        for (int k = 1; k <= L->surft_pts(n); ++k) {
+          const int l = L->surft_index(k, n);
+          sf_diag.t1p5m_surft(l, n) = t1p5m_surft[lx(l, n)];
+          sf_diag.t1p5m(i_ind[l - 1], j_ind[l - 1]) =
+              sf_diag.t1p5m(i_ind[l - 1], j_ind[l - 1]) +
+              flandg(i_ind[l - 1], j_ind[l - 1]) * L->tile_frac(l, n) * t1p5m_surft[lx(l, n)];
+        }
   }
 
   // Decoupled diagnosis with transitional effects: grid-box mean surface temperatures
@@ -135,7 +160,8 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
           tstbtrans(i, j) = tstbtrans(i, j) + timestep;
         }
       }
-      // (the 1.5 m temperature is recalculated where the decoupled diagnosis is applied)
+      // The 1.5 m temperature is recalculated where the decoupled diagnosis is applied
+      if (ldcldiag[ix(i, j)] && sf_diag.l_screen_store) sf_diag.t1p5m(i, j) = 0.0;
 
       // Initialize the decoupled temperature where the time since the transition is positive
       if (tstbtrans(i, j) >= 0.0 && flandg(i, j) < 1.0 && !ldcldiag[ix(i, j)])
@@ -204,6 +230,10 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
         t1p5m_ssi[ix(i, j)] = t1p5m_ssi[ix(i, j)] + WeightDcl * fmax2(0.0, (TRadCool - t1p5m_ssi[ix(i, j)]));
         // Set the decoupled temperature to the newly diagnosed screen temperature.
         tscrndcl_ssi(i, j) = t1p5m_ssi[ix(i, j)];
+        if (sf_diag.l_screen_store) {
+          sf_diag.t1p5m_ssi(i, j) = t1p5m_ssi[ix(i, j)];
+          sf_diag.t1p5m(i, j) = (1.0 - flandg(i, j)) * t1p5m_ssi[ix(i, j)];
+        }
         // (epsilon_ssi, the air-surface-decoupled humidity factor, is only used for the sf_diag humidities)
       }
     }
@@ -249,9 +279,19 @@ void screen_tq(int land_pts, int nsurft, V2<double> flandg, strnewsfdiag& sf_dia
               (1.0 + fmin2(0.2 * ustargbm(i, j) * timestep / z_obs_tq, LTrans2 / fipow(z_obs_tq, 2)) * (timestep / 300.0));
           t1p5m_surft[lx(l, n)] = t1p5m_surft[lx(l, n)] + WeightDcl * fmax2(0.0, (TRadCool - t1p5m_surft[lx(l, n)]));
           L->tscrndcl_surft(l, n) = t1p5m_surft[lx(l, n)];
+          if (sf_diag.l_screen_store) sf_diag.t1p5m_surft(l, n) = t1p5m_surft[lx(l, n)];
         }
       }
     }
+    // Land contribution to the grid-box mean at the decoupled points
+    if (sf_diag.l_screen_store)
+      for (int n = 1; n <= nsurft; ++n)
+        for (int k = 1; k <= L->surft_pts(n); ++k) {
+          const int l = L->surft_index(k, n);
+          const int i = i_ind[l - 1], j = j_ind[l - 1];
+          if (ldcldiag[ix(i, j)])
+            sf_diag.t1p5m(i, j) = sf_diag.t1p5m(i, j) + flandg(i, j) * L->tile_frac(l, n) * t1p5m_surft[lx(l, n)];
+        }
   }
 }
 
