@@ -475,7 +475,9 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w3|atm/glob-gal10-clim-cosp-ckpt-w3|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2|atm/glob-gal10-clim-cosp-ckpt-r2|1|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3|atm/glob-gal10-clim-cosp-ckpt-r3|1|1|--program-name=lfric_atm --reference-order"
-      # the restarts on 6 ranks (the 6-rank checkpoint writes differ in some GLOMAP aerosol fields: JOURNAL 2026-12-19)
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w2_mpi6|atm/glob-gal10-clim-cosp-ckpt-w2-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_clim_cosp_ckpt_w3_mpi6|atm/glob-gal10-clim-cosp-ckpt-w3-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # the restarts on 6 ranks
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r2_mpi6|atm/glob-gal10-clim-cosp-ckpt-r2-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_clim_cosp_ckpt_r3_mpi6|atm/glob-gal10-clim-cosp-ckpt-r3-mpi6|6|1|--program-name=lfric_atm --reference-order"
       "gungho_model|atm_glob_gal10_stph|atm/glob-gal10-stph|1|1|--program-name=lfric_atm --reference-order"
