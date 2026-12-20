@@ -29,7 +29,7 @@ void check(const int status, const std::string& what) {
 std::string file_path(const Settings& s, const std::string& key) {
   const auto it = s.ancil.path.find(key);
   if (it == s.ancil.path.end() || it->second.empty()) throw std::runtime_error("ancillary: no path for " + key);
-  return (key.rfind("easy_", 0) == 0 ? s.ancil.easy_directory : s.ancil.directory) + "/" + it->second + ".nc";
+  return ((key.rfind("easy_", 0) == 0 || key == "cloud_drop_no_conc_ancil_path") ? s.ancil.easy_directory : s.ancil.directory) + "/" + it->second + ".nc";
 }
 
 namespace {

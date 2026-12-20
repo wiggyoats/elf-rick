@@ -110,7 +110,7 @@ void ukca_fastjx(int* error_code_ptr, int row_length, int rows, int model_levels
   fastjx_allocate_memory(row_length, rows);
   fastjx_set_arrays(row_length, rows, model_levels, p_layer_boundaries, t_theta_levels, r_theta_levels, r_rho_levels, sulph_aitk,
                     sulph_accu, qcl, qcf, area_cloud_fraction, aod_sulph_accum, aod_sulph_aitk, ozone, surf_albedo,
-                    land_fraction, conv_cloud_top, conv_cloud_base);  // hand
+                    land_fraction, conv_cloud_top, conv_cloud_base, conv_cloud_lwp, conv_cloud_amount);  // hand
   fastjx_set_aer(error_code_ptr, &(*error_message_p), &(*error_routine_p));
   if (((*error_code_ptr) > 0)) {
     throw std::runtime_error("ukca_fastjx: lines 305-307 not ported (not run in the BOMEX reference)");
