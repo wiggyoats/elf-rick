@@ -405,6 +405,16 @@ if(LFRIC_REFERENCE_DIR AND EXISTS "${LFRIC_REFERENCE_DIR}/simple_diffusion-check
       "gungho_model|atm_glob_gal10_dump_strattrop|atm/glob-gal10-dump-strattrop|1|1|--program-name=lfric_atm --reference-order"
       # the same on 6 ranks (UKCA StratTrop chemistry and FastJX across partitions), against lfric_atm.xios-par on 6 ranks
       "gungho_model|atm_glob_gal10_dump_strattrop_mpi6|atm/glob-gal10-dump-strattrop-mpi6|6|1|--program-name=lfric_atm --reference-order"
+      # StratTrop with one option changed (8 steps each; reference/scripts/make_glob_cases.sh gal10-dump-strattrop-<name>):
+      # the bimodal cloud scheme in place of PC2 (the convective cloud amount and water path then enter the photolysis); FastJX with the
+      # solar cycle (observed, fjx_solcyc_type 1, and the repeated average cycle, 2). (The prescribed photolysis, photol_scheme 'prescribed',
+      # cannot be run by the Fortran: UPSTREAM_ISSUES N40.)
+      "gungho_model|atm_glob_gal10_dump_strattrop_nopc2|atm/glob-gal10-dump-strattrop-nopc2|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_solcyc|atm/glob-gal10-dump-strattrop-solcyc|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_strattrop_solcyc_avg|atm/glob-gal10-dump-strattrop-solcyc-avg|1|1|--program-name=lfric_atm --reference-order"
+      # the climate ancillary set with easyaerosol_cdnc (the droplet number read from a climatology) and with the GC3 emission set
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_cdnc|atm/glob-gal10-dump-ancil-clim-cdnc|1|1|--program-name=lfric_atm --reference-order"
+      "gungho_model|atm_glob_gal10_dump_ancil_clim_gc3|atm/glob-gal10-dump-ancil-clim-gc3|1|1|--program-name=lfric_atm --reference-order"
       # the same, with RADAER on (its look-up tables linked as lut and precalc), on 6 processes: the aerosol optical properties across partitions
       "gungho_model|atm_glob_gal10_ukca_mpi6|atm/glob-gal10-ukca-mpi6|6|1|--program-name=lfric_atm --reference-order"
       # as atm_glob_gal10_ukca with CASIM microphysics, its droplet activation from the UKCA aerosol (casim_ukca)

@@ -887,6 +887,55 @@ PY
       $P "$d/configuration.nml" radiation.spectral_file_lw="'spec/sp_lw_ga9'" radiation.spectral_file_sw="'spec/sp_sw_ga9'" io.diag_active_files= io.write_initial=.false.
       printf '%s\n' "note: the task's spectral files (socrates-spectral hd209458b) are not available: radiation uses the ga9 spectra (sp_lw_ga9, sp_sw_ga9), in the Fortran reference and the port alike" "note: write_diag stays on (the flexchem write_field calls need it) with no diagnostic file active and no initial output, because the reference's XIOS cannot write UGRID files" "note: all 120 steps of the task, on 6 ranks as the task (run_atm.sh glob-hd209458b \"\" 6)" >> "$d/case_info.txt"
       echo "hd209458b: $(head -1 $d/case_info.txt)" ;;
+    gal10-dump-strattrop-pseudo|gal10-dump-strattrop-solcyc|gal10-dump-strattrop-solcyc-avg|gal10-dump-strattrop-nopc2)   # glob-gal10-dump-strattrop with one option changed (the same
+                   # start dump, stand-in ancillaries and iodef: only configuration.nml differs; ancil/ is linked from the base case):
+                   # -pseudo: the prescribed photolysis (chemistry.photol_scheme 'prescribed': pseudo_photol and map_pseudophotol kernels, no FastJX);
+                   # -solcyc: FastJX with the observed solar cycle (fjx_solcyc_type 1, the suite's FJX_solcyc_May17.dat, 1476 months);
+                   # -solcyc-avg: the repeated average cycle (fjx_solcyc_type 2);
+                   # -nopc2: the bimodal cloud scheme in place of PC2 (the convective cloud amount and water path are then photolysis inputs).
+      b=gal10-dump-strattrop; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in spec lut precalc dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      ln -sfn ../glob-$b/ancil "$d/ancil"
+      case $t in
+        gal10-dump-strattrop-pseudo) $P "$d/configuration.nml" chemistry.photol_scheme="'prescribed'" ;;
+        gal10-dump-strattrop-solcyc) $P "$d/configuration.nml" chemistry.fjx_solcyc_type=1 chemistry.fjx_solar_file="'FJX_solcyc_May17.dat'" chemistry.fjx_solcyc_months=1476 ;;
+        gal10-dump-strattrop-solcyc-avg) $P "$d/configuration.nml" chemistry.fjx_solcyc_type=2 chemistry.fjx_solar_file="'FJX_solcyc_May17.dat'" chemistry.fjx_solcyc_months=1476 ;;
+        gal10-dump-strattrop-nopc2) $P "$d/configuration.nml" cloud.scheme="'bimodal'" ;;
+      esac
+      # (each variant also writes a checkpoint at the end of the run, 8 steps, which the port's run is compared with, so that the chemistry tracers and
+      # the aerosol, which the log and checksums of the dynamics barely see, are checked too; the iodef gets the aerosol checkpoint fields' "_cf" grids)
+      stem=restart_${t//-/_}
+      $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true.
+      echo "${stem}_0000000008.nc" > "$d/nc_bits_args.txt"
+      sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+      echo "glob-$b with an option changed ($t): see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
+    gal10-dump-ancil-clim-cdnc|gal10-dump-ancil-clim-gc3)   # glob-gal10-dump-ancil-clim with one more ancillary option (own ancil/: the clim set of stand-ins plus the new files)
+                   # -cdnc: easyaerosol_cdnc (the cloud droplet number concentration read from a climatology every five days; UKCA's activation is then off);
+                   # -gc3: the GC3 emission set (aerosol.emissions 'GC3': so2_high and the 3D biomass-burning BC and OC in place of the _high/_low biomass series)
+      b=gal10-dump-ancil-clim; d=$R/atm/glob-$t; mkdir -p "$d"
+      for f in iodef.xml mesh_C12.nc configuration.nml case_info.txt; do cp "$R/atm/glob-$b/$f" "$d/"; done
+      for l in spec lut precalc dump fastj; do [ -L "$R/atm/glob-$b/$l" ] && cp -P "$R/atm/glob-$b/$l" "$d/"; done
+      case $t in
+        gal10-dump-ancil-clim-cdnc)
+          $P "$d/configuration.nml" aerosol.easyaerosol_cdnc=.true. files.cloud_drop_no_conc_ancil_path="'easy/standin/n96e_PI_clim_easy_cdnc'"
+          sed -i 's|<file id="easy_asymmetry_sw_ancil" output_freq="3h"/>|<file id="cloud_drop_no_conc_ancil" output_freq="3h"/>&|' "$d/iodef.xml"
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" --glomap-emissions --albedo --oxidants --easy-aerosol --cdnc --calendar-start=2021-04-15T21:00:00 ;;
+        gal10-dump-ancil-clim-gc3)
+          $P "$d/configuration.nml" aerosol.emissions="'GC3'" \
+            files.emiss_so2_high_ancil_path="'ukca_emiss/cmip6/clim/SO2_high_clim'" \
+            files.emiss_bc_biomass_ancil_path="'ukca_emiss/cmip6/clim/BC_biomass_clim_3d'" \
+            files.emiss_om_biomass_ancil_path="'ukca_emiss/cmip6/clim/OC_biomass_clim_3d'"
+          sed -i 's|<file id="easy_asymmetry_sw_ancil" output_freq="3h"/>|<file id="emiss_so2_high_ancil" output_freq="3h"/><file id="emiss_bc_biomass_ancil" output_freq="3h"/><file id="emiss_om_biomass_ancil" output_freq="3h"/>&|' "$d/iodef.xml"
+          python3 -I "$R/scripts/make_standin_ancils.py" "$d" "$d/mesh_C12.nc" --glomap-emissions --gc3-emissions --albedo --oxidants --easy-aerosol --calendar-start=2021-04-15T21:00:00 ;;
+      esac
+      # (each variant also writes a checkpoint at the end of the run, 8 steps, which the port's run is compared with, so that the chemistry tracers and
+      # the aerosol, which the log and checksums of the dynamics barely see, are checked too; the iodef gets the aerosol checkpoint fields' "_cf" grids)
+      stem=restart_${t//-/_}
+      $P "$d/configuration.nml" files.checkpoint_stem_name="'$stem'" io.checkpoint_write=.true.
+      echo "${stem}_0000000008.nc" > "$d/nc_bits_args.txt"
+      sed -i 's|^\( *\)<grid_definition src="../metadata/grid_def_main.xml"/>|&\n\1<grid_definition src="../metadata/grid_def_radaer_ctl.xml"/>|' "$d/iodef.xml"
+      echo "glob-$b with an ancillary option ($t): see make_glob_cases.sh. 1 rank, 8 steps, run_atm.sh glob-$t" >> "$d/case_info.txt" ;;
     *) echo "unknown case $t"; exit 1 ;;
   esac
 done

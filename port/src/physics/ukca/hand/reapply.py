@@ -30,6 +30,77 @@ sub('gen/lfric_ukca_callback_mod.cpp', 'ptr(alpha_cd),',
 # cloud_inputs_mod::rhcrit is a plain array indexed from 1 in the UM mirror
 sub('gen/atmos_ukca_humidity_mod.cpp', 'rhcrit(k)', 'rhcrit[k]')
 
+# photol_init_environ_req lines 351-359: the convective cloud fields when PC2 is not the cloud scheme
+sub('gen/photol_environment_mod.cpp', """    if ((!photol_config.l_cloud_pc2)) {
+      throw std::runtime_error("photol_init_environ_req: lines 351-359 not ported (not run in the BOMEX reference)");
+    }
+""", """    if ((!photol_config.l_cloud_pc2)) {  // hand: lines 351-359 (the convective cloud fields, when PC2 is not the cloud scheme)
+      if ((n_fields <= n_max_fields)) {
+        register_env_field(n_fields, std::string(fldname_conv_cloud_amount), group_fullht_real);
+      }
+      if ((n_fields <= n_max_fields)) {
+        register_env_field(n_fields, std::string(fldname_conv_cloud_lwp), group_flat_real);
+      }
+    }
+""")
+
+sub('gen/photol_environment_mod.cpp', '  using photol_fieldname_mod::fldname_conv_cloud_top;\n',
+    '  using photol_fieldname_mod::fldname_conv_cloud_top;\n  using photol_fieldname_mod::fldname_conv_cloud_amount;  // hand\n  using photol_fieldname_mod::fldname_conv_cloud_lwp;  // hand\n')
+
+# photol_code lines 550-554 and 652-659: the convective cloud lwp and amount (not PC2)
+sub('gen/photol_kernel_mod.cpp', """        throw std::runtime_error("photol_code: lines 550-554 not ported (not run in the BOMEX reference)");
+""", """        { const int _e_h = seg_len;  // hand: lines 550-554
+        for (i = 1; i <= _e_h; ++i) {
+          fldgroup_flat_real(i, 1, m) = static_cast<double>(conv_cloud_lwp(map_2d(1, i)));
+        } }
+        append_fieldname(n, std::string(photol_fldname_conv_cloud_lwp), env_fldnames_avail.view());
+""")
+sub('gen/photol_kernel_mod.cpp', """        throw std::runtime_error("photol_code: lines 652-659 not ported (not run in the BOMEX reference)");
+""", """        { const int _e_h = seg_len;  // hand: lines 652-659
+        for (i = 1; i <= _e_h; ++i) {
+          { const int _e_k = nlayers;
+          for (k = 1; k <= _e_k; ++k) {
+            fldgroup_fullht_real(i, 1, k, m) = static_cast<double>(conv_cloud_amount((map_wth(1, i) + k)));
+          } }
+        } }
+        append_fieldname(n, std::string(photol_fldname_conv_cloud_amount), env_fldnames_avail.view());
+""")
+
+# GC3 emissions: the 3D biomass burning BC and OM (aerosol_ukca_code 4259-4271)
+sub('gen/aerosol_ukca_kernel_mod.cpp', """      throw std::runtime_error("aerosol_ukca_code: lines 4259-4264 not ported (not run in the BOMEX reference)");
+""", """      { const int _e_h1 = seg_len;  // hand: lines 4259-4264
+      for (i = 1; i <= _e_h1; ++i) {
+        { const int _e_h2 = nlayers;
+        for (k = 1; k <= _e_h2; ++k) {
+          emissions_fullht(i, 1, k, m) = static_cast<double>(emiss_bc_biomass((map_wth(1, i) + k)));
+        } }
+      } }
+""")
+sub('gen/aerosol_ukca_kernel_mod.cpp', """      throw std::runtime_error("aerosol_ukca_code: lines 4266-4271 not ported (not run in the BOMEX reference)");
+""", """      { const int _e_h1 = seg_len;  // hand: lines 4266-4271
+      for (i = 1; i <= _e_h1; ++i) {
+        { const int _e_h2 = nlayers;
+        for (k = 1; k <= _e_h2; ++k) {
+          emissions_fullht(i, 1, k, m) = static_cast<double>(emiss_om_biomass((map_wth(1, i) + k)));
+        } }
+      } }
+""")
+
+# photol_step_control lines 343-344 and 390-391: unpack the convective cloud lwp and amount
+sub('gen/photol_step_control.cpp', """          throw std::runtime_error("photol_step_control: lines 343-344 not ported (not run in the BOMEX reference)");
+""", """          conv_cloud_lwp = A2<double>(1, x_dim, 1, y_dim);  // hand: lines 343-344
+          for (int _jh = conv_cloud_lwp.lb(2); _jh <= conv_cloud_lwp.ub(2); ++_jh)
+            for (int _ih = conv_cloud_lwp.lb(1); _ih <= conv_cloud_lwp.ub(1); ++_ih)
+              conv_cloud_lwp(_ih, _jh) = envgroup_flat_real((_ih - (conv_cloud_lwp.lb(1)) + (envgroup_flat_real.lb(1))), (_jh - (conv_cloud_lwp.lb(2)) + (envgroup_flat_real.lb(2))), n);
+""")
+sub('gen/photol_step_control.cpp', """          throw std::runtime_error("photol_step_control: lines 390-391 not ported (not run in the BOMEX reference)");
+""", """          conv_cloud_amount = A3<double>(1, x_dim, 1, y_dim, 1, z_dim);  // hand: lines 390-391
+          for (int _kh = conv_cloud_amount.lb(3); _kh <= conv_cloud_amount.ub(3); ++_kh)
+            for (int _jh = conv_cloud_amount.lb(2); _jh <= conv_cloud_amount.ub(2); ++_jh)
+              for (int _ih = conv_cloud_amount.lb(1); _ih <= conv_cloud_amount.ub(1); ++_ih)
+                conv_cloud_amount(_ih, _jh, _kh) = envgroup_fullht_real((_ih - (conv_cloud_amount.lb(1)) + (envgroup_fullht_real.lb(1))), (_jh - (conv_cloud_amount.lb(2)) + (envgroup_fullht_real.lb(2))), (_kh - (conv_cloud_amount.lb(3)) + (envgroup_fullht_real.lb(3))), n);
+""")
+
 
 def sub_re(path, pat, rep_):
     import re

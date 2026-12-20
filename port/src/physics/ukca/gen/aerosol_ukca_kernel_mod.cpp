@@ -3368,10 +3368,22 @@ void aerosol_ukca_code(int nlayers, int seg_len, double* o3p_p, double* o1d_p, d
       } }
     }
     else if (fstreq(std::string(_c360), std::string("emissions_BC_biomass"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4259-4264 not ported (not run in the BOMEX reference)");
+      { const int _e_h1 = seg_len;  // hand: lines 4259-4264
+      for (i = 1; i <= _e_h1; ++i) {
+        { const int _e_h2 = nlayers;
+        for (k = 1; k <= _e_h2; ++k) {
+          emissions_fullht(i, 1, k, m) = static_cast<double>(emiss_bc_biomass((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c360), std::string("emissions_OM_biomass"))) {
-      throw std::runtime_error("aerosol_ukca_code: lines 4266-4271 not ported (not run in the BOMEX reference)");
+      { const int _e_h1 = seg_len;  // hand: lines 4266-4271
+      for (i = 1; i <= _e_h1; ++i) {
+        { const int _e_h2 = nlayers;
+        for (k = 1; k <= _e_h2; ++k) {
+          emissions_fullht(i, 1, k, m) = static_cast<double>(emiss_om_biomass((map_wth(1, i) + k)));
+        } }
+      } }
     }
     else if (fstreq(std::string(_c360), std::string("emissions_SO2_nat"))) {
       { const int _e361 = seg_len;

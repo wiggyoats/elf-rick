@@ -15,6 +15,9 @@ With --glomap-emissions it writes the thirteen GLOMAP-mode emission files that t
 glomap_mode 'ukca' and ancil_option 'updating' (BC, OC and SO2 time series 2020-2022, DMS, monoterpene, ocean DMS and
 natural SO2); the time-series files hold 36 monthly records so that a run in 2021 falls inside them.
 
+With --gc3-emissions it writes the three files that the GC3 emission set adds (emiss_so2_high, and the 3D emiss_bc_biomass and
+emiss_om_biomass, monthly climatologies; the GC5 set has the _high/_low time series in their place).
+
 With --albedo, --oxidants, --easy-aerosol, --cdnc and --murk it writes the stand-ins of the other 'updating' paths
 (l_albedo_obs: albedo_vis/albedo_nir; the offline oxidants h2o2_limit, ho2, no3, o3, oh; easyaerosol_sw/lw: six band-resolved
 climatologies; easyaerosol_cdnc; murk_prognostic: the murk emission).
@@ -99,6 +102,14 @@ GLOMAP_EMISSION_PATHS = {
     "emiss_monoterp_ancil": ("ukca_emiss/biogenic/ukca_emiss_Monoterp", 2.0e-12, "clim"),
     "emiss_so2_nat_ancil": ("ukca_emiss/aerocom/ukca_emiss_SO2_nat", 1.0e-13, "nat3d"),
 }
+# GC3 emissions (aerosol emissions 'GC3', flag --gc3-emissions): the high-level SO2 (2D, monthly climatology) and the 3D biomass-burning
+# BC and OC (monthly climatology), which GC5 replaces by the _high/_low time series; the other GC5 files are as above
+GC3_EMISSION_PATHS = {
+    "emiss_so2_high_ancil": ("ukca_emiss/cmip6/clim/SO2_high_clim", 3.0e-12, "clim"),
+    "emiss_bc_biomass_ancil": ("ukca_emiss/cmip6/clim/BC_biomass_clim_3d", 1.0e-13, "clim3d"),
+    "emiss_om_biomass_ancil": ("ukca_emiss/cmip6/clim/OC_biomass_clim_3d", 5.0e-13, "clim3d"),
+}
+ALL_EMISSION_PATHS = {**GLOMAP_EMISSION_PATHS, **GC3_EMISSION_PATHS}
 SERIES_RECORDS = 36   # monthly, 2020-01 to 2022-12
 SERIES_DAYS = []       # mid-month day numbers since 2000-01-01
 _d = 0
@@ -643,6 +654,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     emissions = "--ukca-emissions" in sys.argv
     glomap = "--glomap-emissions" in sys.argv
+    gc3 = "--gc3-emissions" in sys.argv
     case = args[0]
     mesh = args[1] if len(args) > 1 else os.path.join(case, "mesh_C12.nc")
     lons, lats = read_face_centres(mesh)
@@ -662,6 +674,8 @@ def main():
         paths.update(EMISSION_PATHS)
     if glomap:
         paths.update({k: v[0] for k, v in GLOMAP_EMISSION_PATHS.items()})
+    if gc3:
+        paths.update({k: v[0] for k, v in GC3_EMISSION_PATHS.items()})
     for flag, extra in EXTRA_PATHS.items():
         if "--" + flag in sys.argv:
             paths.update(extra)
@@ -675,7 +689,7 @@ def main():
         nc = base_file(lons, lats)
         kind = kind_for(fid)
         timed = any(f.get("axis_ref") == "monthly_climatology" or "monthly" in f.get("grid_ref", "") for f in fields)
-        series = fid in GLOMAP_EMISSION_PATHS and GLOMAP_EMISSION_PATHS[fid][2] == "series"
+        series = fid in ALL_EMISSION_PATHS and ALL_EMISSION_PATHS[fid][2] == "series"
         ntime = SERIES_RECORDS if series else 12
         if timed or series:
             nc.dim("time", ntime)
@@ -782,10 +796,17 @@ def field_data(F, fileid, fid, dims, kind):
         for m in range(12):
             for k in range(NLEV):
                 extend(F.murk_source(m, k))
-    elif fileid in GLOMAP_EMISSION_PATHS:
-        _, peak, kind_ = GLOMAP_EMISSION_PATHS[fileid]
-        pat_phase = 0.7 * (list(GLOMAP_EMISSION_PATHS).index(fileid) + 1)
-        if kind_ == "nat3d":
+    elif fileid in ALL_EMISSION_PATHS:
+        _, peak, kind_ = ALL_EMISSION_PATHS[fileid]
+        pat_phase = 0.7 * (list(ALL_EMISSION_PATHS).index(fileid) + 1)
+        if kind_ == "clim3d":
+            for m in range(12):
+                for k in range(NLEV):
+                    zk = level_height(k)
+                    prof = math.exp(-zk / 2500.0)
+                    extend([peak * prof * (0.2 + 0.8 * math.cos(la) ** 2) * (1.0 + 0.3 * math.sin(3.0 * lo + pat_phase))
+                            * (1.0 + 0.3 * season(m, math.sin(la))) for lo, la in zip(F.lon, F.lat)])
+        elif kind_ == "nat3d":
             for k in range(NLEV):
                 zk = level_height(k)
                 prof = math.exp(-zk / 1500.0)

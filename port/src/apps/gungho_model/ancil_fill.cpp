@@ -258,10 +258,10 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
   const std::string chem_scheme = nml.get_string("chemistry", "chem_scheme", "none");
   // (the UKCA emission ancillaries of glomap_mode ukca on the updating path, and StratTrop's)
   const bool ukca_emissions = glomap == "ukca" && s.ancil.updating;
-  if (ukca_emissions && nml.get_string("aerosol", "emissions", "GC3") != "GC5")
-    throw std::runtime_error("ancillaries: aerosol emissions other than GC5 (GC3: so2_high, 3D biomass) are not ported");
-  if (s.ancil.updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false))
-    throw std::runtime_error("ancillaries: easyaerosol_cdnc (the cloud droplet number time axis) is not ported");
+  const std::string emissions_set = nml.get_string("aerosol", "emissions", "GC3");
+  if (ukca_emissions && emissions_set != "GC5" && emissions_set != "GC3")
+    throw std::runtime_error("ancillaries: aerosol emissions other than GC3 and GC5 are not ported");
+  const bool gc3 = ukca_emissions && emissions_set == "GC3";
   const std::string topography = nml.get_string("radiation", "topography", "flat");
   if (topography == "horizon") throw std::runtime_error("ancillaries: topography 'horizon' is not ported");
   const bool amip_ice_thick = nml.get_logical("jules_sea_seaice", "amip_ice_thick", false);
@@ -441,12 +441,21 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
     emission_axis("em_om_bf_time", "emiss_om_biofuel_ancil", "emiss_om_biofuel", "emissions_OC_biofuel", false);
     emission_axis("em_om_ff_time", "emiss_om_fossil_ancil", "emiss_om_fossil", "emissions_OC_fossil", false);
     emission_axis("em_so2_lo_time", "emiss_so2_low_ancil", "emiss_so2_low", "emissions_SO2_all_low_kgSO2", false);
-    // emissions == GC5
-    emission_axis("em_bc_bb_hi_time", "emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_high", "emissions_BC_biomass_high", false);
-    emission_axis("em_bc_bb_lo_time", "emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_low", "emissions_BC_biomass_low", false);
-    emission_axis("em_om_bb_hi_time", "emiss_om_biomass_hi_ancil", "emiss_om_biomass_high", "emissions_OC_biomass_high", false);
-    emission_axis("em_om_bb_lo_time", "emiss_om_biomass_lo_ancil", "emiss_om_biomass_low", "emissions_OC_biomass_low", false);
+    if (gc3) {
+      // emissions == GC3: the high-level SO2 here, the 3D biomass burning after the natural SO2 (see below)
+      emission_axis("em_so2_hi_time", "emiss_so2_high_ancil", "emiss_so2_high", "emissions_SO2_high", true);
+    } else {
+      // emissions == GC5
+      emission_axis("em_bc_bb_hi_time", "emiss_bc_biomass_hi_ancil", "emiss_bc_biomass_high", "emissions_BC_biomass_high", false);
+      emission_axis("em_bc_bb_lo_time", "emiss_bc_biomass_lo_ancil", "emiss_bc_biomass_low", "emissions_BC_biomass_low", false);
+      emission_axis("em_om_bb_hi_time", "emiss_om_biomass_hi_ancil", "emiss_om_biomass_high", "emissions_OC_biomass_high", false);
+      emission_axis("em_om_bb_lo_time", "emiss_om_biomass_lo_ancil", "emiss_om_biomass_low", "emissions_OC_biomass_low", false);
+    }
     // (a start dump: the natural SO2, one 3D record, read once with the static ancillaries below)
+    if (gc3) {
+      emission_axis("em_bc_bb_time", "emiss_bc_biomass_ancil", "emiss_bc_biomass", "emissions_BC_biomass", true);
+      emission_axis("em_om_bb_time", "emiss_om_biomass_ancil", "emiss_om_biomass", "emissions_OC_biomass", true);
+    }
   }
   // The offline oxidants (GLOMAP-mode UKCA with ancil_option updating and chem_scheme offline_ox): five monthly climatologies
   if (ukca_emissions && chem_scheme == "offline_ox") {
@@ -457,6 +466,12 @@ std::shared_ptr<Updater> init_physics_fields(const Model& model, atm::Store& sto
       const std::string id = std::string(o[2]) + "_ancil", key = id + "_path", name = std::string(o[2]) + "_time";
       add_axis(name.c_str(), id.c_str(), key.c_str(), "daily", {{o[0], o[1], false}});
     }
+  }
+  // EasyAerosol (easyaerosol_cdnc with ancil_option updating): the cloud droplet number concentration, a five-daily monthly climatology
+  if (updating && nml.get_logical("aerosol", "easyaerosol_cdnc", false)) {
+    if (!has("cloud_drop_no_conc")) throw std::runtime_error("ancillaries: cloud_drop_no_conc is not allocated");
+    add_axis("cloud_drop_no_conc_time", "cloud_drop_no_conc_ancil", "cloud_drop_no_conc_ancil_path", "five_days",
+             {{"cloud_drop_no_conc", "cloud_drop_no_conc", false}});
   }
   // EasyAerosol (easyaerosol_sw and _lw with ancil_option updating): the band-resolved climatologies, five-daily
   for (const char* sw_lw : {"sw", "lw"}) {

@@ -136,7 +136,7 @@ aerosols, emissions, oxidants, easy aerosol):
     The suite uses `surf` only with `init_option='checkpoint_dump'` (it skips that read), which the port cannot read. UPSTREAM_ISSUES N31, N32.
   - **Murk** (`murk`, `murk_prognostic`): not attempted. The murk prognostic reaches the semi-implicit tracer advection, `murk_alg`, boundary-layer tracer mixing
     with scavenging, the visibility diagnostics, CASIM and the SOCRATES aerosol set-up (`socrates_set_aer`): several kernels and algorithms, no suite configuration of the case set uses it.
-  - **easyaerosol_cdnc** (`cloud_drop_no_conc`, 3D, five_days) and **GC3 emissions** (so2_high and the 3D biomass fields): the port still refuses them (`ancil_fill.cpp`).
+  - **easyaerosol_cdnc** (`cloud_drop_no_conc`, 3D, five_days) and **GC3 emissions** (so2_high and the 3D biomass fields): ported 2026-12-20 on branch chem-options (cases `glob-gal10-dump-ancil-clim-cdnc` and `-gc3`, stand-in ancillaries from `make_standin_ancils.py --cdnc` and `--gc3-emissions`; time axes in `ancil_fill.cpp`, file list in `ancil.cpp`, the GC3 checkpoint list in `checkpoint.cpp`).
   - 6 ranks (the Fortran needs per-rank files from this XIOS, as for every ancillary case).
 
 ## StratTrop (case glob-gal10-dump-strattrop): the Fortran runs, the port does not yet
@@ -228,7 +228,7 @@ What was added:
   translation passed as the address of the first element (a general f2c hazard: a section with a non-unit stride passed to an explicit-shape dummy; the other cases so far were contiguous). Since fixed in the translator itself (ukca/f2c/f2c_ext.py `pack_section`: a contiguous copy, copied back unless intent(in)); the hand edit is gone, see JOURNAL.md 12-15.
 - Port: kernels/photol.cpp (photol runner; calc_albedo and msat by hand), atm_physics.cpp (invoke_7 builtins, msat and rel_humid_frac, calc_albedo, photol on the chemistry steps),
   atm_sites.inc (photol and calc_albedo sites, from the glob capture) and a hand site for msat.1 (atm_fields.cpp).
-- Not ported (thrown): the prescribed photolysis (pseudo_photol), fjx_solcyc_type > 0 (solar cycle), fastjx_numwavel /= 18, convective cloud without PC2, Blocking_Mode /= 2.
+- Not ported (thrown): the prescribed photolysis (pseudo_photol; the Fortran cannot run it, UPSTREAM_ISSUES N40), fastjx_numwavel /= 18, Blocking_Mode /= 2. Ported 2026-12-20 (branch chem-options): the solar cycle file reader (`fjx_solcyc_type` 1 and 2; the cycle itself is never applied by the Fortran, N41) and the convective cloud fields without PC2 (case `glob-gal10-dump-strattrop-nopc2`, bimodal cloud).
 Debugging recipe that found the last two faults: the Fortran fast-debug binary (reference/install/lfric_atm.fast-debug) under gdb in a scratch copy of the case at reference/atm/.<name>
 (its iodef.xml's relative includes need that depth), break at fastjx_photoj and print the module arrays of one column (locals of OpenMP outlined functions are optimized out; module
 variables are not), then print the same from the port.
