@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "apps/gungho_model/ffsl_horizontal_kernels.hpp"
+#include "apps/gungho_model/field_stats_kernels.hpp"
 #include "apps/gungho_model/ffsl_kernels.hpp"
 #include "apps/gungho_model/height_continuous_kernel.hpp"
 #include "infrastructure/invoke.hpp"
@@ -53,47 +54,12 @@ FfslState& state(Model& model) {
   return *model.ffsl;
 }
 
-// Port of compute_face_selector: the first cell to reach a face computes it.
-void compute_face_selector(const int cell, std::vector<int>& ew, std::vector<int>& ns, std::vector<int>& counter,
-                           const FunctionSpace& w3, const FunctionSpace& w2h) {
-  const int idx = w3.dofmap_host(cell, 0);
-  const int iw = w2h.dofmap_host(cell, face_W), is = w2h.dofmap_host(cell, face_S),
-            ie = w2h.dofmap_host(cell, face_E), in = w2h.dofmap_host(cell, face_N);
-  const int w_val = counter[iw], s_val = counter[is], e_val = counter[ie], n_val = counter[in];
-  if (ew[idx] == 0) {
-    if (w_val == 0 && e_val == 0) {
-      ew[idx] = 2;
-      counter[iw] = 1;
-      counter[ie] = 1;
-    } else if (w_val == 0 && e_val == 1) {
-      ew[idx] = 1;
-      counter[iw] = 1;
-    } else if (w_val == 1 && e_val == 0) {
-      ew[idx] = -1;
-      counter[ie] = 1;
-    }
-  }
-  if (ns[idx] == 0) {
-    if (s_val == 0 && n_val == 0) {
-      ns[idx] = 2;
-      counter[is] = 1;
-      counter[in] = 1;
-    } else if (s_val == 0 && n_val == 1) {
-      ns[idx] = 1;
-      counter[is] = 1;
-    } else if (s_val == 1 && n_val == 0) {
-      ns[idx] = -1;
-      counter[in] = 1;
-    }
-  }
-}
-
-lfric::View<int*> to_view(const std::vector<int>& v, const char* name) {
-  lfric::View<int*> out(name, v.size());
-  auto h = Kokkos::create_mirror_view(out);
-  for (std::size_t i = 0; i < v.size(); ++i) h(i) = v[i];
-  Kokkos::deep_copy(out, h);
-  return out;
+// invoke_deep_int_setval_c (psykal-lite): every dof out to the given halo depth, which the built-in does not reach.
+void deep_int_setval_c(const lfric::FieldT<int>& f, const int value, const int depth) {
+  const int n = f.fs().last_dof_halo(depth);
+  Kokkos::deep_copy(Kokkos::subview(f.data(), std::make_pair(0, n)), value);
+  f.set_dirty();
+  f.set_clean(depth);
 }
 
 }  // namespace
@@ -105,22 +71,26 @@ const FfslMeshConstants& get_ffsl_mesh_constants(Model& model) {
   FfslMeshConstants& c = st.mesh_constants;
   c.w3_2d = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
   c.w2h_2d = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W2H);
-  const FunctionSpace &w3 = *c.w3_2d, &w2h = *c.w2h_2d;
-  const Mesh& mesh = w3.mesh();
+  const Mesh& mesh = c.w3_2d->mesh();
   const int max_halo_depth = mesh.halo_depth();
 
-  // Face selectors: owned cells first, in order, then each halo depth.
+  // Face selectors (compute_face_selectors): the first cell to reach a face claims it, so the kernels are sequential
+  // (cell order, as the Fortran PSy loops): the owned cells, then each halo depth. The face counter starts at one on the
+  // halo dofs and zero on the owned and annexed ones for the owned cells, and the other way round for the halos.
   {
-    std::vector<int> ew(w3.undf(), 0), ns(w3.undf(), 0), counter(w2h.undf(), 1);
-    for (int df = 0; df < w2h.last_dof_annexed(); ++df) counter[df] = 0;
-    for (int cell = 0; cell < mesh.last_edge_cell(); ++cell) compute_face_selector(cell, ew, ns, counter, w3, w2h);
-    std::fill(counter.begin(), counter.end(), 0);
-    for (int df = 0; df < w2h.last_dof_annexed(); ++df) counter[df] = 1;
+    lfric::FieldT<int> ew(c.w3_2d, "face_selector_ew"), ns(c.w3_2d, "face_selector_ns"),
+        counter(c.w2h_2d, "face_counter");
+    deep_int_setval_c(ew, 0, max_halo_depth);
+    deep_int_setval_c(ns, 0, max_halo_depth);
+    deep_int_setval_c(counter, 1, max_halo_depth);
+    psy::invoke(ffsl_k::int_setval_c_annexed_kernel{}, counter, 0);
+    psy::invoke(ffsl_k::face_selector_kernel{}, ew, ns, counter);
+    deep_int_setval_c(counter, 0, max_halo_depth);
+    psy::invoke(ffsl_k::int_setval_c_annexed_kernel{}, counter, 1);
     for (int depth = 1; depth <= max_halo_depth; ++depth)
-      for (int cell = mesh.last_edge_cell(); cell < mesh.last_halo_cell(depth); ++cell)
-        compute_face_selector(cell, ew, ns, counter, w3, w2h);
-    c.face_selector_ew = to_view(ew, "face_selector_ew");
-    c.face_selector_ns = to_view(ns, "face_selector_ns");
+      psy::invoke(ffsl_k::face_selector_halo_kernel{}, ew, ns, counter, psy::halo_depth(depth));
+    c.face_selector_ew = ew.data();
+    c.face_selector_ns = ns.data();
   }
 
   // Panel edge distances (compute_panel_edge_dists: panel_edge_dist_kernel on the owned cells).
@@ -1859,73 +1829,29 @@ void print_field_stats(Model& model, const Field& f, const std::string& name, co
   const bool planar = !f.fs().mesh().is_spherical();
   if (!planar && (c.transform.xyz || c.transform.to_stretch))
     throw std::runtime_error("gungho_model port: field statistics are ported for native coordinates only");
-  // pre_print_field_stats_alg: latitude and longitude at the cell centres of
-  // the 2D mesh (compute_latlon_code; its coordinates have zero height).
+  // pre_print_field_stats_alg: the latitude and longitude on the 2D mesh (get_latitude_fv: compute_latlon_kernel on
+  // the sphere, the namelist's f_lat and f_lon on a plane), and the 2D fields the statistics go in, set to zero
   const auto fs2d = model.spaces.get_fs(model.meshes.twod, 0, 0, FsKind::W3);
+  const Field latitude(fs2d, "latitude"), longitude(fs2d, "longitude");
+  if (planar) {
+    builtins::setval_c(latitude, model.settings.f_lat);
+    builtins::setval_c(longitude, model.settings.f_lon);
+  } else {
+    psy::invoke(field_stats::compute_latlon_kernel{c.transform}, latitude, longitude, c.chi, c.panel_id);
+  }
   std::array<Field, 12> st;  // max_lev, min_lev, max_excess, min_excess, max_count, min_count, lats, lons, heights
   for (Field& g : st) {
     g = Field(fs2d, "field_stats");
     builtins::setval_c(g, 0.0);
   }
-  for (const Field& g : c.chi) ops::exchange_if_dirty(g);
-  const auto host = [](const Field& g) {
-    const auto m = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), g.data());
-    return std::vector<r_def>(m.data(), m.data() + m.extent(0));
-  };
-  const std::vector<r_def> chi1 = host(c.chi[0]), chi2 = host(c.chi[1]), pid = host(c.panel_id), fv = host(f);
-  const std::vector<r_def> height = host(kind == FsKind::Wtheta ? model.height_wth : model.height_w3);
-  const FunctionSpace& wx = c.chi[0].fs();
-  const FunctionSpace& fs = f.fs();
-  std::vector<std::array<r_def, 3>> centre = {fs2d->nodal_coords(0)};
-  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(centre, false));
-  std::array<std::vector<r_def>, 12> v;
-  for (auto& x : v) x.assign(fs2d->undf(), 0.0);
-  const int k_max = fs.ndf() == 2 ? fs.nlayers() : fs.nlayers() - 1;
-  const r_def radius = c.transform.scaled_radius;
-  for (int cell = 0; cell < fs.mesh().last_edge_cell(); ++cell) {
-    r_def a = 0.0, b = 0.0, h = 0.0;
-    for (int df = 0; df < wx.ndf(); ++df) {
-      a = a + chi1[wx.dofmap_host(cell, df)] * basis(0, df, 0);
-      b = b + chi2[wx.dofmap_host(cell, df)] * basis(0, df, 0);
-      h = h + 0.0 * basis(0, df, 0);
-    }
-    const int ipanel = static_cast<int>(pid[c.panel_id.fs().dofmap_host(cell, 0)]);
-    r_def x, y, z, lon, lat, r;
-    if (planar) {  // compute_latlon: the namelist's f_lat and f_lon everywhere
-      lat = model.settings.f_lat;
-      lon = model.settings.f_lon;
-    } else if (c.transform.lonlat) {
-      kernels::chi2llr(c.transform, a, b, h, ipanel, lon, lat, r);
-    } else {
-      coords::alphabetar2xyz(a, b, h + radius, ipanel, x, y, z);
-      idealised::xyz2llr(x, y, z, lon, lat, r);
-    }
-    const int d2 = fs2d->dofmap_host(cell, 0), d3 = fs.dofmap_host(cell, 0);
-    for (int k = 0; k <= k_max; ++k) {
-      if (fv[d3 + k] >= printmax) v[2][d2] = v[2][d2] + 1.0;
-      if (fv[d3 + k] <= printmin) v[3][d2] = v[3][d2] + 1.0;
-    }
-    for (int k = 0; k <= k_max; ++k)
-      if (fv[d3 + k] >= fmax) {
-        v[0][d2] = k; v[6][d2] = lat; v[8][d2] = lon; v[10][d2] = height[d3 + k]; v[4][d2] = 1.0;
-        break;
-      }
-    for (int k = 0; k <= k_max; ++k)
-      if (fv[d3 + k] <= fmin) {
-        v[1][d2] = k; v[7][d2] = lat; v[9][d2] = lon; v[11][d2] = height[d3 + k]; v[5][d2] = 1.0;
-        break;
-      }
-  }
+  const Field& height = kind == FsKind::Wtheta ? model.height_wth : model.height_w3;
+  psy::invoke(field_stats::field_stats_kernel{}, f, height, fmax, fmin, printmax, printmin, latitude, longitude, st[0],
+              st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8], st[9], st[10], st[11]);
+  // post_print_field_stats_alg: sum_X of each
   const Field ones(fs2d, "ones");
   builtins::setval_c(ones, 1.0);
   std::array<r_def, 12> sum;
-  for (int i = 0; i < 12; ++i) {
-    const auto m = Kokkos::create_mirror_view(st[i].data());
-    for (std::size_t j = 0; j < v[i].size(); ++j) m(j) = v[i][j];
-    Kokkos::deep_copy(st[i].data(), m);
-    sum[i] = builtins::X_innerproduct_Y(st[i], ones);  // sum_X
-  }
-  // post_print_field_stats_alg
+  for (int i = 0; i < 12; ++i) sum[i] = builtins::X_innerproduct_Y(st[i], ones);
   const auto i16 = [](const r_def x) {
     char buf[32];
     std::snprintf(buf, sizeof buf, "%16d", static_cast<int>(x));

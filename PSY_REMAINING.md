@@ -1,5 +1,6 @@
 # Hand-written loops still outside psy::invoke
 
+State of 2026-12-20 (branch `loose-ends`). Done since: the FFSL face selectors (a `sequential` kernel flag in invoke), `pre_print_field_stats` (compute_latlon_kernel, field_stats_kernel) and the spectral-nudging `convolution_weights` (convolution_2d_weights_kernel) are psy::invoke calls and no longer rows below.
 State of 2026-12-19 (branch `psy-remaining`). The earlier version of this note (2026-12-10, deleted from main on
 2026-12-18, in git history as `docs/notes/PSY_REMAINING.md`) listed everything in the dynamical core as converted except
 the rows below under "apps/gungho_model". It did not cover the files added since: nudging, the IAU, the ancillary and LBC
@@ -31,9 +32,6 @@ Reasons used below:
 | gungho_model.cpp (random_perturb, random_perturb_field) | RANDOM_NUMBER draws in cell order | random_perturb_kernel, random_perturb_field_kernel | SERIAL: the Fortran PSy is a serial `do cell` with one generator state |
 | gungho_model.cpp (assign_analytic_orography) | chi_3 moved in place cell by cell | assign_orography_field_mod (hand-written Fortran, no kernel_type) | SERIAL / NOT-KERNEL |
 | algorithms.cpp assign_field_random_range | gfortran RANDOM_NUMBER in cell order | - | SERIAL |
-| ffsl.cpp get_ffsl_mesh_constants (face selectors) | owned cells in order, then each halo depth, with a counter on the faces | sci_face_selector_kernel_mod, sci_face_selector_halo_kernel_mod | SERIAL + LITE-SEQ: the counter makes the result depend on cell order (the Fortran loop is serial); the sequence uses psykal-lite's invoke_deep_int_setval_c. Would need a `sequential` kernel flag and halo kernels writing shared dofs |
-| ffsl.cpp pre_print_field_stats | latitude/longitude at the cell centres, excess counts, levels of the extremes | sci_compute_latlon_kernel_mod, field_stats_kernel | CHI-2D (a diagnostic that runs only when a field leaves its print range) |
-| nudging.cpp convolution_weights | stencil weights of the spectral filter | convolution_2d_weights_kernel_mod | CHI-2D: the Fortran kernel reads chi and panel_id of the 2D mesh through REGION stencils |
 | nudging.cpp trop_level_of, set_reference_fields' exner restriction | tropopause search | locate_tropopause | ATM-STORE (host UM routine) |
 | iau.cpp pc2_homog_iau, level_one_temp_inc, saturation_limit, tropopause_limits, surf_inc_update, limit_soil_moist | IAU kernels of the same names | ATM-STORE: the data are the store's tile/soil/snow arrays, the routines host-only physics (qsat, pc2_homog_plus_turb with std::vector scratch) |
 | iau.cpp, nudging.cpp, ancil*.cpp, lbc_file.cpp, time_axis.cpp, checkpoint.cpp, start_dump.cpp | reading files into fields, building time axes, writing dumps | - | NOT-KERNEL |

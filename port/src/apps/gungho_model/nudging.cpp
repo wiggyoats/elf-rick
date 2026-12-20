@@ -254,10 +254,11 @@ void newtonian_nudging(const Model& model, const Field& increment, const Field& 
               n.level_taper_bottom, n.level_taper_top, time_weight);
 }
 
-// get_convolution_weights (convolution_2d_weights_code over every cell of the 2D mesh): for each cell the weights of the
-// cells of its REGION stencil, a sum of Legendre polynomials of the central angle between the cell centres (wavenumbers
-// spectral_kmin to spectral_kmax) times a Gaussian envelope, normalised to a sum of one
-std::vector<double> convolution_weights(Model& model, const NudgingState& st) {
+// get_convolution_weights: setval_c(weights, 0) then convolution_2d_weights_kernel over every owned cell of the 2D mesh. For
+// each cell the weights of the cells of its REGION stencil, a sum of Legendre polynomials of the central angle between the
+// cell centres (wavenumbers spectral_kmin to spectral_kmax) times a Gaussian envelope, normalised to a sum of one. The
+// coordinates are the prime mesh's (get_coordinates of a 2D mesh), read in the bottom layer.
+Field convolution_weights(Model& model, const NudgingState& st) {
   const Settings::Nudging& n = model.settings.nudging;
   const lfric::Coordinates& cc = *st.coords;
   if (!st.meshes->prime->is_spherical()) throw std::runtime_error("Spectral nudging only implemented for spherical geometry");
@@ -265,82 +266,11 @@ std::vector<double> convolution_weights(Model& model, const NudgingState& st) {
   ops::check_coordinates(cc);
   const int depth = n.spectral_stencil_extent;
   const int ndata = (2 * depth + 1) * (2 * depth + 1);
-  const FunctionSpace& wx = cc.chi[0].fs();
-  const Mesh& mesh = *st.meshes->prime;
-  const int nc = mesh.last_halo_cell(mesh.halo_depth());
-  const auto host = [](const Field& g) {
-    const auto mm = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), g.data());
-    return std::vector<double>(mm.data(), mm.data() + mm.extent(0));
-  };
-  const std::vector<double> chi1 = host(cc.chi[0]), chi2 = host(cc.chi[1]), chi3 = host(cc.chi[2]), pid = host(cc.panel_id);
-  // basis_chi(1, df, 1): the chi basis functions at the nodal point of W3 on the 2D mesh
-  const auto fs2d = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3);
-  const std::vector<std::array<double, 3>> centre = {fs2d->nodal_coords(0)};
-  const auto basis = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), wx.basis_at(centre, false));
-  // the longitude and latitude of the centre of every cell (the chi of its bottom layer through chi2llr)
-  std::vector<double> lon(static_cast<std::size_t>(nc)), lat(lon);
-  for (int c = 0; c < nc; ++c) {
-    double a = 0.0, b = 0.0, h = 0.0;
-    for (int df = 0; df < wx.ndf(); ++df) {
-      a = a + basis(0, df, 0) * chi1[static_cast<std::size_t>(wx.dofmap_host(c, df))];
-      b = b + basis(0, df, 0) * chi2[static_cast<std::size_t>(wx.dofmap_host(c, df))];
-      h = h + basis(0, df, 0) * chi3[static_cast<std::size_t>(wx.dofmap_host(c, df))];
-    }
-    const int ipanel = static_cast<int>(pid[static_cast<std::size_t>(cc.panel_id.fs().dofmap_host(c, 0))]);
-    double radius;
-    lfric::kernels::chi2llr(cc.transform, a, b, h, ipanel, lon[static_cast<std::size_t>(c)], lat[static_cast<std::size_t>(c)], radius);
-  }
-  const FunctionSpace& w3 = *st.w3;
-  const StencilDofmap& sten = w3.stencil_region(depth);
-  const auto size_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sten.local_size);
-  // the stencil's cells, by local cell number: the dofmap holds the dofs, so find them from the W3 dofmap (one dof a cell)
-  std::vector<int> cell_of_dof(static_cast<std::size_t>(w3.undf()), -1);
-  for (int c = 0; c < nc; ++c) cell_of_dof[static_cast<std::size_t>(w3.dofmap_host(c, 0))] = c;
-  const auto map_h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), sten.dofmap);
-  const double kmax = n.spectral_kmax, kmin = n.spectral_kmin, sigma = n.spectral_envelope_width;
-  const int ncell = mesh.last_edge_cell();  // the owned cells: the convolution is done on those (the halos of its increment are then dirty)
-  std::vector<double> weights(static_cast<std::size_t>(ncell) * static_cast<std::size_t>(ndata), 0.0);
-  for (int cell = 0; cell < ncell; ++cell) {
-    const std::size_t lc = static_cast<std::size_t>(cell);
-    double* w = weights.data() + lc * static_cast<std::size_t>(ndata);
-    const int stencil_size = size_h(cell);
-    for (int i = 0; i < stencil_size; ++i) {
-      const int ic = cell_of_dof[static_cast<std::size_t>(map_h(cell, i, 0))];
-      const std::size_t li = static_cast<std::size_t>(ic);
-      double dist;
-      if (std::fabs(lon[lc] - lon[li]) < 10.0 * std::numeric_limits<double>::epsilon() &&
-          std::fabs(lat[lc] - lat[li]) < 10.0 * std::numeric_limits<double>::epsilon()) {
-        dist = 0.0;
-      } else {
-        // central_angle
-        const double deltalong = lon[li] - lon[lc];
-        dist = std::acos(std::sin(lat[lc]) * std::sin(lat[li]) + std::cos(lat[lc]) * std::cos(lat[li]) * std::cos(deltalong));
-      }
-      const double cos_dist = std::cos(dist);
-      w[i] = 0.0;
-      const double P_0 = 1.0, P_1 = cos_dist;
-      if (n.spectral_kmin == 0) w[i] = w[i] + 1.0 / (4.0 * PI) * P_0;
-      if (n.spectral_kmin <= 1 && n.spectral_kmax >= 1) w[i] = w[i] + 3.0 / (4.0 * PI) * P_1;
-      double P_lm2 = P_0, P_lm1 = P_1;
-      if (n.spectral_kmax >= 2) {
-        for (int l = 2; l <= n.spectral_kmax; ++l) {
-          const double l_real = double(l);
-          const double P_l = ((2.0 * l_real - 1.0) * cos_dist * P_lm1 - (l_real - 1.0) * P_lm2) / l_real;
-          w[i] = w[i] + ((2.0 * l_real + 1.0) / (4.0 * PI) * P_l);
-          P_lm2 = P_lm1;
-          P_lm1 = P_l;
-        }
-      }
-      const double x = dist / sigma;
-      w[i] = w[i] * std::exp(-0.5 * (x * x));
-    }
-    double sum_weights = 0.0;
-    for (int i = 0; i < stencil_size; ++i) sum_weights = sum_weights + w[i];
-    if (std::fabs(sum_weights) > 0.0)
-      for (int i = 0; i < stencil_size; ++i) w[i] = w[i] / sum_weights;
-  }
-  (void)kmax;
-  (void)kmin;
+  const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, ndata, true);
+  Field weights(fs, "convolution_weights");
+  builtins::setval_c(weights, 0.0);
+  psy::invoke(nk::convolution_2d_weights_kernel{cc.transform}, weights, psy::stencil(cc.chi, depth),
+              psy::stencil(cc.panel_id, depth), n.spectral_kmax, n.spectral_kmin, n.spectral_envelope_width);
   return weights;
 }
 
@@ -350,17 +280,7 @@ void convolution_nudging(Model& model, NudgingState& st, const Field& increment,
                          const std::vector<double>& vert_weights, const FieldT<int>& trop, const double time_weight) {
   const Settings::Nudging& n = model.settings.nudging;
   const int depth = n.spectral_stencil_extent;
-  if (!st.conv_weights.is_initialised()) {
-    const std::vector<double> w = convolution_weights(model, st);
-    const int ndata = (2 * depth + 1) * (2 * depth + 1);
-    const auto fs = model.spaces.get_fs(st.meshes->twod, 0, 0, FsKind::W3, ndata, true);
-    st.conv_weights = Field(fs, "convolution_weights");
-    auto h = Kokkos::create_mirror_view(st.conv_weights.data());
-    const int nowned = static_cast<int>(w.size()) / ndata;
-    for (int c = 0; c < nowned; ++c)
-      for (int i = 0; i < ndata; ++i) h(fs->dofmap_host(c, 0) + i) = w[static_cast<std::size_t>(c) * ndata + i];
-    Kokkos::deep_copy(st.conv_weights.data(), h);
-  }
+  if (!st.conv_weights.is_initialised()) st.conv_weights = convolution_weights(model, st);
   builtins::setval_c(increment, 0.0);
   psy::invoke(nk::convolution_2d_kernel{}, increment, psy::stencil(field_diff, depth), psy::scalar_array(vert_weights),
               st.conv_weights, trop, n.level_taper_bottom, n.level_taper_top, time_weight);

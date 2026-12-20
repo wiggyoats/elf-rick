@@ -8,6 +8,8 @@
 
 #include "infrastructure/constants.hpp"
 #include "infrastructure/kernel.hpp"
+#include "science/coordinates.hpp"
+#include "science/dynamics_kernels.hpp"
 
 namespace gungho_model::nudging_kernels {
 
@@ -15,6 +17,8 @@ using lfric::r_def;
 namespace psy = lfric::psy;
 using psy::ANY_DISCONTINUOUS_SPACE;
 using psy::CELL_COLUMN;
+using psy::GH_BASIS;
+using psy::GH_EVALUATOR;
 using psy::GH_INTEGER;
 using psy::GH_READ;
 using psy::GH_REAL;
@@ -23,7 +27,9 @@ using psy::REGION;
 using psy::W3;
 using psy::Wtheta;
 using psy::STENCIL;
+using psy::ANY_SPACE;
 using psy::field;
+using psy::field_vector;
 using psy::scalar;
 using psy::scalar_array;
 
@@ -83,6 +89,81 @@ struct convolution_2d_kernel {
     for (int i = 0; i < field_in.size(); ++i)
       for (int k = lo; k <= hi; ++k) filtered_field(0, k) = filtered_field(0, k) + field_in(i, 0, k) * conv_weights(0, i);
     for (int k = lo; k <= hi; ++k) filtered_field(0, k) = filtered_field(0, k) * time_weight * vert_weights(k);
+  }
+};
+
+// convolution_2d_weights_kernel: the weights of the 2D convolution, one multidata value per cell of the REGION stencil: a
+// sum of Legendre polynomials (wavenumbers kmin to kmax) of the cosine of the central angle between the cell centres,
+// times a Gaussian envelope of the angle, normalised to a sum of one. The cell centre is the chi of the prime mesh in
+// the bottom layer evaluated at the node of the weights' space (the coordinates and panel_id are read through REGION
+// stencils, so a neighbour's centre is the same sum over its own dofs). `transform` stands in for geometry, topology,
+// coord_system and scaled_radius.
+struct convolution_2d_weights_kernel {
+  static constexpr const char* name = "convolution_2d_weights";
+  static constexpr auto meta_args = psy::args(
+      field(GH_REAL, GH_WRITE, ANY_DISCONTINUOUS_SPACE(9)),                                    // weights (multidata)
+      field_vector<3>(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(7), STENCIL(REGION)),          // chi
+      field(GH_REAL, GH_READ, ANY_DISCONTINUOUS_SPACE(3), STENCIL(REGION)),                    // panel_id
+      scalar(GH_INTEGER, GH_READ),                                                             // kmax
+      scalar(GH_INTEGER, GH_READ),                                                             // kmin
+      scalar(GH_REAL, GH_READ));                                                               // sigma
+  static constexpr auto meta_funcs = psy::funcs(psy::func(ANY_DISCONTINUOUS_SPACE(7), GH_BASIS));
+  static constexpr auto gh_shape = GH_EVALUATOR;
+  static constexpr auto operates_on = CELL_COLUMN;
+  lfric::coords::ChiTransform transform;
+
+  LFRIC_KERNEL void operator()(const psy::Column&, const psy::out<>& weights, const psy::in_stencil_vector<3>& chi,
+                               const psy::in_stencil<>& panel_id, const int kmax, const int kmin, const r_def sigma,
+                               const psy::Basis& basis_chi) const {
+    // the longitude and latitude of the centre of stencil cell i (0 is the cell itself)
+    const auto centre = [&](const int i, r_def& lon, r_def& lat) {
+      r_def chi1 = 0.0, chi2 = 0.0, chi3 = 0.0;
+      for (int df = 0; df < chi.ndf(); ++df) {
+        chi1 = chi1 + basis_chi(0, df, 0) * chi(0, i, df, 0);
+        chi2 = chi2 + basis_chi(0, df, 0) * chi(1, i, df, 0);
+        chi3 = chi3 + basis_chi(0, df, 0) * chi(2, i, df, 0);
+      }
+      const int panel = static_cast<int>(panel_id(i, 0, 0));
+      r_def radius;
+      lfric::kernels::chi2llr(transform, chi1, chi2, chi3, panel, lon, lat, radius);
+    };
+    r_def lon_c, lat_c;
+    centre(0, lon_c, lat_c);
+    const int stencil_size = chi.size();
+    for (int i = 0; i < stencil_size; ++i) {
+      r_def lon_i, lat_i;
+      centre(i, lon_i, lat_i);
+      r_def dist;
+      if (psy::abs(lon_c - lon_i) < 10.0 * lfric::coords::EPS &&
+          psy::abs(lat_c - lat_i) < 10.0 * lfric::coords::EPS) {
+        dist = 0.0;
+      } else {
+        // central_angle
+        const r_def deltalong = lon_i - lon_c;
+        dist = psy::acos(psy::sin(lat_c) * psy::sin(lat_i) + psy::cos(lat_c) * psy::cos(lat_i) * psy::cos(deltalong));
+      }
+      const r_def cos_dist = psy::cos(dist);
+      weights(0, i) = 0.0;
+      const r_def P_0 = 1.0, P_1 = cos_dist;
+      if (kmin == 0) weights(0, i) = weights(0, i) + 1.0 / (4.0 * lfric::PI) * P_0;
+      if (kmin <= 1 && kmax >= 1) weights(0, i) = weights(0, i) + 3.0 / (4.0 * lfric::PI) * P_1;
+      r_def P_lm2 = P_0, P_lm1 = P_1;
+      if (kmax >= 2) {
+        for (int l = 2; l <= kmax; ++l) {
+          const r_def l_real = static_cast<r_def>(l);
+          const r_def P_l = ((2.0 * l_real - 1.0) * cos_dist * P_lm1 - (l_real - 1.0) * P_lm2) / l_real;
+          weights(0, i) = weights(0, i) + ((2.0 * l_real + 1.0) / (4.0 * lfric::PI) * P_l);
+          P_lm2 = P_lm1;
+          P_lm1 = P_l;
+        }
+      }
+      const r_def x = dist / sigma;
+      weights(0, i) = weights(0, i) * psy::exp(-0.5 * (x * x));
+    }
+    r_def sum_weights = 0.0;
+    for (int i = 0; i < stencil_size; ++i) sum_weights = sum_weights + weights(0, i);
+    if (psy::abs(sum_weights) > 0.0)
+      for (int i = 0; i < stencil_size; ++i) weights(0, i) = weights(0, i) / sum_weights;
   }
 };
 
