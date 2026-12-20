@@ -289,7 +289,7 @@ sub_re('gen/ukca_fastjx.hpp', r'void fastjx_set_arrays\(\);\n', '')
 sub('gen/ukca_fastjx.cpp', '  fastjx_set_arrays();',
     '  fastjx_set_arrays(row_length, rows, model_levels, p_layer_boundaries, t_theta_levels, r_theta_levels, r_rho_levels, sulph_aitk,\n'
     '                    sulph_accu, qcl, qcf, area_cloud_fraction, aod_sulph_accum, aod_sulph_aitk, ozone, surf_albedo,\n'
-    '                    land_fraction, conv_cloud_top, conv_cloud_base);  // hand')
+    '                    land_fraction, conv_cloud_top, conv_cloud_base, conv_cloud_lwp, conv_cloud_amount);  // hand')
 sub('gen/ukca_fastjx.cpp', '#include "physics/ukca/gen/ukca_error_mod.hpp"',
     '#include "physics/ukca/gen/ukca_error_mod.hpp"\n#include "physics/ukca/hand/fastjx_set_arrays.hpp"')
 # fastjx_solar2(timej, sin_latitude, pi_over_180*longitude, l_cal360): the longitude argument is an expression
